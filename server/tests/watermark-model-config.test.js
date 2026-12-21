@@ -151,4 +151,29 @@ describe('public model routes', () => {
       expect(body).toContain('vllm-gumbel');
     }
   });
+
+  test('the list and a single model keep the clearance level, not who approved it', async () => {
+    state.models = {
+      data: [
+        {
+          ...base,
+          dataHandling: {
+            maxSensitivity: 'confidential',
+            approvedBy: 'Data protection officer',
+            approvedAt: '2026-12-01',
+            reference: 'DPIA 2026-17'
+          }
+        }
+      ]
+    };
+    for (const url of ['/api/models', '/api/models/m']) {
+      const res = await request(app).get(url);
+      expect(res.status).toBe(200);
+      const body = JSON.stringify(res.body);
+      for (const secret of ['Data protection officer', 'DPIA 2026-17', 'approvedAt']) {
+        expect(body).not.toContain(secret);
+      }
+      expect(body).toContain('"maxSensitivity":"confidential"');
+    }
+  });
 });

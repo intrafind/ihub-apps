@@ -207,7 +207,9 @@ const HOLDS_NO_PERSON = {
   'user-cleanups':
     'written by startUserCleanup, which this scan does not use (user-deletion-cleanup.test.js)',
   'run-pools': 'run ids and claim epochs of a pool, filed under nobody',
-  announcements: 'what an admin wrote for everyone or some groups; no author, no reader'
+  announcements: 'what an admin wrote for everyone or some groups; no author, no reader',
+  'guardrail-eval-runs': 'numbers and detector settings of evaluation runs on shipped sets',
+  'guardrail-eval-sets': 'sample texts an admin wrote or uploaded, filed under no person'
 };
 
 /**
@@ -270,6 +272,7 @@ describe('the scan after a user deletion', () => {
       'chat-messages',
       'chat-files',
       'chat-evidence',
+      'chat-checkpoints',
       'artifacts',
       'chat-shares',
       'chat-share-messages',
@@ -313,6 +316,13 @@ describe('the scan after a user deletion', () => {
         new Map(),
         { ownerId: owner }
       );
+      const { getChatCheckpointStore } = await import('../services/chat/ChatCheckpointStore.js');
+      await getChatCheckpointStore().append(chatId, {
+        ownerId: owner,
+        runId: `chat_${owner}`,
+        digest: 'FACT | r1 | Hello',
+        results: { r1: { name: 'web_search', args: {}, content: 'Hello' } }
+      });
     });
     // Prompts: an own prompt, a preference, and a share of the other user's prompt.
     const promptParts = [
@@ -373,6 +383,33 @@ describe('the scan after a user deletion', () => {
         await workflows.setShares(theirs.id, [{ type: 'user', id: owner, permission: 'use' }], {
           actor: person(`${owner}-colleague`)
         });
+      }
+    );
+    defineSeed(
+      ['user-agents', 'agent-versions', 'agent-chats', 'agent-memory', 'agent-chat-text'],
+      async owner => {
+        const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
+        const { getAgentChatIndex } = await import('../services/agents/agentChats.js');
+        const { getAgentMemoryStore } = await import('../services/agents/agentMemory.js');
+        const { getAgentChatTextIndex } = await import('../services/agents/chatSearch.js');
+        const agents = getAgentRepository();
+        const content = { name: 'Weekly report', goal: 'Summarise the week' };
+        for (const who of [owner, `${owner}-colleague`]) {
+          const agent = await agents.create({ owner: person(who), content });
+          await getAgentChatIndex().upsert(agent.id, `chat-of-${who}`, {
+            ownerId: who,
+            title: 'Week 51',
+            openItems: ['Ask about the budget']
+          });
+          await getAgentMemoryStore().put(agent.id, 'Prefers short reports', {
+            actor: person(who)
+          });
+          await getAgentChatTextIndex().put(agent.id, `chat-of-${who}`, {
+            ownerId: who,
+            title: 'Week 51',
+            text: 'user: the budget'
+          });
+        }
       }
     );
     defineSeed('workflow-triggers', async owner => {
@@ -488,6 +525,14 @@ describe('the scan after a user deletion', () => {
         RUNTIME_NAMESPACES.workflowDefinitions,
         `wf-${owner}-def`,
         { v: 1, executionId: `wf-${owner}-def`, revision: 1, definition: { steps: [] } },
+        { ownerId: owner }
+      );
+    });
+    defineSeed('workflow-definition-revisions', async owner => {
+      await documents.put(
+        RUNTIME_NAMESPACES.workflowDefinitionRevisions,
+        `wf-${owner}-orphan__0002`,
+        { v: 1, executionId: `wf-${owner}-orphan`, revision: 2, definition: { steps: [] } },
         { ownerId: owner }
       );
     });

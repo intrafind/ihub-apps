@@ -313,6 +313,7 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `scheduled_task.run` | a scheduled task run, always a new trace | `app.id`, `ihub.trigger.type` |
 | `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog), `facet_values` (the values of one terms facet of the iFinder browser), `facet_entries` (the children of one folder of a folder facet, read from iFinder's internal searchbar API `getfacetentries`); `access_probe` is reserved for a later browser call; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
 | `projects.items.add_batch` | a batch add of iFinder documents to a project (`POST …/items` with `{ items }`, user or admin route). Its existence checks are `retrieval ifinder` children; a refused batch sets `error.type` (for example `http_413`) | `ihub.item.origin` (`batch`, `admin`), `ihub.item.count` (entries sent), `ihub.item.added`, `ihub.item.already_member`, `ihub.item.skipped` |
+| `s3 {method}` (CLIENT) | one request to the S3 blob storage (`GetObject`, `PutObject`, `HeadObject`, `DeleteObject`, `ListObjectsV2`, `HeadBucket`); no bucket, key or file name | `rpc.system` (`aws-api`), `rpc.service` (`S3`), `rpc.method`, `server.address` |
 | `extraction {format}` | text extraction from a file; the extraction thread's work is timed from the calling thread | `ihub.extraction.format`, `ihub.input.bytes` |
 
 A failure sets `error.type` and status `ERROR`; a user stop sets `ihub.aborted=true` and leaves
@@ -471,8 +472,8 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
 `platform.runs.chatJobs` is on, the default):
 
 - `ihub.chat_events` - counter of the events that wait for a chat (a message sent into a running
-  answer), by `ihub.chat_event.type` (`steer`, `followup`, `delegate.report`, `trigger`,
-  `handoff`, `notice`) and `ihub.chat_event.outcome`: `created` (stored), `apply` (read at a step), `fire`
+  answer), by `ihub.chat_event.type` (`steer`, `followup`, `delegate.report`,
+  `goal.continue`, `trigger`, `handoff`, `notice`) and `ihub.chat_event.outcome`: `created` (stored), `apply` (read at a step), `fire`
   (sent as the next turn), `cancel` (removed by its owner or by chat retention), `drop` (expired,
   stopped or not taken), `lost` (a decision that came after another one) and `integrity` (a
   stored record that does not verify; it is never applied). A steady `integrity` count means
@@ -528,8 +529,12 @@ Capacity and dependencies:
 - `ihub.outbound.request.duration` - histogram (seconds, until the response headers) of every
   outbound request through `httpFetch`, by `ihub.dependency.kind` (`llm`, `ifinder`, `iassistant`,
   `idp`, `search`, `web`, `integration`, `watermark` (text watermark detection at the model image
-  or a Model Gateway), …, `other`) and `error.type` (`http_<status>`, `tls`,
-  `connection_refused`, `dns`, `timeout`, `network`)
+  or a Model Gateway), `tool_hook` (an admin's tool hook), …, `other`) and `error.type` (`http_<status>`, `tls`,
+  `connection_refused`, `dns`, `timeout`, `network`). Requests to the S3 blob storage are kind
+  `storage`. For an object read the measurement ends at the response headers: a body that stalls
+  or breaks after them fails the blob call, not this measurement. A listing includes its XML body. Their `error.type` is the lower-case operator code of
+  `npm run storage:check` (`s3_access_denied`, `s3_endpoint_unreachable`, …). An object that is
+  asked for and absent is no failure
 - `ihub.outbound.tls.errors` - counter of TLS handshake failures by dependency kind: a private CA
   that rotated, a proxy that intercepts
 - `ihub.dependency.up` - gauge, 1 when the last outbound request of a dependency kind got a
@@ -558,7 +563,9 @@ Security:
   `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`,
   `tool_parked` (a call of a tainted run nobody watches that the taint gate held: either waiting
   for a person's approval, or refused because nobody could be asked; both audited as a failed
-  `execute` with the code `TOOL_PARKED`, the entry's `asked` saying which). Derived
+  `execute` with the code `TOOL_PARKED`, the entry's `asked` saying which), `tool_denied` (a
+  tool call an admin's rule or tool hook refused; audited as `execute` on the resource `tool`
+  with the rule's pattern or the hook's id). Derived
   from the audit log entries (and the tool approval answer, and the refusal of a call);
   `integration_not_granted` counts a request of a user whose groups do not grant iFinder (the
   iFinder browser routes, adding or changing an iFinder project item, writing to a smart
@@ -596,9 +603,24 @@ iHub product counters & gauges:
   mode both are the **union** over the workers (a project used on three workers is
   one project), refreshed about every 10 seconds
 - `ihub.retention.deleted` - counter of what the retention sweeps deleted, by
-  `ihub.retention.kind` (`chat`, `original_file`) and `ihub.retention.rule` (`age`, `count`,
+  `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`) and `ihub.retention.rule` (`age`, `count`,
   `temporary`). A chat counts once with everything it takes along; an original file counts
   when its original is discarded and its text kept. Per process: sum across workers
+- `ihub.agents.goal.checks` - counter of the goal checks of agent runs that work until done
+  (**Admin → Features → Work Until Done**, `goalRuns`), by `ihub.goal.verdict` (`not_met`, `met`,
+  `impossible`, `failed`: the check got no usable verdict). Per process: sum across workers
+- `ihub.agents.goal.runs` - counter of how the goal of such a run ended, by `ihub.goal.outcome`
+  (`met`, `impossible`, `not_met`: the checks ran out, `no_progress`, `failed`, `handed_back`:
+  the agent ended the run itself as blocked or needing attention, `budget_tokens`,
+  `budget_time`, `budget_rounds`: the run reached a limit of `runs.autonomous`). A
+  rising share of `no_progress` and `not_met` says the agents' goals are vague or their tools
+  too weak. The check's own model call is recorded like every call of the model client.
+  Per process: sum across workers
+- `ihub.workflow.plan.amends` - counter of the changes of the plan of runs that write their own
+  plan, by `ihub.plan.outcome` (`stored`: a new revision, `repeated`: the same call again,
+  `unchanged`: the plan equals the last revision, or the refusal: `locked`, `limit`, `invalid`,
+  `immutable`, `conflict`). A rising share of `invalid` and `immutable` says the model writes poor
+  plans; `conflict` says two changes raced. Per process: sum across workers
 - `ihub.projects.items.linked` - counter of items added to a project, by `ihub.item.kind`
   (`ifinder-document`, `ifinder-query`, `page`, `other`), `ihub.item.origin` (`single` for the
   user route, `admin` for the admin route and its batch, `batch` for the batch add of the user
@@ -634,6 +656,42 @@ iHub product counters & gauges:
   `thread_ended`, `timeout` (the thread answered no job for 30 s and is stopped), `queue_full` (32 waiting)
   or `cancelled` (the caller gave up). Every outcome but `ok` and `cancelled` was checked on the
   event loop instead, so a rising rate of them means checks hold up other requests again
+- `ihub.guardrail.browser.events` - counter of the reports of the browser check of the content
+  guardrails (`POST /api/guardrails/browser-events`), by `guardrail.browser_event`
+  (`browser_would_warn`: a guardrail in test mode would have warned; `masked_in_browser`: the person
+  chose **Send masked**; `edited`: the person chose **Edit message** after a warning; neither says
+  that the message was then sent or changed) and `guardrail.action`
+  (the guardrail's action; `observe` for test mode). Kinds and counts go to the guardrail events,
+  never text
+- `ihub.guardrail_eval.runs` + `ihub.guardrail_eval.duration` - counter and histogram (seconds) of
+  the guardrail evaluation runs an admin started (**Admin → Platform → Guardrails → Evaluation**), by
+  `guardrail_eval.outcome` (`done`, `failed`, `cancelled`, `interrupted`: the worker stopped while
+  it ran). Each run has a root span `guardrail_eval.run` with `guardrail_eval.entries`,
+  `guardrail_eval.detectors` and `guardrail_eval.outcome`, and a child span
+  `guardrail_eval.detect {detector}` per detector; an entity detector's span also has
+  `guardrail_eval.runtime` (`native-gpu`, `native-cpu`, `wasm` or `service`). The buckets reach
+  one hour, because a run over a large set takes minutes. No set id, guardrail id or text is a label or an
+  attribute. An evaluation never counts in `ihub.guardrail.checks` and writes no guardrail event
+- `ihub.guardrail_eval.detector.duration` - histogram (seconds) of the time one detector of an
+  evaluation run took over the whole set, by `guardrail.detector` (`builtin`, `regex`, `wordlist`,
+  `guardrail` for a whole guardrail, `entities`) and `error.type` when it failed on some texts
+- `ihub.routing.decisions` + `ihub.routing.duration` - counter and histogram (seconds) of automatic
+  model routing (`contents/config/modelRouting.json`, issue #2900). In observe mode each sent chat
+  turn of an app in observe is counted once, after the turn moved on, by `routing.mode`
+  (`observe`), `routing.outcome` (`would_pass`: the turn's model is cleared for the turn's level;
+  `would_reroute`: another permitted model is; `would_refuse`: none is) and `routing.level_rank`
+  (the level's position in the policy, `0` = lowest; never the admin's level name). In route mode
+  each message sent with "Automatisch" is counted once with `routing.mode` `route` and
+  `routing.outcome` `routed` (a model was picked), `kept` (the chat stayed on its model) or
+  `refused` (no model is cleared; the message was refused). The histogram
+  carries `routing.stage` (`sensitivity`). Each check has a span `assess_sensitivity` with
+  `ihub.routing.outcome`, `ihub.routing.level_rank`, `ihub.routing.rules` (the ids of the rules that
+  matched), `ihub.routing.eligible_count`, `ihub.routing.dropped_clearance`,
+  `ihub.routing.detector_error` and `ihub.routing.truncated`. No text, value or person is a label
+  or an attribute
+- `ihub.routing.detector_errors` - counter of the turns whose sensitivity check failed; such a turn
+  counts at least at the policy's `unsure.detectorError` level (an app or group minimum can raise
+  it further). A rising count means the checks are broken
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,
@@ -735,6 +793,16 @@ iHub product counters & gauges:
   `watermark`. The route is the one whose verdict was kept: when the image answered "not
   detected" and a gateway failed, the result is `unavailable` with route `model`. Never the
   text, a key or a model
+- `ihub.tool_policy.decisions` - tool calls a rule, an admin's tool hook or the review model
+  ([Review before asking](tool-approval.md#review-before-asking)) decided on, by
+  `ihub.tool_policy.source` (`rule`, `pre_tool_hook`, `post_tool_hook`, `review`) and
+  `ihub.tool_policy.outcome` (`deny`, `ask`, `allow`, `replace`, `pass`, `withheld`, `error`,
+  `timeout`). For hooks, a rising `error` or `timeout` means the policy service is failing; with
+  `failMode: closed` that refuses calls (`preTool`) or withholds results (`postTool`). For
+  `review`, `error` also counts an unusable answer or a review model the person may not use;
+  a failed review never refuses a call, the person gets the approval card instead. Each hook call is also a CLIENT span
+  `tool_hook preTool` / `tool_hook postTool` and an `ihub.outbound.request.duration` entry with
+  `ihub.dependency.kind` `tool_hook`. Which tool, user and hook is in the audit log, never here
 - `ihub.tool.calls` - search and fetch calls, labelled by `tool.origin` (`web`, `project`,
   `ifinder`, `iassistant`, `documents`, `integration`, or `none` for a call the server could
   not place) and `tool.outcome` (`results`, `empty`, `error`, `unknown`). `none` on a built-in

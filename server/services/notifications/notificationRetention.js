@@ -13,6 +13,7 @@
  * @module services/notifications/notificationRetention
  */
 import logger from '../../utils/logger.js';
+import { recordRetentionDeleted } from '../../telemetry/metrics.js';
 import { isStorageReady } from '../../storage/bootstrap.js';
 import { getNotificationStore } from './NotificationStore.js';
 import { getAnnouncementStore } from './AnnouncementStore.js';
@@ -38,8 +39,11 @@ export async function sweepNotifications({
 } = {}) {
   if (!store.isAvailable()) return { scanned: 0, deleted: 0, skipped: true };
   const { scanned, deleted } = await store.sweepExpired();
+  // Counted before the announcements: a failure there must not lose them.
+  recordRetentionDeleted('notification', 'age', deleted);
   // Announcements that ended 30 days ago go too.
   const ended = await announcements.sweepEnded();
+  recordRetentionDeleted('announcement', 'age', ended);
   if (deleted > 0 || ended > 0) {
     logger.info('Notification retention sweep removed expired notifications', {
       component: COMPONENT,

@@ -31,6 +31,7 @@ startup. Durable chats were the first consumer; the runtime stores followed.
 | `artifacts`                 | what a run produced: a metadata document and a blob per artifact | –                        | [Artifacts](artifacts.md)                |
 | `chat-files`                | files uploaded to a chat or a scheduled task, or through the Inference API: a metadata document per file (the extracted text, page images and original are blobs beside it) and the `_meta__server-bytes` counter that enforces the server-wide quota | the owner | [Chat and Scheduled-Task Files](chat-files.md) |
 | `chat-evidence`, `chat-evidence-content` | the evidence record of each stored answer (what went into every model call and every tool call) and the content it refers to, one pack of items per answer (an item a previous answer stored is referenced, not copied); deleted with the chat | the chat's principal | [Chat Evidence Record](chat-evidence.md) |
+| `chat-checkpoints`, `chat-checkpoint-results` | the compaction checkpoints of a chat: the findings digests written when a turn's context filled, and the tool results they condensed, which later turns of the chat read again; the 50 newest per chat; deleted with the chat | the chat's owner | [Agent loop](agent-loop.md) |
 | `run-evidence`, `run-evidence-content` | the same record for runs without a chat (`/v1` completions, the Responses API without a stored conversation) | the caller | [Chat Evidence Record](chat-evidence.md) |
 | `runs`                      | one summary per run — chats, workflow executions, agent runs | the run's principal         | [Run Ledger](run-ledger.md)              |
 | `interactions`              | pending and recently settled human interactions              | the raising run's principal | [Run Ledger](run-ledger.md)              |
@@ -114,7 +115,7 @@ await provider.shutdown(); // flush, stop timers, close listeners
 // DocumentStore
 get(ns, key)                       -> Promise<Document|null>
 put(ns, key, data, opts?)          -> Promise<Document>
-delete(ns, key)                    -> Promise<boolean>
+delete(ns, key, opts?)             -> Promise<boolean>  // opts { etag }: delete only that version
 list(ns, opts?)                    -> Promise<{ items: Document[], nextCursor: string|null }>
 
 // BlobStore — payloads too large for a document, addressed by key
@@ -252,7 +253,7 @@ Namespaces whose listings are scoped by the leading `__` segments of the key
 are declared in `KEY_PREFIX_SEGMENTS` (`server/storage/namespaces.js`):
 `chat-files` and `artifacts` by two segments (`<scopeType>__<scopeId>__…`),
 `project-files`, `chat-evidence`, `chat-evidence-content`,
-`run-evidence-content`, `run-claims` and `run-admission` by one (`<projectId>__…`, `<chat scope>__…`, `<runId>__…`, `<quota scope>__…`). A provider may index those segments
+`run-evidence-content`, `chat-checkpoint-results`, `run-claims` and `run-admission` by one (`<projectId>__…`, `<chat scope>__…`, `<runId>__…`, `<quota scope>__…`). A provider may index those segments
 so a listing of one chat's files does not read all of them; results are the
 same either way.
 
@@ -506,6 +507,23 @@ the errors and the registry, and it is the one place that calls
 `registerProvider('filesystem', …)` — provider modules themselves have no
 registry side effects, so importing one from a test or a tool cannot change
 which backend the process resolves.
+
+### The blob backend
+
+The blob facet can be served by another backend than the provider's own:
+`storage.blobs.provider` (`default` or `s3`, overridden by
+`IHUB_STORAGE_BLOBS_PROVIDER`). `initializeStorage()` always wraps the
+provider in a `ComposedStorageProvider` whose `blobs` is an
+`EncryptingBlobStore` over the backend's store (`storage/blobBackends.js`,
+`storage/localBlobBackend.js`, `storage/providers/s3/`). Documents, append-logs,
+locks and notifications stay with the provider.
+
+With `storage.encryption.enabled` every blob is written as an envelope
+(`crypto/blobEnvelope.js`: header with the wrapped data key, then the
+streaming AEAD of `crypto/streamingAead.js`, associated data bound to the
+namespace and key). Plaintext blobs are read only until the local store is
+recorded as converted (`atRest/state.js`); a bucket is always strict.
+Operator guide: [Stored Files: S3 and Encryption](stored-files.md).
 
 ## Errors
 

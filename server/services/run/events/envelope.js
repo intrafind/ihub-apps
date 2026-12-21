@@ -56,6 +56,8 @@ export const EVENT_TYPES = Object.freeze([
   'steer',
   'followup',
   'delegate.report',
+  // A goal run that reached a limit goes on in a new run (`agents/goalContinuation.js`).
+  'goal.continue',
   'trigger',
   'handoff',
   'schedule'

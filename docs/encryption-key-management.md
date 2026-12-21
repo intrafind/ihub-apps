@@ -12,6 +12,10 @@ iHub Apps uses encryption to securely store sensitive data like provider API key
 
 All sensitive data (API keys, OAuth tokens) is encrypted using **AES-256-GCM** encryption before being stored on disk. To ensure this encrypted data can be decrypted across server restarts, the encryption key must be persistent.
 
+The same master key also encrypts stored files (uploads, extracted text, artifacts) when
+`storage.encryption.enabled` is on, on local disk and in S3. Losing the key then means losing
+those files: see [Stored Files: S3 and Encryption](stored-files.md).
+
 ## Encryption Key Storage
 
 ### Priority Order
@@ -31,6 +35,10 @@ The system uses a 3-tier priority system for the encryption key:
 3. **Generated Key** (Fallback)
    - If neither above exists, a new key is generated
    - The new key is automatically persisted to `contents/.encryption-key`
+
+iHub does not start without a key it can keep. If the key file exists but cannot be read or is
+not a 64-character hex string, or if a new key cannot be saved, the server stops with a
+`Cannot start:` line in the log that names the file and the fix.
 
 ### First Server Start
 
@@ -130,8 +138,10 @@ If using an environment variable:
 ## Key Rotation
 
 The same master key wraps the per-document keys of project files (the extracted text of
-uploaded and picked documents, see `docs/projects.md`). Those files are **not** re-entered by
-anyone: a key that is dropped takes every project document with it. Rotate as follows:
+uploaded and picked documents, see `docs/projects.md`) and, with `storage.encryption.enabled`, of
+every stored file and the key check object. Those are **not** re-entered by anyone: a key that is
+dropped takes every project document and stored file with it, and the server no longer starts
+because the key check object does not open. Rotate as follows:
 
 1. **Keep the old key available**: set `TOKEN_ENCRYPTION_KEY_PREVIOUS` to the key that is
    being replaced (the value of `TOKEN_ENCRYPTION_KEY`, or the content of
@@ -144,11 +154,15 @@ anyone: a key that is dropped takes every project document with it. Rotate as fo
 
 3. **Re-enter what is not rewrapped**: provider API keys (`contents/config/providers.json`)
    are re-entered via the admin panel, users re-authenticate their OAuth integrations
-   (`contents/integrations/{service}/{userId}.json`). Project files need nothing.
+   (`contents/integrations/{service}/{userId}.json`). Project files and stored files need
+   nothing. The S3 secret key of the blob storage (`storage.blobs.s3.secretAccessKey`) still opens
+   with the previous key, so the server starts. Replace it with the plain secret or
+   `${ENV_VAR}` in `platform.json` before you drop the previous key.
 
-4. **Keep `TOKEN_ENCRYPTION_KEY_PREVIOUS` set** until every project document has been
-   rewrapped under the new key (a later release adds the rewrap; until then the previous key
-   stays configured). Only one previous key is read, so rotate again only after that.
+4. **Keep `TOKEN_ENCRYPTION_KEY_PREVIOUS` set** for as long as any project document or stored
+   file was written under the old key. Nothing rewraps them yet (`npm run storage:encrypt` skips
+   files that are already encrypted), so in practice the previous key stays configured. Only one
+   previous key is read, so do not rotate again while it is needed.
 
 ## Troubleshooting
 
@@ -179,6 +193,24 @@ anyone: a key that is dropped takes every project document with it. Rotate as fo
 1. Choose one key to use across all instances
 2. Set `TOKEN_ENCRYPTION_KEY` environment variable on all instances
 3. OR copy the same `.encryption-key` file to all instances
+
+### "Cannot start: A new encryption key could not be saved"
+
+**Cause:** There is no key yet, and iHub cannot write `contents/.encryption-key`, for example
+because the contents directory is read-only.
+
+**Solutions:**
+1. Make the contents directory writable for the iHub user, or
+2. Set `TOKEN_ENCRYPTION_KEY` (generate one with `openssl rand -hex 32`) and back it up.
+
+### "Cannot start: The encryption key file … exists, but …"
+
+**Cause:** `contents/.encryption-key` cannot be read, or it does not hold a 64-character hex
+string. iHub does not replace it, because the data encrypted with the old key would be lost.
+
+**Solutions:**
+1. Restore the file from a backup, or
+2. Set `TOKEN_ENCRYPTION_KEY` to the key the file held.
 
 ## Migration Scenarios
 

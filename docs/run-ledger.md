@@ -314,10 +314,13 @@ contracts in `server/services/loop/contracts/runLogEvents.js`
 `request/header`, `request/retry`, `message/user`, `message/assistant`,
 `tool/call`, `tool/result`, `tool/disabled`, `interaction/raised`,
 `interaction/answered`, `budget/checkpoint`, `budget/exhausted`,
-`context/compaction`, `sources/added`, `error`). `sources/added` records what a
+`context/compaction`, `goal/check`, `todo/list`, `sources/added`, `error`). `sources/added` records what a
 tool call, a model adapter or provider search found (see
 [Answer Sources](answer-sources.md)); a re-sync replays it as the SSE frame of
-the same name.
+the same name. `goal/check` records each goal check of a run that works until
+done; a re-sync replays it as `goal/checked`. `todo/list` records an agent's
+to-do list each time a `todo_write` call sets it; a re-sync replays it as
+`todo/updated`.
 
 `request/header` carries the exact model-visible messages on the first request
 (`messages`), only the appended ones when a tool loop grows the context
@@ -421,7 +424,7 @@ is `404 NOT_FOUND` for every caller.
   those of a run that belongs to no person, such as a workflow run started by a trigger. Nobody
   else could answer the latter, and the answer continues the run with that identity's rights, not
   with a user's. (Runs of the removed Agent Factory, which ran under the agent's own identity, no
-  longer continue: see [Agent Factory (Removed)](agents.md).)
+  longer continue: see [Agent Factory (Removed)](agent-factory-removed.md).)
   `GET /api/interactions/pending` still lists every pending interaction for an admin, also those
   only their owner answers; the answer to such a one is `403 FORBIDDEN`. The list carries no
   marker yet for which entries the caller may answer. No page shows this list across runs since

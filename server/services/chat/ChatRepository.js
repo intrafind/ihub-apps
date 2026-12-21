@@ -49,6 +49,12 @@ import { getChatFileRepository } from '../chatFiles/ChatFileRepository.js';
 import { getChatEvidenceRepository, inBackground } from './ChatEvidenceRepository.js';
 import { ChatShareRepository } from './ChatShareRepository.js';
 import { DELEGATE_CHAT_KIND, isDelegateChat, isListableChat } from './chatKinds.js';
+import { storableOverrides } from '../../../shared/guardrails/overrides.js';
+import { isAgentId } from '../../../shared/agentDefinition.js';
+import { AgentChatIndex } from '../agents/agentChats.js';
+import { AgentChatTextIndex } from '../agents/chatSearch.js';
+import { ChatCheckpointStore, chatInstanceOf } from './ChatCheckpointStore.js';
+import { MAX_GOAL_DONE_WHEN_CHARS } from '../../../shared/goalRuns.js';
 
 const COMPONENT = 'ChatRepository';
 
@@ -171,6 +177,8 @@ const PROTECTED_CHAT_FIELDS = new Set([
   'kind',
   'parentChatId',
   'delegateChatIds',
+  // The agent a chat belongs to is fixed when the chat is created.
+  'agent',
   // Where a sub-agent stands; only `recordDelegate` writes it.
   'delegate',
   '__proto__',
@@ -205,6 +213,10 @@ const OPTIONAL_MESSAGE_FIELDS = [
   'provenance',
   // What an answer is based on — the kinds of source it used (see services/chat/answerBasis.js).
   'answerBasis',
+  // Why an answer ran on its model under "Automatisch" (see services/routing/routeTurn.js).
+  'routing',
+  // How the run of an agent ended (see services/agents/agentRunEnd.js).
+  'agentRun',
   // An answer continued after a server restart: `{ attempt, reason, at }`
   // (see services/run/jobs/resume.js).
   'resumedAfterRestart',
@@ -579,6 +591,27 @@ export function chatProjectConflict(chat, { claimContainer = null, expectedConta
  * @param {Object} patch - Fields to change.
  * @returns {Object} A new chat object.
  */
+/**
+ * The chat's sensitivity after a turn: the higher of the stored level and the
+ * turn's, by the order the turn names (`levels`, lowest first). A level the
+ * order does not know is kept as it is, never lowered or replaced.
+ *
+ * @param {{level?: string}|undefined} stored
+ * @param {{level?: string, levels?: string[]}|null|undefined} incoming
+ * @returns {{level: string}|null}
+ */
+export function mergeSensitivity(stored, incoming) {
+  const storedLevel = typeof stored?.level === 'string' && stored.level ? stored.level : null;
+  const level = typeof incoming?.level === 'string' && incoming.level ? incoming.level : null;
+  const order = Array.isArray(incoming?.levels) ? incoming.levels : [];
+  if (!level || !order.includes(level)) return storedLevel ? { level: storedLevel } : null;
+  if (!storedLevel) return { level };
+  const storedRank = order.indexOf(storedLevel);
+  // Unknown to the order (renamed by an admin since): the stored one stays.
+  if (storedRank === -1) return { level: storedLevel };
+  return { level: order.indexOf(level) > storedRank ? level : storedLevel };
+}
+
 function applyChatPatch(chat, patch) {
   const next = { ...chat };
   for (const [key, value] of Object.entries(patch || {})) {
@@ -593,6 +626,13 @@ function applyChatPatch(chat, patch) {
     next[RETIRED_RUN_IDS] = [...(next[RETIRED_RUN_IDS] || []), ...patch[RETIRED_RUN_IDS]];
   }
   if ('title' in patch) next.title = normalizeTitle(next.title);
+  // How sensitive the chat is only goes up (automatic model routing): a turn's
+  // level is merged with the stored one by the order of `patch.sensitivity.levels`.
+  if ('sensitivity' in patch) {
+    const sensitivity = mergeSensitivity(chat.sensitivity, patch.sensitivity);
+    if (sensitivity) next.sensitivity = sensitivity;
+    else delete next.sensitivity;
+  }
   // Settings merge rather than replace: a turn that mentioned only the
   // websearch toggle must not erase the style the chat was started with.
   if ('settings' in patch) {
@@ -725,7 +765,26 @@ export function storableMessageExtras(message = {}) {
   if (typeof model === 'string' && model) out.model = model.slice(0, MAX_MODEL_LABEL_CHARS);
   // How a user turn was entered. `voice` is the only value there is; audio is
   // never stored, this only lets the history mark the message as spoken.
-  if (message.metadata?.inputMode === 'voice') out.metadata = { inputMode: 'voice' };
+  const metadata = {};
+  if (message.metadata?.inputMode === 'voice') metadata.inputMode = 'voice';
+  // A message sent to work until done (feature `goalRuns`): it is the goal, and
+  // this is when it is done (`null`: the default condition).
+  const goal = message.metadata?.goal;
+  if (goal && typeof goal === 'object') {
+    metadata.goal = {
+      doneWhen:
+        typeof goal.doneWhen === 'string' && goal.doneWhen
+          ? goal.doneWhen.slice(0, MAX_GOAL_DONE_WHEN_CHARS)
+          : null
+    };
+  }
+  if (Object.keys(metadata).length > 0) out.metadata = metadata;
+  // The content guardrails the person overruled to send a user turn: names,
+  // kinds and counts, and their reason; never the text that matched.
+  if (message.role === 'user' && Array.isArray(message.guardrailOverrides)) {
+    const overrides = storableOverrides(message.guardrailOverrides);
+    if (overrides.length > 0) out.guardrailOverrides = overrides;
+  }
   return out;
 }
 
@@ -957,7 +1016,8 @@ export class ChatRepository {
     artifacts = null,
     files = null,
     evidence = null,
-    shares = null
+    shares = null,
+    checkpoints = null
   } = {}) {
     this.documents = documents || null;
     this.locks = locks || null;
@@ -966,6 +1026,7 @@ export class ChatRepository {
     this._files = files;
     this._evidence = evidence;
     this._shares = shares;
+    this._checkpoints = checkpoints;
     /**
      * Messages one chat may keep, or null for "ask the platform config".
      * Resolved per write rather than captured here, so an admin who lowers it
@@ -1010,6 +1071,21 @@ export class ChatRepository {
    */
   evidenceStore() {
     return this._evidence || getChatEvidenceRepository();
+  }
+
+  /**
+   * The compaction checkpoint store of this repository's chats (#3192).
+   *
+   * @returns {ChatCheckpointStore}
+   */
+  checkpointStore() {
+    return (
+      this._checkpoints ||
+      new ChatCheckpointStore({
+        documents: this.documents,
+        blobs: readFacet(getStorage(), 'blobs')
+      })
+    );
   }
 
   /**
@@ -1501,6 +1577,10 @@ export class ChatRepository {
    *   chat of this parent (`kind: 'delegate'`): hidden from every listing and
    *   deleted with the parent. Use {@link ChatRepository#ensureDelegateChat},
    *   which also records the chat on its parent.
+   * @param {{version?: number|null, kind?: string}} [options.agent] - The chat is a chat of
+   *   the agent `appId` (feature `agents`): which version it started with and its kind
+   *   (`conversation`, `scheduled`, `handoff`). A new chat whose app is an agent is always
+   *   recorded as one, `conversation` when nothing else is said.
    * @returns {Promise<Object|null>} The chat, or null when it cannot be stored.
    */
   async ensureChat({
@@ -1514,9 +1594,19 @@ export class ChatRepository {
     origin,
     metadata,
     temporary = false,
-    parentChatId = null
+    parentChatId = null,
+    agent = null
   } = {}) {
     if (!this._usable(chatId, 'ensureChat') || !ownerId) return null;
+    const agentField = isAgentId(appId)
+      ? {
+          id: appId,
+          version: Number.isInteger(agent?.version) ? agent.version : null,
+          kind: ['conversation', 'scheduled', 'handoff'].includes(agent?.kind)
+            ? agent.kind
+            : 'conversation'
+        }
+      : null;
     const hasParent = typeof parentChatId === 'string' && parentChatId !== '';
     if (hasParent && (!isPersistableChatId(parentChatId) || parentChatId === chatId)) return null;
     // Nearly every turn finds its chat: answer that from a plain read, without
@@ -1548,6 +1638,7 @@ export class ChatRepository {
           runIds: [],
           ...(temporary === true ? { temporary: true } : {}),
           ...(hasParent ? { kind: DELEGATE_CHAT_KIND, parentChatId } : {}),
+          ...(agentField && !hasParent ? { agent: agentField } : {}),
           ...(origin && typeof origin === 'object' ? { origin: { ...origin } } : {}),
           ...(metadata && typeof metadata === 'object' ? { metadata: { ...metadata } } : {})
         },
@@ -2191,10 +2282,15 @@ export class ChatRepository {
   async deleteChat(chatId, { onlyIf } = {}) {
     if (!this._usable(chatId, 'deleteChat')) return { deleted: false, runIds: [] };
     let proceeded = false;
+    // The life of the chat this delete removes: a chat created again under
+    // the same id once the lock is released keeps its own checkpoints.
+    let instance = null;
     const result = await this._withChatLock(chatId, async () => {
-      const existing = await this._readChat(chatId);
+      const existingDoc = await this.documents.get(CHATS_NAMESPACE, chatId);
+      const existing = toChat(existingDoc);
       if (onlyIf && !onlyIf(existing)) return { deleted: false, runIds: [] };
       proceeded = true;
+      instance = chatInstanceOf(existingDoc);
       // Both halves: the chat document's recent runs and whatever outgrew it
       // and moved to the transcript. Read before either document is removed.
       const retired = (await this._readMessages(chatId)).retiredRunIds;
@@ -2227,7 +2323,9 @@ export class ChatRepository {
         runIds,
         // The sub-agent chats the cascade removes next (`chatDeletion.js`).
         delegateChatIds: Array.isArray(existing?.delegateChatIds) ? existing.delegateChatIds : [],
-        ownerId: existing?.ownerId ?? null
+        ownerId: existing?.ownerId ?? null,
+        // The agent's index entry goes after the chat (below).
+        ...(isAgentId(existing?.agent?.id) ? { agentId: existing.agent.id } : {})
       };
     });
     // The evidence, after the chat document is gone and outside its lock: a
@@ -2238,6 +2336,32 @@ export class ChatRepository {
         await this.evidenceStore().deleteChat(chatId);
       } catch (error) {
         this.logger.error('Evidence of a deleted chat not removed', {
+          component: COMPONENT,
+          chatId,
+          error: error.message
+        });
+      }
+    }
+    // Its compaction checkpoints and the originals they keep (#3192). A
+    // failure leaves their document, which the retention sweep finds.
+    if (proceeded) {
+      try {
+        await this.checkpointStore().deleteChat(chatId, { instance });
+      } catch (error) {
+        this.logger.error('Compaction checkpoints of a deleted chat not removed', {
+          component: COMPONENT,
+          chatId,
+          error: error.message
+        });
+      }
+    }
+    // The chat of an agent leaves the agent's index with it.
+    if (proceeded && result?.agentId) {
+      try {
+        await new AgentChatIndex({ documents: this.documents }).remove(result.agentId, chatId);
+        await new AgentChatTextIndex({ documents: this.documents }).remove(result.agentId, chatId);
+      } catch (error) {
+        this.logger.error('Index entry of a deleted agent chat not removed', {
           component: COMPONENT,
           chatId,
           error: error.message
@@ -2379,6 +2503,8 @@ export class ChatRepository {
       // payloads live in their own documents, which nothing else would ever
       // reach again: a descriptor is the only path to one.
       const discarded = [];
+      // The messages an edit cut off: the turns the person replaced.
+      const edited = [];
       if (replaceFromMessageId) {
         const index = messages.findIndex(entry => entry.id === replaceFromMessageId);
         if (index === -1) {
@@ -2387,6 +2513,7 @@ export class ChatRepository {
           });
         }
         discarded.push(...messages.slice(index));
+        edited.push(...messages.slice(index));
         messages = messages.slice(0, index);
       }
 
@@ -2429,6 +2556,10 @@ export class ChatRepository {
           cap
         });
       }
+      // The checkpoints of the turns an edit cut off go before the transcript
+      // is written: a failure fails the edit, so the next turn never reads
+      // the results of a branch the person threw away.
+      await this._dropCheckpointsOf(chatId, edited, entry);
       // The retired list is carried through untouched: this write replaces the
       // whole transcript document, and dropping the field here would lose the
       // overflow the delete cascade depends on.
@@ -2450,13 +2581,24 @@ export class ChatRepository {
         const derived = deriveChatTitle(entry.content);
         if (derived) patch.title = derived;
       }
-      const savedChat = await this._writeChat(
-        applyChatPatch(
-          chat,
-          released ? { ...patch, ...releasePatchOf(release.patch, storedChat) } : patch
-        ),
-        chatEtag
-      );
+      let savedChat;
+      try {
+        savedChat = await this._writeChat(
+          applyChatPatch(
+            chat,
+            released ? { ...patch, ...releasePatchOf(release.patch, storedChat) } : patch
+          ),
+          chatEtag
+        );
+      } catch (error) {
+        // The transcript is written already: the caller must not report the
+        // message as not saved (an edit is stored, only the chat's summary is not).
+        if (error && typeof error === 'object') {
+          error.transcriptCommitted = true;
+          error.committedMessage = entry;
+        }
+        throw error;
+      }
 
       // After the transcript is written, never before: an artifact that is
       // gone while the descriptor is still stored renders as a broken picture
@@ -2528,6 +2670,10 @@ export class ChatRepository {
       if (index === -1) return { deleted: false, chat };
       const removed = stored.messages[index];
       const messages = [...stored.messages.slice(0, index), ...stored.messages.slice(index + 1)];
+      // The checkpoints of the message's run go first, as with an edit: a
+      // failure fails the delete, so no later turn reads what the deleted
+      // answer found. A question of the run that stays does not keep them.
+      await this._dropCheckpointsOf(chatId, [removed], null);
       await this._writeMessages(chatId, {
         ownerId: chat.ownerId,
         messages,
@@ -2670,6 +2816,34 @@ export class ChatRepository {
       });
       return { attached: true };
     });
+  }
+
+  /**
+   * Remove the compaction checkpoints of the runs whose turns an edit cut
+   * off, before the next run of the chat reads them (#3192): it must not
+   * answer from the results of a branch the person threw away. Runs before
+   * the edited transcript is written; a failure is thrown, so the edit fails
+   * and nothing of it is stored.
+   * @private
+   */
+  async _dropCheckpointsOf(chatId, edited, entry) {
+    // Every run the cut touches, also one whose question stays (a cut at its
+    // answer or at a steer): a checkpoint cannot tell which part of its run
+    // it came from. Only the run that writes the new entry keeps its own.
+    const runIds = [
+      ...new Set(edited.map(message => message?.runId).filter(id => id && id !== entry?.runId))
+    ];
+    if (runIds.length === 0) return;
+    try {
+      await this.checkpointStore().dropRuns(chatId, runIds);
+    } catch (error) {
+      this.logger.warn('Compaction checkpoints of removed turns not removed; the change fails', {
+        component: COMPONENT,
+        chatId,
+        error: error.message
+      });
+      throw error;
+    }
   }
 
   /**

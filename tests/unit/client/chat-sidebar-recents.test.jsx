@@ -231,6 +231,24 @@ describe('deleting a chat from the sidebar', () => {
     expect(sessionStorage.getItem('ai_hub_chat_id_acme')).not.toBe('chat-1');
   });
 
+  test('deleting the open chat of an agent goes to a new chat with that agent', async () => {
+    const agentId = 'agt_' + 'a'.repeat(32);
+    mockApi.fetchChats.mockResolvedValue({
+      items: [
+        { ...chatDoc('chat-7', 'Agent chat', agentId), lastMessageAt: '2026-03-15T09:00:00.000Z' }
+      ],
+      nextCursor: null
+    });
+    const { container } = await renderSidebar(`/agents/${agentId}/chats/chat-7`);
+    await waitFor(() => expect(screen.getByText('Agent chat')).toBeInTheDocument());
+
+    await deleteFirstChat(container);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe(`/agents/${agentId}/chats/new`)
+    );
+  });
+
   test('deleting some other chat leaves the one in front of the user alone', async () => {
     sessionStorage.setItem('ai_hub_chat_id_acme', 'chat-9');
     mockApi.fetchChats.mockResolvedValue({

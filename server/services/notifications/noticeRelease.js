@@ -24,20 +24,27 @@ const COMPONENT = 'NoticeRelease';
  * @returns {Promise<number>} how many events were marked
  */
 export async function releaseNotices(ownerId, records, deps = {}) {
-  const ids = [
-    ...new Set(
-      (records || [])
-        .filter(record => record?.kind === 'notice')
-        .map(record => record.params?.noticeId)
-        .filter(id => typeof id === 'string' && id)
-    )
-  ];
-  if (!ownerId || ids.length === 0) return 0;
+  // The queue files an event under the chat's owner, which can be a pseudonym
+  // of the person (`params.queueOwnerId`).
+  const byOwner = new Map();
+  for (const record of records || []) {
+    const id = record?.kind === 'notice' ? record.params?.noticeId : null;
+    if (typeof id !== 'string' || !id) continue;
+    const queueOwner = String(record.params?.queueOwnerId || ownerId || '');
+    if (!queueOwner) continue;
+    if (!byOwner.has(queueOwner)) byOwner.set(queueOwner, new Set());
+    byOwner.get(queueOwner).add(id);
+  }
+  if (!ownerId || byOwner.size === 0) return 0;
   try {
     // Imported on use: the follow-up module imports the notification producers.
     const markNoticesSeen =
       deps.markNoticesSeen || (await import('../followups/notifyUser.js')).markNoticesSeen;
-    return await markNoticesSeen(String(ownerId), { ids });
+    let marked = 0;
+    for (const [queueOwner, ids] of byOwner) {
+      marked += await markNoticesSeen(queueOwner, { ids: [...ids] });
+    }
+    return marked;
   } catch (error) {
     logger.warn('Read notices could not be marked seen in the queue', {
       component: COMPONENT,

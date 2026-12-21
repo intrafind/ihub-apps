@@ -19,7 +19,7 @@
  * @module shared/guardrails/detect
  */
 
-import { BUILTIN_PATTERNS } from './patterns.js';
+import { BUILTIN_PATTERNS, MAX_SCAN_RANGES } from './patterns.js';
 import { normalizeForMatching, toOriginalRange } from './normalize.js';
 
 /** Most findings one detector reports for one text; the rest are counted, not listed. */
@@ -110,9 +110,10 @@ export function compileWordlist({ words, wholeWord = true }) {
  *
  * @param {RegExp} regex - With the `g` flag
  * @param {string} text
+ * @param {number} [limit] - Stop after this many matches (and one more, so a caller can tell)
  * @returns {Array<{start: number, end: number}>}
  */
-export function matchAll(regex, text) {
+export function matchAll(regex, text, limit = MAX_FINDINGS_PER_DETECTOR * 4) {
   const ranges = [];
   regex.lastIndex = 0;
   let match;
@@ -122,9 +123,38 @@ export function matchAll(regex, text) {
       continue;
     }
     ranges.push({ start: match.index, end: match.index + match[0].length });
-    if (ranges.length > MAX_FINDINGS_PER_DETECTOR * 4) break;
+    if (ranges.length > limit) break;
   }
   return ranges;
+}
+
+/**
+ * The ranges of one built-in detector, overlaps dropped, and whether a scan stopped at its limit.
+ *
+ * @returns {{ranges: Array<{start: number, end: number, kind: string}>, saturated: number}}
+ */
+function builtinRanges(detector, text) {
+  const ranges = [];
+  let saturated = 0;
+  for (const kind of detector.patterns || []) {
+    const pattern = BUILTIN_PATTERNS[kind];
+    if (!pattern) continue;
+    const found = pattern.scan(text);
+    // The scan stops at MAX_SCAN_RANGES without saying so: a full scan may have missed some.
+    if (found.length >= MAX_SCAN_RANGES) saturated += 1;
+    for (const range of found) ranges.push({ ...range, kind });
+  }
+  return { ranges: dropOverlaps(ranges), saturated };
+}
+
+/** The compiled regular expression of a word list, cached per detector. */
+function wordlistRegex(detector, compiled) {
+  let regex = compiled?.get(detector);
+  if (regex === undefined) {
+    regex = compileWordlist(detector);
+    compiled?.set(detector, regex);
+  }
+  return regex;
 }
 
 /**
@@ -138,58 +168,60 @@ export function matchAll(regex, text) {
  * @param {(detector: Object, text: string) => Array<{start: number, end: number}>} [options.runRegex]
  *   How a custom regex runs; receives the normalised text
  * @param {Map<Object, RegExp|null>} [options.compiled] - Cache of compiled word lists, keyed by detector
+ * @param {number} [options.maxPerDetector] - Findings kept per detector kind (default 50, enough to
+ *   show); a caller that counts findings, like model routing, asks for more
  * @returns {{findings: Array<{kind: string, detector: string, start: number, end: number, label?: string}>, truncated: number}}
  */
-export function detectPatterns(text, detectors, { runRegex, compiled } = {}) {
+export function detectPatterns(
+  text,
+  detectors,
+  { runRegex, compiled, maxPerDetector = MAX_FINDINGS_PER_DETECTOR } = {}
+) {
   const normalized = normalizeForMatching(typeof text === 'string' ? text : '');
   const findings = [];
   let truncated = 0;
   const add = (ranges, base) => {
-    let kept = 0;
-    for (const range of ranges) {
-      if (kept >= MAX_FINDINGS_PER_DETECTOR) {
-        truncated += 1;
-        continue;
-      }
-      kept += 1;
+    const kept = ranges.slice(0, maxPerDetector);
+    truncated += ranges.length - kept.length;
+    for (const range of kept) {
       findings.push({ ...base, ...toOriginalRange(normalized, range.start, range.end) });
+    }
+  };
+  const runners = {
+    builtin: detector => {
+      const { ranges, saturated } = builtinRanges(detector, normalized.text);
+      truncated += saturated;
+      for (const kind of detector.patterns || []) {
+        add(
+          ranges.filter(range => range.kind === kind),
+          { kind, detector: 'builtin' }
+        );
+      }
+    },
+    wordlist: detector => {
+      const regex = wordlistRegex(detector, compiled);
+      if (!regex) return;
+      add(matchAll(regex, normalized.text, maxPerDetector * 4), {
+        kind: 'word',
+        detector: 'wordlist',
+        label: detector.label
+      });
+    },
+    regex: detector => {
+      const ranges = runRegex
+        ? runRegex(detector, normalized.text)
+        : matchAll(
+            new RegExp(detector.pattern, `g${detector.flags || ''}`),
+            normalized.text,
+            maxPerDetector * 4
+          );
+      add(ranges, { kind: 'custom', detector: 'regex', label: detector.label });
     }
   };
   for (const detector of Array.isArray(detectors) ? detectors : []) {
     if (!detector || typeof detector !== 'object') continue;
-    if (detector.type === 'builtin') {
-      const ranges = [];
-      for (const kind of detector.patterns || []) {
-        const pattern = BUILTIN_PATTERNS[kind];
-        if (pattern)
-          for (const range of pattern.scan(normalized.text)) ranges.push({ ...range, kind });
-      }
-      const kept = dropOverlaps(ranges);
-      for (const kind of detector.patterns || []) {
-        add(
-          kept.filter(range => range.kind === kind),
-          { kind, detector: 'builtin' }
-        );
-      }
-    } else if (detector.type === 'wordlist') {
-      let regex = compiled?.get(detector);
-      if (regex === undefined) {
-        regex = compileWordlist(detector);
-        compiled?.set(detector, regex);
-      }
-      if (regex) {
-        add(matchAll(regex, normalized.text), {
-          kind: 'word',
-          detector: 'wordlist',
-          label: detector.label
-        });
-      }
-    } else if (detector.type === 'regex') {
-      const ranges = runRegex
-        ? runRegex(detector, normalized.text)
-        : matchAll(new RegExp(detector.pattern, `g${detector.flags || ''}`), normalized.text);
-      add(ranges, { kind: 'custom', detector: 'regex', label: detector.label });
-    }
+    // Other types are run by the server.
+    if (Object.hasOwn(runners, detector.type)) runners[detector.type](detector);
   }
   findings.sort((a, b) => a.start - b.start || b.end - a.end);
   return { findings, truncated };

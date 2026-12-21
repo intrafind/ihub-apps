@@ -1,0 +1,305 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Assemble the app a chat of an agent runs with (feature `agents`).
+ *
+ * An agent chat runs on the chat engine like any app chat. The agent is not a
+ * config app: this module builds the app object from the stored agent, through
+ * the ceiling of personal apps (`services/userApps/ceiling.js`), so a model,
+ * a connected system or a project reaches the chat only when the person the
+ * agent runs as may use it. The agent always runs as its owner, so the ceiling
+ * is asked with the owner as runner and owner at once.
+ *
+ * The system prompt is assembled in a fixed order, each part cut to its share
+ * of the model's input budget (the context window minus the answer):
+ *
+ *   1. who the agent is, its goal and its instructions (never cut);
+ *   2. its memory, at most 10 %;
+ *   3. recent work of its chats (title, end state, result), at most 5 %;
+ *   4. the open items its chats left, at most 3 %.
+ *
+ * The budget is counted in characters, four to a token. Pure: what had to be
+ * looked up comes in as arguments.
+ *
+ * @module services/run/assemble/fromAgent
+ */
+
+import { personalAppBase } from '../../../../shared/userAppContent.js';
+import configCache from '../../../configCache.js';
+import { isFeatureEnabled } from '../../../featureRegistry.js';
+import { PLANNED_MODE_FEATURE } from '../../agents/planToolIds.js';
+import { effectiveUserApp } from '../../userApps/ceiling.js';
+
+/** Characters per token for the budget. */
+export const CHARS_PER_TOKEN = 4;
+
+/** The share of the input budget each part may take. */
+export const AGENT_PROMPT_SHARES = Object.freeze({ memory: 0.1, notes: 0.05, openItems: 0.03 });
+
+/** Context window and answer size assumed when the model names none. */
+const FALLBACK_CONTEXT_WINDOW = 32_000;
+const FALLBACK_MAX_OUTPUT = 4_096;
+
+/** The recent chats the notes read. */
+const MAX_NOTE_ENTRIES = 10;
+
+/** The mark at the end of a part that was cut. */
+export const CUT_MARK = '\n[… shortened]';
+
+/** The languages every text of the app object is written in. */
+const LANGUAGES = Object.freeze(['en', 'de']);
+
+/** One text for every language: the agent's texts are not translated. */
+function everyLanguage(text) {
+  return Object.fromEntries(LANGUAGES.map(language => [language, text]));
+}
+
+/**
+ * The input budget of a model in characters: context window minus the
+ * answer, four characters to a token.
+ *
+ * @param {{contextWindow?: number, maxOutputTokens?: number}|null|undefined} model
+ * @returns {number}
+ */
+export function inputBudgetChars(model) {
+  const window = Number(model?.contextWindow) > 0 ? Number(model.contextWindow) : null;
+  const contextWindow = window ?? FALLBACK_CONTEXT_WINDOW;
+  const output =
+    Number(model?.maxOutputTokens) > 0 ? Number(model.maxOutputTokens) : FALLBACK_MAX_OUTPUT;
+  const tokens = Math.max(contextWindow - Math.min(output, contextWindow / 2), 1_000);
+  return tokens * CHARS_PER_TOKEN;
+}
+
+/**
+ * A text cut to at most `max` characters, with {@link CUT_MARK} when it was cut.
+ *
+ * @param {string} text
+ * @param {number} max
+ * @returns {string}
+ */
+export function cutTo(text, max) {
+  const value = String(text ?? '');
+  if (value.length <= max) return value;
+  if (max <= CUT_MARK.length) return '';
+  return value.slice(0, max - CUT_MARK.length) + CUT_MARK;
+}
+
+/** One line of the recent work of a chat. */
+function noteLine(entry) {
+  const parts = [`- ${String(entry.activityAt || '').slice(0, 10)} "${entry.title || 'Untitled'}"`];
+  if (entry.endState) parts.push(`ended ${entry.endState}`);
+  const line = parts.join(': ');
+  return entry.result ? `${line}. ${String(entry.result).replace(/\s+/g, ' ').trim()}` : line;
+}
+
+/**
+ * The system prompt of an agent chat.
+ *
+ * @param {Object} params
+ * @param {Object} params.agent - The stored agent (`AgentRepository`).
+ * @param {{body?: string}|null} [params.memory] - Its memory (`AgentMemoryStore.get`).
+ * @param {Object[]} [params.entries] - Its index entries, last activity first.
+ * @param {Object|null} [params.model] - The model the chat runs on, for the budget.
+ * @param {boolean} [params.planned] - The agent works with a plan (planned mode, while it is on).
+ * @returns {string}
+ */
+export function agentSystemPrompt({
+  agent,
+  memory = null,
+  entries = [],
+  model = null,
+  planned = false
+}) {
+  const content = agent?.content || {};
+  const budget = inputBudgetChars(model);
+  const sections = [];
+
+  const owner = agent?.ownerName || agent?.ownerId || 'its owner';
+  sections.push(
+    planned
+      ? [
+          `You are "${content.name}", an agent that works for ${owner}, with a plan.`,
+          'For a task of more than one step, first look around with your tools (they only read),',
+          'so you know what the task needs. Then call plan_set with the whole plan: the steps in',
+          'order and the criteria the result must meet. The plan then runs step by step in this',
+          'chat, after the user approves it when they asked for that, and its result is your',
+          'answer. A question you can answer at once, you answer directly, without a plan.',
+          'When the user asks for changes to a plan, write the whole new plan with plan_set.',
+          'When the user refers to earlier work, look it up with search_chats and read_chat.'
+        ].join(' ')
+      : [
+          `You are "${content.name}", an agent that works for ${owner}.`,
+          'You work towards your goal on your own: decide the next step, use your tools, and check',
+          'your result before you end. Say plainly what you did, what you found, and what is left.',
+          'When the user refers to earlier work, look it up with search_chats and read_chat.',
+          'For work of three steps or more, keep a to-do list with todo_write and update it as you go.',
+          'Before you start and at natural checkpoints, tell the user in one or two sentences what you',
+          'found or finished and what you do next.',
+          'Before your final answer, call finish_run with how the run ends.'
+        ].join(' ')
+  );
+  sections.push(`## Your goal\n${content.goal}`);
+  if (content.instructions && content.instructions.trim() !== '') {
+    sections.push(`## Your instructions\n${content.instructions}`);
+  }
+
+  const memoryBody = typeof memory?.body === 'string' ? memory.body.trim() : '';
+  if (memoryBody) {
+    sections.push(
+      `## Your memory\nWhat you and your owner kept across chats:\n${cutTo(
+        memoryBody,
+        Math.floor(budget * AGENT_PROMPT_SHARES.memory)
+      )}`
+    );
+  }
+
+  const list = Array.isArray(entries) ? entries : [];
+  const notes = list
+    .filter(entry => entry && (entry.endState || entry.result))
+    .slice(0, MAX_NOTE_ENTRIES)
+    .map(noteLine);
+  if (notes.length > 0) {
+    sections.push(
+      `## Your recent work\n${cutTo(notes.join('\n'), Math.floor(budget * AGENT_PROMPT_SHARES.notes))}`
+    );
+  }
+
+  const openItems = [];
+  for (const entry of list) {
+    for (const item of entry?.openItems || []) {
+      openItems.push(`- ${item} (from "${entry.title || 'Untitled'}")`);
+    }
+  }
+  if (openItems.length > 0) {
+    sections.push(
+      `## Open items\nLeft open by earlier chats; take them up when they belong to the task:\n${cutTo(
+        openItems.join('\n'),
+        Math.floor(budget * AGENT_PROMPT_SHARES.openItems)
+      )}`
+    );
+  }
+  return sections.join('\n\n');
+}
+
+/**
+ * The stored agent in the shape of a personal app record, for the ceiling.
+ * Only what the ceiling decides is copied: model and tools.
+ *
+ * @param {Object} agent
+ * @returns {Object}
+ */
+export function agentAsPersonalRecord(agent) {
+  const content = agent?.content || {};
+  const tools = content.tools || {};
+  return {
+    id: agent.id,
+    owner: { id: agent.ownerId },
+    content: {
+      ...(content.model ? { preferredModel: content.model } : {}),
+      capabilities: {
+        upload: tools.upload === true,
+        webSearch: tools.webSearch === true,
+        skills: content.skills === true,
+        integrations: Array.isArray(tools.integrations) ? tools.integrations : [],
+        projects: Array.isArray(tools.projects) ? tools.projects : []
+      }
+    }
+  };
+}
+
+/**
+ * The settings the ceiling decides an agent with: everything the agent asks
+ * for is offered, so what its owner may use decides alone. The admin's limit
+ * on page reads of personal apps still applies.
+ *
+ * @param {Object} agent
+ * @param {Object} [userAppSettings] - `currentUserAppSettings()`, for the page-read limit.
+ * @returns {Object}
+ */
+export function agentCeilingSettings(agent, userAppSettings = null) {
+  const bindings = agent?.content?.tools?.integrations;
+  return {
+    limits: { ownerSnapshotMaxAgeDays: 0 },
+    capabilities: {
+      modelChoice: true,
+      upload: true,
+      webSearch: true,
+      skills: true,
+      projects: true,
+      integrations: (Array.isArray(bindings) ? bindings : [])
+        .filter(binding => typeof binding?.id === 'string' && binding.id !== 'ihub')
+        .map(binding => ({ id: binding.id, actions: [...(binding.actions || [])] })),
+      webSearchLimits: {
+        maxPageReads: userAppSettings?.capabilities?.webSearchLimits?.maxPageReads
+      }
+    }
+  };
+}
+
+/**
+ * The app a chat of the agent runs with, for its owner.
+ *
+ * @param {Object} agent - The stored agent.
+ * @param {Object} params
+ * @param {Object} params.owner - `req.user` of the owner, with resolved permissions.
+ * @param {Object} params.catalog - `userAppCatalog({ owner, runner: owner })`.
+ * @param {{body?: string}|null} [params.memory]
+ * @param {Object[]} [params.entries]
+ * @param {Object[]} [params.models] - The configured models, for the budget.
+ * @param {Object} [params.userAppSettings]
+ * @returns {{app: Object, capabilities: Object[], approval: {mode: string, chatGrants: boolean}}}
+ */
+export function assembleAgentApp(
+  agent,
+  { owner, catalog, memory = null, entries = [], models = [], userAppSettings = null }
+) {
+  const record = agentAsPersonalRecord(agent);
+  const decided = effectiveUserApp(record, {
+    runner: owner,
+    owner,
+    settings: agentCeilingSettings(agent, userAppSettings),
+    catalog
+  });
+  const content = agent.content || {};
+  const app = personalAppBase(agent.id);
+  // Key by key from what the ceiling wrote; nothing of the agent is spread.
+  for (const key of [
+    'allowedModels',
+    'disallowModelSelection',
+    'preferredModel',
+    'upload',
+    'websearch',
+    'skillSettings',
+    'skills',
+    'integrations',
+    'features',
+    'projects',
+    'toolApproval'
+  ]) {
+    if (decided.app[key] !== undefined) app[key] = decided.app[key];
+  }
+  app.inputMode = { ...app.inputMode, type: 'multiline' };
+  app.allowEmptyContent = false;
+  app.name = everyLanguage(content.name);
+  app.description = everyLanguage(content.description || '');
+  if (content.icon) app.icon = content.icon;
+  if (content.color) app.color = content.color;
+
+  const modelId = app.preferredModel || null;
+  const model =
+    (modelId && models.find(entry => entry?.id === modelId)) ||
+    models.find(entry => entry?.default === true) ||
+    null;
+  // Planned mode (`agents/planTools.js`), while it is on: the chat offers
+  // `plan_set`, with the tools the plan's steps may name. Off, the agent
+  // works in free mode.
+  const planned =
+    content.mode === 'planned' &&
+    isFeatureEnabled(PLANNED_MODE_FEATURE, configCache.getFeatures?.() || {});
+  app.system = everyLanguage(agentSystemPrompt({ agent, memory, entries, model, planned }));
+  if (planned) {
+    app.plannedMode = { id: agent.id, content: { tools: content.tools || {} } };
+  }
+  return { app, capabilities: decided.capabilities, approval: decided.approval };
+}

@@ -104,6 +104,24 @@ function rowsBy(events, keyOf, limit = TOP_ROWS) {
     .slice(0, limit);
 }
 
+/**
+ * What the browser check did (#4432, level 1): warnings it would have shown
+ * in test mode, and what people did after one it showed.
+ */
+function browserOf(events) {
+  const browser = { wouldWarn: 0, masked: 0, edited: 0, people: 0 };
+  const people = new Set();
+  for (const event of events) {
+    if (event.src !== 'browser') continue;
+    if (event.type === 'browser_would_warn') browser.wouldWarn += 1;
+    else if (event.type === 'masked_in_browser') browser.masked += 1;
+    else if (event.type === 'edited') browser.edited += 1;
+    if (event.uid) people.add(event.uid);
+  }
+  browser.people = people.size;
+  return browser;
+}
+
 /** Events per bucket and action; buckets without events are zero. */
 function seriesOf(events, resolved) {
   const step = resolved.granularity === 'hour' ? HOUR_MS : DAY_MS;
@@ -160,8 +178,13 @@ export async function getGuardrailSummary(params = {}, now = Date.now()) {
   if (cached && now - cached.at < CACHE_TTL_MS) return cached.value;
   if (resolved.to >= now - DAY_MS) await flushGuardrailEvents().catch(() => {});
 
-  const events = await eventsIn(resolved.from, resolved.to);
-  const previous = await eventsIn(resolved.previous.from, resolved.previous.to);
+  const all = await eventsIn(resolved.from, resolved.to);
+  // What browsers reported is counted only as such: the server checks the
+  // same message as well, so in the hit counts it would count twice.
+  const events = all.filter(event => event.src !== 'browser');
+  const previous = (await eventsIn(resolved.previous.from, resolved.previous.to)).filter(
+    event => event.src !== 'browser'
+  );
   const value = {
     ...windowInfo(resolved),
     generatedAt: new Date(now).toISOString(),
@@ -180,7 +203,8 @@ export async function getGuardrailSummary(params = {}, now = Date.now()) {
     bySurface: rowsBy(events, event => event.surf),
     byStage: rowsBy(events, event => event.stage),
     byKind: rowsBy(events, event => Object.keys(event.kinds || {})),
-    bySource: rowsBy(events, event => event.src)
+    bySource: rowsBy(all, event => event.src),
+    browser: browserOf(all)
   };
   cache.set(key, { at: now, value });
   while (cache.size > 50) cache.delete(cache.keys().next().value);

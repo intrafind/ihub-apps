@@ -58,7 +58,8 @@ import {
 } from '../services/userApps/userAppAccess.js';
 import {
   getUserWorkflowRepository,
-  isUserWorkflowId
+  isUserWorkflowId,
+  pickContent
 } from '../services/userWorkflows/UserWorkflowRepository.js';
 import {
   canHoldUserWorkflows,
@@ -85,11 +86,18 @@ import {
   validateContent
 } from '../services/userWorkflows/userWorkflowDefinition.js';
 import { startWorkflow } from '../services/workflow/startWorkflow.js';
+import { getWorkflowEngineV2, isV2State } from '../services/workflow/v2/engine.js';
+import { getDefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
+import { planSearchesTheWeb, workflowOfPlan } from '../services/agents/planToWorkflow.js';
+import { resolveWebSearchEngine } from '../services/tools/webSearchResolver.js';
+import { loadTools } from '../services/tools/catalog.js';
+import { AUTO_ENGINE } from '../services/search/webSearchEngines.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import { assertProjectInputs } from '../services/workflow/projectNodes.js';
 import {
   userWorkflowBodySchema,
   userWorkflowDuplicateSchema,
+  userWorkflowFromPlanSchema,
   userWorkflowRunSchema,
   userWorkflowSharesSchema,
   userWorkflowTransferSchema
@@ -504,15 +512,28 @@ export async function assertPersonalRestartAllowed(req, workflowId, definition) 
  * ones personal workflows may use, and the owner and the caller may use what
  * they need. Used by the chat's `@mention` and by the workflow runner.
  *
+ * A fixed agent (`agents`, mode `fixed`) names the `revision` its owner
+ * pinned: the run follows that saved revision, checked like the current one,
+ * while the access is the workflow's as it is now.
+ *
  * @param {Object} user - The person who chats; the run acts for them.
  * @param {string} workflowId - `uwf_…`
+ * @param {Object} [options]
+ * @param {number} [options.revision] - The saved revision to run instead of the current one.
+ * @param {boolean} [options.pinning] - The caller pins `revision` now (sets or changes
+ *   an agent's procedure): only someone who may edit the workflow may pin one
+ *   other than the current; a share to use sees no history.
  * @returns {Promise<{workflow: Object, record: Object}|null>} null when the
  *   feature is off, the caller cannot hold personal workflows, or the
  *   workflow does not exist for them (nothing confirms that it does).
  * @throws {ServiceError} With a message for the person when they may see the
  *   workflow but not run it, or a step needs what they may not use.
  */
-export async function personalWorkflowForChat(user, workflowId) {
+export async function personalWorkflowForChat(
+  user,
+  workflowId,
+  { revision = null, pinning = false } = {}
+) {
   if (!isUserWorkflowId(workflowId)) return null;
   const features = configCache.getFeatures();
   if (
@@ -531,8 +552,23 @@ export async function personalWorkflowForChat(user, workflowId) {
     if (error?.code === 'NOT_FOUND') return null;
     throw error;
   }
-  const { record, owner, permissions } = loaded;
+  const { owner, permissions } = loaded;
   if (!permissions.canRun) throw refusal('You cannot run this workflow');
+  let record = loaded.record;
+  if (Number.isInteger(revision) && revision !== record.revision) {
+    if (pinning && !permissions.canEdit) {
+      throw refusal('You can use only the current version of a workflow shared with you');
+    }
+    // The revision runs with the workflow's access and owner as they are now.
+    const version = await deps.repo.getVersion(workflowId, revision);
+    if (!version) {
+      throw refusal(
+        `Version ${revision} of this workflow is no longer kept`,
+        'USER_WORKFLOW_VERSION_GONE'
+      );
+    }
+    record = { ...record, ...pickContent(version), revision };
+  }
   const problems = structuralProblems(record.definition, userWorkflowCatalog());
   if (problems.length) {
     throw refusal(problems[0].message, 'USER_WORKFLOW_STEP_NOT_ALLOWED', { problems });
@@ -709,8 +745,13 @@ export function parseWorkflowDraftRequest(body) {
  * @param {import('express').Express} app
  * @param {Object} [dependencies]
  * @param {{complete: Function}} [dependencies.llmClient] - The model client of the step draft.
+ * @param {Object} [dependencies.workflowEngineV2] - Tests: the engine a saved plan is read from.
+ * @param {Object} [dependencies.workflowDefinitions] - Tests: the store of the run's plan.
  */
-export default function registerUserWorkflowRoutes(app, { llmClient = null } = {}) {
+export default function registerUserWorkflowRoutes(
+  app,
+  { llmClient = null, workflowEngineV2 = null, workflowDefinitions = null } = {}
+) {
   const gate = [
     requireFeature(WORKFLOWS_FEATURE),
     requireFeature(USER_WORKFLOWS_FEATURE),
@@ -878,6 +919,75 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
       res.json(draft);
     }
   );
+
+  /**
+   * @swagger
+   * /api/user-workflows/_from-plan:
+   *   post:
+   *     summary: Save the finished plan of a planned agent's run as a personal workflow
+   *     description: |
+   *       Body `{ runId, name? }`: a completed run of the caller that wrote its own plan.
+   *       The new workflow has the plan's steps in their order and its done criteria as
+   *       the Check step. The approvals of the plan and the agent's own prompt are left
+   *       out; web search becomes the first web search engine the caller may use. Answers 201
+   *       with the workflow and its `Location`. 404 `NOT_FOUND` for a run that is not the
+   *       caller's; 400 `VALIDATION_FAILED` for a run that is not a finished plan.
+   *     tags:
+   *       - Workflows
+   */
+  app.post(buildServerPath(`${base}/_from-plan`), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    if (!mayCreateUserWorkflows(req.user)) {
+      throw refusal('You cannot create workflows');
+    }
+    const body = userWorkflowFromPlanSchema.parse(req.body || {});
+    assertValidId(body.runId, 'run');
+    const engine = workflowEngineV2 || getWorkflowEngineV2();
+    const state = await engine.getState(body.runId);
+    // Only the person who ran it keeps a plan: anyone else learns nothing of the run.
+    const startedBy = state?.data?._workflow?.startedBy;
+    if (!isV2State(state) || !startedBy || String(startedBy) !== String(req.user.id)) {
+      throw new ServiceError('NOT_FOUND', 'Run not found');
+    }
+    const definitions = workflowDefinitions || getDefinitionStore();
+    let record;
+    try {
+      record = await definitions.get(body.runId, { cache: false });
+    } catch (error) {
+      if (error.code === 'WORKFLOW_DEFINITION_MISSING') {
+        throw new ServiceError(
+          'WORKFLOW_DEFINITION_MISSING',
+          'The plan of this run is no longer kept'
+        );
+      }
+      throw error;
+    }
+    if (record.source?.locked !== false) {
+      throw new ServiceError(
+        'VALIDATION_FAILED',
+        'This run follows a workflow, not a plan of its own'
+      );
+    }
+    if (state.status !== 'completed') {
+      throw new ServiceError('VALIDATION_FAILED', 'Only a plan that finished can be saved');
+    }
+    // The engine the plan's own web search took for this person (`auto`).
+    const searchEngine = planSearchesTheWeb(record.definition)
+      ? (resolveWebSearchEngine(AUTO_ENGINE, { user: req.user, tools: await loadTools() })?.id ??
+        null)
+      : null;
+    const built = workflowOfPlan(record.definition, { name: body.name, engine: searchEngine });
+    if (built.error) throw refusal(built.error, 'USER_WORKFLOW_STEP_NOT_ALLOWED');
+    const content = checkedContent('uwf_new', { workflow: built.workflow });
+    await createOwned(
+      req,
+      res,
+      deps,
+      content,
+      { scope: 'run', id: body.runId },
+      copy => `Saved the plan of run ${body.runId} as personal workflow ${copy.id}`
+    );
+  });
 
   /**
    * @swagger

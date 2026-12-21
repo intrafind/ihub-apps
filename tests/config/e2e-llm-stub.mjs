@@ -27,6 +27,14 @@
  *   the author's latest message (see {@link APP_REVISE_MARKERS}). The other markers
  *   above (`e2e-slow`, `e2e-fail`, …) still apply to such a request, and match
  *   anywhere in its user message, earlier turns included.
+ * - A goal check of "Work until done" (`services/agents/goalCheck.js`, recognised by
+ *   its instructions) is answered with a verdict: `impossible` when the goal says
+ *   `e2e-goal-impossible`, `not_met` until the agent was sent on once, then `met`
+ *   (see {@link goalVerdictFor}). The agent's turn after a `not_met` answers
+ *   `E2E continued the goal (turn N)`.
+ * - The grading of a Check step (recognised by its instructions) meets every
+ *   criterion (see {@link checkGradingFor}); a criterion that says
+ *   `e2e-check-unshaped` gets the default reply, so that Check fails.
  * - `GET /v1/models` lists the stub's models.
  * - `GET /__last-request` returns the body of the last chat request the stub got
  *   (`{ body, aborted }`, or `{ body: null, aborted: false }`), so a spec can assert
@@ -531,7 +539,76 @@ function textOf(content) {
 function replyFor(messages = []) {
   const users = messages.filter(message => message.role === 'user');
   const last = textOf(users.at(-1)?.content);
+  // The guidance of a goal check that found the goal not met yet.
+  if (last.startsWith(GOAL_GUIDANCE_LINE)) {
+    return { last, reply: `E2E continued the goal (turn ${users.length})` };
+  }
   return { last, reply: `E2E reply to: ${last} (turn ${users.length})` };
+}
+
+/** The first line of the goal check's instructions and of its guidance to the agent. */
+const GOAL_CHECK_LINE = 'You check whether an agent has reached a goal.';
+const GOAL_GUIDANCE_LINE = '[system] Goal check: the goal is not met yet.';
+
+/**
+ * The verdict of a goal check, or `null` for any other request: `impossible`
+ * when the goal carries `e2e-goal-impossible`; else `not_met` until the
+ * conversation shows the agent was sent on once (the guidance appears in it as
+ * a note to the agent), then `met`.
+ *
+ * @param {Object} body - The chat request body
+ * @returns {string|null}
+ */
+export function goalVerdictFor(body) {
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const system = messages.find(message => message.role === 'system');
+  if (!textOf(system?.content).startsWith(GOAL_CHECK_LINE)) return null;
+  const user = textOf(messages.findLast(message => message.role === 'user')?.content);
+  const goal = /<goal>\n([\s\S]*?)\n<\/goal>/.exec(user)?.[1] ?? '';
+  if (goal.includes('e2e-goal-impossible')) {
+    return JSON.stringify({
+      verdict: 'impossible',
+      reason: 'The goal needs access the agent does not have.'
+    });
+  }
+  if (!user.includes('[note to the agent]')) {
+    return JSON.stringify({
+      verdict: 'not_met',
+      reason: 'The answer names the first part only. The rest of the goal is still open.'
+    });
+  }
+  return JSON.stringify({ verdict: 'met', reason: 'The answer covers every part of the goal.' });
+}
+
+/** The first sentence of the Check step's grading instructions (`CheckStep.js`). */
+const CHECK_GRADE_LINE = 'Grade the text in the data block "target" against each criterion';
+/** A criterion with this marker gets a reply that is not a grading, so the Check fails. */
+const CHECK_UNSHAPED_MARKER = 'e2e-check-unshaped';
+
+/**
+ * The grading of a Check step, or `null` for any other request: every
+ * criterion the request names (`"id": "c1"` in its data block) is met, so a
+ * workflow or a plan that ends with a Check finishes.
+ *
+ * @param {Object} body - The chat request body
+ * @returns {string|null}
+ */
+export function checkGradingFor(body) {
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const text = messages.map(message => textOf(message.content)).join('\n');
+  if (!text.includes(CHECK_GRADE_LINE) || text.includes(CHECK_UNSHAPED_MARKER)) return null;
+  // Every criterion of the "criteria" block: `{ "id": …, "text": … }`, named
+  // ids (`short`) as well as the numbered ones (`c1`).
+  const ids = [
+    ...new Set([...text.matchAll(/"id":\s*"([^"]+)",\s*"text":/g)].map(match => match[1]))
+  ];
+  return JSON.stringify({
+    criteria: (ids.length ? ids : ['c1']).map(id => ({
+      id,
+      met: true,
+      reason: 'The text meets this criterion.'
+    }))
+  });
 }
 
 function readBody(req) {
@@ -1128,6 +1205,8 @@ export function startLlmStub(
       if (!(await waitUnlessClosed(res, slowMs))) return;
     }
     const reply =
+      goalVerdictFor(body) ??
+      checkGradingFor(body) ??
       revisionFor(last) ??
       workflowDraftFor(body) ??
       wholeWorkflowDraftFor(body) ??

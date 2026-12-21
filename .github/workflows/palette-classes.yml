@@ -32,6 +32,7 @@ jobs:
   check:
     name: Palette colour classes
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout PR head

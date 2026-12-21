@@ -23,6 +23,7 @@ import { requireFeature } from '../../featureRegistry.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { logAudit } from '../../services/AuditLogService.js';
+import { languageOf } from '../notifications.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import {
   announcementInputSchema,
@@ -44,7 +45,7 @@ function parse(schema, body) {
   const result = schema.safeParse(body ?? {});
   if (!result.success) {
     throw new ServiceError('VALIDATION_FAILED', 'The announcement is not valid', {
-      details: result.error.issues
+      details: { issues: result.error.issues }
     });
   }
   return result.data;
@@ -52,7 +53,11 @@ function parse(schema, body) {
 
 function rethrow(error) {
   if (error?.code === 'VALIDATION_FAILED' && !(error instanceof ServiceError)) {
-    throw new ServiceError('VALIDATION_FAILED', error.message);
+    throw new ServiceError(
+      'VALIDATION_FAILED',
+      error.message,
+      error.issues ? { details: { issues: error.issues } } : undefined
+    );
   }
   throw error;
 }
@@ -116,7 +121,7 @@ export default function registerAdminAnnouncementRoutes(app, deps = {}) {
       store.counts(),
       // The admin's own view of iFinder's announcements, read only: they are
       // edited in iFinder. iFinder returns no counts.
-      enabled ? ifinder.list(req.user, { fresh: true }) : []
+      enabled ? ifinder.list(req.user, { fresh: true, language: languageOf(req) }) : []
     ]);
     const now = store.now();
     res.json({

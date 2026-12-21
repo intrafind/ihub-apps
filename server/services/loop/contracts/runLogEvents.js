@@ -347,7 +347,24 @@ export const messageUserData = z.object({
   /** ... who sent it, in the run's identity mode. */
   by: z.string().nullable().optional(),
   /** ... when it was sent. */
-  at: z.string().optional()
+  at: z.string().optional(),
+  /**
+   * The content guardrails the person overruled to send it (#4432): id, name,
+   * action, kinds with counts, reason, time. Never the text that matched.
+   */
+  guardrailOverrides: z
+    .array(
+      z.object({
+        guardrailId: z.string(),
+        name: z.string(),
+        action: z.enum(['warn', 'block']),
+        kinds: z.record(z.string(), z.number()),
+        reason: z.string().optional(),
+        at: z.string()
+      })
+    )
+    .max(20)
+    .optional()
 });
 
 export const messageAssistantData = z.object({
@@ -626,6 +643,61 @@ export const budgetExhaustedData = z.object({
   limits: budgetLimitsSchema.prefault({})
 });
 
+/**
+ * A goal check of a run that works until done (feature `goalRuns`,
+ * `services/agents/goalCheck.js`). `outcome` says what follows: the run goes
+ * on (`continue`), or the goal ended met, impossible, not met with the checks
+ * used up, without progress, or with a check that failed.
+ */
+export const goalCheckedData = z.object({
+  checkId: z.string().min(1).max(40),
+  check: z.number().int().positive(),
+  step: z.number().int().nonnegative().prefault(0),
+  status: z.enum(['running', 'completed']),
+  verdict: z.enum(['not_met', 'met', 'impossible', 'failed']).optional(),
+  reason: z.string().max(600).optional(),
+  outcome: z.enum(['continue', 'met', 'impossible', 'not_met', 'no_progress', 'failed']).optional(),
+  /**
+   * How the goal left the run when this check ended it open: kept in the
+   * journal so a run whose answer is stored after a restart keeps its end
+   * (`goalCheck.restoreGoalEnd`).
+   */
+  end: z
+    .object({
+      endState: z.enum(['needs_attention', 'blocked']),
+      reason: z.enum([
+        'goal_impossible',
+        'no_progress',
+        'goal_not_met',
+        'goal_check_failed',
+        'budget_tokens',
+        'budget_time',
+        'budget_rounds'
+      ]),
+      result: z.string().max(600),
+      open: z.array(z.string().max(600)).max(10).prefault([]),
+      continues: z.boolean().optional()
+    })
+    .optional()
+});
+
+/**
+ * The to-do list an agent set with `todo_write` (`services/agents/todoList.js`):
+ * the whole list, as the server checked it, for the call that set it.
+ */
+export const todoUpdatedData = z.object({
+  callId: z.string().min(1).max(200),
+  step: z.number().int().nonnegative().prefault(0),
+  items: z
+    .array(
+      z.object({
+        text: z.string().min(1).max(200),
+        status: z.enum(['pending', 'in_progress', 'done'])
+      })
+    )
+    .max(30)
+});
+
 /** Calls a compaction condensed, per activity kind (server `utils/toolDisplay`). */
 export const compactionKindsSchema = z.object({
   search: z.number().int().nonnegative().prefault(0),
@@ -728,6 +800,8 @@ export const runLogEventSchema = z.discriminatedUnion('type', [
     type: z.literal(RUN_LOG_EVENTS.CONTEXT_COMPACTION),
     data: contextCompactionData
   }),
+  z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.GOAL_CHECK), data: goalCheckedData }),
+  z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.TODO_LIST), data: todoUpdatedData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.HUMAN_EVENT), data: humanEventData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.SOURCES_ADDED), data: sourcesAddedData }),
   z.object({
@@ -763,6 +837,8 @@ export const runLogEventDataSchemas = Object.freeze({
   [RUN_LOG_EVENTS.BUDGET_CHECKPOINT]: budgetCheckpointData,
   [RUN_LOG_EVENTS.BUDGET_EXHAUSTED]: budgetExhaustedData,
   [RUN_LOG_EVENTS.CONTEXT_COMPACTION]: contextCompactionData,
+  [RUN_LOG_EVENTS.GOAL_CHECK]: goalCheckedData,
+  [RUN_LOG_EVENTS.TODO_LIST]: todoUpdatedData,
   [RUN_LOG_EVENTS.HUMAN_EVENT]: humanEventData,
   [RUN_LOG_EVENTS.SOURCES_ADDED]: sourcesAddedData,
   [RUN_LOG_EVENTS.KNOWLEDGE_SCOPE]: knowledgeScopeData,

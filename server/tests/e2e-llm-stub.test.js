@@ -17,6 +17,8 @@ import {
   HANG_AUTO_RELEASE_MS,
   STUB_MODEL_ID,
   STUB_TOOLS_MODEL_ID,
+  checkGradingFor,
+  goalVerdictFor,
   parseMarker,
   planFor,
   startLlmStub
@@ -801,5 +803,90 @@ describe('e2e model stub with a suite’s own script', () => {
     } finally {
       await new Promise(resolve => server.close(resolve));
     }
+  });
+});
+
+describe('the goal check of Work until done', () => {
+  const check = (goal, conversation) => ({
+    messages: [
+      { role: 'system', content: 'You check whether an agent has reached a goal. More.' },
+      {
+        role: 'user',
+        content: `<goal>\n${goal}\n</goal>\n\n<done_when>\nx\n</done_when>\n\n<conversation>\n${conversation}\n</conversation>`
+      }
+    ]
+  });
+
+  test('is not met until the agent was sent on once, then met', () => {
+    assert.equal(JSON.parse(goalVerdictFor(check('Report', '[agent] A.'))).verdict, 'not_met');
+    assert.equal(
+      JSON.parse(goalVerdictFor(check('Report', '[agent] A.\n\n[note to the agent] go on')))
+        .verdict,
+      'met'
+    );
+  });
+
+  test('is impossible for a goal with the marker, and answers nothing else', () => {
+    assert.equal(
+      JSON.parse(goalVerdictFor(check('e2e-goal-impossible', ''))).verdict,
+      'impossible'
+    );
+    assert.equal(goalVerdictFor({ messages: [{ role: 'user', content: 'hi' }] }), null);
+  });
+});
+
+describe('the grading of a Check step', () => {
+  test('meets every criterion the request names, and answers nothing else', () => {
+    const body = {
+      messages: [
+        { role: 'system', content: 'Values and documents come as data blocks.' },
+        {
+          role: 'user',
+          content:
+            'Grade the text in the data block "target" against each criterion in the data block "criteria".\n' +
+            '[{\n  "id": "c1",\n  "text": "Names three"\n}, {\n  "id": "c2",\n  "text": "Short"\n}]'
+        }
+      ]
+    };
+    const graded = JSON.parse(checkGradingFor(body));
+    assert.deepEqual(
+      graded.criteria.map(entry => [entry.id, entry.met]),
+      [
+        ['c1', true],
+        ['c2', true]
+      ]
+    );
+    assert.equal(checkGradingFor({ messages: [{ role: 'user', content: 'hi' }] }), null);
+  });
+
+  test('grades criteria with named ids too', () => {
+    const body = {
+      messages: [
+        {
+          role: 'user',
+          content:
+            'Grade the text in the data block "target" against each criterion in the data block "criteria".\n' +
+            '[{\n  "id": "short",\n  "text": "Short"\n}]'
+        }
+      ]
+    };
+    assert.deepEqual(
+      JSON.parse(checkGradingFor(body)).criteria.map(entry => entry.id),
+      ['short']
+    );
+  });
+
+  test('answers no grading when a criterion carries the unshaped marker', () => {
+    const body = {
+      messages: [
+        {
+          role: 'user',
+          content:
+            'Grade the text in the data block "target" against each criterion in the data block "criteria".\n' +
+            '[{\n  "id": "c1",\n  "text": "Names the topic e2e-check-unshaped"\n}]'
+        }
+      ]
+    };
+    assert.equal(checkGradingFor(body), null);
   });
 });

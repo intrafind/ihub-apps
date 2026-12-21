@@ -41,6 +41,7 @@ import { buildRunActivity } from '../../../shared/run/runActivity.js';
 import { normalizePlaces, sharablePlaces } from '../../../shared/run/places.js';
 import { observeEmittedEnvelopes, projectLedgerEvent } from '../loop/RunStream.js';
 import logger from '../../utils/logger.js';
+import { MAX_TODO_ITEMS, MAX_TODO_TEXT, TODO_STATUSES } from '../agents/todoList.js';
 
 const COMPONENT = 'runActivity';
 
@@ -163,6 +164,12 @@ function slim(envelope) {
       return envelope;
     // Earlier results condensed or shortened (#3819): a row of its own.
     case SSE_V2_EVENTS.CONTEXT_COMPACTED:
+      return envelope;
+    // The goal checks of a run that works until done: a row each.
+    case SSE_V2_EVENTS.GOAL_CHECKED:
+      return envelope;
+    // An agent's to-do list: shown with the call that set it.
+    case SSE_V2_EVENTS.TODO_UPDATED:
       return envelope;
     case SSE_V2_EVENTS.PROGRESS_NODE:
       // A reconnecting client is sent the steps again (`replayChatWorkflowProgress`);
@@ -431,6 +438,8 @@ function boundToolItem(item) {
     // names the provider as the live one did.
     integration: text(item.integration, MAX_LABEL_CHARS),
     status: item.status,
+    // The review model let the call run without a card (#4485).
+    approvedBy: item.approvedBy === 'review' ? 'review' : undefined,
     // Where the server said the call looked, and what it declared the call
     // came to (hits of a search, 0 included; whether a read delivered text).
     origin: ACTIVITY_ORIGINS.includes(item.origin) ? item.origin : undefined,
@@ -458,8 +467,23 @@ function boundToolItem(item) {
     step: item.kind === 'compaction' ? undefined : integer(item.step),
     ...(item.kind === 'compaction' ? boundCompactionFields(item) : {}),
     // A `delegate` row: its sub-agent, how it ended and its report.
-    child: item.kind === 'delegate' ? boundChild(item.child) : undefined
+    child: item.kind === 'delegate' ? boundChild(item.child) : undefined,
+    // The to-do list a `todo_write` call set (`todo/updated`): a reopened chat
+    // shows the same checklist.
+    todo: boundTodo(item.todo)
   });
+}
+
+/** The to-do list of a row as it is stored: see `agents/todoList.js`. */
+function boundTodo(todo) {
+  if (!Array.isArray(todo)) return undefined;
+  return todo
+    .slice(0, MAX_TODO_ITEMS)
+    .map(entry => ({
+      text: text(entry?.text, MAX_TODO_TEXT) || '',
+      status: TODO_STATUSES.includes(entry?.status) ? entry.status : 'pending'
+    }))
+    .filter(entry => entry.text);
 }
 
 /** The sub-agent of a `delegate` row as it is stored: see `shared/run/toolActivity`. */
@@ -595,6 +619,10 @@ export function boundStoredActivity(activity) {
   if (typeof activity.outputFormat === 'string' && activity.outputFormat) {
     out.outputFormat = text(activity.outputFormat, 50);
   }
+  // The run of a planned agent the answer shows the plan of (its plan card).
+  if (typeof activity.planRunId === 'string' && activity.planRunId) {
+    out.planRunId = text(activity.planRunId, 200);
+  }
   // Which projects the turn reached and how (#1036): the badge of the stored
   // answer. Counts and modes only; the names are what the badge shows.
   const scopeProjects = activity.knowledgeScope?.projects;
@@ -639,12 +667,23 @@ export function boundStoredActivity(activity) {
       out.searchSummary.queries = strings(out.searchSummary.queries, 5, SHORT_TEXT_CHARS);
     }
   }
-  // The ceiling holds whatever the run did. Past it only what the answer badge
-  // and the execution link read is kept, and nothing when even that is over.
+  // Still over: the older to-do lists go, the latest one stays (a run can
+  // send many lists of up to 30 items each).
+  if (jsonBytes(out) > MAX_STORED_ACTIVITY_BYTES && out.toolActivity) {
+    const items = out.toolActivity.items;
+    let latest = -1;
+    for (let i = items.length - 1; i >= 0 && latest < 0; i -= 1) if (items[i].todo) latest = i;
+    out.toolActivity.items = items.map((item, i) =>
+      item.todo && i !== latest ? { ...item, todo: undefined } : item
+    );
+  }
+  // The ceiling holds whatever the run did. Past it only what the answer badge,
+  // the execution link and the plan card read is kept, and nothing when even that is over.
   if (jsonBytes(out) > MAX_STORED_ACTIVITY_BYTES) {
     const minimal = compact({
       workflowResult: out.workflowResult,
-      outputFormat: out.outputFormat
+      outputFormat: out.outputFormat,
+      planRunId: out.planRunId
     });
     return Object.keys(minimal).length > 0 && jsonBytes(minimal) <= MAX_STORED_ACTIVITY_BYTES
       ? minimal
@@ -696,6 +735,7 @@ export function shareableActivity(activity) {
               name: item?.name,
               activatedBy: item?.activatedBy,
               status: item?.status,
+              approvedBy: item?.approvedBy === 'review' ? 'review' : undefined,
               // The kind of system and what the call came to are the viewer's
               // to read; the integration's name and a user's project never leave
               // the owner's share (see the public web items above). Only the
@@ -741,6 +781,8 @@ export function shareableActivity(activity) {
     const { executionId: _execution, ...result } = activity.workflowResult;
     out.workflowResult = result;
   }
+  // The plan is read from the owner's run, which a viewer cannot open.
+  delete out.planRunId;
   // A user project's id and name are the owner's; a viewer of the shared
   // chat learns that a project was used and how, not which one.
   if (Array.isArray(activity.knowledgeScope?.projects)) {

@@ -537,6 +537,62 @@ function GroupFormEditor({
               <div className="col-span-6">
                 <div className="flex items-center">
                   <input
+                    id="group-permission-agents"
+                    type="checkbox"
+                    checked={group.permissions?.agents || false}
+                    onChange={e => handlePermissionChange('agents', e.target.checked)}
+                    aria-describedby="group-permission-agents-hint"
+                    className={CHECKBOX_CLASS}
+                  />
+                  <label
+                    htmlFor="group-permission-agents"
+                    className="ml-2 block text-sm text-admin-fg dark:text-admin-fg-dark"
+                  >
+                    {t('admin.groups.agents', 'Use agents')}
+                  </label>
+                </div>
+                <p
+                  id="group-permission-agents-hint"
+                  className="mt-1 text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                >
+                  {t(
+                    'admin.groups.agentsHint',
+                    'Allow members to create agents of their own and chat with them (needs the Agents feature). An agent runs as the member; to run while the member is away it also needs Scheduled Tasks.'
+                  )}
+                </p>
+              </div>
+
+              <div className="col-span-6">
+                <div className="flex items-center">
+                  <input
+                    id="group-permission-publish-agents"
+                    type="checkbox"
+                    checked={group.permissions?.publishAgents || false}
+                    onChange={e => handlePermissionChange('publishAgents', e.target.checked)}
+                    aria-describedby="group-permission-publish-agents-hint"
+                    className={CHECKBOX_CLASS}
+                  />
+                  <label
+                    htmlFor="group-permission-publish-agents"
+                    className="ml-2 block text-sm text-admin-fg dark:text-admin-fg-dark"
+                  >
+                    {t('admin.groups.publishAgents', 'Publish agents')}
+                  </label>
+                </div>
+                <p
+                  id="group-permission-publish-agents-hint"
+                  className="mt-1 text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                >
+                  {t(
+                    'admin.groups.publishAgentsHint',
+                    'Allow members to provide agents for other users (needs the Agents feature). Admin access includes it.'
+                  )}
+                </p>
+              </div>
+
+              <div className="col-span-6">
+                <div className="flex items-center">
+                  <input
                     type="checkbox"
                     checked={group.enabled !== false}
                     onChange={e => handleInputChange('enabled', e.target.checked)}

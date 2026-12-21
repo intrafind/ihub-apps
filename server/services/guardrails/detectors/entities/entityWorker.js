@@ -1,0 +1,94 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { parentPort } from 'node:worker_threads';
+import { loadEntityModel } from './runner.js';
+import { modelVersion } from './modelInfo.js';
+
+/**
+ * Worker thread entry of the entity model thread (`entityPool.js`).
+ *
+ * `{ id, dir, text }` → `{ id, ok, found | error }`. A model is loaded on its
+ * first job and kept; the thread keeps at most {@link MAX_LOADED} models, so
+ * an evaluation that compares several models does not hold all of them.
+ * A model whose files changed since it was loaded (an admin edited
+ * `labels.json`, say `minScore`) is loaded again, so a run measures the
+ * configuration it records. A model that leaves the cache is released once
+ * its last job ends. Texts are never logged or kept after the job.
+ */
+const MAX_LOADED = 2;
+/** key (directory and file versions) → { loading, users, evicted } */
+const models = new Map();
+
+/**
+ * Free a model's session once no job uses it. onnxruntime keeps sessions
+ * itself (WebAssembly heap, native memory), so garbage collection never
+ * frees a model that left the cache.
+ */
+async function releaseWhenIdle(entry) {
+  if (!entry.evicted || entry.users > 0 || entry.released) return;
+  entry.released = true;
+  try {
+    const model = await entry.loading;
+    await model.release();
+  } catch {
+    // A model that failed to load holds nothing.
+  }
+}
+
+function evict(key) {
+  const entry = models.get(key);
+  if (!entry) return;
+  models.delete(key);
+  entry.evicted = true;
+  void releaseWhenIdle(entry);
+}
+
+async function acquire(dir, expected) {
+  const version = await modelVersion(dir);
+  if (expected && version !== expected) {
+    throw Object.assign(new Error('The model files changed'), { code: 'MODEL_CHANGED' });
+  }
+  const key = `${dir}\n${version}`;
+  for (const cached of [...models.keys()]) {
+    if (cached !== key && cached.startsWith(`${dir}\n`)) evict(cached);
+  }
+  let entry = models.get(key);
+  if (entry) {
+    // Most recently used last.
+    models.delete(key);
+    models.set(key, entry);
+  } else {
+    entry = { loading: loadEntityModel(dir), users: 0, evicted: false, released: false };
+    entry.loading.catch(() => {
+      if (models.get(key) === entry) models.delete(key);
+    });
+    models.set(key, entry);
+    while (models.size > MAX_LOADED) evict(models.keys().next().value);
+  }
+  entry.users += 1;
+  return entry;
+}
+
+parentPort.on('message', async ({ id, dir, text, version }) => {
+  let entry = null;
+  try {
+    entry = await acquire(dir, version);
+    const model = await entry.loading;
+    // The files may have changed while the model loaded.
+    if (version && (await modelVersion(dir)) !== version) {
+      evict(`${dir}\n${version}`);
+      throw Object.assign(new Error('The model files changed'), { code: 'MODEL_CHANGED' });
+    }
+    const found = await model.detect(text);
+    parentPort.postMessage({ id, ok: true, found, backend: model.backend });
+  } catch (error) {
+    const code = error?.name === 'ZodError' ? 'MODEL_INVALID' : error?.code || 'DETECT_FAILED';
+    parentPort.postMessage({ id, ok: false, error: { code } });
+  } finally {
+    if (entry) {
+      entry.users -= 1;
+      void releaseWhenIdle(entry);
+    }
+  }
+});

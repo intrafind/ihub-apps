@@ -82,6 +82,7 @@ import { cardCounts, storeGeneratedArtifacts, storeGeneratedFilesNow } from './t
 
 export { storeGeneratedArtifacts, storeGeneratedFilesNow };
 import { boundAnswerBasis } from './answerBasis.js';
+import { peekRunEnd, settleAgentRun } from '../agents/agentRunEnd.js';
 
 const COMPONENT = 'chatMaterializer';
 
@@ -192,6 +193,19 @@ function normalizeUsage(usage) {
  * figure starts from (`systemTokens`: the system prompt's share of it, which
  * the next turn replaces with its own).
  */
+/** A stored breakdown (#4486): four whole parts that add up to the figure, else nothing. */
+function breakdownOf(raw, inputTokens) {
+  if (!raw || typeof raw !== 'object') return {};
+  const keys = ['instructions', 'tools', 'conversation', 'toolResults'];
+  const parts = {};
+  for (const key of keys) {
+    const value = Math.round(Number(raw[key]));
+    if (!(value >= 0)) return {};
+    parts[key] = value;
+  }
+  return keys.reduce((sum, key) => sum + parts[key], 0) === inputTokens ? { breakdown: parts } : {};
+}
+
 function normalizeContext(context) {
   if (!context || typeof context !== 'object') return null;
   const contextWindow = Math.round(Number(context.contextWindow));
@@ -205,6 +219,7 @@ function normalizeContext(context) {
     maxOutputTokens: maxOutputTokens > 0 ? maxOutputTokens : 0,
     source: context.source === 'provider' ? 'provider' : 'estimate',
     ...(systemTokens >= 0 && context.systemTokens != null ? { systemTokens } : {}),
+    ...breakdownOf(context.breakdown, inputTokens),
     // The model it was counted for: another model's figure is not started from.
     ...(typeof context.modelId === 'string' && context.modelId ? { modelId: context.modelId } : {})
   };
@@ -515,8 +530,29 @@ export async function settleUserTurn({
       runId,
       error: error.message
     });
+    // An edit that was not stored must not run: the model would answer from
+    // the branch the person replaced (its checkpoints may still be there).
+    // A message whose transcript was written before the failure is stored:
+    // the turn runs with it, also on the stored-job path that needs it.
+    if (error?.transcriptCommitted === true && error.committedMessage) {
+      return { message: error.committedMessage, refusal: null, chatStored };
+    }
+    if (replaceFromMessageId) {
+      await repository
+        .releaseRun(chatId, runId, { activeRunId: null, status: 'active' })
+        .catch(() => {});
+      return { message: null, refusal: editRefusal(), chatStored };
+    }
     return { ...none, chatStored };
   }
+}
+
+/** The refusal of an edit that could not be stored. */
+function editRefusal() {
+  return {
+    code: 'CHAT_STORAGE_UNAVAILABLE',
+    message: 'The edited message could not be saved. Try again.'
+  };
 }
 
 /** The refusal of a turn whose chat is, by now, in another container. */
@@ -624,6 +660,28 @@ export async function materializeAssistantTurn(params) {
 }
 
 /**
+ * How the run of an agent ended, as the stored answer keeps it (`agentRun`),
+ * or nothing: only a run whose model called `finish_run` has one.
+ *
+ * @param {string} runId
+ * @returns {{agentRun?: Object}}
+ */
+function agentRunOf(runId) {
+  const end = peekRunEnd(runId);
+  if (!end) return {};
+  return {
+    agentRun: {
+      endState: end.endState,
+      result: end.result,
+      open: end.open,
+      ...(end.reason ? { reason: end.reason, action: end.action } : {}),
+      // A goal that reached a limit and goes on in a new run of the chat.
+      ...(end.continues === true ? { continues: true } : {})
+    }
+  };
+}
+
+/**
  * The marker of an answer continued after a server restart, as the stored
  * message keeps it (`{ attempt, reason, at }`), or nothing.
  *
@@ -669,7 +727,8 @@ export async function settleAssistantTurn({
   onlyIfUnanswered: unlessAnswered = false,
   supersedeMessageId = null,
   runLog = null,
-  takeLeftover = null
+  takeLeftover = null,
+  personId = null
 }) {
   const outcome = { message: null, skipped: false, released: false };
   if (!repository) return outcome;
@@ -854,6 +913,8 @@ export async function settleAssistantTurn({
             ...(sources ? { sources } : {}),
             ...(summary?.provenance ? { provenance: summary.provenance } : {}),
             ...(answerBasis ? { answerBasis } : {}),
+            // How the run of an agent ended, when its model said so (`finish_run`).
+            ...agentRunOf(runId),
             ...resumeMarkerOf(summary)
           },
           // The end of the transcript for an ordinary turn, and the position
@@ -935,6 +996,20 @@ export async function settleAssistantTurn({
       return outcome;
     }
     outcome.message = appended?.message ?? null;
+    // A chat of an agent: how the run ended goes to the agent's index, its
+    // search and, when it needs the user, a notice. Off the answer path.
+    if (chat.agent) {
+      void settleAgentRun({
+        chat,
+        runId,
+        status,
+        content,
+        repository,
+        watched: clientConnected === true,
+        tainted,
+        personId
+      });
+    }
     return outcome;
   } catch (err) {
     logger.error('Chat assistant turn not materialized', {

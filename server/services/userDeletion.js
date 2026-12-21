@@ -570,13 +570,19 @@ export const USER_CLEANUP_STEPS = [
   {
     // The state of every workflow execution the user started (cancelled
     // above), with its entry in the index of unfinished executions and, for
-    // the new engine, the definition it ran on and the state of its steps.
+    // the new engine, the definition it ran on, the revisions of its plan and
+    // the state of its steps.
     name: 'workflowState',
     kind: 'content',
     run: async userId => {
       const [
         { getWorkflowStateRepository, WORKFLOW_STATE_NAMESPACE },
-        { getDefinitionStore, WORKFLOW_DEFINITIONS_NAMESPACE },
+        {
+          getDefinitionStore,
+          WORKFLOW_DEFINITIONS_NAMESPACE,
+          WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
+          executionIdOfRevisionKey
+        },
         { WORKFLOW_STEP_STATES_NAMESPACE, executionIdOfKey }
       ] = await Promise.all([
         import('./workflow/WorkflowStateRepository.js'),
@@ -602,8 +608,16 @@ export const USER_CLEANUP_STEPS = [
       );
       // The state of their steps, one document per holder of the execution.
       const stepStateKeys = await keysFiledUnder(WORKFLOW_STEP_STATES_NAMESPACE, owners);
+      // The revisions of plans a run wrote itself; the definition took most of
+      // them along, this finds any whose definition was gone already.
+      const revisionKeys = await keysFiledUnder(WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, owners);
       const documents = getStorage()?.documents;
       if (documents) {
+        await forEachSettled(
+          revisionKeys.filter(key => !deferred.includes(executionIdOfRevisionKey(key))),
+          async key => documents.delete(WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, key),
+          'workflow plan revision deletions'
+        );
         await forEachSettled(
           stepStateKeys.filter(key => !deferred.includes(executionIdOfKey(key))),
           async key => documents.delete(WORKFLOW_STEP_STATES_NAMESPACE, key),
@@ -691,11 +705,14 @@ export const USER_CLEANUP_STEPS = [
     run: async userId => {
       const { getChatEvidenceRepository } = await import('./chat/ChatEvidenceRepository.js');
       const repository = getChatEvidenceRepository();
+      const { getChatCheckpointStore } = await import('./chat/ChatCheckpointStore.js');
       let removed = 0;
       for (const ownerId of await ownerIdsOf(userId)) {
         removed += await repository.deleteRunsOfOwner(ownerId);
         // And chat evidence a failed chat delete left behind.
         removed += await repository.deleteChatEvidenceOfOwner(ownerId);
+        // And compaction checkpoints a failed chat delete left behind.
+        removed += await getChatCheckpointStore().deleteOfOwner(ownerId);
       }
       return { removed };
     }
@@ -810,6 +827,23 @@ export const USER_CLEANUP_STEPS = [
       if (adminTriggersForgotten > 0) configCache.refreshWorkflowsCache?.();
       const triggersRemoved = await getWorkflowTriggerStore().forgetOwner(String(userId));
       return { removed, sharesDropped, triggersRemoved, adminTriggersForgotten };
+    }
+  },
+  {
+    // The user's agents go with the user, with every version of them, the
+    // index of their chats and their memory. The chats themselves are the
+    // user's and go with the user's other chats.
+    name: 'agents',
+    kind: 'content',
+    run: async userId => {
+      const { getAgentRepository } = await import('./agents/AgentRepository.js');
+      const { deleteAgentWithData } = await import('./agents/agentDeletion.js');
+      const repository = getAgentRepository();
+      let removed = 0;
+      for (const agent of await repository.listOwned(userId)) {
+        if ((await deleteAgentWithData(agent, { repository })).deleted) removed += 1;
+      }
+      return { removed };
     }
   },
   {

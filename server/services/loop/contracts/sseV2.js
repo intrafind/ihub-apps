@@ -21,6 +21,8 @@ import {
   TOOL_ROW_KINDS
 } from '../../../../shared/runEvents.js';
 import {
+  goalCheckedData,
+  todoUpdatedData,
   usageSchema,
   toolCallRecordSchema,
   sourcesAddedData,
@@ -84,10 +86,25 @@ export const streamErrorData = z.object({
   ...failureCauseFields
 });
 
+/**
+ * Why a turn runs on its model when the person chose "Automatisch": the
+ * router's id, the chat's level, what raised it (`because`: a closed word or
+ * null), the kinds of findings (detector kinds, never the text) and whether
+ * the chat kept its model.
+ */
+export const routingData = z.object({
+  router: z.string(),
+  level: z.string(),
+  because: z.string().nullable().prefault(null),
+  kinds: z.array(z.string()).prefault([]),
+  sticky: z.boolean().prefault(false)
+});
+
 export const runStartedData = z.object({
   kind: z.enum(RUN_KINDS),
   parentRunId: z.string().optional(),
   model: z.string().optional(),
+  routing: routingData.optional(),
   refs: z.record(z.any()).prefault({})
 });
 
@@ -106,6 +123,19 @@ export const contextUsageData = z.object({
   systemTokens: z.number().int().nonnegative().optional(),
   /** The model the figure was counted for (a turn's end only). */
   modelId: z.string().optional(),
+  /**
+   * What fills the window (#4486), estimated and scaled to add up to
+   * `inputTokens`: instructions (system prompt), tool definitions, the
+   * conversation and this turn's tool calls and results.
+   */
+  breakdown: z
+    .object({
+      instructions: z.number().int().nonnegative(),
+      tools: z.number().int().nonnegative(),
+      conversation: z.number().int().nonnegative(),
+      toolResults: z.number().int().nonnegative()
+    })
+    .optional(),
   step: z.number().int().nonnegative().optional()
 });
 
@@ -142,6 +172,8 @@ export const contextCompactedData = z.object({
   facts: z.number().int().nonnegative().optional(),
   durationMs: z.number().int().nonnegative().optional()
 });
+
+export { goalCheckedData, todoUpdatedData };
 
 /**
  * The `context/compacted` frame of a compaction: from the ledger's
@@ -357,7 +389,12 @@ export const toolStartedData = z.object({
    * A `delegate` call: the sub-agent it starts, by the run id the call gives
    * it (`delegation/childRunIds.js`), a short title of its task and its state.
    */
-  child: childStartedSchema.optional()
+  child: childStartedSchema.optional(),
+  /**
+   * A call a mode would have asked a person about, which the admin's review
+   * model let run without asking (`toolApproval.review`, #4485).
+   */
+  approvedBy: z.literal('review').optional()
 });
 
 export const toolProgressData = z.object({
@@ -540,6 +577,8 @@ export const sseV2EventSchema = z.discriminatedUnion('type', [
     type: z.literal(SSE_V2_EVENTS.CONTEXT_COMPACTED),
     data: contextCompactedData
   }),
+  z.object({ ...base, type: z.literal(SSE_V2_EVENTS.GOAL_CHECKED), data: goalCheckedData }),
+  z.object({ ...base, type: z.literal(SSE_V2_EVENTS.TODO_UPDATED), data: todoUpdatedData }),
   z.object({
     ...base,
     type: z.literal(SSE_V2_EVENTS.INTERACTION_RAISED),
@@ -575,6 +614,8 @@ export const sseV2EventDataSchemas = Object.freeze({
   [SSE_V2_EVENTS.GUARDRAIL_NOTICE]: guardrailNoticeData,
   [SSE_V2_EVENTS.CONTEXT_USAGE]: contextUsageData,
   [SSE_V2_EVENTS.CONTEXT_COMPACTED]: contextCompactedData,
+  [SSE_V2_EVENTS.GOAL_CHECKED]: goalCheckedData,
+  [SSE_V2_EVENTS.TODO_UPDATED]: todoUpdatedData,
   [SSE_V2_EVENTS.INTERACTION_RAISED]: interactionRaisedData,
   [SSE_V2_EVENTS.INTERACTION_ANSWERED]: interactionAnsweredData,
   [SSE_V2_EVENTS.PROGRESS_NODE]: progressNodeData,

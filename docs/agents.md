@@ -1,64 +1,267 @@
 ---
-description: "The Agent Factory, its admin pages and its API were removed. What happens to its stored files and its runs."
-audience: admin
-type: reference
+description: "Create agents that work on a goal for you, chat with them, and read what they did and what is still open."
+audience: user
+type: how-to
 ---
 
-# Agent Factory (Removed)
+# Agents
 
-The Agent Factory was a preview feature: agent profiles with their own workflow,
-memory file, inbox and approver groups, started from **Admin → Agents** or through
-`/api/agents`. It is removed. Nothing replaces it in this release.
+An agent works on a goal you give it, such as a weekly report or a research topic. You create it
+once. Every chat with it starts from its goal, its instructions and what it remembers, so you do
+not explain the work again.
 
-## What is gone
+An agent runs as you. It has your rights and your connections, and nobody else sees it.
 
-- The admin pages under **Admin → Agents**: the profile list and editor, the memory
-  editor, the inboxes, the run list and run page, and **Pending Approvals &
-  Questions**. A link to one of them shows the not-found page.
-- The API: `/api/agents/...` (start a run, list runs, read a run, its stream and its
-  artifacts, cancel, resume) and `/api/admin/agents/...` (profiles, memory, inboxes).
-  These paths answer `404` with an `application/problem+json` body and the code
-  `NOT_FOUND`.
-- The **Agent Factory** switch in **Admin → Features**. The upgrade removes its value
-  from `contents/config/features.json` (migration V278).
-- The two shipped profiles `claude-style-agent` and `claude-style-agent-phased`. A new
-  installation gets no agent profile.
+Agents are a preview. You find **Agents** in the sidebar once your administrator switched them on
+and gave you the permission.
 
-## Runs that were not finished
+![The Agents page with one agent](assets/screenshots/agents-list.png)
 
-When the server starts, it cancels every Agent Factory run that is not finished:
-running, waiting to start, or paused at an approval or a question. The run is
-stored as cancelled with the reason `AGENT_FACTORY_REMOVED`, its open approvals
-and questions are withdrawn, and it is not resumed. Finished runs stay as they
-are.
+## Create an agent
 
-Such a run is not started again either: **Restart** on its page (`POST
-/api/workflows/executions/<id>/_restart`) answers `409 CONFLICT`, also for an Agent
-Factory run that had failed. An approval or a question that such a run still holds
-(when the cancel at the start failed) is refused with `AGENT_FACTORY_REMOVED`: the
-run does not continue as the agent's identity. A workflow run that only wrote
-artifacts (its data holds `_agent.artifacts`, but no profile) is no Agent Factory
-run and is resumed as before.
+1. Select **Agents** in the sidebar, then **New agent**.
+2. Enter a **Name** and a **Goal**. The goal is what the agent works towards in every chat.
+3. Optional: a **Description** and **Instructions** (how it works: steps, sources, tone, what it
+   must not do).
+4. Under **How it works**, choose how the agent works and its **Model**.
+5. Under **What it can use**, switch on what the agent may use (see below).
+6. Select **Create agent**.
 
-## Stored files
+### What it can use
 
-Nothing is moved or deleted. These files stay on disk until you remove them:
+- **Web search** and **Files you upload**.
+- **Projects it answers from**: at most 3. The agent finds documents only in projects you may use.
+- **Skills**, when skills are switched on for your installation.
+- **Connected systems**: at most 5, such as Jira or an MCP server, each with at most 30 actions.
+  Switch a system on, then switch off the actions the agent must not call. The agent gets only the
+  actions you leave on.
 
-| What           | Where                                                                                                   |
-| -------------- | ------------------------------------------------------------------------------------------------------- |
-| Agent profiles | `contents/agents/profiles/<id>.json`                                                                    |
-| Memory files   | `contents/agents/memory/<profileId>.md`                                                                 |
-| Inboxes        | `contents/data/agent-inboxes/<id>.md`                                                                   |
-| Artifacts      | `contents/data/agent-artifacts/<executionId>/`                                                          |
-| Runs           | the `workflow-state` namespace (filesystem provider: `contents/data/workflow-state/<executionId>.json`) |
+The lists show only what you may use yourself.
 
-A profile that still links an admin project keeps that link: the project lists
-the profile as a dependency, without a link to an admin page. To remove the
-link, edit or delete the profile's file.
+The form says **Runs as you, with your connections.** The agent can do what you can do, and no
+more. If you lose access to something, the agent loses it too.
 
-## Workflows
+Every change you save is a new version of the agent.
 
-Workflows keep running, also those with memory, inbox or planner steps, such as
-the shipped law consultation workflows. One thing changes: a prompt step with a
-list of `apps` offered those apps as tools only inside an Agent Factory run. In
-a workflow run it never did, and now no run does.
+## Let an agent follow a fixed procedure
+
+An agent can decide its own steps, or follow one of your workflows step by step. Use a fixed
+procedure when a task must run the same way every time, for example a weekly report with fixed
+sources and checks.
+
+1. Open the agent and select **Edit**.
+2. Under **How it works**, select **Fixed procedure**.
+3. Under **Workflow**, choose one of your workflows, or one shared with you to use.
+4. Select **Save**.
+
+The agent uses the version of the workflow that was current when you chose it. If you change the
+workflow later, the agent keeps the old version until you select **Use version N** in the agent's
+settings. Every message you send in a chat with the agent starts the workflow, and your message is
+its input. How the run ended shows on the agent's page, like any chat with it.
+
+A fixed agent does not offer **Work until done**: the workflow decides the steps. If the version is
+no longer kept, or you lose access to the workflow, the chat says so and the workflow does not
+start.
+
+## Let an agent plan its work
+
+An agent with a plan first looks around, then writes down its steps and how it knows it is done.
+Use it for larger tasks where you want to see the steps before the agent works on them. This mode
+is a preview.
+
+1. Open the agent and select **Edit**.
+2. Under **How it works**, select **With a plan**.
+3. Optional: switch on **Ask me to approve each plan before it runs**.
+4. Select **Save**.
+
+When you send a task, the agent first reads what it needs, with tools that change nothing. Then it
+writes its plan. The plan runs step by step, and a final check compares the result with what the
+plan says "done" means.
+
+If you asked to approve plans, the chat shows the plan with its steps, the tools each step uses and
+an estimate of the cost. Choose:
+
+- **Approve** to run the plan.
+- **Request changes**, then tell the agent in the chat what to change. It writes a new plan.
+- **Cancel** to stop. Nothing of the plan runs.
+
+A plan can contain more than steps one after the other:
+
+- **A loop** repeats steps for each item an earlier step found, for example one draft for each
+  customer. The plan shows loop steps as "4.1.", "4.2." and so on. The estimate counts each loop with
+  5 items.
+- **A choice** asks you a question and runs one set of steps for "yes" and another for "no", or one
+  for each answer you can pick.
+- **An action** calls a tool of the agent directly, for example to send an email, without a model
+  call in between.
+
+If the steps of a loop call a tool that asks for approval, the chat asks you once for the whole loop.
+The question lists the items, and your answer covers each call for the items it lists. If the list
+is too long for one question, it shows the first items, and the rest are held back. If a loop has more
+items than it can take, the chat asks whether to work on the first ones or to stop. When you start a
+stopped run again, the items that are done are not run again.
+
+While a plan runs, the agent can change the steps that have not started yet. What is done stays
+done. By default your approval covers these changes. Switch off **My approval also covers changes the
+agent makes while the plan runs**, and the chat asks you again before the changed steps run. The
+chat also asks again when the agent adds an action to a plan after it has read content from outside,
+such as a web page or an email.
+
+Scheduled runs of an agent that asks for approval wait for you each time.
+
+### Follow the plan
+
+The answer shows the plan in one card, under the heading **Plan**. The card lists the steps in the
+order they run, each with its status: **Not started**, **Running**, **Waiting for an answer**,
+**Done**, **Failed** or **Skipped**. Steps of a loop are numbered under the loop, for example "2.1.".
+The card says how many steps are done and how often the agent changed the plan.
+
+Select **History of the plan** to see each change: the steps the agent added, changed or took out,
+and why. The first entry is the plan the agent started with.
+
+When you open the chat again later, the card shows the plan as it ended and its history. After the
+run is deleted, the card says that the plan is no longer kept.
+
+### Keep a plan as a workflow
+
+When a plan has finished, select **Save as workflow** on its card. iHub saves the plan as one of
+your own workflows and opens it in the step editor, so you can run the same steps again without the
+agent planning them. The button is there when personal workflows are switched on and you may create
+them.
+
+The workflow has the plan's steps in the same order, and its final check tests what "done" meant.
+Some things stay behind:
+
+- The approvals of the plan. You run your own workflow, so nobody needs to approve it.
+- The agent's own instructions. You can share the workflow without sharing the agent.
+- Web search becomes the first web search engine you may use, as a workflow step names one. If
+  there is none, the plan cannot be saved, and the card says why.
+
+A step that uses something you may not use in your own workflows, such as a model or an action, is
+refused with the reason, and nothing is saved.
+
+## Give an agent a task
+
+Open the agent and type the task under **Give the agent a task**, then select **Start**. A new chat
+with the agent opens and the task is sent. **New chat** opens an empty chat.
+
+A chat with an agent works like any chat. The line above the chat names the agent and says
+**Runs as you**.
+
+![A chat with an agent](assets/screenshots/agent-chat.png)
+
+## Let an agent work until done
+
+With **Work until done**, the agent does not stop after one answer. It keeps working until your
+goal is reached. This is a preview that your administrator switches on.
+
+1. In a chat with the agent, select **Work until done** above the message box.
+2. Type the goal as your message.
+3. Optional: say under **Done when** how you can tell it is done, for example "the report lists
+   every supplier with a source".
+4. Send the message.
+
+After each answer, a check reads your goal and the chat. It decides one of three things:
+
+- **Not met yet**: the agent gets the reason and goes on working.
+- **Met**: the agent stops. The answer is the result.
+- **Cannot be reached**: the agent stops, and the chat ends as **Blocked** with the reason.
+
+The check trusts only what the chat shows: what the agent found and what its tools returned. A good
+**Done when** names something the agent can show, such as a list, a number or a source.
+
+The agent also stops and the chat ends as **Needs attention** when:
+
+- it answers twice in a row without doing anything new,
+- 20 checks were not enough,
+- it reached one of its limits: 4 hours, 1000 tool rounds or 2 million tokens by default, and it
+  may not go on by itself any more (see below). The chat says which limit. Send the goal again to
+  go on,
+- the check itself failed.
+
+These limits are larger than those of a normal answer. When the agent reaches one with the goal
+still open, it goes on by itself in a new run of the same chat, up to 3 times by default. The new
+answer is marked **Continued in a new run** and starts from a note of what is still open. It reads
+what the run before found in the chat. To stop it, select **Stop**.
+
+Your administrator sets these limits under **Admin → Platform → Limits & retention → Runs**, in
+**Agents working until done**.
+
+The answer lists each check with its reason, and its summary says where the goal stands. Your
+message is marked **Goal**.
+
+![An answer that worked until done, with two goal checks](assets/screenshots/agent-goal-run.png)
+
+You can also tick **Work until done** under **Give the agent a task** on the agent page.
+
+## Follow the agent's to-do list
+
+For a task of several steps, the agent writes a to-do list and updates it as it works. Open the
+answer's activity to see it: under each **Update the to-do list** row, the list shows what is done,
+what the agent works on now, and what is still open. The agent also tells you in a sentence or two
+what it found and what it does next.
+
+The list belongs to the answer. It is not stored anywhere else and changes nothing outside the chat.
+
+## What the agent did
+
+When a chat ends, the agent says how it went:
+
+| Shown as             | Meaning                                                    |
+| -------------------- | ---------------------------------------------------------- |
+| **Done**             | The task is finished. The result is shown with it.         |
+| **Nothing to do**    | The agent found nothing that needed work.                  |
+| **Blocked**          | The agent cannot go on without you, for example an access. |
+| **Needs attention**  | The agent needs an answer or a decision from you.          |
+
+The agent page shows:
+
+- At the top, the chats that wait for you, with what the agent needs and a link to the chat.
+- **Activity**: what each chat ended with, newest first, and the items it left open.
+- **Chats**: every chat with the agent.
+- **Scheduled**: empty for now. Agents do not run on a schedule yet.
+- **Memory**: see below.
+
+The list on the **Agents** page shows for each agent when it last worked, how many items are open
+and how many chats wait for you.
+
+![The page of an agent](assets/screenshots/agent-page.png)
+
+## Memory
+
+Every chat with an agent starts from its memory: what it learned in earlier chats, such as who
+gets the report or which sources to skip. The agent adds to it as it works. Open the **Memory**
+tab to read it, change it, and select **Save memory**.
+
+An agent also reads what its earlier chats ended with and what they left open, so it can pick up
+where it stopped.
+
+Memory belongs to an agent. A scheduled task keeps **Notes** instead; the two are separate.
+
+## Change or delete an agent
+
+- **Edit** on the agent page opens the form. If the agent was changed somewhere else in the
+  meantime, saving tells you so; reload the page and make your change again.
+- **Delete** removes the agent with its chats, its memory and all its versions. The dialog lists
+  what goes, and you type the agent's name to confirm. This cannot be undone.
+
+There is a limit to how many agents you can have (20 unless your administrator set another
+number). The **Agents** page says when you reached it.
+
+## For administrators
+
+Agents are off until you switch them on:
+
+1. **Admin → Features → Agents**.
+2. Give the groups that may use them the permission **Use agents** under **Admin → Groups**.
+
+**Work until done** is a separate preview: **Admin → Features → Work Until Done**. It needs
+Agents. Each check is one extra model call on the chat's model, charged to the person in the chat.
+
+**With a plan** is a separate preview: **Admin → Features → Agents With a Plan**. It needs Agents.
+When you switch the preview off again, agents keep the setting and their owners can still edit
+it, but their chats run without a plan, as agents that decide their own steps, until you switch it
+on again.
+
+How many agents a person may have, and how many earlier versions of an agent are kept, is set in
+the [platform configuration](platform.md#agents).

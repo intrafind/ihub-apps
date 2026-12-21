@@ -136,6 +136,10 @@ export const RUN_LOG_EVENTS = Object.freeze({
   BUDGET_CHECKPOINT: 'budget/checkpoint',
   BUDGET_EXHAUSTED: 'budget/exhausted',
   CONTEXT_COMPACTION: 'context/compaction',
+  /** A goal check of a run that works until done: the data of its `goal/checked` frame. */
+  GOAL_CHECK: 'goal/check',
+  /** An agent's to-do list as a `todo_write` call set it: the data of its `todo/updated` frame. */
+  TODO_LIST: 'todo/list',
   /** What a tool call, a model adapter or provider search found (`shared/sources`). */
   SOURCES_ADDED: 'sources/added',
   /** Which projects a turn reached, and whether each was loaded in full or searched (#1036). */
@@ -178,6 +182,17 @@ export const SSE_V2_EVENTS = Object.freeze({
    * once the transcript changed. Projected from the ledger's `context/compaction`.
    */
   CONTEXT_COMPACTED: 'context/compacted',
+  /**
+   * Work until done (feature `goalRuns`): a goal check started (`running`) or
+   * found its verdict (`completed`), and what follows from it (`outcome`).
+   * The server decides both; the chat shows one row per check.
+   */
+  GOAL_CHECKED: 'goal/checked',
+  /**
+   * An agent replaced its to-do list (`todo_write`, `services/agents/todoList.js`):
+   * the whole list as the server stored it, for the call (`callId`) that set it.
+   */
+  TODO_UPDATED: 'todo/updated',
   INTERACTION_RAISED: 'interaction/raised',
   INTERACTION_ANSWERED: 'interaction/answered',
   PROGRESS_NODE: 'progress/node',

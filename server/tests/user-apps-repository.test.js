@@ -50,7 +50,8 @@ const ALICE = { id: 'alice', name: 'Alice Schmidt', groups: ['users'], authMode:
 const BEN = { id: 'ben', name: 'Ben Koch', groups: ['users'], authMode: 'local' };
 const CAROL = { id: 'carol', name: 'Carol Shaw', groups: ['users'], authMode: 'local' };
 
-const T0 = '2026-11-20T10:00:00.000Z';
+// An hour ago, so an offer made at T0 is open now (offers lapse after 30 days).
+const T0 = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 const at = (days, base = T0) =>
   new Date(Date.parse(base) + days * 24 * 60 * 60 * 1000).toISOString();
 

@@ -401,6 +401,9 @@ export default function AppChatStarter({
         isProcessing={false}
         autoFocusSuspended={holdFocus}
         onCancel={() => {}}
+        // The composer sits near the top of the start and project pages: its
+        // menus open into the room below it, next to the "+".
+        menuDirection="down"
         inputRef={inputRef}
         formRef={formRef}
         uploadConfig={uploadConfig}

@@ -22,6 +22,7 @@ import { chatStartData, takesChatProject } from '../services/workflow/v2/chatInp
 import { readChatContext } from '../services/workflow/v2/chatContext.js';
 import { usesChat } from '../services/workflow/v2/steps/AgentStep.js';
 import { resultFilesForChat } from '../services/workflow/v2/resultArtifacts.js';
+import { withRunLanguage } from '../services/workflow/v2/runLanguage.js';
 import { storeGeneratedFilesNow } from '../services/chat/turnArtifacts.js';
 import { getArtifactRepository } from '../services/artifacts/ArtifactRepository.js';
 import { isValidRunId } from '../services/loop/RunLog.js';
@@ -231,6 +232,10 @@ export function chatTextVariable(inputVars) {
  * @param {Array}  [params._chatHistory] - Prior chat messages for context
  * @param {Array}  [params._fileData] - Uploaded file data to pass to the workflow
  * @param {string} [params._typedInput] - What the person typed, without the host item
+ * @param {number} [params._revision] - A personal workflow's saved revision to run (a fixed agent's pin)
+ * @param {{workflow: Object, context: Object}} [params._plan] - The plan of an agent in planned
+ *   mode, built by the server (`agents/planTools.js`), never a caller's argument: the run writes
+ *   its own plan (`engine.start(…, { planned: true })`)
  * @param {string} [params.language] - User language for localized names
  * @returns {Promise<Object>} { status, executionId, output }
  */
@@ -248,6 +253,8 @@ export default async function workflowRunner(params = {}) {
     _chatHistory,
     _fileData,
     _typedInput,
+    _revision,
+    _plan,
     language = 'en',
     ...extraInputVars
   } = params;
@@ -260,10 +267,21 @@ export default async function workflowRunner(params = {}) {
   // person's store, after the checks every start of it makes; it is never a
   // model's tool, so only a chat mention reaches this.
   const personal = isUserWorkflowId(workflowId);
+  // The plan of an agent in planned mode: the person's own agent wrote it in
+  // their chat, and its steps use only the agent's tools (`agents/planMode.js`).
+  const planned =
+    Boolean(_plan) && typeof _plan === 'object' && _plan.workflow?.schemaVersion === 2;
   let workflow;
-  if (personal) {
+  if (planned) {
+    workflow = _plan.workflow;
+  } else if (personal) {
     const { personalWorkflowForChat } = await import('../routes/userWorkflowRoutes.js');
-    workflow = (await personalWorkflowForChat(user, workflowId))?.workflow ?? null;
+    workflow =
+      (
+        await personalWorkflowForChat(user, workflowId, {
+          ...(Number.isInteger(_revision) ? { revision: _revision } : {})
+        })
+      )?.workflow ?? null;
   } else {
     workflow = configCache.getWorkflowById(workflowId);
   }
@@ -275,7 +293,7 @@ export default async function workflowRunner(params = {}) {
   // said about the workflow, and answered like a workflow that does not exist,
   // so a refusal does not confirm that it does. A personal workflow was
   // checked by its own rules above.
-  if (!personal && !runnerAccess({ user, app: _appConfig, workflow })) {
+  if (!personal && !planned && !runnerAccess({ user, app: _appConfig, workflow })) {
     logger.warn('Workflow run refused: the caller may not run this workflow', {
       component: 'workflowRunner',
       workflowId,
@@ -419,12 +437,17 @@ export default async function workflowRunner(params = {}) {
     // A chat-launched workflow is the run the chat stream announced: the
     // execution adopts that run id so its ledger, interactions and answer
     // endpoint all key off one id.
-    state = await startWorkflow(workflow, initialData, {
+    // A version 2 run speaks in the chat's language (its questions, a plan
+    // approval), as a run started on the workflow pages does.
+    const startData =
+      workflow.schemaVersion === 2 ? withRunLanguage(workflow, initialData, language) : initialData;
+    state = await startWorkflow(workflow, startData, {
       user,
       checkpointOnNode: true,
       ...(chatContext ? { chatContext } : {}),
       ...(isValidRunId(chatRunId) ? { executionId: chatRunId } : {}),
-      ...(chatRefs ? { chat: chatRefs } : {})
+      ...(chatRefs ? { chat: chatRefs } : {}),
+      ...(planned ? { planned: true, plan: _plan.context } : {})
     });
   } catch (error) {
     logger.error('Failed to start workflow', {
@@ -471,7 +494,8 @@ export default async function workflowRunner(params = {}) {
     stream.emit(SSE_V2_EVENTS.RUN_STARTED, {
       kind: 'workflow',
       ...(parent?.runId ? { parentRunId: parent.runId } : {}),
-      refs: { chatId, executionId, workflowId }
+      // A planned agent's run writes its own plan: the answer shows its plan card.
+      refs: { chatId, executionId, workflowId, ...(planned ? { planned: true } : {}) }
     });
   }
   let bridgeStep = 0;
@@ -693,6 +717,42 @@ export default async function workflowRunner(params = {}) {
             interactionId: interaction.id
           });
         }
+        return;
+      }
+
+      // A version 2 workflow asks a person (Ask a person, plan approval): the
+      // engine already raised the question as an interaction of the execution's
+      // run, so the bridge forwards it as it is.
+      if (eventType === 'workflow.human.asked' && chatId && event.interaction) {
+        isPaused = true;
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+          timeoutId = null;
+        }
+        const stepId = event.interaction.source?.workflowStep?.stepId;
+        const shown = chatStepOf(workflow, stepId, language);
+        emitStep({
+          nodeId: stepId,
+          nodeName: shown?.nodeName || stepId,
+          nodeType: shown?.nodeType || 'human',
+          status: 'paused',
+          chatVisible: shown?.chatVisible !== false
+        });
+        if (stream) {
+          stream.emit(SSE_V2_EVENTS.INTERACTION_RAISED, { interaction: event.interaction });
+          stream.emit(SSE_V2_EVENTS.RUN_PAUSED, {
+            reason: 'interaction',
+            interactionId: event.interaction.id
+          });
+        }
+        return;
+      }
+
+      // A version 2 workflow goes on after its question was answered.
+      if (eventType === 'workflow.resumed' && chatId && isPaused) {
+        isPaused = false;
+        armTimeout();
+        stream?.emit(SSE_V2_EVENTS.RUN_RESUMED, {});
         return;
       }
 

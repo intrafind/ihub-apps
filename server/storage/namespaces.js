@@ -202,6 +202,42 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   userWorkflowShares: 'user-workflow-shares',
   /**
+   * Agents people create for themselves (feature `agents`): one document per
+   * agent, filed under its owner, so "my agents" is an index read.
+   */
+  userAgents: 'user-agents',
+  /**
+   * Every version of an agent, a full snapshot of its content, keyed
+   * `<agentId>__<version>` and filed under the agent id.
+   */
+  agentVersions: 'agent-versions',
+  /**
+   * The chats of an agent, one entry per chat, keyed `<agentId>__<chatId>`
+   * and filed under the agent id: its title, kind, last end state and open
+   * items, written when a run ends. What the agent's feed reads; the chat
+   * itself stays in `chats`.
+   */
+  agentChats: 'agent-chats',
+  /**
+   * The memory of an agent: what it keeps from one chat to the next, loaded
+   * into every run. One document per agent, keyed and filed under its id.
+   */
+  agentMemory: 'agent-memory',
+  /**
+   * The words of an agent's chats for `search_chats`, one document per chat,
+   * keyed `<agentId>__<chatId>` and filed under the agent id: the title and
+   * the text of the newest messages, written when a run ends.
+   */
+  agentChatText: 'agent-chat-text',
+  /**
+   * The compaction checkpoints of a chat, one document per chat keyed by its
+   * id and filed under the chat's owner: the findings digests the loop wrote
+   * when the context filled, which run wrote them, and the refs (`r3`) of the
+   * originals they condensed. A later turn or a continuation run starts from
+   * them; the originals are blobs in `chat-checkpoint-results`.
+   */
+  chatCheckpoints: 'chat-checkpoints',
+  /**
    * The triggers of workflows that run without a person — schedules and
    * webhooks — one document per trigger, keyed `<workflowId>__<triggerId>`
    * and filed under the trigger's owner (the person a run acts for). It holds
@@ -299,6 +335,14 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * admin edit of the workflow applies to new runs only. Deleted with the state.
    */
   workflowDefinitions: 'workflow-definitions',
+  /**
+   * The revisions of the plan of a new-engine execution whose definition is
+   * not locked (a planned agent run), one create-only document per revision
+   * (`<executionId>__<nnnn>`), filed under the execution's owner. The create
+   * decides which change is revision n (claim by create); the definition is
+   * rebuilt from the newest one. Deleted with the definition.
+   */
+  workflowDefinitionRevisions: 'workflow-definition-revisions',
   /**
    * The state of each step of a new-engine workflow execution (#3788), one
    * document per holder of the execution's job (`<executionId>__<epoch>`,
@@ -494,6 +538,20 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * reader's `user-notification-state`.
    */
   announcements: 'announcements',
+  /**
+   * Guardrail evaluation runs (#4433): one document per run (state, progress,
+   * scores; offsets and kinds only, never text), and per run one blob
+   * `<runId>__items` with the outcome of every text for the drill-down. The
+   * newest 50 runs are kept.
+   */
+  guardrailEvalRuns: 'guardrail-eval-runs',
+  /**
+   * An admin's own guardrail evaluation sets (#4433): one document per set
+   * (name, language, counts, content hash, the wrapped key) and one blob per
+   * version of its texts, encrypted (`<setId>__<versionId>`). No person is
+   * recorded; who made or changed a set is in the audit log.
+   */
+  guardrailEvalSets: 'guardrail-eval-sets',
   /** One-time import markers, shared by every runtime store that has one. */
   runtimeImports: 'runtime-imports'
 });
@@ -528,8 +586,41 @@ export const BLOB_NAMESPACES = Object.freeze({
    */
   chatEvidenceContent: 'chat-evidence-content',
   /** The same for runs without a chat: one pack under `<scope(runId)>__<scope(runId)>`. */
-  runEvidenceContent: 'run-evidence-content'
+  runEvidenceContent: 'run-evidence-content',
+  /**
+   * The originals a chat's compaction checkpoints condensed, one blob per
+   * result under `<chatId>__r<n>`: what `recall_tool_result` reads in a later
+   * turn. They go with the chat's checkpoints.
+   */
+  chatCheckpointResults: 'chat-checkpoint-results'
 });
+
+/**
+ * Blob namespace a blob backend keeps for itself: the key check object of the
+ * encrypting blob store (`_ihub/keycheck`) and the objects a start-up or
+ * health probe writes and removes (`_ihub/probe-<uuid>`). No feature stores
+ * blobs here, and a copy between backends leaves it out.
+ */
+export const INTERNAL_BLOB_NAMESPACE = '_ihub';
+
+/**
+ * Every namespace a feature writes blobs to: the `BLOB_NAMESPACES` plus the
+ * two whose blobs share the name of their documents (`artifacts`,
+ * `website-corpora`, declared in `RUNTIME_NAMESPACES`). A tool that walks all
+ * blobs reads this list: the copy between backends, the conversion to
+ * encrypted blobs, the start-up check for blobs left on the previous backend.
+ * A blob store itself accepts any valid namespace and never consults it, so a
+ * feature that adds a blob namespace adds it here too.
+ *
+ * @type {ReadonlyArray<string>}
+ */
+export const STORED_BLOB_NAMESPACES = Object.freeze([
+  ...Object.values(BLOB_NAMESPACES),
+  RUNTIME_NAMESPACES.artifacts,
+  RUNTIME_NAMESPACES.websiteCorpora,
+  RUNTIME_NAMESPACES.guardrailEvalRuns,
+  RUNTIME_NAMESPACES.guardrailEvalSets
+]);
 
 /**
  * Namespaces whose listings are by the first N `__`-separated segments of the
@@ -564,6 +655,8 @@ export const KEY_PREFIX_SEGMENTS = Object.freeze({
   'chat-evidence-content': 1,
   /** `<scope(runId)>__<scope(runId)>`: the evidence pack of one run. */
   'run-evidence-content': 1,
+  /** `<chatId>__r<n>`: the originals of one chat's compaction checkpoints. */
+  'chat-checkpoint-results': 1,
   /** `<runId>__<epoch>` and `<runId>__stop`: the claims of one job. */
   'run-claims': 1,
   /** `<scope>__<seq>` (scope `q_<hash>`): the versions of one principal's quota record. */

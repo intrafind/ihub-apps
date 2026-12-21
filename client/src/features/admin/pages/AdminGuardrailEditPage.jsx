@@ -28,6 +28,9 @@ import {
   saveGuardrail
 } from '../../../api/guardrailsAdminApi';
 import { fetchGuardrailSummary } from '../../../api/usageReportsAdminApi';
+import { fetchLastEvalResult } from '../../../api/guardrailEvalAdminApi';
+import LastEvaluationBadge from '../components/guardrails/LastEvaluationBadge';
+import { canEvaluate, EVALUATED_TYPES } from '../components/guardrails/evalUi';
 import {
   fetchAdminApps,
   fetchAdminGroups,
@@ -40,6 +43,27 @@ import {
  * save that makes a guardrail start warning or blocking asks first and shows
  * what it found in the last 7 days.
  */
+/** The value as text with sorted object keys, so equal settings compare equal. */
+function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object') {
+    // Like the server's canonical JSON: a key set to undefined is no key.
+    return `{${Object.keys(value)
+      .filter(key => value[key] !== undefined)
+      .sort((a, b) => a.localeCompare(b))
+      .map(key => `${JSON.stringify(key)}:${canonical(value[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** Whether the form changed what the last evaluation measured (not only the action). */
+function patternDetectorsChanged(saved, edited) {
+  const evaluated = guardrail =>
+    canonical((guardrail?.detectors || []).filter(detector => EVALUATED_TYPES.has(detector.type)));
+  return evaluated(saved) !== evaluated(edited);
+}
+
 export default function AdminGuardrailEditPage() {
   const { t, i18n } = useTranslation();
   const { guardrailId } = useParams();
@@ -54,6 +78,8 @@ export default function AdminGuardrailEditPage() {
   const [takenIds, setTakenIds] = useState([]);
   // The hits of 7 days; null until loaded and when they cannot be.
   const [stats, setStats] = useState(null);
+  // The newest evaluation result: `null` when never evaluated, `undefined` until known.
+  const [lastResult, setLastResult] = useState(undefined);
   const [confirming, setConfirming] = useState(false);
 
   const {
@@ -113,6 +139,11 @@ export default function AdminGuardrailEditPage() {
         );
       })
       .catch(() => {});
+    if (!isNew) {
+      fetchLastEvalResult(guardrailId)
+        .then(result => active && setLastResult(result))
+        .catch(() => {});
+    }
     if (isNew) {
       fetchGuardrails()
         .then(({ items, etag }) => {
@@ -242,6 +273,20 @@ export default function AdminGuardrailEditPage() {
         title={switchText?.title || ''}
         message={switchText?.message}
         consequences={switchText ? [switchText.consequence] : []}
+        details={
+          <LastEvaluationBadge
+            guardrailId={guardrailId}
+            result={
+              isNew
+                ? undefined
+                : lastResult && patternDetectorsChanged(initialData, guardrail)
+                  ? { ...lastResult, stale: true }
+                  : lastResult
+            }
+            variant="confirm"
+            canEvaluate={canEvaluate(guardrail)}
+          />
+        }
         confirmLabel={t('admin.guardrails.switch.confirm', 'Save and apply')}
         denyLabel={t('common.cancel', 'Cancel')}
         onConfirm={() => {

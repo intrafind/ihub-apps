@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { LANGUAGE_CODE_PATTERN } from '../../shared/validationPatterns.js';
 import { usageLimitBucketSchema } from './common.js';
 import { runsConfigSchema } from './runLimitsSchema.js';
+import { PLAN_LIMIT_CEILINGS } from '../services/workflow/v2/planLimitValues.js';
 import {
   KNOWLEDGE_MODES,
   MAX_EXTRACTION_MEMORY_MB,
@@ -29,6 +30,12 @@ import {
   zRefreshTtl
 } from '../services/projects/refreshTtl.js';
 import { APPROVAL_MODES } from '../../shared/toolApproval.js';
+import {
+  TOOL_HOOK_EVENTS,
+  TOOL_HOOK_FAIL_MODES,
+  toolHooksProblem,
+  toolRulesProblem
+} from '../../shared/toolRules.js';
 import { UNVERIFIED_LINK_MODES } from '../../shared/sources/answerLinks.js';
 import {
   VOICE_LISTENING_STYLES,
@@ -878,6 +885,44 @@ export const platformConfigSchema = z
       })
       .passthrough()
       .prefault({}),
+    // Workflows: the limits of a plan that a run writes itself (a planned
+    // agent run). Each value is a whole number from 1 to its ceiling in
+    // `services/workflow/v2/planLimits.js`; an unset value is the default.
+    workflows: z
+      .object({
+        plan: z
+          .object({
+            maxSteps: z.number().int().min(1).max(PLAN_LIMIT_CEILINGS.maxSteps).optional(),
+            maxRevisions: z.number().int().min(1).max(PLAN_LIMIT_CEILINGS.maxRevisions).optional(),
+            maxDepth: z.number().int().min(1).max(PLAN_LIMIT_CEILINGS.maxDepth).optional(),
+            maxForEachItems: z
+              .number()
+              .int()
+              .min(1)
+              .max(PLAN_LIMIT_CEILINGS.maxForEachItems)
+              .optional(),
+            maxForEachWidth: z
+              .number()
+              .int()
+              .min(1)
+              .max(PLAN_LIMIT_CEILINGS.maxForEachWidth)
+              .optional()
+          })
+          .passthrough()
+          .optional()
+      })
+      .passthrough()
+      .optional(),
+    // Agents (feature `agents`): how many one person may have (0: no limit)
+    // and how many versions of each are kept (0: all). Read through
+    // `services/agents/agentSettings.js`.
+    agents: z
+      .object({
+        maxAgentsPerUser: z.number().int().min(0).optional(),
+        maxVersions: z.number().int().min(0).optional()
+      })
+      .passthrough()
+      .optional(),
     // Personal apps (feature `userApps`): apps users build themselves. The
     // parts `limits` and `sharing` follow `projects`; `maxAppsPerUser` of zero
     // means no limit and `ownerSnapshotMaxAgeDays` of zero never distrusts an
@@ -1226,7 +1271,117 @@ export const platformConfigSchema = z
               )
           })
           .passthrough()
-          .prefault({})
+          .prefault({}),
+        // Encryption at rest of what the storage provider keeps. Today it
+        // covers blobs, on the filesystem and on S3 alike. Off by default
+        // here, so an existing installation behaves as before and nothing is
+        // converted without the administrator's decision;
+        // `server/defaults/config/platform.json` switches it on for a fresh
+        // installation. Read from the raw file at storage bootstrap.
+        encryption: z
+          .object({
+            enabled: z
+              .boolean()
+              .prefault(false)
+              .describe(
+                'Encrypt stored files at rest with the master key (contents/.encryption-key or TOKEN_ENCRYPTION_KEY): every blob, on the filesystem and in an S3 bucket alike (uploaded files and their extracted text and page images, artifacts, evidence content, project texts, website corpus pages). Each file gets its own data key, wrapped by the master key. Not covered yet: documents (chats, metadata), the run journal, configuration, logs. On: every write is encrypted; on local disk, files stored before stay readable until "npm run storage:encrypt" (server stopped) converts them; an S3 bucket with unencrypted files must be converted before a server starts on it. Off: writes are plaintext; files encrypted earlier are still decrypted. Changing it requires a restart. Back up the master key separately from the data: without it encrypted files cannot be read.'
+              )
+          })
+          .passthrough()
+          .prefault({}),
+        // Where blobs go (uploads, extracted text, artifacts, evidence content,
+        // corpus pages). Optional and absent by default: without it they stay
+        // on `provider`. Documents, logs and locks always stay on `provider`.
+        // Read from the raw file at storage bootstrap and validated there in
+        // full (`storage/providers/s3/s3Config.js`), with the defaults named
+        // below; nothing here has a prefault, so saving the platform
+        // configuration never writes this block into a file that has none.
+        blobs: z
+          .object({
+            provider: z
+              .string()
+              .optional()
+              .describe(
+                'Where blobs are stored: "default" (the storage provider itself) or "s3". Override per environment with IHUB_STORAGE_BLOBS_PROVIDER. Changing it requires a restart, and existing blobs are not moved.'
+              ),
+            s3: z
+              .object({
+                endpoint: z
+                  .string()
+                  .optional()
+                  .describe(
+                    'URL of the S3-compatible service, e.g. https://s3.example.internal:7070. Empty means AWS S3 in "region". Plain http is refused unless the host is this machine or allowInsecureHttp is true.'
+                  ),
+                region: z.string().optional().describe('Region. Default us-east-1.'),
+                bucket: z
+                  .string()
+                  .optional()
+                  .describe('Bucket name. The bucket must exist; iHub never creates one.'),
+                prefix: z
+                  .string()
+                  .optional()
+                  .describe(
+                    'Key prefix inside the bucket. Use one bucket or prefix per installation.'
+                  ),
+                accessKeyId: z.string().optional().describe('Access key ID, or ${ENV_VAR}.'),
+                secretAccessKey: z
+                  .string()
+                  .optional()
+                  .describe(
+                    'Secret access key: ${ENV_VAR}, or a value that is encrypted at rest (ENC[...]) when the platform configuration is saved.'
+                  ),
+                forcePathStyle: z
+                  .boolean()
+                  .optional()
+                  .describe('Address the bucket in the path, not the host name. Default true.'),
+                allowInsecureHttp: z
+                  .boolean()
+                  .optional()
+                  .describe('Accept a plain http endpoint on another host. Default false.'),
+                maxObjectBytes: z
+                  .number()
+                  .int()
+                  .min(1000)
+                  .optional()
+                  .describe(
+                    'Largest blob accepted, in bytes before encryption. At least 1000. Default 128 MiB.'
+                  ),
+                connectTimeoutMs: z.number().int().positive().optional().describe('Default 5000.'),
+                requestTimeoutMs: z
+                  .number()
+                  .int()
+                  .positive()
+                  .optional()
+                  .describe('Time one attempt may wait for the response. Default 60000.'),
+                operationTimeoutMs: z
+                  .number()
+                  .int()
+                  .positive()
+                  .optional()
+                  .describe(
+                    'Longest one blob call may take with all its attempts, before the allowance for its size (minThroughputBytesPerSecond). Default 30000.'
+                  ),
+                minThroughputBytesPerSecond: z
+                  .number()
+                  .int()
+                  .positive()
+                  .optional()
+                  .describe(
+                    'Slowest transfer that is still accepted, in bytes per second: an upload or download is given its size divided by this on top of the timeouts. Default 1048576 (1 MiB/s); lower it for a slow link.'
+                  ),
+                maxAttempts: z
+                  .number()
+                  .int()
+                  .min(1)
+                  .max(10)
+                  .optional()
+                  .describe('Attempts per request, retries included. Default 3.')
+              })
+              .passthrough()
+              .optional()
+          })
+          .passthrough()
+          .optional()
       })
       .passthrough()
       .prefault({}),
@@ -1405,6 +1560,61 @@ export const platformConfigSchema = z
             internal: z.enum(APPROVAL_MODES).optional(),
             external: z.enum(APPROVAL_MODES).optional()
           })
+          .optional(),
+        /**
+         * Rules by pattern (#3195): `deny`, `ask` and `allow` lists of tool
+         * patterns (`mcp:*:delete_*`, see `shared/toolRules.js`). Deny wins,
+         * then ask, then allow, then the modes above.
+         */
+        rules: z
+          .object({
+            deny: z.array(z.string()).optional(),
+            ask: z.array(z.string()).optional(),
+            allow: z.array(z.string()).optional()
+          })
+          .superRefine((value, ctx) => {
+            const problem = toolRulesProblem(value, 'toolApproval.rules');
+            if (problem) ctx.addIssue({ code: 'custom', message: problem });
+          })
+          .optional(),
+        /**
+         * Tool hooks (#3195): an HTTP call before (`preTool`) or after
+         * (`postTool`) a matching tool runs, which can allow, deny or ask,
+         * or replace a result. Signed with the secret of `credentialRef`.
+         */
+        hooks: z
+          .array(
+            z
+              .object({
+                id: z.string(),
+                event: z.enum(TOOL_HOOK_EVENTS),
+                match: z.string().optional(),
+                url: z.string(),
+                timeoutMs: z.number().int().optional(),
+                failMode: z.enum(TOOL_HOOK_FAIL_MODES).optional(),
+                credentialRef: z.string().nullable().optional(),
+                enabled: z.boolean().optional()
+              })
+              .strict()
+          )
+          .superRefine((value, ctx) => {
+            const problem = toolHooksProblem(value, 'toolApproval.hooks');
+            if (problem) ctx.addIssue({ code: 'custom', message: problem });
+          })
+          .optional(),
+        /**
+         * Review before asking (#4485): a model the admin chooses looks at a
+         * call a mode would ask about, and lets it run without a card when it
+         * is plainly what the person asked for. Off by default; fails closed
+         * (`services/tools/toolApprovalReview.js`).
+         */
+        review: z
+          .object({
+            enabled: z.boolean().optional(),
+            modelId: z.string().nullable().optional(),
+            timeoutMs: z.number().int().min(1000).max(60000).optional()
+          })
+          .strict()
           .optional()
       })
       .optional(),

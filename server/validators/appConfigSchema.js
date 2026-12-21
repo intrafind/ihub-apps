@@ -11,11 +11,13 @@ import {
 } from '../../shared/validationPatterns.js';
 import { VOICE_LISTENING_STYLES } from '../../shared/voiceMode.js';
 import { APPROVAL_MODES } from '../../shared/toolApproval.js';
+import { toolRulesProblem } from '../../shared/toolRules.js';
 import { ALL_INTEGRATIONS_KEY, ALL_INTEGRATIONS_OPTIONS } from '../../shared/appWildcards.js';
 import { zHttpUrl, zSafeId } from './common.js';
 import { projectLinksSchema } from './projectSchema.js';
 import { FEATURE_IDS } from '../featureRegistry.js';
 import { isUserAppId } from '../../shared/userAppContent.js';
+import { isAgentId } from '../../shared/agentDefinition.js';
 import { DELEGATION_LEVELS } from '../../shared/delegationLevels.js';
 
 // Localized string schema - matches client pattern for language codes
@@ -596,7 +598,9 @@ const baseAppConfigSchema = z.object({
     .max(APP_ID_MAX_LENGTH, `ID cannot exceed ${APP_ID_MAX_LENGTH} characters`)
     // The shape the server mints for personal apps (`uap_` and 32 hex
     // characters) belongs to them alone: an app file never gets it.
-    .refine(id => !isUserAppId(id), 'This ID is reserved for personal apps'),
+    .refine(id => !isUserAppId(id), 'This ID is reserved for personal apps')
+    // The shape of an agent's ID (`agt_` and 32 hex characters) is reserved the same way.
+    .refine(id => !isAgentId(id), 'This ID is reserved for agents'),
   name: localizedStringSchema,
   description: localizedStringSchema,
   color: z.string().regex(HEX_COLOR_PATTERN, 'Color must be a valid hex code (e.g., #4F46E5)'),
@@ -671,7 +675,20 @@ const baseAppConfigSchema = z.object({
       // is loosened by it, and a mode for one tool in `tools` still applies. Personal apps
       // set it for every chat (`services/userApps/ceiling.js`), so that a shared app that
       // answers from a project does not ask before every search.
-      exemptInternalReads: z.boolean().optional()
+      exemptInternalReads: z.boolean().optional(),
+      // Rules by pattern for this app's tools (#3195): `deny` and `ask` lists of tool
+      // patterns (`shared/toolRules.js`). An app can only tighten, so it has no `allow`.
+      rules: z
+        .object({
+          deny: z.array(z.string()).optional(),
+          ask: z.array(z.string()).optional()
+        })
+        .strict()
+        .superRefine((value, ctx) => {
+          const problem = toolRulesProblem(value, 'toolApproval.rules');
+          if (problem) ctx.addIssue({ code: 'custom', message: problem });
+        })
+        .optional()
     })
     .optional(),
   workflows: z.array(z.string()).optional(),

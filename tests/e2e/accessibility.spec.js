@@ -402,6 +402,7 @@ const CLEAN_PAGES = [
   '/admin/updates',
   '/admin/advanced',
   '/admin/models/new',
+  '/admin/guardrails/evaluation',
   // "New app" opens on its Start screen; its other states are scanned below.
   '/admin/apps/new'
 ];
@@ -450,6 +451,53 @@ test.describe('Accessibility — signed-in pages (WCAG 2.2 AA)', () => {
       await expectNoBlockingViolations(page, path, KNOWN_VIOLATIONS[path]);
     });
   }
+});
+
+// The Agents pages: agents ship switched off and a fresh contents/ has none, so
+// the test switches the feature on, creates one, scans the list, the form, the
+// agent's page on each tab and its chat page, and puts both back.
+test.describe('Accessibility — the Agents pages', () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAsAdmin(page);
+  });
+
+  test('/agents pages should not have critical or serious accessibility violations', async ({
+    page
+  }) => {
+    test.setTimeout(300_000);
+    const features = await page.request.get('/api/admin/features');
+    const wasOn = (await features.json()).features?.find(f => f.id === 'agents')?.enabled;
+    await page.request.put('/api/admin/features', { data: { agents: true } });
+    let agentId = null;
+    try {
+      await gotoSettled(page, '/agents');
+      expect(new URL(page.url()).pathname).toBe('/agents');
+      await expectNoBlockingViolations(page, 'Agents page (empty)');
+      const created = await page.request.post('/api/agents', {
+        data: { name: 'Accessibility check', goal: 'Answer briefly.' }
+      });
+      expect(created.status(), await created.text()).toBe(201);
+      agentId = (await created.json()).id;
+      for (const [path, label] of [
+        ['/agents', 'Agents page'],
+        ['/agents/new', 'New agent form'],
+        [`/agents/${agentId}`, 'Agent page'],
+        [`/agents/${agentId}?tab=chats`, 'Agent page, Chats'],
+        [`/agents/${agentId}?tab=memory`, 'Agent page, Memory'],
+        [`/agents/${agentId}/edit`, 'Agent form'],
+        [`/agents/${agentId}/chats/new`, 'Agent chat']
+      ]) {
+        await gotoSettled(page, path);
+        expect(new URL(page.url()).pathname).toBe(path.split('?')[0]);
+        await expectNoBlockingViolations(page, label);
+      }
+    } finally {
+      if (agentId) await page.request.delete(`/api/agents/${agentId}`);
+      if (wasOn !== true) {
+        await page.request.put('/api/admin/features', { data: { agents: false } });
+      }
+    }
+  });
 });
 
 // A user project page: personal projects ship switched off and a fresh

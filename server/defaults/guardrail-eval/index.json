@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "sets": [
+    {
+      "id": "shipped-de-mixed-v1",
+      "file": "de-mixed-v1.jsonl",
+      "type": "findings",
+      "language": "de",
+      "version": 1,
+      "name": {
+        "en": "German mixed texts",
+        "de": "Deutsche gemischte Texte"
+      },
+      "entries": 100,
+      "kinds": {
+        "address": 8,
+        "creditCard": 7,
+        "dateOfBirth": 9,
+        "deTaxId": 10,
+        "email": 20,
+        "iban": 10,
+        "name": 46,
+        "organisation": 14,
+        "phone": 17,
+        "providerKey": 7
+      },
+      "contentHash": "sha256:6a738a59d41368eebbbef043cca4911f36cdd29ddf1328536de73e7bb9fc4eeb",
+      "licence": "Written for iHub Apps. Values come from ranges reserved for fiction, documentation and tests."
+    },
+    {
+      "id": "shipped-en-mixed-v1",
+      "file": "en-mixed-v1.jsonl",
+      "type": "findings",
+      "language": "en",
+      "version": 1,
+      "name": {
+        "en": "English mixed texts",
+        "de": "Englische gemischte Texte"
+      },
+      "entries": 100,
+      "kinds": {
+        "address": 17,
+        "creditCard": 11,
+        "dateOfBirth": 8,
+        "email": 19,
+        "iban": 8,
+        "name": 56,
+        "organisation": 13,
+        "phone": 14,
+        "providerKey": 4
+      },
+      "contentHash": "sha256:0dd7dfbe4f151ec235235182a590414cd2d951b45d7b94669c128307c36971b7",
+      "licence": "Written for iHub Apps. Values come from ranges reserved for fiction, documentation and tests."
+    }
+  ]
+}

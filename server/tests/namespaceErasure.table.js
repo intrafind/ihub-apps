@@ -65,6 +65,12 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'user-workflow-shares': { filedUnder: 'user', step: 'userWorkflows' },
   // Filed under the trigger's owner; a trigger set before triggers had owners under `system`.
   'workflow-triggers': { filedUnder: 'user', step: 'userWorkflows' },
+  'user-agents': { filedUnder: 'user', step: 'agents' },
+  'agent-versions': { filedUnder: 'user-agents', step: 'agents' },
+  // The index of an agent's chats and its memory are filed under the agent.
+  'agent-chats': { filedUnder: 'user-agents', step: 'agents' },
+  'agent-memory': { filedUnder: 'user-agents', step: 'agents' },
+  'agent-chat-text': { filedUnder: 'user-agents', step: 'agents' },
   // Keyed by chat scope; a chat's artifacts go with the chat. The files a
   // workflow run produced are keyed by run scope and go with the run's state
   // (`WorkflowStateRepository.remove`, step `workflowState`).
@@ -72,6 +78,18 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   // Keyed by the hash of an AI output and filed under nobody, but a record
   // names who produced it when `provenance.recordUser` says so.
   'provenance-records': { filedUnder: 'system', step: 'provenanceRecords' },
+  'guardrail-eval-runs': {
+    filedUnder: 'system',
+    exempt:
+      'Evaluation runs of shipped sets: numbers and detector settings, no person in them; ' +
+      'who started a run is in the audit log only.'
+  },
+  'guardrail-eval-sets': {
+    filedUnder: 'system',
+    exempt:
+      "An admin's own evaluation sets: sample texts, encrypted, filed under nobody; " +
+      'who made or changed a set is in the audit log only.'
+  },
   'provenance-meta': {
     filedUnder: 'system',
     exempt: 'One document: the installation id.'
@@ -103,6 +121,7 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   interactions: { filedUnder: 'user', step: 'interactions' },
   'workflow-state': { filedUnder: 'user', step: 'workflowState' },
   'workflow-definitions': { filedUnder: 'user', step: 'workflowState' },
+  'workflow-definition-revisions': { filedUnder: 'user', step: 'workflowState' },
   'workflow-step-states': { filedUnder: 'user', step: 'workflowState' },
   // Keyed by execution id; removed with the state of the execution.
   'workflow-active': { filedUnder: 'workflow-state', step: 'workflowState' },
@@ -142,6 +161,8 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'website-corpora': { filedUnder: 'user', step: 'websiteCorpus' },
   'website-corpus-domains': { filedUnder: 'user', step: 'websiteCorpus' },
   'chat-evidence': { filedUnder: 'user', step: 'chats' },
+  // A chat's compaction checkpoints (#3192), filed under the chat's owner.
+  'chat-checkpoints': { filedUnder: 'user', step: 'chats' },
   'run-evidence': { filedUnder: 'user', step: 'runEvidence' },
   'user-notifications': { filedUnder: 'user', step: 'notifications' },
   'user-notification-state': { filedUnder: 'user', step: 'notifications' },
@@ -174,6 +195,7 @@ export const BLOB_ERASURE_TABLE = Object.freeze({
   'project-files': { filedUnder: 'user-projects', step: 'userProjects' },
   'chat-files': { filedUnder: 'chat-files', step: 'chats' },
   'chat-evidence-content': { filedUnder: 'chat-evidence', step: 'chats' },
+  'chat-checkpoint-results': { filedUnder: 'chat-checkpoints', step: 'chats' },
   'run-evidence-content': { filedUnder: 'run-evidence', step: 'runEvidence' }
 });
 

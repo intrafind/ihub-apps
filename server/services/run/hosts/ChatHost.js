@@ -128,6 +128,7 @@ import { getRunSummaryRepository } from '../../runtime/RunSummaryRepository.js';
 import { matchTool } from '../../loop/toolArgs.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../../loop/nudges.js';
 import { notifyChatTurnEnded } from '../../notifications/producers.js';
+import { restoreGoalEnd } from '../../agents/goalCheck.js';
 
 const NO_STREAM = { emit: () => null, runId: null };
 
@@ -352,20 +353,25 @@ function streamOf({ emitter, streaming, chatId, persistence, runId }) {
   return { stream: NO_STREAM, bound: false };
 }
 
-/** The setting the time limit of an answer a person waits for is read from. */
-const INTERACTIVE_CEILING_KEY = 'runs.interactive.maxWallClockMinutes';
+/** The setting the time limit of a turn is read from, by its limit origin. */
+const CEILING_KEYS = Object.freeze({
+  interactive: 'runs.interactive.maxWallClockMinutes',
+  autonomous: 'runs.autonomous.maxWallClockMinutes'
+});
 
 /**
- * Whose limits a turn runs under (`services/run/limits.js`): `interactive`
- * when a person started it and waits for it (the chat, the inference API),
- * `unattended` when it started without one (a scheduled run). The run
- * context says it; without one (the kill switch off), the scheduled run's
- * principal or trigger.
+ * Whose limits a turn runs under (`services/run/limits.js`): `autonomous`
+ * when it works until its goal is reached (`goalRun`, set by the chat for a
+ * message sent with a goal), `interactive` when a person started it and waits
+ * for it (the chat, the inference API), `unattended` when it started without
+ * one (a scheduled run). The run context says it; without one (the kill
+ * switch off), the scheduled run's principal or trigger.
  *
  * @param {Object} params - the turn's parameters
- * @returns {'interactive'|'unattended'}
+ * @returns {'interactive'|'unattended'|'autonomous'}
  */
-function limitOriginOf(params) {
+export function limitOriginOf(params) {
+  if (params?.goalRun === true) return 'autonomous';
   const context = params?.spec?.context;
   if (isRunContext(context)) return context.origin === 'person' ? 'interactive' : 'unattended';
   if (params?.user?.scheduledRun || params?.trigger?.type === 'schedule') return 'unattended';
@@ -378,19 +384,28 @@ function positiveMs(value) {
 }
 
 /**
- * The time limit of a turn a person waits for, in milliseconds: the
- * interactive ceiling of `platform.runs` (lowered by the person's groups), or
- * a caller's tighter one. Null when the turn is unattended: its limit is the
- * loop's wall clock ({@link turnBudgets}).
+ * The time limit of a turn a person started, in milliseconds: the ceiling of
+ * its limit class in `platform.runs` (`interactive` or `autonomous`, lowered by
+ * the person's groups), or a caller's tighter one. Null when the turn is
+ * unattended: its limit is the loop's wall clock ({@link turnBudgets}).
  *
  * @returns {number|null}
  */
 function interactiveCeilingMs(origin, limits, maxWallClockMs) {
-  if (origin !== 'interactive') return null;
+  if (!CEILING_KEYS[origin]) return null;
   const candidates = [minutesToMs(limits?.maxWallClockMinutes), positiveMs(maxWallClockMs)].filter(
     Boolean
   );
   return candidates.length ? Math.min(...candidates) : null;
+}
+
+/** Tokens a usage record counts, 0 without one. */
+function spentTokens(usage) {
+  if (!usage) return 0;
+  const total = Number.isFinite(usage.totalTokens)
+    ? usage.totalTokens
+    : (usage.promptTokens || 0) + (usage.completionTokens || 0);
+  return total > 0 ? total : 0;
 }
 
 /**
@@ -404,10 +419,26 @@ function interactiveCeilingMs(origin, limits, maxWallClockMs) {
  * @param {Object} turn
  * @returns {Object}
  */
-function turnBudgets(turn) {
+export function turnBudgets(turn) {
   const limits = turn.limits || {};
   if (turn.limitOrigin === 'interactive') {
     return { maxToolRounds: limits.maxToolRounds ?? CHAT_MAX_TOOL_ROUNDS };
+  }
+  // A turn that works until its goal is reached: the rounds and the token
+  // budget of `runs.autonomous`. Its time limit is the ceiling, as above. A
+  // turn that continues its run after an approval carries what the run spent
+  // so far: the token budget is the run's, not each part's.
+  if (turn.limitOrigin === 'autonomous') {
+    const carried = spentTokens(turn.carriedUsage);
+    return {
+      maxToolRounds: limits.maxToolRounds ?? CHAT_MAX_TOOL_ROUNDS,
+      ...(limits.maxTokensPerRun > 0
+        ? {
+            maxTokensPerRun: limits.maxTokensPerRun,
+            ...(carried > 0 ? { spentTokens: carried } : {})
+          }
+        : {})
+    };
   }
   const wallClocks = [
     minutesToMs(limits.maxWallClockMinutes),
@@ -566,6 +597,42 @@ export function completedTurnResult({ result, run }) {
 }
 
 /** The host of a chat turn: one host serves one turn of one `ChatService`. */
+/**
+ * The fields stored with a turn's answer: the host's own (`persist.assistant`)
+ * and the id of the model that wrote it, which the chat names under the answer
+ * with or without automatic routing.
+ *
+ * @param {Object} turn - The turn (`turn.model`)
+ * @param {Object} [extra] - Further fields for the stored answer
+ * @returns {Object}
+ */
+export function answerFields(turn, extra) {
+  const fields = { ...extra };
+  // A label the host set already (the inference API's `app:<id>/<model>`) stays.
+  if (turn.model?.id && !fields.model) fields.model = turn.model.id;
+  // "Automatisch": the answer says why it ran on its model.
+  if (turn.routing && !fields.routing) fields.routing = turn.routing;
+  return fields;
+}
+
+/**
+ * The routing decision as the stream and the stored answer carry it: no model
+ * id (the answer names its model) and nothing but closed words and ids.
+ *
+ * @param {Object|null} routing - The decision (`routeChatTurn`)
+ * @returns {Object|null}
+ */
+export function publicRouting(routing) {
+  if (!routing || typeof routing !== 'object' || typeof routing.level !== 'string') return null;
+  return {
+    router: typeof routing.router === 'string' ? routing.router : 'auto',
+    level: routing.level,
+    because: typeof routing.because === 'string' ? routing.because : null,
+    kinds: Array.isArray(routing.kinds) ? routing.kinds.filter(k => typeof k === 'string') : [],
+    sticky: routing.sticky === true
+  };
+}
+
 export class ChatHost {
   /**
    * @param {import('../../chat/ChatService.js').default} svc - the chat service the turn
@@ -638,6 +705,8 @@ export class ChatHost {
    *   An invalid answer is retried inside the run (`maxRetries`, default 1); one that never
    *   becomes valid ends the turn as an error (`OUTPUT_VALIDATION_FAILED`). A valid answer's
    *   content is the validated JSON, and the summary carries `structuredOutput`.
+   * @param {boolean} [params.goalRun] - The turn works until its goal is reached
+   *   (`goalRuns`): its time, tool rounds and token budget are `runs.autonomous`.
    * @param {Array<Object>} [params.extraSeams] - Further loop seams, run after the tool
    *   projection and before the question and passthrough seams (a scheduled run's
    *   integration check).
@@ -666,6 +735,9 @@ export class ChatHost {
    * @param {boolean} [params.promptResent] - The next turn resends this turn's prompt as it
    *   is (whole history, nothing left out, no context only this turn carries): only then is
    *   the stored context one a next turn can start from.
+   * @param {boolean} [params.historyIncluded=true] - The prompt includes the chat's earlier
+   *   turns (`sendChatHistory`): only then does the loop give the run the digests of their
+   *   compaction checkpoints and let it read their results back.
    * @param {boolean} [params.startsLeftover=false] - The caller starts the messages the person
    *   sent into this answer and the answer did not read as the next turn of a kept chat
    *   (the chat route does, `chatTurnStart.js`): the chat is claimed for that turn when this
@@ -854,7 +926,7 @@ export class ChatHost {
       const cause = abortCause('time_limit', {
         via: 'ChatHost.ceiling',
         related: { runId: turn.runId },
-        limit: { key: INTERACTIVE_CEILING_KEY, value: minutes, unit: 'minutes' }
+        limit: { key: CEILING_KEYS[turn.limitOrigin], value: minutes, unit: 'minutes' }
       });
       logger.info('Chat turn reached its time limit', {
         component: COMPONENT,
@@ -906,6 +978,7 @@ export class ChatHost {
       outputId = undefined,
       priorContext = null,
       promptResent = false,
+      historyIncluded = true,
       startsLeftover = false,
       claimed = false,
       abortSignal = null,
@@ -933,7 +1006,8 @@ export class ChatHost {
       knowledgeScope = null,
       integrationScopes = {},
       integrationSearches = {},
-      toolSelection = null
+      toolSelection = null,
+      routing = null
     } = prep;
     const persist = persistence?.repository ? persistence : null;
     // The run limits of the turn: whether a person waits for it, and what
@@ -943,6 +1017,8 @@ export class ChatHost {
     return {
       spec,
       prep,
+      // "Automatisch": why the turn runs on its model (`routing/routeTurn.js`).
+      routing: publicRouting(routing),
       chatId,
       messageId,
       activatedSkills,
@@ -973,6 +1049,7 @@ export class ChatHost {
       outputId,
       priorContext,
       promptResent,
+      historyIncluded: historyIncluded !== false,
       startsLeftover,
       claimed,
       abortSignal,
@@ -1159,7 +1236,8 @@ export class ChatHost {
         runId,
         messageId: turn.messageId,
         content: persist.content,
-        attachments
+        attachments,
+        guardrailOverrides: persist.message?.guardrailOverrides
       });
     }
     const settled = await settleUserTurn({
@@ -1170,7 +1248,8 @@ export class ChatHost {
       ownerId: persist.ownerId,
       identityMode: persist.identityMode,
       appId: turn.app?.id,
-      modelId: turn.model?.id,
+      // A routed turn: the chat keeps "Automatisch", the answer names the model.
+      modelId: persist.chatModelId ?? turn.model?.id,
       settings: persist.settings,
       variables: persist.variables,
       runId,
@@ -1243,6 +1322,7 @@ export class ChatHost {
     stream.emit(SSE_V2_EVENTS.RUN_STARTED, {
       kind: 'chat',
       ...(turn.model?.id ? { model: turn.model.id } : {}),
+      ...(turn.routing ? { routing: turn.routing } : {}),
       refs: turn.refs
     });
     // Continued after a restart: the client replaces the text the run had
@@ -1461,10 +1541,22 @@ export class ChatHost {
       tools: turn.loopTools,
       resume: start.resume,
       archiveRunIds: turn.archiveRunIds,
+      // A stored chat keeps its compaction checkpoints (#3192); a temporary
+      // (incognito) one keeps nothing.
+      persistChat: Boolean(turn.persist) && turn.persist.temporary !== true,
+      // A turn sent without earlier turns (`sendChatHistory: false`) gets
+      // nothing of them from the checkpoints either: no digests, no recall.
+      chatHistory: turn.historyIncluded !== false,
       budgets: turnBudgets(turn),
       signal: turn.controller.signal,
       timeoutMs: turn.timeoutMs,
-      refs: { ...turn.refs, userId: turn.user?.id }
+      refs: {
+        ...turn.refs,
+        userId: turn.user?.id,
+        // Who the chat is stored under, which can differ from the user's id
+        // (pseudonymized identity mode): the checkpoints are filed under it.
+        ...(turn.persist?.ownerId ? { chatOwnerId: turn.persist.ownerId } : {})
+      }
     };
   }
 
@@ -1574,7 +1666,8 @@ export class ChatHost {
           streaming: turn.streaming,
           buildLogData: log,
           logInteraction: svc.logInteraction,
-          toolRunner: svc.toolRunner
+          toolRunner: svc.toolRunner,
+          language: turn.language
         })
       ),
       imageLiftSeam,
@@ -1600,6 +1693,8 @@ export class ChatHost {
       },
       summaryModel: chatCompactionModel({ model, user }),
       ...(inputs.archiveRunIds.length ? { archiveRunIds: inputs.archiveRunIds } : {}),
+      ...(inputs.persistChat ? { persistChat: true } : {}),
+      ...(inputs.chatHistory === false ? { chatHistory: false } : {}),
       options: {
         maxTokens: turn.maxTokens,
         responseFormat: turn.responseFormat,
@@ -1809,8 +1904,10 @@ export class ChatHost {
           runId,
           summary: result?.tainted === true ? { ...outcome, tainted: true } : outcome,
           clientConnected,
-          message: persist.assistant,
+          message: answerFields(turn, persist.assistant),
           runLog: svc.runLog,
+          // The person (the chat's owner can be a pseudonym of them).
+          personId: turn.user?.id,
           takeLeftover: turn.leftover.takerFor(outcome.status, outcome.abortCause?.kind)
         });
         // Only an answer that is in the chat is worth telling about.
@@ -1830,7 +1927,8 @@ export class ChatHost {
         chatModel: model,
         appId: turn.app?.id,
         language: turn.language,
-        firstAnswerOnly: true
+        firstAnswerOnly: true,
+        contentLevel: turn.routing?.level ?? null
       });
     }
     // A leftover the caller starts as the next turn (`chatTurnStart.js`).
@@ -1894,7 +1992,12 @@ export class ChatHost {
       // holder stopped, or was taken over, before it stored it): nothing is
       // left to ask the model, the answer is stored (`chatAnswerClaim.js`).
       const answer = finalAnswerRecord(adopted.events);
-      if (answer) return this._resumeAnswered(turn, answer);
+      if (answer) {
+        // The end a goal left the run with lived in the memory of the holder
+        // that stopped: the stored answer keeps it from the journal.
+        restoreGoalEnd(turn.runId, adopted.events);
+        return this._resumeAnswered(turn, answer);
+      }
       return this._resumeStopped(turn, { code: 'INTERRUPTED' }, { ledger: false });
     }
     turn.resumeJournaled = true;
@@ -2191,9 +2294,11 @@ export class ChatHost {
         chatId: turn.chatId,
         runId: turn.runId,
         summary,
+        message: answerFields(turn),
         clientConnected: hasChatClient(turn.chatId),
         onlyIfUnanswered: true,
-        runLog: this.svc.runLog
+        runLog: this.svc.runLog,
+        personId: turn.user?.id
       });
     }
     return { runId: turn.runId, ...summary };
@@ -2239,6 +2344,7 @@ export class ChatHost {
           },
           clientConnected: clientConnectedOf(persist, chatId),
           runLog: svc.runLog,
+          personId: turn.user?.id,
           takeLeftover: turn.leftover.takerFor('error')
         });
       }

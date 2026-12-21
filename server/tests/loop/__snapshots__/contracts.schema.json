@@ -977,6 +977,42 @@
               },
               "at": {
                 "type": "string"
+              },
+              "guardrailOverrides": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "guardrailId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string",
+                      "enum": ["warn", "block"]
+                    },
+                    "kinds": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "number"
+                      }
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["guardrailId", "name", "action", "kinds", "at"],
+                  "additionalProperties": false
+                }
               }
             },
             "required": ["step", "content"],
@@ -2626,6 +2662,179 @@
           },
           "type": {
             "type": "string",
+            "const": "goal/check"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "checkId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "check": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "step": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "status": {
+                "type": "string",
+                "enum": ["running", "completed"]
+              },
+              "verdict": {
+                "type": "string",
+                "enum": ["not_met", "met", "impossible", "failed"]
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "outcome": {
+                "type": "string",
+                "enum": ["continue", "met", "impossible", "not_met", "no_progress", "failed"]
+              },
+              "end": {
+                "type": "object",
+                "properties": {
+                  "endState": {
+                    "type": "string",
+                    "enum": ["needs_attention", "blocked"]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "goal_impossible",
+                      "no_progress",
+                      "goal_not_met",
+                      "goal_check_failed",
+                      "budget_tokens",
+                      "budget_time",
+                      "budget_rounds"
+                    ]
+                  },
+                  "result": {
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  "open": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 600
+                    }
+                  },
+                  "continues": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["endState", "reason", "result", "open"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["checkId", "check", "step", "status"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["seq", "ts", "runId", "type", "data"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "type": {
+            "type": "string",
+            "const": "todo/list"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "callId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "step": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "items": {
+                "maxItems": 30,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["pending", "in_progress", "done"]
+                    }
+                  },
+                  "required": ["text", "status"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["callId", "step", "items"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["seq", "ts", "runId", "type", "data"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "type": {
+            "type": "string",
             "const": "human/event"
           },
           "data": {
@@ -3821,6 +4030,11 @@
                 "minimum": 0,
                 "maximum": 9007199254740991
               },
+              "spentTokens": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
               "maxToolRounds": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
@@ -3832,7 +4046,7 @@
                 "maximum": 9007199254740991
               }
             },
-            "required": ["maxTokensPerRun", "maxToolRounds"],
+            "required": ["maxTokensPerRun", "spentTokens", "maxToolRounds"],
             "additionalProperties": false
           },
           "tools": {
@@ -5449,6 +5663,31 @@
               "model": {
                 "type": "string"
               },
+              "routing": {
+                "type": "object",
+                "properties": {
+                  "router": {
+                    "type": "string"
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "because": {
+                    "type": ["string", "null"]
+                  },
+                  "kinds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "sticky": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["router", "level", "because", "kinds", "sticky"],
+                "additionalProperties": false
+              },
               "refs": {
                 "type": "object",
                 "propertyNames": {
@@ -5574,6 +5813,33 @@
                   },
                   "modelId": {
                     "type": "string"
+                  },
+                  "breakdown": {
+                    "type": "object",
+                    "properties": {
+                      "instructions": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "tools": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "conversation": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "toolResults": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": ["instructions", "tools", "conversation", "toolResults"],
+                    "additionalProperties": false
                   },
                   "step": {
                     "type": "integer",
@@ -6208,6 +6474,10 @@
                 },
                 "required": ["runId", "title", "state"],
                 "additionalProperties": false
+              },
+              "approvedBy": {
+                "type": "string",
+                "const": "review"
               }
             },
             "required": ["step", "callId", "toolId", "name", "args", "execution"],
@@ -7054,6 +7324,33 @@
               "modelId": {
                 "type": "string"
               },
+              "breakdown": {
+                "type": "object",
+                "properties": {
+                  "instructions": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "tools": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "conversation": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "toolResults": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["instructions", "tools", "conversation", "toolResults"],
+                "additionalProperties": false
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -7182,6 +7479,177 @@
               }
             },
             "required": ["compactionId", "step", "status", "trigger", "lossy", "itemsSummarised"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["v", "seq", "runId", "ts", "type", "data"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "number",
+            "const": 2
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "type": {
+            "type": "string",
+            "const": "goal/checked"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "checkId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "check": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "step": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "status": {
+                "type": "string",
+                "enum": ["running", "completed"]
+              },
+              "verdict": {
+                "type": "string",
+                "enum": ["not_met", "met", "impossible", "failed"]
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "outcome": {
+                "type": "string",
+                "enum": ["continue", "met", "impossible", "not_met", "no_progress", "failed"]
+              },
+              "end": {
+                "type": "object",
+                "properties": {
+                  "endState": {
+                    "type": "string",
+                    "enum": ["needs_attention", "blocked"]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "goal_impossible",
+                      "no_progress",
+                      "goal_not_met",
+                      "goal_check_failed",
+                      "budget_tokens",
+                      "budget_time",
+                      "budget_rounds"
+                    ]
+                  },
+                  "result": {
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  "open": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 600
+                    }
+                  },
+                  "continues": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["endState", "reason", "result", "open"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["checkId", "check", "step", "status"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["v", "seq", "runId", "ts", "type", "data"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "number",
+            "const": 2
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "type": {
+            "type": "string",
+            "const": "todo/updated"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "callId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "step": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "items": {
+                "maxItems": 30,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["pending", "in_progress", "done"]
+                    }
+                  },
+                  "required": ["text", "status"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["callId", "step", "items"],
             "additionalProperties": false
           }
         },
@@ -8223,6 +8691,8 @@
     "budget/checkpoint",
     "budget/exhausted",
     "context/compaction",
+    "goal/check",
+    "todo/list",
     "sources/added",
     "knowledge/scope",
     "guardrail/notice",
@@ -8246,6 +8716,8 @@
     "guardrail/notice",
     "context/usage",
     "context/compacted",
+    "goal/checked",
+    "todo/updated",
     "interaction/raised",
     "interaction/answered",
     "progress/node",

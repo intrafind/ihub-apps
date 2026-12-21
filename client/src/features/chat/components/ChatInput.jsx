@@ -58,6 +58,13 @@ import { getLocalizedContent } from '../../../utils/localizeContent';
 import { composerLineLimits } from '../utils/composerLines';
 import { submitShortcutLabel } from '../utils/submitShortcut';
 import { entryKey } from '../utils/chatFileUpload';
+import useComposerGuardrails from '../hooks/useComposerGuardrails';
+import { browserRefusalOf, maskText } from '../utils/composerGuardrails';
+import { foundCounts } from '../utils/guardrailText';
+import ContextUsageButton from '../context/ContextUsageButton';
+import { contextPartsOf } from '../context/contextParts';
+import { useGuardrailPrompt } from '../../../shared/contexts/guardrailPromptContextValue';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import ComposerQuote from '../../workspace/components/ComposerQuote';
 import { focusIsFree, modalOpenOutside, noteAutoFocus } from '../../../shared/utils/focusPolicy';
 import useMyUsage from '../../../shared/hooks/useMyUsage';
@@ -180,6 +187,10 @@ function ChatInput({
   // shown above the text and sent with it; `onRemoveQuote` drops it.
   quote = null,
   onRemoveQuote = null,
+  // Where the "+" menu and the model list open: 'up' over the composer (a chat,
+  // composer at the bottom of the page) or 'down' (the start page and the project
+  // page, composer near the top: opening up put the menu far from the "+").
+  menuDirection = 'up',
   // Model selection props
   models = [],
   selectedModel = null,
@@ -297,6 +308,42 @@ function ChatInput({
   const sendBlockedByAttachment = attachmentProcessing && !isProcessing;
   // A turn runs and this person may send into it (`whileRunning`, #3191).
   const steering = Boolean(whileRunning?.enabled) && isProcessing;
+
+  // The browser check of the content guardrails (#4432): what the guardrails
+  // whose browser check is on find while the text is typed, and a question
+  // before a message with such a finding is sent. The server checks anyway.
+  const composerGuardrails = useComposerGuardrails({
+    appId: app?.id || null,
+    modelId: selectedModel || null,
+    language: currentLanguage,
+    text: value,
+    enabled: !disabled
+  });
+  const guardrailPrompt = useGuardrailPrompt();
+  const announce = useAnnounce();
+  const guardrailFound = composerGuardrails.found
+    ? foundCounts(t, i18n.language, composerGuardrails.found)
+    : '';
+  const announcedFindingRef = useRef('');
+  useEffect(() => {
+    // Said once when it changes, not on every key.
+    if (guardrailFound && guardrailFound !== announcedFindingRef.current) {
+      announce(
+        t('guardrails.composer.found', 'Looks like: {{found}}', {
+          found: guardrailFound,
+          interpolation: { escapeValue: false }
+        })
+      );
+    }
+    announcedFindingRef.current = guardrailFound;
+  }, [guardrailFound, announce, t]);
+  // The masked text waits for the page to take it, then goes out.
+  const maskedSendRef = useRef(null);
+  // The browser check of a send is under way: another send waits for it, and
+  // a draft changed meanwhile is not sent or masked (`submitAfterGuardrails`).
+  const guardrailCheckRef = useRef(false);
+  const latestValueRef = useRef(value);
+  latestValueRef.current = value;
   // The answer waits for the person (a question or an approval above): the text
   // field stays focusable, but takes no text. A pause for a question is no
   // longer processing, so this does not depend on the run going on.
@@ -410,7 +457,12 @@ function ChatInput({
     for (let i = messages.length - 1; i >= 0; i--) {
       const ctx = messages[i]?.context;
       if (ctx && Number(ctx.inputTokens) >= 0 && Number(ctx.contextWindow) > 0) {
-        return { inputTokens: Number(ctx.inputTokens), index: i };
+        return {
+          inputTokens: Number(ctx.inputTokens),
+          index: i,
+          // What fills that figure (#4486), when the server split it.
+          breakdown: ctx.breakdown || null
+        };
       }
     }
     return null;
@@ -471,6 +523,21 @@ function ChatInput({
     systemTokens,
     serverContext
   ]);
+
+  // What fills the window (#4486): the server's split plus what came after it.
+  const contextBreakdown = useMemo(
+    () =>
+      contextUsage
+        ? contextPartsOf({
+            serverBreakdown: serverContext?.breakdown || null,
+            systemTokens,
+            addedTokens:
+              contextUsage.inputTokens - (serverContext ? serverContext.inputTokens : systemTokens),
+            totalTokens: contextUsage.inputTokens
+          })
+        : null,
+    [contextUsage, serverContext, systemTokens]
+  );
 
   // Warn as the window fills up: the indicator is the only place a user can see
   // a multiturn conversation approaching the limit.
@@ -881,14 +948,100 @@ function ChatInput({
       !sendBlockedByAttachment &&
       !requiresAlertAcknowledgment
     ) {
-      onSubmit(e);
-      setExpandedByUser(false);
-      // Keep focus on the input so the user can continue typing
-      setTimeout(() => {
-        focusInputAtEnd();
-      }, 0);
+      if (composerGuardrails.guardrails.length > 0 && value.trim()) {
+        if (guardrailCheckRef.current) return;
+        guardrailCheckRef.current = true;
+        void submitAfterGuardrails(e, value).finally(() => {
+          guardrailCheckRef.current = false;
+        });
+        return;
+      }
+      sendNow(e);
     }
   };
+
+  function sendNow(e) {
+    onSubmit(e);
+    setExpandedByUser(false);
+    // Keep focus on the input so the user can continue typing
+    setTimeout(() => {
+      focusInputAtEnd();
+    }, 0);
+  }
+
+  /**
+   * The browser check before a message goes out (#4432): in test mode it only
+   * counts what it would have warned about; in active mode a guardrail that
+   * warns or blocks asks first. Edit keeps the text, Send masked sends it with
+   * placeholders, Send anyway sends it and answers the server's question too.
+   * A draft the person changed while the check or the dialog ran is theirs:
+   * nothing of it is sent or masked, and the next send checks it anew.
+   */
+  async function submitAfterGuardrails(e, text) {
+    let results = [];
+    try {
+      results = await composerGuardrails.check(text);
+    } catch {
+      results = [];
+    }
+    if (latestValueRef.current !== text) return;
+    const { byId } = composerGuardrails;
+    const wouldWarn = results.filter(result => byId.get(result.id)?.mode === 'test');
+    if (wouldWarn.length > 0) {
+      composerGuardrails.report(
+        wouldWarn.map(result => ({
+          guardrailId: result.id,
+          type: 'browser_would_warn',
+          kinds: result.kinds
+        }))
+      );
+    }
+    const acting = results.filter(result => {
+      const guardrail = byId.get(result.id);
+      return guardrail?.mode === 'active' && ['warn', 'block'].includes(guardrail.action);
+    });
+    if (acting.length === 0 || !guardrailPrompt) {
+      sendNow(e);
+      return;
+    }
+    const answer = await guardrailPrompt.ask(browserRefusalOf(acting, byId));
+    if (latestValueRef.current !== text) return;
+    const reportAll = type =>
+      composerGuardrails.report(
+        acting.map(result => ({ guardrailId: result.id, type, kinds: result.kinds }))
+      );
+    if (answer?.choice === 'sendMasked') {
+      reportAll('masked_in_browser');
+      const masked = maskText(
+        text,
+        acting.flatMap(result => result.findings)
+      );
+      maskedSendRef.current = { text: masked, event: e };
+      onChange({ target: { value: masked } });
+      return;
+    }
+    if (answer?.choice === 'sendAnyway') {
+      guardrailPrompt.preApprove?.({
+        guardrailIds: acting.map(result => result.id),
+        reason: answer.reason || '',
+        text
+      });
+      sendNow(e);
+      return;
+    }
+    reportAll('edited');
+    setTimeout(() => focusInputAtEnd(), 0);
+  }
+
+  const sendNowRef = useRef(sendNow);
+  sendNowRef.current = sendNow;
+  useEffect(() => {
+    // Only once the page took the masked text.
+    const pending = maskedSendRef.current;
+    if (!pending || pending.text !== value) return;
+    maskedSendRef.current = null;
+    sendNowRef.current(pending.event);
+  }, [value]);
 
   // Same text area, other limits: the text, the caret and the selection stay.
   // A mouse click leaves the focus in the text area (see the button's
@@ -1140,14 +1293,14 @@ function ChatInput({
                 { hours: temporaryHours }
               )}
           </span>
-          <span className={`shrink-0 whitespace-nowrap justify-self-end ${contextUsageTone}`}>
-            {contextUsage &&
-              !fileTokenWarning &&
-              t('chat.contextUsage', {
-                used: contextUsage.inputTokens.toLocaleString(i18n.language),
-                total: contextUsage.contextWindow.toLocaleString(i18n.language),
-                defaultValue: '~{{used}} / {{total}} context tokens'
-              })}
+          <span className="shrink-0 whitespace-nowrap justify-self-end">
+            {contextUsage && !fileTokenWarning && (
+              <ContextUsageButton
+                usage={contextUsage}
+                breakdown={contextBreakdown}
+                className={contextUsageTone}
+              />
+            )}
           </span>
         </div>
       )}
@@ -1320,6 +1473,7 @@ function ChatInput({
                 onOpen={openCommandMenu}
                 onClose={closeCommandMenu}
                 disabled={isInputDisabled || isProcessing}
+                direction={menuDirection}
                 offCount={
                   offersToolSelection
                     ? picker.rows.filter(row => !isRowOn(row, enabledTools)).length
@@ -1576,6 +1730,7 @@ function ChatInput({
                 // place when the composer is expanded and collapsed. Its
                 // height matches the one-line text row.
                 compact={startsOneLine}
+                dropdownDirection={menuDirection}
               />
             )}
 
@@ -1728,6 +1883,21 @@ function ChatInput({
             )}
           </div>
         </form>
+
+        {guardrailFound && (
+          <p
+            className="mx-2 mb-1 flex items-center gap-1.5 text-xs text-warning"
+            data-testid="composer-guardrail-findings"
+          >
+            <Icon name="shield-exclamation" size="xs" className="shrink-0" />
+            <span>
+              {t('guardrails.composer.found', 'Looks like: {{found}}', {
+                found: guardrailFound,
+                interpolation: { escapeValue: false }
+              })}
+            </span>
+          </p>
+        )}
 
         {/* Single tight line below the input: disclaimer centered, ephemeral
             (incognito) toggle right-aligned under the send button. The active

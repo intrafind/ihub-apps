@@ -35,6 +35,9 @@ function chatLink(appId, chatId) {
     : null;
 }
 
+const agentChatLink = (agentId, chatId) =>
+  `/agents/${encodeURIComponent(agentId)}/chats/${encodeURIComponent(chatId)}`;
+
 /**
  * The runs a task write added to its unseen runs (the task's own rule, its
  * `notify` setting, already decided that the owner should hear of them).
@@ -109,17 +112,27 @@ export function notifyNewTaskRuns(before, after, deps) {
  * @param {string} params.text - plain text, already checked by `notify_user`
  * @param {Object} [deps]
  */
-export function notifyNotice({ ownerId, chatId, appId, runId, text, noticeId }, deps) {
+export function notifyNotice(
+  { ownerId, queueOwnerId, chatId, appId, agentId, runId, text, noticeId },
+  deps
+) {
+  const params = typeof noticeId === 'string' && noticeId ? { noticeId } : {};
+  // The queue event is filed under the chat's owner; when that is a pseudonym
+  // of the person, releasing it needs that owner (never shown to the client).
+  if (params.noticeId && queueOwnerId && String(queueOwnerId) !== String(ownerId)) {
+    params.queueOwnerId = String(queueOwnerId);
+  }
   return notify(
     {
       ownerId,
       kind: 'notice',
       textKey: 'notifications.notice',
       // The queue event: reading the notification claims it (`noticeRelease.js`).
-      params: typeof noticeId === 'string' && noticeId ? { noticeId } : {},
+      params,
       fallback: 'A task sent you a message',
       modelText: text,
-      link: chatLink(appId, chatId),
+      // An agent's chat opens on the agent's page.
+      link: agentId && chatId ? agentChatLink(agentId, chatId) : chatLink(appId, chatId),
       source: { type: 'chat', id: chatId },
       groupKey: `chat:${chatId}`,
       dedupeKey: `notice:${runId}`

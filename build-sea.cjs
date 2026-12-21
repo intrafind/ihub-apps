@@ -5,6 +5,7 @@
  * Requires Node.js 26.0.0 or later
  */
 
+const { pruneNativeOnnxRuntime } = require('./scripts/prune-onnxruntime.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execSync, execFileSync } = require('node:child_process');
@@ -532,7 +533,12 @@ try {
   console.log('Installing server dependencies...');
   execSync('npm ci --omit=dev', {
     cwd: path.join(outputDir, 'server'),
-    stdio: 'inherit'
+    stdio: 'inherit',
+    // The native ONNX runtime never fetches CUDA files: the package drops them.
+    env: { ...process.env, ONNXRUNTIME_NODE_INSTALL: 'skip' }
+  });
+  pruneNativeOnnxRuntime(path.join(outputDir, 'server', 'node_modules', 'onnxruntime-node'), {
+    system: forcedPlatform || os.platform()
   });
   // npm's node_modules/.bin holds symlinks (Linux, macOS). The updater refuses
   // archives with links, and the server never runs those executables.

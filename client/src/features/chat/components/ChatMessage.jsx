@@ -31,11 +31,13 @@ import SearchStatusIndicator from './SearchStatusIndicator';
 import SearchSummary from './SearchSummary';
 import ToolActivity from './ToolActivity';
 import GuardrailNotice from './GuardrailNotice';
+import GuardrailOverrideMark from './GuardrailOverrideMark';
 import { isActivityLineBusy } from '../activityHeadline.js';
 import { settleActivity } from '../settleActivity.js';
 import { withStoredSkills } from '../../../../../shared/run/toolActivity.js';
 import { useGracedActivity } from '../hooks/useGracedActivity';
 import WorkflowStepIndicator from './WorkflowStepIndicator';
+import PlanCard from './plan/PlanCard';
 import usePersonalWorkflowNames from '../hooks/usePersonalWorkflowNames';
 import HumanCheckpoint from '../../workflows/components/HumanCheckpoint';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
@@ -1185,6 +1187,24 @@ function ChatMessage({
             <span className="sr-only">{t('voiceMode.voiceMessage', 'Spoken message')}: </span>
           </span>
         )}
+        {/* A message sent to work until done: it is the agent's goal. */}
+        {isUser && message.goal && (
+          <span
+            data-testid="goal-message-marker"
+            className="mb-1 flex flex-wrap items-center gap-1 text-xs font-medium opacity-80"
+          >
+            <Icon name="flag" size="xs" aria-hidden="true" />
+            {t('agents.goal.marker', 'Goal')}
+            {message.goal.doneWhen && (
+              <span className="font-normal">
+                {' · '}
+                {t('agents.goal.doneWhenMarker', 'done when: {{condition}}', {
+                  condition: message.goal.doneWhen
+                })}
+              </span>
+            )}
+          </span>
+        )}
         {/* Unified workflow step progress indicator. A result alone is enough:
             a workflow interrupted before it reported a step still names itself
             and links its execution. */}
@@ -1194,6 +1214,17 @@ function ChatMessage({
             currentStep={message.workflowStep}
             result={message.workflowResult}
             loading={message.loading}
+          />
+        )}
+        {/* The plan of a planned agent's run: one card, live and after a reload */}
+        {!isUser && message.planRunId && (
+          <PlanCard
+            runId={message.planRunId}
+            loading={message.loading}
+            version={(message.workflowSteps || [])
+              .map(step => `${step.nodeId || step.id}:${step.status}`)
+              .concat(message.workflowCheckpoint ? ['waiting'] : [])
+              .join('|')}
           />
         )}
         {/* Human-in-the-loop checkpoint for chat-launched workflows */}
@@ -1410,6 +1441,8 @@ function ChatMessage({
                   images={message.images}
                   chatId={chatId}
                   models={models}
+                  modelId={message.modelId}
+                  routing={message.routing}
                   newest={isLatestAssistantMessage}
                 />
               )}
@@ -1417,6 +1450,11 @@ function ChatMessage({
           </div>
         )}
       </div>
+
+      {/* Sent despite a content guardrail: which one, what it found, the reason. */}
+      {isUser && message.guardrailOverrides?.length > 0 && (
+        <GuardrailOverrideMark overrides={message.guardrailOverrides} />
+      )}
 
       {/*
         Primary insert action (Office taskpane). Renders as a labelled brand-coloured

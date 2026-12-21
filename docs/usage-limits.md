@@ -145,7 +145,7 @@ The user editor also shows the user's current usage, with a **Reset usage** butt
 | `GET /api/admin/usage/limits/models` | admin | per-model overview |
 | `GET /api/admin/usage/limits/groups` | admin | per-group overview |
 | `GET /api/admin/usage/limits/near` | admin | users at or above `threshold` (default `0.8`) of a budget, soonest reset first (`threshold`, `limit`) |
-| `GET/PATCH /api/admin/run-limits` | admin | the [run limits](#run-limits) this version enforces: default, range, saved value (what `platform.json` holds) and effective value (what the next run uses, `IHUB_PLATFORM__RUNS__*` overrides included); PATCH takes a JSON Merge Patch `{ interactive: { … }, unattended: { … } }`: a key left out is unchanged, `null` restores a default. Both answer the revision of `platform.json` as `ETag`; a PATCH with an optional `If-Match` that no longer names it is refused with `412` `PRECONDITION_FAILED` and saves nothing |
+| `GET/PATCH /api/admin/run-limits` | admin | the [run limits](#run-limits) this version enforces: default, range, saved value (what `platform.json` holds) and effective value (what the next run uses, `IHUB_PLATFORM__RUNS__*` overrides included); PATCH takes a JSON Merge Patch `{ interactive: { … }, unattended: { … }, autonomous: { … } }`: a key left out is unchanged, `null` restores a default. Both answer the revision of `platform.json` as `ETag`; a PATCH with an optional `If-Match` that no longer names it is refused with `412` `PRECONDITION_FAILED` and saves nothing |
 
 ## Run limits
 
@@ -164,6 +164,14 @@ An app called through the API gets what it wrote as an answer cut short (`finish
 A scheduled run ends after the task's `maxRunMinutes` or `runs.unattended.maxWallClockMinutes`, whichever is lower (30 minutes by default); it ends as a failed run, as before.
 
 `runs.interactive.maxToolRounds` (50) is how many tool rounds one answer may take; the last one is a final answer without tools.
+
+### The limits of an agent that works until done
+
+A chat with an agent that has a goal works until the goal is met, so it gets larger limits of its own: `runs.autonomous.maxWallClockMinutes` (**240 minutes**), `runs.autonomous.maxToolRounds` (1000) and `runs.autonomous.maxTokensPerRun` (2,000,000 tokens). They replace the limits of an answer for that run only. When the run reaches one of them, it stops, keeps what it has done, and the chat needs you: it says which limit it reached (`budget_time`, `budget_rounds` or `budget_tokens` in the run's goal result). The ceilings are 1,440 minutes, 5,000 tool rounds and 10,000,000 tokens.
+
+While `runs.autonomous.maxContinuations` (3, at most 10) allows it, such a run does not need you yet: the chat goes on by itself in a new run, with the same goal, its checks and these limits, and starts from a note of the goal and what is still open. The new run waits until the run before has stored its answer, runs as the chat's owner in the scheduled-run pool, and counts against `runs.maxWakesPerChatPerHour`. With chat turns not running as jobs on the run service (`runs.chatJobs`, `runs.chatOnRunService`), no new run starts. Only when the count is used up does the chat need you; send the goal again to go on.
+
+The token limit counts the agent's own model calls. A wait for your approval does not start the limits again: the run goes on with what it has not used yet. The goal checks are not counted, because they run on their own model call after each answer. If the server restarts during a run, the run that is picked up again starts its time and token limits from zero.
 
 ### Scheduled runs at the same time
 
@@ -207,6 +215,10 @@ Every key is below `platform.json → runs`. *Scope* says what a limit is counte
 | `unattended.maxConcurrentPerUser` | `1` | 1–100 | user | yes | Scheduled runs of one owner that execute at once |
 | `unattended.maxWallClockMinutes` | `30` | 1–30 | run | yes | Minutes one scheduled run may take, together with the task's `maxRunMinutes` |
 | `unattended.maxConcurrentPerModel` | — | 1–100 | installation | no | Scheduled runs on one model that execute at once |
+| `autonomous.maxWallClockMinutes` | `240` | 1–1440 | run | yes | Minutes one chat may work on its goal before it stops and shows what is still open |
+| `autonomous.maxToolRounds` | `1000` | 1–5000 | run | yes | Tool rounds one chat may use while it works on its goal |
+| `autonomous.maxTokensPerRun` | `2000000` | 1–10000000 | run | yes | Tokens one chat may use while it works on its goal |
+| `autonomous.maxContinuations` | `3` | 0–10 | chat | yes | New runs a chat starts by itself, one after the other, when a run reaches a limit above with its goal open; `0`: none |
 | `maxConcurrent` | — | 1–1000 | installation | no | Not enforced yet: runs that execute at once |
 | `maxConcurrentPerUser` | — | 1–100 | user | yes | Not enforced yet: runs of one user that execute at once |
 | `maxQueuedPerUser` | — | 1–1000 | user | yes | Runs of one user that wait for a free place or execute; over it a new run is refused (`429 RUN_QUEUE_FULL`) |

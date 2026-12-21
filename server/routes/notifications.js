@@ -39,7 +39,7 @@ import {
   getNotificationStore
 } from '../services/notifications/NotificationStore.js';
 import { NOTIFICATIONS_FEATURE, muteKey } from '../services/notifications/notify.js';
-import { getAnnouncementStore } from '../services/notifications/AnnouncementStore.js';
+import { getAnnouncementStore, isTimestamp } from '../services/notifications/AnnouncementStore.js';
 import { releaseNotices } from '../services/notifications/noticeRelease.js';
 import { effectiveGroups } from '../services/prompts/userPromptAccess.js';
 import {
@@ -49,10 +49,11 @@ import {
 } from '../services/notifications/ifinderAnnouncements.js';
 
 const ID = /^[0-9a-f-]{36}$/;
+/** A full RFC 3339 time with a zone (`Z` or an offset); a date alone is not one. */
 const LANGUAGE = /^[a-z]{2}(-[A-Za-z]{2})?$/;
 
 /** The language the caller reads in: `?language=`, else the first of `Accept-Language`, else en. */
-function languageOf(req) {
+export function languageOf(req) {
   const asked = typeof req.query?.language === 'string' ? req.query.language : '';
   if (LANGUAGE.test(asked)) return asked.slice(0, 2);
   const header = String(req.headers?.['accept-language'] || '')
@@ -96,13 +97,20 @@ export function announcementView(announcement, state) {
   };
 }
 
+/** Parameters the client sees: not the queue owner a notice is released under. */
+function visibleParams(params) {
+  if (!params || typeof params !== 'object') return {};
+  const { queueOwnerId: _queueOwner, ...visible } = params;
+  return visible;
+}
+
 /** A notification as the client sees it: with `read`, without the storage fields. */
 export function notificationView(record, state) {
   const view = {
     id: record.id,
     kind: record.kind,
     textKey: record.textKey,
-    params: record.params || {},
+    params: visibleParams(record.params),
     text: record.fallback,
     link: record.link || null,
     source: record.source,
@@ -187,6 +195,8 @@ export default function registerNotificationRoutes(app, deps = {}) {
    *       announcements shown now, and the id of the newest notification, so a client asks for
    *       the list only when it changed.
    *     tags: [Notifications]
+   *     parameters:
+   *       - { in: query, name: language, schema: { type: string, example: de } }
    *     responses:
    *       200: { description: '`{ unread, latestId }`' }
    */
@@ -243,7 +253,7 @@ export default function registerNotificationRoutes(app, deps = {}) {
       if (owned.length) await store.updateState(ownerId, state => markIdsRead(state, owned));
       const wanted = new Set(owned);
       void releaseRead(ownerId, records => records.filter(record => wanted.has(record.id)));
-    } else if (typeof upTo === 'string' && Number.isFinite(Date.parse(upTo))) {
+    } else if (isTimestamp(upTo) && Number.isFinite(Date.parse(upTo))) {
       const at = new Date(Math.min(Date.parse(upTo), now())).toISOString();
       const store = storeOf();
       const covered = new Set(

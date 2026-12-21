@@ -96,6 +96,7 @@ import { toolDisplayOf } from '../../utils/toolDisplay.js';
 import { StepHost } from './hosts/StepHost.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
 import { auditRefusal } from './runAudit.js';
+import { agentRunRefusal } from '../agents/agentAccess.js';
 import { endToolSpan, endTurnSpan, startToolSpan, startTurnSpan } from '../../telemetry/traces.js';
 import { currentClientChannel } from '../../telemetry/channel.js';
 
@@ -118,10 +119,37 @@ export const RUN_REFUSAL_CODES = Object.freeze({
   /** The principal may not open the app. */
   APP_NOT_PERMITTED: 'APP_NOT_PERMITTED',
   /** A sub-agent asked for a sub-agent of its own (`delegate`). */
-  DELEGATION_DEPTH_EXCEEDED: 'DELEGATION_DEPTH_EXCEEDED'
+  DELEGATION_DEPTH_EXCEEDED: 'DELEGATION_DEPTH_EXCEEDED',
+  /** The run belongs to an agent and the principal may not use agents. */
+  AGENTS_NOT_ALLOWED: 'AGENTS_NOT_ALLOWED',
+  /** The run of an agent starts with nobody present, and the principal may not run unattended work. */
+  AGENT_UNATTENDED_NOT_ALLOWED: 'AGENT_UNATTENDED_NOT_ALLOWED'
 });
 
 let bypassLogged = false;
+
+/**
+ * Why the run of an agent may not start, or null: a run whose context names
+ * an agent needs the permission `agents`, and, when nobody is present, the
+ * permission for unattended work (`agents/agentAccess.js`). A run that
+ * belongs to no agent is never refused here.
+ *
+ * "Nobody is present" is the run's origin, not `context.unattended`: a
+ * personal API key is typed as a client, so its runs are unattended for
+ * approvals, but the person behind it is the one who asked.
+ *
+ * @param {Readonly<Object>} context - The run context.
+ * @param {Object} [options]
+ * @param {Object} [options.featureConfig] - Saved feature flags, for tests.
+ * @returns {null | {code: string, message: string}}
+ */
+export function refusalOfAgentRun(context, { featureConfig } = {}) {
+  if (!context?.agentId) return null;
+  return agentRunRefusal(context.principal, {
+    unattended: context.origin !== 'person',
+    featureConfig
+  });
+}
 
 /**
  * Whether chat turns, scheduled runs and the app turns of the inference API
@@ -318,6 +346,10 @@ export function turnRunSpec({ context, prep, caller = 'chat' }) {
  * @param {Array<Object>} turn.tools - the tools offered to the model (`markInteractiveTools`)
  * @param {Object|null} [turn.resume] - the call(s) the loop runs first (approval, connect)
  * @param {string[]} [turn.archiveRunIds]
+ * @param {boolean} [turn.persistChat] - The chat is stored: its compaction
+ *   checkpoints are read and written (#3192).
+ * @param {boolean} [turn.chatHistory] - false: the turn is sent without earlier turns,
+ *   so the loop gives it nothing of their checkpoints.
  * @param {Object} turn.budgets - `policies.budgets`
  * @param {AbortSignal} turn.signal
  * @param {number} [turn.timeoutMs]
@@ -590,6 +622,8 @@ export class RunService {
         message: 'The run has no context with a resolved principal'
       });
     }
+    const agentRefusal = refusalOfAgentRun(spec.context);
+    if (agentRefusal) return this._refuse({ host, runId, spec, ...agentRefusal });
     // A step runs as the step app, not as an app of the configuration: the
     // workflow it belongs to was checked when the person started it.
     // A sub-agent of a step runs as the step app too.
@@ -865,6 +899,7 @@ export class RunService {
    * @param {Array<{name: string, text: string}>} [params.documents] - Texts, framed as data.
    * @param {Object|null} [params.schema] - The answer's shape.
    * @param {string[]} [params.tools]
+   * @param {boolean} [params.planTools] - A segment of a planned agent's run: it gets the plan tools
    * @param {string|null} [params.modelId]
    * @param {string} [params.delegation='normal']
    * @param {string} [params.segment] - The segment id (default `step:{stepId}`).
@@ -872,7 +907,8 @@ export class RunService {
    * @param {Object} [params.budget] - `{ maxToolRounds, maxWallClockMs, maxTokensPerRun, timeoutMs, maxTokens }`
    * @param {AbortSignal} [params.signal]
    * @param {Object} [host] - Default a {@link StepHost}.
-   * @returns {Promise<Object>} What the host makes of it: `{ status, text, sources, usage, … }`
+   * @returns {Promise<Object>} What the host makes of it: `{ status, text, sources, usage, … }`,
+   *   with `tainted: true` when the segment read content from outside.
    */
   async runSegment(
     controllerRunId,
@@ -887,6 +923,7 @@ export class RunService {
       documents = [],
       schema = null,
       tools = [],
+      planTools = false,
       modelId = null,
       delegation = 'normal',
       segment,
@@ -945,6 +982,8 @@ export class RunService {
       documents,
       schema,
       tools,
+      // The plan tools go only to a segment of a planned run, never a sub-agent.
+      planTools: planTools === true && mode === STEP_MODES.SEGMENT,
       modelId,
       delegation: fresh ? 'off' : delegation,
       maxTokens: budget.maxTokens,
@@ -955,7 +994,7 @@ export class RunService {
     if (!assembled.ok) return host.failed({ runId, error: assembled.error });
     // The frames of the step's messages use the delimiter they were framed with.
     frameDelimiterOf(context, () => delimiter);
-    return this.run(
+    const result = await this.run(
       Object.freeze({
         ...spec,
         context,
@@ -966,6 +1005,85 @@ export class RunService {
       }),
       host
     );
+    // Whether the segment read content from outside: the plan tools of a
+    // later step read it (`agents/planTools.js`).
+    return context.taint === true && result && typeof result === 'object'
+      ? { ...result, tainted: true }
+      : result;
+  }
+
+  /**
+   * The tool an Action step's action is for this principal, with its title
+   * and the run context of the call, or a refusal. Shared by
+   * {@link RunService#runAction} and {@link RunService#actionApprovalOf}.
+   * @private
+   */
+  async _resolveAction(controllerRunId, { stepId, principal, action, language, refused }) {
+    const [key, actionName] = splitAction(action);
+    if (!isValidRunId(controllerRunId) || !key || !actionName) {
+      return refused(RUN_REFUSAL_CODES.SPEC_INVALID, 'The step names no run or no action');
+    }
+    let context;
+    try {
+      context = createRunContext({ principal, runId: controllerRunId });
+    } catch (error) {
+      if (!(error instanceof RunContextError)) throw error;
+      return refused(
+        RUN_REFUSAL_CODES.CONTEXT_INVALID,
+        'The step has no principal with resolved permissions'
+      );
+    }
+    // The tools an app binding only this action offers the principal, stamped
+    // with their approval policy: no model is involved, so none is resolved.
+    const app = stepApp({ tools: [`${key}:${actionName}`] });
+    const toolsForApp = this._toolsForApp ?? (await import('../tools/appTools.js')).getToolsForApp;
+    const offered = await toolsForApp(app, language, {
+      user: context.principal,
+      chatId: `workflow:${controllerRunId}`,
+      language,
+      stepId
+    });
+    const tool = (offered || []).find(entry => entry?._integration?.action === actionName);
+    if (!tool) {
+      return refused(
+        ACTION_NOT_AVAILABLE,
+        `The action "${actionName}" of "${key}" is not installed or not available to this person`
+      );
+    }
+    // What the person sees: the integration and the action, as a chat names the call.
+    const shown = toolDisplayOf(tool);
+    const title =
+      [shown.integration, shown.title || toolTitleOf(tool, language) || actionName]
+        .filter(Boolean)
+        .filter((part, index, parts) => parts.indexOf(part) === index)
+        .join(': ') || actionName;
+    return { status: 'ok', tool, title, context };
+  }
+
+  /**
+   * Whether an Action step's action asks for a person before it is called,
+   * without calling it: what a loop of a model-written plan reads to ask once
+   * for all its items (`workflow/v2/loopApproval.js`). An action that is not
+   * available asks nothing here; its call fails as it would.
+   *
+   * @param {string} controllerRunId - The execution id.
+   * @param {Object} params
+   * @param {string} params.stepId
+   * @param {Object} params.principal
+   * @param {string} params.action - `integration:action`.
+   * @param {string} [params.language='en']
+   * @returns {Promise<{needsApproval: boolean, title: string|null}>}
+   */
+  async actionApprovalOf(controllerRunId, { stepId, principal, action, language = 'en' } = {}) {
+    const resolved = await this._resolveAction(controllerRunId, {
+      stepId,
+      principal,
+      action,
+      language,
+      refused: (code, message) => ({ status: 'error', error: { code, message } })
+    });
+    if (resolved.status !== 'ok') return { needsApproval: false, title: null };
+    return { needsApproval: needsApproval(resolved.tool), title: resolved.title };
   }
 
   /**
@@ -1018,44 +1136,15 @@ export class RunService {
       });
       return { status: 'error', error: { code, message } };
     };
-    const [key, actionName] = splitAction(action);
-    if (!isValidRunId(controllerRunId) || !key || !actionName) {
-      return refused(RUN_REFUSAL_CODES.SPEC_INVALID, 'The step names no run or no action');
-    }
-    let context;
-    try {
-      context = createRunContext({ principal, runId: controllerRunId });
-    } catch (error) {
-      if (!(error instanceof RunContextError)) throw error;
-      return refused(
-        RUN_REFUSAL_CODES.CONTEXT_INVALID,
-        'The step has no principal with resolved permissions'
-      );
-    }
-    // The tools an app binding only this action offers the principal, stamped
-    // with their approval policy: no model is involved, so none is resolved.
-    const app = stepApp({ tools: [`${key}:${actionName}`] });
-    const toolsForApp = this._toolsForApp ?? (await import('../tools/appTools.js')).getToolsForApp;
-    const offered = await toolsForApp(app, language, {
-      user: context.principal,
-      chatId: `workflow:${controllerRunId}`,
+    const resolved = await this._resolveAction(controllerRunId, {
+      stepId,
+      principal,
+      action,
       language,
-      stepId
+      refused
     });
-    const tool = (offered || []).find(entry => entry?._integration?.action === actionName);
-    if (!tool) {
-      return refused(
-        ACTION_NOT_AVAILABLE,
-        `The action "${actionName}" of "${key}" is not installed or not available to this person`
-      );
-    }
-    // What the person sees: the integration and the action, as a chat names the call.
-    const shown = toolDisplayOf(tool);
-    const title =
-      [shown.integration, shown.title || toolTitleOf(tool, language) || actionName]
-        .filter(Boolean)
-        .filter((part, index, parts) => parts.indexOf(part) === index)
-        .join(': ') || actionName;
+    if (resolved.status === 'error') return resolved;
+    const { tool, title, context } = resolved;
     if (!approved && needsApproval(tool)) {
       return { status: 'approval', title, toolId: tool.id };
     }
@@ -1248,6 +1337,8 @@ export class RunService {
         'The run has no context with a resolved principal'
       );
     }
+    const agentRefusal = refusalOfAgentRun(spec.context);
+    if (agentRefusal) return refuse(agentRefusal.code, agentRefusal.message);
     // The app was checked by the caller, with the same rule (the chat route's
     // `chatAuthRequired`, `authorizeRun` of a scheduled run, the inference API's
     // target resolution), before the question was stored.
@@ -1284,6 +1375,7 @@ export class RunService {
         buildLogData: host.buildLogData,
         logInteraction: svc.logInteraction,
         toolRunner: svc.toolRunner,
+        language: turn.language,
         // Who asked (`chat`, `schedule`, `inference`): the runner logs it and
         // audits a refused passthrough call under it.
         origin: spec.caller || 'chat',
@@ -1316,6 +1408,8 @@ export class RunService {
             },
             summaryModel: chatCompactionModel({ model, user: principal }),
             ...(turn.archiveRunIds?.length ? { archiveRunIds: turn.archiveRunIds } : {}),
+            ...(turn.persistChat === true ? { persistChat: true } : {}),
+            ...(turn.chatHistory === false ? { chatHistory: false } : {}),
             options: {
               maxTokens: prep.maxTokens,
               responseFormat: prep.responseFormat,

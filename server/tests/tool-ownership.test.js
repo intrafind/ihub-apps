@@ -11,7 +11,8 @@
  *   - a feature: the project knowledge tools (`services/knowledge/knowledgeTools.js`),
  *     the chat context tools (`services/chat/chatContextTools.js`),
  *     the skill tools (`services/tools/runTool.js`, `services/systemSkillTools.js`) and
- *     workflows as tools (`workflow_<id>`).
+ *     workflows as tools (`workflow_<id>`) and the tools of agent chats
+ *     (`services/agents/agentTools.js`).
  *
  * Nothing here lists the expected tools: the shipped files come from
  * `server/defaults/tools/`, the owners from the modules and definitions that
@@ -38,6 +39,8 @@ import { getConnector } from '../services/integrations/protocols/native/connecto
 import { DELEGATE_TOOL_ID } from '../services/delegation/delegateToolIds.js';
 import { FOLLOWUP_TOOL_IDS } from '../services/followups/followUpToolIds.js';
 import { SUB_AGENT_TOOL_IDS } from '../services/delegation/subAgentToolIds.js';
+import { AGENT_TOOL_IDS } from '../services/agents/agentToolIds.js';
+import { PLAN_TOOL_IDS } from '../services/agents/planToolIds.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DEFINITIONS_DIR = path.join(here, '..', 'defaults', 'integration-definitions');
@@ -96,6 +99,8 @@ function toolOwners() {
   owners.push({ owner: 'sub-agents (delegate)', ids: [DELEGATE_TOOL_ID] });
   owners.push({ owner: 'follow-ups', ids: [...FOLLOWUP_TOOL_IDS] });
   owners.push({ owner: 'sub-agents (background)', ids: [...SUB_AGENT_TOOL_IDS] });
+  owners.push({ owner: 'agents (agent chats)', ids: [...AGENT_TOOL_IDS] });
+  owners.push({ owner: 'agents (planned mode)', ids: [...PLAN_TOOL_IDS] });
   owners.push({ owner: 'skills', ids: [...SKILL_TOOL_IDS] });
   owners.push({ owner: 'system skills', ids: [...SYSTEM_SKILL_TOOL_IDS] });
   owners.push({ owner: 'workflows as tools', prefix: WORKFLOW_TOOL_ID_PREFIX });

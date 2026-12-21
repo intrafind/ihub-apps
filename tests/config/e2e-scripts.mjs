@@ -267,6 +267,149 @@ export const E2E_SCRIPTS = {
     }),
     say('I will look at ticket IT-4711 again tomorrow at 9:00.')
   ],
+  // tests/walkthrough/agent-todo-list.walkthrough.js: an agent keeps a to-do
+  // list for a task of three steps and updates it as it works.
+  'agent-todo': [
+    say('I split this into three steps and start with the open tickets.\n\n', {
+      toolCalls: [
+        {
+          name: 'todo_write',
+          args: {
+            items: [
+              { text: 'Read the open tickets of this week', status: 'in_progress' },
+              { text: 'Group them by customer', status: 'pending' },
+              { text: 'Write the summary', status: 'pending' }
+            ]
+          }
+        }
+      ]
+    }),
+    say('I read 12 tickets from 4 customers. Next I write the summary.\n\n', {
+      toolCalls: [
+        {
+          name: 'todo_write',
+          args: {
+            items: [
+              { text: 'Read the open tickets of this week', status: 'done' },
+              { text: 'Group them by customer', status: 'done' },
+              { text: 'Write the summary', status: 'in_progress' }
+            ]
+          }
+        }
+      ]
+    }),
+    say('12 tickets are open this week. Contoso has 5, two of them wait for us.')
+  ],
+  // tests/walkthrough/agent-plan.walkthrough.js: an agent in planned mode
+  // writes its plan, which waits for the owner's approval.
+  'agent-plan': [
+    say('I have what I need and write the plan.\n\n', {
+      toolCalls: [
+        {
+          name: 'plan_set',
+          args: {
+            doneCriteria: [
+              'Every open ticket of the week is in the summary',
+              'The tickets that wait for us are marked'
+            ],
+            steps: [
+              {
+                id: 'read',
+                title: 'Read the open tickets of this week',
+                kind: 'agent',
+                instructions: 'List the open support tickets of this week with customer and state.'
+              },
+              {
+                id: 'write',
+                title: 'Write the summary by customer',
+                kind: 'agent',
+                instructions: 'Group the tickets by customer and mark the ones that wait for us.',
+                uses: ['read']
+              }
+            ]
+          }
+        }
+      ]
+    })
+  ],
+  // tests/walkthrough/agent-plan-loop.walkthrough.js: a plan with a question, a
+  // branch on its answer and a loop over the list an earlier step returns.
+  'agent-plan-loop': [
+    say('I write the plan.\n\n', {
+      toolCalls: [
+        {
+          name: 'plan_set',
+          args: {
+            doneCriteria: [
+              'Every customer with an open ticket has a reply draft',
+              'The summary names how many drafts were written'
+            ],
+            steps: [
+              {
+                id: 'customers',
+                title: 'List the customers with open tickets',
+                kind: 'agent',
+                instructions: 'List the customers that have an open support ticket this week.'
+              },
+              {
+                id: 'tone',
+                title: 'Ask whether to write formally',
+                kind: 'ask',
+                question: 'Should the drafts be formal?',
+                answer: 'confirm'
+              },
+              {
+                id: 'which',
+                title: 'Formal or friendly',
+                kind: 'branch',
+                when: { step: 'tone', equals: true },
+                ifTrue: ['formal'],
+                ifFalse: ['friendly']
+              },
+              {
+                id: 'formal',
+                title: 'Draft a formal reply to each customer',
+                kind: 'loop',
+                over: 'customers',
+                steps: [
+                  {
+                    id: 'formal-draft',
+                    title: 'Draft the formal reply',
+                    kind: 'agent',
+                    instructions: 'Write a formal reply to this customer about their ticket.',
+                    uses: ['item']
+                  }
+                ]
+              },
+              {
+                id: 'friendly',
+                title: 'Draft a friendly reply to each customer',
+                kind: 'loop',
+                over: 'customers',
+                steps: [
+                  {
+                    id: 'friendly-draft',
+                    title: 'Draft the friendly reply',
+                    kind: 'agent',
+                    instructions:
+                      'Write a short, friendly reply to this customer about their ticket.',
+                    uses: ['item']
+                  }
+                ]
+              },
+              {
+                id: 'summary',
+                title: 'Sum up the drafts',
+                kind: 'agent',
+                instructions: 'Say how many drafts were written and for whom.',
+                uses: ['customers']
+              }
+            ]
+          }
+        }
+      ]
+    })
+  ],
   // A call that needs approval and has text, a list, a switch and a nested value:
   // the approval card lists them and lets the person edit them.
   // tests/walkthrough/approval-edit.walkthrough.js.

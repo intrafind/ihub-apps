@@ -97,8 +97,8 @@ class TokenStorageService {
   constructor() {
     // Initialize encryption key from environment or persistent storage
     this.encryptionKey = null;
-    // Where the active key came from: 'env', 'file', 'generated' or
-    // 'generated-unpersisted'. Logged with the fingerprint so a restart that
+    // Where the active key came from: 'env', 'file' or 'generated'.
+    // Logged with the fingerprint so a restart that
     // silently switched keys is visible in the logs.
     this.keySource = null;
     this.keyFilePath = getContentsPath('.encryption-key');
@@ -121,9 +121,19 @@ class TokenStorageService {
    * Priority:
    * 1. Use TOKEN_ENCRYPTION_KEY from environment if set
    * 2. Use persisted key from disk if exists
-   * 3. Generate new key and persist it
+   * 3. Generate new key and persist it (unless `create` is false)
+   *
+   * Never settles for a key that lives in this process only: when the key file
+   * exists but is unusable, or a new key cannot be saved, it throws, and the
+   * server does not start (`startup/worker.js`). Anything sealed with such a
+   * key would be unreadable after the next restart.
+   *
+   * @param {Object} [options]
+   * @param {boolean} [options.create=true] - Generate and save a key when
+   *   there is none. False for a check that must change nothing
+   *   (`npm run storage:check`): the key then stays uninitialized.
    */
-  async initializeEncryptionKey() {
+  async initializeEncryptionKey({ create = true } = {}) {
     // Priority 1: Environment variable (allows override)
     if (process.env.TOKEN_ENCRYPTION_KEY) {
       // Hex is case-insensitive; normalize so the same key always compares equal.
@@ -146,12 +156,14 @@ class TokenStorageService {
     }
 
     // Priority 2: Try to load persisted key
+    let unusable = null;
     try {
-      const persistedKey = await fs.readFile(this.keyFilePath, 'utf8');
+      // Trimmed: a key file saved by an editor ends with a newline.
+      const persistedKey = (await fs.readFile(this.keyFilePath, 'utf8')).trim();
       if (persistedKey && persistedKey.length === 64) {
         // Validate it's a valid hex string
-        if (/^[0-9a-f]{64}$/i.test(persistedKey.trim())) {
-          this.encryptionKey = persistedKey.trim().toLowerCase();
+        if (/^[0-9a-f]{64}$/i.test(persistedKey)) {
+          this.encryptionKey = persistedKey.toLowerCase();
           this.keySource = 'file';
           logger.info('Using persisted encryption key from disk', {
             component: 'TokenStorage',
@@ -160,14 +172,14 @@ class TokenStorageService {
             keyFingerprint: this.getKeyFingerprint()
           });
           return;
-        } else {
-          logger.warn('Persisted encryption key has invalid format, generating new key', {
-            component: 'TokenStorage'
-          });
         }
       }
+      // Read, but no valid key in it: empty, only whitespace, or malformed.
+      unusable = 'it is empty or not a 64-character hex string';
     } catch (error) {
-      if (error.code !== 'ENOENT') {
+      // ENOTDIR: a path component is not a directory, so there is no key file.
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') {
+        unusable = `it cannot be read (${error.code || error.message})`;
         logger.error('Error reading encryption key file', {
           component: 'TokenStorage',
           error
@@ -176,12 +188,18 @@ class TokenStorageService {
       // File doesn't exist or error reading, will generate new key
     }
 
+    if (unusable) {
+      // Replacing it would orphan everything sealed with the key it held, and a
+      // check must not report it as a missing key either.
+      throw new Error(
+        `The encryption key file ${this.keyFilePath} exists, but ${unusable}. ` +
+          'Restore it from a backup or set TOKEN_ENCRYPTION_KEY to the key it held.'
+      );
+    }
+    if (!create) return;
+
     // Priority 3: Generate new key and persist it
-    this.encryptionKey = crypto.randomBytes(32).toString('hex');
-    logger.warn(
-      'Generated new encryption key, will be persisted to maintain API key compatibility across restarts',
-      { component: 'TokenStorage' }
-    );
+    const generatedKey = crypto.randomBytes(32).toString('hex');
 
     try {
       // Ensure contents directory exists
@@ -194,7 +212,8 @@ class TokenStorageService {
       // each worker using its own while the file holds whichever wrote last.
       // Anything one worker encrypted would then be undecryptable everywhere
       // else. The loser of the race adopts the winner's key below.
-      await createFileExclusively(this.keyFilePath, this.encryptionKey, 0o600);
+      await createFileExclusively(this.keyFilePath, generatedKey, 0o600);
+      this.encryptionKey = generatedKey;
       this.keySource = 'generated';
       logger.info('Encryption key persisted to disk', {
         component: 'TokenStorage',
@@ -207,7 +226,7 @@ class TokenStorageService {
         { component: 'TokenStorage' }
       );
     } catch (error) {
-      if (error.code === 'EEXIST') {
+      if (error.code === 'EEXIST' && error.syscall !== 'mkdir') {
         // Another process created the file between our read and our write. Its
         // key is the one on disk, so use that rather than the one we generated.
         const winner = (await fs.readFile(this.keyFilePath, 'utf8')).trim();
@@ -222,23 +241,16 @@ class TokenStorageService {
           });
           return;
         }
-        logger.error('Concurrently created encryption key file is invalid', {
-          component: 'TokenStorage',
-          keyFilePath: this.keyFilePath
-        });
-        return;
+        throw new Error(
+          `The encryption key file ${this.keyFilePath} was created by another process, but it ` +
+            'is not a 64-character hex string. Remove it and start again, or set TOKEN_ENCRYPTION_KEY.'
+        );
       }
-      logger.error('Failed to persist encryption key', {
-        component: 'TokenStorage',
-        error
-      });
-      this.keySource = 'generated-unpersisted';
-      logger.warn('Encryption key is not persisted. API keys will be lost on server restart.', {
-        component: 'TokenStorage',
-        keySource: this.keySource,
-        keyFilePath: this.keyFilePath,
-        keyFingerprint: this.getKeyFingerprint()
-      });
+      throw new Error(
+        `A new encryption key could not be saved to ${this.keyFilePath} ` +
+          `(${error.code || error.message}). Make the contents directory writable or set ` +
+          'TOKEN_ENCRYPTION_KEY (generate one with: openssl rand -hex 32).'
+      );
     }
   }
 
@@ -888,10 +900,26 @@ class TokenStorageService {
   }
 
   /**
+   * Decrypt an ENC[...] string with a given key instead of the current one,
+   * such as the previous master key after a key change. Logs nothing.
+   *
+   * @param {string} encryptedData - Encrypted data in ENC[...] format
+   * @param {string} keyHex - The key, 64 hex characters
+   * @returns {string} Decrypted plaintext
+   * @throws {Error} When it does not decrypt with that key
+   */
+  decryptStringWithKey(encryptedData, keyHex) {
+    if (!encryptedData || typeof encryptedData !== 'string') {
+      throw new Error('Invalid encrypted data: must be a non-empty string');
+    }
+    return this._decrypt(encryptedData, keyHex);
+  }
+
+  /**
    * Decrypt data in ENC[AES256_GCM,data:...,iv:...,tag:...,type:str] format
    * @private
    */
-  _decrypt(encryptedData) {
+  _decrypt(encryptedData, keyHex = this.encryptionKey) {
     // Parse ENC[AES256_GCM,data:...,iv:...,tag:...,type:str]
     const encContent = encryptedData.slice(4, -1); // Remove "ENC[" and "]"
 
@@ -920,7 +948,7 @@ class TokenStorageService {
     const iv = Buffer.from(ivMatch[1], 'base64');
     const authTag = Buffer.from(tagMatch[1], 'base64');
 
-    const key = Buffer.from(this.encryptionKey, 'hex');
+    const key = Buffer.from(keyHex, 'hex');
 
     // Create decipher
     // Pin the tag length so a truncated tag is rejected (see decryptTokens).

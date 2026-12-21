@@ -504,6 +504,10 @@
           "age": "number",
           "sizeApprox": "number"
         },
+        "config/modelRouting.json": {
+          "age": "number",
+          "sizeApprox": "number"
+        },
         "config/models.json": {
           "age": "number",
           "sizeApprox": "number"
@@ -1150,6 +1154,9 @@
         "allowedHosts": []
       },
       "storage": {
+        "encryption": {
+          "enabled": "boolean"
+        },
         "filesystem": {
           "dataDir": "string",
           "flushIntervalMs": "number"
@@ -1750,6 +1757,111 @@
           "name": "object"
         }
       ]
+    }
+  },
+  "GET /api/admin/guardrail-eval/detectors": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "guardrailId?": "string",
+          "kind": "string",
+          "kinds?": "array",
+          "name?": "object",
+          "patterns?": "array",
+          "type?": "string"
+        }
+      ]
+    }
+  },
+  "GET /api/admin/guardrail-eval/guardrails/:guardrailId/last-result": {
+    "skipped": "its parent path is not a readable list"
+  },
+  "GET /api/admin/guardrail-eval/last-results": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "nextCursor": "null"
+    }
+  },
+  "GET /api/admin/guardrail-eval/runs": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "nextCursor": "null"
+    }
+  },
+  "GET /api/admin/guardrail-eval/runs/:runId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/guardrail-eval/runs/:runId/items": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/guardrail-eval/sets": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "contentHash": "string",
+          "entries": "number",
+          "id": "string",
+          "kinds": "object",
+          "language": "string",
+          "licence": "string",
+          "name": "object",
+          "shipped": "boolean",
+          "type": "string",
+          "version": "number"
+        }
+      ],
+      "nextCursor": "null"
+    }
+  },
+  "GET /api/admin/guardrail-eval/sets/:setId": {
+    "status": 200,
+    "shape": {
+      "contentHash": "string",
+      "entries": "number",
+      "id": "string",
+      "kinds": {
+        "address": "number",
+        "creditCard": "number",
+        "dateOfBirth": "number",
+        "deTaxId": "number",
+        "email": "number",
+        "iban": "number",
+        "name": "number",
+        "organisation": "number",
+        "phone": "number",
+        "providerKey": "number"
+      },
+      "language": "string",
+      "licence": "string",
+      "name": {
+        "de": "string",
+        "en": "string"
+      },
+      "shipped": "boolean",
+      "type": "string",
+      "version": "number"
+    }
+  },
+  "GET /api/admin/guardrail-eval/sets/:setId/_export": {
+    "status": 200,
+    "type": "application/x-ndjson"
+  },
+  "GET /api/admin/guardrail-eval/sets/:setId/entries": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "expect": "[]|array",
+          "id": "string",
+          "tags": "array",
+          "text": "string"
+        }
+      ],
+      "nextCursor": "string"
     }
   },
   "GET /api/admin/guardrail-templates": {
@@ -3347,6 +3459,7 @@
         "owner": "boolean",
         "sources": {
           "follow-ups": "array",
+          "goal-continuations": "array",
           "scheduled-tasks": "object",
           "sub-agent-reports": "array",
           "workflow-triggers": []
@@ -3562,6 +3675,7 @@
           "connectTimeoutMs": "object",
           "contentMarking": "object",
           "contextWindow": "object",
+          "dataHandling": "object",
           "default": "object",
           "description": "object",
           "enabled": "object",
@@ -3578,6 +3692,7 @@
           "provider": "object",
           "providerId": "object",
           "requestDelayMs": "object",
+          "routing": "object",
           "sampling": "object",
           "streamIdleTimeoutMs": "object",
           "supportsAudio": "object",
@@ -3603,6 +3718,7 @@
         "description": "string",
         "examples": ["object"],
         "properties": {
+          "agents": "object",
           "aiAcknowledgement": "object",
           "aiDisclosure": "object",
           "anonymousAuth": "object",
@@ -3647,7 +3763,8 @@
           "userSkills": "object",
           "userWorkflows": "object",
           "webSearch": "object",
-          "workflowState": "object"
+          "workflowState": "object",
+          "workflows": "object"
         },
         "title": "string",
         "type": "string"
@@ -4188,6 +4305,12 @@
   "GET /api/admin/usage/guardrails": {
     "status": 200,
     "shape": {
+      "browser": {
+        "edited": "number",
+        "masked": "number",
+        "people": "number",
+        "wouldWarn": "number"
+      },
       "byApp": [],
       "byGuardrail": [],
       "byKind": [],
@@ -4724,6 +4847,32 @@
       "total": "number"
     }
   },
+  "GET /api/agents": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/agents/:agentId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/agents/:agentId/chats": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/agents/:agentId/feed": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/agents/:agentId/memory": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/agents/:agentId/versions": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/announcements": {
     "status": 403,
     "shape": {
@@ -4990,6 +5139,7 @@
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",
+          "agents": "boolean",
           "apps": "object",
           "contentAdmin": "boolean",
           "integrations": "object",
@@ -4997,6 +5147,7 @@
           "projectSharing": "boolean",
           "projects": "boolean",
           "prompts": "object",
+          "publishAgents": "boolean",
           "scheduledTasks": "boolean",
           "skills": "object",
           "userAppSharing": "boolean",
@@ -5027,6 +5178,7 @@
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",
+          "agents": "boolean",
           "apps": "object",
           "contentAdmin": "boolean",
           "integrations": "object",
@@ -5034,6 +5186,7 @@
           "projectSharing": "boolean",
           "projects": "boolean",
           "prompts": "object",
+          "publishAgents": "boolean",
           "scheduledTasks": "boolean",
           "skills": "object",
           "userAppSharing": "boolean",
@@ -5107,6 +5260,7 @@
           "context?": "object",
           "finishReason?": "string",
           "id": "string",
+          "model?": "string",
           "provenance?": "object",
           "role": "string",
           "runId": "string",
@@ -5892,6 +6046,13 @@
       "requiredVersion": "number"
     }
   },
+  "GET /api/guardrails/client-config": {
+    "status": 200,
+    "shape": {
+      "etag": "string",
+      "guardrails": []
+    }
+  },
   "GET /api/health": {
     "status": 200,
     "shape": {
@@ -5908,6 +6069,10 @@
       "requestUrl": "string",
       "status": "string",
       "storage": {
+        "blobs": {
+          "provider": "string",
+          "status": "string"
+        },
         "provider": "string",
         "ready": "boolean"
       },
@@ -6964,6 +7129,12 @@
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/runs/:runId/plan": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/runs/:runId/plan/revisions": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/runs/:runId/plan/revisions/:revision": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/schedules": {

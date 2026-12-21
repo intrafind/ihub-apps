@@ -30,6 +30,13 @@
  * | 3 | New or changed action     | `installed[].approval.newOrChanged` (default `always`) while the action's fingerprint is not the one an admin accepted (#2916) |
  * | 4 | App override              | app `toolApproval.tools[<tool id or installation id>]`, else `toolApproval.default` (not for a shipped internal read when `exemptInternalReads` is set) |
  *
+ * Rules by pattern (#3195) sit on top: `toolApproval.rules` of the platform
+ * (`deny`, `ask`, `allow`) and of the app (`deny`, `ask`), matched against the
+ * tool's rule id ({@link toolRuleIdOf}). **Deny wins**: the tool is not offered
+ * and a call is refused (`denied: true`). `ask` is at least `always`. A
+ * platform `allow` drops layers 1 to 3, except a platform default of `always`
+ * and the new-or-changed reset; the app can still tighten.
+ *
  * Nothing configured resolves to `never`: approval is opt-in. The new-or-changed
  * layer applies only to an installation that has an `approval` setting and a
  * fingerprint baseline (`actions.fingerprints`, see `actionFingerprint.js`).
@@ -59,6 +66,12 @@ import {
   modeRank,
   needsApproval
 } from '../../shared/toolApproval.js';
+import {
+  TOOL_RULE_DECISIONS,
+  matchToolRule,
+  toolHooksProblem,
+  toolRulesProblem
+} from '../../shared/toolRules.js';
 
 export { APPROVAL_MODES, SIDE_EFFECTS, DATA_FLOWS, needsApproval };
 
@@ -92,10 +105,39 @@ export function platformApprovalDefaults(platform) {
   return out;
 }
 
+/** What is wrong with `toolApproval.review` (#4485), or null. `null` clears it. */
+function toolReviewProblem(review) {
+  if (review === undefined || review === null) return null;
+  if (typeof review !== 'object' || Array.isArray(review)) {
+    return 'toolApproval.review must be an object';
+  }
+  for (const key of Object.keys(review)) {
+    if (!['enabled', 'modelId', 'timeoutMs'].includes(key)) {
+      return `toolApproval.review.${key} is not a known key (enabled, modelId, timeoutMs)`;
+    }
+  }
+  if (review.enabled !== undefined && typeof review.enabled !== 'boolean') {
+    return 'toolApproval.review.enabled must be true or false';
+  }
+  if (
+    review.modelId !== undefined &&
+    review.modelId !== null &&
+    typeof review.modelId !== 'string'
+  ) {
+    return 'toolApproval.review.modelId must be a model id';
+  }
+  const timeout = review.timeoutMs;
+  if (timeout !== undefined && (!Number.isInteger(timeout) || timeout < 1000 || timeout > 60000)) {
+    return 'toolApproval.review.timeoutMs must be a whole number from 1000 to 60000';
+  }
+  return null;
+}
+
 /**
  * What is wrong with a `toolApproval` platform block, or null when it is fine
  * (for the admin save). Only `defaults.default`, `.internal` and `.external`
- * with a known mode are accepted.
+ * with a known mode are accepted, `rules` and `hooks` as
+ * `shared/toolRules.js` describes them, and `review` with its three keys.
  *
  * @param {unknown} value
  * @returns {string|null}
@@ -104,6 +146,12 @@ export function toolApprovalConfigProblem(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return 'toolApproval must be an object';
   }
+  const rulesProblem = toolRulesProblem(value.rules, 'toolApproval.rules');
+  if (rulesProblem) return rulesProblem;
+  const hooksProblem = toolHooksProblem(value.hooks, 'toolApproval.hooks');
+  if (hooksProblem) return hooksProblem;
+  const reviewProblem = toolReviewProblem(value.review);
+  if (reviewProblem) return reviewProblem;
   const defaults = value.defaults;
   if (defaults === undefined) return null;
   if (!defaults || typeof defaults !== 'object' || Array.isArray(defaults)) {
@@ -307,6 +355,58 @@ export function resolveDataFlow(toolDef, installation = null) {
 }
 
 /**
+ * The rule id of a tool: what a pattern of `toolApproval.rules` or a hook's
+ * `match` is compared with (`shared/toolRules.js`).
+ *
+ * - `mcp:<server>:<tool>` for a remote MCP server's tool, by the tool's own name
+ * - `a2a:<agent>:<skill>` for an A2A agent's skill
+ * - `integration:<installation>:<action>` for every other installed integration
+ * - `tool:<tool id>` for everything else
+ *
+ * @param {Object} toolDef
+ * @returns {string}
+ */
+export function toolRuleIdOf(toolDef) {
+  if (!toolDef || typeof toolDef !== 'object') return 'tool:';
+  if (toolDef._mcp?.serverId) {
+    return `mcp:${toolDef._mcp.serverId}:${toolDef._mcp.originalName || actionNameOf(toolDef) || toolDef.id}`;
+  }
+  if (toolDef._a2a?.agentId) {
+    return `a2a:${toolDef._a2a.agentId}:${toolDef._a2a.skillId || actionNameOf(toolDef) || toolDef.id}`;
+  }
+  if (toolDef._integration?.instanceId) {
+    return `integration:${toolDef._integration.instanceId}:${actionNameOf(toolDef) || toolDef.id}`;
+  }
+  return `tool:${toolDef.id ?? ''}`;
+}
+
+/**
+ * The rule that decides for a tool, from the platform's rules and the app's
+ * (an app has no `allow`). Deny of either wins, then ask of either, then the
+ * platform's allow. Null when no rule matches.
+ *
+ * @param {Object} toolDef
+ * @param {Object|null} app
+ * @param {Object|null} platform
+ * @returns {{decision: 'deny'|'ask'|'allow', pattern: string, scope: 'platform'|'app'}|null}
+ */
+export function toolRuleFor(toolDef, app, platform) {
+  const ruleId = toolRuleIdOf(toolDef);
+  const platformRule = matchToolRule(platform?.toolApproval?.rules, ruleId);
+  const appRule = matchToolRule(app?.toolApproval?.rules, ruleId, { decisions: ['deny', 'ask'] });
+  let best = null;
+  for (const [rule, scope] of [
+    [platformRule, 'platform'],
+    [appRule, 'app']
+  ]) {
+    if (!rule) continue;
+    const rank = TOOL_RULE_DECISIONS.indexOf(rule.decision);
+    if (!best || rank < TOOL_RULE_DECISIONS.indexOf(best.decision)) best = { ...rule, scope };
+  }
+  return best;
+}
+
+/**
  * The app's override for a tool: by the tool id, else by the installation id
  * of an integration tool, else the app's default. Null when the app sets none.
  *
@@ -383,7 +483,9 @@ export function isExemptInternalRead(app, toolDef, resolved) {
  * @param {Object|null} [options.installation] - the tool's installed integration, when it has one
  * @param {Object} [options.log] - logger (tests)
  * @returns {{approval: string, sideEffect: string, sideEffectSource: string,
- *   dataFlow: string, approvalSource: string}}
+ *   dataFlow: string, approvalSource: string, pendingReview?: true}} `pendingReview`:
+ *   the action is new or changed since an admin last accepted it (#2916), whichever
+ *   layer set the mode
  *
  * @example
  * resolveToolApproval(
@@ -400,7 +502,10 @@ export function resolveToolApproval(toolDef, app, platform, options = {}) {
       sideEffect: SIDE_EFFECTS.includes(toolDef.sideEffect) ? toolDef.sideEffect : 'unknown',
       sideEffectSource: toolDef.sideEffectSource || 'default',
       dataFlow: resolveDataFlow(toolDef),
-      approvalSource: toolDef.approvalSource
+      approvalSource: toolDef.approvalSource,
+      ...(toolDef.denied === true ? { denied: true } : {}),
+      ...(toolDef.pendingReview === true ? { pendingReview: true } : {}),
+      ...(toolDef.rule ? { rule: toolDef.rule } : {})
     };
   }
   const installation = options.installation || null;
@@ -410,6 +515,8 @@ export function resolveToolApproval(toolDef, app, platform, options = {}) {
 
   let approval = 'never';
   let approvalSource = 'default';
+  // New or changed since the last admin review, whichever layer set the mode.
+  let pendingReview = false;
   const apply = (mode, source) => {
     if (modeRank(mode) > modeRank(approval)) {
       approval = mode;
@@ -417,23 +524,49 @@ export function resolveToolApproval(toolDef, app, platform, options = {}) {
     }
   };
 
+  // Rules by pattern (#3195). Deny ends it: the tool is not offered, and a
+  // call that reaches the gate anyway is refused.
+  const rule = toolRuleFor(toolDef, app, platform);
+  if (rule?.decision === 'deny') {
+    return {
+      approval: 'always',
+      sideEffect,
+      sideEffectSource,
+      dataFlow,
+      approvalSource: 'rule',
+      denied: true,
+      rule
+    };
+  }
+  // A platform allow drops the classification below, but not a platform
+  // default of `always` and not the new-or-changed reset.
+  const allowed = rule?.decision === 'allow';
+
   // 1. platform default by data flow
   const defaults = platformApprovalDefaults(platform);
-  if (defaults[dataFlow]) apply(defaults[dataFlow], `platform:${dataFlow}`);
-  else if (defaults.default) apply(defaults.default, 'platform');
+  const platformMode = defaults[dataFlow] || defaults.default;
+  if (!allowed || platformMode === 'always') {
+    if (defaults[dataFlow]) apply(defaults[dataFlow], `platform:${dataFlow}`);
+    else if (defaults.default) apply(defaults.default, 'platform');
+  }
 
   // 2. tool config / installation default
-  if (toolDef?.requiresApproval === true) apply('always', 'tool');
-  if (!toolDef?._integration && isApprovalMode(toolDef?.approval)) apply(toolDef.approval, 'tool');
+  if (!allowed && toolDef?.requiresApproval === true) apply('always', 'tool');
+  if (!allowed && !toolDef?._integration && isApprovalMode(toolDef?.approval)) {
+    apply(toolDef.approval, 'tool');
+  }
   const installationApproval = installation?.approval;
   if (installationApproval && typeof installationApproval === 'object') {
-    apply(installationApproval.default, 'installation');
-    // 3. the action, by its original name
     const action = actionNameOf(toolDef);
-    if (action) apply(installationApproval.actions?.[action], 'action');
+    if (!allowed) {
+      apply(installationApproval.default, 'installation');
+      // 3. the action, by its original name
+      if (action) apply(installationApproval.actions?.[action], 'action');
+    }
     // 3. new or changed since the last admin review (#2916): at least `newOrChanged`
     const review = actionReviewState(installation, action, toolDef?._integration?.fingerprint);
     if (review) {
+      pendingReview = true;
       apply(
         isApprovalMode(installationApproval.newOrChanged)
           ? installationApproval.newOrChanged
@@ -442,6 +575,9 @@ export function resolveToolApproval(toolDef, app, platform, options = {}) {
       );
     }
   }
+
+  // A rule that asks: at least `always`.
+  if (rule?.decision === 'ask') apply('always', 'rule');
 
   // 4. the app: may only tighten
   const appMode = appApprovalFor(app, toolDef, {
@@ -466,7 +602,18 @@ export function resolveToolApproval(toolDef, app, platform, options = {}) {
     }
   }
 
-  return { approval, sideEffect, sideEffectSource, dataFlow, approvalSource };
+  // An allow rule that left nothing to ask for is the reason nothing is asked.
+  if (allowed && approvalSource === 'default') approvalSource = 'rule';
+
+  return {
+    approval,
+    sideEffect,
+    sideEffectSource,
+    dataFlow,
+    approvalSource,
+    ...(pendingReview ? { pendingReview: true } : {}),
+    ...(rule ? { rule } : {})
+  };
 }
 
 /**
@@ -510,6 +657,22 @@ export function stampToolApproval(tools, app, platform, { getInstallation } = {}
 export function toolNeedsApproval(toolDef, app = null, platform = null) {
   if (!toolDef || toolDef.interactive === true || toolDef.requiresUserInput === true) return false;
   return needsApproval(resolveToolApproval(toolDef, app, platform));
+}
+
+/**
+ * Whether an administrator's rule says never to run this tool (#3195): the
+ * deny it was stamped with when offered, or a platform deny saved since.
+ * Calls outside the agent loop (MCP gateway, A2A, the direct tool API,
+ * workflow action steps) refuse such a tool; no person can approve it.
+ *
+ * @param {Object|null} toolDef
+ * @param {Object|null} platform
+ * @returns {boolean}
+ */
+export function isToolDeniedByRule(toolDef, platform) {
+  if (!toolDef) return false;
+  if (resolveToolApproval(toolDef, null, platform).denied === true) return true;
+  return toolRuleFor(toolDef, null, platform)?.decision === 'deny';
 }
 
 /**

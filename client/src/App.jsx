@@ -24,6 +24,7 @@ import StartPage from './features/apps/pages/StartPage';
 import PromptsList from './features/prompts/pages/PromptsList';
 import AppRouterWrapper from './features/apps/components/AppRouterWrapper';
 import LegacyTasksRedirect from './features/tasks/components/LegacyTasksRedirect';
+import { useAgentsRouteState } from './features/agents/hooks/useAgentsAvailable';
 const ChatHistoryPage = lazyWithRetry(() => import('./features/chat/pages/ChatHistoryPage'));
 const SharedChatPage = lazyWithRetry(() => import('./features/chat/pages/SharedChatPage'));
 const ArtifactPage = lazyWithRetry(() => import('./features/chat/pages/ArtifactPage'));
@@ -32,6 +33,10 @@ const ActivityPage = lazyWithRetry(() => import('./features/activity/pages/Activ
 const NotificationsPage = lazyWithRetry(
   () => import('./features/notifications/pages/NotificationsPage')
 );
+const AgentChatPage = lazyWithRetry(() => import('./features/agents/pages/AgentChatPage'));
+const AgentsPage = lazyWithRetry(() => import('./features/agents/pages/AgentsPage'));
+const AgentPage = lazyWithRetry(() => import('./features/agents/pages/AgentPage'));
+const AgentEditorPage = lazyWithRetry(() => import('./features/agents/pages/AgentEditorPage'));
 const TaskDetailPage = lazyWithRetry(() => import('./features/tasks/pages/TaskDetailPage'));
 const TaskEditorPage = lazyWithRetry(() => import('./features/tasks/pages/TaskEditorPage'));
 const ProjectsPage = lazyWithRetry(() => import('./features/projects/pages/ProjectsPage'));
@@ -65,6 +70,18 @@ const AdminOverview = lazyWithRetry(() => import('./features/admin/pages/AdminOv
 const AdminSecurityPage = lazyWithRetry(() => import('./features/admin/pages/AdminSecurityPage'));
 const AdminGuardrailsPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminGuardrailsPage')
+);
+const AdminGuardrailEvaluationPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGuardrailEvaluationPage')
+);
+const AdminGuardrailEvalSetPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGuardrailEvalSetPage')
+);
+const AdminGuardrailEvalComparePage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGuardrailEvalComparePage')
+);
+const AdminGuardrailEvalRunPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGuardrailEvalRunPage')
 );
 const AdminGuardrailEditPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminGuardrailEditPage')
@@ -233,6 +250,7 @@ import DocumentTitle from './shared/components/DocumentTitle';
 import { AdminAuthProvider } from './features/admin/hooks/useAdminAuth';
 import { AuthProvider } from './shared/contexts/AuthContext';
 import { AiAcknowledgementProvider } from './shared/contexts/AiAcknowledgementContext';
+import { GuardrailPromptProvider } from './shared/contexts/GuardrailPromptContext';
 import MarkdownRenderer from './shared/components/MarkdownRenderer';
 import useFeatureFlags from './shared/hooks/useFeatureFlags';
 import { useChatHistoryRouteState } from './shared/hooks/useChats';
@@ -319,6 +337,21 @@ function NotificationsRoute() {
   return (
     <Suspense fallback={<AdminLoading />}>
       <NotificationsPage />
+    </Suspense>
+  );
+}
+
+// Agents (feature `agents`, a preview that ships off, and the group permission
+// `agents`). Gated inside the element: the feature flags arrive with the
+// platform config and the permissions with the auth status, after the first render.
+function AgentsRoute({ component: Component }) {
+  const { platformConfig, isLoading } = usePlatformConfig();
+  const state = useAgentsRouteState();
+  if ((isLoading && !platformConfig) || state === 'loading') return <AdminLoading />;
+  if (state === 'unavailable') return <NotFound />;
+  return (
+    <Suspense fallback={<AdminLoading />}>
+      <Component />
     </Suspense>
   );
 }
@@ -605,6 +638,22 @@ function App({ router = 'browser' } = {}) {
           />
           {/* The pages lived under /tasks; old links and bookmarks redirect. */}
           <Route path="tasks/*" element={<LegacyTasksRedirect />} />
+          {/* Agents (feature `agents`) — gated in the element (see AgentsRoute). */}
+          <Route path="agents" element={<AgentsRoute component={AgentsPage} />} />
+          <Route path="agents/new" element={<AgentsRoute component={AgentEditorPage} />} />
+          <Route path="agents/:agentId" element={<AgentsRoute component={AgentPage} />} />
+          <Route
+            path="agents/:agentId/edit"
+            element={<AgentsRoute component={AgentEditorPage} />}
+          />
+          <Route
+            path="agents/:agentId/chats/new"
+            element={<AgentsRoute component={AgentChatPage} />}
+          />
+          <Route
+            path="agents/:agentId/chats/:chatId"
+            element={<AgentsRoute component={AgentChatPage} />}
+          />
           {/* Activity — gated in the element (see ActivityRoute). */}
           <Route path="activity" element={<ActivityRoute />} />
           <Route path="activity/notifications" element={<NotificationsRoute />} />
@@ -1020,6 +1069,30 @@ function App({ router = 'browser' } = {}) {
             )}
             {showAdminPage('system') && (
               <Route
+                path="guardrails/evaluation"
+                element={<LazyAdminRoute component={AdminGuardrailEvaluationPage} />}
+              />
+            )}
+            {showAdminPage('system') && (
+              <Route
+                path="guardrails/evaluation/sets/:setId"
+                element={<LazyAdminRoute component={AdminGuardrailEvalSetPage} />}
+              />
+            )}
+            {showAdminPage('system') && (
+              <Route
+                path="guardrails/evaluation/compare"
+                element={<LazyAdminRoute component={AdminGuardrailEvalComparePage} />}
+              />
+            )}
+            {showAdminPage('system') && (
+              <Route
+                path="guardrails/evaluation/runs/:runId"
+                element={<LazyAdminRoute component={AdminGuardrailEvalRunPage} />}
+              />
+            )}
+            {showAdminPage('system') && (
+              <Route
                 path="guardrails/:guardrailId"
                 element={<LazyAdminRoute component={AdminGuardrailEditPage} />}
               />
@@ -1071,13 +1144,15 @@ function App({ router = 'browser' } = {}) {
       <AuthProvider>
         <AdminAuthProvider>
           <AiAcknowledgementProvider>
-            {isTeams ? (
-              <Suspense fallback={loadingSpinner}>
-                <TeamsWrapper>{routerContent}</TeamsWrapper>
-              </Suspense>
-            ) : (
-              routerContent
-            )}
+            <GuardrailPromptProvider>
+              {isTeams ? (
+                <Suspense fallback={loadingSpinner}>
+                  <TeamsWrapper>{routerContent}</TeamsWrapper>
+                </Suspense>
+              ) : (
+                routerContent
+              )}
+            </GuardrailPromptProvider>
           </AiAcknowledgementProvider>
         </AdminAuthProvider>
       </AuthProvider>

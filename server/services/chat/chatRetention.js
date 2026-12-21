@@ -285,6 +285,9 @@ async function overflowingForOwner(documents, ownerId, maxChatsPerUser, pageSize
       // newest `scheduledTasks.maxRunChatsPerTask`), so a task that runs every
       // quarter hour cannot push its owner's own conversations out of here.
       if (doc.data?.origin?.createdVia === SCHEDULED_TASK_ORIGIN) continue;
+      // An agent's chats are its work record, listed on the agent and not in
+      // the chat history: they do not push the owner's own chats out either.
+      if (doc.data?.agent) continue;
       // `ownerId` included because `overflowingChats` groups on it — an entry
       // without one is a chat it cannot attribute to a quota, and would skip.
       // No need to exclude what the age rule already took: that ran first and
@@ -419,6 +422,18 @@ export async function sweepChats({
       await repository.evidenceStore().sweepRuns(now() - runEvidenceRetentionDays * DAY_MS);
     } catch (error) {
       logger.error('Chat retention failed to sweep run evidence', {
+        component: COMPONENT,
+        error: error.message
+      });
+    }
+  }
+  // Compaction checkpoints of chats that are gone: what a chat delete that
+  // failed left behind (#3192).
+  if (typeof repository?.checkpointStore === 'function') {
+    try {
+      await repository.checkpointStore().sweepOrphans();
+    } catch (error) {
+      logger.error('Chat retention failed to sweep compaction checkpoints', {
         component: COMPONENT,
         error: error.message
       });

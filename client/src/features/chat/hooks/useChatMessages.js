@@ -21,7 +21,8 @@ const STORED_ACTIVITY_FIELDS = [
   'guardrailNotices',
   'workflowSteps',
   'workflowResult',
-  'outputFormat'
+  'outputFormat',
+  'planRunId'
 ];
 
 /**
@@ -81,6 +82,12 @@ export function transformStoredMessage(msg) {
   }
   // Where the answer came from (EU AI Act Art. 50(2)): the "AI generated" details.
   if (msg.provenance && typeof msg.provenance === 'object') message.provenance = msg.provenance;
+  // The model that wrote the answer (stored as `model`): named in the chip under it.
+  if (msg.role === 'assistant' && typeof msg.model === 'string' && msg.model)
+    message.modelId = msg.model;
+  // Why it ran on that model under "Automatisch" (stored as `routing`).
+  if (msg.role === 'assistant' && msg.routing && typeof msg.routing === 'object')
+    message.routing = msg.routing;
   // What the answer is based on: the kinds of source the server named. A message
   // stored without it shows no basis chip.
   if (Array.isArray(msg.answerBasis) && msg.answerBasis.length > 0) {
@@ -91,6 +98,18 @@ export function transformStoredMessage(msg) {
   // A turn spoken in voice mode: the bubble marks it with the waveform icon.
   if (msg.role === 'user' && msg.metadata?.inputMode === 'voice') {
     message.metadata = { inputMode: 'voice' };
+  }
+  // A message sent to work until done: the bubble says it is a goal, and when it is done.
+  if (msg.role === 'user' && msg.metadata?.goal && typeof msg.metadata.goal === 'object') {
+    message.goal = { doneWhen: msg.metadata.goal.doneWhen || null };
+  }
+  // Sent despite a content guardrail: the mark under the message.
+  if (
+    msg.role === 'user' &&
+    Array.isArray(msg.guardrailOverrides) &&
+    msg.guardrailOverrides.length > 0
+  ) {
+    message.guardrailOverrides = msg.guardrailOverrides;
   }
   // What a user turn carried: the same views a turn sent in this session gets, so it looks
   // the same before and after a reload (and in a shared chat, where each also says `shared`).

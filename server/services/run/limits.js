@@ -26,7 +26,7 @@ import configCache from '../../configCache.js';
 import { RUN_LIMIT_FIELDS, runLimitField } from '../../validators/runLimitsSchema.js';
 
 /** Where a run comes from, as far as its limits go. */
-export const LIMIT_ORIGINS = Object.freeze(['interactive', 'unattended', 'subAgent']);
+export const LIMIT_ORIGINS = Object.freeze(['interactive', 'unattended', 'autonomous', 'subAgent']);
 
 /**
  * The keys an origin's limits are read from, by the name `resolve` returns
@@ -49,6 +49,18 @@ const ORIGIN_KEYS = Object.freeze({
     maxQueuedPerUser: 'maxQueuedPerUser',
     maxWaitingPerUser: 'maxWaitingPerUser',
     maxWallClockMinutes: 'unattended.maxWallClockMinutes'
+  }),
+  // A run that works until its goal is reached (`goalRuns`): a person started
+  // it, so its pools are a person's; its time, rounds and tokens are its own.
+  autonomous: Object.freeze({
+    maxConcurrent: 'maxConcurrent',
+    maxConcurrentPerUser: 'maxConcurrentPerUser',
+    maxQueuedPerUser: 'maxQueuedPerUser',
+    maxWaitingPerUser: 'maxWaitingPerUser',
+    maxWallClockMinutes: 'autonomous.maxWallClockMinutes',
+    maxToolRounds: 'autonomous.maxToolRounds',
+    maxTokensPerRun: 'autonomous.maxTokensPerRun',
+    maxContinuations: 'autonomous.maxContinuations'
   }),
   subAgent: Object.freeze({
     maxPerRun: 'subAgents.maxPerRun',
@@ -106,11 +118,12 @@ function installationValue(field, runs) {
  * default that is not set is absent.
  *
  * @param {Object} [platform] - Platform config (default: the cached one)
- * @returns {Object} Nested like `platform.runs` (`interactive`, `unattended`, `subAgents`)
+ * @returns {Object} Nested like `platform.runs` (`interactive`, `unattended`, `autonomous`,
+ *   `subAgents`)
  */
 export function runLimitSettings(platform = configCache.getPlatform() || {}) {
   const runs = own(platform, 'runs') || {};
-  const out = { interactive: {}, unattended: {}, subAgents: {} };
+  const out = { interactive: {}, unattended: {}, autonomous: {}, subAgents: {} };
   for (const field of RUN_LIMIT_FIELDS) {
     const { value } = installationValue(field, runs);
     if (value === undefined) continue;
@@ -183,8 +196,9 @@ function effectiveValue(field, runs, groups, principalGroups) {
 /**
  * The limits of a run.
  *
- * @param {'interactive'|'unattended'|'subAgent'} origin - A person started it and
- *   waits for it; it started without a person (a scheduled run); a sub-agent
+ * @param {'interactive'|'unattended'|'autonomous'|'subAgent'} origin - A person started it and
+ *   waits for it; it started without a person (a scheduled run); it works until its goal
+ *   is reached; a sub-agent
  * @param {Object|null} [principal] - Who the run acts as (`groups` are read)
  * @param {Object|null} [model] - The run's model; `maxConcurrentPerModel` is per model
  * @param {Object} [options]

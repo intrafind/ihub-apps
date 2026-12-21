@@ -64,6 +64,7 @@ import {
 } from './chatTurnStart.js';
 import { resolveAppForChat } from '../userApps/resolveApp.js';
 import { chatJobs } from '../run/RunService.js';
+import { ROUTER_ID } from '../../../shared/routing/levels.js';
 import { principalTypeOf } from '../run/principalTypes.js';
 import { findUserRecord } from '../scheduler/tasks/ownerPrincipal.js';
 import { APP_TURN_SOURCE } from '../run/jobs/recipes.js';
@@ -156,6 +157,29 @@ function compact(object) {
 }
 
 /**
+ * The routing decision as a snapshot keeps it: ids and closed words only.
+ *
+ * @param {Object|null|undefined} routing
+ * @returns {Object|undefined}
+ */
+function routingSnapshotOf(routing) {
+  if (!routing || typeof routing !== 'object') return undefined;
+  const modelId = nameOf(routing.modelId);
+  const level = nameOf(routing.level, 64);
+  if (!modelId || !level) return undefined;
+  return compact({
+    router: ROUTER_ID,
+    modelId,
+    level,
+    because: nameOf(routing.because, 40) ?? null,
+    kinds: Array.isArray(routing.kinds)
+      ? routing.kinds.filter(kind => nameOf(kind, 64)).slice(0, MAX_SNAPSHOT_LIST)
+      : [],
+    sticky: routing.sticky === true
+  });
+}
+
+/**
  * The turn snapshot stored on the question of a job: the non-secret inputs a
  * rebuild needs that the stored chat does not hold already. The model, the
  * style, the output format, the language, the client's time zone, whether the
@@ -184,7 +208,10 @@ export function turnSnapshotOf(turn, { appPromptTemplate = false, messageVariabl
   );
   return compact({
     v: TURN_SNAPSHOT_VERSION,
-    modelId: nameOf(options.modelId),
+    // A routed turn is posted as "Automatisch" with its decision, which a
+    // rebuild checks again and never makes a second time.
+    modelId: turn.routing ? ROUTER_ID : nameOf(options.modelId),
+    routing: routingSnapshotOf(turn.routing),
     style: nameOf(options.style),
     outputFormat: nameOf(options.outputFormat, 40),
     language: nameOf(turn.language, 40),
@@ -201,6 +228,8 @@ export function turnSnapshotOf(turn, { appPromptTemplate = false, messageVariabl
       : undefined,
     documentIds: Array.isArray(options.documentIds) ? idsOf(options.documentIds) : undefined,
     voiceMode: options.voiceMode === true ? true : undefined,
+    // Work until done: the goal is the question, its condition is stored on it (`metadata.goal`).
+    goal: turn.goal ? true : undefined,
     bypassAppPrompts: options.bypassAppPrompts === true ? true : undefined,
     promptTemplate: appPromptTemplate ? APP_PROMPT_TEMPLATE : undefined,
     variables: messageVariables ? true : undefined
@@ -256,7 +285,14 @@ export function turnRequestOfStored({ recipe, question, chat, user, client, app 
       ...(snapshot.variables === true && chat?.variables ? { variables: chat.variables } : {})
     },
     storedQuestion: { id: question.id },
+    // The guardrails the person overruled when the question was posted.
+    ...(Array.isArray(question.guardrailOverrides) && question.guardrailOverrides.length > 0
+      ? { storedGuardrailOverrides: question.guardrailOverrides }
+      : {}),
     modelId: snapshot.modelId,
+    ...(snapshot.routing && typeof snapshot.routing === 'object'
+      ? { storedRouting: snapshot.routing }
+      : {}),
     style: snapshot.style,
     outputFormat: snapshot.outputFormat,
     language: snapshot.language,
@@ -268,6 +304,14 @@ export function turnRequestOfStored({ recipe, question, chat, user, client, app 
     ...(snapshot.requestedSkills ? { requestedSkills: snapshot.requestedSkills } : {}),
     ...(snapshot.documentIds ? { documentIds: snapshot.documentIds } : {}),
     ...(snapshot.voiceMode ? { voiceMode: true } : {}),
+    ...(snapshot.goal === true
+      ? {
+          goal:
+            typeof question.metadata?.goal?.doneWhen === 'string'
+              ? { doneWhen: question.metadata.goal.doneWhen }
+              : {}
+        }
+      : {}),
     ...(snapshot.bypassAppPrompts ? { bypassAppPrompts: true } : {}),
     ...(client ? { client } : {})
   };
@@ -774,6 +818,12 @@ export function personPrincipalRef(user, now = Date.now()) {
   };
 }
 
+/** The model a turn's job runs on: the routed one for "Automatisch". */
+function jobModelOf(snapshot) {
+  const modelId = snapshot.routing?.modelId || snapshot.modelId;
+  return modelId && isValidId(modelId) ? modelId : null;
+}
+
 /** The recipe of a chat turn's job: ids only. */
 function recipeOf(turn, snapshot) {
   return {
@@ -783,7 +833,9 @@ function recipeOf(turn, snapshot) {
     ...(turn.messageId && isValidId(String(turn.messageId))
       ? { messageId: String(turn.messageId) }
       : {}),
-    ...(snapshot.modelId && isValidId(snapshot.modelId) ? { modelId: snapshot.modelId } : {}),
+    // The model the job runs on: a routed turn's model, never the router (the
+    // claim checks the person may still use it, the caps count it).
+    ...(jobModelOf(snapshot) ? { modelId: jobModelOf(snapshot) } : {}),
     ...(snapshot.integrationIds?.length ? { integrationIds: snapshot.integrationIds } : {})
   };
 }
@@ -866,7 +918,7 @@ async function runStored(turn, ctx) {
         principal: turn.user,
         chatId: turn.chatId,
         pool: 'interactive',
-        model: snapshot.modelId || null,
+        model: jobModelOf(snapshot),
         // Resumed after a restart only from what the run ledger recorded.
         resumable: runLog.isEnabled() === true
       },

@@ -155,6 +155,108 @@ function usablePrior(prior, model, contextWindow) {
 
 const isSystem = m => m?.role === 'system';
 
+/** The parts of the context window a breakdown names (#4486), in display order. */
+export const CONTEXT_PARTS = Object.freeze([
+  'instructions',
+  'tools',
+  'conversation',
+  'toolResults'
+]);
+
+/** Tool definitions counted once per offered list (the loop keeps one array per run). */
+const toolDefinitionCounts = new WeakMap();
+
+/**
+ * Estimated tokens of the tool definitions offered to the model: name,
+ * description and parameters of each, as the provider receives them.
+ * @param {Array<Object>} tools
+ * @returns {number}
+ */
+export function estimateToolDefinitionTokens(tools) {
+  if (!Array.isArray(tools) || tools.length === 0) return 0;
+  const known = toolDefinitionCounts.get(tools);
+  if (known && known.length === tools.length) return known.tokens;
+  let tokens = 0;
+  for (const tool of tools) {
+    if (!tool || typeof tool !== 'object') continue;
+    const definition = {
+      name: tool.id ?? tool.name,
+      description: typeof tool.description === 'string' ? tool.description : tool.description?.en,
+      parameters: tool.parameters
+    };
+    tokens += estimateTokensMemo(JSON.stringify(definition));
+  }
+  toolDefinitionCounts.set(tools, { length: tools.length, tokens });
+  return tokens;
+}
+
+/** Whether a transcript message belongs to a tool call: the call or its result. */
+const isToolTraffic = m =>
+  m?.role === 'tool' ||
+  (m?.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length > 0);
+
+/**
+ * Whole-number parts that add up to `total` exactly, in proportion to `raw`.
+ * Rounding is settled on the largest part. Null when nothing can be split.
+ * @param {Object<string, number>} raw
+ * @param {number} total
+ * @returns {Object<string, number>|null}
+ */
+export function scaleBreakdown(raw, total) {
+  const sum = CONTEXT_PARTS.reduce((acc, key) => acc + Math.max(0, Number(raw?.[key]) || 0), 0);
+  const target = Math.max(0, Math.round(Number(total) || 0));
+  if (!(sum > 0) || !(target > 0)) return null;
+  const parts = {};
+  let assigned = 0;
+  for (const key of CONTEXT_PARTS) {
+    parts[key] = Math.floor((Math.max(0, Number(raw[key]) || 0) * target) / sum);
+    assigned += parts[key];
+  }
+  const largest = CONTEXT_PARTS.reduce((a, b) => (parts[b] > parts[a] ? b : a));
+  parts[largest] += target - assigned;
+  return parts;
+}
+
+/**
+ * What fills the context window (#4486): instructions (system prompt), tool
+ * definitions, the conversation (history and question, attachments included)
+ * and this turn's tool calls and results. Each part is estimated, then scaled
+ * so the parts add up to `inputTokens`, the figure the indicator shows.
+ * @param {Object} params
+ * @param {Array<Object>} params.messages - the transcript
+ * @param {Array<Object>} [params.tools] - the tools offered to the model
+ * @param {number} params.inputTokens - the figure the parts must add up to
+ * @returns {Object<string, number>|null}
+ */
+export function contextBreakdown({ messages, tools, inputTokens }) {
+  if (!Array.isArray(messages)) return null;
+  const raw = {
+    instructions: 0,
+    tools: estimateToolDefinitionTokens(tools),
+    conversation: 0,
+    toolResults: 0
+  };
+  // Bounded like `countFreshTranscript`: past FULL_COUNT_MAX_CHARS of text with
+  // no stored count, a message weighs about a token per four characters. The
+  // parts are only shares of the counted figure, so that is close enough.
+  let chars = 0;
+  for (const message of messages) {
+    let tokens;
+    if (isSystem(message) || knownTokenParts(message)) {
+      tokens = estimateMessageTokens(message);
+    } else {
+      const length = messageText(message).length;
+      chars += length;
+      tokens =
+        chars > FULL_COUNT_MAX_CHARS ? Math.ceil(length / 4) : estimateMessageTokens(message);
+    }
+    if (isSystem(message)) raw.instructions += tokens;
+    else if (isToolTraffic(message)) raw.toolResults += tokens;
+    else raw.conversation += tokens;
+  }
+  return scaleBreakdown(raw, inputTokens);
+}
+
 /**
  * Tracker for one chat turn.
  *
@@ -196,6 +298,8 @@ export function createContextTracker(model, { prior = null, resent = false } = {
   // the system prompt's share of it; `fromPrior` when that figure was carried
   // over from the previous answer rather than counted.
   let start = null;
+  // The tool definitions' share, as last reported: a next turn offers them again.
+  let toolTokens = 0;
 
   const state = (inputTokens, source) => {
     if (!contextWindow) return null;
@@ -261,6 +365,20 @@ export function createContextTracker(model, { prior = null, resent = false } = {
     },
     last: () => latest,
     /**
+     * The live figure with what fills it (#4486), for the transcript and the
+     * tools the next call sends. Remembers the tools' share for `replay`.
+     * @param {Object|null} figure - what `estimate` / `recordStep` returned
+     * @param {Array<Object>} messages
+     * @param {Array<Object>} [tools]
+     * @returns {Object|null}
+     */
+    withBreakdown(figure, messages, tools) {
+      if (!figure) return figure;
+      toolTokens = estimateToolDefinitionTokens(tools);
+      const breakdown = contextBreakdown({ messages, tools, inputTokens: figure.inputTokens });
+      return breakdown ? { ...figure, breakdown } : figure;
+    },
+    /**
      * The transcript was compacted in place (#3819): the messages the last
      * provider count held are now `freedTokens` smaller, while their number
      * stayed the same. Without this the next estimate would add what came
@@ -299,11 +417,25 @@ export function createContextTracker(model, { prior = null, resent = false } = {
         resent &&
         Number.isFinite(start.systemTokens) &&
         (start.source === 'provider' || !start.fromPrior);
+      const inputTokens = start.tokens + answer;
+      // What the next turn resends: its instructions, the tools again and the
+      // conversation with this answer; this turn's tool results are gone.
+      const instructions = Number.isFinite(start.systemTokens) ? start.systemTokens : 0;
+      const breakdown = scaleBreakdown(
+        {
+          instructions,
+          tools: toolTokens,
+          conversation: Math.max(0, inputTokens - instructions - toolTokens),
+          toolResults: 0
+        },
+        inputTokens
+      );
       return {
         contextWindow,
-        inputTokens: start.tokens + answer,
+        inputTokens,
         maxOutputTokens,
         source: start.source,
+        ...(breakdown ? { breakdown } : {}),
         ...(typeof model?.id === 'string' && model.id ? { modelId: model.id } : {}),
         ...(anchors ? { systemTokens: start.systemTokens } : {})
       };

@@ -12,12 +12,14 @@
 # Models and providers
 
 - [Models](models.md)
+  - [Automatic Model Routing](model-routing.md)
 - [Local LLM Providers](local-llm-providers.md)
 - [vLLM Server Parameters](vllm-server-parameters.md)
 - [Usage Limits](usage-limits.md)
 - [Limits and Retention](limits-and-retention.md)
 - [Usage Reporting](usage-reporting.md)
 - [Content Guardrails](guardrails.md)
+  - [Evaluate a Guardrail](guardrails-evaluation.md)
 
 # Build apps and agents
 
@@ -38,7 +40,8 @@
 - [Workflows](workflows.md)
   - [Workflow steps (preview)](workflow-steps.md)
 - [Personal workflows](personal-workflows.md)
-- [Agent Factory (Removed)](agents.md)
+- [Agents](agents.md)
+- [Agent Factory (Removed)](agent-factory-removed.md)
 - [Scheduled](scheduled-tasks.md)
 - [Background Runs](background-runs.md)
 - [Notifications](notifications.md)
@@ -100,6 +103,7 @@
   - [Server Configuration](server-config.md)
   - [Environment Variables](environment-variables.md)
   - [Configuration Storage](configuration.md)
+  - [Stored Files: S3 and Encryption](stored-files.md)
   - [Configuration Validation](configuration-validation.md)
   - [Mimetype Configuration](mimetypes.md)
 - [Customization](customization.md)

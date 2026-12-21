@@ -124,6 +124,10 @@ import {
   resolveVariableValues
 } from '../../chat/utils/startForm';
 import SharedAppHeader from '../components/SharedAppHeader';
+import AgentChatLine from '../../agents/components/AgentChatLine';
+import GoalComposerControl from '../../agents/components/GoalComposerControl';
+import { GOAL_RUNS_FEATURE } from '../../../../../shared/goalRuns.js';
+import { storedChatPath } from '../../agents/utils/chatPath.js';
 import PersonalAppNotice from '../components/PersonalAppNotice';
 import AIDisclaimerBanner from '../../chat/components/AIDisclaimerBanner';
 import { recordAppUsage } from '../../../utils/recentApps';
@@ -345,22 +349,34 @@ const IFinderChatAttachDialog = lazyWithRetry(
  * @param {string|null} [props.testProjectId] - When `embedded`: the admin project this chat
  *   tests (Admin → Projects → Try in chat, #3309). Every turn names it, and the server runs
  *   it with that project as the only one in scope, as a temporary chat.
+ * @param {string|null} [props.agentId] - The chat is a chat of this agent (feature
+ *   `agents`, `AgentChatPage`): the agent is the app, and the chat keeps its address under
+ *   `/agents/{agentId}/chats/…` instead of `/apps/…`.
  */
 function AppChat({
   preloadedApp = null,
   embedded = false,
   focusComposerOnStart = true,
   appId: embeddedAppId = null,
-  testProjectId: embeddedTestProjectId = null
+  testProjectId: embeddedTestProjectId = null,
+  agentId = null
 }) {
   const { t, i18n } = useTranslation();
   const announce = useAnnounce();
   const currentLanguage = i18n.language;
   const routeParams = useParams();
   // Embedded, the route and the query string belong to the host page.
-  const appId = embedded ? embeddedAppId : routeParams.appId;
+  // An agent chat has the agent as its app, under an address of its own.
+  const agentRoute = !embedded && Boolean(agentId);
+  const appId = embedded ? embeddedAppId : agentRoute ? agentId : routeParams.appId;
+  // The address of a new chat of the app.
+  const chatStartPath = agentRoute ? `/agents/${appId}/chats/new` : `/apps/${appId}`;
   const routeChatId = embedded ? undefined : routeParams.chatId;
   const navigate = useNavigate();
+  // For reads that finish later: `navigate` changes with the location, and the
+  // reads must not start again for that.
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   const [urlSearchParams] = useSearchParams();
   const searchParams = embedded ? NO_SEARCH_PARAMS : urlSearchParams;
   // Embedded: where this app's own page lives, for links that must not point
@@ -389,6 +405,10 @@ function AppChat({
   const attachProjectParams = searchParams.getAll(ATTACH_PROJECT_QUERY_PARAM);
   const [app, setApp] = useState(preloadedApp);
   const [input, setInput] = useState(prefillMessage);
+  // Work until done (feature `goalRuns`): the next message of an agent chat goes
+  // as a goal. A task started from the agent's page may ask for it (`?goal=1`).
+  const [goalActive, setGoalActive] = useState(() => searchParams.get('goal') === '1');
+  const [goalDoneWhen, setGoalDoneWhen] = useState(() => searchParams.get('doneWhen') || '');
   // What the composer holds as of the last render, for a send that finishes later.
   const inputValueRef = useRef(input);
   inputValueRef.current = input;
@@ -859,7 +879,9 @@ function AppChat({
       freshChatRef.current = null;
       return routeChatId;
     }
-    if (!embedded && chatPersistence) {
+    // `/agents/:agentId/chats/new` says "a new chat" in its address, so it
+    // starts one whether chats are kept in a history or not.
+    if (!embedded && (chatPersistence || agentRoute)) {
       if (freshChatRef.current?.appId !== appId) {
         const minted = resetChatId(appId);
         mintedChatIdsRef.current.add(minted);
@@ -875,7 +897,7 @@ function AppChat({
     const minted = embedded ? mintChatId() : getOrCreateChatId(appId);
     mintedChatIdsRef.current.add(minted);
     return minted;
-  }, [appId, routeChatId, embedded, chatPersistence]);
+  }, [appId, routeChatId, embedded, chatPersistence, agentRoute]);
   const [chatId, setChatId] = useState(resolveChatId);
   // Ref to store variables for resend operations to avoid race condition with state updates
   const pendingVariablesRef = useRef(null);
@@ -917,10 +939,10 @@ function AppChat({
       if (!embedded) freshChatRef.current = { appId, id: nextChatId };
       setChatId(nextChatId);
       // `?project=` started the chat being left; the new one is not in it.
-      if (routeChatId || projectParam) navigate(`/apps/${appId}`, { replace: true });
+      if (routeChatId || projectParam) navigate(chatStartPath, { replace: true });
       return nextChatId;
     },
-    [appId, navigate, routeChatId, embedded, chatId, projectParam]
+    [appId, navigate, routeChatId, embedded, chatId, projectParam, chatStartPath]
   );
   // For work that outlives the render it started in (the hydration below).
   const startNewChatRef = useRef(startNewChat);
@@ -1017,6 +1039,18 @@ function AppChat({
   // opens, and a chat whose history arrives a frame later greets the user first.
   const chatModeResolving = useChatPersistenceResolving();
 
+  // A send the server refused and the person took back (the AI-use notice, a
+  // content guardrail's Edit): the text and the files are theirs again, in the
+  // composer. The panels of a comparison share it.
+  const restoreRefusedSend = args => {
+    const text = args?.displayMessage?.meta?.rawContent ?? args?.apiMessage?.content;
+    if (typeof text === 'string' && text) setInput(text);
+    const files = ['imageData', 'audioData', 'fileData']
+      .flatMap(field => [args?.apiMessage?.[field]].flat())
+      .filter(Boolean);
+    if (files.length > 0) fileUploadHandler.setSelectedFile(toApiFileField(files));
+  };
+
   const {
     messages,
     hydrating,
@@ -1069,10 +1103,8 @@ function AppChat({
     toolApprovals: true,
     // The server refused the turn until the AI-use notice is confirmed and the
     // user closed the dialog: the message goes back into the composer.
-    onSendRefused: args => {
-      const text = args?.displayMessage?.meta?.rawContent ?? args?.apiMessage?.content;
-      if (typeof text === 'string' && text) setInput(text);
-    }
+    // So is what the person attached to it.
+    onSendRefused: restoreRefusedSend
   });
   const aiAcknowledgement = useAiAcknowledgement();
 
@@ -1339,8 +1371,20 @@ function AppChat({
       chatId !== freshChatRef.current?.id
     )
       return;
-    navigate(`/apps/${appId}/c/${chatId}`, { replace: true });
-  }, [embedded, routeChatId, chatPersistence, hydrating, chatStarted, appId, chatId, navigate]);
+    navigate(agentRoute ? `/agents/${appId}/chats/${chatId}` : `/apps/${appId}/c/${chatId}`, {
+      replace: true
+    });
+  }, [
+    embedded,
+    routeChatId,
+    chatPersistence,
+    hydrating,
+    chatStarted,
+    appId,
+    chatId,
+    navigate,
+    agentRoute
+  ]);
 
   // Hydrate the chat from the store. No browser copy is kept, so this fetch is
   // the only thing that puts a stored transcript back on screen — when the
@@ -1388,6 +1432,14 @@ function AppChat({
   // A message while iHub is working (#3191): the feature `steering`, and the
   // server's word that this person may send into the chat's running answer.
   const steeringEnabled = featureFlags.isEnabled('steering', false);
+  // Work until done: only in a chat of an agent that decides its own steps (a
+  // fixed agent follows its workflow).
+  const goalRunsAvailable =
+    agentRoute &&
+    app?.agent?.mode !== 'fixed' &&
+    featureFlags.isEnabled(GOAL_RUNS_FEATURE, false) &&
+    !compareModeActive;
+  const sendsGoal = goalRunsAvailable && goalActive;
   // Follow-ups (#3197): only in a stored chat that is kept, with the feature on.
   const followUps = useChatFollowUps({
     chatId,
@@ -1480,6 +1532,13 @@ function AppChat({
       try {
         const result = await fetchChat(chatId);
         if (!owns()) return;
+        // An agent's address names the agent: a chat of another agent or app
+        // opens at its own address instead of under this agent's name.
+        const storedAppId = result?.chat?.appId;
+        if (agentRoute && storedAppId && storedAppId !== appId) {
+          navigateRef.current(storedChatPath(storedAppId, chatId), { replace: true });
+          return;
+        }
         // The store is the source of truth, so it replaces whatever is here —
         // and an empty transcript still ends the loading state rather than
         // letting the greeting appear a beat late. A turn started meanwhile is
@@ -1599,6 +1658,8 @@ function AppChat({
     return undefined;
   }, [
     app,
+    appId,
+    agentRoute,
     chatId,
     routeChatId,
     messages.length,
@@ -1691,6 +1752,8 @@ function AppChat({
     const newSearch = new URLSearchParams(searchParams);
     newSearch.delete('send');
     newSearch.delete('prefill');
+    newSearch.delete('goal');
+    newSearch.delete('doneWhen');
     navigate({ search: newSearch.toString() }, { replace: true });
 
     // A start form has no composer to submit: it shows the prefilled text and
@@ -2960,6 +3023,8 @@ function AppChat({
       ...(imageQuality ? { imageQuality } : {}),
       ...(documentIds?.length ? { documentIds } : {}),
       ...(isVoiceTurn ? { voiceMode: true } : {}),
+      // The message is the goal; the server checks it after each turn.
+      ...(sendsGoal ? { goal: goalDoneWhen.trim() ? { doneWhen: goalDoneWhen.trim() } : {} } : {}),
       ...(Object.keys(integrationScopes).length > 0 ? { integrationScopes } : {}),
       // The search the chat's integrations search inside, or `{}` once removed.
       ...(Object.keys(integrationSearches || {}).length > 0 || searchesTouchedRef.current
@@ -3019,7 +3084,8 @@ function AppChat({
           rawContent: typed,
           variables:
             carriesVariables && app?.variables?.length > 0 ? { ...validatedVariables } : undefined,
-          ...(isVoiceTurn && !typedInVoiceMode ? { inputMode: 'voice' } : {})
+          ...(isVoiceTurn && !typedInVoiceMode ? { inputMode: 'voice' } : {}),
+          ...(sendsGoal ? { goal: { doneWhen: goalDoneWhen.trim() || null } } : {})
         }
       },
       apiMessage: {
@@ -3046,6 +3112,11 @@ function AppChat({
     } else {
       sendChatMessage(messageStructure);
       setSentInChatId(chatId);
+      // A goal goes with one message; the next one is a plain message again.
+      if (sendsGoal) {
+        setGoalActive(false);
+        setGoalDoneWhen('');
+      }
       adoptContainerProject();
       voiceTurnSentRef.current = true;
     }
@@ -3387,9 +3458,20 @@ function AppChat({
         onStop={backgroundSubAgents.stop}
       />
     ) : null;
+  // Work until done, while no answer runs.
+  const goalControl =
+    goalRunsAvailable && !processing ? (
+      <GoalComposerControl
+        active={goalActive}
+        onActiveChange={setGoalActive}
+        doneWhen={goalDoneWhen}
+        onDoneWhenChange={setGoalDoneWhen}
+      />
+    ) : null;
   const pendingWork =
-    subAgentChip || steeringWork || followUpWork || backgroundWork ? (
+    subAgentChip || steeringWork || followUpWork || backgroundWork || goalControl ? (
       <>
+        {goalControl}
         {subAgentChip}
         {backgroundWork}
         {followUpWork}
@@ -3731,7 +3813,7 @@ function AppChat({
             showParameters={window.innerWidth >= 768 ? !variablesPanel.collapsed : showParameters}
             hideParametersButton={!showVariablesPanel}
             onShare={() => setShowShare(true)}
-            showShareButton={shareEnabled || chatShareReady}
+            showShareButton={(shareEnabled && !agentRoute) || chatShareReady}
             onOpenArtifacts={() => workspaceRef.current?.openFiles()}
             showArtifactsButton={filesDrawerAvailable}
             chatStored={chatStoredServerSide && !embedded}
@@ -3745,11 +3827,12 @@ function AppChat({
             onCompareModeChange={changeCompareMode}
             compareModeDisabled={processing || compareIsProcessing}
             showBackButton={!embedded}
-            showEditAppButton={!embedded}
+            showEditAppButton={!embedded && !agentRoute}
             onOpenCanvas={embedded ? () => openInNewTab(`/apps/${appId}/canvas`) : undefined}
           />
 
           <PersonalAppNotice app={app} />
+          <AgentChatLine app={app} />
 
           {chatOrigin?.createdVia === 'scheduled-task' && (
             <ScheduledRunBanner origin={chatOrigin} onRunChanged={reloadScheduledRunChat} />
@@ -3837,6 +3920,7 @@ function AppChat({
                         onClarificationSubmit={onClarificationSubmitInChat}
                         onClarificationSkip={onClarificationSkipInChat}
                         onToolApproval={handleToolApproval}
+                        onSendRefused={restoreRefusedSend}
                         onOpenSourceInApp={handleOpenSourceInApp}
                         linkPath={appPagePath}
                         startForm={showStartForm ? renderStartForm() : null}
@@ -4155,8 +4239,10 @@ function AppChat({
               onClose={() => setShowShare(false)}
               appName={app?.name}
               chatShare={chatShareOffered ? { chatId, ready: chatShareReady } : null}
+              // An agent is its owner's: a link to it would only answer
+              // "not found" to anyone else.
               appLink={
-                shareEnabled
+                shareEnabled && !agentRoute
                   ? {
                       appId,
                       // A link to the app points at the app, never at one stored

@@ -221,11 +221,19 @@ export function resolveOwnerPrincipal(task, { platform, lookupUser = findUserRec
       action: 'disable'
     };
   }
+  // The account's own record names the person when the snapshot does not: a
+  // job's principal reference carries no name and no e-mail address, and a
+  // connected system that knows the person by them (iFinder's JWT subject)
+  // would otherwise get the id or nothing.
+  const record = lookup.found ? lookup.record || {} : {};
   const user = {
     id: owner.userId,
-    username: owner.username || owner.userId,
-    name: owner.name || owner.username || owner.userId,
-    email: owner.email || '',
+    username: pick(owner.username, owner.userId, record.username) || owner.userId,
+    name:
+      pick(owner.name, owner.userId, record.name) ||
+      pick(owner.username, owner.userId, record.username) ||
+      owner.userId,
+    email: owner.email || (typeof record.email === 'string' ? record.email : '') || '',
     groups: currentGroups(owner, lookup, platformConfig),
     ...(owner.authMode ? { authMode: owner.authMode } : {}),
     ...(owner.provider ? { provider: owner.provider } : {}),
@@ -242,6 +250,15 @@ export function resolveOwnerPrincipal(task, { platform, lookupUser = findUserRec
     };
   }
   return { ok: true, user };
+}
+
+/**
+ * The snapshot's value, unless it is missing or only repeats the id (a job's
+ * reference fills name and username with the id); then the record's.
+ */
+function pick(snapshot, id, recorded) {
+  if (snapshot && snapshot !== id) return String(snapshot);
+  return typeof recorded === 'string' && recorded ? recorded : snapshot || null;
 }
 
 export default resolveOwnerPrincipal;

@@ -652,6 +652,21 @@
   "chat": {
     "title": "Chat",
     "contextUsage": "~{{used}} / {{total}} context tokens",
+    "contextPanel": {
+      "title": "What fills the context",
+      "instructions": "Instructions",
+      "instructionsHelp": "The app’s instructions and skills",
+      "tools": "Tools",
+      "toolsHelp": "What the assistant’s tools are and how to call them",
+      "conversation": "Conversation",
+      "conversationHelp": "Your messages, the answers and attached files",
+      "toolResults": "Tool results",
+      "toolResultsHelp": "What searches and tools returned in this answer",
+      "reserved": "Kept free for the answer",
+      "free": "Still free",
+      "note": "Estimates. Tool results count only for the answer that used them; the next message does not send them again.",
+      "noteSimple": "Estimates. After the next answer this also shows tools and tool results."
+    },
     "send": "Send",
     "sendMessage": "Send message",
     "newConversation": "New conversation",
@@ -903,6 +918,7 @@
     },
     "wake": {
       "followUp": "Follow-up you asked for at {{time}}",
+      "goalContinued": "Continued in a new run: the run before reached a limit",
       "other": "Started by itself, without a new message",
       "subAgent_one": "Started because a sub-agent finished",
       "subAgent_other": "Started because {{count}} sub-agents finished"
@@ -6705,6 +6721,10 @@
       "userWorkflowSharingHint": "Allow members to share the workflows they own with other users or groups.",
       "userWorkflowTriggers": "Personal workflows that run by themselves",
       "userWorkflowTriggersHint": "Allow members to let the workflows they own run on a schedule or when another system calls them. The runs act as the member.",
+      "agents": "Use agents",
+      "agentsHint": "Allow members to create agents of their own and chat with them (needs the Agents feature). An agent runs as the member; to run while the member is away it also needs Scheduled Tasks.",
+      "publishAgents": "Publish agents",
+      "publishAgentsHint": "Allow members to provide agents for other users (needs the Agents feature). Admin access includes it.",
       "retention": {
         "title": "Retention",
         "intro": "How long the members' chats and files are kept. If a person is in several groups, the group that keeps longest counts.",
@@ -7303,6 +7323,13 @@
           "byModel": "By model",
           "bySurface": "By surface",
           "byKind": "By what was found"
+        },
+        "browser": {
+          "title": "Browser check",
+          "help": "What the check in the browser found while people typed, before anything was sent. In test mode it warns nobody and only counts.",
+          "wouldWarn": "Would have warned (test mode)",
+          "masked": "Chose Send masked",
+          "edited": "Chose Edit message after a warning"
         }
       }
     },
@@ -8659,7 +8686,7 @@
         "description": "Description",
         "enabled": "Enabled",
         "default": "Default template — used by every app that does not name one of its own",
-        "createFirst": "Create the template first; then you can upload your Word and PowerPoint templates, set the company name and declare fields.",
+        "createFirst": "Create the template first; then you can upload your Word, PowerPoint and PDF templates, set the company name and declare fields.",
         "brand": "Company and brand",
         "brandHelp": "Used in charts, spreadsheets, PDFs and web pages, and for the {{company}} placeholder. Colours and fonts are read from the themes of the Word and PowerPoint templates; set a colour here only to override it.",
         "primaryColor": "Primary colour",
@@ -8685,7 +8712,9 @@
         "marginsFromWord": "Use the Word template's margins",
         "marginsDefault": "Use the default margins",
         "fields": "Fields",
-        "fieldsHelp": "Placeholders of your own in the Word template, such as {{classification}} or {{department}}. The model is told which fields a template has and asks the user for a required one that has no value."
+        "fieldsHelp": "Placeholders of your own in the Word template, such as {{classification}} or {{department}}. The model is told which fields a template has and asks the user for a required one that has no value.",
+        "pdfTemplate": "PDF template",
+        "pdfTemplateHelp": "Upload a PDF with one page, such as your logo, colour bands and footer lines. It is printed under every page of the PDFs iHub creates, and PDFs take its page size. Set the PDF margins so that the text stays clear of it."
       },
       "files": {
         "uploaded": "\"{{name}}\" uploaded.",
@@ -8694,7 +8723,8 @@
         "none": "No file",
         "replace": "Replace",
         "upload": "Upload",
-        "removeNamed": "Remove {{name}}"
+        "removeNamed": "Remove {{name}}",
+        "pdfTemplate": "PDF template"
       },
       "title": "Document templates",
       "word": {
@@ -8733,7 +8763,8 @@
       "parts": {
         "word": "Word template",
         "powerpoint": "PowerPoint template",
-        "fields": "{{count}} fields"
+        "fields": "{{count}} fields",
+        "pdf": "PDF template"
       },
       "list": {
         "deleted": "\"{{name}}\" deleted.",
@@ -8789,6 +8820,10 @@
         "nameInvalid": "Use a letter first, then letters, digits or \"_\" (up to 32 characters).",
         "nameBuiltIn": "\"{{name}}\" is a built-in placeholder and cannot be a field.",
         "nameTaken": "This field exists already."
+      },
+      "pdfTemplate": {
+        "page": "Page: {{size}} {{orientation}}",
+        "otherSize": "Page: {{width}} × {{height}} pt. Not a standard size: PDFs keep their own size and the page is scaled to fit."
       }
     },
     "integrationReleases": {
@@ -8882,7 +8917,16 @@
       "newOrChangedHelp": "An action added since the last review, or whose side effect or input changed, asks at least this way until you mark it reviewed. Applies once approval is set on this integration.",
       "presetAlwaysHelp": "Preselected: always ask. This integration sends data outside and does not declare reliably which of its actions only read. You can change it now or later on the integration page.",
       "presetWritesHelp": "Preselected: ask unless an action only reads. You can change it now or later on the integration page.",
-      "resource": "tool approval settings"
+      "resource": "tool approval settings",
+      "review": {
+        "title": "Review before asking",
+        "help": "A model looks at a call before a person is asked. If the call is plainly what the person asked for, it runs without an approval card. It works only in a chat turn that a person started. Calls that a rule or hook asks about and new or changed actions always ask a person. If the review fails, the card appears.",
+        "model": "Review model",
+        "modelNone": "Choose a model",
+        "modelHelp": "It receives the tool, the call’s arguments and the person’s last three messages. It is used only for people whose groups may use it; for everyone else the card appears.",
+        "modelRequired": "Choose a model, or the review stays off.",
+        "modelsFailed": "The models could not be loaded."
+      }
     },
     "integrationBuilder": {
       "a2a": {
@@ -10619,6 +10663,7 @@
         "records": "Records",
         "interactive": "Answers people wait for",
         "unattended": "Scheduled tasks",
+        "autonomous": "Agents working until done",
         "groups": "Groups"
       },
       "fields": {
@@ -10663,6 +10708,12 @@
         "unattendedMaxConcurrentHint": "Runs beyond this wait in the queue.",
         "unattendedMaxConcurrentPerUser": "Runs at the same time per person",
         "unattendedMaxWallClockMinutes": "Longest run",
+        "autonomousMaxWallClockMinutes": "Time limit of a goal",
+        "autonomousMaxWallClockMinutesHint": "At the limit the agent stops and the chat shows what is still open.",
+        "autonomousMaxToolRounds": "Tool rounds per goal",
+        "autonomousMaxTokensPerRun": "Tokens per goal",
+        "autonomousMaxContinuations": "New runs per goal",
+        "autonomousMaxContinuationsHint": "When a run reaches a limit with its goal open, the agent goes on in a new run, this many times. 0: it stops.",
         "groupMax": "Longest a group may keep",
         "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever."
       },
@@ -10702,6 +10753,13 @@
       "editOne": "Change \"{{title}}\"",
       "editShort": "Change",
       "empty": "No announcements yet.",
+      "errors": {
+        "text": "Write a text in at least one language.",
+        "url": "Use a path that starts with / or an address that starts with https://.",
+        "groups": "Choose at least one group.",
+        "time": "Enter a valid date and time.",
+        "until": "Choose an end after the start."
+      },
       "everyone": "Everyone who signs in",
       "everyoneShort": "Everyone",
       "fewer": "Fewer than 5 people",
@@ -10739,7 +10797,65 @@
       "title": "Title (optional)",
       "until": "Until",
       "groupsError": "The groups could not be loaded.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "loading": "Loading announcements…",
+      "linkPlaceholder": "/pages/maintenance or https://…"
+    },
+    "toolRules": {
+      "saved": "Tool rules and hooks saved.",
+      "saveError": "The tool rules and hooks could not be saved.",
+      "resource": "tool rules and hooks",
+      "deny": "Never run",
+      "ask": "Always ask",
+      "allow": "Run without asking",
+      "denyHelp": "These tools are not offered to the model, and a call is refused. Wins over everything else.",
+      "askHelp": "A person approves every call of these tools.",
+      "allowHelp": "No approval for these tools, unless \"All tools\" is set to always ask, an app asks, or the action is new or changed.",
+      "title": "Rules and hooks",
+      "description": "Name tools by pattern and decide what happens when the model calls them, in chats, sub-agents, workflows and scheduled tasks. A pattern is a tool id such as mcp:hr-server:delete_file, where * stands for any text inside one part and ** for anything. Never run wins over always ask, and always ask over run without asking.",
+      "onePerLine": "One pattern per line.",
+      "tester": "Which rule matches this tool?",
+      "testerHelp": "Tool ids: mcp:<server>:<tool>, a2a:<agent>:<skill>, integration:<installation>:<action>, tool:<tool id>. Tests what this form holds, saved or not.",
+      "testerMatch": "{{decision}}, by the pattern {{pattern}}.",
+      "testerNoMatch": "No rule matches: the approval modes above decide.",
+      "testerHooks": "Hooks called: {{hooks}}.",
+      "hooksTitle": "Hooks",
+      "hooksDescription": "A hook sends a matching tool call to your policy service. Before the call, the service answers allow, deny or ask. After the call, it can replace the result, for example to remove personal data. A hook that fails or is too slow refuses the call, or after the call withholds the result, unless you let it pass.",
+      "hookUnnamed": "New hook",
+      "hookId": "Name",
+      "hookEvent": "When",
+      "preTool": "Before the tool runs",
+      "postTool": "After the tool ran",
+      "hookMatch": "Tools",
+      "hookUrl": "Address",
+      "hookTimeout": "Timeout (ms)",
+      "hookFailMode": "If the hook fails",
+      "failClosed": "Refuse the call",
+      "failOpen": "Let the call pass",
+      "failKeep": "Keep the result",
+      "failWithhold": "Withhold the result",
+      "hookCredential": "Signing secret",
+      "hookUnsigned": "Not signed",
+      "hookEnabled": "On",
+      "hookRemove": "Remove hook",
+      "hookAdd": "Add hook",
+      "problems": {
+        "hookNamed": "Hook \"{{id}}\"",
+        "hookNumber": "Hook {{n}}",
+        "tooManyPatterns": "{{field}}: at most {{max}} patterns.",
+        "patternEmpty": "{{field}}: a pattern cannot be empty.",
+        "patternTooLong": "{{field}}: \"{{pattern}}…\" is longer than {{max}} characters.",
+        "patternChars": "{{field}}: \"{{pattern}}\" may only contain letters, digits and the characters _ . - @ : *",
+        "patternStars": "{{field}}: \"{{pattern}}\" has more than two * in a row.",
+        "patternNamespace": "{{field}}: \"{{pattern}}\" must start with one of {{known}}.",
+        "tooManyHooks": "At most {{max}} hooks.",
+        "hookId": "{{field}}: the name may only contain letters, digits, - and _, at most 64.",
+        "hookIdTwice": "{{field}}: another hook has the same name.",
+        "hookUrl": "{{field}}: enter an address that starts with https://.",
+        "hookUrlHttps": "{{field}}: the address must use https, unless the service runs on this machine (localhost).",
+        "hookTimeout": "{{field}}: the time limit must be a whole number from 100 to {{max}} ms.",
+        "invalid": "{{field}}: this value is not valid."
+      }
     },
     "guardrails": {
       "title": "Guardrails",
@@ -10787,7 +10903,14 @@
         "creditCard": "Credit card numbers",
         "deTaxId": "German tax IDs",
         "providerKey": "API keys of AI providers and code hosts",
-        "privateKey": "Private keys"
+        "privateKey": "Private keys",
+        "name": "Names",
+        "address": "Addresses",
+        "organisation": "Organisations",
+        "dateOfBirth": "Dates of birth",
+        "word": "Listed words",
+        "custom": "Own patterns",
+        "secret": "Keys and passwords of this installation"
       },
       "scope": {
         "systemPrompt": "System prompt of the app",
@@ -10908,7 +11031,16 @@
         "apps": "Apps",
         "groups": "Groups",
         "trySection": "Try it",
-        "tryHelp": "Check a sample with the settings above, saved or not, before people see what the guardrail does."
+        "tryHelp": "Check a sample with the settings above, saved or not, before people see what the guardrail does.",
+        "browserSection": "Check in the browser",
+        "browserHelp": "Checks the message while it is typed, before anything is sent, and offers to mask what it found. The check on the server runs anyway.",
+        "browserOff": "Off",
+        "browserTest": "Test mode",
+        "browserTestHint": "Nobody is warned. Usage Reports → Safety counts what it would have warned about.",
+        "browserActive": "Active",
+        "browserActiveHint": "People see what it found under the message field and are asked before they send it.",
+        "browserUnavailable": "Only for a guardrail that checks messages with patterns or word lists. Secrets of this installation are never sent to a browser.",
+        "browserExposed": "The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -10927,7 +11059,241 @@
         "duration": "{{ms}} ms"
       },
       "people_one": "{{count}} person",
-      "people_other": "{{count}} people"
+      "people_other": "{{count}} people",
+      "evaluation": {
+        "title": "Evaluation",
+        "subtitle": "Measure a guardrail on sample texts before it warns or blocks: how much it finds (recall) and how often it is right (precision). Use the shipped texts, which are made up, or write or upload your own. Nothing from real chats is used.",
+        "loadError": "The evaluation could not be loaded",
+        "runLoadError": "The run could not be loaded",
+        "newRun": "New evaluation",
+        "pickSet": "Sample texts",
+        "pickDetectors": "What to measure",
+        "allBuiltin": "All built-in patterns",
+        "allBuiltinHint": "For comparison: every pattern iHub ships, without your own words or patterns.",
+        "secretsHint": "Keys and passwords of this installation are never measured: the sample texts cannot hold them.",
+        "start": "Start evaluation",
+        "started": "Evaluation started.",
+        "finished": "Evaluation finished.",
+        "runs": "Evaluations",
+        "noRuns": "Nothing evaluated yet.",
+        "runsError": "The evaluations could not be loaded: {{error}}",
+        "retry": "Try again",
+        "deleteRun": "Delete this run",
+        "deleted": "Run deleted.",
+        "sets": "Sample texts",
+        "shipped": "Shipped",
+        "setFacts_one": "{{count}} text",
+        "setFacts_other": "{{count}} texts",
+        "howToRead": "How to read the numbers",
+        "builtinShort": "Built-in patterns",
+        "customKind": "Own pattern \"{{label}}\"",
+        "na": "n/a",
+        "cancel": "Cancel",
+        "progress": "Progress",
+        "progressText": "{{done}} of {{total}} checked",
+        "resultTitle": "Evaluation result",
+        "resultOn": "On \"{{set}}\", started {{when}}",
+        "readHint": "Right: found as expected. Missed: in the sample but not found; such text would leave unchecked. Invented: found where the sample has nothing; a person would be warned for nothing. Click a number to see the texts.",
+        "itemError": "The detector failed on this text; it counts as nothing found.",
+        "state": {
+          "queued": "Waiting",
+          "running": "Running",
+          "done": "Done",
+          "failed": "Failed",
+          "cancelled": "Cancelled",
+          "interrupted": "Interrupted"
+        },
+        "ended": {
+          "failed": "This run failed. Start it again.",
+          "cancelled": "This run was cancelled.",
+          "interrupted": "This run stopped when the server restarted. Start it again."
+        },
+        "detector": {
+          "guardrail": "Guardrail \"{{name}}\"",
+          "builtin": "Built-in patterns: {{kinds}}",
+          "wordlist": "Word list \"{{label}}\"",
+          "regex": "Own pattern \"{{label}}\""
+        },
+        "outcome": {
+          "right": "Right",
+          "missed": "Missed",
+          "invented": "Invented",
+          "wrongKind": "Wrong kind",
+          "wrongKindNote": "found as another kind"
+        },
+        "legend": {
+          "sample": "Text",
+          "expected": "expected",
+          "found": "found"
+        },
+        "drawer": {
+          "hint": "Underlined: what the sample says should be found. Outlined: what was found.",
+          "empty": "No texts.",
+          "more": "Show more texts"
+        },
+        "table": {
+          "kind": "Kind",
+          "expected": "Expected",
+          "precision": "Precision",
+          "recall": "Recall",
+          "total": "Covered kinds",
+          "all": "all kinds",
+          "notCovered": "Not covered",
+          "few": "Few examples: treat as a rough guide",
+          "summary": "Precision {{precision}} · Recall {{recall}} · Characters hidden {{chars}} · Texts that would leak: {{leaking}}",
+          "openCount": "{{outcome}}: {{count}} for {{kind}}. Show the texts",
+          "errors_one": "{{count}} text failed",
+          "errors_other": "{{count}} texts failed"
+        },
+        "badge": {
+          "label": "Last evaluation",
+          "numbers": "Precision {{precision}}, recall {{recall}}",
+          "stale": "Stale",
+          "staleHint": "The detectors changed after this evaluation. Run it again.",
+          "incomplete_one": "Incomplete: {{count}} text not checked",
+          "incomplete_other": "Incomplete: {{count}} texts not checked",
+          "none": "This guardrail was never measured on sample texts.",
+          "evaluateFirst": "Evaluate first"
+        },
+        "entityModel": "Entity model \"{{name}}\"",
+        "entityService": "NER service \"{{name}}\"",
+        "licence": "Licence: {{licence}}",
+        "setNameLabel": "Name",
+        "setLanguageLabel": "Language of the texts",
+        "copySet": "Make a copy",
+        "setDeleted": "Sample texts deleted.",
+        "newSet": "Write sample texts",
+        "uploadSet": "Upload a file",
+        "own": "Own",
+        "editSetNamed": "Edit \"{{name}}\"",
+        "editSet": "Edit",
+        "copySetNamed": "Make a copy of \"{{name}}\"",
+        "downloadNamed": "Download \"{{name}}\" as {{format}}",
+        "deleteSetNamed": "Delete \"{{name}}\"",
+        "uploaded_one": "\"{{name}}\" added with {{count}} text.",
+        "uploaded_other": "\"{{name}}\" added with {{count}} texts.",
+        "deleteSetTitle": "Delete \"{{name}}\"?",
+        "deleteSetConfirm": "The texts and every evaluation of them are deleted. This cannot be undone.",
+        "problemText": "Text {{line}}",
+        "problemLine": "Line {{line}}",
+        "moreProblems_one": "And {{count}} more problem.",
+        "moreProblems_other": "And {{count}} more problems.",
+        "language": {
+          "de": "German",
+          "en": "English",
+          "fr": "French",
+          "es": "Spanish",
+          "it": "Italian",
+          "nl": "Dutch",
+          "other": "Other or mixed"
+        },
+        "problem": {
+          "notAnObject": "This is not a text entry.",
+          "invalidId": "The id may hold letters, digits, dots, colons, hyphens and underscores, at most 64.",
+          "missingText": "The text is missing.",
+          "textTooLong": "The text is longer than 20,000 characters.",
+          "notAList": "This must be a list.",
+          "tooManySpans": "A text can have at most 200 marked passages.",
+          "unknownKind": "This kind is not known. Use a kind from the documentation or custom:<label>.",
+          "invalidOffsets": "Start and end must be whole numbers, with end after start.",
+          "outsideText": "The passage ends after the text.",
+          "valueMismatch": "The passage at these positions is not the value given.",
+          "invalidTags": "Tags must be a list of short words.",
+          "tooManyEntries": "There are more than 2,000 texts.",
+          "fileTooLarge": "The file is larger than 5 MB.",
+          "notUtf8": "The file is not saved as UTF-8. Save it as UTF-8 and upload it again.",
+          "noEntries": "There are no texts.",
+          "invalidJson": "This line is not valid JSON.",
+          "unclosedQuote": "A quote opened here is never closed.",
+          "missingColumn": "This column is missing.",
+          "missingId": "The id is missing.",
+          "missingValue": "The value is missing.",
+          "valueNotInText": "The value does not occur in the text.",
+          "duplicateId": "This id is used twice.",
+          "verdictSet": "Only sample texts with marked passages can be copied."
+        },
+        "upload": {
+          "title": "Upload sample texts",
+          "hint": "A JSONL file with one text per line, or a CSV file with the columns id, text, kind and value. At most 5 MB and 2,000 texts.",
+          "file": "File",
+          "tooLarge": "The file is larger than 5 MB.",
+          "format": "Format",
+          "busy": "Uploading…",
+          "submit": "Upload"
+        },
+        "editor": {
+          "textLabel": "Text {{number}}",
+          "removeText": "Remove text",
+          "markHint": "Select a passage in the text, choose what it is and press Mark.",
+          "kindLabel": "What the passage is",
+          "ownLabel": "Own label…",
+          "ownLabelName": "Own label",
+          "ownLabelPlaceholder": "e.g. project-code",
+          "markSelection": "Mark \"{{passage}}\"",
+          "mark": "Mark",
+          "create": "Create",
+          "marksDropped_one": "{{count}} marked passage is no longer in the text and was removed.",
+          "marksDropped_other": "{{count}} marked passages are no longer in the text and were removed.",
+          "marksTitle": "Marked passages",
+          "noMarks": "Nothing marked: a guardrail should find nothing in this text.",
+          "removeMark": "Remove the mark on \"{{passage}}\"",
+          "saved": "Sample texts saved.",
+          "loadError": "The sample texts could not be loaded",
+          "newTitle": "New sample texts",
+          "editTitle": "Edit sample texts",
+          "intro": "Write or paste texts like the ones your users send, and mark every passage a guardrail should find. An evaluation then shows how much of it the guardrail finds. The texts are stored encrypted.",
+          "shippedHint": "Shipped sample texts cannot be changed. Make a copy to change them.",
+          "addText": "Add a text",
+          "reload": "Load the current version",
+          "saving": "Saving…",
+          "save": "Save",
+          "evaluate": "Evaluate with these texts",
+          "unsaved": "Not saved yet."
+        },
+        "compare": {
+          "title": "Compare two evaluations",
+          "withOther": "Compare with another evaluation",
+          "same": "Same",
+          "points": "{{sign}}{{value}} pts",
+          "better": "better",
+          "worse": "worse",
+          "before": "Before",
+          "after": "After",
+          "change": "Change",
+          "detector": "What was measured",
+          "missing": "Choose two evaluations to compare.",
+          "loadError": "The evaluations could not be loaded",
+          "otherSet": "The two evaluations used different sample texts. Their numbers say how each did on its own texts, not which is better.",
+          "setChanged": "The sample texts changed between the two evaluations. A change in the numbers can come from the texts, not only from what was measured.",
+          "notDone": "Only finished evaluations can be compared. Open the evaluation that is not finished to see why.",
+          "caption": "Per kind: each number before, after, and how it changed",
+          "open": "Compare the two chosen",
+          "pickHint": "Tick two evaluations to compare them.",
+          "pick": "Compare the evaluation of {{when}}",
+          "pickLabel": "Compare",
+          "measure": {
+            "precision": "Precision",
+            "recall": "Recall",
+            "missed": "Missed",
+            "invented": "Invented"
+          },
+          "nowCovered": "Now covered",
+          "noLongerCovered": "No longer covered",
+          "neither": "Not covered by either: {{kinds}}",
+          "nowCoveredShort": "New",
+          "noLongerCoveredShort": "Dropped",
+          "bothCover": "Kinds both cover",
+          "pickedTwo": "Two evaluations are chosen: use \"Compare the two chosen\" above the list.",
+          "pickedReplaced": "The earlier choice was replaced. Two evaluations are chosen: use \"Compare the two chosen\" above the list.",
+          "pickedOne": "One evaluation is chosen. Tick one more to compare."
+        },
+        "thresholds": {
+          "title": "By confidence: {{detector}}",
+          "hint": "The model gives each finding a confidence between 0 and 1. If only findings at or above a minimum count, fewer are invented and more are missed.",
+          "minimum": "Minimum confidence",
+          "modelMinimum": "This model passes on only findings at or above {{minimum}}, so lower minimums were not measured."
+        }
+      }
     }
   },
   "cloudStorage": {
@@ -11273,6 +11639,8 @@
       "more": "+{{count}}",
       "aiGenerated": "AI-generated",
       "aiShort": "AI",
+      "model": "Model",
+      "modelSentence": "Written by {{model}}.",
       "sentence": "This answer was generated by AI, based on {{what}}.",
       "sentenceModel": "This answer was generated by AI, based on the model's knowledge.",
       "sentenceWorkflow": "This answer was generated by AI in a workflow.",
@@ -11469,6 +11837,8 @@
     "noCompatibleModels": "No compatible AI models found for this app. The app requires specific model features that are not available. Please contact your administrator.",
     "noModelIdProvided": "No model selected. Please select an AI model to continue.",
     "noModelsForUser": "You don't have permission to access any AI models. Please contact your administrator to request access.",
+    "routingUnavailable": "Automatic model selection is not available here. Choose a model and send the message again.",
+    "routingNoEligibleModel": "No approved model can take this message. Nothing was sent. Remove the sensitive content, start a new chat or ask your administrator which model is approved for it.",
     "malformedModelResponse": "The AI model returned an incomplete response and no answer could be generated. This can happen intermittently — please try sending your message again.",
     "outputValidationFailed": "The AI model's answer did not match the required output format.",
     "apiKeyUnreadable": "The API key stored for model {modelId} cannot be decrypted. The server's encryption key is not the one it was saved with. An administrator has to enter the key again (Admin › Models) or provide it as an environment variable.",
@@ -13390,7 +13760,8 @@
       "workflow": "Workflow"
     },
     "activity": "Activity",
-    "ifinderSearch": "Document search"
+    "ifinderSearch": "Document search",
+    "agents": "Agents"
   },
   "chatHistory": {
     "title": "Your chats",
@@ -13593,6 +13964,7 @@
     "originDocuments": "Document sources",
     "noResults": "no results",
     "via": "via {{name}}",
+    "approvedByReview": "approved by the automatic review",
     "openedCount_one": "{{count}} opened",
     "openedCount_other": "{{count}} opened",
     "failedCount_one": "{{count}} failed",
@@ -13689,7 +14061,38 @@
     "readFailed": "Not readable",
     "readFailedTitle": "The page could not be fetched",
     "truncated": "truncated",
-    "truncatedTitle": "The page is longer than what was read"
+    "truncatedTitle": "The page is longer than what was read",
+    "goal": {
+      "running": "Checking the goal (check {{check}})…",
+      "stopped": "Goal check {{check}} stopped",
+      "checks_one": "{{count}} check",
+      "checks_other": "{{count}} checks",
+      "outcome": {
+        "continue": "Goal not met yet, the agent goes on (check {{check}})",
+        "met": "Goal met (check {{check}})",
+        "impossible": "Goal cannot be reached (check {{check}})",
+        "not_met": "Goal not met, and no checks are left (check {{check}})",
+        "no_progress": "Stopped: no progress toward the goal",
+        "failed": "The goal could not be checked (check {{check}})"
+      },
+      "headline": {
+        "continue": "Goal not met yet",
+        "met": "Goal met",
+        "impossible": "Goal cannot be reached",
+        "not_met": "Goal not met",
+        "no_progress": "No progress toward the goal",
+        "failed": "Goal not checked"
+      }
+    },
+    "todo": {
+      "label": "To-do list",
+      "summary": "{{done}} of {{total}} done",
+      "status": {
+        "pending": "Open",
+        "in_progress": "In progress",
+        "done": "Done"
+      }
+    }
   },
   "mcpApps": {
     "caption": "Interactive view · {{name}}",
@@ -15627,6 +16030,52 @@
       "secret": "a key or password of this installation",
       "word": "a listed word",
       "custom": "content that matches a rule"
+    },
+    "dialog": {
+      "warningTitle": "Check your message before you send it",
+      "blockedTitle": "Your message was not sent",
+      "rule": "Content rule “{{name}}”",
+      "found": "Found: {{found}}",
+      "inAttachments": "Some of it is in an attached file.",
+      "recorded": "If you send it anyway, this is recorded with the message and your administrator can see it.",
+      "reasonRequired": "Why do you send it anyway? (required)",
+      "reasonOptional": "Why do you send it anyway? (optional)",
+      "reasonMissing": "Say why you send it anyway.",
+      "editOnly": "Change the message and send it again. Your text is still in the message field.",
+      "sendAnyway": "Send anyway",
+      "edit": "Edit message",
+      "maskedHint": "“Send masked” replaces what was found with placeholders such as [IBAN_1]. The model and the chat get the placeholders.",
+      "sendMasked": "Send masked"
+    },
+    "override": {
+      "sentDespite": "Sent despite the content rule {{name}}.",
+      "sentDespiteFound": "Sent despite the content rule {{name}} ({{found}}).",
+      "reason": "Reason: {{reason}}"
+    },
+    "kindCounts": {
+      "email_one": "{{count}} email address",
+      "email_other": "{{count}} email addresses",
+      "phone_one": "{{count}} phone number",
+      "phone_other": "{{count}} phone numbers",
+      "iban_one": "{{count}} IBAN",
+      "iban_other": "{{count}} IBANs",
+      "creditCard_one": "{{count}} credit card number",
+      "creditCard_other": "{{count}} credit card numbers",
+      "deTaxId_one": "{{count}} German tax ID",
+      "deTaxId_other": "{{count}} German tax IDs",
+      "providerKey_one": "{{count}} API key",
+      "providerKey_other": "{{count}} API keys",
+      "privateKey_one": "{{count}} private key",
+      "privateKey_other": "{{count}} private keys",
+      "secret_one": "{{count}} key or password of this installation",
+      "secret_other": "{{count}} keys or passwords of this installation",
+      "word_one": "{{count}} listed word",
+      "word_other": "{{count}} listed words",
+      "custom_one": "{{count}} match of a rule",
+      "custom_other": "{{count}} matches of a rule"
+    },
+    "composer": {
+      "found": "Looks like: {{found}}"
     }
   },
   "apiErrors": {
@@ -15662,6 +16111,10 @@
     "UNKNOWN_PROVIDER": "The configured storage provider is unknown.",
     "UNKNOWN_NAMESPACE": "The data area is unknown.",
     "CORRUPT_DOCUMENT": "The stored data is damaged.",
+    "CORRUPT_BLOB": "The stored file is damaged or cannot be opened.",
+    "KEY_UNAVAILABLE": "The key to open the stored file is not available.",
+    "BLOB_TOO_LARGE": "The file is too large to be stored.",
+    "INVALID_STORAGE_CONFIG": "The storage settings are not valid.",
     "STORAGE_ERROR": "The storage failed. Please try again later.",
     "CONTEXT_WINDOW_EXCEEDED": "The conversation is too long for this model.",
     "CONTENT_POLICY": "The model refused the request because of its content policy.",
@@ -15676,6 +16129,7 @@
     "GUARDRAIL_BLOCKED": "This message was stopped by a content rule of your organization.",
     "GUARDRAIL_WARNING": "This message may contain information a content rule of your organization asks you to check.",
     "GUARDRAIL_CONFIRMATION_INVALID": "Your confirmation has expired or does not match the message. Send the message again.",
+    "GUARDRAIL_REASON_REQUIRED": "Say why you send this message anyway.",
     "CHAT_SHARING_UNAVAILABLE": "Chat sharing is not available right now.",
     "ARTIFACT_SHARING_DISABLED": "Sharing single artifacts is not allowed here.",
     "SHARE_MODE_DISABLED": "This kind of link is not allowed here.",
@@ -15810,6 +16264,10 @@
     "EXECUTION_ACTIVE": "Cancel the workflow before deleting it.",
     "WORKFLOW_FORMAT_UNSUPPORTED": "This workflow uses a format or a step this server cannot run.",
     "WORKFLOW_DEFINITION_MISSING": "The definition this workflow run started with is missing. Start the workflow again.",
+    "PLAN_LOCKED": "This run follows a fixed procedure. Its plan cannot change.",
+    "PLAN_LIMIT_REACHED": "The plan exceeds a limit set by your administrator.",
+    "PLAN_INVALID": "The plan is not valid.",
+    "PLAN_STEP_IMMUTABLE": "A step that has already started cannot be changed or removed.",
     "IMPORT_IN_PROGRESS": "Another configuration import is in progress. Try again once it has finished.",
     "IMPORT_FAILED": "The configuration could not be imported.",
     "CONTENT_VALIDATION_FAILED": "The item content is not valid.",
@@ -15888,6 +16346,7 @@
     "MCP_AUTH_REFRESH_FAILED": "The sign-in to the MCP server could not be refreshed. Try again in a moment.",
     "APPROVAL_REQUIRED_NO_USER": "This call needs a person's approval, and this client cannot ask for it.",
     "APPROVAL_ALREADY_ANSWERED": "This approval was already answered.",
+    "TOOL_DENIED_BY_RULE": "An administrator's rule does not allow this tool here.",
     "APP_NOT_FOUND": "The app does not exist or is not available to you.",
     "CHAT_BUSY": "An answer is still being written in this chat. Wait until it has finished, or stop it.",
     "CHAT_STORAGE_UNAVAILABLE": "Chats cannot be saved right now. Please try again later.",
@@ -15993,6 +16452,7 @@
     "QUOTA_USER_WORKFLOWS": "You have reached the most workflows you can keep. Delete one to make room.",
     "USER_WORKFLOW_FORBIDDEN": "You cannot do this with this workflow.",
     "USER_WORKFLOW_STEP_NOT_ALLOWED": "A step uses something a personal workflow cannot use.",
+    "USER_WORKFLOW_VERSION_GONE": "The pinned version of this workflow is no longer kept. Pin a newer version.",
     "USER_WORKFLOW_CAPABILITY_DENIED": "A step uses something that is not available here.",
     "USER_WORKFLOW_ACCESS_CHANGED": "Your access to this workflow changed. Reload the page.",
     "WORKFLOW_DRAFT_INVALID_ANSWER": "The assistant could not turn the description into steps. Try again or describe it differently.",
@@ -16012,7 +16472,28 @@
     "WORKFLOW_LEGACY_NODE_ADD": "Old step types can no longer be added. Change or remove the existing steps, or build a new workflow from the new steps.",
     "WORKFLOW_TRIGGER_NOT_ALLOWED": "You cannot let this workflow run by itself.",
     "WORKFLOW_TRIGGER_TOO_OFTEN": "This schedule runs too often. Choose a longer time between runs.",
-    "WORKFLOW_TRIGGER_PAUSED": "This webhook is paused."
+    "WORKFLOW_TRIGGER_PAUSED": "This webhook is paused.",
+    "AGENTS_NOT_ALLOWED": "You may not use agents. Ask your administrator for the permission Use agents.",
+    "AGENT_UNATTENDED_NOT_ALLOWED": "This agent cannot run while you are away: you may not use unattended work.",
+    "AGENT_NOT_FOUND": "This agent does not exist, or you cannot open it.",
+    "GOAL_NOT_AVAILABLE": "This chat cannot work until done: it must be a chat with an agent, have a message, and the feature must be on.",
+    "AGENT_PROCEDURE_NOT_AVAILABLE": "An agent with a fixed procedure starts its workflow only from a new message.",
+    "AGENT_LIMIT_REACHED": "You have as many agents as you may have ({{limit}}). Delete one to create another.",
+    "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later.",
+    "GUARDRAIL_EVAL_SET_NOT_FOUND": "This set of sample texts does not exist.",
+    "GUARDRAIL_EVAL_RUN_NOT_FOUND": "This evaluation does not exist.",
+    "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "This cannot be evaluated. Check that the guardrail still exists and has a word list or a pattern.",
+    "GUARDRAIL_EVAL_RUN_STATE": "This evaluation cannot be changed in its current state.",
+    "GUARDRAIL_EVAL_QUEUE_FULL": "Five evaluations are waiting already. Try again in a minute.",
+    "GUARDRAIL_EVAL_SET_INVALID": "The sample texts have problems. The list shows where.",
+    "GUARDRAIL_EVAL_SET_TOO_LARGE": "These sample texts are too large: at most 5 MB, 2,000 texts and 20,000 characters per text.",
+    "GUARDRAIL_EVAL_SET_READ_ONLY": "Shipped sample texts cannot be changed or deleted. Make a copy to change them.",
+    "GUARDRAIL_EVAL_SET_LIMIT": "There are 50 sets of own sample texts already. Delete one first.",
+    "GUARDRAIL_EVAL_SET_CHANGED": "Someone changed these sample texts meanwhile. Open them again to see the changes.",
+    "GUARDRAIL_EVAL_SET_IN_USE": "An evaluation is waiting for or measuring these sample texts now. Wait until it ends or cancel it.",
+    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Name the version of the sample texts you changed (If-Match).",
+    "ROUTING_UNAVAILABLE": "Automatic model choice is not available here. Choose a model.",
+    "ROUTING_NO_ELIGIBLE_MODEL": "No model you may use is cleared for how sensitive this chat is. Ask your administrator."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -17152,6 +17633,223 @@
       "defaultAppChanged": "The default app of \"{{projectName}}\" changed",
       "added": "You can now use \"{{projectName}}\"",
       "roleChanged": "Your access to \"{{projectName}}\" changed"
+    }
+  },
+  "agents": {
+    "chat": {
+      "loading": "Loading the agent…",
+      "loadFailed": "The agent could not be loaded.",
+      "runsAsYou": "Runs as you",
+      "kind": {
+        "conversation": "Conversation",
+        "scheduled": "Scheduled",
+        "handoff": "Handed over"
+      }
+    },
+    "runsAsYou": "Runs as you",
+    "list": {
+      "title": "Agents",
+      "subtitle": "Agents work on a goal you give them. Each one runs as you, with your rights and your connections.",
+      "new": "New agent",
+      "loading": "Loading…",
+      "loadFailed": "Your agents could not be loaded.",
+      "limitReached": "You have {{limit}} agents, the most you can have. Delete one to create another.",
+      "emptyTitle": "No agents yet",
+      "emptyText": "Create an agent for work you hand over again and again: a weekly report, a review, a research topic. It remembers what it learned and what is still open.",
+      "lastActivity": "Last worked {{when}}",
+      "noActivity": "Not used yet",
+      "openItems_one": "{{count}} open item",
+      "openItems_other": "{{count}} open items",
+      "needsYou_one": "{{count}} chat needs you",
+      "needsYou_other": "{{count}} chats need you"
+    },
+    "editor": {
+      "newTitle": "New agent",
+      "editTitle": "Edit agent",
+      "runsAs": "Runs as you, with your connections.",
+      "backToList": "All agents",
+      "backToAgent": "Back to the agent",
+      "name": "Name",
+      "nameRequired": "Give the agent a name.",
+      "goal": "Goal",
+      "goalHint": "What the agent works towards in every chat.",
+      "goalRequired": "Give the agent a goal.",
+      "description": "Description",
+      "descriptionHint": "One line that tells you what the agent is for.",
+      "instructions": "Instructions",
+      "instructionsHint": "How the agent works: steps, sources, tone, what it must not do.",
+      "model": "Model",
+      "defaultModel": "Default model",
+      "webSearch": "Web search",
+      "upload": "Files you upload",
+      "save": "Save",
+      "create": "Create agent",
+      "conflict": "The agent was changed somewhere else in the meantime. Reload the page and make your change again.",
+      "limitReached": "You have as many agents as you can have. Delete one to create another.",
+      "saveFailed": "The agent could not be saved.",
+      "mode": {
+        "label": "How it works",
+        "free": "Free",
+        "freeHint": "The agent decides its own steps.",
+        "fixed": "Fixed procedure",
+        "fixedHint": "The agent follows one of your workflows, step by step.",
+        "workflow": "Workflow",
+        "chooseWorkflow": "Choose a workflow",
+        "noWorkflows": "You have no workflows yet. Create one under Workflows first.",
+        "pinned": "Uses version {{revision}}. Changes to the workflow apply only when you choose a newer version.",
+        "newer": "Version {{revision}} is newer.",
+        "useNewer": "Use version {{revision}}",
+        "workflowRequired": "Choose the workflow the agent follows.",
+        "planned": "With a plan",
+        "plannedHint": "The agent looks around first, writes a plan of steps with the criteria the result must meet, and then works through it.",
+        "approvalRequired": "Ask me to approve each plan before it runs",
+        "approvalCoversChanges": "My approval also covers changes the agent makes while the plan runs",
+        "approvalCoversChangesHint": "The agent can change steps that have not started yet without asking you again.",
+        "approvalFixedHint": "A plan runs as you approved it: the agent cannot change it while it runs.",
+        "approvalScheduledWarning": "Scheduled runs will wait for you each time."
+      },
+      "sections": {
+        "about": "About the agent"
+      },
+      "tools": {
+        "title": "What it can use",
+        "hint": "The agent uses only what you switch on here, and only what you may use yourself.",
+        "skills": "Skills",
+        "projects": "Projects it answers from",
+        "projectsHint": "At most {{max}}. The agent finds documents only in projects you may use.",
+        "integrations": "Connected systems",
+        "integrationsHint": "At most {{max}}, each with at most {{maxActions}} actions. The agent gets only the actions you switch on."
+      }
+    },
+    "endState": {
+      "done": "Done",
+      "no_change": "Nothing to do",
+      "blocked": "Blocked",
+      "needs_attention": "Needs attention"
+    },
+    "reason": {
+      "needs_input": "It needs an answer.",
+      "needs_decision": "It needs your decision.",
+      "missing_access": "It is missing access.",
+      "tool_failed": "A step failed.",
+      "limit_reached": "It reached a limit.",
+      "other": "It needs you.",
+      "goal_impossible": "The goal cannot be reached.",
+      "no_progress": "It stopped making progress.",
+      "goal_not_met": "The goal is not met yet.",
+      "goal_check_failed": "The goal could not be checked.",
+      "budget_tokens": "It used up its token budget.",
+      "budget_time": "It reached its time limit.",
+      "budget_rounds": "It used up its tool rounds."
+    },
+    "page": {
+      "goal": "Goal",
+      "untitledChat": "Untitled chat",
+      "openItems": "Open items",
+      "needsYou_one": "{{count}} chat needs you",
+      "needsYou_other": "{{count}} chats need you",
+      "taskLabel": "Give the agent a task",
+      "taskPlaceholder": "For example: Write this week's report",
+      "start": "Start",
+      "newChat": "New chat",
+      "tabsLabel": "Agent",
+      "tabs": {
+        "activity": "Activity",
+        "chats": "Chats",
+        "scheduled": "Scheduled",
+        "memory": "Memory"
+      },
+      "activityEmpty": "Nothing yet. When a chat with the agent ends, you see here what came out of it.",
+      "chatsEmpty": "No chats with this agent yet.",
+      "scheduledEmpty": "This agent does not run on a schedule yet."
+    },
+    "memory": {
+      "label": "Memory",
+      "hint": "Every chat with the agent starts from this text. The agent adds to it as it works; you can change it here.",
+      "updated": "Last changed {{when}}",
+      "save": "Save memory",
+      "discard": "Discard changes",
+      "saved": "Memory saved",
+      "conflict": "The memory changed while you edited it. The newer version is loaded; your text is still in the box. Save again to replace it.",
+      "loadFailed": "The memory could not be loaded.",
+      "saveFailed": "The memory could not be saved."
+    },
+    "delete": {
+      "title": "Delete agent \"{{name}}\"?",
+      "message": "The agent is deleted with everything that belongs to it:",
+      "chats_one": "{{count}} chat",
+      "chats_other": "{{count}} chats",
+      "scheduledRuns_one": "{{count}} scheduled run",
+      "scheduledRuns_other": "{{count}} scheduled runs",
+      "memory": "Its memory",
+      "versions": "All its versions",
+      "typeName": "Type the agent's name to confirm",
+      "confirm": "Delete agent",
+      "failed": "The agent could not be deleted."
+    },
+    "goal": {
+      "toggle": "Work until done",
+      "hint": "Your message is the goal. The agent keeps working, and a check after each turn decides whether it is done.",
+      "doneWhen": "Done when",
+      "doneWhenPlaceholder": "Optional, for example: the report lists every supplier with a source",
+      "marker": "Goal",
+      "doneWhenMarker": "done when: {{condition}}"
+    }
+  },
+  "plan": {
+    "title": "Plan",
+    "stepsDone": "{{done}} of {{total}} steps done",
+    "changedTimes_one": "Changed once",
+    "changedTimes_other": "Changed {{count}} times",
+    "unavailable": "The plan of this answer cannot be shown. It may no longer be kept.",
+    "status": {
+      "pending": "Not started",
+      "running": "Running",
+      "waiting": "Waiting for an answer",
+      "completed": "Done",
+      "failed": "Failed",
+      "skipped": "Skipped",
+      "unknown": "Outcome unknown"
+    },
+    "history": {
+      "title": "History of the plan",
+      "first": "First plan",
+      "revision": "Change {{number}}",
+      "added": "Added: {{steps}}",
+      "changed": "Changed: {{steps}}",
+      "removed": "Taken out: {{steps}}",
+      "noStepChanged": "No step changed.",
+      "why": "Why:",
+      "closedStep": "The agent took out a step it no longer needs.",
+      "revised": "The agent changed the plan while it worked.",
+      "unavailable": "The changes to this plan cannot be shown."
+    },
+    "saveAsWorkflow": {
+      "button": "Save as workflow",
+      "saving": "Saving…",
+      "failed": "The plan could not be saved as a workflow."
+    }
+  },
+  "modelRouting": {
+    "router": {
+      "name": "Automatic",
+      "hint": "Picks a model that may see how sensitive your chat is",
+      "badge": "Only models cleared for your chat"
+    },
+    "reason": {
+      "chose": "{{router}} chose {{model}} for this message.",
+      "rule": "Your chat counts as {{level}} because it holds {{kinds}}.",
+      "keyword": "Your chat counts as {{level}} because of a marking in it.",
+      "app": "Chats in this app count as at least {{level}}.",
+      "group": "Your chats count as at least {{level}}.",
+      "chat": "An earlier message put this chat at {{level}}.",
+      "unsure": "Your chat counts as {{level}} because it could not be checked in full.",
+      "policy": "Every chat counts as at least {{level}}.",
+      "none": "Nothing in your chat needed a stricter model.",
+      "sticky": "The chat stays on this model while it is allowed."
+    },
+    "chatLevel": {
+      "title": "This chat counts as {{level}}. Only models cleared for it answer."
     }
   }
 }

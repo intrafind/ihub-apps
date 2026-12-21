@@ -18,6 +18,8 @@
  *     onRaised(interaction, info, ctx, payload)   projection of a pause (frames, logs)
  *     onDenied(info, ctx, payload)                projection of a refusal
  *     pendingMessage(interaction, info) → payload of the awaiting tool message
+ *     review(info, ctx, policy) → boolean   true: an admin's review model let the call run
+ *                                           without asking (#4485); default reads the platform
  *   })
  *
  * With a person who can answer, the call is turned into an `approval`
@@ -26,6 +28,13 @@
  * result, which the surface replaces with the real result once the call is
  * approved and run (chat: the server runs the stored call, the model never
  * re-issues it).
+ *
+ * Before a person is asked, the review (`toolApproval.review`, #4485) may let
+ * a call whose ask comes from a mode run without a card. It never answers
+ * for a rule, a hook or a new or changed action, and it is not consulted
+ * where nobody can be asked. Only the chat's gate passes it
+ * (`chatApprovalOptions`): workflow approver groups and task owners are
+ * always asked.
  *
  * Without one, the headless fallback decides:
  *
@@ -43,6 +52,7 @@ import {
   needsApproval
 } from '../../../../shared/toolApproval.js';
 import { resolveToolApproval } from '../../../utils/toolApproval.js';
+import { LLMError, LLM_ERROR_CODES } from '../contracts/errors.js';
 import { toolDisplayOf } from '../../../utils/toolDisplay.js';
 
 /** Payload of the tool result a refused call (nobody can approve) hands the model. */
@@ -184,6 +194,27 @@ export function justificationOf(ctx, call) {
   return '';
 }
 
+/**
+ * The policy with a person's approval forced, when an admin's `preTool` hook
+ * answered `ask` (`info.forceApproval`, set by the `tool-policy` seam, #3195):
+ * `always`, from `hook`, and no "allow for this chat" on the card. A platform
+ * rule that asks, saved during the run (`forceApproval.rule`), gives `always`
+ * from `rule`, as a stamp made after the save would.
+ *
+ * @param {Object} policy
+ * @param {Object} info
+ * @returns {Object}
+ */
+export function forcedPolicy(policy, info) {
+  if (!info?.forceApproval) return policy;
+  if (info.forceApproval.rule === true) {
+    return policy.approval === 'always'
+      ? policy
+      : { ...policy, approval: 'always', approvalSource: 'rule' };
+  }
+  return { ...policy, approval: 'always', approvalSource: 'hook', noGrant: true };
+}
+
 /** The default policy lookup: the stamp `getToolsForApp` put on the tool, else the tool's own config. */
 function defaultResolvePolicy(toolDef) {
   return resolveToolApproval(toolDef, null, null);
@@ -201,7 +232,8 @@ export function approvalSeam({
   fallback = null,
   onRaised = null,
   onDenied = null,
-  pendingMessage = awaitingApprovalPayload
+  pendingMessage = awaitingApprovalPayload,
+  review = null
 } = {}) {
   return {
     name: 'approval',
@@ -220,7 +252,7 @@ export function approvalSeam({
       // Unregistered tools are refused by the loop; interactive ones ask
       // instead of running.
       if (!toolDef || toolDef.interactive === true) return null;
-      const policy = resolvePolicy(toolDef, ctx);
+      const policy = forcedPolicy(resolvePolicy(toolDef, ctx), info);
       if (!needsApproval(policy)) return null;
       if (await isGranted(info, ctx, policy)) return null;
 
@@ -231,6 +263,15 @@ export function approvalSeam({
         content: JSON.stringify(payload)
       });
       const canAsk = typeof raise === 'function' && !headless;
+      // A person could be asked: the admin's review model may answer first.
+      if (canAsk && typeof review === 'function' && (await review(info, ctx, policy))) return null;
+      // Stopped while the review ran: no card for a call of a stopped turn.
+      if (ctx?.signal?.aborted) {
+        throw new LLMError('Agent loop aborted (cancelled or timed out)', {
+          code: LLM_ERROR_CODES.ABORTED,
+          providerCode: 'ABORTED'
+        });
+      }
       if (canAsk) {
         const interaction = await raise(info, ctx, policy);
         const payload = pendingMessage(interaction, info);

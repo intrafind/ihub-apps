@@ -8,7 +8,7 @@ import Icon from '../../../shared/components/Icon';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
-import AdminTabs from '../components/AdminTabs';
+import Tabs from '../../../shared/components/Tabs';
 import AdminLoadError from '../components/AdminLoadError';
 import IntegrationTestResults from '../components/IntegrationTestResults';
 import IntegrationInstallDialog from '../components/integrations/IntegrationInstallDialog';
@@ -603,7 +603,7 @@ function AdminIntegrationsPage() {
       )}
       {error && <AdminLoadError message={error} framed={false} className="mb-4" />}
 
-      <AdminTabs
+      <Tabs
         tabs={tabs}
         activeId={tab}
         onChange={setTab}

@@ -176,6 +176,39 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'agents',
+    name: { en: 'Agents', de: 'Agenten' },
+    description: {
+      en: 'Agents users create themselves: a goal, instructions and tools, with chats that keep their work. Needs the group permission Use agents',
+      de: 'Agenten, die Benutzer selbst anlegen: ein Ziel, Anweisungen und Werkzeuge, mit Chats, die ihre Arbeit behalten. Erfordert die Gruppenberechtigung Agenten nutzen'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
+    id: 'goalRuns',
+    name: { en: 'Work Until Done', de: 'Bis zum Ergebnis arbeiten' },
+    description: {
+      en: 'In a chat of an agent, the user can give a goal: the agent works turn after turn, and a check after each turn decides whether the goal is met. Needs Agents',
+      de: 'Im Chat eines Agenten kann der Benutzer ein Ziel vorgeben: Der Agent arbeitet Runde um Runde, und eine Prüfung nach jeder Runde entscheidet, ob das Ziel erreicht ist. Erfordert Agenten'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
+    id: 'agentPlannedMode',
+    name: { en: 'Agents With a Plan', de: 'Agenten mit Plan' },
+    description: {
+      en: 'An agent can work with a plan: it looks around first, writes a plan of steps with the criteria the result must meet, and the plan runs step by step, optionally after your approval. Needs Agents',
+      de: 'Ein Agent kann mit einem Plan arbeiten: Er sieht sich zuerst um, schreibt einen Plan aus Schritten mit den Kriterien, die das Ergebnis erfüllen muss, und der Plan läuft Schritt für Schritt, auf Wunsch erst nach Ihrer Freigabe. Erfordert Agenten'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'compareMode',
     name: { en: 'Compare Mode', de: 'Vergleichsmodus' },
     description: {
@@ -359,6 +392,20 @@ export const featureRegistry = [
     description: {
       en: 'A chat can come back to itself once at a later time, without the user: asked to check again tomorrow at 9, iHub answers in the same chat then. Only in a saved chat, only for users whose groups allow unattended work, and never for guests. Requires Scheduled Tasks. Limits are set in platform.json under followUps',
       de: 'Ein Chat kann einmal zu einer späteren Zeit von selbst weitermachen, ohne den Nutzer: gebeten, morgen um 9 noch einmal nachzusehen, antwortet iHub dann im selben Chat. Nur in einem gespeicherten Chat, nur für Nutzer, deren Gruppen unbeaufsichtigte Ausführung erlauben, und nie für Gäste. Erfordert geplante Aufgaben. Grenzen werden in platform.json unter followUps festgelegt'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
+    id: 'pptxScripts',
+    name: {
+      en: 'Presentations from scripts',
+      de: 'Präsentationen per Skript'
+    },
+    description: {
+      en: 'Apps with the "pptx-script" skill can have the model write a PptxGenJS script that builds a presentation, with every shape placed freely. The script runs on this server in a separate Node.js process that cannot write files, start programs or reach the network, with a time and memory limit. Only for testing alongside the regular presentation tool: Node.js limits what the script can reach, but this is no full sandbox',
+      de: 'Apps mit dem Skill "pptx-script" können das Modell ein PptxGenJS-Skript schreiben lassen, das eine Präsentation erstellt und jede Form frei platziert. Das Skript läuft auf diesem Server in einem eigenen Node.js-Prozess, der keine Dateien schreiben, keine Programme starten und nicht ins Netzwerk kann, mit Zeit- und Speichergrenze. Nur zum Testen neben dem regulären Präsentationswerkzeug: Node.js begrenzt, was das Skript erreicht, ist aber keine vollständige Sandbox'
     },
     category: 'preview',
     default: false,

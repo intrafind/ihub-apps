@@ -53,7 +53,7 @@ import logger from '../../utils/logger.js';
 import { isValidReturnUrl } from '../../utils/oauthReturnUrl.js';
 import { SAFE_ID_PATTERN, isValidId, sanitizeLanguageCode } from '../../utils/pathSecurity.js';
 import configCache from '../../configCache.js';
-import { resolveAppForChat } from '../../services/userApps/resolveApp.js';
+import { isStoreGrantedApp, resolveAppForChat } from '../../services/userApps/resolveApp.js';
 import installedIntegrationService from '../../services/integrations/InstalledIntegrationService.js';
 import { mayUseIntegration } from '../../services/integrations/integrationAccess.js';
 import {
@@ -301,7 +301,7 @@ async function appOfRequest(req) {
   // personal app is granted by its owner and its shares, not by groups.
   const found = await resolveAppForChat(appId, req.user, { req });
   const app = found?.app;
-  if (!app || (!found.userApp && !canUserAccessResource(req.user, 'apps', app.id))) {
+  if (!app || (!isStoreGrantedApp(found) && !canUserAccessResource(req.user, 'apps', app.id))) {
     throw new ServiceError('APP_NOT_FOUND', 'App not found');
   }
   return app;

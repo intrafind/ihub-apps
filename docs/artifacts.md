@@ -610,7 +610,7 @@ route that authorizes the scope before serving the bytes.
 The agent artifact tree — `contents/data/agent-artifacts/<runId>/<name>`,
 written by `server/agents/runtime/artifactStore.js`, the `write_artifact` tool
 and the `template-render` workflow step — predates this store and still runs on
-its own. Its read route went with the [Agent Factory](agents.md), so no route
+its own. Its read route went with the [Agent Factory](agent-factory-removed.md), so no route
 serves these files now; a workflow's report is read from the execution page. It
 is not a drop-in swap:
 

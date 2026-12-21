@@ -28,6 +28,8 @@ import { isKnowledgeTool, runKnowledgeTool } from '../knowledge/knowledgeTools.j
 import { isChatContextTool } from '../chat/chatContextToolIds.js';
 import { DELEGATE_TOOL_ID } from '../delegation/delegateToolIds.js';
 import { FOLLOWUP_TOOL_IDS } from '../followups/followUpToolIds.js';
+import { AGENT_TOOL_IDS } from '../agents/agentToolIds.js';
+import { PLAN_TOOL_IDS } from '../agents/planToolIds.js';
 import { SUB_AGENT_TOOL_IDS } from '../delegation/subAgentToolIds.js';
 import { isSystemSkillTool, runSystemSkillTool } from '../systemSkillTools.js';
 import {
@@ -312,6 +314,21 @@ export async function runTool(toolId, params = {}, options = {}) {
   if (FOLLOWUP_TOOL_IDS.includes(toolId)) {
     const { runFollowUpTool } = await import('../followups/followUpTools.js');
     return await runFollowUpTool(toolId, params, options);
+  }
+
+  // The tools of agent chats: shipped, read in place, and run with the calling
+  // run's context (`options.run`).
+  if (AGENT_TOOL_IDS.includes(toolId)) {
+    const { runAgentTool } = await import('../agents/agentTools.js');
+    return await runAgentTool(toolId, params, options);
+  }
+
+  // The tools of planned mode: shipped, read in place, and run with the
+  // calling run's context (`options.run`): the chat's run for the first plan,
+  // the step's run for a revision.
+  if (PLAN_TOOL_IDS.includes(toolId)) {
+    const { runPlanTool } = await import('../agents/planTools.js');
+    return await runPlanTool(toolId, params, options);
   }
 
   // Find tool definition to determine the script file

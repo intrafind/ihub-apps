@@ -1,0 +1,188 @@
+{
+  "id": "plan_set",
+  "name": {
+    "en": "Set the plan",
+    "de": "Plan festlegen"
+  },
+  "description": {
+    "en": "Write the whole plan for the task: the steps in order and the criteria the result must meet. Look around with your other tools first, so the plan fits what you found. The plan then runs step by step, after the user's approval when they asked for it. In a step of a running plan, call it again with the whole revised plan: finished steps, the step you work on and a loop that has started must stay as they are. Step kinds: agent (a model works on the instructions, with the tools it names; uses names earlier steps whose answers it needs; fresh: true runs it on its own, without the earlier steps), ask (a question to the user, answered as text, a choice of options or a confirmation), action (calls one action of the agent's tools, named as installation:action, with the arguments in with: fixed values, or {\"from\": \"<step id>\"} for an earlier step's answer), loop (runs its own steps once for each item of the list an earlier agent step returns, named in over; inside, uses and from can name \"item\"; a loop holds no loop and no branch; when its action asks for approval, the user approves all items at once) and branch (decides on the answer to an earlier choice or yes/no question: when {\"step\": \"<ask id>\", \"equals\": <option or true/false>}; ifTrue and ifFalse list later steps that run only in that case). The last step is an agent step outside any branch: its answer is the result, and it is checked against the criteria.",
+    "de": "Den ganzen Plan für die Aufgabe schreiben: die Schritte in Reihenfolge und die Kriterien, die das Ergebnis erfüllen muss. Zuerst mit den anderen Werkzeugen umsehen, damit der Plan zu dem passt, was gefunden wurde. Der Plan läuft dann Schritt für Schritt, nach der Freigabe durch den Nutzer, wenn er sie verlangt. In einem Schritt eines laufenden Plans erneut mit dem ganzen überarbeiteten Plan aufrufen: erledigte Schritte, der aktuelle Schritt und eine begonnene Schleife bleiben unverändert. Schrittarten: agent (ein Modell bearbeitet die Anweisungen, mit den genannten Werkzeugen; uses nennt frühere Schritte, deren Antworten es braucht; fresh: true führt ihn für sich aus, ohne die früheren Schritte), ask (eine Frage an den Nutzer, beantwortet als Text, Auswahl oder Bestätigung), action (ruft eine Aktion der Werkzeuge des Agenten auf, genannt als installation:action, mit den Argumenten in with: feste Werte oder {\"from\": \"<Schritt-ID>\"} für die Antwort eines früheren Schritts), loop (führt seine eigenen Schritte für jeden Eintrag der Liste aus, die ein früherer agent-Schritt liefert, genannt in over; darin können uses und from \"item\" nennen; eine Schleife enthält keine Schleife und keine Verzweigung; fragt ihre Aktion nach Freigabe, gibt der Nutzer alle Einträge auf einmal frei) und branch (entscheidet nach der Antwort auf eine frühere Auswahl- oder Ja/Nein-Frage: when {\"step\": \"<ask-ID>\", \"equals\": <Option oder true/false>}; ifTrue und ifFalse nennen spätere Schritte, die nur in diesem Fall laufen). Der letzte Schritt ist ein agent-Schritt außerhalb jeder Verzweigung: Seine Antwort ist das Ergebnis und wird gegen die Kriterien geprüft."
+  },
+  "sideEffect": "read",
+  "dataFlow": "internal",
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "doneCriteria": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 10,
+        "items": {
+          "type": "string"
+        },
+        "description": {
+          "en": "What the result must meet to be done, each one checkable",
+          "de": "Was das Ergebnis erfüllen muss, um erledigt zu sein, jeweils prüfbar"
+        }
+      },
+      "steps": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": {
+                "en": "A short id: letters, digits, _ and -",
+                "de": "Eine kurze ID: Buchstaben, Ziffern, _ und -"
+              }
+            },
+            "title": {
+              "type": "string",
+              "description": {
+                "en": "What the step does, in a few words the user reads",
+                "de": "Was der Schritt tut, in wenigen Worten für den Nutzer"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "enum": ["agent", "ask", "action", "loop", "branch"]
+            },
+            "instructions": {
+              "type": "string",
+              "description": {
+                "en": "agent: what to do and what to answer with",
+                "de": "agent: was zu tun ist und womit zu antworten ist"
+              }
+            },
+            "tools": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": {
+                "en": "agent: the tools the step may use",
+                "de": "agent: die Werkzeuge, die der Schritt nutzen darf"
+              }
+            },
+            "uses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": {
+                "en": "agent: ids of earlier steps whose answers it reads",
+                "de": "agent: IDs früherer Schritte, deren Antworten er liest"
+              }
+            },
+            "fresh": {
+              "type": "boolean"
+            },
+            "question": {
+              "type": "string",
+              "description": {
+                "en": "ask: the question",
+                "de": "ask: die Frage"
+              }
+            },
+            "answer": {
+              "type": "string",
+              "enum": ["text", "choice", "confirm"]
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": {
+                "en": "ask with answer choice: the options",
+                "de": "ask mit answer choice: die Optionen"
+              }
+            },
+            "tool": {
+              "type": "string",
+              "description": {
+                "en": "action: the action to call, as installation:action",
+                "de": "action: die aufzurufende Aktion, als installation:action"
+              }
+            },
+            "with": {
+              "type": "object",
+              "description": {
+                "en": "action: the arguments by name: a fixed value, or {\"from\": \"<step id>\"} (\"item\" in a loop)",
+                "de": "action: die Argumente nach Namen: ein fester Wert oder {\"from\": \"<Schritt-ID>\"} (\"item\" in einer Schleife)"
+              }
+            },
+            "over": {
+              "type": "string",
+              "description": {
+                "en": "loop: the id of the earlier agent step whose list it goes through",
+                "de": "loop: die ID des früheren agent-Schritts, dessen Liste sie durchläuft"
+              }
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              },
+              "description": {
+                "en": "loop: its own steps (agent, ask or action), in the same form",
+                "de": "loop: ihre eigenen Schritte (agent, ask oder action), in derselben Form"
+              }
+            },
+            "when": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "string"
+                },
+                "equals": {
+                  "type": ["string", "boolean"]
+                }
+              },
+              "description": {
+                "en": "branch: the earlier question and the answer that takes ifTrue",
+                "de": "branch: die frühere Frage und die Antwort, die ifTrue nimmt"
+              }
+            },
+            "ifTrue": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": {
+                "en": "branch: ids of later steps that run when the answer matches",
+                "de": "branch: IDs späterer Schritte, die laufen, wenn die Antwort passt"
+              }
+            },
+            "ifFalse": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": {
+                "en": "branch: ids of later steps that run otherwise",
+                "de": "branch: IDs späterer Schritte, die sonst laufen"
+              }
+            }
+          },
+          "required": ["id", "title", "kind"]
+        },
+        "description": {
+          "en": "The steps, in the order they run",
+          "de": "Die Schritte, in der Reihenfolge, in der sie laufen"
+        }
+      },
+      "reason": {
+        "type": "string",
+        "description": {
+          "en": "When you revise a running plan: why, in one sentence the user reads",
+          "de": "Beim Überarbeiten eines laufenden Plans: warum, in einem Satz für den Nutzer"
+        }
+      }
+    },
+    "required": ["doneCriteria", "steps"]
+  }
+}

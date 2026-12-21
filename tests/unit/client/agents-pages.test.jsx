@@ -1,0 +1,521 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The Agents pages (feature `agents`): the list says of each agent that it
+ * runs as the person, when it last worked, what is open and what waits; the
+ * form requires a name and a goal and sends a change against the version it
+ * was made on; the page of an agent keeps its tab in the address, shows what
+ * needs the person, starts a chat with a task, and deletes only after the
+ * name was typed.
+ */
+
+import '@testing-library/jest-dom';
+import { render, screen, act, fireEvent, within, cleanup } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+
+const AGENT_ID = 'agt_' + 'b'.repeat(32);
+
+const mockApi = {
+  fetchAgents: jest.fn(),
+  fetchAgent: jest.fn(),
+  createAgent: jest.fn(),
+  updateAgent: jest.fn(),
+  deleteAgent: jest.fn(),
+  fetchAgentChats: jest.fn(),
+  fetchAgentFeed: jest.fn(),
+  fetchAgentMemory: jest.fn(),
+  saveAgentMemory: jest.fn(),
+  fetchModels: jest.fn()
+};
+jest.mock('../../../client/src/api', () => {
+  const api = {};
+  for (const name of [
+    'fetchAgents',
+    'fetchAgent',
+    'createAgent',
+    'updateAgent',
+    'deleteAgent',
+    'fetchAgentChats',
+    'fetchAgentFeed',
+    'fetchAgentMemory',
+    'saveAgentMemory',
+    'fetchModels'
+  ]) {
+    api[name] = (...args) => mockApi[name](...args);
+  }
+  return { __esModule: true, ...api };
+});
+
+const mockFetchUserIntegrations = jest.fn(() => Promise.resolve([]));
+jest.mock('../../../client/src/api/userIntegrationsApi', () => ({
+  __esModule: true,
+  fetchUserIntegrations: (...args) => mockFetchUserIntegrations(...args)
+}));
+const mockFetchProjects = jest.fn(() => Promise.resolve([]));
+jest.mock('../../../client/src/api/endpoints/projects', () => ({
+  __esModule: true,
+  fetchProjects: (...args) => mockFetchProjects(...args)
+}));
+
+const mockFetchUserWorkflows = jest.fn();
+jest.mock('../../../client/src/api/endpoints/userWorkflows', () => ({
+  __esModule: true,
+  fetchUserWorkflows: (...args) => mockFetchUserWorkflows(...args)
+}));
+
+// The flags the pages read; a test turns one on.
+const mockFlags = {};
+jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
+  __esModule: true,
+  default: () => ({ isEnabled: (key, fallback) => mockFlags[key] ?? fallback })
+}));
+
+jest.mock('../../../client/src/pages/error/NotFound', () => ({
+  __esModule: true,
+  default: () => <div data-testid="not-found" />
+}));
+
+jest.mock('../../../client/src/shared/components/Icon', () => ({
+  __esModule: true,
+  default: () => null
+}));
+
+jest.mock('react-i18next', () => {
+  const { enT } = require('./helpers/i18nMock');
+  return { useTranslation: () => ({ t: enT, i18n: { language: 'en' } }) };
+});
+
+const AgentsPage = require('../../../client/src/features/agents/pages/AgentsPage').default;
+const AgentEditorPage =
+  require('../../../client/src/features/agents/pages/AgentEditorPage').default;
+const AgentPage = require('../../../client/src/features/agents/pages/AgentPage').default;
+
+function Where() {
+  const location = useLocation();
+  return <div data-testid="where">{location.pathname + location.search}</div>;
+}
+
+async function renderAt(path) {
+  await act(async () => {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/agents" element={<AgentsPage />} />
+          <Route path="/agents/new" element={<AgentEditorPage />} />
+          <Route path="/agents/:agentId" element={<AgentPage />} />
+          <Route path="/agents/:agentId/edit" element={<AgentEditorPage />} />
+          <Route path="*" element={<div />} />
+        </Routes>
+        <Where />
+      </MemoryRouter>
+    );
+  });
+}
+
+const AGENT = {
+  id: AGENT_ID,
+  name: 'Weekly report',
+  goal: 'Summarise my week every Friday',
+  description: 'My Friday report',
+  instructions: '',
+  model: null,
+  tools: { integrations: [{ id: 'jira' }] },
+  version: 3,
+  runsAs: 'owner',
+  counts: { chats: 2, scheduledRuns: 0, memory: 1 }
+};
+
+beforeEach(() => {
+  for (const key of Object.keys(mockFlags)) delete mockFlags[key];
+  for (const fn of Object.values(mockApi)) fn.mockReset();
+  mockApi.fetchModels.mockResolvedValue([{ id: 'house-model', name: 'House model' }]);
+  mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
+  mockApi.fetchAgentChats.mockResolvedValue({ items: [], nextCursor: null });
+  mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+  mockFetchUserIntegrations.mockReset();
+  mockFetchUserIntegrations.mockResolvedValue([]);
+  mockFetchProjects.mockReset();
+  mockFetchProjects.mockResolvedValue([]);
+  mockFetchUserWorkflows.mockReset();
+  mockFetchUserWorkflows.mockResolvedValue({
+    items: [
+      {
+        id: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa',
+        name: { en: 'Ticket digest' },
+        revision: 4,
+        permissions: { canRun: true }
+      }
+    ],
+    nextCursor: null
+  });
+});
+
+describe('AgentsPage', () => {
+  it('shows each agent with "Runs as you", its last work, open items and what waits', async () => {
+    mockApi.fetchAgents.mockResolvedValue({
+      items: [
+        {
+          ...AGENT,
+          activity: { lastActivityAt: new Date().toISOString(), openItems: 3, needsYou: 1 }
+        }
+      ],
+      limits: { maxAgentsPerUser: 0 }
+    });
+    await renderAt('/agents');
+    const card = within(screen.getByTestId('agents-list')).getByRole('listitem');
+    expect(within(card).getByRole('link', { name: 'Weekly report' })).toHaveAttribute(
+      'href',
+      `/agents/${AGENT_ID}`
+    );
+    expect(card).toHaveTextContent('Runs as you');
+    expect(card).toHaveTextContent('3 open items');
+    expect(card).toHaveTextContent('1 chat needs you');
+    expect(screen.getByRole('link', { name: 'New agent' })).toHaveAttribute('href', '/agents/new');
+  });
+
+  it('invites to create the first agent when there is none', async () => {
+    mockApi.fetchAgents.mockResolvedValue({ items: [], limits: { maxAgentsPerUser: 0 } });
+    await renderAt('/agents');
+    expect(screen.getByRole('heading', { name: 'No agents yet' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'New agent' })).toBeInTheDocument();
+  });
+
+  it('says when the limit is reached and does not offer a new agent', async () => {
+    mockApi.fetchAgents.mockResolvedValue({
+      items: [{ ...AGENT, activity: { lastActivityAt: null, openItems: 0, needsYou: 0 } }],
+      limits: { maxAgentsPerUser: 1 }
+    });
+    await renderAt('/agents');
+    expect(screen.getByRole('link', { name: 'New agent' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(screen.getAllByText(/the most you can have/).length).toBeGreaterThan(0);
+  });
+
+  it('shows a load failure with a way to try again', async () => {
+    mockApi.fetchAgents.mockRejectedValue(new Error('down'));
+    await renderAt('/agents');
+    expect(screen.getByText('down', { exact: false })).toBeInTheDocument();
+    mockApi.fetchAgents.mockResolvedValue({ items: [], limits: { maxAgentsPerUser: 0 } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+    expect(screen.getByRole('heading', { name: 'No agents yet' })).toBeInTheDocument();
+  });
+});
+
+describe('AgentEditorPage', () => {
+  it('requires a name and a goal and says that the agent runs as the person', async () => {
+    await renderAt('/agents/new');
+    expect(screen.getByText('Runs as you, with your connections.')).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(screen.getByLabelText(/^Name/)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/^Goal/)).toHaveAttribute('aria-invalid', 'true');
+    expect(mockApi.createAgent).not.toHaveBeenCalled();
+  });
+
+  it('creates the agent and opens its page', async () => {
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: ' Weekly report ' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Summarise my week' } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Web search' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Weekly report',
+        goal: 'Summarise my week',
+        model: null,
+        tools: { webSearch: true, upload: false, integrations: [], projects: [] },
+        skills: false
+      })
+    );
+    expect(screen.getByTestId('where')).toHaveTextContent(`/agents/${AGENT_ID}`);
+  });
+
+  it('sends a change against the version it was made on and keeps the other tools', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+    mockApi.updateAgent.mockResolvedValue({ ...AGENT, version: 4 });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('Weekly report');
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'A new goal' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+    const [id, content, version] = mockApi.updateAgent.mock.calls[0];
+    expect(id).toBe(AGENT_ID);
+    expect(version).toBe(3);
+    expect(content.goal).toBe('A new goal');
+    expect(content.tools.integrations).toEqual([{ id: 'jira' }]);
+  });
+
+  it('binds a connected system with the actions switched on, and links a project', async () => {
+    mockFetchUserIntegrations.mockResolvedValue([
+      {
+        id: 'jira',
+        name: 'Atlassian Jira',
+        actions: [
+          { name: 'searchTickets', title: 'Search issues' },
+          { name: 'createTicket', title: 'Create issue' }
+        ]
+      },
+      { id: 'brave', name: 'Brave', type: 'web-search', actions: [{ name: 'search' }] },
+      { id: 'ihub', name: 'iHub', actions: [{ name: 'ask_user' }] },
+      { id: 'down', name: 'Down', actions: [{ name: 'x' }], connection: { status: 'unavailable' } }
+    ]);
+    mockFetchProjects.mockResolvedValue([{ id: 'prj_1', name: 'Handbook' }]);
+    mockFlags.skills = true;
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Tickets' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Triage tickets' } });
+    const jira = await screen.findByRole('checkbox', { name: 'Atlassian Jira' });
+    // Only systems with actions the agent can call; web search has its own switch.
+    expect(screen.queryByRole('checkbox', { name: 'Brave' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'iHub' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Down' })).not.toBeInTheDocument();
+    fireEvent.click(jira);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Create issue' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Handbook' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Skills' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tools: expect.objectContaining({
+          integrations: [{ id: 'jira', actions: ['searchTickets'] }],
+          projects: [{ id: 'prj_1' }]
+        }),
+        skills: true
+      })
+    );
+  });
+
+  it('takes at most 30 actions of a system that offers more', async () => {
+    const actions = Array.from({ length: 32 }, (_, index) => ({ name: `a${index + 1}` }));
+    mockFetchUserIntegrations.mockResolvedValue([{ id: 'big', name: 'Big system', actions }]);
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Big' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Use it' } });
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Big system' }));
+    expect(screen.getByRole('checkbox', { name: 'a31' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'a1' }));
+    expect(screen.getByRole('checkbox', { name: 'a31' })).toBeEnabled();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    const { tools } = mockApi.createAgent.mock.calls[0][0];
+    expect(tools.integrations[0].actions).toHaveLength(29);
+  });
+
+  it('follows a workflow at its current version in fixed mode, and asks for one', async () => {
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Digest' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Summarise tickets' } });
+    fireEvent.click(screen.getByRole('radio', { name: /Fixed procedure/ }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).not.toHaveBeenCalled();
+    const select = screen.getByLabelText('Workflow');
+    expect(select).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(select, { target: { value: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa' } });
+    expect(screen.getByText(/Uses version 4/)).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'fixed',
+        procedure: { workflowId: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa', revision: 4 }
+      })
+    );
+  });
+
+  it('does not offer planned mode while its flag is off', async () => {
+    await renderAt('/agents/new');
+    expect(screen.queryByRole('radio', { name: /With a plan/ })).not.toBeInTheDocument();
+  });
+
+  it('asks for plan approval in planned mode and warns that scheduled runs wait', async () => {
+    mockFlags.agentPlannedMode = true;
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Planner' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Plan my week' } });
+    fireEvent.click(screen.getByRole('radio', { name: /With a plan/ }));
+    expect(screen.queryByTestId('agent-plan-approval-warning')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: /approve each plan/ }));
+    expect(screen.getByTestId('agent-plan-approval-warning')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: /also covers changes/ }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'planned',
+        planApproval: { required: true, coversLaterChanges: false }
+      })
+    );
+  });
+
+  it('keeps planned mode for a planned agent when the flag is off', async () => {
+    mockApi.fetchAgent.mockResolvedValue({
+      ...AGENT,
+      mode: 'planned',
+      planApproval: { required: false, coversLaterChanges: true }
+    });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    expect(screen.getByRole('radio', { name: /With a plan/ })).toBeChecked();
+    // Picking another mode in this edit keeps the way back.
+    fireEvent.click(screen.getByRole('radio', { name: /^Free/ }));
+    expect(screen.getByRole('radio', { name: /With a plan/ })).toBeInTheDocument();
+  });
+
+  it('keeps the pinned version and offers a newer one', async () => {
+    mockApi.fetchAgent.mockResolvedValue({
+      ...AGENT,
+      mode: 'fixed',
+      procedure: { workflowId: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa', revision: 2 }
+    });
+    mockApi.updateAgent.mockResolvedValue({ ...AGENT, version: 4 });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    expect(screen.getByText(/Uses version 2/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use version 4' }));
+    expect(screen.getByText(/Uses version 4/)).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+    expect(mockApi.updateAgent.mock.calls[0][1].procedure).toEqual({
+      workflowId: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa',
+      revision: 4
+    });
+  });
+
+  it('says so when the agent was changed elsewhere', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+    mockApi.updateAgent.mockRejectedValue(
+      Object.assign(new Error('x'), { code: 'VERSION_CONFLICT' })
+    );
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+    expect(screen.getByText('changed somewhere else', { exact: false })).toBeInTheDocument();
+  });
+});
+
+describe('AgentPage', () => {
+  it('shows what needs the person and keeps the tab in the address', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+    mockApi.fetchAgentFeed.mockResolvedValue({
+      items: [
+        {
+          chatId: 'chat-1',
+          title: 'Friday',
+          kind: 'conversation',
+          endState: 'blocked',
+          reason: 'missing_access',
+          action: 'Connect Jira.',
+          openItems: ['Send the report'],
+          activityAt: new Date().toISOString()
+        }
+      ],
+      nextCursor: null
+    });
+    await renderAt(`/agents/${AGENT_ID}`);
+    const region = screen.getByRole('region', { name: '1 chat needs you' });
+    expect(within(region).getByRole('link', { name: 'Friday' })).toHaveAttribute(
+      'href',
+      `/agents/${AGENT_ID}/chats/chat-1`
+    );
+    expect(region).toHaveTextContent('It is missing access. Connect Jira.');
+    expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
+
+    await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Chats' })));
+    expect(screen.getByTestId('where')).toHaveTextContent(`/agents/${AGENT_ID}?tab=chats`);
+    expect(mockApi.fetchAgentChats).toHaveBeenCalledWith(AGENT_ID, { limit: 50 });
+  });
+
+  it('opens on the tab the address names', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+    mockApi.fetchAgentMemory.mockResolvedValue({ body: 'Report goes to Grace', version: 2 });
+    await renderAt(`/agents/${AGENT_ID}?tab=memory`);
+    expect(screen.getByRole('tab', { name: 'Memory' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('textbox', { name: 'Memory' })).toHaveValue('Report goes to Grace');
+  });
+
+  it('starts a chat with the task', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+    await renderAt(`/agents/${AGENT_ID}`);
+    fireEvent.change(screen.getByLabelText('Give the agent a task'), {
+      target: { value: 'Write the report' }
+    });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start' })));
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      `/agents/${AGENT_ID}/chats/new?prefill=Write+the+report&send=true`
+    );
+  });
+
+  it('offers to work until done for a free agent and not for a fixed one', async () => {
+    mockFlags.goalRuns = true;
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT, mode: 'free' });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.getByRole('checkbox', { name: /Work until done/ })).toBeInTheDocument();
+    cleanup();
+
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT, mode: 'fixed' });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.queryByRole('checkbox', { name: /Work until done/ })).not.toBeInTheDocument();
+  });
+
+  it('does not list a chat whose goal goes on by itself as needing the person', async () => {
+    mockApi.fetchAgentFeed.mockResolvedValue({
+      items: [
+        {
+          chatId: 'chat-2',
+          title: 'Suppliers',
+          kind: 'conversation',
+          endState: 'needs_attention',
+          reason: 'budget_rounds',
+          continues: true,
+          openItems: [],
+          activityAt: new Date().toISOString()
+        }
+      ],
+      nextCursor: null
+    });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.queryByRole('region', { name: /needs you/ })).not.toBeInTheDocument();
+  });
+
+  it('deletes only after the name was typed, and lists what goes', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+    mockApi.deleteAgent.mockResolvedValue();
+    await renderAt(`/agents/${AGENT_ID}`);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Delete' })));
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('2 chats');
+    expect(dialog).toHaveTextContent('Its memory');
+    const confirm = within(dialog).getByRole('button', { name: 'Delete agent' });
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Weekly report' } });
+    await act(async () => fireEvent.click(confirm));
+    expect(mockApi.deleteAgent).toHaveBeenCalledWith(AGENT_ID);
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/agents$/);
+  });
+
+  it('shows the not-found page for an agent the server does not answer', async () => {
+    mockApi.fetchAgent.mockRejectedValue(Object.assign(new Error('x'), { status: 404 }));
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.getByTestId('not-found')).toBeInTheDocument();
+  });
+
+  it('shows an error with a way to try again when the agent fails to load for another reason', async () => {
+    mockApi.fetchAgent
+      .mockRejectedValueOnce(Object.assign(new Error('x'), { status: 503 }))
+      .mockResolvedValueOnce({ ...AGENT });
+    mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.queryByTestId('not-found')).not.toBeInTheDocument();
+    expect(screen.getByText('The agent could not be loaded.')).toBeInTheDocument();
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
+    expect(mockApi.fetchAgent).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('The agent could not be loaded.')).not.toBeInTheDocument();
+  });
+
+  it('shows the same error on the edit page instead of not-found', async () => {
+    mockApi.fetchAgent.mockRejectedValue(Object.assign(new Error('x'), { status: 500 }));
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    expect(screen.queryByTestId('not-found')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+});

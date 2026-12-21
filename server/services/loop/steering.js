@@ -85,11 +85,13 @@ export const MAX_QUEUED_STEERS = 20;
 export const STEER_TTL_MS = 10 * 60 * 1000;
 /**
  * An `afterwards` message waits for the end of the answer, which can take up
- * to its time limit (`platform.runs.interactive.maxWallClockMinutes`, at most
- * 120 minutes); past this it is dropped all the same, so the queue of a run
- * nobody closed does not stay forever.
+ * to its time limit: at most 120 minutes for an answer
+ * (`platform.runs.interactive.maxWallClockMinutes`), at most 24 hours for a run
+ * that works until done (`platform.runs.autonomous.maxWallClockMinutes`). Past
+ * the longer one it is dropped all the same, so the queue of a run nobody
+ * closed does not stay forever.
  */
-export const SEND_AFTER_TTL_MS = 2 * 60 * 60 * 1000;
+export const SEND_AFTER_TTL_MS = 24 * 60 * 60 * 1000;
 /** How long a read or sent message still answers a removal with "already read". */
 const SETTLED_TTL_MS = 2 * 60 * 60 * 1000;
 /** How long a closed run refuses new messages (a continued run opens it again). */

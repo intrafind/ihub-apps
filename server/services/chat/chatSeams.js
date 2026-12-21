@@ -38,6 +38,7 @@ import {
 import { startedDisplayOf } from '../../utils/toolDisplay.js';
 import { endedChildOf, startedChildOf } from '../delegation/childRows.js';
 import { PROGRESS_PHASES } from '../../../shared/run/argProgress.js';
+import { reviewToolCall } from '../tools/toolApprovalReview.js';
 import {
   chunkHasReasoning,
   chunkShowsOutput,
@@ -141,7 +142,12 @@ export function chatTurnSeam({
   // and after each reply: tool results (pages a research read) fill it, and
   // only the server holds them.
   const reportContext = (ctx, state) => {
-    if (state) emit(ctx, SSE_V2_EVENTS.CONTEXT_USAGE, { ...state, step: ctx.iteration });
+    if (!state) return;
+    // What fills it (#4486): instructions, tools, conversation, tool results.
+    const figure = contextTracker?.withBreakdown
+      ? contextTracker.withBreakdown(state, ctx.messages, ctx.tools)
+      : state;
+    emit(ctx, SSE_V2_EVENTS.CONTEXT_USAGE, { ...figure, step: ctx.iteration });
   };
   return {
     name: 'chat-turn',
@@ -490,6 +496,8 @@ export function chatToolSeam({
         // A `delegate` call: the sub-agent it starts, by the run id the call
         // gives it (`delegation/childRun.js`).
         ...(child ? { child } : {}),
+        // Ran without a card because the admin's review model let it (#4485).
+        ...(info.reviewedBy === 'review' ? { approvedBy: 'review' } : {}),
         ...(mcp
           ? {
               mcpApp: {
@@ -876,9 +884,12 @@ export function chatApprovalOptions({
   return {
     headless,
     resolvePolicy: toolDef => resolveToolApproval(toolDef, app, platform),
-    isGranted(info) {
+    // An admin's review model may answer before the person is asked (#4485).
+    review: reviewToolCall,
+    isGranted(info, _ctx, policy) {
       const toolId = String(info.toolId || info.toolDef?.id);
-      if (granted.has(toolId)) return true;
+      // A hook's ask (#3195) is not skipped by "allow for this chat".
+      if (policy?.noGrant !== true && granted.has(toolId)) return true;
       // The call a person approved runs once, with exactly those arguments.
       return approvedOnce(info);
     },
@@ -893,6 +904,8 @@ export function chatApprovalOptions({
       // The grants the card may offer. Decided here and sent with the event;
       // the client does not infer it from the app.
       if (!grantsOffered) displayData.grants = [];
+      // An admin's hook asked for this call (#3195): no grant, which would skip the hook's ask.
+      if (policy?.noGrant === true) displayData.grants = [];
       // A call the taint gate parked (`run/seams/taintGate.js`): the card says
       // why, and offers no grant, which would never be consulted for it.
       const parked = policy?.parked === true;
@@ -1020,6 +1033,8 @@ export function approvalRefusalPayload(outcome, toolName) {
  * @param {'chat'|'subagent'|'mcp'|'a2a'} [options.origin='chat'] - the run kind, for the runner's log
  * @param {Readonly<Object>} [options.run] - the run context of a run on the run service: the
  *   runner then checks the call against its grant (`services/run/RunContext.js`)
+ * @param {string} [options.language] - the turn's language: the default of a tool's
+ *   `language`, as for the other tools of the turn
  */
 export function chatPassthroughOptions({
   chatId,
@@ -1033,7 +1048,8 @@ export function chatPassthroughOptions({
   logInteraction,
   toolRunner,
   origin = 'chat',
-  run = null
+  run = null,
+  language
 }) {
   return {
     execute: (info, ctx) =>
@@ -1053,7 +1069,8 @@ export function chatPassthroughOptions({
           appConfig: app,
           integrationScopes,
           fileData: userFileData,
-          chatStored
+          chatStored,
+          language
         }
       }),
     onChunk(text, info, ctx) {
@@ -1101,6 +1118,18 @@ export function chatPassthroughOptions({
         'tool_error',
         buildLogData(true, { toolId: info.toolId, toolInput: info.args, error: errorResult })
       );
+    },
+    // The tool refused the call before it started anything; the turn goes on.
+    onRefused(result, info, ctx) {
+      const message = String(result?.message || 'The call was refused');
+      emit(ctx, SSE_V2_EVENTS.TOOL_COMPLETED, {
+        step: ctx.iteration,
+        callId: callIdOf(info),
+        toolId: String(info.toolId),
+        name: String(info.name || info.toolId),
+        resultPreview: { error: true, message },
+        error: { message }
+      });
     }
   };
 }

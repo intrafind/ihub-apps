@@ -10,7 +10,7 @@
  * reducer folds them into a plain, serialisable stream state:
  *
  *   StreamState { streamId, connected, lastSeq, gap, runs: { [runId]: RunState }, order, activeRunId, error }
- *   RunState    { runId, kind, status, refs, model, text, thinking, images, steps, tools, progress,
+ *   RunState    { runId, kind, status, refs, model, routing, text, thinking, images, steps, tools, progress,
  *                 argStreams, argOrder, waiting,
  *                 nodes, interactions, pendingInteractionId, meta, knowledgeSources, sources, … }
  *
@@ -83,8 +83,16 @@ export function createRunState(runId, init = {}) {
     // Earlier tool results the server condensed or shortened to free context
     // (`context/compacted`, #3819), by compaction id, in arrival order.
     compactions: [],
+    // The goal checks of a run that works until done (`goal/checked`), by
+    // check id, in arrival order.
+    goalChecks: [],
+    // An agent's to-do list as each `todo_write` call set it (`todo/updated`),
+    // by call id: the server checked the list; the row shows it.
+    todoLists: {},
     refs: init.refs || {},
     model: init.model || null,
+    // Why the run got its model under "Automatisch" (`run/started.routing`), or null.
+    routing: init.routing || null,
     parentRunId: init.parentRunId || null,
     // answer content
     text: '',
@@ -785,6 +793,7 @@ export function reduceRunEvent(state, envelope) {
           kind: data.kind,
           refs: data.refs,
           model: data.model,
+          routing: data.routing,
           parentRunId: data.parentRunId,
           startedAt: ts
         }
@@ -801,6 +810,7 @@ export function reduceRunEvent(state, envelope) {
         kind: data.kind || run.kind,
         refs: { ...run.refs, ...data.refs },
         model: data.model || run.model,
+        routing: data.routing || run.routing,
         parentRunId: data.parentRunId || run.parentRunId,
         startedAt: run.startedAt || ts,
         lastLifecycleAt: ts,
@@ -958,6 +968,8 @@ export function reduceRunEvent(state, envelope) {
         activityOrigin: originOrNull(data.activityOrigin),
         // The server says the hits are on the open web (a shipped engine); a share keeps them.
         publicHits: data.publicHits === true ? true : null,
+        // The admin's review model let the call run without asking (#4485).
+        approvedBy: data.approvedBy === 'review' ? 'review' : null,
         args: data.args,
         execution: data.execution || 'server',
         // Set by the server on a call that runs side by side with others of its
@@ -1064,6 +1076,24 @@ export function reduceRunEvent(state, envelope) {
         ? list.map(c => (c.compactionId === data.compactionId ? entry : c))
         : [...list, entry];
       return withRun(next, { ...run, compactions });
+    }
+
+    case SSE_V2_EVENTS.GOAL_CHECKED: {
+      if (!data?.checkId) return next;
+      const list = Array.isArray(run.goalChecks) ? run.goalChecks : [];
+      const known = list.find(c => c.checkId === data.checkId);
+      // The `running` frame keeps its time: the row stays where it first appeared.
+      const entry = { ...known, ...data, at: known?.at || ts };
+      const goalChecks = known
+        ? list.map(c => (c.checkId === data.checkId ? entry : c))
+        : [...list, entry];
+      return withRun(next, { ...run, goalChecks });
+    }
+
+    case SSE_V2_EVENTS.TODO_UPDATED: {
+      if (!data?.callId || !Array.isArray(data.items)) return next;
+      const todoLists = { ...(run.todoLists || {}), [data.callId]: data.items };
+      return withRun(next, { ...run, todoLists });
     }
 
     case SSE_V2_EVENTS.SOURCES_ADDED: {

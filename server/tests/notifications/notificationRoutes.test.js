@@ -26,6 +26,8 @@ let scratch;
 let store;
 let app;
 let released = [];
+/** Called on each release; a test that waits for releases sets it. */
+let onRelease = () => {};
 
 function add(ownerId = 'ada', fields = {}) {
   clock += 1000;
@@ -77,6 +79,7 @@ before(async () => {
     now: () => clock,
     markNoticesSeen: async (ownerId, { ids }) => {
       released.push({ ownerId, ids });
+      onRelease();
       return ids.length;
     }
   });
@@ -91,6 +94,7 @@ beforeEach(async () => {
   await scratch.reset();
   store = new NotificationStore({ documents: scratch.documents, now: () => clock });
   released = [];
+  onRelease = () => {};
   setFeature(true);
 });
 
@@ -222,6 +226,9 @@ describe('read, unread and remove', () => {
   });
 
   it("claims a notice's queue event when it is read or removed", async () => {
+    const bothReleased = new Promise(resolve => {
+      onRelease = () => released.length >= 2 && resolve();
+    });
     const notice = fields =>
       add('ada', { kind: 'notice', textKey: 'notifications.notice', ...fields });
     const { record: one } = await notice({ params: { noticeId: 'ev-1' }, dedupeKey: 'n:1' });
@@ -231,12 +238,36 @@ describe('read, unread and remove', () => {
       .post('/api/notifications/_mark-read')
       .send({ ids: [one.id] });
     await as('ada').delete(`/api/notifications/${two.id}`);
-    // Not awaited by the routes.
-    for (let i = 0; i < 20 && released.length < 2; i += 1) {
-      await new Promise(resolve => setTimeout(resolve, 10));
-    }
+    // Not awaited by the routes: wait for both releases, at most 5 s.
+    await Promise.race([
+      bothReleased,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('the notices were not released')), 5000).unref()
+      )
+    ]);
     assert.deepEqual(released.map(entry => entry.ids).sort(), [['ev-1'], ['ev-2']]);
     assert.ok(released.every(entry => entry.ownerId === 'ada'));
+  });
+
+  it('releases a notice under the pseudonym the queue filed it under, and never shows it', async () => {
+    const { record } = await add('ada', {
+      kind: 'notice',
+      textKey: 'notifications.notice',
+      params: { noticeId: 'ev-9', queueOwnerId: 'pseudo-ada' },
+      dedupeKey: 'n:9'
+    });
+    const listed = (await as('ada').get('/api/notifications')).body.items;
+    const shown = listed.find(item => item.id === record.id);
+    assert.equal(shown.params.noticeId, 'ev-9');
+    assert.equal(shown.params.queueOwnerId, undefined);
+    const releasedOnce = new Promise(resolve => {
+      onRelease = resolve;
+    });
+    await as('ada')
+      .post('/api/notifications/_mark-read')
+      .send({ ids: [record.id] });
+    await releasedOnce;
+    assert.deepEqual(released, [{ ownerId: 'pseudo-ada', ids: ['ev-9'] }]);
   });
 
   it("keeps only the caller's own ids when marking read", async () => {
@@ -270,7 +301,15 @@ describe('read, unread and remove', () => {
   });
 
   it('refuses a mark-read without ids or a valid time', async () => {
-    for (const body of [{}, { ids: ['not-an-id'] }, { upTo: 'yesterday' }]) {
+    for (const body of [
+      {},
+      { ids: ['not-an-id'] },
+      { upTo: 'yesterday' },
+      { upTo: '2026-12-19' },
+      { upTo: '2026-12-19T09:00Z' },
+      { upTo: '2026-12-19T24:00:00Z' },
+      { upTo: '2026-02-30T09:00:00Z' }
+    ]) {
       const res = await as('ada').post('/api/notifications/_mark-read').send(body);
       assert.equal(res.status, 400, JSON.stringify(body));
     }

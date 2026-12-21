@@ -320,6 +320,21 @@
   "chat": {
     "messageList": "Chat-Nachrichten",
     "contextUsage": "~{{used}} / {{total}} Kontext-Tokens",
+    "contextPanel": {
+      "title": "Was den Kontext füllt",
+      "instructions": "Anweisungen",
+      "instructionsHelp": "Die Anweisungen und Skills der App",
+      "tools": "Werkzeuge",
+      "toolsHelp": "Welche Werkzeuge der Assistent hat und wie er sie aufruft",
+      "conversation": "Unterhaltung",
+      "conversationHelp": "Ihre Nachrichten, die Antworten und angehängte Dateien",
+      "toolResults": "Werkzeug-Ergebnisse",
+      "toolResultsHelp": "Was Suchen und Werkzeuge in dieser Antwort geliefert haben",
+      "reserved": "Für die Antwort freigehalten",
+      "free": "Noch frei",
+      "note": "Schätzwerte. Werkzeug-Ergebnisse zählen nur für die Antwort, die sie genutzt hat; die nächste Nachricht sendet sie nicht erneut.",
+      "noteSimple": "Schätzwerte. Nach der nächsten Antwort sehen Sie hier auch Werkzeuge und Werkzeug-Ergebnisse."
+    },
     "inputLabel": "Nachricht eingeben",
     "clearInput": "Eingabe löschen",
     "expandInput": "Eingabe vergrößern",
@@ -550,6 +565,7 @@
     },
     "wake": {
       "followUp": "Wiedervorlage, um die Sie um {{time}} gebeten haben",
+      "goalContinued": "In neuem Lauf fortgesetzt: Der Lauf davor hat ein Limit erreicht",
       "other": "Von selbst gestartet, ohne neue Nachricht",
       "subAgent_one": "Gestartet, weil ein Sub-Agent fertig ist",
       "subAgent_other": "Gestartet, weil {{count}} Sub-Agenten fertig sind"
@@ -1067,6 +1083,8 @@
       "more": "+{{count}}",
       "aiGenerated": "KI-generiert",
       "aiShort": "KI",
+      "model": "Modell",
+      "modelSentence": "Geschrieben von {{model}}.",
       "sentence": "Diese Antwort wurde von einer KI erstellt, auf Grundlage von {{what}}.",
       "sentenceModel": "Diese Antwort wurde von einer KI erstellt, auf Grundlage des Wissens des Modells.",
       "sentenceWorkflow": "Diese Antwort wurde von einer KI in einem Workflow erstellt.",
@@ -1326,6 +1344,8 @@
     "noCompatibleModels": "Keine kompatiblen KI-Modelle für diese Anwendung gefunden. Die Anwendung erfordert spezifische Modellfunktionen, die nicht verfügbar sind. Bitte wenden Sie sich an Ihren Administrator.",
     "noModelIdProvided": "Kein Modell ausgewählt. Bitte wählen Sie ein KI-Modell, um fortzufahren.",
     "noModelsForUser": "Sie haben keine Berechtigung, auf KI-Modelle zuzugreifen. Bitte wenden Sie sich an Ihren Administrator, um Zugriff anzufordern.",
+    "routingUnavailable": "Die automatische Modellwahl ist hier nicht verfügbar. Wählen Sie ein Modell und senden Sie die Nachricht erneut.",
+    "routingNoEligibleModel": "Kein freigegebenes Modell kann diese Nachricht verarbeiten. Es wurde nichts gesendet. Entfernen Sie die vertraulichen Inhalte, beginnen Sie einen neuen Chat oder fragen Sie Ihren Administrator, welches Modell dafür freigegeben ist.",
     "malformedModelResponse": "Das KI-Modell hat eine unvollständige Antwort zurückgegeben und es konnte keine Antwort generiert werden. Dies kann gelegentlich auftreten – bitte senden Sie Ihre Nachricht erneut.",
     "outputValidationFailed": "Die Antwort des KI-Modells entsprach nicht dem geforderten Ausgabeformat.",
     "apiKeyUnreadable": "Der für das Modell {modelId} gespeicherte API-Schlüssel kann nicht entschlüsselt werden. Der Verschlüsselungsschlüssel des Servers ist nicht der, mit dem er gespeichert wurde. Ein Administrator muss den Schlüssel erneut eingeben (Admin › Modelle) oder als Umgebungsvariable bereitstellen.",
@@ -7241,6 +7261,10 @@
       "userWorkflowSharingHint": "Mitglieder dürfen ihre eigenen Workflows mit anderen Benutzern oder Gruppen teilen.",
       "userWorkflowTriggers": "Persönliche Workflows, die von selbst laufen",
       "userWorkflowTriggersHint": "Mitglieder dürfen ihre eigenen Workflows nach Zeitplan oder auf Aufruf eines anderen Systems laufen lassen. Die Läufe handeln als das Mitglied.",
+      "agents": "Agenten nutzen",
+      "agentsHint": "Mitglieder dürfen eigene Agenten anlegen und mit ihnen chatten (erfordert die Funktion „Agenten“). Ein Agent läuft als das Mitglied; um zu laufen, während das Mitglied abwesend ist, braucht es zusätzlich „Geplante Aufgaben“.",
+      "publishAgents": "Agenten bereitstellen",
+      "publishAgentsHint": "Mitglieder dürfen Agenten für andere Benutzer bereitstellen (erfordert die Funktion „Agenten“). Administratorzugriff schließt das ein.",
       "retention": {
         "title": "Aufbewahrung",
         "intro": "Wie lange Chats und Dateien der Mitglieder aufbewahrt werden. Ist eine Person in mehreren Gruppen, zählt die Gruppe, die am längsten aufbewahrt.",
@@ -7839,6 +7863,13 @@
           "byModel": "Nach Modell",
           "bySurface": "Nach Oberfläche",
           "byKind": "Nach Fundart"
+        },
+        "browser": {
+          "title": "Prüfung im Browser",
+          "help": "Was die Prüfung im Browser beim Tippen gefunden hat, bevor etwas gesendet wurde. Im Testmodus warnt sie niemanden und zählt nur.",
+          "wouldWarn": "Hätte gewarnt (Testmodus)",
+          "masked": "„Maskiert senden“ gewählt",
+          "edited": "Nach einer Warnung „Nachricht bearbeiten“ gewählt"
         }
       }
     },
@@ -9195,7 +9226,7 @@
         "description": "Beschreibung",
         "enabled": "Aktiviert",
         "default": "Standardvorlage – gilt für jede App, die keine eigene Vorlage festlegt",
-        "createFirst": "Legen Sie die Vorlage zuerst an; danach können Sie Ihre Word- und PowerPoint-Vorlagen hochladen, den Firmennamen festlegen und Felder anlegen.",
+        "createFirst": "Legen Sie die Vorlage zuerst an; danach können Sie Ihre Word-, PowerPoint- und PDF-Vorlagen hochladen, den Firmennamen festlegen und Felder anlegen.",
         "brand": "Firma und Marke",
         "brandHelp": "Wird in Diagrammen, Tabellen, PDFs und Webseiten und für den Platzhalter {{company}} verwendet. Farben und Schriften werden aus den Designs der Word- und PowerPoint-Vorlagen gelesen; legen Sie hier nur eine Farbe fest, wenn Sie sie überschreiben wollen.",
         "primaryColor": "Primärfarbe",
@@ -9221,7 +9252,9 @@
         "marginsFromWord": "Ränder der Word-Vorlage verwenden",
         "marginsDefault": "Standardränder verwenden",
         "fields": "Felder",
-        "fieldsHelp": "Eigene Platzhalter in der Word-Vorlage, etwa {{classification}} oder {{department}}. Das Modell erfährt, welche Felder eine Vorlage hat, und fragt bei einem Pflichtfeld ohne Wert die Nutzerin oder den Nutzer."
+        "fieldsHelp": "Eigene Platzhalter in der Word-Vorlage, etwa {{classification}} oder {{department}}. Das Modell erfährt, welche Felder eine Vorlage hat, und fragt bei einem Pflichtfeld ohne Wert die Nutzerin oder den Nutzer.",
+        "pdfTemplate": "PDF-Vorlage",
+        "pdfTemplateHelp": "Laden Sie ein PDF mit einer Seite hoch, etwa mit Logo, Farbbändern und Fußzeilen. Es liegt unter jeder Seite der PDFs, die iHub erstellt, und die PDFs übernehmen sein Seitenformat. Stellen Sie die PDF-Ränder so ein, dass der Text es nicht verdeckt."
       },
       "files": {
         "uploaded": "„{{name}}“ hochgeladen.",
@@ -9230,7 +9263,8 @@
         "none": "Keine Datei",
         "replace": "Ersetzen",
         "upload": "Hochladen",
-        "removeNamed": "{{name}} entfernen"
+        "removeNamed": "{{name}} entfernen",
+        "pdfTemplate": "PDF-Vorlage"
       },
       "title": "Dokumentvorlagen",
       "word": {
@@ -9269,7 +9303,8 @@
       "parts": {
         "word": "Word-Vorlage",
         "powerpoint": "PowerPoint-Vorlage",
-        "fields": "{{count}} Felder"
+        "fields": "{{count}} Felder",
+        "pdf": "PDF-Vorlage"
       },
       "list": {
         "deleted": "„{{name}}“ gelöscht.",
@@ -9325,6 +9360,10 @@
         "nameInvalid": "Zuerst ein Buchstabe, dann Buchstaben, Ziffern oder „_“ (bis zu 32 Zeichen).",
         "nameBuiltIn": "„{{name}}“ ist ein eingebauter Platzhalter und kann kein Feld sein.",
         "nameTaken": "Dieses Feld gibt es schon."
+      },
+      "pdfTemplate": {
+        "page": "Seite: {{size}} {{orientation}}",
+        "otherSize": "Seite: {{width}} × {{height}} pt. Kein Standardformat: Die PDFs behalten ihr eigenes Format, und die Seite wird eingepasst."
       }
     },
     "integrationReleases": {
@@ -9418,7 +9457,16 @@
       "newOrChangedHelp": "Eine Aktion, die seit der letzten Prüfung hinzugekommen ist oder deren Wirkung oder Eingabe sich geändert hat, fragt mindestens so, bis Sie sie als geprüft markieren. Gilt, sobald an dieser Integration eine Freigabe eingestellt ist.",
       "presetAlwaysHelp": "Vorausgewählt: immer fragen. Diese Integration sendet Daten nach außen und gibt nicht verlässlich an, welche ihrer Aktionen nur lesen. Sie können das jetzt oder später auf der Seite der Integration ändern.",
       "presetWritesHelp": "Vorausgewählt: fragen, außer eine Aktion liest nur. Sie können das jetzt oder später auf der Seite der Integration ändern.",
-      "resource": "Einstellungen zur Tool-Freigabe"
+      "resource": "Einstellungen zur Tool-Freigabe",
+      "review": {
+        "title": "Vor dem Nachfragen prüfen",
+        "help": "Ein Modell prüft einen Aufruf, bevor eine Person gefragt wird. Ist der Aufruf eindeutig das, worum die Person gebeten hat, läuft er ohne Freigabekarte. Sie wirkt nur in einem Chat-Schritt, den eine Person gestartet hat. Aufrufe, nach denen eine Regel oder ein Hook fragt, und neue oder geänderte Aktionen fragen immer eine Person. Schlägt die Prüfung fehl, erscheint die Karte.",
+        "model": "Prüfmodell",
+        "modelNone": "Modell wählen",
+        "modelHelp": "Es erhält das Werkzeug, die Argumente des Aufrufs und die letzten drei Nachrichten der Person. Es wird nur für Personen verwendet, deren Gruppen es nutzen dürfen; für alle anderen erscheint die Karte.",
+        "modelRequired": "Wählen Sie ein Modell, sonst bleibt die Prüfung aus.",
+        "modelsFailed": "Die Modelle konnten nicht geladen werden."
+      }
     },
     "integrationBuilder": {
       "a2a": {
@@ -11155,6 +11203,7 @@
         "records": "Protokolle",
         "interactive": "Antworten, auf die jemand wartet",
         "unattended": "Geplante Aufgaben",
+        "autonomous": "Agenten, die bis zum Ziel arbeiten",
         "groups": "Gruppen"
       },
       "fields": {
@@ -11199,6 +11248,12 @@
         "unattendedMaxConcurrentHint": "Weitere Läufe warten in der Warteschlange.",
         "unattendedMaxConcurrentPerUser": "Läufe gleichzeitig pro Person",
         "unattendedMaxWallClockMinutes": "Längster Lauf",
+        "autonomousMaxWallClockMinutes": "Zeitlimit eines Ziels",
+        "autonomousMaxWallClockMinutesHint": "Beim Limit stoppt der Agent, und der Chat zeigt, was noch offen ist.",
+        "autonomousMaxToolRounds": "Tool-Runden pro Ziel",
+        "autonomousMaxTokensPerRun": "Tokens pro Ziel",
+        "autonomousMaxContinuations": "Neue Läufe pro Ziel",
+        "autonomousMaxContinuationsHint": "Erreicht ein Lauf ein Limit und ist das Ziel noch offen, arbeitet der Agent in einem neuen Lauf weiter, so oft wie hier angegeben. 0: Er stoppt.",
         "groupMax": "Längste Aufbewahrung durch eine Gruppe",
         "groupMaxHint": "Eine Gruppe kann Chats und Originaldateien ihrer Mitglieder länger aufbewahren als oben eingestellt, höchstens so lange. Kein Limit: auch unbegrenzt."
       },
@@ -11238,6 +11293,13 @@
       "editOne": "„{{title}}“ ändern",
       "editShort": "Ändern",
       "empty": "Noch keine Ankündigungen.",
+      "errors": {
+        "text": "Schreiben Sie einen Text in mindestens einer Sprache.",
+        "url": "Verwenden Sie einen Pfad, der mit / beginnt, oder eine Adresse, die mit https:// beginnt.",
+        "groups": "Wählen Sie mindestens eine Gruppe.",
+        "time": "Geben Sie ein gültiges Datum mit Uhrzeit ein.",
+        "until": "Wählen Sie ein Ende nach dem Beginn."
+      },
       "everyone": "Alle, die sich anmelden",
       "everyoneShort": "Alle",
       "fewer": "Weniger als 5 Personen",
@@ -11275,7 +11337,65 @@
       "title": "Titel (optional)",
       "until": "Bis",
       "groupsError": "Die Gruppen konnten nicht geladen werden.",
-      "retry": "Erneut versuchen"
+      "retry": "Erneut versuchen",
+      "loading": "Ankündigungen werden geladen…",
+      "linkPlaceholder": "/pages/maintenance oder https://…"
+    },
+    "toolRules": {
+      "saved": "Werkzeugregeln und Hooks gespeichert.",
+      "saveError": "Die Werkzeugregeln und Hooks konnten nicht gespeichert werden.",
+      "resource": "Werkzeugregeln und Hooks",
+      "deny": "Nie ausführen",
+      "ask": "Immer fragen",
+      "allow": "Ohne Rückfrage ausführen",
+      "denyHelp": "Diese Werkzeuge werden dem Modell nicht angeboten, und ein Aufruf wird abgelehnt. Gilt vor allem anderen.",
+      "askHelp": "Jeder Aufruf dieser Werkzeuge muss von einer Person freigegeben werden.",
+      "allowHelp": "Keine Freigabe für diese Werkzeuge, außer „Alle Werkzeuge“ steht auf „Immer fragen“, eine App fragt, oder die Aktion ist neu oder geändert.",
+      "title": "Regeln und Hooks",
+      "description": "Benennen Sie Werkzeuge über Muster und legen Sie fest, was geschieht, wenn das Modell sie aufruft: in Chats, Sub-Agenten, Workflows und geplanten Aufgaben. Ein Muster ist eine Werkzeug-ID wie mcp:hr-server:delete_file. Dabei steht * für beliebigen Text innerhalb eines Teils und ** für alles. „Nie ausführen“ gilt vor „Immer fragen“, „Immer fragen“ vor „Ohne Rückfrage ausführen“.",
+      "onePerLine": "Ein Muster pro Zeile.",
+      "tester": "Welche Regel gilt für dieses Werkzeug?",
+      "testerHelp": "Werkzeug-IDs: mcp:<server>:<tool>, a2a:<agent>:<skill>, integration:<installation>:<action>, tool:<tool id>. Geprüft wird, was das Formular enthält, gespeichert oder nicht.",
+      "testerMatch": "{{decision}}, durch das Muster {{pattern}}.",
+      "testerNoMatch": "Keine Regel passt: Es entscheiden die Freigabemodi oben.",
+      "testerHooks": "Aufgerufene Hooks: {{hooks}}.",
+      "hooksTitle": "Hooks",
+      "hooksDescription": "Ein Hook schickt einen passenden Werkzeugaufruf an Ihren Richtliniendienst. Vor dem Aufruf antwortet der Dienst mit allow, deny oder ask. Nach dem Aufruf kann er das Ergebnis ersetzen, etwa um personenbezogene Daten zu entfernen. Ein Hook, der fehlschlägt oder zu langsam ist, lehnt den Aufruf ab oder hält nach dem Aufruf das Ergebnis zurück, außer Sie lassen ihn durch.",
+      "hookUnnamed": "Neuer Hook",
+      "hookId": "Name",
+      "hookEvent": "Wann",
+      "preTool": "Bevor das Werkzeug läuft",
+      "postTool": "Nachdem das Werkzeug gelaufen ist",
+      "hookMatch": "Werkzeuge",
+      "hookUrl": "Adresse",
+      "hookTimeout": "Zeitlimit (ms)",
+      "hookFailMode": "Wenn der Hook fehlschlägt",
+      "failClosed": "Aufruf ablehnen",
+      "failOpen": "Aufruf durchlassen",
+      "failKeep": "Ergebnis behalten",
+      "failWithhold": "Ergebnis zurückhalten",
+      "hookCredential": "Signaturgeheimnis",
+      "hookUnsigned": "Nicht signiert",
+      "hookEnabled": "An",
+      "hookRemove": "Hook entfernen",
+      "hookAdd": "Hook hinzufügen",
+      "problems": {
+        "hookNamed": "Hook „{{id}}“",
+        "hookNumber": "Hook {{n}}",
+        "tooManyPatterns": "{{field}}: höchstens {{max}} Muster.",
+        "patternEmpty": "{{field}}: Ein Muster darf nicht leer sein.",
+        "patternTooLong": "{{field}}: „{{pattern}}…“ ist länger als {{max}} Zeichen.",
+        "patternChars": "{{field}}: „{{pattern}}“ darf nur Buchstaben, Ziffern und die Zeichen _ . - @ : * enthalten",
+        "patternStars": "{{field}}: „{{pattern}}“ enthält mehr als zwei * hintereinander.",
+        "patternNamespace": "{{field}}: „{{pattern}}“ muss mit einem von {{known}} beginnen.",
+        "tooManyHooks": "Höchstens {{max}} Hooks.",
+        "hookId": "{{field}}: Der Name darf nur Buchstaben, Ziffern, - und _ enthalten, höchstens 64.",
+        "hookIdTwice": "{{field}}: Ein anderer Hook hat denselben Namen.",
+        "hookUrl": "{{field}}: Geben Sie eine Adresse ein, die mit https:// beginnt.",
+        "hookUrlHttps": "{{field}}: Die Adresse muss https verwenden, außer der Dienst läuft auf diesem Rechner (localhost).",
+        "hookTimeout": "{{field}}: Das Zeitlimit muss eine ganze Zahl von 100 bis {{max}} ms sein.",
+        "invalid": "{{field}}: Dieser Wert ist ungültig."
+      }
     },
     "guardrails": {
       "title": "Guardrails",
@@ -11323,7 +11443,14 @@
         "creditCard": "Kreditkartennummern",
         "deTaxId": "Steuer-IDs",
         "providerKey": "API-Schlüssel von KI-Anbietern und Code-Hostern",
-        "privateKey": "Private Schlüssel"
+        "privateKey": "Private Schlüssel",
+        "name": "Namen",
+        "address": "Adressen",
+        "organisation": "Organisationen",
+        "dateOfBirth": "Geburtsdaten",
+        "word": "Gelistete Wörter",
+        "custom": "Eigene Muster",
+        "secret": "Schlüssel und Passwörter dieser Installation"
       },
       "scope": {
         "systemPrompt": "Systemprompt der App",
@@ -11444,7 +11571,16 @@
         "apps": "Apps",
         "groups": "Gruppen",
         "trySection": "Ausprobieren",
-        "tryHelp": "Prüfen Sie ein Beispiel mit den Einstellungen oben, gespeichert oder nicht, bevor Nutzer sehen, was die Guardrail tut."
+        "tryHelp": "Prüfen Sie ein Beispiel mit den Einstellungen oben, gespeichert oder nicht, bevor Nutzer sehen, was die Guardrail tut.",
+        "browserSection": "Prüfung im Browser",
+        "browserHelp": "Prüft die Nachricht schon beim Tippen, bevor etwas gesendet wird, und bietet an, das Gefundene zu maskieren. Die Prüfung auf dem Server läuft trotzdem.",
+        "browserOff": "Aus",
+        "browserTest": "Testmodus",
+        "browserTestHint": "Niemand wird gewarnt. Nutzungsberichte → Sicherheit zählt, wovor sie gewarnt hätte.",
+        "browserActive": "Aktiv",
+        "browserActiveHint": "Personen sehen unter dem Nachrichtenfeld, was sie gefunden hat, und werden vor dem Senden gefragt.",
+        "browserUnavailable": "Nur für eine Guardrail, die Nachrichten mit Mustern oder Wortlisten prüft. Geheimnisse dieser Installation werden nie an einen Browser gesendet.",
+        "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -11463,7 +11599,241 @@
         "duration": "{{ms}} ms"
       },
       "people_one": "{{count}} Person",
-      "people_other": "{{count}} Personen"
+      "people_other": "{{count}} Personen",
+      "evaluation": {
+        "title": "Auswertung",
+        "subtitle": "Messen Sie eine Schutzregel an Beispieltexten, bevor sie warnt oder blockiert: wie viel sie findet (Trefferquote) und wie oft sie richtig liegt (Genauigkeit). Nutzen Sie die mitgelieferten, erfundenen Texte oder schreiben oder laden Sie eigene hoch. Nichts aus echten Chats wird verwendet.",
+        "loadError": "Die Auswertung konnte nicht geladen werden",
+        "runLoadError": "Der Lauf konnte nicht geladen werden",
+        "newRun": "Neue Auswertung",
+        "pickSet": "Beispieltexte",
+        "pickDetectors": "Was gemessen wird",
+        "allBuiltin": "Alle eingebauten Muster",
+        "allBuiltinHint": "Zum Vergleich: jedes Muster, das iHub mitbringt, ohne Ihre eigenen Wörter und Muster.",
+        "secretsHint": "Schlüssel und Passwörter dieser Installation werden nie gemessen: Die Beispieltexte können sie nicht enthalten.",
+        "start": "Auswertung starten",
+        "started": "Auswertung gestartet.",
+        "finished": "Auswertung fertig.",
+        "runs": "Auswertungen",
+        "noRuns": "Noch nichts ausgewertet.",
+        "runsError": "Die Auswertungen konnten nicht geladen werden: {{error}}",
+        "retry": "Erneut versuchen",
+        "deleteRun": "Diesen Lauf löschen",
+        "deleted": "Lauf gelöscht.",
+        "sets": "Beispieltexte",
+        "shipped": "Mitgeliefert",
+        "setFacts_one": "{{count}} Text",
+        "setFacts_other": "{{count}} Texte",
+        "howToRead": "So lesen Sie die Zahlen",
+        "builtinShort": "Eingebaute Muster",
+        "customKind": "Eigenes Muster „{{label}}“",
+        "na": "k. A.",
+        "cancel": "Abbrechen",
+        "progress": "Fortschritt",
+        "progressText": "{{done}} von {{total}} geprüft",
+        "resultTitle": "Ergebnis der Auswertung",
+        "resultOn": "Mit „{{set}}“, gestartet {{when}}",
+        "readHint": "Richtig: wie erwartet gefunden. Übersehen: im Beispiel, aber nicht gefunden; solcher Text ginge ungeprüft hinaus. Erfunden: gefunden, wo das Beispiel nichts hat; jemand würde grundlos gewarnt. Klicken Sie auf eine Zahl, um die Texte zu sehen.",
+        "itemError": "Der Detektor ist bei diesem Text fehlgeschlagen; er zählt, als wäre nichts gefunden worden.",
+        "state": {
+          "queued": "Wartet",
+          "running": "Läuft",
+          "done": "Fertig",
+          "failed": "Fehlgeschlagen",
+          "cancelled": "Abgebrochen",
+          "interrupted": "Unterbrochen"
+        },
+        "ended": {
+          "failed": "Dieser Lauf ist fehlgeschlagen. Starten Sie ihn erneut.",
+          "cancelled": "Dieser Lauf wurde abgebrochen.",
+          "interrupted": "Dieser Lauf wurde beim Neustart des Servers unterbrochen. Starten Sie ihn erneut."
+        },
+        "detector": {
+          "guardrail": "Schutzregel „{{name}}“",
+          "builtin": "Eingebaute Muster: {{kinds}}",
+          "wordlist": "Wortliste „{{label}}“",
+          "regex": "Eigenes Muster „{{label}}“"
+        },
+        "outcome": {
+          "right": "Richtig",
+          "missed": "Übersehen",
+          "invented": "Erfunden",
+          "wrongKind": "Falsche Art",
+          "wrongKindNote": "als andere Art gefunden"
+        },
+        "legend": {
+          "sample": "Text",
+          "expected": "erwartet",
+          "found": "gefunden"
+        },
+        "drawer": {
+          "hint": "Unterstrichen: was laut Beispiel gefunden werden soll. Umrahmt: was gefunden wurde.",
+          "empty": "Keine Texte.",
+          "more": "Weitere Texte zeigen"
+        },
+        "table": {
+          "kind": "Art",
+          "expected": "Erwartet",
+          "precision": "Genauigkeit",
+          "recall": "Trefferquote",
+          "total": "Abgedeckte Arten",
+          "all": "alle Arten",
+          "notCovered": "Nicht abgedeckt",
+          "few": "Wenige Beispiele: nur ein grober Anhaltspunkt",
+          "summary": "Genauigkeit {{precision}} · Trefferquote {{recall}} · Verdeckte Zeichen {{chars}} · Texte mit Lücken: {{leaking}}",
+          "openCount": "{{outcome}}: {{count}} bei {{kind}}. Texte zeigen",
+          "errors_one": "{{count}} Text fehlgeschlagen",
+          "errors_other": "{{count}} Texte fehlgeschlagen"
+        },
+        "badge": {
+          "label": "Letzte Auswertung",
+          "numbers": "Genauigkeit {{precision}}, Trefferquote {{recall}}",
+          "stale": "Veraltet",
+          "staleHint": "Die Detektoren wurden nach dieser Auswertung geändert. Werten Sie erneut aus.",
+          "incomplete_one": "Unvollständig: {{count}} Text nicht geprüft",
+          "incomplete_other": "Unvollständig: {{count}} Texte nicht geprüft",
+          "none": "Diese Schutzregel wurde noch nie an Beispieltexten gemessen.",
+          "evaluateFirst": "Erst auswerten"
+        },
+        "entityModel": "Entitätenmodell „{{name}}“",
+        "entityService": "NER-Dienst „{{name}}“",
+        "licence": "Lizenz: {{licence}}",
+        "setNameLabel": "Name",
+        "setLanguageLabel": "Sprache der Texte",
+        "copySet": "Kopie anlegen",
+        "setDeleted": "Beispieltexte gelöscht.",
+        "newSet": "Beispieltexte schreiben",
+        "uploadSet": "Datei hochladen",
+        "own": "Eigene",
+        "editSetNamed": "„{{name}}“ bearbeiten",
+        "editSet": "Bearbeiten",
+        "copySetNamed": "Kopie von „{{name}}“ anlegen",
+        "downloadNamed": "„{{name}}“ als {{format}} herunterladen",
+        "deleteSetNamed": "„{{name}}“ löschen",
+        "uploaded_one": "„{{name}}“ mit {{count}} Text hinzugefügt.",
+        "uploaded_other": "„{{name}}“ mit {{count}} Texten hinzugefügt.",
+        "deleteSetTitle": "„{{name}}“ löschen?",
+        "deleteSetConfirm": "Die Texte und alle Auswertungen damit werden gelöscht. Das lässt sich nicht rückgängig machen.",
+        "problemText": "Text {{line}}",
+        "problemLine": "Zeile {{line}}",
+        "moreProblems_one": "Und {{count}} weiterer Fehler.",
+        "moreProblems_other": "Und {{count}} weitere Fehler.",
+        "language": {
+          "de": "Deutsch",
+          "en": "Englisch",
+          "fr": "Französisch",
+          "es": "Spanisch",
+          "it": "Italienisch",
+          "nl": "Niederländisch",
+          "other": "Andere oder gemischt"
+        },
+        "problem": {
+          "notAnObject": "Das ist kein Texteintrag.",
+          "invalidId": "Die ID darf Buchstaben, Ziffern, Punkte, Doppelpunkte, Binde- und Unterstriche enthalten, höchstens 64.",
+          "missingText": "Der Text fehlt.",
+          "textTooLong": "Der Text ist länger als 20.000 Zeichen.",
+          "notAList": "Das muss eine Liste sein.",
+          "tooManySpans": "Ein Text kann höchstens 200 markierte Stellen haben.",
+          "unknownKind": "Diese Art ist unbekannt. Nutzen Sie eine Art aus der Dokumentation oder custom:<Bezeichnung>.",
+          "invalidOffsets": "Anfang und Ende müssen ganze Zahlen sein, das Ende nach dem Anfang.",
+          "outsideText": "Die Stelle endet nach dem Text.",
+          "valueMismatch": "An diesen Positionen steht nicht der angegebene Wert.",
+          "invalidTags": "Schlagwörter müssen eine Liste kurzer Wörter sein.",
+          "tooManyEntries": "Es sind mehr als 2.000 Texte.",
+          "fileTooLarge": "Die Datei ist größer als 5 MB.",
+          "notUtf8": "Die Datei ist nicht als UTF-8 gespeichert. Speichern Sie sie als UTF-8 und laden Sie sie erneut hoch.",
+          "noEntries": "Es gibt keine Texte.",
+          "invalidJson": "Diese Zeile ist kein gültiges JSON.",
+          "unclosedQuote": "Ein hier geöffnetes Anführungszeichen wird nie geschlossen.",
+          "missingColumn": "Diese Spalte fehlt.",
+          "missingId": "Die ID fehlt.",
+          "missingValue": "Der Wert fehlt.",
+          "valueNotInText": "Der Wert kommt im Text nicht vor.",
+          "duplicateId": "Diese ID kommt zweimal vor.",
+          "verdictSet": "Nur Beispieltexte mit markierten Stellen lassen sich kopieren."
+        },
+        "upload": {
+          "title": "Beispieltexte hochladen",
+          "hint": "Eine JSONL-Datei mit einem Text pro Zeile oder eine CSV-Datei mit den Spalten id, text, kind und value. Höchstens 5 MB und 2.000 Texte.",
+          "file": "Datei",
+          "tooLarge": "Die Datei ist größer als 5 MB.",
+          "format": "Format",
+          "busy": "Wird hochgeladen …",
+          "submit": "Hochladen"
+        },
+        "editor": {
+          "textLabel": "Text {{number}}",
+          "removeText": "Text entfernen",
+          "markHint": "Markieren Sie eine Stelle im Text, wählen Sie, was sie ist, und klicken Sie auf Markieren.",
+          "kindLabel": "Was die Stelle ist",
+          "ownLabel": "Eigene Bezeichnung …",
+          "ownLabelName": "Eigene Bezeichnung",
+          "ownLabelPlaceholder": "z. B. projekt-code",
+          "markSelection": "„{{passage}}“ markieren",
+          "mark": "Markieren",
+          "create": "Anlegen",
+          "marksDropped_one": "{{count}} markierte Stelle steht nicht mehr im Text und wurde entfernt.",
+          "marksDropped_other": "{{count}} markierte Stellen stehen nicht mehr im Text und wurden entfernt.",
+          "marksTitle": "Markierte Stellen",
+          "noMarks": "Nichts markiert: Eine Schutzregel sollte in diesem Text nichts finden.",
+          "removeMark": "Markierung auf „{{passage}}“ entfernen",
+          "saved": "Beispieltexte gespeichert.",
+          "loadError": "Die Beispieltexte konnten nicht geladen werden",
+          "newTitle": "Neue Beispieltexte",
+          "editTitle": "Beispieltexte bearbeiten",
+          "intro": "Schreiben oder fügen Sie Texte ein, wie Ihre Nutzer sie senden, und markieren Sie jede Stelle, die eine Schutzregel finden soll. Eine Auswertung zeigt dann, wie viel davon die Schutzregel findet. Die Texte werden verschlüsselt gespeichert.",
+          "shippedHint": "Mitgelieferte Beispieltexte lassen sich nicht ändern. Legen Sie eine Kopie an, um sie zu ändern.",
+          "addText": "Text hinzufügen",
+          "reload": "Aktuelle Fassung laden",
+          "saving": "Wird gespeichert …",
+          "save": "Speichern",
+          "evaluate": "Mit diesen Texten auswerten",
+          "unsaved": "Noch nicht gespeichert."
+        },
+        "compare": {
+          "title": "Zwei Auswertungen vergleichen",
+          "withOther": "Mit einer anderen Auswertung vergleichen",
+          "same": "Gleich",
+          "points": "{{sign}}{{value}} Pkt.",
+          "better": "besser",
+          "worse": "schlechter",
+          "before": "Vorher",
+          "after": "Nachher",
+          "change": "Änderung",
+          "detector": "Was gemessen wurde",
+          "missing": "Wählen Sie zwei Auswertungen zum Vergleichen.",
+          "loadError": "Die Auswertungen konnten nicht geladen werden",
+          "otherSet": "Die beiden Auswertungen haben verschiedene Beispieltexte verwendet. Ihre Zahlen zeigen, wie gut jede auf ihren eigenen Texten war, nicht welche besser ist.",
+          "setChanged": "Die Beispieltexte haben sich zwischen den beiden Auswertungen geändert. Eine Änderung der Zahlen kann von den Texten kommen, nicht nur von dem, was gemessen wurde.",
+          "notDone": "Nur abgeschlossene Auswertungen lassen sich vergleichen. Öffnen Sie die nicht abgeschlossene Auswertung, um den Grund zu sehen.",
+          "caption": "Pro Art: jede Zahl vorher, nachher und wie sie sich geändert hat",
+          "open": "Die zwei gewählten vergleichen",
+          "pickHint": "Haken Sie zwei Auswertungen an, um sie zu vergleichen.",
+          "pick": "Die Auswertung vom {{when}} vergleichen",
+          "pickLabel": "Vergleichen",
+          "measure": {
+            "precision": "Genauigkeit",
+            "recall": "Trefferquote",
+            "missed": "Übersehen",
+            "invented": "Erfunden"
+          },
+          "nowCovered": "Jetzt erfasst",
+          "noLongerCovered": "Nicht mehr erfasst",
+          "neither": "Von keiner erfasst: {{kinds}}",
+          "nowCoveredShort": "Neu",
+          "noLongerCoveredShort": "Entfällt",
+          "bothCover": "Arten, die beide erfassen",
+          "pickedTwo": "Zwei Auswertungen sind gewählt: Nutzen Sie „Die zwei gewählten vergleichen“ über der Liste.",
+          "pickedReplaced": "Die frühere Wahl wurde ersetzt. Zwei Auswertungen sind gewählt: Nutzen Sie „Die zwei gewählten vergleichen“ über der Liste.",
+          "pickedOne": "Eine Auswertung ist gewählt. Haken Sie eine weitere an, um zu vergleichen."
+        },
+        "thresholds": {
+          "title": "Nach Konfidenz: {{detector}}",
+          "hint": "Das Modell gibt jedem Fund eine Konfidenz zwischen 0 und 1. Zählen nur Funde ab einem Mindestwert, werden weniger erfunden und mehr übersehen.",
+          "minimum": "Mindestkonfidenz",
+          "modelMinimum": "Dieses Modell gibt nur Funde ab {{minimum}} weiter. Niedrigere Mindestwerte wurden daher nicht gemessen."
+        }
+      }
     }
   },
   "cloudStorage": {
@@ -13389,7 +13759,8 @@
       "workflow": "Workflow"
     },
     "activity": "Aktivität",
-    "ifinderSearch": "Dokumentensuche"
+    "ifinderSearch": "Dokumentensuche",
+    "agents": "Agenten"
   },
   "chatHistory": {
     "title": "Ihre Chats",
@@ -13592,6 +13963,7 @@
     "originDocuments": "Dokumentquellen",
     "noResults": "keine Ergebnisse",
     "via": "über {{name}}",
+    "approvedByReview": "von der automatischen Prüfung freigegeben",
     "openedCount_one": "{{count}} geöffnet",
     "openedCount_other": "{{count}} geöffnet",
     "failedCount_one": "{{count}} fehlgeschlagen",
@@ -13688,7 +14060,38 @@
     "readFailed": "Nicht lesbar",
     "readFailedTitle": "Die Seite konnte nicht abgerufen werden",
     "truncated": "gekürzt",
-    "truncatedTitle": "Die Seite ist länger als das Gelesene"
+    "truncatedTitle": "Die Seite ist länger als das Gelesene",
+    "goal": {
+      "running": "Ziel wird geprüft (Prüfung {{check}})…",
+      "stopped": "Zielprüfung {{check}} abgebrochen",
+      "checks_one": "{{count}} Prüfung",
+      "checks_other": "{{count}} Prüfungen",
+      "outcome": {
+        "continue": "Ziel noch nicht erreicht, der Agent arbeitet weiter (Prüfung {{check}})",
+        "met": "Ziel erreicht (Prüfung {{check}})",
+        "impossible": "Ziel ist nicht erreichbar (Prüfung {{check}})",
+        "not_met": "Ziel nicht erreicht, keine Prüfungen mehr übrig (Prüfung {{check}})",
+        "no_progress": "Angehalten: kein Fortschritt zum Ziel",
+        "failed": "Das Ziel konnte nicht geprüft werden (Prüfung {{check}})"
+      },
+      "headline": {
+        "continue": "Ziel noch nicht erreicht",
+        "met": "Ziel erreicht",
+        "impossible": "Ziel nicht erreichbar",
+        "not_met": "Ziel nicht erreicht",
+        "no_progress": "Kein Fortschritt zum Ziel",
+        "failed": "Ziel nicht geprüft"
+      }
+    },
+    "todo": {
+      "label": "To-do-Liste",
+      "summary": "{{done}} von {{total}} erledigt",
+      "status": {
+        "pending": "Offen",
+        "in_progress": "In Arbeit",
+        "done": "Erledigt"
+      }
+    }
   },
   "mcpApps": {
     "caption": "Interaktive Ansicht · {{name}}",
@@ -15626,6 +16029,52 @@
       "secret": "einen Schlüssel oder ein Passwort dieser Installation",
       "word": "ein gelistetes Wort",
       "custom": "Inhalt, der zu einer Regel passt"
+    },
+    "dialog": {
+      "warningTitle": "Prüfen Sie Ihre Nachricht vor dem Senden",
+      "blockedTitle": "Ihre Nachricht wurde nicht gesendet",
+      "rule": "Inhaltsregel „{{name}}“",
+      "found": "Gefunden: {{found}}",
+      "inAttachments": "Ein Teil davon steht in einer angehängten Datei.",
+      "recorded": "Wenn Sie die Nachricht trotzdem senden, wird das mit der Nachricht festgehalten und Ihre Administration kann es sehen.",
+      "reasonRequired": "Warum senden Sie die Nachricht trotzdem? (erforderlich)",
+      "reasonOptional": "Warum senden Sie die Nachricht trotzdem? (optional)",
+      "reasonMissing": "Geben Sie an, warum Sie die Nachricht trotzdem senden.",
+      "editOnly": "Ändern Sie die Nachricht und senden Sie sie erneut. Ihr Text steht noch im Eingabefeld.",
+      "sendAnyway": "Trotzdem senden",
+      "edit": "Nachricht bearbeiten",
+      "maskedHint": "„Maskiert senden“ ersetzt das Gefundene durch Platzhalter wie [IBAN_1]. Das Modell und der Chat erhalten die Platzhalter.",
+      "sendMasked": "Maskiert senden"
+    },
+    "override": {
+      "sentDespite": "Trotz der Inhaltsregel {{name}} gesendet.",
+      "sentDespiteFound": "Trotz der Inhaltsregel {{name}} gesendet ({{found}}).",
+      "reason": "Grund: {{reason}}"
+    },
+    "kindCounts": {
+      "email_one": "{{count}} E-Mail-Adresse",
+      "email_other": "{{count}} E-Mail-Adressen",
+      "phone_one": "{{count}} Telefonnummer",
+      "phone_other": "{{count}} Telefonnummern",
+      "iban_one": "{{count}} IBAN",
+      "iban_other": "{{count}} IBANs",
+      "creditCard_one": "{{count}} Kreditkartennummer",
+      "creditCard_other": "{{count}} Kreditkartennummern",
+      "deTaxId_one": "{{count}} Steuer-ID",
+      "deTaxId_other": "{{count}} Steuer-IDs",
+      "providerKey_one": "{{count}} API-Schlüssel",
+      "providerKey_other": "{{count}} API-Schlüssel",
+      "privateKey_one": "{{count}} privater Schlüssel",
+      "privateKey_other": "{{count}} private Schlüssel",
+      "secret_one": "{{count}} Schlüssel oder Passwort dieser Installation",
+      "secret_other": "{{count}} Schlüssel oder Passwörter dieser Installation",
+      "word_one": "{{count}} gelistetes Wort",
+      "word_other": "{{count}} gelistete Wörter",
+      "custom_one": "{{count}} Treffer einer Regel",
+      "custom_other": "{{count}} Treffer einer Regel"
+    },
+    "composer": {
+      "found": "Sieht aus wie: {{found}}"
     }
   },
   "apiErrors": {
@@ -15661,6 +16110,10 @@
     "UNKNOWN_PROVIDER": "Der konfigurierte Speicheranbieter ist unbekannt.",
     "UNKNOWN_NAMESPACE": "Der Datenbereich ist unbekannt.",
     "CORRUPT_DOCUMENT": "Die gespeicherten Daten sind beschädigt.",
+    "CORRUPT_BLOB": "Die gespeicherte Datei ist beschädigt oder kann nicht geöffnet werden.",
+    "KEY_UNAVAILABLE": "Der Schlüssel zum Öffnen der gespeicherten Datei ist nicht verfügbar.",
+    "BLOB_TOO_LARGE": "Die Datei ist zu groß zum Speichern.",
+    "INVALID_STORAGE_CONFIG": "Die Speichereinstellungen sind ungültig.",
     "STORAGE_ERROR": "Der Speicher ist fehlgeschlagen. Bitte versuchen Sie es später erneut.",
     "CONTEXT_WINDOW_EXCEEDED": "Die Unterhaltung ist für dieses Modell zu lang.",
     "CONTENT_POLICY": "Das Modell hat die Anfrage wegen seiner Inhaltsrichtlinie abgelehnt.",
@@ -15675,6 +16128,7 @@
     "GUARDRAIL_BLOCKED": "Diese Nachricht wurde durch eine Inhaltsregel Ihrer Organisation gestoppt.",
     "GUARDRAIL_WARNING": "Diese Nachricht enthält möglicherweise Angaben, die Sie laut einer Inhaltsregel Ihrer Organisation prüfen sollen.",
     "GUARDRAIL_CONFIRMATION_INVALID": "Ihre Bestätigung ist abgelaufen oder passt nicht zur Nachricht. Senden Sie die Nachricht erneut.",
+    "GUARDRAIL_REASON_REQUIRED": "Geben Sie an, warum Sie diese Nachricht trotzdem senden.",
     "CHAT_SHARING_UNAVAILABLE": "Das Teilen von Chats ist gerade nicht verfügbar.",
     "ARTIFACT_SHARING_DISABLED": "Das Teilen einzelner Artefakte ist hier nicht erlaubt.",
     "SHARE_MODE_DISABLED": "Diese Art von Link ist hier nicht erlaubt.",
@@ -15809,6 +16263,10 @@
     "EXECUTION_ACTIVE": "Brechen Sie den Workflow ab, bevor Sie ihn löschen.",
     "WORKFLOW_FORMAT_UNSUPPORTED": "Dieser Workflow nutzt ein Format oder einen Schritt, den dieser Server nicht ausführen kann.",
     "WORKFLOW_DEFINITION_MISSING": "Die Definition, mit der dieser Workflow-Lauf gestartet wurde, fehlt. Starten Sie den Workflow neu.",
+    "PLAN_LOCKED": "Dieser Lauf folgt einem festen Ablauf. Sein Plan kann nicht geändert werden.",
+    "PLAN_LIMIT_REACHED": "Der Plan überschreitet eine Grenze, die Ihre Administration festgelegt hat.",
+    "PLAN_INVALID": "Der Plan ist ungültig.",
+    "PLAN_STEP_IMMUTABLE": "Ein Schritt, der schon begonnen hat, kann nicht geändert oder entfernt werden.",
     "IMPORT_IN_PROGRESS": "Es läuft bereits ein Konfigurationsimport. Versuchen Sie es erneut, sobald dieser beendet ist.",
     "IMPORT_FAILED": "Die Konfiguration konnte nicht importiert werden.",
     "CONTENT_VALIDATION_FAILED": "Der Inhalt des Eintrags ist ungültig.",
@@ -15887,6 +16345,7 @@
     "MCP_AUTH_REFRESH_FAILED": "Die Anmeldung beim MCP-Server konnte nicht erneuert werden. Versuchen Sie es gleich noch einmal.",
     "APPROVAL_REQUIRED_NO_USER": "Dieser Aufruf benötigt die Freigabe einer Person, und dieser Client kann sie nicht einholen.",
     "APPROVAL_ALREADY_ANSWERED": "Diese Freigabe wurde bereits beantwortet.",
+    "TOOL_DENIED_BY_RULE": "Eine Regel der Administration erlaubt dieses Tool hier nicht.",
     "APP_NOT_FOUND": "Die App existiert nicht oder steht Ihnen nicht zur Verfügung.",
     "CHAT_BUSY": "In diesem Chat wird noch eine Antwort geschrieben. Warten Sie, bis sie fertig ist, oder stoppen Sie sie.",
     "CHAT_STORAGE_UNAVAILABLE": "Chats können gerade nicht gespeichert werden. Bitte versuchen Sie es später erneut.",
@@ -15992,6 +16451,7 @@
     "QUOTA_USER_WORKFLOWS": "Sie haben die höchste Zahl an Workflows erreicht. Löschen Sie einen, um Platz zu schaffen.",
     "USER_WORKFLOW_FORBIDDEN": "Das können Sie mit diesem Workflow nicht tun.",
     "USER_WORKFLOW_STEP_NOT_ALLOWED": "Ein Schritt nutzt etwas, das ein persönlicher Workflow nicht nutzen kann.",
+    "USER_WORKFLOW_VERSION_GONE": "Die festgelegte Version dieses Workflows wird nicht mehr aufbewahrt. Legen Sie eine neuere Version fest.",
     "USER_WORKFLOW_CAPABILITY_DENIED": "Ein Schritt nutzt etwas, das hier nicht verfügbar ist.",
     "USER_WORKFLOW_ACCESS_CHANGED": "Ihr Zugriff auf diesen Workflow hat sich geändert. Laden Sie die Seite neu.",
     "WORKFLOW_DRAFT_INVALID_ANSWER": "Der Assistent konnte aus der Beschreibung keine Schritte machen. Versuchen Sie es erneut oder beschreiben Sie es anders.",
@@ -16011,7 +16471,28 @@
     "WORKFLOW_LEGACY_NODE_ADD": "Alte Schrittarten können nicht mehr hinzugefügt werden. Ändern oder entfernen Sie die vorhandenen Schritte oder bauen Sie einen neuen Workflow aus den neuen Schritten.",
     "WORKFLOW_TRIGGER_NOT_ALLOWED": "Sie dürfen diesen Workflow nicht von selbst laufen lassen.",
     "WORKFLOW_TRIGGER_TOO_OFTEN": "Dieser Zeitplan läuft zu oft. Wählen Sie mehr Zeit zwischen zwei Läufen.",
-    "WORKFLOW_TRIGGER_PAUSED": "Dieser Webhook ist angehalten."
+    "WORKFLOW_TRIGGER_PAUSED": "Dieser Webhook ist angehalten.",
+    "AGENTS_NOT_ALLOWED": "Sie dürfen keine Agenten nutzen. Bitten Sie Ihre Administration um die Berechtigung Agenten nutzen.",
+    "AGENT_UNATTENDED_NOT_ALLOWED": "Dieser Agent kann nicht laufen, während Sie abwesend sind: Sie dürfen keine unbeaufsichtigte Ausführung nutzen.",
+    "AGENT_NOT_FOUND": "Diesen Agenten gibt es nicht, oder Sie können ihn nicht öffnen.",
+    "GOAL_NOT_AVAILABLE": "Dieser Chat kann nicht bis zum Ziel arbeiten: Er muss ein Chat mit einem Agenten sein und eine Nachricht haben, und die Funktion muss eingeschaltet sein.",
+    "AGENT_PROCEDURE_NOT_AVAILABLE": "Ein Agent mit festem Ablauf startet seinen Workflow nur mit einer neuen Nachricht.",
+    "AGENT_LIMIT_REACHED": "Sie haben so viele Agenten, wie Sie haben dürfen ({{limit}}). Löschen Sie einen, um einen neuen anzulegen.",
+    "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut.",
+    "GUARDRAIL_EVAL_SET_NOT_FOUND": "Diese Beispieltexte gibt es nicht.",
+    "GUARDRAIL_EVAL_RUN_NOT_FOUND": "Diese Auswertung gibt es nicht.",
+    "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "Das lässt sich nicht auswerten. Prüfen Sie, ob die Schutzregel noch existiert und eine Wortliste oder ein Muster hat.",
+    "GUARDRAIL_EVAL_RUN_STATE": "Diese Auswertung lässt sich in ihrem jetzigen Zustand nicht ändern.",
+    "GUARDRAIL_EVAL_QUEUE_FULL": "Es warten schon fünf Auswertungen. Versuchen Sie es in einer Minute erneut.",
+    "GUARDRAIL_EVAL_SET_INVALID": "Die Beispieltexte haben Fehler. Die Liste zeigt, wo.",
+    "GUARDRAIL_EVAL_SET_TOO_LARGE": "Diese Beispieltexte sind zu groß: höchstens 5 MB, 2.000 Texte und 20.000 Zeichen pro Text.",
+    "GUARDRAIL_EVAL_SET_READ_ONLY": "Mitgelieferte Beispieltexte lassen sich nicht ändern oder löschen. Legen Sie eine Kopie an, um sie zu ändern.",
+    "GUARDRAIL_EVAL_SET_LIMIT": "Es gibt schon 50 Sätze eigener Beispieltexte. Löschen Sie zuerst einen.",
+    "GUARDRAIL_EVAL_SET_CHANGED": "Jemand hat diese Beispieltexte inzwischen geändert. Öffnen Sie sie erneut, um die Änderungen zu sehen.",
+    "GUARDRAIL_EVAL_SET_IN_USE": "Eine Auswertung wartet auf diese Beispieltexte oder misst sie gerade. Warten Sie, bis sie endet, oder brechen Sie sie ab.",
+    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Geben Sie die Version der Beispieltexte an, die Sie geändert haben (If-Match).",
+    "ROUTING_UNAVAILABLE": "Die automatische Modellwahl ist hier nicht verfügbar. Wählen Sie ein Modell.",
+    "ROUTING_NO_ELIGIBLE_MODEL": "Kein Modell, das Sie nutzen dürfen, ist dafür freigegeben, wie vertraulich dieser Chat ist. Wenden Sie sich an Ihren Administrator."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -17151,6 +17632,223 @@
       "defaultAppChanged": "Die Standard-App von „{{projectName}}“ hat sich geändert",
       "added": "Sie können jetzt „{{projectName}}“ nutzen",
       "roleChanged": "Ihr Zugriff auf „{{projectName}}“ hat sich geändert"
+    }
+  },
+  "agents": {
+    "chat": {
+      "loading": "Agent wird geladen…",
+      "loadFailed": "Der Agent konnte nicht geladen werden.",
+      "runsAsYou": "Läuft als Sie",
+      "kind": {
+        "conversation": "Unterhaltung",
+        "scheduled": "Geplant",
+        "handoff": "Übergeben"
+      }
+    },
+    "runsAsYou": "Läuft als Sie",
+    "list": {
+      "title": "Agenten",
+      "subtitle": "Agenten arbeiten an einem Ziel, das Sie ihnen geben. Jeder läuft als Sie, mit Ihren Rechten und Ihren Verbindungen.",
+      "new": "Neuer Agent",
+      "loading": "Wird geladen…",
+      "loadFailed": "Ihre Agenten konnten nicht geladen werden.",
+      "limitReached": "Sie haben {{limit}} Agenten, die Höchstzahl. Löschen Sie einen, um einen neuen anzulegen.",
+      "emptyTitle": "Noch keine Agenten",
+      "emptyText": "Legen Sie einen Agenten für Arbeit an, die Sie immer wieder abgeben: einen Wochenbericht, eine Prüfung, ein Recherchethema. Er merkt sich, was er gelernt hat und was noch offen ist.",
+      "lastActivity": "Zuletzt gearbeitet {{when}}",
+      "noActivity": "Noch nicht verwendet",
+      "openItems_one": "{{count}} offener Punkt",
+      "openItems_other": "{{count}} offene Punkte",
+      "needsYou_one": "{{count}} Chat wartet auf Sie",
+      "needsYou_other": "{{count}} Chats warten auf Sie"
+    },
+    "editor": {
+      "newTitle": "Neuer Agent",
+      "editTitle": "Agent bearbeiten",
+      "runsAs": "Läuft als Sie, mit Ihren Verbindungen.",
+      "backToList": "Alle Agenten",
+      "backToAgent": "Zurück zum Agenten",
+      "name": "Name",
+      "nameRequired": "Geben Sie dem Agenten einen Namen.",
+      "goal": "Ziel",
+      "goalHint": "Worauf der Agent in jedem Chat hinarbeitet.",
+      "goalRequired": "Geben Sie dem Agenten ein Ziel.",
+      "description": "Beschreibung",
+      "descriptionHint": "Eine Zeile, die sagt, wofür der Agent da ist.",
+      "instructions": "Anweisungen",
+      "instructionsHint": "Wie der Agent arbeitet: Schritte, Quellen, Ton, was er nicht tun darf.",
+      "model": "Modell",
+      "defaultModel": "Standardmodell",
+      "webSearch": "Websuche",
+      "upload": "Dateien, die Sie hochladen",
+      "save": "Speichern",
+      "create": "Agent anlegen",
+      "conflict": "Der Agent wurde inzwischen an anderer Stelle geändert. Laden Sie die Seite neu und ändern Sie ihn noch einmal.",
+      "limitReached": "Sie haben so viele Agenten, wie Sie haben dürfen. Löschen Sie einen, um einen neuen anzulegen.",
+      "saveFailed": "Der Agent konnte nicht gespeichert werden.",
+      "mode": {
+        "label": "Arbeitsweise",
+        "free": "Frei",
+        "freeHint": "Der Agent entscheidet seine Schritte selbst.",
+        "fixed": "Fester Ablauf",
+        "fixedHint": "Der Agent folgt Schritt für Schritt einem Ihrer Workflows.",
+        "workflow": "Workflow",
+        "chooseWorkflow": "Workflow auswählen",
+        "noWorkflows": "Sie haben noch keine Workflows. Legen Sie zuerst einen unter Workflows an.",
+        "pinned": "Nutzt Version {{revision}}. Änderungen am Workflow gelten erst, wenn Sie eine neuere Version wählen.",
+        "newer": "Version {{revision}} ist neuer.",
+        "useNewer": "Version {{revision}} verwenden",
+        "workflowRequired": "Wählen Sie den Workflow, dem der Agent folgt.",
+        "planned": "Mit Plan",
+        "plannedHint": "Der Agent sieht sich zuerst um, schreibt einen Plan aus Schritten mit den Kriterien, die das Ergebnis erfüllen muss, und arbeitet ihn dann ab.",
+        "approvalRequired": "Jeden Plan vor dem Start von mir freigeben lassen",
+        "approvalCoversChanges": "Meine Freigabe gilt auch für Änderungen, die der Agent während des Laufs macht",
+        "approvalCoversChangesHint": "Der Agent kann Schritte, die noch nicht begonnen haben, ändern, ohne Sie erneut zu fragen.",
+        "approvalFixedHint": "Ein Plan läuft so, wie Sie ihn freigegeben haben: Der Agent kann ihn während des Laufs nicht ändern.",
+        "approvalScheduledWarning": "Geplante Läufe warten jedes Mal auf Sie."
+      },
+      "sections": {
+        "about": "Über den Agenten"
+      },
+      "tools": {
+        "title": "Was er nutzen kann",
+        "hint": "Der Agent nutzt nur, was Sie hier einschalten, und nur, was Sie selbst nutzen dürfen.",
+        "skills": "Skills",
+        "projects": "Projekte, aus denen er antwortet",
+        "projectsHint": "Höchstens {{max}}. Der Agent findet Dokumente nur in Projekten, die Sie nutzen dürfen.",
+        "integrations": "Angebundene Systeme",
+        "integrationsHint": "Höchstens {{max}}, jedes mit höchstens {{maxActions}} Aktionen. Der Agent bekommt nur die Aktionen, die Sie einschalten."
+      }
+    },
+    "endState": {
+      "done": "Erledigt",
+      "no_change": "Nichts zu tun",
+      "blocked": "Blockiert",
+      "needs_attention": "Aktion erforderlich"
+    },
+    "reason": {
+      "needs_input": "Er braucht eine Antwort.",
+      "needs_decision": "Er braucht Ihre Entscheidung.",
+      "missing_access": "Ihm fehlt ein Zugriff.",
+      "tool_failed": "Ein Schritt ist fehlgeschlagen.",
+      "limit_reached": "Er hat eine Grenze erreicht.",
+      "other": "Er wartet auf Sie.",
+      "goal_impossible": "Das Ziel ist nicht erreichbar.",
+      "no_progress": "Es kommt nicht mehr voran.",
+      "goal_not_met": "Das Ziel ist noch nicht erreicht.",
+      "goal_check_failed": "Das Ziel konnte nicht geprüft werden.",
+      "budget_tokens": "Er hat sein Token-Budget aufgebraucht.",
+      "budget_time": "Er hat sein Zeitlimit erreicht.",
+      "budget_rounds": "Er hat seine Tool-Runden aufgebraucht."
+    },
+    "page": {
+      "goal": "Ziel",
+      "untitledChat": "Chat ohne Titel",
+      "openItems": "Offene Punkte",
+      "needsYou_one": "{{count}} Chat wartet auf Sie",
+      "needsYou_other": "{{count}} Chats warten auf Sie",
+      "taskLabel": "Geben Sie dem Agenten eine Aufgabe",
+      "taskPlaceholder": "Zum Beispiel: Schreibe den Bericht dieser Woche",
+      "start": "Starten",
+      "newChat": "Neuer Chat",
+      "tabsLabel": "Agent",
+      "tabs": {
+        "activity": "Aktivität",
+        "chats": "Chats",
+        "scheduled": "Geplant",
+        "memory": "Gedächtnis"
+      },
+      "activityEmpty": "Noch nichts. Wenn ein Chat mit dem Agenten endet, sehen Sie hier, was dabei herauskam.",
+      "chatsEmpty": "Noch keine Chats mit diesem Agenten.",
+      "scheduledEmpty": "Dieser Agent läuft noch nicht nach Zeitplan."
+    },
+    "memory": {
+      "label": "Gedächtnis",
+      "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text. Der Agent ergänzt ihn bei der Arbeit; Sie können ihn hier ändern.",
+      "updated": "Zuletzt geändert {{when}}",
+      "save": "Gedächtnis speichern",
+      "discard": "Änderungen verwerfen",
+      "saved": "Gedächtnis gespeichert",
+      "conflict": "Das Gedächtnis wurde geändert, während Sie es bearbeitet haben. Die neuere Fassung ist geladen; Ihr Text steht noch im Feld. Speichern Sie erneut, um sie zu ersetzen.",
+      "loadFailed": "Das Gedächtnis konnte nicht geladen werden.",
+      "saveFailed": "Das Gedächtnis konnte nicht gespeichert werden."
+    },
+    "delete": {
+      "title": "Agent „{{name}}“ löschen?",
+      "message": "Der Agent wird mit allem gelöscht, was zu ihm gehört:",
+      "chats_one": "{{count}} Chat",
+      "chats_other": "{{count}} Chats",
+      "scheduledRuns_one": "{{count}} geplanter Lauf",
+      "scheduledRuns_other": "{{count}} geplante Läufe",
+      "memory": "Sein Gedächtnis",
+      "versions": "Alle seine Versionen",
+      "typeName": "Geben Sie zur Bestätigung den Namen des Agenten ein",
+      "confirm": "Agent löschen",
+      "failed": "Der Agent konnte nicht gelöscht werden."
+    },
+    "goal": {
+      "toggle": "Bis zum Ergebnis arbeiten",
+      "hint": "Ihre Nachricht ist das Ziel. Der Agent arbeitet weiter, und eine Prüfung nach jeder Runde entscheidet, ob er fertig ist.",
+      "doneWhen": "Erledigt, wenn",
+      "doneWhenPlaceholder": "Optional, zum Beispiel: Der Bericht nennt jeden Lieferanten mit Quelle",
+      "marker": "Ziel",
+      "doneWhenMarker": "erledigt, wenn: {{condition}}"
+    }
+  },
+  "plan": {
+    "title": "Plan",
+    "stepsDone": "{{done}} von {{total}} Schritten erledigt",
+    "changedTimes_one": "Einmal geändert",
+    "changedTimes_other": "{{count}}-mal geändert",
+    "unavailable": "Der Plan dieser Antwort kann nicht angezeigt werden. Er wird vielleicht nicht mehr aufbewahrt.",
+    "status": {
+      "pending": "Nicht gestartet",
+      "running": "Läuft",
+      "waiting": "Wartet auf Antwort",
+      "completed": "Fertig",
+      "failed": "Fehlgeschlagen",
+      "skipped": "Übersprungen",
+      "unknown": "Ergebnis unbekannt"
+    },
+    "history": {
+      "title": "Verlauf des Plans",
+      "first": "Erster Plan",
+      "revision": "Änderung {{number}}",
+      "added": "Hinzugefügt: {{steps}}",
+      "changed": "Geändert: {{steps}}",
+      "removed": "Herausgenommen: {{steps}}",
+      "noStepChanged": "Kein Schritt hat sich geändert.",
+      "why": "Warum:",
+      "closedStep": "Der Agent hat einen Schritt herausgenommen, den er nicht mehr braucht.",
+      "revised": "Der Agent hat den Plan während der Arbeit geändert.",
+      "unavailable": "Die Änderungen an diesem Plan können nicht angezeigt werden."
+    },
+    "saveAsWorkflow": {
+      "button": "Als Workflow speichern",
+      "saving": "Wird gespeichert…",
+      "failed": "Der Plan konnte nicht als Workflow gespeichert werden."
+    }
+  },
+  "modelRouting": {
+    "router": {
+      "name": "Automatisch",
+      "hint": "Wählt ein Modell, das sehen darf, wie vertraulich Ihr Chat ist",
+      "badge": "Nur für Ihren Chat freigegebene Modelle"
+    },
+    "reason": {
+      "chose": "{{router}} hat {{model}} für diese Nachricht gewählt.",
+      "rule": "Ihr Chat gilt als {{level}}, weil er {{kinds}} enthält.",
+      "keyword": "Ihr Chat gilt als {{level}}, weil er eine Kennzeichnung enthält.",
+      "app": "Chats in dieser App gelten mindestens als {{level}}.",
+      "group": "Ihre Chats gelten mindestens als {{level}}.",
+      "chat": "Eine frühere Nachricht hat diesen Chat als {{level}} eingestuft.",
+      "unsure": "Ihr Chat gilt als {{level}}, weil er nicht vollständig geprüft werden konnte.",
+      "policy": "Jeder Chat gilt mindestens als {{level}}.",
+      "none": "Nichts in Ihrem Chat brauchte ein strengeres Modell.",
+      "sticky": "Der Chat bleibt bei diesem Modell, solange es erlaubt ist."
+    },
+    "chatLevel": {
+      "title": "Dieser Chat gilt als {{level}}. Nur dafür freigegebene Modelle antworten."
     }
   }
 }

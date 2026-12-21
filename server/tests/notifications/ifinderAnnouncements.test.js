@@ -41,7 +41,8 @@ const announcement = (fields = {}) => ({
   body: 'iFinder is down from 8 to 10.',
   created_at: '2026-12-18T08:00:00Z',
   active_from: '2026-12-18T08:00:00Z',
-  expires_at: '2026-12-25T10:00:00Z',
+  // Far ahead: the tests that are not about the end run on the real clock.
+  expires_at: '2099-12-25T10:00:00Z',
   read: false,
   dismissed: false,
   ...fields
@@ -68,6 +69,28 @@ const authorize = async () => 'Bearer token-of-ada';
 const granted = () => true;
 const inIFinder = fn => withIntegrationConfigs(IFINDER, fn);
 
+/** A gate a fake GET waits at; `entered` settles when the GET reached it. */
+function gate() {
+  let enter;
+  let open;
+  const entered = new Promise(resolve => {
+    enter = resolve;
+  });
+  const opened = new Promise(resolve => {
+    open = resolve;
+  });
+  return { entered, wait: () => (enter(), opened), open };
+}
+
+/** Wait until the GET is at the gate; fail when `pending` settles first. */
+async function untilEntered(g, pending) {
+  const early = pending.then(() => {
+    throw new Error('the read ended before it asked iFinder');
+  });
+  await Promise.race([g.entered, early]);
+  early.catch(() => {});
+}
+
 beforeEach(() => {
   clearIFinderAnnouncementCache();
   configCache.setCacheEntry('config/platform.json', {
@@ -87,7 +110,7 @@ describe('what is taken from iFinder', () => {
       text: { de: 'iFinder is down from 8 to 10.' },
       link: null,
       startsAt: '2026-12-18T08:00:00Z',
-      endsAt: '2026-12-25T10:00:00Z',
+      endsAt: '2099-12-25T10:00:00Z',
       read: true,
       hidden: false
     });
@@ -249,14 +272,12 @@ describe('reading iFinder', () => {
   });
 
   it('does not keep an answer that began before iFinder refused the person', async () => {
-    let release;
+    const g = gate();
     let gets = 0;
     const fetch = async () => {
       gets += 1;
       if (gets === 1) {
-        await new Promise(resolve => {
-          release = resolve;
-        });
+        await g.wait();
         return { ok: true, status: 200, json: async () => ({ notifications: [announcement()] }) };
       }
       if (gets === 2) return { ok: false, status: 401, json: async () => null };
@@ -265,36 +286,73 @@ describe('reading iFinder', () => {
     const options = { fetch, authorize, mayUse: granted };
     await inIFinder(async () => {
       const pending = ifinderAnnouncementsFor(ADA, options);
-      while (!release) await new Promise(resolve => setImmediate(resolve));
-      assert.deepEqual(await ifinderAnnouncementsFor(ADA, { ...options, fresh: true }), []);
-      release();
+      try {
+        await untilEntered(g, pending);
+        assert.deepEqual(await ifinderAnnouncementsFor(ADA, { ...options, fresh: true }), []);
+      } finally {
+        g.open();
+      }
       await pending;
-      // The older answer was not kept, so a failure has nothing to show.
+      // The older answer is neither shown nor kept, so a failure has nothing to show.
+      assert.deepEqual(await pending, []);
       assert.deepEqual(await ifinderAnnouncementsFor(ADA, options), []);
     });
   });
 
+  it('keeps a failure from making an old answer fresh again', async () => {
+    let clock = Date.parse('2026-12-20T09:00:00Z');
+    const { fetch, calls } = fakeFetch(
+      { status: 200, body: { notifications: [announcement({ expires_at: null })] } },
+      { status: 503, body: null }
+    );
+    const options = { fetch, authorize, mayUse: granted, now: () => clock };
+    await inIFinder(async () => {
+      assert.equal((await ifinderAnnouncementsFor(ADA, options)).length, 1);
+      clock += CACHE_MS - 1000;
+      // Fails just before the answer gets old: the kept one still stands in.
+      assert.equal((await ifinderAnnouncementsFor(ADA, { ...options, fresh: true })).length, 1);
+      clock += 2000;
+      // The failure is still kept, but the answer behind it is old now.
+      assert.deepEqual(await ifinderAnnouncementsFor(ADA, options), []);
+      assert.equal(calls.length, 2);
+    });
+  });
+
+  it('leaves out an announcement that already ended when iFinder answers', async () => {
+    const ended = announcement({ id: 'n-2', expires_at: '2026-12-01T00:00:00Z' });
+    const { fetch } = fakeFetch({
+      status: 200,
+      body: { notifications: [announcement({ expires_at: null }), ended] }
+    });
+    await inIFinder(async () => {
+      const items = await ifinderAnnouncementsFor(ADA, { fetch, authorize, mayUse: granted });
+      assert.deepEqual(
+        items.map(item => item.id),
+        ['ifinder:n-1']
+      );
+    });
+  });
+
   it('does not keep an answer that began before a read', async () => {
-    let release;
+    const g = gate();
     const calls = [];
     const fetch = async (id, url, init) => {
       calls.push(init.method);
-      if (init.method === 'GET' && calls.length === 1) {
-        await new Promise(resolve => {
-          release = resolve;
-        });
-      }
+      if (init.method === 'GET' && calls.length === 1) await g.wait();
       return { ok: true, status: 200, json: async () => ({ notifications: [announcement()] }) };
     };
     await inIFinder(async () => {
       const pending = ifinderAnnouncementsFor(ADA, { fetch, authorize, mayUse: granted });
-      while (!release) await new Promise(resolve => setImmediate(resolve));
-      await markIFinderAnnouncement(ADA, 'ifinder:n-1', 'read', {
-        fetch,
-        authorize,
-        mayUse: granted
-      });
-      release();
+      try {
+        await untilEntered(g, pending);
+        await markIFinderAnnouncement(ADA, 'ifinder:n-1', 'read', {
+          fetch,
+          authorize,
+          mayUse: granted
+        });
+      } finally {
+        g.open();
+      }
       await pending;
       await ifinderAnnouncementsFor(ADA, { fetch, authorize, mayUse: granted });
       assert.deepEqual(calls, ['GET', 'POST', 'GET']);

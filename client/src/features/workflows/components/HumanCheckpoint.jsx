@@ -468,7 +468,7 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData, takeFocus = false
       </div>
 
       <div className="bg-surface rounded-lg p-4 mb-4">
-        <p className="text-fg">{checkpoint.message}</p>
+        <p className="text-fg whitespace-pre-line">{checkpoint.message}</p>
       </div>
 
       {displayData && Object.keys(displayData).length > 0 && (

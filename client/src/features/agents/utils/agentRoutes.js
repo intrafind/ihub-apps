@@ -1,0 +1,46 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/** The client addresses of the agents pages (feature `agents`). */
+
+/** The list of the viewer's agents. */
+export const AGENTS_PATH = '/agents';
+
+/** The form for a new agent. */
+export const NEW_AGENT_PATH = '/agents/new';
+
+/** The tabs of an agent's page, in their order; the first is the default. */
+export const AGENT_TABS = Object.freeze(['activity', 'chats', 'scheduled', 'memory']);
+
+const seg = agentId => encodeURIComponent(agentId);
+
+/**
+ * The page of one agent, optionally on a tab other than the first.
+ *
+ * @param {string} agentId
+ * @param {string} [tab]
+ * @returns {string}
+ */
+export const agentPath = (agentId, tab) =>
+  tab && tab !== AGENT_TABS[0] ? `/agents/${seg(agentId)}?tab=${tab}` : `/agents/${seg(agentId)}`;
+
+/** The form that changes one agent. */
+export const agentEditPath = agentId => `/agents/${seg(agentId)}/edit`;
+
+/** A new chat with one agent; `message`, when given, is sent at once. */
+export const newAgentChatPath = (agentId, message, { goal = false } = {}) =>
+  message
+    ? `/agents/${seg(agentId)}/chats/new?${new URLSearchParams({
+        prefill: message,
+        send: 'true',
+        // Work until done: the message goes as a goal.
+        ...(goal ? { goal: '1' } : {})
+      })}`
+    : `/agents/${seg(agentId)}/chats/new`;
+
+/** A stored chat of one agent. */
+export const agentChatPath = (agentId, chatId) =>
+  `/agents/${seg(agentId)}/chats/${encodeURIComponent(chatId)}`;
+
+/** The end states that wait for the person: shown under "Needs you". */
+export const NEEDS_YOU_STATES = Object.freeze(['needs_attention', 'blocked']);

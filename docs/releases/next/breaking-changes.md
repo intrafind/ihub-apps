@@ -1,5 +1,74 @@
 # Breaking Changes — Unreleased
 
+## iHub Does Not Start Without a Master Key It Can Keep
+
+**For:** operators · **Action:** required before upgrading, only if one of the two cases below
+applies
+
+**Affects you if:** `TOKEN_ENCRYPTION_KEY` is not set, and either `contents/.encryption-key`
+exists but cannot be read or does not hold a 64-character hex key, or there is no key file and
+iHub cannot write one, for example because the contents folder is read-only. Until now iHub
+started with a key that was lost at the next restart, together with every secret, token and file
+encrypted under it.
+
+**What to do:** restore a damaged key file from a backup, or set `TOKEN_ENCRYPTION_KEY` to the
+key it held; `npm run storage:check` fails on a damaged key file. Without a key file, make the
+contents folder writable or set `TOKEN_ENCRYPTION_KEY` (generate one with `openssl rand -hex 32`).
+The check does not test whether the folder is writable, so it can pass in this case.
+
+**If you do nothing:** the server stops at start with a `Cannot start:` line in the log that names
+the problem.
+**Learn more:** [Encryption Key Management](../../encryption-key-management.md#troubleshooting)
+
+## The Docker Image Is Built on Debian Instead of Alpine
+
+**For:** operators · **Action:** check, only if you build your own image on top of ours
+
+**Affects you if:** your own Dockerfile starts `FROM` the iHub image and installs packages with
+`apk`, or calls `/sbin/tini` or other Alpine paths.
+
+The iHub Docker image now uses Debian slim (`node:26-trixie-slim`) instead of Alpine. Entity models
+for guardrails then run on the native runtime, about five times faster. The user keeps UID 100 and
+GID 101, so mounted volumes work as before. The image is about 150 MB larger.
+
+**What to do:** in your own Dockerfile, install packages with
+`apt-get update && apt-get install -y <package>` instead of `apk add`. `tini` is now
+`/usr/bin/tini`.
+
+**If you do nothing:** building your own image fails at the `apk` step. Images that only run iHub
+need no change.
+**Learn more:** [Docker Quick Reference](../../DOCKER-QUICK-REFERENCE.md)
+
+## New installations encrypt stored files
+
+**For:** operators · **Action:** check, only if you install iHub fresh
+
+**Affects you if:** you install iHub fresh. Existing installations keep their setting.
+
+A new installation now encrypts uploaded files, extracted text, artifacts and answer evidence on
+disk (`storage.encryption.enabled` is `true` in the shipped `platform.json`). They are encrypted
+with the master key in `contents/.encryption-key` or `TOKEN_ENCRYPTION_KEY`.
+
+**What to do:** back up the master key with the contents folder. To encrypt the files of an
+existing installation too, see the guide below.
+
+**If you do nothing:** a new installation whose master key is lost cannot read its stored files.
+**Learn more:** [Stored Files: S3 and Encryption](../../stored-files.md)
+
+## An unknown key provider for project documents stops ingestion
+
+**For:** operators · **Action:** check, only if you changed `projects.encryption.keyProvider`
+
+**Affects you if:** `projects.encryption.keyProvider` in `platform.json` names anything other
+than `local-file`. Until now iHub quietly used `local-file` instead.
+
+**What to do:** set `projects.encryption.keyProvider` to `local-file`, the only key provider in
+this version.
+
+**If you do nothing:** adding documents to a project fails with an error that names the unknown key
+provider. Documents already stored stay readable.
+**Learn more:** [Encryption Key Management](../../encryption-key-management.md)
+
 ## The Users Group May Run Every Workflow
 
 **For:** admins · **Action:** none, unless only some people should run workflows
@@ -336,6 +405,7 @@ details.
 | Check | Affects you if |
 | --- | --- |
 | [Install Node.js 26](#server-ihub-needs-nodejs-26-or-later) | you run iHub from source with a Node.js you installed yourself |
+| [Give iHub a master key it can keep](#ihub-does-not-start-without-a-master-key-it-can-keep) | `TOKEN_ENCRYPTION_KEY` is not set and `contents/.encryption-key` is damaged, or missing on a read-only contents folder |
 | [Stop all but one server on each contents directory](#a-second-server-on-the-same-contents-directory-refuses-to-start) | you run more than one server or container on one contents directory |
 | [Move scripts from `GET /api/runs` to `GET /api/admin/runs`](#the-admin-run-list-moves-to-apiadminruns) | a script lists runs with `GET /api/runs` or stops other users' runs through `human-events` |
 | [Move scripts from `/api/scheduled-tasks` to `/api/schedules`](#api-scheduled-tasks-move-to-apischedules) | a script or custom client calls `/api/scheduled-tasks` or `/api/admin/scheduled-tasks` |
@@ -468,7 +538,7 @@ them. A workflow that reads a profile's memory file (the iFinder corpus map of
 `stellungnahmen-review-ifinder`) keeps reading it; edit that file on disk from now on. The help
 text of that workflow's **agentProfileId** start field still names the removed endpoint
 `POST /api/admin/agents/profiles/<id>/memory/from-tool`; ignore it. See
-[Agent Factory (Removed)](../../agents.md).
+[Agent Factory (Removed)](../../agent-factory-removed.md).
 
 Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
 pause unattended runs, let them drain, upgrade, resume.

@@ -44,6 +44,8 @@ import { throttledRun } from '../../requestThrottler.js';
 import { httpFetch, redactUrlSecrets } from '../../utils/httpConfig.js';
 import { isDnsFailure } from '../../utils/dnsGuard.js';
 import configCache from '../../configCache.js';
+import { isClearedFor } from '../../../shared/routing/levels.js';
+import { chatLevelOf } from '../routing/chatLevels.js';
 import config from '../../config.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import ApiKeyVerifier from '../../utils/ApiKeyVerifier.js';
@@ -78,6 +80,7 @@ import {
   contentGuardrails as defaultContentGuardrails,
   createGuardrailSummary
 } from '../guardrails/contentGuardrails.js';
+import { turnPrecheckOf } from '../guardrails/turnPrechecks.js';
 
 /** Upper bound on runs whose last request hash is kept for request/header dedupe. */
 const MAX_TRACKED_RUN_HASHES = 5000;
@@ -717,10 +720,29 @@ export class LLMClient {
    * @param {Object} [params.telemetry] - { runId, step, segment, purpose, toolExecution,
    *   appId, userId, chatId, reportUser }; `reportUser` names the user on the
    *   usage record when the call carries no `options.user` (workflows, agents)
+   * @param {string} [params.contentLevel] - How sensitive the chat is (automatic model
+   *   routing): the call is refused when the model is not cleared for that level. Left
+   *   out, the level a routed turn of `telemetry.chatId` holds (`routing/chatLevels.js`)
    * @param {Object|false} [params.guardrails] - What the chat's pre-check checked
    *   already (`{ checkedHashes }`); `false` skips the content guardrails (none do today)
    * @returns {Promise<LLMStream>}
    */
+  /**
+   * Whether a model is cleared for a chat's level under the routing policy as
+   * configured now. Without levels configured every model is.
+   *
+   * @private
+   */
+  _clearedForLevel(model, level) {
+    let levels = null;
+    try {
+      levels = configCache.getModelRouting?.()?.levels || null;
+    } catch {
+      levels = null;
+    }
+    return isClearedFor(levels, model, level);
+  }
+
   async execute(params) {
     const {
       messages: callerMessages,
@@ -747,6 +769,19 @@ export class LLMClient {
         code: LLM_ERROR_CODES.MODEL_NOT_FOUND,
         providerCode: 'MODEL_NOT_CONFIGURED',
         modelId: params.modelId || null
+      });
+    }
+
+    // Automatic model routing: a call that carries the chat's level goes only
+    // to a model cleared for it. A helper call (a title, a summary) that would
+    // reach a model below the level is refused here, never sent.
+    const contentLevel =
+      params.contentLevel || chatLevelOf(telemetry.chatId || options.chatId || null);
+    if (contentLevel && !this._clearedForLevel(model, contentLevel)) {
+      throw new LLMError(`Model ${model.id} is not cleared for this chat`, {
+        code: LLM_ERROR_CODES.INVALID_REQUEST,
+        providerCode: 'MODEL_NOT_CLEARED',
+        modelId: model.id
       });
     }
 
@@ -889,7 +924,7 @@ export class LLMClient {
             this.contentGuardrails.checkInput({
               ...guardrailCall,
               messages,
-              precheck: params.guardrails || null,
+              precheck: params.guardrails || turnPrecheckOf(guardrailCall.runId),
               signal: checkSignal || undefined
             }),
           checkSignal || undefined,

@@ -22,6 +22,9 @@ import { filterDirectoryToolsForUser } from '../peopleDirectory/PeopleDirectoryS
 import { filterBrowserToolsForUser } from '../peopleDirectory/LdapBrowserService.js';
 import { isWebSearchEngineTool } from '../search/webSearchEngines.js';
 import logger from '../../utils/logger.js';
+import { isAgentId } from '../../../shared/agentDefinition.js';
+import { TODO_WRITE_TOOL_ID } from '../agents/agentToolIds.js';
+import { PLAN_SET_TOOL_ID } from '../agents/planToolIds.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import { filterSchedulingTools } from '../scheduler/tasks/toolGate.js';
 import { hasProjectScope, knowledgeToolsFor } from '../knowledge/knowledgeTools.js';
@@ -160,6 +163,21 @@ export async function getToolsForNode(node = {}, language = null, context = {}) 
     systemToolIds: Array.isArray(node.systemTools) ? node.systemTools : [],
     engineToolIds: Array.isArray(node.engineToolIds) ? node.engineToolIds : []
   });
+}
+
+/**
+ * Before its plan, an agent in planned mode only looks around: it is offered
+ * the tools that read, and the plan's steps do the rest. That holds also when
+ * a rule denies `plan_set`: the agent then only reads and answers.
+ *
+ * @param {Object} app
+ * @param {Object[]} tools - Stamped with their side effect.
+ * @returns {Object[]}
+ */
+export function beforeThePlan(app, tools) {
+  return app?.plannedMode || tools.some(tool => tool.id === PLAN_SET_TOOL_ID)
+    ? tools.filter(tool => tool.sideEffect === 'read')
+    : tools;
 }
 
 async function offeredTools(app, language, context, nodeTools) {
@@ -328,6 +346,28 @@ async function offeredTools(app, language, context, nodeTools) {
       appTools = appTools.concat(followUpTools.filter(t => !appTools.some(a => a.id === t.id)));
     } catch (error) {
       logger.error('Error adding the follow-up tools', { component: 'ToolLoader', error });
+    }
+  }
+
+  // Add the tools of agent chats (feature `agents`): how the run ends, and the
+  // search and reading of the agent's earlier chats. Only to a chat turn of an
+  // agent (the app's id has the agent shape, see `agents/agentResolution.js`).
+  if (!nodeTools && context.user && context.chatId && isAgentId(app?.id)) {
+    try {
+      const { agentToolsFor } = await import('../agents/agentTools.js');
+      const agentTools = agentToolsFor({ chatId: context.chatId, language });
+      appTools = appTools.concat(agentTools.filter(t => !appTools.some(a => a.id === t.id)));
+      // An agent in planned mode writes its plan with `plan_set`; the plan
+      // takes the to-do list's place (`agents/planTools.js`).
+      if (app.plannedMode) {
+        const { planSetToolFor } = await import('../agents/planTools.js');
+        const planTools = planSetToolFor({ agent: app.plannedMode, language });
+        if (planTools.length > 0) {
+          appTools = appTools.filter(t => t.id !== TODO_WRITE_TOOL_ID).concat(planTools);
+        }
+      }
+    } catch (error) {
+      logger.error('Error adding the tools of agent chats', { component: 'ToolLoader', error });
     }
   }
 
@@ -507,10 +547,13 @@ async function offeredTools(app, language, context, nodeTools) {
   // `sideEffect`, `dataFlow` and `approvalSource`, resolved from the platform
   // default, the tool or installation, the action and this app. The approval
   // seam of the chat, workflow nodes and scheduled runs reads the stamp.
-  return stampToolApproval(
+  //
+  // A tool a rule denies (`toolApproval.rules.deny`, #3195) is not offered at all.
+  const stamped = stampToolApproval(
     filterSchedulingTools(appTools, context.user),
     app,
     configCache.getPlatform?.() || null,
     { getInstallation: installedIntegrationById }
-  );
+  ).filter(tool => tool?.denied !== true);
+  return beforeThePlan(app, stamped);
 }

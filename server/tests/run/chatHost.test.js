@@ -19,7 +19,13 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { ChatHost, loopStartOf } from '../../services/run/hosts/ChatHost.js';
+import {
+  ChatHost,
+  answerFields,
+  limitOriginOf,
+  loopStartOf,
+  turnBudgets
+} from '../../services/run/hosts/ChatHost.js';
 import { pausedTurnTranscript } from '../../services/chat/chatToolApproval.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../../services/loop/nudges.js';
 import ChatService from '../../services/chat/ChatService.js';
@@ -535,10 +541,102 @@ describe('the stored activity of a turn picked up after a restart', () => {
         chatId: CHAT_ID,
         runId: RUN_ID,
         summary: { status: 'completed', content: 'Both closed.' },
+        message: answerFields(turn),
         clientConnected: false
       });
       const { messages } = await repository.getMessages(CHAT_ID);
       assert.deepEqual(callIdsOf(messages.at(-1).activity), ['c1', 'c2']);
+      assert.equal(messages.at(-1).model, 'gpt-4o', 'the answer names the model that wrote it');
     });
+  });
+
+  it("stores the model that wrote the answer next to the host's own fields", () => {
+    assert.deepEqual(answerFields({ model: { id: 'gpt-4o' } }, { wake: { id: 'w' } }), {
+      wake: { id: 'w' },
+      model: 'gpt-4o'
+    });
+    assert.deepEqual(answerFields({ model: null }), {}, 'no model, no field');
+    assert.deepEqual(
+      answerFields({ model: { id: 'oa' } }, { model: 'app:summarizer/oa' }),
+      { model: 'app:summarizer/oa' },
+      'the label the inference API set stays'
+    );
+  });
+});
+
+describe('ChatHost: a turn that works until its goal is met', () => {
+  it('runs under the autonomous limits', () => {
+    assert.equal(limitOriginOf({ goalRun: true }), 'autonomous');
+    assert.equal(limitOriginOf({ goalRun: true, user: { scheduledRun: true } }), 'autonomous');
+    assert.equal(limitOriginOf({}), 'interactive');
+    assert.equal(limitOriginOf({ user: { scheduledRun: true } }), 'unattended');
+  });
+
+  it('gets the tool rounds and the token budget of runs.autonomous, no wall clock in the loop', () => {
+    const budgets = turnBudgets({
+      limitOrigin: 'autonomous',
+      limits: { maxToolRounds: 1000, maxTokensPerRun: 2_000_000, maxWallClockMinutes: 240 }
+    });
+    assert.deepEqual(budgets, { maxToolRounds: 1000, maxTokensPerRun: 2_000_000 });
+    // An answer a person waits for has no token budget.
+    assert.deepEqual(turnBudgets({ limitOrigin: 'interactive', limits: { maxToolRounds: 50 } }), {
+      maxToolRounds: 50
+    });
+  });
+
+  it('continues its run after an approval with what the run spent so far', () => {
+    const limits = { maxToolRounds: 1000, maxTokensPerRun: 1000 };
+    const continued = turnBudgets({
+      limitOrigin: 'autonomous',
+      limits,
+      carriedUsage: { promptTokens: 400, completionTokens: 200, totalTokens: 600 }
+    });
+    assert.equal(continued.maxTokensPerRun, 1000);
+    assert.equal(continued.spentTokens, 600);
+    const spent = turnBudgets({
+      limitOrigin: 'autonomous',
+      limits,
+      carriedUsage: { promptTokens: 900, completionTokens: 300 }
+    });
+    assert.equal(spent.spentTokens, 1200);
+    assert.equal(turnBudgets({ limitOrigin: 'autonomous', limits }).spentTokens, undefined);
+  });
+});
+
+describe('ChatHost: compaction checkpoints of the turn', () => {
+  it('keeps them for a kept chat only, filed under the chat owner', () => {
+    const host = new ChatHost(new ChatService({ runTool: async () => ({}) }));
+    const turn = persist => ({
+      runId: 'chat_1',
+      chatId: 'chat-a',
+      controller: new AbortController(),
+      user: { id: 'ada' },
+      refs: { chatId: 'chat-a' },
+      persist
+    });
+    const start = { messages: [] };
+    const kept = host._loopInputs(turn({ ownerId: 'pseudo-7' }), start);
+    assert.equal(kept.persistChat, true);
+    assert.equal(kept.refs.chatOwnerId, 'pseudo-7');
+    assert.equal(kept.refs.userId, 'ada');
+    assert.equal(host._loopInputs(turn({ temporary: true }), start).persistChat, false);
+    assert.equal(host._loopInputs(turn(null), start).persistChat, false);
+  });
+
+  it('gives a turn sent without earlier turns nothing of their checkpoints', () => {
+    const host = new ChatHost(new ChatService({ runTool: async () => ({}) }));
+    const turn = historyIncluded => ({
+      runId: 'chat_1',
+      chatId: 'chat-a',
+      controller: new AbortController(),
+      user: { id: 'ada' },
+      refs: { chatId: 'chat-a' },
+      persist: { ownerId: 'ada' },
+      historyIncluded
+    });
+    const start = { messages: [] };
+    assert.equal(host._loopInputs(turn(false), start).chatHistory, false);
+    assert.equal(host._loopInputs(turn(false), start).persistChat, true, 'its own are kept');
+    assert.equal(host._loopInputs(turn(true), start).chatHistory, true);
   });
 });

@@ -118,7 +118,7 @@ function useAppSettings(
         setStylesLoading(true);
 
         const [modelsData, stylesData] = await Promise.all([
-          fetchModels({ withTranscription }),
+          fetchModels({ withTranscription, withRouters: true }),
           fetchStyles()
         ]);
 

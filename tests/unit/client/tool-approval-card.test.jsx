@@ -24,7 +24,8 @@ import {
 } from '../../../client/src/features/admin/components/integrations/installationApproval';
 import ToolApprovalConfig, {
   toolApprovalFromForm,
-  toolApprovalPatchFromForm
+  toolApprovalPatchFromForm,
+  toolApprovalChangesFromForm
 } from '../../../client/src/features/admin/components/ToolApprovalConfig';
 import { makeAdminApiCall } from '../../../client/src/api/adminApi';
 import {
@@ -414,17 +415,49 @@ describe('installation approval editing', () => {
       false
     );
     const save = makeAdminApiCall.mock.calls.find(([, options]) => options?.method === 'PATCH');
-    expect(save[1].body).toEqual({
-      toolApproval: { defaults: { default: 'always', internal: null, external: 'writes' } }
-    });
+    // Only the field changed here: external stays what is stored, even if
+    // another admin changed it since this card loaded.
+    expect(save[1].body).toEqual({ toolApproval: { defaults: { default: 'always' } } });
   });
 
-  it('the platform patch clears unset defaults with null and removes an empty block', () => {
+  it('a save sends only the fields the admin changed', () => {
+    const saved = {
+      default: '',
+      internal: '',
+      external: 'writes',
+      reviewEnabled: false,
+      reviewModelId: 'small'
+    };
+    expect(toolApprovalChangesFromForm(saved, saved)).toBeNull();
+    expect(toolApprovalChangesFromForm({ ...saved, external: '' }, saved)).toEqual({
+      toolApproval: { defaults: { external: null } }
+    });
+    // Switching the review on sends the switch, not the model nor the defaults.
+    expect(toolApprovalChangesFromForm({ ...saved, reviewEnabled: true }, saved)).toEqual({
+      toolApproval: { review: { enabled: true } }
+    });
+    // A model change alone leaves the switch as another admin left it.
+    expect(toolApprovalChangesFromForm({ ...saved, reviewModelId: 'big' }, saved)).toEqual({
+      toolApproval: { review: { modelId: 'big' } }
+    });
+    // No model, no review.
+    expect(
+      toolApprovalChangesFromForm(
+        { ...saved, reviewEnabled: true, reviewModelId: '' },
+        {
+          ...saved,
+          reviewEnabled: true
+        }
+      )
+    ).toEqual({ toolApproval: { review: { modelId: null, enabled: false } } });
+  });
+
+  it('the platform patch clears unset defaults with null and leaves rules and hooks alone', () => {
     expect(toolApprovalPatchFromForm({ default: 'always', internal: '', external: '' })).toEqual({
       toolApproval: { defaults: { default: 'always', internal: null, external: null } }
     });
     expect(toolApprovalPatchFromForm({ default: '', internal: '', external: '' })).toEqual({
-      toolApproval: null
+      toolApproval: { defaults: null }
     });
   });
 });

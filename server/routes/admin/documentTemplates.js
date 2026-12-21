@@ -60,7 +60,8 @@ const ASSET_TYPES = {
   docx: SAMPLE_TYPES.docx,
   dotx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
   pptx: SAMPLE_TYPES.pptx,
-  potx: 'application/vnd.openxmlformats-officedocument.presentationml.template'
+  potx: 'application/vnd.openxmlformats-officedocument.presentationml.template',
+  pdf: SAMPLE_TYPES.pdf
 };
 
 /**
@@ -87,6 +88,7 @@ function handle(operation, handler) {
 function assetInSlot(template, slot) {
   if (slot === 'wordTemplate') return template.docx.template;
   if (slot === 'powerpointTemplate') return template.pptx.template;
+  if (slot === 'pdfTemplate') return template.pdf.template;
   return undefined;
 }
 
@@ -105,6 +107,19 @@ async function describeFiles(template) {
       );
     } catch (error) {
       out.powerpointTemplate = { error: error.message };
+    }
+  }
+  if (template.pdf?.template) {
+    try {
+      const { checkTemplateAsset } =
+        await import('../../services/documents/templates/templateAssets.js');
+      out.pdfTemplate = await checkTemplateAsset(
+        'pdfTemplate',
+        await readTemplateAsset(template.id, template.pdf.template),
+        'pdf'
+      );
+    } catch (error) {
+      out.pdfTemplate = { error: error.message };
     }
   }
   if (template.docx.template) {
@@ -229,7 +244,9 @@ export default function registerAdminDocumentTemplatesRoutes(app) {
     adminAuth,
     handle('read', async (req, res) => {
       const template = await getTemplate(req.params.id, { includeDisabled: true });
-      const name = template ? assetInSlot(template, req.params.slot) : null;
+      // Only Office files have a theme to read colours from.
+      const office = ['wordTemplate', 'powerpointTemplate'].includes(req.params.slot);
+      const name = template && office ? assetInSlot(template, req.params.slot) : null;
       if (!name || !referencedAssets(template).includes(name)) {
         throw new ServiceError('NOT_FOUND', 'File not found.');
       }

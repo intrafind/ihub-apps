@@ -50,7 +50,11 @@ import { buildContentDisposition } from '../utils/safeContentDisposition.js';
 import configCache from '../configCache.js';
 import { canUserAccessResource } from '../utils/authorization.js';
 import { appAllowsUserProjects } from '../../shared/appProjects.js';
-import { isUnresolvedUserAppId, resolveAppForChat } from '../services/userApps/resolveApp.js';
+import {
+  isStoreGrantedApp,
+  isUnresolvedUserAppId,
+  resolveAppForChat
+} from '../services/userApps/resolveApp.js';
 import runLog from '../services/loop/RunLog.js';
 import { isAnonymousUser, resolvePrincipal } from '../services/loop/runIdentity.js';
 import { authorizeChat } from '../services/chat/chatAccess.js';
@@ -199,6 +203,7 @@ export function messageTurnRequestOf(req) {
     language: body.language || req.headers['accept-language']?.split(',')[0],
     clientTimezone: body.clientTimezone || null,
     toolApprovalCapable: body.toolApprovalCapable,
+    guardrailConfirmation: body.guardrailConfirmation,
     origin: 'person',
     bypassAppPrompts: body.bypassAppPrompts,
     requestedSkills: body.requestedSkills,
@@ -207,6 +212,7 @@ export function messageTurnRequestOf(req) {
     ephemeral: body.ephemeral,
     mcpAppContext: body.mcpAppContext,
     voiceMode: body.voiceMode,
+    ...(body.goal ? { goal: body.goal } : {}),
     projectId: body.projectId,
     projects: body.projects,
     testProjectId: body.testProjectId,
@@ -471,7 +477,7 @@ async function appOfChat(appId, req) {
   if (isUnresolvedUserAppId(appId, found)) throw new ServiceError('NOT_FOUND', 'App not found');
   const app = found?.app || null;
   if (!app) return { app: null, personal: false };
-  if (found.userApp) return { app, personal: true };
+  if (isStoreGrantedApp(found)) return { app, personal: true };
   if (app.enabled === false && !canUserAccessResource(req.user, 'apps', app.id)) {
     return { app: null, personal: false };
   }
@@ -1414,7 +1420,8 @@ export default function registerChatRoutes(app, deps = {}) {
         user: req.user,
         chatModel: chatModelOf(chat),
         appId: chat.appId,
-        language: req.headers['accept-language']?.split(',')[0]
+        language: req.headers['accept-language']?.split(',')[0],
+        contentLevel: chat.sensitivity?.level ?? null
       });
       // A temporary chat ran with its project's knowledge but was left off
       // the project's page; kept, it belongs there like any chat.

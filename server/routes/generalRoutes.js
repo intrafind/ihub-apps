@@ -11,16 +11,18 @@ import { authRequired } from '../middleware/authRequired.js';
 import { buildServerPath, getRelativeRequestPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { responseEtag } from '../utils/etag.js';
-import { getStorage, isStorageReady } from '../storage/bootstrap.js';
+import { describeBlobStorage, getStorage, isStorageReady } from '../storage/bootstrap.js';
 import { getTelemetryHealth } from '../telemetry/exportStatus.js';
 import { getAppVersion } from '../utils/versionHelper.js';
 import { describeWebSearchAvailability } from '../services/tools/webSearchResolver.js';
 import { withoutUsageGuideContent } from '../utils/appUsageGuide.js';
 import { isUserAppId } from '../../shared/userAppContent.js';
+import { isAgentId } from '../../shared/agentDefinition.js';
 import {
   USER_APP_SCOPES,
   listUserAppsFor,
-  readUserAppFor
+  readUserAppFor,
+  resolveAppForChat
 } from '../services/userApps/resolveApp.js';
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import { getContentsPath } from '../utils/contentsPath.js';
@@ -398,7 +400,12 @@ export default function registerGeneralRoutes(app, { getLocalizedError }) {
       // `chats.persistence` reports false, which is indistinguishable from
       // the feature being switched off. The probe stays green and, once the
       // boot log has rotated, there is nothing left to query.
-      storage: { ready: isStorageReady(), provider: getStorage()?.name ?? null },
+      storage: {
+        ready: isStorageReady(),
+        provider: getStorage()?.name ?? null,
+        // Where blobs are stored (`default` or `s3`) and the last check of it.
+        blobs: describeBlobStorage()
+      },
       // Whether telemetry is on and exporting, so "dashboards are flat" can be
       // told apart from "telemetry is off" or "the collector is unreachable".
       // The probe is public: state per signal only, no endpoint, header,
@@ -452,6 +459,28 @@ export default function registerGeneralRoutes(app, { getLocalizedError }) {
     // A personal app: its owner and its shares decide, not the group
     // permission `apps`. Unknown, forbidden and "the feature is off" are one
     // 404. A config app that happens to have such an ID goes on below.
+    // An agent (feature `agents`): the app its chat runs with, for its owner
+    // only; anyone else gets the 404 of an unknown ID.
+    if (isAgentId(appId)) {
+      const found = await resolveAppForChat(appId, req.user, { req });
+      if (!found?.app) {
+        const errorMessage = await getLocalizedError('appNotFound', {}, language);
+        throw new ServiceError('NOT_FOUND', errorMessage);
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      const { system: _system, ...body } = found.app;
+      const availability = await describeWebSearchAvailability(body, req.user);
+      return res.json({
+        ...body,
+        agent: {
+          id: found.agent.record.id,
+          version: found.agent.version,
+          // A fixed agent follows its workflow: the chat offers no "Work until done".
+          mode: found.agent.record.content?.mode === 'fixed' ? 'fixed' : 'free'
+        },
+        ...(availability ? { websearchAvailability: availability } : {})
+      });
+    }
     if (isUserAppId(appId)) {
       const personal = await readUserAppFor(appId, req.user, { req });
       if (!personal) {

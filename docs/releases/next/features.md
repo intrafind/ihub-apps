@@ -15,6 +15,149 @@ A bell in the sidebar now tells you what finished, failed or was shared while yo
 
 **Learn more:** [Notifications](../../notifications.md)
 
+## Diagrams, Shapes and Icons in Generated Presentations
+
+**For:** users · **Available:** on by default, in apps with the `pptx` skill
+
+Presentations the assistant creates are no longer limited to text, cards and charts. A slide can now
+show a 2 × 2 matrix, a timeline, a funnel, an agenda or a quote, icons on cards and steps, and freely
+placed shapes with lines and arrows, such as a hub with spokes or an architecture.
+
+Everything stays an editable PowerPoint shape in your template's colours. Before you get the deck,
+the assistant also checks it for unfinished text, repeated titles and long runs of bullet slides.
+
+![Generated slides with icons on cards, a matrix, a timeline and shapes with arrows](../../assets/screenshots/releases/pptx-diagrams-shapes-icons.png)
+
+**Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
+
+## Test Presentations Built From Scripts
+
+**For:** admins · **Available:** off by default (Preview)
+
+To compare a freer way of building decks, switch on **Admin → Features → Presentations from
+scripts** (`pptxScripts`) and add the `pptx-script` skill to a test app. The model then writes a
+PptxGenJS script that places every shape itself, in your template's colours and fonts.
+
+The script runs on the iHub server in its own Node.js process, without file writes, programs or
+network, for at most 60 seconds. This is no full sandbox: use it only with models and users you trust.
+
+**Learn more:** [Document Templates → Presentations from scripts](../../document-templates.md#presentations-from-scripts-preview)
+
+## Print Your Company's PDF Template Under Every PDF Page
+
+**For:** admins · **Available:** on by default; upload a PDF template to use it
+
+A document template can hold a **PDF template** again: a PDF with one page, such as your logo,
+colour bands and footer lines. iHub prints it under every page of the PDFs it creates, the cover
+page too, and PDFs take its page size. Upload it in **Admin → Customization → Document templates →
+PDF template**, then set the PDF margins so that the text stays clear of it.
+
+A first-page letterhead and a following-pages letterhead are not coming back: the PDF template is the
+same on every page.
+
+**Learn more:** [Document templates → PDF](../../document-templates.md#pdf)
+
+## See which model wrote each answer
+
+**For:** users · **Available:** on by default
+
+Open **About this answer** under an answer to see the name of the model that wrote it. You see it
+on every answer, also after you reopen a chat. When automatic model routing picks the model for you
+later, this is where you see its choice. Answers written before this update show no model.
+
+**Learn more:** [Answer Sources](../../answer-sources.md)
+
+## See how sensitive chats are before automatic model routing
+
+**For:** admins · **Available:** off by default; switch it on in a file
+
+Automatic model routing will send each chat turn only to models you cleared for how sensitive it
+is. Its first part, **observe mode**, counts how many turns contain bank details, tax ids, secrets
+or your own words, and whether a cleared model exists for them. It changes nothing: chats keep
+their models.
+
+- Clear a model with `dataHandling.maxSensitivity` in its configuration.
+- The counts are in the telemetry metric `ihub.routing.decisions`, without text or names.
+
+Switch it on in `contents/config/modelRouting.json` (`mode: "observe"`).
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md)
+
+## Let iHub pick a cleared model for each message
+
+**For:** admins · **Available:** off by default; switch it on in a file
+
+Your users can choose **Automatic** (Automatisch) in the model picker. iHub then runs each message
+on a model you cleared for how sensitive the chat is. A chat never goes down a level, and a message
+with no cleared model is refused instead of sent elsewhere.
+
+- **About this answer** names the model and says that Automatic picked it and why.
+- A chat above the lowest level shows a lock with the level's name in its header.
+- Chat titles and summaries also go only to cleared models.
+
+Switch it on in `contents/config/modelRouting.json` (`mode: "route"`, or one app in `appModes`).
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md)
+
+## Let a Review Model Decide Which Tool Calls Need a Person
+
+**For:** admins · **Available:** off by default; switch it on and choose a model
+
+People who approve every tool call stop reading the cards. With **Review before asking**, a model
+you choose looks at a call first. If the call is plainly what the person asked for, it runs without
+an approval card. Otherwise the card appears as before.
+
+- **Always ask** rules, hooks that ask, new or changed actions and runs nobody started still ask a
+  person every time.
+- If the review fails or takes too long, the card appears.
+- In the chat, the call says **approved by the automatic review**. Every decision is in the audit log.
+
+Switch it on in **Admin → Security → Tool approval** (`toolApproval.review`).
+
+**Learn more:** [Tool Approval → Review before asking](../../tool-approval.md#review-before-asking)
+
+## See What Fills a Chat's Context
+
+**For:** users · **Available:** on by default, for models with a known context window
+
+Select the token counter above the chat input to see what fills the model's context window: the
+app's instructions, the tools, the conversation and, while an answer runs, its tools' results. You
+also see the room kept for the answer and what is still free. This shows whether a new chat or
+fewer attachments would help.
+
+**Learn more:** [User Guide → The chat input](../../user-guide.md#the-chat-input)
+
+## Decide for Many Tools at Once, and Ask Your Own Policy Service
+
+**For:** admins · **Available:** on by default; nothing changes until you add a rule or hook
+
+In **Admin → Security → Tool approval → Rules and hooks** you can now name tools by pattern.
+
+- **Never run**, **Always ask** and **Run without asking**, for example `mcp:*:delete_*` for every delete tool on every MCP server. Never run wins.
+- A tester shows which rule matches a tool.
+- Hooks send a matching call to your policy service. Before the call it answers allow, deny or ask. After the call it can replace the result, for example to remove personal data. A sign-in request from one of your integrations is never sent to a hook. A hook needs an https address, unless the service runs on the same machine.
+- Every refusal is written to the audit log.
+
+![Rules and hooks with the tester](../../assets/screenshots/releases/tool-rules-and-hooks.png)
+
+**Learn more:** [Tool Approval → Rules by pattern](../../tool-approval.md#rules-by-pattern)
+
+## Keep Stored Files in S3, Encrypted
+
+**For:** operators · **Available:** when you configure it
+
+iHub can now keep uploaded files, extracted text, artifacts and answer evidence in an S3 bucket
+instead of on local disk. Any S3-compatible service works, such as AWS S3, MinIO or Ceph. Set
+`storage.blobs.provider` to `s3` in `platform.json` and restart.
+
+- With `storage.encryption.enabled`, every stored file is encrypted before it is written, on local
+  disk and in the bucket, with the installation's master key.
+- `npm run storage:check` checks the settings before a restart and names what is wrong.
+- `npm run storage:copy-blobs` copies the files already on disk into the bucket.
+- `npm run storage:encrypt` encrypts files that were stored before encryption was on.
+
+**Learn more:** [Stored Files: S3 and Encryption](../../stored-files.md)
+
 ## Ask a Group to Approve a Workflow Step (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
@@ -75,11 +218,33 @@ You can now stop content from reaching a model or an answer, or only watch for i
 - It observes, warns or blocks, on the message, the answer or both, for the whole platform or for some apps, models or groups.
 - Every model call passes the guardrails: chats, workflows, agents, scheduled tasks and the API.
 - Manage them under **Admin → Platform → Guardrails**: start from a template, try a sample, see the hits of the last 7 days before you switch to warn or block.
+- In a chat, a guardrail that warns or blocks shows a dialog: it names the guardrail and what it found, and keeps your text so you can edit it. Where you allow it, people can **Send anyway**, with a reason if you ask for one. The chat marks such a message.
+- A guardrail can also check a message while it is typed. People then see what it found and can send the message with placeholders instead. Start it in test mode, which only counts.
 - **Usage Reports → Safety** shows what the guardrails did and where. Matched text is never stored.
 - The guardrail **Secrets of this installation** blocks a message or an answer that contains a key or password of this iHub. It is on in new installations. An update adds it switched off, and guardrails you already have stay as they are: turn it on under **Admin → Platform → Guardrails**.
 
 **Learn more:** [Content Guardrails](../../guardrails.md)
 
+
+## Measure a Guardrail Before It Warns or Blocks
+
+**For:** admins · **Available:** under **Admin → Platform → Guardrails → Evaluation**
+
+You can now test a guardrail on sample texts before it acts on real messages.
+
+- Pick a set of sample texts, German or English, and the guardrails to measure.
+- Write your own sample texts and mark what a guardrail should find, or upload them as a JSONL or CSV file.
+- The result shows per kind how much was found, missed or found by mistake, as precision and recall.
+- Select a number to read the texts behind it.
+- The guardrail list and the switch to warn or block show the last result, and **Stale** after a change.
+- Measure an entity model or an NER service you run yourself, for names and addresses. iHub ships none.
+- Compare two evaluations to see whether a change helped, and see for a model which minimum confidence gives the best balance.
+
+The shipped sample texts are made up, and your own are stored encrypted. Nothing of a real chat is used.
+
+![Result of the guardrail Personal data on the German sample texts: per kind the expected, right, missed and invented passages, precision and recall](../../assets/screenshots/releases/guardrail-evaluation-result.png)
+
+**Learn more:** [Evaluate a Guardrail](../../guardrails-evaluation.md)
 ## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
@@ -787,3 +952,66 @@ export certificates. You no longer need OpenSSL to convert it to PEM files first
 - `SSL_CA` works with a PFX file too.
 
 **Learn more:** [Running with SSL/HTTPS](../../ssl-https-setup.md#using-a-pfx--pkcs12-file-for-example-on-windows)
+
+## Agents That Work on a Goal for You (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Agents** switched on and the group permission **Use agents**
+
+People can now create agents of their own under **Agents** in the sidebar. An agent has a name, a
+goal and instructions. Every chat with it starts from those and from what it remembers.
+
+- An agent runs as the person who created it, with their rights and connections. Nobody else sees it.
+- Its page shows what each chat ended with (**Done**, **Nothing to do**, **Blocked**, **Needs attention**), what is still open, and the chats that wait for you.
+- Its **Memory** can be read and changed.
+- For a task of several steps, the agent keeps a to-do list. The answer's activity shows it as a checklist of what is done, in progress and open.
+- An agent can follow a fixed procedure: one of your workflows, at the version you chose. Every message starts the workflow.
+- Under **What it can use**, an agent gets web search, files, projects, skills and connected systems, with only the actions you switch on.
+
+To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
+only that group **Use agents** under **Admin → Groups**.
+
+**Learn more:** [Agents](../../agents.md)
+
+## Agents Work Until Your Goal Is Reached (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Work Until Done** switched on, in chats with an agent
+
+In a chat with an agent, people can now select **Work until done** and send a goal, optionally with
+**Done when**. The agent keeps working on its own. After each answer a check decides whether the
+goal is met. If not, the agent gets the reason and goes on.
+
+- The agent stops when the goal is met, when it cannot be reached (**Blocked**), or when it makes no progress (**Needs attention**).
+- The answer lists every check with its reason.
+- A goal has larger limits than a normal answer: 4 hours, 1000 tool rounds and 2 million tokens by default, set under **Admin → Platform → Limits & retention → Runs**. At a limit the agent goes on by itself in a new run, up to 3 times. Only then does the chat need attention, and it says which limit it reached.
+- The agent can search an earlier, shortened tool result for a word instead of reading it again in full.
+
+Each check is one extra model call, charged to the person in the chat.
+
+**Learn more:** [Agents](../../agents.md#let-an-agent-work-until-done)
+
+## Agents Can Plan Their Work First (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Agents With a Plan** switched on
+
+An agent can now work **With a plan**. It first reads what it needs with tools that change nothing,
+then writes its steps and what "done" means. The plan runs step by step, and a final check compares
+the result with it.
+
+- If you choose **Ask me to approve each plan before it runs**, the chat shows the plan with a cost estimate, and you choose **Approve**, **Request changes** or **Cancel**.
+- A plan can repeat steps for each item it found, ask you to choose between two ways, and call a tool directly. A loop that calls a tool needing approval asks you once, with every item listed.
+- While a plan runs, the agent can change the steps that have not started. Your approval covers these changes unless you switch that off; then the chat asks you again.
+- Scheduled runs of an agent that asks for approval wait for you each time.
+- The answer shows the plan in one card: each step with its status, and a history of what the agent changed and why. A reopened chat shows the same while the run is still kept.
+- When a plan has finished, **Save as workflow** on its card keeps it as one of your own workflows and opens it in the step editor (with **Admin → Features → Personal workflows** switched on).
+
+**Learn more:** [Agents](../../agents.md#let-an-agent-plan-its-work)
+
+## Long Chats Keep What Earlier Turns Found
+
+**For:** users · **Available:** on by default, in every stored chat
+
+When a long answer fills the model's context, iHub condenses older search and tool results into short notes. These notes and the results they came from are now kept with the chat (a large result is kept shortened). When the app sends the chat history, the next message in the same chat starts from them, and the assistant can read a full result again instead of searching once more. Before, they were gone once the answer was finished.
+
+Incognito chats keep no notes or results for later messages. Their messages are stored only until the chat is deleted or its retention ends.
+
+**Learn more:** [Agent loop → Findings digest](../../agent-loop.md)

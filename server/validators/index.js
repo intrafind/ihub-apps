@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { mcpAppContextSchema } from '../services/mcp/mcpAppContext.js';
 import { CHAT_ON_BUSY_MODES } from '../../shared/runEvents.js';
+import { MAX_GOAL_DONE_WHEN_CHARS } from '../../shared/goalRuns.js';
 export { zSafeId } from './common.js';
 
 export {
@@ -183,7 +184,20 @@ export const chatPostSchema = {
      * that needs approval is refused with `APPROVAL_REQUIRED_NO_USER`
      * instead of pausing a turn nobody can resume.
      */
-    toolApprovalCapable: z.boolean().optional()
+    toolApprovalCapable: z.boolean().optional(),
+    /**
+     * The answer to a content guardrail's warning or overridable refusal
+     * (#4432): the confirmation the server gave with `GUARDRAIL_WARNING` or
+     * `GUARDRAIL_BLOCKED`, sent back with the same message ("Send anyway"),
+     * and the person's reason when the guardrail asks for one.
+     */
+    guardrailConfirmation: z
+      .object({
+        token: z.string().min(1).max(2048),
+        reason: z.string().max(500).optional()
+      })
+      .strict()
+      .optional()
   })
 };
 
@@ -208,6 +222,15 @@ export const chatMessageSchema = {
      * answer this message instead (`supersede`). Without it a busy chat answers 409
      * `CHAT_BUSY`.
      */
-    onBusy: z.enum(CHAT_ON_BUSY_MODES).optional()
+    onBusy: z.enum(CHAT_ON_BUSY_MODES).optional(),
+    /**
+     * Work until done (feature `goalRuns`, agent chats only): the message is the
+     * goal, `doneWhen` says when it is met. After each turn a check decides
+     * whether the agent goes on (`services/agents/goalCheck.js`).
+     */
+    goal: z
+      .object({ doneWhen: z.string().trim().max(MAX_GOAL_DONE_WHEN_CHARS).optional() })
+      .strict()
+      .optional()
   })
 };

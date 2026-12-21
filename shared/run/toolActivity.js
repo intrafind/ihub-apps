@@ -336,6 +336,41 @@ function compactionRows(run, finished) {
 }
 
 /**
+ * One row per goal check of a run that works until done (`goal/checked`):
+ * the verdict, the reason and what followed are the server's; nothing is
+ * worked out here.
+ */
+function goalCheckRows(run, finished) {
+  const rows = [];
+  for (const entry of run.goalChecks || []) {
+    if (!entry?.checkId) continue;
+    let status = entry.status === 'completed' ? 'completed' : 'running';
+    // A turn that ended while the check ran never got its verdict.
+    if (status === 'running' && finished) status = 'stopped';
+    rows.push({
+      at: Date.parse(entry.at),
+      item: {
+        id: entry.checkId,
+        kind: 'goal_check',
+        toolId: null,
+        name: '',
+        status,
+        check: Number.isInteger(entry.check) ? entry.check : null,
+        verdict: entry.verdict || null,
+        reason: typeof entry.reason === 'string' && entry.reason ? entry.reason : null,
+        outcome: entry.outcome || null,
+        step: Number.isInteger(entry.step) ? entry.step : null,
+        details: [],
+        sources: [],
+        error: null,
+        durationMs: null
+      }
+    });
+  }
+  return rows;
+}
+
+/**
  * Put the skill rows among the tool rows by time: each before the first tool
  * call that started at or after the skill was activated (the user's `/name` precedes
  * every call of the turn; a model activation follows its own `activate_skill`
@@ -544,11 +579,15 @@ function callRow(run, { tool, stream }, finished, stepped = false) {
   const url = kind === 'fetch' ? urlOf(args) : null;
   const documentId = kind === 'fetch' ? documentIdOf(args) : null;
   const title = tool?.title || stream?.title || null;
+  // The to-do list the server checked for this call (`todo/updated`); never
+  // worked out here from the call's arguments.
+  const callId = tool?.callId ?? stream.callId;
+  const todo = Array.isArray(run.todoLists?.[callId]) ? run.todoLists[callId] : null;
   return {
     // A call that announced itself appeared when its first frame did.
     at: Date.parse(stream?.firstSeenAt ?? tool?.startedAt),
     item: {
-      id: tool?.callId ?? stream.callId,
+      id: callId,
       kind,
       toolId,
       // The action as the user reads it ("Search people"), else the id the model used.
@@ -562,6 +601,8 @@ function callRow(run, { tool, stream }, finished, stepped = false) {
       origin: tool?.activityOrigin || stream?.activityOrigin || null,
       // The server says the hits are on the open web: a share keeps them.
       publicHits: tool?.publicHits === true ? true : undefined,
+      // Ran without a card: the admin's review model let it (#4485).
+      approvedBy: tool?.approvedBy === 'review' ? 'review' : undefined,
       // What the server declared the call came to: the hits of a search (0
       // included), whether a read delivered text (`opened`, `empty`). null =
       // not declared, never worked out from `sources`.
@@ -573,7 +614,9 @@ function callRow(run, { tool, stream }, finished, stepped = false) {
       query,
       url,
       documentId,
-      details: toolDetails(args, shownArgs(args, { query, url, documentId })),
+      // A to-do list shows as its checklist, not as its arguments.
+      details: todo ? [] : toolDetails(args, shownArgs(args, { query, url, documentId })),
+      ...(todo ? { todo } : {}),
       sources: Array.isArray(tool?.sources) ? tool.sources : [],
       error: tool?.error?.message || null,
       // A page read the per-turn cap (`websearch.maxPageReads`) refused.
@@ -713,8 +756,8 @@ export function buildToolActivity(run) {
     .map(call => callRow(run, call, finished, stepped))
     .filter(Boolean);
   const placed = mergeSkillRows(
-    mergeSkillRows(toolRows, skillRows(run)),
-    compactionRows(run, finished)
+    mergeSkillRows(mergeSkillRows(toolRows, skillRows(run)), compactionRows(run, finished)),
+    goalCheckRows(run, finished)
   );
   const items = foldSkillItems(placed.map(row => row.item));
   const native = nativeSearchRow(run, finished);

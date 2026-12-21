@@ -545,6 +545,7 @@ function RowLine({ icon, children }) {
 function ActivityItem({ item, stalled = false, details = false }) {
   if (item.kind === 'skill') return <SkillRow item={item} />;
   if (item.kind === 'compaction') return <CompactionRow item={item} details={details} />;
+  if (item.kind === 'goal_check') return <GoalCheckRow item={item} />;
   // A call whose arguments were never seen to start (still being written,
   // waiting for approval, stopped or refused first) knows no query or page yet:
   // it reads as a plain call, whatever the server said it is.
@@ -708,6 +709,42 @@ function CompactionRow({ item, details }) {
   );
 }
 
+/**
+ * A goal check of a run that works until done: the verdict and its reason,
+ * and what followed (the agent goes on, or the goal ended). All of it is the
+ * server's.
+ */
+function GoalCheckRow({ item }) {
+  const { t } = useTranslation();
+  const running = item.status === 'running';
+  const met = item.outcome === 'met';
+  const goesOn = item.outcome === 'continue';
+  const open = !running && !met && !goesOn && item.status === 'completed';
+  let icon;
+  if (running) icon = <BusyIcon />;
+  else if (met) icon = <Icon name="check-circle" size="sm" className="text-success" />;
+  else if (open) icon = <Icon name="exclamation-triangle" size="sm" className={ATTENTION} />;
+  else icon = <Icon name="flag" size="sm" className="text-fg-muted" />;
+  let label;
+  if (running) label = t('toolActivity.goal.running', { check: item.check });
+  else if (item.status === 'stopped') label = t('toolActivity.goal.stopped', { check: item.check });
+  else label = t(`toolActivity.goal.outcome.${item.outcome || 'failed'}`, { check: item.check });
+  return (
+    <li data-testid="goal-check-row">
+      <RowLine icon={icon}>
+        <span
+          className={`min-w-0 break-words ${running ? ACTIVE_LABEL : ''} ${open ? ATTENTION : ''}`}
+        >
+          {label}
+        </span>
+      </RowLine>
+      {item.reason && !running && (
+        <p className="mt-0.5 ms-5.5 break-words text-fg-muted-strong">{item.reason}</p>
+      )}
+    </li>
+  );
+}
+
 /** The queries a search row shows: a provider-run search lists its own, a tool call has one. */
 function queriesOf(item) {
   if (item.native) return item.queries;
@@ -725,6 +762,12 @@ function rowFacts(t, item, { count = null } = {}) {
   }
   if (item.integration) {
     facts.push({ key: 'via', text: t('toolActivity.via', { name: item.integration }) });
+  }
+  if (item.approvedBy === 'review') {
+    facts.push({
+      key: 'reviewed',
+      text: t('toolActivity.approvedByReview', 'approved by the automatic review')
+    });
   }
   if (item.status === 'error') {
     facts.push({ key: 'failed', text: failedLabel(t), tone: 'failed' });
@@ -848,10 +891,68 @@ function ToolRow({ item, stalled, details }) {
       </RowLine>
       <ProgressLine item={item} />
       {stalled && <ActivityHint kind="stalled" />}
+      {item.todo && <TodoChecklist items={item.todo} />}
       <ItemOutcome item={item} />
       <ItemDetails item={item} show={details} />
       <ItemError item={item} />
     </li>
+  );
+}
+
+/**
+ * An agent's to-do list as the call set it: the server checked the list and
+ * sent it with the call (`todo/updated`).
+ */
+function TodoChecklist({ items }) {
+  const { t } = useTranslation();
+  const done = items.filter(entry => entry.status === 'done').length;
+  return (
+    <div className="mt-1 ms-5.5" data-testid="todo-checklist">
+      <p className="text-fg-muted">
+        {t('toolActivity.todo.label')} ·{' '}
+        {t('toolActivity.todo.summary', { done, total: items.length })}
+      </p>
+      <ul className="mt-0.5 space-y-0.5">
+        {items.map((entry, index) => {
+          const status = ['done', 'in_progress'].includes(entry.status) ? entry.status : 'pending';
+          let icon;
+          if (status === 'done')
+            icon = <Icon name="check-circle" size="sm" className="text-success" />;
+          else if (status === 'in_progress')
+            icon = <Icon name="arrow-right" size="sm" className="text-fg-muted-strong" />;
+          else
+            icon = (
+              <span
+                aria-hidden="true"
+                className="inline-block h-3 w-3 rounded-full border border-current text-fg-muted"
+              />
+            );
+          return (
+            <li
+              key={`${index}:${entry.text}`}
+              className="flex items-start gap-1.5"
+              data-status={status}
+            >
+              <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
+                {icon}
+              </span>
+              <span className="sr-only">{t(`toolActivity.todo.status.${status}`)}: </span>
+              <span
+                className={`min-w-0 break-words ${
+                  status === 'done'
+                    ? 'text-fg-muted line-through'
+                    : status === 'in_progress'
+                      ? ACTIVE_LABEL
+                      : 'text-fg-muted-strong'
+                }`}
+              >
+                {entry.text}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

@@ -32,7 +32,18 @@ export const fetchNotifications = ({ limit, cursor, unread } = {}) => {
 };
 
 /** @returns {Promise<{unread: number, latestId: string|null}>} */
-export const fetchNotificationSummary = () => call(() => apiClient.get('/notifications/_summary'));
+/**
+ * The unread count and the newest id. `language` is the one the announcements are read in,
+ * so the summary and the list ask iFinder in the same language.
+ *
+ * @param {string} [language]
+ */
+export const fetchNotificationSummary = language =>
+  call(() =>
+    apiClient.get(
+      `/notifications/_summary${language ? `?language=${encodeURIComponent(language)}` : ''}`
+    )
+  );
 
 /**
  * Mark notifications read: some by id, or every one up to a time.
@@ -80,7 +91,10 @@ export const markAnnouncementRead = id =>
 export const hideAnnouncement = id => call(() => apiClient.post(`/announcements/${seg(id)}/_hide`));
 
 /** Admin: every announcement with its counts, and iFinder's. */
-export const fetchAdminAnnouncements = () => call(() => apiClient.get('/admin/announcements'));
+export const fetchAdminAnnouncements = language =>
+  call(() =>
+    apiClient.get('/admin/announcements', language ? { params: { language } } : undefined)
+  );
 
 /** Admin: create one. */
 export const createAnnouncement = body => call(() => apiClient.post('/admin/announcements', body));

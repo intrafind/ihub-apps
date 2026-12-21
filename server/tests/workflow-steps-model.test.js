@@ -517,6 +517,8 @@ describe('model steps on the run service', () => {
     assert.equal(first.output.text, 'Two claims are open.');
     assert.equal(first.evidence.runId, executionId);
     assert.equal(first.evidence.segment, 'step:look');
+    // The record came from outside: a later change of a plan reads that (`planTools.js`).
+    assert.equal(first.evidence.tainted, true);
     assert.ok(offeredNames(model, 0).includes('lookup'));
     assert.ok(!offeredNames(model, 0).includes('delegate'), 'delegation off offers no delegate');
     assert.deepEqual(
@@ -539,13 +541,14 @@ describe('model steps on the run service', () => {
     );
     assert.deepEqual(ownRuns, [], 'a segment starts no run of its own');
 
-    await step({
+    const second = await step({
       step: definition.steps[1],
       scope: { steps: { look: { output: first.output } } },
       user,
       executionId,
       definition
     });
+    assert.equal(second.evidence.tainted, undefined, 'a step without such a tool reads nothing');
     const messages = model.requests[2].body.messages;
     assert.ok(
       messages.some(m => m.role === 'assistant' && m.content === 'Two claims are open.'),
