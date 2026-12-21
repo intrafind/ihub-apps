@@ -114,7 +114,7 @@ jobs:
 
       - name: Set up Node.js and dependencies
         if: steps.select.outputs.count != '0'
-        uses: ./.github/actions/setup-node-deps
+        uses: $/.github/actions/setup-node-deps
         with:
           playwright-browsers: chromium
 

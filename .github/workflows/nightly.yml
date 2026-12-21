@@ -90,7 +90,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js and dependencies
-        uses: ./.github/actions/setup-node-deps
+        uses: $/.github/actions/setup-node-deps
 
       - name: Fault tier
         # Starts its own servers, one test file at a time.
@@ -122,7 +122,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js and dependencies
-        uses: ./.github/actions/setup-node-deps
+        uses: $/.github/actions/setup-node-deps
 
       - name: No quarantined test passes, and every line names a file
         run: node scripts/run-server-tests.js --check-quarantine
@@ -154,7 +154,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js and dependencies
-        uses: ./.github/actions/setup-node-deps
+        uses: $/.github/actions/setup-node-deps
 
       - name: Install the browser
         # --no-install: use the Playwright version pinned by the lockfile, never fetch one on demand.
@@ -209,7 +209,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js and dependencies
-        uses: ./.github/actions/setup-node-deps
+        uses: $/.github/actions/setup-node-deps
 
       - name: Tests of the load harness
         run: node --test "tests/load/**/*.test.mjs"
