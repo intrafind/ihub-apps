@@ -55,11 +55,19 @@ const asItems = value =>
 export function sanitizeDiagram(kind, value, warn) {
   if (kind === 'quote' && typeof value === 'string')
     return sanitizeDiagram(kind, { text: value }, warn);
-  if (!value || typeof value !== 'object') return null;
+  if (!value || typeof value !== 'object') {
+    warn(
+      `"${kind}" must be an object or a list (see the tool description); the ${kind} was left out`
+    );
+    return null;
+  }
   if (kind === 'quote') {
-    const quote = typeof value === 'string' ? { text: value } : value;
-    const body = text(quote.text ?? quote.quote, 600);
-    if (!body) return null;
+    const body = text(value.text ?? value.quote, 600);
+    if (!body) {
+      warn('"quote" has no "text"; the quote was left out');
+      return null;
+    }
+    const quote = value;
     return {
       text: body,
       author: text(quote.author ?? quote.name, 120),

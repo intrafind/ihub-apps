@@ -11,9 +11,24 @@
  * - A run of slides that are only bullet text.
  */
 
-/** Words that mark unfinished text. */
-export const PLACEHOLDER =
-  /\b(lorem ipsum|dolor sit amet)\b|\[(insert|add|your|placeholder|todo|tbd|platzhalter|hier)\b[^\]]{0,60}\]|\b(TODO|TBD|FIXME|XXX)\b|<(insert|placeholder)[^>]{0,40}>|\{\{[^}]{1,40}\}\}/i;
+/**
+ * Text that marks unfinished content: filler text, a bracketed prompt (not a
+ * Markdown link), a template field. Case does not matter here.
+ */
+const FILLER =
+  /\b(lorem ipsum|dolor sit amet)\b|\[(insert|add|your|placeholder|todo|tbd|platzhalter|hier)\b[^\]]{0,60}\](?!\()|<(insert|placeholder)[^>]{0,40}>|\{\{[^}]{1,40}\}\}/i;
+
+/** The work markers, in capitals only: "todo" is an ordinary Spanish and Portuguese word. */
+const MARKERS = /\b(TODO|TBD|FIXME|XXX)\b/;
+
+/**
+ * The unfinished part of a text, or null.
+ * @param {string} text
+ * @returns {string|null}
+ */
+export function placeholderIn(text) {
+  return (FILLER.exec(text) || MARKERS.exec(text))?.[0] ?? null;
+}
 
 /** How many slides of only bullet text in a row are reported. */
 export const MONOTONY_RUN = 4;
@@ -69,8 +84,8 @@ export function deckWarnings(slides) {
   const unfinished = [];
   slides.forEach((slide, index) => {
     const { notes: _notes, ...content } = slide;
-    const hit = stringsOf(content).find(value => PLACEHOLDER.test(value));
-    if (hit) unfinished.push({ n: index + 1, text: PLACEHOLDER.exec(hit)[0] });
+    const hit = stringsOf(content).map(placeholderIn).find(Boolean);
+    if (hit) unfinished.push({ n: index + 1, text: hit });
   });
   if (unfinished.length) {
     warnings.push(

@@ -32,6 +32,27 @@ globalThis.WebSocket = undefined;
 
 const vm = require('node:vm');
 
+/** Globals whose memory lies outside the V8 heap, removed from the script's context. */
+const OFF_HEAP_GLOBALS = [
+  'ArrayBuffer',
+  'SharedArrayBuffer',
+  'DataView',
+  'Int8Array',
+  'Uint8Array',
+  'Uint8ClampedArray',
+  'Int16Array',
+  'Uint16Array',
+  'Int32Array',
+  'Uint32Array',
+  'Float16Array',
+  'Float32Array',
+  'Float64Array',
+  'BigInt64Array',
+  'BigUint64Array',
+  'WebAssembly',
+  'Atomics'
+];
+
 const MAX_LOG_LINES = 50;
 
 function readInput() {
@@ -119,6 +140,13 @@ async function main() {
       console: sandboxConsole
     },
     { codeGeneration: { strings: false, wasm: false } }
+  );
+  // --max-old-space-size caps only the V8 heap: the backing stores of buffers
+  // and WebAssembly memories live outside it. The script needs none of them
+  // (PptxGenJS uses this host's own), so its context does not get them.
+  vm.runInContext(
+    `for (const name of ${JSON.stringify(OFF_HEAP_GLOBALS)}) delete globalThis[name];`,
+    context
   );
   const source = `(async () => {\n${input.script}\n})()`;
   let compiled;

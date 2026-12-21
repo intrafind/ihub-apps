@@ -176,8 +176,8 @@ export function iconName(name) {
     .toLowerCase()
     .replace(/[\s_]+/g, '-')
     .replace(/-icon$/, '');
-  if (ICONS[plain]) return plain;
-  if (ALIASES[plain]) return ALIASES[plain];
+  if (Object.hasOwn(ICONS, plain)) return plain;
+  if (Object.hasOwn(ALIASES, plain)) return ALIASES[plain];
   return null;
 }
 

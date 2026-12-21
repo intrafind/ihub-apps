@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import JSZip from 'jszip';
-import { PLACEHOLDER } from '../pptx/deckChecks.js';
+import { placeholderIn } from '../pptx/deckChecks.js';
 
 /**
  * Checks of a presentation a script built, read from the file itself: what
@@ -63,8 +63,8 @@ export async function scriptDeckWarnings(buffer) {
       );
     }
     const text = [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(m => m[1]).join(' ');
-    const hit = PLACEHOLDER.exec(text);
-    if (hit) warnings.push(`Slide ${n}: "${hit[0].slice(0, 30)}" looks unfinished.`);
+    const hit = placeholderIn(text);
+    if (hit) warnings.push(`Slide ${n}: "${hit.slice(0, 30)}" looks unfinished.`);
   }
   return warnings;
 }

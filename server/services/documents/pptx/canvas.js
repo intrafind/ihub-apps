@@ -149,7 +149,7 @@ export function sanitizeShapes(value, warn) {
       raw.type ?? raw.shape ?? (raw.icon ? 'icon' : raw.text ? 'text' : 'rect')
     );
     const key = requested.replace(/[\s_]/g, '').toLowerCase();
-    let kind = SPECIAL.has(key) ? key : SHAPE_ALIASES[key];
+    let kind = SPECIAL.has(key) ? key : ownValue(SHAPE_ALIASES, key);
     if (!kind && /^[a-zA-Z0-9]{2,40}$/.test(requested) && PRESETS.has(requested)) kind = requested;
     if (!kind) {
       warn(
@@ -158,6 +158,7 @@ export function sanitizeShapes(value, warn) {
       kind = 'rect';
     }
     const shape = {
+      n,
       kind,
       area: raw.area === 'slide' ? 'slide' : 'content',
       x: num(raw.x, 0),
@@ -168,14 +169,14 @@ export function sanitizeShapes(value, warn) {
       fill: colourOf(raw.fill),
       line: colourOf(raw.line ?? raw.outline ?? raw.border),
       lineWidth: clamp(num(raw.lineWidth ?? raw.strokeWidth, 0), 0, 20),
-      dash: DASH[String(raw.dash ?? '').toLowerCase()] || null,
+      dash: ownValue(DASH, String(raw.dash ?? '').toLowerCase()),
       color: colourOf(raw.color ?? raw.textColor),
       text: clean(raw.text, MAX_SHAPE_TEXT),
       size: clamp(num(raw.size ?? raw.fontSize, 0), 0, 120),
       bold: raw.bold === true,
       italic: raw.italic === true,
-      align: ALIGN[String(raw.align ?? '').toLowerCase()] || null,
-      valign: VALIGN[String(raw.valign ?? raw.verticalAlign ?? '').toLowerCase()] || null,
+      align: ownValue(ALIGN, String(raw.align ?? '').toLowerCase()),
+      valign: ownValue(VALIGN, String(raw.valign ?? raw.verticalAlign ?? '').toLowerCase()),
       name: clean(raw.name, 80)
     };
     if (raw.fill !== undefined && !shape.fill) warn(`shape ${n}: "fill" is not a colour; left out`);
@@ -314,7 +315,7 @@ export function placeShapes(shapes, area, slideSize, warn) {
     if (shape.kind === 'line') {
       const pts = [shape.x, shape.y, shape.x2, shape.y2].map(v => clamp(v, 0, 100));
       if (pts.some((v, i) => Math.abs(v - [shape.x, shape.y, shape.x2, shape.y2][i]) > 0.5)) {
-        moved.push(index + 1);
+        moved.push(shape.n ?? index + 1);
       }
       return {
         ...shape,
@@ -332,7 +333,7 @@ export function placeShapes(shapes, area, slideSize, warn) {
       Math.abs(w - shape.w) > 0.5 ||
       Math.abs(h - shape.h) > 0.5
     ) {
-      moved.push(index + 1);
+      moved.push(shape.n ?? index + 1);
     }
     return {
       ...shape,
@@ -414,6 +415,20 @@ function lineXml(colour, widthPt, dash, ends = '') {
   return `<a:ln${w}>${fill}${dash ? `<a:prstDash val="${dash}"/>` : ''}${ends}</a:ln>`;
 }
 
+/** A value of a lookup table, only when the table itself holds the key (not `constructor`). */
+function ownValue(table, key) {
+  return Object.hasOwn(table, key) ? table[key] : null;
+}
+
+/**
+ * How a warning names a shape: by its number in the model's `shapes` list, or
+ * by its name when a diagram drew it (the model sent no such shape).
+ */
+function shapeLabel(shape, n) {
+  if (shape.n) return `shape ${shape.n}`;
+  return `"${shape.name || `shape ${n}`}"`;
+}
+
 /**
  * Draw placed shapes on a slide.
  *
@@ -426,9 +441,10 @@ export function drawShapes(shapes, ctx) {
   const out = [];
   const texts = [];
   shapes.forEach((shape, index) => {
-    const n = index + 1;
+    const n = shape.n ?? index + 1;
     const id = ctx.nextId();
     const name = xmlEscape(shape.name || `Shape ${n}`);
+    const label = shapeLabel(shape, n);
     if (shape.kind === 'line') {
       out.push(lineShape(shape, id, name, ctx));
       return;
@@ -468,7 +484,7 @@ export function drawShapes(shapes, ctx) {
           const perLine = Math.floor(inner.cx / (size * 0.5 * EMU_PER_POINT));
           const lines = Math.max(1, Math.floor(inner.cy / (size * 1.2 * EMU_PER_POINT)));
           ctx.warn(
-            `the text of shape ${n} does not fit it at ${size} pt; about ${Math.max(5, Math.floor((perLine * lines) / 5) * 5)} characters fit. Shorten it, make the shape larger or the text smaller`
+            `the text of ${label} does not fit it at ${size} pt; about ${Math.max(5, Math.floor((perLine * lines) / 5) * 5)} characters fit. Shorten it, make the shape larger or the text smaller`
           );
         }
       }
@@ -488,7 +504,7 @@ export function drawShapes(shapes, ctx) {
       );
       const anchor = shape.valign || (isText ? 't' : 'ctr');
       txBody = `<p:txBody><a:bodyPr wrap="square" lIns="${inset}" tIns="${inset}" rIns="${inset}" bIns="${inset}" rtlCol="0" anchor="${anchor}">${autofit}</a:bodyPr><a:lstStyle/>${body}</p:txBody>`;
-      texts.push({ n, rect: shape.rect });
+      texts.push({ label, rect: shape.rect });
     }
     out.push(
       `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr${isText ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr>${spPr}${txBody}</p:sp>`
@@ -509,12 +525,12 @@ function overlapWarnings(texts, ctx) {
       const h = Math.min(a.y + a.cy, b.y + b.cy) - Math.max(a.y, b.y);
       if (w <= 0 || h <= 0) continue;
       const smaller = Math.min(a.cx * a.cy, b.cx * b.cy);
-      if ((w * h) / smaller > 0.25) reported.push(`${texts[i].n} and ${texts[j].n}`);
+      if ((w * h) / smaller > 0.25) reported.push(`${texts[i].label} and ${texts[j].label}`);
     }
   }
   if (reported.length) {
     ctx.warn(
-      `the texts of shapes ${reported.slice(0, 4).join('; ')} lie on top of each other. Move them apart`
+      `the texts of ${reported.slice(0, 4).join('; ')} lie on top of each other. Move them apart`
     );
   }
 }

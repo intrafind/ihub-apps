@@ -102,6 +102,43 @@ describe('shapes', () => {
     assert.match(warnings[3], /"fill" is not a colour/);
   });
 
+  it('take no name from the object prototype', () => {
+    assert.equal(iconName('constructor'), null);
+    assert.equal(iconName('Constructor'), null);
+    const warnings = [];
+    const [shape] = sanitizeShapes(
+      [{ type: 'constructor', dash: 'constructor', align: 'constructor', valign: 'toString' }],
+      message => warnings.push(message)
+    );
+    assert.equal(shape.kind, 'rect');
+    assert.equal(shape.dash, null);
+    assert.equal(shape.align, null);
+    assert.equal(shape.valign, null);
+    assert.match(warnings[0], /"constructor" is not a shape type/);
+  });
+
+  it('name a shape in a warning by its place in the list the model sent', async () => {
+    const { warnings } = await render([
+      {
+        title: 'Numbers',
+        shapes: [
+          { type: 'icon', icon: 'unicorn' },
+          {
+            type: 'rect',
+            x: 0,
+            y: 0,
+            w: 10,
+            h: 5,
+            text: 'A sentence far too long for a box this small.'
+          }
+        ]
+      }
+    ]);
+    assert.ok(warnings.some(w => /shape 1: "unicorn" is not an icon/.test(w)));
+    assert.ok(warnings.some(w => /the text of shape 2 does not fit it/.test(w)));
+    assert.ok(!warnings.some(w => /the text of shape 1 /.test(w)));
+  });
+
   it('place shapes by percent of the content area or the slide, and move strays inside', () => {
     const warnings = [];
     const area = { x: IN, y: IN, cx: 10 * IN, cy: 5 * IN };
@@ -178,12 +215,28 @@ describe('shapes', () => {
     ]);
     assert.ok(warnings.some(w => /Slide 1: the text of shape 1 does not fit it/.test(w)));
     assert.ok(
-      warnings.some(w => /Slide 1: the texts of shapes 2 and 3 lie on top of each other/.test(w))
+      warnings.some(w =>
+        /Slide 1: the texts of shape 2 and shape 3 lie on top of each other/.test(w)
+      )
     );
   });
 });
 
 describe('diagrams', () => {
+  it('report a diagram it cannot read instead of dropping it silently', () => {
+    const warnings = [];
+    assert.equal(
+      sanitizeDiagram('agenda', '1. Status\n2. Plan', m => warnings.push(m)),
+      null
+    );
+    assert.equal(
+      sanitizeDiagram('quote', { author: 'X' }, m => warnings.push(m)),
+      null
+    );
+    assert.match(warnings[0], /"agenda" must be an object or a list/);
+    assert.match(warnings[1], /"quote" has no "text"/);
+  });
+
   it('read a matrix, and report one that has not four quadrants', () => {
     const warnings = [];
     const matrix = sanitizeDiagram(
@@ -315,6 +368,18 @@ describe('checks of the whole deck', () => {
     assert.match(warnings[0], /Slides 2 \("Lorem ipsum"\), 5 \("\[Insert chart here\]"\)/);
     assert.match(warnings[1], /Slides 3, 4 have the same title/);
     assert.match(warnings[2], /Slides 2–5 are all bullet text/);
+  });
+
+  it('take "todo" in Spanish or Portuguese and a Markdown link for finished text', () => {
+    assert.deepEqual(
+      deckWarnings([
+        { kind: 'title', title: 'Deck' },
+        slide('Uno', { text: 'Todo el equipo, todo incluido' }),
+        slide('Dos', { text: 'See [Your account](https://example.com)' })
+      ]),
+      []
+    );
+    assert.match(deckWarnings([slide('Three', { text: 'TODO: numbers' })])[0], /"TODO"/);
   });
 
   it('say nothing about a varied, finished deck', () => {

@@ -1687,7 +1687,9 @@ class ConfigCache {
       return { data: [], etag: null };
     }
 
-    const originalCount = skills.length;
+    // Counted before the feature filter, so that a feature switching a skill on
+    // or off changes the ETag below, not only a change of the skills.
+    const originalCount = (allSkills || []).filter(skill => skill.enabled !== false).length;
 
     // Every principal sees only the skills its groups grant. An expanded user
     // carries the grant in `permissions.skills`; a bare principal (an agent's

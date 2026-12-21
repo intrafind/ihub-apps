@@ -59,6 +59,17 @@ describe('the script host', () => {
     );
   });
 
+  it('gives the script no buffers, whose memory lies outside the heap limit', async () => {
+    const { log } = await runSlideScript({
+      size: SIZE,
+      script: `
+        pres.addSlide();
+        console.log(typeof ArrayBuffer, typeof Uint8Array, typeof WebAssembly, typeof SharedArrayBuffer);
+      `
+    });
+    assert.deepEqual(log, ['undefined undefined undefined undefined']);
+  });
+
   it('runs under the permission model with no network permission', () => {
     const args = hostArguments();
     assert.ok(args.includes('--permission'));
