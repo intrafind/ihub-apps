@@ -367,7 +367,13 @@ function mapJsonStrings(value, fn) {
     for (const [key, item] of Object.entries(value)) {
       const mapped = fn(key);
       if (Object.hasOwn(out, mapped)) throw new KeyCollision();
-      out[mapped] = mapJsonStrings(item, fn);
+      // An own property, so a `__proto__` key stays a key.
+      Object.defineProperty(out, mapped, {
+        value: mapJsonStrings(item, fn),
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
     }
     return out;
   }

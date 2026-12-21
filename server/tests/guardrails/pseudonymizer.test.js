@@ -340,6 +340,19 @@ describe('masking around placeholders and in tool arguments', () => {
     assert.deepEqual(JSON.parse(call.function.arguments), { id: 12345678 });
   });
 
+  it('keeps a __proto__ key of tool arguments as a key', () => {
+    const args = `{"__proto__":{"to":"${EMAIL}"},"id":1}`;
+    const { messages } = mask([
+      {
+        role: 'assistant',
+        content: '',
+        tool_calls: [{ id: 'c', type: 'function', function: { name: 't', arguments: args } }]
+      }
+    ]);
+    const sent = messages.at(-1).tool_calls[0].function.arguments;
+    assert.equal(sent, '{"__proto__":{"to":"[EMAIL_1]"},"id":1}');
+  });
+
   it('refuses keys that would become the same rather than drop one', () => {
     const args = JSON.stringify({ [EMAIL]: 1, [EMAIL.toUpperCase()]: 2 });
     const { messages, map } = mask([
