@@ -179,7 +179,7 @@ export default function HandoffDialog({ chatId, onClose }) {
             )}
 
             {error && (
-              <p id={errorId} className="text-red-700 dark:text-red-400">
+              <p id={errorId} className="text-danger">
                 {error}
               </p>
             )}
