@@ -430,7 +430,8 @@ describe('agents API: user deletion', () => {
       sharesDropped: 0,
       memoriesRemoved: 0,
       entriesRemoved: 0,
-      settingsRemoved: 0
+      settingsRemoved: 0,
+      actorsForgotten: 0
     });
     assert.equal(await getAgentRepository().get(agent.id), null);
     assert.deepEqual(await getAgentRepository().listVersions(agent.id), []);

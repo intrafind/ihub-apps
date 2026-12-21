@@ -155,13 +155,13 @@ async function resolve(
   const provided = isProvidedAgent(agent);
   if (provided) agent = await withUserSettings(agent, user, settingsStore);
 
-  const [memory, entries, chatOwnerId, chatOwnerIds, catalog] = await Promise.all([
+  const chatOwnerIds = await chatOwnerIdsOf(user);
+  const [memory, entries, chatOwnerId, catalog] = await Promise.all([
     (memoryStore || getAgentMemoryStore())
       .get(agentId, member ? { memberId: String(user.id) } : {})
       .catch(() => null),
-    (index || getAgentChatIndex()).list(agentId).catch(() => []),
+    (index || getAgentChatIndex()).list(agentId, { ownerIds: chatOwnerIds }).catch(() => []),
     chatOwnerIdOf(user),
-    chatOwnerIdsOf(user),
     userAppCatalog({
       owner: member && !provided ? owner : user,
       runner: user,

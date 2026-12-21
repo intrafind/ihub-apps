@@ -857,7 +857,17 @@ export const USER_CLEANUP_STEPS = [
       // What the user set on provided agents for themselves.
       const { getAgentUserSettingsStore } = await import('./agents/agentUserSettings.js');
       const settingsRemoved = await getAgentUserSettingsStore().removeOfUser(String(userId));
-      return { removed, sharesDropped, memoriesRemoved, entriesRemoved, settingsRemoved };
+      // Provided agents outlive the person who published or changed them; the
+      // records of who did go.
+      const actorsForgotten = await repository.forgetActor(String(userId));
+      return {
+        removed,
+        sharesDropped,
+        memoriesRemoved,
+        entriesRemoved,
+        settingsRemoved,
+        actorsForgotten
+      };
     }
   },
   {

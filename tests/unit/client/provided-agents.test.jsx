@@ -181,6 +181,35 @@ describe('a provided agent for the people who use it', () => {
     expect(mockApi.saveAgentSettings).toHaveBeenCalledWith(AGENT_ID, { model: 'fast-model' });
   });
 
+  it('leaves skills to the agent unless the person changed them', async () => {
+    const agent = { ...PROVIDED, userSettableFields: ['model', 'skills'] };
+    mockApi.fetchAgent.mockResolvedValue(agent);
+    mockApi.fetchAgentSettings.mockResolvedValue({
+      userSettableFields: ['model', 'skills'],
+      values: {}
+    });
+    mockApi.saveAgentSettings.mockResolvedValue({ userSettableFields: [], values: {} });
+    await renderAt(`/agents/${AGENT_ID}`);
+    const settings = screen.getByTestId('agent-user-settings');
+    await act(async () =>
+      fireEvent.change(within(settings).getByLabelText('Model'), {
+        target: { value: 'fast-model' }
+      })
+    );
+    await act(async () =>
+      fireEvent.click(within(settings).getByRole('button', { name: 'Save my settings' }))
+    );
+    expect(mockApi.saveAgentSettings).toHaveBeenLastCalledWith(AGENT_ID, { model: 'fast-model' });
+    await act(async () => fireEvent.click(within(settings).getByRole('switch')));
+    await act(async () =>
+      fireEvent.click(within(settings).getByRole('button', { name: 'Save my settings' }))
+    );
+    expect(mockApi.saveAgentSettings).toHaveBeenLastCalledWith(AGENT_ID, {
+      model: 'fast-model',
+      skills: true
+    });
+  });
+
   it('shows no settings when the publisher left nothing open', async () => {
     mockApi.fetchAgent.mockResolvedValue({ ...PROVIDED, userSettableFields: [] });
     await renderAt(`/agents/${AGENT_ID}`);

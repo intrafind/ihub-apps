@@ -334,7 +334,9 @@ on again.
 ### Provide an agent to groups
 
 You can provide an agent to whole groups, so that everyone in them gets a ready-made agent. You
-need **Publish agents** under **Admin → Groups**; admin access includes it.
+need **Publish agents** under **Admin → Groups**; admin access includes it. For now, the
+**Admin → Agents** page also needs admin access: a group with only **Publish agents** cannot open
+the admin area and provides agents through the API (`/api/admin/agents`).
 
 1. Open **Admin → Agents** and select **Provide an agent**.
 2. Fill in the agent as you would your own: name, goal, instructions, model and what it can use.

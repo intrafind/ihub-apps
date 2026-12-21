@@ -29,7 +29,7 @@ const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { flushAuditLog } = await import('../services/AuditLogService.js');
 const { getAgentRepository, PROVIDED_OWNER_ID } =
   await import('../services/agents/AgentRepository.js');
-const { getAgentChatIndex } = await import('../services/agents/agentChats.js');
+const { AgentChatIndex, getAgentChatIndex } = await import('../services/agents/agentChats.js');
 const { getAgentUserSettingsStore } = await import('../services/agents/agentUserSettings.js');
 const { resolveAppForChat } = await import('../services/userApps/resolveApp.js');
 const { USER_CLEANUP_STEPS } = await import('../services/userDeletion.js');
@@ -462,9 +462,42 @@ describe('provided agents: deleting', () => {
     });
     const step = USER_CLEANUP_STEPS.find(entry => entry.name === 'agents');
     await step.run(PUBLISHER.id);
-    assert.ok(await getAgentRepository().get(agent.id), "the agent is the installation's");
+    const kept = await getAgentRepository().get(agent.id);
+    assert.ok(kept, "the agent is the installation's");
+    assert.ok(!JSON.stringify(kept).includes(PUBLISHER.id), 'the publisher is no longer named');
+    for (const version of await getAgentRepository().listVersions(agent.id)) {
+      assert.ok(!JSON.stringify(version).includes(PUBLISHER.id));
+    }
     const result = await step.run(LINUS.id);
     assert.equal(result.settingsRemoved, 1);
     assert.equal(await getAgentUserSettingsStore().get(agent.id, LINUS.id), null);
+  });
+});
+
+describe('provided agents: the chat index of an agent many people use', () => {
+  it("reads all of one person's entries even behind more than 5000 of others", async () => {
+    const agentId = 'agt_0123456789abcdef0123456789abcdef';
+    const docs = [];
+    for (let i = 0; i < 6000; i += 1) {
+      docs.push({ data: { agentId, chatId: `c${i}`, ownerId: `other-${i}`, activityAt: '1' } });
+    }
+    docs.push({ data: { agentId, chatId: 'mine', ownerId: 'me', activityAt: '2' } });
+    const documents = {
+      async list(_ns, { cursor, limit }) {
+        const start = Number(cursor || 0);
+        const end = start + limit;
+        return {
+          items: docs.slice(start, end),
+          nextCursor: end < docs.length ? String(end) : null
+        };
+      }
+    };
+    const index = new AgentChatIndex({ documents });
+    assert.deepEqual(
+      (await index.list(agentId, { ownerIds: ['me'] })).map(entry => entry.chatId),
+      ['mine']
+    );
+    assert.equal((await index.list(agentId)).length, 5000, 'the whole list keeps its cap');
+    assert.deepEqual(await index.list(agentId, { ownerIds: [] }), []);
   });
 });

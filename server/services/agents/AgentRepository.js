@@ -66,6 +66,9 @@ export const PROVIDED_OWNER_ID = '__provided__';
 /** The owner record of a provided agent. */
 export const PROVIDED_OWNER = Object.freeze({ id: PROVIDED_OWNER_ID, name: 'Provided' });
 
+/** Who changed a provided agent, once that person's account was deleted. */
+export const ERASED_ACTOR = Object.freeze({ id: null, name: null });
+
 /**
  * Whether an agent is a provided agent.
  *
@@ -560,6 +563,55 @@ export class AgentRepository {
     });
     for (const doc of leftovers) await this.documents.delete(AGENT_SHARES_NAMESPACE, doc.key);
     return dropped;
+  }
+
+  /**
+   * Take a deleted person off the provided agents they published or changed:
+   * the actor records (`createdBy`, `updatedBy`, `sharesUpdatedBy`, a
+   * version's `savedBy`) that name them become {@link ERASED_ACTOR}. A
+   * provided agent outlives its publisher; a personal agent goes with its owner.
+   *
+   * @param {string} userId
+   * @returns {Promise<number>} How many documents changed.
+   */
+  async forgetActor(userId) {
+    if (!this.isAvailable() || !userId) return 0;
+    const id = String(userId);
+    const scrub = data => {
+      let changed = false;
+      const next = { ...data };
+      for (const [key, value] of Object.entries(data || {})) {
+        if (key.endsWith('By') && value && String(value.id ?? '') === id) {
+          next[key] = { ...ERASED_ACTOR };
+          changed = true;
+        }
+      }
+      return changed ? next : null;
+    };
+    let changed = 0;
+    for (const listed of await this.listOwned(PROVIDED_OWNER_ID)) {
+      const wrote = await this._withLock(listed.id, async () => {
+        const { agent, etag } = await this._load(listed.id);
+        const next = agent && scrub(agent);
+        if (!next) return false;
+        await this._write(next, etag);
+        return true;
+      });
+      if (wrote) changed += 1;
+      const versions = await collect(this.documents, AGENT_VERSIONS_NAMESPACE, {
+        ownerId: listed.id
+      });
+      for (const doc of versions) {
+        const next = scrub(doc.data);
+        if (!next) continue;
+        await this.documents.put(AGENT_VERSIONS_NAMESPACE, doc.key, next, {
+          ownerId: listed.id,
+          ...(doc.etag ? { etag: doc.etag } : {})
+        });
+        changed += 1;
+      }
+    }
+    return changed;
   }
 
   /**
