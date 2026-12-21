@@ -216,6 +216,16 @@ test('a request that cannot be masked completely is refused before the provider'
     err => err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
   );
   assert.equal(calls.length, 0);
+  // More distinct values than one call holds, spread so the detectors never stop early.
+  const spread = Array.from({ length: 41 }, (_, m) => ({
+    role: 'user',
+    content: Array.from({ length: 50 }, (_, i) => `m${m}x${i}@example.com`).join(' ')
+  }));
+  await assert.rejects(
+    client.execute({ modelId: 'oa', messages: spread }),
+    err => err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
+  );
+  assert.equal(calls.length, 0);
 });
 
 test('a request without findings goes out unchanged and says nothing', async () => {
