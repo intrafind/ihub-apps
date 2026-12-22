@@ -844,6 +844,8 @@ export async function runNightlyLearning(deps = {}) {
       !deps.force &&
       (!isFeatureEnabled('agents', features) || !isFeatureEnabled(AGENT_LEARNING_FEATURE, features))
     ) {
+      // No passes, but what a deletion left behind still goes.
+      await sweepDeletedAgents(deps);
       return { agents: 0, passes: 0 };
     }
     const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();

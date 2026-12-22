@@ -996,7 +996,14 @@ describe('agent learning: the owner decides', () => {
     await proposed(gone, 'memory', 'Left behind.');
     const kept = await turnLearningOn(await newAgent());
     await proposed(kept, 'memory', 'Still here.');
-    assert.equal(await learning.sweepDeletedAgents(), 1);
+    // The nightly job sweeps also while learning is turned off.
+    const features = configCache.getFeatures;
+    configCache.getFeatures = () => ({ ...features.call(configCache), agentLearning: false });
+    try {
+      assert.deepEqual(await runNightlyLearning(), { agents: 0, passes: 0 });
+    } finally {
+      configCache.getFeatures = features;
+    }
     assert.deepEqual(await getAgentLessonStore().list(gone.id), []);
     assert.equal((await getAgentLessonStore().list(kept.id)).length, 1);
     await deleteAgentWithData(kept, {});
