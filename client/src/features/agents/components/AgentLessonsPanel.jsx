@@ -176,9 +176,11 @@ function Proposal({ agentId, lesson, onDecided, api, provided }) {
  * @param {Object} props
  * @param {Object} props.agent - The agent as its owner sees it.
  * @param {(agent: Object) => void} props.onAgentChange - Called with the agent after a change.
+ * @param {(result: Object) => void} [props.onApplied] - Called after an approval changed the
+ *   agent (a new version), so a form on the same page can reload it.
  * @param {boolean} [props.provided]
  */
-export default function AgentLessonsPanel({ agent, onAgentChange, provided = false }) {
+export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, provided = false }) {
   const api = provided ? PROVIDED_API : OWN_API;
   const { t, i18n } = useTranslation();
   const announce = useAnnounce();
@@ -372,6 +374,7 @@ export default function AgentLessonsPanel({ agent, onAgentChange, provided = fal
                   provided={provided}
                   onDecided={result => {
                     setNotice(null);
+                    if (result?.agentVersion) onApplied?.(result);
                     // The decision is saved: show it now, whether or not the reload works.
                     const decided = result?.lesson;
                     if (decided) {

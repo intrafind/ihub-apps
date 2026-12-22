@@ -98,6 +98,7 @@ jest.mock('react-i18next', () => {
 const AgentsPage = require('../../../client/src/features/agents/pages/AgentsPage').default;
 const AgentEditorPage =
   require('../../../client/src/features/agents/pages/AgentEditorPage').default;
+const { afterLessonApplied } = require('../../../client/src/features/agents/pages/AgentEditorPage');
 const AgentPage = require('../../../client/src/features/agents/pages/AgentPage').default;
 
 function Where() {
@@ -684,5 +685,24 @@ describe('Agent sharing', () => {
       { type: 'group', id: 'research', permission: 'use' }
     ]);
     expect(screen.getByTestId('agent-shared-with')).toHaveTextContent('Shared with 1');
+  });
+});
+
+describe('afterLessonApplied', () => {
+  const agent = { id: 'agt_1', version: 3, name: 'Writer', instructions: 'Write short.' };
+  const fresh = { ...agent, version: 4, instructions: 'Write short.\nAsk for the quarter.' };
+
+  it('takes the new instructions and version, and keeps other unsaved edits', () => {
+    const form = { name: 'Renamed', instructions: 'Write short.' };
+    const next = afterLessonApplied(form, agent, fresh);
+    expect(next.agent).toBe(fresh);
+    expect(next.form).toEqual({ name: 'Renamed', instructions: fresh.instructions });
+  });
+
+  it('keeps the old version when the instructions hold unsaved edits, so saving conflicts', () => {
+    const form = { name: 'Writer', instructions: 'Write very short.' };
+    const next = afterLessonApplied(form, agent, fresh);
+    expect(next.agent).toBe(agent);
+    expect(next.form).toBe(form);
   });
 });

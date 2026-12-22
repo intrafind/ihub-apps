@@ -507,8 +507,8 @@ what they wrote. From the runs of its own identity it also reads the result. A p
 runs but links none of them.
 
 The daily look runs as the agent's own identity, on its model and limits. Without an identity of
-its own, it runs as the person who last turned learning on, charged to them, as long as they may
-still publish agents. **Look for lessons now** always runs as you.
+its own, it runs as the publisher who last saved its learning settings, charged to them, as long
+as they may still publish agents. **Look for lessons now** always runs as you.
 
 The default limits of an agent's identity are set in the
 [platform configuration](platform.md#agents) (`agents.identityUsageLimits`).

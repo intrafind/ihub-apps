@@ -145,6 +145,32 @@ describe('AgentLessonsPanel', () => {
     expect(await screen.findByText('1 decided lesson')).toBeInTheDocument();
   });
 
+  it('tells the page when an approval changed the agent, and not after a rejection', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL, { ...PROPOSAL, id: 'lsn_2' }]));
+    approveAgentLesson.mockResolvedValue({
+      lesson: { ...PROPOSAL, status: 'approved' },
+      agentVersion: 4
+    });
+    rejectAgentLesson.mockResolvedValue({
+      lesson: { ...PROPOSAL, id: 'lsn_2', status: 'rejected' }
+    });
+    const onApplied = jest.fn();
+    render(
+      <MemoryRouter>
+        <AgentLessonsPanel agent={AGENT} onAgentChange={jest.fn()} onApplied={onApplied} />
+      </MemoryRouter>
+    );
+    await screen.findAllByText(PROPOSAL.text);
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: 'Reject' })[1]);
+    });
+    expect(onApplied).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: 'Approve' })[0]);
+    });
+    expect(onApplied).toHaveBeenCalledWith(expect.objectContaining({ agentVersion: 4 }));
+  });
+
   it('rejects a proposal without sending a text', async () => {
     fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL]));
     rejectAgentLesson.mockResolvedValue({ lesson: { ...PROPOSAL, status: 'rejected' } });
