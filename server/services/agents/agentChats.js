@@ -197,12 +197,13 @@ export class AgentChatIndex {
         );
       }
       if (next.ownerId) {
-        await this.documents.put(
-          AGENT_CHATS_BY_PERSON_NAMESPACE,
-          personEntryKey(agentId, next.ownerId, chatId),
-          next,
-          { ownerId: agentId }
-        );
+        const copyKey = personEntryKey(agentId, next.ownerId, chatId);
+        await this.documents.put(AGENT_CHATS_BY_PERSON_NAMESPACE, copyKey, next, {
+          ownerId: agentId
+        });
+        // A removal of the chat that finished between the entry and the copy:
+        // the copy goes too.
+        await this.dropCopyIfEntryGone(agentId, key, copyKey, next.ownerId);
       }
     } catch (error) {
       await this.copyFailed(agentId, error);
@@ -475,11 +476,26 @@ export class AgentChatIndex {
     }
     // A removal of the entry that took the copy before this write landed: the
     // entry is gone now, so the copy goes too.
-    const now = (await this.documents.get(AGENT_CHATS_NAMESPACE, indexKey))?.data;
-    if (!now || String(now.ownerId ?? '') !== String(entry.ownerId)) {
-      await this.documents.delete(AGENT_CHATS_BY_PERSON_NAMESPACE, key);
-      return false;
+    try {
+      if (await this.dropCopyIfEntryGone(agentId, indexKey, key, entry.ownerId)) return false;
+    } catch (error) {
+      await this.copyFailed(agentId, error);
+      throw error;
     }
+    return true;
+  }
+
+  /**
+   * Remove a copy just written when its entry is gone or names another owner.
+   * A failure is the caller's to treat as a failed copy: the copy is then not
+   * trusted until a completion removes it.
+   *
+   * @returns {Promise<boolean>} Whether the copy was removed.
+   */
+  async dropCopyIfEntryGone(agentId, indexKey, copyKey, ownerId) {
+    const now = (await this.documents.get(AGENT_CHATS_NAMESPACE, indexKey))?.data;
+    if (now && String(now.ownerId ?? '') === String(ownerId)) return false;
+    await this.documents.delete(AGENT_CHATS_BY_PERSON_NAMESPACE, copyKey);
     return true;
   }
 

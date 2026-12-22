@@ -277,6 +277,80 @@ describe('agent chats keyed by person', () => {
     assert.equal(left.items.length, 0);
   });
 
+  it('removes the copy a write of the chat leaves after the chat was removed', async () => {
+    const index = getAgentChatIndex();
+    const agentId = newAgentId();
+    await index.upsert(agentId, 'chat-1', { ownerId: 'user-ada' });
+    await index.completePersonIndex(agentId);
+    const store = documents();
+    const put = store.put.bind(store);
+    let raced = false;
+    store.put = async (ns, key, data, opts = {}) => {
+      // The removal runs between the write of the entry and of its copy.
+      if (!raced && ns === AGENT_CHATS_BY_PERSON_NAMESPACE && data?.chatId) {
+        raced = true;
+        await index.remove(agentId, 'chat-1');
+      }
+      return put(ns, key, data, opts);
+    };
+    try {
+      await index.upsert(agentId, 'chat-1', { title: 'Late' });
+    } finally {
+      store.put = put;
+    }
+    assert.ok(raced);
+    assert.deepEqual(await index.list(agentId, { ownerIds: ['user-ada'] }), []);
+    const left = await documents().list(AGENT_CHATS_BY_PERSON_NAMESPACE, {
+      prefix: personPrefix(agentId, 'user-ada')
+    });
+    assert.equal(left.items.length, 0);
+  });
+
+  it('distrusts the copy when the read after a completion write fails', async () => {
+    const index = getAgentChatIndex();
+    const agentId = newAgentId();
+    await index.upsert(agentId, 'chat-1', { ownerId: 'user-ada', title: 'Old title' });
+    await index.completePersonIndex(agentId);
+    // The entry changed without its copy, so the completion writes the copy.
+    const current = (await documents().get(AGENT_CHATS_NAMESPACE, entryKey(agentId, 'chat-1')))
+      .data;
+    await documents().put(
+      AGENT_CHATS_NAMESPACE,
+      entryKey(agentId, 'chat-1'),
+      { ...current, title: 'New title' },
+      { ownerId: agentId }
+    );
+    const store = documents();
+    const get = store.get.bind(store);
+    const put = store.put.bind(store);
+    let written = false;
+    store.put = async (ns, key, data, opts = {}) => {
+      const doc = await put(ns, key, data, opts);
+      if (ns === AGENT_CHATS_BY_PERSON_NAMESPACE && data?.chatId) {
+        written = true;
+        // The chat is removed right after the copy landed.
+        await store.delete(AGENT_CHATS_NAMESPACE, entryKey(agentId, 'chat-1'));
+      }
+      return doc;
+    };
+    store.get = async (ns, key) => {
+      if (written && ns === AGENT_CHATS_NAMESPACE) throw new Error('read failed');
+      return get(ns, key);
+    };
+    try {
+      await assert.rejects(index.completePersonIndex(agentId), /read failed/);
+    } finally {
+      store.get = get;
+      store.put = put;
+    }
+    assert.equal(await index.personIndexReady(agentId), false);
+    assert.deepEqual(await index.list(agentId, { ownerIds: ['user-ada'] }), []);
+    const left = await documents().list(AGENT_CHATS_BY_PERSON_NAMESPACE, {
+      prefix: personPrefix(agentId, 'user-ada')
+    });
+    assert.equal(left.items.length, 0, 'the next completion removed the copy');
+  });
+
   it('lets a failed copy write fail nothing, and reads the index until it is reconciled', async () => {
     const index = getAgentChatIndex();
     const agentId = newAgentId();
