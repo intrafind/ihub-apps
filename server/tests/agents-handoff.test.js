@@ -649,7 +649,7 @@ describe('files of the chat handed over', () => {
     assert.equal(await handoffs.get(copiedTo), null);
   });
 
-  it('removes the copied files when the chat cannot be created', async () => {
+  it('writes no file before the agent chat exists', async () => {
     const agent = await newAgent();
     const sourceChatId = await sourceChat();
     const { store } = await withFiles(sourceChatId);
@@ -658,7 +658,6 @@ describe('files of the chat handed over', () => {
     let copiedTo = null;
     repository.ensureChat = async ({ chatId }) => {
       copiedTo = chatId;
-      assert.equal((await store.list(repository.fileScope(chatId))).length, 2);
       throw new Error('storage down');
     };
     try {
@@ -673,5 +672,174 @@ describe('files of the chat handed over', () => {
     }
     assert.ok(copiedTo);
     assert.deepEqual(await store.list(repository.fileScope(copiedTo)), []);
+  });
+
+  it('copies into a chat that is already stored, so a stop half-way leaves a chat to delete', async () => {
+    const agent = await newAgent();
+    const sourceChatId = await sourceChat();
+    const { store } = await withFiles(sourceChatId);
+    const repository = getChatRepository();
+    const originalPut = store.put;
+    const chatsAtPut = [];
+    store.put = async function (target, file) {
+      chatsAtPut.push(Boolean(await repository.getChat(target.id)));
+      return originalPut.call(this, target, file);
+    };
+    let res;
+    try {
+      res = await drive(route.newChat, {
+        user: ADA,
+        params: { agentId: agent.id },
+        body: { handoff: { chatId: sourceChatId } }
+      });
+    } finally {
+      store.put = originalPut;
+    }
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    assert.deepEqual(chatsAtPut, [true, true]);
+    assert.equal((await repository.getChat(res.body.chatId)).handoff.fileCount, 2);
+  });
+
+  it('removes what a failed copy wrote half-way', async () => {
+    const agent = await newAgent();
+    const sourceChatId = await sourceChat();
+    const { store } = await withFiles(sourceChatId);
+    const originalPut = store.put;
+    store.put = async function (target, file) {
+      if (file?.name === 'plan.pdf') {
+        // The text is written, then the write of the original fails.
+        await originalPut.call(this, target, { ...file, originalBuffer: null });
+        throw new Error('blob store down');
+      }
+      return originalPut.call(this, target, file);
+    };
+    let res;
+    try {
+      res = await drive(route.newChat, {
+        user: ADA,
+        params: { agentId: agent.id },
+        body: { handoff: { chatId: sourceChatId } }
+      });
+    } finally {
+      store.put = originalPut;
+    }
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    const copies = await store.list(getChatRepository().fileScope(res.body.chatId));
+    assert.deepEqual(
+      copies.map(file => file.name),
+      ['notes.txt']
+    );
+    const chat = await getChatRepository().getChat(res.body.chatId);
+    assert.equal(chat.handoff.fileCount, 1);
+    assert.equal(chat.handoff.filesSkipped, 1);
+  });
+
+  it('skips a file without text, such as a scanned PDF, and counts it', async () => {
+    const agent = await newAgent();
+    const sourceChatId = await sourceChat();
+    const { store, scope } = await withFiles(sourceChatId);
+    await store.put(scope, {
+      ownerId: ADA.id,
+      name: 'scan.pdf',
+      mimeType: 'application/pdf',
+      text: '',
+      originalBuffer: Buffer.from('%PDF-1.4 scan'),
+      storageMode: 'original_and_text'
+    });
+    const res = await drive(route.newChat, {
+      user: ADA,
+      params: { agentId: agent.id },
+      body: { handoff: { chatId: sourceChatId } }
+    });
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    const chat = await getChatRepository().getChat(res.body.chatId);
+    assert.equal(chat.handoff.fileCount, 2);
+    assert.equal(chat.handoff.filesSkipped, 1);
+    const copies = await store.list(getChatRepository().fileScope(res.body.chatId));
+    assert.ok(!copies.some(file => file.name === 'scan.pdf'));
+  });
+
+  it('copies nothing for a person whose uploads are off', async () => {
+    const agent = await newAgent();
+    const sourceChatId = await sourceChat();
+    const { store } = await withFiles(sourceChatId);
+    const originalGroups = configCache.getGroups;
+    configCache.getGroups = function (...args) {
+      const config = originalGroups.apply(this, args);
+      const groups = config?.data?.groups || {};
+      return {
+        ...config,
+        data: {
+          ...config?.data,
+          groups: {
+            ...groups,
+            authenticated: {
+              ...(groups.authenticated || { id: 'authenticated' }),
+              usageLimits: { fileStorageBytes: 0 }
+            }
+          }
+        }
+      };
+    };
+    let res;
+    try {
+      res = await drive(route.newChat, {
+        user: ADA,
+        params: { agentId: agent.id },
+        body: { handoff: { chatId: sourceChatId } }
+      });
+    } finally {
+      configCache.getGroups = originalGroups;
+    }
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    assert.deepEqual(await store.list(getChatRepository().fileScope(res.body.chatId)), []);
+    const chat = await getChatRepository().getChat(res.body.chatId);
+    assert.equal(chat.handoff.fileCount, 0);
+    assert.equal(chat.handoff.filesSkipped, 2);
+  });
+
+  it('removes the agent chat when the chat handed over was replaced while its files were read', async () => {
+    const agent = await newAgent();
+    const sourceChatId = await sourceChat();
+    const { store } = await withFiles(sourceChatId);
+    const repository = getChatRepository();
+    const originalGet = repository.getChat;
+    const originalEnsure = repository.ensureChat;
+    const originalText = store.getText;
+    let read = false;
+    let agentChatId = null;
+    repository.ensureChat = async function (params) {
+      agentChatId = params.chatId;
+      return originalEnsure.call(this, params);
+    };
+    store.getText = async function (scope, fileId) {
+      read = true;
+      return originalText.call(this, scope, fileId);
+    };
+    repository.getChat = async function (chatId) {
+      const chat = await originalGet.call(this, chatId);
+      // After the files were read: the chat under this id is another one now.
+      if (chatId === sourceChatId && chat && read) {
+        return { ...chat, ownerId: GRACE.id, createdAt: new Date(Date.now() + 1000).toISOString() };
+      }
+      return chat;
+    };
+    let res;
+    try {
+      res = await drive(route.newChat, {
+        user: ADA,
+        params: { agentId: agent.id },
+        body: { handoff: { chatId: sourceChatId } }
+      });
+    } finally {
+      repository.getChat = originalGet;
+      repository.ensureChat = originalEnsure;
+      store.getText = originalText;
+    }
+    assert.equal(res.statusCode, 404, JSON.stringify(res.body));
+    assert.ok(agentChatId);
+    assert.equal(await repository.getChat(agentChatId), null, 'the agent chat is removed');
+    assert.deepEqual(await store.list(repository.fileScope(agentChatId)), []);
+    assert.equal(await getAgentHandoffStore().get(agentChatId), null);
   });
 });

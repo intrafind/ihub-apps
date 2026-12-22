@@ -179,8 +179,9 @@ start of the agent's name. Select the agent in the list. The same dialog opens, 
 chosen and your text as the task.
 
 The agent gets a copy of the conversation as it was when you handed it over, with the files you
-uploaded to it. Pictures in the messages are not copied. Up to 50 files are copied; a file that
-does not fit your storage limit is left out, and the line above the agent's chat says how many. That
+uploaded to it. Pictures in the messages are not copied. Up to 50 files are copied. A file is left
+out when it does not fit your storage limit, when you may not upload files, or when it has no text
+the agent can read, such as a scanned PDF. The line above the agent's chat says how many. That
 line says **Handed over** and links to the chat it came from. Your chat stays as it is, and you can
 go on with it.
 
