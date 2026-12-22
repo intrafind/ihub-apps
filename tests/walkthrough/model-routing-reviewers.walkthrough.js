@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +30,8 @@ const CLEARED_MODEL = path.join(CONTENTS, 'models', 'e2e-stub-tools.json');
 const GROUP = 'walkthrough-legal';
 const REVIEWER = Object.freeze({
   username: 'walkthrough-lena',
-  password: 'walkthrough-lena-pw',
+  // A throwaway account of this run: a new password each time.
+  password: randomUUID(),
   name: 'Lena Legal'
 });
 const APP = 'file-analysis';
