@@ -649,7 +649,10 @@ export async function validateTaskFields(
   // the attachment as it is (a run checks it again): such an edit returns no
   // `agentId`, so the edit keeps what is stored when it is applied, not what was
   // read before (a concurrent attach, or a detach by agent deletion, stays).
-  if (has('agentId')) {
+  if (has('agentId') && body.agentId !== null && typeof body.agentId !== 'string') {
+    // Only null detaches; any other value that is not an id is refused.
+    errors.push(fieldError('agentId', 'AGENT_NOT_FOUND', 'The agent does not exist'));
+  } else if (has('agentId')) {
     const agentId = body.agentId === null ? null : trimmedString(body.agentId) || null;
     if (agentId && agentId !== previous?.agentId) {
       const checked = await checkTaskAgent(agentId, user);
