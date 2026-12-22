@@ -18,7 +18,7 @@ import { storedChatPath } from '../utils/chatPath.js';
  * @param {Object} props
  * @param {Object|null} props.app - The app of the chat; an agent's carries `agent`.
  * @param {{sourceChatId: string, sourceAppId: string|null, sourceTitle: string,
- *   messageCount: number, handedOverAt: string}|null} [props.handoff] - The chat's `handoff`.
+ *   messageCount: number, fileCount?: number, filesSkipped?: number, handedOverAt: string}|null} [props.handoff] - The chat's `handoff`.
  */
 function AgentChatLine({ app, handoff = null }) {
   const { t, i18n } = useTranslation();
@@ -52,6 +52,12 @@ function AgentChatLine({ app, handoff = null }) {
               <span className="font-medium">{sourceTitle}</span>
             )}
             {'. '}
+            {handoff.fileCount > 0 && (
+              <>{t('agents.handoff.noteFiles', { count: handoff.fileCount })} </>
+            )}
+            {handoff.filesSkipped > 0 && (
+              <>{t('agents.handoff.noteFilesSkipped', { count: handoff.filesSkipped })} </>
+            )}
             {t('agents.handoff.noteData')}
           </span>
         </p>

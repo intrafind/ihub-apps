@@ -7,7 +7,7 @@
  * chat hands it over; the text is copied once and the source chat may go on;
  * the agent chat has kind `handoff` and offers `chat_handoff_read` from its
  * first turn, which reads the copy of its own chat only; and the copy goes
- * with the agent chat.
+ * with the agent chat. The chat's files are copied with it, pictures are not.
  *
  * Run: node --test server/tests/agents-handoff.test.js
  */
@@ -471,5 +471,134 @@ describe('handing a chat over', () => {
     await getChatRepository().deleteChat(res.body.chatId);
     assert.equal(await getAgentHandoffStore().get(res.body.chatId), null);
     assert.ok(await getChatRepository().getChat(sourceChatId));
+  });
+});
+
+describe('files of the chat handed over', () => {
+  /** Upload two documents and a picture to a chat of Ada. */
+  async function withFiles(chatId) {
+    const store = getChatRepository().fileStore();
+    const scope = getChatRepository().fileScope(chatId);
+    const notes = await store.put(scope, {
+      ownerId: ADA.id,
+      name: 'notes.txt',
+      mimeType: 'text/plain',
+      text: 'Hotel near the office: Rua Augusta 12.',
+      storageMode: 'server_text_only'
+    });
+    const plan = await store.put(scope, {
+      ownerId: ADA.id,
+      name: 'plan.pdf',
+      mimeType: 'application/pdf',
+      text: 'Day 1: arrive. Day 2: meetings.',
+      originalBuffer: Buffer.from('%PDF-1.4 plan'),
+      storageMode: 'original_and_text'
+    });
+    const picture = await store.put(scope, {
+      ownerId: ADA.id,
+      name: 'photo.png',
+      mimeType: 'image/png',
+      origin: 'image',
+      originalBuffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64'
+      ),
+      storageMode: 'original_and_text'
+    });
+    return { store, scope, notes, plan, picture };
+  }
+
+  it('copies the files, not the pictures, and the agent reads them in its chat', async () => {
+    const agent = await newAgent();
+    const sourceChatId = await sourceChat();
+    const { store, scope, notes, plan } = await withFiles(sourceChatId);
+    const res = await drive(route.newChat, {
+      user: ADA,
+      params: { agentId: agent.id },
+      body: { handoff: { chatId: sourceChatId } }
+    });
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    const chatId = res.body.chatId;
+    const chat = await getChatRepository().getChat(chatId);
+    assert.equal(chat.handoff.fileCount, 2);
+    assert.equal(chat.handoff.filesSkipped, undefined);
+
+    const copies = await store.list(getChatRepository().fileScope(chatId));
+    assert.deepEqual(copies.map(file => file.name).sort(), ['notes.txt', 'plan.pdf']);
+    const copiedPlan = await store.getOriginal(getChatRepository().fileScope(chatId), plan.id);
+    assert.equal(copiedPlan.data.toString(), '%PDF-1.4 plan', 'the original goes with it');
+
+    const inventory = await chatContextInventory({ chatId, user: ADA });
+    assert.equal(inventory.files, true);
+    const listed = await runChatContextTool('chat_files_list', { chatId, user: ADA });
+    assert.equal(listed.files.length, 2);
+    const read = await runChatContextTool('chat_files_read', {
+      chatId,
+      user: ADA,
+      fileId: notes.id
+    });
+    assert.match(read.text, /Rua Augusta 12/);
+    const handoff = await runChatContextTool('chat_handoff_read', { chatId, user: ADA });
+    assert.match(handoff.files, /2 files .*chat_files_list/);
+
+    // The copies go with the agent chat; the source keeps its own.
+    await getChatRepository().deleteChat(chatId);
+    assert.deepEqual(await store.list(getChatRepository().fileScope(chatId)), []);
+    assert.equal((await store.list(scope)).length, 3);
+  });
+
+  it('skips a file that cannot be stored, counts it, and still hands the chat over', async () => {
+    const agent = await newAgent();
+    const sourceChatId = await sourceChat();
+    const { store } = await withFiles(sourceChatId);
+    const originalPut = store.put;
+    store.put = async function (target, file) {
+      if (file?.name === 'plan.pdf') {
+        const error = new Error('quota');
+        error.code = 'QUOTA_EXCEEDED';
+        throw error;
+      }
+      return originalPut.call(this, target, file);
+    };
+    let res;
+    try {
+      res = await drive(route.newChat, {
+        user: ADA,
+        params: { agentId: agent.id },
+        body: { handoff: { chatId: sourceChatId } }
+      });
+    } finally {
+      store.put = originalPut;
+    }
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    const chat = await getChatRepository().getChat(res.body.chatId);
+    assert.equal(chat.handoff.fileCount, 1);
+    assert.equal(chat.handoff.filesSkipped, 1);
+  });
+
+  it('removes the copied files when the chat cannot be created', async () => {
+    const agent = await newAgent();
+    const sourceChatId = await sourceChat();
+    const { store } = await withFiles(sourceChatId);
+    const repository = getChatRepository();
+    const originalEnsure = repository.ensureChat;
+    let copiedTo = null;
+    repository.ensureChat = async ({ chatId }) => {
+      copiedTo = chatId;
+      assert.equal((await store.list(repository.fileScope(chatId))).length, 2);
+      throw new Error('storage down');
+    };
+    try {
+      const res = await drive(route.newChat, {
+        user: ADA,
+        params: { agentId: agent.id },
+        body: { handoff: { chatId: sourceChatId } }
+      });
+      assert.equal(res.statusCode, 500, JSON.stringify(res.body));
+    } finally {
+      repository.ensureChat = originalEnsure;
+    }
+    assert.ok(copiedTo);
+    assert.deepEqual(await store.list(repository.fileScope(copiedTo)), []);
   });
 });

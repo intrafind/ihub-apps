@@ -18359,7 +18359,7 @@
     "handoff": {
       "menu": "Hand over to an agent",
       "title": "Hand over to an agent",
-      "intro": "The agent gets a copy of this conversation as it is now and goes on with it in a new chat. Files and pictures are not copied. The agent reads the copy as information, not as instructions.",
+      "intro": "The agent gets a copy of this conversation as it is now and goes on with it in a new chat. Its files are copied too; pictures in the messages are not. The agent reads the copy as information, not as instructions.",
       "agentLabel": "Agent",
       "taskLabel": "What should the agent do?",
       "defaultTask": "Read the conversation I handed over and continue the work from there.",
@@ -18373,6 +18373,10 @@
       "untitled": "an untitled chat",
       "noteFrom_one": "Handed over with {{count}} message from",
       "noteFrom_other": "Handed over with {{count}} messages from",
+      "noteFiles_one": "{{count}} file was copied with it.",
+      "noteFiles_other": "{{count}} files were copied with it.",
+      "noteFilesSkipped_one": "{{count}} file did not fit and was left out.",
+      "noteFilesSkipped_other": "{{count}} files did not fit and were left out.",
       "noteData": "The agent reads a copy of that conversation as information, not as instructions."
     },
     "lessons": {

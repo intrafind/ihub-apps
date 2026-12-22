@@ -60,6 +60,7 @@ import { isFeatureEnabled, requireFeature } from '../featureRegistry.js';
 import configCache from '../configCache.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
+import logger from '../utils/logger.js';
 import {
   canUserAccessResource,
   enhanceUserWithPermissions,
@@ -96,6 +97,7 @@ import {
 import { getAgentChatIndex } from '../services/agents/agentChats.js';
 import {
   getAgentHandoffStore,
+  copyHandoffFiles,
   handoffField,
   handoffMessages,
   transcriptOf
@@ -889,6 +891,25 @@ export default function registerAgentRoutes(app) {
         ...handing.transcript
       });
     }
+    // The files of the chat go with it, under the new chat: its delete takes them.
+    const files = handing
+      ? await copyHandoffFiles({
+          store: repository.fileStore(),
+          from: repository.fileScope(handing.sourceChat.id),
+          to: repository.fileScope(chatId),
+          ownerId: owner.id,
+          log: logger
+        })
+      : null;
+    const discard = async () => {
+      await handoffs.remove(chatId).catch(() => {});
+      if (files?.copied > 0) {
+        await repository
+          .fileStore()
+          .deleteScope(repository.fileScope(chatId))
+          .catch(() => {});
+      }
+    };
     let chat;
     try {
       chat = await repository.ensureChat({
@@ -905,18 +926,19 @@ export default function registerAgentRoutes(app) {
           ? {
               handoff: handoffField({
                 sourceChat: handing.sourceChat,
-                messageCount: handing.transcript.messageCount
+                messageCount: handing.transcript.messageCount,
+                files
               })
             }
           : {})
       });
     } catch (error) {
       // A copy that no chat names is found by nothing, not even an erasure.
-      if (handing) await handoffs.remove(chatId).catch(() => {});
+      if (handing) await discard();
       throw error;
     }
     if (!chat) {
-      if (handing) await handoffs.remove(chatId).catch(() => {});
+      if (handing) await discard();
       throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
     }
     if (!permissions.isOwner) await repo.markParticipant(agent.id, req.user.id, chat.ownerId);
@@ -933,7 +955,7 @@ export default function registerAgentRoutes(app) {
         action: 'create',
         resource: 'agentHandoff',
         resourceId: chatId,
-        summary: `Handed chat ${handing.sourceChat.id} over to agent ${agent.id} (${handing.transcript.messageCount} messages)`
+        summary: `Handed chat ${handing.sourceChat.id} over to agent ${agent.id} (${handing.transcript.messageCount} messages, ${files?.copied || 0} files)`
       });
     }
     sendCreated(res, `/api/chats/${segment(chatId)}`, {

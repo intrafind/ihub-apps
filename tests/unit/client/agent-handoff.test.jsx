@@ -182,10 +182,33 @@ describe('the agent chat of a handoff', () => {
     const note = screen.getByTestId('handoff-note');
     expect(note).toHaveTextContent('Handed over with 3 messages from');
     expect(note).toHaveTextContent(t('agents.handoff.noteData'));
+    expect(note).not.toHaveTextContent('copied with it');
     expect(screen.getByRole('link', { name: 'Lisbon in May' })).toHaveAttribute(
       'href',
       '/apps/chat/c/chat-1'
     );
+  });
+
+  it('says how many files were copied and how many were left out', () => {
+    render(
+      <MemoryRouter>
+        <AgentChatLine
+          app={app}
+          handoff={{
+            sourceChatId: 'chat-1',
+            sourceAppId: 'chat',
+            sourceTitle: 'Lisbon in May',
+            messageCount: 3,
+            fileCount: 2,
+            filesSkipped: 1,
+            handedOverAt: '2026-12-21T08:00:00.000Z'
+          }}
+        />
+      </MemoryRouter>
+    );
+    const note = screen.getByTestId('handoff-note');
+    expect(note).toHaveTextContent('2 files were copied with it.');
+    expect(note).toHaveTextContent('1 file did not fit and was left out.');
   });
 
   it('shows no note in a chat that was not handed over', () => {

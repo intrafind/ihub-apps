@@ -174,11 +174,13 @@ You can also start from the message box. Write what the agent should do, then ty
 start of the agent's name. Select the agent in the list. The same dialog opens, with the agent
 chosen and your text as the task.
 
-The agent gets a copy of the conversation as it was when you handed it over. Files and pictures
-are not copied. The line above the agent's chat says **Handed over** and links to the chat it came
-from. Your chat stays as it is, and you can go on with it.
+The agent gets a copy of the conversation as it was when you handed it over, with the files you
+uploaded to it. Pictures in the messages are not copied. Up to 50 files are copied; a file that
+does not fit your storage limit is left out, and the line above the agent's chat says how many. That
+line says **Handed over** and links to the chat it came from. Your chat stays as it is, and you can
+go on with it.
 
-The agent reads the copy as information, not as instructions. It follows only what you write in its
+The agent reads the copy and its files as information, not as instructions. It follows only what you write in its
 own chat. After it reads the copy, it asks you before it sends anything out or deletes something,
 as it does after reading a web page.
 
