@@ -7929,7 +7929,8 @@
           "unconfirmed": "Warnung ohne Person, die gefragt werden kann",
           "masked_in_browser": "Im Browser maskiert",
           "edited": "Nach einer Warnung bearbeitet",
-          "browser_would_warn": "Hätte im Browser gewarnt"
+          "browser_would_warn": "Hätte im Browser gewarnt",
+          "checked": "Geprüft, nichts gefunden"
         },
         "events": {
           "title": "Ereignisse",
@@ -7976,6 +7977,17 @@
           "wouldWarn": "Hätte gewarnt (Testmodus)",
           "masked": "„Maskiert senden“ gewählt",
           "edited": "Nach einer Warnung „Nachricht bearbeiten“ gewählt"
+        },
+        "modelChecks": {
+          "title": "Modellprüfungen",
+          "help": "Was die Guardrails gefunden haben, die ein Modell fragen: wie viele Texte sie geprüft und markiert haben, welche Kategorien und wie lange eine Prüfung gedauert hat. Nie der Text.",
+          "checked": "Geprüft",
+          "flagged": "Markiert",
+          "rate": "Anteil markiert",
+          "categories": "Kategorien",
+          "p50": "Mittlere Dauer",
+          "p95": "95 % innerhalb",
+          "ms": "{{ms}} ms"
         }
       },
       "storage": {
@@ -11725,7 +11737,7 @@
         "onError": "Wenn die Prüfung fehlschlägt oder zu lange dauert",
         "onErrorOpen": "Nachricht durchlassen",
         "onErrorClosed": "Nachricht ablehnen",
-        "onErrorModelCheck": "Eine Modellprüfung beobachtet nur: Eine fehlgeschlagene Prüfung lehnt nichts ab.",
+        "onErrorModelCheck": "Eine Modellprüfung, die nur beobachtet, lehnt nichts ab, auch wenn sie fehlschlägt.",
         "unattended": "Wo niemand auf eine Warnung antworten kann (Workflows, geplante Aufgaben, die API)",
         "unattendedObserve": "Nur protokollieren",
         "unattendedBlock": "Den Aufruf blockieren",
@@ -11800,11 +11812,11 @@
         "entitiesUnavailable": "Ein Entitätenmodell prüft Nachrichten und Werkzeuge, keine Antworten.",
         "stageEntitiesHint": "Ein Entitätenmodell prüft, was gesendet wird, nicht Antworten, während sie entstehen.",
         "entitiesLoadFailed": "Die Entitätenmodelle konnten nicht geladen werden.",
-        "stageModelCheckHint": "Eine Modellprüfung liest Nachrichten und Tool-Ergebnisse.",
+        "stageModelCheckHint": "Eine Modellprüfung liest Nachrichten, Antworten und Werkzeugergebnisse.",
         "addModelCheck": "Modellprüfung hinzufügen",
         "modelCheckAlone": "Eine Modellprüfung steht allein in ihrer Guardrail: Legen Sie Muster und andere Erkennungen in einer eigenen Guardrail an.",
         "modelCheckNeedsEmpty": "Eine Modellprüfung steht allein in ihrer Guardrail: Entfernen Sie zuerst die Häkchen bei den Mustern oben, oder legen Sie eine neue Guardrail aus der Vorlage Prompt-Injection an.",
-        "modelCheckObserveHint": "Mit einer Modellprüfung noch nicht möglich: Sie zeichnet vorerst nur auf, was sie markiert."
+        "modelCheckMaskHint": "Nicht mit einer Modellprüfung: Sie beurteilt den ganzen Text und findet keine Stelle zum Ersetzen."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -12078,7 +12090,7 @@
       },
       "modelCheck": {
         "title": "Modellprüfung",
-        "help": "Ein zweites Modell liest jede Nachricht und jedes Tool-Ergebnis gegen eine Regel, die Sie schreiben, und sagt, ob sie verletzt wird. Es läuft neben der Antwort, niemand wartet darauf. Vorerst zeichnet es nur auf, was es markiert.",
+        "help": "Ein zweites Modell prüft jede Nachricht, Antwort oder jedes Werkzeugergebnis gegen eine Regel, die Sie formulieren, und sagt, ob sie verletzt wird. Nachrichten werden geprüft, während die Antwort entsteht, sodass kaum jemand wartet.",
         "remove": "Modellprüfung entfernen",
         "model": "Prüfendes Modell",
         "pickModel": "Modell wählen",
@@ -12105,7 +12117,18 @@
         "timeout": "Höchstens warten (ms)",
         "timeoutHelp": "Zwischen 500 und 30.000 ms; leer: 4.000. Ein Tool-Ergebnis wartet auf die Prüfung; eine späte Antwort gilt als fehlgeschlagene Prüfung.",
         "appContext": "Dem Modell den Zweck der App nennen",
-        "appContextHelp": "Name und Beschreibung der App gehen mit der Regel mit, damit etwa eine Regel zu themenfremden Fragen weiß, was zum Thema gehört."
+        "appContextHelp": "Name und Beschreibung der App gehen mit der Regel mit, damit etwa eine Regel zu themenfremden Fragen weiß, was zum Thema gehört.",
+        "sampleRateActing": "Eine Prüfung, die warnt oder blockiert, prüft jeden Chat: sonst kämen die übrigen ungeprüft durch.",
+        "timing": "Wann sie blockiert",
+        "timingLabel": {
+          "interrupt": "Antwort zeigen, bei einer Markierung zurückziehen",
+          "hold": "Antwort zurückhalten, bis die Prüfung sie freigibt"
+        },
+        "timingHint": {
+          "interrupt": "Personen sehen die Antwort sofort. Werkzeuge laufen erst, wenn die Prüfung die Nachricht freigegeben hat. Eine markierte Antwort verschwindet, und die Meldung der Guardrail tritt an ihre Stelle.",
+          "hold": "Von einer markierten Antwort wird nie etwas gezeigt. Personen warten auf die Prüfung, so lange sie dauert."
+        },
+        "timingAlwaysHold": "Wo gezeigter Text nicht zurückgenommen werden kann (API, Sprachmodus, geplante Aufgaben), wartet die Antwort immer."
       }
     },
     "agents": {
@@ -16806,7 +16829,10 @@
       "toolBlockedBecause_other": "Ein Tool wurde nicht ausgeführt: Die Inhaltsregeln {{names}} haben {{found}} in seinen Eingaben gefunden.",
       "toolWithheld": "Ein Tool-Ergebnis wurde wegen einer Inhaltsregel Ihrer Organisation vom Modell zurückgehalten",
       "toolWithheldBecause_one": "Ein Tool-Ergebnis wurde vom Modell zurückgehalten: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
-      "toolWithheldBecause_other": "Ein Tool-Ergebnis wurde vom Modell zurückgehalten: Die Inhaltsregeln {{names}} haben {{found}} gefunden."
+      "toolWithheldBecause_other": "Ein Tool-Ergebnis wurde vom Modell zurückgehalten: Die Inhaltsregeln {{names}} haben {{found}} gefunden.",
+      "modelCheckMessage": "Antwort gestoppt: Eine Sicherheitsprüfung von {{names}} hat die Nachricht markiert ({{categories}}).",
+      "modelCheckMessagePlain": "Antwort von einer Sicherheitsprüfung Ihrer Organisation gestoppt.",
+      "modelCheckAnswer": "Zurückgezogen: Eine Sicherheitsprüfung von {{names}} hat die Antwort markiert ({{categories}})."
     },
     "kinds": {
       "email": "eine E-Mail-Adresse",
@@ -16819,7 +16845,7 @@
       "secret": "einen Schlüssel oder ein Passwort dieser Installation",
       "word": "ein gelistetes Wort",
       "custom": "Inhalt, der zu einer Regel passt",
-      "flagged": "Inhalt, den der Prüfdienst Ihrer Organisation gemeldet hat",
+      "flagged": "Inhalt, den eine Prüfung Ihrer Organisation gemeldet hat",
       "name": "einen Personennamen",
       "address": "eine Adresse",
       "organisation": "den Namen einer Organisation",

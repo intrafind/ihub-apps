@@ -838,3 +838,39 @@ describe('runReducer — a run continued after a restart', () => {
     expect(run.status).toBe('running');
   });
 });
+
+describe('runReducer — an answer a model check withdrew (#4435)', () => {
+  it('drops what the step showed, then shows the guardrail message in its place', () => {
+    const state = fold([
+      env(1, 'chat-1', 'stream/connected', { runId: 'chat-1', lastSeq: 0, protocol: 2 }),
+      env(2, 'run-w', 'run/started', { kind: 'chat', refs: { chatId: 'chat-1' } }),
+      env(3, 'run-w', 'step/delta', { step: 0, kind: 'thinking', content: 'hmm' }),
+      env(4, 'run-w', 'step/delta', { step: 0, kind: 'text', content: 'The secret ' }),
+      env(5, 'run-w', 'guardrail/notice', {
+        step: 0,
+        kind: 'blocked',
+        stage: 'input',
+        withdrawn: true,
+        checkedBy: 'modelCheck',
+        message: 'Stopped.'
+      }),
+      env(6, 'run-w', 'step/delta', { step: 0, kind: 'text', content: 'Stopped.' })
+    ]);
+    const run = getRun(state, 'run-w');
+    expect(run.text).toBe('Stopped.');
+    expect(run.steps[0].text).toBe('Stopped.');
+    expect(run.steps[0].thinking).toEqual([]);
+    expect(run.thinking).toEqual([]);
+    expect(run.guardrailNotices).toHaveLength(1);
+  });
+
+  it('keeps the text of an answer a notice did not withdraw', () => {
+    const state = fold([
+      env(1, 'chat-1', 'stream/connected', { runId: 'chat-1', lastSeq: 0, protocol: 2 }),
+      env(2, 'run-k', 'run/started', { kind: 'chat', refs: { chatId: 'chat-1' } }),
+      env(3, 'run-k', 'step/delta', { step: 0, kind: 'text', content: 'Fine.' }),
+      env(4, 'run-k', 'guardrail/notice', { step: 0, kind: 'warning', message: 'Careful.' })
+    ]);
+    expect(getRun(state, 'run-k').text).toBe('Fine.');
+  });
+});

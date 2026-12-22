@@ -146,6 +146,8 @@ describe('guardrail summary', () => {
       const summary = await getGuardrailSummary({ range: '7d' }, NOW);
       assert.equal(summary.totals.masked, 1);
       const day = summary.series.find(point => point.t.startsWith('2026-12-18'));
+      // A day bucket is a date, as the chart and the usage series expect.
+      if (summary.granularity !== 'hour') assert.match(day.t, /^\d{4}-\d{2}-\d{2}$/);
       assert.equal(day.mask, 1);
       assert.equal(day.observe, 0);
     } finally {

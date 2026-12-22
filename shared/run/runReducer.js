@@ -254,6 +254,35 @@ function ensureStep(run, step) {
 }
 
 /**
+ * Drop what one step showed: its text, thinking and pictures, from the step
+ * and from the run's totals (#4435, an answer a model check withdrew).
+ *
+ * @param {Object} run
+ * @param {number} stepNo
+ * @returns {Object}
+ */
+function withdrawStep(run, stepNo) {
+  const no = Number.isInteger(stepNo) ? stepNo : run.currentStep;
+  const step = run.steps[no];
+  if (!step) return run;
+  const text =
+    step.text && run.text.endsWith(step.text)
+      ? run.text.slice(0, run.text.length - step.text.length)
+      : run.text;
+  const steps = { ...run.steps, [no]: { ...step, text: '', thinking: [], images: [] } };
+  // The run's thinking and pictures are those of its steps, in order.
+  const order = Object.keys(steps)
+    .map(Number)
+    .sort((a, b) => a - b);
+  let thinking = [];
+  for (const key of order) {
+    for (const thought of steps[key].thinking || []) thinking = appendThought(thinking, thought);
+  }
+  const images = order.flatMap(key => steps[key].images || []);
+  return { ...run, text, thinking, images, steps };
+}
+
+/**
  * Append a thought, merging it into the previous one when both are raw text.
  *
  * Providers stream reasoning one token at a time (vLLM/OpenAI `delta.reasoning`,
@@ -1076,6 +1105,9 @@ export function reduceRunEvent(state, envelope) {
         (n.stage ?? null) === (data.stage ?? null) &&
         (n.callId ?? null) === (data.callId ?? null);
       if (notices.some(same)) return next;
+      // A model check withdrew an answer that was shown (#4435): its text,
+      // thinking and pictures go; the guardrail's message follows in its place.
+      if (data.withdrawn === true) run = withdrawStep(run, data.step);
       return withRun(next, { ...run, guardrailNotices: [...notices, data] });
     }
 

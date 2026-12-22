@@ -49,7 +49,7 @@ import { chatLevelOf } from '../routing/chatLevels.js';
 import { failoverReasonOf } from '../routing/failoverReasons.js';
 import { isCircuitOpen, recordModelFailure } from '../routing/modelCircuit.js';
 import { resolveMaxOutputTokens } from '../../../shared/outputTokens.js';
-import { recordModelFailover } from '../../telemetry/metrics.js';
+import { recordGuardrailModelCheckWait, recordModelFailover } from '../../telemetry/metrics.js';
 import config from '../../config.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import ApiKeyVerifier from '../../utils/ApiKeyVerifier.js';
@@ -84,7 +84,8 @@ import {
   contentGuardrails as defaultContentGuardrails,
   createGuardrailSummary
 } from '../guardrails/contentGuardrails.js';
-import { turnPrecheckOf } from '../guardrails/turnPrechecks.js';
+import { turnCanWithdraw, turnPrecheckOf } from '../guardrails/turnPrechecks.js';
+import { gateStream } from '../guardrails/modelCheckGate.js';
 import { createUnmasker, unmaskToolCalls } from '../guardrails/pseudonymizer.js';
 
 /** Upper bound on runs whose last request hash is kept for request/header dedupe. */
@@ -1204,6 +1205,9 @@ export class LLMClient {
     }
 
     let outputFilter = null;
+    // Model checks of the request and of the answer (#4435).
+    let inputModelChecks = null;
+    let answerModelChecks = null;
     // Guardrails that mask (#4434): what the provider gets instead of `messages`.
     let masking = null;
     if (guardrailsOn) {
@@ -1263,16 +1267,25 @@ export class LLMClient {
           ? null
           : this.contentGuardrails.createOutputFilter(guardrailCall);
         // Model checks (#4435) read the request beside this call, as it is
-        // sent: nothing waits for them, and a stop of the caller ends them.
+        // sent, and the answer once it is complete. One that may refuse the
+        // call gates the answer (`modelCheckGate.js`); a stop of the caller
+        // ends them.
         // Utility calls (title, routing judge, goal check, compaction) carry
         // the person's text again: the conversation's own call checks it.
         if (!params.guardrailCall && telemetry.kind !== 'utility') {
           try {
-            this.contentGuardrails.startModelChecks?.({
-              ...guardrailCall,
-              messages: masking?.messages || messages,
-              signal: signal || undefined
-            });
+            inputModelChecks =
+              this.contentGuardrails.startModelChecks?.({
+                ...guardrailCall,
+                messages: masking?.messages || messages,
+                precheck: params.guardrails || turnPrecheckOf(guardrailCall.runId),
+                signal: signal || undefined
+              }) || null;
+            answerModelChecks =
+              this.contentGuardrails.startAnswerModelChecks?.({
+                ...guardrailCall,
+                signal: signal || undefined
+              }) || null;
           } catch (error) {
             logger.warn('Could not start the model checks', {
               component: 'LLMClient',
@@ -1314,7 +1327,8 @@ export class LLMClient {
     const idleController = streamIdleEnabled ? new AbortController() : null;
     if (idleController) signals.push(idleController.signal);
     // Stops the provider call when an output guardrail refuses the answer.
-    const guardController = outputFilter ? new AbortController() : null;
+    const modelGated = Boolean(inputModelChecks?.acting || answerModelChecks);
+    const guardController = outputFilter || modelGated ? new AbortController() : null;
     if (guardController) signals.push(guardController.signal);
     const callSignal =
       signals.length === 0
@@ -1668,7 +1682,7 @@ export class LLMClient {
       return processChunk(normalizeChunk({ content: [], complete: true }));
     };
     const client = this;
-    const iterate = async function* () {
+    const rawIterate = async function* () {
       let failure = null;
       // A provider can pause a server-tool turn (`stop_reason: pause_turn`,
       // e.g. a long Anthropic web search). The turn is continued on a fresh
@@ -1928,6 +1942,60 @@ export class LLMClient {
       }
     };
 
+    // A model check that may refuse the call stands between the answer and
+    // its reader (#4435). Shown text can be taken back only in a chat in the
+    // browser: everywhere else the check holds the answer.
+    const canWithdraw =
+      typeof params.canWithdraw === 'boolean'
+        ? params.canWithdraw
+        : turnCanWithdraw(guardrailCall.runId);
+    const iterate = modelGated
+      ? () =>
+          gateStream(rawIterate(), {
+            input: inputModelChecks,
+            answer: answerModelChecks,
+            canWithdraw,
+            signal: callSignal,
+            refused: () => guardrailBlocked,
+            answerText: () => ({
+              answer: accumulator.content,
+              toolText: accumulator.toolCalls
+                .map(call => call.function?.arguments)
+                .filter(args => typeof args === 'string' && args)
+                .join('\n')
+            }),
+            refuse: (notice, { withdrawn }) => {
+              guardrailBlocked = true;
+              accumulator.withdrawnChars =
+                accumulator.content.length +
+                accumulator.toolCalls.reduce(
+                  (sum, call) => sum + (call.function?.arguments?.length || 0),
+                  0
+                );
+              accumulator.content = '';
+              accumulator.thinking.length = 0;
+              accumulator.toolCalls.length = 0;
+              // The reader saw part of the answer: it is taken back.
+              const shown = { ...notice, ...(withdrawn ? { withdrawn: true } : {}) };
+              this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...shown });
+              guardController.abort(GUARDRAIL_REASON);
+              const chunk = normalizeChunk({
+                content: [notice.message],
+                complete: true,
+                finishReason: 'guardrail',
+                guardrail: shown
+              });
+              accumulator.push(chunk);
+              return chunk;
+            },
+            warn: notice => {
+              this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...notice });
+              return normalizeChunk({ content: [], guardrail: notice });
+            },
+            onWait: (stage, timing, seconds) =>
+              recordGuardrailModelCheckWait({ stage, timing, seconds })
+          })
+      : rawIterate;
     const llmStream = new LLMStream({ meta, iterate, accumulator });
     // A stream nobody iterates never reaches the `finally` above, and its span
     // would stay open forever. When it is collected, end the span as abandoned.
