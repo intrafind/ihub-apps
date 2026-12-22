@@ -629,17 +629,25 @@ async function pass(agent, { user, trigger, now }, deps) {
     // after the lease check and a decision lands meanwhile, the storage
     // refuses the write instead of replacing the decision.
     const before = new Map(lessons.map(lesson => [lesson.id, lesson]));
+    const holds = async () => (await leaseHolds(deps.passLease)) && (await leaseHolds(lease));
     for (const id of merged.removed) {
+      if (!(await holds())) return false;
       const { lesson: stored, etag } = await store.getVersioned(agent.id, id);
       if (!stored || decidedMeanwhile(stored, before.get(id))) continue;
       await store.removeIfUnchanged(agent.id, id, etag);
     }
     for (const lesson of merged.lessons) {
       if (!merged.changed.has(lesson.id)) continue;
+      if (!(await holds())) return false;
       const { lesson: stored, etag } = await store.getVersioned(agent.id, lesson.id);
       if (decidedMeanwhile(stored, before.get(lesson.id))) continue;
       await store.putIfUnchanged(lesson, stored ? etag : null);
     }
+    // The watermark only moves forward: a pass that resumes after a newer one
+    // finished does not send the next pass back over runs it already read.
+    if (!(await holds())) return false;
+    const previous = await store.getState(agent.id);
+    if (previous?.lastPassAt && Date.parse(previous.lastPassAt) > now) return true;
     await store.putState(agent.id, {
       lastPassAt: new Date(now).toISOString(),
       lastOutcome: outcome,
