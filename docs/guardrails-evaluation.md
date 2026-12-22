@@ -117,7 +117,7 @@ as: `name`, `address`, `organisation` or `dateOfBirth`. A type that is not liste
 **Where a model file runs.** iHub runs it on the native runtime when the server can load it, and
 on WebAssembly otherwise. The native runtime is about five times faster. It needs a Linux with glibc
 (such as Debian or Ubuntu), Windows or macOS. The iHub Docker image is built on Debian, so the
-model runs on the native runtime there too. **Runs on** and **CPU threads** set `entities.runtime`:
+model runs on the native runtime there too. **Runs on** and **CPU cores** set `entities.runtime`:
 
 ```json
 "runtime": { "engine": "auto", "device": "gpu", "threads": 2 }

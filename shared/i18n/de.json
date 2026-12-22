@@ -2680,7 +2680,7 @@
         "kindAdd": "+ Entitätstyp hinzufügen",
         "minScore": "Mindestkonfidenz",
         "maxTokens": "Tokens pro Fenster",
-        "threads": "CPU-Threads",
+        "threads": "CPU-Kerne",
         "device": "Läuft auf",
         "deviceCpu": "CPU",
         "deviceGpu": "GPU (CUDA), wenn vorhanden",

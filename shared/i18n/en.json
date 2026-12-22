@@ -2153,7 +2153,7 @@
         "kindAdd": "+ Add an entity type",
         "minScore": "Minimum confidence",
         "maxTokens": "Tokens per window",
-        "threads": "CPU threads",
+        "threads": "CPU cores",
         "device": "Runs on",
         "deviceCpu": "CPU",
         "deviceGpu": "GPU (CUDA), when there is one",

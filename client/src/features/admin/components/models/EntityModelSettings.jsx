@@ -428,7 +428,7 @@ export default function EntityModelSettings({ model, onChange, isNewModel }) {
             </div>
             <div>
               <label htmlFor={`${id}-threads`} className={LABEL_CLASS}>
-                {t('admin.models.entities.threads', 'CPU threads')}
+                {t('admin.models.entities.threads', 'CPU cores')}
               </label>
               <input
                 id={`${id}-threads`}
