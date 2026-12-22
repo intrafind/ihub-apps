@@ -31,6 +31,8 @@
  * | `PUT /api/agents/{agentId}/settings` | the settings after the change |
  * | `GET /api/agents/share-targets` | `{ allowed, users, groups }` the caller may share an agent with |
  * | `PUT /api/agents/{agentId}/shares` | the agent with its new `shares` |
+ * | `PUT /api/agents/{agentId}/unattended-consent` | the consent: who gave it, when, whether it is `current` |
+ * | `DELETE /api/agents/{agentId}/unattended-consent` | 204 |
  *
  * Chats, feed and memory are the caller's own: the owner's for the owner, and
  * their own for someone the agent is shared with.
@@ -61,13 +63,15 @@ import { ServiceError } from '../utils/ServiceError.js';
 import {
   canUserAccessResource,
   enhanceUserWithPermissions,
-  getAuthenticatedGroup
+  getAuthenticatedGroup,
+  isAdmin
 } from '../utils/authorization.js';
 import { sendCreated, segment } from '../utils/created.js';
 import { logAudit } from '../services/AuditLogService.js';
 import { AGENTS_FEATURE, mayUseAgents } from '../services/agents/agentAccess.js';
 import { PLANNED_MODE_FEATURE } from '../services/agents/planToolIds.js';
-import { getAgentRepository } from '../services/agents/AgentRepository.js';
+import { getAgentRepository, isProvidedAgent } from '../services/agents/AgentRepository.js';
+import { consentRecord, consentView } from '../services/agents/consent.js';
 import { currentAgentSettings } from '../services/agents/agentSettings.js';
 import { agentCounts, agentView } from '../services/agents/agentView.js';
 import {
@@ -176,8 +180,10 @@ function viewFor(agent, permissions) {
     canEdit: permissions.canEdit,
     canShare: permissions.canShare
   };
-  if (permissions.isOwner) body.shares = sharesView(agent);
-  else body.runsAs = 'user';
+  if (permissions.isOwner) {
+    body.shares = sharesView(agent);
+    body.unattendedConsent = consentView(agent);
+  } else body.runsAs = 'user';
   if (permissions.access === 'provided' || permissions.access === 'chatAccess') {
     body.provided = true;
     body.userSettableFields =
@@ -1058,4 +1064,110 @@ export default function registerAgentRoutes(app) {
     }
     res.json(viewFor(result.agent, agentAccessFor(result.agent, req.user).permissions));
   });
+
+  /**
+   * The agent whose consent the caller may give or withdraw: the owner of a
+   * personal agent, an admin for a provided one. Someone who sees the agent
+   * otherwise gets 403 `AGENT_CONSENT_NOT_ALLOWED`; anyone else a 404.
+   */
+  async function loadForConsent(req, repo) {
+    const { agentId } = req.params;
+    if (!isAgentId(agentId)) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+    const agent = await repo.get(agentId);
+    if (!agent) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+    const provided = isProvidedAgent(agent);
+    if (provided && isAdmin(req.user)) return agent;
+    const { permissions } = agentAccessFor(agent, req.user);
+    if (!permissions.canView) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+    if (provided || !permissions.isOwner) {
+      throw new ServiceError(
+        'AGENT_CONSENT_NOT_ALLOWED',
+        provided
+          ? 'Only an administrator can let a provided agent run without approval'
+          : 'Only the owner can let this agent run without approval'
+      );
+    }
+    return agent;
+  }
+
+  /** Whether the caller may still give or withdraw the consent of the stored agent. */
+  const consentAuthorizer = req => stored =>
+    isProvidedAgent(stored) ? isAdmin(req.user) : String(stored.ownerId) === String(req.user.id);
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/unattended-consent:
+   *   put:
+   *     summary: Let an agent run without approval when nobody is present
+   *     description: |
+   *       Without the consent, an unattended run of the agent (a scheduled run, a
+   *       follow-up) that read content from outside waits for a person before a call that
+   *       sends data out or deletes something. With it, such calls run. It covers the agent
+   *       as it is now: when a tool, a connected system, skills, the fixed procedure or the
+   *       identity changes, it no longer counts (`current: false`) and has to be given again.
+   *       It never lowers an approval an administrator configured. Body (optional):
+   *       `{ updatedAt }`, the `updatedAt` of the agent as the person reviewed it;
+   *       `VERSION_CONFLICT` (409) when the agent changed since, so a confirmation covers
+   *       only what was seen. A save that changes what the consent covers ends it. The
+   *       owner of a personal agent, an admin for a provided one; others 403
+   *       `AGENT_CONSENT_NOT_ALLOWED`. Answers `{ givenBy, givenAt, current }`.
+   *     tags:
+   *       - Agents
+   *   delete:
+   *     summary: Withdraw the consent; the next such call waits for a person again
+   *     tags:
+   *       - Agents
+   */
+  app.put(buildServerPath(`${base}/:agentId/unattended-consent`), ...idGate, async (req, res) => {
+    const { repo } = requireAgents(req);
+    const agent = await loadForConsent(req, repo);
+    const actor = { id: String(req.user.id), name: displayName(req.user) };
+    const seen = typeof req.body?.updatedAt === 'string' ? req.body.updatedAt : null;
+    const result = await repo.setConsent(agent.id, null, {
+      authorize: consentAuthorizer(req),
+      build: stored => {
+        // The consent covers what the person reviewed, never a later change.
+        if (seen !== null && String(stored.updatedAt) !== seen) {
+          throw new ServiceError(
+            'VERSION_CONFLICT',
+            'The agent was changed since you looked at it. Review it and allow it again.'
+          );
+        }
+        return consentRecord(stored, actor);
+      }
+    });
+    if (!result) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+    logAudit({
+      req,
+      action: 'update',
+      resource: 'agentConsent',
+      resourceId: agent.id,
+      summary: `Let agent ${agent.id} run without approval when nobody is present`
+    });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(consentView(result.agent));
+  });
+
+  app.delete(
+    buildServerPath(`${base}/:agentId/unattended-consent`),
+    ...idGate,
+    async (req, res) => {
+      const { repo } = requireAgents(req);
+      const agent = await loadForConsent(req, repo);
+      const result = await repo.setConsent(agent.id, null, {
+        authorize: consentAuthorizer(req)
+      });
+      if (!result) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+      if (result.before) {
+        logAudit({
+          req,
+          action: 'delete',
+          resource: 'agentConsent',
+          resourceId: agent.id,
+          summary: `Withdrew the consent of agent ${agent.id} to run without approval`
+        });
+      }
+      res.status(204).end();
+    }
+  );
 }

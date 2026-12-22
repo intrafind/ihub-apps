@@ -16,6 +16,7 @@ import AgentAvatar from '../components/AgentAvatar';
 import AgentChatEntry from '../components/AgentChatEntry';
 import AgentMemoryPanel from '../components/AgentMemoryPanel';
 import AgentScheduledTasks from '../components/AgentScheduledTasks';
+import UnattendedConsentCard from '../components/UnattendedConsentCard';
 import AgentShareDialog from '../components/AgentShareDialog';
 import AgentLoadError from '../components/AgentLoadError';
 import {
@@ -388,7 +389,25 @@ export default function AgentPage() {
             {tab === 'chats' && (
               <ChatList agentId={agent.id} load={loadChats} empty={t('agents.page.chatsEmpty')} />
             )}
-            {tab === 'scheduled' && <AgentScheduledTasks agentId={agent.id} />}
+            {tab === 'scheduled' && (
+              <>
+                <AgentScheduledTasks agentId={agent.id} />
+                {/* Only the owner's view carries the consent (null when none was given). */}
+                {agent.unattendedConsent !== undefined && (
+                  <UnattendedConsentCard
+                    agentId={agent.id}
+                    consent={agent.unattendedConsent}
+                    updatedAt={agent.updatedAt || null}
+                    onChange={consent =>
+                      setLoaded(prev => ({
+                        ...prev,
+                        agent: { ...prev.agent, unattendedConsent: consent }
+                      }))
+                    }
+                  />
+                )}
+              </>
+            )}
             {tab === 'memory' && <AgentMemoryPanel agentId={agent.id} />}
           </div>
         </div>

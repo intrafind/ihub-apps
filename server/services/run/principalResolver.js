@@ -194,12 +194,16 @@ export function resolveRequestPrincipal(user, { origin = 'person' } = {}) {
  * The fields of the run context that say which agent a run belongs to; none
  * for a run that is not an agent's.
  *
- * @param {{id: string, version?: number|null}|null|undefined} agent
- * @returns {{agentId?: string, agentVersion?: number|null}}
+ * @param {{id: string, version?: number|null, scopeHash?: string|null}|null|undefined} agent
+ * @returns {{agentId?: string, agentVersion?: number|null, agentScopeHash?: string|null}}
  */
 function agentFields(agent) {
   if (!agent?.id) return {};
-  return { agentId: agent.id, agentVersion: agent.version ?? null };
+  return {
+    agentId: agent.id,
+    agentVersion: agent.version ?? null,
+    agentScopeHash: agent.scopeHash ?? null
+  };
 }
 
 /**
@@ -250,9 +254,11 @@ export function requestRunContext(
  * @param {Object} schedule
  * @param {string} schedule.taskId
  * @param {string} schedule.runId - the scheduled run's id
+ * @param {{id: string, version?: number}|null} [schedule.agent] - the agent the task runs as:
+ *   its id on the context gates the run's external writes after outside content (`taintGate`)
  * @returns {{ok: true, context: Readonly<Object>} | {ok: false, code: string, message: string}}
  */
-export function scheduledRunContext(owner, { taskId, runId }) {
+export function scheduledRunContext(owner, { taskId, runId, agent = null }) {
   const resolved = resolveRequestPrincipal(owner, { origin: 'schedule' });
   if (!resolved.ok) return resolved;
   return {
@@ -262,7 +268,8 @@ export function scheduledRunContext(owner, { taskId, runId }) {
       principalType: resolved.principalType,
       origin: 'schedule',
       schedule: { taskId, runId },
-      approvalRoute: 'owner'
+      approvalRoute: 'owner',
+      ...agentFields(agent)
     })
   };
 }

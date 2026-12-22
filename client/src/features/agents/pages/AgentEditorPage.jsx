@@ -34,6 +34,7 @@ import AgentIdentitySection, {
   identityErrorsOf,
   identityFormOf
 } from '../components/AgentIdentitySection';
+import UnattendedConsentCard from '../components/UnattendedConsentCard';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import { errorMessage } from '../../tasks/utils/taskFormat';
 import { AGENTS_PATH, PROVIDED_AGENTS_PATH, agentPath } from '../utils/agentRoutes';
@@ -115,6 +116,22 @@ function contentOf(form, agent) {
     // A planned agent keeps how its plans are approved.
     planApproval: form.mode === 'planned' ? form.planApproval : null
   };
+}
+
+/**
+ * What the consent to act without asking covers, from the form
+ * (`server/services/agents/consent.js`): compared with the stored agent, it
+ * says whether a change to that scope is not saved yet.
+ */
+function consentScopeOf(form, agent) {
+  const content = contentOf(form, agent);
+  return JSON.stringify({
+    tools: content.tools,
+    skills: content.skills,
+    mode: content.mode,
+    procedure: content.procedure,
+    identity: identityBodyOf(form, agent)
+  });
 }
 
 /**
@@ -775,6 +792,19 @@ export default function AgentEditorPage({ provided = false }) {
                     defaults={identity.usageLimitDefaults}
                     errors={errors}
                     baseId={baseId}
+                  />
+                )}
+                {mayGiveIdentity && agent && (
+                  <UnattendedConsentCard
+                    agentId={agent.id}
+                    consent={agent.unattendedConsent || null}
+                    updatedAt={agent.updatedAt || null}
+                    scopeUnsaved={
+                      consentScopeOf(form, agent) !== consentScopeOf(formOf(agent), agent)
+                    }
+                    onChange={consent =>
+                      setAgent(prev => ({ ...prev, unattendedConsent: consent }))
+                    }
                   />
                 )}
               </div>

@@ -717,6 +717,11 @@ export const AGENT_ERROR_CODES = Object.freeze({
    * its chats, or attaches a scheduled task to an agent with its own identity.
    */
   AGENT_IDENTITY_ADMIN_ONLY: 403,
+  /**
+   * Only the owner of a personal agent, or an admin for a provided one, gives or withdraws
+   * its consent to run without approval.
+   */
+  AGENT_CONSENT_NOT_ALLOWED: 403,
   /** No agent of this id that the caller may see. */
   AGENT_NOT_FOUND: 404,
   /** The caller has as many agents as `platform.agents.maxAgentsPerUser` allows (`details.limit`). */
