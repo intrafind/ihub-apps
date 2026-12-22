@@ -44,9 +44,12 @@
  *   run. The citation panel shows it as the "uploaded" or "picked" marker.
  * @property {{kind: string, label?: string}} [origin] - the system the source
  *   was found in, in the footer's vocabulary (`ACTIVITY_ORIGINS` of
- *   `shared/runEvents.js`): `web`, `project`, `ifinder`, `documents`,
+ *   `shared/runEvents.js`): `web`, `project`, `ifinder`, `documents`, `chats`,
  *   `integration` (with the integration's own `label`). Set by the producer;
  *   never inferred from `provider`
+ * @property {{agentId: string, chatId: string}} [chat] - an earlier chat of an
+ *   agent: the source opens that chat in iHub instead of a `url`. Only the
+ *   agent's own chat tools set it (`server/services/sources`)
  * @property {boolean} [private] - found with the user's own permissions or
  *   network; never included in a share
  *
@@ -60,6 +63,7 @@
  * @module shared/sources/source
  */
 import { httpUrl, urlKey } from './url.js';
+import { agentChatRefOf } from './chatPath.js';
 import { ACTIVITY_ORIGINS } from '../runEvents.js';
 
 export const SOURCE_KINDS = Object.freeze(['page', 'document', 'item']);
@@ -287,6 +291,8 @@ export function normalizeSource(input, defaults = {}) {
   if (provenance) source.provenance = provenance;
   const origin = originOf(input.origin) || originOf(defaults.origin);
   if (origin) source.origin = origin;
+  const chat = agentChatRefOf(input.chat);
+  if (chat) source.chat = chat;
   const read = readOf(input.read);
   if (read) source.read = read;
   if (input.cited === true) source.cited = true;

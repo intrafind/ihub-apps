@@ -15,9 +15,11 @@
  * @module services/agents/agentTools
  */
 import { readShippedToolDefinitions } from '../tools/shippedToolDefinitions.js';
+import { agentChatLink } from '../../../shared/sources/index.js';
 import { localizeTools, platformDefaultLanguage } from '../../utils/toolLocalization.js';
 import {
   AGENT_TOOL_IDS,
+  EARLIER_CHAT_TOOL_IDS,
   FINISH_RUN_TOOL_ID,
   READ_CHAT_TOOL_ID,
   SEARCH_CHATS_TOOL_ID,
@@ -42,12 +44,16 @@ function refuse(code, message) {
  * @param {Object} params
  * @param {string|null} params.chatId - The chat of the turn.
  * @param {string|null} [params.language]
+ * @param {boolean} [params.earlierChats] - Whether the agent may look into its earlier chats
+ *   (`content.tools.earlierChats`).
  * @returns {Object[]}
  */
-export function agentToolsFor({ chatId, language = null }) {
+export function agentToolsFor({ chatId, language = null, earlierChats = true }) {
   if (typeof chatId !== 'string' || !chatId) return [];
   return localizeTools(
-    AGENT_TOOL_IDS.map(id => DEFINITIONS.get(id)),
+    AGENT_TOOL_IDS.filter(id => earlierChats || !EARLIER_CHAT_TOOL_IDS.includes(id)).map(id =>
+      DEFINITIONS.get(id)
+    ),
     language || platformDefaultLanguage()
   );
 }
@@ -122,6 +128,7 @@ export async function runAgentTool(toolId, params = {}, options = {}, deps = {})
     return {
       results: hits.map(hit => ({
         chatId: hit.chatId,
+        link: agentChatLink(own.agent.id, hit.chatId),
         title: hit.title,
         kind: hit.kind,
         activityAt: hit.activityAt,
@@ -163,8 +170,10 @@ export async function runAgentTool(toolId, params = {}, options = {}, deps = {})
     }
     return {
       chatId,
+      link: agentChatLink(own.agent.id, chatId),
       title: target.chat.title || '',
       kind: target.agent.kind,
+      ...(entry.activityAt ? { activityAt: entry.activityAt } : {}),
       ...(entry.endState ? { endState: entry.endState } : {}),
       ...(entry.result ? { result: entry.result } : {}),
       messages: kept.reverse(),

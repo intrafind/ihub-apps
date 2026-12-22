@@ -2225,7 +2225,22 @@
       "status": "active",
       "taintedAt": "<ts>",
       "title": "Search the tracker for the printer.",
-      "titleSetByUser": false
+      "titleSetByUser": false,
+      "tokenUsage": {
+        "answers": {
+          "inputTokens": 190,
+          "outputTokens": 25
+        },
+        "helpers": {
+          "inputTokens": 0,
+          "outputTokens": 0
+        },
+        "subAgents": {
+          "count": 0,
+          "inputTokens": 0,
+          "outputTokens": 0
+        }
+      }
     },
     "messages": [
       {
