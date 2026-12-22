@@ -527,7 +527,8 @@ export async function runLearningPass(agent, { user, trigger = 'schedule', now }
         const result = await withAgentLearningLock(
           'pass',
           agent.id,
-          () => pass(agent, { user, trigger, now: now ?? Date.now() }, deps),
+          lease =>
+            pass(agent, { user, trigger, now: now ?? Date.now() }, { passLease: lease, ...deps }),
           { waitMs: PASS_LOCK_WAIT_MS }
         );
         outcome = result.outcome;
@@ -613,22 +614,40 @@ async function pass(agent, { user, trigger, now }, deps) {
   // The writes hold the lease that decisions and the deletion of the agent
   // hold too: a lesson the owner decided during the model call is kept as
   // decided, and an agent deleted meanwhile gets nothing back.
-  const kept = await withAgentLearningLock('lessons', agent.id, async () => {
+  const kept = await withAgentLearningLock('lessons', agent.id, async lease => {
+    // A pass whose lease another worker took over (this one stalled past its
+    // time) writes nothing: the newer holder decides.
+    if (!(await leaseHolds(deps.passLease)) || !(await leaseHolds(lease))) return false;
     const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();
     if (!(await repo.get(agent.id))) return false;
-    const decidedMeanwhile = async (id, before) => {
-      const stored = await store.get(agent.id, id);
+    const decidedMeanwhile = (stored, before) => {
+      // An approval that stopped after its change keeps its receipt too.
+      if (stored?.applying && !before?.applying) return true;
       return DECIDED.has(stored?.status) && stored.status !== before?.status;
     };
+    // Each write is conditional on the version just read, and the leases are
+    // checked between that read and the write: a decision that lands meanwhile
+    // is not replaced, and a pass that lost its lease writes nothing more.
     const before = new Map(lessons.map(lesson => [lesson.id, lesson]));
+    const holds = async () => (await leaseHolds(deps.passLease)) && (await leaseHolds(lease));
     for (const id of merged.removed) {
-      if (!(await decidedMeanwhile(id, before.get(id)))) await store.remove(agent.id, id);
+      const { lesson: stored, etag } = await store.getVersioned(agent.id, id);
+      if (!stored || decidedMeanwhile(stored, before.get(id))) continue;
+      if (!(await holds())) return false;
+      await store.removeIfUnchanged(agent.id, id, etag);
     }
     for (const lesson of merged.lessons) {
       if (!merged.changed.has(lesson.id)) continue;
-      if (await decidedMeanwhile(lesson.id, before.get(lesson.id))) continue;
-      await store.put(lesson);
+      const { lesson: stored, etag } = await store.getVersioned(agent.id, lesson.id);
+      if (decidedMeanwhile(stored, before.get(lesson.id))) continue;
+      if (!(await holds())) return false;
+      await store.putIfUnchanged(lesson, stored ? etag : null);
     }
+    // The watermark only moves forward: a pass that resumes after a newer one
+    // finished does not send the next pass back over runs it already read.
+    const previous = await store.getState(agent.id);
+    if (previous?.lastPassAt && Date.parse(previous.lastPassAt) > now) return true;
+    if (!(await holds())) return false;
     await store.putState(agent.id, {
       lastPassAt: new Date(now).toISOString(),
       lastOutcome: outcome,
@@ -677,6 +696,7 @@ async function decideLocked(
   deps
 ) {
   const store = deps.store || getAgentLessonStore();
+  const memoryStore = deps.memoryStore || getAgentMemoryStore();
   const lesson = await store.get(agent.id, lessonId);
   if (!lesson) throw new ServiceError('LESSON_NOT_FOUND', 'Lesson not found');
   if (lesson.status === 'approved' || lesson.status === 'rejected') {
@@ -684,9 +704,29 @@ async function decideLocked(
   }
   const decidedAt = new Date().toISOString();
   const decidedBy = { id: String(actor?.id ?? ''), name: String(actor?.name || actor?.id || '') };
+  const target = { kind: lesson.kind, agentId: agent.id, repo, memoryStore };
+
+  // An approval stores a receipt with its text before it changes the agent.
+  // When the change was made but the decision was not stored, the next
+  // decision finishes that approval with the receipt's text: nothing is
+  // added again, and a rejection cannot leave the change behind.
+  const receipt = typeof lesson.applying?.text === 'string' ? lesson.applying.text : null;
+  if (receipt && (await targetHolds(target, receipt))) {
+    const finished = await recordApproval(store, lesson, receipt, {
+      applied: await appliedNow(target),
+      decidedAt,
+      decidedBy
+    });
+    if (decision === 'reject') {
+      throw new ServiceError('LESSON_DECIDED', 'The lesson was approved already');
+    }
+    return { lesson: finished, agent: (await repo.get(agent.id)) || agent };
+  }
+
   if (decision === 'reject') {
+    const { applying: _receipt, ...rest } = lesson;
     const updated = {
-      ...lesson,
+      ...rest,
       status: 'rejected',
       decidedAt,
       decidedBy,
@@ -698,13 +738,12 @@ async function decideLocked(
 
   const finalText = plain(text ?? lesson.text, AGENT_LEARNING_LIMITS.lessonChars);
   if (!finalText) throw new ServiceError('VALIDATION_FAILED', 'The lesson cannot be empty');
+  await store.put({ ...lesson, applying: { text: finalText, at: decidedAt } });
   let updatedAgent = agent;
   let applied = {};
-  // An approval whose decision was not stored (a failed write after the
-  // change) is repeated without adding the text a second time.
-  if (lesson.kind === 'instruction' && (await instructionsHold(repo, agent.id, finalText))) {
-    updatedAgent = (await repo.get(agent.id)) || agent;
-    applied = { appliedVersion: updatedAgent?.version ?? null };
+  if (await targetHolds(target, finalText)) {
+    applied = await appliedNow(target);
+    if (lesson.kind === 'instruction') updatedAgent = (await repo.get(agent.id)) || agent;
   } else if (lesson.kind === 'instruction') {
     const { agentContentSchema } = await import('../../validators/agentDefinitionSchema.js');
     updatedAgent = await repo.update(
@@ -721,32 +760,34 @@ async function decideLocked(
     );
     applied = { appliedVersion: updatedAgent?.version ?? null };
   } else {
-    const memoryStore = deps.memoryStore || getAgentMemoryStore();
     const memory = await memoryStore.get(agent.id);
     const before = String(memory.body || '').trimEnd();
-    if (before.split('\n').includes(`- ${finalText}`)) {
-      applied = { appliedMemoryVersion: memory.version ?? null };
-    } else {
-      const body = before ? `${before}\n- ${finalText}` : `- ${finalText}`;
-      if (body.length > MAX_MEMORY_CHARS) {
-        throw new ServiceError('LESSON_DOES_NOT_FIT', 'The memory would get too long');
+    const body = before ? `${before}\n- ${finalText}` : `- ${finalText}`;
+    if (body.length > MAX_MEMORY_CHARS) {
+      throw new ServiceError('LESSON_DOES_NOT_FIT', 'The memory would get too long');
+    }
+    try {
+      const stored = await memoryStore.put(agent.id, body, {
+        actor,
+        expectedVersion: memory.version
+      });
+      applied = { appliedMemoryVersion: stored?.version ?? null };
+    } catch (error) {
+      if (error?.code === 'VERSION_CONFLICT' || error?.code === 'ETAG_MISMATCH') {
+        throw new ServiceError('VERSION_CONFLICT', 'The memory was changed in the meantime');
       }
-      try {
-        const stored = await memoryStore.put(agent.id, body, {
-          actor,
-          expectedVersion: memory.version
-        });
-        applied = { appliedMemoryVersion: stored?.version ?? null };
-      } catch (error) {
-        if (error?.code === 'VERSION_CONFLICT' || error?.code === 'ETAG_MISMATCH') {
-          throw new ServiceError('VERSION_CONFLICT', 'The memory was changed in the meantime');
-        }
-        throw error;
-      }
+      throw error;
     }
   }
+  const updated = await recordApproval(store, lesson, finalText, { applied, decidedAt, decidedBy });
+  return { lesson: updated, agent: updatedAgent || agent };
+}
+
+/** Store the approval of a lesson whose text is in the agent now; the receipt goes. */
+async function recordApproval(store, lesson, finalText, { applied, decidedAt, decidedBy }) {
+  const { applying: _receipt, ...rest } = lesson;
   const updated = {
-    ...lesson,
+    ...rest,
     ...applied,
     status: 'approved',
     ...(finalText !== lesson.text ? { text: finalText, editedText: true } : {}),
@@ -754,7 +795,36 @@ async function decideLocked(
     decidedBy
   };
   await store.put(updated);
-  return { lesson: updated, agent: updatedAgent || agent };
+  return updated;
+}
+
+/** Whether the lesson's target (instructions or memory) holds the text already. */
+async function targetHolds({ kind, agentId, repo, memoryStore }, text) {
+  if (kind === 'instruction') return instructionsHold(repo, agentId, text);
+  const memory = await memoryStore.get(agentId);
+  return String(memory?.body || '')
+    .split('\n')
+    .includes(`- ${text}`);
+}
+
+/** The version of the target as it is now, as an approval records it. */
+async function appliedNow({ kind, agentId, repo, memoryStore }) {
+  if (kind === 'instruction') {
+    const current = await repo.get(agentId);
+    return { appliedVersion: current?.version ?? null };
+  }
+  const memory = await memoryStore.get(agentId);
+  return { appliedMemoryVersion: memory?.version ?? null };
+}
+
+/** Whether a storage lease is still this holder's; no lease (no lock facet) holds. */
+async function leaseHolds(lease) {
+  if (!lease || typeof lease.isCurrent !== 'function') return true;
+  try {
+    return (await lease.isCurrent()) === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Whether the agent's instructions hold the text as a paragraph of its own already. */
@@ -782,6 +852,8 @@ export async function runNightlyLearning(deps = {}) {
       !deps.force &&
       (!isFeatureEnabled('agents', features) || !isFeatureEnabled(AGENT_LEARNING_FEATURE, features))
     ) {
+      // No passes, but what a deletion left behind still goes.
+      await sweepDeletedAgents(deps);
       return { agents: 0, passes: 0 };
     }
     const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();
@@ -810,7 +882,38 @@ export async function runNightlyLearning(deps = {}) {
   } catch (error) {
     logger.error('The nightly learning job failed', { component: COMPONENT, code: error?.code });
   }
+  await sweepDeletedAgents(deps);
   return { agents: agents.length, passes };
+}
+
+/**
+ * Remove the lessons of agents that no longer exist: what a deletion could not
+ * remove (its last sweep failed, or a stalled pass wrote after it) goes at the
+ * next night.
+ *
+ * @param {Object} [deps] - `repo`, `store` (tests).
+ * @returns {Promise<number>} How many agents' lessons were removed.
+ */
+export async function sweepDeletedAgents(deps = {}) {
+  let removed = 0;
+  try {
+    const store = deps.store || getAgentLessonStore();
+    const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();
+    for (const agentId of await store.listAgentIds()) {
+      if (await repo.get(agentId)) continue;
+      await withAgentLearningLock('lessons', agentId, async () => {
+        if (await repo.get(agentId)) return;
+        await store.removeAgent(agentId);
+        removed += 1;
+      });
+    }
+  } catch (error) {
+    logger.warn('The lessons of deleted agents were not swept', {
+      component: COMPONENT,
+      code: error?.code
+    });
+  }
+  return removed;
 }
 
 let timer = null;
