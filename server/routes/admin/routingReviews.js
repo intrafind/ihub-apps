@@ -237,6 +237,9 @@ export default function registerAdminRoutingReviewRoutes(app) {
       res.setHeader('Content-Length', String(original.data.length));
       res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('Content-Disposition', buildContentDisposition(original.name));
+      // Served as an attachment with nosniff (and a sandbox CSP for active types):
+      // never rendered as HTML in the admin's page.
+      // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
       return res.send(original.data);
     }
   );
