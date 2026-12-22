@@ -73,6 +73,9 @@ function forSave(workflow) {
   return { ...workflow, triggers: triggersToSave(workflow.triggers) };
 }
 
+/** The ID dialog opens on its field. Outside the component, so it runs once per mount. */
+const focusOnMount = node => node?.focus();
+
 /** Same character class enforced by validateIdForPath() on the server. */
 // Workflow IDs follow the app ID rule: lowercase only (workflowConfigSchema).
 const VALID_ID_PATTERN = APP_ID_PATTERN;
@@ -601,7 +604,7 @@ function WorkflowEditorPage() {
                     if (e.key === 'Enter') handleIdConfirm();
                     if (e.key === 'Escape') setIdDialog(null);
                   }}
-                  autoFocus
+                  ref={focusOnMount}
                   placeholder="my-workflow"
                   className="w-full text-sm border border-admin-control-border dark:border-admin-control-border-dark rounded-sm px-2 py-1.5 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100"
                 />
