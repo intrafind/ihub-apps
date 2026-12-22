@@ -953,7 +953,22 @@
       "status": "active",
       "taintedAt": "<ts>",
       "title": "Release watch · <when>",
-      "titleSetByUser": false
+      "titleSetByUser": false,
+      "tokenUsage": {
+        "answers": {
+          "inputTokens": 142,
+          "outputTokens": 14
+        },
+        "helpers": {
+          "inputTokens": 0,
+          "outputTokens": 0
+        },
+        "subAgents": {
+          "count": 0,
+          "inputTokens": 0,
+          "outputTokens": 0
+        }
+      }
     },
     "messages": [
       {

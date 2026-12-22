@@ -39,6 +39,8 @@ export const KIND_OF_SOURCE = Object.freeze({
   sources: 'project',
   // A tool that declares `activity.origin: "documents"` (an MCP document store).
   documents: 'documents',
+  // The agent's own earlier chats with the person (`search_chats`, `read_chat`).
+  chats: 'chats',
   integration: 'integration',
   email: 'email',
   file: 'file',

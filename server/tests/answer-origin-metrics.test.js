@@ -46,9 +46,11 @@ describe('ihub.tool.calls', () => {
   test('counts a call by where it looked and what it came to', () => {
     recordToolCall('web', 'results');
     recordToolCall('project', 'empty');
+    recordToolCall('chats', 'results');
     expect(added('ihub.tool.calls')).toEqual([
       [1, { 'tool.origin': 'web', 'tool.outcome': 'results' }],
-      [1, { 'tool.origin': 'project', 'tool.outcome': 'empty' }]
+      [1, { 'tool.origin': 'project', 'tool.outcome': 'empty' }],
+      [1, { 'tool.origin': 'chats', 'tool.outcome': 'results' }]
     ]);
   });
 

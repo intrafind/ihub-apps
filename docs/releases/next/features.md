@@ -222,9 +222,10 @@ found, such as an IBAN. You can download the original of each attached file. You
 When notifications are on, the user is told about the decision in the bell.
 
 Business experts can review too: add reviewer groups and choose which requests each sees, by
-level, app or the user's group. Reviewers get no other admin rights.
+level, app or the user's group. Reviewers get no other admin rights, and the bell tells them when
+a new request comes in.
 
-Another administrator decides your own requests. Every view and decision is in the audit log. The
+Someone else decides your own requests. Every view and decision is in the audit log. The
 copy is deleted 30 days after the decision, or sooner when the user withdraws or deletes the chat.
 
 **Learn more:** [Approval requests](../../model-routing.md#approval-requests)
@@ -981,6 +982,23 @@ example, **3 of 6 items · 212 B of 500 MB**. The bar fills up to whichever limi
 
 **Learn more:** [Projects → The Projects page](../../projects.md#the-projects-page)
 
+## Projects: add large websites, with up to 1,000 items per project
+
+**For:** users · admins · **Available:** on by default; admins raise the limits
+
+When you add pages of a website to a project, the list now says how large the website is, such as
+"100 of about 1,340 pages found". **Find more** goes on where the search stopped.
+
+![The website search lists 100 of about 1,340 pages and offers Find more](../../assets/screenshots/releases/projects-large-website.png)
+
+- **Stop** ends a search or the adding of pages, and keeps what is there.
+- The limits stay as they were: 100 items per project and 200 pages per search. Raise them in
+  **Admin → Projects → Project settings** (**Items per project**, **Pages per website search**),
+  each up to 1,000.
+- A project takes at most 200 documents from iFinder, whatever its item limit is.
+
+**Learn more:** [Projects → Large websites](../../projects.md#large-websites)
+
 ## Help for everyone who uses iHub, and a switch to turn it off
 
 **For:** admins · **Available:** on by default
@@ -1149,6 +1167,7 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - An agent runs as the person who created it, with their rights and connections. Nobody else sees it unless they share it.
 - **Share** on the agent's page gives people or groups **Can use**. They find it under **Shared with you** and chat with it as themselves, with their own chats and memory. Only the owner changes it. Admins choose who may share under **Admin → Groups** (**Share agents**).
 - In a chat with an agent, select the agent's name to open its page.
+- When an answer uses one of your earlier chats with the agent, it links that chat. Switch off **Earlier chats** under **What it can use** to keep the agent from searching them.
 - Its page shows what each chat ended with (**Done**, **Nothing to do**, **Blocked**, **Needs attention**), what is still open, and the chats that wait for you.
 - Its **Memory** can be read and changed.
 - For a task of several steps, the agent keeps a to-do list. The answer's activity shows it as a checklist of what is done, in progress and open.

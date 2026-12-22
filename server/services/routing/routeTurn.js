@@ -33,6 +33,7 @@ import { routingModeFor } from './routingPolicy.js';
 import { askJudge, chooseRoute, matchPatternRoute } from './routes.js';
 import { modelSupportsTools, TOOL_SUPPORT } from '../../../shared/modelCapabilities.js';
 import { normalizeFiles } from '../../../shared/promptContext.js';
+import { routingGroupsOf } from './routingGroups.js';
 
 /** Why the router cannot be used: routing is not in route mode, or a model took its id. */
 export const ROUTER_UNAVAILABLE = 'ROUTING_UNAVAILABLE';
@@ -179,7 +180,7 @@ export function routeChatTurn({
   const assessed = assessTurn(policy, {
     messages,
     appId,
-    groups: Array.isArray(user?.groups) ? user.groups : [],
+    groups: routingGroupsOf(user),
     dismissedRules
   });
   const stored = levelRank(policy.levels, storedLevel) === -1 ? null : storedLevel;

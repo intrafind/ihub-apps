@@ -23,6 +23,7 @@ import { crossCheckExamples } from './routePatterns.js';
 import { chooseRoute } from './routes.js';
 import { routerCandidates, turnNeeds } from './routeTurn.js';
 import { assessLevel } from './sensitivity.js';
+import { routingGroupsOf } from './routingGroups.js';
 
 /** Why the router would not pick a model for a sample message. */
 export const MODEL_STATUSES = Object.freeze({
@@ -124,7 +125,8 @@ export function routingWarnings(policy, models) {
  * @param {Object} input.policy - A validated `modelRouting.json`
  * @param {Array<Object>} input.models - All configured models
  * @param {Object|null} [input.app] - The app the sample is sent in
- * @param {string[]} [input.groups] - Groups whose minimum levels apply
+ * @param {string[]} [input.groups] - Groups whose minimum levels apply, with the
+ *   groups they inherit, as for a person in them
  * @param {string} input.text - The sample message
  * @returns {Object}
  */
@@ -133,7 +135,7 @@ export function tryRoute({ policy, models, app = null, groups = [], text }) {
   const assessed = assessLevel(policy, {
     text: cappedText(conversationPieces(messages)),
     appId: app?.id,
-    groups
+    groups: routingGroupsOf({ groups })
   });
   const { level } = assessed;
   const { because, kinds } = levelReason({

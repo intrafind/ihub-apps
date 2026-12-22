@@ -3,6 +3,7 @@
 
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import GroupMultiSelect from './GroupMultiSelect';
 import LinesTextarea from './LinesTextarea';
 import {
   CHECKBOX_CLASS,
@@ -29,12 +30,15 @@ export function reviewerEntryComplete(entry) {
  * @param {Array<Object>} props.reviewers - `review.reviewers`
  * @param {Array<{id: string}>} props.levels - The levels of the settings
  * @param {(id: string) => string} props.levelName
+ * @param {Array<{id: string, name?: string}>} [props.availableGroups] - The groups of
+ *   groups.json, offered in the group fields
  * @param {(reviewers: Array<Object>) => void} props.onChange
  */
 export default function RoutingReviewersEditor({
   reviewers = [],
   levels = [],
   levelName,
+  availableGroups = [],
   onChange
 }) {
   const { t } = useTranslation();
@@ -94,17 +98,15 @@ export default function RoutingReviewersEditor({
                 />
               </div>
               <div>
-                <label className={LABEL_CLASS} htmlFor={`reviewer-groups-${index}`}>
-                  {t('admin.modelRouting.reviewers.groups', 'Groups that review')}
-                </label>
-                <LinesTextarea
+                <GroupMultiSelect
                   id={`reviewer-groups-${index}`}
-                  rows={2}
-                  className={MONO_INPUT_CLASS}
-                  lines={entry.groups}
-                  onLines={groups => change(index, { groups })}
-                  aria-invalid={groupsMissing || undefined}
-                  aria-describedby={`reviewer-groups-help-${index}`}
+                  label={t('admin.modelRouting.reviewers.groups', 'Groups that review')}
+                  value={entry.groups || []}
+                  onChange={groups => change(index, { groups })}
+                  availableGroups={availableGroups}
+                  commitOnBlur
+                  invalid={groupsMissing}
+                  describedBy={`reviewer-groups-help-${index}`}
                 />
                 <p
                   id={`reviewer-groups-help-${index}`}
@@ -117,7 +119,7 @@ export default function RoutingReviewersEditor({
                       )
                     : t(
                         'admin.modelRouting.reviewers.groupsHelp',
-                        'Group IDs, one per line. Only direct members count, not members of groups that inherit from it.'
+                        'Pick groups from the list. Members of groups that inherit from a group count too.'
                       )}
                 </p>
               </div>
@@ -171,15 +173,16 @@ export default function RoutingReviewersEditor({
                 />
               </div>
               <div>
-                <label className={LABEL_CLASS} htmlFor={`reviewer-requester-groups-${index}`}>
-                  {t('admin.modelRouting.reviewers.requesterGroups', 'Requests from these groups')}
-                </label>
-                <LinesTextarea
+                <GroupMultiSelect
                   id={`reviewer-requester-groups-${index}`}
-                  rows={2}
-                  className={MONO_INPUT_CLASS}
-                  lines={entry.requesterGroups}
-                  onLines={requesterGroups => change(index, { requesterGroups })}
+                  label={t(
+                    'admin.modelRouting.reviewers.requesterGroups',
+                    'Requests from these groups'
+                  )}
+                  value={entry.requesterGroups || []}
+                  onChange={requesterGroups => change(index, { requesterGroups })}
+                  availableGroups={availableGroups}
+                  commitOnBlur
                 />
               </div>
             </div>

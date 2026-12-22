@@ -213,29 +213,35 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
   }
 
   /**
-   * The usable items of a project when they are all stored texts with a
-   * recorded hash: their index key is known without decrypting a single text.
-   * Null when a link item has to be fetched or a hash is missing.
+   * The usable items of a project with what their index key needs: a stored
+   * text with a recorded hash is not read (`text: null`), so one iFinder link
+   * among 1,000 web pages does not cost 1,000 decryptions a search. The other
+   * items (a link, a text without a hash) are read here.
    *
    * @param {Object} project
    * @param {string[]|undefined} itemIds
-   * @param {Object|undefined} user - The reader: an item they may not read is
-   *   listed unavailable without its name ({@link notReadyEntry}).
+   * @param {import('./KnowledgeProvider.js').KnowledgeContext} ctx - The reader: an
+   *   item they may not read is listed unavailable without its name
+   *   ({@link notReadyEntry}).
+   * @returns {Promise<{texts: Array, unavailable: Array}>} As {@link texts}
    */
-  _storedEntries(project, itemIds, user) {
+  async _keyEntries(project, itemIds, ctx) {
     const wanted = itemIds ? new Set(itemIds) : null;
-    const usable = [];
-    const unavailable = [];
-    for (const item of project.items || []) {
-      if (wanted && !wanted.has(item.id)) continue;
-      if (!isUsable(item)) {
-        unavailable.push(notReadyEntry(item, user));
-        continue;
-      }
-      if (item.storage !== 'text' || !item.text?.sha256) return null;
-      usable.push({ item, text: null, truncated: item.text.truncated === true, failed: [] });
-    }
-    return { texts: usable, unavailable };
+    const items = (project.items || []).filter(item => !wanted || wanted.has(item.id));
+    const hashed = item => isUsable(item) && item.storage === 'text' && item.text?.sha256;
+    const toRead = items.filter(item => !hashed(item)).map(item => item.id);
+    const read = toRead.length
+      ? await this.texts(project, ctx, { itemIds: toRead })
+      : { texts: [], unavailable: [] };
+    const readById = new Map(read.texts.map(entry => [entry.item.id, entry]));
+    const texts = items
+      .map(item =>
+        hashed(item)
+          ? { item, text: null, truncated: item.text.truncated === true, failed: [] }
+          : readById.get(item.id)
+      )
+      .filter(Boolean);
+    return { texts, unavailable: read.unavailable };
   }
 
   /**
@@ -248,19 +254,25 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
    */
   async _rank(project, ctx, itemIds, request) {
     const limits = indexCacheLimits();
-    const stored = this._storedEntries(project, itemIds, ctx?.user);
-    let warmKey = null;
-    if (stored) {
-      warmKey = this._indexKey(project, ctx, stored.texts);
-      const found = await searchProjectIndex(project.id, { ...request, key: warmKey, limits });
-      if (!found.miss) {
-        countIndexCacheHit();
-        return { ...stored, found };
-      }
+    const entries = await this._keyEntries(project, itemIds, ctx);
+    const warmKey = this._indexKey(project, ctx, entries.texts);
+    let found = await searchProjectIndex(project.id, { ...request, key: warmKey, limits });
+    if (!found.miss) {
+      countIndexCacheHit();
+      return { ...entries, found };
     }
-    const { texts, unavailable } = await this.texts(project, ctx, { itemIds });
+    // The stored texts now, beside those read for the key: a stored text that
+    // cannot be read is unavailable, and the key is that of the rest.
+    const missing = entries.texts.filter(entry => entry.text === null).map(({ item }) => item.id);
+    const loaded = missing.length
+      ? await this.texts(project, ctx, { itemIds: missing })
+      : { texts: [], unavailable: [] };
+    const loadedById = new Map(loaded.texts.map(entry => [entry.item.id, entry]));
+    const texts = entries.texts
+      .map(entry => (entry.text === null ? loadedById.get(entry.item.id) : entry))
+      .filter(Boolean);
+    const unavailable = [...entries.unavailable, ...loaded.unavailable];
     const key = this._indexKey(project, ctx, texts);
-    let found = { miss: true };
     if (key !== warmKey) found = await searchProjectIndex(project.id, { ...request, key, limits });
     if (found.miss) {
       found = await searchProjectIndex(project.id, {

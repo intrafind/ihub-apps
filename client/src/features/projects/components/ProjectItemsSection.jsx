@@ -72,7 +72,7 @@ function userItemApi(errorMessage) {
     addIFinderDocuments: (projectId, items, options) => addProjectItems(projectId, items, options),
     checkUrl: url => checkPickerUrl(url),
     previewUrl: url => previewPickerUrl(url),
-    crawlUrl: (url, options) => crawlPickerUrl(url, options),
+    crawlUrl: (url, options, request) => crawlPickerUrl(url, options, request),
     fetchCloudProviders: () => fetchPickerCloudProviders(),
     // Own projects, and published ones: the catalog lists those the viewer
     // has not added (an empty list while it is off).

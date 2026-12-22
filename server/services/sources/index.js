@@ -11,7 +11,8 @@
  *  2. a registered producer — {@link registerSourceProducer} for integrations
  *     with result shapes of their own, then the built-in ones for web search
  *     and the page reader (`producers/web.js`), the iFinder tools and the
- *     iAssistant `ask` action (`producers/ifinder.js`);
+ *     iAssistant `ask` action (`producers/ifinder.js`), the project tools and
+ *     the agent's earlier chats (`producers/agentChat.js`);
  *  3. the tool's own report (`producers/envelope.js`): a `sources` array in
  *     its result, MCP `resource_link` blocks, or what the call reported beside
  *     its result (`toolCallScope.js`: an MCP result's `structuredContent.sources`).
@@ -37,6 +38,7 @@
  * @module services/sources
  */
 import { emptySourceSet, mergeSources } from '../../../shared/sources/index.js';
+import { agentChatSourceProducer } from './producers/agentChat.js';
 import { declarationOf, declaredSources } from './producers/declared.js';
 import { envelopeSources } from './producers/envelope.js';
 import { iAssistantAskSourceProducer, iFinderSourceProducer } from './producers/ifinder.js';
@@ -44,6 +46,7 @@ import { projectSourceProducer } from './producers/project.js';
 import { webSourceProducer } from './producers/web.js';
 import { hasSourceProvider } from './providers.js';
 import { activityOriginOf } from '../../utils/toolDisplay.js';
+import { EARLIER_CHAT_TOOL_IDS } from '../agents/agentToolIds.js';
 import { RECALL_TOOL_ID } from '../loop/seams/knowledgeSourceSeam.js';
 import { integrationLabelOf } from '../../utils/toolIntegrationLabel.js';
 import logger from '../../utils/logger.js';
@@ -77,7 +80,8 @@ const BUILT_IN_PRODUCERS = [
   webSourceProducer,
   iFinderSourceProducer,
   iAssistantAskSourceProducer,
-  projectSourceProducer
+  projectSourceProducer,
+  agentChatSourceProducer
 ];
 const registered = [];
 
@@ -128,21 +132,23 @@ function defaultOriginOf(toolDef) {
 }
 
 /**
- * A frame without the origin the tool put on its sources. Where a source was
+ * A frame without the origin and the chat link the tool put on its sources. Where a source was
  * found is decided by the server from the call, so what an MCP server, an
  * integration or a custom tool reports under `origin` is not believed: the
  * call's own origin is applied instead. The recall of earlier sources
  * (`chat_sources_read`) is the exception: its sources were placed by the
- * server when they were first found, and keep that.
+ * server when they were first found, and keep that. A link to a chat of the
+ * agent (`chat`) counts only from the agent's own chat tools and that recall.
  */
-function withoutReportedOrigin(frame, toolId) {
+function withoutReportedPlace(frame, toolId) {
   if (!frame || toolId === RECALL_TOOL_ID || !Array.isArray(frame.items)) return frame;
+  const mayLinkChats = EARLIER_CHAT_TOOL_IDS.includes(toolId);
   return {
     ...frame,
     items: frame.items.map(item => {
-      if (!item || typeof item !== 'object' || !('origin' in item)) return item;
-      const { origin: _reported, ...rest } = item;
-      return rest;
+      if (!item || typeof item !== 'object' || !('origin' in item || 'chat' in item)) return item;
+      const { origin: _reported, chat, ...rest } = item;
+      return chat && mayLinkChats ? { ...rest, chat } : rest;
     })
   };
 }
@@ -225,7 +231,7 @@ export function extractToolSources({
     if (declaration) {
       if (failed) return null;
       const declared = declaredSources(declaration, { args, result: parsed });
-      return finalizeSourceFrame(withoutReportedOrigin(declared, toolId), {
+      return finalizeSourceFrame(withoutReportedPlace(declared, toolId), {
         ...defaults,
         ...declared.defaults
       });
@@ -236,14 +242,14 @@ export function extractToolSources({
     );
     if (producer) {
       return finalizeSourceFrame(
-        withoutReportedOrigin(producer.fromToolResult(call), toolId),
+        withoutReportedPlace(producer.fromToolResult(call), toolId),
         defaults
       );
     }
     if (failed) return null;
     const items = [...(envelopeSources(parsed)?.items || []), ...reported];
     return items.length
-      ? finalizeSourceFrame(withoutReportedOrigin({ items }, toolId), defaults)
+      ? finalizeSourceFrame(withoutReportedPlace({ items }, toolId), defaults)
       : null;
   } catch (error) {
     // Reporting sources must never fail a tool call.

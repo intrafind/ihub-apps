@@ -8,6 +8,8 @@ import { MAX_ITEM_DESCRIPTION_CHARS, MAX_ITEM_TITLE_CHARS } from '../services/pr
 import {
   KNOWLEDGE_MODES,
   MAX_CACHE_HEAP_SHARE,
+  MAX_BATCH_ITEMS,
+  MAX_CRAWL_PAGES_CEILING,
   MAX_FILES_CEILING,
   MAX_INDEX_CACHE_ENTRIES,
   MIN_CACHE_HEAP_SHARE,
@@ -463,7 +465,7 @@ export const addItemSchema = z
  */
 export const ifinderAddItemsSchema = z
   .object({
-    items: z.array(addItemSchema).min(1).max(MAX_FILES_CEILING)
+    items: z.array(addItemSchema).min(1).max(MAX_BATCH_ITEMS)
   })
   .strict();
 
@@ -492,7 +494,7 @@ export const itemTransferSchema = z
   .object({
     sourceId: zSafeId.min(1).max(100),
     targetId: zSafeId.min(1).max(100),
-    itemIds: z.array(zSafeId.min(1).max(100)).min(1).max(MAX_FILES_CEILING)
+    itemIds: z.array(zSafeId.min(1).max(100)).min(1).max(MAX_BATCH_ITEMS)
   })
   .strict();
 
@@ -584,16 +586,22 @@ export const urlPreviewSchema = urlCheckSchema;
 /**
  * Body of `POST /api/projects/pickers/url/_crawl`. The bounds are the crawler's
  * (`CRAWL_MAX_PAGES`, `CRAWL_MAX_DEPTH` in `services/projects/siteCrawler.js`),
- * which clamps again.
+ * which clamps again; the route applies the admin's `limits.maxCrawlPages`.
  */
 export const urlCrawlSchema = z
   .object({
     url: z.string().trim().max(2048).refine(isHttpUrl, 'Only http(s) URLs are allowed'),
-    maxPages: z.number().int().min(1).max(200).optional(),
+    maxPages: z.number().int().min(1).max(MAX_CRAWL_PAGES_CEILING).optional(),
     maxDepth: z.number().int().min(0).max(3).optional(),
     samePath: z.boolean().optional(),
     // Also list documents on other hosts that pages in scope link to (#3536).
-    otherHostDocuments: z.boolean().optional()
+    otherHostDocuments: z.boolean().optional(),
+    // The `crawlId` of the search to continue where it stopped. Its depth, scope
+    // and options apply; `maxPages` counts the further pages.
+    continueFrom: z
+      .string()
+      .regex(/^[0-9a-z]{9}[0-9a-f]{8}$/, 'Invalid crawlId')
+      .optional()
   })
   .strict();
 
@@ -623,7 +631,8 @@ export const projectSharingSettingsSchema = z
         maxFiles: z.number().int().min(1).max(MAX_FILES_CEILING),
         maxFileBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
         maxProjectBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-        maxProjectsPerUser: z.number().int().min(0).max(100_000)
+        maxProjectsPerUser: z.number().int().min(0).max(100_000),
+        maxCrawlPages: z.number().int().min(1).max(MAX_CRAWL_PAGES_CEILING)
       })
       .partial()
       .strict()

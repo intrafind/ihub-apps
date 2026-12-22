@@ -11,9 +11,31 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const rootDir = join(__dirname, '..');
+const LOCKFILES = ['package-lock.json', 'client/package-lock.json', 'server/package-lock.json'];
 
 /**
- * Sync package.json version with release tag
+ * Set the version in the lockfiles, which name their own package's version in two places.
+ * A lockfile left behind is rewritten by everybody's next `npm install`.
+ * @returns {Promise<boolean>} whether a lockfile changed
+ */
+async function syncLockfileVersions(version) {
+  let changed = false;
+  for (const lockfile of LOCKFILES) {
+    const lockfilePath = join(rootDir, lockfile);
+    const lock = JSON.parse(await readFile(lockfilePath, 'utf-8'));
+    if (lock.version === version && lock.packages[''].version === version) continue;
+
+    console.log(`✅ Updated ${lockfile} version: ${lock.version} → ${version}`);
+    lock.version = version;
+    lock.packages[''].version = version;
+    await writeFile(lockfilePath, JSON.stringify(lock, null, 2) + '\n', 'utf-8');
+    changed = true;
+  }
+  return changed;
+}
+
+/**
+ * Sync package.json and package-lock.json versions with release tag
  * Usage: node sync-release-version.js <release_tag> [--commit]
  */
 async function syncReleaseVersion() {
@@ -48,7 +70,9 @@ async function syncReleaseVersion() {
 
     console.log(`📋 Current package.json version: ${currentVersion}`);
 
-    if (currentVersion === version) {
+    const lockfilesChanged = await syncLockfileVersions(version);
+
+    if (currentVersion === version && !lockfilesChanged) {
       console.log('✅ Version is already synchronized');
       return;
     }
@@ -147,7 +171,7 @@ async function syncReleaseVersion() {
 
         // Add and commit changes
         execSync(
-          'git add package.json client/package.json server/package.json packages/ihub-app/package.json docs/README.md docs/theme/index.hbs || true'
+          `git add package.json client/package.json server/package.json packages/ihub-app/package.json ${LOCKFILES.join(' ')} docs/README.md docs/theme/index.hbs || true`
         );
         execSync(
           `git commit -m "chore: update version to ${version} for release ${releaseTag}

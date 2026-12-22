@@ -511,6 +511,8 @@ export const sourceSchema = z.object({
    * the call that found it, never from `provider`); only an integration carries a label.
    */
   origin: z.object({ kind: z.enum(ACTIVITY_ORIGINS), label: z.string().optional() }).optional(),
+  /** An earlier chat of an agent: the source opens that chat (`shared/sources/chatPath.js`). */
+  chat: z.object({ agentId: z.string(), chatId: z.string() }).optional(),
   /** Found with the user's own permissions or network: a share never carries it. */
   private: z.boolean()
 });

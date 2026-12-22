@@ -23,6 +23,7 @@ import {
   notifyProjectDocumentsChanged,
   notifyProjectMembersAdded,
   notifyRoutingReviewDecided,
+  notifyRoutingReviewRequested,
   notifyShareReceived,
   projectAudience,
   notifyTaskRunEnded,
@@ -369,6 +370,32 @@ describe('approval requests of model routing', () => {
     requester: { id: 'ada', name: 'Ada' },
     decidedAt: '2026-12-22T10:00:00.000Z'
   };
+
+  it('tells reviewers of a new request, never the requester, with a link to it', async () => {
+    const open = {
+      ...REVIEW,
+      status: 'open',
+      decidedAt: null,
+      createdAt: '2026-12-22T09:00:00.000Z'
+    };
+    const results = await notifyRoutingReviewRequested(
+      open,
+      ['ada', 'lena', 'lena'],
+      { modelName: { en: 'GPT X' } },
+      deps
+    );
+    assert.equal(results.length, 1, 'once per reviewer, and not the person who asked');
+    assert.equal(results[0].created, true);
+    const record = await store.findById('lena', results[0].id);
+    assert.equal(record.kind, 'review.requested');
+    assert.equal(record.textKey, 'notifications.review.requested');
+    assert.deepEqual(record.params, { modelName: 'GPT X' });
+    assert.equal(record.link, `/admin/routing-reviews/${REVIEW.id}`);
+    assert.deepEqual(record.source, { type: 'routing-review', id: REVIEW.id });
+    // Who asked and why stay in the audited request.
+    assert.doesNotMatch(JSON.stringify(record), /Ada|reason/);
+    assert.deepEqual(await notifyRoutingReviewRequested(REVIEW, ['lena'], {}, deps), []);
+  });
 
   it('tells the requester an approval, with the model name and the chat link', async () => {
     const result = await notifyRoutingReviewDecided(

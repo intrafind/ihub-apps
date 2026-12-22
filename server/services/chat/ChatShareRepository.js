@@ -51,7 +51,7 @@ import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { SHARE_MODES, UPLOADED_FILES_ACCESS, shareState } from './chatSharing.js';
 import { shareableActivity } from './runActivity.js';
-import { shareableSourceSet } from '../../../shared/sources/index.js';
+import { shareableSourceSet, withoutAgentChatLinks } from '../../../shared/sources/index.js';
 import { publicAbortCause } from './abortCause.js';
 
 const COMPONENT = 'ChatShareRepository';
@@ -183,6 +183,11 @@ export function snapshotMessage(message) {
     const sources = shareableSourceSet(copy.sources);
     if (sources) copy.sources = sources;
     else delete copy.sources;
+  }
+  // An agent's answer cites the owner's earlier chats by their address, which
+  // only the owner can open.
+  if (copy.role === 'assistant' && typeof copy.content === 'string') {
+    copy.content = withoutAgentChatLinks(copy.content);
   }
   // A stopped answer carries what stopped it; a share keeps the explanation
   // and drops who did it and where (an account id, a worker's host name).

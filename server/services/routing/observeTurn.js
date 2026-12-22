@@ -26,6 +26,7 @@ import logger from '../../utils/logger.js';
 import { assessEligibility } from './decide.js';
 import { routingModeFor } from './routingPolicy.js';
 import { assessLevel } from './sensitivity.js';
+import { routingGroupsOf } from './routingGroups.js';
 
 /** The most characters one observed turn scans: the first and last half of this. */
 export const MAX_OBSERVED_CHARS = 256 * 1024;
@@ -202,7 +203,7 @@ export async function assessObservedTurn({
         const level = assessLevel(policy, {
           text: scanned,
           appId,
-          groups: Array.isArray(user?.groups) ? user.groups : []
+          groups: routingGroupsOf(user)
         });
         const candidates = candidateModels(models, app, user);
         const eligibility = assessEligibility({

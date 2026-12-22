@@ -174,7 +174,8 @@ test('the dialog cannot be closed while the pages are being added', async () => 
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add 3 pages' }));
   });
-  expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(screen.getByTestId('add-pages-progress')).toHaveTextContent('Adding page 1 of 3...');
   expect(onBusyChange).toHaveBeenLastCalledWith(true);
   for (let page = 0; page < 3; page += 1) {
     await act(async () => {
@@ -182,6 +183,51 @@ test('the dialog cannot be closed while the pages are being added', async () => 
     });
   }
   expect(onBusyChange).toHaveBeenLastCalledWith(false);
+});
+
+test('Stop adding ends after the page being added and keeps the rest picked', async () => {
+  let finish;
+  const addItem = jest.fn(() => new Promise(resolve => (finish = resolve)));
+  const api = {
+    addItem,
+    checkUrl: jest.fn(),
+    crawlUrl: jest.fn().mockResolvedValue(CRAWL),
+    errorMessage: err => err.message
+  };
+  const { onAdded, onClose } = renderForm(api);
+  await crawlAndPickAll();
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Add 3 pages' }));
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Stop adding' }));
+  await act(async () => {
+    finish({ id: 'home' });
+  });
+  expect(addItem).toHaveBeenCalledTimes(1);
+  expect(onAdded).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Add 2 pages' })).toBeInTheDocument();
+});
+
+test('a full project ends the adding instead of failing once per page', async () => {
+  const addItem = jest.fn(async () => {
+    throw Object.assign(new Error('full'), {
+      response: { status: 409, data: { code: 'QUOTA_FILES', detail: 'full' } }
+    });
+  });
+  const api = {
+    addItem,
+    checkUrl: jest.fn(),
+    crawlUrl: jest.fn().mockResolvedValue(CRAWL),
+    errorMessage: err => err.message
+  };
+  renderForm(api);
+  await crawlAndPickAll();
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Add 3 pages' }));
+  });
+  expect(addItem).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('alert')).toHaveTextContent('full');
 });
 
 test('pages picked in the URL tab are not carried into another tab', async () => {

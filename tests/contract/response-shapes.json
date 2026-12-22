@@ -3132,6 +3132,7 @@
     "status": 200,
     "shape": {
       "limits": {
+        "maxCrawlPages": "number",
         "maxFileBytes": "number",
         "maxFiles": "number",
         "maxProjectBytes": "number",
@@ -3188,6 +3189,7 @@
       },
       "knowledgeModes": ["string"],
       "limits": {
+        "maxCrawlPages": "number",
         "maxFileBytes": "number",
         "maxFiles": "number",
         "maxProjectBytes": "number",
@@ -3224,6 +3226,7 @@
         "total": "number"
       },
       "limits": {
+        "maxCrawlPages": "number",
         "maxFileBytes": "number",
         "maxFiles": "number",
         "maxProjectBytes": "number",
@@ -5914,6 +5917,7 @@
         "enabled": "boolean",
         "knowledgeModes": ["string"],
         "limits": {
+          "maxCrawlPages": "number",
           "maxFileBytes": "number",
           "maxFiles": "number",
           "maxProjectBytes": "number",
@@ -7134,6 +7138,7 @@
       ],
       "knowledgeModes": ["string"],
       "limits": {
+        "maxCrawlPages": "number",
         "maxFileBytes": "number",
         "maxFiles": "number",
         "maxProjectBytes": "number",

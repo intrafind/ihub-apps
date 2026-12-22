@@ -11,7 +11,10 @@ export const MB = 1024 * 1024;
 
 /** English fallbacks of the label and the help of each limit. */
 export const LIMIT_LABELS = {
-  maxFiles: ['Items per project', 'Every kind of item counts. At most {{max}}.'],
+  maxFiles: [
+    'Items per project',
+    'Every kind of item counts. At most {{max}}; documents from iFinder at most 200 of them.'
+  ],
   maxFileBytes: [
     'Size of one file (MB)',
     'An uploaded or picked file larger than this is refused.'
@@ -23,6 +26,10 @@ export const LIMIT_LABELS = {
   maxProjectsPerUser: [
     'Projects per user',
     'Projects one person may own; 0 means no limit. Admin projects do not count.'
+  ],
+  maxCrawlPages: [
+    'Pages per website search',
+    'The most pages "Find more pages of this website" lists, continued searches included. At most {{max}}.'
   ]
 };
 
@@ -35,7 +42,9 @@ export const LIMIT_FIELDS = [
   { key: 'maxFiles', unit: 1, min: 1, decimals: false },
   { key: 'maxFileBytes', unit: MB, min: 1, max: Number.MAX_SAFE_INTEGER / MB, decimals: true },
   { key: 'maxProjectBytes', unit: MB, min: 1, max: Number.MAX_SAFE_INTEGER / MB, decimals: true },
-  { key: 'maxProjectsPerUser', unit: 1, min: 0, max: 100_000, decimals: false }
+  { key: 'maxProjectsPerUser', unit: 1, min: 0, max: 100_000, decimals: false },
+  // `MAX_CRAWL_PAGES_CEILING` of the server.
+  { key: 'maxCrawlPages', unit: 1, min: 1, max: 1000, decimals: false }
 ];
 
 /** A stored limit as the input shows it: bytes as MB (two decimals at most). */

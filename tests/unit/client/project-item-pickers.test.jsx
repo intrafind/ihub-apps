@@ -230,12 +230,11 @@ describe('UrlPicker — preview and site crawl', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Find pages' }));
     });
-    expect(crawlUrl).toHaveBeenCalledWith('https://x.com/docs/', {
-      maxPages: 50,
-      maxDepth: 3,
-      samePath: true,
-      otherHostDocuments: false
-    });
+    expect(crawlUrl).toHaveBeenCalledWith(
+      'https://x.com/docs/',
+      { maxPages: 50, maxDepth: 3, samePath: true, otherHostDocuments: false },
+      { signal: expect.any(AbortSignal) }
+    );
     expect(screen.getByTestId('crawl-status')).toHaveTextContent(
       '0 of 4 pages selected · 1 already added'
     );
@@ -270,6 +269,114 @@ describe('UrlPicker — preview and site crawl', () => {
     fireEvent.change(screen.getByLabelText('URL'), { target: { value: 'https://y.com/' } });
     expect(draftOf()).toEqual([]);
     expect(screen.queryByTestId('crawl-results')).toBeNull();
+  });
+
+  describe('a large website', () => {
+    const batch = (from, count, crawlId, extra = {}) => ({
+      ok: true,
+      pages: Array.from({ length: count }, (_, i) => ({
+        url: `https://x.com/p${from + i}`,
+        title: `Page ${from + i}`,
+        depth: 1,
+        type: 'page'
+      })),
+      crawlId,
+      listed: from + count,
+      siteSize: { pages: 1340, basis: 'sitemap', atLeast: false },
+      ...extra
+    });
+    const open = (crawlUrl, props = {}) => {
+      render(
+        <WithDraft
+          picker={UrlPicker}
+          initial={{ url: 'https://x.com/', selectedUrls: [] }}
+          checkUrl={jest.fn()}
+          crawlUrl={crawlUrl}
+          errorMessage={errorMessage}
+          probe={draft => draft.selectedUrls}
+          {...props}
+        />
+      );
+      openCrawl();
+    };
+    const click = name =>
+      act(async () => {
+        fireEvent.click(screen.getByRole('button', { name }));
+      });
+
+    test('shows the size, and Find more goes on where the search stopped', async () => {
+      const crawlUrl = jest
+        .fn()
+        .mockResolvedValueOnce(batch(0, 50, 'c1', { more: true, truncated: true }))
+        .mockResolvedValueOnce(batch(50, 50, 'c2', { more: true, truncated: true }));
+      open(crawlUrl);
+      await click('Find pages');
+      expect(crawlUrl).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('50 of about 1,340 pages found.')).toBeInTheDocument();
+
+      await click('Find more');
+      expect(crawlUrl).toHaveBeenLastCalledWith(
+        'https://x.com/',
+        { continueFrom: 'c1', maxPages: 50 },
+        { signal: expect.any(AbortSignal) }
+      );
+      expect(screen.getByText('100 of about 1,340 pages found.')).toBeInTheDocument();
+      // Each page names the search that read it.
+      fireEvent.click(screen.getByRole('checkbox', { name: /Page 0\b/ }));
+      fireEvent.click(screen.getByRole('checkbox', { name: /Page 99/ }));
+      expect(draftOf().map(page => page.crawlId)).toEqual(['c1', 'c2']);
+    });
+
+    test('goes on by itself while a request ended early, until "At most" is reached', async () => {
+      const crawlUrl = jest
+        .fn()
+        .mockResolvedValueOnce(batch(0, 30, 'c1', { more: true, truncated: true }))
+        .mockResolvedValueOnce(batch(30, 20, 'c2', { more: true, truncated: true }));
+      open(crawlUrl);
+      await click('Find pages');
+      expect(crawlUrl.mock.calls.map(([, options]) => options.maxPages)).toEqual([50, 20]);
+      expect(screen.getByTestId('crawl-status')).toHaveTextContent('0 of 50 pages selected');
+    });
+
+    test('Stop keeps what was found', async () => {
+      const crawlUrl = jest
+        .fn()
+        .mockResolvedValueOnce(batch(0, 30, 'c1', { more: true, truncated: true }))
+        .mockReturnValueOnce(new Promise(() => {}));
+      open(crawlUrl);
+      await click('Find pages');
+      expect(screen.getByTestId('crawl-status')).toHaveTextContent('30 found so far');
+      await click('Stop');
+      expect(crawlUrl.mock.calls[1][2].signal.aborted).toBe(true);
+      expect(screen.getByTestId('crawl-status')).toHaveTextContent('0 of 30 pages selected');
+      expect(screen.getByRole('button', { name: 'Find more' })).toBeEnabled();
+    });
+
+    test('offers pages up to the admin limit and says when a search reached it', async () => {
+      const crawlUrl = jest
+        .fn()
+        .mockResolvedValue(batch(0, 50, 'c1', { more: false, limitReached: true }));
+      open(crawlUrl, { maxPagesLimit: 800 });
+      expect(
+        [...screen.getByLabelText('At most').options].map(option => Number(option.value))
+      ).toEqual([25, 50, 100, 200, 500, 800]);
+      await click('Find pages');
+      expect(screen.getByText(/A search lists at most 800 pages/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Find more' })).toBeNull();
+    });
+
+    test('a search that expired says so and keeps the list', async () => {
+      const crawlUrl = jest
+        .fn()
+        .mockResolvedValueOnce(batch(0, 50, 'c1', { more: true, truncated: true }))
+        .mockResolvedValueOnce({ ok: false, code: 'CRAWL_EXPIRED', error: 'expired' });
+      open(crawlUrl);
+      await click('Find pages');
+      await click('Find more');
+      expect(screen.getByRole('alert')).toHaveTextContent('The search could not go on: expired');
+      expect(screen.getByTestId('crawl-status')).toHaveTextContent('0 of 50 pages selected');
+      expect(screen.queryByRole('button', { name: 'Find more' })).toBeNull();
+    });
   });
 
   test('a crawl that answers after the URL was edited lists nothing', async () => {

@@ -3,6 +3,7 @@
 
 import { isIFinderProject, projectUsage } from '../../projects/utils/projectView';
 import {
+  MAX_IFINDER_ITEMS,
   SAVED_SEARCH_KIND,
   buildItemChanges,
   itemWeightOf,
@@ -156,6 +157,31 @@ function linkedDocumentIdsOf(project) {
 }
 
 /**
+ * The free places for iFinder documents: those of the project's (or the
+ * collection's) limit, or of the 200 iFinder documents a project may hold when
+ * that leaves fewer.
+ *
+ * @param {Object} project
+ * @param {Object|null} config
+ * @param {boolean} collection
+ * @returns {{used: number, limit: number|null, remaining: number}}
+ */
+function roomOf(project, config, collection) {
+  const usage = projectUsage(project, config).items;
+  const limit = usage.limit ?? null;
+  const used = usage.used ?? 0;
+  const remaining = limit === null ? Infinity : Math.max(0, limit - used);
+  if (collection) return { used, limit, remaining };
+  const fromIFinder = (project?.items || [])
+    .filter(item => item?.kind === 'ifinder-document' || item?.kind === SAVED_SEARCH_KIND)
+    .reduce((sum, item) => sum + itemWeightOf(item), 0);
+  const left = Math.max(0, MAX_IFINDER_ITEMS - fromIFinder);
+  return left < remaining
+    ? { used: fromIFinder, limit: MAX_IFINDER_ITEMS, remaining: left }
+    : { used, limit, remaining };
+}
+
+/**
  * The add modes of a destination: a smart collection takes documents only, as
  * a collection; a project takes documents, and searches when it keeps them.
  *
@@ -213,10 +239,7 @@ export function buildProjectDestination({
     throw new TypeError('buildProjectDestination needs the batch call addItems');
   }
   const collection = isIFinderProject(project);
-  const usage = projectUsage(project, config).items;
-  const limit = usage.limit ?? null;
-  const used = usage.used ?? 0;
-  const remaining = limit === null ? Infinity : Math.max(0, limit - used);
+  const { used, limit, remaining } = roomOf(project, config, collection);
   const projectId = project.id;
   const edited = editSearch?.item ?? null;
   const editedWeight = edited ? itemWeightOf(currentItemOf(project, edited)) : 0;
