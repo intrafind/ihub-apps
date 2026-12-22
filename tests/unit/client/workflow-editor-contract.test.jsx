@@ -30,6 +30,10 @@ import { findUnanswerableHumanSteps } from '../../../server/services/workflow/wo
  * is a known name; Publish is gone; the list shows who can run a workflow.
  */
 
+jest.mock('../../../client/src/features/workflows/editor/steps/useStepCatalog', () => ({
+  __esModule: true,
+  default: () => ({ models: null, tools: null })
+}));
 // One stable `t`, like the real hook: the page reloads the workflow when `t` changes.
 // "When it runs" has its own test (workflow-when-it-runs).
 jest.mock('../../../client/src/features/workflows/editor/triggers/WhenItRunsSection', () => ({

@@ -178,7 +178,8 @@ export function RunTriggerLabel({ trigger }) {
   const labels = {
     schedule: t('scheduledTasks.trigger.schedule', 'Scheduled'),
     manual: t('scheduledTasks.trigger.manual', 'Manual'),
-    'catch-up': t('scheduledTasks.trigger.catchUp', 'Catch-up')
+    'catch-up': t('scheduledTasks.trigger.catchUp', 'Catch-up'),
+    webhook: t('scheduledTasks.trigger.webhook', 'Webhook')
   };
   return <span>{labels[trigger] || trigger}</span>;
 }

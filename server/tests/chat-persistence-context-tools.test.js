@@ -149,7 +149,7 @@ describe('which tools a turn gets', () => {
   it('offers the pair of every kind the chat has', async () => {
     const { chatId } = await seedChat();
     const inventory = await chatContextInventory({ chatId, user: ADA });
-    assert.deepEqual(inventory, { sources: true, files: true, artifacts: true });
+    assert.deepEqual(inventory, { sources: true, files: true, artifacts: true, handoff: false });
     const ids = chatContextToolsFor({ inventory, language: 'en' }).map(tool => tool.id);
     assert.deepEqual(ids, [
       'chat_sources_list',
@@ -165,7 +165,7 @@ describe('which tools a turn gets', () => {
   it('offers nothing for a kind the chat does not have', async () => {
     const { chatId } = await seedChat({ files: false, artifacts: false });
     const inventory = await chatContextInventory({ chatId, user: ADA });
-    assert.deepEqual(inventory, { sources: true, files: false, artifacts: false });
+    assert.deepEqual(inventory, { sources: true, files: false, artifacts: false, handoff: false });
     assert.deepEqual(
       chatContextToolsFor({ inventory }).map(tool => tool.id),
       ['chat_sources_list', 'chat_sources_read']

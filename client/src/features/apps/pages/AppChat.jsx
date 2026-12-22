@@ -126,6 +126,7 @@ import {
 } from '../../chat/utils/startForm';
 import SharedAppHeader from '../components/SharedAppHeader';
 import AgentChatLine from '../../agents/components/AgentChatLine';
+import HandoffDialog from '../../agents/components/HandoffDialog';
 import GoalComposerControl from '../../agents/components/GoalComposerControl';
 import { GOAL_RUNS_FEATURE } from '../../../../../shared/goalRuns.js';
 import { storedChatPath } from '../../agents/utils/chatPath.js';
@@ -464,6 +465,9 @@ function AppChat({
   const auth = useOptionalAuth();
   // A short link belongs to the signed-in user who creates it.
   const signedOut = auth ? auth.isAuthenticated !== true : false;
+  // Whether the viewer may use agents (as `useAgentsAvailable`, from the auth state read here).
+  const agentsAvailable =
+    featureFlags.isEnabled('agents', false) && auth?.user?.permissions?.agents === true;
   const shareEnabled = featureFlags.isBothEnabled(app, 'shortLinks', true) && !signedOut;
   const { platformConfig } = usePlatformConfig();
   const chatSharingEnabled = platformConfig?.chats?.sharing?.enabled === true;
@@ -556,6 +560,9 @@ function AppChat({
   // How the open chat came about (`origin` on the stored chat). A scheduled
   // run's chat shows the run header — task, time, status, approval.
   const [chatOrigin, setChatOrigin] = useState(null);
+  // Where a chat handed over to an agent came from (the chat's `handoff`).
+  const [chatHandoff, setChatHandoff] = useState(null);
+  const [showHandoff, setShowHandoff] = useState(false);
   // The stored chat's title (`title` on the stored chat), as its document had it.
   const [hydratedChatTitle, setHydratedChatTitle] = useState(null);
   // The project the open chat runs in (`projectId` on the stored chat), or
@@ -1433,6 +1440,7 @@ function AppChat({
     // previous one's tools.
     setChatSettings(null);
     setChatOrigin(null);
+    setChatHandoff(null);
     setHydratedChatTitle(null);
     setChatProjectId(null);
     setStoredTemporary(null);
@@ -1597,6 +1605,7 @@ function AppChat({
         // panel shows them again, and a start form's chat continues with them.
         if (result?.chat?.variables) setVariables(v => ({ ...v, ...result.chat.variables }));
         setChatOrigin(result?.chat?.origin || null);
+        setChatHandoff(result?.chat?.handoff || null);
         setHydratedChatTitle(result?.chat?.title || null);
         setChatProjectId(result?.chat?.projectId || null);
         setStoredTemporary(result?.chat?.temporary === true);
@@ -3896,6 +3905,17 @@ function AppChat({
               showArtifactsButton={filesDrawerAvailable}
               chatStored={chatStoredServerSide && !embedded}
               onChatDeleted={leaveDeletedChat}
+              // Hand the chat over to an agent: a stored chat with something in it.
+              onHandOff={
+                agentsAvailable &&
+                !embedded &&
+                chatPersistence &&
+                chatStoredServerSide &&
+                chatId &&
+                messages.some(message => !message.isGreeting)
+                  ? () => setShowHandoff(true)
+                  : undefined
+              }
               showSourcesButton={filesDrawerAvailable}
               sourcesOpen={workspaceOpen}
               onToggleSources={() => workspaceRef.current?.toggleFiles('sources')}
@@ -3910,7 +3930,7 @@ function AppChat({
             />
 
             <PersonalAppNotice app={app} />
-            <AgentChatLine app={app} />
+            <AgentChatLine app={app} handoff={chatHandoff} />
 
             {chatOrigin?.createdVia === 'scheduled-task' && (
               <ScheduledRunBanner origin={chatOrigin} onRunChanged={reloadScheduledRunChat} />
@@ -4319,6 +4339,9 @@ function AppChat({
                 chatId={chatId}
                 artifact={{ id: sharingArtifact.id, name: sharingArtifact.name }}
               />
+            )}
+            {showHandoff && chatId && (
+              <HandoffDialog chatId={chatId} onClose={() => setShowHandoff(false)} />
             )}
             {showShare && (
               <ShareDialog

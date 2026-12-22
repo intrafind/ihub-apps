@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -35,6 +35,18 @@ const PENDING_FOCUS_MS = 5000;
  */
 function Tabs({ tabs = [], activeId, onChange, ariaLabel = 'Tabs' }) {
   const { t } = useTranslation();
+  const listRef = useRef(null);
+  // A bar wider than the screen (a phone) scrolls sideways: the active tab is
+  // brought into view, without scrolling the page.
+  useEffect(() => {
+    const list = listRef.current;
+    const tab = list ? document.getElementById(`tab-${activeId}`) : null;
+    if (!list || !tab || !list.contains(tab) || list.scrollWidth <= list.clientWidth) return;
+    const bar = list.getBoundingClientRect();
+    const box = tab.getBoundingClientRect();
+    if (box.right > bar.right) list.scrollLeft += box.right - bar.right;
+    else if (box.left < bar.left) list.scrollLeft -= bar.left - box.left;
+  }, [activeId, tabs.length]);
   useEffect(() => {
     if (!pendingFocus || pendingFocus.id !== activeId) return;
     const { until } = pendingFocus;
@@ -61,7 +73,12 @@ function Tabs({ tabs = [], activeId, onChange, ariaLabel = 'Tabs' }) {
 
   return (
     <div className="border-b border-gray-200 dark:border-gray-700 mb-6">
-      <div className="-mb-px flex gap-6 overflow-x-auto" aria-label={ariaLabel} role="tablist">
+      <div
+        ref={listRef}
+        className="-mb-px flex gap-6 overflow-x-auto"
+        aria-label={ariaLabel}
+        role="tablist"
+      >
         {tabs.map(tab => {
           const isActive = tab.id === activeId;
           return (

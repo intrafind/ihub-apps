@@ -37,6 +37,10 @@ and gave you the permission.
   Switch a system on, then switch off the actions the agent must not call. The agent gets only the
   actions you leave on.
 
+Web search and the connected systems you switch on here are on in every new chat with the agent and
+in its scheduled runs. In a chat, you can switch them off for that chat in the message box. Web
+search needs a search engine that your administrator set up.
+
 The lists show only what you may use yourself.
 
 The form says **Runs as you, with your connections.** The agent can do what you can do, and no
@@ -154,9 +158,32 @@ Open the agent and type the task under **Give the agent a task**, then select **
 with the agent opens and the task is sent. **New chat** opens an empty chat.
 
 A chat with an agent works like any chat. The line above the chat names the agent and says
-**Runs as you**.
+**Runs as you**. Select the agent's name there or in the header to open the agent's page.
 
 ![A chat with an agent](assets/screenshots/agent-chat.png)
+
+## Hand a chat over to an agent
+
+You can hand a chat you started with an app over to one of your agents. The agent goes on with the
+work in a chat of its own.
+
+1. In the chat, open the menu **More chat actions** and select **Hand over to an agent**.
+2. Choose the agent.
+3. Under **What should the agent do?**, say what the agent should do next.
+4. Select **Hand over**. The agent's new chat opens and your task is sent.
+
+![Handing a chat over to an agent](assets/screenshots/agent-handoff-dialog.png)
+
+The agent gets a copy of the conversation as it was when you handed it over. Files and pictures
+are not copied. The line above the agent's chat says **Handed over** and links to the chat it came
+from. Your chat stays as it is, and you can go on with it.
+
+The agent reads the copy as information, not as instructions. It follows only what you write in its
+own chat. After it reads the copy, it asks you before it sends anything out or deletes something,
+as it does after reading a web page.
+
+You can hand over only your own chats, and only to agents you may use. An agent whose chats you may
+only read is not offered.
 
 ## Let an agent work until done
 
@@ -246,6 +273,34 @@ where it stopped.
 
 Memory belongs to an agent. A scheduled task keeps **Notes** instead; the two are separate.
 
+## Let an agent learn from its runs
+
+An agent can propose lessons from its own runs, so a mistake it made last week does not happen
+again. Nothing changes the agent until you approve it.
+
+1. Open the agent and the **Lessons** tab.
+2. Select **Learn from runs**. **Runs needed** (3 by default) and **Within days** (30) say how often
+   the agent must see a lesson before it proposes it.
+3. Once a day the agent reads its finished runs. Select **Look for lessons now** to do it at once.
+
+A lesson is a rule for the agent's **Instruction** or a note for its **Memory**. It comes from runs
+that ended blocked or needing your attention, and from what you corrected in a chat. Each proposal
+says why and links the runs it was seen in. Choose **Approve**, **Edit** and then **Approve**, or
+**Reject**:
+
+- An approved instruction is added to the agent's instructions as a new version. Restore an earlier
+  version to undo it.
+- An approved note is added to the agent's memory.
+- A rejected lesson comes back only if the agent sees it again in as many new runs.
+
+Something critical, such as a refused action, lost data or a permission error, is proposed after
+one run. A lesson that was not proposed yet goes away when the agent does not see it again within
+the time window. A proposed lesson waits for your decision.
+
+The agent never learns from a chat that read web pages, documents or other content from outside:
+such content cannot write its rules. From the runs of people you shared the agent with, it reads
+only how they ended, never what they wrote. The proposal counts their runs but does not link them.
+
 ## Change or delete an agent
 
 - **Edit** on the agent page opens the form. If the agent was changed somewhere else in the
@@ -271,6 +326,33 @@ stop, select **Detach** on the task; its next runs use its app again. See
 [Scheduled](scheduled-tasks.md#run-a-task-as-an-agent).
 
 ![A scheduled task that runs as an agent](assets/screenshots/agents-scheduled-task.png)
+
+### When the agent reads content from outside
+
+A scheduled run of an agent may read content from outside, such as a web page or an email. That
+content can hide instructions. So once a run has read it, the agent does not send anything out,
+write to a connected system or delete something. It skips that step and goes on; the run's chat
+shows the step as not run. The task's **Always allow for this task** does not change this.
+
+If you trust the agent with this, you can let it act without asking:
+
+1. Open the agent and select the **Scheduled** tab.
+2. Under **Act without asking when nobody is present**, select **Let it act without asking**.
+3. Type the word the dialog shows, and confirm.
+
+The card then says who allowed it and when. It ends when you save the agent with a new tool or
+connected system, or with other skills or another fixed workflow; then the agent skips such steps
+again until you allow it again. Undoing the change does not bring it back. Changing its
+instructions keeps it. If the agent was changed since you opened it, iHub asks you to look at it
+again before you allow it. A run that started before such a
+change is not covered either. Select **Withdraw permission** to withdraw it. For a provided agent, an administrator gives it under **Admin → Agents**.
+
+Your permission covers only your own tasks. When you share the agent, the tasks of the people you
+share with still skip such steps, because their runs use their accounts. An administrator's permission for
+a provided agent covers everyone it is provided for. If a person turns on skills for themselves,
+their tasks skip such steps again.
+
+![Letting an agent act without asking](assets/screenshots/agents-unattended-consent.png)
 
 ## Share an agent
 
@@ -339,6 +421,10 @@ When you switch the preview off again, agents keep the setting and their owners 
 it, but their chats run without a plan, as agents that decide their own steps, until you switch it
 on again.
 
+**Agents That Learn** is a separate preview: **Admin → Features → Agents That Learn**. It needs
+Agents. Each agent whose owner turns it on makes one model call a day when it has new finished
+runs, on the agent's model and charged to its owner. Provided agents do not learn yet.
+
 ### Provide an agent to groups
 
 You can provide an agent to whole groups, so that everyone in them gets a ready-made agent. You
@@ -402,6 +488,12 @@ What changes when an agent runs as its own identity:
   out of **Who reads its chats**.
 
 Chats that people start with the agent themselves still run as them.
+
+A scheduled task of such an agent can also be started by another system, for example when a ticket
+comes in: select **Add webhook** on the task. Only an administrator can add one. What the other
+system sends is data for the agent, never an instruction, and the run skips any step that sends
+something out or deletes something. See
+[Scheduled → Start a run from another system](scheduled-tasks.md#start-a-run-from-another-system).
 
 The default limits of an agent's identity are set in the
 [platform configuration](platform.md#agents) (`agents.identityUsageLimits`).

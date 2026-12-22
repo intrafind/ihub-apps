@@ -9,7 +9,13 @@
  * Which runs: a run is gated when it is unattended, tainted
  * (`RunContext.taint`), and its origin is one of {@link GATED_ORIGINS}: a
  * follow-up, a sub-agent's report, a handoff or a webhook call. A scheduled
- * run is not gated yet; it joins with the per-agent consent.
+ * run is gated when it belongs to an agent (`RunContext.agentId`); a scheduled
+ * task without an agent keeps its "always allow" list.
+ *
+ * The consent (`agents/consent.js`): when the run's agent carries a consent
+ * to run without approval that still covers it, a forced call passes the gate.
+ * It is read at every such call, so a consent withdrawn mid-run holds the next
+ * call. It only lifts the gate: the approval seam after it still applies.
  *
  * Which calls ({@link forcedApproval}, the table of #3785): any destructive
  * call, and a call with data flow `external` whose side effect is `write`,
@@ -78,7 +84,25 @@ export function isLegacyWorkflowTool(toolDef) {
  * @returns {boolean}
  */
 export function isGatedRun(run) {
-  return run?.unattended === true && run.taint === true && GATED_ORIGINS.includes(run.origin);
+  if (run?.unattended !== true || run.taint !== true) return false;
+  return GATED_ORIGINS.includes(run.origin) || (run.origin === 'schedule' && Boolean(run.agentId));
+}
+
+/**
+ * Whether the agent of a run carries a consent that covers it. Loaded on
+ * demand: the agent repository reads the storage.
+ *
+ * @param {Readonly<Object>} run
+ * @returns {Promise<boolean>}
+ */
+async function consentOfRun(run) {
+  if (!run?.agentId) return false;
+  const { agentHasConsent } = await import('../../agents/consent.js');
+  return agentHasConsent(run.agentId, {
+    principalId: run.principal?.id ?? null,
+    agentVersion: run.agentVersion ?? null,
+    scopeHash: run.agentScopeHash ?? null
+  });
 }
 
 /**
@@ -265,6 +289,8 @@ export function parkedAwaitingPayload(interaction, reason = PARKED_WRITE) {
  * @param {(toolDef: Object) => Promise<{sideEffect: string, dataFlow: string}>} [options.resolveTrust]
  * @param {(parked: {run: Object, toolId: string, asked: boolean}) => any} [options.onParked] -
  *   told of every parked call; by default it is audited and counted
+ * @param {(run: Object) => Promise<boolean>} [options.hasConsent] - whether the run's agent
+ *   carries a valid consent to run without approval
  * @returns {Object} the seam
  */
 export function taintGate({
@@ -274,7 +300,8 @@ export function taintGate({
   onDenied = null,
   approvedCall = null,
   resolveTrust = trustOfTool,
-  onParked = auditParked
+  onParked = auditParked,
+  hasConsent = consentOfRun
 } = {}) {
   const approvedOnce = oneShotGrant(approvedCall);
   const runOf = ctx => boundRun ?? ctx?.meta?.run ?? null;
@@ -307,6 +334,11 @@ export function taintGate({
       if (!wake && !forcedApproval(trust)) return null;
       // The one call a person approved, with exactly those arguments.
       if (approvedOnce(info)) {
+        allowParkedCall(run, info.call?.id);
+        return null;
+      }
+      // The agent's consent to run without approval lifts the gate, not a follow-up's ask.
+      if (!wake && (await hasConsent(run))) {
         allowParkedCall(run, info.call?.id);
         return null;
       }

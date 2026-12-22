@@ -37,7 +37,11 @@ export const RUN_STATUSES = Object.freeze([
   'cancelled'
 ]);
 export const FINAL_RUN_STATUSES = Object.freeze(['succeeded', 'failed', 'skipped', 'cancelled']);
-export const RUN_TRIGGERS = Object.freeze(['schedule', 'manual', 'catch-up']);
+// `webhook`: a signed call to the task's webhook (`taskWebhooks.js`).
+export const RUN_TRIGGERS = Object.freeze(['schedule', 'manual', 'catch-up', 'webhook']);
+
+/** Runs that are not slots of the schedule: they do not count towards its runs. */
+const OFF_SCHEDULE_TRIGGERS = new Set(['manual', 'webhook']);
 /**
  * When the owner is told about a run: after every one (`always`), only a failed
  * one (`failure`), never, or only when something changed (`changes`: a failed
@@ -263,7 +267,9 @@ export function lastRunOf(run) {
  */
 export function attachQueuedRun(task, run) {
   task.runNumber = (task.runNumber || 0) + 1;
-  if (run.trigger !== 'manual') task.scheduledRunCount = (task.scheduledRunCount || 0) + 1;
+  if (!OFF_SCHEDULE_TRIGGERS.has(run.trigger)) {
+    task.scheduledRunCount = (task.scheduledRunCount || 0) + 1;
+  }
   task.activeRun = activeRunOf(run);
   return task;
 }

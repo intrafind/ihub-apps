@@ -196,7 +196,22 @@ export const SCHEDULED_TASK_ERROR_CODES = Object.freeze({
   INVALID_RUNS: 400,
   INVALID_DECISION: 400,
   INVALID_STATUS: 400,
-  UPLOADS_DISABLED: 503
+  UPLOADS_DISABLED: 503,
+  /** The task is paused: a webhook call starts no run of it. */
+  TASK_PAUSED: 409,
+  /** No webhook with this id on this task. */
+  WEBHOOK_NOT_FOUND: 404,
+  /**
+   * A webhook call without valid `X-iHub-Timestamp`, `X-iHub-Nonce` and `X-iHub-Signature`
+   * headers, dated outside the window, or with a signature that does not match.
+   */
+  WEBHOOK_SIGNATURE_INVALID: 401,
+  /** The same webhook call (its nonce) was already taken. */
+  WEBHOOK_REPLAYED: 409,
+  /** The task already has a webhook; replace its secret or remove it. */
+  WEBHOOK_EXISTS: 409,
+  /** A webhook starts only a task that runs as a provided agent with its own identity. */
+  TRIGGER_NEEDS_OWN_IDENTITY: 400
 });
 
 /** Codes of the personal prompt library (`server/routes/promptRoutes.js`). */
@@ -718,6 +733,18 @@ export const AGENT_ERROR_CODES = Object.freeze({
    * its chats, or attaches a scheduled task to an agent with its own identity.
    */
   AGENT_IDENTITY_ADMIN_ONLY: 403,
+  /**
+   * Only the owner of a personal agent, or an admin for a provided one, gives or withdraws
+   * its consent to run without approval.
+   */
+  AGENT_CONSENT_NOT_ALLOWED: 403,
+  /**
+   * The chat cannot be handed over to an agent: only its owner hands it over, and never a
+   * sub-agent's chat.
+   */
+  HANDOFF_NOT_ALLOWED: 403,
+  /** The chat has no message with text to hand over to an agent. */
+  HANDOFF_EMPTY: 400,
   /** No agent of this id that the caller may see. */
   AGENT_NOT_FOUND: 404,
   /** The caller has as many agents as `platform.agents.maxAgentsPerUser` allows (`details.limit`). */
@@ -746,7 +773,17 @@ export const AGENT_ERROR_CODES = Object.freeze({
    * A shared agent cannot be used now: its owner may no longer use or share agents, or the
    * account is gone (`details.reason`: `ownerInactive`, `ownerMayNotShare`).
    */
-  AGENT_SHARE_SUSPENDED: 409
+  AGENT_SHARE_SUSPENDED: 409,
+  /** The agent has no lesson with this id (feature `agentLearning`). */
+  LESSON_NOT_FOUND: 404,
+  /** The lesson was approved or rejected already. */
+  LESSON_DECIDED: 409,
+  /** The approved lesson would make the agent's instructions or memory longer than allowed. */
+  LESSON_DOES_NOT_FIT: 400,
+  /** The learning job of this agent is running already. */
+  LEARNING_BUSY: 409,
+  /** No model the agent's owner may use can look for lessons. */
+  LEARNING_NO_MODEL: 409
 });
 
 /** Codes of a local user changing their own password (`POST /api/auth/user/_change-password`). */

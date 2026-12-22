@@ -67,6 +67,7 @@ import {
   identityIdOf,
   identityUsageLimits
 } from '../../services/agents/agentIdentity.js';
+import { consentView } from '../../services/agents/consent.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import { resolveChatOwner } from '../../services/chat/chatOwner.js';
 import runLog from '../../services/loop/RunLog.js';
@@ -378,6 +379,7 @@ function providedView(agent) {
         .map(share => ({ id: share.id, name: share.name || share.id }))
     },
     userSettableFields: [...(agent.userSettableFields || [])],
+    unattendedConsent: consentView(agent),
     createdBy: agent.createdBy || null
   };
 }

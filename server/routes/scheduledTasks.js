@@ -33,6 +33,11 @@
  *   GET    /api/schedules/:taskId/files/:fileId            one file (`?format=text` extracted text, `?download=1` original)
  *   DELETE /api/schedules/:taskId/files/:fileId            remove it
  *   DELETE /api/schedules/:taskId/allowed-tools/:toolId    revoke "always allow"
+ *   POST   /api/schedules/:taskId/webhooks                 add the task's webhook (admins; a task that
+ *                                                          runs as an agent with its own identity)
+ *   POST   /api/schedules/:taskId/webhooks/:webhookId/_rotate-secret   replace its secret
+ *   DELETE /api/schedules/:taskId/webhooks/:webhookId      remove it
+ *   POST   /api/schedules/:taskId/webhooks/:webhookId      a signed call: starts a run (no sign-in)
  *
  * Every list is `{ items, nextCursor }`. The task list and the file list are
  * small and bounded by platform limits, so they come in one page and
@@ -46,7 +51,11 @@
  *
  * @module routes/scheduledTasks
  */
+import express from 'express';
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
+import { createTaskWebhookLimiter } from '../middleware/rateLimiting.js';
+import { recordTaskWebhookCall } from '../telemetry/metrics.js';
+import { WEBHOOK_MAX_BYTES, WEBHOOK_RATE_LIMIT } from '../services/scheduler/tasks/taskWebhooks.js';
 import { authenticatedOnly } from '../middleware/authRequired.js';
 import { requireFeature } from '../featureRegistry.js';
 import { buildServerPath } from '../utils/basePath.js';
@@ -419,6 +428,132 @@ export default function registerScheduledTaskRoutes(app) {
     );
     res.json(result);
   });
+
+  // ── the webhook of a task that runs as an agent with its own identity ──
+
+  /**
+   * @swagger
+   * /schedules/{taskId}/webhooks:
+   *   post:
+   *     summary: Add a webhook to your task
+   *     description: >
+   *       Administrators only, for a task that runs as a provided agent with its own identity.
+   *       Returns 201 with `{ webhook, secret }`; the secret is shown only here and when it is
+   *       replaced. A task has at most one webhook.
+   *     tags:
+   *       - Scheduled Tasks
+   *     responses:
+   *       201: { description: "`{ webhook: { id, createdAt, createdBy, rotatedAt }, secret }`" }
+   *       400: { description: "`TRIGGER_NEEDS_OWN_IDENTITY`" }
+   *       403: { description: "`AGENT_IDENTITY_ADMIN_ONLY`" }
+   *       409: { description: "`WEBHOOK_EXISTS`" }
+   */
+  app.post(`${base}/:taskId/webhooks`, ...guard, async (req, res) => {
+    assertValidId(req.params.taskId, 'task');
+    const created = await tasks.createTaskWebhook(req.user, req.params.taskId);
+    audit(req, 'create', req.params.taskId, 'Added a webhook to the scheduled task');
+    sendCreated(
+      res,
+      `${SCHEDULES_API_PATH}/${segment(req.params.taskId)}/webhooks/${segment(created.webhook.id)}`,
+      created
+    );
+  });
+
+  app.post(`${base}/:taskId/webhooks/:webhookId/_rotate-secret`, ...guard, async (req, res) => {
+    assertValidId(req.params.taskId, 'task');
+    const rotated = await tasks.rotateTaskWebhookSecret(
+      req.user,
+      req.params.taskId,
+      req.params.webhookId
+    );
+    audit(req, 'update', req.params.taskId, 'Replaced the secret of the scheduled task webhook');
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(rotated);
+  });
+
+  app.delete(`${base}/:taskId/webhooks/:webhookId`, ...guard, async (req, res) => {
+    assertValidId(req.params.taskId, 'task');
+    await tasks.deleteTaskWebhook(req.user, req.params.taskId, req.params.webhookId);
+    audit(req, 'delete', req.params.taskId, 'Removed the webhook of the scheduled task');
+    res.status(204).end();
+  });
+
+  /**
+   * @swagger
+   * /schedules/{taskId}/webhooks/{webhookId}:
+   *   post:
+   *     summary: Call a task webhook
+   *     description: >
+   *       No sign-in: the call is signed. Headers `X-iHub-Timestamp` (Unix seconds),
+   *       `X-iHub-Nonce` (32 characters of A-Z, a-z, 0-9, `_` and `-`, new for each call) and
+   *       `X-iHub-Signature` (`sha256=` and the hex HMAC-SHA256 of `<timestamp>.<nonce>.<raw body>`
+   *       with the webhook's secret). The body (at most 1 MB) enters the run as data. Returns 202
+   *       with the queued run; the same call delivered again returns 202 until it was taken, then
+   *       409 `WEBHOOK_REPLAYED`.
+   *     tags:
+   *       - Scheduled Tasks
+   *     responses:
+   *       202: { description: The run the call queued }
+   *       401: { description: "`WEBHOOK_SIGNATURE_INVALID`: headers missing or malformed, too old, or a wrong signature" }
+   *       404: { description: "`WEBHOOK_NOT_FOUND`" }
+   *       409: { description: "`WEBHOOK_REPLAYED`, `RUN_IN_PROGRESS`, `TASK_PAUSED`, `TASK_DISABLED`" }
+   *       413: { description: The body is larger than 1 MB }
+   *       429: { description: More than 60 calls of this webhook in a minute }
+   */
+  const rawWebhookBody = express.raw({ type: () => true, limit: WEBHOOK_MAX_BYTES });
+  app.post(
+    `${base}/:taskId/webhooks/:webhookId`,
+    checkFeature,
+    // A call the limiter refuses never reaches the handler: counted here.
+    (req, res, next) => {
+      res.on('finish', () => {
+        if (res.statusCode === 429 && !res.locals.webhookOutcome) {
+          recordTaskWebhookCall('rate_limited');
+        }
+      });
+      next();
+    },
+    createTaskWebhookLimiter(WEBHOOK_RATE_LIMIT),
+    (req, res, next) =>
+      rawWebhookBody(req, res, error => {
+        if (!error) return next();
+        res.locals.webhookOutcome = error.type === 'entity.too.large' ? 'too_large' : 'malformed';
+        recordTaskWebhookCall(res.locals.webhookOutcome);
+        return next(
+          error.type === 'entity.too.large'
+            ? new ServiceError('PAYLOAD_TOO_LARGE', 'The body of a webhook call is at most 1 MB')
+            : new ServiceError('BAD_REQUEST', 'The body could not be read')
+        );
+      }),
+    async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      try {
+        const { run, outcome } = await tasks.acceptWebhookCall({
+          taskId: req.params.taskId,
+          webhookId: req.params.webhookId,
+          headers: req.headers,
+          rawBody: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+          contentType: req.headers['content-type'] || null
+        });
+        res.locals.webhookOutcome = outcome;
+        recordTaskWebhookCall(outcome);
+        if (outcome === 'accepted') {
+          logAudit({
+            req,
+            action: 'execute',
+            resource: 'scheduledTask',
+            resourceId: req.params.taskId,
+            summary: 'A webhook call started a scheduled task run'
+          });
+        }
+        res.status(202).json(run);
+      } catch (error) {
+        res.locals.webhookOutcome = error?.webhookOutcome || 'other';
+        recordTaskWebhookCall(res.locals.webhookOutcome);
+        throw error;
+      }
+    }
+  );
 
   app.post(`${base}/:taskId/_run`, ...guard, runLimiter, async (req, res) => {
     assertValidId(req.params.taskId, 'task');

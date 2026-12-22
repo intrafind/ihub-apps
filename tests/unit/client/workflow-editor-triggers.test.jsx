@@ -10,6 +10,10 @@ import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
+jest.mock('../../../client/src/features/workflows/editor/steps/useStepCatalog', () => ({
+  __esModule: true,
+  default: () => ({ models: null, tools: null })
+}));
 const mockSection = jest.fn();
 jest.mock('../../../client/src/features/workflows/editor/triggers/WhenItRunsSection', () => ({
   __esModule: true,

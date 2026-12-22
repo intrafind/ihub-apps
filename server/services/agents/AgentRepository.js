@@ -39,6 +39,7 @@ import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { AGENT_ID_PREFIX, isAgentId } from '../../../shared/agentDefinition.js';
 import { shareTargetKey } from '../prompts/userPromptAccess.js';
+import { withoutLapsedConsent } from './consent.js';
 
 /** Namespace holding the agents. */
 export const AGENTS_NAMESPACE = RUNTIME_NAMESPACES.userAgents;
@@ -296,6 +297,21 @@ export class AgentRepository {
   }
 
   /**
+   * Every personal agent whose owner turned learning on (feature
+   * `agentLearning`), for the nightly learning job. Reads the whole store
+   * once; provided agents are left out.
+   *
+   * @returns {Promise<Object[]>}
+   */
+  async listLearning() {
+    if (!this.isAvailable()) return [];
+    const docs = await collect(this.documents, AGENTS_NAMESPACE, {}, Infinity);
+    return docs
+      .map(doc => doc.data)
+      .filter(agent => agent?.content?.learning?.enabled === true && !isProvidedAgent(agent));
+  }
+
+  /**
    * How many agents one person owns.
    *
    * @param {string} ownerId
@@ -353,7 +369,7 @@ export class AgentRepository {
       };
       if (restoredFrom !== null) updated.restoredFrom = restoredFrom;
       else delete updated.restoredFrom;
-      const stored = await this._write(updated, etag);
+      const stored = await this._write(withoutLapsedConsent(updated), etag);
       await this._writeVersion(stored, maxVersions);
       return stored;
     });
@@ -423,9 +439,37 @@ export class AgentRepository {
       if (same) return { agent, before };
       next.updatedAt = now || new Date().toISOString();
       next.updatedBy = actorOf(actor);
-      const stored = await this._write(next, etag);
+      const stored = await this._write(withoutLapsedConsent(next), etag);
       await this._syncMarkers(agentId, agent, stored);
       return { agent: stored, before };
+    });
+  }
+
+  /**
+   * Give or withdraw the consent to run without approval. Not a version, and
+   * not part of the content: only the consent routes set it.
+   *
+   * @param {string} agentId
+   * @param {Object|null} consent - The record of `agents/consent.js`, or null to withdraw.
+   * @param {Object} [options]
+   * @param {(agent: Object) => Object|null} [options.build] - Builds the record from the
+   *   stored agent, under the lock, so the scope hash is taken of what is stored.
+   * @param {(agent: Object) => boolean} [options.authorize] - Checked on the stored agent.
+   * @returns {Promise<{agent: Object, before: Object|null}|null>} null when there is no agent
+   */
+  async setConsent(agentId, consent, { build, authorize } = {}) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    return this._withLock(agentId, async () => {
+      const { agent, etag } = await this._load(agentId);
+      if (!agent) return null;
+      if (authorize && !authorize(agent)) return null;
+      const before = agent.unattendedConsent || null;
+      const record = build ? build(agent) : consent;
+      if (!record && !before) return { agent, before };
+      const next = { ...agent };
+      if (record) next.unattendedConsent = record;
+      else delete next.unattendedConsent;
+      return { agent: await this._write(next, etag), before };
     });
   }
 
@@ -715,6 +759,11 @@ export class AgentRepository {
           next[key] = { ...ERASED_ACTOR };
           changed = true;
         }
+      }
+      // Who gave the consent to act without asking is kept inside it.
+      if (String(data?.unattendedConsent?.givenBy?.id ?? '') === id) {
+        next.unattendedConsent = { ...data.unattendedConsent, givenBy: { ...ERASED_ACTOR } };
+        changed = true;
       }
       return changed ? next : null;
     };

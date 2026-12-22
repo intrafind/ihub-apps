@@ -2430,6 +2430,7 @@
           "description": "string",
           "id": "string",
           "integration?": "object",
+          "interactive?": "boolean",
           "name": "string"
         }
       ]
@@ -5025,6 +5026,9 @@
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/agents/:agentId/feed": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/agents/:agentId/lessons": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/agents/:agentId/memory": {
