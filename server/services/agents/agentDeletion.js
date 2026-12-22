@@ -113,6 +113,12 @@ export async function deleteAgentWithData(
   const ownChat = chatOwnerId === undefined ? () => true : ownerMatcher(chatOwnerId);
   const chatIndex = index || getAgentChatIndex();
   let chats = 0;
+  // Tasks that ran as the agent are detached and paused first, so none goes on
+  // silently with its app. A failure stops the deletion while the agent still
+  // exists, so deleting it again finishes the cleanup.
+  const tasks = await import('../scheduler/tasks/taskService.js').then(service =>
+    service.detachAgentFromTasks(agent.id)
+  );
   // A list stops at its scan limit; it is read again until no entry is left,
   // so no chat of the agent is orphaned.
   for (let entries = await chatIndex.list(agent.id); entries.length > 0;) {
@@ -132,18 +138,6 @@ export async function deleteAgentWithData(
       })
     );
   const deleted = await (repository || getAgentRepository()).delete(agent.id);
-  // Tasks that ran as the agent are detached and paused, so none goes on
-  // silently with its app.
-  const tasks = await import('../scheduler/tasks/taskService.js')
-    .then(service => service.detachAgentFromTasks(agent.id))
-    .catch(error => {
-      logger.error('The tasks of a deleted agent were not detached', {
-        component: COMPONENT,
-        agentId: agent.id,
-        error: error.message
-      });
-      return 0;
-    });
   return { deleted: Boolean(deleted), chats, tasks };
 
   async function deleteEntries(entries) {
