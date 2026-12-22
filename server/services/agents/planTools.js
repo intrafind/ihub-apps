@@ -58,6 +58,7 @@ import {
   planChangesOf,
   planContextOf,
   planReadsOf,
+  narrowPlanGrant,
   planToolGrantOf,
   reapprovalStepOf,
   reapprovalTextOf,
@@ -191,8 +192,11 @@ async function startPlan(params, options, deps) {
     );
   }
   const limits = await limitsOf(deps);
+  // What the chat may use decides too: for someone the agent is shared with,
+  // a tool the owner's side refuses stays out of the plan.
+  const grant = narrowPlanGrant(planToolGrantOf(agent.content?.tools), params.appConfig);
   const checked = checkModelPlan(stripContext(params), {
-    grant: planToolGrantOf(agent.content?.tools),
+    grant,
     maxSteps: Math.max(1, limits.maxSteps - SERVER_STEPS)
   });
   const key = String(options.run?.runId || params.chatId);
@@ -225,7 +229,7 @@ async function startPlan(params, options, deps) {
   const modelId =
     agent.content?.model ||
     (typeof params.appConfig?.preferredModel === 'string' ? params.appConfig.preferredModel : null);
-  const context = planContextOf({ agent, plan: checked.plan, modelId, language });
+  const context = planContextOf({ agent, plan: checked.plan, modelId, language, grant });
   // The owner approves what the approval shows: a plan too long to show whole
   // is refused, never cut.
   if (
