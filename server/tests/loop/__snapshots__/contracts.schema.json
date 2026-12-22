@@ -1272,6 +1272,10 @@
               "argsRepaired": {
                 "type": "boolean"
               },
+              "argsMasked": {
+                "type": "boolean",
+                "const": true
+              },
               "execution": {
                 "type": "string",
                 "enum": ["server", "caller", "clarification", "passthrough"]
@@ -1441,6 +1445,14 @@
               "readOutcome": {
                 "type": "string",
                 "enum": ["opened", "empty"]
+              },
+              "guardrailMask": {
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
               },
               "places": {
                 "maxItems": 10,
@@ -3259,11 +3271,15 @@
               },
               "kind": {
                 "type": "string",
-                "enum": ["warning", "blocked", "masked"]
+                "enum": ["warning", "blocked", "masked", "toolBlocked", "toolWithheld"]
               },
               "stage": {
                 "type": "string",
-                "enum": ["input", "output"]
+                "enum": ["input", "output", "toolArguments", "toolResult"]
+              },
+              "callId": {
+                "type": "string",
+                "maxLength": 200
               },
               "guardrailIds": {
                 "type": "array",
@@ -4419,7 +4435,13 @@
                   "type": "string",
                   "enum": ["run", "result"]
                 },
-                "result": {}
+                "result": {},
+                "guardrailMask": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
               },
               "required": ["call", "disposition"],
               "additionalProperties": false
@@ -7313,11 +7335,15 @@
               },
               "kind": {
                 "type": "string",
-                "enum": ["warning", "blocked", "masked"]
+                "enum": ["warning", "blocked", "masked", "toolBlocked", "toolWithheld"]
               },
               "stage": {
                 "type": "string",
-                "enum": ["input", "output"]
+                "enum": ["input", "output", "toolArguments", "toolResult"]
+              },
+              "callId": {
+                "type": "string",
+                "maxLength": 200
               },
               "guardrailIds": {
                 "type": "array",

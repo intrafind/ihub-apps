@@ -18,6 +18,7 @@ import {
   resetChatId,
   clearConversationId
 } from '../../../utils/chatId';
+import { BrowserMaskScopeContext } from '../../chat/utils/browserMasks';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   deleteChat,
@@ -523,9 +524,13 @@ function AppChat({
   // compare panels. Entering or leaving compare mode starts the panels afresh,
   // and with them the form and the composer's size.
   const [compareSent, setCompareSent] = useState(false);
+  // The values "Send masked" keeps for a comparison (#4434 Q5): its own, shared
+  // by the composer and both panels, never the regular chat's.
+  const [compareMaskScope, setCompareMaskScope] = useState(() => `compare-${uuidv4()}`);
   const changeCompareMode = useCallback(active => {
     setCompareModeActive(active);
     setCompareSent(false);
+    setCompareMaskScope(`compare-${uuidv4()}`);
   }, []);
   // Imperative handle exposed by CompareModeView for sendMessage / clearAll / cancelAll.
   const compareViewRef = useRef(null);
@@ -2509,6 +2514,7 @@ function AppChat({
         // Clear every compare panel (regenerates their chatIds internally)
         compareViewRef.current?.clearAll();
         setCompareSent(false);
+        setCompareMaskScope(`compare-${uuidv4()}`);
       } else {
         // Clear regular chat
         clearMessages();
@@ -3715,7 +3721,10 @@ function AppChat({
             draft, menus and an attachment still being processed survive voice
             mode. `contents` adds no box while it shows. */}
         <div className="contents" hidden={voiceMode.active} inert={voiceMode.active}>
-          {renderComposer()}
+          {/* In a comparison, "Send masked" keeps its values for the comparison. */}
+          <BrowserMaskScopeContext value={compareModeActive ? compareMaskScope : chatId || null}>
+            {renderComposer()}
+          </BrowserMaskScopeContext>
         </div>
         {showDock && (
           // The dock types into the composer's draft: what is typed stays when
@@ -3805,325 +3814,372 @@ function AppChat({
   }
 
   return (
-    <ChatFilesContext.Provider value={filesContext}>
-      <ArtifactViewerHost
-        messages={messages}
-        chatId={chatId}
-        inline
-        // The admin test panel is far narrower than the viewport: never split there.
-        forceSheet={embedded}
-        controllerRef={workspaceRef}
-        onOpenChange={setWorkspaceOpen}
-        files={workspaceFiles}
-        onQuote={quoteIntoComposer}
-        // An HTML artifact's `sendPrompt` posts like an MCP App view's follow-up message.
-        promptHost={mcpAppHost}
-        renderFullScreenChat={renderComposerDock}
-        onShare={
-          artifactSharingEnabled && chatShareReady && chatId
-            ? artifact => setSharingArtifact(artifact)
-            : null
-        }
-        onUseInApp={artifactReuse.onUseInApp}
-        onCopyToProject={artifactReuse.onCopyToProject}
-        diagramEditor={diagramEditor}
-        newTabUrl={artifact =>
-          chatId
-            ? `/artifacts/${encodeURIComponent(chatId)}/${encodeURIComponent(artifact.id)}`
-            : null
-        }
-      >
-        <div className="flex flex-col flex-1 h-full max-h-full min-h-0 overflow-hidden px-4 md:px-6 pt-2 sm:pt-4 pb-2">
-          {/* Shared App Header */}
-          <SharedAppHeader
-            app={app}
-            appId={appId}
-            chatId={chatId}
-            mode="chat"
-            messages={messages}
-            variables={variables}
-            onClearChat={clearChat}
-            currentLanguage={currentLanguage}
-            models={models}
-            styles={styles}
-            selectedModel={selectedModel}
-            selectedStyle={selectedStyle}
-            selectedOutputFormat={selectedOutputFormat}
-            sendChatHistory={sendChatHistory}
-            thinkingEnabled={thinkingEnabled}
-            thinkingLevel={thinkingLevel}
-            thinkingThoughts={thinkingThoughts}
-            enabledTools={effectiveEnabledTools}
-            imageAspectRatio={imageAspectRatio}
-            imageQuality={imageQuality}
-            onModelChange={setSelectedModel}
-            onStyleChange={setSelectedStyle}
-            onOutputFormatChange={setSelectedOutputFormat}
-            onSendChatHistoryChange={setSendChatHistory}
-            onThinkingEnabledChange={setThinkingEnabled}
-            onThinkingLevelChange={setThinkingLevel}
-            onThinkingThoughtsChange={setThinkingThoughts}
-            onEnabledToolsChange={setEnabledTools}
-            onImageAspectRatioChange={setImageAspectRatio}
-            onImageQualityChange={setImageQuality}
-            showConfig={showConfig}
-            onToggleConfig={toggleConfig}
-            onToggleParameters={toggleParameters}
-            showParameters={window.innerWidth >= 768 ? !variablesPanel.collapsed : showParameters}
-            hideParametersButton={!showVariablesPanel}
-            onShare={() => setShowShare(true)}
-            showShareButton={(shareEnabled && !agentRoute) || chatShareReady}
-            onOpenArtifacts={() => workspaceRef.current?.openFiles()}
-            showArtifactsButton={filesDrawerAvailable}
-            chatStored={chatStoredServerSide && !embedded}
-            onChatDeleted={leaveDeletedChat}
-            showSourcesButton={filesDrawerAvailable}
-            sourcesOpen={workspaceOpen}
-            onToggleSources={() => workspaceRef.current?.toggleFiles('sources')}
-            conversationTitle={conversationTitle || storedChatTitle}
-            showCompareModeToggle={compareModeFeatureEnabled && chatModels.length >= 2}
-            compareModeActive={compareModeActive}
-            onCompareModeChange={changeCompareMode}
-            compareModeDisabled={processing || compareIsProcessing}
-            showBackButton={!embedded}
-            showEditAppButton={!embedded && !agentRoute}
-            onOpenCanvas={embedded ? () => openInNewTab(`/apps/${appId}/canvas`) : undefined}
-          />
+    // The values "Send masked" kept in this tab belong to this chat (#4434 Q5).
+    <BrowserMaskScopeContext value={chatId || null}>
+      <ChatFilesContext.Provider value={filesContext}>
+        <ArtifactViewerHost
+          messages={messages}
+          chatId={chatId}
+          inline
+          // The admin test panel is far narrower than the viewport: never split there.
+          forceSheet={embedded}
+          controllerRef={workspaceRef}
+          onOpenChange={setWorkspaceOpen}
+          files={workspaceFiles}
+          onQuote={quoteIntoComposer}
+          // An HTML artifact's `sendPrompt` posts like an MCP App view's follow-up message.
+          promptHost={mcpAppHost}
+          renderFullScreenChat={renderComposerDock}
+          onShare={
+            artifactSharingEnabled && chatShareReady && chatId
+              ? artifact => setSharingArtifact(artifact)
+              : null
+          }
+          onUseInApp={artifactReuse.onUseInApp}
+          onCopyToProject={artifactReuse.onCopyToProject}
+          diagramEditor={diagramEditor}
+          newTabUrl={artifact =>
+            chatId
+              ? `/artifacts/${encodeURIComponent(chatId)}/${encodeURIComponent(artifact.id)}`
+              : null
+          }
+        >
+          <div className="flex flex-col flex-1 h-full max-h-full min-h-0 overflow-hidden px-4 md:px-6 pt-2 sm:pt-4 pb-2">
+            {/* Shared App Header */}
+            <SharedAppHeader
+              app={app}
+              appId={appId}
+              chatId={chatId}
+              mode="chat"
+              messages={messages}
+              variables={variables}
+              onClearChat={clearChat}
+              currentLanguage={currentLanguage}
+              models={models}
+              styles={styles}
+              selectedModel={selectedModel}
+              selectedStyle={selectedStyle}
+              selectedOutputFormat={selectedOutputFormat}
+              sendChatHistory={sendChatHistory}
+              thinkingEnabled={thinkingEnabled}
+              thinkingLevel={thinkingLevel}
+              thinkingThoughts={thinkingThoughts}
+              enabledTools={effectiveEnabledTools}
+              imageAspectRatio={imageAspectRatio}
+              imageQuality={imageQuality}
+              onModelChange={setSelectedModel}
+              onStyleChange={setSelectedStyle}
+              onOutputFormatChange={setSelectedOutputFormat}
+              onSendChatHistoryChange={setSendChatHistory}
+              onThinkingEnabledChange={setThinkingEnabled}
+              onThinkingLevelChange={setThinkingLevel}
+              onThinkingThoughtsChange={setThinkingThoughts}
+              onEnabledToolsChange={setEnabledTools}
+              onImageAspectRatioChange={setImageAspectRatio}
+              onImageQualityChange={setImageQuality}
+              showConfig={showConfig}
+              onToggleConfig={toggleConfig}
+              onToggleParameters={toggleParameters}
+              showParameters={window.innerWidth >= 768 ? !variablesPanel.collapsed : showParameters}
+              hideParametersButton={!showVariablesPanel}
+              onShare={() => setShowShare(true)}
+              showShareButton={(shareEnabled && !agentRoute) || chatShareReady}
+              onOpenArtifacts={() => workspaceRef.current?.openFiles()}
+              showArtifactsButton={filesDrawerAvailable}
+              chatStored={chatStoredServerSide && !embedded}
+              onChatDeleted={leaveDeletedChat}
+              showSourcesButton={filesDrawerAvailable}
+              sourcesOpen={workspaceOpen}
+              onToggleSources={() => workspaceRef.current?.toggleFiles('sources')}
+              conversationTitle={conversationTitle || storedChatTitle}
+              showCompareModeToggle={compareModeFeatureEnabled && chatModels.length >= 2}
+              compareModeActive={compareModeActive}
+              onCompareModeChange={changeCompareMode}
+              compareModeDisabled={processing || compareIsProcessing}
+              showBackButton={!embedded}
+              showEditAppButton={!embedded && !agentRoute}
+              onOpenCanvas={embedded ? () => openInNewTab(`/apps/${appId}/canvas`) : undefined}
+            />
 
-          <PersonalAppNotice app={app} />
-          <AgentChatLine app={app} />
+            <PersonalAppNotice app={app} />
+            <AgentChatLine app={app} />
 
-          {chatOrigin?.createdVia === 'scheduled-task' && (
-            <ScheduledRunBanner origin={chatOrigin} onRunChanged={reloadScheduledRunChat} />
-          )}
+            {chatOrigin?.createdVia === 'scheduled-task' && (
+              <ScheduledRunBanner origin={chatOrigin} onRunChanged={reloadScheduledRunChat} />
+            )}
 
-          {showVariablesPanel && showParameters && (
-            <div
-              role="presentation"
-              className="md:hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-              onClick={e => {
-                // Close modal when clicking backdrop
-                if (e.target === e.currentTarget) {
-                  handleParametersCancel();
-                }
-              }}
-            >
-              <div className="w-full bg-white dark:bg-gray-800 rounded-lg max-h-[90vh] overflow-hidden flex flex-col shadow-xl">
-                <div className="flex justify-between items-center p-4 border-b dark:border-gray-700 shrink-0">
-                  <h3 className="font-medium text-gray-900 dark:text-gray-100">
-                    {t('pages.appChat.inputParameters')}
-                  </h3>
-                  <button
-                    onClick={handleParametersCancel}
-                    className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 p-1"
-                  >
-                    <Icon name="close" size="lg" className="text-current" />
-                  </button>
-                </div>
-                <div className="p-4 overflow-y-auto flex-1">
-                  <InputVariables
-                    variables={tempVariables}
-                    setVariables={handleTempVariableChange}
-                    localizedVariables={localizedVariables}
-                  />
-                </div>
-                <div className="flex gap-3 p-4 border-t dark:border-gray-700 bg-gray-50 dark:bg-gray-900 shrink-0">
-                  <button
-                    onClick={handleParametersCancel}
-                    className="flex-1 px-4 py-2 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 font-medium"
-                  >
-                    {t('common.cancel', 'Cancel')}
-                  </button>
-                  <button
-                    onClick={handleParametersOk}
-                    className="flex-1 px-4 py-2 text-white bg-action rounded-lg hover:bg-action-hover font-medium"
-                  >
-                    {t('common.ok', 'OK')}
-                  </button>
+            {showVariablesPanel && showParameters && (
+              <div
+                role="presentation"
+                className="md:hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+                onClick={e => {
+                  // Close modal when clicking backdrop
+                  if (e.target === e.currentTarget) {
+                    handleParametersCancel();
+                  }
+                }}
+              >
+                <div className="w-full bg-white dark:bg-gray-800 rounded-lg max-h-[90vh] overflow-hidden flex flex-col shadow-xl">
+                  <div className="flex justify-between items-center p-4 border-b dark:border-gray-700 shrink-0">
+                    <h3 className="font-medium text-gray-900 dark:text-gray-100">
+                      {t('pages.appChat.inputParameters')}
+                    </h3>
+                    <button
+                      onClick={handleParametersCancel}
+                      className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 p-1"
+                    >
+                      <Icon name="close" size="lg" className="text-current" />
+                    </button>
+                  </div>
+                  <div className="p-4 overflow-y-auto flex-1">
+                    <InputVariables
+                      variables={tempVariables}
+                      setVariables={handleTempVariableChange}
+                      localizedVariables={localizedVariables}
+                    />
+                  </div>
+                  <div className="flex gap-3 p-4 border-t dark:border-gray-700 bg-gray-50 dark:bg-gray-900 shrink-0">
+                    <button
+                      onClick={handleParametersCancel}
+                      className="flex-1 px-4 py-2 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 font-medium"
+                    >
+                      {t('common.cancel', 'Cancel')}
+                    </button>
+                    <button
+                      onClick={handleParametersOk}
+                      className="flex-1 px-4 py-2 text-white bg-action rounded-lg hover:bg-action-hover font-medium"
+                    >
+                      {t('common.ok', 'OK')}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Embedded, the chat sits in a panel far narrower than the viewport its
+            {/* Embedded, the chat sits in a panel far narrower than the viewport its
           breakpoints measure, so the input variables stack above it instead of
           taking a side column. */}
-          {/* The workspace pane shares the area under the app header with the chat:
+            {/* The workspace pane shares the area under the app header with the chat:
             the header keeps the full width, the pane is part of the app. */}
-          <WorkspaceLayout className="gap-2 [&>section]:rounded-lg [&>section]:border [&>section]:border-gray-200 dark:[&>section]:border-gray-700">
-            <div
-              className={`flex flex-col flex-1 gap-4 overflow-hidden mx-auto w-full ${embedded ? '' : 'md:flex-row'}`}
-            >
-              {/* `data-voice-scope`: where the voice dock looks for the answer it
-            reads out, to mark the part still to be said (read-along). */}
+            <WorkspaceLayout className="gap-2 [&>section]:rounded-lg [&>section]:border [&>section]:border-gray-200 dark:[&>section]:border-gray-700">
               <div
-                data-voice-scope
-                className={`relative flex flex-col max-w-6xl mx-auto w-full ${embedded ? 'flex-1 min-h-0' : 'h-full'}`}
+                className={`flex flex-col flex-1 gap-4 overflow-hidden mx-auto w-full ${embedded ? '' : 'md:flex-row'}`}
               >
-                {compareModeActive ? (
-                  /* Compare Mode View */
-                  <>
-                    <div className="flex-1 min-h-0 overflow-hidden">
-                      <CompareModeView
-                        ref={compareViewRef}
-                        app={app}
-                        appId={appId}
-                        models={chatModels}
-                        currentLanguage={currentLanguage}
-                        outputFormat={selectedOutputFormat}
-                        sendChatHistory={sendChatHistory}
-                        onPanelProcessingChange={handlePanelProcessingChange}
-                        onMessageComplete={handleMessageComplete}
-                        onOpenInCanvas={handleOpenInCanvas}
-                        canvasEnabled={app?.features?.canvas === true}
-                        onClarificationSubmit={onClarificationSubmitInChat}
-                        onClarificationSkip={onClarificationSkipInChat}
-                        onToolApproval={handleToolApproval}
-                        onSendRefused={restoreRefusedSend}
-                        onOpenSourceInApp={handleOpenSourceInApp}
-                        linkPath={appPagePath}
-                        startForm={showStartForm ? renderStartForm() : null}
-                      />
+                {/* `data-voice-scope`: where the voice dock looks for the answer it
+            reads out, to mark the part still to be said (read-along). */}
+                <div
+                  data-voice-scope
+                  className={`relative flex flex-col max-w-6xl mx-auto w-full ${embedded ? 'flex-1 min-h-0' : 'h-full'}`}
+                >
+                  {compareModeActive ? (
+                    /* Compare Mode View */
+                    <>
+                      <div className="flex-1 min-h-0 overflow-hidden">
+                        <CompareModeView
+                          ref={compareViewRef}
+                          maskScope={compareMaskScope}
+                          app={app}
+                          appId={appId}
+                          models={chatModels}
+                          currentLanguage={currentLanguage}
+                          outputFormat={selectedOutputFormat}
+                          sendChatHistory={sendChatHistory}
+                          onPanelProcessingChange={handlePanelProcessingChange}
+                          onMessageComplete={handleMessageComplete}
+                          onOpenInCanvas={handleOpenInCanvas}
+                          canvasEnabled={app?.features?.canvas === true}
+                          onClarificationSubmit={onClarificationSubmitInChat}
+                          onClarificationSkip={onClarificationSkipInChat}
+                          onToolApproval={handleToolApproval}
+                          onSendRefused={restoreRefusedSend}
+                          onOpenSourceInApp={handleOpenSourceInApp}
+                          linkPath={appPagePath}
+                          startForm={showStartForm ? renderStartForm() : null}
+                        />
+                      </div>
+                      {!showStartForm && (
+                        <div className="shrink-0 px-4 pt-2">
+                          <div className="w-full max-w-3xl mx-auto">{renderChatInput()}</div>
+                        </div>
+                      )}
+                    </>
+                  ) : showStartForm ? (
+                    /* Start form, in place of the transcript and the composer */
+                    <div className="flex-1 min-h-0 overflow-y-auto">
+                      {projectContextOfChat?.containerProjectId && (
+                        <div className="w-full max-w-3xl mx-auto px-4 pt-2">
+                          <ChatProjectChips projectContext={projectContextOfChat} />
+                        </div>
+                      )}
+                      {renderStartForm()}
                     </div>
-                    {!showStartForm && (
-                      <div className="shrink-0 px-4 pt-2">
-                        <div className="w-full max-w-3xl mx-auto">{renderChatInput()}</div>
-                      </div>
-                    )}
-                  </>
-                ) : showStartForm ? (
-                  /* Start form, in place of the transcript and the composer */
-                  <div className="flex-1 min-h-0 overflow-y-auto">
-                    {projectContextOfChat?.containerProjectId && (
-                      <div className="w-full max-w-3xl mx-auto px-4 pt-2">
-                        <ChatProjectChips projectContext={projectContextOfChat} />
-                      </div>
-                    )}
-                    {renderStartForm()}
-                  </div>
-                ) : shouldCenterInput ? (
-                  /* Centered layout for example prompts */
-                  <>
-                    {/* Mobile layout: content centers, input at bottom */}
-                    <div className="flex flex-col h-full md:hidden">
-                      <div className="flex-1 overflow-hidden flex flex-col">
-                        {messages.length > 0 ? (
-                          <div className="w-full h-full overflow-y-auto flex flex-col">
-                            <ChatMessageList
-                              scheduleEnabledTools={effectiveEnabledTools}
-                              scheduleIntegrationScopes={integrationScopes}
-                              scheduleWebsearchEnabled={
-                                app?.websearch?.enabled ? websearchEnabled : null
-                              }
-                              messages={messages}
-                              mcpAppHost={mcpAppHost}
-                              outputFormat={selectedOutputFormat}
-                              onDelete={deleteMessage}
-                              onEdit={handleEditMessage}
-                              onResend={handleResendMessage}
-                              onResendWithModel={handleResendWithModel}
-                              // Editing starts a typed run voice mode knows nothing about.
-                              editable={!voiceMode.active}
-                              appId={appId}
-                              chatId={chatId}
-                              modelId={selectedModel}
-                              onOpenInCanvas={handleOpenInCanvas}
-                              onSaveAsPrompt={handleSaveAsPrompt}
-                              onSaveAsSkill={handleSaveAsSkill}
-                              onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
-                              canvasEnabled={app?.features?.canvas === true}
-                              app={app}
-                              models={models}
-                              onClarificationSubmit={onClarificationSubmitInChat}
-                              onClarificationSkip={onClarificationSkipInChat}
-                              onToolApproval={handleToolApproval}
-                              onOpenSourceInApp={handleOpenSourceInApp}
-                              linkPath={appPagePath}
-                            />
-                          </div>
-                        ) : (
-                          <div className="w-full h-full overflow-y-auto">
-                            <div className="min-h-full flex items-center justify-center p-4">
-                              <div className="w-full max-w-3xl">
-                                {renderStartupState(
-                                  app,
-                                  welcomeMessage,
-                                  handleStarterPromptClick,
-                                  hydrating,
-                                  chatModeResolving,
-                                  t,
-                                  usageGuide.available ? showUsageGuide : undefined
-                                )}
+                  ) : shouldCenterInput ? (
+                    /* Centered layout for example prompts */
+                    <>
+                      {/* Mobile layout: content centers, input at bottom */}
+                      <div className="flex flex-col h-full md:hidden">
+                        <div className="flex-1 overflow-hidden flex flex-col">
+                          {messages.length > 0 ? (
+                            <div className="w-full h-full overflow-y-auto flex flex-col">
+                              <ChatMessageList
+                                scheduleEnabledTools={effectiveEnabledTools}
+                                scheduleIntegrationScopes={integrationScopes}
+                                scheduleWebsearchEnabled={
+                                  app?.websearch?.enabled ? websearchEnabled : null
+                                }
+                                messages={messages}
+                                mcpAppHost={mcpAppHost}
+                                outputFormat={selectedOutputFormat}
+                                onDelete={deleteMessage}
+                                onEdit={handleEditMessage}
+                                onResend={handleResendMessage}
+                                onResendWithModel={handleResendWithModel}
+                                // Editing starts a typed run voice mode knows nothing about.
+                                editable={!voiceMode.active}
+                                appId={appId}
+                                chatId={chatId}
+                                modelId={selectedModel}
+                                onOpenInCanvas={handleOpenInCanvas}
+                                onSaveAsPrompt={handleSaveAsPrompt}
+                                onSaveAsSkill={handleSaveAsSkill}
+                                onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
+                                canvasEnabled={app?.features?.canvas === true}
+                                app={app}
+                                models={models}
+                                onClarificationSubmit={onClarificationSubmitInChat}
+                                onClarificationSkip={onClarificationSkipInChat}
+                                onToolApproval={handleToolApproval}
+                                onOpenSourceInApp={handleOpenSourceInApp}
+                                linkPath={appPagePath}
+                              />
+                            </div>
+                          ) : (
+                            <div className="w-full h-full overflow-y-auto">
+                              <div className="min-h-full flex items-center justify-center p-4">
+                                <div className="w-full max-w-3xl">
+                                  {renderStartupState(
+                                    app,
+                                    welcomeMessage,
+                                    handleStarterPromptClick,
+                                    hydrating,
+                                    chatModeResolving,
+                                    t,
+                                    usageGuide.available ? showUsageGuide : undefined
+                                  )}
+                                </div>
                               </div>
                             </div>
+                          )}
+                        </div>
+                        <div className="shrink-0 px-4 pt-2">
+                          <div className="w-full max-w-3xl mx-auto">
+                            {renderChatInput('mobile')}
                           </div>
-                        )}
+                        </div>
                       </div>
-                      <div className="shrink-0 px-4 pt-2">
-                        <div className="w-full max-w-3xl mx-auto">{renderChatInput('mobile')}</div>
-                      </div>
-                    </div>
 
-                    {/* Desktop layout: everything centered together */}
-                    <div className="hidden md:flex md:flex-col md:h-full md:items-center md:justify-center">
-                      <div className="w-full max-w-3xl">
-                        {messages.length > 0 ? (
-                          <div className="mb-8">
-                            <ChatMessageList
-                              scheduleEnabledTools={effectiveEnabledTools}
-                              scheduleIntegrationScopes={integrationScopes}
-                              scheduleWebsearchEnabled={
-                                app?.websearch?.enabled ? websearchEnabled : null
-                              }
-                              messages={messages}
-                              mcpAppHost={mcpAppHost}
-                              outputFormat={selectedOutputFormat}
-                              onDelete={deleteMessage}
-                              onEdit={handleEditMessage}
-                              onResend={handleResendMessage}
-                              onResendWithModel={handleResendWithModel}
-                              // Editing starts a typed run voice mode knows nothing about.
-                              editable={!voiceMode.active}
-                              appId={appId}
-                              chatId={chatId}
-                              modelId={selectedModel}
-                              onOpenInCanvas={handleOpenInCanvas}
-                              onSaveAsPrompt={handleSaveAsPrompt}
-                              onSaveAsSkill={handleSaveAsSkill}
-                              onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
-                              canvasEnabled={app?.features?.canvas === true}
-                              app={app}
-                              models={models}
-                              onClarificationSubmit={onClarificationSubmitInChat}
-                              onClarificationSkip={onClarificationSkipInChat}
-                              onToolApproval={handleToolApproval}
-                              onOpenSourceInApp={handleOpenSourceInApp}
-                              linkPath={appPagePath}
-                            />
-                          </div>
-                        ) : (
-                          <div className="mb-8">
-                            {renderStartupState(
-                              app,
-                              welcomeMessage,
-                              handleStarterPromptClick,
-                              hydrating,
-                              chatModeResolving,
-                              t,
-                              usageGuide.available ? showUsageGuide : undefined
-                            )}
-                          </div>
-                        )}
-                        <div>{renderChatInput('desktop')}</div>
+                      {/* Desktop layout: everything centered together */}
+                      <div className="hidden md:flex md:flex-col md:h-full md:items-center md:justify-center">
+                        <div className="w-full max-w-3xl">
+                          {messages.length > 0 ? (
+                            <div className="mb-8">
+                              <ChatMessageList
+                                scheduleEnabledTools={effectiveEnabledTools}
+                                scheduleIntegrationScopes={integrationScopes}
+                                scheduleWebsearchEnabled={
+                                  app?.websearch?.enabled ? websearchEnabled : null
+                                }
+                                messages={messages}
+                                mcpAppHost={mcpAppHost}
+                                outputFormat={selectedOutputFormat}
+                                onDelete={deleteMessage}
+                                onEdit={handleEditMessage}
+                                onResend={handleResendMessage}
+                                onResendWithModel={handleResendWithModel}
+                                // Editing starts a typed run voice mode knows nothing about.
+                                editable={!voiceMode.active}
+                                appId={appId}
+                                chatId={chatId}
+                                modelId={selectedModel}
+                                onOpenInCanvas={handleOpenInCanvas}
+                                onSaveAsPrompt={handleSaveAsPrompt}
+                                onSaveAsSkill={handleSaveAsSkill}
+                                onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
+                                canvasEnabled={app?.features?.canvas === true}
+                                app={app}
+                                models={models}
+                                onClarificationSubmit={onClarificationSubmitInChat}
+                                onClarificationSkip={onClarificationSkipInChat}
+                                onToolApproval={handleToolApproval}
+                                onOpenSourceInApp={handleOpenSourceInApp}
+                                linkPath={appPagePath}
+                              />
+                            </div>
+                          ) : (
+                            <div className="mb-8">
+                              {renderStartupState(
+                                app,
+                                welcomeMessage,
+                                handleStarterPromptClick,
+                                hydrating,
+                                chatModeResolving,
+                                t,
+                                usageGuide.available ? showUsageGuide : undefined
+                              )}
+                            </div>
+                          )}
+                          <div>{renderChatInput('desktop')}</div>
+                        </div>
                       </div>
-                    </div>
-                  </>
-                ) : (
-                  /* Standard layout for normal chat and starter prompts */
-                  <>
-                    {/* Mobile layout: content scrollable, input at bottom */}
-                    <div className="relative flex flex-col h-full md:hidden">
-                      <div className="flex-1 overflow-hidden flex flex-col">
+                    </>
+                  ) : (
+                    /* Standard layout for normal chat and starter prompts */
+                    <>
+                      {/* Mobile layout: content scrollable, input at bottom */}
+                      <div className="relative flex flex-col h-full md:hidden">
+                        <div className="flex-1 overflow-hidden flex flex-col">
+                          <ChatMessageList
+                            scheduleEnabledTools={effectiveEnabledTools}
+                            scheduleIntegrationScopes={integrationScopes}
+                            scheduleWebsearchEnabled={
+                              app?.websearch?.enabled ? websearchEnabled : null
+                            }
+                            messages={messages}
+                            mcpAppHost={mcpAppHost}
+                            outputFormat={selectedOutputFormat}
+                            onDelete={deleteMessage}
+                            onEdit={handleEditMessage}
+                            onResend={handleResendMessage}
+                            onResendWithModel={handleResendWithModel}
+                            // Editing starts a typed run voice mode knows nothing about.
+                            editable={!voiceMode.active}
+                            appId={appId}
+                            chatId={chatId}
+                            modelId={selectedModel}
+                            starterPrompts={app?.starterPrompts || []}
+                            onSelectPrompt={handleStarterPromptClick}
+                            welcomeMessage={welcomeMessage}
+                            showCenteredInput={shouldCenterInput}
+                            onOpenInCanvas={handleOpenInCanvas}
+                            onSaveAsPrompt={handleSaveAsPrompt}
+                            onSaveAsSkill={handleSaveAsSkill}
+                            onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
+                            canvasEnabled={app?.features?.canvas === true}
+                            app={app}
+                            models={models}
+                            onClarificationSubmit={onClarificationSubmitInChat}
+                            onClarificationSkip={onClarificationSkipInChat}
+                            onToolApproval={handleToolApproval}
+                            onOpenSourceInApp={handleOpenSourceInApp}
+                            linkPath={appPagePath}
+                          />
+                        </div>
+                        {/* Floats over the transcript, which scrolls behind it. */}
+                        <FloatingComposer>{renderChatInput('mobile')}</FloatingComposer>
+                      </div>
+
+                      {/* Desktop layout: the transcript fills the column, the composer floats over it */}
+                      <div className="relative hidden md:flex md:flex-col md:h-full">
                         <ChatMessageList
                           scheduleEnabledTools={effectiveEnabledTools}
                           scheduleIntegrationScopes={integrationScopes}
@@ -4159,181 +4215,142 @@ function AppChat({
                           onOpenSourceInApp={handleOpenSourceInApp}
                           linkPath={appPagePath}
                         />
+
+                        {/* The composer shares the messages' reading column. */}
+                        <FloatingComposer>{renderChatInput('desktop')}</FloatingComposer>
                       </div>
-                      {/* Floats over the transcript, which scrolls behind it. */}
-                      <FloatingComposer>{renderChatInput('mobile')}</FloatingComposer>
-                    </div>
+                    </>
+                  )}
+                </div>
 
-                    {/* Desktop layout: the transcript fills the column, the composer floats over it */}
-                    <div className="relative hidden md:flex md:flex-col md:h-full">
-                      <ChatMessageList
-                        scheduleEnabledTools={effectiveEnabledTools}
-                        scheduleIntegrationScopes={integrationScopes}
-                        scheduleWebsearchEnabled={app?.websearch?.enabled ? websearchEnabled : null}
-                        messages={messages}
-                        mcpAppHost={mcpAppHost}
-                        outputFormat={selectedOutputFormat}
-                        onDelete={deleteMessage}
-                        onEdit={handleEditMessage}
-                        onResend={handleResendMessage}
-                        onResendWithModel={handleResendWithModel}
-                        // Editing starts a typed run voice mode knows nothing about.
-                        editable={!voiceMode.active}
-                        appId={appId}
-                        chatId={chatId}
-                        modelId={selectedModel}
-                        starterPrompts={app?.starterPrompts || []}
-                        onSelectPrompt={handleStarterPromptClick}
-                        welcomeMessage={welcomeMessage}
-                        showCenteredInput={shouldCenterInput}
-                        onOpenInCanvas={handleOpenInCanvas}
-                        onSaveAsPrompt={handleSaveAsPrompt}
-                        onSaveAsSkill={handleSaveAsSkill}
-                        onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
-                        canvasEnabled={app?.features?.canvas === true}
-                        app={app}
-                        models={models}
-                        onClarificationSubmit={onClarificationSubmitInChat}
-                        onClarificationSkip={onClarificationSkipInChat}
-                        onToolApproval={handleToolApproval}
-                        onOpenSourceInApp={handleOpenSourceInApp}
-                        linkPath={appPagePath}
-                      />
-
-                      {/* The composer shares the messages' reading column. */}
-                      <FloatingComposer>{renderChatInput('desktop')}</FloatingComposer>
-                    </div>
-                  </>
+                {showVariablesPanel && (
+                  <VariablesPanel
+                    variables={variables}
+                    setVariables={setVariables}
+                    localizedVariables={localizedVariables}
+                    stacked={embedded}
+                    collapsed={variablesPanel.collapsed}
+                    pinned={variablesPanel.pinned}
+                    onToggleCollapsed={variablesPanel.toggleCollapsed}
+                    onTogglePinned={variablesPanel.togglePinned}
+                  />
                 )}
               </div>
-
-              {showVariablesPanel && (
-                <VariablesPanel
-                  variables={variables}
-                  setVariables={setVariables}
-                  localizedVariables={localizedVariables}
-                  stacked={embedded}
-                  collapsed={variablesPanel.collapsed}
-                  pinned={variablesPanel.pinned}
-                  onToggleCollapsed={variablesPanel.toggleCollapsed}
-                  onTogglePinned={variablesPanel.togglePinned}
+            </WorkspaceLayout>
+            {promptDraft && (
+              <Suspense fallback={null}>
+                <PromptEditorModal
+                  initial={promptDraft}
+                  onClose={() => setPromptDraft(null)}
+                  onSaved={() => {
+                    setPromptDraft(null);
+                    setPromptSavedNotice(true);
+                    setTimeout(() => setPromptSavedNotice(false), 3000);
+                  }}
                 />
-              )}
-            </div>
-          </WorkspaceLayout>
-          {promptDraft && (
-            <Suspense fallback={null}>
-              <PromptEditorModal
-                initial={promptDraft}
-                onClose={() => setPromptDraft(null)}
-                onSaved={() => {
-                  setPromptDraft(null);
-                  setPromptSavedNotice(true);
-                  setTimeout(() => setPromptSavedNotice(false), 3000);
-                }}
-              />
-            </Suspense>
-          )}
-          {promptSavedNotice && (
-            <div
-              role="status"
-              className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-md bg-gray-900 text-white text-sm px-4 py-2 shadow-lg"
-            >
-              {t('prompts.notices.savedToLibrary', 'Saved to your prompts')}
-            </div>
-          )}
-          {skillDraft && (
-            <Suspense fallback={null}>
-              <SkillEditorModal
-                initial={skillDraft}
-                onClose={() => setSkillDraft(null)}
-                onSaved={saved => {
-                  setSkillDraft(null);
-                  setSavedSkillName(saved?.name || skillDraft.name);
-                }}
-              />
-            </Suspense>
-          )}
-          {savedSkillName && (
-            <div
-              role="status"
-              className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-md bg-gray-900 text-white text-sm px-4 py-2 shadow-lg"
-            >
-              {t('skills.notices.savedFromChat', {
-                defaultValue: 'Saved to your skills. Type /{{name}} in a chat to use it.',
-                name: savedSkillName
-              })}
-            </div>
-          )}
-          {/* Mounted while the app has a guide and opened by state, like the other
+              </Suspense>
+            )}
+            {promptSavedNotice && (
+              <div
+                role="status"
+                className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-md bg-gray-900 text-white text-sm px-4 py-2 shadow-lg"
+              >
+                {t('prompts.notices.savedToLibrary', 'Saved to your prompts')}
+              </div>
+            )}
+            {skillDraft && (
+              <Suspense fallback={null}>
+                <SkillEditorModal
+                  initial={skillDraft}
+                  onClose={() => setSkillDraft(null)}
+                  onSaved={saved => {
+                    setSkillDraft(null);
+                    setSavedSkillName(saved?.name || skillDraft.name);
+                  }}
+                />
+              </Suspense>
+            )}
+            {savedSkillName && (
+              <div
+                role="status"
+                className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-md bg-gray-900 text-white text-sm px-4 py-2 shadow-lg"
+              >
+                {t('skills.notices.savedFromChat', {
+                  defaultValue: 'Saved to your skills. Type /{{name}} in a chat to use it.',
+                  name: savedSkillName
+                })}
+              </div>
+            )}
+            {/* Mounted while the app has a guide and opened by state, like the other
           dialogs, so its focus trap sees the open transition. */}
-          {ifinderAttach.mounted && (
-            <Suspense fallback={null}>
-              <IFinderChatAttachDialog
-                isOpen={ifinderAttach.isOpen}
-                onClose={ifinderAttach.close}
-                destination={ifinderAttach.destination}
-                userId={ifinderAttach.userId}
+            {ifinderAttach.mounted && (
+              <Suspense fallback={null}>
+                <IFinderChatAttachDialog
+                  isOpen={ifinderAttach.isOpen}
+                  onClose={ifinderAttach.close}
+                  destination={ifinderAttach.destination}
+                  userId={ifinderAttach.userId}
+                />
+              </Suspense>
+            )}
+            {usageGuide.available && (
+              <Suspense fallback={null}>
+                <UsageGuideDialog
+                  isOpen={usageGuideViewerOpen}
+                  question={usageGuide.question}
+                  content={usageGuide.content}
+                  onClose={() => setUsageGuideViewerOpen(false)}
+                />
+              </Suspense>
+            )}
+            {artifactReuse.elements}
+            {sharingArtifact && (
+              <ArtifactShareDialog
+                isOpen
+                onClose={() => setSharingArtifact(null)}
+                chatId={chatId}
+                artifact={{ id: sharingArtifact.id, name: sharingArtifact.name }}
               />
-            </Suspense>
-          )}
-          {usageGuide.available && (
-            <Suspense fallback={null}>
-              <UsageGuideDialog
-                isOpen={usageGuideViewerOpen}
-                question={usageGuide.question}
-                content={usageGuide.content}
-                onClose={() => setUsageGuideViewerOpen(false)}
-              />
-            </Suspense>
-          )}
-          {artifactReuse.elements}
-          {sharingArtifact && (
-            <ArtifactShareDialog
-              isOpen
-              onClose={() => setSharingArtifact(null)}
-              chatId={chatId}
-              artifact={{ id: sharingArtifact.id, name: sharingArtifact.name }}
-            />
-          )}
-          {showShare && (
-            <ShareDialog
-              isOpen={showShare}
-              onClose={() => setShowShare(false)}
-              appName={app?.name}
-              chatShare={chatShareOffered ? { chatId, ready: chatShareReady } : null}
-              // An agent is its owner's: a link to it would only answer
-              // "not found" to anyone else.
-              appLink={
-                shareEnabled && !agentRoute
-                  ? {
-                      appId,
-                      // A link to the app points at the app, never at one stored
-                      // chat: the recipient does not own it and could only ever
-                      // get a 404 from it.
-                      path: embedded
-                        ? appPagePath
-                        : routeChatId
-                          ? window.location.pathname.replace(/\/c\/[^/]+$/, '')
-                          : window.location.pathname,
-                      params: {
-                        model: selectedModel,
-                        style: selectedStyle,
-                        outfmt: selectedOutputFormat,
-                        history: sendChatHistory,
-                        prefill: prefillMessage,
-                        ...Object.fromEntries(
-                          Object.entries(variables).map(([k, v]) => [`var_${k}`, v])
-                        )
+            )}
+            {showShare && (
+              <ShareDialog
+                isOpen={showShare}
+                onClose={() => setShowShare(false)}
+                appName={app?.name}
+                chatShare={chatShareOffered ? { chatId, ready: chatShareReady } : null}
+                // An agent is its owner's: a link to it would only answer
+                // "not found" to anyone else.
+                appLink={
+                  shareEnabled && !agentRoute
+                    ? {
+                        appId,
+                        // A link to the app points at the app, never at one stored
+                        // chat: the recipient does not own it and could only ever
+                        // get a 404 from it.
+                        path: embedded
+                          ? appPagePath
+                          : routeChatId
+                            ? window.location.pathname.replace(/\/c\/[^/]+$/, '')
+                            : window.location.pathname,
+                        params: {
+                          model: selectedModel,
+                          style: selectedStyle,
+                          outfmt: selectedOutputFormat,
+                          history: sendChatHistory,
+                          prefill: prefillMessage,
+                          ...Object.fromEntries(
+                            Object.entries(variables).map(([k, v]) => [`var_${k}`, v])
+                          )
+                        }
                       }
-                    }
-                  : null
-              }
-            />
-          )}
-        </div>
-      </ArtifactViewerHost>
-    </ChatFilesContext.Provider>
+                    : null
+                }
+              />
+            )}
+          </div>
+        </ArtifactViewerHost>
+      </ChatFilesContext.Provider>
+    </BrowserMaskScopeContext>
   );
 }
 

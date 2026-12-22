@@ -244,6 +244,98 @@ describe('guardrail form helpers', () => {
     expect(saved.detectors[0].words).toEqual(['a', 'b']);
   });
 
+  test('a guardrail on tool calls keeps its tools and, when it masks arguments, restoreFor', () => {
+    const saved = toSaveable({
+      ...personal,
+      action: 'mask',
+      stages: ['toolArguments', 'output'],
+      restoreFor: [' mcp:crm:* ', ''],
+      appliesTo: { platform: true, tools: ['mcp:**', ' '] }
+    });
+    expect(saved.stages).toEqual(['toolArguments']);
+    expect(saved.restoreFor).toEqual(['mcp:crm:*']);
+    expect(saved.appliesTo).toEqual({ platform: true, tools: ['mcp:**'] });
+    // Without a tool stage, tools and restoreFor go.
+    const plain = toSaveable({
+      ...personal,
+      action: 'block',
+      stages: ['input'],
+      restoreFor: ['mcp:crm:*'],
+      appliesTo: { platform: true, tools: ['mcp:**'] }
+    });
+    expect(plain).not.toHaveProperty('restoreFor');
+    expect(plain.appliesTo).toEqual({ platform: true });
+  });
+
+  test('a guardrail without the stage input is saved with the browser check off', () => {
+    const saved = toSaveable({
+      ...personal,
+      action: 'observe',
+      stages: ['output'],
+      browser: { enabled: true, mode: 'active' }
+    });
+    expect(saved.browser.enabled).toBe(false);
+  });
+
+  test('the tool fields show for a tool stage and test a tool id', () => {
+    const onChange = jest.fn();
+    render(
+      <GuardrailForm
+        value={{
+          ...personal,
+          action: 'mask',
+          stages: ['toolArguments'],
+          appliesTo: { platform: true, tools: ['mcp:crm:*'] }
+        }}
+        onChange={onChange}
+        isNew={false}
+        choices={{ apps: [], models: [], groups: {} }}
+      />
+    );
+    const fields = screen.getByTestId('guardrail-tool-fields');
+    fireEvent.change(within(fields).getByPlaceholderText('mcp:crm:send_mail'), {
+      target: { value: 'mcp:crm:send_mail' }
+    });
+    expect(screen.getByTestId('guardrail-tools-tester-result')).toHaveTextContent(
+      'Yes, by the pattern mcp:crm:*.'
+    );
+    fireEvent.change(within(fields).getByPlaceholderText('mcp:crm:send_mail'), {
+      target: { value: 'tool:webSearch' }
+    });
+    expect(screen.getByTestId('guardrail-tools-tester-result')).toHaveTextContent(
+      'No: none of the patterns matches.'
+    );
+    // A guardrail that masks arguments names the outside tools that keep the real values.
+    expect(
+      within(fields).getByText('Tools outside iHub that still get the real values')
+    ).toBeInTheDocument();
+  });
+
+  test('the tester says when a tool keeps its real values, and a bad pattern is explained', () => {
+    render(
+      <GuardrailForm
+        value={{
+          ...personal,
+          action: 'mask',
+          stages: ['toolArguments'],
+          appliesTo: { platform: true, tools: ['mcp:crm:*', 'crm:*'] },
+          restoreFor: ['mcp:crm:*']
+        }}
+        onChange={jest.fn()}
+        isNew={false}
+        choices={{ apps: [], models: [], groups: {} }}
+      />
+    );
+    const fields = screen.getByTestId('guardrail-tool-fields');
+    fireEvent.change(within(fields).getByPlaceholderText('mcp:crm:send_mail'), {
+      target: { value: 'mcp:crm:send_mail' }
+    });
+    expect(screen.getByTestId('guardrail-tools-tester-result')).toHaveTextContent(
+      'But nothing is masked for it, because mcp:crm:* names it'
+    );
+    expect(within(fields).getByText(/"crm:\*" must start with one of/)).toBeInTheDocument();
+  });
+
   test('a masking guardrail checks only what is sent and has no Send anyway', () => {
     const saved = toSaveable({
       ...personal,

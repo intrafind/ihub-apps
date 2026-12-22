@@ -39,6 +39,7 @@
  * @module services/chat/chatToolApproval
  */
 import { isCondensedContent } from '../loop/findingsDigest.js';
+import { cutBeforeSecrets, installationSecretsOrNone } from '../guardrails/detectors/secrets.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../loop/nudges.js';
 import logger from '../../utils/logger.js';
 import defaultInteractionService from '../loop/InteractionService.js';
@@ -87,7 +88,9 @@ export function isChatToolApproval(interaction) {
 
 function cut(text, limit) {
   if (typeof text !== 'string' || text.length <= limit) return text;
-  return `${text.slice(0, limit)}…[truncated ${text.length - limit} chars]`;
+  // Never through a secret: its first part would reach the model unmasked.
+  const at = cutBeforeSecrets(text, limit, installationSecretsOrNone());
+  return `${text.slice(0, at)}…[truncated ${text.length - at} chars]`;
 }
 
 /**
@@ -122,6 +125,11 @@ function slim(message, limit) {
   }
   if (message.tool_call_id) out.tool_call_id = message.tool_call_id;
   if (message.name) out.name = message.name;
+  // A result a guardrail masks (#4434) is masked again when the turn goes on.
+  if (Array.isArray(message.guardrailMask) && message.guardrailMask.length) {
+    // Every id: a dropped one would no longer mask its values on resume.
+    out.guardrailMask = message.guardrailMask.filter(id => typeof id === 'string');
+  }
   // A loop nudge stays one: a resumed turn tells it from the user's own words.
   if (message._nudge) out._nudge = true;
   if (message._steer) out._steer = true;

@@ -2846,7 +2846,7 @@ export function recordWorkflowWebhookRejection(reason) {
 }
 
 /** The stages of `ihub.guardrail.*`. */
-export const GUARDRAIL_STAGES = Object.freeze(['input', 'output']);
+export const GUARDRAIL_STAGES = Object.freeze(['input', 'output', 'toolArguments', 'toolResult']);
 const GUARDRAIL_STAGE_SET = new Set(GUARDRAIL_STAGES);
 
 /** The detector types of `ihub.guardrail.*`; `none` when nothing fired. */

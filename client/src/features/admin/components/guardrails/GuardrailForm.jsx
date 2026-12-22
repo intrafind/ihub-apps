@@ -18,11 +18,13 @@ import {
 } from '../formStyles';
 import { BUILTIN_EXAMPLES, overrideModeOf } from './guardrailUi';
 import GuardrailTryIt from './GuardrailTryIt';
+import GuardrailToolFields from './GuardrailToolFields';
 import {
   ACTIONS,
   BUILTIN_KINDS,
   SCOPES,
   STAGES,
+  TOOL_STAGES,
   WARN_CHOICES
 } from '../../../../../../shared/guardrails/kinds.js';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
@@ -102,6 +104,12 @@ function Radio({ name, value, current, onChange, label, hint, disabled }) {
     />
   );
 }
+
+/** The stages a guardrail that masks keeps: all but the answer, at least the request. */
+const maskableStages = stages => {
+  const kept = (stages || []).filter(stage => stage !== 'output');
+  return kept.length ? kept : ['input'];
+};
 
 const toggle = (list, value, on) =>
   on ? [...new Set([...(list || []), value])] : (list || []).filter(item => item !== value);
@@ -299,18 +307,21 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
               onChange={on => set({ stages: toggle(value.stages, stage, on) })}
               label={t(`admin.guardrails.edit.stageLabel.${stage}`, stage)}
               hint={
-                value.action === 'mask' && stage !== 'input'
+                value.action === 'mask' && stage === 'output'
                   ? t(
                       'admin.guardrails.edit.stageMaskHint',
-                      'A guardrail that masks checks requests only.'
+                      'A guardrail that masks checks what is sent, not answers.'
                     )
                   : t(`admin.guardrails.edit.stageHint.${stage}`, '')
               }
-              // A guardrail that masks always checks the request, and only it.
-              disabled={value.action === 'mask'}
+              // Masking changes what is sent: an answer has been written already.
+              disabled={value.action === 'mask' && stage === 'output'}
             />
           ))}
         </fieldset>
+        {(value.stages || []).some(stage => TOOL_STAGES.includes(stage)) && (
+          <GuardrailToolFields value={value} set={set} />
+        )}
         {checksInput && (
           <fieldset className="space-y-2">
             <legend className={LABEL_CLASS}>
@@ -514,7 +525,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                   next === 'mask'
                     ? {
                         action: next,
-                        stages: ['input'],
+                        stages: maskableStages(value.stages),
                         browser: { ...value.browser, enabled: false }
                       }
                     : { action: next }

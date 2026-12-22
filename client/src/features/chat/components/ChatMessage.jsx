@@ -115,6 +115,7 @@ import { submitShortcutLabel } from '../utils/submitShortcut';
 import { VoiceWaveIcon } from '../../voice/components/VoiceModeButton';
 import { appHasToolBindings } from '../../../shared/utils/boundIntegrationRefs';
 import { writeClipboardHtml, writeClipboardText } from '../../../shared/utils/clipboard';
+import { restoreForChat, useBrowserMaskScope } from '../utils/browserMasks';
 
 /**
  * Why a run could not go on after a server restart (`server/services/run/jobs/resume.js`): the
@@ -161,7 +162,7 @@ const INTERRUPTED_FINISH_REASONS = new Set(['length', 'connection_closed', 'erro
  * where they are destructured.
  */
 function ChatMessage({
-  message,
+  message: givenMessage,
   outputFormat = 'markdown',
   onDelete,
   onEdit,
@@ -230,6 +231,18 @@ function ChatMessage({
   // router and a stored chat (or a share) pass it.
   onUseAnswerInApp = null
 }) {
+  // The values "Send masked" kept in this tab go back into the answer on
+  // screen, and into what the person copies or inserts into their document
+  // (#4434 Q5). Whatever goes to a server keeps the placeholders and takes
+  // `givenMessage`: feedback, read aloud, Canvas, "Use in app…".
+  const maskScope = useBrowserMaskScope();
+  const message = useMemo(
+    () =>
+      givenMessage?.role === 'assistant' && maskScope && typeof givenMessage.content === 'string'
+        ? { ...givenMessage, content: restoreForChat(givenMessage.content, maskScope) }
+        : givenMessage,
+    [givenMessage, maskScope]
+  );
   const chatFiles = useChatFiles();
   const { t } = useTranslation();
   const auth = useOptionalAuth();
@@ -289,6 +302,8 @@ function ChatMessage({
   const fallbackId = useId();
   const messageKey = message.id || fallbackId;
   const answerText = typeof message.content === 'string' ? message.content : '';
+  // The answer as it came, with the placeholders: for what goes to a server.
+  const sentAnswerText = typeof givenMessage.content === 'string' ? givenMessage.content : '';
   // Read aloud: offered on every finished message when a TTS model is set up
   // in Admin → Voice Input and this app has not opted out.
   const readAloud = useReadAloudAvailability(app);
@@ -412,9 +427,10 @@ function ChatMessage({
   const skillDraft = useMemo(
     () =>
       onSaveAsSkill && !isUser && !isError && !readOnly && !message.loading && !interrupted
-        ? findSkillDraft(answerText)
+        ? // Saved on the server: the stored text, with the browser's placeholders.
+          findSkillDraft(typeof givenMessage.content === 'string' ? givenMessage.content : '')
         : null,
-    [onSaveAsSkill, isUser, isError, readOnly, message.loading, interrupted, answerText]
+    [onSaveAsSkill, isUser, isError, readOnly, message.loading, interrupted, givenMessage.content]
   );
   const hasVariables = message.variables && Object.keys(message.variables).length > 0;
   const [isEditing, setIsEditing] = useState(false);
@@ -429,7 +445,7 @@ function ChatMessage({
   // What read aloud speaks: the user's own words, or the answer without its
   // reasoning (thoughts live apart in message.thoughts).
   const speechText = (() => {
-    const text = isUser ? getEditableContent() : answerText;
+    const text = isUser ? getEditableContent() : sentAnswerText;
     return typeof text === 'string' && text.trim() ? text : '';
   })();
   const editTextareaRef = useRef(null);
@@ -725,7 +741,8 @@ function ChatMessage({
         modelId,
         rating: feedbackRating, // Numeric rating (1-5)
         feedback: feedbackText,
-        messageContent: message.content.substring(0, 300), // Send a snippet for context
+        // The stored text: the values masked in the browser stay out of it.
+        messageContent: givenMessage.content.substring(0, 300), // Send a snippet for context
         ...(message.runId ? { runId: message.runId } : {}) // Recorded as a human/event on the run
       });
 
@@ -1080,7 +1097,7 @@ function ChatMessage({
       rating,
       feedback: comment,
       scale: 'thumbs',
-      messageContent: answerText.substring(0, 300),
+      messageContent: sentAnswerText.substring(0, 300),
       ...(message.runId ? { runId: message.runId } : {})
     });
     setActiveFeedback(rating);
@@ -1102,7 +1119,7 @@ function ChatMessage({
                 id: 'use-in-app',
                 label: t('chatMessage.useInApp', 'Use in app…'),
                 icon: 'chat-bubble-left-right',
-                onSelect: () => onUseAnswerInApp(message)
+                onSelect: () => onUseAnswerInApp(givenMessage)
               }
             ]
           : []),
@@ -1112,7 +1129,7 @@ function ChatMessage({
                 id: 'canvas',
                 label: t('chatMessage.openInCanvas', 'Open in Canvas'),
                 icon: 'document-text',
-                onSelect: () => onOpenInCanvas(message.content)
+                onSelect: () => onOpenInCanvas(givenMessage.content)
               }
             ]
           : []),
