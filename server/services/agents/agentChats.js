@@ -32,6 +32,8 @@ import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { EtagMismatchError } from '../../storage/errors.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
+import { recordAgentChatIndexCompletion } from '../../telemetry/metrics.js';
+import { withSpan } from '../../telemetry/spans.js';
 
 const COMPONENT = 'AgentChats';
 
@@ -181,22 +183,59 @@ export class AgentChatIndex {
     if (next.result === undefined) delete next.result;
     const doc = await this.documents.put(AGENT_CHATS_NAMESPACE, key, next, { ownerId: agentId });
     // The copy follows the entry: written after it, so a reader of the copy
-    // never sees a chat the index does not have yet.
-    if (current.ownerId && current.ownerId !== next.ownerId) {
-      await this.documents.delete(
-        AGENT_CHATS_BY_PERSON_NAMESPACE,
-        personEntryKey(agentId, current.ownerId, chatId)
-      );
-    }
-    if (next.ownerId) {
-      await this.documents.put(
-        AGENT_CHATS_BY_PERSON_NAMESPACE,
-        personEntryKey(agentId, next.ownerId, chatId),
-        next,
-        { ownerId: agentId }
-      );
+    // never sees a chat the index does not have yet. The entry is written
+    // already, so a failed copy does not fail the write: it sends the
+    // person's lists back to the index until the copy is reconciled.
+    try {
+      if (current.ownerId && current.ownerId !== next.ownerId) {
+        await this.documents.delete(
+          AGENT_CHATS_BY_PERSON_NAMESPACE,
+          personEntryKey(agentId, current.ownerId, chatId)
+        );
+      }
+      if (next.ownerId) {
+        await this.documents.put(
+          AGENT_CHATS_BY_PERSON_NAMESPACE,
+          personEntryKey(agentId, next.ownerId, chatId),
+          next,
+          { ownerId: agentId }
+        );
+      }
+    } catch (error) {
+      await this.copyFailed(agentId, error);
     }
     return doc?.data || next;
+  }
+
+  /**
+   * A copy keyed by person was not written or removed: the copy is no longer
+   * complete, so lists read the index again and reconcile the copy.
+   *
+   * @param {string} agentId
+   * @param {Error} error
+   */
+  async copyFailed(agentId, error) {
+    logger.warn('The per-person copy of an agent chat entry was not updated', {
+      component: COMPONENT,
+      agentId,
+      error: error.message
+    });
+    try {
+      // Rewritten, not deleted: a completion running meanwhile then fails to
+      // mark the copy complete (its marker write compares the etag it read).
+      await this.documents.put(
+        AGENT_CHATS_BY_PERSON_NAMESPACE,
+        personIndexReadyKey(agentId),
+        { ready: false, failedAt: new Date().toISOString() },
+        { ownerId: agentId }
+      );
+    } catch (markerError) {
+      logger.error('The per-person copy of an agent was not marked incomplete', {
+        component: COMPONENT,
+        agentId,
+        error: markerError.message
+      });
+    }
   }
 
   /**
@@ -257,11 +296,14 @@ export class AgentChatIndex {
     } while (cursor && found.length < foundCap && scanned < scanCap);
     // Until the copy is complete, the whole index is read, and the copy is
     // completed: right away for a small index, in the background otherwise.
+    // The list is read already: a failed completion does not fail it.
     if (completeCopy) {
-      if (!cursor && scanned <= INLINE_COMPLETION) await this.completePersonIndex(agentId);
-      else this.completePersonIndexInBackground(agentId);
+      if (!cursor && scanned <= INLINE_COMPLETION) {
+        await this.runCompletion(agentId, 'inline').catch(() => {});
+      } else this.completePersonIndexInBackground(agentId);
     }
-    return found.sort((a, b) => String(b.activityAt).localeCompare(String(a.activityAt)));
+    found.sort((a, b) => String(b.activityAt).localeCompare(String(a.activityAt)));
+    return complete ? found : found.slice(0, MAX_SCANNED);
   }
 
   /**
@@ -274,7 +316,10 @@ export class AgentChatIndex {
    */
   async listOfPersons(agentId, ownerIds) {
     const found = [];
+    // Identities are read in the order given, and no further once the cap is
+    // reached: past it, which entries are kept is not defined.
     for (const ownerId of ownerIds) {
+      if (found.length >= MAX_SCANNED) break;
       let cursor = null;
       do {
         // By prefix alone: the store reads the one person's partition. With
@@ -315,51 +360,168 @@ export class AgentChatIndex {
   }
 
   /**
-   * Copy every entry of the agent that has an owner into the copy keyed by
-   * person, then note that the copy is complete. An entry written meanwhile
-   * writes its own copy; this one only creates a copy that is missing, so it
-   * never replaces a newer one with what it read before.
+   * Reconcile the copy keyed by person with the index, then note that the
+   * copy is complete: every entry with an owner gets a copy equal to it, and
+   * a copy whose entry is gone or has another owner is removed.
+   *
+   * Every write rechecks the index right before it and compares the copy's
+   * etag, so a copy that a newer write or a removal changed meanwhile is left
+   * as it is; a copy created for an entry that is removed meanwhile is removed
+   * again after the write. The note is written only when every document was
+   * readable, and only if no copy failed while it ran.
    *
    * @param {string} agentId
-   * @returns {Promise<number>} The copies created.
+   * @returns {Promise<{written: number, removed: number, complete: boolean}>}
    */
   async completePersonIndex(agentId) {
-    if (!this.isAvailable() || !isAgentId(agentId)) return 0;
-    let created = 0;
-    for (const entry of await this.list(agentId, { complete: true })) {
-      if (!entry.ownerId) continue;
+    const result = { written: 0, removed: 0, complete: false };
+    if (!this.isAvailable() || !isAgentId(agentId)) return result;
+    const markerKey = personIndexReadyKey(agentId);
+    const marker = await this.documents.get(AGENT_CHATS_BY_PERSON_NAMESPACE, markerKey);
+    const entries = await this.readAll(AGENT_CHATS_NAMESPACE, agentId);
+    for (const entry of entries.items) {
+      if (entry.data?.ownerId && (await this.syncCopy(agentId, entry.key))) {
+        result.written += 1;
+      }
+    }
+    const copies = await this.readAll(AGENT_CHATS_BY_PERSON_NAMESPACE, agentId);
+    for (const copy of copies.items) {
+      if (copy.key === markerKey) continue;
+      if (await this.removeStaleCopy(agentId, copy)) result.removed += 1;
+    }
+    result.complete = entries.skipped === 0 && copies.skipped === 0;
+    if (result.complete) {
       try {
         await this.documents.put(
           AGENT_CHATS_BY_PERSON_NAMESPACE,
-          personEntryKey(agentId, entry.ownerId, entry.chatId),
-          entry,
-          { ownerId: agentId, etag: null }
+          markerKey,
+          { ready: true, completedAt: new Date().toISOString() },
+          { ownerId: agentId, etag: marker?.etag ?? null }
         );
-        created += 1;
       } catch (error) {
+        // A copy failed meanwhile, or another completion finished first.
         if (!(error instanceof EtagMismatchError)) throw error;
+        result.complete = false;
       }
     }
-    await this.documents.put(
-      AGENT_CHATS_BY_PERSON_NAMESPACE,
-      personIndexReadyKey(agentId),
-      { ready: true, completedAt: new Date().toISOString() },
-      { ownerId: agentId }
-    );
-    return created;
+    return result;
+  }
+
+  /** Every document of the agent in one namespace, and how many were unreadable. */
+  async readAll(namespace, agentId) {
+    const items = [];
+    let skipped = 0;
+    let cursor = null;
+    do {
+      const page = await this.documents.list(namespace, {
+        ownerId: agentId,
+        limit: PAGE_SIZE,
+        includeData: true,
+        ...(cursor ? { cursor } : {})
+      });
+      items.push(...page.items.filter(Boolean));
+      skipped += page.skipped || 0;
+      cursor = page.nextCursor;
+    } while (cursor);
+    return { items, skipped };
+  }
+
+  /**
+   * Make the copy of one entry equal to the entry as it is now.
+   *
+   * @param {string} agentId
+   * @param {string} indexKey - The key of the entry in the index.
+   * @returns {Promise<boolean>} Whether a copy was written.
+   */
+  async syncCopy(agentId, indexKey) {
+    const entry = (await this.documents.get(AGENT_CHATS_NAMESPACE, indexKey))?.data;
+    if (!entry?.ownerId || !entry.chatId) return false;
+    const key = personEntryKey(agentId, entry.ownerId, entry.chatId);
+    const copy = await this.documents.get(AGENT_CHATS_BY_PERSON_NAMESPACE, key);
+    if (copy && JSON.stringify(copy.data) === JSON.stringify(entry)) return false;
+    try {
+      await this.documents.put(AGENT_CHATS_BY_PERSON_NAMESPACE, key, entry, {
+        ownerId: agentId,
+        etag: copy?.etag ?? null
+      });
+    } catch (error) {
+      if (error instanceof EtagMismatchError) return false;
+      throw error;
+    }
+    // A removal of the entry that took the copy before this write landed: the
+    // entry is gone now, so the copy goes too.
+    const now = (await this.documents.get(AGENT_CHATS_NAMESPACE, indexKey))?.data;
+    if (!now || String(now.ownerId ?? '') !== String(entry.ownerId)) {
+      await this.documents.delete(AGENT_CHATS_BY_PERSON_NAMESPACE, key);
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Remove a copy whose entry is gone or files the chat under another owner.
+   *
+   * @returns {Promise<boolean>} Whether the copy was removed.
+   */
+  async removeStaleCopy(agentId, copy) {
+    const chatId = copy.data?.chatId;
+    const entry = chatId
+      ? (await this.documents.get(AGENT_CHATS_NAMESPACE, entryKey(agentId, chatId)))?.data
+      : null;
+    if (entry?.ownerId && personEntryKey(agentId, entry.ownerId, chatId) === copy.key) {
+      return false;
+    }
+    try {
+      // Only the copy as read: a write of the entry meanwhile rewrote it.
+      return Boolean(
+        await this.documents.delete(AGENT_CHATS_BY_PERSON_NAMESPACE, copy.key, {
+          ...(copy.etag ? { etag: copy.etag } : {})
+        })
+      );
+    } catch (error) {
+      if (error instanceof EtagMismatchError) return false;
+      throw error;
+    }
+  }
+
+  /**
+   * {@link completePersonIndex} with a span, an outcome and a duration.
+   * Rejects when it fails.
+   *
+   * @param {string} agentId
+   * @param {'inline'|'background'} mode
+   */
+  async runCompletion(agentId, mode) {
+    const started = Date.now();
+    let outcome = 'failed';
+    try {
+      return await withSpan(
+        'agent_chats.complete_person_index',
+        { root: mode === 'background', attributes: { 'ihub.agent_chat_index.mode': mode } },
+        async span => {
+          const result = await this.completePersonIndex(agentId);
+          outcome = result.complete ? 'completed' : 'incomplete';
+          span.setAttributes({ 'ihub.agent_chat_index.outcome': outcome });
+          return result;
+        }
+      );
+    } catch (error) {
+      logger.warn('The per-person index of an agent was not completed', {
+        component: COMPONENT,
+        agentId,
+        error: error.message
+      });
+      throw error;
+    } finally {
+      recordAgentChatIndexCompletion(outcome, mode, (Date.now() - started) / 1000);
+    }
   }
 
   /** {@link completePersonIndex}, once at a time per agent, without waiting for it. */
   completePersonIndexInBackground(agentId) {
     if (this.completing.has(agentId)) return;
-    const done = this.completePersonIndex(agentId)
-      .catch(error => {
-        logger.warn('The per-person index of an agent was not completed', {
-          component: COMPONENT,
-          agentId,
-          error: error.message
-        });
-      })
+    const done = this.runCompletion(agentId, 'background')
+      .catch(() => {})
       .finally(() => this.completing.delete(agentId));
     this.completing.set(agentId, done);
   }
@@ -375,14 +537,22 @@ export class AgentChatIndex {
     if (!this.isAvailable() || !isAgentId(agentId) || !chatId) return false;
     const key = entryKey(agentId, chatId);
     const ownerId = (await this.documents.get(AGENT_CHATS_NAMESPACE, key))?.data?.ownerId;
-    // The copy goes first: it never names a chat the index has lost.
-    if (ownerId) {
-      await this.documents.delete(
-        AGENT_CHATS_BY_PERSON_NAMESPACE,
-        personEntryKey(agentId, ownerId, chatId)
-      );
-    }
-    return Boolean(await this.documents.delete(AGENT_CHATS_NAMESPACE, key));
+    const copyKey = ownerId ? personEntryKey(agentId, ownerId, chatId) : null;
+    // The copy goes first, so it never names a chat the index has lost, and
+    // again after the entry, in case a completion wrote it back meanwhile. A
+    // failed copy removal does not stop the entry's.
+    const removeCopy = async () => {
+      if (!copyKey) return;
+      try {
+        await this.documents.delete(AGENT_CHATS_BY_PERSON_NAMESPACE, copyKey);
+      } catch (error) {
+        await this.copyFailed(agentId, error);
+      }
+    };
+    await removeCopy();
+    const removed = Boolean(await this.documents.delete(AGENT_CHATS_NAMESPACE, key));
+    await removeCopy();
+    return removed;
   }
 
   /**
