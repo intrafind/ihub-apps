@@ -947,6 +947,19 @@ then disappears, and the Help page shows "not found".
 
 **Learn more:** [UI configuration](../../ui.md#help)
 
+## Admin: see how much file storage each user takes, and the total
+
+**For:** admins · **Available:** on by default
+
+You can now see how much space uploaded files take on the whole server and per user. The new
+**Storage** tab under **Admin → Usage Reports** shows the total against the server limit, the number
+of files and users, and every user with files, largest first, with their share and their own
+limit. Before, you saw storage only one user at a time in the **Limits & quotas** list.
+
+The admin start page shows the total and the three largest users in a new **Uploaded files** card.
+
+**Learn more:** [Usage Reporting](../../usage-reporting.md#storage)
+
 ## Embed: iHub inside iFinder follows iFinder's colours and keeps its chat panel
 
 **For:** admins · **Available:** on by default, with iFinder 6.10 or later

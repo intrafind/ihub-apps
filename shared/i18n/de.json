@@ -7640,7 +7640,8 @@
         "breakdown": "Aufschlüsselung",
         "reliability": "Zuverlässigkeit",
         "requests": "Anfragen",
-        "safety": "Sicherheit"
+        "safety": "Sicherheit",
+        "storage": "Speicher"
       },
       "reports": {
         "dim": {
@@ -7893,6 +7894,28 @@
           "masked": "„Maskiert senden“ gewählt",
           "edited": "Nach einer Warnung „Nachricht bearbeiten“ gewählt"
         }
+      },
+      "storage": {
+        "loadFailed": "Speicher konnte nicht geladen werden",
+        "unavailable": "Auf diesem Server ist kein Dateispeicher verfügbar, daher werden keine Uploads gespeichert.",
+        "total": "Gesamt gespeichert",
+        "serverLimit": "Server-Limit",
+        "noServerLimit": "Kein Server-Limit",
+        "files": "Dateien",
+        "users": "Benutzer mit Dateien",
+        "average": "Durchschnitt pro Benutzer",
+        "byUser": "Speicher nach Benutzer",
+        "description": "In Chats hochgeladene Dateien, mit ihrem extrahierten Text und aufbewahrten Originalen. Das zählen die Speicherlimits für Dateien.",
+        "search": "Suchen",
+        "searchPlaceholder": "Name, E-Mail oder Gruppe",
+        "used": "Belegter Speicher",
+        "share": "Anteil am Gesamt",
+        "personalLimit": "Von ihrem Limit",
+        "noMatch": "Kein Benutzer mit Dateien passt zur Suche.",
+        "empty": "Noch hat kein Benutzer Dateien hochgeladen.",
+        "guests": "Gäste: {{bytes}} in {{count}} Dateien",
+        "other": "Keinem aktuellen Benutzer zugeordnet (gelöschte Benutzer, geplante Aufgaben): {{bytes}} in {{count}} Dateien",
+        "page": "Seite {{page}} · {{total}} Benutzer"
       }
     },
     "localization": {
@@ -8557,7 +8580,12 @@
       "title": "{{name}} – Administration",
       "contentSubtitle": "Apps, Prompts und Projekte verwalten",
       "quickActions": "Schnellaktionen",
-      "subtitle": "Plattformübersicht und Schnellaktionen"
+      "subtitle": "Plattformübersicht und Schnellaktionen",
+      "fileStorage": {
+        "title": "Hochgeladene Dateien",
+        "summary": "{{files}} Dateien · {{users}} Benutzer",
+        "viewAll": "Speicher nach Benutzer"
+      }
     },
     "copilotAgent": {
       "copied": "Kopiert",
