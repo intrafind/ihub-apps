@@ -60,7 +60,8 @@ with them, and the app does not set `skillSettings.allowPersonal: false`. For a 
 server ships (`<installation>:<name>`): the app enables skills and binds the installation, the
 installation is granted to the user, and an admin approved the skill on the installation's
 **Skills** tab (see [MCP Integration → Skills from the server](mcp-integration.md#skills-from-the-server)).
-Agents use only the global skills on their profile.
+An agent uses the skills chosen in its form, or every skill the person may use when **All skills** is
+on; the same rules apply to each (see [Agents](agents.md#what-it-can-use)).
 
 ## How skills reach the model
 

@@ -54,6 +54,12 @@ jest.mock('../../../client/src/api/userIntegrationsApi', () => ({
   __esModule: true,
   fetchUserIntegrations: () => Promise.resolve([])
 }));
+const mockSkills = [];
+const mockFlags = {};
+jest.mock('../../../client/src/api/endpoints/skills', () => ({
+  __esModule: true,
+  fetchSkills: () => Promise.resolve(mockSkills)
+}));
 jest.mock('../../../client/src/api/endpoints/projects', () => ({
   __esModule: true,
   fetchProjects: () => Promise.resolve([])
@@ -69,7 +75,7 @@ jest.mock('../../../client/src/api/endpoints/scheduledTasks', () => ({
 }));
 jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
   __esModule: true,
-  default: () => ({ isEnabled: (key, fallback) => fallback })
+  default: () => ({ isEnabled: (key, fallback) => mockFlags[key] ?? fallback })
 }));
 jest.mock('../../../client/src/pages/error/NotFound', () => ({
   __esModule: true,
@@ -152,6 +158,27 @@ beforeEach(() => {
     { id: 'sales', name: 'Sales' },
     { id: 'users', name: 'Users' }
   ]);
+});
+
+describe('the skills of a provided agent', () => {
+  afterEach(() => {
+    mockSkills.length = 0;
+    delete mockFlags.skills;
+  });
+
+  it('are offered without the ones only some people have', async () => {
+    mockFlags.skills = true;
+    mockSkills.push(
+      { id: 'brand-voice', name: 'brand-voice', scope: 'global' },
+      { id: 'usk_1', name: 'my-notes', scope: 'mine' },
+      { id: 'usk_2', name: 'their-notes', scope: 'shared' }
+    );
+    await renderAt('/admin/agents/new');
+    fireEvent.click(screen.getByRole('button', { name: 'Add skill' }));
+    const options = within(screen.getByTestId('agent-skills')).getAllByRole('option');
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent('brand-voice');
+  });
 });
 
 describe('a provided agent for the people who use it', () => {

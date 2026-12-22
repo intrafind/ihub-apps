@@ -7,7 +7,8 @@
  *
  * An agent is a name, a standing goal, instructions and what it works with:
  * a model, tools (web search, file upload, connected systems with their
- * actions, projects) and skills. Its `mode` says who decides the steps of a
+ * actions, projects) and skills: the ones it names (`tools.skills`), or every
+ * skill the person may use (`skills: true`). Its `mode` says who decides the steps of a
  * run (`free` until slice G), `delegation` how much it may hand to
  * sub-agents.
  *
@@ -98,13 +99,40 @@ export const agentLearningSchema = z
   })
   .strict();
 
+/**
+ * A skill as `GET /api/skills` names it: a global skill's name, `usk_…` or
+ * `<installation>:<name>` for a skill of a connected system.
+ */
+const skillLinkSchema = z
+  .object({
+    id: z
+      .string()
+      .max(200)
+      .regex(/^[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]+)?$/, 'Invalid skill ID')
+  })
+  .strict();
+
+/**
+ * The skills the agent uses while `skills` (every skill the person may use)
+ * is off. Who may use each one is decided when the agent runs.
+ */
+const skillsSchema = z
+  .array(skillLinkSchema)
+  .max(AGENT_LIMITS.skills)
+  .refine(links => new Set(links.map(link => link.id)).size === links.length, {
+    message: 'Each skill can be chosen once'
+  })
+  .nullish()
+  .transform(value => (value && value.length > 0 ? value : undefined));
+
 /** What the agent works with, besides its model. */
 export const agentToolsSchema = z
   .object({
     webSearch: userAppCapabilitySchemas.webSearch,
     upload: userAppCapabilitySchemas.upload,
     integrations: userAppCapabilitySchemas.integrations,
-    projects: userAppCapabilitySchemas.projects
+    projects: userAppCapabilitySchemas.projects,
+    skills: skillsSchema
   })
   .strict()
   .transform(value =>

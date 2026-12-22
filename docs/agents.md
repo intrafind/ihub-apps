@@ -33,7 +33,11 @@ and gave you the permission.
 ### What it can use
 
 - **Web search** and **Files you upload**.
-- **Skills**, when skills are switched on for your installation.
+- **Skills**: at most 20, when skills are switched on for your installation. Select **Add skill**,
+  search the list and tick the skills. The list has your own skills, skills shared with you, skills
+  from the administrators, and skills of the connected systems you picked. The agent then uses only
+  these skills, when a task needs them. Switch on **All skills** instead to let it use every skill you
+  may use, also ones added later. Skills need a model that can call tools.
 - **Projects it answers from**: at most 3. Select **Add project**, search the list and tick the
   projects. The agent finds documents only in projects you may use.
 - **Connected systems**: at most 5, such as Jira or an MCP server, each with at most 30 actions.
@@ -49,6 +53,8 @@ in its scheduled runs. In a chat, you can switch them off for that chat in the m
 search needs a search engine that your administrator set up.
 
 The lists show only what you may use yourself.
+
+![Two skills picked from the searchable list](assets/screenshots/agents-skills.png)
 
 The form says **Runs as you, with your connections.** The agent can do what you can do, and no
 more. If you lose access to something, the agent loses it too.
@@ -368,7 +374,7 @@ change is not covered either. Select **Withdraw permission** to withdraw it. For
 
 Your permission covers only your own tasks. When you share the agent, the tasks of the people you
 share with still skip such steps, because their runs use their accounts. An administrator's permission for
-a provided agent covers everyone it is provided for. If a person turns on skills for themselves,
+a provided agent covers everyone it is provided for. If a person turns on all skills for themselves,
 their tasks skip such steps again.
 
 ![Letting an agent act without asking](assets/screenshots/agents-unattended-consent.png)
@@ -391,6 +397,7 @@ chat with it as themselves:
 - Their chats and their memory stay their own. They do not see your chats or your memory, and you
   do not see theirs.
 - A tool or connected system works for them only when you may use it too.
+- A skill of your own works for them only when you also share the skill with them.
 - They cannot change, share or delete the agent. When you change it, they use the new version.
 
 To stop sharing, open **Share** again, remove the person or group, and select **Save**.
@@ -455,8 +462,10 @@ the admin area and provides agents through the API (`/api/admin/agents`).
 1. Open **Admin → Agents** and select **Provide an agent**.
 2. Fill in the agent as you would your own: name, goal, instructions, model and what it can use.
 3. Under **Who can use it**, select the groups that get it.
-4. Under **What people may change for themselves**, switch on **Model** or **Use skills** if people
-   may change them for their own chats.
+4. Under **What people may change for themselves**, switch on **Model** or **Use all skills** if
+   people may change them for their own chats. With **Use all skills**, a person decides whether the
+   agent uses every skill they may use, or only the ones you picked. Your own skills are not in the
+   list of a provided agent, because the people who use it may not have them.
 5. Select **Create agent**.
 
 ![Groups and open fields of a provided agent](assets/screenshots/agents-provide-form.png)

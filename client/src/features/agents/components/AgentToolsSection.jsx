@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Switch from '../../../shared/components/Switch';
 import { MultiPickerField } from '../../../shared/components/PickerFields';
@@ -9,8 +9,11 @@ import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import ProjectPicker from '../../projects/components/ProjectPicker';
 import { fetchUserIntegrations } from '../../../api/userIntegrationsApi';
 import { fetchProjects } from '../../../api/endpoints/projects';
+import { fetchSkills } from '../../../api/endpoints/skills';
+import { pickerSkillScope } from '../../skills/utils/skillPicker';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { USER_APP_LIMITS } from '../../../../../shared/userAppContent.js';
+import AgentSkillsField from './AgentSkillsField';
 import AgentSystemsField from './AgentSystemsField';
 import EditorCard from './EditorCard';
 import LoadFailed from './LoadFailed';
@@ -77,17 +80,48 @@ function useList(load, enabled = true) {
  * id, so it can be taken out.
  *
  * @param {Object} props
- * @param {{webSearch: boolean, upload: boolean, skills: boolean,
+ * @param {{webSearch: boolean, upload: boolean, skills: boolean, chosenSkills: Array<{id: string}>,
  *   integrations: Array<{id: string, actions: string[]}>, projects: Array<{id: string}>}} props.form
  * @param {(key: string) => (value: unknown) => void} props.set - Sets one key of the form.
+ * @param {boolean} [props.provided=false] - An agent for whole groups: skills only some people
+ *   have (their own, or shared with them) are not offered.
  */
-export default function AgentToolsSection({ form, set }) {
+export default function AgentToolsSection({ form, set, provided = false }) {
   const { t, i18n } = useTranslation();
   const flags = useFeatureFlags();
   const skillsOn = flags.isEnabled('skills', false);
   const projectsOn = flags.isEnabled('projects', true);
   const integrations = useList(fetchUserIntegrations);
   const projects = useList(fetchProjects, projectsOn);
+  // The connected systems bring skills of their own: the list follows the chosen systems.
+  const boundIds = form.integrations.map(binding => binding.id).join(',');
+  const loadSkills = useCallback(
+    () =>
+      fetchSkills(undefined, {
+        skipCache: true,
+        integrationIds: boundIds ? boundIds.split(',') : []
+      }),
+    [boundIds]
+  );
+  const skills = useList(loadSkills, skillsOn);
+  const skillItems = useMemo(
+    () =>
+      provided
+        ? skills.items.filter(skill => ['global', 'server'].includes(pickerSkillScope(skill)))
+        : skills.items,
+    [skills.items, provided]
+  );
+  const chosenSkillIds = useMemo(() => form.chosenSkills.map(link => link.id), [form.chosenSkills]);
+  const setSystems = bindings => {
+    set('integrations')(bindings);
+    // The skills of a system that was taken out go with it.
+    const gone = form.integrations
+      .filter(binding => !bindings.some(entry => entry.id === binding.id))
+      .map(binding => `${binding.id}:`);
+    if (gone.length === 0) return;
+    const kept = form.chosenSkills.filter(link => !gone.some(prefix => link.id.startsWith(prefix)));
+    if (kept.length < form.chosenSkills.length) set('chosenSkills')(kept);
+  };
 
   const systems = useMemo(() => agentSystemsOf(integrations.items), [integrations.items]);
   const linkedIds = useMemo(() => form.projects.map(link => link.id), [form.projects]);
@@ -109,8 +143,7 @@ export default function AgentToolsSection({ form, set }) {
 
   const switches = [
     { key: 'webSearch', label: t('agents.editor.webSearch') },
-    { key: 'upload', label: t('agents.editor.upload') },
-    ...(skillsOn ? [{ key: 'skills', label: t('agents.editor.tools.skills') }] : [])
+    { key: 'upload', label: t('agents.editor.upload') }
   ];
 
   return (
@@ -131,6 +164,35 @@ export default function AgentToolsSection({ form, set }) {
           />
         ))}
       </div>
+
+      {skillsOn && (
+        <div className="space-y-4 border-t border-line pt-5">
+          {!form.skills && (
+            <div>
+              <AgentSkillsField
+                skills={skillItems}
+                loaded={skills.loaded}
+                selectedIds={chosenSkillIds}
+                onChange={ids => set('chosenSkills')(ids.map(id => ({ id })))}
+              />
+              {skills.failures > 0 && (
+                <LoadFailed
+                  text={t('agents.editor.tools.skillsLoadFailed')}
+                  failures={skills.failures}
+                  onRetry={skills.retry}
+                />
+              )}
+            </div>
+          )}
+          <Switch
+            checked={form.skills}
+            onChange={set('skills')}
+            label={t('agents.editor.tools.allSkills')}
+            description={t('agents.editor.tools.allSkillsHint')}
+            labelPosition="start"
+          />
+        </div>
+      )}
 
       {showProjects && (
         <div className="border-t border-line pt-5">
@@ -170,7 +232,7 @@ export default function AgentToolsSection({ form, set }) {
             systems={systems}
             loaded={integrations.loaded}
             bindings={form.integrations}
-            onChange={set('integrations')}
+            onChange={setSystems}
             max={USER_APP_LIMITS.integrations}
             maxActions={USER_APP_LIMITS.integrationActions}
           />

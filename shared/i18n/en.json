@@ -11538,7 +11538,7 @@
       "openFieldsHint": "A change applies only to the person who makes it.",
       "open": {
         "model": "Model",
-        "skills": "Use skills"
+        "skills": "Use all skills"
       },
       "identity": {
         "title": "Runs as",
@@ -18453,7 +18453,7 @@
         "integrationsHint": "At most {{max}}, each with at most {{maxActions}} actions.",
         "webSearchHint": "Finds and reads pages on the web.",
         "uploadHint": "Reads the files you add to a chat.",
-        "skillsHint": "Uses the skills you may use when a task needs them.",
+        "skillsHint": "At most {{max}}. The agent uses a skill when a task needs it.",
         "addProject": "Add project",
         "projectsFull": "An agent can use at most {{max}} projects.",
         "projectsLoadFailed": "Your projects could not be loaded.",
@@ -18474,7 +18474,22 @@
         "allOn": "Switch all on",
         "allOff": "Switch all off",
         "noActions": "Switch on at least one action, or remove the system.",
-        "apply": "Apply"
+        "apply": "Apply",
+        "skill": "Skill",
+        "addSkill": "Add skill",
+        "searchSkills": "Search skills",
+        "noSkills": "There is no skill to choose.",
+        "skillsFull": "An agent can use at most {{max}} skills.",
+        "skillsLoadFailed": "The skills could not be loaded.",
+        "skillGone": "A skill you can no longer use",
+        "skillSections": {
+          "mine": "My skills",
+          "shared": "Shared with me",
+          "global": "From the administrators",
+          "server": "From connected systems"
+        },
+        "allSkills": "All skills",
+        "allSkillsHint": "The agent may use every skill you may use, also ones added later."
       },
       "defaultModelHint": "The model your administrator set as the default.",
       "searchModels": "Search models",

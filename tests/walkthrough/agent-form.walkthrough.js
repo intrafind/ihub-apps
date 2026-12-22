@@ -6,11 +6,11 @@ import { defineWalkthrough } from './kit.js';
 
 /**
  * The form for a new agent with many projects: what the agent is on one side,
- * its settings on the other. Projects, connected systems and models are picked
- * from searchable lists, and the form shows only what was picked.
+ * its settings on the other. Projects, skills, connected systems and models are
+ * picked from searchable lists, and the form shows only what was picked.
  */
 
-const FEATURES = ['agents', 'agentPlannedMode', 'projects', 'userProjects'];
+const FEATURES = ['agents', 'agentPlannedMode', 'projects', 'userProjects', 'skills'];
 
 const PROJECTS = [
   'iHub Documentation',
@@ -159,20 +159,37 @@ defineWalkthrough({
     await d.click(dialog.getByRole('button', { name: t('agents.editor.tools.apply') }));
     await expect(dialog).toBeHidden();
 
-    // 5 · The model, from a list that says what each one is for.
-    await d.step(5, 'Choose a model');
+    // 5 · Skills: the same searchable list, by where they come from.
+    await d.step(5, 'Add skills');
+    const skills = page.getByTestId('agent-skills');
+    await d.click(skills.getByRole('button', { name: t('agents.editor.tools.addSkill') }));
+    await d.click(skills.getByRole('option', { name: /^docx/ }));
+    await d.click(skills.getByRole('option', { name: /^interview-to-blog/ }));
+    await skills.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await d.pause();
+    await d.shot({
+      slug: '05-skills',
+      title: 'Pick the skills',
+      description:
+        'The skills in a list that can be searched, each with what it is for. The ticked ones show above the button; All skills below lets the agent use every one.'
+    });
+    await page.keyboard.press('Escape');
+    await expect(skills.getByRole('listitem')).toHaveCount(2);
+
+    // 6 · The model, from a list that says what each one is for.
+    await d.step(6, 'Choose a model');
     await d.click(page.getByRole('button', { name: new RegExp(`^${t('agents.editor.model')} `) }));
     await expect(page.getByRole('listbox', { name: t('agents.editor.model') })).toBeVisible();
     await d.pause();
     await d.shot({
-      slug: '05-model',
+      slug: '06-model',
       title: 'Choose a model',
       description: 'The models with their descriptions, in a list that can be searched.'
     });
     await d.click(page.getByRole('option', { name: /with tools|mit Werkzeugen/ }));
 
-    // 6 · Created with exactly that.
-    await d.step(6, 'Create the agent');
+    // 7 · Created with exactly that.
+    await d.step(7, 'Create the agent');
     const saved = page.waitForResponse(
       response => response.url().endsWith('/api/agents') && response.request().method() === 'POST'
     );
@@ -182,6 +199,10 @@ defineWalkthrough({
     expect(agent.model).toBe('e2e-stub-tools');
     expect(agent.tools.projects).toHaveLength(2);
     expect(agent.tools.integrations.map(binding => binding.id)).toEqual(['e2e-diagrams']);
+    expect(agent.tools.skills).toEqual([{ id: 'docx' }, { id: 'interview-to-blog' }]);
+    // The chat of the agent runs with exactly those skills.
+    const app = await (await request.get(`/api/apps/${agent.id}`)).json();
+    expect([...app.skills].sort()).toEqual(['docx', 'interview-to-blog']);
     await expect(page.getByRole('heading', { level: 1, name: text.name })).toBeVisible();
     await d.pause();
   }

@@ -61,6 +61,7 @@ const EMPTY = {
   webSearch: false,
   upload: false,
   skills: false,
+  chosenSkills: [],
   integrations: [],
   projects: [],
   mode: 'free',
@@ -101,6 +102,7 @@ function formOf(agent) {
     webSearch: agent.tools?.webSearch === true,
     upload: agent.tools?.upload === true,
     skills: agent.skills === true,
+    chosenSkills: Array.isArray(agent.tools?.skills) ? agent.tools.skills : [],
     integrations: Array.isArray(agent.tools?.integrations) ? agent.tools.integrations : [],
     projects: Array.isArray(agent.tools?.projects) ? agent.tools.projects : [],
     mode: ['fixed', 'planned'].includes(agent.mode) ? agent.mode : 'free',
@@ -125,7 +127,8 @@ function contentOf(form, agent) {
       webSearch: form.webSearch,
       upload: form.upload,
       integrations: form.integrations,
-      projects: form.projects
+      projects: form.projects,
+      skills: form.chosenSkills
     },
     skills: form.skills,
     mode: form.mode,
@@ -859,7 +862,7 @@ export default function AgentEditorPage({ provided = false }) {
                     />
                   )}
                 </EditorCard>
-                <AgentToolsSection form={form} set={set} />
+                <AgentToolsSection form={form} set={set} provided={provided} />
               </div>
             </div>
 
