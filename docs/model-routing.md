@@ -311,6 +311,10 @@ it and that every view is logged. The request page marks what the detectors foun
 - **Reject**: pick a reason from the list and add a note if you like. The user sees both the next
   time the model is blocked.
 
+When notifications are on, the user gets one in the bell for the decision: the model was approved
+for their chat, or it was not. It opens the chat, and opening the chat marks it read. It names the
+model only, not the administrator, the note or the reason. See [Notifications](notifications.md).
+
 Nobody decides their own request: another administrator must do it. Each open of a request's copy,
 each decision and each request is written to the audit log (resource `modelRouting`, actions
 `read`, `requestDecision` and `request`). The copy is deleted when the user withdraws the request,

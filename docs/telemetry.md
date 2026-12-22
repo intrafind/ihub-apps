@@ -481,7 +481,8 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
 - `ihub.notifications` - counter of the notifications of the notification center, by
   `ihub.notification.kind` (`run.finished`, `run.failed`, `workflow.finished`, `workflow.failed`,
   `subagent.reported`, `followup.woke`, `notice`, `chat.answered`, `share.received`,
-  `project.added`, `project.documents_changed`, `project.default_app_changed`) and
+  `project.added`, `project.documents_changed`, `project.default_app_changed`, `review.approved`,
+  `review.rejected`) and
   `ihub.notification.outcome`: `created`, `duplicate` (another worker already told the person about
   the same event), `muted` (the person muted the task, chat or project), `disabled` (the feature is
   off), `invalid` (a producer sent a malformed notification: a bug) and `error` (storage failed; the

@@ -25,7 +25,9 @@ export const NOTIFICATION_KINDS = Object.freeze([
   'share.received',
   'project.added',
   'project.documents_changed',
-  'project.default_app_changed'
+  'project.default_app_changed',
+  'review.approved',
+  'review.rejected'
 ]);
 
 const KIND_SET = new Set(NOTIFICATION_KINDS);

@@ -17913,6 +17913,10 @@
       "defaultAppChanged": "The default app of \"{{projectName}}\" changed",
       "added": "You can now use \"{{projectName}}\"",
       "roleChanged": "Your access to \"{{projectName}}\" changed"
+    },
+    "review": {
+      "approved": "{{modelName}} was approved for your chat",
+      "rejected": "{{modelName}} was not approved for your chat"
     }
   },
   "agents": {

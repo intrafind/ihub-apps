@@ -22,6 +22,7 @@ import {
   notifyProjectDefaultAppChanged,
   notifyProjectDocumentsChanged,
   notifyProjectMembersAdded,
+  notifyRoutingReviewDecided,
   notifyShareReceived,
   projectAudience,
   notifyTaskRunEnded,
@@ -355,6 +356,56 @@ describe('projects', () => {
     assert.equal(items.length, 1);
     assert.equal(items[0].textKey, 'notifications.project.roleChanged');
     assert.equal(items[0].fallback, 'Your access to "Tender 2027" changed');
+  });
+});
+
+describe('approval requests of model routing', () => {
+  const REVIEW = {
+    id: 'rrev_00000000000000000000000000000001',
+    chatId: 'c7',
+    appId: 'chat',
+    modelId: 'gpt-x',
+    status: 'approved',
+    requester: { id: 'ada', name: 'Ada' },
+    decidedAt: '2026-12-22T10:00:00.000Z'
+  };
+
+  it('tells the requester an approval, with the model name and the chat link', async () => {
+    const result = await notifyRoutingReviewDecided(
+      REVIEW,
+      { modelName: { en: 'GPT X', de: 'GPT X (de)' } },
+      deps
+    );
+    const record = await recordOf(result);
+    assert.equal(record.kind, 'review.approved');
+    assert.equal(record.textKey, 'notifications.review.approved');
+    assert.deepEqual(record.params, { modelName: 'GPT X' });
+    assert.equal(record.link, '/apps/chat/c/c7');
+    assert.deepEqual(record.source, { type: 'chat', id: 'c7' });
+    assert.equal(record.fallback, 'GPT X was approved for your chat');
+    // Neither the admin, the note nor the shared chat goes into it.
+    assert.doesNotMatch(JSON.stringify(record), /Ada|note|rejectReason/);
+  });
+
+  it('tells a rejection, once per decision, by the model id without a name', async () => {
+    const rejected = { ...REVIEW, status: 'rejected', rejectReason: 'other' };
+    const record = await recordOf(await notifyRoutingReviewDecided(rejected, {}, deps));
+    assert.equal(record.kind, 'review.rejected');
+    assert.equal(record.fallback, 'gpt-x was not approved for your chat');
+    const again = await notifyRoutingReviewDecided(rejected, {}, deps);
+    assert.equal(again.created, false);
+  });
+
+  it('says nothing about an open or withdrawn request', async () => {
+    for (const status of ['open', 'withdrawn']) {
+      const result = await notifyRoutingReviewDecided({ ...REVIEW, status }, {}, deps);
+      assert.deepEqual(result, { created: false, reason: 'ignored' });
+    }
+  });
+
+  it('is read when the person opens the chat', async () => {
+    await notifyRoutingReviewDecided(REVIEW, {}, deps);
+    assert.equal(await markSourceSeen('ada', { type: 'chat', id: 'c7' }, deps), 1);
   });
 });
 

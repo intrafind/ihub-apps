@@ -35,6 +35,8 @@ const { default: userRoutes } = await import('../../routes/routing/routingReview
 const { default: registerAdminRoutes } = await import('../../routes/admin/routingReviews.js');
 const { flushAuditLog, queryAuditLog } = await import('../../services/AuditLogService.js');
 const { default: errorHandler } = await import('../../middleware/errorHandler.js');
+const { NotificationStore, setNotificationStore } =
+  await import('../../services/notifications/NotificationStore.js');
 
 const DAY = 24 * 60 * 60 * 1000;
 const IBAN = 'DE02 1203 0000 0000 2020 51';
@@ -65,15 +67,18 @@ const USERS = {
 const saved = {
   getModelRouting: configCache.getModelRouting,
   getModels: configCache.getModels,
-  getGroups: configCache.getGroups
+  getGroups: configCache.getGroups,
+  getFeatures: configCache.getFeatures
 };
 configCache.getModelRouting = () => policy;
 configCache.getModels = () => ({ data: MODELS });
+configCache.getFeatures = () => ({ notifications: true });
 configCache.getGroups = () => ({
   data: { groups: { admins: { id: 'admins', permissions: { adminAccess: true } } } }
 });
 after(async () => {
   Object.assign(configCache, saved);
+  setNotificationStore(null);
   await flushAuditLog();
   rmSync(tmpDir, { recursive: true, force: true });
 });
@@ -90,11 +95,14 @@ app.use(errorHandler);
 const as = (user, method, url) => request(app)[method](url).set('x-test-user', user);
 
 let service;
+let notifications;
 beforeEach(async () => {
   await scratch.reset();
   clock.now = Date.parse('2026-12-21T10:00:00Z');
   service = new RoutingReviewService({ documents: scratch.documents, now: () => clock.now });
   setRoutingReviewServiceForTests(service);
+  notifications = new NotificationStore({ documents: scratch.documents });
+  setNotificationStore(notifications);
 });
 
 const content = frozenContentOf([
@@ -392,5 +400,30 @@ describe('the routes', () => {
         [review.id, other.id].includes(entry.resourceId)
     );
     assert.equal(decisions.length, 2);
+  });
+
+  it('tells the requester about the decision, and nobody else', async () => {
+    const review = await file();
+    const other = await file(USERS.bob);
+    await as('admin', 'post', `/api/admin/routing-reviews/${review.id}/_approve`).send({});
+    await as('admin', 'post', `/api/admin/routing-reviews/${other.id}/_reject`).send({
+      rejectReason: 'other'
+    });
+    // The notification is written after the answer; wait for it.
+    const itemsOf = async userId => {
+      for (let i = 0; i < 50; i++) {
+        const { items } = await notifications.list(userId);
+        if (items.length) return items;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      return [];
+    };
+    const [approved] = await itemsOf('alice');
+    assert.equal(approved.kind, 'review.approved');
+    assert.deepEqual(approved.params, { modelName: 'Cloud' });
+    assert.equal(approved.link, '/apps/desk/c/chat-1');
+    const [rejected] = await itemsOf('bob');
+    assert.equal(rejected.kind, 'review.rejected');
+    assert.deepEqual((await notifications.list('admin')).items, []);
   });
 });

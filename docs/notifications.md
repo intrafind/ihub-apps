@@ -47,6 +47,7 @@ failures or announcements. Your latest 200 notifications are kept for up to 30 d
   chat also shows a dot in **Recents**.
 - A follow-up or a task sent you a message. It also shows as a toast.
 - Someone shared a chat with you.
+- An administrator approved or did not approve the model you asked for in a chat.
 - Documents were added to or removed from a project you belong to (once a day), its default app
   changed, or you were added to it.
 

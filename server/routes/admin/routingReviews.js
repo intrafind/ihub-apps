@@ -25,6 +25,7 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { recordRoutingReview } from '../../telemetry/metrics.js';
+import { notifyRoutingReviewDecided } from '../../services/notifications/producers.js';
 import {
   getRoutingReviewService,
   isReviewId,
@@ -107,6 +108,13 @@ function listView(review, language) {
     modelName: modelNameOf(review.modelId, language),
     hasContent: content === undefined ? Boolean(review.hasContent) : Boolean(content)
   };
+}
+
+/** Tell the person who asked that their request was decided; never fails the decision. */
+function tellRequester(review) {
+  const models = configCache.getModels?.(true)?.data || [];
+  const model = models.find(entry => entry?.id === review.modelId);
+  return notifyRoutingReviewDecided(review, { modelName: model?.name });
 }
 
 export default function registerAdminRoutingReviewRoutes(app) {
@@ -204,6 +212,7 @@ export default function registerAdminRoutingReviewRoutes(app) {
         summary: `Approved ${review.modelId} for a chat of ${review.requester.id} until ${review.approvedUntil}`,
         details: { modelId: review.modelId, level: review.level, chatId: review.chatId }
       });
+      void tellRequester(review);
       res.json(listView(review, languageOf(req)));
     }
   );
@@ -250,6 +259,7 @@ export default function registerAdminRoutingReviewRoutes(app) {
         summary: `Rejected ${review.modelId} for a chat of ${review.requester.id} (${rejectReason})`,
         details: { modelId: review.modelId, level: review.level, chatId: review.chatId }
       });
+      void tellRequester(review);
       res.json(listView(review, languageOf(req)));
     }
   );

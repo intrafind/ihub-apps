@@ -11,12 +11,12 @@ import { ADMIN, USER, defineWalkthrough, signInByApi } from './kit.js';
  * Approval requests (`concepts/auto-model-routing-2026-12/`, "Review by an
  * admin"): the demo user's message with an IBAN is blocked in enforce mode; they
  * ask an administrator to approve the model for the chat. The admin reads the
- * shared chat with the IBAN marked and approves; the user sends again and the
- * picked model answers.
+ * shared chat with the IBAN marked and approves; the bell tells the user, whose
+ * click opens the chat; they send again and the picked model answers.
  *
  * Routing is switched on the way an admin does it: `modelRouting.json` in enforce
- * mode and a clearance on the stub model with tools, then a cache refresh. Both
- * are put back afterwards.
+ * mode and a clearance on the stub model with tools, then a cache refresh; the
+ * notification center is switched on. All are put back afterwards.
  */
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -64,6 +64,8 @@ async function switchOn(request) {
     `${JSON.stringify({ ...model, dataHandling: { maxSensitivity: 'confidential' } }, null, 2)}\n`
   );
   await refresh(request);
+  const on = await request.put('/api/admin/features', { data: { notifications: true } });
+  if (!on.ok()) throw new Error(`Switching notifications on failed: HTTP ${on.status()}`);
 }
 
 async function switchOff(request) {
@@ -73,6 +75,7 @@ async function switchOff(request) {
   savedModel = null;
   savedRouting = null;
   await refresh(request);
+  await request.put('/api/admin/features', { data: { notifications: false } });
 }
 
 defineWalkthrough({
@@ -88,6 +91,11 @@ defineWalkthrough({
     if (response.ok()) {
       const { items } = await response.json();
       await Promise.all(items.map(chat => request.delete(`/api/chats/${chat.id}`)));
+    }
+    const notifications = await request.get('/api/notifications?limit=100');
+    if (notifications.ok()) {
+      const { items = [] } = await notifications.json();
+      await Promise.all(items.map(item => request.delete(`/api/notifications/${item.id}`)));
     }
     await signInByApi(context, ADMIN);
     await switchOff(request);
@@ -176,10 +184,27 @@ defineWalkthrough({
     await d.click(approve);
     await expect(detail.getByTestId('routing-review-outcome')).toBeVisible();
 
-    // 3 · The user sends again: the picked model answers.
-    await d.step(3, 'The user sends again');
+    // 3 · The bell tells the user; the notification opens the chat.
+    await d.step(3, 'The user is told');
     await signInByApi(context, USER);
-    await page.goto(`/apps/chat/c/${encodeURIComponent(chatId)}`);
+    await page.goto('/apps');
+    const bell = page.getByTestId('notification-bell').filter({ visible: true }).first();
+    await expect(bell.getByTestId('notification-bell-dot')).toBeVisible({ timeout: 30_000 });
+    await d.click(bell);
+    const row = page.getByTestId('notification-panel').getByTestId('notification-row').first();
+    await expect(row).toBeVisible();
+    await d.pause();
+    await d.shot({
+      slug: '04-notified',
+      title: 'The user is told',
+      description:
+        'The bell has a dot: the model was approved for the chat. The notification opens the chat.'
+    });
+    await d.click(row.getByRole('link').first());
+    await expect(page).toHaveURL(new RegExp(`/c/${encodeURIComponent(chatId)}`));
+
+    // 4 · The user sends again: the picked model answers.
+    await d.step(4, 'The user sends again');
     await expect(input).toBeEditable();
     await typeMessage();
     await d.click(send());
@@ -189,7 +214,7 @@ defineWalkthrough({
     await page.mouse.move(5, 5);
     await d.pause();
     await d.shot({
-      slug: '04-answered',
+      slug: '05-answered',
       title: 'Approved for this chat',
       description: 'The message goes to the model the user picked; the approval covers this chat.'
     });
