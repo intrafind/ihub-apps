@@ -256,7 +256,7 @@ describe('the consent: who gives it', () => {
 });
 
 describe('the consent: what it covers', () => {
-  it('a tool added makes it no longer current; new instructions keep it', async () => {
+  it('a tool added ends it, and taking the tool away again does not bring it back; new instructions keep it', async () => {
     const agent = await personalAgent();
     await drive(route.give, { user: OWNER, params: { agentId: agent.id } });
     const reworded = await drive(route.update, {
@@ -274,8 +274,48 @@ describe('the consent: what it covers', () => {
       body: { tools: { webSearch: true } }
     });
     assert.equal(widened.statusCode, 200, JSON.stringify(widened.body));
-    assert.equal(widened.body.unattendedConsent.current, false);
+    assert.equal(widened.body.unattendedConsent, null);
     assert.equal(await agentHasConsent(agent.id, { principalId: OWNER.id }), false);
+
+    const narrowed = await drive(route.update, {
+      user: OWNER,
+      params: { agentId: agent.id },
+      body: { tools: { webSearch: false } }
+    });
+    assert.equal(narrowed.statusCode, 200, JSON.stringify(narrowed.body));
+    assert.equal(narrowed.body.unattendedConsent, null, 'the old scope does not revive it');
+    assert.equal(await agentHasConsent(agent.id, { principalId: OWNER.id }), false);
+  });
+
+  it('is given only for the configuration the person saw', async () => {
+    const agent = await personalAgent();
+    const seen = await drive(route.get, { user: OWNER, params: { agentId: agent.id } });
+    const updatedAt = seen.body.updatedAt;
+    assert.ok(updatedAt, JSON.stringify(seen.body));
+    await new Promise(resolve => setTimeout(resolve, 5)); // a later save gets a later time
+    const changed = await drive(route.update, {
+      user: OWNER,
+      params: { agentId: agent.id },
+      body: { tools: { webSearch: true } }
+    });
+    assert.equal(changed.statusCode, 200, JSON.stringify(changed.body));
+
+    const stale = await drive(route.give, {
+      user: OWNER,
+      params: { agentId: agent.id },
+      body: { updatedAt }
+    });
+    assert.equal(stale.statusCode, 409, JSON.stringify(stale.body));
+    assert.equal(stale.body.code, 'VERSION_CONFLICT');
+    assert.equal(await agentHasConsent(agent.id, { principalId: OWNER.id }), false);
+
+    const fresh = await drive(route.give, {
+      user: OWNER,
+      params: { agentId: agent.id },
+      body: { updatedAt: changed.body.updatedAt }
+    });
+    assert.equal(fresh.statusCode, 200, JSON.stringify(fresh.body));
+    assert.equal(await agentHasConsent(agent.id, { principalId: OWNER.id }), true);
   });
 
   it('covers a run only when the version it was prepared with had the same scope', async () => {

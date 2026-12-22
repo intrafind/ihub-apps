@@ -787,6 +787,7 @@ export default function AgentEditorPage({ provided = false }) {
               <UnattendedConsentCard
                 agentId={agent.id}
                 consent={agent.unattendedConsent || null}
+                updatedAt={agent.updatedAt || null}
                 scopeUnsaved={consentScopeOf(form, agent) !== consentScopeOf(formOf(agent), agent)}
                 onChange={consent => setAgent(prev => ({ ...prev, unattendedConsent: consent }))}
               />
