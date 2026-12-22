@@ -1352,6 +1352,18 @@ export const FIXED_IDS = {
  * its parameter, or exercising it needs an external system.
  */
 export const EXEMPT_ROUTES = {
+  'POST /api/notifications/:id/_mark-unread':
+    "Behind the preview feature notifications (off here); looked up in the caller's own namespace, another person's id is a 404 (server/tests/notifications/notificationRoutes.test.js)",
+  'DELETE /api/notifications/:id':
+    "Behind the preview feature notifications (off here); looked up in the caller's own namespace, another person's id is a 404 (server/tests/notifications/notificationRoutes.test.js)",
+  'PUT /api/notification-mutes/:sourceType/:sourceId':
+    "Behind the preview feature notifications (off here); writes only the caller's own mute list",
+  'DELETE /api/notification-mutes/:sourceType/:sourceId':
+    "Behind the preview feature notifications (off here); writes only the caller's own mute list",
+  'POST /api/announcements/:id/_mark-read':
+    "Behind the preview feature notifications (off here); marks only the caller's own read state of an announcement shown to them",
+  'POST /api/announcements/:id/_hide':
+    "Behind the preview feature notifications (off here); marks only the caller's own read state of an announcement shown to them",
   'GET /api/help/pages/:pageName':
     'A Help page that ships with the build, the same for every user; no user-owned resource',
   'GET /api/auth/oidc/:provider': 'Sign-in redirect to a configured OIDC provider; no resource',

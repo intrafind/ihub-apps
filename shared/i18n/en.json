@@ -82,6 +82,10 @@
     "subAgents_one": "{{count}} sub-agent working",
     "subAgents_other": "{{count}} sub-agents working",
     "allScheduled": "All scheduled tasks",
+    "tabs": {
+      "now": "Now"
+    },
+    "views": "Activity views",
     "approvalsIntro": "Workflows ask a group you belong to. One answer from any member continues the run.",
     "approvalWorkflow": "Workflow: {{name}}"
   },
@@ -3402,6 +3406,7 @@
       "disclaimer": "Disclaimer",
       "artifacts": "Artifacts",
       "limits": "Limits & retention",
+      "announcements": "Announcements",
       "guardrails": "Guardrails"
     },
     "mcp": {
@@ -10727,6 +10732,78 @@
         "partlySaved": "Budgets saved. The reset schedule was not: {{reason}}"
       }
     },
+    "announcements": {
+      "audience": "Who sees it",
+      "columns": {
+        "actions": "Actions",
+        "announcement": "Announcement",
+        "audience": "Audience",
+        "hidden": "Hidden",
+        "kind": "Kind",
+        "read": "Read",
+        "shown": "Shown"
+      },
+      "countsNote": "Counts show from 5 people on, and never who read or hid an announcement.",
+      "deleteMessage": "It disappears for everyone at once. To stop showing it but keep it, set its end to now.",
+      "deleteError": "The announcement could not be deleted.",
+      "discardTitle": "Discard your changes?",
+      "discardMessage": "The announcement you are changing has changes that are not saved.",
+      "discard": "Discard",
+      "deleteOne": "Delete \"{{title}}\"",
+      "deleteShort": "Delete",
+      "deleteTitle": "Delete \"{{title}}\"?",
+      "edit": "Change announcement",
+      "editOne": "Change \"{{title}}\"",
+      "editShort": "Change",
+      "empty": "No announcements yet.",
+      "errors": {
+        "text": "Write a text in at least one language.",
+        "url": "Use a path that starts with / or an address that starts with https://.",
+        "groups": "Choose at least one group.",
+        "time": "Enter a valid date and time.",
+        "until": "Choose an end after the start."
+      },
+      "everyone": "Everyone who signs in",
+      "everyoneShort": "Everyone",
+      "fewer": "Fewer than 5 people",
+      "fewerShort": "under 5",
+      "from": "Show from",
+      "fromIFinder": "From iFinder",
+      "fromIHub": "From iHub",
+      "ifinderHint": "iFinder admins write them in iFinder. People see them in both products, and reading one in iHub reads it in iFinder too.",
+      "intro": "Tell everyone, or some groups, about news and maintenance. Info shows in the notifications; maintenance also as a banner above every page until people hide it.",
+      "kind": "Kind",
+      "kinds": {
+        "info": "Info (in the notifications)",
+        "infoShort": "Info",
+        "maintenance": "Maintenance (banner above every page)",
+        "maintenanceShort": "Maintenance"
+      },
+      "language": "Language",
+      "linkLabel": "Link text",
+      "linkUrl": "Link (optional)",
+      "loadError": "Announcements could not be loaded.",
+      "new": "New announcement",
+      "publish": "Publish",
+      "save": "Save",
+      "saveError": "The announcement could not be saved.",
+      "settingError": "The setting could not be saved.",
+      "showIFinder": "Show iFinder's announcements in iHub",
+      "someGroups": "Only these groups",
+      "status": {
+        "active": "Shown now",
+        "ended": "Ended",
+        "scheduled": "Scheduled"
+      },
+      "text": "Text",
+      "textHint": "Write it in English, German or both. People see their language, or the other one.",
+      "title": "Title (optional)",
+      "until": "Until",
+      "groupsError": "The groups could not be loaded.",
+      "retry": "Try again",
+      "loading": "Loading announcements…",
+      "linkPlaceholder": "/pages/maintenance or https://…"
+    },
     "toolRules": {
       "saved": "Tool rules and hooks saved.",
       "saveError": "The tool rules and hooks could not be saved.",
@@ -16118,6 +16195,8 @@
     "INTERACTIVE_USER_REQUIRED": "Scheduled tasks need a signed-in person, not a token or agent.",
     "PERMISSION_DENIED": "You are not allowed to do this.",
     "TASK_NOT_FOUND": "The scheduled task was not found.",
+    "NOTIFICATION_NOT_FOUND": "The notification was not found.",
+    "ANNOUNCEMENT_NOT_FOUND": "The announcement was not found.",
     "TASK_MANAGED": "An administrator set up this task for you. Only an administrator can change it.",
     "ASSIGNMENT_NOT_FOUND": "The task set up for users was not found.",
     "RUN_NOT_FOUND": "The run was not found.",
@@ -17514,6 +17593,102 @@
     "done": "Your password was changed. You were signed out on all other devices.",
     "saving": "Changing…",
     "submit": "Change password"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "intro": "What runs now, and what happened while you were away.",
+    "banner": {
+      "hide": "Hide this announcement",
+      "label": "Maintenance announcement",
+      "hideFailed": "The announcement could not be hidden. Please try again."
+    },
+    "bell": {
+      "unread_one": "{{count}} unread",
+      "unread_other": "{{count}} unread",
+      "waiting_one": "{{count}} waiting for you",
+      "waiting_other": "{{count}} waiting for you"
+    },
+    "close": "Close notifications",
+    "empty": {
+      "all": "Nothing new. When a task, workflow or chat finishes while you are away, you find it here.",
+      "filtered": "No notifications match this filter.",
+      "unread": "No unread notifications."
+    },
+    "actionFailed": "That did not work. Please try again.",
+    "error": "Notifications could not be loaded.",
+    "filter": "Filter",
+    "filters": {
+      "all": "All",
+      "announcements": "Announcements",
+      "failures": "Failures",
+      "unread": "Unread",
+      "unreadCount": "Unread · {{count}}"
+    },
+    "fromIFinder": "iFinder",
+    "hide": "Hide",
+    "keptFor": "Your latest 200 notifications are kept for up to 30 days.",
+    "loadMoreError": "More notifications could not be loaded.",
+    "learnMore": "Learn more",
+    "loading": "Loading notifications…",
+    "markAllRead": "Mark all as read",
+    "markRead": "Mark as read",
+    "markUnread": "Mark as unread",
+    "moreFor": "More actions for {{title}}",
+    "mute": {
+      "all": "Tell me everything {{from}}",
+      "failures": "Only failures {{from}}",
+      "never": "Nothing {{from}}",
+      "fromChat": "from this chat",
+      "fromProject": "from this project",
+      "fromTask": "from this task"
+    },
+    "open": {
+      "chat": "Open chat",
+      "default": "Open",
+      "project": "Open project",
+      "run": "Open run",
+      "share": "Open",
+      "task": "Open task"
+    },
+    "remove": "Remove",
+    "retry": "Try again",
+    "sections": {
+      "announcements": "Announcements",
+      "earlier": "Earlier",
+      "today": "Today",
+      "waiting": "Waiting for you"
+    },
+    "showAll": "Show all notifications",
+    "showMore": "Show more",
+    "unread": "Unread",
+    "yesterday": "Yesterday",
+    "taskRun": {
+      "finished": "\"{{taskName}}\" finished",
+      "failed": "\"{{taskName}}\" failed"
+    },
+    "notice": "A task sent you a message",
+    "chat": {
+      "answered": "\"{{chatTitle}}\" has an answer",
+      "answeredUntitled": "Your chat has an answer"
+    },
+    "followUp": {
+      "answered": "A follow-up answered in \"{{chatTitle}}\"",
+      "answeredUntitled": "A follow-up answered in your chat"
+    },
+    "workflow": {
+      "finished": "\"{{workflowName}}\" finished",
+      "failed": "\"{{workflowName}}\" failed"
+    },
+    "share": {
+      "received": "\"{{title}}\" was shared with you",
+      "receivedFrom": "{{sharer}} shared \"{{title}}\" with you"
+    },
+    "project": {
+      "documentsChanged": "Documents in \"{{projectName}}\" changed",
+      "defaultAppChanged": "The default app of \"{{projectName}}\" changed",
+      "added": "You can now use \"{{projectName}}\"",
+      "roleChanged": "Your access to \"{{projectName}}\" changed"
+    }
   },
   "agents": {
     "chat": {

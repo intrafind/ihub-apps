@@ -4,6 +4,7 @@
 import logger from '../utils/logger.js';
 import { getShutdownExitCode } from '../utils/processRestart.js';
 import { stopChatRetentionSweep } from '../services/chat/chatRetention.js';
+import { stopNotificationRetentionSweep } from '../services/notifications/notificationRetention.js';
 import { stopProjectRetentionSweep } from '../services/projects/projectRetention.js';
 import { stopWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
 import conversationStateManager from '../services/integrations/ConversationStateManager.js';
@@ -53,6 +54,7 @@ export async function shutdown() {
   // start against a provider that is being torn down.
   stopChatRetentionSweep();
   stopProjectRetentionSweep();
+  stopNotificationRetentionSweep();
   import('../services/projects/bootstrap.js')
     .then(({ shutdownProjects }) => shutdownProjects())
     .catch(() => {});

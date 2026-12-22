@@ -427,6 +427,20 @@ export const featureRegistry = [
     // waits for a person's answer then shows in the sidebar's count.
     defaultFrom: 'workflows',
     preview: true
+  },
+  {
+    id: 'notifications',
+    name: {
+      en: 'Notifications',
+      de: 'Benachrichtigungen'
+    },
+    description: {
+      en: 'A bell in the sidebar lists what happened while a person was away: scheduled tasks and workflows that finished or failed, chats that answered, messages from tasks, chats shared with them and changes to their projects. Each person marks them as read on every device; opening the chat or result marks it too. Admins can publish announcements',
+      de: 'Eine Glocke in der Seitenleiste listet, was passiert ist, während eine Person nicht da war: geplante Aufgaben und Workflows, die fertig oder fehlgeschlagen sind, Chats, die geantwortet haben, Nachrichten von Aufgaben, mit ihr geteilte Chats und Änderungen an ihren Projekten. Jede Person markiert sie auf allen Geräten als gelesen; das Öffnen des Chats oder Ergebnisses tut das auch. Admins können Ankündigungen veröffentlichen'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
   }
 ];
 

@@ -852,6 +852,7 @@ Tests run in tiers, so a pull request gets a fast answer and slow tests still ru
 |---|---|---|---|
 | Pull request gate | `unit-tests.yml` | `npm run test:quick`: the client unit tests and every server test of the `pr` tier | every pull request; `npm run test:docs` when it changes no code (see below) |
 | Required check | `pr.yml`, job **pr-tests** | waits for every check below that a pull request runs, and fails when one failed | every pull request |
+| Docker image | `docker-check.yml` | builds `docker/Dockerfile`, starts the image and checks `/api/health`; nothing is pushed. A Trivy scan for critical findings is advisory here | pull requests that change the server, `shared/`, `docker/` or the lockfiles |
 | Lint and format | `lint.yml` | `npm run lint` (fails on an ESLint error) and `npm run format` (Prettier check); it changes nothing, fix locally with `npm run lint-format:fix` | every pull request |
 | Integration | `integration-tests.yml` | the integration suite and a boot check of the real server | every pull request |
 | End-to-end gate | `e2e.yml`, jobs **Agents and chat (gate)** and **Golden difference list** | the `@gate` browser tests and the checks of the golden difference list | every pull request |
