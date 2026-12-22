@@ -23,7 +23,8 @@ const NO_TOASTS = Object.freeze({ show: () => {}, dismiss: () => {} });
  * @property {string} text - What the toast says; also said to a screen reader.
  * @property {'info'|'danger'} [tone='info']
  * @property {string} [icon] - An `Icon` name, decoration only.
- * @property {Array<{label: string, to: string}>} [links] - In-app links; following one closes the toast.
+ * @property {Array<{label: string, to: string, onOpen?: Function}>} [links] - In-app links;
+ *   following one closes the toast and calls its `onOpen`.
  * @property {boolean} [needsYou=false] - The toast is about something that waits for the
  *   person: it stays until they close it.
  */
@@ -98,7 +99,10 @@ function ToastItem({ toast, onDismiss }) {
               <Link
                 key={`${link.to}|${link.label}`}
                 to={link.to}
-                onClick={() => onDismiss(id)}
+                onClick={() => {
+                  link.onOpen?.();
+                  onDismiss(id);
+                }}
                 className="text-indigo-700 dark:text-indigo-300 underline-offset-2 hover:underline"
               >
                 {link.label}

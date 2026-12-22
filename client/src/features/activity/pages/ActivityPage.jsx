@@ -12,6 +12,8 @@ import {
 } from '../../tasks/hooks/useScheduledTasks';
 import ActivityRow from '../components/ActivityRow';
 import ScheduledSection from '../components/ScheduledSection';
+import ActivityTabs from '../components/ActivityTabs';
+import { useNotificationsAvailable } from '../../notifications/hooks/useNotifications';
 import ApprovalsSection from '../components/ApprovalsSection';
 import { markStopping, PAGE_POLL_MS, useMyActivity } from '../hooks/useMyActivity';
 import { rowTitle, rowsOf } from '../activityFormat';
@@ -73,6 +75,7 @@ export default function ActivityPage() {
   const announce = useAnnounce();
   const now = useNow(30_000);
   const { items, loaded, error, refresh } = useMyActivity({ pollMs: PAGE_POLL_MS });
+  const notificationsAvailable = useNotificationsAvailable();
   // Scheduled tasks are switched on and the viewer may create them: without
   // both the tasks page answers Not found, and no follow-up can exist either.
   const tasksAvailable = useScheduledTasksAvailable();
@@ -133,6 +136,7 @@ export default function ActivityPage() {
             'What runs for you and what waits for you, across your chats and scheduled tasks. A row opens the chat or task it belongs to.'
           )}
         </p>
+        {notificationsAvailable && <ActivityTabs current="now" />}
 
         {!loaded && (
           <div className="mt-8" aria-busy="true" data-testid="activity-loading">
