@@ -691,9 +691,9 @@ iHub product counters & gauges:
   model picked by hand is counted with `routing.mode` `enforce` and `routing.outcome` `passed` (the
   model is cleared), `overridden` (an expert sent it anyway), `dismissed` (soft rules were set
   aside), `confirmed` (the person confirmed under `warn`), `rerouted` (a cleared model answered),
-  `blocked` (the message was refused with its ways out) or `refused` (`reroute` found no cleared
-  model). Each `overridden`, `dismissed` and `confirmed` message also writes an audit
-  entry (resource `modelRouting`). The histogram
+  `blocked` (the message was refused with its ways out), `approved` (an administrator approved the
+  model for the chat) or `refused` (`reroute` found no cleared model). Each `overridden`,
+  `dismissed` and `confirmed` message also writes an audit entry (resource `modelRouting`). The histogram
   carries `routing.stage` (`sensitivity`, or `judge` for the time the routing judge took). Each check has a span `assess_sensitivity` with
   `ihub.routing.outcome`, `ihub.routing.level_rank`, `ihub.routing.rules` (the ids of the rules that
   matched), `ihub.routing.eligible_count`, `ihub.routing.dropped_clearance`,
@@ -707,6 +707,11 @@ iHub product counters & gauges:
   `skipped` (the judge is on but its model is missing, switched off or not cleared for the highest
   level). Alert on a rising share of `timeout` and `error`: those messages take the default route.
   The call itself is a model call with purpose `routing-judge` and its own span
+- `ihub.routing.reviews` - counter of the approval requests of enforce mode, by
+  `routing.review_outcome`: `requested`, `approved`, `rejected` or `withdrawn`. A growing gap
+  between `requested` and the decisions means requests wait; many `approved` for one model suggest
+  clearing it higher. Each step is also an audit entry (resource `modelRouting`), as is each time
+  an administrator opens the shared chat
 - `ihub.routing.detector_errors` - counter of the turns whose sensitivity check failed; such a turn
   counts at least at the policy's `unsure.detectorError` level (an app or group minimum can raise
   it further). A rising count means the checks are broken

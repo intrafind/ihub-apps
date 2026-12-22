@@ -19,6 +19,9 @@
  *   the chat's earlier level stay;
  * - `mask`: when masking what the detectors found in the new message brings
  *   the chat down to the model's clearance, the person may send it masked;
+ * - `review`: the person asks an admin to approve the model for this chat;
+ *   an approval (`approval`) lets the chat use the model up to the level the
+ *   admin saw, for some days;
  * - another, cleared model.
  *
  * Pure apart from the cached compile of the policy: no I/O, no clock, no
@@ -45,7 +48,7 @@ import { routerCandidates, turnNeeds } from './routeTurn.js';
 export const CLEARANCE_REFUSAL = 'ROUTING_MODEL_NOT_CLEARED';
 
 /** The ways a person sends to a model that is not cleared anyway. */
-export const CLEARANCE_OVERRIDES = Object.freeze(['expert', 'dismiss', 'confirm']);
+export const CLEARANCE_OVERRIDES = Object.freeze(['expert', 'dismiss', 'confirm', 'review']);
 
 /** What became of a model picked by hand, as `ihub.routing.decisions` counts it. */
 export const ENFORCE_OUTCOMES = Object.freeze({
@@ -53,6 +56,7 @@ export const ENFORCE_OUTCOMES = Object.freeze({
   OVERRIDDEN: 'overridden',
   DISMISSED: 'dismissed',
   CONFIRMED: 'confirmed',
+  APPROVED: 'approved',
   REROUTED: 'rerouted',
   BLOCKED: 'blocked',
   REFUSED: 'refused'
@@ -155,6 +159,8 @@ function maskableKinds({ policy, model, messages, storedLevel, appId, groups, di
  * @param {string[]} [input.dismissedRules] - Soft rules set aside earlier in this chat
  * @param {{kind: string, reason?: string, level?: string}|null} [input.override] - The way out
  *   the person chose, with the chat's level it was given for
+ * @param {{modelId: string, level: string, reviewId: string}|null} [input.approval] - An
+ *   admin's approval for this chat that is still valid
  * @returns {{outcome: string, levelRank: number, detectorError: boolean,
  *   pass?: {modelId: string, level: string, heldLevel: string, chatLevel: string,
  *     override?: Object},
@@ -170,7 +176,8 @@ export function enforceManualPick({
   messages,
   storedLevel = null,
   dismissedRules = [],
-  override = null
+  override = null,
+  approval = null
 }) {
   const levels = policy.levels;
   const list = Array.isArray(messages) ? messages : [];
@@ -225,6 +232,25 @@ export function enforceManualPick({
       override: { kind: override.kind, level, ...(reason ? { reason } : {}), ...extra }
     }
   });
+  if (
+    approval &&
+    approval.modelId === model.id &&
+    levelRank(levels, approval.level) !== -1 &&
+    levelRank(levels, level) <= levelRank(levels, approval.level)
+  ) {
+    // An admin read the chat and approved this model for it.
+    return {
+      ...base,
+      outcome: ENFORCE_OUTCOMES.APPROVED,
+      pass: {
+        modelId: model.id,
+        level: clearance,
+        heldLevel: clearance,
+        chatLevel: level,
+        override: { kind: 'approved', level, reviewId: approval.reviewId }
+      }
+    };
+  }
   // A way out given for a lower level does not carry over to this one.
   const givenFor = levelRank(levels, override?.level);
   const forThisLevel = givenFor === -1 || levelRank(levels, level) <= givenFor;
@@ -309,6 +335,7 @@ export function enforceManualPick({
         reasonRequired,
         canDismiss,
         canConfirm,
+        canRequestReview: policy.review?.enabled !== false,
         maskKinds: maskableKinds({
           policy,
           model,

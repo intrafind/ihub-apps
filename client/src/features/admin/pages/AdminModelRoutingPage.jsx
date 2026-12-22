@@ -734,6 +734,70 @@ function AdminModelRoutingPage() {
               }
               label={t('admin.modelRouting.manual.reasonRequired', 'Ask experts for a reason')}
             />
+            <Switch
+              checked={draft.review?.enabled !== false}
+              onChange={checked =>
+                update(next => {
+                  next.review = { ...(next.review || {}), enabled: checked };
+                })
+              }
+              label={t('admin.modelRouting.manual.reviewEnabled', 'People may ask for approval')}
+            />
+            <p className={HELP_CLASS}>
+              {t(
+                'admin.modelRouting.manual.reviewHelp',
+                'A blocked person can share the chat with administrators and ask them to approve the model for that chat. You find the requests under Approval requests.'
+              )}
+            </p>
+            {draft.review?.enabled !== false && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={LABEL_CLASS} htmlFor="routing-review-approval-days">
+                    {t('admin.modelRouting.manual.approvalDays', 'An approval lasts (days)')}
+                  </label>
+                  <input
+                    id="routing-review-approval-days"
+                    type="number"
+                    min={1}
+                    max={90}
+                    className={INPUT_CLASS}
+                    value={draft.review?.approvalDays ?? 7}
+                    onChange={event =>
+                      update(next => {
+                        next.review = {
+                          ...(next.review || {}),
+                          approvalDays: Number(event.target.value) || 1
+                        };
+                      })
+                    }
+                  />
+                </div>
+                <div>
+                  <label className={LABEL_CLASS} htmlFor="routing-review-retention-days">
+                    {t(
+                      'admin.modelRouting.manual.retentionDays',
+                      'Keep the shared chat after the decision (days)'
+                    )}
+                  </label>
+                  <input
+                    id="routing-review-retention-days"
+                    type="number"
+                    min={1}
+                    max={365}
+                    className={INPUT_CLASS}
+                    value={draft.review?.retentionDays ?? 30}
+                    onChange={event =>
+                      update(next => {
+                        next.review = {
+                          ...(next.review || {}),
+                          retentionDays: Number(event.target.value) || 1
+                        };
+                      })
+                    }
+                  />
+                </div>
+              </div>
+            )}
           </Card>
 
           <Card

@@ -38,6 +38,7 @@ import registerAdminRunLimitRoutes from './admin/runLimits.js';
 import registerAdminGuardrailRoutes from './admin/guardrails.js';
 import registerAdminGuardrailEvalRoutes from './admin/guardrailEval.js';
 import registerAdminModelRoutingRoutes from './admin/modelRouting.js';
+import registerAdminRoutingReviewRoutes from './admin/routingReviews.js';
 import registerAdminLimitRoutes from './admin/limits.js';
 import registerAdminCorsRoutes from './admin/cors.js';
 import registerAdminSsrfRoutes from './admin/ssrf.js';
@@ -125,6 +126,7 @@ export default async function registerAdminRoutes(app) {
   registerAdminGuardrailRoutes(app);
   registerAdminGuardrailEvalRoutes(app);
   registerAdminModelRoutingRoutes(app);
+  registerAdminRoutingReviewRoutes(app);
   registerAdminLimitRoutes(app);
   registerAdminCorsRoutes(app);
   registerAdminSsrfRoutes(app);

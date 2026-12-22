@@ -267,6 +267,18 @@ export const modelRoutingConfigSchema = z
       .strict()
       .optional()
       .prefault({}),
+    // A person blocked in `enforce` may ask an admin to approve the model for the chat.
+    review: z
+      .object({
+        enabled: z.boolean().optional().prefault(true),
+        // How long an approval lets the chat use the model.
+        approvalDays: z.number().int().min(1).max(90).optional().prefault(7),
+        // How long the shared copy of the chat is kept after the decision.
+        retentionDays: z.number().int().min(1).max(365).optional().prefault(30)
+      })
+      .strict()
+      .optional()
+      .prefault({}),
     router: routerSchema.optional().prefault({}),
     failover: failoverSchema.optional().prefault({})
   })
@@ -381,6 +393,7 @@ export const MODEL_ROUTING_OFF = Object.freeze({
   floors: { apps: {}, groups: {} },
   manualSelection: 'block',
   override: { groups: [], reasonRequired: true },
+  review: { enabled: true, approvalDays: 7, retentionDays: 30 },
   router: {
     name: { en: 'Automatic', de: 'Automatisch' },
     description: {

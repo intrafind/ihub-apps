@@ -205,10 +205,11 @@ export const chatPostSchema = {
      */
     failoverFrom: z.string().min(1).max(200).optional(),
     // Enforce mode of model routing: the way out of a model that is not cleared
-    // for the chat (an expert sends anyway, soft rules set aside, confirmed).
+    // for the chat (an expert sends anyway, soft rules set aside, confirmed), or
+    // `review`: nothing is sent, an admin is asked to approve the model for the chat.
     clearanceOverride: z
       .object({
-        kind: z.enum(['expert', 'dismiss', 'confirm']),
+        kind: z.enum(['expert', 'dismiss', 'confirm', 'review']),
         reason: z.string().trim().max(500).optional(),
         // The chat's level the way out was given for: a kept "Send anyway"
         // does not cover a later message at a higher level.

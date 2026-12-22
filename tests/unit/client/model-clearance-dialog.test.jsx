@@ -175,3 +175,92 @@ describe('masking a refused message', () => {
     expect(maskedSendArgs(args, [])).toBe(args);
   });
 });
+
+describe('ModelClearanceDialog: approval requests', () => {
+  it('asks for a reason before it files a request', () => {
+    const onAnswer = jest.fn();
+    render(
+      <ModelClearanceDialog
+        details={details({ canRequestReview: true })}
+        models={MODELS}
+        onAnswer={onAnswer}
+      />
+    );
+    expect(screen.getByText(/They will read this chat, its attached files/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('model-clearance-request-review'));
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(screen.getByText('Say why you need this model.')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('model-clearance-reason'), {
+      target: { value: 'Contract review' }
+    });
+    fireEvent.click(screen.getByTestId('model-clearance-request-review'));
+    expect(onAnswer).toHaveBeenCalledWith({
+      choice: 'override',
+      kind: 'review',
+      reason: 'Contract review'
+    });
+  });
+
+  it('shows an open request and offers to withdraw it', () => {
+    const onAnswer = jest.fn();
+    render(
+      <ModelClearanceDialog
+        details={details({
+          canRequestReview: false,
+          review: {
+            id: 'rrev_1',
+            status: 'open',
+            modelId: 'cloud',
+            createdAt: '2026-12-21T10:00:00Z'
+          }
+        })}
+        models={MODELS}
+        onAnswer={onAnswer}
+      />
+    );
+    expect(screen.getByTestId('model-clearance-review-open')).toHaveTextContent('Cloud GPT');
+    expect(screen.queryByTestId('model-clearance-request-review')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('model-clearance-withdraw-review'));
+    expect(onAnswer).toHaveBeenCalledWith({ choice: 'withdrawReview', reviewId: 'rrev_1' });
+  });
+
+  it('says why a request was rejected', () => {
+    render(
+      <ModelClearanceDialog
+        details={details({
+          canRequestReview: true,
+          review: {
+            id: 'rrev_1',
+            status: 'rejected',
+            modelId: 'cloud',
+            rejectReason: 'use_approved_model',
+            note: 'Use On-prem.'
+          }
+        })}
+        models={MODELS}
+        onAnswer={jest.fn()}
+      />
+    );
+    expect(screen.getByTestId('model-clearance-review-rejected')).toHaveTextContent(
+      'an approved model can do this. Use On-prem.'
+    );
+  });
+
+  it('confirms a filed request without the other ways out', () => {
+    render(
+      <ModelClearanceDialog
+        details={{
+          requested: true,
+          modelId: 'cloud',
+          review: { id: 'rrev_1', status: 'open', modelId: 'cloud' }
+        }}
+        models={MODELS}
+        onAnswer={jest.fn()}
+      />
+    );
+    expect(screen.getByText('Approval requested')).toBeInTheDocument();
+    expect(screen.getByTestId('model-clearance-review-requested')).toHaveTextContent('Cloud GPT');
+    expect(screen.queryByTestId('model-clearance-review-open')).not.toBeInTheDocument();
+    expect(screen.getByTestId('model-clearance-withdraw-review')).toBeInTheDocument();
+  });
+});

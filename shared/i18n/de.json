@@ -318,6 +318,11 @@
     "undoMagicPrompt": "Magischen Prompt rückgängig machen"
   },
   "chat": {
+    "routingReview": {
+      "withdrawn": "Ihre Anfrage wurde zurückgezogen. Die geteilte Kopie des Chats ist gelöscht.",
+      "withdrawClosed": "Ein Administrator hat über diese Anfrage bereits entschieden. Sie kann nicht mehr zurückgezogen werden.",
+      "withdrawFailed": "Die Anfrage konnte nicht zurückgezogen werden. Bitte versuchen Sie es erneut."
+    },
     "messageList": "Chat-Nachrichten",
     "contextUsage": "~{{used}} / {{total}} Kontext-Tokens",
     "contextPanel": {
@@ -1369,7 +1374,9 @@
     "projectTestNotFound": "Projekt nicht gefunden",
     "projectTestChatKept": "Ein Projekttest läuft nur in einem temporären Chat",
     "projectTestChatMismatch": "Dieser Chat wurde nicht von einem Test dieses Projekts gestartet",
-    "projectTestChatNotKeepable": "Ein Chat, der ein Projekt testet, kann nicht gespeichert werden"
+    "projectTestChatNotKeepable": "Ein Chat, der ein Projekt testet, kann nicht gespeichert werden",
+    "routingReviewUnavailable": "Für diese Nachricht können Sie keine Freigabe anfragen. Es wurde nichts gesendet.",
+    "routingReviewRequested": "Ihre Nachricht wurde nicht gesendet. Ein Administrator wurde gebeten, das Modell für diesen Chat freizugeben."
   },
   "toolErrors": {
     "MISSING_URL": "URL-Parameter ist erforderlich.",
@@ -2587,7 +2594,8 @@
         "models": "Modelle",
         "providers": "Anbieter",
         "aria": "Bereiche der Modellverwaltung",
-        "routing": "Routing"
+        "routing": "Routing",
+        "reviews": "Freigabeanfragen"
       },
       "providerFilter": "Anbieter",
       "filterAllProviders": "Alle Anbieter",
@@ -11980,7 +11988,52 @@
         "warnUpTo": "Bis zu dieser Stufe fragen, darüber sperren",
         "overrideGroups": "Gruppen, die trotzdem senden dürfen",
         "overrideHelp": "Eine Gruppe pro Zeile. Experten in diesen Gruppen dürfen an ein nicht freigegebenes Modell senden. Jedes Mal wird mit der Nachricht und im Audit-Log gespeichert.",
-        "reasonRequired": "Experten nach einem Grund fragen"
+        "reasonRequired": "Experten nach einem Grund fragen",
+        "reviewEnabled": "Personen dürfen eine Freigabe anfragen",
+        "reviewHelp": "Eine gesperrte Person kann den Chat mit Administratoren teilen und sie bitten, das Modell für diesen Chat freizugeben. Die Anfragen finden Sie unter Freigabeanfragen.",
+        "approvalDays": "Eine Freigabe gilt (Tage)",
+        "retentionDays": "Geteilten Chat nach der Entscheidung aufbewahren (Tage)"
+      }
+    },
+    "routingReviews": {
+      "title": "Freigabeanfragen",
+      "intro": "Hier fragen Personen an, wenn ein Modell, das sie brauchen, nicht dafür freigegeben ist, wie vertraulich ihr Chat ist. Lesen Sie, was sie geteilt haben, und geben Sie das Modell für diesen Chat frei oder lehnen Sie mit Begründung ab.",
+      "empty": "Noch keine Freigabeanfragen. Wenn ein Modell im Modus Durchsetzen gesperrt ist, können Personen hier anfragen.",
+      "rowTitle": "{{person}} fragt {{model}} an",
+      "status": {
+        "open": "Offen",
+        "approved": "Freigegeben",
+        "rejected": "Abgelehnt",
+        "withdrawn": "Zurückgezogen"
+      },
+      "back": "Alle Anfragen",
+      "request": "Anfrage",
+      "levelLine": "Chat eingestuft als {{level}} · angefragt {{time}}",
+      "becauseKinds": "Gefunden: {{kinds}}",
+      "reason": "Begründung",
+      "approvedBy": "Freigegeben von {{name}}, gültig bis {{until}}.",
+      "rejectedBy": "Abgelehnt von {{name}}: {{reason}}.",
+      "withdrawnText": "Die Person hat die Anfrage zurückgezogen.",
+      "chat": "Geteilter Chat",
+      "viewLogged": "Die Person hat diesen Chat für Ihre Entscheidung geteilt. Ihr Zugriff wird im Audit-Log festgehalten.",
+      "person": "Person",
+      "assistant": "Antwort",
+      "file": "Datei: {{name}} ({{count}} gefunden)",
+      "contentDeleted": "Der geteilte Chat wurde gelöscht: nach der Aufbewahrungsfrist, beim Zurückziehen oder weil der Chat gelöscht wurde.",
+      "decision": "Entscheidung",
+      "ownRequest": "Das ist Ihre eigene Anfrage. Ein anderer Administrator muss darüber entscheiden.",
+      "approveHint": "Mit der Freigabe darf dieser Chat das Modell einige Tage lang bis zu dieser Stufe nutzen. Sonst ändert sich nichts.",
+      "note": "Notiz an die Person (optional)",
+      "approve": "Für diesen Chat freigeben",
+      "rejectReason": "Grund für die Ablehnung",
+      "reject": "Ablehnen",
+      "approved": "Freigegeben. Die Person kann die Nachricht erneut senden.",
+      "rejected": "Abgelehnt. Die Person sieht Ihre Begründung.",
+      "rejectReasons": {
+        "really_sensitive": "Der Inhalt ist wirklich so vertraulich",
+        "use_approved_model": "Ein freigegebenes Modell kann das",
+        "needs_more_context": "Es fehlt Kontext",
+        "other": "Anderer Grund (siehe Notiz)"
       }
     },
     "opensearch": {
@@ -16712,7 +16765,14 @@
     "ROUTING_UNAVAILABLE": "Die automatische Modellwahl ist hier nicht verfügbar. Wählen Sie ein Modell.",
     "ROUTING_NO_ELIGIBLE_MODEL": "Kein Modell, das Sie nutzen dürfen, ist dafür freigegeben, wie vertraulich dieser Chat ist. Wenden Sie sich an Ihren Administrator.",
     "ROUTING_MODEL_NOT_CLEARED": "Das gewählte Modell ist nicht dafür freigegeben, wie vertraulich dieser Chat ist. Wählen Sie ein freigegebenes Modell.",
-    "FAILOVER_OFFER_UNAVAILABLE": "Das angebotene Modell kann diese Nachricht nicht mehr verarbeiten. Wählen Sie ein Modell."
+    "FAILOVER_OFFER_UNAVAILABLE": "Das angebotene Modell kann diese Nachricht nicht mehr verarbeiten. Wählen Sie ein Modell.",
+    "ROUTING_REVIEW_REQUESTED": "Ihre Nachricht wurde nicht gesendet. Ein Administrator wurde gebeten, das Modell für diesen Chat freizugeben.",
+    "REVIEW_NOT_FOUND": "Diese Freigabeanfrage gibt es nicht.",
+    "REVIEW_EXISTS": "Für diesen Chat ist bereits eine Freigabeanfrage offen.",
+    "REVIEW_CLOSED": "Über diese Freigabeanfrage wurde schon entschieden, oder sie wurde zurückgezogen.",
+    "REVIEW_CONFLICT": "Die Freigabeanfrage hat sich inzwischen geändert. Versuchen Sie es erneut.",
+    "REVIEW_OWN_REQUEST": "Über Ihre eigene Freigabeanfrage muss ein anderer Administrator entscheiden.",
+    "REVIEW_UNAVAILABLE": "Für diese Nachricht können Sie keine Freigabe anfragen."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -18087,6 +18147,25 @@
       "confirm": "Trotzdem senden",
       "mask": "Maskieren und bearbeiten",
       "edit": "Nachricht bearbeiten"
+    },
+    "review": {
+      "hint": "Sie können auch einen Administrator bitten, dieses Modell für diesen Chat freizugeben. Er liest diesen Chat, die angehängten Dateien und Ihre Begründung; jeder Zugriff wird protokolliert.",
+      "reason": "Wofür brauchen Sie dieses Modell?",
+      "reasonMissing": "Sagen Sie, wofür Sie dieses Modell brauchen.",
+      "ask": "Freigabe anfragen",
+      "requestedTitle": "Freigabe angefragt",
+      "requested": "Ein Administrator liest diesen Chat und entscheidet. Ihre Nachricht steht wieder im Eingabefeld: Senden Sie sie erneut, sobald {{model}} für diesen Chat freigegeben ist.",
+      "open": "Sie haben am {{date}} angefragt, {{model}} für diesen Chat freizugeben. Es wurde noch nicht entschieden. Senden Sie Ihre Nachricht erneut, sobald die Freigabe da ist.",
+      "rejected": "Ein Administrator hat {{model}} für diesen Chat nicht freigegeben: {{reason}}.",
+      "approvedEnded": "Eine frühere Freigabe für diesen Chat ist abgelaufen oder deckt ihn nicht mehr ab.",
+      "withdraw": "Anfrage zurückziehen",
+      "close": "OK",
+      "rejectReasons": {
+        "really_sensitive": "der Inhalt ist wirklich so vertraulich",
+        "use_approved_model": "ein freigegebenes Modell kann das",
+        "needs_more_context": "es fehlt Kontext",
+        "other": "siehe Notiz"
+      }
     }
   },
   "slides": {

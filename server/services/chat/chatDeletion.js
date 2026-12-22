@@ -99,7 +99,8 @@ export async function deleteChatWithCascade(
   const {
     deleted,
     runIds,
-    delegateChatIds = []
+    delegateChatIds = [],
+    ownerId = null
   } = await repository.deleteChat(chatId, onlyIf ? { onlyIf } : {});
   // A guarded delete that found the chat changed removed nothing, so there is
   // nothing to cascade into either.
@@ -124,6 +125,17 @@ export async function deleteChatWithCascade(
   );
   // The events that waited for it (messages sent into an answer), each before its claim.
   await attempt(() => deleteEvents(chatId), 'its events', { component, chatId, runId: null });
+  // The copy of the chat shared with an approval request of model routing.
+  if (ownerId) {
+    await attempt(
+      async () =>
+        (await import('../routing/RoutingReviewService.js'))
+          .getRoutingReviewService()
+          .forgetChat(ownerId, chatId),
+      'the copy shared with its approval request',
+      { component, chatId, runId: null }
+    );
+  }
   // The sub-agent chats the chat recorded, each through this cascade. Guarded
   // under the sub-agent chat's lock: only a sub-agent chat of this parent goes.
   const ofThisParent = chat => isDelegateChat(chat) && chat.parentChatId === chatId;

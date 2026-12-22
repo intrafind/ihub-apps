@@ -69,6 +69,7 @@ test('a model that is not cleared is blocked with its ways out', () => {
     reasonRequired: true,
     canDismiss: false,
     canConfirm: false,
+    canRequestReview: true,
     maskKinds: ['iban']
   });
 });
