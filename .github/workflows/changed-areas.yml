@@ -1,32 +1,29 @@
 # Changed areas
 #
-# Called by the pull request workflows as their first job. It lists the files the
+# Called once per pull request, as the first job of pr.yml. It lists the files the
 # pull request changes and says which areas of the repository they touch
-# (scripts/ci-changed-areas.js has the rules). The heavy jobs depend on it and are
-# skipped when their area is not touched: a concept or a docs page does not start
-# the accessibility scan, the browser suites or the server tests.
+# (scripts/ci-changed-areas.js has the rules). pr.yml passes the areas to the
+# workflows it calls, as inputs of the same names, and the heavy jobs are skipped
+# when their area is not touched: a concept or a docs page does not start the
+# accessibility scan, the browser suites or the server tests.
 #
-# A caller gates a job like this:
+# A called workflow gates a job like this:
 #
-#   changes:
-#     if: github.event_name == 'pull_request'
-#     uses: $/.github/workflows/changed-areas.yml
-#     permissions:
-#       contents: read
-#       pull-requests: read
+#   on:
+#     workflow_call:
+#       inputs:
+#         ui: { type: string, default: 'true' }
 #
 #   some-job:
-#     needs: changes
-#     if: ${{ !cancelled() && needs.changes.outputs.ui != 'false' }}
+#     if: ${{ !cancelled() && inputs.ui != 'false' }}
 #
-# The condition compares with 'false', so the job runs when the classification
-# was skipped (a push, a schedule, a manual run) or failed: only a successful
-# classification that says "not touched" skips it. `!cancelled()` keeps a failed
-# classification from skipping the job along with it.
+# The condition compares with 'false', so the job runs when there was no
+# classification (a push, a schedule, a manual run) or it failed: only a successful
+# classification that says "not touched" skips it.
 #
-# A skipped job counts as passed for a required status check, which is why the
-# jobs are skipped this way and never by a `paths:` filter on the workflow: a
-# required check that a pull request never triggers would block it.
+# A skipped job counts as passed for `pr-tests`, the required status check, which
+# waits for every job of pr.yml. That is why jobs are skipped this way and never by
+# a `paths:` filter.
 
 name: Changed areas
 

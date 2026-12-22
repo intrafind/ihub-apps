@@ -1,0 +1,228 @@
+# Pull request
+#
+# Every check of a pull request starts here. One job sorts the changed files into
+# areas (changed-areas.yml, scripts/ci-changed-areas.js); the workflows below are
+# called with those areas and skip what the pull request cannot affect. A workflow
+# whose jobs all need one area is skipped here as a whole, so it adds one row to the
+# checks of the pull request, not one per job.
+#
+# `pr-tests` is the one required status check (ruleset "Require tests on main"). It
+# waits for every job below and fails when one of them failed or was cancelled; a
+# skipped job counts as passed. A new check joins the gate by being called here and
+# named in its `needs`, without a change to the ruleset.
+#
+# Not called here, each with its own pull_request trigger: Walkthrough (advisory,
+# it comments on the pull request), Migration Version Check (re-run for open pull
+# requests on a push to main), Labeler, Nightly (the label run-faults), and the
+# path-filtered Artifact libraries and Nextcloud plugin builds.
+
+name: Pull request
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Changed areas
+    uses: $/.github/workflows/changed-areas.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  # Static checks: no install of the app, no server.
+  lint:
+    name: Lint
+    uses: $/.github/workflows/lint.yml
+    permissions:
+      contents: read
+
+  api-guidelines:
+    name: API guidelines
+    uses: $/.github/workflows/api-guidelines-check.yml
+    permissions:
+      contents: read
+
+  observability-guidelines:
+    name: Observability guidelines
+    uses: $/.github/workflows/observability-guidelines-check.yml
+    permissions:
+      contents: read
+
+  palette-classes:
+    name: Palette classes
+    uses: $/.github/workflows/palette-classes.yml
+    permissions:
+      contents: read
+
+  reuse:
+    name: REUSE
+    uses: $/.github/workflows/reuse.yml
+    permissions:
+      contents: read
+
+  code-scanning:
+    name: Code scanning
+    needs: changes
+    if: ${{ !cancelled() }}
+    uses: $/.github/workflows/code-scanning.yml
+    with:
+      code: ${{ needs.changes.outputs.code }}
+    permissions:
+      contents: read
+      pull-requests: read
+      # Semgrep, zizmor and Trivy upload their findings to code scanning.
+      security-events: write
+
+  # Tests.
+  unit:
+    name: Unit
+    needs: changes
+    # Never skipped: without a code change it runs the docs checks.
+    if: ${{ !cancelled() }}
+    uses: $/.github/workflows/unit-tests.yml
+    with:
+      code: ${{ needs.changes.outputs.code }}
+    permissions:
+      contents: read
+
+  integration:
+    name: Integration
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.server != 'false' }}
+    uses: $/.github/workflows/integration-tests.yml
+    with:
+      server: ${{ needs.changes.outputs.server }}
+    permissions:
+      contents: read
+
+  response-shapes:
+    name: Response shapes
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.server != 'false' }}
+    uses: $/.github/workflows/response-shapes.yml
+    with:
+      server: ${{ needs.changes.outputs.server }}
+    permissions:
+      contents: read
+
+  build:
+    name: Build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
+    uses: $/.github/workflows/build-check.yml
+    with:
+      build: ${{ needs.changes.outputs.build }}
+    permissions:
+      contents: read
+
+  e2e:
+    name: End-to-end
+    needs: changes
+    if: ${{ !cancelled() }}
+    uses: $/.github/workflows/e2e.yml
+    with:
+      suite: pr
+      app: ${{ needs.changes.outputs.app }}
+      server: ${{ needs.changes.outputs.server }}
+      ifinder: ${{ needs.changes.outputs.ifinder }}
+    permissions:
+      contents: read
+      pull-requests: read
+
+  app-builder:
+    name: App builder
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
+    uses: $/.github/workflows/app-builder-e2e.yml
+    with:
+      app: ${{ needs.changes.outputs.app }}
+    permissions:
+      contents: read
+
+  route-crawl:
+    name: Route crawl
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
+    uses: $/.github/workflows/route-crawl.yml
+    with:
+      app: ${{ needs.changes.outputs.app }}
+    permissions:
+      contents: read
+
+  accessibility:
+    name: Accessibility
+    needs: changes
+    if: ${{ !cancelled() }}
+    uses: $/.github/workflows/accessibility.yml
+    with:
+      ui: ${{ needs.changes.outputs.ui }}
+    permissions:
+      contents: read
+
+  security:
+    name: Security
+    needs: changes
+    if: ${{ !cancelled() }}
+    uses: $/.github/workflows/security.yml
+    with:
+      server: ${{ needs.changes.outputs.server }}
+      app: ${{ needs.changes.outputs.app }}
+    permissions:
+      contents: read
+      pull-requests: read
+
+  docker:
+    name: Docker
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.server != 'false' }}
+    uses: $/.github/workflows/docker-check.yml
+    with:
+      server: ${{ needs.changes.outputs.server }}
+    permissions:
+      contents: read
+
+  pr-tests:
+    name: pr-tests
+    needs:
+      - changes
+      - lint
+      - api-guidelines
+      - observability-guidelines
+      - palette-classes
+      - reuse
+      - code-scanning
+      - unit
+      - integration
+      - response-shapes
+      - build
+      - e2e
+      - app-builder
+      - route-crawl
+      - accessibility
+      - security
+      - docker
+    # Runs whatever the jobs above did, so a failed job fails it. Not when the run itself is
+    # cancelled (a newer push replaced it): `always()` would then report a red check on a
+    # commit that is no longer the head of the pull request.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.value.result)\t\(.key)"' | sort
+          failed=$(echo "$RESULTS" | jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key')
+          if [ -n "$failed" ]; then
+            echo "::error::These checks did not pass: $(echo $failed | tr '\n' ' ')"
+            exit 1
+          fi

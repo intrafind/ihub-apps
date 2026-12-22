@@ -39,8 +39,9 @@ import {
   peopleText
 } from '../components/guardrails/guardrailUi';
 
-/** Messages a guardrail fired on: blocked, warned or recorded. */
-const messagesOf = stats => (stats ? stats.blocked + stats.warned + stats.observed : 0);
+/** Messages a guardrail fired on: blocked, warned, masked or recorded. */
+const messagesOf = stats =>
+  stats ? stats.blocked + stats.warned + (stats.masked || 0) + stats.observed : 0;
 
 function BrowserBadge({ browser }) {
   const { t } = useTranslation();

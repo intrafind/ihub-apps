@@ -41,6 +41,10 @@ const NOT_EDIT_PAGES = new Map([
   [
     'AdminCredentialsPage.jsx',
     'a credential is edited in a modal dialog with its own Save; the page holds no draft'
+  ],
+  [
+    'AdminAnnouncementsPage.jsx',
+    'one announcement at a time is written in a form panel with its own Publish; the list is not a draft'
   ]
 ]);
 
