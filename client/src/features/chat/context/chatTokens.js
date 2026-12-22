@@ -24,7 +24,7 @@ export function addTokens(a, b) {
 }
 
 /** What an answer used itself, its tool rounds included, or null. */
-export function answerTokens(message) {
+function answerTokens(message) {
   return tokenPair({
     inputTokens: message?.usage?.promptTokens,
     outputTokens: message?.usage?.completionTokens
@@ -32,23 +32,16 @@ export function answerTokens(message) {
 }
 
 /**
- * The sub-agents an answer started, each with its tokens: from its row, or
- * from the chat's usage for one that ended after the answer.
+ * The tokens of each sub-agent an answer started, from its row: null for one
+ * that has none yet.
  *
  * @param {Object} message
- * @param {Object|null} [chatUsage]
- * @returns {Array<{runId: string, title: string, tokens: Object|null}>}
+ * @returns {Array<Object|null>}
  */
-export function answerSubAgents(message, chatUsage = null) {
+function subAgentTokens(message) {
   return subAgentItemsOf(message?.toolActivity)
     .filter(item => item.child.state !== 'refused')
-    .map(({ id, name, child }) => ({
-      runId: child.runId || id,
-      title: child.title || name || '',
-      tokens:
-        tokenPair(child.tokens) ||
-        tokenPair(chatUsage?.subAgents?.items?.find(item => item.runId === child.runId))
-    }));
+    .map(({ child }) => tokenPair(child.tokens));
 }
 
 /**
@@ -62,7 +55,7 @@ export function usageOfMessages(messages) {
   for (const message of Array.isArray(messages) ? messages : []) {
     if (message?.role !== 'assistant') continue;
     answers = addTokens(answers, answerTokens(message));
-    for (const { tokens } of answerSubAgents(message)) {
+    for (const tokens of subAgentTokens(message)) {
       total += 1;
       delegated = addTokens(delegated, tokens);
     }

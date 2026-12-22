@@ -213,7 +213,7 @@ function ChatInput({
   // pending message (issue #2283). Optional: surfaces without it simply show
   // the pending input's share of the window.
   messages = NO_MESSAGES,
-  // The chat, for the tokens it has used so far (the ring next to the model).
+  // The chat, for the tokens it has used so far (the ring below the input).
   chatId = null,
   // Mirrors the app/user "send chat history" setting. When off, no history is
   // re-sent and the estimate covers the pending message only.
@@ -1708,17 +1708,6 @@ function ChatInput({
               </div>
             )}
 
-            {/* How full the context is, and the tokens the chat has used. */}
-            <ContextUsageButton
-              usage={contextUsage}
-              breakdown={contextBreakdown}
-              chatId={chatId}
-              messages={messages}
-              processing={isProcessing}
-              direction={menuDirection}
-              className={contextUsageTone}
-            />
-
             {/* Model Selector */}
             {showModelSelector && models && models.length > 0 && onModelChange && (
               <ModelSelector
@@ -1906,56 +1895,64 @@ function ChatInput({
         )}
 
         {/* Single tight line below the input: disclaimer centered, ephemeral
-            (incognito) toggle right-aligned under the send button. The active
-            "not saved" notice lives in the status line above the input. */}
-        {(ephemeralToggleAvailable || disclaimer || leadingAction) && (
-          <div className="flex items-center justify-between gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr]">
-            {leadingAction ? (
-              <div className="shrink-0 justify-self-start">{leadingAction}</div>
-            ) : (
-              <span className="hidden sm:block" />
-            )}
-            <div className="min-w-0 flex-1 text-center sm:flex-none">{disclaimer}</div>
-            <div className="shrink-0 justify-self-end">
-              {ephemeralToggleAvailable && (
-                <button
-                  type="button"
-                  onClick={() => onEphemeralChange(!ephemeral)}
-                  disabled={isInputDisabled || isProcessing}
-                  aria-pressed={ephemeral}
-                  // Explicit name: below `sm` the visible label is hidden, and
-                  // a `title` alone is an unreliable accessible name.
-                  aria-label={t('chat.ephemeral.label', 'Incognito mode')}
-                  title={
-                    ephemeral
-                      ? t(
-                          'chat.ephemeral.disable',
-                          'Turn off incognito — keep this chat in your history'
-                        )
-                      : t(
-                          'chat.ephemeral.enable',
-                          'Turn on incognito — the chat is not saved to your history'
-                        )
-                  }
-                  className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
-                    ephemeral
-                      ? 'bg-violet-100 text-violet-700 hover:bg-violet-200 dark:bg-violet-900/50 dark:text-violet-300 dark:hover:bg-violet-900/70'
-                      : 'text-gray-500 hover:text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-gray-300 dark:hover:bg-gray-700'
-                  }`}
-                >
-                  <Icon name="ghost" size="sm" solid={ephemeral} />
-                  {/* Icon-only below `sm` (phones and the Outlook taskpane):
+            (incognito) toggle and the ring with the context and the chat's
+            tokens right-aligned under the send button. The active "not saved"
+            notice lives in the status line above the input. */}
+        <div className="flex items-center justify-between gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr]">
+          {leadingAction ? (
+            <div className="shrink-0 justify-self-start">{leadingAction}</div>
+          ) : (
+            <span className="hidden sm:block" />
+          )}
+          <div className="min-w-0 flex-1 text-center sm:flex-none">{disclaimer}</div>
+          <div className="flex shrink-0 items-center gap-1 justify-self-end">
+            {ephemeralToggleAvailable && (
+              <button
+                type="button"
+                onClick={() => onEphemeralChange(!ephemeral)}
+                disabled={isInputDisabled || isProcessing}
+                aria-pressed={ephemeral}
+                // Explicit name: below `sm` the visible label is hidden, and
+                // a `title` alone is an unreliable accessible name.
+                aria-label={t('chat.ephemeral.label', 'Incognito mode')}
+                title={
+                  ephemeral
+                    ? t(
+                        'chat.ephemeral.disable',
+                        'Turn off incognito — keep this chat in your history'
+                      )
+                    : t(
+                        'chat.ephemeral.enable',
+                        'Turn on incognito — the chat is not saved to your history'
+                      )
+                }
+                className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
+                  ephemeral
+                    ? 'bg-violet-100 text-violet-700 hover:bg-violet-200 dark:bg-violet-900/50 dark:text-violet-300 dark:hover:bg-violet-900/70'
+                    : 'text-gray-500 hover:text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-gray-300 dark:hover:bg-gray-700'
+                }`}
+              >
+                <Icon name="ghost" size="sm" solid={ephemeral} />
+                {/* Icon-only below `sm` (phones and the Outlook taskpane):
                       the label cost ~110px of the row and pushed the
                       disclaimer onto a third line. The button's `title` and
                       `aria-pressed` still name it for assistive tech. */}
-                  <span className="hidden sm:inline">
-                    {t('chat.ephemeral.label', 'Incognito mode')}
-                  </span>
-                </button>
-              )}
-            </div>
+                <span className="hidden sm:inline">
+                  {t('chat.ephemeral.label', 'Incognito mode')}
+                </span>
+              </button>
+            )}
+            <ContextUsageButton
+              usage={contextUsage}
+              breakdown={contextBreakdown}
+              chatId={chatId}
+              messages={messages}
+              processing={isProcessing}
+              direction={menuDirection}
+              className={contextUsageTone}
+            />
           </div>
-        )}
+        </div>
       </div>
     </>
   );

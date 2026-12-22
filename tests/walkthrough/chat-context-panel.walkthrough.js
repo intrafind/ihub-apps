@@ -6,7 +6,7 @@ import { USER, defineWalkthrough } from './kit.js';
 
 /**
  * What fills a chat's context (#4486) and the tokens the chat has used: after
- * an answer, the ring next to the model opens a panel with the app's
+ * an answer, the ring below the input opens a panel with the app's
  * instructions, the tools, the conversation and the tool results, the room
  * kept for the answer, what is still free, and the chat's tokens. The model is the e2e stub; cleanup deletes the chat.
  */

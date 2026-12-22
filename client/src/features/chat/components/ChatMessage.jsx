@@ -1496,7 +1496,6 @@ function ChatMessage({
                   modelId={message.modelId}
                   routing={message.routing}
                   failover={message.failover}
-                  message={message}
                   newest={isLatestAssistantMessage}
                 />
               )}

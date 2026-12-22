@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The tokens a chat used: the ring in the chat input with its panel, the row
+ * The tokens a chat used: the ring below the chat input with its panel, the row
  * of a sub-agent and the "About this answer" popover.
  */
 import '@testing-library/jest-dom';
@@ -11,10 +11,7 @@ import { MemoryRouter } from 'react-router-dom';
 import ContextUsageButton from '../../../client/src/features/chat/context/ContextUsageButton';
 import AnswerBasis from '../../../client/src/features/chat/components/AnswerBasis';
 import { SubAgentRow } from '../../../client/src/features/chat/components/SubAgentRow';
-import {
-  answerSubAgents,
-  usageOfMessages
-} from '../../../client/src/features/chat/context/chatTokens';
+import { usageOfMessages } from '../../../client/src/features/chat/context/chatTokens';
 import { fetchChatUsage } from '../../../client/src/api';
 
 const mockEn = require('../../../shared/i18n/en.json');
@@ -75,11 +72,6 @@ const chatUsage = {
 beforeEach(() => fetchChatUsage.mockReset());
 
 describe('chatTokens', () => {
-  it('takes a background sub-agent from the chat, and leaves out a refused one', () => {
-    expect(answerSubAgents(answer).map(agent => agent.tokens)).toEqual([pair(20000, 900), null]);
-    expect(answerSubAgents(answer, chatUsage)[1].tokens).toEqual(pair(40000, 1050));
-  });
-
   it('adds up the messages of a chat that is not stored', () => {
     expect(usageOfMessages(messages)).toMatchObject({
       ...pair(21200, 1200),
@@ -148,37 +140,36 @@ describe('ContextUsageButton', () => {
   });
 });
 
-describe('the tokens of one answer', () => {
-  it('lists the answer, each sub-agent and their total', async () => {
-    fetchChatUsage.mockResolvedValue(chatUsage);
+describe('the tokens under an answer', () => {
+  const openAbout = props => {
     render(
       <MemoryRouter>
-        <AnswerBasis answerBasis={[{ kind: 'model' }]} chatId="chat-1" message={answer} />
+        <AnswerBasis answerBasis={[{ kind: 'model' }]} {...props} />
       </MemoryRouter>
     );
+    expect(fetchChatUsage).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('answer-basis-chip'));
-    const section = screen.getByTestId('answer-basis-tokens');
+  };
+
+  it('is one line with the total of the chat, however many sub-agents it has', async () => {
+    fetchChatUsage.mockResolvedValue(chatUsage);
+    openAbout({ chatId: 'chat-1' });
     await waitFor(() =>
-      expect([...section.querySelectorAll('dl > div')].map(row => row.textContent)).toEqual([
-        'Answer1,200 in · 300 out',
-        'Sub-agent: Read the policy20,000 in · 900 out',
-        'Sub-agent: Compare prices40,000 in · 1,050 out',
-        'Total61,200 in · 2,250 out'
-      ])
+      expect(screen.getByTestId('answer-basis-tokens')).toHaveTextContent(
+        'TokensUsed in this chat61,300 in · 2,260 out'
+      )
     );
+    expect(screen.getByTestId('answer-basis-tokens')).not.toHaveTextContent('Read the policy');
   });
 
-  it('shows nothing for an answer without figures, and reads the chat only when one is missing', () => {
-    render(
-      <MemoryRouter>
-        <AnswerBasis
-          answerBasis={[{ kind: 'model' }]}
-          chatId="chat-1"
-          message={{ role: 'assistant' }}
-        />
-      </MemoryRouter>
-    );
-    fireEvent.click(screen.getByTestId('answer-basis-chip'));
+  it('is left out when the usage of the chat cannot be read', async () => {
+    fetchChatUsage.mockRejectedValue(new Error('404'));
+    openAbout({ chatId: 'chat-1' });
+    await waitFor(() => expect(screen.queryByTestId('answer-basis-tokens')).toBeNull());
+  });
+
+  it('is left out without a chat', () => {
+    openAbout({});
     expect(screen.queryByTestId('answer-basis-tokens')).toBeNull();
     expect(fetchChatUsage).not.toHaveBeenCalled();
   });

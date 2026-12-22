@@ -671,8 +671,6 @@
       "total": "Total",
       "note": "Every message sends the conversation again, so the total grows faster than the context.",
       "section": "Tokens",
-      "answer": "Answer",
-      "subAgent": "Sub-agent: {{title}}",
       "inOut": "{{input}} in · {{output}} out"
     },
     "contextPanel": {

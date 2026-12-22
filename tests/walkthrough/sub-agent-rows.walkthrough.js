@@ -99,7 +99,7 @@ defineWalkthrough({
         'The list shows both sub-agents under one headline. Each row names its task, shows the state Done, how long it worked and the tokens it used, links its report, and says it left one open question.'
     });
 
-    // 3 · The tokens: the whole chat, and this answer.
+    // 3 · The tokens of the chat: split in the ring's panel, one total under an answer.
     await d.step(3, 'What the chat used, sub-agents apart');
     await d.click(visible(page.getByTestId('context-usage-button')));
     const tokens = visible(page.getByTestId('context-usage-panel'));
@@ -115,17 +115,17 @@ defineWalkthrough({
         '"Used in this chat" lists the input and output tokens of the answers, of the two sub-agents and of the titles and checks, and the total.'
     });
     await page.keyboard.press('Escape');
-    await d.step(4, 'What this answer and each sub-agent used');
+    await d.step(4, 'The total under an answer');
     await d.click(visible(page.getByTestId('answer-basis-chip')));
     const about = visible(page.getByTestId('answer-basis-tokens'));
-    await expect(about).toBeVisible();
+    await expect(about).toContainText(t('chat.tokens.title'));
     await about.evaluate(el => el.scrollIntoView({ block: 'nearest' }));
     await d.pause();
     await d.shot({
       slug: '04-answer-tokens',
-      title: 'The tokens of one answer',
+      title: 'The total under an answer',
       description:
-        '"About this answer" lists the tokens of the answer, of each of its two sub-agents by task, and their total.'
+        '"About this answer" shows on one line how many tokens the whole chat has used, its sub-agents included.'
     });
     await page.keyboard.press('Escape');
 

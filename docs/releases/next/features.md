@@ -247,13 +247,13 @@ Switch it on in **Admin → Security → Tool approval** (`toolApproval.review`)
 
 **For:** users · **Available:** on by default
 
-Select the ring next to the model to see how many tokens the chat has used so far. Its sub-agents have
+Select the ring to the right of **Incognito mode** to see how many tokens the chat has used so far. Its sub-agents have
 their own line, so you see how much of the total is theirs.
 
 - The ring fills with the model's context window. Its panel lists what is in there: instructions,
   tools, the conversation and tool results, and what is still free.
 - Each finished sub-agent shows its tokens in its row.
-- **AI-generated** under an answer lists the tokens of that answer and of each of its sub-agents.
+- **AI-generated** under an answer shows the total of the chat.
 
 The ring replaces the token counter above the chat input.
 

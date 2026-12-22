@@ -22,7 +22,7 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 function UsageRing({ ratio }) {
   const filled = Math.min(1, Math.max(0, ratio || 0)) * RING_LENGTH;
   return (
-    <svg viewBox="0 0 20 20" className="h-5 w-5 -rotate-90" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 20 20" className="h-4 w-4 -rotate-90" fill="none" aria-hidden="true">
       <circle cx="10" cy="10" r={RING_RADIUS} strokeWidth="2.5" className="stroke-line-control" />
       {filled > 0 && (
         <circle
@@ -215,7 +215,7 @@ function ChatTotalSection({ total, loading, n, t }) {
 }
 
 /**
- * The context indicator of the chat input, a ring that fills with the window,
+ * The context indicator below the chat input, a ring that fills with the window,
  * and, on click, what fills the window (#4486) and the tokens the whole chat
  * has used, its sub-agents apart. The ring is there without a known context
  * window too: the panel then shows only the chat's tokens.
@@ -263,7 +263,7 @@ export default function ContextUsageButton({
       <button
         ref={buttonRef}
         type="button"
-        className={`inline-flex items-center rounded-control p-2 transition-colors hover:bg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${className}`}
+        className={`inline-flex items-center rounded-control p-1 transition-colors hover:bg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${className}`}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         aria-label={label}
@@ -280,7 +280,7 @@ export default function ContextUsageButton({
           role="region"
           aria-label={t('chat.tokens.button', 'Token usage')}
           style={panelStyle}
-          className={`absolute ${side === 'bottom' ? 'top-full mt-2' : 'bottom-full mb-2'} end-0 z-30 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto whitespace-normal rounded-lg border border-line bg-surface p-3 text-start text-xs text-fg-secondary shadow-lg [&>*+*]:mt-3 [&>*+*]:border-t [&>*+*]:border-line-subtle [&>*+*]:pt-3`}
+          className={`absolute ${side === 'bottom' ? 'top-full mt-2' : 'bottom-full mb-2'} end-0 z-30 w-80 max-w-[calc(100vw-2rem)] max-h-[80vh] overflow-y-auto whitespace-normal rounded-lg border border-line bg-surface p-3 text-start text-xs text-fg-secondary shadow-lg [&>*+*]:mt-3 [&>*+*]:border-t [&>*+*]:border-line-subtle [&>*+*]:pt-3`}
           data-testid="context-usage-panel"
         >
           {usage && breakdown && <ContextSection usage={usage} breakdown={breakdown} n={n} t={t} />}

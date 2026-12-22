@@ -339,8 +339,6 @@
       "total": "Gesamt",
       "note": "Jede Nachricht sendet die Unterhaltung erneut. Deshalb wächst die Summe schneller als der Kontext.",
       "section": "Tokens",
-      "answer": "Antwort",
-      "subAgent": "Sub-Agent: {{title}}",
       "inOut": "{{input}} Eingabe · {{output}} Ausgabe"
     },
     "contextPanel": {
