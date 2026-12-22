@@ -33,7 +33,8 @@ export function _resetChildOutcomes() {
  * Record how a call ended.
  *
  * @param {string} childRunId - the run id the call gave its child
- * @param {{state: string, report?: Object, openQuestions?: number, refusal?: Object}} outcome
+ * @param {{state: string, report?: Object, openQuestions?: number, refusal?: Object,
+ *   tokens?: {inputTokens: number, outputTokens: number}}} outcome
  */
 export function recordOutcome(childRunId, outcome) {
   if (outcomes.size >= MAX_OUTCOMES && !outcomes.has(childRunId)) {
@@ -44,8 +45,8 @@ export function recordOutcome(childRunId, outcome) {
 
 /**
  * How the call that gave this child its run id ended, as its `tool/completed`
- * frame says it: `{ state, report?, openQuestions?, refusal? }`, or null for a
- * call that has not ended in this process.
+ * frame says it: `{ state, report?, openQuestions?, refusal?, tokens? }`, or null
+ * for a call that has not ended in this process.
  *
  * @param {string} childRunId
  * @returns {Object|null}

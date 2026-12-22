@@ -5579,6 +5579,26 @@
       ]
     }
   },
+  "GET /api/chats/:chatId/usage": {
+    "status": 200,
+    "shape": {
+      "answers": {
+        "inputTokens": "number",
+        "outputTokens": "number"
+      },
+      "helpers": {
+        "inputTokens": "number",
+        "outputTokens": "number"
+      },
+      "inputTokens": "number",
+      "outputTokens": "number",
+      "subAgents": {
+        "count": "number",
+        "inputTokens": "number",
+        "outputTokens": "number"
+      }
+    }
+  },
   "GET /api/configs/mimetypes": {
     "status": 200,
     "shape": {

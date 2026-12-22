@@ -79,6 +79,8 @@ const CanvasChatPanel = ({
         )}
         <ChatInput
           app={app}
+          chatId={chatId}
+          messages={messages}
           value={inputValue}
           onChange={onInputChange}
           onSubmit={onSubmit}

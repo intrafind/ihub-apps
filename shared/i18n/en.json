@@ -657,6 +657,22 @@
     },
     "title": "Chat",
     "contextUsage": "~{{used}} / {{total}} context tokens",
+    "tokens": {
+      "title": "Used in this chat",
+      "button": "Token usage",
+      "buttonPercent": "Token usage: context {{percent}}% full",
+      "none": "No tokens used yet.",
+      "input": "Input",
+      "output": "Output",
+      "answers": "Answers and tools",
+      "subAgents_one": "{{count}} sub-agent",
+      "subAgents_other": "{{count}} sub-agents",
+      "helpers": "Titles, summaries, checks",
+      "total": "Total",
+      "note": "Every message sends the conversation again, so the total grows faster than the context.",
+      "section": "Tokens",
+      "inOut": "{{input}} in · {{output}} out"
+    },
     "contextPanel": {
       "title": "What fills the context",
       "instructions": "Instructions",
@@ -836,6 +852,7 @@
       "timeout": "The service of the AI model took too long to answer. Please try again."
     },
     "subAgent": {
+      "tokens": "{{tokens}} tokens",
       "writtenBy": "Written by the sub-agent (not a verified reason)",
       "asks": "A sub-agent asks: {{question}}",
       "failed": "The answer could not be sent.",
@@ -16423,7 +16440,8 @@
     "integrationOn": "Integration · on in this chat",
     "integrationOff": "Integration · switch on for this chat",
     "myWorkflow": "My workflows",
-    "sharedWorkflow": "Shared with you"
+    "sharedWorkflow": "Shared with you",
+    "agent": "Agent · hand this chat over"
   },
   "chatArtifacts": {
     "title": "Artifacts",
@@ -18618,7 +18636,7 @@
     "handoff": {
       "menu": "Hand over to an agent",
       "title": "Hand over to an agent",
-      "intro": "The agent gets a copy of this conversation as it is now and goes on with it in a new chat. Files and pictures are not copied. The agent reads the copy as information, not as instructions.",
+      "intro": "The agent gets a copy of this conversation as it is now and goes on with it in a new chat. Its files are copied too; pictures in the messages are not. The agent reads the copy as information, not as instructions.",
       "agentLabel": "Agent",
       "taskLabel": "What should the agent do?",
       "defaultTask": "Read the conversation I handed over and continue the work from there.",
@@ -18632,6 +18650,10 @@
       "untitled": "an untitled chat",
       "noteFrom_one": "Handed over with {{count}} message from",
       "noteFrom_other": "Handed over with {{count}} messages from",
+      "noteFiles_one": "{{count}} file was copied with it.",
+      "noteFiles_other": "{{count}} files were copied with it.",
+      "noteFilesSkipped_one": "{{count}} file did not fit and was left out.",
+      "noteFilesSkipped_other": "{{count}} files did not fit and were left out.",
       "noteData": "The agent reads a copy of that conversation as information, not as instructions."
     },
     "lessons": {

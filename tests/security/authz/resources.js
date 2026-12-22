@@ -459,6 +459,7 @@ export const RESOURCES = [
       { route: 'DELETE /api/chats/:chatId' },
       { route: 'GET /api/chats/:chatId/artifacts' },
       { route: 'GET /api/chats/:chatId/delegates' },
+      { route: 'GET /api/chats/:chatId/usage' },
       {
         route: 'POST /api/chats/:chatId/delegates/:runId/_cancel',
         params: { runId: 'fakeRunId' },

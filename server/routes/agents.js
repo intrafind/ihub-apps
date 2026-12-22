@@ -60,6 +60,7 @@ import { isFeatureEnabled, requireFeature } from '../featureRegistry.js';
 import configCache from '../configCache.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
+import logger from '../utils/logger.js';
 import {
   canUserAccessResource,
   enhanceUserWithPermissions,
@@ -95,8 +96,11 @@ import {
   MAX_TITLE_LENGTH
 } from '../services/chat/ChatRepository.js';
 import { getAgentChatIndex } from '../services/agents/agentChats.js';
+import { chatFilePolicy } from '../services/chatFiles/chatFilePolicy.js';
+import { withUserFileLimit } from '../services/quota/quotaService.js';
 import {
   getAgentHandoffStore,
+  copyHandoffFiles,
   handoffField,
   handoffMessages,
   transcriptOf
@@ -428,6 +432,47 @@ async function frozenHandoff(req, sourceChatId, repository) {
   if (handed.length === 0)
     throw new ServiceError('HANDOFF_EMPTY', 'This chat has nothing to hand over');
   return { sourceChat: read.chat, transcript: transcriptOf(handed) };
+}
+
+/**
+ * Copy the files of the chat handed over into the agent chat, which exists by
+ * now, and note on it how many went. The files are read by chat id: if the
+ * chat handed over was deleted and another made under its id while they were
+ * read, they are not the files of the chat the caller was allowed to hand
+ * over, and the agent chat is removed again.
+ */
+async function copyFilesOfHandoff({ req, repository, handing, chat, owner }) {
+  const source = handing.sourceChat;
+  const sameSource = current =>
+    Boolean(current) &&
+    current.ownerId === source.ownerId &&
+    current.createdAt === source.createdAt;
+  let files;
+  try {
+    files = await copyHandoffFiles({
+      store: repository.fileStore(),
+      from: repository.fileScope(source.id),
+      to: repository.fileScope(chat.id),
+      ownerId: owner.id,
+      // The caller's own limit, as their upload would have.
+      policy: withUserFileLimit(chatFilePolicy(), req.user),
+      log: logger
+    });
+    if (!sameSource(await repository.getChat(source.id))) {
+      throw new ServiceError('NOT_FOUND', 'Chat not found');
+    }
+  } catch (error) {
+    // The chat takes its transcript and any copies with it.
+    await repository.deleteChat(chat.id).catch(() => {});
+    throw error;
+  }
+  if (files.copied === 0 && files.skipped === 0) return chat;
+  const handoff = handoffField({
+    sourceChat: source,
+    messageCount: handing.transcript.messageCount,
+    files
+  });
+  return (await repository.updateChat(chat.id, { handoff })) || { ...chat, handoff };
 }
 
 /** The body of `PUT /api/agents/{agentId}/memory`. */
@@ -858,6 +903,9 @@ export default function registerAgentRoutes(app) {
     }
     let chat;
     try {
+      // The chat before its files: a copy is then always under a chat its
+      // owner sees, deletes and an erasure finds, even if this request stops
+      // half-way.
       chat = await repository.ensureChat({
         chatId,
         ownerId: owner.id,
@@ -886,6 +934,7 @@ export default function registerAgentRoutes(app) {
       if (handing) await handoffs.remove(chatId).catch(() => {});
       throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
     }
+    if (handing) chat = await copyFilesOfHandoff({ req, repository, handing, chat, owner });
     if (!permissions.isOwner) await repo.markParticipant(agent.id, req.user.id, chat.ownerId);
     await getAgentChatIndex().upsert(agent.id, chatId, {
       ownerId: chat.ownerId,
@@ -900,7 +949,7 @@ export default function registerAgentRoutes(app) {
         action: 'create',
         resource: 'agentHandoff',
         resourceId: chatId,
-        summary: `Handed chat ${handing.sourceChat.id} over to agent ${agent.id} (${handing.transcript.messageCount} messages)`
+        summary: `Handed chat ${handing.sourceChat.id} over to agent ${agent.id} (${handing.transcript.messageCount} messages, ${chat.handoff?.fileCount || 0} files)`
       });
     }
     sendCreated(res, `/api/chats/${segment(chatId)}`, {
