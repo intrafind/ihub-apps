@@ -381,6 +381,33 @@ describe('the consent: whose runs it covers', () => {
   });
 });
 
+describe('the consent: the scope a run was prepared with', () => {
+  it("does not cover a run prepared with the person's own skills after they are turned off", async () => {
+    const made = await drive(admin.create, {
+      user: PUBLISHER,
+      body: {
+        name: 'Prepared digest',
+        goal: 'Sum up the offers',
+        access: { groups: ['publishers'] }
+      }
+    });
+    assert.equal(made.statusCode, 201, JSON.stringify(made.body));
+    await getAgentRepository().setUserSettableFields(made.body.id, ['skills'], { actor: ADMIN });
+    const stored = await getAgentRepository().get(made.body.id);
+    // The run started while the person had skills on.
+    const prepared = consentScopeHash({ ...stored, content: { ...stored.content, skills: true } });
+    // Then they turned skills off, and an administrator gave the consent.
+    await drive(route.give, { user: ADMIN, params: { agentId: made.body.id } });
+    const has = scopeHash => agentHasConsent(made.body.id, { principalId: MEMBER.id, scopeHash });
+    assert.equal(await has(prepared), false, 'the run keeps the wider scope');
+    assert.equal(
+      await has(consentScopeHash(stored)),
+      true,
+      'a run prepared with the consented scope'
+    );
+  });
+});
+
 describe('the consent at the call', () => {
   it('is read at every call: withdrawn mid-run, the next external write waits', async () => {
     const agent = await personalAgent();

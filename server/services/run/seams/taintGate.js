@@ -100,7 +100,8 @@ async function consentOfRun(run) {
   const { agentHasConsent } = await import('../../agents/consent.js');
   return agentHasConsent(run.agentId, {
     principalId: run.principal?.id ?? null,
-    agentVersion: run.agentVersion ?? null
+    agentVersion: run.agentVersion ?? null,
+    scopeHash: run.agentScopeHash ?? null
   });
 }
 
