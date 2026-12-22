@@ -478,6 +478,19 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
   stopped or not taken), `lost` (a decision that came after another one) and `integrity` (a
   stored record that does not verify; it is never applied). A steady `integrity` count means
   records were edited outside iHub or the installation key was replaced.
+- `ihub.notifications` - counter of the notifications of the notification center, by
+  `ihub.notification.kind` (`run.finished`, `run.failed`, `workflow.finished`, `workflow.failed`,
+  `subagent.reported`, `followup.woke`, `notice`, `chat.answered`, `share.received`,
+  `project.added`, `project.documents_changed`, `project.default_app_changed`) and
+  `ihub.notification.outcome`: `created`, `duplicate` (another worker already told the person about
+  the same event), `muted` (the person muted the task, chat or project), `disabled` (the feature is
+  off), `invalid` (a producer sent a malformed notification: a bug) and `error` (storage failed; the
+  run that caused it is not affected). A steady `error` or `invalid` count needs a look.
+- `ihub.notifications.source.errors` - counter of failed reads of another system for the
+  notification center, by `ihub.notification.source` (`ifinder`: its announcements) and
+  `ihub.notification.reason` (`timeout`, `network`, `unauthorized`, `status`, `invalid_body`,
+  `no_token`). The list is shown without that source. A steady count means iFinder's
+  notification API is down or refuses iHub's tokens.
 - `ihub.run_job.events` - counter by `ihub.run_job.event` (`admitted`, `refused` over the queue
   quota, `claimed`, `done`, `failed`, `cancelled`, `waiting`, `interrupted` = settled after the
   process that held the run ended, without continuing it, `recovered` = a claim that stopped
@@ -590,7 +603,7 @@ iHub product counters & gauges:
   mode both are the **union** over the workers (a project used on three workers is
   one project), refreshed about every 10 seconds
 - `ihub.retention.deleted` - counter of what the retention sweeps deleted, by
-  `ihub.retention.kind` (`chat`, `original_file`) and `ihub.retention.rule` (`age`, `count`,
+  `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`) and `ihub.retention.rule` (`age`, `count`,
   `temporary`). A chat counts once with everything it takes along; an original file counts
   when its original is discarded and its text kept. Per process: sum across workers
 - `ihub.agents.goal.checks` - counter of the goal checks of agent runs that work until done
@@ -630,13 +643,17 @@ iHub product counters & gauges:
   content guardrail checks (`contents/config/guardrails.json`), one per guardrail and request or answer, by
   `guardrail.stage` (`input`, `output`), `guardrail.detector` (`builtin`, `regex`, `wordlist`,
   `secrets`, `mixed` when several fired, `none` when nothing did), `guardrail.outcome` (`pass`,
-  `hit`, `error`, `timeout`) and `guardrail.action` (`pass`, `observe`, `warn`, `block`). The
+  `hit`, `error`, `timeout`) and `guardrail.action` (`pass`, `observe`, `mask`, `warn`, `block`). The
   histogram carries the stage and, for a failed check, `error.type`. The guardrail id is not a
   label: admins name guardrails. What was found is in the guardrail events
   (`contents/data/guardrail-events/`) as kinds and counts, never the text. A request of 256 KB or
   more is checked in the guardrail check thread; its `guardrail input` span then has
   `ihub.guardrail.thread: true` and a child span `guardrail check_thread`, and a failed thread logs
   a warning and is checked on the event loop
+- `ihub.guardrail.masked` - counter of the values that a guardrail with the action `mask`
+  replaced by placeholders in a model call that was sent (the provider answered), by `guardrail.stage` (`input`). A value counts once
+  per call however often it occurs. The metric carries neither values nor placeholders. The chat
+  and, with run-log recording on, the run log keep the original messages, masked values included
 - `ihub.guardrail.thread.jobs` + `ihub.guardrail.thread.duration` - counter and histogram
   (seconds, from hand-over until it settled, waiting included) of the requests checked in the guardrail
   check thread, by `guardrail.thread_outcome`: `ok`, `error` (the check failed in the thread),

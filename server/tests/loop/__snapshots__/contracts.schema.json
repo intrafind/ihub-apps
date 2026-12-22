@@ -3259,7 +3259,7 @@
               },
               "kind": {
                 "type": "string",
-                "enum": ["warning", "blocked"]
+                "enum": ["warning", "blocked", "masked"]
               },
               "stage": {
                 "type": "string",
@@ -3307,6 +3307,34 @@
                     "custom"
                   ]
                 }
+              },
+              "counts": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "enum": [
+                    "email",
+                    "phone",
+                    "iban",
+                    "creditCard",
+                    "deTaxId",
+                    "providerKey",
+                    "privateKey",
+                    "secret",
+                    "word",
+                    "custom"
+                  ]
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "nonText": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "message": {
                 "type": "string",
@@ -7257,7 +7285,7 @@
               },
               "kind": {
                 "type": "string",
-                "enum": ["warning", "blocked"]
+                "enum": ["warning", "blocked", "masked"]
               },
               "stage": {
                 "type": "string",
@@ -7305,6 +7333,34 @@
                     "custom"
                   ]
                 }
+              },
+              "counts": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "enum": [
+                    "email",
+                    "phone",
+                    "iban",
+                    "creditCard",
+                    "deTaxId",
+                    "providerKey",
+                    "privateKey",
+                    "secret",
+                    "word",
+                    "custom"
+                  ]
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "nonText": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "message": {
                 "type": "string",

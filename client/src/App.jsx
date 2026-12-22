@@ -30,6 +30,9 @@ const SharedChatPage = lazyWithRetry(() => import('./features/chat/pages/SharedC
 const ArtifactPage = lazyWithRetry(() => import('./features/chat/pages/ArtifactPage'));
 const TasksPage = lazyWithRetry(() => import('./features/tasks/pages/TasksPage'));
 const ActivityPage = lazyWithRetry(() => import('./features/activity/pages/ActivityPage'));
+const NotificationsPage = lazyWithRetry(
+  () => import('./features/notifications/pages/NotificationsPage')
+);
 const AgentChatPage = lazyWithRetry(() => import('./features/agents/pages/AgentChatPage'));
 const AgentsPage = lazyWithRetry(() => import('./features/agents/pages/AgentsPage'));
 const AgentPage = lazyWithRetry(() => import('./features/agents/pages/AgentPage'));
@@ -166,6 +169,9 @@ const AdminLoggingPage = lazyWithRetry(() => import('./features/admin/pages/Admi
 const AdminVoiceInputPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminVoiceInputPage')
 );
+const AdminOpenSearchPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminOpenSearchPage')
+);
 const AdminTelemetryPage = lazyWithRetry(() => import('./features/admin/pages/AdminTelemetryPage'));
 const AdminSystemResourcesPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminSystemResourcesPage')
@@ -181,6 +187,9 @@ const AdminChatHistoryPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminChatHistoryPage')
 );
 const AdminFeaturesPage = lazyWithRetry(() => import('./features/admin/pages/AdminFeaturesPage'));
+const AdminAnnouncementsPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminAnnouncementsPage')
+);
 const AdminAuditLogPage = lazyWithRetry(() => import('./features/admin/pages/AdminAuditLogPage'));
 const AdminChangelogPage = lazyWithRetry(() => import('./features/admin/pages/AdminChangelogPage'));
 const AdminDocsPage = lazyWithRetry(() => import('./features/admin/pages/AdminDocsPage'));
@@ -251,6 +260,7 @@ import { useChatHistoryRouteState } from './shared/hooks/useChats';
 import { useScheduledTasksRouteState } from './features/tasks/hooks/useScheduledTasks';
 import { useProjectsRouteState } from './features/projects/hooks/useProjects';
 import { useActivityRouteState } from './features/activity/hooks/useMyActivity';
+import { useNotificationsRouteState } from './features/notifications/hooks/useNotifications';
 
 import { useIFinderSearchRouteState } from './features/ifinder-search/useIFinderSearch';
 // Lazy load Teams features (only needed in Microsoft Teams environment)
@@ -317,6 +327,19 @@ function ActivityRoute() {
   return (
     <Suspense fallback={<AdminLoading />}>
       <ActivityPage />
+    </Suspense>
+  );
+}
+
+// Notifications: the Activity tab with every notification of the viewer. Gated
+// by the feature `notifications`, like ActivityRoute by `activity`.
+function NotificationsRoute() {
+  const state = useNotificationsRouteState();
+  if (state === 'loading') return <AdminLoading />;
+  if (state === 'unavailable') return <NotFound />;
+  return (
+    <Suspense fallback={<AdminLoading />}>
+      <NotificationsPage />
     </Suspense>
   );
 }
@@ -636,6 +659,7 @@ function App({ router = 'browser' } = {}) {
           />
           {/* Activity — gated in the element (see ActivityRoute). */}
           <Route path="activity" element={<ActivityRoute />} />
+          <Route path="activity/notifications" element={<NotificationsRoute />} />
           {/* User projects — gated in the element (see ProjectsRoute). */}
           <Route path="projects" element={<ProjectsRoute component={ProjectsPage} />} />
           <Route path="projects/:projectId" element={<ProjectsRoute component={ProjectPage} />} />
@@ -1021,6 +1045,12 @@ function App({ router = 'browser' } = {}) {
                 element={<LazyAdminRoute component={AdminVoiceInputPage} />}
               />
             )}
+            {showAdminPage('system') && (
+              <Route
+                path="opensearch"
+                element={<LazyAdminRoute component={AdminOpenSearchPage} />}
+              />
+            )}
 
             {/* Observability - Audit Log */}
             <Route path="audit-log" element={<LazyAdminRoute component={AdminAuditLogPage} />} />
@@ -1030,6 +1060,12 @@ function App({ router = 'browser' } = {}) {
             <Route path="docs/*" element={<LazyAdminRoute component={AdminDocsPage} />} />
             {showAdminPage('features') && (
               <Route path="features" element={<LazyAdminRoute component={AdminFeaturesPage} />} />
+            )}
+            {showAdminPage('announcements') && (
+              <Route
+                path="announcements"
+                element={<LazyAdminRoute component={AdminAnnouncementsPage} />}
+              />
             )}
             {showAdminPage('system') && (
               <Route path="security" element={<LazyAdminRoute component={AdminSecurityPage} />} />

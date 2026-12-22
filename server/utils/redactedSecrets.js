@@ -114,6 +114,8 @@ export const PLATFORM_SECRET_PATHS = Object.freeze([
   Object.freeze({ path: 'localAuth.jwtSecret' }),
   Object.freeze({ path: 'speech.azure.subscriptionKey' }),
   Object.freeze({ path: 'storage.blobs.s3.secretAccessKey' }),
+  Object.freeze({ path: 'opensearch.password' }),
+  Object.freeze({ path: 'opensearch.apiKey' }),
   Object.freeze({ path: 'proxyAuth.jwtProviders[].jwkUrl', kind: 'url' }),
   // Every OTLP exporter header (`Authorization: Bearer …`, API keys).
   Object.freeze({ path: 'telemetry.exporters.otlp.headers.*' })

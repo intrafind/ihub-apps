@@ -12,6 +12,7 @@ import logger from '../utils/logger.js';
 import { errorTypeOf } from './spans.js';
 import { SURFACES } from '../services/usage/callRecord.js';
 import { CLIENT_CHANNELS } from './channel.js';
+import { NOTIFICATION_KINDS } from '../../shared/notifications/kinds.js';
 
 // Spec buckets for the per-inference token histograms (in tokens)
 const TOKEN_USAGE_BUCKETS = [
@@ -106,6 +107,11 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the events that wait for a chat (`services/run/events/EventQueue.js`): closed sets
   'ihub.chat_event.type',
   'ihub.chat_event.outcome',
+  // the notification center (`services/notifications/`): closed sets
+  'ihub.notification.kind',
+  'ihub.notification.outcome',
+  'ihub.notification.source',
+  'ihub.notification.reason',
   // iFinder browser and project items (#4098, plan 4.8): closed sets, `other` outside them
   'ihub.ifinder.operation',
   'ihub.ifinder.outcome',
@@ -256,6 +262,8 @@ let userCleanupsCounter = null;
 let userCleanupDurationHistogram = null;
 let runJobEventsCounter = null;
 let chatEventsCounter = null;
+let notificationsCounter = null;
+let notificationSourceErrorsCounter = null;
 let runJobSweepHistogram = null;
 let runJobQueuedHistogram = null;
 let runJobStuckGauge = null;
@@ -283,6 +291,8 @@ let guardrailDurationHistogram = null;
 let guardrailThreadJobsCounter = null;
 let guardrailThreadDurationHistogram = null;
 let guardrailBrowserEventsCounter = null;
+// masking (#4434)
+let guardrailMaskedCounter = null;
 // automatic model routing (#2900)
 let routingDecisionsCounter = null;
 let modelFailoversCounter = null;
@@ -1537,6 +1547,16 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });
+  notificationsCounter = meter.createCounter('ihub.notifications', {
+    description:
+      'Notifications of the notification center, by kind and outcome (created, duplicate, muted, disabled, invalid, error)',
+    unit: '{notification}'
+  });
+  notificationSourceErrorsCounter = meter.createCounter('ihub.notifications.source.errors', {
+    description:
+      'Reads of another system for the notification center that failed, by source and reason',
+    unit: '{error}'
+  });
   chatEventsCounter = meter.createCounter('ihub.chat_events', {
     description:
       'The events that wait for a chat, by type and what became of them (created, apply, fire, cancel, drop, lost, integrity)',
@@ -1663,6 +1683,11 @@ function initializeOperationsInstruments(meter) {
     description:
       'What the browser check of the content guardrails reported: a warning in test mode, a message masked or edited after a warning, by event and the guardrail action',
     unit: '{event}'
+  });
+  guardrailMaskedCounter = meter.createCounter('ihub.guardrail.masked', {
+    description:
+      'Values sent to a model as placeholders by a guardrail that masks, counted once per model call, by stage',
+    unit: '{value}'
   });
   routingDecisionsCounter = meter.createCounter('ihub.routing.decisions', {
     description:
@@ -1901,6 +1926,64 @@ export function recordRunJobEvent(event, kind) {
     'run.kind': inSet(kind, RUN_JOB_KIND_SET)
   };
   safely('run job event', () => runJobEventsCounter.add(1, labels));
+}
+
+/** What became of a notification `notify()` was asked for (`ihub.notification.outcome`). */
+export const NOTIFICATION_OUTCOMES = Object.freeze([
+  'created',
+  'duplicate',
+  'muted',
+  'disabled',
+  'invalid',
+  'error'
+]);
+const NOTIFICATION_OUTCOME_SET = new Set(NOTIFICATION_OUTCOMES);
+const NOTIFICATION_KIND_SET = new Set(NOTIFICATION_KINDS);
+
+/**
+ * Record what became of a notification.
+ *
+ * @param {string} kind - One of `NOTIFICATION_KINDS`; anything else is `other`
+ * @param {string} outcome - One of {@link NOTIFICATION_OUTCOMES}; anything else is `other`
+ */
+export function recordNotification(kind, outcome) {
+  if (!notificationsCounter) return;
+  const labels = {
+    'ihub.notification.kind': inSet(kind, NOTIFICATION_KIND_SET),
+    'ihub.notification.outcome': inSet(outcome, NOTIFICATION_OUTCOME_SET)
+  };
+  safely('notification', () => notificationsCounter.add(1, labels));
+}
+
+/** The other systems the notification center reads (`ihub.notification.source`). */
+export const NOTIFICATION_SOURCES = Object.freeze(['ifinder']);
+const NOTIFICATION_SOURCE_SET = new Set(NOTIFICATION_SOURCES);
+
+/** Why a read of another system failed (`ihub.notification.reason`). */
+export const NOTIFICATION_SOURCE_REASONS = Object.freeze([
+  'timeout',
+  'network',
+  'unauthorized',
+  'status',
+  'invalid_body',
+  'no_token'
+]);
+const NOTIFICATION_SOURCE_REASON_SET = new Set(NOTIFICATION_SOURCE_REASONS);
+
+/**
+ * Record a failed read of another system for the notification center: the
+ * list goes on without it.
+ *
+ * @param {string} source - One of {@link NOTIFICATION_SOURCES}
+ * @param {string} reason - One of {@link NOTIFICATION_SOURCE_REASONS}
+ */
+export function recordNotificationSourceError(source, reason) {
+  if (!notificationSourceErrorsCounter) return;
+  const labels = {
+    'ihub.notification.source': inSet(source, NOTIFICATION_SOURCE_SET),
+    'ihub.notification.reason': inSet(reason, NOTIFICATION_SOURCE_REASON_SET)
+  };
+  safely('notification source error', () => notificationSourceErrorsCounter.add(1, labels));
 }
 
 /** The types of event that wait for a chat (`ihub.chat_event.type`). */
@@ -2495,7 +2578,12 @@ export function recordWorkflowInputSource({ kind, outcome } = {}) {
 // ---- retention sweeps -------------------------------------------------------
 
 /** What a retention sweep deletes (`ihub.retention.kind`). */
-export const RETENTION_KINDS = Object.freeze(['chat', 'original_file']);
+export const RETENTION_KINDS = Object.freeze([
+  'chat',
+  'original_file',
+  'notification',
+  'announcement'
+]);
 
 /** Why it was deleted (`ihub.retention.rule`): too old, over the count, a temporary chat. */
 export const RETENTION_RULES = Object.freeze(['age', 'count', 'temporary']);
@@ -2852,8 +2940,26 @@ export function recordGuardrailEvalDetector(detector, seconds, errorType) {
 }
 
 /** The action a guardrail took on the call (`pass` when it took none). */
-export const GUARDRAIL_ACTIONS = Object.freeze(['pass', 'observe', 'warn', 'block']);
+export const GUARDRAIL_ACTIONS = Object.freeze(['pass', 'observe', 'mask', 'warn', 'block']);
 const GUARDRAIL_ACTION_SET = new Set(GUARDRAIL_ACTIONS);
+
+/**
+ * Record the values one model call sent as placeholders (`ihub.guardrail.masked`).
+ * Never a kind or a value: only how many.
+ *
+ * @param {number} count - Distinct values masked in the call
+ * @param {string} [stage='input'] - One of {@link GUARDRAIL_STAGES}
+ *
+ * @example
+ * recordGuardrailMasked(2);
+ */
+export function recordGuardrailMasked(count, stage = 'input') {
+  if (!guardrailMaskedCounter) return;
+  if (!Number.isInteger(count) || count <= 0) return;
+  safely('guardrail masked', () =>
+    guardrailMaskedCounter.add(count, { 'guardrail.stage': inSet(stage, GUARDRAIL_STAGE_SET) })
+  );
+}
 
 /** What the browser check reports (`POST /api/guardrails/browser-events`). */
 export const GUARDRAIL_BROWSER_EVENTS = Object.freeze([
