@@ -390,16 +390,23 @@ function decorationsOf(doc, { palette, images, size }) {
       if (child(props, 'a', 'custGeom')) continue;
       const preset = child(props, 'a', 'prstGeom')?.getAttribute('prst') || 'rect';
       const line = child(props, 'a', 'ln');
+      // A shape left in its theme style has its colours in `p:style`, not in its properties.
+      const style = child(node, 'p', 'style');
+      const styled = name => {
+        const ref = child(style, 'a', name);
+        return ref && ref.getAttribute('idx') !== '0' ? colorOf(ref, palette) : null;
+      };
       const stroke =
-        line && !child(line, 'a', 'noFill')
-          ? colorOf(child(line, 'a', 'solidFill'), palette)
-          : null;
+        line && child(line, 'a', 'noFill')
+          ? null
+          : colorOf(child(line, 'a', 'solidFill'), palette) || styled('lnRef');
       const strokeWidth = Math.max(0.5, (num(line, 'w') || 12700) / 12700);
       if (node.localName === 'cxnSp' || preset === 'line' || preset.endsWith('Connector1')) {
         if (stroke) out.push({ kind: 'line', box, stroke, strokeWidth });
         continue;
       }
-      const fill = fillOf(props, palette, images);
+      const ownFill = fillOf(props, palette, images);
+      const fill = ownFill || styled('fillRef');
       const text = Array.from(node.getElementsByTagNameNS(NS.a, 'p'))
         .map(p =>
           Array.from(p.getElementsByTagNameNS(NS.a, 't'))
@@ -495,11 +502,12 @@ export async function readTemplateLook(zip, count, colors) {
     }
     return id => (id && found[id]) || null;
   };
-  const readPart = part =>
+  // A slide's own pictures are drawn from the slide plan: only layouts and masters need theirs.
+  const readPart = (part, { images = true } = {}) =>
     once(part, async () => {
       const doc = parse(await zip.text(part));
       const rels = await readRels(zip, part);
-      return { doc, rels, images: await imagesOf(rels) };
+      return { doc, rels, images: images ? await imagesOf(rels) : () => null };
     });
 
   const slides = [];
@@ -509,7 +517,7 @@ export async function readTemplateLook(zip, count, colors) {
       slides.push(null);
       continue;
     }
-    const slide = await readPart(slidePart);
+    const slide = await readPart(slidePart, { images: false });
     const layoutPart = slide.rels.find(rel => rel.type.endsWith(REL.layout))?.target;
     const layout = layoutPart ? await readPart(layoutPart) : null;
     const masterPart = layout?.rels.find(rel => rel.type.endsWith(REL.master))?.target;

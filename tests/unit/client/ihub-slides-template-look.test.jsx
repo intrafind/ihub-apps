@@ -50,7 +50,11 @@ ${ph('body', 1, xfrm(500000, 1500000, 9000000, 3000000))}
 <p:txStyles><p:titleStyle><a:lvl1pPr><a:defRPr><a:solidFill><a:schemeClr val="tx2"/></a:solidFill></a:defRPr></a:lvl1pPr></p:titleStyle><p:bodyStyle><a:lvl1pPr><a:defRPr><a:solidFill><a:srgbClr val="333333"/></a:solidFill></a:defRPr></a:lvl1pPr></p:bodyStyle></p:txStyles></p:sldMaster>`;
 
 // The content layout inherits the master's boxes and adds a footer and a slide number.
-const CONTENT_LAYOUT = `<p:sldLayout ${NS}><p:cSld name="Title and Content"><p:spTree>${ph('title', 0)}${ph('body', 1)}${ph('ftr', 11, xfrm(500000, 4500000, 4000000, 300000))}${ph('sldNum', 12, xfrm(8500000, 4500000, 1000000, 300000))}</p:spTree></p:cSld></p:sldLayout>`;
+const STYLE = (ln, fill) =>
+  `<p:style><a:lnRef idx="${ln}"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="${fill}"><a:schemeClr val="dk2"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style>`;
+// A rule under the title and a box, both left in their theme style (colours only in `p:style`).
+const THEMED = `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="40" name="Rule"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr>${xfrm(500000, 1300000, 9000000, 0)}<a:prstGeom prst="line"/></p:spPr>${STYLE(1, 0)}</p:cxnSp><p:sp><p:nvSpPr><p:cNvPr id="41" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(0, 0, 200000, 200000)}<a:prstGeom prst="rect"/></p:spPr>${STYLE(0, 1)}</p:sp>`;
+const CONTENT_LAYOUT = `<p:sldLayout ${NS}><p:cSld name="Title and Content"><p:spTree>${THEMED}${ph('title', 0)}${ph('body', 1)}${ph('ftr', 11, xfrm(500000, 4500000, 4000000, 300000))}${ph('sldNum', 12, xfrm(8500000, 4500000, 1000000, 300000))}</p:spTree></p:cSld></p:sldLayout>`;
 // The title layout hides the master's graphics and has a picture background of its own.
 const TITLE_LAYOUT = `<p:sldLayout ${NS} showMasterSp="0"><p:cSld name="Title Slide"><p:bg><p:bgPr><a:blipFill><a:blip r:embed="rId2"/></a:blipFill></p:bgPr></p:bg><p:spTree>${ph('ctrTitle', 0, xfrm(1000000, 1000000, 8000000, 1500000), ' anchor="b"')}${ph('subTitle', 1, xfrm(1000000, 2600000, 8000000, 800000))}</p:spTree></p:cSld></p:sldLayout>`;
 
@@ -154,10 +158,15 @@ describe('the template look of a deck', () => {
     expect(content.number.box).toEqual({ left: 85, top: 90, width: 10, height: 6 });
     expect(content.titleColor).toBe('#112233');
     expect(content.textColor).toBe('#333333');
-    const [bar, logo] = content.decorations;
+    const [bar, logo, rule, box] = content.decorations;
     expect(bar).toMatchObject({ kind: 'shape', fill: { color: '#E30613' } });
     expect(bar.box).toMatchObject({ left: 0, top: 96, width: 100, height: 4 });
     expect(logo).toMatchObject({ kind: 'image', box: { left: 90, top: 2, width: 8, height: 8 } });
+    // Colours of shapes left in their theme style.
+    expect(rule).toMatchObject({ kind: 'line', stroke: { color: '#E30613' }, box: { height: 0 } });
+    expect(box).toMatchObject({ kind: 'shape', fill: { color: '#112233' }, stroke: null });
+    // The file's slide size sets the scale, whatever the plan's aspect ratio says.
+    expect(deck.size).toEqual({ widthPt: W / 12700, ratio: 2 });
   });
 
   it('matches the slide plan to the slides iHub wrote, after the template slides it kept', async () => {
@@ -178,6 +187,9 @@ describe('the template look of a deck', () => {
       'src',
       expect.stringMatching(/^data:image\/png/)
     );
+    // A flat rule is a border, not a degenerate SVG.
+    expect(layer.querySelector('svg')).toBeNull();
+    expect(layer.querySelector('div[style*="border-top"]')).not.toBeNull();
     expect(container.firstChild.firstChild).toHaveStyle({ aspectRatio: `${W} / ${H}` });
   });
 

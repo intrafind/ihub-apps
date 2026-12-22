@@ -166,7 +166,7 @@ function Presenter({ deck, start, showNotes, onClose }) {
   });
 
   const slide = deck.slides[index];
-  const ratio = deck.aspectRatio === '4:3' ? 4 / 3 : 16 / 9;
+  const ratio = deck.size?.ratio || (deck.aspectRatio === '4:3' ? 4 / 3 : 16 / 9);
   const note = notes && typeof slide.notes === 'string' ? slide.notes.trim() : '';
 
   return createPortal(

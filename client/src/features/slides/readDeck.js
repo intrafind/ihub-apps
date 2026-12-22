@@ -146,7 +146,11 @@ export async function readDeck(file) {
       base64: async part => (await zip.file(part)?.async('base64')) ?? null
     };
     const look = await readTemplateLook(parts, deck.slides.length, deck.theme.colors);
-    if (look) deck.look = look;
+    if (look) {
+      deck.look = look;
+      // The file's slide size wins over the plan's `aspectRatio`, which a template overrides.
+      deck.size = { widthPt: look.size.cx / 12700, ratio: look.size.cx / look.size.cy };
+    }
   } catch {
     // A template iHub cannot read is shown without its look.
   }

@@ -1018,7 +1018,7 @@ export default function SlideView({ slide, deck, number }) {
         className="relative w-full overflow-hidden"
         style={{
           aspectRatio: ratio,
-          '--pt': `calc(100cqw / ${slideWidthPt(deck.aspectRatio)})`,
+          '--pt': `calc(100cqw / ${deck.size?.widthPt || slideWidthPt(deck.aspectRatio)})`,
           ...backgroundStyle(look?.background, background),
           color: ink,
           textAlign: 'left',

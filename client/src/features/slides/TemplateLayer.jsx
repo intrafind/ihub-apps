@@ -52,7 +52,24 @@ function Decoration({ item, ink }) {
   }
   if (item.kind === 'line') {
     const { width, height } = item.box;
-    // A line runs across its box from corner to corner; a flat box is a straight rule.
+    const color = item.stroke.color;
+    const weight = `${item.strokeWidth}px`;
+    // A flat box is a straight rule: a border, which every browser draws at any size.
+    if (!height || !width) {
+      return (
+        <div
+          className="absolute"
+          style={{
+            ...style,
+            opacity: item.stroke.alpha,
+            ...(height
+              ? { borderLeft: `${weight} solid ${color}` }
+              : { borderTop: `${weight} solid ${color}` })
+          }}
+        />
+      );
+    }
+    // Otherwise the line runs across its box from corner to corner.
     return (
       <svg
         className="absolute overflow-visible"
@@ -62,10 +79,10 @@ function Decoration({ item, ink }) {
       >
         <line
           x1="0"
-          y1={height ? 0 : 50}
-          x2={width ? 100 : 0}
-          y2={height ? 100 : 50}
-          stroke={item.stroke.color}
+          y1="0"
+          x2="100"
+          y2="100"
+          stroke={color}
           strokeOpacity={item.stroke.alpha}
           strokeWidth={item.strokeWidth}
           vectorEffect="non-scaling-stroke"
