@@ -313,6 +313,13 @@ describe('a scheduled task that runs as an agent', () => {
       () => tasks.updateTask(user, task.id, { agentId: 'not-an-agent' }),
       error => error.code === 'INVALID_TASK'
     );
+    for (const agentId of [{}, 42, false]) {
+      await assert.rejects(
+        () => tasks.updateTask(user, task.id, { agentId }),
+        error => error.code === 'INVALID_TASK',
+        'only null detaches'
+      );
+    }
     const own = await newAgent(user);
     await tasks.updateTask(user, task.id, { agentId: own.id });
     const renamed = await tasks.updateTask(user, task.id, { name: 'Renamed' });
