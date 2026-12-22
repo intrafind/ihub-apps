@@ -37,7 +37,8 @@ import {
   readWebhookHeaders,
   signWebhookCall,
   verifyWebhookSignature,
-  webhookRunId
+  webhookRunId,
+  webhookRunInput
 } from '../services/scheduler/tasks/taskWebhooks.js';
 import { FRAME_HEAD } from '../services/run/assemble/dataFrame.js';
 import registerScheduledTaskRoutes from '../routes/scheduledTasks.js';
@@ -292,6 +293,21 @@ async function settle(task) {
     return stored;
   });
 }
+
+describe('task webhooks: the body of a call', () => {
+  it('takes only raw bytes as the body; a parsed body counts as none', () => {
+    const now = Date.parse('2026-12-21T12:00:00Z');
+    const raw = webhookRunInput(Buffer.from('{"a":1}'), { contentType: 'application/json', now });
+    assert.equal(raw.body, '{"a":1}');
+    assert.equal(raw.bytes, 7);
+    for (const parsed of [['a', 'b'], { a: 1 }, 'text', undefined]) {
+      const input = webhookRunInput(parsed, { contentType: ['text/plain'], now });
+      assert.equal(input.body, '');
+      assert.equal(input.bytes, 0);
+      assert.equal(input.contentType, null);
+    }
+  });
+});
 
 describe('task webhooks: the headers of a call', () => {
   const secret = 'test-secret';
