@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
@@ -24,7 +24,12 @@ jest.mock('../../../client/src/shared/contexts/UIConfigContext', () => ({
 }));
 jest.mock('../../../client/src/features/apps/pages/AppChat', () => ({
   __esModule: true,
-  default: ({ preloadedApp }) => <div data-testid="chat">{preloadedApp.id}</div>
+  default: ({ preloadedApp }) => (
+    <div data-testid="chat">
+      {preloadedApp.id}
+      <input aria-label="message" />
+    </div>
+  )
 }));
 jest.mock('../../../client/src/features/apps/pages/RedirectApp', () => ({
   __esModule: true,
@@ -76,4 +81,25 @@ test('a server error keeps the error with Retry', async () => {
   expect(await screen.findByText('A server error occurred.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'app.retry' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: '404' })).not.toBeInTheDocument();
+});
+
+test('a chat keeps the typed text when the translations arrive late', async () => {
+  const { t } = mockI18n;
+  mockApi.fetchAppDetails.mockResolvedValue({ id: 'chat', type: 'chat' });
+  const page = () => (
+    <MemoryRouter initialEntries={['/apps/chat']}>
+      <Routes>
+        <Route path="/apps/:appId" element={<AppRouterWrapper />} />
+      </Routes>
+    </MemoryRouter>
+  );
+  const { rerender } = render(page());
+  fireEvent.change(await screen.findByLabelText('message'), { target: { value: 'hello' } });
+
+  // i18next hands out a new `t` once the texts of the language are there.
+  mockI18n.t = key => t(key);
+  rerender(page());
+  expect(await screen.findByLabelText('message')).toHaveValue('hello');
+  expect(mockApi.fetchAppDetails).toHaveBeenCalledTimes(1);
+  mockI18n.t = t;
 });
