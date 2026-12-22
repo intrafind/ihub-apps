@@ -24,6 +24,8 @@ Limits are set at four levels. Each level can only **lower** the limit of the le
 
 Who may use a model at all is still decided by the group's `permissions.models`. Limits only apply to models a user can already use.
 
+An agent that runs as [its own identity](agents.md#let-a-provided-agent-run-as-its-own-identity) is counted like a user of its own. Its limits take the place of the user level: the agent's **Usage limits of its identity** under **Admin → Agents**, or the default `agents.identityUsageLimits` in the [platform configuration](platform.md#agents). Nothing is counted against the administrator who set it up.
+
 ### How the effective limit is worked out
 
 For every model a user may use and every window:

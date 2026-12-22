@@ -35,6 +35,8 @@
  *   `e2e-goal-impossible`, `not_met` until the agent was sent on once, then `met`
  *   (see {@link goalVerdictFor}). The agent's turn after a `not_met` answers
  *   `E2E continued the goal (turn N)`.
+ * - A pass of an agent's learning job (recognised by its instructions) finds one
+ *   instruction in every run it reads (see {@link learningLessonsFor}).
  * - The grading of a Check step (recognised by its instructions) meets every
  *   criterion (see {@link checkGradingFor}); a criterion that says
  *   `e2e-check-unshaped` gets the default reply, so that Check fails.
@@ -581,6 +583,53 @@ export function goalVerdictFor(body) {
     });
   }
   return JSON.stringify({ verdict: 'met', reason: 'The answer covers every part of the goal.' });
+}
+
+/** The first sentence of the learning job's instructions (`services/agents/learningJob.js`). */
+const LEARNING_LINE =
+  'You review the finished runs of an AI agent and find lessons that make its next runs better.';
+
+/**
+ * The answer of a pass of an agent's learning job, or `null` for any other
+ * request: one instruction seen in every run of the pass, matched to the
+ * lesson of the same text when the pass lists it already, so passes count up.
+ * Critical when a person wrote `e2e-critical` in a run.
+ *
+ * @param {Object} body - The chat request body
+ * @returns {string|null}
+ */
+export function learningLessonsFor(body) {
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const system = messages.find(message => message.role === 'system');
+  if (!textOf(system?.content).startsWith(LEARNING_LINE)) return null;
+  const user = textOf(messages.findLast(message => message.role === 'user')?.content);
+  const block = name => {
+    try {
+      return JSON.parse(new RegExp(`<${name}>\\n([\\s\\S]*?)\\n</${name}>`).exec(user)?.[1]);
+    } catch {
+      return null;
+    }
+  };
+  const runs = Array.isArray(block('runs')) ? block('runs') : [];
+  const lessons = Array.isArray(block('lessons')) ? block('lessons') : [];
+  const text = 'Ask which period the person means before you build a report.';
+  const known = lessons.find(lesson => lesson.text === text && lesson.status !== 'approved');
+  return JSON.stringify({
+    lessons: runs.length
+      ? [
+          {
+            match: known?.id ?? null,
+            kind: 'instruction',
+            text,
+            why: 'In these runs the person had to name the period after the first answer.',
+            critical: runs.some(run =>
+              JSON.stringify(run.personWrote || []).includes('e2e-critical')
+            ),
+            runs: runs.map(run => run.ref)
+          }
+        ]
+      : []
+  });
 }
 
 /** The first sentence of the Check step's grading instructions (`CheckStep.js`). */
@@ -1217,6 +1266,7 @@ export function startLlmStub(
     }
     const reply =
       goalVerdictFor(body) ??
+      learningLessonsFor(body) ??
       checkGradingFor(body) ??
       revisionFor(last) ??
       workflowDraftFor(body) ??

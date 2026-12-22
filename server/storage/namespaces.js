@@ -249,6 +249,21 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   agentChatText: 'agent-chat-text',
   /**
+   * What the learning job of an agent found in its runs (feature
+   * `agentLearning`): one document per lesson, keyed `<agentId>__<lessonId>`,
+   * and the job's own state under `<agentId>__state`, all filed under the
+   * agent id, so they go with the agent. A lesson holds its text, its kind,
+   * its status and the runs it was seen in (chat ids and times, no words of
+   * the chats).
+   */
+  agentLessons: 'agent-lessons',
+  /**
+   * The conversation a person handed over to an agent, frozen when it was
+   * handed over: one document per agent chat of kind `handoff`, keyed by its
+   * id and filed under it, so it goes with that chat.
+   */
+  agentHandoffs: 'agent-handoffs',
+  /**
    * The compaction checkpoints of a chat, one document per chat keyed by its
    * id and filed under the chat's owner: the findings digests the loop wrote
    * when the context filled, which run wrote them, and the refs (`r3`) of the
@@ -265,6 +280,14 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * schedule without reading every personal workflow. Never a secret.
    */
   workflowTriggers: 'workflow-triggers',
+  /**
+   * The nonces of the webhook calls a scheduled task accepted, one create-only
+   * document per call, keyed `<webhookId>__<sha256 of the nonce, cut to 48 hex characters>` and filed
+   * under `system`: the run the call starts and whether it was started. Kept
+   * until the call's timestamp is too old to be accepted. Hashes and run ids
+   * only, no person.
+   */
+  triggerNonces: 'trigger-nonces',
   /**
    * Artifacts — content a run produced that is worth keeping in its own
    * right. One document per artifact, keyed `<scopeType>__<scopeId>__<id>`.

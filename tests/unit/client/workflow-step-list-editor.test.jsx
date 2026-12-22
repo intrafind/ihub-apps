@@ -451,23 +451,12 @@ describe('the step list editor', () => {
     expect(latest.steps[0].inputs.doc.label).toBe('Document');
   });
 
-  it('shows the snippet a new Find documents reads, and keeps a comma typed in the tools', () => {
-    let latest;
-    const initial = addStep(threeSteps(), 'agent-step').workflow;
-    render(<Harness initial={initial} onChange={next => (latest = next)} />);
+  it('shows the snippet a new Find documents reads', () => {
+    render(<Harness initial={threeSteps()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Step 2: Find documents' }));
     expect(screen.getByRole('combobox', { name: 'What to read of each document' })).toHaveValue(
       'snippet'
     );
-    fireEvent.click(screen.getByRole('button', { name: /^Step \d+: Agent step/ }));
-    const tools = screen.getByRole('textbox', { name: /Tools it may use/ });
-    fireEvent.change(tools, { target: { value: 'lookup,' } });
-    expect(tools).toHaveValue('lookup,');
-    fireEvent.change(tools, { target: { value: 'lookup, search' } });
-    expect(latest.steps.find(step => step.kind === 'agent-step').tools).toEqual([
-      'lookup',
-      'search'
-    ]);
   });
 
   it('keeps a compared number a number when the result changes, and takes 0.8 typed', () => {

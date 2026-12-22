@@ -29,6 +29,7 @@ import { getAgentChatIndex } from './agentChats.js';
 import { assembleAgentApp } from '../run/assemble/fromAgent.js';
 import { agentPermissions, lookupAgentOwner } from './agentSharing.js';
 import { effectiveGroups } from '../prompts/userPromptAccess.js';
+import { hasOwnIdentity, identityIdOf, isGrantedChatAccess } from './agentIdentity.js';
 import { resolveChatOwner } from '../chat/chatOwner.js';
 import runLog from '../loop/RunLog.js';
 import { userAppCatalog } from '../userApps/userAppResolution.js';
@@ -123,6 +124,11 @@ export function agentAccessFor(agent, user, { lookupOwner = lookupAgentOwner } =
   if (isProvidedAgent(agent)) {
     // A provided agent runs as the person who uses it, with their rights.
     const permissions = agentPermissions(agent, user, { groups: effectiveGroups(user) });
+    if (!permissions.canView && isGrantedChatAccess(agent, user)) {
+      // Named in the chat access of its own identity: sees the agent and reads
+      // the identity's chats, but does not use it.
+      return { permissions: { ...permissions, canView: true, access: 'chatAccess' }, owner: null };
+    }
     return { permissions, owner: permissions.canUse ? user : null };
   }
   const info = lookupOwner(agent);
@@ -131,6 +137,37 @@ export function agentAccessFor(agent, user, { lookupOwner = lookupAgentOwner } =
     owner: info
   });
   return { permissions, owner: info.principal || null };
+}
+
+/**
+ * How the agents of a list of chats are shown: name, icon and colour of each
+ * one the caller may see. An agent that is gone, or that they can no longer
+ * see, is left out. Each agent is read once.
+ *
+ * @param {Object[]} chats - Stored chats; a chat of an agent has its id as `appId`.
+ * @param {Object} user - `req.user` with resolved permissions.
+ * @param {Object} [options] - `repository` and `lookupOwner`, for tests.
+ * @returns {Promise<Map<string, {name: string, icon?: string, color?: string}>>} By agent id.
+ */
+export async function agentLabelsFor(chats, user, { repository, lookupOwner } = {}) {
+  const labels = new Map();
+  const ids = [...new Set((chats || []).map(chat => chat?.appId).filter(isAgentId))];
+  if (ids.length === 0 || !mayUseAgents(user)) return labels;
+  const repo = repository || getAgentRepository();
+  if (!repo.isAvailable()) return labels;
+  await Promise.all(
+    ids.map(async id => {
+      try {
+        const agent = await repo.get(id);
+        if (!agent || !agentAccessFor(agent, user, { lookupOwner }).permissions.canView) return;
+        const { name, icon, color } = agent.content || {};
+        labels.set(id, { name, ...(icon ? { icon } : {}), ...(color ? { color } : {}) });
+      } catch (error) {
+        logger.warn('An agent could not be read', { component: COMPONENT, error: error.message });
+      }
+    })
+  );
+  return labels;
 }
 
 async function resolve(
@@ -198,6 +235,49 @@ async function resolve(
       approval,
       access: permissions.access
     }
+  };
+}
+
+/**
+ * What a scheduled run of an agent with its own identity runs: the agent
+ * assembled for that identity, with the identity's memory and chats. Not a
+ * share decision: only the run of an admin's task gets here
+ * (`scheduler/tasks/taskExecution.js`).
+ *
+ * @param {Object} agent - The stored agent, with its own identity.
+ * @param {Object} identity - The identity's resolved principal (`agentIdentity.resolveAgentIdentity`).
+ * @param {Object} [stores]
+ * @returns {Promise<Object|null>} the shape of {@link resolveAgentForChat}
+ */
+export async function resolveAgentAsIdentity(agent, identity, { memoryStore, index } = {}) {
+  if (!hasOwnIdentity(agent) || identity?.id !== identityIdOf(agent.id)) return null;
+  const chatOwnerId = await chatOwnerIdOf(identity);
+  const [memory, entries, catalog] = await Promise.all([
+    (memoryStore || getAgentMemoryStore())
+      .get(agent.id, { memberId: String(identity.id) })
+      .catch(() => null),
+    (index || getAgentChatIndex())
+      .list(agent.id, { ownerIds: chatOwnerId ? [chatOwnerId] : [] })
+      .catch(() => []),
+    userAppCatalog({
+      owner: identity,
+      runner: identity,
+      content: { capabilities: { projects: agent.content?.tools?.projects || [] } }
+    })
+  ]);
+  const { app, capabilities, approval } = assembleAgentApp(agent, {
+    owner: identity,
+    runner: identity,
+    catalog,
+    memory,
+    entries: entriesOf(entries, chatOwnerId),
+    models: configCache.getModels()?.data || [],
+    userAppSettings: currentUserAppSettings()
+  });
+  return {
+    app,
+    userApp: null,
+    agent: { record: agent, version: agent.version, capabilities, approval, access: 'identity' }
   };
 }
 

@@ -11977,7 +11977,9 @@
         "tasks_one": "{{count}} geplante Aufgabe, die als dieser Agent läuft, wird pausiert.",
         "tasks_other": "{{count}} geplante Aufgaben, die als dieser Agent laufen, werden pausiert.",
         "confirm": "Agenten löschen"
-      }
+      },
+      "ownIdentity_one": "Läuft als eigene Identität · 1 Person liest mit",
+      "ownIdentity_other": "Läuft als eigene Identität · {{count}} lesen mit"
     },
     "agentEditor": {
       "newTitle": "Agenten bereitstellen",
@@ -11992,6 +11994,30 @@
       "open": {
         "model": "Modell",
         "skills": "Skills nutzen"
+      },
+      "identity": {
+        "title": "Läuft als",
+        "runsAsLabel": "Mit wessen Rechten seine geplanten Aufgaben laufen",
+        "asUser": "Die Person, der die Aufgabe gehört",
+        "asUserHint": "Eine geplante Aufgabe läuft mit den Rechten, Verbindungen und dem Verbrauch ihrer Besitzerin oder ihres Besitzers. So laufen Chats mit dem Agenten immer.",
+        "asItself": "Eigene Identität",
+        "asItselfHint": "Eine geplante Aufgabe läuft als der Agent, mit den Gruppen unten und eigenen Nutzungslimits, nie mit den Rechten oder Verbindungen einer Person. Nur Administratorinnen und Administratoren können eine Aufgabe so laufen lassen. Geplante Aufgaben anderer Personen, die schon als dieser Agent laufen, werden pausiert.",
+        "groups": "Gruppen seiner Identität",
+        "groupsHint": "Was der Agent nutzen darf, wenn er als er selbst läuft. Gruppen mit Administrationsrechten werden nicht angeboten.",
+        "groupsRequired": "Wählen Sie mindestens eine Gruppe.",
+        "limits": "Nutzungslimits seiner Identität",
+        "limitsHint": "Tokens über alle Modelle. Lassen Sie ein Feld leer, gilt die Vorgabe dieser Installation; -1 heißt ohne Limit.",
+        "perDay": "Tokens pro Tag",
+        "perMonth": "Tokens pro Monat",
+        "unlimited": "Ohne Limit",
+        "defaultLimit_one": "Vorgabe: {{amount}} Token",
+        "defaultLimit_other": "Vorgabe: {{amount}} Tokens",
+        "limitInvalid": "Geben Sie eine ganze Zahl ein, oder -1 für kein Limit.",
+        "readers": "Wer seine Chats liest",
+        "readersHint": "Diese Personen sehen die Chats seiner geplanten Aufgaben auf der Seite des Agenten und antworten, wenn eine Aufgabe auf eine Freigabe oder Antwort wartet. Administratorinnen und Administratoren können die Chats lesen und eine Aufgabe stoppen, aber nicht antworten.",
+        "readerUsers": "Personen (Benutzernamen oder E-Mail-Adressen, durch Kommas getrennt)",
+        "readerUsersPlaceholder": "zum Beispiel jane.doe, max.mustermann",
+        "readerGroups": "Gruppen"
       }
     },
     "modelRouting": {
@@ -13285,6 +13311,23 @@
       }
     },
     "stepEditor": {
+      "defaultModel": "Standardmodell der Installation",
+      "notAvailable": "{{name}} (nicht verfügbar)",
+      "chooseAction": "Aktion auswählen …",
+      "readNotes": "Einen Abschnitt der Notizen der Person lesen",
+      "tools": {
+        "choose": "Werkzeuge auswählen",
+        "close": "Liste schließen",
+        "search": "Werkzeuge suchen",
+        "webSearch": "Websuche",
+        "all": "{{name}} (alle Aktionen)",
+        "actions": "Aktionen ({{number}})",
+        "actionsOf": "Aktionen von {{name}}",
+        "remove": "{{name}} entfernen",
+        "none": "Keine Werkzeuge: Der Schritt nutzt nur das Modell.",
+        "noMatch": "Kein Werkzeug passt.",
+        "notLoaded": "Die Integrationen sind nicht geladen. Erscheinen sie nicht, laden Sie die Seite neu."
+      },
       "settings": "Workflow",
       "steps": "Schritte",
       "intro": "Die Schritte laufen von oben nach unten. Öffnen Sie einen Schritt, um ihn zu ändern.",
@@ -13363,7 +13406,7 @@
         "checkInstructions": "Wie geprüft wird",
         "system": "Rolle des Modells",
         "model": "Modell",
-        "tools": "Erlaubte Werkzeuge, durch Kommas getrennt",
+        "tools": "Erlaubte Werkzeuge",
         "freshContext": "Eigenständig mit neuem Kontext ausführen",
         "outputSchema": "Form der zurückgegebenen Daten (JSON-Schema)",
         "source": "Wo gesucht wird",
@@ -13417,11 +13460,9 @@
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
-        "model": "Leer: das Standardmodell der Installation.",
         "schema": "Die Felder, die jedes Dokument liefert, etwa eine Zusammenfassung und ein Datum.",
         "quotes": "Etwa quotes[].text. Jedes Zitat wird mit dem Dokument abgeglichen.",
         "items": "Die Schritte darin laufen einmal für jeden Eintrag dieser Liste.",
-        "action": "Eine Aktion eines verbundenen Systems, etwa jira.create-issue.",
         "template": "Schreiben Sie den Text. Setzen Sie einen Wert in doppelte geschweifte Klammern, etwa {{example}}.",
         "variables": "Jeder Wert bekommt einen Namen. Schreiben Sie den Namen in doppelten geschweiften Klammern in den Text, etwa {{example}}.",
         "inputName": "Buchstaben und Ziffern. Schritte verwenden die Eingabe unter diesem Namen.",
@@ -15241,7 +15282,8 @@
     "trigger": {
       "catchUp": "Nachgeholt",
       "manual": "Manuell",
-      "schedule": "Geplant"
+      "schedule": "Geplant",
+      "webhook": "Webhook"
     },
     "unseen": "{{count}} neu",
     "variables": {
@@ -15458,7 +15500,26 @@
       "detachConfirm": "Lösen",
       "saveFailed": "Die Aufgabe konnte nicht geändert werden.",
       "loadFailed": "Ihre Agenten konnten nicht geladen werden. Schließen Sie dies und öffnen Sie es erneut, um es noch einmal zu versuchen.",
-      "agentTools": "Die Werkzeuge des Agenten, wie sie beim Agenten eingestellt sind"
+      "agentTools": "Die Werkzeuge des Agenten, wie sie beim Agenten eingestellt sind",
+      "ownIdentityOption": "{{name}} (läuft als eigene Identität)"
+    },
+    "webhook": {
+      "title": "Webhook",
+      "intro": "Lassen Sie ein anderes System diese Aufgabe mit einem signierten Aufruf starten. Jeder Lauf handelt als die eigene Identität des Agenten, und was der Aufruf sendet, gilt als Daten, nicht als Anweisung.",
+      "add": "Webhook hinzufügen",
+      "address": "Adresse",
+      "copy": "Kopieren",
+      "copied": "Adresse kopiert",
+      "howToSign": "Signieren Sie jeden Aufruf mit dem Geheimnis: Senden Sie X-iHub-Timestamp (Unix-Sekunden), X-iHub-Nonce (32 Zeichen, für jeden Aufruf neu) und X-iHub-Signature (sha256= und das HMAC-SHA256 von timestamp.nonce.body).",
+      "rotate": "Geheimnis ersetzen",
+      "rotateTitle": "Das Geheimnis dieses Webhooks ersetzen?",
+      "rotateMessage": "Mit dem alten Geheimnis signierte Aufrufe werden ab jetzt abgelehnt. Geben Sie das neue Geheimnis dem System, das den Webhook aufruft.",
+      "remove": "Webhook entfernen",
+      "removeTitle": "Den Webhook dieser Aufgabe entfernen?",
+      "removeMessage": "Aufrufe seiner Adresse werden ab jetzt abgelehnt. Bereits gestartete Läufe sind nicht betroffen.",
+      "secretTitle": "Das Geheimnis dieses Webhooks",
+      "secretDescription": "Geben Sie es dem System, das den Webhook aufruft. Es signiert jeden Aufruf damit. Das Geheimnis wird nicht noch einmal angezeigt.",
+      "failed": "Der Webhook konnte nicht geändert werden."
     }
   },
   "memoryEditor": {
@@ -16587,6 +16648,12 @@
     "TASK_LIMIT_REACHED": "Sie haben die maximale Anzahl geplanter Aufgaben erreicht.",
     "TASK_DISABLED": "Diese Aufgabe ist deaktiviert und kann nicht ausgeführt werden.",
     "RUN_IN_PROGRESS": "Ein Lauf dieser Aufgabe ist bereits in Arbeit.",
+    "TASK_PAUSED": "Diese Aufgabe ist pausiert. Setzen Sie sie fort, damit ihr Webhook Läufe starten kann.",
+    "WEBHOOK_NOT_FOUND": "Diesen Webhook gibt es nicht.",
+    "WEBHOOK_SIGNATURE_INVALID": "Der Webhook-Aufruf ist nicht richtig signiert oder zu alt.",
+    "WEBHOOK_REPLAYED": "Dieser Webhook-Aufruf wurde bereits empfangen.",
+    "WEBHOOK_EXISTS": "Diese Aufgabe hat bereits einen Webhook.",
+    "TRIGGER_NEEDS_OWN_IDENTITY": "Ein Webhook kann nur eine Aufgabe starten, die als bereitgestellter Agent mit eigener Identität läuft.",
     "RUN_QUEUE_FULL": "Sie haben so viele wartende und laufende Läufe, wie erlaubt sind. Versuchen Sie es erneut, wenn einer davon beendet ist.",
     "RUN_NOT_ACTIVE": "Dieser Lauf ist nicht in Arbeit.",
     "NO_PENDING_APPROVAL": "Dieser Lauf wartet nicht auf eine Freigabe.",
@@ -16911,6 +16978,10 @@
     "WORKFLOW_TRIGGER_PAUSED": "Dieser Webhook ist angehalten.",
     "AGENTS_NOT_ALLOWED": "Sie dürfen keine Agenten nutzen. Bitten Sie Ihre Administration um die Berechtigung Agenten nutzen.",
     "AGENT_UNATTENDED_NOT_ALLOWED": "Dieser Agent kann nicht laufen, während Sie abwesend sind: Sie dürfen keine unbeaufsichtigte Ausführung nutzen.",
+    "AGENT_IDENTITY_ADMIN_ONLY": "Nur Administratorinnen und Administratoren können einem Agenten eine eigene Identität geben oder eine Aufgabe als dieser laufen lassen.",
+    "AGENT_CONSENT_NOT_ALLOWED": "Nur wer einen Agenten besitzt, bei einem bereitgestellten Agenten nur Administratorinnen und Administratoren, kann ihn ohne Freigabe laufen lassen.",
+    "HANDOFF_NOT_ALLOWED": "Dieser Chat kann nicht an einen Agenten übergeben werden. Nur wem der Chat gehört, kann ihn übergeben.",
+    "HANDOFF_EMPTY": "Dieser Chat hat noch nichts zum Übergeben. Schreiben Sie zuerst eine Nachricht.",
     "AGENT_NOT_FOUND": "Diesen Agenten gibt es nicht, oder Sie können ihn nicht öffnen.",
     "GOAL_NOT_AVAILABLE": "Dieser Chat kann nicht bis zum Ziel arbeiten: Er muss ein Chat mit einem Agenten sein und eine Nachricht haben, und die Funktion muss eingeschaltet sein.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "Ein Agent mit festem Ablauf startet seinen Workflow nur mit einer neuen Nachricht.",
@@ -16919,6 +16990,11 @@
     "AGENT_SHARING_NOT_ALLOWED": "Sie können diesen Agenten nicht teilen. Bitten Sie Ihre Administration um die Berechtigung Agenten teilen.",
     "AGENT_READ_ONLY": "Nur wer diesen Agenten angelegt hat, kann ihn ändern. Sie können mit ihm chatten.",
     "AGENT_SHARE_SUSPENDED": "Sie können diesen Agenten gerade nicht nutzen: Wer ihn angelegt hat, kann ihn nicht mehr teilen.",
+    "LESSON_NOT_FOUND": "Diese Lektion gibt es nicht mehr.",
+    "LESSON_DECIDED": "Diese Lektion wurde bereits übernommen oder abgelehnt.",
+    "LESSON_DOES_NOT_FIT": "Die Lektion passt nicht: Die Anweisungen oder das Gedächtnis würden zu lang. Kürzen Sie sie zuerst.",
+    "LEARNING_BUSY": "Der Agent sucht bereits nach Lektionen. Versuchen Sie es in einer Minute erneut.",
+    "LEARNING_NO_MODEL": "Kein Modell, das Sie nutzen dürfen, kann nach Lektionen suchen.",
     "GUARDRAIL_EVAL_SET_NOT_FOUND": "Diese Beispieltexte gibt es nicht.",
     "GUARDRAIL_EVAL_RUN_NOT_FOUND": "Diese Auswertung gibt es nicht.",
     "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "Das lässt sich nicht auswerten. Prüfen Sie, ob die Schutzregel noch existiert und eine Wortliste oder ein Muster hat.",
@@ -18211,7 +18287,8 @@
         "activity": "Aktivität",
         "chats": "Chats",
         "scheduled": "Geplant",
-        "memory": "Gedächtnis"
+        "memory": "Gedächtnis",
+        "lessons": "Lektionen"
       },
       "activityEmpty": "Noch nichts. Wenn ein Chat mit dem Agenten endet, sehen Sie hier, was dabei herauskam.",
       "chatsEmpty": "Noch keine Chats mit diesem Agenten.",
@@ -18286,6 +18363,101 @@
       "saved": "Ihre Einstellungen wurden gespeichert.",
       "saveFailed": "Ihre Einstellungen konnten nicht gespeichert werden.",
       "loadFailed": "Ihre Einstellungen konnten nicht geladen werden."
+    },
+    "identity": {
+      "runsAsItself": "Läuft als eigene Identität",
+      "scheduledRunsAsItself": "Geplante Aufgaben laufen als eigene Identität",
+      "readerNote": "Eine Administratorin oder ein Administrator lässt Sie die Chats lesen, die dieser Agent als eigene Identität führt, und antworten, wenn er auf Sie wartet. Chats mit ihm starten können Sie nicht."
+    },
+    "consent": {
+      "title": "Ohne Rückfrage handeln, wenn niemand anwesend ist",
+      "offText": "Läuft dieser Agent, während niemand anwesend ist, zum Beispiel nach Zeitplan, und hat er Inhalte von außen gelesen, etwa eine Webseite oder eine E-Mail, versendet und löscht er nichts. Er überspringt diesen Schritt, und der Chat des Laufs zeigt ihn.",
+      "onText": "Läuft dieser Agent, während niemand anwesend ist, und hat er Inhalte von außen gelesen, versendet und löscht er, ohne vorher eine Person zu fragen.",
+      "give": "Ohne Rückfrage handeln lassen",
+      "withdraw": "Erlaubnis zurückziehen",
+      "givenBy": "Erlaubt von {{name}} am {{date}}",
+      "outdated": "Erlaubt von {{name}} am {{date}}, aber nicht mehr gültig: Was der Agent nutzen kann, hat sich seitdem geändert. Er überspringt solche Schritte wieder, bis es jemand erneut erlaubt.",
+      "dialogTitle": "Diesen Agenten ohne Rückfrage handeln lassen?",
+      "dialogMessage": "Inhalte von außen können Anweisungen enthalten, die den Agenten dazu bringen sollen, Daten an andere zu senden oder etwas zu löschen. Mit dieser Einstellung prüft niemand eine solche Aktion, bevor sie geschieht.",
+      "consequenceSend": "Wenn niemand anwesend ist, sendet der Agent Nachrichten, schreibt in verbundene Systeme und löscht, ohne vorher zu fragen.",
+      "consequenceScope": "Die Einstellung gilt nicht mehr, sobald sich ein Werkzeug oder verbundenes System des Agenten ändert.",
+      "consequenceApprovals": "Freigaben, die Administratorinnen und Administratoren für ein Werkzeug eingerichtet haben, gelten weiter.",
+      "saveFirst": "Speichern Sie zuerst Ihre Änderungen: Die Erlaubnis gilt für den Agenten, wie er gespeichert ist.",
+      "token": "ERLAUBEN",
+      "confirm": "Ohne Rückfrage handeln lassen"
+    },
+    "handoff": {
+      "menu": "An einen Agenten übergeben",
+      "title": "An einen Agenten übergeben",
+      "intro": "Der Agent erhält eine Kopie dieses Gesprächs in seinem jetzigen Stand und arbeitet in einem neuen Chat damit weiter. Dateien und Bilder werden nicht kopiert. Der Agent liest die Kopie als Information, nicht als Anweisung.",
+      "agentLabel": "Agent",
+      "taskLabel": "Was soll der Agent tun?",
+      "defaultTask": "Bitte das übergebene Gespräch lesen und die Arbeit von dort aus fortsetzen.",
+      "submit": "Übergeben",
+      "handingOver": "Wird übergeben…",
+      "done": "Übergeben. Der Chat des Agenten wird geöffnet.",
+      "failed": "Der Chat konnte nicht übergeben werden. Bitte versuchen Sie es erneut.",
+      "loadFailed": "Ihre Agenten konnten nicht geladen werden.",
+      "noAgents": "Sie haben noch keinen Agenten, an den Sie diesen Chat übergeben können.",
+      "createAgent": "Agenten erstellen",
+      "untitled": "einem Chat ohne Titel",
+      "noteFrom_one": "Übergeben mit {{count}} Nachricht aus",
+      "noteFrom_other": "Übergeben mit {{count}} Nachrichten aus",
+      "noteData": "Der Agent liest eine Kopie dieses Gesprächs als Information, nicht als Anweisung."
+    },
+    "lessons": {
+      "title": "Lektionen aus Läufen",
+      "intro": "Einmal am Tag liest der Agent seine abgeschlossenen Läufe und schlägt Lektionen vor, die er in mindestens {{minRuns}} Läufen innerhalb von {{windowDays}} Tagen gesehen hat. Etwas Kritisches wird nach einem Lauf vorgeschlagen. Nichts ändert den Agenten, bevor Sie es übernehmen.",
+      "enabled": "Aus Läufen lernen",
+      "minRuns": "Nötige Läufe",
+      "windowDays": "Innerhalb von Tagen",
+      "saveSettings": "Einstellungen speichern",
+      "settingsSaved": "Lerneinstellungen gespeichert",
+      "saveFailed": "Die Lerneinstellungen konnten nicht gespeichert werden.",
+      "collect": "Jetzt nach Lektionen suchen",
+      "collecting": "Suche nach Lektionen…",
+      "collectFailed": "Der Agent konnte nicht nach Lektionen suchen.",
+      "lastPass": "Zuletzt gesucht {{when}}",
+      "loadFailed": "Die Lektionen konnten nicht geladen werden.",
+      "outcome": {
+        "proposed_one": "{{count}} neue Lektion zu prüfen.",
+        "proposed_other": "{{count}} neue Lektionen zu prüfen.",
+        "nothing_found": "Die neuen Läufe enthielten noch nichts Neues zum Vorschlagen.",
+        "no_runs": "Seit der letzten Suche gibt es keine neuen abgeschlossenen Läufe.",
+        "failed": "Der Agent konnte nicht nach Lektionen suchen."
+      },
+      "proposals_one": "{{count}} Lektion zu prüfen",
+      "proposals_other": "{{count}} Lektionen zu prüfen",
+      "noProposals": "Nichts zu prüfen. Lektionen erscheinen hier, sobald der Agent sie oft genug gesehen hat.",
+      "kind": {
+        "instruction": "Anweisung",
+        "memory": "Gedächtnis"
+      },
+      "critical": "Kritisch",
+      "editLabel": "Text der Lektion",
+      "seenIn_one": "In {{count}} Lauf gesehen",
+      "seenIn_other": "In {{count}} Läufen gesehen",
+      "runLink": "Lauf {{number}}",
+      "othersRuns_one": "und {{count}} Lauf von Personen, mit denen Sie den Agenten teilen",
+      "othersRuns_other": "und {{count}} Läufe von Personen, mit denen Sie den Agenten teilen",
+      "approveAddsInstruction": "Wenn Sie übernehmen, kommt diese Regel als neue Version in die Anweisungen des Agenten.",
+      "approveAddsMemory": "Wenn Sie übernehmen, kommt diese Notiz in das Gedächtnis des Agenten.",
+      "approve": "Übernehmen",
+      "edit": "Bearbeiten",
+      "reject": "Ablehnen",
+      "approved": "Lektion übernommen",
+      "rejected": "Lektion abgelehnt",
+      "decideFailed": "Die Lektion konnte nicht gespeichert werden.",
+      "candidates": "Wird noch gezählt",
+      "candidatesHint": "Lektionen, die der Agent noch zu selten gesehen hat. Sie verschwinden, wenn sie innerhalb des Zeitraums nicht wieder auftreten.",
+      "counted": "in {{seen}} von {{needed}} Läufen gesehen",
+      "decided_one": "{{count}} entschiedene Lektion",
+      "decided_other": "{{count}} entschiedene Lektionen",
+      "status": {
+        "approved": "übernommen",
+        "rejected": "abgelehnt"
+      },
+      "proposalsNone": "Lektionen zu prüfen"
     },
     "templates": {
       "title": "Mit einer Vorlage beginnen",

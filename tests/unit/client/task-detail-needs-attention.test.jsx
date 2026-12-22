@@ -21,6 +21,16 @@ import { useCanCreateScheduledTasks } from '../../../client/src/features/tasks/h
  * card may take the focus; a run that needs nothing has no card.
  */
 
+// The webhook panel builds its address with runtimeBasePath (import.meta), which jest cannot load.
+jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
+  __esModule: true,
+  buildAssetUrl: p => p,
+  buildApiUrl: p => p,
+  buildPath: p => p
+}));
+jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1', isAdmin: false } })
+}));
 jest.mock('react-i18next', () => {
   const en = require('../../../shared/i18n/en.json');
   const lookup = key => key.split('.').reduce((node, part) => node?.[part], en);

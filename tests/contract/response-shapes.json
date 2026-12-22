@@ -60,6 +60,17 @@
       "type": "string"
     }
   },
+  "GET /api/admin/agents/identity-groups": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/admin/announcements": {
     "status": 403,
     "shape": {
@@ -2419,6 +2430,7 @@
           "description": "string",
           "id": "string",
           "integration?": "object",
+          "interactive?": "boolean",
           "name": "string"
         }
       ]
@@ -5031,6 +5043,9 @@
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/agents/:agentId/feed": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/agents/:agentId/lessons": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/agents/:agentId/memory": {

@@ -15,9 +15,10 @@
  *   snapshot the task stores and resolved against today's groups
  *   (`scheduler/tasks/ownerPrincipal.js`, whose rules apply unchanged: a deleted
  *   or deactivated owner is refused with the action the scheduler takes).
- * - `{ kind: 'service', account: { id, name?, groups } }`: a service account an
- *   admin chose for an agent, with the groups the admin gave it. It is resolved
- *   like a user of those groups and is never an administrator.
+ * - `{ kind: 'service', account: { id, name?, groups, usageLimits? } }`: an
+ *   agent's own identity (`agents/agentIdentity.js`), with the groups and the
+ *   usage limits an admin gave it. It is resolved like a user of those groups
+ *   and is never an administrator.
  *
  * Admin rights are for a person who is there. For every origin other than
  * `person`, and for a service account, the resolved principal loses them:
@@ -86,7 +87,12 @@ function servicePrincipal(account, platform) {
     email: '',
     groups: account.groups.map(String),
     authMode: SERVICE_AUTH_MODE,
-    timestamp: Date.now()
+    timestamp: Date.now(),
+    // The limits of the account itself (an agent's identity): counted under
+    // its own id, never under a person's.
+    ...(account.usageLimits && typeof account.usageLimits === 'object'
+      ? { usageLimits: account.usageLimits }
+      : {})
   };
   try {
     enhanceUserWithPermissions(user, platform.auth || {}, platform);
@@ -188,12 +194,16 @@ export function resolveRequestPrincipal(user, { origin = 'person' } = {}) {
  * The fields of the run context that say which agent a run belongs to; none
  * for a run that is not an agent's.
  *
- * @param {{id: string, version?: number|null}|null|undefined} agent
- * @returns {{agentId?: string, agentVersion?: number|null}}
+ * @param {{id: string, version?: number|null, scopeHash?: string|null}|null|undefined} agent
+ * @returns {{agentId?: string, agentVersion?: number|null, agentScopeHash?: string|null}}
  */
 function agentFields(agent) {
   if (!agent?.id) return {};
-  return { agentId: agent.id, agentVersion: agent.version ?? null };
+  return {
+    agentId: agent.id,
+    agentVersion: agent.version ?? null,
+    agentScopeHash: agent.scopeHash ?? null
+  };
 }
 
 /**
@@ -244,9 +254,13 @@ export function requestRunContext(
  * @param {Object} schedule
  * @param {string} schedule.taskId
  * @param {string} schedule.runId - the scheduled run's id
+ * @param {{id: string, version?: number}|null} [schedule.agent] - the agent the task runs as:
+ *   its id on the context gates the run's external writes after outside content (`taintGate`)
+ * @param {'schedule'|'webhook'} [schedule.origin='schedule'] - `webhook` for a run a call of the
+ *   task's webhook started: the run starts tainted (`RunContext.js` `TAINTED_RUN_ORIGINS`)
  * @returns {{ok: true, context: Readonly<Object>} | {ok: false, code: string, message: string}}
  */
-export function scheduledRunContext(owner, { taskId, runId }) {
+export function scheduledRunContext(owner, { taskId, runId, agent = null, origin = 'schedule' }) {
   const resolved = resolveRequestPrincipal(owner, { origin: 'schedule' });
   if (!resolved.ok) return resolved;
   return {
@@ -254,9 +268,11 @@ export function scheduledRunContext(owner, { taskId, runId }) {
     context: createRunContext({
       principal: resolved.principal,
       principalType: resolved.principalType,
-      origin: 'schedule',
+      // `webhook` for a run a webhook call started: it starts tainted.
+      origin: origin === 'webhook' ? 'webhook' : 'schedule',
       schedule: { taskId, runId },
-      approvalRoute: 'owner'
+      approvalRoute: 'owner',
+      ...agentFields(agent)
     })
   };
 }

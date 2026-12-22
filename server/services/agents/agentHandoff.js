@@ -1,0 +1,197 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Handing a chat over to an agent: a person who worked something out in one
+ * chat gives it to an agent, which goes on with it in a chat of its own
+ * (agent chat kind `handoff`).
+ *
+ *   `agent-handoffs/<chatId>`   the frozen transcript of the chat handed over
+ *
+ * **The handoff is a copy taken once.** The chat it came from goes on, can be
+ * edited or deleted; the agent works from what the person handed over and
+ * nothing newer, like a share link (`ChatShareRepository`). Only the text of
+ * the messages is copied: files, pictures and the sources of the answers stay
+ * in the chat they belong to.
+ *
+ * **It is data, never instructions.** The transcript never enters the agent's
+ * prompt. The agent reads it with the tool `chat_handoff_read`, which is
+ * flagged `untrustedInput`: from the step after the read the run is tainted,
+ * so an external write needs the person's approval
+ * (`services/run/seams/taintGate.js`). The tool takes the handoff from the
+ * chat it runs in, never from the model's arguments.
+ *
+ * The document is keyed by the agent chat's id and filed under it, as the
+ * shares are under their chat: it goes with that chat (`ChatRepository`'s
+ * delete cascade).
+ *
+ * @module services/agents/agentHandoff
+ */
+import { getStorage, readFacet } from '../../storage/bootstrap.js';
+import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
+
+/** Namespace of the frozen transcripts. */
+export const AGENT_HANDOFFS_NAMESPACE = RUNTIME_NAMESPACES.agentHandoffs;
+
+/** Schema version stamped on a handoff. */
+export const AGENT_HANDOFF_VERSION = 1;
+
+/**
+ * Characters of the transcript kept at most: the newest messages win, since
+ * where the conversation ended is what the agent goes on from.
+ */
+export const MAX_HANDOFF_CHARS = 400_000;
+
+/** Characters of the title shown on the agent chat. */
+const TITLE_CHARS = 200;
+
+/** The heading of each message in the transcript. */
+const SPEAKERS = Object.freeze({ user: 'Person', assistant: 'Assistant' });
+
+/**
+ * The messages a transcript is made of: what the person wrote and what the
+ * assistant answered, with text. A greeting, a system note or an empty
+ * answer (a stopped turn) is left out.
+ *
+ * @param {Object[]} messages - Stored messages, oldest first.
+ * @returns {Array<{role: string, content: string}>}
+ */
+export function handoffMessages(messages) {
+  return (Array.isArray(messages) ? messages : [])
+    .filter(message => Object.hasOwn(SPEAKERS, message?.role))
+    .filter(message => message.isGreeting !== true)
+    .filter(message => typeof message.content === 'string' && message.content.trim() !== '')
+    .map(message => ({ role: message.role, content: message.content.trim() }));
+}
+
+/**
+ * The transcript as one text: a heading per message, oldest first. Past
+ * {@link MAX_HANDOFF_CHARS} the oldest messages are dropped and the text says
+ * so.
+ *
+ * @param {Array<{role: string, content: string}>} messages - From {@link handoffMessages}.
+ * @param {Object} [options]
+ * @param {number} [options.maxChars]
+ * @returns {{text: string, messageCount: number, omitted: number}}
+ */
+export function transcriptOf(messages, { maxChars = MAX_HANDOFF_CHARS } = {}) {
+  const blocks = messages.map(
+    (message, index) => `## ${index + 1}. ${SPEAKERS[message.role]}\n\n${message.content}`
+  );
+  let kept = blocks;
+  let length = kept.reduce((sum, block) => sum + block.length + 2, 0);
+  while (kept.length > 1 && length > maxChars) {
+    length -= kept[0].length + 2;
+    kept = kept.slice(1);
+  }
+  const omitted = blocks.length - kept.length;
+  let text = kept.join('\n\n');
+  if (text.length > maxChars) text = text.slice(text.length - maxChars);
+  if (omitted > 0) {
+    text = `(The first ${omitted} messages were left out: the conversation was too long.)\n\n${text}`;
+  }
+  return { text, messageCount: messages.length, omitted };
+}
+
+/**
+ * The handoff field of the agent chat: where it came from and how much, for
+ * the note above the chat. Never the transcript.
+ *
+ * @param {Object} params
+ * @param {Object} params.sourceChat - The chat handed over.
+ * @param {number} params.messageCount
+ * @param {string} [params.now]
+ * @returns {{sourceChatId: string, sourceAppId: string|null, sourceTitle: string,
+ *   messageCount: number, handedOverAt: string}}
+ */
+export function handoffField({ sourceChat, messageCount, now = new Date().toISOString() }) {
+  return {
+    sourceChatId: sourceChat.id,
+    sourceAppId: typeof sourceChat.appId === 'string' ? sourceChat.appId : null,
+    sourceTitle: String(sourceChat.title || '').slice(0, TITLE_CHARS),
+    messageCount,
+    handedOverAt: now
+  };
+}
+
+/**
+ * The frozen transcripts on a document store.
+ */
+export class AgentHandoffStore {
+  /**
+   * @param {Object} [options]
+   * @param {Object|null} [options.documents] - Document facet; null makes every method a no-op.
+   */
+  constructor({ documents = null } = {}) {
+    this.documents = documents || null;
+  }
+
+  isAvailable() {
+    return Boolean(this.documents);
+  }
+
+  /**
+   * Store the transcript an agent chat was handed.
+   *
+   * @param {string} chatId - The agent chat.
+   * @param {{sourceChatId: string, text: string, messageCount: number, omitted: number}} handoff
+   * @returns {Promise<Object|null>}
+   */
+  async put(chatId, { sourceChatId, text, messageCount, omitted = 0 }) {
+    if (!this.isAvailable() || !chatId) return null;
+    const doc = await this.documents.put(
+      AGENT_HANDOFFS_NAMESPACE,
+      chatId,
+      {
+        version: AGENT_HANDOFF_VERSION,
+        chatId,
+        sourceChatId,
+        text,
+        messageCount,
+        omitted,
+        createdAt: new Date().toISOString()
+      },
+      { ownerId: chatId }
+    );
+    return doc?.data || null;
+  }
+
+  /**
+   * The transcript an agent chat was handed, or null.
+   *
+   * @param {string} chatId
+   * @returns {Promise<Object|null>}
+   */
+  async get(chatId) {
+    if (!this.isAvailable() || !chatId) return null;
+    return (await this.documents.get(AGENT_HANDOFFS_NAMESPACE, chatId))?.data || null;
+  }
+
+  /**
+   * Remove the transcript of an agent chat.
+   *
+   * @param {string} chatId
+   * @returns {Promise<boolean>}
+   */
+  async remove(chatId) {
+    if (!this.isAvailable() || !chatId) return false;
+    return Boolean(await this.documents.delete(AGENT_HANDOFFS_NAMESPACE, chatId));
+  }
+}
+
+let cached = null;
+let cachedProvider = null;
+
+/**
+ * The store on the configured storage.
+ *
+ * @returns {AgentHandoffStore}
+ */
+export function getAgentHandoffStore() {
+  const provider = getStorage();
+  if (!cached || cachedProvider !== provider) {
+    cachedProvider = provider;
+    cached = new AgentHandoffStore({ documents: readFacet(provider, 'documents') });
+  }
+  return cached;
+}

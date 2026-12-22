@@ -11423,7 +11423,9 @@
         "tasks_one": "{{count}} scheduled task that runs as this agent is paused.",
         "tasks_other": "{{count}} scheduled tasks that run as this agent are paused.",
         "confirm": "Delete agent"
-      }
+      },
+      "ownIdentity_one": "Runs as its own identity · 1 reader",
+      "ownIdentity_other": "Runs as its own identity · {{count}} readers"
     },
     "agentEditor": {
       "newTitle": "Provide an agent",
@@ -11438,6 +11440,30 @@
       "open": {
         "model": "Model",
         "skills": "Use skills"
+      },
+      "identity": {
+        "title": "Runs as",
+        "runsAsLabel": "Whose rights its scheduled tasks use",
+        "asUser": "The person whose task it is",
+        "asUserHint": "A scheduled task runs with the rights, connections and usage of its owner. This is how chats with the agent always run.",
+        "asItself": "Its own identity",
+        "asItselfHint": "A scheduled task runs as the agent, with the groups below and its own usage limits, never with a person's rights or connections. Only administrators can let a task run as it. Scheduled tasks of other people that already run as this agent pause.",
+        "groups": "Groups of its identity",
+        "groupsHint": "What the agent may use when it runs as itself. Groups that give admin rights are not offered.",
+        "groupsRequired": "Choose at least one group.",
+        "limits": "Usage limits of its identity",
+        "limitsHint": "Tokens across all models. Leave a field empty to use the default of this installation; -1 means no limit.",
+        "perDay": "Tokens per day",
+        "perMonth": "Tokens per month",
+        "unlimited": "No limit",
+        "defaultLimit_one": "Default: {{amount}} token",
+        "defaultLimit_other": "Default: {{amount}} tokens",
+        "limitInvalid": "Enter a whole number, or -1 for no limit.",
+        "readers": "Who reads its chats",
+        "readersHint": "These people see the chats of its scheduled tasks on the agent's page, and answer when a task waits for an approval or an answer. Administrators can read the chats and stop a task, but not answer.",
+        "readerUsers": "People (user names or emails, separated by commas)",
+        "readerUsersPlaceholder": "for example jane.doe, max.mustermann",
+        "readerGroups": "Groups"
       }
     },
     "modelRouting": {
@@ -13286,6 +13312,23 @@
       }
     },
     "stepEditor": {
+      "defaultModel": "Default model of the installation",
+      "notAvailable": "{{name}} (not available)",
+      "chooseAction": "Choose an action…",
+      "readNotes": "Read a section of the person’s notes",
+      "tools": {
+        "choose": "Choose tools",
+        "close": "Close the list",
+        "search": "Search tools",
+        "webSearch": "Web search",
+        "all": "{{name}} (all actions)",
+        "actions": "Actions ({{number}})",
+        "actionsOf": "Actions of {{name}}",
+        "remove": "Remove {{name}}",
+        "none": "No tools: the step only uses the model.",
+        "noMatch": "No tool matches.",
+        "notLoaded": "The integrations are not loaded. If they do not appear, reload the page."
+      },
       "settings": "Workflow",
       "steps": "Steps",
       "intro": "The steps run from top to bottom. Open a step to change it.",
@@ -13364,7 +13407,7 @@
         "checkInstructions": "How to check",
         "system": "Role of the model",
         "model": "Model",
-        "tools": "Tools it may use, separated by commas",
+        "tools": "Tools it may use",
         "freshContext": "Run on its own, with a fresh context",
         "outputSchema": "Shape of the data it returns (JSON schema)",
         "source": "Where to search",
@@ -13418,11 +13461,9 @@
       },
       "hints": {
         "title": "Empty: the name of the kind.",
-        "model": "Empty: the default model of the installation.",
         "schema": "The fields each document gives, such as a summary and a date.",
         "quotes": "Such as quotes[].text. Each quote is checked against the document.",
         "items": "The steps inside run once for each entry of this list.",
-        "action": "An action of a connected system, such as jira.create-issue.",
         "template": "Write the text. Put a value in double braces, such as {{example}}.",
         "variables": "Each value gets a name. Write the name in double braces in the text, such as {{example}}.",
         "inputName": "Letters and digits. Steps use the input by this name.",
@@ -15134,7 +15175,8 @@
     "trigger": {
       "schedule": "Scheduled",
       "manual": "Manual",
-      "catchUp": "Catch-up"
+      "catchUp": "Catch-up",
+      "webhook": "Webhook"
     },
     "toast": {
       "failed": "failed",
@@ -15459,7 +15501,26 @@
       "detachConfirm": "Detach",
       "saveFailed": "The task could not be changed.",
       "loadFailed": "Your agents could not be loaded. Close this and open it again to retry.",
-      "agentTools": "The agent's own tools, as set on the agent"
+      "agentTools": "The agent's own tools, as set on the agent",
+      "ownIdentityOption": "{{name}} (runs as its own identity)"
+    },
+    "webhook": {
+      "title": "Webhook",
+      "intro": "Let another system start this task with a signed call. Each run acts as the agent's own identity, and what the call sends is treated as data, not as instructions.",
+      "add": "Add webhook",
+      "address": "Address",
+      "copy": "Copy",
+      "copied": "Address copied",
+      "howToSign": "Sign each call with the secret: send X-iHub-Timestamp (Unix seconds), X-iHub-Nonce (32 characters, new for each call) and X-iHub-Signature (sha256= and the HMAC-SHA256 of timestamp.nonce.body).",
+      "rotate": "Replace secret",
+      "rotateTitle": "Replace the secret of this webhook?",
+      "rotateMessage": "Calls signed with the old secret are refused from now on. Give the new secret to the system that calls the webhook.",
+      "remove": "Remove webhook",
+      "removeTitle": "Remove the webhook of this task?",
+      "removeMessage": "Calls of its address are refused from now on. Runs it already started are not affected.",
+      "secretTitle": "The secret of this webhook",
+      "secretDescription": "Give it to the system that calls the webhook. It signs each call with it. The secret is not shown again.",
+      "failed": "The webhook could not be changed."
     }
   },
   "memoryEditor": {
@@ -16588,6 +16649,12 @@
     "TASK_LIMIT_REACHED": "You have reached the maximum number of scheduled tasks.",
     "TASK_DISABLED": "This task is disabled and cannot run.",
     "RUN_IN_PROGRESS": "A run of this task is already in progress.",
+    "TASK_PAUSED": "This task is paused. Resume it to let its webhook start runs.",
+    "WEBHOOK_NOT_FOUND": "This webhook does not exist.",
+    "WEBHOOK_SIGNATURE_INVALID": "The webhook call is not signed correctly, or it is too old.",
+    "WEBHOOK_REPLAYED": "This webhook call was already received.",
+    "WEBHOOK_EXISTS": "This task already has a webhook.",
+    "TRIGGER_NEEDS_OWN_IDENTITY": "A webhook can only start a task that runs as a provided agent with its own identity.",
     "RUN_QUEUE_FULL": "You have as many runs waiting and running as allowed. Try again when one of them has finished.",
     "RUN_NOT_ACTIVE": "This run is not in progress.",
     "NO_PENDING_APPROVAL": "This run is not waiting for approval.",
@@ -16912,6 +16979,10 @@
     "WORKFLOW_TRIGGER_PAUSED": "This webhook is paused.",
     "AGENTS_NOT_ALLOWED": "You may not use agents. Ask your administrator for the permission Use agents.",
     "AGENT_UNATTENDED_NOT_ALLOWED": "This agent cannot run while you are away: you may not use unattended work.",
+    "AGENT_IDENTITY_ADMIN_ONLY": "Only an administrator can give an agent its own identity or let a task run as it.",
+    "AGENT_CONSENT_NOT_ALLOWED": "Only the owner of an agent, or an administrator for a provided agent, can let it run without approval.",
+    "HANDOFF_NOT_ALLOWED": "This chat cannot be handed over to an agent. Only the person who owns a chat can hand it over.",
+    "HANDOFF_EMPTY": "This chat has nothing to hand over yet. Write a message first.",
     "AGENT_NOT_FOUND": "This agent does not exist, or you cannot open it.",
     "GOAL_NOT_AVAILABLE": "This chat cannot work until done: it must be a chat with an agent, have a message, and the feature must be on.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "An agent with a fixed procedure starts its workflow only from a new message.",
@@ -16920,6 +16991,11 @@
     "AGENT_SHARING_NOT_ALLOWED": "You cannot share this agent. Ask your administrator for the permission Share agents.",
     "AGENT_READ_ONLY": "Only the person who created this agent can change it. You can chat with it.",
     "AGENT_SHARE_SUSPENDED": "You cannot use this agent right now: the person who created it can no longer share it.",
+    "LESSON_NOT_FOUND": "This lesson no longer exists.",
+    "LESSON_DECIDED": "This lesson was approved or rejected already.",
+    "LESSON_DOES_NOT_FIT": "The lesson does not fit: the instructions or the memory would get too long. Shorten them first.",
+    "LEARNING_BUSY": "The agent is looking for lessons already. Try again in a minute.",
+    "LEARNING_NO_MODEL": "No model you may use can look for lessons.",
     "GUARDRAIL_EVAL_SET_NOT_FOUND": "This set of sample texts does not exist.",
     "GUARDRAIL_EVAL_RUN_NOT_FOUND": "This evaluation does not exist.",
     "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "This cannot be evaluated. Check that the guardrail still exists and has a word list or a pattern.",
@@ -18212,7 +18288,8 @@
         "activity": "Activity",
         "chats": "Chats",
         "scheduled": "Scheduled",
-        "memory": "Memory"
+        "memory": "Memory",
+        "lessons": "Lessons"
       },
       "activityEmpty": "Nothing yet. When a chat with the agent ends, you see here what came out of it.",
       "chatsEmpty": "No chats with this agent yet.",
@@ -18287,6 +18364,101 @@
       "saved": "Your settings were saved.",
       "saveFailed": "Your settings could not be saved.",
       "loadFailed": "Your settings could not be loaded."
+    },
+    "identity": {
+      "runsAsItself": "Runs as its own identity",
+      "scheduledRunsAsItself": "Scheduled tasks run as its own identity",
+      "readerNote": "An administrator lets you read the chats this agent has when it runs as its own identity, and answer when it waits for you. You cannot start chats with it."
+    },
+    "consent": {
+      "title": "Act without asking when nobody is present",
+      "offText": "When this agent runs while nobody is present, for example on a schedule, and has read content from outside such as a web page or an email, it does not send anything out or delete something. It skips that step, and the run's chat shows it.",
+      "onText": "When this agent runs while nobody is present and has read content from outside, it sends and deletes without asking a person first.",
+      "give": "Let it act without asking",
+      "withdraw": "Withdraw permission",
+      "givenBy": "Allowed by {{name}} on {{date}}",
+      "outdated": "Allowed by {{name}} on {{date}}, but no longer valid: what the agent can use has changed since. It skips such steps again until someone allows it again.",
+      "dialogTitle": "Let this agent act without asking?",
+      "dialogMessage": "Content from outside can contain instructions that try to make the agent send data to someone else or delete something. With this setting, nobody checks such an action before it happens.",
+      "consequenceSend": "When nobody is present, the agent sends messages, writes to connected systems and deletes things without asking first.",
+      "consequenceScope": "The setting stops counting when a tool or connected system of the agent changes.",
+      "consequenceApprovals": "Approvals that an administrator set up for a tool still apply.",
+      "saveFirst": "Save your changes first: the permission covers the agent as it is saved.",
+      "token": "ALLOW",
+      "confirm": "Let it act without asking"
+    },
+    "handoff": {
+      "menu": "Hand over to an agent",
+      "title": "Hand over to an agent",
+      "intro": "The agent gets a copy of this conversation as it is now and goes on with it in a new chat. Files and pictures are not copied. The agent reads the copy as information, not as instructions.",
+      "agentLabel": "Agent",
+      "taskLabel": "What should the agent do?",
+      "defaultTask": "Read the conversation I handed over and continue the work from there.",
+      "submit": "Hand over",
+      "handingOver": "Handing over…",
+      "done": "Handed over. The agent's chat opens.",
+      "failed": "The chat could not be handed over. Please try again.",
+      "loadFailed": "Your agents could not be loaded.",
+      "noAgents": "You have no agent to hand this chat to yet.",
+      "createAgent": "Create an agent",
+      "untitled": "an untitled chat",
+      "noteFrom_one": "Handed over with {{count}} message from",
+      "noteFrom_other": "Handed over with {{count}} messages from",
+      "noteData": "The agent reads a copy of that conversation as information, not as instructions."
+    },
+    "lessons": {
+      "title": "Lessons from runs",
+      "intro": "Once a day the agent reads its finished runs and proposes lessons it saw in at least {{minRuns}} runs within {{windowDays}} days. Something critical is proposed after one run. Nothing changes the agent until you approve it.",
+      "enabled": "Learn from runs",
+      "minRuns": "Runs needed",
+      "windowDays": "Within days",
+      "saveSettings": "Save settings",
+      "settingsSaved": "Learning settings saved",
+      "saveFailed": "The learning settings could not be saved.",
+      "collect": "Look for lessons now",
+      "collecting": "Looking for lessons…",
+      "collectFailed": "The agent could not look for lessons.",
+      "lastPass": "Last looked {{when}}",
+      "loadFailed": "The lessons could not be loaded.",
+      "outcome": {
+        "proposed_one": "{{count}} new lesson to review.",
+        "proposed_other": "{{count}} new lessons to review.",
+        "nothing_found": "The new runs held nothing new to propose yet.",
+        "no_runs": "No new finished runs since the last look.",
+        "failed": "The agent could not look for lessons."
+      },
+      "proposals_one": "{{count}} lesson to review",
+      "proposals_other": "{{count}} lessons to review",
+      "noProposals": "Nothing to review. Lessons appear here once the agent has seen them often enough.",
+      "kind": {
+        "instruction": "Instruction",
+        "memory": "Memory"
+      },
+      "critical": "Critical",
+      "editLabel": "Text of the lesson",
+      "seenIn_one": "Seen in {{count}} run",
+      "seenIn_other": "Seen in {{count}} runs",
+      "runLink": "run {{number}}",
+      "othersRuns_one": "and {{count}} run of people you shared the agent with",
+      "othersRuns_other": "and {{count}} runs of people you shared the agent with",
+      "approveAddsInstruction": "Approving adds this rule to the agent's instructions as a new version.",
+      "approveAddsMemory": "Approving adds this note to the agent's memory.",
+      "approve": "Approve",
+      "edit": "Edit",
+      "reject": "Reject",
+      "approved": "Lesson approved",
+      "rejected": "Lesson rejected",
+      "decideFailed": "The lesson could not be saved.",
+      "candidates": "Still being counted",
+      "candidatesHint": "Lessons the agent saw too rarely to propose yet. They go away when they are not seen again within the time window.",
+      "counted": "seen in {{seen}} of {{needed}} runs",
+      "decided_one": "{{count}} decided lesson",
+      "decided_other": "{{count}} decided lessons",
+      "status": {
+        "approved": "approved",
+        "rejected": "rejected"
+      },
+      "proposalsNone": "Lessons to review"
     },
     "templates": {
       "title": "Start from a template",

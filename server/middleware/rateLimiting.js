@@ -603,6 +603,40 @@ export function createRunSteerLimiter(
   return (req, res, next) => (counts(req) ? limiter(req, res, next) : next());
 }
 
+/** The counter of the calls of task webhooks, one per process (and one store id across workers). */
+let taskWebhookLimiter = null;
+
+/**
+ * The limiter of the calls of one scheduled task's webhook
+ * (`POST /api/schedules/{taskId}/webhooks/{webhookId}`): `limit` calls a
+ * minute per webhook, whoever sends them, refused ones included, so it also
+ * bounds a flood of unsigned calls. Counted across the workers of a server
+ * (`ClusterRateLimitStore`); answers 429 `RATE_LIMITED`.
+ *
+ * @param {{limit: number, windowMs: number}} settings
+ * @returns {Function} Express rate limiter middleware
+ */
+export function createTaskWebhookLimiter(settings) {
+  if (!taskWebhookLimiter) {
+    taskWebhookLimiter = createRateLimiter(
+      {
+        ...settings,
+        message: 'Too many calls of this webhook. Try again in a minute.',
+        skipSuccessfulRequests: false,
+        skipFailedRequests: false
+      },
+      {},
+      'task webhook',
+      undefined,
+      {
+        shared: true,
+        keyGenerator: req => `webhook:${String(req.params?.webhookId || '').slice(0, 64)}`
+      }
+    );
+  }
+  return taskWebhookLimiter;
+}
+
 /**
  * How many requests one user may send to the iFinder project browser routes
  * (`/api/integrations/ifinder/profiles…`, plan 8.1): every browser request

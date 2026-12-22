@@ -127,7 +127,7 @@ void registry;
 
 const { default: installedIntegrationService } =
   await import('../../services/integrations/InstalledIntegrationService.js');
-const { default: registerAdminIntegrationBuilderRoutes } =
+const { default: registerAdminIntegrationBuilderRoutes, toolCatalogEntry } =
   await import('../../routes/admin/integrationBuilder.js');
 const { exportPackage, nextVersion, draftToPackage } =
   await import('../../services/integrations/builder/builderPackage.js');
@@ -696,6 +696,11 @@ describe('tool catalog', () => {
         integration: { instanceId: 'legacy', label: 'Legacy', action: 'lookup' }
       }
     ]);
+  });
+
+  it('marks a tool that asks the person', () => {
+    expect(toolCatalogEntry({ id: 'ask_user', name: 'Ask' }).interactive).toBe(true);
+    expect(toolCatalogEntry({ id: 'x', name: 'X' })).not.toHaveProperty('interactive');
   });
 });
 

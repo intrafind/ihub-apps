@@ -10,7 +10,7 @@ export const AGENTS_PATH = '/agents';
 export const NEW_AGENT_PATH = '/agents/new';
 
 /** The tabs of an agent's page, in their order; the first is the default. */
-export const AGENT_TABS = Object.freeze(['activity', 'chats', 'scheduled', 'memory']);
+export const AGENT_TABS = Object.freeze(['activity', 'chats', 'scheduled', 'memory', 'lessons']);
 
 const seg = agentId => encodeURIComponent(agentId);
 
@@ -41,6 +41,10 @@ export const newAgentChatPath = (agentId, message, { goal = false } = {}) =>
 /** A stored chat of one agent. */
 export const agentChatPath = (agentId, chatId) =>
   `/agents/${seg(agentId)}/chats/${encodeURIComponent(chatId)}`;
+
+/** A stored chat of one agent with a first message that is sent at once (a handoff). */
+export const agentChatWithMessagePath = (agentId, chatId, message) =>
+  `${agentChatPath(agentId, chatId)}?${new URLSearchParams({ prefill: message, send: 'true' })}`;
 
 /** The end states that wait for the person: shown under "Needs you". */
 export const NEEDS_YOU_STATES = Object.freeze(['needs_attention', 'blocked']);

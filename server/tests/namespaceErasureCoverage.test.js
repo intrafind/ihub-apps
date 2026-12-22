@@ -209,7 +209,8 @@ const HOLDS_NO_PERSON = {
   'run-pools': 'run ids and claim epochs of a pool, filed under nobody',
   announcements: 'what an admin wrote for everyone or some groups; no author, no reader',
   'guardrail-eval-runs': 'numbers and detector settings of evaluation runs on shipped sets',
-  'guardrail-eval-sets': 'sample texts an admin wrote or uploaded, filed under no person'
+  'guardrail-eval-sets': 'sample texts an admin wrote or uploaded, filed under no person',
+  'trigger-nonces': 'nonce hashes of webhook calls with webhook, task and run ids, swept in minutes'
 };
 
 /**
@@ -276,7 +277,8 @@ describe('the scan after a user deletion', () => {
       'artifacts',
       'chat-shares',
       'chat-share-messages',
-      'chat-share-recipients'
+      'chat-share-recipients',
+      'agent-handoffs'
     ];
     defineSeed(chatParts, async owner => {
       const { getChatRepository } = await import('../services/chat/ChatRepository.js');
@@ -322,6 +324,13 @@ describe('the scan after a user deletion', () => {
         runId: `chat_${owner}`,
         digest: 'FACT | r1 | Hello',
         results: { r1: { name: 'web_search', args: {}, content: 'Hello' } }
+      });
+      // A conversation handed over to the chat, filed under it.
+      const { getAgentHandoffStore } = await import('../services/agents/agentHandoff.js');
+      await getAgentHandoffStore().put(chatId, {
+        sourceChatId: `source-${owner}`,
+        text: `## 1. Person\n\nHello from ${owner}`,
+        messageCount: 1
       });
     });
     // Prompts: an own prompt, a preference, and a share of the other user's prompt.
@@ -392,6 +401,7 @@ describe('the scan after a user deletion', () => {
         'agent-chats',
         'agent-memory',
         'agent-chat-text',
+        'agent-lessons',
         'agent-member-memory',
         'agent-shares',
         'agent-user-settings'
@@ -417,6 +427,16 @@ describe('the scan after a user deletion', () => {
             ownerId: who,
             title: 'Week 51',
             text: 'user: the budget'
+          });
+          const { getAgentLessonStore } = await import('../services/agents/agentLessons.js');
+          await getAgentLessonStore().put({
+            id: 'lsn_0123456789abcdef',
+            agentId: agent.id,
+            kind: 'memory',
+            text: 'Reports go to the finance team',
+            status: 'approved',
+            decidedBy: { id: who, name: who },
+            evidence: [{ chatId: `chat-of-${who}`, endedAt: '2026-12-20T10:00:00.000Z', own: true }]
           });
         }
         // A colleague shares an agent with the user, who chats with it and

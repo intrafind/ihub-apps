@@ -22,10 +22,14 @@
  * | `DELETE /api/admin/agents/{agentId}` | 204 |
  * | `GET /api/admin/agents/{agentId}/versions` | `{ items, nextCursor }`, newest first |
  *
- * Refused for everyone here: `identity`, `chatAccess` and `triggers` (they
- * come with the agent's own identity, and need `adminAccess`), and the mode
- * `fixed` (it follows a personal workflow, which the people who use the agent
- * cannot run).
+ * Only an admin (`adminAccess`) sets `identity` (the agent's scheduled runs
+ * act as the agent itself, `agents/agentIdentity.js`) and `chatAccess` (who
+ * reads the chats of that identity and answers its questions); a publisher
+ * without admin access gets `AGENT_IDENTITY_ADMIN_ONLY`. Refused for everyone:
+ * `triggers` (not built yet) and the mode `fixed` (it follows a personal
+ * workflow, which the people who use the agent cannot run).
+ *
+ * | `GET /api/admin/agents/identity-groups` | `{ items, nextCursor }`: the groups an identity can act with (admin only) |
  *
  * @module routes/admin/agentDefinitions
  */
@@ -37,7 +41,11 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { logAudit } from '../../services/AuditLogService.js';
-import { enhanceUserWithPermissions, loadGroupsConfiguration } from '../../utils/authorization.js';
+import {
+  enhanceUserWithPermissions,
+  isAdmin,
+  loadGroupsConfiguration
+} from '../../utils/authorization.js';
 import { AGENTS_FEATURE, mayPublishAgents } from '../../services/agents/agentAccess.js';
 import {
   PROVIDED_OWNER,
@@ -48,15 +56,37 @@ import {
 import { currentAgentSettings } from '../../services/agents/agentSettings.js';
 import { agentView } from '../../services/agents/agentView.js';
 import { getAgentChatIndex } from '../../services/agents/agentChats.js';
-import { deleteAgentWithData } from '../../services/agents/agentDeletion.js';
+import { deleteAgentChat, deleteAgentWithData } from '../../services/agents/agentDeletion.js';
 import { USER_SETTABLE_FIELDS } from '../../services/agents/agentUserSettings.js';
+import {
+  IDENTITY_LIMIT_WINDOWS,
+  assignableIdentityGroups,
+  defaultIdentityUsageLimits,
+  hasOwnIdentity,
+  identityGroupProblem,
+  identityIdOf,
+  identityUsageLimits
+} from '../../services/agents/agentIdentity.js';
+import { consentView } from '../../services/agents/consent.js';
+import { getChatRepository } from '../../services/chat/ChatRepository.js';
+import { resolveChatOwner } from '../../services/chat/chatOwner.js';
+import runLog from '../../services/loop/RunLog.js';
 import { AGENT_CONTENT_KEYS, agentContentSchema } from '../../validators/agentDefinitionSchema.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
+import { findUserByIdentifier, loadUsers } from '../../utils/userManager.js';
+import { localUsersFile } from '../../utils/contentsPath.js';
 
 const NOT_FOUND = 'Agent not found';
 
-/** Fields that come with the agent's own identity; never set through these routes yet. */
-export const FIELDS_NOT_YET_ALLOWED = Object.freeze(['identity', 'chatAccess', 'triggers']);
+/** Fields no provided agent can have yet. */
+export const FIELDS_NOT_YET_ALLOWED = Object.freeze(['triggers']);
+
+/** Fields only an admin sets. */
+export const ADMIN_ONLY_FIELDS = Object.freeze(['identity', 'chatAccess']);
+
+/** The most groups an identity acts with, and the most users and groups with chat access. */
+const MAX_IDENTITY_GROUPS = 50;
+const MAX_CHAT_ACCESS = 200;
 
 /** Groups a provided agent can never reach. */
 const UNREACHABLE_GROUPS = Object.freeze(['anonymous']);
@@ -75,6 +105,30 @@ const publishingShape = {
   userSettableFields: z
     .array(z.enum(USER_SETTABLE_FIELDS))
     .max(USER_SETTABLE_FIELDS.length)
+    .optional(),
+  // `null` takes the own identity away (and the chat access with it).
+  identity: z
+    .object({
+      mode: z.literal('own'),
+      groups: z.array(z.string().trim().min(1).max(200)).min(1).max(MAX_IDENTITY_GROUPS),
+      usageLimits: z
+        .object(
+          Object.fromEntries(
+            IDENTITY_LIMIT_WINDOWS.map(window => [window, z.number().int().min(-1).optional()])
+          )
+        )
+        .strict()
+        .optional()
+    })
+    .strict()
+    .nullable()
+    .optional(),
+  chatAccess: z
+    .object({
+      users: z.array(z.string().trim().min(1).max(200)).max(MAX_CHAT_ACCESS).default([]),
+      groups: z.array(z.string().trim().min(1).max(200)).max(MAX_CHAT_ACCESS).default([])
+    })
+    .strict()
     .optional()
 };
 
@@ -115,10 +169,10 @@ const KNOWN_KEYS = new Set([
 ]);
 
 /**
- * Refuse the fields that need the agent's own identity, whoever asks, and any
- * key no provided agent has.
+ * Refuse the fields no provided agent has yet, whoever asks, any key no
+ * provided agent has, and the admin-only fields from a publisher who is no admin.
  */
-function assertNoIdentityFields(body) {
+function assertNoIdentityFields(body, user) {
   const named = FIELDS_NOT_YET_ALLOWED.filter(field => body?.[field] !== undefined);
   const unknown = Object.keys(body || {}).filter(
     key => !KNOWN_KEYS.has(key) && !FIELDS_NOT_YET_ALLOWED.includes(key)
@@ -127,6 +181,13 @@ function assertNoIdentityFields(body) {
     throw new ServiceError('VALIDATION_FAILED', 'Unknown field', {
       details: unknown.map(path => ({ path, code: 'UNKNOWN_FIELD', message: 'Unknown field' }))
     });
+  }
+  const adminOnly = ADMIN_ONLY_FIELDS.filter(field => body?.[field] !== undefined);
+  if (adminOnly.length > 0 && !isAdmin(user)) {
+    throw new ServiceError(
+      'AGENT_IDENTITY_ADMIN_ONLY',
+      'Only an administrator gives an agent its own identity or names who reads its chats'
+    );
   }
   if (named.length === 0) return;
   throw new ServiceError('VALIDATION_FAILED', 'This field cannot be set on a provided agent yet', {
@@ -169,18 +230,156 @@ function accessShares(groups) {
   return shares;
 }
 
+/** The identity as stored: its groups checked, none twice. */
+function identityOf(input) {
+  const groups = loadGroups();
+  const ids = [...new Set(input.groups)];
+  for (const id of ids) {
+    const problem = identityGroupProblem(id, groups);
+    if (problem === 'admin') {
+      refuse('identity.groups', `A group that grants admin rights cannot be given: ${id}`);
+    }
+    if (problem) refuse('identity.groups', `Unknown group: ${id}`);
+  }
+  return {
+    mode: 'own',
+    groups: ids,
+    ...(input.usageLimits && Object.keys(input.usageLimits).length > 0
+      ? { usageLimits: { ...input.usageLimits } }
+      : {})
+  };
+}
+
+/** Who reads the identity's chats, as stored: known groups and known users only, none twice. */
+function chatAccessOf(input) {
+  const groups = loadGroups();
+  const groupIds = [...new Set(input.groups)];
+  for (const id of groupIds) {
+    if (!Object.hasOwn(groups, id) || UNREACHABLE_GROUPS.includes(id)) {
+      refuse('chatAccess.groups', `Unknown group: ${id}`);
+    }
+  }
+  const usersConfig = usersConfigOf();
+  const unknown = [];
+  const userIds = input.users.map((entry, index) => {
+    const id = userIdOf(entry, usersConfig);
+    if (!id) unknown.push({ entry, index });
+    return id;
+  });
+  if (unknown.length > 0) {
+    // A name that matches nobody would be stored as typed and never match a
+    // person who signs in later (their id is not what was typed): refuse it.
+    throw new ServiceError(
+      'VALIDATION_FAILED',
+      `Unknown users: ${unknown.map(({ entry }) => entry).join(', ')}`,
+      {
+        details: unknown.map(({ entry, index }) => ({
+          path: `chatAccess.users.${index}`,
+          code: 'NOT_FOUND',
+          message: `No user with this id, user name or email has signed in yet: ${entry}`
+        }))
+      }
+    );
+  }
+  return { users: [...new Set(userIds)], groups: groupIds };
+}
+
+/** The users file, as the user admin page reads it. */
+function usersConfigOf() {
+  const platform = configCache.getPlatform() || {};
+  return loadUsers(localUsersFile(platform.localAuth)) || {};
+}
+
+/**
+ * A person named in the chat access, as their user id: a known id stays, a
+ * user name or email of a known user becomes its id. Null for anyone else.
+ */
+function userIdOf(entry, usersConfig = usersConfigOf()) {
+  if (Object.hasOwn(usersConfig.users || {}, entry)) return entry;
+  return findUserByIdentifier(usersConfig, entry)?.id || null;
+}
+
+/** The readers of the chat access as the form shows them: a user name or email, not an id. */
+function readersOf(userIds) {
+  const users = usersConfigOf().users || {};
+  return userIds.map(id => {
+    const user = Object.hasOwn(users, id) ? users[id] : null;
+    return { id, label: user?.username || user?.email || id };
+  });
+}
+
+function loadGroups() {
+  try {
+    return loadGroupsConfiguration()?.groups || {};
+  } catch {
+    return {};
+  }
+}
+
+/** What an admin sets in `identity` and `chatAccess`, checked; undefined when the body sets neither. */
+function identityChange(body, current) {
+  if (body.identity === undefined && body.chatAccess === undefined) return undefined;
+  if (body.identity === null) return { identity: null };
+  const identity = body.identity ? identityOf(body.identity) : current?.identity;
+  if (!identity) {
+    refuse('chatAccess', 'Only an agent with its own identity has chat access');
+  }
+  return {
+    identity,
+    ...(body.chatAccess ? { chatAccess: chatAccessOf(body.chatAccess) } : {})
+  };
+}
+
+/** The difference of a chat access change, for the audit log. */
+function chatAccessDifference(before, after) {
+  const diff = (a = [], b = []) => ({
+    added: b.filter(id => !a.includes(id)),
+    removed: a.filter(id => !b.includes(id))
+  });
+  return {
+    users: diff(before?.users, after?.users),
+    groups: diff(before?.groups, after?.groups)
+  };
+}
+
+/** The chat owner id of an agent's identity, as its chats are stored under it. */
+async function identityChatOwnerId(agentId) {
+  const owner = await resolveChatOwner(
+    { id: identityIdOf(agentId) },
+    { mode: runLog.identityMode() }
+  );
+  return owner?.id || null;
+}
+
 /** The body of one provided agent for its publisher. */
 function providedView(agent) {
+  const own = hasOwnIdentity(agent);
   return {
     ...agentView(agent),
     provided: true,
-    runsAs: 'user',
+    runsAs: own ? 'agent' : 'user',
+    identity: own
+      ? {
+          mode: 'own',
+          groups: [...(agent.identity.groups || [])],
+          usageLimits: identityUsageLimits(agent),
+          ownUsageLimits: { ...(agent.identity.usageLimits || {}) }
+        }
+      : null,
+    chatAccess: own
+      ? {
+          users: [...(agent.chatAccess?.users || [])],
+          readers: readersOf(agent.chatAccess?.users || []),
+          groups: [...(agent.chatAccess?.groups || [])]
+        }
+      : null,
     access: {
       groups: (agent.shares || [])
         .filter(share => share.type === 'group')
         .map(share => ({ id: share.id, name: share.name || share.id }))
     },
     userSettableFields: [...(agent.userSettableFields || [])],
+    unattendedConsent: consentView(agent),
     createdBy: agent.createdBy || null
   };
 }
@@ -201,14 +400,34 @@ async function providedCounts(agent) {
   };
 }
 
-function audit(req, action, agent) {
+function audit(req, action, agent, details) {
   logAudit({
     req,
     action,
     resource: 'agent',
     resourceId: agent.id,
-    summary: `${action} provided agent ${agent.id} (version ${agent.version})`
+    summary: `${action} provided agent ${agent.id} (version ${agent.version})`,
+    ...(details ? { details } : {})
   });
+}
+
+/** Store an identity change and audit what it changed, chat access with its difference. */
+async function applyIdentityChange(req, repo, agent, change) {
+  if (!change) return agent;
+  const result = await repo.setIdentity(agent.id, change, { actor: req.user });
+  if (!result) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+  const after = result.agent;
+  const before = result.before;
+  if (JSON.stringify(before.identity) !== JSON.stringify(after.identity || null)) {
+    audit(req, 'identity', after, {
+      before: before.identity ? { groups: before.identity.groups } : null,
+      after: after.identity ? { groups: after.identity.groups } : null
+    });
+  }
+  if (JSON.stringify(before.chatAccess) !== JSON.stringify(after.chatAccess || null)) {
+    audit(req, 'chat-access', after, chatAccessDifference(before.chatAccess, after.chatAccess));
+  }
+  return after;
 }
 
 /** The content keys of a body, without anything else. */
@@ -265,11 +484,12 @@ export default function registerAdminAgentDefinitionRoutes(app) {
 
   app.post(buildServerPath(base), ...gate, publishAgentsAuth, async (req, res) => {
     const { repo, settings } = requirePublisher(req);
-    assertNoIdentityFields(req.body);
+    assertNoIdentityFields(req.body, req.user);
     const body = createSchema.parse(req.body || {});
     const content = agentContentSchema.parse(contentKeysOf(body));
     assertProvidable(content);
     const shares = accessShares(body.access?.groups || []);
+    const identity = identityChange(body, null);
     let agent = await repo.create({
       owner: PROVIDED_OWNER,
       actor: req.user,
@@ -282,6 +502,7 @@ export default function registerAdminAgentDefinitionRoutes(app) {
       agent = (await repo.setShares(agent.id, shares, { actor: req.user }))?.agent || agent;
     }
     audit(req, 'create', agent);
+    agent = await applyIdentityChange(req, repo, agent, identity);
     sendCreated(res, `${base}/${segment(agent.id)}`, providedView(agent));
   });
 
@@ -309,6 +530,33 @@ export default function registerAdminAgentDefinitionRoutes(app) {
       .sort((a, b) => a.name.localeCompare(b.name));
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({ items, nextCursor: null });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/agents/identity-groups:
+   *   get:
+   *     summary: The groups an agent's own identity can act with
+   *     description: >-
+   *       Answers `{ items, nextCursor, usageLimitDefaults }`: each item `{ id, name }`, sorted by name, never `anonymous` and never a group that grants admin rights; `usageLimitDefaults` the installation's token limits of an identity (`day`, `week`, `month`, `-1` unlimited). Admin only (`AGENT_IDENTITY_ADMIN_ONLY` otherwise).
+   *     tags:
+   *       - Admin - Agents
+   */
+  app.get(buildServerPath(`${base}/identity-groups`), ...gate, publishAgentsAuth, (req, res) => {
+    requirePublisher(req);
+    if (!isAdmin(req.user)) {
+      throw new ServiceError(
+        'AGENT_IDENTITY_ADMIN_ONLY',
+        'Only an administrator gives an agent its own identity'
+      );
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    // The installation's limits of an identity, which the form shows as the default.
+    res.json({
+      items: assignableIdentityGroups(),
+      nextCursor: null,
+      usageLimitDefaults: defaultIdentityUsageLimits()
+    });
   });
 
   /**
@@ -342,11 +590,12 @@ export default function registerAdminAgentDefinitionRoutes(app) {
 
   app.patch(buildServerPath(`${base}/:agentId`), ...gate, publishAgentsAuth, async (req, res) => {
     const { repo, settings } = requirePublisher(req);
-    assertNoIdentityFields(req.body);
+    assertNoIdentityFields(req.body, req.user);
     const current = await loadProvided(req, repo);
     const body = patchSchema.parse(req.body || {});
     const changes = contentKeysOf(body);
     const shares = body.access ? accessShares(body.access.groups) : null;
+    const identity = identityChange(body, current);
     let agent = current;
     if (Object.keys(changes).length > 0) {
       agent = await repo.update(
@@ -377,14 +626,22 @@ export default function registerAdminAgentDefinitionRoutes(app) {
       agent = (await repo.setShares(agent.id, shares, { actor: req.user }))?.agent || agent;
     }
     audit(req, 'update', agent);
+    agent = await applyIdentityChange(req, repo, agent, identity);
     res.json(providedView(agent));
   });
 
   app.delete(buildServerPath(`${base}/:agentId`), ...gate, publishAgentsAuth, async (req, res) => {
     const { repo } = requirePublisher(req);
     const agent = await loadProvided(req, repo);
-    // The chats people had with it stay theirs: no chat is deleted here.
-    await deleteAgentWithData(agent, { repository: repo, chatOwnerId: null, deleteChat: null });
+    // The chats people had with it stay theirs; the chats of its own identity
+    // belong to nobody else and go with it. Asked of every agent, not only one
+    // that has the identity now: an identity taken away earlier leaves its chats.
+    const chats = getChatRepository();
+    await deleteAgentWithData(agent, {
+      repository: repo,
+      chatOwnerId: await identityChatOwnerId(agent.id),
+      deleteChat: chats?.isAvailable?.() ? chatId => deleteAgentChat(chats, chatId) : null
+    });
     audit(req, 'delete', agent);
     res.status(204).end();
   });

@@ -14,6 +14,7 @@ import {
   fetchModels,
   fetchProvidedAgent,
   fetchProvidedAgentGroups,
+  fetchIdentityGroups,
   updateAgent,
   updateProvidedAgent
 } from '../../../api';
@@ -22,6 +23,13 @@ import { getLocalizedContent } from '../../../utils/localizeContent';
 import NotFound from '../../../pages/error/NotFound';
 import AgentLoadError from '../components/AgentLoadError';
 import AgentToolsSection from '../components/AgentToolsSection';
+import AgentIdentitySection, {
+  identityBodyOf,
+  identityErrorsOf,
+  identityFormOf
+} from '../components/AgentIdentitySection';
+import UnattendedConsentCard from '../components/UnattendedConsentCard';
+import { useAuth } from '../../../shared/contexts/AuthContext';
 import { errorMessage } from '../../tasks/utils/taskFormat';
 import { AGENTS_PATH, PROVIDED_AGENTS_PATH, agentPath } from '../utils/agentRoutes';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
@@ -51,7 +59,8 @@ const EMPTY = {
   procedure: null,
   planApproval: { ...DEFAULT_PLAN_APPROVAL },
   groups: [],
-  userSettableFields: []
+  userSettableFields: [],
+  ...identityFormOf(null)
 };
 
 const INPUT_CLASS =
@@ -74,7 +83,8 @@ function formOf(agent) {
     procedure: agent.procedure || null,
     planApproval: { ...DEFAULT_PLAN_APPROVAL, ...agent.planApproval },
     groups: Array.isArray(agent.access?.groups) ? agent.access.groups.map(group => group.id) : [],
-    userSettableFields: Array.isArray(agent.userSettableFields) ? agent.userSettableFields : []
+    userSettableFields: Array.isArray(agent.userSettableFields) ? agent.userSettableFields : [],
+    ...identityFormOf(agent)
   };
 }
 
@@ -100,6 +110,22 @@ function contentOf(form, agent) {
     // A planned agent keeps how its plans are approved.
     planApproval: form.mode === 'planned' ? form.planApproval : null
   };
+}
+
+/**
+ * What the consent to act without asking covers, from the form
+ * (`server/services/agents/consent.js`): compared with the stored agent, it
+ * says whether a change to that scope is not saved yet.
+ */
+function consentScopeOf(form, agent) {
+  const content = contentOf(form, agent);
+  return JSON.stringify({
+    tools: content.tools,
+    skills: content.skills,
+    mode: content.mode,
+    procedure: content.procedure,
+    identity: identityBodyOf(form, agent)
+  });
 }
 
 /**
@@ -425,6 +451,11 @@ export default function AgentEditorPage({ provided = false }) {
   const [models, setModels] = useState([]);
   const [workflows, setWorkflows] = useState([]);
   const [groups, setGroups] = useState([]);
+  const [identity, setIdentity] = useState({ groups: [], usageLimitDefaults: {} });
+  const { user } = useAuth();
+  // Only an admin gives a provided agent its own identity.
+  const mayGiveIdentity =
+    provided && (user?.isAdmin === true || user?.permissions?.adminAccess === true);
   const validId = !editing || isAgentId(agentId);
   const [loading, setLoading] = useState(editing && validId);
   const [missing, setMissing] = useState(false);
@@ -485,6 +516,17 @@ export default function AgentEditorPage({ provided = false }) {
   }, [provided]);
 
   useEffect(() => {
+    if (!mayGiveIdentity) return undefined;
+    let cancelled = false;
+    fetchIdentityGroups()
+      .then(found => !cancelled && setIdentity(found))
+      .catch(() => !cancelled && setIdentity({ groups: [], usageLimitDefaults: {} }));
+    return () => {
+      cancelled = true;
+    };
+  }, [mayGiveIdentity]);
+
+  useEffect(() => {
     // A provided agent follows no personal workflow.
     if (provided) return undefined;
     let cancelled = false;
@@ -527,10 +569,11 @@ export default function AgentEditorPage({ provided = false }) {
     if (form.mode === 'fixed' && !form.procedure) {
       found.procedure = t('agents.editor.mode.workflowRequired');
     }
+    if (mayGiveIdentity) Object.assign(found, identityErrorsOf(form, t));
     setErrors(found);
     const first = ['name', 'goal', 'procedure'].find(key => found[key]);
     if (first) document.getElementById(fieldId(first))?.focus();
-    return !first;
+    return Object.keys(found).length === 0;
   }
 
   async function submit(event) {
@@ -544,7 +587,8 @@ export default function AgentEditorPage({ provided = false }) {
         const body = {
           ...content,
           access: { groups: form.groups },
-          userSettableFields: form.userSettableFields
+          userSettableFields: form.userSettableFields,
+          ...(mayGiveIdentity ? identityBodyOf(form, agent) : {})
         };
         if (editing) await updateProvidedAgent(agent.id, body, agent.version);
         else await createProvidedAgent(body);
@@ -727,6 +771,26 @@ export default function AgentEditorPage({ provided = false }) {
             <AgentToolsSection form={form} set={set} />
             {provided && (
               <PublishingSection form={form} setForm={setForm} groups={groups} baseId={baseId} />
+            )}
+            {mayGiveIdentity && (
+              <AgentIdentitySection
+                form={form}
+                setForm={setForm}
+                identityGroups={identity.groups}
+                groups={groups}
+                defaults={identity.usageLimitDefaults}
+                errors={errors}
+                baseId={baseId}
+              />
+            )}
+            {mayGiveIdentity && agent && (
+              <UnattendedConsentCard
+                agentId={agent.id}
+                consent={agent.unattendedConsent || null}
+                updatedAt={agent.updatedAt || null}
+                scopeUnsaved={consentScopeOf(form, agent) !== consentScopeOf(formOf(agent), agent)}
+                onChange={consent => setAgent(prev => ({ ...prev, unattendedConsent: consent }))}
+              />
             )}
 
             {saveError && (

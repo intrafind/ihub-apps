@@ -40,7 +40,7 @@ import {
 import { SETTINGS_INTEGRATIONS_PATH } from '../../integrations/auth/connectionProviders.js';
 import crypto from 'node:crypto';
 import configCache from '../../../configCache.js';
-import { canUserAccessResource } from '../../../utils/authorization.js';
+import { canUserAccessResource, isAdmin } from '../../../utils/authorization.js';
 import { findByIdCaseInsensitive } from '../../../utils/resourceLookup.js';
 import { getLocalizedError } from '../../../serverHelpers.js';
 import logger from '../../../utils/logger.js';
@@ -81,10 +81,12 @@ import { offeredToolsOf, webSearchToolIds } from './taskTools.js';
 import { isMemoryOn } from './taskMemory.js';
 import { prepareRunMemory, settleMemoryMarker } from './runMemory.js';
 import { composeTaskMemory, ownerMessagesAfterPreviousRun, sumUsage } from './memoryComposer.js';
+import { chatIsTainted } from '../../run/chatTaint.js';
 import { announceTaskChanged } from './taskEvents.js';
 import { loadTaskPromptFiles, withTaskFiles } from '../../chatFiles/taskFiles.js';
 import { refreshTaskFiles } from '../../chatFiles/fileSources.js';
 import { currentPolicy, deleteRunChat, pruneTaskRuns } from './taskService.js';
+import { insertAfterInstructions, webhookCallMessages } from './taskWebhooks.js';
 import { resolveRunScopes } from './taskScopes.js';
 import { assembleTurn } from '../../run/assemble/fromApp.js';
 import { scheduledRunContext } from '../../run/principalResolver.js';
@@ -132,19 +134,36 @@ class RunFailure extends Error {
  * `scheduledRun`, as before.
  *
  * @param {Object} owner - the owner's resolved principal
- * @param {{taskId: string, runId: string}} schedule
+ * @param {{taskId: string, runId: string, agent?: Object|null}} schedule - `agent`: the agent
+ *   the task runs as (`{ id, version }`), once it is known
  * @returns {{user: Object, context: Readonly<Object>|null}}
  * @throws {RunFailure} when no context can be built for the owner
  */
-function runPrincipalOf(owner, { taskId, runId }) {
+function runPrincipalOf(owner, { taskId, runId, agent = null, origin = 'schedule' }) {
   if (!chatOnRunService()) {
     // Only this run's own task may be changed from inside it; see the tools.
     owner.scheduledRun = { taskId, runId };
     return { user: owner, context: null };
   }
-  const scheduled = scheduledRunContext(owner, { taskId, runId });
+  const scheduled = scheduledRunContext(owner, { taskId, runId, agent, origin });
   if (!scheduled.ok) throw new RunFailure('failed', scheduled.code, scheduled.message);
   return { user: scheduled.context.principal, context: scheduled.context };
+}
+
+/**
+ * The chat owner of an agent's identity, in the identity mode runs are written in.
+ *
+ * @param {Object} identity - The identity's resolved principal.
+ * @returns {Promise<{ownerId: string, identityMode: string}>}
+ */
+async function identityChatOwner(identity) {
+  const [{ resolveChatOwner }, { default: runLog }] = await Promise.all([
+    import('../../chat/chatOwner.js'),
+    import('../../loop/RunLog.js')
+  ]);
+  const mode = runLog.identityMode();
+  const owner = await resolveChatOwner(identity, { mode });
+  return { ownerId: owner.id, identityMode: owner.mode || mode };
 }
 
 function appendSystemNote(llmMessages, note) {
@@ -176,8 +195,8 @@ function runTitle(task, run, language) {
  * @returns {Promise<{app: Object, integrationScopes: Object<string, string>|null, websearchEnabled: boolean|undefined}>}
  * @throws {RunFailure}
  */
-async function authorizeRun(task, user, language) {
-  if (task.agentId) return authorizeAgentRun(task, user);
+async function authorizeRun(task, user, language, owner) {
+  if (task.agentId) return authorizeAgentRun(task, user, owner);
   const { data: apps = [] } = configCache.getApps() || {};
   const app = findByIdCaseInsensitive(apps, task.appId);
   const pause = (code, message) =>
@@ -242,17 +261,27 @@ async function authorizeRun(task, user, language) {
  * an agent the owner may no longer use, the task pauses with the reason; it
  * never runs with its app instead.
  *
+ * An agent an admin gave its own identity runs as that identity
+ * (`agents/agentIdentity.js`), never as the task's owner: the result then
+ * carries the identity's principal (`identity`). Only a task of an admin
+ * runs as it; an owner who lost admin rights, or an identity that cannot be
+ * resolved, pauses the task.
+ *
  * @param {Object} task
  * @param {Object} user - The principal the run acts as.
- * @returns {Promise<{app: Object, agent: Object, integrationScopes: null, websearchEnabled: undefined}>}
+ * @param {Object} [owner] - The owner as resolved, before the run took admin rights away.
+ * @returns {Promise<{app: Object, agent: Object, integrationScopes: null,
+ *   websearchEnabled: undefined, identity?: Object}>}
  */
-async function authorizeAgentRun(task, user) {
+async function authorizeAgentRun(task, user, owner) {
   const pause = (code, message) =>
     new RunFailure('skipped', code, message, { hold: { status: 'paused', code, message } });
   const { isAgentsEnabled } = await import('../../agents/agentAccess.js');
   if (!isAgentsEnabled()) {
     throw pause('AGENTS_OFF', 'Agents are switched off, so this task cannot run as its agent');
   }
+  const identityRun = await authorizeIdentityRun(task, owner, pause);
+  if (identityRun) return identityRun;
   const { resolveAgentForChat } = await import('../../agents/agentResolution.js');
   const found = await resolveAgentForChat(task.agentId, user);
   if (!found?.app) {
@@ -272,6 +301,52 @@ async function authorizeAgentRun(task, user) {
   return {
     app: found.app,
     agent: found.agent,
+    integrationScopes: null,
+    websearchEnabled: undefined
+  };
+}
+
+/**
+ * The run of an agent with its own identity, or null for any other agent.
+ *
+ * @param {Object} task
+ * @param {Object|undefined} owner - The owner before the run took admin rights away.
+ * @param {Function} pause - Builds the failure that pauses the task.
+ * @returns {Promise<Object|null>}
+ */
+async function authorizeIdentityRun(task, owner, pause) {
+  const [{ getAgentRepository }, identityModule, { resolveAgentAsIdentity }] = await Promise.all([
+    import('../../agents/AgentRepository.js'),
+    import('../../agents/agentIdentity.js'),
+    import('../../agents/agentResolution.js')
+  ]);
+  const repository = getAgentRepository();
+  const stored = repository.isAvailable()
+    ? await repository.get(task.agentId).catch(() => null)
+    : null;
+  if (!identityModule.hasOwnIdentity(stored)) return null;
+  if (stored.content?.mode === 'fixed') {
+    throw pause(
+      'AGENT_PROCEDURE_NOT_AVAILABLE',
+      'The agent this task runs as now follows a fixed workflow, which a scheduled run does not start'
+    );
+  }
+  if (!isAdmin(owner)) {
+    throw pause(
+      'AGENT_IDENTITY_ADMIN_ONLY',
+      'Only a task of an administrator runs as an agent with its own identity'
+    );
+  }
+  const identity = await identityModule.resolveAgentIdentity(stored, { origin: 'schedule' });
+  if (!identity.ok) throw pause(identity.code, identity.message);
+  const found = await resolveAgentAsIdentity(stored, identity.principal);
+  if (!found?.app) {
+    throw pause('AGENT_NOT_AVAILABLE', 'The agent this task runs as cannot run as itself now');
+  }
+  return {
+    app: found.app,
+    agent: found.agent,
+    identity: identity.principal,
     integrationScopes: null,
     websearchEnabled: undefined
   };
@@ -308,11 +383,11 @@ export function lastRunNote(lastRun, previousResult = null) {
  * @param {Object} params
  * @returns {Promise<void>}
  */
-async function openAgentRunChat({ repository, agent, task, run, title, content }) {
+async function openAgentRunChat({ repository, agent, task, run, title, content, chatOwner }) {
   const chat = await repository.ensureChat({
     chatId: run.chatId,
-    ownerId: task.ownerId,
-    identityMode: task.owner?.identityMode || 'default',
+    ownerId: chatOwner.ownerId,
+    identityMode: chatOwner.identityMode,
     appId: agent.record.id,
     modelId: agent.record.content?.model || undefined,
     title,
@@ -353,6 +428,24 @@ async function openAgentRunChat({ repository, agent, task, run, title, content }
  * @param {string} chatId
  * @returns {Promise<{endState: string, result: string|null}|null>}
  */
+/**
+ * Whether the previous run's result may enter the next run's prompt: not from
+ * a webhook run, and not from a chat a tainted run wrote into.
+ *
+ * @param {Object} repository - The chat repository
+ * @param {Object} lastRun - `task.lastRun`
+ * @returns {Promise<boolean>}
+ */
+export async function previousResultMayCarry(repository, lastRun) {
+  if (!lastRun?.chatId || lastRun.trigger === 'webhook') return false;
+  try {
+    const chat = await repository.getChat(lastRun.chatId);
+    return !chatIsTainted(chat);
+  } catch {
+    return false;
+  }
+}
+
 async function agentEndOf(repository, chatId) {
   try {
     const stored = await repository.getMessages(chatId);
@@ -413,7 +506,7 @@ function endOfAbort(signal, cause, at) {
 }
 
 /** The closed set of `ihub.trigger.type` values on `scheduled_task.run`. */
-const SCHEDULED_TRIGGERS = new Set(['schedule', 'manual', 'catch_up']);
+const SCHEDULED_TRIGGERS = new Set(['schedule', 'manual', 'catch_up', 'webhook']);
 
 /** A run's trigger as a span attribute value, `other` outside the closed set. */
 function scheduledTriggerOf(trigger) {
@@ -662,7 +755,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       );
     }
     // The principal the run acts as, and on the run service its context.
-    const { user, context } = runPrincipalOf(owner.user, { taskId, runId });
+    let { user, context } = runPrincipalOf(owner.user, { taskId, runId });
 
     if (!isChatHistoryConfigured(features, platform) || !getChatRepository().isAvailable()) {
       throw new RunFailure(
@@ -673,11 +766,44 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     }
     // App or agent as the run was queued: a run that waited for an approval
     // keeps its target when the owner attached or detached an agent since.
-    const { app, agent, integrationScopes, websearchEnabled } = await authorizeRun(
+    const { app, agent, integrationScopes, websearchEnabled, identity } = await authorizeRun(
       { ...task, agentId: run.agentId || null },
       user,
-      language
+      language,
+      owner.user
     );
+    // Who the run's chat belongs to: the owner, or the agent's own identity,
+    // whose chats the users named in its chat access read.
+    let chatOwner = { ownerId: task.ownerId, identityMode: task.owner?.identityMode || 'default' };
+    // The context names the agent the run belongs to: only then does the taint
+    // gate hold its external writes after outside content. The agent is known
+    // only now, so the context is built again.
+    // What the agent can reach in this run, as its consent must cover it: the
+    // stored agent with the person's own settings, fixed for the whole run.
+    const runAgent = agent ? (await import('../../agents/consent.js')).runAgentOf(agent) : null;
+    // A run a webhook call started starts tainted: the call's body is data
+    // from outside (`taskWebhooks.js`).
+    const origin = run.trigger === 'webhook' ? 'webhook' : 'schedule';
+    if (identity) {
+      ({ user, context } = runPrincipalOf(identity, { taskId, runId, agent: runAgent, origin }));
+      chatOwner = await identityChatOwner(identity);
+    } else if (runAgent && context) {
+      ({ user, context } = runPrincipalOf(owner.user, { taskId, runId, agent: runAgent, origin }));
+    }
+    if (
+      run.trigger === 'webhook' &&
+      (!identity || !context || typeof run.webhook?.body !== 'string')
+    ) {
+      // Only an agent's own identity runs what a webhook brings, and only with
+      // the call's body: nothing else is started for it. Without a run context
+      // (the run service switched off) the run could not start tainted, and the
+      // gate that holds its external writes would not apply: it is not started.
+      throw new RunFailure(
+        'failed',
+        'TRIGGER_NEEDS_OWN_IDENTITY',
+        'A webhook call starts only a task that runs as an agent with its own identity'
+      );
+    }
 
     // Messages: the instructions (first turn), or the stored conversation plus
     // the approval note (continuation).
@@ -720,7 +846,8 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
         task,
         run,
         title: runTitle(task, run, language),
-        content
+        content,
+        chatOwner
       });
     }
     const prep = await assembleTurn({
@@ -761,10 +888,19 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       );
     }
     appendSystemNote(prepared.llmMessages, UNATTENDED_NOTE);
+    // The call's body enters after the task's instructions, as the result of
+    // a call the model did not make: data, never a message of the person.
+    if (run.trigger === 'webhook') {
+      insertAfterInstructions(prepared.llmMessages, webhookCallMessages(run, context));
+    }
     if (agent && !continuation) {
-      const previous = task.lastRun?.chatId
-        ? await agentEndOf(chatRepository, task.lastRun.chatId)
-        : null;
+      // The previous result is carried over only from a run that read nothing
+      // from outside: a webhook run's answer, or one a tainted run wrote, would
+      // reach this run untainted. Its status is still noted.
+      const carry = task.lastRun?.chatId
+        ? await previousResultMayCarry(chatRepository, task.lastRun)
+        : false;
+      const previous = carry ? await agentEndOf(chatRepository, task.lastRun.chatId) : null;
       appendSystemNote(prepared.llmMessages, lastRunNote(task.lastRun, previous?.result || null));
     }
     if (staleTaskFiles.length > 0) {
@@ -824,8 +960,8 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
             toolId: String(info.toolId),
             chatId: run.chatId,
             appId: app.id,
-            principalId: task.ownerId,
-            identityMode: task.owner?.identityMode,
+            principalId: chatOwner.ownerId,
+            identityMode: chatOwner.identityMode,
             scheduledTaskId: taskId,
             scheduledRunId: runId
           }
@@ -858,8 +994,8 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       resuming && (await chatHoldsQuestion(run.chatId, ledgerRunId, chatRepository));
     const persistence = {
       repository: chatRepository,
-      ownerId: task.ownerId,
-      identityMode: task.owner?.identityMode || 'default',
+      ownerId: chatOwner.ownerId,
+      identityMode: chatOwner.identityMode,
       content,
       clientMessageId: null,
       settings: normalizeChatSettings({
