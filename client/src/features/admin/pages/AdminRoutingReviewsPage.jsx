@@ -16,6 +16,19 @@ import {
   SECONDARY_BUTTON_CLASS
 } from '../components/formStyles';
 import { textSegments } from '../utils/routingReviewText';
+import { saveItemOriginal } from '../../projects/utils/itemOriginal';
+
+/** The original of a file the shared copy names, as a Blob. */
+async function fetchReviewFile(reviewId, fileId) {
+  const response = await makeAdminApiCall(
+    `/admin/routing-reviews/${encodeURIComponent(reviewId)}/files/${encodeURIComponent(fileId)}`,
+    { responseType: 'blob' }
+  );
+  return {
+    blob: response.data,
+    contentDisposition: response.headers?.['content-disposition'] || null
+  };
+}
 
 const CARD = 'rounded-lg border border-border bg-surface p-5 shadow-xs';
 const REJECT_REASONS = ['really_sensitive', 'use_approved_model', 'needs_more_context', 'other'];
@@ -126,7 +139,29 @@ function ReviewDetail({ review, language, levelName, kindLabel, onDecided, onBac
   const [rejectReason, setRejectReason] = useState('really_sensitive');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [fileBusy, setFileBusy] = useState(null);
+  const [fileError, setFileError] = useState(null);
   const open = review.status === 'open';
+
+  const downloadFile = async file => {
+    setFileBusy(file.fileId);
+    setFileError(null);
+    try {
+      await saveItemOriginal(fetchReviewFile, review.id, { id: file.fileId, name: file.name });
+    } catch (err) {
+      const message =
+        err?.code === 'DOWNLOAD_NOT_SAVED'
+          ? t(
+              'projects.errors.downloadNotSaved',
+              'The file arrived, but the browser did not save it. Please try again.'
+            )
+          : getAdminApiErrorMessage(err);
+      setFileError({ fileId: file.fileId, message });
+      announce(message);
+    } finally {
+      setFileBusy(null);
+    }
+  };
   const findings = review.findings || [];
 
   const decide = async action => {
@@ -268,6 +303,30 @@ function ReviewDetail({ review, language, levelName, kindLabel, onDecided, onBac
                           defaultValue: 'File: {{name}} ({{count}} found)'
                         })}
                       </summary>
+                      {file.fileId && (
+                        <div className="flex flex-wrap items-center gap-3 border-t border-border px-3 py-2">
+                          <button
+                            type="button"
+                            className="text-sm font-medium text-link hover:underline disabled:opacity-60"
+                            onClick={() => downloadFile(file)}
+                            disabled={fileBusy === file.fileId}
+                            data-testid="routing-review-file-download"
+                          >
+                            {t('admin.routingReviews.downloadOriginal', 'Download original')}
+                          </button>
+                          <span className="text-xs text-fg-muted">
+                            {t(
+                              'admin.routingReviews.downloadLogged',
+                              'The download is recorded in the audit log.'
+                            )}
+                          </span>
+                          {fileError?.fileId === file.fileId && (
+                            <span className="text-sm text-danger" role="alert">
+                              {fileError.message}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <div className="max-h-96 overflow-auto border-t border-border px-3 py-2">
                         <MarkedText
                           text={file.text}

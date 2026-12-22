@@ -8,11 +8,12 @@
  *
  *   GET  /api/admin/routing-reviews               every request, open first, without the shared copy
  *   GET  /api/admin/routing-reviews/:id           one request with the shared copy and what was found
+ *   GET  /api/admin/routing-reviews/:id/files/:fileId  the original of a file the copy names, as a download
  *   POST /api/admin/routing-reviews/:id/_approve  { note? }                → the request
  *   POST /api/admin/routing-reviews/:id/_reject   { rejectReason, note? }  → the request
  *
  * Reading a request's shared copy is an audit entry of its own (`read`), as
- * is every decision (`requestDecision`). Nobody decides their own request.
+ * is each download of an original and every decision (`requestDecision`). Nobody decides their own request.
  * An approval lets the chat use the model up to the level the admin saw for
  * `review.approvalDays`; the shared copy is deleted `review.retentionDays`
  * after the decision.
@@ -26,6 +27,10 @@ import { logAudit } from '../../services/AuditLogService.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { recordRoutingReview } from '../../telemetry/metrics.js';
 import { notifyRoutingReviewDecided } from '../../services/notifications/producers.js';
+import { getChatRepository } from '../../services/chat/ChatRepository.js';
+import { servedMediaType } from '../../services/artifacts/artifactPolicy.js';
+import { setUserFileContentType } from '../../utils/activeContentHeaders.js';
+import { buildContentDisposition } from '../../utils/safeContentDisposition.js';
 import {
   getRoutingReviewService,
   isReviewId,
@@ -177,6 +182,64 @@ export default function registerAdminRoutingReviewRoutes(app) {
       ownRequest: review.requester.id === String(req.user?.id)
     });
   });
+
+  /**
+   * @swagger
+   * /api/admin/routing-reviews/{id}/files/{fileId}:
+   *   get:
+   *     summary: Download the original of a file the shared copy names
+   *     description: >
+   *       Only files of the shared copy, and only while the copy is kept. The
+   *       original comes from the chat; each download is written to the audit log.
+   *     tags:
+   *       - Admin - Model routing
+   *     responses:
+   *       200: { description: The file, as an attachment }
+   *       404: { description: No such request, or the copy names no such file }
+   *       410: { description: The chat no longer keeps the original (ORIGINAL_DISCARDED) }
+   */
+  app.get(
+    buildServerPath('/api/admin/routing-reviews/:id/files/:fileId'),
+    adminAuth,
+    async (req, res) => {
+      const id = reviewIdOf(req);
+      const { fileId } = req.params;
+      const review = await getRoutingReviewService().get(id, {
+        retentionDays: reviewSettings().retentionDays
+      });
+      if (!review) throw new ServiceError('REVIEW_NOT_FOUND', 'Approval request not found');
+      // Only a file the person shared, and only while the copy is kept.
+      const named = (review.content?.messages || []).some(message =>
+        (message.files || []).some(file => file.fileId === fileId)
+      );
+      if (!named) throw new ServiceError('NOT_FOUND', 'File not found');
+      const repository = getChatRepository();
+      const original = await repository
+        .fileStore()
+        .getOriginal(repository.fileScope(review.chatId), fileId);
+      if (!original) {
+        throw new ServiceError('ORIGINAL_DISCARDED', 'The chat no longer keeps this file');
+      }
+      if (original.discarded) {
+        throw new ServiceError('ORIGINAL_DISCARDED', 'The original file is no longer available');
+      }
+      logAudit({
+        req,
+        action: 'read',
+        resource: 'modelRouting',
+        resourceId: review.id,
+        summary: 'Downloaded a file shared with an approval request',
+        details: { chatId: review.chatId, fileId, status: review.status }
+      });
+      // Always a download, under the type the person declared: an HTML or SVG
+      // file must never run in the admin's browser.
+      setUserFileContentType(res, servedMediaType(original.mimeType));
+      res.setHeader('Content-Length', String(original.data.length));
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Content-Disposition', buildContentDisposition(original.name));
+      return res.send(original.data);
+    }
+  );
 
   /**
    * @swagger

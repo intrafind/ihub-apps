@@ -20,9 +20,11 @@ import request from 'supertest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { scratchDocuments } from '../helpers/testStorage.js';
+import { scratchDocuments, startTestStorage } from '../helpers/testStorage.js';
 
 const scratch = await scratchDocuments();
+// The process-wide storage: the chat files an admin downloads originals from.
+const storage = await startTestStorage({ prefix: 'routing-reviews-files-' });
 const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'routing-reviews-'));
 process.env.CONTENTS_DIR = path.join(tmpDir, 'contents');
 
@@ -35,6 +37,7 @@ const { default: userRoutes } = await import('../../routes/routing/routingReview
 const { default: registerAdminRoutes } = await import('../../routes/admin/routingReviews.js');
 const { flushAuditLog, queryAuditLog } = await import('../../services/AuditLogService.js');
 const { default: errorHandler } = await import('../../middleware/errorHandler.js');
+const { getChatFileRepository } = await import('../../services/chatFiles/ChatFileRepository.js');
 const { NotificationStore, setNotificationStore } =
   await import('../../services/notifications/NotificationStore.js');
 
@@ -79,6 +82,7 @@ configCache.getGroups = () => ({
 after(async () => {
   Object.assign(configCache, saved);
   setNotificationStore(null);
+  await storage.stop();
   await flushAuditLog();
   rmSync(tmpDir, { recursive: true, force: true });
 });
@@ -198,6 +202,22 @@ describe('the service', () => {
       { role: 'user', content: 'See file', fileData: { name: 'a.txt', content: `IBAN ${IBAN}` } }
     ]);
     assert.deepEqual(one.messages[0].files, [{ name: 'a.txt', text: `IBAN ${IBAN}` }]);
+    const stored = frozenContentOf([
+      {
+        role: 'user',
+        content: 'See file',
+        fileData: [
+          { fileId: 'file_abc123', name: 'b.pdf', content: 'b' },
+          { id: 'file_def456', chatFile: true, name: 'c.pdf', content: 'c' },
+          { fileId: '../etc/passwd', name: 'd.pdf', content: 'd' }
+        ]
+      }
+    ]);
+    assert.deepEqual(
+      stored.messages[0].files.map(file => file.fileId),
+      ['file_abc123', 'file_def456', undefined],
+      'only chat file ids are kept'
+    );
   });
 
   it('drops copies past their retention when the list is read', async () => {
@@ -400,6 +420,71 @@ describe('the routes', () => {
         [review.id, other.id].includes(entry.resourceId)
     );
     assert.equal(decisions.length, 2);
+  });
+
+  it('lets an admin download the original of a shared file, audited, while the copy is kept', async () => {
+    const since = new Date().toISOString();
+    const files = getChatFileRepository();
+    const stored = await files.put(
+      { type: 'chat', id: 'chat-1' },
+      {
+        ownerId: 'alice',
+        name: 'invoice.pdf',
+        mimeType: 'application/pdf',
+        text: `Account ${IBAN}`,
+        originalBuffer: Buffer.from('%PDF-1.4 original')
+      }
+    );
+    const notShared = await files.put(
+      { type: 'chat', id: 'chat-1' },
+      {
+        ownerId: 'alice',
+        name: 'other.txt',
+        mimeType: 'text/plain',
+        text: 'x',
+        originalBuffer: Buffer.from('x')
+      }
+    );
+    const review = await service.create({
+      user: USERS.alice,
+      chatId: 'chat-1',
+      appId: 'desk',
+      modelId: 'cloud',
+      level: 'confidential',
+      kinds: ['iban'],
+      reason: 'Needs the cloud model',
+      content: frozenContentOf([
+        {
+          role: 'user',
+          content: `Pay ${IBAN}`,
+          fileData: [{ fileId: stored.id, name: 'invoice.pdf', content: `Account ${IBAN}` }]
+        }
+      ])
+    });
+    const url = fileId => `/api/admin/routing-reviews/${review.id}/files/${fileId}`;
+
+    assert.equal((await as('alice', 'get', url(stored.id))).status, 403, 'admins only');
+    const download = await as('admin', 'get', url(stored.id)).buffer(true);
+    assert.equal(download.status, 200);
+    assert.equal(download.body.toString(), '%PDF-1.4 original');
+    assert.match(download.headers['content-disposition'], /^attachment/);
+    assert.equal(download.headers['x-content-type-options'], 'nosniff');
+    assert.equal(download.headers['cache-control'], 'private, no-store');
+    // A file of the chat the person did not share is not reachable.
+    assert.equal((await as('admin', 'get', url(notShared.id))).status, 404);
+
+    await flushAuditLog();
+    const { entries } = await queryAuditLog({ resource: 'modelRouting' });
+    const reads = entries.filter(
+      entry => entry.action === 'read' && entry.ts >= since && entry.details?.fileId === stored.id
+    );
+    assert.equal(reads.length, 1);
+
+    // Once the chat dropped the original: 410. Once the copy is gone: 404.
+    await files.discardOriginal({ type: 'chat', id: 'chat-1' }, stored.id);
+    assert.equal((await as('admin', 'get', url(stored.id))).status, 410);
+    await service.withdraw(review.id, USERS.alice);
+    assert.equal((await as('admin', 'get', url(stored.id))).status, 404);
   });
 
   it('tells the requester about the decision, and nobody else', async () => {

@@ -22,7 +22,7 @@
  * { id, chatId, appId, modelId, level, because, kinds, reason, status,
  *   requester: { id, name }, createdAt, updatedAt, decidedAt,
  *   decidedBy: { id, name } | null, note, rejectReason, approvedUntil,
- *   content: { messages: [{ role, content, files: [{ name, text }] }] } | null,
+ *   content: { messages: [{ role, content, files: [{ name, text, fileId? }] }] } | null,
  *   contentDeletedAt }
  * ```
  *
@@ -64,6 +64,9 @@ export const REVIEW_LIMITS = Object.freeze({
   files: 20,
   fileChars: 100_000
 });
+
+/** Chat file ids a shared copy may name (`file_` and up to 64 safe characters). */
+const FILE_ID_PATTERN = /^file_[A-Za-z0-9_-]{1,64}$/;
 
 /** Review ids: `rrev_` and 32 hex characters. */
 export const REVIEW_ID_PATTERN = /^rrev_[a-f0-9]{32}$/;
@@ -119,11 +122,19 @@ export function frozenContentOf(messages) {
         .flat()
         .filter(file => file && typeof file === 'object')
         .slice(0, REVIEW_LIMITS.files)
-        .map(file => ({
-          name: String(file?.name || file?.fileName || '').slice(0, 200),
-          text:
-            typeof file?.content === 'string' ? file.content.slice(0, REVIEW_LIMITS.fileChars) : ''
-        }));
+        .map(file => {
+          // The chat file it was read from: an admin may download the original
+          // from the chat while the copy is kept.
+          const fileId = file?.fileId || (file?.chatFile ? file?.id : null);
+          return {
+            name: String(file?.name || file?.fileName || '').slice(0, 200),
+            text:
+              typeof file?.content === 'string'
+                ? file.content.slice(0, REVIEW_LIMITS.fileChars)
+                : '',
+            ...(typeof fileId === 'string' && FILE_ID_PATTERN.test(fileId) ? { fileId } : {})
+          };
+        });
       return {
         role: message.role,
         content:

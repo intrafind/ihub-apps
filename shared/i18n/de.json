@@ -12053,7 +12053,9 @@
         "use_approved_model": "Ein freigegebenes Modell kann das",
         "needs_more_context": "Es fehlt Kontext",
         "other": "Anderer Grund (siehe Notiz)"
-      }
+      },
+      "downloadOriginal": "Original herunterladen",
+      "downloadLogged": "Der Download wird im Audit-Log festgehalten."
     },
     "opensearch": {
       "apiKey": "API-Schlüssel",

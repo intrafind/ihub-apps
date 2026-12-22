@@ -11500,7 +11500,9 @@
         "use_approved_model": "An approved model can do this",
         "needs_more_context": "More context is needed",
         "other": "Another reason (see note)"
-      }
+      },
+      "downloadOriginal": "Download original",
+      "downloadLogged": "The download is recorded in the audit log."
     },
     "opensearch": {
       "test": {

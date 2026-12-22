@@ -304,6 +304,9 @@ Administrators find the request under **Admin → Models → Approval requests**
 The request carries a copy of what the message would have sent: the chat history that goes with
 it, the new message and the text of its attached files. The user is told that administrators read
 it and that every view is logged. The request page marks what the detectors found, such as an IBAN.
+Under each attached file, **Download original** saves the file the user attached, as long as the
+chat still keeps it and the copy is not deleted. Only files of the request can be downloaded, and
+each download is written to the audit log.
 
 - **Approve for this chat**: the chat may use the model up to the level the administrator saw, for
   `review.approvalDays` (default 7). The user sends the message again. If the chat later rises to
@@ -316,8 +319,8 @@ for their chat, or it was not. It opens the chat, and opening the chat marks it 
 model only, not the administrator, the note or the reason. See [Notifications](notifications.md).
 
 Nobody decides their own request: another administrator must do it. Each open of a request's copy,
-each decision and each request is written to the audit log (resource `modelRouting`, actions
-`read`, `requestDecision` and `request`). The copy is deleted when the user withdraws the request,
+each download of a file, each decision and each request is written to the audit log (resource
+`modelRouting`, actions `read`, `requestDecision` and `request`). The copy is deleted when the user withdraws the request,
 when the chat is deleted, and `review.retentionDays` (default 30) after the decision. Nobody can
 open it after that time, and it is removed from storage the next time the list of requests is read.
 The record of the request and the audit entries stay.
