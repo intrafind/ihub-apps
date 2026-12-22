@@ -21,6 +21,7 @@ import AdminSaveBar from '../../admin/components/AdminSaveBar';
 import UnsavedChangesDialog from '../../admin/components/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../../admin/hooks/useUnsavedChanges';
 import WorkflowOutline from '../components/WorkflowOutline';
+import useStepCatalog from '../editor/steps/useStepCatalog';
 import StepListEditor from '../editor/steps/StepListEditor';
 import WorkflowConversation from '../editor/steps/WorkflowConversation';
 import { applyWorkflowDraft } from '../editor/steps/simpleSteps';
@@ -128,6 +129,9 @@ function PersonalWorkflowEditor({ workflowId }) {
   const [savedTriggers, setSavedTriggers] = useState(null);
   const [triggersDraft, setTriggersDraft] = useState(null);
   const { settings } = useUserWorkflowSettings();
+  const models = useStepCatalog();
+  const modelChoice = settings?.capabilities?.modelChoice;
+  const stepCatalog = useMemo(() => ({ ...models, modelChoice }), [models, modelChoice]);
   const isOwner = record?.permissions?.isOwner === true;
 
   useEffect(() => {
@@ -401,6 +405,7 @@ function PersonalWorkflowEditor({ workflowId }) {
                 onChange={handleStepsChange}
                 problems={problems}
                 simple
+                catalog={stepCatalog}
                 marks={marks}
                 // The conversation describes the steps; below the list only without it.
                 onDescribe={

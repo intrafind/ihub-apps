@@ -87,7 +87,15 @@ export const GUARDRAIL_ERROR_CODES = Object.freeze({
   /** A confirmation of a guardrail warning that is expired, forged or for other content. */
   GUARDRAIL_CONFIRMATION_INVALID: 400,
   /** "Send anyway" without the reason the guardrail asks for. */
-  GUARDRAIL_REASON_REQUIRED: 400
+  GUARDRAIL_REASON_REQUIRED: 400,
+  /** The model is not an entity model whose files the catalogue has. */
+  ENTITY_MODEL_NOT_INSTALLABLE: 400,
+  /** The files of the entity model are there already. */
+  ENTITY_MODEL_EXISTS: 409,
+  /** The entity model is being installed now. */
+  ENTITY_MODEL_INSTALLING: 409,
+  /** Guardrails read with the entity model; `details.guardrailIds` names them. */
+  ENTITY_MODEL_IN_USE: 409
 });
 
 /** Codes of guardrail evaluation (#4433). */

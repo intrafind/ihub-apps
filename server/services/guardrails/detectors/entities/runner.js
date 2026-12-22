@@ -11,10 +11,10 @@
  * model's own `tokenizer.json`; nothing is fetched from the network.
  *
  * A model directory holds `model.onnx`, `tokenizer.json`,
- * `tokenizer_config.json`, `config.json` (with `id2label`) and iHub's
- * `labels.json`, which maps the model's entity types to iHub kinds and
- * records its licence. Long texts are read in overlapping windows; a token
- * takes the label of the window it sits most in the middle of.
+ * `tokenizer_config.json` and `config.json` (with `id2label`). Which of the
+ * model's entity types is which iHub kind comes from the model's settings on
+ * Admin → Models (`entityModels.js`). Long texts are read in overlapping
+ * windows; a token takes the label of the window it sits most in the middle of.
  *
  * This module runs inside the entity worker thread (`entityWorker.js`),
  * never on the event loop of the server.
@@ -30,7 +30,7 @@ import {
   markerStyle
 } from '../../../../../shared/guardrails/entities/align.js';
 import { bestLabel, decodeEntities } from '../../../../../shared/guardrails/entities/decode.js';
-import { readModelInfo } from './modelInfo.js';
+import { dropCommonNouns } from '../../../../../shared/guardrails/entities/postprocess.js';
 import { createSession } from './runtime.js';
 
 /** Tokens two windows share, so an entity at a window's edge is seen whole once. */
@@ -60,11 +60,14 @@ function int64(values) {
  * Load a model directory.
  *
  * @param {string} dir - Absolute path of the model directory
- * @param {{runtime?: Object}} [overrides] - Replaces `runtime` of `labels.json` (the selection script)
+ * @param {Object} info - The model's settings (`entityModelInfo`): `kinds`, `minScore`, `maxTokens`, `runtime`
+ * @param {{runtime?: Object}} [overrides] - Replaces `runtime` of the settings (the selection script)
  * @returns {Promise<{detect: (text: string) => Promise<Array<Object>>, info: Object, backend: string, release: () => Promise<void>}>}
  */
-export async function loadEntityModel(dir, overrides = {}) {
-  const info = await readModelInfo(dir);
+export async function loadEntityModel(dir, info, overrides = {}) {
+  if (!info || typeof info.kinds !== 'object' || info.kinds === null) {
+    throw Object.assign(new Error('The model has no entity settings'), { code: 'MODEL_INVALID' });
+  }
   const [tokenizerJson, tokenizerConfig, config, modelBytes] = await Promise.all([
     fs.readFile(path.join(dir, 'tokenizer.json'), 'utf8').then(JSON.parse),
     fs
@@ -149,7 +152,11 @@ export async function loadEntityModel(dir, overrides = {}) {
         continuation: continues[k]
       });
     }
-    return decodeEntities(labelled, info.kinds, { minScore: info.minScore ?? 0, text });
+    // Common German words that are also surnames count only after a title.
+    return dropCommonNouns(
+      text,
+      decodeEntities(labelled, info.kinds, { minScore: info.minScore ?? 0, text })
+    );
   }
 
   /** Free the session's memory; the model cannot be used afterwards. */

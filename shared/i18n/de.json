@@ -2030,7 +2030,9 @@
         "openai-responses": "OpenAI Responses API",
         "anthropic": "Anthropic",
         "google": "Google Gemini",
-        "bedrock": "AWS Bedrock"
+        "bedrock": "AWS Bedrock",
+        "onnx": "Modelldateien in iHub (ONNX)",
+        "ner-service": "NER-Dienst"
       },
       "linkedModels": {
         "title": "Verknüpfte Modelle",
@@ -2405,7 +2407,7 @@
         "parallelToolCalls": "Wirkt nur, solange die Funktion „Lesende Tool-Aufrufe nebeneinander“ eingeschaltet ist (Admin → Funktionen). Schalten Sie die Option für ein Modell aus, dessen Tool-Aufrufe nacheinander ausgeführt werden sollen.",
         "supportsImageGeneration": "Aktivieren, wenn dieses Modell Bilder erzeugen kann (z.B. Gemini Bildmodelle)",
         "maxReferenceImages": "Maximale Anzahl von Referenzbildern (1-14)",
-        "modelType": "Chat-Modelle beantworten Prompts. Transkriptionsmodelle wandeln Audio über einen Echtzeit-Endpunkt (z. B. Voxtral) in Text um. Sprachausgabemodelle lesen Chat-Nachrichten vor (z. B. Voxtral TTS).",
+        "modelType": "Chat-Modelle beantworten Prompts. Transkriptionsmodelle wandeln Audio über einen Echtzeit-Endpunkt (z. B. Voxtral) in Text um. Sprachausgabemodelle lesen Chat-Nachrichten vor (z. B. Voxtral TTS). Entitätenmodelle finden Namen und Adressen für Guardrails.",
         "realtimeUrl": "Endpunkt des Transkriptionsdienstes: eine vLLM-/v1/realtime-WebSocket-URL, eine OpenAI-kompatible /audio/transcriptions-URL (Whisper mit dem Anbieter OpenAI oder Local) oder die API des Anbieters. Er bleibt serverseitig und erreicht niemals den Browser.",
         "nativeWebSearch": "Apps mit Websuche verwenden auf diesem Modell die integrierte Suche des Anbieters. Für Modelle oder Gateways ohne Unterstützung ausschalten; sie greifen dann auf Brave Search zurück.",
         "promptCachingOpenAI": "Sendet einen Cache-Schlüssel, damit Anfragen mit gleichem Prompt-Anfang den Cache von OpenAI wiederverwenden. Für api.openai.com standardmäßig an; für OpenAI-kompatible Server ausschalten, die unbekannte Parameter ablehnen.",
@@ -2431,7 +2433,10 @@
         "linkedProvider": "Verwendet den API-Schlüssel des Anbieters „{{provider}}“ und dessen API-Typ ({{apiType}}).",
         "markingDetectorUrl": "Optional. Leer lassen, um den Erkennungsendpunkt neben der Modell-URL zu verwenden oder, bei einem Modell, dessen Chat über ein iFinder Model Gateway läuft, dieses Gateway. Der API-Schlüssel des Modells geht nur an den Host der Modell-URL.",
         "autoDiscovery": "Erkennt das aktive Modell automatisch über den Endpunkt /v1/models. Nützlich für lokale LLM-Anbieter (vLLM, LM Studio, Jan.ai), bei denen das Modell wechseln kann. Nur für OpenAI-kompatible Anbieter verfügbar.",
-        "apiKeyLookupOrder": "Optional. Ist das Feld leer, verwendet der Server den ersten Schlüssel, den er findet, in dieser Reihenfolge: den Schlüssel dieses Modells, den Schlüssel seines Anbieters, die Umgebungsvariable {{modelEnv}}, die Umgebungsvariable {{providerEnv}}. Ein lokaler Server (vLLM, LM Studio, Jan.ai, Ollama) braucht keinen Schlüssel. Schlüssel werden verschlüsselt gespeichert."
+        "apiKeyLookupOrder": "Optional. Ist das Feld leer, verwendet der Server den ersten Schlüssel, den er findet, in dieser Reihenfolge: den Schlüssel dieses Modells, den Schlüssel seines Anbieters, die Umgebungsvariable {{modelEnv}}, die Umgebungsvariable {{providerEnv}}. Ein lokaler Server (vLLM, LM Studio, Jan.ai, Ollama) braucht keinen Schlüssel. Schlüssel werden verschlüsselt gespeichert.",
+        "nerServiceModel": "Das Modell, nach dem der NER-Dienst gefragt wird, so wie er es bereitstellt (zum Beispiel Davlan/xlm-roberta-base-ner-hrl).",
+        "nerServiceUrl": "Adresse des NER-Dienstes (der /pooling-Endpunkt des vLLM-NER-Plugins; /pooling wird ergänzt, wenn es fehlt). Texte werden dorthin zum Lesen geschickt.",
+        "nerServiceApiKey": "Optional. Wird als Bearer-Token an den NER-Dienst gesendet. Ist das Feld leer, wird die Umgebungsvariable {{modelEnv}} verwendet, wenn sie gesetzt ist. Schlüssel werden verschlüsselt gespeichert."
       },
       "placeholders": {
         "maxOutputTokens": "Standard: {{value}}",
@@ -2461,7 +2466,8 @@
       "modelType": {
         "chat": "Chat",
         "transcription": "Transkription",
-        "tts": "Sprachausgabe (TTS)"
+        "tts": "Sprachausgabe (TTS)",
+        "entities": "Entitätenmodell (Guardrails)"
       },
       "imageQuality": {
         "low": "Niedrig (1K)",
@@ -2605,7 +2611,8 @@
       "types": {
         "chat": "Chat",
         "transcription": "Transkription",
-        "tts": "Sprachausgabe"
+        "tts": "Sprachausgabe",
+        "entities": "Entitätenmodelle"
       },
       "providerOwnTimeouts": "Dieser Anbieter setzt eigene Timeouts",
       "fromMarketplace": "Aus dem Marketplace installieren",
@@ -2658,7 +2665,58 @@
       "defaultAssigned": "„{{name}}“ ist jetzt das Standardmodell.",
       "madeDefault": "„{{name}}“ ist jetzt das Standardmodell.",
       "makeDefault": "Als Standard festlegen",
-      "makeDefaultDisabled": "Aktivieren Sie das Modell zuerst"
+      "makeDefaultDisabled": "Aktivieren Sie das Modell zuerst",
+      "entities": {
+        "title": "Entitätenmodell",
+        "intro": "Findet Namen, Adressen, Organisationen und Geburtsdaten für Guardrails. Niemand chattet damit, und es steht in keiner Modellliste des Chats. Eine Guardrail verwendet es mit „Entitätenmodell hinzufügen“.",
+        "catalogue": "Modell aus dem Katalog",
+        "catalogueNone": "Keins: Ich lege die Dateien selbst ab",
+        "catalogueChosen": "Lizenz {{licence}}, trainiert mit {{count}} Datensätzen, die kommerzielle Nutzung erlauben. iHub lädt die Dateien erst herunter, wenn Sie sie installieren.",
+        "catalogueHelp": "iHub bietet Modelle an, deren Lizenz und Trainingsdaten kommerzielle Nutzung erlauben. Über die Lizenz eines Modells, das Sie selbst ablegen, entscheiden Sie.",
+        "kinds": "Entitätstypen",
+        "kindsHelp": "Welcher Entitätstyp des Modells als welche Art zählt. Nicht aufgeführte Typen werden ignoriert.",
+        "kindType": "Entitätstyp des Modells",
+        "kindKind": "Zählt als",
+        "kindRemove": "Diesen Entitätstyp entfernen",
+        "kindAdd": "+ Entitätstyp hinzufügen",
+        "minScore": "Mindestkonfidenz",
+        "maxTokens": "Tokens pro Fenster",
+        "threads": "CPU-Kerne",
+        "device": "Läuft auf",
+        "deviceCpu": "CPU",
+        "deviceGpu": "GPU (CUDA), wenn vorhanden",
+        "maxChars": "Zeichen pro Anfrage",
+        "languages": "Sprachen (ein Code pro Zeile)",
+        "source": "Modellseite",
+        "licence": "Lizenz des Modells",
+        "trainingData": "Trainingsdaten (eine pro Zeile)",
+        "filesAfterSave": "Speichern Sie das Modell einmal, um seine Dateien zu installieren oder zu sehen, ob sie da sind.",
+        "files": "Modelldateien",
+        "filesInstalled": "Installiert ({{size}}).",
+        "filesInstalling": "Wird heruntergeladen und geprüft: {{percent}} %",
+        "progress": "Download",
+        "filesMissingCatalogue": "Noch nicht installiert. „Dateien installieren“ lädt {{size}} von der Modellseite und prüft jede Datei gegen die Prüfsumme, die iHub festlegt.",
+        "filesMissingPlace": "Noch nicht da. Legen Sie {{files}} im Ordner contents/data/entity-models/{{id}}/ auf dem Server ab.",
+        "saveFirst": "Speichern Sie das Modell zuerst: Die Installation liest das gespeicherte Modell.",
+        "install": "Dateien installieren",
+        "retry": "Erneut versuchen",
+        "installStarted": "Die Dateien werden heruntergeladen. Sie können diese Seite verlassen.",
+        "usedBy": "Verwendet von Guardrails: {{ids}}",
+        "installError": {
+          "CHECKSUM_MISMATCH": "Eine Datei weicht von der ab, die iHub erwartet. Deshalb wurde nichts installiert. Versuchen Sie es später erneut.",
+          "SIZE_MISMATCH": "Eine Datei hat eine andere Größe, als iHub erwartet. Deshalb wurde nichts installiert. Versuchen Sie es später erneut.",
+          "DOWNLOAD_FAILED": "Der Download ist fehlgeschlagen. Prüfen Sie die Proxy-Einstellungen und versuchen Sie es erneut.",
+          "WRITE_FAILED": "Die Dateien konnten nicht gespeichert werden. Prüfen Sie den freien Speicherplatz und versuchen Sie es erneut."
+        },
+        "filesIncomplete": "Im Ordner contents/data/entity-models/{{id}}/ fehlen Dateien von {{files}}. Ergänzen Sie sie oder löschen Sie den Ordner auf dem Server, um die Dateien neu zu installieren."
+      },
+      "entityFiles": {
+        "installingShort": "Dateien werden installiert: {{percent}} %",
+        "failedShort": "Installation der Dateien fehlgeschlagen",
+        "missingShort": "Dateien nicht installiert",
+        "deleteCatalogue": "Die Modelldateien werden vom Server gelöscht. Sie können sie später wieder installieren.",
+        "deletePlaced": "Die Modelldateien werden vom Server gelöscht. iHub kann sie nicht wiederherstellen."
+      }
     },
     "chat": {
       "title": "Chat",
@@ -11485,7 +11543,8 @@
         "regex": "Eigenes Muster",
         "wordlist": "Wortliste",
         "secrets": "Geheimnisse",
-        "webhook": "Prüfdienst"
+        "webhook": "Prüfdienst",
+        "entities": "Entitätenmodell"
       },
       "applies": {
         "platform": "Plattform",
@@ -11696,7 +11755,23 @@
         "webhookUnavailable": "Ein Prüfdienst arbeitet mit Beobachten, Warnen oder Blockieren, für Nachrichten und Tools, nicht für Antworten.",
         "webhookLimit": "Eine Guardrail fragt höchstens {{count}} Prüfdienste.",
         "stageWebhookHint": "Ein Prüfdienst prüft, was gesendet wird, nicht Antworten, während sie entstehen.",
-        "maskWebhookHint": "Nicht mit einem Prüfdienst: Er sagt, wo er etwas gefunden hat, nicht, was dort stehen soll."
+        "maskWebhookHint": "Nicht mit einem Prüfdienst: Er sagt, wo er etwas gefunden hat, nicht, was dort stehen soll.",
+        "entities": "Entitätenmodell",
+        "entitiesHelp": "Ein Modell auf diesem Server findet Namen, Adressen, Organisationen und Geburtsdaten, die kein Muster beschreibt. Es liest jeden Text in etwa 0,1 bis 1 Sekunde.",
+        "removeEntities": "Entitätenmodell entfernen",
+        "entitiesModel": "Modell",
+        "entitiesChoose": "Modell wählen",
+        "entitiesMissing": "Dieses Modell ist nicht bereit: Es ist ausgeschaltet, oder seine Dateien fehlen. Bis es bereit ist, schlägt die Guardrail fehl, wie unter „Wenn die Prüfung fehlschlägt oder zu lange dauert“ eingestellt.",
+        "entitiesModelHelp": "Bereite Entitätenmodelle auf der Seite Modelle.",
+        "entitiesTimeout": "Höchstens warten (ms)",
+        "entitiesTimeoutHelp": "Je 20.000 Zeichen: zwischen 200 und 30.000 ms; 5.000, wenn leer. Eine späte Antwort zählt als fehlgeschlagene Prüfung.",
+        "entitiesKinds": "Finden",
+        "entitiesMinScore": "Mindestsicherheit",
+        "entitiesMinScoreHelp": "Von 0 bis 1. Höher findet weniger, mit weniger Fehlern. Leer nutzt das Minimum des Modells. Die Auswertung zeigt die Wirkung jedes Werts.",
+        "addEntities": "Entitätenmodell hinzufügen",
+        "entitiesUnavailable": "Ein Entitätenmodell prüft Nachrichten und Werkzeuge, keine Antworten.",
+        "stageEntitiesHint": "Ein Entitätenmodell prüft, was gesendet wird, nicht Antworten, während sie entstehen.",
+        "entitiesLoadFailed": "Die Entitätenmodelle konnten nicht geladen werden."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -11950,6 +12025,10 @@
           "minimum": "Mindestkonfidenz",
           "modelMinimum": "Dieses Modell gibt nur Funde ab {{minimum}} weiter. Niedrigere Mindestwerte wurden daher nicht gemessen."
         }
+      },
+      "entityModels": {
+        "title": "Entitätenmodelle",
+        "manage": "Entitätenmodelle verwalten"
       }
     },
     "agents": {
@@ -13296,6 +13375,23 @@
       }
     },
     "stepEditor": {
+      "defaultModel": "Standardmodell der Installation",
+      "notAvailable": "{{name}} (nicht verfügbar)",
+      "chooseAction": "Aktion auswählen …",
+      "readNotes": "Einen Abschnitt der Notizen der Person lesen",
+      "tools": {
+        "choose": "Werkzeuge auswählen",
+        "close": "Liste schließen",
+        "search": "Werkzeuge suchen",
+        "webSearch": "Websuche",
+        "all": "{{name}} (alle Aktionen)",
+        "actions": "Aktionen ({{number}})",
+        "actionsOf": "Aktionen von {{name}}",
+        "remove": "{{name}} entfernen",
+        "none": "Keine Werkzeuge: Der Schritt nutzt nur das Modell.",
+        "noMatch": "Kein Werkzeug passt.",
+        "notLoaded": "Die Integrationen sind nicht geladen. Erscheinen sie nicht, laden Sie die Seite neu."
+      },
       "settings": "Workflow",
       "steps": "Schritte",
       "intro": "Die Schritte laufen von oben nach unten. Öffnen Sie einen Schritt, um ihn zu ändern.",
@@ -13374,7 +13470,7 @@
         "checkInstructions": "Wie geprüft wird",
         "system": "Rolle des Modells",
         "model": "Modell",
-        "tools": "Erlaubte Werkzeuge, durch Kommas getrennt",
+        "tools": "Erlaubte Werkzeuge",
         "freshContext": "Eigenständig mit neuem Kontext ausführen",
         "outputSchema": "Form der zurückgegebenen Daten (JSON-Schema)",
         "source": "Wo gesucht wird",
@@ -13428,11 +13524,9 @@
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
-        "model": "Leer: das Standardmodell der Installation.",
         "schema": "Die Felder, die jedes Dokument liefert, etwa eine Zusammenfassung und ein Datum.",
         "quotes": "Etwa quotes[].text. Jedes Zitat wird mit dem Dokument abgeglichen.",
         "items": "Die Schritte darin laufen einmal für jeden Eintrag dieser Liste.",
-        "action": "Eine Aktion eines verbundenen Systems, etwa jira.create-issue.",
         "template": "Schreiben Sie den Text. Setzen Sie einen Wert in doppelte geschweifte Klammern, etwa {{example}}.",
         "variables": "Jeder Wert bekommt einen Namen. Schreiben Sie den Namen in doppelten geschweiften Klammern in den Text, etwa {{example}}.",
         "inputName": "Buchstaben und Ziffern. Schritte verwenden die Eingabe unter diesem Namen.",
@@ -16482,7 +16576,11 @@
       "secret": "einen Schlüssel oder ein Passwort dieser Installation",
       "word": "ein gelistetes Wort",
       "custom": "Inhalt, der zu einer Regel passt",
-      "flagged": "Inhalt, den der Prüfdienst Ihrer Organisation gemeldet hat"
+      "flagged": "Inhalt, den der Prüfdienst Ihrer Organisation gemeldet hat",
+      "name": "einen Personennamen",
+      "address": "eine Adresse",
+      "organisation": "den Namen einer Organisation",
+      "dateOfBirth": "ein Geburtsdatum"
     },
     "dialog": {
       "warningTitle": "Prüfen Sie Ihre Nachricht vor dem Senden",
@@ -16527,7 +16625,15 @@
       "custom_one": "{{count}} Treffer einer Regel",
       "custom_other": "{{count}} Treffer einer Regel",
       "flagged_one": "{{count}} vom Prüfdienst gemeldete Stelle",
-      "flagged_other": "{{count}} vom Prüfdienst gemeldete Stellen"
+      "flagged_other": "{{count}} vom Prüfdienst gemeldete Stellen",
+      "name_one": "{{count}} Name",
+      "name_other": "{{count}} Namen",
+      "address_one": "{{count}} Adresse",
+      "address_other": "{{count}} Adressen",
+      "organisation_one": "{{count}} Organisation",
+      "organisation_other": "{{count}} Organisationen",
+      "dateOfBirth_one": "{{count}} Geburtsdatum",
+      "dateOfBirth_other": "{{count}} Geburtsdaten"
     },
     "composer": {
       "found": "Sieht aus wie: {{found}}"
@@ -16543,7 +16649,11 @@
       "secret": "Schlüssel oder Passwörter dieser Installation",
       "word": "gelistete Wörter",
       "custom": "Werte, die einer Regel entsprechen",
-      "flagged": "vom Prüfdienst gemeldete Stellen"
+      "flagged": "vom Prüfdienst gemeldete Stellen",
+      "name": "Personennamen",
+      "address": "Adressen",
+      "organisation": "Namen von Organisationen",
+      "dateOfBirth": "Geburtsdaten"
     }
   },
   "apiErrors": {
@@ -16598,6 +16708,10 @@
     "GUARDRAIL_WARNING": "Diese Nachricht enthält möglicherweise Angaben, die Sie laut einer Inhaltsregel Ihrer Organisation prüfen sollen.",
     "GUARDRAIL_CONFIRMATION_INVALID": "Ihre Bestätigung ist abgelaufen oder passt nicht zur Nachricht. Senden Sie die Nachricht erneut.",
     "GUARDRAIL_REASON_REQUIRED": "Geben Sie an, warum Sie diese Nachricht trotzdem senden.",
+    "ENTITY_MODEL_NOT_INSTALLABLE": "Nur ein Entitätenmodell aus dem Katalog lässt sich installieren. Legen Sie die Dateien anderer Modelle selbst ab.",
+    "ENTITY_MODEL_EXISTS": "Die Dateien dieses Entitätenmodells sind schon da.",
+    "ENTITY_MODEL_INSTALLING": "Dieses Entitätenmodell wird gerade installiert. Warten Sie, bis es fertig ist.",
+    "ENTITY_MODEL_IN_USE": "Guardrails verwenden dieses Entitätenmodell. Ändern Sie diese zuerst.",
     "CHAT_SHARING_UNAVAILABLE": "Das Teilen von Chats ist gerade nicht verfügbar.",
     "ARTIFACT_SHARING_DISABLED": "Das Teilen einzelner Artefakte ist hier nicht erlaubt.",
     "SHARE_MODE_DISABLED": "Diese Art von Link ist hier nicht erlaubt.",

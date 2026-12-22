@@ -356,6 +356,21 @@ You can now stop content from reaching a model or an answer, or only watch for i
 **Learn more:** [Content Guardrails](../../guardrails.md)
 
 
+## Find Names and Addresses with an Entity Model
+
+**For:** admins · **Available:** after you add an entity model under **Admin → Models**
+
+A guardrail can now find names, addresses, organisations and dates of birth that no pattern describes.
+
+- An entity model is a new model type on **Admin → Models**, next to your chat models. Add the offered model from the catalogue and install its files with one click. iHub checks every file against a pinned checksum. The Docker image holds no model.
+- In a guardrail, choose **Add an entity model** and pick the kinds it finds. It observes, warns, blocks or masks messages and tool calls, not answers.
+- The offered model, PrivAiTe PII MiniLM (BSD-3-Clause, training data cleared for commercial use), found 100 % of the names and addresses in the German samples and 98 % and 100 % in the English ones. Precision was 91 % and 96 %.
+- It reads 2,000 characters in about 90 ms on 2 CPU cores, and about 400 ms where the fast runtime is missing.
+- You can also add another model or connect an NER service you run.
+
+**Learn more:** [Content Guardrails](../../guardrails.md#find-names-and-addresses-with-an-entity-model)
+
+
 ## Measure a Guardrail Before It Warns or Blocks
 
 **For:** admins · **Available:** under **Admin → Platform → Guardrails → Evaluation**
@@ -448,11 +463,12 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - The checked task and the planned research have a second model try to break the result, and revise it until it holds.
 - The autonomous research researches three to five rounds on its own, one missing aspect per round.
 - **Workflows** in the docs lists what replaces each legacy default workflow.
-- An Agent step searches the web when its tools name `web-search`.
+- An Agent step searches the web when you tick **Web search** in its tools.
 - The law consultation and the corpus analysis say what was found and read, and how many quotes are not in their document.
 - The workflows they rebuild keep running unchanged next to them.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
+- Pick a step's model, tools and action from lists; nothing is typed as an ID.
 - Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
 
 **Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)
@@ -1105,6 +1121,7 @@ goal and instructions. Every chat with it starts from those and from what it rem
 
 - An agent runs as the person who created it, with their rights and connections. Nobody else sees it unless they share it.
 - **Share** on the agent's page gives people or groups **Can use**. They find it under **Shared with you** and chat with it as themselves, with their own chats and memory. Only the owner changes it. Admins choose who may share under **Admin → Groups** (**Share agents**).
+- In a chat with an agent, select the agent's name to open its page.
 - Its page shows what each chat ended with (**Done**, **Nothing to do**, **Blocked**, **Needs attention**), what is still open, and the chats that wait for you.
 - Its **Memory** can be read and changed.
 - For a task of several steps, the agent keeps a to-do list. The answer's activity shows it as a checklist of what is done, in progress and open.

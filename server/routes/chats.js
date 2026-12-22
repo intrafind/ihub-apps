@@ -110,6 +110,7 @@ import { SCHEDULED_TASK_ORIGIN } from '../services/scheduler/tasks/taskPolicy.js
 import { isProjectTestChat } from '../services/knowledge/projectTestScope.js';
 import { getLocalizedError } from '../serverHelpers.js';
 import { markRunChatSeen } from '../services/scheduler/tasks/taskService.js';
+import { agentLabelsFor } from '../services/agents/agentResolution.js';
 import { publicChatView } from '../services/chat/chatToolApproval.js';
 import { chatDeletesAt, retentionForUser } from '../services/chat/chatRetention.js';
 import { sendCreated, segment } from '../utils/created.js';
@@ -626,7 +627,8 @@ export default function registerChatRoutes(app, deps = {}) {
     // has and where it stands, read from its run claim and its job
     // (`chatActiveRun`), so it is never a stored field. App name, colour and
     // icon are joined on the client from the apps list it already holds, so
-    // this endpoint stays independent of app configuration.
+    // this endpoint stays independent of app configuration. An agent is in no
+    // such list, so its chats carry its name, icon and colour in `agent`.
     const { items, nextCursor } = await repository.listChats(ownerId, {
       limit: req.query.limit,
       cursor: typeof req.query.cursor === 'string' ? req.query.cursor : null
@@ -640,9 +642,13 @@ export default function registerChatRoutes(app, deps = {}) {
     // When the age rule deletes each chat, decided here from the caller's
     // retention (their groups) so the list does not have to know the rules.
     const retention = callerRetention(req.user);
+    const agents = await agentLabelsFor(settled, req.user);
     res.json({
       items: settled.map((chat, index) => ({
         ...publicChatView(chat),
+        ...(agents.has(chat.appId)
+          ? { agent: { ...chat.agent, id: chat.appId, ...agents.get(chat.appId) } }
+          : {}),
         activeRun: active[index],
         deletesAt: chatDeletesAt(chat, retention)
       })),

@@ -173,6 +173,7 @@ const EMPTY_SET = new Set();
  *   the editor writes their references (`simpleSteps.js`).
  * @param {Array<{id: string, name?: string}>|null} [props.approverGroups] - The groups an Ask a
  *   person step may name as who answers (an admin workflow); null leaves that field out.
+ * @param {Object} [props.catalog] - The models and tools the forms offer (`useStepCatalog`).
  * @param {(text: string) => Promise<{steps: Object[], note: string}>} [props.onDescribe] - Drafts
  *   simple steps from words (simple view only); without it there is no "Describe the next step".
  * @param {(error: Error) => string} [props.describeError] - The message of a failed draft.
@@ -185,6 +186,7 @@ function StepListEditor({
   problems = {},
   simple = false,
   approverGroups = null,
+  catalog = undefined,
   onDescribe = null,
   describeError = error => error?.message || '',
   marks = null
@@ -513,6 +515,7 @@ function StepListEditor({
               simple={simple}
               report={simple && isReportStep(workflow, step)}
               approverGroups={approverGroups}
+              catalog={catalog}
             />
           </div>
         )}

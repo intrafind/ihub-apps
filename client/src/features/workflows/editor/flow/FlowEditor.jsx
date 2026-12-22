@@ -130,7 +130,8 @@ function StepPanel({
   onDisconnect,
   apply,
   nameOf,
-  approverGroups = null
+  approverGroups = null,
+  catalog = undefined
 }) {
   const { t } = useTranslation();
   const choices = runsAfterChoices(workflow, step.id);
@@ -182,6 +183,7 @@ function StepPanel({
         choices={referencesFor(workflow, step.id)}
         onChange={next => onChange(updateStep(workflow, step.id, next, AS_DRAWN))}
         approverGroups={approverGroups}
+        catalog={catalog}
       />
       {!isStart && (
         <div className="flex flex-wrap gap-2">
@@ -235,8 +237,15 @@ function StepPanel({
  * @param {Object} props.workflow - Normalised by `normalizeStepWorkflow`.
  * @param {(workflow: Object) => void} props.onChange
  * @param {Object<string, string[]>} [props.problems] - Step id → what the last save said about it.
+ * @param {Object} [props.catalog] - The models and tools the forms offer (`useStepCatalog`).
  */
-function FlowEditorInner({ workflow, onChange, problems = NO_PROBLEMS, approverGroups = null }) {
+function FlowEditorInner({
+  workflow,
+  onChange,
+  problems = NO_PROBLEMS,
+  approverGroups = null,
+  catalog = undefined
+}) {
   const { t, i18n } = useTranslation();
   const announce = useAnnounce();
   const [selectedId, setSelectedId] = useState(null);
@@ -482,6 +491,7 @@ function FlowEditorInner({ workflow, onChange, problems = NO_PROBLEMS, approverG
             apply={apply}
             nameOf={nameOf}
             approverGroups={approverGroups}
+            catalog={catalog}
           />
         )}
       </div>

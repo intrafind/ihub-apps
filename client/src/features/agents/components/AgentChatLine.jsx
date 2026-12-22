@@ -6,10 +6,12 @@ import { Link } from 'react-router-dom';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import Icon from '../../../shared/components/Icon';
 import { storedChatPath } from '../utils/chatPath.js';
+import { agentPath } from '../utils/agentRoutes';
 
 /**
  * The line above an agent chat that says whose agent it is and as whom it
- * runs: "<Agent> · Conversation · Runs as you". Nothing for a chat of an app.
+ * runs: "<Agent> · Conversation · Runs as you". The name opens the agent's
+ * page. Nothing for a chat of an app.
  *
  * A chat a person handed over to the agent says "Handed over" and, under the
  * line, where the conversation came from and that the agent reads a copy of
@@ -30,7 +32,9 @@ function AgentChatLine({ app, handoff = null }) {
     <div className="mb-2" data-testid="agent-chat-line">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg-muted-strong">
         <Icon name="cpu-chip" size="sm" className="text-primary-fg" />
-        <span className="font-medium text-fg">{name}</span>
+        <Link to={agentPath(app.id)} className="font-medium text-link underline">
+          {name}
+        </Link>
         <span aria-hidden="true">·</span>
         <span>{t(handed ? 'agents.chat.kind.handoff' : 'agents.chat.kind.conversation')}</span>
         <span aria-hidden="true">·</span>
