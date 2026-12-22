@@ -15,6 +15,10 @@ import {
  * names.
  */
 
+jest.mock('../../../client/src/features/workflows/editor/steps/useStepCatalog', () => ({
+  __esModule: true,
+  default: () => ({ models: null, tools: null })
+}));
 const mockTranslation = {
   t: (key, fallback, options) => {
     const text = typeof fallback === 'string' ? fallback : (fallback?.defaultValue ?? key);

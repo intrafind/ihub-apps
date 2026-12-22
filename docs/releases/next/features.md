@@ -448,11 +448,12 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - The checked task and the planned research have a second model try to break the result, and revise it until it holds.
 - The autonomous research researches three to five rounds on its own, one missing aspect per round.
 - **Workflows** in the docs lists what replaces each legacy default workflow.
-- An Agent step searches the web when its tools name `web-search`.
+- An Agent step searches the web when you tick **Web search** in its tools.
 - The law consultation and the corpus analysis say what was found and read, and how many quotes are not in their document.
 - The workflows they rebuild keep running unchanged next to them.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
+- Pick a step's model, tools and action from lists; nothing is typed as an ID.
 - Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
 
 **Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)

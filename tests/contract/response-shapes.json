@@ -2430,6 +2430,7 @@
           "description": "string",
           "id": "string",
           "integration?": "object",
+          "interactive?": "boolean",
           "name": "string"
         }
       ]

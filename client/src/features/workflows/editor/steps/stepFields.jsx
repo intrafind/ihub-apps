@@ -110,22 +110,29 @@ export function NumberField({ label, value, onChange, hint, min, max }) {
   );
 }
 
-/** One of a few values. */
-export function SelectField({ label, value, onChange, options, hint }) {
+/** One of a few values; `groups` (`[{ label, options }]`) follow the plain options. */
+export function SelectField({ label, value, onChange, options, groups = [], hint, required }) {
+  const optionOf = ([optionValue, optionLabel]) => (
+    <option key={optionValue} value={optionValue}>
+      {optionLabel}
+    </option>
+  );
   return (
-    <Field label={label} hint={hint}>
+    <Field label={label} hint={hint} required={required}>
       {({ id, describedBy }) => (
         <select
           id={id}
           value={value ?? ''}
           aria-describedby={describedBy}
+          aria-required={required || undefined}
           onChange={event => onChange(event.target.value || undefined)}
           className={FIELD_INPUT_CLASS}
         >
-          {options.map(([optionValue, optionLabel]) => (
-            <option key={optionValue} value={optionValue}>
-              {optionLabel}
-            </option>
+          {options.map(optionOf)}
+          {groups.map(group => (
+            <optgroup key={group.id} label={group.label}>
+              {group.options.map(optionOf)}
+            </optgroup>
           ))}
         </select>
       )}
