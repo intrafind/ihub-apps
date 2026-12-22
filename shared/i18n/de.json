@@ -17706,5 +17706,17 @@
     "chatLevel": {
       "title": "Dieser Chat gilt als {{level}}. Nur dafür freigegebene Modelle antworten."
     }
+  },
+  "slides": {
+    "count_one": "{{count}} Folie",
+    "count_other": "{{count}} Folien",
+    "showNotes": "Sprechernotizen",
+    "present": "Präsentieren",
+    "presentFrom": "Ab Folie {{number}} präsentieren: {{title}}",
+    "presenting": "Präsentation, Folie {{number}} von {{count}}",
+    "next": "Nächste Folie",
+    "previous": "Vorherige Folie",
+    "endShow": "Beenden (Esc)",
+    "noPlan": "Für diese Präsentation gibt es keine Vorschau: Sie wurde nicht aus Folien erstellt, die iHub geschrieben hat. Laden Sie sie herunter, um sie zu öffnen."
   }
 }
