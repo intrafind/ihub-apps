@@ -90,11 +90,22 @@ jobs:
           fi
 
   # Build and test the Docker image
+  gate:
+    name: Release gate
+    # The unit suite and the boot check on the commit being released. Builds started by
+    # a comment or by hand push only :main or :pr-<n> and skip it.
+    if: github.event_name == 'release'
+    uses: $/.github/workflows/release-gate.yml
+    permissions:
+      contents: read
+
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    needs: check-trigger
-    if: needs.check-trigger.outputs.should-run == 'true'
+    needs: [check-trigger, gate]
+    if: >-
+      ${{ !cancelled() && needs.check-trigger.outputs.should-run == 'true' &&
+      contains(fromJSON('["success", "skipped"]'), needs.gate.result) }}
     permissions:
       contents: read
       packages: write
