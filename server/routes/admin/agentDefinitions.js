@@ -742,34 +742,40 @@ export default function registerAdminAgentDefinitionRoutes(app) {
    *     tags:
    *       - Admin - Agents
    */
-  const learningGate = [...gate, requireFeature(AGENT_LEARNING_FEATURE), publishAgentsAuth];
+  const learningGate = [...gate, requireFeature(AGENT_LEARNING_FEATURE)];
 
-  app.get(buildServerPath(`${base}/:agentId/lessons`), ...learningGate, async (req, res) => {
-    const { repo } = requirePublisher(req);
-    const agent = await loadProvided(req, repo);
-    const store = getAgentLessonStore();
-    const [lessons, state] = await Promise.all([store.list(agent.id), store.getState(agent.id)]);
-    const learning = learningOf(agent.content);
-    const items = lessons
-      .map(lesson => lessonView(lesson, learning, { links: false }))
-      .sort(
-        (a, b) =>
-          (LESSON_ORDER[a.status] ?? 9) - (LESSON_ORDER[b.status] ?? 9) ||
-          String(b.lastSeenAt || '').localeCompare(String(a.lastSeenAt || ''))
-      );
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.json({
-      items,
-      nextCursor: null,
-      learning,
-      lastPassAt: state.lastPassAt || null,
-      lastOutcome: state.lastOutcome || null
-    });
-  });
+  app.get(
+    buildServerPath(`${base}/:agentId/lessons`),
+    ...learningGate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const agent = await loadProvided(req, repo);
+      const store = getAgentLessonStore();
+      const [lessons, state] = await Promise.all([store.list(agent.id), store.getState(agent.id)]);
+      const learning = learningOf(agent.content);
+      const items = lessons
+        .map(lesson => lessonView(lesson, learning, { links: false }))
+        .sort(
+          (a, b) =>
+            (LESSON_ORDER[a.status] ?? 9) - (LESSON_ORDER[b.status] ?? 9) ||
+            String(b.lastSeenAt || '').localeCompare(String(a.lastSeenAt || ''))
+        );
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        items,
+        nextCursor: null,
+        learning,
+        lastPassAt: state.lastPassAt || null,
+        lastOutcome: state.lastOutcome || null
+      });
+    }
+  );
 
   app.post(
     buildServerPath(`${base}/:agentId/lessons/_collect`),
     ...learningGate,
+    publishAgentsAuth,
     async (req, res) => {
       const { repo } = requirePublisher(req);
       const agent = await loadProvided(req, repo);
@@ -786,6 +792,7 @@ export default function registerAdminAgentDefinitionRoutes(app) {
     app.post(
       buildServerPath(`${base}/:agentId/lessons/:lessonId/_${decision}`),
       ...learningGate,
+      publishAgentsAuth,
       async (req, res) => {
         const { repo, settings } = requirePublisher(req);
         const agent = await loadProvided(req, repo);
