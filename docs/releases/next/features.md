@@ -184,7 +184,8 @@ In enforce mode, a model your users pick by hand must be cleared for the chat's 
 Instead of blocking, a cleared model can answer, or users can confirm up to a level you choose.
 Each send-anyway is stored with the message and in the audit log. Calls to the OpenAI-compatible API
 are checked too: a model that is not cleared returns `403` (`model_not_cleared`) with the models
-the caller may use instead.
+the caller may use instead. Workflow steps and apps that MCP or A2A clients call fail instead of
+sending to a model that is not cleared.
 
 **Learn more:** [Check models picked by hand](../../model-routing.md#check-models-picked-by-hand-enforce)
 

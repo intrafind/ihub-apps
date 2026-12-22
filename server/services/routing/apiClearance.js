@@ -47,19 +47,26 @@ export function checkCallClearance({
 }) {
   if (!model || routingModeFor(policy, appId) !== 'enforce') return null;
   const started = process.hrtime.bigint();
-  // Never moved to another model: the caller named this one.
-  const result = enforceManualPick({
-    policy: { ...policy, manualSelection: 'block' },
-    user,
-    app,
-    appId,
-    // The model the caller named is checked even when the list lacks it.
-    models: [model, ...(Array.isArray(models) ? models : []).filter(item => item?.id !== model.id)],
-    modelId: model.id,
-    messages,
-    storedLevel,
-    dismissedRules
-  });
+  const pick = (scope, list) =>
+    enforceManualPick({
+      // Never moved to another model: the caller named this one.
+      policy: { ...policy, manualSelection: 'block' },
+      user: scope.user,
+      app: scope.app,
+      appId,
+      models: list,
+      modelId: model.id,
+      messages,
+      storedLevel,
+      dismissedRules
+    });
+  let result = pick({ user, app }, Array.isArray(models) ? models : []);
+  if (checkedModelOf(result) !== model.id) {
+    // The model is not among those the app and the caller's permissions list
+    // (the caller resolved it another way): check exactly that model, never
+    // a default in its place.
+    result = pick({ user: { ...user, permissions: undefined }, app: null }, [model]);
+  }
   recordRoutingAssessment({
     mode: 'enforce',
     outcome: result.outcome,
@@ -74,4 +81,9 @@ export function checkCallClearance({
     level: details?.level ?? null,
     clearedModels: Array.isArray(details?.clearedModels) ? details.clearedModels : []
   };
+}
+
+/** The model an enforce result is about. */
+function checkedModelOf(result) {
+  return result.pass?.modelId ?? result.refusal?.details?.modelId ?? null;
 }

@@ -284,7 +284,15 @@ model that is not cleared returns `403` with code `model_not_cleared`. Its `deta
 }
 ```
 
-`/v1/responses` returns the same in OpenAI's nested error shape. Workflows are not checked yet.
+`/v1/responses` returns the same in OpenAI's nested error shape.
+
+### Workflows, MCP and A2A
+
+Runs outside a chat are checked the same way: workflow steps, apps that an MCP client or an A2A
+agent calls, and their sub-agents. Each model call checks everything it sends, including what a
+tool returned during the run. A call to a model that is not cleared is never sent: the step or the
+run fails with "Model … is not cleared for this content". Pick a cleared model for the step, or
+clear the model for the level. A sub-agent of a chat message is covered by that message's check.
 
 ### Approval requests
 

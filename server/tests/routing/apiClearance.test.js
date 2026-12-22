@@ -95,3 +95,17 @@ test('the refusal is a 403 with a stable code and the cleared models', () => {
   // The message names levels and model ids, never the content.
   assert.doesNotMatch(error.message, /DE02/);
 });
+
+test('the named model is checked even when the list or the app leaves it out', () => {
+  const app = { id: 'desk', allowedModels: ['onprem'] };
+  const found = checkCallClearance({
+    policy: policyOf(),
+    user: { id: 'u1', groups: [] },
+    app,
+    model: CLOUD,
+    models: [ONPREM],
+    messages: [{ role: 'user', content: `Pay ${VALID_IBAN}` }]
+  });
+  // Never the default or another model in its place.
+  assert.equal(found?.modelId, CLOUD.id);
+});
