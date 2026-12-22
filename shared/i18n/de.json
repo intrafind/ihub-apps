@@ -18201,6 +18201,7 @@
         "systemsFull": "Ein Agent kann höchstens {{max}} angebundene Systeme nutzen.",
         "integrationsLoadFailed": "Die angebundenen Systeme konnten nicht geladen werden.",
         "systemGone": "Sie können dieses System nicht mehr nutzen.",
+        "systemUnavailable": "Dieses System ist gerade nicht verfügbar.",
         "actionTotal_one": "{{count}} Aktion",
         "actionTotal_other": "{{count}} Aktionen",
         "actionsCount": "{{on}} von {{total}} Aktionen an",

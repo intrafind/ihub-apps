@@ -18202,6 +18202,7 @@
         "systemsFull": "An agent can use at most {{max}} connected systems.",
         "integrationsLoadFailed": "The connected systems could not be loaded.",
         "systemGone": "You can no longer use this system.",
+        "systemUnavailable": "This system is not available right now.",
         "actionTotal_one": "{{count}} action",
         "actionTotal_other": "{{count}} actions",
         "actionsCount": "{{on}} of {{total}} actions on",

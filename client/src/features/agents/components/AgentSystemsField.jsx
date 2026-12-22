@@ -173,7 +173,8 @@ function ActionsDialog({ system, selected, maxActions, onApply, onClose }) {
  *
  * @param {Object} props
  * @param {Array<{id: string, label: string, actions: Array<string|{name: string,
- *   title?: string, description?: string}>}>} props.systems - The systems that may be bound.
+ *   title?: string, description?: string}>, unavailable?: boolean}>} props.systems - The systems
+ *   the person may use. An `unavailable` one is not offered; a binding to it says so.
  * @param {boolean} props.loaded - `systems` is loaded: a binding not in it is one the person can
  *   no longer use.
  * @param {Array<{id: string, actions?: string[]}>} props.bindings
@@ -199,12 +200,14 @@ export default function AgentSystemsField({
   const sectionsOf = useMemo(
     () =>
       flatSections(
-        systems.map(system => ({
-          id: system.id,
-          label: system.label,
-          detail: t('agents.editor.tools.actionTotal', { count: actionNames(system).length }),
-          disabled: full && !boundIds.includes(system.id)
-        }))
+        systems
+          .filter(system => !system.unavailable)
+          .map(system => ({
+            id: system.id,
+            label: system.label,
+            detail: t('agents.editor.tools.actionTotal', { count: actionNames(system).length }),
+            disabled: full && !boundIds.includes(system.id)
+          }))
       ),
     [systems, full, boundIds, t]
   );
@@ -244,6 +247,7 @@ export default function AgentSystemsField({
           {bindings.map(binding => {
             const system = systems.find(entry => entry.id === binding.id);
             const name = system?.label || binding.id;
+            const hasActions = Boolean(system?.actions.length);
             return (
               <li
                 key={binding.id}
@@ -254,7 +258,7 @@ export default function AgentSystemsField({
                   <p className="truncate text-sm font-medium text-fg" title={name}>
                     {name}
                   </p>
-                  {system && (
+                  {hasActions && (
                     <p className="text-xs text-fg-tertiary">
                       {t('agents.editor.tools.actionsCount', {
                         on: namesIn(actionEntries(system), actionsOf(binding)).length,
@@ -262,11 +266,16 @@ export default function AgentSystemsField({
                       })}
                     </p>
                   )}
+                  {system?.unavailable && (
+                    <p className="text-xs text-warning">
+                      {t('agents.editor.tools.systemUnavailable')}
+                    </p>
+                  )}
                   {!system && loaded && (
                     <p className="text-xs text-warning">{t('agents.editor.tools.systemGone')}</p>
                   )}
                 </div>
-                {system && (
+                {hasActions && (
                   <button
                     type="button"
                     onClick={() => setEditing(binding.id)}

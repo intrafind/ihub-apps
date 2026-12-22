@@ -359,6 +359,30 @@ describe('AgentEditorPage', () => {
     expect(tools.integrations[0].actions).toHaveLength(29);
   });
 
+  it('says that a bound system is unavailable, not that the access is gone', async () => {
+    mockFetchUserIntegrations.mockResolvedValue([
+      { id: 'jira', name: 'Atlassian Jira', actions: [], connection: { status: 'unavailable' } },
+      {
+        id: 'other',
+        name: 'Other',
+        actions: [{ name: 'x' }],
+        connection: { status: 'unavailable' }
+      }
+    ]);
+    mockApi.fetchAgent.mockResolvedValue({
+      ...AGENT,
+      tools: { ...AGENT.tools, integrations: [{ id: 'jira' }, { id: 'lost' }] }
+    });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    const down = screen.getByTestId('agent-system-jira');
+    expect(down).toHaveTextContent('Atlassian Jira');
+    expect(down).toHaveTextContent('not available right now');
+    expect(down).not.toHaveTextContent('no longer use');
+    expect(screen.getByTestId('agent-system-lost')).toHaveTextContent('no longer use');
+    // A system that is not available is not offered.
+    expect(within(openPicker('Add system')).queryByRole('option')).not.toBeInTheDocument();
+  });
+
   it('takes at most 3 projects, and a chip takes one out again', async () => {
     mockFetchProjects.mockResolvedValue(
       ['One', 'Two', 'Three', 'Four'].map(name => ({ id: `prj_${name}`, name }))

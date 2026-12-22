@@ -25,7 +25,7 @@ const NOT_BOUND = new Set(['ihub']);
  * An agent runs as its owner, so what the owner may use decides alone.
  *
  * @param {Object[]} integrations
- * @returns {Array<{id: string, label: string, actions: Object[]}>}
+ * @returns {Array<{id: string, label: string, actions: Object[], unavailable: boolean}>}
  */
 export function agentSystemsOf(integrations) {
   return (Array.isArray(integrations) ? integrations : [])
@@ -34,11 +34,16 @@ export function agentSystemsOf(integrations) {
         typeof entry?.id === 'string' &&
         !NOT_BOUND.has(entry.id) &&
         entry.type !== 'web-search' &&
-        entry.connection?.status !== 'unavailable' &&
-        Array.isArray(entry.actions) &&
-        entry.actions.length > 0
+        // An unavailable system may list no actions; it stays known, so a binding can say why.
+        (entry.connection?.status === 'unavailable' ||
+          (Array.isArray(entry.actions) && entry.actions.length > 0))
     )
-    .map(entry => ({ id: entry.id, label: entry.name || entry.id, actions: entry.actions }));
+    .map(entry => ({
+      id: entry.id,
+      label: entry.name || entry.id,
+      actions: Array.isArray(entry.actions) ? entry.actions : [],
+      unavailable: entry.connection?.status === 'unavailable'
+    }));
 }
 
 /** Loads a list once; `failures` says how often in a row it could not be loaded, `retry` loads it again. */
@@ -98,7 +103,9 @@ export default function AgentToolsSection({ form, set }) {
   const showProjects =
     projectsOn && (projects.items.length > 0 || projects.failures > 0 || linkedIds.length > 0);
   const showSystems =
-    systems.length > 0 || integrations.failures > 0 || form.integrations.length > 0;
+    systems.some(system => !system.unavailable) ||
+    integrations.failures > 0 ||
+    form.integrations.length > 0;
 
   const switches = [
     { key: 'webSearch', label: t('agents.editor.webSearch') },
