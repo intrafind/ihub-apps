@@ -84,6 +84,7 @@ import { getWorkflowEngineV2, isV2State } from '../services/workflow/v2/engine.j
 import { getDefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import configCache from '../configCache.js';
+import { createStepActivityReader } from '../services/workflow/v2/stepActivity.js';
 import { planOf } from '../services/workflow/v2/plan.js';
 import { runStepValuesOf } from '../services/workflow/v2/runStepValues.js';
 import {
@@ -753,6 +754,11 @@ export default function registerRunRoutes(app, deps = {}) {
    *           `failedItems` (`[{ number, label, step, stepTitle, code, message }]`, at most
    *           100) and `failedItemsMore`. `valuesAvailable` says whether the caller may read
    *           what each step read and returned (`GET /api/runs/{runId}/plan/steps/{stepId}`).
+   *           For that person, a step that did something also has `activity`
+   *           (`{ items, more?, waitingMs? }`): its searches, the documents and pages it
+   *           opened, the tools and connected systems it called and its sub-agents, as rows of
+   *           a chat answer's activity list (at most 50, the newest; `more` counts the older
+   *           ones), and how long it has waited for the model.
    *       403: { description: Not the caller's run (FORBIDDEN) }
    *       404: { description: No such run, or not a run of a version 2 workflow (NOT_FOUND) }
    *       409: { description: The definition of the run is missing (WORKFLOW_DEFINITION_MISSING) }
@@ -784,6 +790,22 @@ export default function registerRunRoutes(app, deps = {}) {
     }
   }
 
+  const readStepActivities = createStepActivityReader();
+
+  /** What each step did, or null when it cannot be read: the plan shows without it. */
+  async function stepActivities(runId, steps) {
+    try {
+      return await readStepActivities({ runId, steps, runLog: deps.runLog || runLog });
+    } catch (error) {
+      logger.warn('What the steps of a run did could not be read', {
+        component: 'RunRoutes',
+        runId,
+        error: error?.name || 'Error'
+      });
+      return null;
+    }
+  }
+
   /** The language of step titles from `?lang`, else English. */
   function planLanguageOf(req) {
     const lang = typeof req.query.lang === 'string' ? req.query.lang : '';
@@ -797,11 +819,18 @@ export default function registerRunRoutes(app, deps = {}) {
     // The steps as the newest holder of the run keeps them (`v2/stepState.js`).
     const steps = (await engine.stepsOf?.(runId)) ?? state.steps;
     const values = await loadRunAccess(runId, req.user, { intent: 'values' });
+    const plan = planOf(record, { ...state, steps }, { language });
+    // What the steps searched and called is the owner's alone, like the values.
+    const activities = values.ok === true ? await stepActivities(runId, plan.steps) : null;
     res.json({
       runId,
       status: state.status,
       valuesAvailable: values.ok === true,
-      ...planOf(record, { ...state, steps }, { language })
+      ...plan,
+      steps: plan.steps.map(step => {
+        const activity = activities?.get(step.id);
+        return activity ? { ...step, activity } : step;
+      })
     });
   });
 

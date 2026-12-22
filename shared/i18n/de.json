@@ -18968,6 +18968,8 @@
     "changedTimes_one": "Einmal geändert",
     "changedTimes_other": "{{count}}-mal geändert",
     "unavailable": "Der Plan dieser Antwort kann nicht angezeigt werden. Er wird vielleicht nicht mehr aufbewahrt.",
+    "activityMore_one": "Nur die neuesten werden gezeigt. Davor gab es noch einen weiteren Eintrag.",
+    "activityMore_other": "Nur die neuesten werden gezeigt. Davor gab es noch {{count}} weitere.",
     "status": {
       "pending": "Nicht gestartet",
       "running": "Läuft",

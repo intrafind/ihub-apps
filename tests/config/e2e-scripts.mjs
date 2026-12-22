@@ -52,6 +52,19 @@ function lastUserText(body) {
 }
 
 /**
+ * A plan's step that calls the diagram tool once and then answers, held until
+ * the release of `hangKey` when there is one. The request also carries the
+ * earlier steps, so the turn is read from it and not from its place in the list.
+ */
+function planStepDraw(extra) {
+  const turn = body =>
+    body.messages.at(-1)?.role === 'tool'
+      ? say('The flow is drawn: order placed, payment, shipping, delivered.', extra)
+      : callTools({ name: 'e2e-diagrams__draw_flow' });
+  return Array.from({ length: 6 }, () => turn);
+}
+
+/**
  * The first turn of `hold-then-call`, read from the user message
  * `e2e-script:hold-then-call hold=<key> tool=<name> args=<json>`: one call of the
  * tool `<name>` with the JSON object `<json>` (to the end of the message), sent only
@@ -347,6 +360,47 @@ export const E2E_SCRIPTS = {
       ]
     })
   ],
+  // tests/walkthrough/agent-plan-activity.walkthrough.js: the agent looks into
+  // earlier chats, then runs a plan whose steps use a connected system.
+  'agent-plan-activity': [
+    callTools({ name: 'search_chats', args: { query: 'order process' } }),
+    say('I write the plan.\n\n', {
+      toolCalls: [
+        {
+          name: 'plan_set',
+          args: {
+            doneCriteria: ['The order process is drawn and described'],
+            steps: [
+              {
+                id: 'today',
+                title: 'Draw the order process of today',
+                kind: 'agent',
+                instructions: 'Draw the order process as it is. e2e-script:plan-step-draw',
+                tools: ['e2e-diagrams:draw_flow']
+              },
+              {
+                id: 'next',
+                title: 'Draw the new order process',
+                kind: 'agent',
+                instructions: 'Draw the order process as planned. e2e-script:plan-step-draw-held',
+                tools: ['e2e-diagrams:draw_flow'],
+                uses: ['today']
+              },
+              {
+                id: 'write',
+                title: 'Describe what changes',
+                kind: 'agent',
+                instructions: 'Say what changes for the customer.',
+                uses: ['today', 'next']
+              }
+            ]
+          }
+        }
+      ]
+    })
+  ],
+  'plan-step-draw': planStepDraw({}),
+  'plan-step-draw-held': planStepDraw({ hangKey: 'plan-step-draw' }),
   // tests/walkthrough/agent-plan-loop.walkthrough.js: a plan with a question, a
   // branch on its answer and a loop over the list an earlier step returns.
   'agent-plan-loop': [

@@ -4,7 +4,7 @@
 /**
  * Chat bridge for browser disconnect resilience.
  *
- * Two pieces of state that survive a single chat SSE drop:
+ * Three pieces of state that survive a single chat SSE drop:
  *  - pendingFinish: workflows that completed while the chat was disconnected.
  *    On reconnect we drain this so the chat bubble fills in (result + chunk +
  *    done) instead of silently dropping the answer.
@@ -13,7 +13,12 @@
  *    reconnecting client can catch up on steps it missed for a still-running
  *    workflow.
  *
- * Both are bounded:
+ *  - runningWorkflows: the workflow run each chat waits for, on the worker that
+ *    bridges it. A client that opens the chat again gets that run's frames
+ *    from it (chatWorkflowFrames): that it runs, its steps so far and the
+ *    question it waits on. The run's own ledger holds the rest.
+ *
+ * The first two are bounded:
  *  - pendingFinish entries expire after 10 minutes (the chat tab is either back
  *    by then or the user has moved on).
  *  - We only stash up to 200 pending finishes; the oldest are evicted first.
@@ -28,6 +33,8 @@
 import logger from '../../utils/logger.js';
 import { publish, subscribe } from '../../clusterBus.js';
 import { getLocalizedString } from '../../utils/localize.js';
+import { buildEnvelope } from '../loop/RunStream.js';
+import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { isChatVisibleStep, stepTitleOf } from './v2/plan.js';
 
 const PENDING_TTL_MS = 10 * 60 * 1000;
@@ -157,7 +164,7 @@ export function chatStepOf(workflow, id, language = 'en') {
  * @param {Object} state - The workflow state object from StateManager.get()
  * @param {Object} workflow - The workflow definition (for node name/type lookup)
  * @param {string} language
- * @returns {Array<{nodeName: string, nodeType: string, status: string, executionId: string, chatVisible: boolean}>}
+ * @returns {Array<{nodeId: string, nodeName: string, nodeType: string, status: string, executionId: string, chatVisible: boolean}>}
  */
 export function buildReplayStepsFromState(state, workflow, language = 'en') {
   if (!state || !workflow) return [];
@@ -167,10 +174,91 @@ export function buildReplayStepsFromState(state, workflow, language = 'en') {
     const step = chatStepOf(workflow, nodeId, language);
     if (!step || !step.chatVisible) return;
     const { hiddenByAdmin: _hidden, ...shown } = step;
-    events.push({ ...shown, status, executionId: state.executionId });
+    events.push({ nodeId, ...shown, status, executionId: state.executionId });
   };
   // Finished steps in the order they finished, then the running ones.
   for (const nodeId of state.completedNodes || []) replay(nodeId, 'completed');
   for (const nodeId of state.currentNodes || []) replay(nodeId, 'running');
   return events;
+}
+
+/**
+ * chatId → the workflow run its answer waits for, on the worker that bridges
+ * it. One entry per chat with a running workflow, removed when the run ends.
+ */
+const runningWorkflows = new Map();
+
+/**
+ * Keep what a client that comes back needs to show the running workflow.
+ *
+ * @param {string} chatId
+ * @param {Object} entry
+ * @param {string} entry.executionId
+ * @param {string} entry.workflowId
+ * @param {string|null} entry.parentRunId - The chat run the workflow runs in, or
+ *   null for a workflow the person started with an @mention (it is the run itself).
+ * @param {boolean} entry.planned - The run writes its own plan.
+ * @param {Object} entry.workflow - The definition the run started with.
+ * @param {string} entry.workflowName
+ * @param {string} entry.language
+ * @param {{stateManager: Object}} entry.engine
+ */
+export function keepRunningWorkflow(chatId, entry) {
+  runningWorkflows.set(chatId, { ...entry, question: null });
+}
+
+/** The question the run waits on, or null once it goes on. */
+export function setRunningWorkflowQuestion(chatId, executionId, question) {
+  const entry = runningWorkflows.get(chatId);
+  if (entry?.executionId === executionId) entry.question = question;
+}
+
+/** The run ended: a newer run of the same chat stays. */
+export function forgetRunningWorkflow(chatId, executionId) {
+  if (runningWorkflows.get(chatId)?.executionId === executionId) runningWorkflows.delete(chatId);
+}
+
+/**
+ * The frames that show the workflow a chat waits for to a client that did not
+ * see it start: the run itself with the chat run it belongs to, its steps so
+ * far and the question it waits on. Folding them again changes nothing.
+ *
+ * @param {string} chatId
+ * @param {string} [parentRunId] - Only a workflow of this chat run.
+ * @returns {Promise<Object[]>} Unnumbered SSE v2 envelopes, none without such a run
+ */
+export async function runningWorkflowFrames(chatId, parentRunId) {
+  const entry = runningWorkflows.get(chatId);
+  if (!entry || (parentRunId !== undefined && entry.parentRunId !== parentRunId)) return [];
+  const { executionId, workflowId, workflow, workflowName, language, planned } = entry;
+  const state = await entry.engine.stateManager.get(executionId);
+  // It ended while its state was read.
+  if (runningWorkflows.get(chatId) !== entry) return [];
+  const frame = (type, data) => buildEnvelope({ streamId: chatId, runId: executionId, type, data });
+  return [
+    frame(SSE_V2_EVENTS.RUN_STARTED, {
+      kind: 'workflow',
+      ...(entry.parentRunId ? { parentRunId: entry.parentRunId } : {}),
+      refs: { chatId, executionId, workflowId, ...(planned ? { planned: true } : {}) }
+    }),
+    ...buildReplayStepsFromState(state, workflow, language).map(step =>
+      frame(SSE_V2_EVENTS.PROGRESS_NODE, {
+        executionId,
+        nodeId: step.nodeId,
+        nodeName: step.nodeName,
+        nodeType: step.nodeType,
+        status: step.status,
+        progress: { workflowName, chatVisible: step.chatVisible, replay: true }
+      })
+    ),
+    ...(entry.question
+      ? [
+          frame(SSE_V2_EVENTS.INTERACTION_RAISED, { interaction: entry.question }),
+          frame(SSE_V2_EVENTS.RUN_PAUSED, {
+            reason: 'interaction',
+            interactionId: entry.question.id
+          })
+        ]
+      : [])
+  ];
 }
