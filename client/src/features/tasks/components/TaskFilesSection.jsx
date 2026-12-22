@@ -68,17 +68,13 @@ function SourceRow({ row }) {
         />
       )}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-gray-900 dark:text-gray-100">
-          {row.name}
-        </span>
-        <span className="block text-xs text-gray-600 dark:text-gray-400 break-words">
-          {row.detail}
-        </span>
+        <span className="block truncate text-sm font-medium text-fg">{row.name}</span>
+        <span className="block text-xs text-fg-tertiary break-words">{row.detail}</span>
       </span>
       <button
         type="button"
         onClick={row.onRemove}
-        className="shrink-0 p-1 text-gray-500 hover:text-red-600"
+        className="shrink-0 p-1 text-fg-muted hover:text-danger"
         aria-label={t('scheduledTasks.files.remove', 'Remove {{name}}', { name: row.name })}
       >
         <Icon name="trash" size="sm" />
@@ -288,10 +284,10 @@ export default function TaskFilesSection({
     >
       <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
         <div>
-          <h2 id={titleId} className="text-base font-semibold text-gray-900 dark:text-gray-100">
+          <h2 id={titleId} className="text-base font-semibold text-fg">
             {t('scheduledTasks.sources.title', 'Sources')}
           </h2>
-          <p className="mt-1 text-xs text-gray-600 dark:text-gray-400 sm:max-w-xl">
+          <p className="mt-1 text-xs text-fg-tertiary sm:max-w-xl">
             {help ||
               t(
                 'scheduledTasks.sources.help',
@@ -318,17 +314,17 @@ export default function TaskFilesSection({
         <output className="block text-sm text-gray-500">{t('common.loading', 'Loading…')}</output>
       )}
       {status === 'error' && (
-        <p className="text-sm text-red-600" role="alert">
+        <p className="text-sm text-danger" role="alert">
           {t('scheduledTasks.files.loadFailed', 'The attached files could not be loaded.')}
         </p>
       )}
       {error && (
-        <p className="text-sm text-red-600" role="alert" data-testid="task-files-error">
+        <p className="text-sm text-danger" role="alert" data-testid="task-files-error">
           {error}
         </p>
       )}
       {projectsError && (
-        <p id={`${titleId}-error`} className="text-xs text-red-600">
+        <p id={`${titleId}-error`} className="text-xs text-danger">
           {projectsError}
         </p>
       )}
@@ -340,7 +336,7 @@ export default function TaskFilesSection({
         </ul>
       )}
       {!taskId && staged.length > 0 && (
-        <p className="text-xs text-gray-600 dark:text-gray-400">
+        <p className="text-xs text-fg-tertiary">
           {t(
             'scheduledTasks.sources.stagedHint',
             'The sources are read and stored when you save the task.'
@@ -348,7 +344,7 @@ export default function TaskFilesSection({
         </p>
       )}
       {taskId && projectsChanged && (
-        <p className="text-xs text-gray-600 dark:text-gray-400">
+        <p className="text-xs text-fg-tertiary">
           {t(
             'scheduledTasks.sources.projectsHint',
             'Save the task to keep the changes to its projects.'

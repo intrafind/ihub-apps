@@ -22,7 +22,7 @@ function WholeProjectChoice({ value, onChange, blocked, disabled }) {
   const { t } = useTranslation();
   const hintId = useId();
   const row = (id, label, props = {}) => (
-    <label className="flex items-center gap-2 text-sm text-gray-900 dark:text-gray-100">
+    <label className="flex items-center gap-2 text-sm text-admin-fg dark:text-admin-fg-dark">
       <input
         type="radio"
         name="project-item-whole"
@@ -225,7 +225,7 @@ function ProjectLinkTab({
         checked={pinned}
         onChange={e => setPinned(e.target.checked)}
         disabled={busy}
-        className="h-4 w-4 text-indigo-600 border-gray-300 rounded-sm focus:ring-indigo-500"
+        className="h-4 w-4 accent-primary border-line-control rounded-sm focus:ring-focus"
       />
       {texts.option}
     </label>
@@ -305,7 +305,9 @@ function ProjectLinkTab({
           </p>
         )}
         {showDocuments && source && source.id === sourceId && items.length === 0 && (
-          <p className="text-sm text-gray-600 dark:text-gray-400">{texts.linkNoItems}</p>
+          <p className="text-sm text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+            {texts.linkNoItems}
+          </p>
         )}
         {showDocuments && items.length > 0 && (
           <fieldset>
