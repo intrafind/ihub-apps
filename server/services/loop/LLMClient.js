@@ -1222,7 +1222,11 @@ export class LLMClient {
                 ...guardrailCall,
                 messages,
                 precheck: params.guardrails || turnPrecheckOf(guardrailCall.runId),
-                signal: checkSignal || undefined
+                signal: checkSignal || undefined,
+                // A guardrail's own model check (#4435): its text was checked
+                // and recorded with the call it checks. Here it is only refused
+                // where a guardrail of the checking model blocks it.
+                ...(params.guardrailCall ? { record: false } : {})
               }),
             checkSignal || undefined,
             () => abortError('Aborted while the guardrails checked the request')
@@ -1249,7 +1253,26 @@ export class LLMClient {
             });
           }
         }
-        outputFilter = this.contentGuardrails.createOutputFilter(guardrailCall);
+        // A model check's answer is a verdict nobody reads: no answer filter.
+        outputFilter = params.guardrailCall
+          ? null
+          : this.contentGuardrails.createOutputFilter(guardrailCall);
+        // Model checks (#4435) read the request beside this call, as it is
+        // sent: nothing waits for them, and a stop of the caller ends them.
+        if (!params.guardrailCall) {
+          try {
+            this.contentGuardrails.startModelChecks?.({
+              ...guardrailCall,
+              messages: masking?.messages || messages,
+              signal: signal || undefined
+            });
+          } catch (error) {
+            logger.warn('Could not start the model checks', {
+              component: 'LLMClient',
+              error: error?.code || error?.name
+            });
+          }
+        }
       } catch (caught) {
         if (timer) clearTimeout(timer);
         // The deadline passed during the check: a timeout, not a user stop.

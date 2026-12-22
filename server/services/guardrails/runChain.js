@@ -13,7 +13,7 @@
  */
 import { performance } from 'node:perf_hooks';
 import { detectPatterns, countKinds } from '../../../shared/guardrails/detect.js';
-import { stricterVerdict } from '../../../shared/guardrails/kinds.js';
+import { isModelCheckGuardrail, stricterVerdict } from '../../../shared/guardrails/kinds.js';
 import { runCustomRegex } from './detectors/customRegex.js';
 import { ENTITIES_PENDING } from './detectors/entities/entityLookup.js';
 
@@ -161,6 +161,8 @@ export function runChain(
   // (`withEntities`): run every guardrail now, so it asks for all of them at once.
   let pendingEntities = false;
   for (const guardrail of applicable) {
+    // A model check asks a model, outside the chain (`remoteDetectors.js`).
+    if (isModelCheckGuardrail(guardrail)) continue;
     const t0 = performance.now();
     const { findings, failure, pending } = runGuardrail(guardrail, parts, runDeps);
     if (pending) pendingEntities = true;

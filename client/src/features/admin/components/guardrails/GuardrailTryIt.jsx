@@ -35,15 +35,20 @@ export default function GuardrailTryIt({ guardrail }) {
   const announce = useAnnounce();
   // A check service that failed says why, with its closed code.
   const failureText = ({ failure, serviceError }) =>
-    serviceError
-      ? t('admin.guardrails.tryIt.serviceError', {
+    serviceError?.startsWith('MODEL_CHECK_')
+      ? t(`admin.guardrails.tryIt.modelCheckError.${serviceError}`, {
           code: serviceError,
-          defaultValue: 'The check service failed ({{code}}).'
+          defaultValue: 'The model check failed ({{code}}).'
         })
-      : t(`admin.guardrails.tryIt.failure.${failure}`, {
-          defaultValue:
-            failure === 'timeout' ? 'A custom pattern ran out of time.' : 'A detector failed.'
-        });
+      : serviceError
+        ? t('admin.guardrails.tryIt.serviceError', {
+            code: serviceError,
+            defaultValue: 'The check service failed ({{code}}).'
+          })
+        : t(`admin.guardrails.tryIt.failure.${failure}`, {
+            defaultValue:
+              failure === 'timeout' ? 'A custom pattern ran out of time.' : 'A detector failed.'
+          });
   const id = useId();
   const [text, setText] = useState('');
   const [result, setResult] = useState(null);
@@ -84,6 +89,9 @@ export default function GuardrailTryIt({ guardrail }) {
     finding.label
       ? `${t(`guardrails.kinds.${finding.kind}`, finding.kind)} (${finding.label})`
       : t(`guardrails.kinds.${finding.kind}`, finding.kind);
+
+  // A model check judges the whole text: its verdict line says it, there is no passage to mark.
+  const marked = (result?.findings || []).filter(finding => finding.detector !== 'modelCheck');
 
   return (
     <div className="space-y-3" data-testid="guardrail-try-it">
@@ -151,12 +159,42 @@ export default function GuardrailTryIt({ guardrail }) {
                 })}
               </span>
             </div>
-            {result.findings.length > 0 && (
+            {result.modelCheck && (
+              <p className="text-sm text-fg" data-testid="guardrail-try-it-model-check">
+                {result.modelCheck.verdict === 'flag'
+                  ? t('admin.guardrails.tryIt.modelCheckFlag', {
+                      categories: result.modelCheck.categories.join(', '),
+                      confidence: Math.round(result.modelCheck.confidence * 100),
+                      defaultValue: 'The model flags it: {{categories}}, {{confidence}} % sure.'
+                    })
+                  : t('admin.guardrails.tryIt.modelCheckAllow', {
+                      confidence: Math.round(result.modelCheck.confidence * 100),
+                      defaultValue: 'The model allows it, {{confidence}} % sure.'
+                    })}{' '}
+                <span className="text-xs text-fg-muted">
+                  {t('admin.guardrails.tryIt.modelCheckMeta', {
+                    ms: result.modelCheck.latencyMs,
+                    defaultValue: 'Answered in {{ms}} ms.'
+                  })}
+                  {result.modelCheck.structured === 'prompted' &&
+                    ` ${t(
+                      'admin.guardrails.tryIt.modelCheckPrompted',
+                      'JSON by instruction: this model does not enforce a schema.'
+                    )}`}
+                  {result.modelCheck.truncated &&
+                    ` ${t(
+                      'admin.guardrails.tryIt.modelCheckTruncated',
+                      'The text was too long: the model read its start and end.'
+                    )}`}
+                </span>
+              </p>
+            )}
+            {marked.length > 0 && (
               <p
                 className="whitespace-pre-wrap break-words text-sm text-fg"
                 data-testid="guardrail-try-it-text"
               >
-                {segmentsOf(tested, result.findings).map((segment, index) =>
+                {segmentsOf(tested, marked).map((segment, index) =>
                   segment.finding ? (
                     <mark
                       // eslint-disable-next-line @eslint-react/no-array-index-key -- segments have no id

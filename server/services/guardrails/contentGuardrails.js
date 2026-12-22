@@ -365,7 +365,98 @@ export function createContentGuardrails(deps = {}) {
     return { verdict: outcome.verdict };
   };
 
+  // Model checks started for a run and content (#4435): the steps of an agent
+  // run send the same message again, and it is checked once.
+  const modelCheckStarted = new Map();
+
   return {
+    /**
+     * Start the model checks (#4435) of a request, beside the model call:
+     * nothing waits for them. Each verdict is recorded (events, metrics) when
+     * it arrives; a model check only observes, so it changes nothing in the
+     * answer. Call it once the request passed `checkInput`, with the messages
+     * as they are sent (masked where a guardrail masks).
+     *
+     * A run's message is checked once, also across the steps of an agent run;
+     * a run that is not sampled is not checked at all. The caller's stop ends
+     * the checks too: nothing is recorded for a stopped one.
+     *
+     * @param {Object} call - As for `checkInput`, plus `guardrailCall`
+     * @returns {Promise<void>|null} Settles when every check is recorded (tests);
+     *   null when nothing was started
+     */
+    startModelChecks(call) {
+      // The check's own model call starts none: no check of a check.
+      if (call.guardrailCall || call.record === false) return null;
+      const { messages, model, user = null, appId = null, runId = null } = call;
+      const guardrails = resolve('input', {
+        user,
+        appId,
+        modelId: model?.id,
+        modelChecks: 'only'
+      });
+      if (guardrails.length === 0) return null;
+      const scopes = new Set(guardrails.flatMap(guardrail => guardrail.scope));
+      const parts = partsFromMessages(messages).filter(
+        part => scopes.has(part.part) && typeof part.text === 'string' && part.text
+      );
+      if (parts.length === 0) return null;
+      const key = runId ? `${runId}|${identityOf()}|${hashParts(parts)}` : null;
+      if (key) {
+        if (modelCheckStarted.has(key)) return null;
+        modelCheckStarted.set(key, true);
+        if (modelCheckStarted.size > MAX_MEMO_ENTRIES) {
+          modelCheckStarted.delete(modelCheckStarted.keys().next().value);
+        }
+      }
+      const context = {
+        requestId: call.requestId || null,
+        runId,
+        chatId: call.chatId || null,
+        language: call.language,
+        appId,
+        modelId: model?.id || null,
+        user
+      };
+      return addRemoteFindings(
+        { verdict: 'pass', results: [] },
+        {
+          guardrails,
+          parts,
+          stage: 'input',
+          unattended: true,
+          context,
+          signal: call.signal,
+          modelChecks: true
+        },
+        { call: deps.callWebhook, callModelCheck: deps.callModelCheck }
+      ).then(
+        checked => {
+          if (checked.results.length === 0 || call.signal?.aborted) return;
+          persist(checked.results, {
+            stage: 'input',
+            user,
+            chatId: call.chatId || null,
+            appId,
+            modelId: model?.id || null,
+            surface: call.surface || null,
+            runId,
+            requestId: call.requestId || null,
+            source: 'server'
+          });
+        },
+        error => {
+          // A stopped call: nothing to record. Anything else is a bug here,
+          // never the check's own failure (that is a result).
+          if (call.signal?.aborted) return;
+          logger.warn('A model check could not run', {
+            component: COMPONENT,
+            error: error?.code || error?.name
+          });
+        }
+      );
+    },
+
     /**
      * Check the request of a call. Throws `GUARDRAIL_BLOCKED` when it may not
      * be sent. A long request is checked in the check thread: the result is

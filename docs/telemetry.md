@@ -673,6 +673,16 @@ iHub product counters & gauges:
   CLIENT span `guardrail_webhook` with `ihub.guardrail.stage`, and an
   `ihub.outbound.request.duration` entry with `ihub.dependency.kind` `guardrail`. The text, the
   address and the guardrail id are on none of them
+- `ihub.guardrail.model_check.calls` - counter of the model checks of a guardrail (a detector of
+  type `modelCheck`, #4435), by `guardrail.stage` (`input`, `toolResult`) and
+  `guardrail.model_check_outcome`: `allow`, `flag`, `timeout`, `unparseable` (the model gave no
+  valid verdict), `unavailable` (the checking model is missing, off or cannot answer in JSON),
+  `refused` (a guardrail of the checking model refused the call) or `error`. The checking model's
+  own call is an ordinary model call with `ihub.surface` `guardrail`
+- `ihub.guardrail.model_check.duration` - histogram (seconds) from the start of a model check to
+  its verdict, with the same labels. On messages it runs beside the model call; a tool result waits
+  for it. The text, the rule, the checking model's answer and the guardrail id are on no metric,
+  span or log line
 - `ihub.guardrail.entities.detections` - counter of the texts a guardrail had an entity model
   read (a detector of type `entities`), by `guardrail.entity_outcome`: `ok`, `cached` (read before,
   answered from the 30-minute cache), `error`, `timeout` (longer than the detector's time limit)

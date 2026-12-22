@@ -117,6 +117,10 @@ function callOf(ctx) {
 function remoteContext(call, toolId) {
   return {
     requestId: call.runId,
+    // A model check (#4435) samples by run and reports its call with the chat.
+    runId: call.runId,
+    chatId: call.chatId,
+    language: call.language,
     toolId,
     appId: call.appId,
     modelId: call.modelId,
@@ -226,7 +230,9 @@ export function toolGuardrailSeam(deps = {}) {
       user: call.user,
       appId: call.appId,
       modelId: call.modelId,
-      toolId
+      toolId,
+      // A model check reads what a tool returned before the model does (#4435).
+      modelChecks: stage === 'toolResult' ? 'include' : 'exclude'
     });
     // A guardrail that masks arguments leaves an internal tool alone.
     const own =
@@ -245,8 +251,16 @@ export function toolGuardrailSeam(deps = {}) {
     if (!context) return local;
     return addRemoteFindings(
       local,
-      { guardrails, parts: [{ part, text }], stage, unattended: true, context, signal },
-      { call: deps.callWebhook }
+      {
+        guardrails,
+        parts: [{ part, text }],
+        stage,
+        unattended: true,
+        context,
+        signal,
+        modelChecks: stage === 'toolResult'
+      },
+      { call: deps.callWebhook, callModelCheck: deps.callModelCheck }
     );
   };
 

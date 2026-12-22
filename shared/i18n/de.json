@@ -7816,7 +7816,8 @@
           "task": "Geplante Aufgabe",
           "api": "API",
           "magic": "Magic Prompt",
-          "system": "System"
+          "system": "System",
+          "guardrail": "Guardrails"
         },
         "outcome": {
           "ok": "Erfolgreich",
@@ -11544,7 +11545,8 @@
         "wordlist": "Wortliste",
         "secrets": "Geheimnisse",
         "webhook": "Prüfdienst",
-        "entities": "Entitätenmodell"
+        "entities": "Entitätenmodell",
+        "modelCheck": "Modellprüfung"
       },
       "applies": {
         "platform": "Plattform",
@@ -11771,7 +11773,12 @@
         "addEntities": "Entitätenmodell hinzufügen",
         "entitiesUnavailable": "Ein Entitätenmodell prüft Nachrichten und Werkzeuge, keine Antworten.",
         "stageEntitiesHint": "Ein Entitätenmodell prüft, was gesendet wird, nicht Antworten, während sie entstehen.",
-        "entitiesLoadFailed": "Die Entitätenmodelle konnten nicht geladen werden."
+        "entitiesLoadFailed": "Die Entitätenmodelle konnten nicht geladen werden.",
+        "stageModelCheckHint": "Eine Modellprüfung liest Nachrichten und Tool-Ergebnisse.",
+        "addModelCheck": "Modellprüfung hinzufügen",
+        "modelCheckAlone": "Eine Modellprüfung steht allein in ihrer Guardrail: Legen Sie Muster und andere Erkennungen in einer eigenen Guardrail an.",
+        "modelCheckNeedsEmpty": "Eine Modellprüfung steht allein in ihrer Guardrail: Entfernen Sie zuerst die Häkchen bei den Mustern oben, oder legen Sie eine neue Guardrail aus der Vorlage Prompt-Injection an.",
+        "modelCheckObserveHint": "Mit einer Modellprüfung noch nicht möglich: Sie zeichnet vorerst nur auf, was sie markiert."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -11788,7 +11795,20 @@
           "error": "Eine Prüfung ist fehlgeschlagen."
         },
         "duration": "{{ms}} ms",
-        "serviceError": "Der Prüfdienst ist fehlgeschlagen ({{code}})."
+        "serviceError": "Der Prüfdienst ist fehlgeschlagen ({{code}}).",
+        "modelCheckFlag": "Das Modell markiert den Text: {{categories}}, zu {{confidence}} % sicher.",
+        "modelCheckAllow": "Das Modell lässt den Text zu, zu {{confidence}} % sicher.",
+        "modelCheckMeta": "Antwort nach {{ms}} ms.",
+        "modelCheckPrompted": "JSON per Anweisung: Dieses Modell erzwingt kein Schema.",
+        "modelCheckTruncated": "Der Text war zu lang: Das Modell hat Anfang und Ende gelesen.",
+        "modelCheckError": {
+          "MODEL_CHECK_TIMEOUT": "Das prüfende Modell hat nicht rechtzeitig geantwortet.",
+          "MODEL_CHECK_UNPARSEABLE": "Das prüfende Modell hat kein gültiges Urteil geliefert. Versuchen Sie ein größeres Modell oder eines, das JSON erzwingt.",
+          "MODEL_CHECK_MODEL_MISSING": "Das prüfende Modell fehlt oder ist ausgeschaltet.",
+          "MODEL_CHECK_UNSUPPORTED": "Das prüfende Modell kann nicht in JSON antworten.",
+          "MODEL_CHECK_REFUSED": "Eine Guardrail des prüfenden Modells hat die Prüfung abgelehnt.",
+          "MODEL_CHECK_FAILED": "Der Aufruf des prüfenden Modells ist fehlgeschlagen."
+        }
       },
       "people_one": "{{count}} Person",
       "people_other": "{{count}} Personen",
@@ -12029,6 +12049,37 @@
       "entityModels": {
         "title": "Entitätenmodelle",
         "manage": "Entitätenmodelle verwalten"
+      },
+      "modelCheck": {
+        "title": "Modellprüfung",
+        "help": "Ein zweites Modell liest jede Nachricht und jedes Tool-Ergebnis gegen eine Regel, die Sie schreiben, und sagt, ob sie verletzt wird. Es läuft neben der Antwort, niemand wartet darauf. Vorerst zeichnet es nur auf, was es markiert.",
+        "remove": "Modellprüfung entfernen",
+        "model": "Prüfendes Modell",
+        "pickModel": "Modell wählen",
+        "modelUnusable": "Dieses Modell ist ausgeschaltet oder kann nicht in JSON antworten. Wählen Sie ein anderes.",
+        "modelHelp": "Ein kleines, schnelles Modell genügt. Der Text geht an dieses Modell: Wählen Sie für vertrauliche Inhalte eines, das in Ihrem Netz läuft.",
+        "template": "Ausgehen von",
+        "ownRule": "Eigene Regel",
+        "templateHelp": "Füllt Regel und Kategorien aus. Sie können beides ändern.",
+        "templateName": {
+          "promptInjection": "Prompt-Injection und Jailbreaks",
+          "confidentialSubjects": "Vertrauliche Themen",
+          "offTopic": "Themenfremd",
+          "harmfulContent": "Schädliche Inhalte"
+        },
+        "policy": "Regel",
+        "policyHelp": "Sagen Sie in einfachen Worten, was markiert werden soll und was erlaubt ist. Schreiben Sie auf Englisch: Kleine Modelle folgen englischen Regeln am besten, egal in welcher Sprache der Text ist.",
+        "categories": "Kategorien",
+        "categoriesInvalid": "Verwenden Sie Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben.",
+        "categoriesHelp": "Durch Kommas getrennt, höchstens {{count}}. Das Modell nennt die, die ein Text verletzt; der Bereich Sicherheit zählt sie.",
+        "minConfidence": "Mindestsicherheit",
+        "minConfidenceHelp": "Eine Markierung, bei der das Modell unsicherer ist, gilt als erlaubt. Leer: 0,7.",
+        "sampleRate": "Anteil geprüfter Chats (%)",
+        "sampleRateHelp": "Prüfen Sie nur einen Teil der Chats, um ein Modell günstiger an echtem Verkehr zu testen. Ein Chat wird ganz oder gar nicht geprüft.",
+        "timeout": "Höchstens warten (ms)",
+        "timeoutHelp": "Zwischen 500 und 30.000 ms; leer: 4.000. Ein Tool-Ergebnis wartet auf die Prüfung; eine späte Antwort gilt als fehlgeschlagene Prüfung.",
+        "appContext": "Dem Modell den Zweck der App nennen",
+        "appContextHelp": "Name und Beschreibung der App gehen mit der Regel mit, damit etwa eine Regel zu themenfremden Fragen weiß, was zum Thema gehört."
       }
     },
     "agents": {

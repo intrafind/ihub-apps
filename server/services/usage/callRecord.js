@@ -40,6 +40,9 @@ export const SURFACES = Object.freeze([
   'task',
   'api',
   'magic',
+  // A guardrail's model check (#4435): its own call, never counted against
+  // the person's usage limit.
+  'guardrail',
   'system'
 ]);
 

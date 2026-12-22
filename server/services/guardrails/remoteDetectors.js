@@ -15,14 +15,22 @@
  * - A failure counts like a failing pattern: the guardrail's `onError`.
  * - The result is the chain's, with each guardrail's action and the verdict
  *   worked out again by the chain's rules.
+ * - Model checks (#4435) run here too, where the caller asks for them
+ *   (`modelChecks`): the chain skips their guardrails, so each adds a result
+ *   of its own. A run that is not sampled adds none.
  *
  * @module services/guardrails/remoteDetectors
  */
 import crypto from 'node:crypto';
 import { countKinds } from '../../../shared/guardrails/detect.js';
-import { stricterVerdict } from '../../../shared/guardrails/kinds.js';
+import {
+  MAX_MODEL_CHECKS_PER_CALL,
+  isModelCheckGuardrail,
+  stricterVerdict
+} from '../../../shared/guardrails/kinds.js';
 import { readsPart } from './runChain.js';
 import { callWebhook } from './detectors/webhook.js';
+import { callModelCheck, isSampled, modelCheckSettings } from './detectors/modelCheck.js';
 import logger from '../../utils/logger.js';
 
 const COMPONENT = 'GuardrailRemoteDetectors';
@@ -85,21 +93,80 @@ function answerKey(detector, request) {
   return hash.digest('hex');
 }
 
-/** Ask a check service, or take its answer to the same question a moment ago. */
-async function ask(call, detector, request, options, fresh, now = Date.now()) {
-  const key = answerKey(detector, request);
-  const kept = fresh ? null : answers.get(key);
-  if (kept && kept.until > now) return kept.findings.map(finding => ({ ...finding }));
-  const findings = await call(detector, request, options);
-  answers.delete(key);
-  answers.set(key, { until: now + ANSWER_TTL_MS, findings });
-  if (answers.size > MAX_ANSWERS) answers.delete(answers.keys().next().value);
-  return findings.map(finding => ({ ...finding }));
+/**
+ * The key of a model check's verdict: the rule, the model and the texts. Not
+ * the run: the chat's check before a turn, the model call and a retry ask
+ * the same; a verdict does not depend on who asked.
+ */
+function modelCheckKey(detector, request) {
+  const hash = crypto.createHash('sha256');
+  hash.update(
+    JSON.stringify([
+      'modelCheck',
+      detector.model,
+      detector.policy,
+      detector.categories,
+      modelCheckSettings(detector),
+      detector.includeAppContext === false ? '' : request.context?.appId || '',
+      request.stage
+    ])
+  );
+  for (const part of request.parts) {
+    hash.update('\u0000');
+    hash.update(part.part);
+    hash.update('\u0000');
+    hash.update(part.text);
+  }
+  return hash.digest('hex');
 }
 
-/** Whether a guardrail asks a check service. */
-export function hasRemoteDetectors(guardrail) {
-  return Boolean(guardrail?.detectors?.some(detector => detector.type === 'webhook'));
+const copyFindings = (findings, extra) =>
+  Object.assign(
+    findings.map(finding => ({ ...finding })),
+    extra ? { modelCheck: extra } : {}
+  );
+
+/** Ask a check service, or take its answer to the same question a moment ago. */
+async function ask(call, detector, request, options, fresh, now = Date.now()) {
+  const key =
+    detector.type === 'modelCheck'
+      ? modelCheckKey(detector, request)
+      : answerKey(detector, request);
+  const kept = fresh ? null : answers.get(key);
+  if (kept && kept.until > now) return copyFindings(kept.findings, kept.modelCheck);
+  const findings = await call(detector, request, options);
+  answers.delete(key);
+  answers.set(key, {
+    until: now + ANSWER_TTL_MS,
+    findings,
+    ...(findings.modelCheck ? { modelCheck: findings.modelCheck } : {})
+  });
+  if (answers.size > MAX_ANSWERS) answers.delete(answers.keys().next().value);
+  return copyFindings(findings, findings.modelCheck);
+}
+
+/**
+ * Whether a guardrail asks a check service, or with `modelChecks` also a
+ * model (#4435).
+ *
+ * @param {Object} guardrail
+ * @param {{modelChecks?: boolean}} [options]
+ * @returns {boolean}
+ */
+export function hasRemoteDetectors(guardrail, { modelChecks = false } = {}) {
+  return Boolean(
+    guardrail?.detectors?.some(
+      detector => detector.type === 'webhook' || (modelChecks && detector.type === 'modelCheck')
+    )
+  );
+}
+
+const REMOTE_TYPES = new Set(['webhook', 'modelCheck']);
+
+/** The closed code of a failed remote detector. */
+function failureCodeOf(error, type) {
+  if (typeof error?.code === 'string') return error.code;
+  return type === 'modelCheck' ? 'MODEL_CHECK_FAILED' : 'WEBHOOK_FAILED';
 }
 
 /**
@@ -137,7 +204,11 @@ function actionOf(guardrail, findings, failure, unattended) {
  * @param {AbortSignal} [request.signal]
  * @param {boolean} [request.fresh=false] - Ask even when an answer to the same question is
  *   kept, and leave the break of a failing service alone (the admin's Try it)
- * @param {Object} [deps] - `call` (tests)
+ * @param {boolean} [request.modelChecks=false] - Run the model checks among the guardrails
+ *   (#4435); the input stage runs them beside the model call instead
+ * @param {boolean} [request.sample=true] - Honour a model check's `sampleRate` (by
+ *   `context.runId`, else `context.requestId`); the admin's Try it checks always
+ * @param {Object} [deps] - `call`, `callModelCheck` (tests)
  * @returns {Promise<{verdict: string, results: Array<Object>}>} `checked` itself when nothing was asked
  */
 export async function addRemoteFindings(checked, request, deps = {}) {
@@ -149,18 +220,38 @@ export async function addRemoteFindings(checked, request, deps = {}) {
     exhaustive = false,
     context = {},
     signal,
-    fresh = false
+    fresh = false,
+    modelChecks = false,
+    sample = true
   } = request;
-  const call = deps.call || callWebhook;
+  const callers = {
+    webhook: deps.call || callWebhook,
+    modelCheck: deps.callModelCheck || callModelCheck
+  };
   if (checked.verdict === 'block' && !exhaustive) return checked;
-  const asking = (guardrails || []).filter(hasRemoteDetectors);
+  const sampleKey = context.runId || context.requestId || null;
+  let modelCheckCount = 0;
+  const asking = (guardrails || []).filter(guardrail => {
+    if (!hasRemoteDetectors(guardrail, { modelChecks })) return false;
+    if (!isModelCheckGuardrail(guardrail)) return true;
+    // At most this many model checks for one call: each is a model call.
+    if (modelCheckCount >= MAX_MODEL_CHECKS_PER_CALL) return false;
+    modelCheckCount += 1;
+    if (!sample) return true;
+    const rate = Math.min(
+      ...guardrail.detectors.map(detector => modelCheckSettings(detector).sampleRate)
+    );
+    return isSampled(sampleKey, guardrail.id, rate);
+  });
   if (asking.length === 0) return checked;
   const byId = new Map(checked.results.map(result => [result.guardrailId, result]));
 
   const answers = await Promise.all(
     asking.map(async guardrail => {
+      const modelCheck = isModelCheckGuardrail(guardrail);
       // A guardrail the chain did not reach (after a refusal) is not asked.
-      if (!byId.has(guardrail.id)) return null;
+      // The chain skips model checks: they add a result of their own.
+      if (!modelCheck && !byId.has(guardrail.id)) return null;
       const read = parts.filter(
         part => typeof part.text === 'string' && part.text && readsPart(guardrail, part.part)
       );
@@ -169,37 +260,79 @@ export async function addRemoteFindings(checked, request, deps = {}) {
       const findings = [];
       const codes = [];
       let failure = null;
+      let verdict = null;
+      const remote = guardrail.detectors.filter(detector => REMOTE_TYPES.has(detector.type));
       const settled = await Promise.allSettled(
-        guardrail.detectors
-          .filter(detector => detector.type === 'webhook')
-          .map(detector =>
-            ask(
-              call,
-              detector,
-              { parts: read, stage, guardrailId: guardrail.id, context },
-              fresh ? { signal, circuit: false } : { signal },
-              fresh
-            )
+        remote.map(detector =>
+          ask(
+            callers[detector.type],
+            detector,
+            { parts: read, stage, guardrailId: guardrail.id, context },
+            fresh ? { signal, circuit: false } : { signal },
+            fresh
           )
+        )
       );
-      for (const outcome of settled) {
+      settled.forEach((outcome, index) => {
         if (outcome.status === 'fulfilled') {
           findings.push(...outcome.value);
-          continue;
+          if (outcome.value.modelCheck) verdict = outcome.value.modelCheck;
+          return;
         }
         const error = outcome.reason;
         if (signal?.aborted) throw error;
-        const kind = error?.code === 'WEBHOOK_TIMEOUT' ? 'timeout' : 'error';
+        const kind =
+          error?.code === 'WEBHOOK_TIMEOUT' || error?.code === 'MODEL_CHECK_TIMEOUT'
+            ? 'timeout'
+            : 'error';
         if (failure !== 'error') failure = kind;
-        codes.push(typeof error?.code === 'string' ? error.code : 'WEBHOOK_FAILED');
-        warnOnce(guardrail.id, error?.code || error?.name);
-      }
-      return { guardrail, findings, failure, codes, ms: performance.now() - started };
+        const code = failureCodeOf(error, remote[index].type);
+        codes.push(code);
+        warnOnce(guardrail.id, code);
+      });
+      return {
+        guardrail,
+        modelCheck,
+        findings,
+        failure,
+        codes,
+        verdict,
+        ms: performance.now() - started
+      };
     })
   );
 
+  // A model check's own result, as the chain would have written it.
+  const added = answers
+    .filter(answer => answer?.modelCheck)
+    .map(answer => {
+      const { action, unconfirmed } = actionOf(
+        answer.guardrail,
+        answer.findings.length,
+        answer.failure,
+        unattended
+      );
+      return {
+        guardrailId: answer.guardrail.id,
+        configured: answer.guardrail.action,
+        action,
+        kinds: countKinds(answer.findings),
+        findings: answer.findings,
+        detectors: [...new Set(answer.findings.map(finding => finding.detector))],
+        // Which detector ran, also when it found nothing: the metric's label.
+        checkedBy: 'modelCheck',
+        failure: answer.failure,
+        unconfirmed,
+        ...(answer.codes.length ? { serviceErrors: answer.codes } : {}),
+        ...(answer.verdict ? { modelCheck: answer.verdict } : {}),
+        ms: answer.ms
+      };
+    });
+
   const results = checked.results.map(result => {
-    const answer = answers.find(entry => entry?.guardrail.id === result.guardrailId);
+    const answer = answers.find(
+      entry => entry && !entry.modelCheck && entry.guardrail.id === result.guardrailId
+    );
     if (!answer || (answer.findings.length === 0 && !answer.failure)) return result;
     const findings = [...result.findings, ...answer.findings];
     const failure =
@@ -225,6 +358,7 @@ export async function addRemoteFindings(checked, request, deps = {}) {
       ms: (result.ms || 0) + answer.ms
     };
   });
+  results.push(...added);
   const verdict = results.reduce((worst, result) => stricterVerdict(worst, result.action), 'pass');
   return { ...checked, verdict, results };
 }

@@ -114,6 +114,7 @@ export function withJsonInstruction(messages, format) {
  * @param {Object} [params.telemetry] - Passed to `execute` (run id, purpose, …).
  * @param {(text: string) => void} [params.onText] - Streamed answer text.
  * @param {(info: {attempt: number, errors: Array}) => void} [params.onAttemptRejected]
+ * @param {Object} [params.params] - More `execute` params (`quota`, `guardrailCall`)
  * @returns {Promise<Object>} The CompletionResult of the last attempt, with the
  *   usage of all attempts, `attempts` and — when validated — `structuredOutput`
  *   `{ valid, value?, errors?, attempts }` (a valid answer's `content` is the
@@ -131,7 +132,8 @@ export async function runPlainTurn({
   language,
   telemetry,
   onText = null,
-  onAttemptRejected = null
+  onAttemptRejected = null,
+  params = {}
 }) {
   let attemptMessages =
     format && structuredOutputSupport(model) === 'prompted'
@@ -144,6 +146,7 @@ export async function runPlainTurn({
   for (;;) {
     attempts += 1;
     const stream = await llmClient.execute({
+      ...params,
       model,
       messages: attemptMessages,
       options: { ...options, ...adapterOptionsFor(format) },
