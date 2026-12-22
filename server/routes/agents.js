@@ -970,8 +970,9 @@ export default function registerAgentRoutes(app) {
    *     description: |
    *       Body `{ shares: [{ type: user|group, id }] }`, the complete new list (at most 100).
    *       The people reached chat with the agent as themselves, with their own chats and
-   *       memory; only the owner changes it. Sharing with everyone is not offered. Owner only,
-   *       with the permission `agentSharing`: otherwise 403 `AGENT_SHARING_NOT_ALLOWED`. A
+   *       memory; only the owner changes it. Sharing with everyone is not offered. Owner only
+   *       (someone it is shared with gets 403 `AGENT_READ_ONLY`), with the permission
+   *       `agentSharing`: otherwise 403 `AGENT_SHARING_NOT_ALLOWED`. A
    *       revoke takes effect at once. Answers the agent with its `shares`.
    *     tags:
    *       - Agents
@@ -979,7 +980,10 @@ export default function registerAgentRoutes(app) {
   app.put(buildServerPath(`${base}/:agentId/shares`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
     const { agent, permissions } = await loadVisible(req, repo);
-    if (!permissions.isOwner || !permissions.canShare) {
+    if (!permissions.isOwner) {
+      throw new ServiceError('AGENT_READ_ONLY', 'Only the owner can do this');
+    }
+    if (!permissions.canShare) {
       throw new ServiceError('AGENT_SHARING_NOT_ALLOWED', 'You cannot share this agent');
     }
     const body = sharesSchema.parse(req.body || {});
@@ -1014,6 +1018,21 @@ export default function registerAgentRoutes(app) {
       authorize: stored => {
         if (String(stored.ownerId) === String(req.user.id)) return true;
         throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+      },
+      // Asked again under the lock: a person deleted since the check above is
+      // not given the agent (their cleanup may already have run).
+      confirmAdded: added => {
+        const users = usersDb();
+        const unknown = added
+          .filter(key => key.startsWith('user:'))
+          .map(key => key.slice('user:'.length))
+          .filter(id => !Object.hasOwn(users, id) || users[id]?.active === false);
+        if (unknown.length > 0) {
+          throw shareRefusal({
+            error: 'Some share targets are not known users or groups',
+            details: { unknown }
+          });
+        }
       }
     });
     if (!result) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
