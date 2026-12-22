@@ -224,6 +224,8 @@ export function chatTextVariable(inputVars) {
  * @param {{workflow: Object, context: Object}} [params._plan] - The plan of an agent in planned
  *   mode, built by the server (`agents/planTools.js`), never a caller's argument: the run writes
  *   its own plan (`engine.start(…, { planned: true })`)
+ * @param {string} [params._messageId] - The message an @mention answers, for a client that
+ *   comes back while the workflow runs
  * @param {string} [params.language] - User language for localized names
  * @returns {Promise<Object>} { status, executionId, output }
  */
@@ -237,6 +239,7 @@ export default async function workflowRunner(params = {}) {
     passthrough,
     runId: chatRunId,
     appConfig: _appConfig,
+    _messageId,
     _chatStored,
     _chatHistory,
     _fileData,
@@ -566,6 +569,7 @@ export default async function workflowRunner(params = {}) {
       executionId,
       workflowId,
       parentRunId: parent?.runId || null,
+      messageId: chatRunId ? _messageId : null,
       planned,
       workflow,
       workflowName,

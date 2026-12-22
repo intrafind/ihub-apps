@@ -23,6 +23,10 @@ import { createStreamState, reduceRunEvents } from '../../../../shared/run/runRe
 import { buildToolActivity } from '../../../../shared/run/toolActivity.js';
 import { boundStoredActivity } from '../../chat/runActivity.js';
 import { projectLedgerEvent } from '../../loop/RunStream.js';
+import {
+  recordStepActivityCacheEvent,
+  registerStepActivityCacheObserver
+} from '../../../telemetry/metrics.js';
 
 /** The most rows of a step; a loop over many items shows its newest. */
 export const MAX_STEP_ROWS = 50;
@@ -55,7 +59,7 @@ function framesOf(events) {
 /** Whether the model of a segment gave its last answer: one that calls no tool. */
 function answered(events) {
   const last = events.findLast(event => event.type === RUN_LOG_EVENTS.MESSAGE_ASSISTANT);
-  return Boolean(last) && !(last.data?.toolCalls?.length > 0);
+  return Boolean(last) && !last.data?.toolCalls?.length;
 }
 
 /**
@@ -117,9 +121,12 @@ function segmentsByStep(events) {
  * @param {Array<{id: string, status: string}>} params.steps - The plan's steps (`plan.js`).
  * @param {{readEvents: Function}} params.runLog
  * @param {number} [params.now]
- * @returns {Promise<Map<string, {items: Object[], more?: number, waitingMs?: number}>>}
+ * @returns {Promise<Map<string, {items: Object[], more?: number, moreRuns?: number,
+ *   waitingMs?: number}>>}
  *   By step id. `items` are the rows, oldest first; `more` how many older rows
- *   were left out; `waitingMs` how long the step has waited for the model. A
+ *   were left out of the runs that were read; `moreRuns` how many older runs of
+ *   the step (the items of a For each) were not read, so their rows are not
+ *   counted; `waitingMs` how long the step has waited for the model. A
  *   step with nothing to show has no entry.
  */
 export async function stepActivitiesOf({ runId, steps, runLog, now = Date.now() }) {
@@ -131,6 +138,7 @@ export async function stepActivitiesOf({ runId, steps, runLog, now = Date.now() 
     const parts = [...recorded.segments].map(([segment, events]) =>
       segmentActivity(runId, segment, events, status)
     );
+    const moreRuns = Math.max(0, recorded.childRunIds.length - MAX_CHILD_RUNS);
     const children = await Promise.all(
       recorded.childRunIds.slice(-MAX_CHILD_RUNS).map(async childRunId => {
         const events = await runLog.readEvents(childRunId, { dropLate: true });
@@ -152,6 +160,7 @@ export async function stepActivitiesOf({ runId, steps, runLog, now = Date.now() 
     activities.set(id, {
       items,
       ...(all.length > items.length ? { more: all.length - items.length } : {}),
+      ...(moreRuns > 0 ? { moreRuns } : {}),
       ...(waiting ? { waitingMs: Math.max(0, now - since) } : {})
     });
   }
@@ -177,12 +186,15 @@ export function createStepActivityReader({
   clock = () => performance.now()
 } = {}) {
   const cache = new Map();
+  registerStepActivityCacheObserver({ getSize: () => cache.size });
   return async function readStepActivities(params) {
     const key = params.steps.map(step => `${step.id}=${step.status}`).join('|');
     const known = cache.get(params.runId);
     if (known && known.key === key && (known.until === null || clock() < known.until)) {
+      recordStepActivityCacheEvent('hit');
       return known.result;
     }
+    recordStepActivityCacheEvent('miss');
     const startedAt = clock();
     const entry = { key, until: null, result: null };
     entry.result = Promise.resolve(read(params)).then(
@@ -198,7 +210,10 @@ export function createStepActivityReader({
     );
     cache.delete(params.runId);
     cache.set(params.runId, entry);
-    while (cache.size > MAX_CACHED_RUNS) cache.delete(cache.keys().next().value);
+    while (cache.size > MAX_CACHED_RUNS) {
+      cache.delete(cache.keys().next().value);
+      recordStepActivityCacheEvent('eviction');
+    }
     return entry.result;
   };
 }

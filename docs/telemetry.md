@@ -849,6 +849,10 @@ iHub product counters & gauges:
   invalidated because a project changed). Sum over workers for the pod total, or
   keep the per-worker series
 - `ihub.knowledge.index.cache.entries` / `.chars` - gauges of what the cache holds now
+- `ihub.workflow.step_activity.cache.hits` / `.misses` / `.evictions` - counters of the
+  per-process cache behind the steps of a running plan, without labels. A miss reads the ledgers
+  of the run. Many misses with few hits mean that open plan pages load the disk
+- `ihub.workflow.step_activity.cache.entries` - gauge of the runs this cache holds now
 - `ihub.knowledge.index.build.duration` - histogram (seconds) of index builds; a
   build blocks the event loop
 - `ihub.extraction.duration` - histogram (seconds) of text extraction from a file,
@@ -992,7 +996,7 @@ How to aggregate across workers:
 | --- | --- |
 | Counters and histograms (`ihub.*`, `gen_ai.*`) | `sum` |
 | `ihub.active.users`, `ihub.active.chats`, `ihub.projects.active*` (cluster union) | `max` |
-| `ihub.knowledge.index.cache.entries` / `.chars`, process gauges | `sum` (or per worker) |
+| `ihub.knowledge.index.cache.entries` / `.chars`, `ihub.workflow.step_activity.cache.entries`, process gauges | `sum` (or per worker) |
 | `ihub.telemetry.export.last_success` | `max` |
 | `ihub.workers.count` | `sum` |
 | `ihub.llm.requests.inflight` / `.queued` | `sum` |

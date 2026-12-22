@@ -38,9 +38,11 @@ import {
 } from '../services/workflow/chatBridge.js';
 import {
   createStepActivityReader,
+  MAX_CHILD_RUNS,
   MAX_STEP_ROWS,
   stepActivitiesOf
 } from '../services/workflow/v2/stepActivity.js';
+import { initializeMetrics } from '../telemetry/metrics.js';
 import { createFindDocumentsStep } from '../services/workflow/v2/steps/FindDocumentsStep.js';
 
 const USER = { id: 'ada', name: 'Ada' };
@@ -177,6 +179,24 @@ describe('what each step did', () => {
     assert.match(items.at(-1).id, /c54$/);
   });
 
+  it('says how many earlier items of a For each were not read', async () => {
+    const runId = await startRun();
+    for (let i = 0; i < MAX_CHILD_RUNS + 3; i += 1) {
+      const childRunId = await startRun();
+      runLog.append(runId, RUN_LOG_EVENTS.SEGMENT_START, {
+        segment: `step:a:${i}`,
+        stepId: 'a',
+        purpose: 'workflow-step',
+        childRunId
+      });
+      call(childRunId, `c${i}`);
+    }
+    const found = (await activities(runId, [{ id: 'a', status: 'completed' }])).get('a');
+    assert.equal(found.items.length, MAX_CHILD_RUNS);
+    assert.equal(found.moreRuns, 3);
+    assert.equal(found.more, undefined);
+  });
+
   it('leaves out the entry the engine writes for a step itself', async () => {
     const runId = await startRun();
     runLog.append(runId, RUN_LOG_EVENTS.TOOL_CALL, {
@@ -213,6 +233,37 @@ describe('what each step did', () => {
   });
 });
 
+it('counts the lookups of the step-activity cache, without labels', async () => {
+  const counted = [];
+  const gauges = {};
+  const instrument = name => ({
+    addCallback: callback => (gauges[name] = callback),
+    add: (value, labels) => counted.push([name.split('.').at(-1), value, labels]),
+    record() {}
+  });
+  // The route makes its reader before telemetry is initialised.
+  const read = createStepActivityReader({ read: async () => new Map(), clock: () => 0 });
+  initializeMetrics({
+    getMeter: () => ({
+      createHistogram: instrument,
+      createCounter: instrument,
+      createUpDownCounter: instrument,
+      createObservableGauge: instrument
+    })
+  });
+  const params = runId => ({ runId, steps: [running('a')] });
+  await Promise.all([read(params('r0')), read(params('r0'))]);
+  for (let i = 1; i <= 200; i += 1) await read(params(`r${i}`));
+  const of = kind => counted.filter(([name]) => name === kind);
+  assert.equal(of('hits').length, 1);
+  assert.equal(of('misses').length, 201);
+  assert.equal(of('evictions').length, 1);
+  assert.ok(counted.every(([, value, labels]) => value === 1 && labels === undefined));
+  let size;
+  gauges['ihub.workflow.step_activity.cache.entries']({ observe: value => (size = value) });
+  assert.equal(size, 200);
+});
+
 describe('the calls a step makes itself', () => {
   it('records an action with its result, and a refused one with its error', async () => {
     const runId = await startRun();
@@ -244,7 +295,9 @@ describe('the calls a step makes itself', () => {
         throw new Error('disk full');
       }
     };
-    recordStepCall('r', { stepId: 'a', toolId: 't' }, broken)({ result: 1 });
+    assert.doesNotThrow(() =>
+      recordStepCall('r', { stepId: 'a', toolId: 't' }, broken)({ result: 1 })
+    );
   });
 
   it('is recorded by an action of the run service', async () => {
@@ -382,6 +435,24 @@ describe('a chat opened again while its plan runs', () => {
     setRunningWorkflowQuestion(chatId, state.executionId, null);
     const later = await runningWorkflowFrames(chatId, runId);
     assert.ok(!later.some(frame => frame.type === 'interaction/raised'));
+    forgetRunningWorkflow(chatId, state.executionId);
+  });
+
+  it('names the message an @mention answers, as its first start did', async () => {
+    const chatId = 'chat-mention-back';
+    keepRunningWorkflow(chatId, {
+      executionId: state.executionId,
+      workflowId: 'plan',
+      parentRunId: null,
+      messageId: 'msg-1',
+      planned: false,
+      workflow: WORKFLOW,
+      workflowName: 'Digest',
+      language: 'en',
+      engine: { stateManager: { get: async () => state } }
+    });
+    const [started] = await runningWorkflowFrames(chatId);
+    assert.equal(started.data.refs.messageId, 'msg-1');
     forgetRunningWorkflow(chatId, state.executionId);
   });
 

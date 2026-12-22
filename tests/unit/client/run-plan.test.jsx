@@ -86,7 +86,12 @@ describe('the steps of a workflow run', () => {
         ...PLAN,
         status: 'running',
         steps: [
-          { id: 'read', title: 'Read', status: 'completed', activity: { items: [search('a')] } },
+          {
+            id: 'read',
+            title: 'Read',
+            status: 'completed',
+            activity: { items: [search('a')], moreRuns: 4 }
+          },
           {
             id: 'write',
             title: 'Write',
@@ -100,11 +105,14 @@ describe('the steps of a workflow run', () => {
     render(<RunPlan runId="wf-exec-1" />);
     const done = await screen.findByTestId('step-activity-read');
     expect(within(done).getByRole('button')).toHaveAttribute('aria-expanded', 'false');
+    // Earlier items of a For each were not read: how many rows they had is unknown.
+    expect(done).toHaveTextContent('Only the newest items are shown');
     const active = screen.getByTestId('step-activity-write');
     expect(within(active).getByRole('button')).toHaveAttribute('aria-expanded', 'true');
     expect(active).toHaveTextContent('Waiting for the model');
     expect(active).toHaveTextContent('1:05');
     expect(active).toHaveTextContent('3 more came before');
+    expect(active).not.toHaveTextContent('Only the newest items');
     expect(screen.queryByTestId('step-activity-send')).toBeNull();
   });
 });

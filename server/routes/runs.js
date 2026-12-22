@@ -755,10 +755,10 @@ export default function registerRunRoutes(app, deps = {}) {
    *           100) and `failedItemsMore`. `valuesAvailable` says whether the caller may read
    *           what each step read and returned (`GET /api/runs/{runId}/plan/steps/{stepId}`).
    *           For that person, a step that did something also has `activity`
-   *           (`{ items, more?, waitingMs? }`): its searches, the documents and pages it
+   *           (`{ items, more?, moreRuns?, waitingMs? }`): its searches, the documents and pages it
    *           opened, the tools and connected systems it called and its sub-agents, as rows of
    *           a chat answer's activity list (at most 50, the newest; `more` counts the older
-   *           ones), and how long it has waited for the model.
+   *           ones; `moreRuns` counts the earlier items of a For each that were not read), and how long it has waited for the model.
    *       403: { description: Not the caller's run (FORBIDDEN) }
    *       404: { description: No such run, or not a run of a version 2 workflow (NOT_FOUND) }
    *       409: { description: The definition of the run is missing (WORKFLOW_DEFINITION_MISSING) }

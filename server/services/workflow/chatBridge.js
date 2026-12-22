@@ -197,6 +197,7 @@ const runningWorkflows = new Map();
  * @param {string} entry.workflowId
  * @param {string|null} entry.parentRunId - The chat run the workflow runs in, or
  *   null for a workflow the person started with an @mention (it is the run itself).
+ * @param {string|null} [entry.messageId] - The message an @mention answers.
  * @param {boolean} entry.planned - The run writes its own plan.
  * @param {Object} entry.workflow - The definition the run started with.
  * @param {string} entry.workflowName
@@ -239,7 +240,14 @@ export async function runningWorkflowFrames(chatId, parentRunId) {
     frame(SSE_V2_EVENTS.RUN_STARTED, {
       kind: 'workflow',
       ...(entry.parentRunId ? { parentRunId: entry.parentRunId } : {}),
-      refs: { chatId, executionId, workflowId, ...(planned ? { planned: true } : {}) }
+      refs: {
+        chatId,
+        executionId,
+        workflowId,
+        // Without it a client binds a run it starts anew to its last message.
+        ...(entry.messageId ? { messageId: entry.messageId } : {}),
+        ...(planned ? { planned: true } : {})
+      }
     }),
     ...buildReplayStepsFromState(state, workflow, language).map(step =>
       frame(SSE_V2_EVENTS.PROGRESS_NODE, {

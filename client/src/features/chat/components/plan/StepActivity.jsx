@@ -18,7 +18,7 @@ const WORKING = new Set(['running', 'waiting']);
  *
  * @param {Object} props
  * @param {{id: string, status: string,
- *   activity?: {items: Object[], more?: number, waitingMs?: number}}} props.step
+ *   activity?: {items: Object[], more?: number, moreRuns?: number, waitingMs?: number}}} props.step
  * @param {string} [props.className]
  */
 function StepActivity({ step, className = '' }) {
@@ -45,11 +45,13 @@ function StepActivity({ step, className = '' }) {
   return (
     <div className={`min-w-0 ${className}`} data-testid={`step-activity-${step.id}`}>
       <ToolActivity activity={shown} loading={working} />
-      {activity.more > 0 && (
+      {(activity.moreRuns > 0 || activity.more > 0) && (
         <p className="text-xs text-fg-muted">
-          {t('plan.activityMore', 'Only the newest are shown. {{count}} more came before.', {
-            count: activity.more
-          })}
+          {activity.moreRuns > 0
+            ? t('plan.activityOlderItems', 'Only the newest items are shown, not the earlier ones.')
+            : t('plan.activityMore', 'Only the newest are shown. {{count}} more came before.', {
+                count: activity.more
+              })}
         </p>
       )}
     </div>

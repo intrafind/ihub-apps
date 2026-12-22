@@ -260,6 +260,12 @@ let indexCacheMissesCounter = null;
 let indexCacheEvictionsCounter = null;
 let indexCacheEntriesGauge = null;
 let indexCacheCharsGauge = null;
+let stepActivityCacheHitsCounter = null;
+let stepActivityCacheMissesCounter = null;
+let stepActivityCacheEvictionsCounter = null;
+let stepActivityCacheGauge = null;
+/** Step-activity cache registered before telemetry was initialised. */
+let pendingStepActivityCacheProvider = null;
 let indexBuildDurationHistogram = null;
 let extractionDurationHistogram = null;
 let extractionQueueHistogram = null;
@@ -563,6 +569,33 @@ export function initializeMetrics(meterSource) {
     unit: '{character}'
   });
 
+  stepActivityCacheHitsCounter = meter.createCounter('ihub.workflow.step_activity.cache.hits', {
+    description: 'Lookups of what the steps of a run did, served from the cache (per process)',
+    unit: '{lookup}'
+  });
+
+  stepActivityCacheMissesCounter = meter.createCounter('ihub.workflow.step_activity.cache.misses', {
+    description: 'Lookups of what the steps of a run did that read the run ledgers (per process)',
+    unit: '{lookup}'
+  });
+
+  stepActivityCacheEvictionsCounter = meter.createCounter(
+    'ihub.workflow.step_activity.cache.evictions',
+    {
+      description:
+        'Runs dropped from the step-activity cache to stay within its limit (per process)',
+      unit: '{run}'
+    }
+  );
+
+  stepActivityCacheGauge = meter.createObservableGauge(
+    'ihub.workflow.step_activity.cache.entries',
+    {
+      description: 'Runs whose step activity is currently cached (per process)',
+      unit: '{run}'
+    }
+  );
+
   indexBuildDurationHistogram = meter.createHistogram('ihub.knowledge.index.build.duration', {
     description: 'Time to build a knowledge search index (blocks the event loop)',
     unit: 's',
@@ -607,6 +640,7 @@ export function initializeMetrics(meterSource) {
 
   initializeOperationsInstruments(meter);
 
+  attachStepActivityCacheObserver();
   attachIndexCacheObservers();
   attachRunsObserver();
   attachTelemetryStatusObservers();
@@ -755,6 +789,37 @@ function attachRunsObserver() {
       });
     }
   });
+}
+
+/**
+ * Register the size of the step-activity cache of the plan route.
+ *
+ * @param {{getSize: () => number}} provider
+ */
+export function registerStepActivityCacheObserver(provider) {
+  if (!provider) return;
+  pendingStepActivityCacheProvider = provider;
+  attachStepActivityCacheObserver();
+}
+
+function attachStepActivityCacheObserver() {
+  const provider = pendingStepActivityCacheProvider;
+  if (!provider || !stepActivityCacheGauge) return;
+  pendingStepActivityCacheProvider = null;
+  stepActivityCacheGauge.addCallback(result => result.observe(provider.getSize()));
+}
+
+/**
+ * Count a lookup in the step-activity cache or an eviction from it.
+ * @param {'hit'|'miss'|'eviction'} outcome
+ */
+export function recordStepActivityCacheEvent(outcome) {
+  const counters = {
+    hit: stepActivityCacheHitsCounter,
+    miss: stepActivityCacheMissesCounter,
+    eviction: stepActivityCacheEvictionsCounter
+  };
+  counters[outcome]?.add(1);
 }
 
 /**
