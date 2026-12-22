@@ -49,6 +49,9 @@ export default function TaskAgentField({
   useEffect(() => {
     if (error) announce(error);
   }, [error, announce]);
+  useEffect(() => {
+    if (picking && loadFailed) announce(t('scheduledTasks.agent.loadFailed'));
+  }, [picking, loadFailed, announce, t]);
 
   // A failed load is not an empty list: the picker says so and loads again
   // when it is opened again.
@@ -177,9 +180,7 @@ export default function TaskAgentField({
               </select>
             </div>
           ) : loadFailed ? (
-            <p role="alert" className="text-sm text-danger">
-              {t('scheduledTasks.agent.loadFailed')}
-            </p>
+            <p className="text-sm text-danger">{t('scheduledTasks.agent.loadFailed')}</p>
           ) : (
             <p className="text-sm text-fg-secondary">{t('scheduledTasks.agent.noAgents')}</p>
           )}
