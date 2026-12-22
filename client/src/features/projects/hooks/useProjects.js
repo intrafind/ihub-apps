@@ -89,12 +89,17 @@ export function useProjectsRouteState() {
  * whether they may create and share, the limits, the item kinds and the
  * upload settings. Loaded once per viewer and shared.
  *
+ * @param {{withoutUserProjects?: boolean}} [options] - Load it whenever projects are on, user
+ *   projects or not (the source picker of a scheduled task needs the item kinds only).
  * @returns {{config: Object|null, loading: boolean, error: Error|null, reload: () => Promise<Object>}}
  */
-export function useProjectsConfig() {
-  const { userProjectsEnabled } = useProjectsAvailability();
+export function useProjectsConfig({ withoutUserProjects = false } = {}) {
+  const { projectsEnabled, userProjectsEnabled } = useProjectsAvailability();
   const { key } = useViewer();
-  const { data, loading, error, reload } = configStore.use(key, userProjectsEnabled);
+  const { data, loading, error, reload } = configStore.use(
+    key,
+    withoutUserProjects ? projectsEnabled : userProjectsEnabled
+  );
   return { config: data || null, loading, error, reload };
 }
 

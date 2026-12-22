@@ -2476,15 +2476,18 @@ export class ChatRepository {
     }
     // The chat of an agent leaves the agent's index with it.
     if (proceeded && result?.agentId) {
-      try {
-        await new AgentChatIndex({ documents: this.documents }).remove(result.agentId, chatId);
-        await new AgentChatTextIndex({ documents: this.documents }).remove(result.agentId, chatId);
-      } catch (error) {
-        this.logger.error('Index entry of a deleted agent chat not removed', {
-          component: COMPONENT,
-          chatId,
-          error: error.message
-        });
+      // Each index on its own: a failure of one does not keep the chat's text
+      // in the other.
+      for (const Index of [AgentChatIndex, AgentChatTextIndex]) {
+        try {
+          await new Index({ documents: this.documents }).remove(result.agentId, chatId);
+        } catch (error) {
+          this.logger.error('Index entry of a deleted agent chat not removed', {
+            component: COMPONENT,
+            chatId,
+            error: error.message
+          });
+        }
       }
     }
     return result;

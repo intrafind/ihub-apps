@@ -135,6 +135,8 @@ export function newTaskDocument(
     // Where its integrations search and whom they ask, fixed when the task is
     // saved (`taskScopes.js`); null runs unscoped.
     integrationScopes: fields.integrationScopes || null,
+    // The projects every run works with (`taskProjects.js`).
+    projectIds: fields.projectIds || null,
     websearchEnabled: typeof fields.websearchEnabled === 'boolean' ? fields.websearchEnabled : null,
     memory: { enabled: fields.memory?.enabled === true },
     memorySummary: null,

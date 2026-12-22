@@ -21,6 +21,7 @@ process.env.APP_ROOT_DIR = ROOT;
 process.env.CONTENTS_DIR = 'contents';
 
 const harness = await import('./helpers/scheduledTaskHarness.js');
+const { default: configCache } = await import('../configCache.js');
 const { default: registerRoutes } = await import('../routes/admin/scheduleAssignments.js');
 const { createAssignment, updateAssignment, deleteAssignment } =
   await import('../services/scheduler/tasks/assignments.js');
@@ -227,6 +228,46 @@ describe('files of an assigned schedule', () => {
       repository.put = put;
     }
     for (const entry of assignment.users) assert.equal((await filesOf(entry.taskId)).length, 0);
+  });
+
+  it('gives no user an iHub page they may not open themselves', async () => {
+    fsSync.mkdirSync(path.join(ROOT, 'contents', 'pages', 'en'), { recursive: true });
+    fsSync.writeFileSync(path.join(ROOT, 'contents', 'pages', 'en', 'salaries.md'), 'SALARIES');
+    const page = allowedGroups => ({
+      pages: {
+        salaries: { title: 'Salaries', allowedGroups, filePath: { en: 'pages/en/salaries.md' } }
+      }
+    });
+    configCache.setCacheEntry('config/ui.json', page(['admins']));
+    const assignment = await create(['user-ada', 'user-bob']);
+    const params = { assignmentId: assignment.id };
+    const body = { source: { kind: 'page', ref: { pageId: 'salaries' }, refreshOnRun: true } };
+
+    const refused = await call('post', '/:assignmentId/files', { params, body });
+    assert.equal(refused.statusCode, 403, JSON.stringify(refused.body));
+    assert.equal(refused.body.code, 'PAGE_NOT_ACCESSIBLE');
+    for (const entry of assignment.users) assert.equal((await filesOf(entry.taskId)).length, 0);
+
+    // Open to the users now; later only to a group that Cy is not in.
+    configCache.setCacheEntry('config/ui.json', page(['admins', 'users']));
+    const added = await call('post', '/:assignmentId/files', { params, body });
+    assert.equal(added.statusCode, 201, JSON.stringify(added.body));
+    configCache.setCacheEntry('config/ui.json', page(['admins']));
+    await assert.rejects(
+      updateAssignment(
+        admin,
+        assignment.id,
+        { userIds: ['user-ada', 'user-bob', 'user-cy'] },
+        { lookupUser, now: NOW + 1000 }
+      ),
+      error => {
+        assert.deepEqual(
+          error.details.issues.map(issue => [issue.userId, issue.code]),
+          [['user-cy', 'PAGE_NOT_ACCESSIBLE']]
+        );
+        return true;
+      }
+    );
   });
 
   it('is not found for an unknown assignment', async () => {

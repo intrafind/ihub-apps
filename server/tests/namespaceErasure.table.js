@@ -69,6 +69,7 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'agent-versions': { filedUnder: 'user-agents', step: 'agents' },
   // The index of an agent's chats and its memory are filed under the agent.
   'agent-chats': { filedUnder: 'user-agents', step: 'agents' },
+  'agent-chats-by-person': { filedUnder: 'user-agents', step: 'agents' },
   'agent-memory': { filedUnder: 'user-agents', step: 'agents' },
   'agent-chat-text': { filedUnder: 'user-agents', step: 'agents' },
   'agent-lessons': { filedUnder: 'user-agents', step: 'agents' },

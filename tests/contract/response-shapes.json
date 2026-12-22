@@ -46,6 +46,9 @@
   "GET /api/admin/agents/:agentId": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/admin/agents/:agentId/lessons": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/admin/agents/:agentId/versions": {
     "skipped": "its parent list has no entry in the seed"
   },
@@ -2618,7 +2621,8 @@
         "review": {
           "approvalDays": "number",
           "enabled": "boolean",
-          "retentionDays": "number"
+          "retentionDays": "number",
+          "reviewers": []
         },
         "router": {
           "candidates": "array",
@@ -3491,6 +3495,24 @@
     "status": 200,
     "shape": {
       "items": [],
+      "levelNames": {
+        "confidential": {
+          "de": "string",
+          "en": "string"
+        },
+        "internal": {
+          "de": "string",
+          "en": "string"
+        },
+        "public": {
+          "de": "string",
+          "en": "string"
+        },
+        "strictly-confidential": {
+          "de": "string",
+          "en": "string"
+        }
+      },
       "nextCursor": "null",
       "openCount": "number"
     }
@@ -3606,6 +3628,7 @@
           "notify": "string",
           "owner": "object",
           "ownerId": "string",
+          "projectIds": "null",
           "retention": "null",
           "runNumber": "number",
           "schedule": "object",
@@ -3699,6 +3722,7 @@
         "username": "string"
       },
       "ownerId": "string",
+      "projectIds": "null",
       "retention": "null",
       "runNumber": "number",
       "schedule": {
@@ -5343,6 +5367,7 @@
         "groups": ["string"],
         "id": "string",
         "isAdmin": "boolean",
+        "isRoutingReviewer": "boolean",
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",
@@ -5383,6 +5408,7 @@
         "groups": ["string"],
         "id": "string",
         "isAdmin": "boolean",
+        "isRoutingReviewer": "boolean",
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",
@@ -7410,6 +7436,7 @@
           "notify": "string",
           "owner": "object",
           "ownerId": "string",
+          "projectIds": "null",
           "retention": "null",
           "runNumber": "number",
           "schedule": "object",
@@ -7475,6 +7502,7 @@
         "username": "string"
       },
       "ownerId": "string",
+      "projectIds": "null",
       "retention": "null",
       "runNumber": "number",
       "schedule": {

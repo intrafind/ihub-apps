@@ -66,9 +66,13 @@ defineWalkthrough({
     await page.getByLabel(t('agents.editor.name'), { exact: false }).first().fill(text.agent);
     await page.getByLabel(t('agents.editor.goal'), { exact: false }).first().fill(text.goal);
     const groups = page.getByTestId('provided-agent-groups');
-    await groups.getByLabel('Admins', { exact: true }).check();
+    await d.click(groups.getByRole('button', { name: t('admin.agentEditor.addGroup') }));
+    await d.click(groups.getByRole('option', { name: 'Admins', exact: true }));
+    await page.keyboard.press('Escape');
+    await d.click(page.getByRole('button', { name: new RegExp(`^${t('agents.editor.model')} `) }));
+    await d.click(page.getByRole('option', { name: /with tools|mit Werkzeugen/ }));
     const open = page.getByTestId('provided-agent-open-fields');
-    await open.getByRole('switch', { name: t('admin.agentEditor.open.model') }).click();
+    await d.click(open.getByRole('switch', { name: t('admin.agentEditor.open.model') }));
     await groups.evaluate(el => el.scrollIntoView({ block: 'center' }));
     await d.pause();
     await d.shot({

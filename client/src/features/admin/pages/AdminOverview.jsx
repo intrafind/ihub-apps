@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { Link } from 'react-router-dom';
+import { isRoutingReviewerOnly } from '../utils/adminAccess';
+import { Link, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { localizeUiText } from '../../../utils/translationRefs';
 import {
@@ -604,7 +605,17 @@ function OnboardingCard({ disabled, configured }) {
   );
 }
 
+/**
+ * The admin home. A reviewer of approval requests with no other admin rights
+ * (#4515) has nothing here and goes straight to the requests.
+ */
 export default function AdminOverview() {
+  const { user } = useAuth();
+  if (isRoutingReviewerOnly(user)) return <Navigate to="/admin/routing-reviews" replace />;
+  return <AdminOverviewContent />;
+}
+
+function AdminOverviewContent() {
   const { t, i18n } = useTranslation();
   const { uiConfig } = useUIConfig();
   const { user } = useAuth();

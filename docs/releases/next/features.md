@@ -221,6 +221,9 @@ found, such as an IBAN. You can download the original of each attached file. You
 
 When notifications are on, the user is told about the decision in the bell.
 
+Business experts can review too: add reviewer groups and choose which requests each sees, by
+level, app or the user's group. Reviewers get no other admin rights.
+
 Another administrator decides your own requests. Every view and decision is in the audit log. The
 copy is deleted 30 days after the decision, or sooner when the user withdraws or deletes the chat.
 
@@ -637,6 +640,22 @@ the same page.
 - Your tasks, their schedules and their runs do not change.
 
 **Learn more:** [Scheduled](../../scheduled-tasks.md)
+
+## Scheduled Tasks Read Websites, OneDrive Files and Whole Projects
+
+**For:** users · **Available:** on by default, where scheduled tasks are switched on
+
+A scheduled task can now read the same sources as a project, not only uploaded files. In the task,
+go to **Sources** and select **Add source**: a file, a text, a web page, an iHub page, a document
+from iFinder, OneDrive, Google Drive or Nextcloud, or a project.
+
+- **Whole project:** every run works with the documents the project holds at that time.
+- **Single documents:** pick only the ones the task needs.
+- **Read again before every run** keeps a page or document up to date.
+
+![Adding a whole project to a scheduled task](../../assets/screenshots/releases/scheduled-task-add-source.png)
+
+**Learn more:** [Scheduled Tasks → Sources](../../scheduled-tasks.md#sources)
 
 ## Make a Skill Available in All Apps
 
@@ -1134,7 +1153,7 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - Its **Memory** can be read and changed.
 - For a task of several steps, the agent keeps a to-do list. The answer's activity shows it as a checklist of what is done, in progress and open.
 - An agent can follow a fixed procedure: one of your workflows, at the version you chose. Every message starts the workflow.
-- Under **What it can use**, an agent gets web search, files, projects, skills and connected systems, with only the actions you switch on.
+- Under **What it can use**, an agent gets web search, files, projects, skills and connected systems, with only the actions you switch on. You search projects, systems and models in a list, and the form shows only what you picked.
 - Admins can provide agents to groups under **Admin → Agents** (permission **Publish agents**; the page itself needs admin access for now). People in those groups find them under **Provided for you**, run them as themselves, and may change the model or skills for their own chats if the admin allows it.
 - A scheduled task can run as an agent: **Run as an agent** on the task. Each run is a new chat of the agent that knows how the last run ended, and the agent's **Scheduled** tab lists the tasks. **Detach** goes back to the app.
 - An admin can let a provided agent run its scheduled tasks as its own identity, with groups and token limits of its own instead of the rights of a person. The admin names who may read its chats and answer its questions.
@@ -1172,7 +1191,7 @@ An agent can now work **With a plan**. It first reads what it needs with tools t
 then writes its steps and what "done" means. The plan runs step by step, and a final check compares
 the result with it.
 
-- If you choose **Ask me to approve each plan before it runs**, the chat shows the plan with a cost estimate, and you choose **Approve**, **Request changes** or **Cancel**.
+- If you choose **Ask me to approve each plan before it runs**, the chat shows the plan with a cost estimate, and you choose **Approve**, **Request changes** or **Cancel**. The agent searches the web and uses connected systems only after you approve.
 - A plan can repeat steps for each item it found, ask you to choose between two ways, and call a tool directly. A loop that calls a tool needing approval asks you once, with every item listed.
 - While a plan runs, the agent can change the steps that have not started. Your approval covers these changes unless you switch that off; then the chat asks you again.
 - Scheduled runs of an agent that asks for approval wait for you each time.
@@ -1196,6 +1215,8 @@ instructions or a note for its memory when it saw the same thing in at least 3 r
 - An approved rule is a new version of the agent, so the version history undoes it.
 - Something critical is proposed after one run.
 - Chats that read web pages, documents or other outside content are never used.
+- Provided agents learn too: their publishers decide under **Admin → Agents**. They learn only rules,
+  never from what people wrote.
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-learn-from-its-runs)
 

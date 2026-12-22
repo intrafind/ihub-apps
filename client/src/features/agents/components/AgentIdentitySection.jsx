@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useTranslation } from 'react-i18next';
+import EditorCard from './EditorCard';
+import GroupsField from './GroupsField';
 
 const INPUT_CLASS =
   'mt-1 block w-full rounded-lg border border-line-control bg-control text-fg px-3 py-2 text-sm focus:outline-hidden focus:border-focus focus:ring-2 focus:ring-focus';
@@ -107,14 +109,6 @@ export default function AgentIdentitySection({
   baseId
 }) {
   const { t, i18n } = useTranslation();
-  const toggle = (key, value) =>
-    setForm(prev => {
-      const list = prev[key] || [];
-      return {
-        ...prev,
-        [key]: list.includes(value) ? list.filter(entry => entry !== value) : [...list, value]
-      };
-    });
   const set = key => event => setForm(prev => ({ ...prev, [key]: event.target.value }));
   const id = key => `${baseId}-identity-${key}`;
   const limitPlaceholder = value =>
@@ -126,14 +120,11 @@ export default function AgentIdentitySection({
         });
 
   return (
-    <section
-      aria-labelledby={id('title')}
-      className="space-y-5"
-      data-testid="provided-agent-identity"
+    <EditorCard
+      id={id('title')}
+      title={t('admin.agentEditor.identity.title')}
+      testId="provided-agent-identity"
     >
-      <h2 id={id('title')} className="text-base font-semibold text-fg">
-        {t('admin.agentEditor.identity.title')}
-      </h2>
       <fieldset>
         <legend className="block text-sm font-medium text-fg">
           {t('admin.agentEditor.identity.runsAsLabel')}
@@ -169,29 +160,15 @@ export default function AgentIdentitySection({
 
       {form.ownIdentity && (
         <>
-          <fieldset aria-describedby={`${id('groups')}-hint`} data-testid="identity-groups">
-            <legend className="block text-sm font-medium text-fg">
-              {t('admin.agentEditor.identity.groups')}
-            </legend>
-            <p id={`${id('groups')}-hint`} className="mt-0.5 text-xs text-fg-tertiary">
-              {t('admin.agentEditor.identity.groupsHint')}
-            </p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {identityGroups.map(group => (
-                <label key={group.id} className="flex items-center gap-2 text-sm text-fg">
-                  <input
-                    type="checkbox"
-                    checked={form.identityGroups.includes(group.id)}
-                    onChange={() => toggle('identityGroups', group.id)}
-                  />
-                  {group.name}
-                </label>
-              ))}
-            </div>
-            {errors.identityGroups && (
-              <p className="mt-1 text-xs text-danger">{errors.identityGroups}</p>
-            )}
-          </fieldset>
+          <GroupsField
+            testId="identity-groups"
+            label={t('admin.agentEditor.identity.groups')}
+            hint={t('admin.agentEditor.identity.groupsHint')}
+            groups={identityGroups}
+            selectedIds={form.identityGroups}
+            onChange={ids => setForm(prev => ({ ...prev, identityGroups: ids }))}
+            error={errors.identityGroups}
+          />
 
           <fieldset aria-describedby={`${id('limits')}-hint`}>
             <legend className="block text-sm font-medium text-fg">
@@ -243,22 +220,18 @@ export default function AgentIdentitySection({
               placeholder={t('admin.agentEditor.identity.readerUsersPlaceholder')}
               className={INPUT_CLASS}
             />
-            <p className="mt-3 text-sm text-fg">{t('admin.agentEditor.identity.readerGroups')}</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {groups.map(group => (
-                <label key={group.id} className="flex items-center gap-2 text-sm text-fg">
-                  <input
-                    type="checkbox"
-                    checked={form.chatGroups.includes(group.id)}
-                    onChange={() => toggle('chatGroups', group.id)}
-                  />
-                  {group.name}
-                </label>
-              ))}
+            <div className="mt-3">
+              <GroupsField
+                testId="identity-chat-groups"
+                label={t('admin.agentEditor.identity.readerGroups')}
+                groups={groups}
+                selectedIds={form.chatGroups}
+                onChange={ids => setForm(prev => ({ ...prev, chatGroups: ids }))}
+              />
             </div>
           </fieldset>
         </>
       )}
-    </section>
+    </EditorCard>
   );
 }

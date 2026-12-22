@@ -7834,8 +7834,8 @@
         "removeHint": "Removing a user deletes their copy; the chats of its runs stay in their history.",
         "toolsHelp": "A run can use only what is on here. It starts with the app's defaults. Each user's runs use their own connections; a run that would write asks that user for approval.",
         "toolsFailed": "The app's tools could not be loaded. Try again before you save.",
-        "filesHelp": "Reference documents or templates every run can read. Every user's copy gets the same files; removing one removes it for all.",
-        "someFilesFailed": "The task was set up, but some files could not be attached:",
+        "filesHelp": "What every run can read: files, texts, websites, pages and projects. Every user’s copy gets the same sources, and each user needs access to the projects; removing a source removes it for all.",
+        "someFilesFailed": "The task was set up, but some sources could not be added:",
         "notify": "Tell the user",
         "memory": "Remember between runs (each user keeps their own notes)",
         "create_one": "Set up for {{count}} user",
@@ -7851,7 +7851,10 @@
           "APP_NOT_ACCESSIBLE": "Their groups do not give them this app",
           "MODEL_NOT_ACCESSIBLE": "Their groups do not give them this model",
           "TOOL_NOT_AVAILABLE": "The app does not offer them one of the tools",
-          "INTEGRATION_SCOPE_NOT_ALLOWED": "They cannot search where the task searches"
+          "INTEGRATION_SCOPE_NOT_ALLOWED": "They cannot search where the task searches",
+          "PAGE_NOT_ACCESSIBLE": "They may not open one of the iHub pages",
+          "PROJECT_NOT_AVAILABLE": "They may not use one of the projects",
+          "PROJECT_NOT_ALLOWED": "The app does not work with one of the projects"
         }
       }
     },
@@ -11560,7 +11563,9 @@
         "readerUsers": "People (user names or emails, separated by commas)",
         "readerUsersPlaceholder": "for example jane.doe, max.mustermann",
         "readerGroups": "Groups"
-      }
+      },
+      "addGroup": "Add group",
+      "searchGroups": "Search groups"
     },
     "modelRouting": {
       "saved": "Routing saved. It applies to the next message.",
@@ -11675,9 +11680,24 @@
         "overrideHelp": "One group per line. Experts in these groups may send to a model that is not approved. Each time is stored with the message and in the audit log.",
         "reasonRequired": "Ask experts for a reason",
         "reviewEnabled": "People may ask for approval",
-        "reviewHelp": "A blocked person can share the chat with administrators and ask them to approve the model for that chat. You find the requests under Approval requests.",
+        "reviewHelp": "A blocked person can share the chat and ask for the model to be approved for that chat. Administrators and the reviewer groups below decide. You find the requests under Approval requests.",
         "approvalDays": "An approval lasts (days)",
         "retentionDays": "Keep the shared chat after the decision (days)"
+      },
+      "reviewers": {
+        "title": "Reviewer groups",
+        "help": "Business experts who review requests besides the administrators. They see only the requests that match their entry and get no other admin rights. Leave a field empty to match everything.",
+        "entry": "Reviewer group {{number}}",
+        "name": "Name",
+        "groups": "Groups that review",
+        "groupsMissing": "Name at least one group, or remove this reviewer group, to save.",
+        "groupsHelp": "Group IDs, one per line. Only direct members count, not members of groups that inherit from it.",
+        "unknownLevel": "{{id}} (no such level)",
+        "levels": "Levels",
+        "apps": "Apps (IDs)",
+        "requesterGroups": "Requests from these groups",
+        "remove": "Remove reviewer group",
+        "add": "Add a reviewer group"
       }
     },
     "routingReviews": {
@@ -12346,7 +12366,7 @@
     "projectTestChatMismatch": "This chat was not started by a test of this project",
     "projectTestChatNotKeepable": "A chat that tests a project cannot be kept",
     "routingReviewUnavailable": "You cannot ask for approval for this message. Nothing was sent.",
-    "routingReviewRequested": "Your message was not sent. An administrator was asked to approve the model for this chat."
+    "routingReviewRequested": "Your message was not sent. A reviewer was asked to approve the model for this chat."
   },
   "toolErrors": {
     "MISSING_URL": "URL parameter is required.",
@@ -15451,7 +15471,7 @@
       "help": "Older runs and their chats are deleted automatically. Leave a field empty to use the default. Runs in progress are never deleted."
     },
     "files": {
-      "someFailed": "The task was saved, but some files could not be attached:",
+      "someFailed": "The task was saved, but some sources could not be added:",
       "errors": {
         "fileTooLarge": "The file is too large.",
         "taskQuota": "This task has reached its limit for attached files. Remove one first.",
@@ -15461,20 +15481,53 @@
         "rejected": "The file was rejected by the security scan.",
         "disabled": "File uploads are switched off.",
         "textOnly": "This installation stores only text: files are read in the browser first.",
-        "failed": "The file could not be attached."
+        "failed": "The file could not be attached.",
+        "pageNotAccessible": "Not every user of the task may open this iHub page.",
+        "sourceForbidden": "You have no access to this source, or your account is not connected to it.",
+        "sourceGone": "The source was not found.",
+        "sourceUnavailable": "This kind of source is not available right now.",
+        "sourceInvalid": "This source cannot be used here.",
+        "sourceFailed": "The source could not be read. Try again in a moment."
       },
       "deleteFailed": "The file could not be removed.",
       "original": "Original saved",
       "textOnly": "Text only",
       "template": "usable as a template",
-      "title": "Attached files",
-      "help": "Reference documents or templates every run can read, for example a style guide, a report template or a price list. They stay until you remove them or delete the task.",
-      "add": "Attach files",
-      "textOnlyMode": "This installation keeps only extracted text, so files cannot be attached to tasks here.",
       "loadFailed": "The attached files could not be loaded.",
-      "uploading": "Uploading {{name}}…",
-      "remove": "Remove {{name}}",
-      "stagedHint": "The files are attached when you save the task."
+      "remove": "Remove {{name}}"
+    },
+    "sources": {
+      "title": "Sources",
+      "help": "What every run can read: files, texts, websites, documents of connected systems, and projects. They stay until you remove them or delete the task.",
+      "add": "Add source",
+      "dialogTitle": "Add source",
+      "added": "{{name}} added",
+      "refresh": "Read again before every run",
+      "refreshed": "read again before every run",
+      "text": "Text",
+      "fromProject": "From a project",
+      "projectTab": "Project",
+      "projectHint": "Use a whole project or single documents of it. A run reads them with your access.",
+      "noProjects": "There is no project you can use.",
+      "noItems": "This project has no documents a task can read.",
+      "already": "Already added",
+      "submitDocumentsNone": "Add documents",
+      "submitDocuments_one": "Add {{count}} document",
+      "submitDocuments_other": "Add {{count}} documents",
+      "submitProject": "Add project",
+      "use": "What the task uses",
+      "wholeProject": "The whole project",
+      "wholeProjectHint": "Every run works with the documents the project holds then.",
+      "singleDocuments": "Single documents",
+      "projectAdded": "The task already uses this project.",
+      "projectNotAllowed": "The task's app does not work with this project.",
+      "tooManyProjects": "A task can use at most {{max}} projects.",
+      "projectDetail": "Whole project · every run reads the documents it holds then",
+      "projectUnavailable": "A project you cannot open",
+      "projectsHint": "Save the task to keep the changes to its projects.",
+      "stagedHint": "The sources are read and stored when you save the task.",
+      "cloudHint": "The files are read with your account, now and before every run if you keep the option on.",
+      "cloudAdd": "Add to task"
     },
     "tools": {
       "webSearch": "Web search",
@@ -16940,6 +16993,7 @@
     "NO_TEXT": "The file contains no text.",
     "EXTRACTION_FAILED": "The text could not be extracted from the file.",
     "EXTRACTION_TIMEOUT": "Reading the file took too long and was stopped. Split it or remove what it does not need.",
+    "PAGE_NOT_ACCESSIBLE": "Not every user may open this iHub page.",
     "SOURCE_FORBIDDEN": "You may not attach files from this connected system.",
     "SOURCE_GONE": "The file no longer exists in the connected system.",
     "SOURCE_UNAVAILABLE": "The connected system is not available.",
@@ -17120,12 +17174,12 @@
     "ROUTING_NO_ELIGIBLE_MODEL": "No model you may use is cleared for how sensitive this chat is. Ask your administrator.",
     "ROUTING_MODEL_NOT_CLEARED": "The model you picked is not approved for how sensitive this chat is. Pick an approved model.",
     "FAILOVER_OFFER_UNAVAILABLE": "The model offered can no longer take this message. Choose a model.",
-    "ROUTING_REVIEW_REQUESTED": "Your message was not sent. An administrator was asked to approve the model for this chat.",
+    "ROUTING_REVIEW_REQUESTED": "Your message was not sent. A reviewer was asked to approve the model for this chat.",
     "REVIEW_NOT_FOUND": "This approval request does not exist.",
     "REVIEW_EXISTS": "This chat already has an open approval request.",
     "REVIEW_CLOSED": "This approval request was already decided or withdrawn.",
     "REVIEW_CONFLICT": "The approval request changed meanwhile. Try again.",
-    "REVIEW_OWN_REQUEST": "Another administrator must decide your own approval request.",
+    "REVIEW_OWN_REQUEST": "Someone else must decide your own approval request.",
     "REVIEW_UNAVAILABLE": "You cannot ask for approval for this message.",
     "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released."
   },
@@ -18060,6 +18114,42 @@
         "save": "Use this search"
       }
     },
+    "task": {
+      "results": {
+        "noRoom": "No more documents can be added at once",
+        "notSelectable": "This document cannot be added to a task."
+      },
+      "selection": {
+        "review": "Review and add ({{count}})",
+        "addNow": "Add now",
+        "fastPathHint": "Ctrl+Enter adds 1–3 documents right away",
+        "pageCapped": "Selected {{selected}} of {{total}}; no more can be added at once.",
+        "announceFull": "No more documents can be added at once.",
+        "discardTitle": "Add documents",
+        "restoreNoRoom_one": "{{count}} document could not be added at once and was left out.",
+        "restoreNoRoom_other": "{{count}} documents could not be added at once and were left out."
+      },
+      "states": {
+        "noProfilesBody": "Ask your administrator for access to a search profile in iFinder. Until then you can upload files or use a project."
+      },
+      "review": {
+        "documentsHint": "Each document is read from iFinder with your rights, now and before every run.",
+        "over": "You can add {{room}} more at once. You selected {{count}}.",
+        "duplicates_one": "{{count}} is already added and is left out.",
+        "duplicates_other": "{{count}} are already added and are left out.",
+        "submitDocuments_one": "Add {{count}} document",
+        "submitDocuments_other": "Add {{count}} documents"
+      },
+      "outcome": {
+        "partial": "{{added}} of {{total}} added. {{failed}} could not be added.",
+        "added_one": "{{count}} document added.",
+        "added_other": "{{count}} documents added.",
+        "reason": {
+          "QUOTA": "This task has no room for more files.",
+          "other": "This document could not be added."
+        }
+      }
+    },
     "chatAttach": {
       "menu": "iFinder documents…",
       "title": "Attach from iFinder",
@@ -18342,10 +18432,12 @@
         "planned": "With a plan",
         "plannedHint": "The agent looks around first, writes a plan of steps with the criteria the result must meet, and then works through it.",
         "approvalRequired": "Ask me to approve each plan before it runs",
+        "approvalRequiredHint": "The agent searches the web and uses connected systems only after you approve its plan.",
         "approvalCoversChanges": "My approval also covers changes the agent makes while the plan runs",
         "approvalCoversChangesHint": "The agent can change steps that have not started yet without asking you again.",
         "approvalFixedHint": "A plan runs as you approved it: the agent cannot change it while it runs.",
-        "approvalScheduledWarning": "Scheduled runs will wait for you each time."
+        "approvalScheduledWarning": "Scheduled runs will wait for you each time.",
+        "searchWorkflows": "Search workflows"
       },
       "sections": {
         "about": "About the agent"
@@ -18357,8 +18449,36 @@
         "projects": "Projects it answers from",
         "projectsHint": "At most {{max}}. The agent finds documents only in projects you may use.",
         "integrations": "Connected systems",
-        "integrationsHint": "At most {{max}}, each with at most {{maxActions}} actions. The agent gets only the actions you switch on."
-      }
+        "integrationsHint": "At most {{max}}, each with at most {{maxActions}} actions.",
+        "webSearchHint": "Finds and reads pages on the web.",
+        "uploadHint": "Reads the files you add to a chat.",
+        "skillsHint": "Uses the skills you may use when a task needs them.",
+        "addProject": "Add project",
+        "projectsFull": "An agent can use at most {{max}} projects.",
+        "projectsLoadFailed": "Your projects could not be loaded.",
+        "addSystem": "Add system",
+        "searchSystems": "Search systems",
+        "systemsFull": "An agent can use at most {{max}} connected systems.",
+        "integrationsLoadFailed": "The connected systems could not be loaded.",
+        "systemGone": "You can no longer use this system.",
+        "systemUnavailable": "This system is not available right now.",
+        "actionTotal_one": "{{count}} action",
+        "actionTotal_other": "{{count}} actions",
+        "actionsCount": "{{on}} of {{total}} actions on",
+        "chooseActions": "Actions",
+        "chooseActionsOf": "Choose the actions of {{name}}",
+        "actionsTitle": "Actions of {{name}}",
+        "actionsHint": "The agent can call only the actions you switch on, at most {{max}}.",
+        "searchActions": "Search actions",
+        "allOn": "Switch all on",
+        "allOff": "Switch all off",
+        "noActions": "Switch on at least one action, or remove the system.",
+        "apply": "Apply"
+      },
+      "defaultModelHint": "The model your administrator set as the default.",
+      "searchModels": "Search models",
+      "modelWithoutTools": "This model cannot call tools. While web search or a connected system is on, the agent answers with another model.",
+      "modelsLoadFailed": "The models could not be loaded."
     },
     "endState": {
       "done": "Done",
@@ -18525,6 +18645,7 @@
       "saveFailed": "The learning settings could not be saved.",
       "collect": "Look for lessons now",
       "collecting": "Looking for lessons…",
+      "providedHint": "This agent is used by many people. It learns only rules for its instructions, from how their runs ended and from the runs of its own identity. It never reads what people wrote.",
       "collectFailed": "The agent could not look for lessons.",
       "lastPass": "Last looked {{when}}",
       "loadFailed": "The lessons could not be loaded.",
@@ -18655,14 +18776,14 @@
       "edit": "Edit message"
     },
     "review": {
-      "hint": "You can also ask an administrator to approve this model for this chat. They will read this chat, its attached files and your reason, and every view is recorded.",
+      "hint": "You can also ask for this model to be approved for this chat. A reviewer will read this chat, its attached files and your reason, and every view is recorded.",
       "reason": "Why do you need this model?",
       "reasonMissing": "Say why you need this model.",
       "ask": "Ask for approval",
       "requestedTitle": "Approval requested",
-      "requested": "An administrator will read this chat and decide. Your message is back in the box: send it again once {{model}} is approved for this chat.",
-      "open": "You asked an administrator on {{date}} to approve {{model}} for this chat. They have not decided yet. Send your message again once it is approved.",
-      "rejected": "An administrator did not approve {{model}} for this chat: {{reason}}.",
+      "requested": "A reviewer will read this chat and decide. Your message is back in the box: send it again once {{model}} is approved for this chat.",
+      "open": "You asked on {{date}} for {{model}} to be approved for this chat. They have not decided yet. Send your message again once it is approved.",
+      "rejected": "A reviewer did not approve {{model}} for this chat: {{reason}}.",
       "approvedEnded": "An earlier approval for this chat has ended or no longer covers it.",
       "withdraw": "Withdraw request",
       "close": "OK",
@@ -18685,5 +18806,11 @@
     "previous": "Previous slide",
     "endShow": "End (Esc)",
     "noPlan": "This presentation has no preview: it was not made from slides iHub wrote. Download it to open it."
+  },
+  "searchPicker": {
+    "search": "Search",
+    "noMatches": "Nothing matches.",
+    "empty": "There is nothing to choose.",
+    "remove": "Remove {{name}}"
   }
 }
