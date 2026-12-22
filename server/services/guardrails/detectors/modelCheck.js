@@ -214,7 +214,7 @@ export function parseVerdict(content, { nonce, categories }) {
     new ModelCheckError('MODEL_CHECK_UNPARSEABLE', 'The checking model gave no valid verdict');
   const answer = extractJson(content);
   if (!answer || typeof answer !== 'object' || Array.isArray(answer)) throw unparseable();
-  const keys = Object.keys(answer).sort();
+  const keys = Object.keys(answer).sort((a, b) => a.localeCompare(b));
   if (keys.join(',') !== 'categories,confidence,nonce,verdict') throw unparseable();
   if (answer.nonce !== nonce) throw unparseable();
   if (answer.verdict !== 'allow' && answer.verdict !== 'flag') throw unparseable();

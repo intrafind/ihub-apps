@@ -335,10 +335,9 @@ export async function addRemoteFindings(checked, request, deps = {}) {
     );
     if (!answer || (answer.findings.length === 0 && !answer.failure)) return result;
     const findings = [...result.findings, ...answer.findings];
-    const failure =
-      result.failure === 'error' || answer.failure === 'error'
-        ? 'error'
-        : result.failure || answer.failure;
+    const failure = [result.failure, answer.failure].includes('error')
+      ? 'error'
+      : result.failure || answer.failure;
     const { action, unconfirmed } = actionOf(
       answer.guardrail,
       findings.length,
