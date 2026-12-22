@@ -68,9 +68,14 @@ export const DEFAULT_SCOPE = Object.freeze(['userMessage', 'attachments']);
 
 /**
  * What a guardrail does when it fires, weakest first. The order is the
- * "strictest verdict wins" order of the chain. `mask` comes with #4434.
+ * "strictest verdict wins" order of the chain. `mask` (#4434) sends the
+ * request with placeholders: weaker than a warning, which still asks the
+ * person first.
  */
-export const ACTIONS = Object.freeze(['observe', 'warn', 'block']);
+export const ACTIONS = Object.freeze(['observe', 'mask', 'warn', 'block']);
+
+/** What a masking guardrail does with images, audio and files, which it cannot mask. */
+export const NON_TEXT_POLICIES = Object.freeze(['pass', 'block']);
 
 /** Choices a warning may offer the person. */
 export const WARN_CHOICES = Object.freeze(['edit', 'sendMasked', 'sendAnyway']);

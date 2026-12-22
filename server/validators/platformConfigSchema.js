@@ -1234,6 +1234,38 @@ export const platformConfigSchema = z
       })
       .passthrough()
       .prefault({}),
+    // The shared OpenSearch connection, set on Admin → System → OpenSearch.
+    // Features that keep data in OpenSearch use it (today: the notification
+    // center, `notifications.storage.type: "opensearch"`). Optional and absent
+    // by default, so saving the platform configuration never writes it.
+    // The password and API key are encrypted at rest.
+    opensearch: z
+      .object({
+        url: z
+          .string()
+          .optional()
+          .describe(
+            'Base URL of the OpenSearch cluster, e.g. https://opensearch.example.internal:9200. Override per environment with IHUB_OPENSEARCH_URL.'
+          ),
+        username: z
+          .string()
+          .optional()
+          .describe('User for basic authentication. Override with IHUB_OPENSEARCH_USERNAME.'),
+        password: z
+          .string()
+          .optional()
+          .describe(
+            'Password for basic authentication, encrypted at rest. Override with IHUB_OPENSEARCH_PASSWORD.'
+          ),
+        apiKey: z
+          .string()
+          .optional()
+          .describe(
+            'API key, sent as "Authorization: ApiKey <key>" instead of basic authentication; encrypted at rest. Override with IHUB_OPENSEARCH_API_KEY.'
+          )
+      })
+      .passthrough()
+      .optional(),
     // Storage abstraction: which provider backs runtime data (documents,
     // append-logs, locks, change events). Durable chats are its first consumer
     // — `server/storage/bootstrap.js` brings this provider up at boot and the

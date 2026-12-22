@@ -52,6 +52,7 @@ const ADMIN_PAGES = [
   },
   { labelKey: 'admin.nav.runs', label: 'Runs', href: '/admin/runs' },
   { labelKey: 'admin.nav.voiceInput', label: 'Voice Input', href: '/admin/voice-input' },
+  { labelKey: 'admin.nav.opensearch', label: 'OpenSearch', href: '/admin/opensearch' },
   { labelKey: 'admin.nav.features', label: 'Features', href: '/admin/features' },
   { labelKey: 'admin.nav.security', label: 'Security', href: '/admin/security' },
   { labelKey: 'admin.nav.guardrails', label: 'Guardrails', href: '/admin/guardrails' },

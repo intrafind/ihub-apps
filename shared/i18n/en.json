@@ -82,6 +82,10 @@
     "subAgents_one": "{{count}} sub-agent working",
     "subAgents_other": "{{count}} sub-agents working",
     "allScheduled": "All scheduled tasks",
+    "tabs": {
+      "now": "Now"
+    },
+    "views": "Activity views",
     "approvalsIntro": "Workflows ask a group you belong to. One answer from any member continues the run.",
     "approvalWorkflow": "Workflow: {{name}}"
   },
@@ -3402,7 +3406,9 @@
       "disclaimer": "Disclaimer",
       "artifacts": "Artifacts",
       "limits": "Limits & retention",
-      "guardrails": "Guardrails"
+      "announcements": "Announcements",
+      "guardrails": "Guardrails",
+      "opensearch": "OpenSearch"
     },
     "mcp": {
       "common": {
@@ -7304,7 +7310,8 @@
           "observed": "Recorded only",
           "overridden": "Sent anyway",
           "errors": "Errors and timeouts",
-          "people": "People"
+          "people": "People",
+          "masked": "Masked"
         },
         "overTime": "Events over time",
         "overTimeHelp": "\"Recorded only\" counts what guardrails in observe mode found: what they would have acted on.",
@@ -8700,7 +8707,7 @@
         "word": "Word template",
         "wordHelp": "Upload your Word template (.dotx or .docx). Its styles, headers, footers (logo, letterhead, page numbers), page setup and theme are used. Type {{placeholders}} in it where text is filled in.",
         "powerpoint": "PowerPoint template",
-        "powerpointHelp": "Upload your slide template (.potx or .pptx). Slides use its layouts, so titles, text, fonts, colours, logos, footers and slide numbers come from it; sample slides in the file are not copied. Without a template, slides are made in the brand colours.",
+        "powerpointHelp": "Upload your slide template (.potx or .pptx). Slides use its layouts, so titles, text, fonts, colours, logos, footers and slide numbers come from it; sample slides in the file are not copied, but the model sees them as examples. Without a template, slides are made in the brand colours.",
         "preview": "Preview",
         "previewHelp": "Sample documents with the saved template. Pending changes are saved first.",
         "marginsOwn": "Set on this page.",
@@ -8746,7 +8753,13 @@
           "blank": "Blank"
         },
         "found": "{{count}} layouts, slide format {{size}}. $t(product.nameShort) picks the layout of each kind of slide by itself:",
-        "slotsFound": "Text placeholders found by name, which a slide can fill besides its title and content: {{list}}."
+        "slotsFound": "Text placeholders found by name, which a slide can fill besides its title and content: {{list}}.",
+        "layoutsTitle": "Layouts the model can choose ({{count}})",
+        "layoutsHelp": "The model is told the name and fields of each layout, and how the slides in the file fill it. Say what a layout is for, so the model picks the right one, or hide a layout it should not use.",
+        "layoutHidden": "Do not use",
+        "layoutUsedFor": "Used for: {{kinds}}",
+        "layoutExample": "Example in the file: {{text}}",
+        "layoutDescription": "Use it for"
       },
       "preview": {
         "show": "Show PDF page",
@@ -10724,6 +10737,78 @@
         "partlySaved": "Budgets saved. The reset schedule was not: {{reason}}"
       }
     },
+    "announcements": {
+      "audience": "Who sees it",
+      "columns": {
+        "actions": "Actions",
+        "announcement": "Announcement",
+        "audience": "Audience",
+        "hidden": "Hidden",
+        "kind": "Kind",
+        "read": "Read",
+        "shown": "Shown"
+      },
+      "countsNote": "Counts show from 5 people on, and never who read or hid an announcement.",
+      "deleteMessage": "It disappears for everyone at once. To stop showing it but keep it, set its end to now.",
+      "deleteError": "The announcement could not be deleted.",
+      "discardTitle": "Discard your changes?",
+      "discardMessage": "The announcement you are changing has changes that are not saved.",
+      "discard": "Discard",
+      "deleteOne": "Delete \"{{title}}\"",
+      "deleteShort": "Delete",
+      "deleteTitle": "Delete \"{{title}}\"?",
+      "edit": "Change announcement",
+      "editOne": "Change \"{{title}}\"",
+      "editShort": "Change",
+      "empty": "No announcements yet.",
+      "errors": {
+        "text": "Write a text in at least one language.",
+        "url": "Use a path that starts with / or an address that starts with https://.",
+        "groups": "Choose at least one group.",
+        "time": "Enter a valid date and time.",
+        "until": "Choose an end after the start."
+      },
+      "everyone": "Everyone who signs in",
+      "everyoneShort": "Everyone",
+      "fewer": "Fewer than 5 people",
+      "fewerShort": "under 5",
+      "from": "Show from",
+      "fromIFinder": "From iFinder",
+      "fromIHub": "From iHub",
+      "ifinderHint": "iFinder admins write them in iFinder. People see them in both products, and reading one in iHub reads it in iFinder too.",
+      "intro": "Tell everyone, or some groups, about news and maintenance. Info shows in the notifications; maintenance also as a banner above every page until people hide it.",
+      "kind": "Kind",
+      "kinds": {
+        "info": "Info (in the notifications)",
+        "infoShort": "Info",
+        "maintenance": "Maintenance (banner above every page)",
+        "maintenanceShort": "Maintenance"
+      },
+      "language": "Language",
+      "linkLabel": "Link text",
+      "linkUrl": "Link (optional)",
+      "loadError": "Announcements could not be loaded.",
+      "new": "New announcement",
+      "publish": "Publish",
+      "save": "Save",
+      "saveError": "The announcement could not be saved.",
+      "settingError": "The setting could not be saved.",
+      "showIFinder": "Show iFinder's announcements in iHub",
+      "someGroups": "Only these groups",
+      "status": {
+        "active": "Shown now",
+        "ended": "Ended",
+        "scheduled": "Scheduled"
+      },
+      "text": "Text",
+      "textHint": "Write it in English, German or both. People see their language, or the other one.",
+      "title": "Title (optional)",
+      "until": "Until",
+      "groupsError": "The groups could not be loaded.",
+      "retry": "Try again",
+      "loading": "Loading announcements…",
+      "linkPlaceholder": "/pages/maintenance or https://…"
+    },
     "toolRules": {
       "saved": "Tool rules and hooks saved.",
       "saveError": "The tool rules and hooks could not be saved.",
@@ -10787,12 +10872,14 @@
         "observe": "Observe",
         "warn": "Warn",
         "block": "Block",
-        "pass": "Nothing found"
+        "pass": "Nothing found",
+        "mask": "Mask"
       },
       "actionHint": {
         "observe": "Only record what it finds. People notice nothing. Start here and look at the hits first.",
         "warn": "Show the message and let people decide what to do.",
-        "block": "Do not send the message to the model, or withdraw the answer."
+        "block": "Do not send the message to the model, or withdraw the answer.",
+        "mask": "Send the message with placeholders such as [EMAIL_1] instead of the values. People see the real values in the answer."
       },
       "stage": {
         "input": "Message",
@@ -10849,19 +10936,24 @@
       "switch": {
         "title": {
           "block": "Start blocking messages?",
-          "warn": "Start warning people?"
+          "warn": "Start warning people?",
+          "mask": "Start masking values?"
         },
         "hits": {
           "block_one": "In the last 7 days, this would have blocked {{count}} message of {{people}}.",
           "block_other": "In the last 7 days, this would have blocked {{count}} messages of {{people}}.",
           "warn_one": "In the last 7 days, this would have warned about {{count}} message of {{people}}.",
-          "warn_other": "In the last 7 days, this would have warned about {{count}} messages of {{people}}."
+          "warn_other": "In the last 7 days, this would have warned about {{count}} messages of {{people}}.",
+          "mask_one": "In the last 7 days, this would have masked values in {{count}} message of {{people}}.",
+          "mask_other": "In the last 7 days, this would have masked values in {{count}} messages of {{people}}."
         },
         "noHits": "It found nothing in the last 7 days.",
         "unknown": "The hits of the last 7 days could not be loaded, so it is unknown what this would have done.",
         "consequence": {
           "block": "From the next message on, people see the guardrail message instead of an answer when it finds something.",
-          "warn": "From the next message on, people see the guardrail message with the answer when it finds something in an answer. A warning on a message is handled as set under \"Where nobody can answer a warning\" until the chat asks people before sending."
+          "warn": "From the next message on, people see the guardrail message with the answer when it finds something in an answer. A warning on a message is handled as set under \"Where nobody can answer a warning\" until the chat asks people before sending.",
+          "mask": "From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. People see the real values in the answer.",
+          "maskKeep": "From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. The answer shows the placeholders; tools still get the real values."
         },
         "confirm": "Save and apply"
       },
@@ -10963,7 +11055,13 @@
         "browserActive": "Active",
         "browserActiveHint": "People see what it found under the message field and are asked before they send it.",
         "browserUnavailable": "Only for a guardrail that checks messages with patterns or word lists. Secrets of this installation are never sent to a browser.",
-        "browserExposed": "The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them."
+        "browserExposed": "The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them.",
+        "maskOptions": "Masking",
+        "restore": "Show people the real values in the answer",
+        "restoreHint": "The model writes placeholders such as [EMAIL_1]; iHub puts the values back before people read the answer. Turn off to leave the placeholders.",
+        "nonTextBlock": "Refuse messages with images, audio or files that cannot be masked",
+        "nonTextHint": "Text from uploaded documents is masked. Images and audio cannot be: without this, they are sent as they are.",
+        "stageMaskHint": "A guardrail that masks checks requests only."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -11217,6 +11315,59 @@
           "modelMinimum": "This model passes on only findings at or above {{minimum}}, so lower minimums were not measured."
         }
       }
+    },
+    "opensearch": {
+      "test": {
+        "unauthorized": "OpenSearch refused the credentials. Check the user and password or the API key.",
+        "forbidden": "The credentials are valid, but this user may not read the cluster. Give it read and write access to the notification indexes.",
+        "certificate": "The server certificate is not trusted. Add the host to the SSL whitelist under Security, or install the CA certificate.",
+        "unreachable": "iHub cannot reach this address. Check the URL, the port and the firewall.",
+        "timeout": "OpenSearch did not answer within 10 seconds.",
+        "notOpenSearch": "Something answered at this address, but it is not OpenSearch.",
+        "error": "The connection failed. The server log has the details.",
+        "indexOk": "found, data version {{version}}",
+        "indexMissing": "not found. iFinder creates it when its notification center starts.",
+        "indexUnreadable": "could not be read with these credentials",
+        "indexVersion": "found, but data version {{version}} instead of {{expected}}",
+        "button": "Test connection",
+        "connected": "Connected to {{name}} ({{distribution}} {{version}}) in {{ms}} ms.",
+        "indexes": "iFinder's notification indexes:",
+        "connectedShort": "Connection works."
+      },
+      "saved": "Saved. It applies right away, without a restart.",
+      "envForced": "Set by the server",
+      "storage": {
+        "local": "In iHub",
+        "localHelp": "Default. Notifications stay in iHub's own storage.",
+        "opensearch": "In iFinder's notification center (OpenSearch)",
+        "opensearchHelp": "iHub writes its notifications into iFinder's notification indexes with the connection above, so people also see them in the iFinder search bar.",
+        "ifinder": "Through the iFinder API",
+        "ifinderHelp": "Needs an iFinder release that can send notifications to single people over its API."
+      },
+      "title": "OpenSearch",
+      "description": "Connect iHub to an OpenSearch cluster, for example your iFinder's, and choose what iHub keeps there.",
+      "connection": "Connection",
+      "connectionHelp": "One connection for every feature that uses OpenSearch. The password and API key are stored encrypted.",
+      "url": "URL",
+      "authentication": "Sign-in",
+      "auth": {
+        "none": "None",
+        "basic": "User and password",
+        "apiKey": "API key"
+      },
+      "username": "User",
+      "password": "Password",
+      "secretSaved": "Saved – type to replace",
+      "apiKey": "API key",
+      "testing": "Testing…",
+      "notifications": "Where notifications are kept",
+      "notificationsHelp": "Applies right away, without a restart. Notifications stored before stay where they are and are not moved.",
+      "notificationsOff": "The notification center is switched off. Turn it on under",
+      "notAvailable": "Not available yet",
+      "indexNames": "Index names",
+      "notificationsIndex": "Notifications",
+      "statesIndex": "Read and dismissed states",
+      "indexNamesHelp": "Leave empty for iFinder's names. Change them only if your iFinder uses other ones."
     }
   },
   "cloudStorage": {
@@ -15950,7 +16101,12 @@
       "refusedBecause_one": "Not sent to the model: the content rule {{names}} found {{found}}.",
       "refusedBecause_other": "Not sent to the model: the content rules {{names}} found {{found}}.",
       "withdrawnBecause_one": "Withdrawn: the content rule {{names}} found {{found}}.",
-      "withdrawnBecause_other": "Withdrawn: the content rules {{names}} found {{found}}."
+      "withdrawnBecause_other": "Withdrawn: the content rules {{names}} found {{found}}.",
+      "protected": "Protected",
+      "protectedLabel": ": show what was sent as placeholders",
+      "protectedDetail_one": "One value was sent to the model as a placeholder: {{kinds}}.",
+      "protectedDetail_other": "{{count}} values were sent to the model as placeholders: {{kinds}}.",
+      "protectedNonText": "Images, audio and files were sent as they are: they cannot be masked."
     },
     "kinds": {
       "email": "an email address",
@@ -16009,6 +16165,18 @@
     },
     "composer": {
       "found": "Looks like: {{found}}"
+    },
+    "kindNames": {
+      "email": "email addresses",
+      "phone": "phone numbers",
+      "iban": "IBANs",
+      "creditCard": "credit card numbers",
+      "deTaxId": "German tax IDs",
+      "providerKey": "API keys",
+      "privateKey": "private keys",
+      "secret": "keys or passwords of this installation",
+      "word": "listed words",
+      "custom": "values that match a rule"
     }
   },
   "apiErrors": {
@@ -16076,6 +16244,8 @@
     "INTERACTIVE_USER_REQUIRED": "Scheduled tasks need a signed-in person, not a token or agent.",
     "PERMISSION_DENIED": "You are not allowed to do this.",
     "TASK_NOT_FOUND": "The scheduled task was not found.",
+    "NOTIFICATION_NOT_FOUND": "The notification was not found.",
+    "ANNOUNCEMENT_NOT_FOUND": "The announcement was not found.",
     "TASK_MANAGED": "An administrator set up this task for you. Only an administrator can change it.",
     "ASSIGNMENT_NOT_FOUND": "The task set up for users was not found.",
     "RUN_NOT_FOUND": "The run was not found.",
@@ -17470,6 +17640,102 @@
     "done": "Your password was changed. You were signed out on all other devices.",
     "saving": "Changing…",
     "submit": "Change password"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "intro": "What runs now, and what happened while you were away.",
+    "banner": {
+      "hide": "Hide this announcement",
+      "label": "Maintenance announcement",
+      "hideFailed": "The announcement could not be hidden. Please try again."
+    },
+    "bell": {
+      "unread_one": "{{count}} unread",
+      "unread_other": "{{count}} unread",
+      "waiting_one": "{{count}} waiting for you",
+      "waiting_other": "{{count}} waiting for you"
+    },
+    "close": "Close notifications",
+    "empty": {
+      "all": "Nothing new. When a task, workflow or chat finishes while you are away, you find it here.",
+      "filtered": "No notifications match this filter.",
+      "unread": "No unread notifications."
+    },
+    "actionFailed": "That did not work. Please try again.",
+    "error": "Notifications could not be loaded.",
+    "filter": "Filter",
+    "filters": {
+      "all": "All",
+      "announcements": "Announcements",
+      "failures": "Failures",
+      "unread": "Unread",
+      "unreadCount": "Unread · {{count}}"
+    },
+    "fromIFinder": "iFinder",
+    "hide": "Hide",
+    "keptFor": "Your latest 200 notifications are kept for up to 30 days.",
+    "loadMoreError": "More notifications could not be loaded.",
+    "learnMore": "Learn more",
+    "loading": "Loading notifications…",
+    "markAllRead": "Mark all as read",
+    "markRead": "Mark as read",
+    "markUnread": "Mark as unread",
+    "moreFor": "More actions for {{title}}",
+    "mute": {
+      "all": "Tell me everything {{from}}",
+      "failures": "Only failures {{from}}",
+      "never": "Nothing {{from}}",
+      "fromChat": "from this chat",
+      "fromProject": "from this project",
+      "fromTask": "from this task"
+    },
+    "open": {
+      "chat": "Open chat",
+      "default": "Open",
+      "project": "Open project",
+      "run": "Open run",
+      "share": "Open",
+      "task": "Open task"
+    },
+    "remove": "Remove",
+    "retry": "Try again",
+    "sections": {
+      "announcements": "Announcements",
+      "earlier": "Earlier",
+      "today": "Today",
+      "waiting": "Waiting for you"
+    },
+    "showAll": "Show all notifications",
+    "showMore": "Show more",
+    "unread": "Unread",
+    "yesterday": "Yesterday",
+    "taskRun": {
+      "finished": "\"{{taskName}}\" finished",
+      "failed": "\"{{taskName}}\" failed"
+    },
+    "notice": "A task sent you a message",
+    "chat": {
+      "answered": "\"{{chatTitle}}\" has an answer",
+      "answeredUntitled": "Your chat has an answer"
+    },
+    "followUp": {
+      "answered": "A follow-up answered in \"{{chatTitle}}\"",
+      "answeredUntitled": "A follow-up answered in your chat"
+    },
+    "workflow": {
+      "finished": "\"{{workflowName}}\" finished",
+      "failed": "\"{{workflowName}}\" failed"
+    },
+    "share": {
+      "received": "\"{{title}}\" was shared with you",
+      "receivedFrom": "{{sharer}} shared \"{{title}}\" with you"
+    },
+    "project": {
+      "documentsChanged": "Documents in \"{{projectName}}\" changed",
+      "defaultAppChanged": "The default app of \"{{projectName}}\" changed",
+      "added": "You can now use \"{{projectName}}\"",
+      "roleChanged": "Your access to \"{{projectName}}\" changed"
+    }
   },
   "agents": {
     "chat": {
