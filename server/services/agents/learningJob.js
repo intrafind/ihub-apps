@@ -618,6 +618,8 @@ async function pass(agent, { user, trigger, now }, deps) {
     if (!(await repo.get(agent.id))) return false;
     const decidedMeanwhile = async (id, before) => {
       const stored = await store.get(agent.id, id);
+      // An approval that stopped after its change keeps its receipt too.
+      if (stored?.applying && !before?.applying) return true;
       return DECIDED.has(stored?.status) && stored.status !== before?.status;
     };
     const before = new Map(lessons.map(lesson => [lesson.id, lesson]));
@@ -677,6 +679,7 @@ async function decideLocked(
   deps
 ) {
   const store = deps.store || getAgentLessonStore();
+  const memoryStore = deps.memoryStore || getAgentMemoryStore();
   const lesson = await store.get(agent.id, lessonId);
   if (!lesson) throw new ServiceError('LESSON_NOT_FOUND', 'Lesson not found');
   if (lesson.status === 'approved' || lesson.status === 'rejected') {
@@ -684,9 +687,29 @@ async function decideLocked(
   }
   const decidedAt = new Date().toISOString();
   const decidedBy = { id: String(actor?.id ?? ''), name: String(actor?.name || actor?.id || '') };
+  const target = { kind: lesson.kind, agentId: agent.id, repo, memoryStore };
+
+  // An approval stores a receipt with its text before it changes the agent.
+  // When the change was made but the decision was not stored, the next
+  // decision finishes that approval with the receipt's text: nothing is
+  // added again, and a rejection cannot leave the change behind.
+  const receipt = typeof lesson.applying?.text === 'string' ? lesson.applying.text : null;
+  if (receipt && (await targetHolds(target, receipt))) {
+    const finished = await recordApproval(store, lesson, receipt, {
+      applied: await appliedNow(target),
+      decidedAt,
+      decidedBy
+    });
+    if (decision === 'reject') {
+      throw new ServiceError('LESSON_DECIDED', 'The lesson was approved already');
+    }
+    return { lesson: finished, agent: (await repo.get(agent.id)) || agent };
+  }
+
   if (decision === 'reject') {
+    const { applying: _receipt, ...rest } = lesson;
     const updated = {
-      ...lesson,
+      ...rest,
       status: 'rejected',
       decidedAt,
       decidedBy,
@@ -698,13 +721,12 @@ async function decideLocked(
 
   const finalText = plain(text ?? lesson.text, AGENT_LEARNING_LIMITS.lessonChars);
   if (!finalText) throw new ServiceError('VALIDATION_FAILED', 'The lesson cannot be empty');
+  await store.put({ ...lesson, applying: { text: finalText, at: decidedAt } });
   let updatedAgent = agent;
   let applied = {};
-  // An approval whose decision was not stored (a failed write after the
-  // change) is repeated without adding the text a second time.
-  if (lesson.kind === 'instruction' && (await instructionsHold(repo, agent.id, finalText))) {
-    updatedAgent = (await repo.get(agent.id)) || agent;
-    applied = { appliedVersion: updatedAgent?.version ?? null };
+  if (await targetHolds(target, finalText)) {
+    applied = await appliedNow(target);
+    if (lesson.kind === 'instruction') updatedAgent = (await repo.get(agent.id)) || agent;
   } else if (lesson.kind === 'instruction') {
     const { agentContentSchema } = await import('../../validators/agentDefinitionSchema.js');
     updatedAgent = await repo.update(
@@ -721,32 +743,34 @@ async function decideLocked(
     );
     applied = { appliedVersion: updatedAgent?.version ?? null };
   } else {
-    const memoryStore = deps.memoryStore || getAgentMemoryStore();
     const memory = await memoryStore.get(agent.id);
     const before = String(memory.body || '').trimEnd();
-    if (before.split('\n').includes(`- ${finalText}`)) {
-      applied = { appliedMemoryVersion: memory.version ?? null };
-    } else {
-      const body = before ? `${before}\n- ${finalText}` : `- ${finalText}`;
-      if (body.length > MAX_MEMORY_CHARS) {
-        throw new ServiceError('LESSON_DOES_NOT_FIT', 'The memory would get too long');
+    const body = before ? `${before}\n- ${finalText}` : `- ${finalText}`;
+    if (body.length > MAX_MEMORY_CHARS) {
+      throw new ServiceError('LESSON_DOES_NOT_FIT', 'The memory would get too long');
+    }
+    try {
+      const stored = await memoryStore.put(agent.id, body, {
+        actor,
+        expectedVersion: memory.version
+      });
+      applied = { appliedMemoryVersion: stored?.version ?? null };
+    } catch (error) {
+      if (error?.code === 'VERSION_CONFLICT' || error?.code === 'ETAG_MISMATCH') {
+        throw new ServiceError('VERSION_CONFLICT', 'The memory was changed in the meantime');
       }
-      try {
-        const stored = await memoryStore.put(agent.id, body, {
-          actor,
-          expectedVersion: memory.version
-        });
-        applied = { appliedMemoryVersion: stored?.version ?? null };
-      } catch (error) {
-        if (error?.code === 'VERSION_CONFLICT' || error?.code === 'ETAG_MISMATCH') {
-          throw new ServiceError('VERSION_CONFLICT', 'The memory was changed in the meantime');
-        }
-        throw error;
-      }
+      throw error;
     }
   }
+  const updated = await recordApproval(store, lesson, finalText, { applied, decidedAt, decidedBy });
+  return { lesson: updated, agent: updatedAgent || agent };
+}
+
+/** Store the approval of a lesson whose text is in the agent now; the receipt goes. */
+async function recordApproval(store, lesson, finalText, { applied, decidedAt, decidedBy }) {
+  const { applying: _receipt, ...rest } = lesson;
   const updated = {
-    ...lesson,
+    ...rest,
     ...applied,
     status: 'approved',
     ...(finalText !== lesson.text ? { text: finalText, editedText: true } : {}),
@@ -754,7 +778,26 @@ async function decideLocked(
     decidedBy
   };
   await store.put(updated);
-  return { lesson: updated, agent: updatedAgent || agent };
+  return updated;
+}
+
+/** Whether the lesson's target (instructions or memory) holds the text already. */
+async function targetHolds({ kind, agentId, repo, memoryStore }, text) {
+  if (kind === 'instruction') return instructionsHold(repo, agentId, text);
+  const memory = await memoryStore.get(agentId);
+  return String(memory?.body || '')
+    .split('\n')
+    .includes(`- ${text}`);
+}
+
+/** The version of the target as it is now, as an approval records it. */
+async function appliedNow({ kind, agentId, repo, memoryStore }) {
+  if (kind === 'instruction') {
+    const current = await repo.get(agentId);
+    return { appliedVersion: current?.version ?? null };
+  }
+  const memory = await memoryStore.get(agentId);
+  return { appliedMemoryVersion: memory?.version ?? null };
 }
 
 /** Whether the agent's instructions hold the text as a paragraph of its own already. */
