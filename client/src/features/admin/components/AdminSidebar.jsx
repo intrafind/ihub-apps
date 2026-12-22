@@ -19,7 +19,7 @@ import {
   getAdminNavSections,
   withRoutingReviewsNav
 } from './AdminSidebarNavData';
-import { isFullAdmin, isRoutingReviewerOnly } from '../utils/adminAccess';
+import { isContentAdminOnly, isFullAdmin, isRoutingReviewerOnly } from '../utils/adminAccess';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import { useAuth } from '../../../shared/contexts/AuthContext';
@@ -241,9 +241,7 @@ export default function AdminSidebar({ onMobileToggle }) {
   const adminPages = platformConfig?.admin?.pages || {};
   const showAdminPage = key => adminPages[key] !== false;
 
-  // Check if user is content-admin-only (has contentAdmin but not full adminAccess)
-  const isContentAdminOnly =
-    user?.permissions?.contentAdmin && !user?.permissions?.adminAccess && !user?.isAdmin;
+  const contentAdminOnly = isContentAdminOnly(user);
   // A reviewer of approval requests with no other admin rights (#4515).
   const reviewerOnly = isRoutingReviewerOnly(user);
 
@@ -263,7 +261,7 @@ export default function AdminSidebar({ onMobileToggle }) {
   // Filter sections for content-admin-only users
   if (reviewerOnly) {
     sections = withRoutingReviewsNav([], t);
-  } else if (isContentAdminOnly) {
+  } else if (contentAdminOnly) {
     sections = contentAdminNavSections(sections);
     if (user?.isRoutingReviewer) sections = withRoutingReviewsNav(sections, t);
   }

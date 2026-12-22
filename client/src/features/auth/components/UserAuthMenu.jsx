@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { adminHomePath } from '../../admin/utils/adminAccess';
+import { adminHomePath, canOpenAdminArea } from '../../admin/utils/adminAccess';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import MyUsagePanel from '../../../shared/components/MyUsagePanel';
 import { useTranslation } from 'react-i18next';
@@ -149,13 +149,9 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
     );
   }
 
-  // Use the backend-calculated isAdmin flag instead of hardcoded group names.
-  // Content admins (permissions.contentAdmin) aren't full admins (isAdmin) but
-  // must still reach the admin area to manage apps/prompts/projects (issue #1923).
-  const isAdmin = user?.isAdmin === true;
-  const isContentAdmin = user?.permissions?.contentAdmin === true;
-  // Reviewers of approval requests (#4515) reach just their requests.
-  const canAccessAdmin = isAdmin || isContentAdmin || user?.isRoutingReviewer === true;
+  // From the backend-calculated flags, never from group names: full admins,
+  // content admins (#1923) and reviewers of approval requests (#4515).
+  const canAccessAdmin = canOpenAdminArea(user);
 
   // Help (`/help`): the user pages of the documentation, for every viewer while the feature is on.
   // Admins find every page under Admin → Documentation.

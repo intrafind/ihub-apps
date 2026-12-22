@@ -716,10 +716,11 @@ iHub product counters & gauges:
   level). Alert on a rising share of `timeout` and `error`: those messages take the default route.
   The call itself is a model call with purpose `routing-judge` and its own span
 - `ihub.routing.reviews` - counter of the approval requests of enforce mode, by
-  `routing.review_outcome`: `requested`, `approved`, `rejected` or `withdrawn`. A growing gap
+  `routing.review_outcome`: `requested`, `approved`, `rejected` or `withdrawn`; decisions also carry
+  `routing.decided_as`: `admin`, or `reviewer` for a member of a reviewer group. A growing gap
   between `requested` and the decisions means requests wait; many `approved` for one model suggest
   clearing it higher. Each step is also an audit entry (resource `modelRouting`), as is each time
-  an administrator opens the shared chat
+  someone opens the shared chat or downloads a file; reads and decisions record `actingAs` (`admin` or `reviewer`)
 - `ihub.routing.detector_errors` - counter of the turns whose sensitivity check failed; such a turn
   counts at least at the policy's `unsure.detectorError` level (an app or group minimum can raise
   it further). A rising count means the checks are broken

@@ -82,25 +82,3 @@ export function inReviewerScope(review, scopes) {
 export function isRoutingReviewer(user, policy) {
   return reviewerScopesOf(user, policy) !== null;
 }
-
-/**
- * The reviewer groups whose scope holds a request: the people told about a
- * new request besides the admins, who review every request and are not
- * listed.
- *
- * @param {Object} review
- * @param {Object|null} policy
- * @returns {string[]} The reviewer groups whose scope holds the request
- */
-export function reviewerGroupsFor(review, policy) {
-  const groups = new Set();
-  for (const entry of policy?.review?.reviewers || []) {
-    const scope = {
-      levels: listOf(entry?.levels),
-      apps: listOf(entry?.apps),
-      requesterGroups: listOf(entry?.requesterGroups)
-    };
-    if (inReviewerScope(review, [scope])) listOf(entry?.groups).forEach(g => groups.add(g));
-  }
-  return [...groups];
-}

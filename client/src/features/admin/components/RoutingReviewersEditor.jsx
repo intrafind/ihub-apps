@@ -14,6 +14,11 @@ import {
 } from './formStyles';
 import { toggleIn } from '../utils/modelRoutingForm';
 
+/** Whether an entry can be saved: it must name at least one group that reviews. */
+export function reviewerEntryComplete(entry) {
+  return Array.isArray(entry?.groups) && entry.groups.length > 0;
+}
+
 /**
  * Admin → Models → Routing: reviewer groups of approval requests (#4515).
  * Each entry names the groups whose members review and the requests they see:
@@ -57,97 +62,133 @@ export default function RoutingReviewersEditor({
           )}
         </p>
       </div>
-      {reviewers.map((entry, index) => (
-        <fieldset
-          key={keys.list[index]}
-          className="space-y-3 rounded-md border border-border p-4"
-          data-testid={`routing-reviewer-${index}`}
-        >
-          <legend className="sr-only">
-            {entry.name ||
-              t('admin.modelRouting.reviewers.entry', 'Reviewer group {{number}}', {
-                number: index + 1
-              })}
-          </legend>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className={LABEL_CLASS} htmlFor={`reviewer-name-${index}`}>
-                {t('admin.modelRouting.reviewers.name', 'Name')}
-              </label>
-              <input
-                id={`reviewer-name-${index}`}
-                className={INPUT_CLASS}
-                value={entry.name || ''}
-                maxLength={200}
-                onChange={event => change(index, { name: event.target.value })}
-              />
-            </div>
-            <div>
-              <label className={LABEL_CLASS} htmlFor={`reviewer-groups-${index}`}>
-                {t('admin.modelRouting.reviewers.groups', 'Groups that review')}
-              </label>
-              <LinesTextarea
-                id={`reviewer-groups-${index}`}
-                rows={2}
-                className={MONO_INPUT_CLASS}
-                lines={entry.groups}
-                onLines={groups => change(index, { groups })}
-              />
-            </div>
-          </div>
-          <div>
-            <span className={LABEL_CLASS} id={`reviewer-levels-${index}`}>
-              {t('admin.modelRouting.reviewers.levels', 'Levels')}
-            </span>
-            <div
-              className="mt-1 flex flex-wrap gap-x-4 gap-y-2"
-              role="group"
-              aria-labelledby={`reviewer-levels-${index}`}
-            >
-              {levels.map(level => (
-                <label key={level.id} className="inline-flex items-center gap-2 text-sm text-fg">
-                  <input
-                    type="checkbox"
-                    className={CHECKBOX_CLASS}
-                    checked={(entry.levels || []).includes(level.id)}
-                    onChange={() => change(index, { levels: toggleIn(entry.levels, level.id) })}
-                  />
-                  {levelName(level.id)}
+      {reviewers.map((entry, index) => {
+        const groupsMissing = !reviewerEntryComplete(entry);
+        // Levels the entry names that the settings no longer have: shown so they can be unticked.
+        const unknownLevels = (entry.levels || []).filter(
+          id => !levels.some(level => level.id === id)
+        );
+        return (
+          <fieldset
+            key={keys.list[index]}
+            className="space-y-3 rounded-md border border-border p-4"
+            data-testid={`routing-reviewer-${index}`}
+          >
+            <legend className="sr-only">
+              {entry.name ||
+                t('admin.modelRouting.reviewers.entry', 'Reviewer group {{number}}', {
+                  number: index + 1
+                })}
+            </legend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className={LABEL_CLASS} htmlFor={`reviewer-name-${index}`}>
+                  {t('admin.modelRouting.reviewers.name', 'Name')}
                 </label>
-              ))}
+                <input
+                  id={`reviewer-name-${index}`}
+                  className={INPUT_CLASS}
+                  value={entry.name || ''}
+                  maxLength={200}
+                  onChange={event => change(index, { name: event.target.value })}
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLASS} htmlFor={`reviewer-groups-${index}`}>
+                  {t('admin.modelRouting.reviewers.groups', 'Groups that review')}
+                </label>
+                <LinesTextarea
+                  id={`reviewer-groups-${index}`}
+                  rows={2}
+                  className={MONO_INPUT_CLASS}
+                  lines={entry.groups}
+                  onLines={groups => change(index, { groups })}
+                  aria-invalid={groupsMissing || undefined}
+                  aria-describedby={`reviewer-groups-help-${index}`}
+                />
+                <p
+                  id={`reviewer-groups-help-${index}`}
+                  className={groupsMissing ? 'mt-1 text-xs text-danger' : HELP_CLASS}
+                >
+                  {groupsMissing
+                    ? t(
+                        'admin.modelRouting.reviewers.groupsMissing',
+                        'Name at least one group, or remove this reviewer group, to save.'
+                      )
+                    : t(
+                        'admin.modelRouting.reviewers.groupsHelp',
+                        'Group IDs, one per line. Only direct members count, not members of groups that inherit from it.'
+                      )}
+                </p>
+              </div>
             </div>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className={LABEL_CLASS} htmlFor={`reviewer-apps-${index}`}>
-                {t('admin.modelRouting.reviewers.apps', 'Apps (IDs)')}
-              </label>
-              <LinesTextarea
-                id={`reviewer-apps-${index}`}
-                rows={2}
-                className={MONO_INPUT_CLASS}
-                lines={entry.apps}
-                onLines={apps => change(index, { apps })}
-              />
+              <span className={LABEL_CLASS} id={`reviewer-levels-${index}`}>
+                {t('admin.modelRouting.reviewers.levels', 'Levels')}
+              </span>
+              <div
+                className="mt-1 flex flex-wrap gap-x-4 gap-y-2"
+                role="group"
+                aria-labelledby={`reviewer-levels-${index}`}
+              >
+                {levels.map(level => (
+                  <label key={level.id} className="inline-flex items-center gap-2 text-sm text-fg">
+                    <input
+                      type="checkbox"
+                      className={CHECKBOX_CLASS}
+                      checked={(entry.levels || []).includes(level.id)}
+                      onChange={() => change(index, { levels: toggleIn(entry.levels, level.id) })}
+                    />
+                    {levelName(level.id)}
+                  </label>
+                ))}
+                {unknownLevels.map(id => (
+                  <label key={id} className="inline-flex items-center gap-2 text-sm text-danger">
+                    <input
+                      type="checkbox"
+                      className={CHECKBOX_CLASS}
+                      checked
+                      onChange={() => change(index, { levels: toggleIn(entry.levels, id) })}
+                    />
+                    {t('admin.modelRouting.reviewers.unknownLevel', '{{id}} (no such level)', {
+                      id
+                    })}
+                  </label>
+                ))}
+              </div>
             </div>
-            <div>
-              <label className={LABEL_CLASS} htmlFor={`reviewer-requester-groups-${index}`}>
-                {t('admin.modelRouting.reviewers.requesterGroups', 'Requests from these groups')}
-              </label>
-              <LinesTextarea
-                id={`reviewer-requester-groups-${index}`}
-                rows={2}
-                className={MONO_INPUT_CLASS}
-                lines={entry.requesterGroups}
-                onLines={requesterGroups => change(index, { requesterGroups })}
-              />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className={LABEL_CLASS} htmlFor={`reviewer-apps-${index}`}>
+                  {t('admin.modelRouting.reviewers.apps', 'Apps (IDs)')}
+                </label>
+                <LinesTextarea
+                  id={`reviewer-apps-${index}`}
+                  rows={2}
+                  className={MONO_INPUT_CLASS}
+                  lines={entry.apps}
+                  onLines={apps => change(index, { apps })}
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLASS} htmlFor={`reviewer-requester-groups-${index}`}>
+                  {t('admin.modelRouting.reviewers.requesterGroups', 'Requests from these groups')}
+                </label>
+                <LinesTextarea
+                  id={`reviewer-requester-groups-${index}`}
+                  rows={2}
+                  className={MONO_INPUT_CLASS}
+                  lines={entry.requesterGroups}
+                  onLines={requesterGroups => change(index, { requesterGroups })}
+                />
+              </div>
             </div>
-          </div>
-          <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => remove(index)}>
-            {t('admin.modelRouting.reviewers.remove', 'Remove reviewer group')}
-          </button>
-        </fieldset>
-      ))}
+            <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => remove(index)}>
+              {t('admin.modelRouting.reviewers.remove', 'Remove reviewer group')}
+            </button>
+          </fieldset>
+        );
+      })}
       <button
         type="button"
         className={SECONDARY_BUTTON_CLASS}

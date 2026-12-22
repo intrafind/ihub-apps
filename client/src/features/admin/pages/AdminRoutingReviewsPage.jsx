@@ -9,7 +9,7 @@ import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import AdminLoadGate from '../components/AdminLoadGate';
 import ModelsTabsHeader from '../components/ModelsTabsHeader';
 import { useAuth } from '../../../shared/contexts/AuthContext';
-import { isRoutingReviewerOnly } from '../utils/adminAccess';
+import { isFullAdmin } from '../utils/adminAccess';
 import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import {
   INPUT_CLASS,
@@ -443,7 +443,8 @@ function ReviewDetail({ review, language, levelName, kindLabel, onDecided, onBac
 function AdminRoutingReviewsPage() {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
-  const reviewerOnly = isRoutingReviewerOnly(user);
+  // The Models tabs lead to pages only full admins may open.
+  const fullAdmin = isFullAdmin(user);
   const navigate = useNavigate();
   const { reviewId } = useParams();
   const language = i18n.language || 'en';
@@ -512,7 +513,7 @@ function AdminRoutingReviewsPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      {reviewerOnly ? (
+      {!fullAdmin ? (
         <div className="mb-6">
           <h1 className="text-2xl font-semibold text-fg">
             {t('admin.routingReviews.title', 'Approval requests')}

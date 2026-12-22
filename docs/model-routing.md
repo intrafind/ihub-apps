@@ -345,14 +345,20 @@ members review, and which requests they see:
 - **Requests from these groups**: the groups of the user who asked, as they were at that time.
 
 Leave a field empty to match every request. A request must match all fields that are filled in.
+Groups are group IDs, and only direct members count: members of a group that inherits from
+`legal` are not members of `legal` here. An entry must name at least one group that reviews.
 For example, the legal team reviews Strictly confidential chats of the contract apps, and HR
 reviews requests from the HR group.
 
 Reviewers open **Approval requests** from the admin link in their user menu. They see only the
 requests that match their entry, and they get no other admin rights: they cannot change routing,
 levels or models. A request outside their entry cannot be opened. They read the copy, download
-files and decide as administrators do, with the same audit entries. Administrators still see and
+files and decide as administrators do. The audit entries say whether someone acted as an
+administrator or as a reviewer (`actingAs`). Administrators still see and
 decide every request, including those no reviewer group matches. Nobody decides their own request.
+
+To match **Requests from these groups**, each request keeps the groups the user had when they
+asked, for as long as the request's record is kept. The groups are never shown to reviewers.
 
 Reviewers are members who sign in themselves. Personal API keys, apps acting for a user and agents
 never review, whatever groups they carry.

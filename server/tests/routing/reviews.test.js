@@ -38,6 +38,8 @@ const {
 } = await import('../../services/routing/RoutingReviewService.js');
 const { enforceManualPick } = await import('../../services/routing/enforceTurn.js');
 const { modelRoutingConfigSchema } = await import('../../validators/modelRoutingConfigSchema.js');
+const { inReviewerScope, reviewerScopesOf, ALL_REQUESTS } =
+  await import('../../services/routing/reviewers.js');
 const { default: userRoutes } = await import('../../routes/routing/routingReviews.js');
 const { default: registerAdminRoutes } = await import('../../routes/admin/routingReviews.js');
 const { flushAuditLog, queryAuditLog } = await import('../../services/AuditLogService.js');
@@ -664,6 +666,128 @@ describe('reviewer groups (#4515)', () => {
       (await as('lena', 'post', `/api/admin/routing-reviews/${own.id}/_approve`)).status,
       403,
       'nobody decides their own request'
+    );
+  });
+
+  it('refuses a rejection outside the scope', async () => {
+    withReviewers();
+    const otherApp = await service.create({
+      user: USERS.bob,
+      chatId: 'chat-3',
+      appId: 'other',
+      modelId: 'cloud',
+      level: 'confidential',
+      reason: 'Needs it',
+      content
+    });
+    const res = await as('lena', 'post', `/api/admin/routing-reviews/${otherApp.id}/_reject`).send({
+      rejectReason: 'other'
+    });
+    assert.equal(res.status, 404);
+    assert.equal((await service.get(otherApp.id)).status, 'open');
+  });
+
+  it('checks the scope on the record it decides, not on an earlier read', async () => {
+    withReviewers();
+    // Lena looked at a confidential request; it was withdrawn and filed again
+    // at a level outside her scope before her decision reached the store.
+    const seen = await file(USERS.alice, 'chat-1');
+    await service.withdraw(seen.id, USERS.alice);
+    const refiled = await service.create({
+      user: USERS.alice,
+      chatId: 'chat-1',
+      appId: 'desk',
+      modelId: 'cloud',
+      level: 'strictly-confidential',
+      reason: 'Needs it',
+      content
+    });
+    assert.equal(refiled.id, seen.id, 'same id for the same chat');
+    const scopes = reviewerScopesOf(USERS.lena, currentPolicy);
+    await assert.rejects(
+      service.decide(seen.id, {
+        decision: 'approved',
+        admin: USERS.lena,
+        authorize: review => inReviewerScope(review, scopes)
+      }),
+      { code: 'REVIEW_NOT_FOUND' }
+    );
+    assert.equal((await service.get(seen.id)).status, 'open', 'nothing was decided');
+    assert.equal(
+      (await as('lena', 'post', `/api/admin/routing-reviews/${seen.id}/_approve`)).status,
+      404
+    );
+  });
+
+  it('records whether a decision came from an admin or a reviewer', async () => {
+    withReviewers();
+    const since = new Date().toISOString();
+    const inLegal = await file(USERS.alice, 'chat-1');
+    assert.equal(
+      (await as('lena', 'post', `/api/admin/routing-reviews/${inLegal.id}/_approve`)).status,
+      200
+    );
+    const other = await file(USERS.bob, 'chat-2');
+    assert.equal(
+      (await as('admin', 'post', `/api/admin/routing-reviews/${other.id}/_approve`)).status,
+      200
+    );
+    await flushAuditLog();
+    const { entries } = await queryAuditLog({ resource: 'modelRouting' });
+    const decision = id =>
+      entries.find(
+        entry => entry.action === 'requestDecision' && entry.ts >= since && entry.resourceId === id
+      );
+    assert.equal(decision(inLegal.id)?.details?.actingAs, 'reviewer');
+    assert.equal(decision(other.id)?.details?.actingAs, 'admin');
+  });
+
+  it('matches scopes field by field', () => {
+    withReviewers();
+    const scopes = reviewerScopesOf(USERS.lena, currentPolicy);
+    const review = (patch = {}) => ({
+      level: 'confidential',
+      appId: 'desk',
+      requester: { id: 'x', groups: ['users'] },
+      ...patch
+    });
+    assert.equal(reviewerScopesOf(USERS.admin, currentPolicy), ALL_REQUESTS);
+    assert.equal(reviewerScopesOf(USERS.alice, currentPolicy), null);
+    assert.equal(inReviewerScope(review(), scopes), true);
+    assert.equal(inReviewerScope(review({ appId: null }), scopes), false, 'no app, no app match');
+    assert.equal(inReviewerScope(review({ level: 'internal' }), scopes), false);
+    const hr = reviewerScopesOf(USERS.hanna, currentPolicy);
+    assert.equal(
+      inReviewerScope(review({ requester: { id: 'old' } }), hr),
+      false,
+      'an older request without groups matches no requesterGroups'
+    );
+    assert.equal(
+      inReviewerScope(review({ requester: { id: 'x', groups: ['hr-staff'] } }), hr),
+      true
+    );
+    const anything = [{ levels: [], apps: [], requesterGroups: [] }];
+    assert.equal(
+      inReviewerScope(review({ appId: null, requester: { id: 'old' } }), anything),
+      true,
+      'an entry with empty fields matches every request'
+    );
+  });
+
+  it('answers 404 for a file download outside the scope', async () => {
+    withReviewers();
+    const otherApp = await service.create({
+      user: USERS.bob,
+      chatId: 'chat-3',
+      appId: 'other',
+      modelId: 'cloud',
+      level: 'confidential',
+      reason: 'Needs it',
+      content
+    });
+    assert.equal(
+      (await as('lena', 'get', `/api/admin/routing-reviews/${otherApp.id}/files/some-file`)).status,
+      404
     );
   });
 

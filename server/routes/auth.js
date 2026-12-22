@@ -685,7 +685,8 @@ export default function registerAuthRoutes(app) {
         groups: req.user.groups,
         permissions: req.user.permissions,
         isAdmin: req.user.isAdmin,
-        // Reviews approval requests of model routing without being an admin.
+        // May review approval requests of model routing (#4515): true for
+        // admins too, who review every request.
         isRoutingReviewer: isRoutingReviewer(req.user, configCache.getModelRouting?.() || null),
         authenticated: req.user.authenticated,
         authMethod: req.user.authMethod
@@ -957,8 +958,9 @@ export default function registerAuthRoutes(app) {
               // content-admin-only users (issue #1923). Mirrors /api/auth/user.
               permissions: req.user.permissions,
               isAdmin: req.user.isAdmin,
-              // Reviews approval requests of model routing (#4515): the admin
-              // area then shows them Approval requests and nothing else.
+              // May review approval requests of model routing (#4515); true for
+              // admins too. Without other admin rights the admin area shows
+              // Approval requests and nothing else.
               isRoutingReviewer: isRoutingReviewer(
                 req.user,
                 configCache.getModelRouting?.() || null

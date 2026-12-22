@@ -422,18 +422,24 @@ export class RoutingReviewService {
    * @param {string|null} [params.note]
    * @param {string|null} [params.rejectReason] - One of {@link REJECT_REASONS}
    * @param {number} [params.approvalDays=7]
+   * @param {(review: Object) => boolean} [params.authorize] - Checked on the very
+   *   record that is written: a request outside the decider's scope (also one
+   *   withdrawn and filed again since the caller looked) counts as not found.
    * @returns {Promise<Object>}
    */
-  async decide(id, { decision, admin, note = null, rejectReason = null, approvalDays = 7 }) {
+  async decide(
+    id,
+    { decision, admin, note = null, rejectReason = null, approvalDays = 7, authorize = null }
+  ) {
     const doc = isReviewId(id) ? await this._docs().get(REVIEWS_NAMESPACE, id) : null;
     const current = doc?.data;
-    if (!current) {
+    if (!current || (authorize && !authorize(current))) {
       throw new RoutingReviewError('REVIEW_NOT_FOUND', 'Approval request not found', 404);
     }
     if (current.requester.id === String(admin?.id)) {
       throw new RoutingReviewError(
         'REVIEW_OWN_REQUEST',
-        'Another admin must decide your own approval request',
+        'Someone else must decide your own approval request',
         403
       );
     }

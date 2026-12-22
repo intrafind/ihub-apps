@@ -12,7 +12,9 @@ import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import ModelsTabsHeader from '../components/ModelsTabsHeader';
 import LinesTextarea from '../components/LinesTextarea';
-import RoutingReviewersEditor from '../components/RoutingReviewersEditor';
+import RoutingReviewersEditor, {
+  reviewerEntryComplete
+} from '../components/RoutingReviewersEditor';
 import Switch from '../../../shared/components/Switch';
 import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import {
@@ -991,6 +993,7 @@ function AdminModelRoutingPage() {
             dirty={dirty}
             saving={saving}
             onSave={save}
+            saveDisabled={!(draft.review?.reviewers || []).every(reviewerEntryComplete)}
             onDiscard={() => setDraft(structuredClone(view.config))}
           />
         </div>
