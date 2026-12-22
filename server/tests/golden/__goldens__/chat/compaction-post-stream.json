@@ -2506,7 +2506,22 @@
       "status": "active",
       "taintedAt": "<ts>",
       "title": "Read volumes 1 to 3 of the archive.",
-      "titleSetByUser": false
+      "titleSetByUser": false,
+      "tokenUsage": {
+        "answers": {
+          "inputTokens": 36900,
+          "outputTokens": 38
+        },
+        "helpers": {
+          "inputTokens": 8000,
+          "outputTokens": 20
+        },
+        "subAgents": {
+          "count": 0,
+          "inputTokens": 0,
+          "outputTokens": 0
+        }
+      }
     },
     "messages": [
       {
