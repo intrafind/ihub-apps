@@ -1045,7 +1045,8 @@
       "offer": "{{requested}} ist gerade ausgelastet oder nicht erreichbar. {{offered}} kann stattdessen antworten.",
       "offerUnnamed": "Das Modell ist gerade ausgelastet oder nicht erreichbar. {{offered}} kann stattdessen antworten.",
       "accept": "Mit {{offered}} antworten",
-      "retry": "Erneut versuchen"
+      "retry": "Erneut versuchen",
+      "always": "Immer in diesem Chat: selbst zu einem anderen Modell wechseln, wenn eines ausgelastet ist"
     },
     "user": "Sie",
     "assistant": "Assistent",

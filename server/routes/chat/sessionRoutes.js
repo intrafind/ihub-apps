@@ -130,6 +130,7 @@ export function turnRequestOf(req) {
     toolApprovalCapable: req.body.toolApprovalCapable,
     guardrailConfirmation: req.body.guardrailConfirmation,
     failoverFrom: req.body.failoverFrom,
+    failoverAlways: req.body.failoverAlways,
     clearanceOverride: req.body.clearanceOverride,
     // A message somebody sent: the only origin this route has.
     origin: 'person',

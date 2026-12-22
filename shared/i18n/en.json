@@ -11912,7 +11912,8 @@
       "offer": "{{requested}} is busy or not reachable right now. {{offered}} can answer instead.",
       "offerUnnamed": "The model is busy or not reachable right now. {{offered}} can answer instead.",
       "accept": "Answer with {{offered}}",
-      "retry": "Try again"
+      "retry": "Try again",
+      "always": "Every time in this chat: switch to another model on its own when one is busy"
     },
     "user": "You",
     "assistant": "Assistant",

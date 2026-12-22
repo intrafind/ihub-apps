@@ -141,6 +141,9 @@ again. Set the mode to `auto`, and iHub switches on its own and says so in **Abo
 
 - Only models cleared for the same level take over, and an internal model never fails over to an
   external one.
+- A model is offered only when the user's usage limit and the guardrails for it let the message
+  through.
+- Users can tick **Every time in this chat**, and later failovers in that chat happen on their own.
 - Models that keep failing are skipped for a minute.
 
 **Automatic** switches among the models it may pick, with no list. For a model picked by hand,
