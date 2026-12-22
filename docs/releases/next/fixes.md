@@ -22,3 +22,11 @@ itself. This includes the shipped **iFinder Search** and **Outlook Reply** apps.
 **For:** users
 
 A deck the assistant rebuilt from a designed PDF could have far more slides than the PDF had pages. The label above each heading became a slide of its own, and the real headings were missing. Now each page gives one slide with its heading as title, and the label stays a small label on that slide.
+
+## Apps: the app editor no longer scrolls the whole page away
+
+**For:** admins
+
+When you chose a section in the list beside the app editor, such as **What users can change**, the
+whole admin page moved up. The navigation left the screen and the lower part of the window stayed
+empty. Now only the editor scrolls.
