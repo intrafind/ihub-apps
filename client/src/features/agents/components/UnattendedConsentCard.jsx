@@ -20,6 +20,8 @@ import { errorMessage } from '../../tasks/utils/taskFormat';
  * @param {string} props.agentId
  * @param {{givenBy: {name: string|null, id: string}, givenAt: string, current: boolean}|null} props.consent
  * @param {(consent: Object|null) => void} [props.onChange]
+ * @param {string|null} [props.updatedAt] - when the agent shown was last changed: the
+ *   consent is refused when it changed since
  * @param {boolean} [props.scopeUnsaved] - a change to what the consent covers is not saved
  *   yet: the consent would cover the stored agent, so it is given only after saving
  */
@@ -27,7 +29,8 @@ export default function UnattendedConsentCard({
   agentId,
   consent,
   onChange,
-  scopeUnsaved = false
+  scopeUnsaved = false,
+  updatedAt = null
 }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
@@ -42,7 +45,7 @@ export default function UnattendedConsentCard({
     setBusy(true);
     setError(null);
     try {
-      const given = await giveUnattendedConsent(agentId);
+      const given = await giveUnattendedConsent(agentId, updatedAt ? { updatedAt } : {});
       setConfirming(false);
       onChange?.(given);
       announce(t('agents.consent.onText'));

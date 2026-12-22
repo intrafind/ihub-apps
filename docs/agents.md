@@ -339,9 +339,11 @@ If you trust the agent with this, you can let it act without asking:
 2. Under **Act without asking when nobody is present**, select **Let it act without asking**.
 3. Type the word the dialog shows, and confirm.
 
-The card then says who allowed it and when. It stops counting when you add a tool or connected
-system to the agent, or change its skills or fixed workflow; then the agent skips such steps again
-until you allow it again. Changing its instructions keeps it. A run that started before such a
+The card then says who allowed it and when. It ends when you save the agent with a new tool or
+connected system, or with other skills or another fixed workflow; then the agent skips such steps
+again until you allow it again. Undoing the change does not bring it back. Changing its
+instructions keeps it. If the agent was changed since you opened it, iHub asks you to look at it
+again before you allow it. A run that started before such a
 change is not covered either. Select **Withdraw permission** to withdraw it. For a provided agent, an administrator gives it under **Admin → Agents**.
 
 Your permission covers only your own tasks. When you share the agent, the tasks of the people you
