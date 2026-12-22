@@ -43,6 +43,7 @@ export default function TaskAgentField({
   const [confirmDetach, setConfirmDetach] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const announce = useAnnounce();
 
   // An error is said through the page's one live region.
@@ -54,6 +55,9 @@ export default function TaskAgentField({
   // An admin may also let the task run as a provided agent with its own identity.
   const isAdmin = user?.isAdmin === true || user?.permissions?.adminAccess === true;
 
+  // A failed load is not an empty list: the picker says so and loads again
+  // when it is opened again.
+  const [loadAttempt, setLoadAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
     const ownIdentity = isAdmin
@@ -69,12 +73,17 @@ export default function TaskAgentField({
           ...mine.filter(agent => !identityIds.has(agent.id)),
           ...ofIdentity.map(agent => ({ ...agent, ownIdentity: true }))
         ]);
+        setLoadFailed(false);
       })
-      .catch(() => !cancelled && setAgents([]));
+      .catch(() => {
+        if (cancelled) return;
+        setAgents([]);
+        setLoadFailed(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, [isAdmin]);
+  }, [isAdmin, loadAttempt]);
 
   // A fixed agent's run is its workflow, which a scheduled run does not start.
   const usable = (agents || []).filter(agent => !agent.suspended && agent.mode !== 'fixed');
@@ -130,6 +139,7 @@ export default function TaskAgentField({
               onClick={() => {
                 setChoice(usable[0]?.id || '');
                 setError(null);
+                if (loadFailed) setLoadAttempt(n => n + 1);
                 setPicking(true);
               }}
             >
@@ -141,7 +151,7 @@ export default function TaskAgentField({
       )}
       {error && !picking && !confirmDetach && <p className="mt-2 text-sm text-danger">{error}</p>}
 
-      <Modal isOpen={picking} onClose={() => setPicking(false)}>
+      <Modal isOpen={picking} onClose={() => setPicking(false)} labelledBy={`${baseId}-title`}>
         <form
           className="p-6 space-y-4"
           onSubmit={event => {
@@ -178,6 +188,10 @@ export default function TaskAgentField({
                 ))}
               </select>
             </div>
+          ) : loadFailed ? (
+            <p role="alert" className="text-sm text-danger">
+              {t('scheduledTasks.agent.loadFailed')}
+            </p>
           ) : (
             <p className="text-sm text-fg-secondary">{t('scheduledTasks.agent.noAgents')}</p>
           )}
@@ -197,9 +211,15 @@ export default function TaskAgentField({
         </form>
       </Modal>
 
-      <Modal isOpen={confirmDetach} onClose={() => setConfirmDetach(false)}>
+      <Modal
+        isOpen={confirmDetach}
+        onClose={() => setConfirmDetach(false)}
+        labelledBy={`${baseId}-detach-title`}
+      >
         <div className="p-6 space-y-4">
-          <h2 className="text-lg font-semibold text-fg">{t('scheduledTasks.agent.detachTitle')}</h2>
+          <h2 id={`${baseId}-detach-title`} className="text-lg font-semibold text-fg">
+            {t('scheduledTasks.agent.detachTitle')}
+          </h2>
           <p className="text-sm text-fg-secondary">
             {t('scheduledTasks.agent.detachText', { app: appName })}
           </p>
