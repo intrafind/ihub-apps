@@ -119,6 +119,33 @@ describe('a chat that is still working', () => {
   });
 });
 
+describe('a chat with an agent', () => {
+  test('names the agent, and never shows its id', async () => {
+    const named = 'agt_' + 'a'.repeat(32);
+    const gone = 'agt_' + 'b'.repeat(32);
+    mockApi.fetchChats.mockResolvedValue({
+      items: [
+        {
+          ...chatDoc('chat-1', 'My week'),
+          appId: named,
+          agent: { id: named, kind: 'conversation', name: 'Weekly report' }
+        },
+        {
+          ...chatDoc('chat-2', 'Old one'),
+          appId: gone,
+          agent: { id: gone, kind: 'conversation' }
+        }
+      ],
+      nextCursor: null
+    });
+    await renderPage();
+
+    expect(await screen.findByText('Weekly report')).toBeInTheDocument();
+    expect(screen.getByText('Agent')).toBeInTheDocument();
+    expect(screen.queryByText(/agt_/)).not.toBeInTheDocument();
+  });
+});
+
 describe('the header count', () => {
   test('says how many are loaded, not that the page size is the total', async () => {
     // A cursor-paged API has no cheap total. Printing the page size as one puts

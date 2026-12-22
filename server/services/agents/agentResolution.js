@@ -139,6 +139,37 @@ export function agentAccessFor(agent, user, { lookupOwner = lookupAgentOwner } =
   return { permissions, owner: info.principal || null };
 }
 
+/**
+ * How the agents of a list of chats are shown: name, icon and colour of each
+ * one the caller may see. An agent that is gone, or that they can no longer
+ * see, is left out. Each agent is read once.
+ *
+ * @param {Object[]} chats - Stored chats; a chat of an agent has its id as `appId`.
+ * @param {Object} user - `req.user` with resolved permissions.
+ * @param {Object} [options] - `repository` and `lookupOwner`, for tests.
+ * @returns {Promise<Map<string, {name: string, icon?: string, color?: string}>>} By agent id.
+ */
+export async function agentLabelsFor(chats, user, { repository, lookupOwner } = {}) {
+  const labels = new Map();
+  const ids = [...new Set((chats || []).map(chat => chat?.appId).filter(isAgentId))];
+  if (ids.length === 0 || !mayUseAgents(user)) return labels;
+  const repo = repository || getAgentRepository();
+  if (!repo.isAvailable()) return labels;
+  await Promise.all(
+    ids.map(async id => {
+      try {
+        const agent = await repo.get(id);
+        if (!agent || !agentAccessFor(agent, user, { lookupOwner }).permissions.canView) return;
+        const { name, icon, color } = agent.content || {};
+        labels.set(id, { name, ...(icon ? { icon } : {}), ...(color ? { color } : {}) });
+      } catch (error) {
+        logger.warn('An agent could not be read', { component: COMPONENT, error: error.message });
+      }
+    })
+  );
+  return labels;
+}
+
 async function resolve(
   agentId,
   user,

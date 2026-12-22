@@ -52,9 +52,10 @@ defineWalkthrough({
       (await features.json()).items?.find(feature => feature.id === 'agents')?.enabled === true;
     const switched = await page.request.put('/api/admin/features', { data: { agents: true } });
     expect(switched.ok()).toBe(true);
+    const agentName = look.language === 'de' ? 'Wochenbericht' : 'Weekly report';
     const created = await page.request.post('/api/agents', {
       data: {
-        name: look.language === 'de' ? 'Wochenbericht' : 'Weekly report',
+        name: agentName,
         goal:
           look.language === 'de'
             ? 'Fasse jeden Freitag meine Woche zusammen.'
@@ -90,6 +91,7 @@ defineWalkthrough({
     await expect(page).toHaveURL(new RegExp(`/agents/${agentId}/chats/(?!new)[^/]+$`), {
       timeout: 30_000
     });
+    const chatId = new URL(page.url()).pathname.split('/').pop();
     const answer = shown(page, `E2E reply to: ${question}`);
     await expect(answer).toBeVisible({ timeout: 30_000 });
     await d.point(answer);
@@ -116,6 +118,20 @@ defineWalkthrough({
       title: 'The page of the agent',
       description:
         "A click on the agent's name in the chat opens the agent: its goal, its chats, its memory and its settings."
+    });
+
+    // 4 · The list of all chats names the agent.
+    await d.step(4, 'Find the chat under All chats');
+    await page.goto('/chats');
+    const row = page.locator(`main a[href$="/agents/${agentId}/chats/${chatId}"]`);
+    await expect(row).toContainText(agentName);
+    await expect(row).not.toContainText(agentId);
+    await d.point(row);
+    await d.pause();
+    await d.shot({
+      slug: '04-all-chats',
+      title: 'All chats',
+      description: "The chat is labelled with the agent's name and shows the agent's icon."
     });
   }
 });

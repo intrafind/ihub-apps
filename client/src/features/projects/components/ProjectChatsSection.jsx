@@ -6,10 +6,10 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import useApps from '../../../shared/hooks/useApps';
-import { getLocalizedContent } from '../../../utils/localizeContent';
 import { fetchProjectChats } from '../../../api';
 import DataTablePagination from '../../admin/components/data-table/DataTablePagination';
 import { projectErrorMessage } from '../utils/projectErrors';
+import { chatSource } from '../../agents/utils/chatSource.js';
 import { PROJECT_CHAT_FILTERS, chatPath } from '../utils/projectView';
 
 /** Chats per page: the default, and the choices. The list is never longer than a page. */
@@ -76,10 +76,7 @@ function ProjectChatsSection({ project, scope = 'members' }) {
     };
   }, [project.id, filter, page, pageSize, t]);
 
-  const appName = useMemo(() => {
-    const byId = new Map(apps.map(app => [app.id, app]));
-    return id => getLocalizedContent(byId.get(id)?.name, language) || id || '';
-  }, [apps, language]);
+  const appsById = useMemo(() => new Map(apps.map(app => [app.id, app])), [apps]);
 
   const filterLabels = {
     all: t('projects.chats.filters.all', 'All chats'),
@@ -166,7 +163,7 @@ function ProjectChatsSection({ project, scope = 'members' }) {
                 </Link>
                 <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
                   {[
-                    appName(chat.appId),
+                    chatSource(chat, appsById.get(chat.appId), language, t).name,
                     ownOnly
                       ? null
                       : chat.owner?.mine
