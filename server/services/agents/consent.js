@@ -145,13 +145,16 @@ export function consentView(agent) {
  * @param {string|null} [options.principalId] - The id of the principal the run acts as.
  * @param {number|string|null} [options.agentVersion] - The version of the agent the run was
  *   prepared with; the consent must cover that version's scope too.
+ * @param {string|null} [options.scopeHash] - The scope the run was prepared with
+ *   (`consentScopeHash` of the agent as the run used it); when given, the consent must
+ *   cover exactly that scope.
  * @param {{get: (id: string) => Promise<Object|null>}} [options.repository]
  * @param {{get: (agentId: string, userId: string) => Promise<Object|null>}} [options.settings]
  * @returns {Promise<boolean>}
  */
 export async function agentHasConsent(
   agentId,
-  { principalId = null, agentVersion = null, repository, settings } = {}
+  { principalId = null, agentVersion = null, scopeHash = null, repository, settings } = {}
 ) {
   if (!agentId || !principalId) return false;
   try {
@@ -164,6 +167,9 @@ export async function agentHasConsent(
     const provided = isProvidedAgent(agent);
     const asRun = a => (provided ? asRunBy(a, String(principalId), settings) : a);
     if (!hasValidConsent(await asRun(agent))) return false;
+    // The scope the run was prepared with, the person's own settings included:
+    // the run keeps it even when the agent or those settings change later.
+    if (typeof scopeHash === 'string') return agent.unattendedConsent.scopeHash === scopeHash;
     // The run keeps the tools it was prepared with: a consent given for the
     // agent as it is now covers the run only when the run's version had the
     // same scope (a run of a wider version is not covered by consent to a
