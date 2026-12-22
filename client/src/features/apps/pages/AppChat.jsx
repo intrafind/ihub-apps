@@ -1276,7 +1276,8 @@ function AppChat({
   // Set by the submits the user did not type (a resend, an auto-send, an MCP App
   // message): they leave a pending quote where it is.
   const skipQuoteRef = useRef(false);
-  // An accepted failover offer: the model that could not answer, for the next send.
+  // An accepted failover offer, for the next send: the model that could not
+  // answer and whether later failovers of the chat switch on their own.
   const failoverFromRef = useRef(null);
   // A quote belongs to the chat it was taken in: another chat, or a cleared one,
   // starts without it.
@@ -2339,8 +2340,14 @@ function AppChat({
    * @param {string} modelId - The model to answer with
    * @param {Object} [options]
    * @param {string|null} [options.failoverFrom] - The model that could not answer
+   * @param {boolean} [options.failoverAlways] - "Every time in this chat": later
+   *   failovers of this chat switch on their own
    */
-  const handleResendWithModel = (messageId, modelId, { failoverFrom = null } = {}) => {
+  const handleResendWithModel = (
+    messageId,
+    modelId,
+    { failoverFrom = null, failoverAlways = false } = {}
+  ) => {
     if (typeof modelId !== 'string' || !modelId) return;
     if (!canResend(messages, messageId, app)) return;
     // The resend would be dropped while an attachment is processed, with the offer gone.
@@ -2348,7 +2355,7 @@ function AppChat({
     setSelectedModel(modelId);
     failoverFromRef.current =
       typeof failoverFrom === 'string' && failoverFrom && failoverFrom !== modelId
-        ? failoverFrom
+        ? { from: failoverFrom, always: failoverAlways === true }
         : null;
     if (handleResendMessage(messageId) === false) failoverFromRef.current = null;
   };
@@ -2954,7 +2961,7 @@ function AppChat({
     e.preventDefault();
     // An accepted failover offer (#4516) belongs to this send only: taken now,
     // so a send that stops early below leaves nothing for a later message.
-    const failoverFrom = failoverFromRef.current;
+    const failoverOffer = failoverFromRef.current;
     failoverFromRef.current = null;
     const isVoiceTurn = typeof voiceText === 'string';
     const ownText = isVoiceTurn ? voiceText : text;
@@ -3114,7 +3121,8 @@ function AppChat({
         ? { projects: attachedProjectIds }
         : {}),
       // An accepted failover offer (#4516): the model that could not answer.
-      ...(failoverFrom ? { failoverFrom } : {})
+      ...(failoverOffer ? { failoverFrom: failoverOffer.from } : {}),
+      ...(failoverOffer?.always ? { failoverAlways: true } : {})
     };
 
     debugLog('📤 Sending message with params:', params);

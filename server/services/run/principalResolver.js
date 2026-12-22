@@ -194,12 +194,16 @@ export function resolveRequestPrincipal(user, { origin = 'person' } = {}) {
  * The fields of the run context that say which agent a run belongs to; none
  * for a run that is not an agent's.
  *
- * @param {{id: string, version?: number|null}|null|undefined} agent
- * @returns {{agentId?: string, agentVersion?: number|null}}
+ * @param {{id: string, version?: number|null, scopeHash?: string|null}|null|undefined} agent
+ * @returns {{agentId?: string, agentVersion?: number|null, agentScopeHash?: string|null}}
  */
 function agentFields(agent) {
   if (!agent?.id) return {};
-  return { agentId: agent.id, agentVersion: agent.version ?? null };
+  return {
+    agentId: agent.id,
+    agentVersion: agent.version ?? null,
+    agentScopeHash: agent.scopeHash ?? null
+  };
 }
 
 /**

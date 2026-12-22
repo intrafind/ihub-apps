@@ -506,10 +506,12 @@ alert when a model fails over more than N times an hour.
 **Built first (#4516).** Chat turns, both modes and `off`, the trust and hosting rules, the
 capability checks (tools, pictures, context window), the model list, "Automatisch" switching on
 its own, the circuit across workers, `maxWaitSeconds`, the two metrics and **About this answer**.
-`ask` shows two buttons: answer with the other model, or try again. Not yet: "Für diesen Chat
-immer", `userChoice`, the queue signal, the guardrail and usage-limit checks of the candidate,
-"Mit Mistral fortsetzen" after a broken answer, helper calls, unattended runs, and the outcomes
-`accepted` and `declined`.
+`ask` shows two buttons: answer with the other model, or try again. Since then: "Für diesen Chat
+immer" (the tick box under the offer, kept as `chat.failover.auto`) and the guardrail and
+usage-limit checks of the candidate before it is offered or switched to (recorded nowhere, since
+nothing is sent). Not yet: `userChoice`, the queue signal, "Mit Mistral fortsetzen" after a broken
+answer, helper calls, unattended runs, a way to take back "Für diesen Chat immer", and the
+outcomes `accepted` and `declined`.
 
 ## Where the model is called
 

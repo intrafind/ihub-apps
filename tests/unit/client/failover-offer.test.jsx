@@ -67,9 +67,28 @@ describe('the failover offer', () => {
       'EU-GPT is busy or not reachable right now. Mistral on site can answer instead.'
     );
     fireEvent.click(screen.getByRole('button', { name: 'Answer with Mistral on site' }));
-    expect(onAccept).toHaveBeenCalledTimes(1);
+    expect(onAccept).toHaveBeenCalledWith({ always: false });
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes on "every time in this chat" when the person ticks it', () => {
+    const onAccept = jest.fn();
+    render(
+      <FailoverOffer
+        requestedModelId="eu-gpt"
+        offeredModelId="onprem"
+        models={MODELS}
+        onAccept={onAccept}
+      />
+    );
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: 'Every time in this chat: switch to another model on its own when one is busy'
+      })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Answer with Mistral on site' }));
+    expect(onAccept).toHaveBeenCalledWith({ always: true });
   });
 
   it('says it in German and without "Try again" where the chat cannot send again', () => {

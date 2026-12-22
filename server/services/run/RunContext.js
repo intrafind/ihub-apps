@@ -15,6 +15,7 @@
  * | `principalType` | `user` (a person's account), `client` (an OAuth client or a personal API key acting for its owner), `service` (a service account an admin chose) |
  * | `actor` | who acted: `{ kind, id }` |
  * | `agentId`, `agentVersion` | the agent the run belongs to; `null` until agents exist |
+ * | `agentScopeHash` | what the agent could reach as the run was prepared (`agents/consent.js` `consentScopeHash`), so a consent covers the run only for that scope; `null` for a run that is not an agent's |
  * | `origin` | what started the run: `person` (a request of a person or of a program acting for one, inbound `/v1`, MCP and A2A included), `schedule`, or an event no person typed: `followup`, `child_report`, `handoff`, `webhook` |
  * | `schedule` | the scheduled task and its run, for a run with the origin `schedule`: `{ taskId, runId }`; `null` otherwise |
  * | `unattended` | no person can answer: every origin other than `person`, and every principal other than `user` |
@@ -225,6 +226,7 @@ const idList = (value, field) => {
  * @param {{kind: string, id: string}} [params.actor]
  * @param {string|null} [params.agentId]
  * @param {string|number|null} [params.agentVersion]
+ * @param {string|null} [params.agentScopeHash]
  * @param {string|null} [params.runId] - the run's own id; the run service sets it
  * @param {string|null} [params.parentRunId]
  * @param {number} [params.depth=0]
@@ -258,6 +260,7 @@ function buildContext(
     actor,
     agentId = null,
     agentVersion = null,
+    agentScopeHash = null,
     runId = null,
     parentRunId = null,
     depth = 0,
@@ -306,6 +309,7 @@ function buildContext(
     actor: actor ?? { kind: origin === 'person' ? type : origin, id: String(principal.id ?? '') },
     agentId,
     agentVersion,
+    agentScopeHash: typeof agentScopeHash === 'string' ? agentScopeHash : null,
     origin,
     schedule: scheduled,
     unattended,

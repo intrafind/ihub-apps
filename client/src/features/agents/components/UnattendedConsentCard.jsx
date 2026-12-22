@@ -20,8 +20,15 @@ import { errorMessage } from '../../tasks/utils/taskFormat';
  * @param {string} props.agentId
  * @param {{givenBy: {name: string|null, id: string}, givenAt: string, current: boolean}|null} props.consent
  * @param {(consent: Object|null) => void} [props.onChange]
+ * @param {boolean} [props.scopeUnsaved] - a change to what the consent covers is not saved
+ *   yet: the consent would cover the stored agent, so it is given only after saving
  */
-export default function UnattendedConsentCard({ agentId, consent, onChange }) {
+export default function UnattendedConsentCard({
+  agentId,
+  consent,
+  onChange,
+  scopeUnsaved = false
+}) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
   const announce = useAnnounce();
@@ -93,8 +100,25 @@ export default function UnattendedConsentCard({ agentId, consent, onChange }) {
         </p>
       )}
       {error && !confirming && <p className="mt-2 text-sm text-danger">{error}</p>}
-      <div className="mt-3">
-        {active ? (
+      {!active && scopeUnsaved && (
+        <p className="mt-2 text-xs text-fg-tertiary">{t('agents.consent.saveFirst')}</p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {!active && (
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setConfirming(true);
+            }}
+            disabled={busy || scopeUnsaved}
+            className="rounded-lg border border-line-control px-3 py-1.5 text-sm text-fg hover:bg-surface-muted focus:outline-hidden focus:ring-2 focus:ring-focus disabled:opacity-60"
+          >
+            {t('agents.consent.give')}
+          </button>
+        )}
+        {/* An outdated consent is withdrawn too: restoring its scope would make it count again. */}
+        {consent && (
           <button
             type="button"
             onClick={withdraw}
@@ -102,18 +126,6 @@ export default function UnattendedConsentCard({ agentId, consent, onChange }) {
             className="rounded-lg border border-line-control px-3 py-1.5 text-sm text-fg hover:bg-surface-muted focus:outline-hidden focus:ring-2 focus:ring-focus disabled:opacity-60"
           >
             {t('agents.consent.withdraw')}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setError(null);
-              setConfirming(true);
-            }}
-            disabled={busy}
-            className="rounded-lg border border-line-control px-3 py-1.5 text-sm text-fg hover:bg-surface-muted focus:outline-hidden focus:ring-2 focus:ring-focus disabled:opacity-60"
-          >
-            {t('agents.consent.give')}
           </button>
         )}
       </div>
