@@ -265,7 +265,26 @@ to the audit log (resource `modelRouting`), with the level and whether a reason 
 reason itself stays with the message. The other model calls of that message, such as the chat
 title, go only to models cleared for the level the message was accepted at.
 
-Enforce mode checks chat messages. It does not check the OpenAI-compatible API or workflows yet.
+### The OpenAI-compatible API
+
+Enforce mode also checks calls to the OpenAI-compatible API (`/api/inference/v1/chat/completions`
+and `/api/inference/v1/responses`), for plain models and for apps (`app:<id>`). The model must be
+cleared for what the call sends; in a stored conversation, also for the level it already reached.
+The API offers no way out: no **Send anyway**, no way to set a rule aside, no confirmation, no approval
+request, and it never moves the call to another model, whatever `manualSelection` says. A call to a
+model that is not cleared returns `403` with code `model_not_cleared`. Its `details` name the
+`level` and the `clearedModels` the caller may use instead. Nothing is sent to a model.
+
+```json
+{
+  "error": "Model cloud is not cleared for this content (level confidential). Models cleared for it: onprem.",
+  "code": "model_not_cleared",
+  "param": "model",
+  "details": { "level": "confidential", "clearedModels": ["onprem"] }
+}
+```
+
+`/v1/responses` returns the same in OpenAI's nested error shape. Workflows are not checked yet.
 
 ### Approval requests
 
