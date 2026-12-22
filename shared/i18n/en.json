@@ -15469,6 +15469,7 @@
       "detachText": "The next runs use the app {{app}} again. Earlier run chats stay with the agent.",
       "detachConfirm": "Detach",
       "saveFailed": "The task could not be changed.",
+      "loadFailed": "Your agents could not be loaded. Close this and open it again to retry.",
       "agentTools": "The agent's own tools, as set on the agent",
       "ownIdentityOption": "{{name}} (runs as its own identity)"
     },
