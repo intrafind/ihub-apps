@@ -92,8 +92,10 @@ function modelNameOf(modelId, language) {
 }
 
 function languageOf(req) {
+  const lang = typeof req.query.lang === 'string' ? req.query.lang : '';
+  const header = req.headers['accept-language'];
   const raw =
-    req.query.lang || req.headers['accept-language']?.split(',')[0]?.split(';')[0] || 'en';
+    lang || (typeof header === 'string' ? header.split(',')[0].split(';')[0].trim() : '') || 'en';
   return /^[a-z]{2}(-[A-Z]{2})?$/.test(raw) ? raw.slice(0, 2) : 'en';
 }
 
