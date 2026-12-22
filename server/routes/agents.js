@@ -81,7 +81,7 @@ import {
   agentPatchSchema,
   agentRestoreSchema
 } from '../validators/agentDefinitionSchema.js';
-import { isAgentId } from '../../shared/agentDefinition.js';
+import { AGENT_MEMORY_SCOPES, isAgentId } from '../../shared/agentDefinition.js';
 import { AGENT_LEARNING_FEATURE, learningOf } from '../../shared/agentLearning.js';
 import { getAgentLessonStore, isLessonId } from '../services/agents/agentLessons.js';
 import { decideLesson, runLearningPass } from '../services/agents/learningJob.js';
@@ -233,8 +233,13 @@ function unshareableAgentGroups() {
   return new Set([...UNSHAREABLE_GROUPS, getAuthenticatedGroup(platform.auth)]);
 }
 
-/** The caller's own memory of the agent: the owner's, or their own as someone it is shared with. */
+/**
+ * The caller's own memory of the agent: the owner's, or their own as someone it is shared with.
+ * A memory shared by everyone is read only by those who may use the agent: someone who may only
+ * read the chats of its own identity keeps a memory of their own, as before.
+ */
 function memoryPlaceOf(req, agent, permissions) {
+  if (!permissions.isOwner && !permissions.canUse) return { memberId: String(req.user.id) };
   return memoryPlaceFor(agent, { isOwner: permissions.isOwner, userId: req.user.id });
 }
 
@@ -487,7 +492,10 @@ const memorySchema = z
       .string()
       .transform(stripHiddenCharacters)
       .pipe(z.string().max(MAX_MEMORY_CHARS, `At most ${MAX_MEMORY_CHARS} characters`)),
-    expectedVersion: z.number().int().min(0).optional()
+    expectedVersion: z.number().int().min(0).optional(),
+    // Who reads the memory, as the editor showed it: a save made for one
+    // audience is refused once the memory reaches another.
+    expectedScope: z.enum(AGENT_MEMORY_SCOPES).optional()
   })
   .strict();
 
@@ -567,7 +575,7 @@ function memoryView(memory, { scope = 'personal', editable = true } = {}) {
 
 /** How the caller sees the agent's memory: whose it is, and whether they may change it. */
 function memoryAccessOf(agent, permissions) {
-  const shared = isMemoryShared(agent);
+  const shared = isMemoryShared(agent) && (permissions.isOwner || permissions.canUse);
   return { scope: shared ? 'shared' : 'personal', editable: permissions.isOwner || !shared };
 }
 
@@ -708,7 +716,8 @@ export default function registerAgentRoutes(app) {
    *     summary: Change an agent
    *     description: |
    *       Body: the content keys to change, and `expectedVersion`, the version the change
-   *       was made against. The merged content is checked whole. A change is a new version;
+   *       was made against, and optionally `expectedScope` (`personal` or `shared`), who read the
+   *       memory when the change was made. The merged content is checked whole. A change is a new version;
    *       a body that changes nothing keeps the version. `VERSION_CONFLICT` (409) when the
    *       agent moved on.
    *     tags:
@@ -999,7 +1008,7 @@ export default function registerAgentRoutes(app) {
    * /api/agents/{agentId}/memory:
    *   get:
    *     summary: The memory of an agent
-   *     description: Answers `{ body, version, updatedAt, updatedBy, scope, editable }`; version 0 and an empty body when nothing was written. Every chat of the agent starts from it. `scope` is `personal` (the caller's own memory) or `shared` (the agent's one memory for everyone); `editable` is false for a shared memory of an agent the caller does not own.
+   *     description: Answers `{ body, version, updatedAt, updatedBy, scope, editable }`; version 0 and an empty body when nothing was written. Every chat of the agent starts from it. `scope` is `personal` (the caller's own memory) or `shared` (the agent's one memory for everyone, read only by those who may use the agent); `editable` is false for a shared memory of an agent the caller does not own.
    *     tags:
    *       - Agents
    *   put:
@@ -1031,6 +1040,9 @@ export default function registerAgentRoutes(app) {
     // A shared memory reaches everyone who uses the agent: only its owner changes it.
     if (!access.editable) {
       throw new ServiceError('AGENT_READ_ONLY', 'Only the owner changes a shared memory');
+    }
+    if (body.expectedScope && body.expectedScope !== access.scope) {
+      throw new ServiceError('VERSION_CONFLICT', 'Who reads the memory changed in the meantime');
     }
     const store = getAgentMemoryStore();
     if (!store.isAvailable())

@@ -60,7 +60,7 @@ export default function AgentMemoryPanel({
     setSaving(true);
     setError(null);
     try {
-      const saved = await storeMemory(agentId, draft, memory?.version || 0);
+      const saved = await storeMemory(agentId, draft, memory?.version || 0, memory?.scope);
       setMemory(saved);
       setDraft(saved.body || '');
       announce(t('agents.memory.saved'));

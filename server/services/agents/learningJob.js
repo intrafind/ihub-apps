@@ -79,7 +79,7 @@ import {
 } from './agentLessons.js';
 import { getAgentChatIndex } from './agentChats.js';
 import { chatIsTainted } from '../run/chatTaint.js';
-import { getAgentMemoryStore, MAX_MEMORY_CHARS } from './agentMemory.js';
+import { getAgentMemoryStore, isMemoryShared, MAX_MEMORY_CHARS } from './agentMemory.js';
 import { isProvidedAgent } from './AgentRepository.js';
 import { hasOwnIdentity, identityIdOf } from './agentIdentity.js';
 
@@ -664,7 +664,14 @@ async function pass(agent, { user, trigger, now }, deps) {
     findings = parseFindings(response?.content);
     // Belt and braces: whatever the model says, an agent learns how to work,
     // never a fact for its memory.
-    findings = findings.filter(finding => finding.kind === LEARNED_KIND);
+    // A finding that matches a stored lesson keeps that lesson's kind, so a
+    // match to a memory lesson from an earlier release is dropped too.
+    const kindOf = new Map(lessons.map(lesson => [lesson.id, lesson.kind]));
+    findings = findings.filter(
+      finding =>
+        finding.kind === LEARNED_KIND &&
+        (!finding.match || !kindOf.has(finding.match) || kindOf.get(finding.match) === LEARNED_KIND)
+    );
   }
 
   const merged = mergeFindings({
@@ -769,8 +776,17 @@ async function decideLocked(
   if (lesson.status === 'approved' || lesson.status === 'rejected') {
     throw new ServiceError('LESSON_DECIDED', 'The lesson was decided already');
   }
-  if (decision === 'approve' && lesson.kind !== 'instruction' && isProvidedAgent(agent)) {
-    throw new ServiceError('VALIDATION_FAILED', 'A provided agent learns only instructions');
+  // A memory lesson from an earlier release would reach everyone through a
+  // provided agent or a memory shared by everyone: those learn only instructions.
+  if (
+    decision === 'approve' &&
+    lesson.kind !== 'instruction' &&
+    (isProvidedAgent(agent) || isMemoryShared(agent))
+  ) {
+    throw new ServiceError(
+      'VALIDATION_FAILED',
+      'An agent that is provided or has a memory shared by everyone learns only instructions'
+    );
   }
   const decidedAt = new Date().toISOString();
   const decidedBy = { id: String(actor?.id ?? ''), name: String(actor?.name || actor?.id || '') };

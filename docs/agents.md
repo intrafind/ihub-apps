@@ -337,6 +337,10 @@ links the runs it was seen in. Choose **Approve**, **Edit** and then **Approve**
 
 - An approved lesson is added to the agent's instructions as a new version. Restore an earlier
   version to undo it.
+- A lesson from before this release can propose a note for the **Memory** instead. Approving it adds
+  the text to your memory, which keeps no earlier versions: remove the text on the **Memory** tab
+  and select **Save memory** to undo it. An agent that is provided, or whose memory is shared by
+  everyone, cannot approve such a lesson.
 - A rejected lesson comes back only if the agent sees it again in as many new runs.
 
 Something critical, such as a refused action, lost data or a permission error, is proposed after
@@ -493,8 +497,8 @@ the admin area and provides agents through the API (`/api/admin/agents`).
 
 A provided agent runs as the person who uses it: with their rights, their connections and their
 own chats and memory. To give everyone the same memory instead, choose **Shared by everyone** under
-**Memory** and save; the **Shared memory** box then appears below the form, and only publishers
-change it. Their usage counts as theirs in the usage reports. A provided agent cannot
+**Memory** and save, then open the agent again under **Admin → Agents**. The **Shared memory** box
+appears below the form, and only publishers change it. Their usage counts as theirs in the usage reports. A provided agent cannot
 follow a fixed workflow, because a workflow belongs to one person.
 
 A provided agent belongs to your installation, not to you: it stays when the person who provided it

@@ -558,6 +558,32 @@ describe('agent learning: a pass', () => {
     await deleteAgentWithData(agent, {});
   });
 
+  it('does not raise a memory lesson from an earlier release through an instruction that matches it', async () => {
+    const agent = await turnLearningOn(await newAgent());
+    const old = {
+      id: 'lsn_0123456789abcdef',
+      agentId: agent.id,
+      kind: 'memory',
+      text: 'Reports go to finance.',
+      why: 'Seen once.',
+      critical: false,
+      status: 'candidate',
+      evidence: [{ chatId: 'old-1', endedAt: new Date(NOW - DAY).toISOString(), own: true }],
+      lastSeenAt: new Date(NOW - DAY).toISOString()
+    };
+    await getAgentLessonStore().put(old);
+    const llm = fakeLlm(() => ({
+      lessons: [{ kind: 'instruction', match: old.id, text: 'x', runs: ['r1'], critical: true }]
+    }));
+    const deps = { llm, model: { id: 'house-model' }, ownerIds: [ADA.id], chats: fakeChats({}) };
+    await endedRun(agent.id, 'legacy-1');
+    await runLearningPass(agent, { user: ADA, now: NOW }, deps);
+    const after = await getAgentLessonStore().get(agent.id, old.id);
+    assert.equal(after.status, 'candidate', 'an old fact is not proposed');
+    assert.equal(after.evidence.length, 1);
+    await deleteAgentWithData(agent, {});
+  });
+
   it('keeps a lesson the owner decided while the model was answering', async () => {
     const agent = await turnLearningOn(await newAgent());
     const store = getAgentLessonStore();
@@ -992,6 +1018,24 @@ describe('agent learning: the owner decides', () => {
       (await getAgentMemoryStore().get(agent.id)).body,
       'Prefers short reports\n- Reports go to finance.'
     );
+  });
+
+  it('refuses a memory lesson for an agent whose memory is shared by everyone', async () => {
+    const agent = await turnLearningOn(await newAgent());
+    const shared = await drive(route.update, {
+      user: ADA,
+      params: { agentId: agent.id },
+      body: { memoryScope: 'shared' }
+    });
+    assert.equal(shared.statusCode, 200, JSON.stringify(shared.body));
+    const lesson = await proposed(agent, 'memory', 'Reports go to finance.');
+    const res = await drive(route.approve, {
+      user: ADA,
+      params: { agentId: agent.id, lessonId: lesson.id }
+    });
+    assert.equal(res.statusCode, 400, JSON.stringify(res.body));
+    assert.equal((await getAgentMemoryStore().get(agent.id)).body, '');
+    await deleteAgentWithData(agent, {});
   });
 
   it('refuses a lesson that does not fit, and lets only the owner decide', async () => {

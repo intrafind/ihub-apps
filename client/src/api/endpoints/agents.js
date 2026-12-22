@@ -152,10 +152,18 @@ export const fetchAgentMemory = agentId =>
  * @param {string} agentId
  * @param {string} body
  * @param {number} expectedVersion
+ * @param {string} [expectedScope] - `personal` or `shared`, as the memory was shown; a save is
+ *   refused with `VERSION_CONFLICT` once the memory reaches other people than it did.
  * @returns {Promise<Object>} The memory after the change.
  */
-export const saveAgentMemory = (agentId, body, expectedVersion) =>
-  call(() => apiClient.put(`${agentPath(agentId)}/memory`, { body, expectedVersion }));
+export const saveAgentMemory = (agentId, body, expectedVersion, expectedScope) =>
+  call(() =>
+    apiClient.put(`${agentPath(agentId)}/memory`, {
+      body,
+      expectedVersion,
+      ...(expectedScope ? { expectedScope } : {})
+    })
+  );
 
 /**
  * The lessons the learning job found in an agent's runs (owner only, feature

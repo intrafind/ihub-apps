@@ -303,7 +303,7 @@ describe('AgentEditorPage', () => {
     await renderAt(`/agents/${AGENT_ID}?tab=memory`);
     const shared = screen.getByTestId('agent-memory-shared');
     expect(shared).toHaveTextContent('Reports use the house template.');
-    expect(shared).toHaveTextContent('Only its owner changes it.');
+    expect(shared).toHaveTextContent('Only the people who manage the agent change it.');
     expect(screen.queryByRole('textbox', { name: 'Memory' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save memory' })).toBeNull();
   });

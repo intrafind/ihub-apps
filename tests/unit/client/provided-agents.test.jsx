@@ -338,7 +338,8 @@ describe('Admin → Agents', () => {
     expect(mockApi.saveProvidedAgentMemory).toHaveBeenCalledWith(
       AGENT_ID,
       'Offers are valid for 60 days.',
-      1
+      1,
+      'shared'
     );
     expect(mockApi.saveAgentMemory).not.toHaveBeenCalled();
   });

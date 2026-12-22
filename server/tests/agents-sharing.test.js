@@ -610,6 +610,36 @@ describe('agent sharing: a memory shared by everyone', () => {
     assert.equal(back.body.editable, true);
     assert.equal((await getAgentRepository().get(agent.id)).content.memoryScope, undefined);
   });
+
+  it('refuses a save made for a personal memory once the memory is shared', async () => {
+    const agent = await newAgent();
+    const before = await drive(route.memory, { user: ADA, params: { agentId: agent.id } });
+    assert.equal(before.body.scope, 'personal');
+    await drive(route.update, {
+      user: ADA,
+      params: { agentId: agent.id },
+      body: { memoryScope: 'shared' }
+    });
+    const stale = await drive(route.putMemory, {
+      user: ADA,
+      params: { agentId: agent.id },
+      body: {
+        body: 'A private draft.',
+        expectedVersion: before.body.version,
+        expectedScope: 'personal'
+      }
+    });
+    assert.equal(stale.statusCode, 409);
+    assert.equal(stale.body.code, 'VERSION_CONFLICT');
+    const unchanged = await drive(route.memory, { user: ADA, params: { agentId: agent.id } });
+    assert.equal(unchanged.body.body, '');
+    const meant = await drive(route.putMemory, {
+      user: ADA,
+      params: { agentId: agent.id },
+      body: { body: 'For everyone.', expectedVersion: before.body.version, expectedScope: 'shared' }
+    });
+    assert.equal(meant.statusCode, 200, JSON.stringify(meant.body));
+  });
 });
 
 describe('agent sharing: taking it away', () => {

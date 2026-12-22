@@ -18561,7 +18561,7 @@
       "conflict": "Das Gedächtnis wurde geändert, während Sie es bearbeitet haben. Die neuere Fassung ist geladen; Ihr Text steht noch im Feld. Speichern Sie erneut, um sie zu ersetzen.",
       "loadFailed": "Das Gedächtnis konnte nicht geladen werden.",
       "saveFailed": "Das Gedächtnis konnte nicht gespeichert werden.",
-      "sharedReadOnly": "Alle, die diesen Agenten nutzen, lesen dieses Gedächtnis. Nur die Person, der er gehört, ändert es.",
+      "sharedReadOnly": "Alle, die diesen Agenten nutzen, lesen dieses Gedächtnis. Nur wer den Agenten verwaltet, ändert es.",
       "sharedOwner": "Alle, die diesen Agenten nutzen, lesen dieses Gedächtnis. Halten Sie Daten einzelner Personen heraus."
     },
     "delete": {
@@ -18598,7 +18598,7 @@
       "sharedWithCount_one": "Mit {{count}} geteilt",
       "sharedWithCount_other": "Mit {{count}} geteilt",
       "sharedWithYou": "Mit Ihnen geteilt",
-      "sharedWithYouHint": "Agenten, die Kolleginnen und Kollegen mit Ihnen geteilt haben. Sie chatten mit ihnen als Sie selbst; Ihre Chats und Ihr Gedächtnis bleiben Ihre.",
+      "sharedWithYouHint": "Agenten, die Kolleginnen und Kollegen mit Ihnen geteilt haben. Sie chatten mit ihnen als Sie selbst, und Ihre Chats bleiben Ihre.",
       "memberNote": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats und Ihr Gedächtnis bleiben Ihre, und nur wer ihn angelegt hat, kann ihn ändern.",
       "suspended": "Sie können gerade nicht mit diesem Agenten chatten: Wer ihn angelegt hat, kann ihn nicht mehr teilen.",
       "suspendedShort": "Pausiert",

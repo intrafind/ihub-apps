@@ -963,6 +963,7 @@ export default function AgentEditorPage({ provided = false }) {
               {t('admin.agentEditor.memory.title')}
             </h2>
             <AgentMemoryPanel
+              key={agent.id}
               agentId={agent.id}
               load={fetchProvidedAgentMemory}
               store={saveProvidedAgentMemory}

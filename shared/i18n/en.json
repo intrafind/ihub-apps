@@ -18562,7 +18562,7 @@
       "conflict": "The memory changed while you edited it. The newer version is loaded; your text is still in the box. Save again to replace it.",
       "loadFailed": "The memory could not be loaded.",
       "saveFailed": "The memory could not be saved.",
-      "sharedReadOnly": "Everyone who uses this agent reads this memory. Only its owner changes it.",
+      "sharedReadOnly": "Everyone who uses this agent reads this memory. Only the people who manage the agent change it.",
       "sharedOwner": "Everyone who uses this agent reads this memory. Keep one person’s data out of it."
     },
     "delete": {
@@ -18599,7 +18599,7 @@
       "sharedWithCount_one": "Shared with {{count}}",
       "sharedWithCount_other": "Shared with {{count}}",
       "sharedWithYou": "Shared with you",
-      "sharedWithYouHint": "Agents colleagues shared with you. You chat with them as yourself; your chats and memory stay yours.",
+      "sharedWithYouHint": "Agents colleagues shared with you. You chat with them as yourself, and your chats stay yours.",
       "memberNote": "This agent was shared with you. You chat with it as yourself: your chats and your memory stay yours, and only the person who created it can change it.",
       "suspended": "You cannot chat with this agent right now: the person who created it can no longer share it.",
       "suspendedShort": "Paused",
