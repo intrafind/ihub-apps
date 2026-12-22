@@ -6733,6 +6733,8 @@
       "agentsHint": "Allow members to create agents of their own and chat with them (needs the Agents feature). An agent runs as the member; to run while the member is away it also needs Scheduled Tasks.",
       "publishAgents": "Publish agents",
       "publishAgentsHint": "Allow members to provide agents for other users (needs the Agents feature). Admin access includes it.",
+      "agentSharing": "Share agents",
+      "agentSharingHint": "Allow members to share the agents they own with other users or groups. Those people chat with the agent as themselves; only the owner can change it.",
       "retention": {
         "title": "Retention",
         "intro": "How long the members' chats and files are kept. If a person is in several groups, the group that keeps longest counts.",
@@ -16837,6 +16839,9 @@
     "AGENT_PROCEDURE_NOT_AVAILABLE": "An agent with a fixed procedure starts its workflow only from a new message.",
     "AGENT_LIMIT_REACHED": "You have as many agents as you may have ({{limit}}). Delete one to create another.",
     "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later.",
+    "AGENT_SHARING_NOT_ALLOWED": "You cannot share this agent. Ask your administrator for the permission Share agents.",
+    "AGENT_READ_ONLY": "Only the person who created this agent can change it. You can chat with it.",
+    "AGENT_SHARE_SUSPENDED": "You cannot use this agent right now: the person who created it can no longer share it.",
     "GUARDRAIL_EVAL_SET_NOT_FOUND": "This set of sample texts does not exist.",
     "GUARDRAIL_EVAL_RUN_NOT_FOUND": "This evaluation does not exist.",
     "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "This cannot be evaluated. Check that the guardrail still exists and has a word list or a pattern.",
@@ -18165,6 +18170,18 @@
       "doneWhenPlaceholder": "Optional, for example: the report lists every supplier with a source",
       "marker": "Goal",
       "doneWhenMarker": "done when: {{condition}}"
+    },
+    "templates": {
+      "title": "Start from a template",
+      "use": "Use this template",
+      "filled": "The form is filled from the template “{{name}}”. Change anything before you create the agent.",
+      "startFrom": "Or start from the template “{{name}}”",
+      "planning-assistant": {
+        "name": "Planning assistant",
+        "description": "Works through tasks of several steps: writes a plan first, carries it out step by step and checks the result.",
+        "goal": "Carry out the tasks I give you from start to finish and end with a usable result.",
+        "instructions": "Work like this:\n\n1. Read the task and decide what a finished result looks like. If something you need is missing and you cannot find it yourself, ask once, briefly.\n2. For a task of more than one step, write a plan first: a few clear steps, each with what it delivers.\n3. Carry out the plan step by step. Use web search, uploaded files and your projects when they help, and say where a fact comes from.\n4. Check the result against the task before you finish. Fix what is missing.\n5. End with the result itself, not a description of what you did. When the task cannot be done, say why and what would make it possible.\n\nNever claim to have done something you could not do, such as booking, sending or buying."
+      }
     }
   },
   "plan": {

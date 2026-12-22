@@ -83,7 +83,8 @@ export function resolveGroupInheritance(groupsConfig) {
         userWorkflowSharing: false,
         userWorkflowTriggers: false,
         agents: false,
-        publishAgents: false
+        publishAgents: false,
+        agentSharing: false
       };
 
       // Merge from parent groups first (in order)
@@ -164,6 +165,9 @@ export function resolveGroupInheritance(groupsConfig) {
         if (parentPerms.publishAgents === true) {
           mergedPermissions.publishAgents = true;
         }
+        if (parentPerms.agentSharing === true) {
+          mergedPermissions.agentSharing = true;
+        }
       }
 
       // Merge own permissions on top (overrides parents)
@@ -222,6 +226,9 @@ export function resolveGroupInheritance(groupsConfig) {
       if (ownPerms.publishAgents === true) {
         mergedPermissions.publishAgents = true;
       }
+      if (ownPerms.agentSharing === true) {
+        mergedPermissions.agentSharing = true;
+      }
 
       // Update the group with resolved permissions
       groups[groupId] = {
@@ -244,7 +251,8 @@ export function resolveGroupInheritance(groupsConfig) {
           userWorkflowSharing: mergedPermissions.userWorkflowSharing,
           userWorkflowTriggers: mergedPermissions.userWorkflowTriggers,
           agents: mergedPermissions.agents,
-          publishAgents: mergedPermissions.publishAgents
+          publishAgents: mergedPermissions.publishAgents,
+          agentSharing: mergedPermissions.agentSharing
         }
       };
 
@@ -356,6 +364,7 @@ export function loadGroupPermissions() {
       userWorkflowTriggers: group.permissions?.userWorkflowTriggers === true,
       agents: group.permissions?.agents === true,
       publishAgents: group.permissions?.publishAgents === true,
+      agentSharing: group.permissions?.agentSharing === true,
       description: group.description || ''
     };
   }
@@ -518,7 +527,8 @@ export function getPermissionsForUser(userGroups, groupPermissions = null, optio
     userWorkflowSharing: false,
     userWorkflowTriggers: false,
     agents: false,
-    publishAgents: false
+    publishAgents: false,
+    agentSharing: false
   };
 
   if (!Array.isArray(userGroups)) {
@@ -629,6 +639,9 @@ export function getPermissionsForUser(userGroups, groupPermissions = null, optio
     }
     if (groupPerms.publishAgents === true || groupPerms.adminAccess === true) {
       permissions.publishAgents = true;
+    }
+    if (groupPerms.agentSharing === true) {
+      permissions.agentSharing = true;
     }
   }
 
@@ -925,7 +938,8 @@ export function enhanceUserWithPermissions(user, authConfig, platform) {
       userWorkflowSharing: false,
       userWorkflowTriggers: false,
       agents: false, // nor agents: an agent runs as a person
-      publishAgents: false
+      publishAgents: false,
+      agentSharing: false
     };
   } else {
     user.permissions = getPermissionsForUser(user.groups);
@@ -962,6 +976,7 @@ export function enhanceUserWithPermissions(user, authConfig, platform) {
         user.permissions.userWorkflowSharing = false;
         // And for agents: an agent outlives the token and works as the user.
         user.permissions.agents = false;
+        user.permissions.agentSharing = false;
       }
     }
   }

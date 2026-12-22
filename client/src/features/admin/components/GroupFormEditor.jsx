@@ -593,6 +593,34 @@ function GroupFormEditor({
               <div className="col-span-6">
                 <div className="flex items-center">
                   <input
+                    id="group-permission-agent-sharing"
+                    type="checkbox"
+                    checked={group.permissions?.agentSharing || false}
+                    onChange={e => handlePermissionChange('agentSharing', e.target.checked)}
+                    aria-describedby="group-permission-agent-sharing-hint"
+                    className={CHECKBOX_CLASS}
+                  />
+                  <label
+                    htmlFor="group-permission-agent-sharing"
+                    className="ml-2 block text-sm text-admin-fg dark:text-admin-fg-dark"
+                  >
+                    {t('admin.groups.agentSharing', 'Share agents')}
+                  </label>
+                </div>
+                <p
+                  id="group-permission-agent-sharing-hint"
+                  className="mt-1 text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                >
+                  {t(
+                    'admin.groups.agentSharingHint',
+                    'Allow members to share the agents they own with other users or groups. Those people chat with the agent as themselves; only the owner can change it.'
+                  )}
+                </p>
+              </div>
+
+              <div className="col-span-6">
+                <div className="flex items-center">
+                  <input
                     type="checkbox"
                     checked={group.enabled !== false}
                     onChange={e => handleInputChange('enabled', e.target.checked)}

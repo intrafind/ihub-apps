@@ -21,7 +21,8 @@
         "userWorkflowSharing": true,
         "userWorkflowTriggers": true,
         "agents": true,
-        "publishAgents": true
+        "publishAgents": true,
+        "agentSharing": true
       },
       "mappings": ["IT-Admin", "IT-Admins", "Platform-Admin", "Platform-Admins"]
     },
@@ -47,7 +48,8 @@
         "userWorkflowSharing": true,
         "userWorkflowTriggers": false,
         "agents": true,
-        "publishAgents": false
+        "publishAgents": false,
+        "agentSharing": true
       },
       "mappings": ["Employees", "Staff"]
     },
@@ -71,7 +73,8 @@
         "userWorkflowSharing": false,
         "userWorkflowTriggers": false,
         "agents": false,
-        "publishAgents": false
+        "publishAgents": false,
+        "agentSharing": false
       },
       "mappings": ["anonymous", "public"]
     },
@@ -96,7 +99,8 @@
         "userWorkflowSharing": true,
         "userWorkflowTriggers": false,
         "agents": true,
-        "publishAgents": false
+        "publishAgents": false,
+        "agentSharing": true
       },
       "mappings": []
     },

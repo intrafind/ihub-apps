@@ -701,7 +701,8 @@ export const RESOURCES = [
       { route: 'POST /api/agents/:agentId/chats', data: {} },
       { route: 'GET /api/agents/:agentId/feed' },
       { route: 'GET /api/agents/:agentId/memory' },
-      { route: 'PUT /api/agents/:agentId/memory', data: { body: 'pwned memory' } }
+      { route: 'PUT /api/agents/:agentId/memory', data: { body: 'pwned memory' } },
+      { route: 'PUT /api/agents/:agentId/shares', data: { shares: [] } }
     ]
   },
   {

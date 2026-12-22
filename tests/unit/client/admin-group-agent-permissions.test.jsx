@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The group editor's rows for agents: "Use agents" and "Publish agents", in
+ * The group editor's rows for agents: "Use agents", "Publish agents" and "Share agents", in
  * English and German, with their hints as accessible descriptions, and the
  * permission they write.
  */
@@ -70,14 +70,18 @@ afterEach(() => {
 });
 
 describe('group editor: agents', () => {
-  test('shows both rows with their hints after the personal workflow rows', async () => {
+  test('shows the rows with their hints after the personal workflow rows', async () => {
     await renderEditor({ agents: true });
     const ids = screen.getAllByRole('checkbox').map(box => box.id);
     const triggers = ids.indexOf('group-permission-user-workflow-triggers');
-    expect(ids.slice(triggers + 1, triggers + 3)).toEqual([
+    expect(ids.slice(triggers + 1, triggers + 4)).toEqual([
       'group-permission-agents',
-      'group-permission-publish-agents'
+      'group-permission-publish-agents',
+      'group-permission-agent-sharing'
     ]);
+    const sharing = screen.getByRole('checkbox', { name: en.admin.groups.agentSharing });
+    expect(sharing).not.toBeChecked();
+    expect(sharing).toHaveAccessibleDescription(en.admin.groups.agentSharingHint);
     const use = screen.getByRole('checkbox', { name: en.admin.groups.agents });
     const publish = screen.getByRole('checkbox', { name: en.admin.groups.publishAgents });
     expect(use).toBeChecked();
@@ -96,6 +100,10 @@ describe('group editor: agents', () => {
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ permissions: expect.objectContaining({ publishAgents: true }) })
     );
+    fireEvent.click(screen.getByRole('checkbox', { name: en.admin.groups.agentSharing }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ permissions: expect.objectContaining({ agentSharing: true }) })
+    );
   });
 
   test('reads in German', async () => {
@@ -104,5 +112,6 @@ describe('group editor: agents', () => {
     expect(screen.getByRole('checkbox', { name: de.admin.groups.agents })).toBeInTheDocument();
     expect(de.admin.groups.agents).toBe('Agenten nutzen');
     expect(de.admin.groups.publishAgents).toBe('Agenten bereitstellen');
+    expect(de.admin.groups.agentSharing).toBe('Agenten teilen');
   });
 });

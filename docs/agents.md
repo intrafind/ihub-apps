@@ -74,6 +74,13 @@ is a preview.
 3. Optional: switch on **Ask me to approve each plan before it runs**.
 4. Select **Save**.
 
+To start with a planning agent that is already set up, select **New agent**, then **Use this
+template** next to **Planning assistant**. The form is filled with a goal, instructions, planned
+mode, web search and uploads. Change what you like, then select **Create agent**. The agent is yours
+like any other, and a later change of the template does not change it.
+
+![The form for a new agent offers the Planning assistant template](assets/screenshots/agents-template-offer.png)
+
 When you send a task, the agent first reads what it needs, with tools that change nothing. Then it
 writes its plan. The plan runs step by step, and a final check compares the result with what the
 plan says "done" means.
@@ -254,6 +261,20 @@ Agents are off until you switch them on:
 
 1. **Admin → Features → Agents**.
 2. Give the groups that may use them the permission **Use agents** under **Admin → Groups**.
+3. To let people share their agents with colleagues, give their groups **Share agents** under
+   **Admin → Groups**. An upgrade gives it to admins, users and signed-in users.
+
+The people an agent is shared with chat with it as themselves: with their own rights, connections,
+chats and memory. A model, tool or connected system works for them only when the owner may use it
+too, also in the steps of a plan.
+Only the owner changes the agent. If the owner loses **Use agents** or **Share agents**, the agent
+stays listed for the others but they can no longer chat with it until the owner has the permission
+again. If the owner's account is deleted, their agents are deleted too, and the others keep only
+their own past chats in their history. If the owner signs in through an identity provider and has
+not opened their agents for longer than personal apps allow, sharing pauses until they open
+**Agents** again.
+Agents are shared with people and groups, not with everyone and not with the group of every
+signed-in person.
 
 **Work until done** is a separate preview: **Admin → Features → Work Until Done**. It needs
 Agents. Each check is one extra model call on the chat's model, charged to the person in the chat.

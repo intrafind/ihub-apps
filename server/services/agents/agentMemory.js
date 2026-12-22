@@ -12,8 +12,18 @@
  * change names the version it was made against, and is refused when the
  * memory moved on.
  *
+ * Someone the agent is shared with keeps a memory of their own instead, never
+ * the owner's:
+ *
+ *   `agent-member-memory/<agentId>__<digest of the person>`
+ *
+ * filed under the person, so it goes when they are deleted, and removed by
+ * key prefix when the agent goes. Every method takes the person as
+ * `memberId`; without it, it is the owner's memory.
+ *
  * @module services/agents/agentMemory
  */
+import { createHash } from 'node:crypto';
 import { StorageError } from '../../storage/errors.js';
 import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
@@ -21,6 +31,33 @@ import { isAgentId } from '../../../shared/agentDefinition.js';
 
 /** Namespace of the memory. */
 export const AGENT_MEMORY_NAMESPACE = RUNTIME_NAMESPACES.agentMemory;
+
+/** Namespace of the memories of the people an agent is shared with. */
+export const AGENT_MEMBER_MEMORY_NAMESPACE = RUNTIME_NAMESPACES.agentMemberMemory;
+
+/**
+ * Key of the memory one person keeps with an agent shared with them.
+ *
+ * @param {string} agentId
+ * @param {string} memberId
+ * @returns {string}
+ */
+export function memberMemoryKey(agentId, memberId) {
+  const digest = createHash('sha256').update(String(memberId)).digest('hex').slice(0, 32);
+  return `${agentId}__${digest}`;
+}
+
+/** Where a memory is stored: the owner's under the agent, a member's under the member. */
+function placeOf(agentId, memberId) {
+  if (memberId === undefined || memberId === null || memberId === '') {
+    return { ns: AGENT_MEMORY_NAMESPACE, key: agentId, ownerId: agentId };
+  }
+  return {
+    ns: AGENT_MEMBER_MEMORY_NAMESPACE,
+    key: memberMemoryKey(agentId, memberId),
+    ownerId: String(memberId)
+  };
+}
 
 /** The longest memory, in characters. */
 export const MAX_MEMORY_CHARS = 20_000;
@@ -43,11 +80,14 @@ export class AgentMemoryStore {
    * The memory of an agent; an empty one at version 0 when nothing was written.
    *
    * @param {string} agentId
+   * @param {Object} [options]
+   * @param {string} [options.memberId] - Someone the agent is shared with: their own memory.
    * @returns {Promise<{body: string, version: number, updatedAt: string|null, updatedBy: Object|null}>}
    */
-  async get(agentId) {
+  async get(agentId, { memberId } = {}) {
     if (!this.isAvailable() || !isAgentId(agentId)) return { ...EMPTY };
-    const doc = await this.documents.get(AGENT_MEMORY_NAMESPACE, agentId);
+    const place = placeOf(agentId, memberId);
+    const doc = await this.documents.get(place.ns, place.key);
     return doc?.data ? { ...EMPTY, ...doc.data } : { ...EMPTY };
   }
 
@@ -59,12 +99,14 @@ export class AgentMemoryStore {
    * @param {Object} options
    * @param {{id: string, name?: string}} options.actor
    * @param {number} [options.expectedVersion]
+   * @param {string} [options.memberId] - Someone the agent is shared with: their own memory.
    * @returns {Promise<Object|null>}
    * @throws {StorageError} `VERSION_CONFLICT`
    */
-  async put(agentId, body, { actor, expectedVersion } = {}) {
+  async put(agentId, body, { actor, expectedVersion, memberId } = {}) {
     if (!this.isAvailable() || !isAgentId(agentId)) return null;
-    const doc = await this.documents.get(AGENT_MEMORY_NAMESPACE, agentId);
+    const place = placeOf(agentId, memberId);
+    const doc = await this.documents.get(place.ns, place.key);
     const current = doc?.data ? { ...EMPTY, ...doc.data } : { ...EMPTY };
     if (expectedVersion !== undefined && expectedVersion !== current.version) {
       throw new StorageError('The memory was changed in the meantime', {
@@ -77,22 +119,50 @@ export class AgentMemoryStore {
       updatedAt: new Date().toISOString(),
       updatedBy: { id: String(actor?.id ?? ''), name: String(actor?.name || actor?.id || '') }
     };
-    const stored = await this.documents.put(AGENT_MEMORY_NAMESPACE, agentId, next, {
-      ownerId: agentId,
+    const stored = await this.documents.put(place.ns, place.key, next, {
+      ownerId: place.ownerId,
       etag: doc ? doc.etag : null
     });
     return stored?.data || next;
   }
 
   /**
-   * Remove the memory of an agent.
+   * Remove the memory of an agent: the owner's and that of everyone it was
+   * shared with.
    *
    * @param {string} agentId
-   * @returns {Promise<boolean>}
+   * @returns {Promise<boolean>} Whether the owner's memory was removed.
    */
   async remove(agentId) {
     if (!this.isAvailable() || !isAgentId(agentId)) return false;
+    await this.documents.deletePrefix(AGENT_MEMBER_MEMORY_NAMESPACE, `${agentId}__`);
     return Boolean(await this.documents.delete(AGENT_MEMORY_NAMESPACE, agentId));
+  }
+
+  /**
+   * Remove every memory one person keeps with agents shared with them: what
+   * deleting the person does.
+   *
+   * @param {string} memberId
+   * @returns {Promise<number>} How many were removed.
+   */
+  async removeOfMember(memberId) {
+    if (!this.isAvailable() || !memberId) return 0;
+    let removed = 0;
+    for (;;) {
+      const page = await this.documents.list(AGENT_MEMBER_MEMORY_NAMESPACE, {
+        ownerId: String(memberId),
+        includeData: false,
+        limit: 200
+      });
+      let gone = 0;
+      for (const doc of page.items) {
+        if (await this.documents.delete(AGENT_MEMBER_MEMORY_NAMESPACE, doc.key)) gone += 1;
+      }
+      removed += gone;
+      if (gone === 0) break;
+    }
+    return removed;
   }
 }
 

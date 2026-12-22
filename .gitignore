@@ -107,3 +107,6 @@ server/defaults/sources/ihub-documentation.md
 
 # OpenAPI documents written by scripts/build-api-docs.js
 server/generated/
+
+# Agent evaluation report (tests/evals/agents/run.mjs)
+agent-eval-report/

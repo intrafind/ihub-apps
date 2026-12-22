@@ -8,8 +8,11 @@
  * config app: this module builds the app object from the stored agent, through
  * the ceiling of personal apps (`services/userApps/ceiling.js`), so a model,
  * a connected system or a project reaches the chat only when the person the
- * agent runs as may use it. The agent always runs as its owner, so the ceiling
- * is asked with the owner as runner and owner at once.
+ * agent runs as may use it. The agent runs as the person who chats with it:
+ * its owner, or someone the owner shared it with. For the owner the ceiling is
+ * asked with the owner as runner and owner at once; for anyone else a
+ * capability reaches the chat only when both the owner and that person may
+ * use it.
  *
  * The system prompt is assembled in a fixed order, each part cut to its share
  * of the model's input budget (the context window minus the answer):
@@ -25,11 +28,12 @@
  * @module services/run/assemble/fromAgent
  */
 
-import { personalAppBase } from '../../../../shared/userAppContent.js';
+import { NO_MODEL_AVAILABLE_ID, personalAppBase } from '../../../../shared/userAppContent.js';
 import configCache from '../../../configCache.js';
 import { isFeatureEnabled } from '../../../featureRegistry.js';
 import { PLANNED_MODE_FEATURE } from '../../agents/planToolIds.js';
 import { effectiveUserApp } from '../../userApps/ceiling.js';
+import { canUserAccessResource } from '../../../utils/authorization.js';
 
 /** Characters per token for the budget. */
 export const CHARS_PER_TOKEN = 4;
@@ -102,6 +106,8 @@ function noteLine(entry) {
  * @param {Object[]} [params.entries] - Its index entries, last activity first.
  * @param {Object|null} [params.model] - The model the chat runs on, for the budget.
  * @param {boolean} [params.planned] - The agent works with a plan (planned mode, while it is on).
+ * @param {string|null} [params.worksFor] - The name of the person it works for in this chat,
+ *   when that is not its owner.
  * @returns {string}
  */
 export function agentSystemPrompt({
@@ -109,13 +115,14 @@ export function agentSystemPrompt({
   memory = null,
   entries = [],
   model = null,
-  planned = false
+  planned = false,
+  worksFor = null
 }) {
   const content = agent?.content || {};
   const budget = inputBudgetChars(model);
   const sections = [];
 
-  const owner = agent?.ownerName || agent?.ownerId || 'its owner';
+  const owner = worksFor || agent?.ownerName || agent?.ownerId || 'its owner';
   sections.push(
     planned
       ? [
@@ -147,7 +154,7 @@ export function agentSystemPrompt({
   const memoryBody = typeof memory?.body === 'string' ? memory.body.trim() : '';
   if (memoryBody) {
     sections.push(
-      `## Your memory\nWhat you and your owner kept across chats:\n${cutTo(
+      `## Your memory\nWhat you and the person you work for kept across chats:\n${cutTo(
         memoryBody,
         Math.floor(budget * AGENT_PROMPT_SHARES.memory)
       )}`
@@ -238,12 +245,14 @@ export function agentCeilingSettings(agent, userAppSettings = null) {
 }
 
 /**
- * The app a chat of the agent runs with, for its owner.
+ * The app a chat of the agent runs with, for the person who chats with it.
  *
  * @param {Object} agent - The stored agent.
  * @param {Object} params
- * @param {Object} params.owner - `req.user` of the owner, with resolved permissions.
- * @param {Object} params.catalog - `userAppCatalog({ owner, runner: owner })`.
+ * @param {Object} params.owner - The owner's principal, with resolved permissions (`req.user`
+ *   when the owner chats).
+ * @param {Object} [params.runner] - The person who chats, when that is not the owner.
+ * @param {Object} params.catalog - `userAppCatalog({ owner, runner })`.
  * @param {{body?: string}|null} [params.memory]
  * @param {Object[]} [params.entries]
  * @param {Object[]} [params.models] - The configured models, for the budget.
@@ -252,11 +261,19 @@ export function agentCeilingSettings(agent, userAppSettings = null) {
  */
 export function assembleAgentApp(
   agent,
-  { owner, catalog, memory = null, entries = [], models = [], userAppSettings = null }
+  {
+    owner,
+    runner = null,
+    catalog,
+    memory = null,
+    entries = [],
+    models = [],
+    userAppSettings = null
+  }
 ) {
   const record = agentAsPersonalRecord(agent);
   const decided = effectiveUserApp(record, {
-    runner: owner,
+    runner: runner || owner,
     owner,
     settings: agentCeilingSettings(agent, userAppSettings),
     catalog
@@ -279,6 +296,24 @@ export function assembleAgentApp(
   ]) {
     if (decided.app[key] !== undefined) app[key] = decided.app[key];
   }
+  const member = Boolean(runner) && String(runner.id) !== String(agent.ownerId);
+  // Someone the owner shared the agent with picks only among the models the
+  // owner may use too: the owner's instructions go to the model either way.
+  // The ceiling already cut a list the agent names; without one, the chat
+  // would offer every model the member may use.
+  if (member && !(Array.isArray(app.allowedModels) && app.allowedModels.length > 0)) {
+    const both = (catalog?.models || [])
+      .filter(
+        entry =>
+          entry?.id &&
+          entry.enabled !== false &&
+          (entry.modelType || 'chat') === 'chat' &&
+          canUserAccessResource(owner, 'models', entry.id) &&
+          canUserAccessResource(runner, 'models', entry.id)
+      )
+      .map(entry => entry.id);
+    app.allowedModels = both.length > 0 ? both : [NO_MODEL_AVAILABLE_ID];
+  }
   app.inputMode = { ...app.inputMode, type: 'multiline' };
   app.allowEmptyContent = false;
   app.name = everyLanguage(content.name);
@@ -297,7 +332,10 @@ export function assembleAgentApp(
   const planned =
     content.mode === 'planned' &&
     isFeatureEnabled(PLANNED_MODE_FEATURE, configCache.getFeatures?.() || {});
-  app.system = everyLanguage(agentSystemPrompt({ agent, memory, entries, model, planned }));
+  const worksFor = member ? String(runner.name || runner.username || runner.id) : null;
+  app.system = everyLanguage(
+    agentSystemPrompt({ agent, memory, entries, model, planned, worksFor })
+  );
   if (planned) {
     app.plannedMode = { id: agent.id, content: { tools: content.tools || {} } };
   }

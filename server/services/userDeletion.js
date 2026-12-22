@@ -832,7 +832,8 @@ export const USER_CLEANUP_STEPS = [
   {
     // The user's agents go with the user, with every version of them, the
     // index of their chats and their memory. The chats themselves are the
-    // user's and go with the user's other chats.
+    // user's and go with the user's other chats. Shares to the user and the
+    // memory they kept with other people's agents go too.
     name: 'agents',
     kind: 'content',
     run: async userId => {
@@ -843,7 +844,32 @@ export const USER_CLEANUP_STEPS = [
       for (const agent of await repository.listOwned(userId)) {
         if ((await deleteAgentWithData(agent, { repository })).deleted) removed += 1;
       }
-      return { removed };
+      // Agents other people shared with the user lose the share, and the
+      // memory the user kept with them goes.
+      const { getAgentMemoryStore } = await import('./agents/agentMemory.js');
+      const { getAgentChatIndex } = await import('./agents/agentChats.js');
+      const { getAgentChatTextIndex } = await import('./agents/chatSearch.js');
+      // The entries of the user's chats on other people's agents: the chats
+      // themselves go in the chats step.
+      let entriesRemoved = 0;
+      // The marker keeps the id of the last identity mode; the user's chats can
+      // be filed under their id in every mode.
+      const userOwnerIds = await ownerIdsOf(userId);
+      const participations = await repository.listParticipations(userId, { complete: true });
+      for (const { agentId, chatOwnerId } of participations) {
+        const ownerIds = [...new Set([...userOwnerIds, chatOwnerId].filter(Boolean))];
+        const entries = await getAgentChatIndex().list(agentId, { ownerIds, complete: true });
+        // Also the text of a chat whose index entry is already gone (a chat
+        // delete removes the entry first and may fail on the text).
+        const textChatIds = await getAgentChatTextIndex().listChatIdsOf(agentId, { ownerIds });
+        for (const chatId of new Set([...entries.map(entry => entry.chatId), ...textChatIds])) {
+          await getAgentChatTextIndex().remove(agentId, chatId);
+          if (await getAgentChatIndex().remove(agentId, chatId)) entriesRemoved += 1;
+        }
+      }
+      const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
+      const memoriesRemoved = await getAgentMemoryStore().removeOfMember(String(userId));
+      return { removed, sharesDropped, memoriesRemoved, entriesRemoved };
     }
   },
   {

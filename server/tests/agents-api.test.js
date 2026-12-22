@@ -425,7 +425,12 @@ describe('agents API: user deletion', () => {
     const agent = (await create(someone)).body;
     const step = USER_CLEANUP_STEPS.find(entry => entry.name === 'agents');
     assert.ok(step);
-    assert.deepEqual(await step.run(someone.id), { removed: 1 });
+    assert.deepEqual(await step.run(someone.id), {
+      removed: 1,
+      sharesDropped: 0,
+      memoriesRemoved: 0,
+      entriesRemoved: 0
+    });
     assert.equal(await getAgentRepository().get(agent.id), null);
     assert.deepEqual(await getAgentRepository().listVersions(agent.id), []);
   });
