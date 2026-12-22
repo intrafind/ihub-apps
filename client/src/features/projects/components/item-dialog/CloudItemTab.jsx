@@ -64,6 +64,7 @@ async function addAll(api, projectId, picks) {
  * @param {() => void} [props.requestClose] - What the file browser's Cancel calls:
  *   closes the dialog through its dirty guard (`ItemDialogTabLayoutProps`);
  *   defaults to `onClose`.
+ * @param {(busy: boolean) => void} [props.onBusyChange] - `true` while files are added.
  * @param {'project'|'task'} [props.variant='project'] - See `AddProjectItemDialog`.
  * @returns {JSX.Element}
  */
@@ -76,6 +77,7 @@ function CloudItemTab({
   onAdded,
   onClose,
   requestClose = onClose,
+  onBusyChange,
   variant = 'project'
 }) {
   const { t } = useTranslation();
@@ -124,10 +126,12 @@ function CloudItemTab({
       .filter(pick => pick.body);
     if (picks.length === 0) return [];
     setBusy(true);
+    onBusyChange?.(true);
     setError(null);
     const { added, takenFiles, failures } = await addAll(api, projectId, picks);
     added.forEach(item => onAdded(item));
     setBusy(false);
+    onBusyChange?.(false);
     if (failures.length > 0) setError(failures.join('\n'));
     else onClose();
     return takenFiles;

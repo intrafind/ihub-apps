@@ -36,6 +36,7 @@ import { chatFilePolicy } from './chatFilePolicy.js';
 import { ChatFileQuotaError, getChatFileRepository } from './ChatFileRepository.js';
 import { ChatFileError, ingestChatFile } from './ChatFileService.js';
 import { WEB_SOURCE_KINDS, fetchWebSource } from './webSources.js';
+import { acceptedTypeOf } from '../projects/extractText.js';
 import { projectSettings } from '../projects/projectSettings.js';
 
 const COMPONENT = 'ChatFileSources';
@@ -472,7 +473,10 @@ export async function ingestFromSource({
     scope,
     ownerId,
     name: name || fetched.name,
-    mimeType: fetched.contentType,
+    // A name the user gave says nothing about the type; the file's own name may.
+    mimeType:
+      (name && acceptedTypeOf({ contentType: fetched.contentType, name: fetched.name })) ||
+      fetched.contentType,
     buffer: fetched.bytes,
     origin: 'connector',
     ...(fetched.meta ? { meta: fetched.meta } : {}),
@@ -549,6 +553,8 @@ export async function refreshTaskFiles(
         results.push({ fileId: file.id, name: file.name, status: 'unchanged' });
         continue;
       }
+      // Removed from the task while it was fetched: storing it would bring it back.
+      if (!(await repo.getDescriptor(scope, file.id))) continue;
       await ingestFromSource({
         source: file.source,
         user,

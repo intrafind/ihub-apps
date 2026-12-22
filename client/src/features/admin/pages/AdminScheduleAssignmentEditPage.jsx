@@ -115,6 +115,10 @@ export function issueText(t, issue) {
       'admin.scheduledTasks.assigned.issues.INTEGRATION_SCOPE_NOT_ALLOWED',
       'They cannot search where the task searches'
     ),
+    PAGE_NOT_ACCESSIBLE: t(
+      'admin.scheduledTasks.assigned.issues.PAGE_NOT_ACCESSIBLE',
+      'They may not open one of the iHub pages'
+    ),
     PROJECT_NOT_AVAILABLE: t(
       'admin.scheduledTasks.assigned.issues.PROJECT_NOT_AVAILABLE',
       'They may not use one of the projects'

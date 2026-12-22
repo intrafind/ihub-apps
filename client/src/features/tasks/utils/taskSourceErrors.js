@@ -39,6 +39,11 @@ function knownErrorText(code, t) {
         'scheduledTasks.files.errors.sourceForbidden',
         'You have no access to this source, or your account is not connected to it.'
       );
+    case 'PAGE_NOT_ACCESSIBLE':
+      return t(
+        'scheduledTasks.files.errors.pageNotAccessible',
+        'Not every user of the task may open this iHub page.'
+      );
     case 'SOURCE_GONE':
       return t('scheduledTasks.files.errors.sourceGone', 'The source was not found.');
     case 'SOURCE_UNAVAILABLE':

@@ -79,6 +79,7 @@ const { taskFileErrorText } = require('../../../client/src/features/tasks/utils/
 const {
   buildTaskDestination,
   canUseProjectDocument,
+  hasProjectDocument,
   projectDocumentRequest,
   requestEntry
 } = require('../../../client/src/features/tasks/utils/taskSources');
@@ -258,6 +259,47 @@ describe('projects of a task', () => {
     );
   });
 
+  it('marks a linked document the task has already, and holds the dialog while it adds', async () => {
+    mockApi.fetchProject.mockResolvedValue({
+      ...PROJECT,
+      items: [
+        ...PROJECT.items,
+        { id: 'pi_3', name: 'FAQ', kind: 'page', ref: { pageId: 'faq' }, status: 'ready' }
+      ]
+    });
+    mockFiles.list.mockResolvedValue({
+      items: [{ id: 'file_1', name: 'FAQ.md', source: { kind: 'page', ref: { pageId: 'faq' } } }]
+    });
+    let finish;
+    mockFiles.upload.mockReturnValue(new Promise(resolve => (finish = resolve)));
+    render(<Editor taskId="task_1" />);
+    await screen.findByText('FAQ.md');
+    const dialog = await openDialog();
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'Project' }));
+    fireEvent.click(await within(dialog).findByRole('option', { name: /Tender/ }));
+    fireEvent.click(within(dialog).getByLabelText('Single documents'));
+    expect(await within(dialog).findByRole('checkbox', { name: /FAQ/ })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /offer\.pdf/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add 1 document' }));
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'Text' }));
+    expect(within(dialog).getByRole('tab', { name: 'Project' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    finish({ id: 'file_2', name: 'offer.pdf' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('names its projects in the language of the page', async () => {
+    mockApi.fetchProject.mockResolvedValue({ ...PROJECT, name: { en: 'Tender', de: 'Angebot' } });
+    const { rerender } = render(<Editor taskId="task_1" projectIds={['prj_1']} />);
+    expect(await screen.findByText('Tender')).toBeInTheDocument();
+    mockTranslation.i18n = { language: 'de' };
+    rerender(<Editor taskId="task_1" projectIds={['prj_1']} />);
+    expect(await screen.findByText('Angebot')).toBeInTheDocument();
+    mockTranslation.i18n = { language: 'en' };
+  });
+
   it('offers only the documents where the app takes no personal project', async () => {
     render(<Editor taskId="task_1" app={{ id: 'a', features: { userProjects: false } }} />);
     const dialog = await openDialog();
@@ -387,6 +429,12 @@ describe('taskSources', () => {
         { pinned: true }
       )
     ).toMatchObject({ kind: 'project-item', ref: { projectId: 'prj_1', itemId: 'i' } });
+    expect(hasProjectDocument('prj_1', link, [{ kind: 'ifinder-document', ref: link.ref }])).toBe(
+      true
+    );
+    expect(hasProjectDocument('prj_1', link, [{ kind: 'page', ref: { pageId: 'd1' } }])).toBe(
+      false
+    );
     expect(canUseProjectDocument({ status: 'ready', kind: 'ifinder-query' })).toBe(false);
     expect(canUseProjectDocument({ status: 'failed', kind: 'upload' })).toBe(false);
   });

@@ -15,8 +15,11 @@
  *
  * @module services/chatFiles/webSources
  */
+import configCache from '../../configCache.js';
+import { loadText } from '../../configLoader.js';
 import { decodeHtmlEntities } from '../integrations/ifinder/hitView.js';
 import { pageTitle } from '../projects/kinds/linkKinds.js';
+import { ChatFileError } from './ChatFileService.js';
 
 /** The kinds this module reads. */
 export const WEB_SOURCE_KINDS = Object.freeze(['url', 'page']);
@@ -96,20 +99,23 @@ async function fetchWebsite(ref, { user, maxBytes = 0, signal }) {
  * @param {{pageId: string, language: string}} ref
  * @param {{user: Object}} options
  * @returns {Promise<Object>} As {@link fetchWebsite}.
- * @throws {KnowledgeError} `SOURCE_GONE`, `SOURCE_FORBIDDEN`
+ * @throws {KnowledgeError|ChatFileError} `SOURCE_GONE`, `SOURCE_FORBIDDEN`
  */
 async function fetchIhubPage(ref, { user }) {
-  const [{ assertPageReadable }, { createSourceManager }] = await Promise.all([
-    import('../knowledge/ItemTextService.js'),
-    import('../../sources/index.js')
-  ]);
+  const { assertPageReadable } = await import('../knowledge/ItemTextService.js');
   assertPageReadable(ref.pageId, user, {});
-  const { content, metadata } = await createSourceManager().getHandler('page').loadContent(ref);
+  // The file the page is configured with, as the page itself is served.
+  const paths = configCache.getUI()?.data?.pages?.[ref.pageId]?.filePath || {};
+  const filePath = paths[ref.language] || paths.en;
+  const content = filePath ? await loadText(filePath) : null;
+  if (!content) {
+    throw new ChatFileError('SOURCE_GONE', `Page ${ref.pageId} has no content`, 404);
+  }
   return {
-    bytes: Buffer.from(String(content || ''), 'utf8'),
+    bytes: Buffer.from(content, 'utf8'),
     contentType: 'text/markdown',
     name: `${pageTitle(ref).slice(0, MAX_NAME_LENGTH)}.md`,
-    lastModified: metadata?.modified || null,
+    lastModified: null,
     ref
   };
 }

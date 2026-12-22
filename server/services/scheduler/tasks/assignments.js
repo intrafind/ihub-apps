@@ -269,11 +269,15 @@ async function planFor(targets, body, { settings, language, timezone, now, platf
       issues.push(userIssue(target.userId, principal.code, principal.message));
       continue;
     }
+    // A new user inherits the definition, but nobody checked its projects as them yet.
+    const inherited = target.isNew ? target.previous : null;
+    const definition = inherited ? { projectIds: inherited.projectIds, ...body } : body;
+    const previous = inherited ? { ...inherited, projectIds: null } : target.previous || null;
     try {
-      const fields = await validateTaskFields(body, {
+      const fields = await validateTaskFields(definition, {
         user: principal.user,
         settings,
-        previous: target.previous || null,
+        previous,
         language,
         timezone,
         now
@@ -287,6 +291,42 @@ async function planFor(targets, body, { settings, language, timezone, now, platf
     }
   }
   return { plans, issues };
+}
+
+/**
+ * The users who may not open an iHub page a file was read from. An administrator
+ * may read more pages than the users a task is set up for, and a copy of a page
+ * must not reach someone the page itself is closed to.
+ *
+ * @param {Object[]} files - Descriptors of the files the users would get.
+ * @param {Array<{userId: string, owner: Object}>} targets
+ * @param {Object} options
+ * @param {Object} options.platform
+ * @param {Function} [options.lookupUser]
+ * @returns {Promise<Object[]>} One issue per user.
+ */
+async function pageIssues(files, targets, { platform, lookupUser = findUserRecord }) {
+  const pageIds = files
+    .filter(file => file?.source?.kind === 'page')
+    .map(file => file.source.ref?.pageId);
+  if (pageIds.length === 0) return [];
+  const { assertPageReadable } = await import('../../knowledge/ItemTextService.js');
+  const issues = [];
+  for (const { userId, owner } of targets) {
+    const principal = principalOf(owner, { platform, lookupUser });
+    // Who cannot run the task now (deactivated, no permission) is judged by the groups on record.
+    const reader = principal.ok ? principal.user : { id: userId, groups: owner?.groups || [] };
+    try {
+      for (const pageId of pageIds) assertPageReadable(pageId, reader, {});
+    } catch (error) {
+      // A page that is gone is closed to nobody; the stored copy stays.
+      if (error?.code !== 'SOURCE_FORBIDDEN') continue;
+      issues.push(
+        userIssue(userId, 'PAGE_NOT_ACCESSIBLE', 'The user may not open one of the iHub pages')
+      );
+    }
+  }
+  return issues;
 }
 
 function throwIssues(issues) {
@@ -558,7 +598,17 @@ export async function updateAssignment(
     platform,
     lookupUser
   });
-  const allIssues = [...added.issues, ...issues];
+  // A user added later gets the files the others have.
+  const filesFrom = keep[0] || templateTask;
+  const files = getChatFileRepository();
+  const closedPages =
+    added.targets.length > 0 && files?.isAvailable?.()
+      ? await pageIssues(await files.list(taskFileScope(filesFrom.id)), added.targets, {
+          platform,
+          lookupUser
+        })
+      : [];
+  const allIssues = [...added.issues, ...issues, ...closedPages];
   if (allIssues.length > 0) throwIssues(allIssues);
   if (plans.length === 0) {
     throw new ServiceError('INVALID_BODY', 'Pick at least one user');
@@ -571,8 +621,6 @@ export async function updateAssignment(
     createdAt: templateTask.managed?.createdAt || at
   };
   const repository = getScheduledTaskRepository();
-  // A user added later gets the files the others have.
-  const filesFrom = keep[0] || templateTask;
   const results = [];
   let updated = 0;
   let created = 0;
@@ -712,20 +760,39 @@ export async function assignmentTasks(assignmentId) {
 
 /**
  * Give a file stored in the first task of an assignment to every other task,
- * under the same id. All or none: when one copy fails (a user's quota), the
- * file is removed from every task again and the error is thrown.
+ * under the same id. All or none: when one copy fails (a user's quota), or the
+ * file is an iHub page one of the users may not open, the file is removed from
+ * every task again and the error is thrown.
  *
  * @param {Object[]} members - From {@link assignmentTasks}; the file is in the first.
  * @param {string} fileId
  * @param {Object} [options]
  * @param {Object} [options.repository] - The chat-file store.
+ * @param {Function} [options.lookupUser]
  * @returns {Promise<number>} The tasks that hold the file.
+ * @throws {ServiceError} 403 `PAGE_NOT_ACCESSIBLE` (`details.issues`, each with `userId`)
  */
-export async function shareAssignmentFile(members, fileId, { repository = null } = {}) {
+export async function shareAssignmentFile(
+  members,
+  fileId,
+  { repository = null, lookupUser = findUserRecord } = {}
+) {
   const repo = repository || getChatFileRepository();
   const [first, ...rest] = members;
   const done = [first];
   try {
+    const { platform } = assertAvailable();
+    const file = await repo.getDescriptor(taskFileScope(first.id), fileId);
+    const issues = await pageIssues(
+      [file],
+      members.map(task => ({ userId: task.owner?.userId, owner: task.owner })),
+      { platform, lookupUser }
+    );
+    if (issues.length > 0) {
+      throw new ServiceError('PAGE_NOT_ACCESSIBLE', 'Not every user may open this iHub page', {
+        details: { issues }
+      });
+    }
     for (const task of rest) {
       const copy = await copyTaskFile(first.id, task.id, fileId, {
         ownerId: task.ownerId,

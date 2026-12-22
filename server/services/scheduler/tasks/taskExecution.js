@@ -787,7 +787,8 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     // and the run is told.
     const refreshed = await refreshTaskFiles(task.id, user, {
       ownerId: task.ownerId,
-      appConfig: app
+      appConfig: app,
+      signal
     });
     const staleTaskFiles = refreshed.filter(result => result.status === 'failed');
     messages = withTaskFiles(messages, await loadTaskPromptFiles(task.id));
@@ -812,27 +813,22 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     const prep = await assembleTurn({
       chatService: service,
       principal: user,
-      request: agent
-        ? // The agent's app as resolved for the owner; the published apps do not hold it.
-          {
-            appId: app.id,
-            resolvedApp: app,
-            messages,
-            language,
-            chatId: run.chatId,
-            ...attachedProjects
-          }
-        : {
-            appId: app.id,
-            modelId: task.modelId || undefined,
-            messages,
-            language,
-            chatId: run.chatId,
-            ...(Array.isArray(task.enabledTools) ? { enabledTools: task.enabledTools } : {}),
-            ...(typeof websearchEnabled === 'boolean' ? { websearchEnabled } : {}),
-            ...(integrationScopes ? { integrationScopes } : {}),
-            ...attachedProjects
-          }
+      request: {
+        ...(agent
+          ? // The agent's app as resolved for the owner; the published apps do not hold it.
+            { appId: app.id, resolvedApp: app, messages, language, chatId: run.chatId }
+          : {
+              appId: app.id,
+              modelId: task.modelId || undefined,
+              messages,
+              language,
+              chatId: run.chatId,
+              ...(Array.isArray(task.enabledTools) ? { enabledTools: task.enabledTools } : {}),
+              ...(typeof websearchEnabled === 'boolean' ? { websearchEnabled } : {}),
+              ...(integrationScopes ? { integrationScopes } : {})
+            }),
+        ...attachedProjects
+      }
     });
     if (!prep.success) {
       const code = String(prep.error?.code || 'REQUEST_PREPARATION_FAILED');

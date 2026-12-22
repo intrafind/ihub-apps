@@ -569,7 +569,12 @@ export async function validateTaskFields(
   // the owner; an edit that does not name them keeps the task's own.
   const projectCheck = await validateTaskProjects(
     has('projectIds') ? body.projectIds : previous?.projectIds,
-    { user, app, previous: previous?.projectIds }
+    {
+      user,
+      app,
+      previous: previous?.projectIds,
+      appChanged: Boolean(previous) && previous.appId !== out.appId
+    }
   );
   if (projectCheck.error) {
     errors.push(fieldError('projectIds', projectCheck.error.code, projectCheck.error.message));

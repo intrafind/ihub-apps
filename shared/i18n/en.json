@@ -7777,6 +7777,7 @@
           "MODEL_NOT_ACCESSIBLE": "Their groups do not give them this model",
           "TOOL_NOT_AVAILABLE": "The app does not offer them one of the tools",
           "INTEGRATION_SCOPE_NOT_ALLOWED": "They cannot search where the task searches",
+          "PAGE_NOT_ACCESSIBLE": "They may not open one of the iHub pages",
           "PROJECT_NOT_AVAILABLE": "They may not use one of the projects",
           "PROJECT_NOT_ALLOWED": "The app does not work with one of the projects"
         }
@@ -15345,6 +15346,7 @@
         "disabled": "File uploads are switched off.",
         "textOnly": "This installation stores only text: files are read in the browser first.",
         "failed": "The file could not be attached.",
+        "pageNotAccessible": "Not every user of the task may open this iHub page.",
         "sourceForbidden": "You have no access to this source, or your account is not connected to it.",
         "sourceGone": "The source was not found.",
         "sourceUnavailable": "This kind of source is not available right now.",
@@ -16811,6 +16813,7 @@
     "NO_TEXT": "The file contains no text.",
     "EXTRACTION_FAILED": "The text could not be extracted from the file.",
     "EXTRACTION_TIMEOUT": "Reading the file took too long and was stopped. Split it or remove what it does not need.",
+    "PAGE_NOT_ACCESSIBLE": "Not every user may open this iHub page.",
     "SOURCE_FORBIDDEN": "You may not attach files from this connected system.",
     "SOURCE_GONE": "The file no longer exists in the connected system.",
     "SOURCE_UNAVAILABLE": "The connected system is not available.",

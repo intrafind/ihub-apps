@@ -33,18 +33,23 @@ function appTakes(app, project) {
 /**
  * The projects a task saves. Only ids the task does not have yet are checked,
  * so a project that went away does not keep its owner from changing the rest
- * of the task.
+ * of the task. When the app changes, the new app must also take the projects the
+ * task keeps.
  *
  * @param {unknown} raw - `projectIds` of the request, or the ones the task has.
  * @param {Object} params
  * @param {Object} params.user - The task's owner.
  * @param {Object|null} params.app - The task's app.
  * @param {string[]|null} [params.previous] - The ids the edited task has.
+ * @param {boolean} [params.appChanged=false] - The edit gives the task another app.
  * @returns {Promise<{projectIds: string[]|null, error?: {code: string, message: string}}>}
  *   `projectIds` is null for a task without projects.
  * @throws {ServiceError} `IFINDER_UNAVAILABLE` when a smart collection cannot be checked.
  */
-export async function validateTaskProjects(raw, { user, app, previous = null }) {
+export async function validateTaskProjects(
+  raw,
+  { user, app, previous = null, appChanged = false }
+) {
   if (raw === null || raw === undefined) return { projectIds: null };
   if (!Array.isArray(raw) || raw.some(id => typeof id !== 'string' || !isValidId(id))) {
     return issue('INVALID', 'Projects must be a list of project ids');
@@ -54,12 +59,14 @@ export async function validateTaskProjects(raw, { user, app, previous = null }) 
     return issue('TOO_MANY_PROJECTS', `A task may use at most ${MAX_TASK_PROJECTS} projects`);
   }
   const known = new Set(Array.isArray(previous) ? previous : []);
-  const added = ids.filter(id => !known.has(id));
-  if (added.length > 0) {
+  const checked = appChanged ? ids : ids.filter(id => !known.has(id));
+  if (checked.length > 0) {
     const principal = await scheduledRunPrincipalOf(user);
-    for (const id of added) {
+    for (const id of checked) {
       const usable = await mayUseProject(principal, id, 'use');
       if (!usable) {
+        // A project the task keeps and lost: runs go on without it.
+        if (known.has(id)) continue;
         return issue(
           'PROJECT_NOT_AVAILABLE',
           'A project does not exist, or a scheduled run may not use it'

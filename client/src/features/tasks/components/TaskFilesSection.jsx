@@ -27,25 +27,35 @@ const NO_IDS = Object.freeze([]);
  *   add a project that is known already.
  */
 function useProjectNames(ids, enabled, language) {
-  const [names, setNames] = useState({});
+  const [projects, setProjects] = useState({});
   const askedRef = useRef(new Set());
-  const know = useCallback((id, name) => setNames(prev => ({ ...prev, [id]: name })), []);
+  const know = useCallback((id, project) => setProjects(prev => ({ ...prev, [id]: project })), []);
   useEffect(() => {
     if (!enabled) return;
     for (const id of ids) {
       if (askedRef.current.has(id)) continue;
       askedRef.current.add(id);
       fetchProject(id)
-        .then(project => know(id, projectDisplayName(project, language)))
+        .then(project => know(id, project))
         .catch(() => know(id, null));
     }
-  }, [ids, enabled, language, know]);
+  }, [ids, enabled, know]);
   const remember = useCallback(
     project => {
       askedRef.current.add(project.id);
-      know(project.id, projectDisplayName(project, language));
+      know(project.id, project);
     },
-    [know, language]
+    [know]
+  );
+  const names = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(projects).map(([id, project]) => [
+          id,
+          project && projectDisplayName(project, language)
+        ])
+      ),
+    [projects, language]
   );
   return [names, remember];
 }

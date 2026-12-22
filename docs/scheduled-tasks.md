@@ -247,7 +247,7 @@ projects use for their items. It shows the kinds your installation offers:
   system down), the run uses the last stored version and says so in its answer.
 - A task can use up to 10 whole projects. Every run checks that you may still use them. If you lost
   access to one, the run goes on without it and says so.
-- The app decides whether projects are allowed. If it takes no projects, you can still pick single
+- The app decides whether projects are allowed, also when you give the task another app. If it takes no projects, you can still pick single
   documents.
 - Documents marked **Not for AI** are not offered.
 - On a saved task, files change at once. Changes to its projects need **Save**.
@@ -711,7 +711,8 @@ Each user's runs use that user's own connections, and a run that would write ask
 approval. **Sources** reach every user's copy: add one and each copy gets it;
 remove it and it is gone from every copy. A user you add later gets the same sources. The dialog
 offers uploads, texts, web pages, iHub pages and whole projects, but nothing that is read with one
-person's account. Each user needs access to the projects.
+person's account. Each user needs access to the projects
+and the iHub pages: a page that one of the users may not open is refused.
 
 ![Setting up a task for users: users, app, instructions and schedule](assets/screenshots/admin-schedule-assignment.png)
 

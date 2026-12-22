@@ -143,6 +143,29 @@ export function projectDocumentRequest(projectId, item, { pinned }) {
   };
 }
 
+/** What tells one source of a kind from another. */
+const SOURCE_KEYS = Object.freeze({
+  page: ref => ref?.pageId,
+  'ifinder-document': ref => ref?.documentId,
+  [PROJECT_ITEM_KIND]: ref => ref && `${ref.projectId}/${ref.itemId}`
+});
+
+/**
+ * Whether a task has a document of a project already, as {@link projectDocumentRequest}
+ * adds it: a link counts as what it points to.
+ *
+ * @param {string} projectId
+ * @param {Object} item
+ * @param {Array<{kind: string, ref: Object}>} sources - What the task has.
+ * @returns {boolean}
+ */
+export function hasProjectDocument(projectId, item, sources) {
+  const { kind, ref } = projectDocumentRequest(projectId, item, { pinned: false });
+  const keyOf = SOURCE_KEYS[kind];
+  const key = keyOf(ref);
+  return Boolean(key) && sources.some(source => source.kind === kind && keyOf(source.ref) === key);
+}
+
 /** The code the iFinder browser explains (`review/outcome.js`) for a refusal of the endpoint. */
 function browserCode(code) {
   if (/^QUOTA_/.test(code) && code !== 'QUOTA_FILE_BYTES') return 'QUOTA_FILES';

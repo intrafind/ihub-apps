@@ -72,6 +72,7 @@ function WholeProjectChoice({ value, onChange, blocked, disabled }) {
  * @param {() => void} props.onClose - Closes the dialog without asking (after an add).
  * @param {() => void} [props.requestClose] - What Cancel calls: closes the dialog
  *   through its dirty guard (`ItemDialogTabLayoutProps`); defaults to `onClose`.
+ * @param {(busy: boolean) => void} [props.onBusyChange] - `true` while documents are added.
  * @param {'project'|'task'} [props.variant='project'] - See `AddProjectItemDialog`. For a
  *   scheduled task the tab offers every project the viewer may use, and with
  *   `api.wholeProject` (`{ add(project), blockedBy(project), only? }`) also the project
@@ -85,6 +86,7 @@ function ProjectLinkTab({
   onAdded,
   onClose,
   requestClose = onClose,
+  onBusyChange,
   variant = 'project'
 }) {
   const { t, i18n } = useTranslation();
@@ -140,9 +142,13 @@ function ProjectLinkTab({
   const items = useMemo(
     () =>
       source && source.id === sourceId
-        ? linkableItems(source, project).filter(
-            ({ item }) => !api.canLinkItem || api.canLinkItem(item)
-          )
+        ? linkableItems(source, project)
+            .filter(({ item }) => !api.canLinkItem || api.canLinkItem(item))
+            .map(entry =>
+              !entry.linked && api.hasLinkedItem?.(sourceId, entry.item, project?.items || [])
+                ? { ...entry, linked: true }
+                : entry
+            )
         : [],
     [source, sourceId, project, api]
   );
@@ -189,6 +195,7 @@ function ProjectLinkTab({
     }
     if (picked.size === 0 || busy) return;
     setBusy(true);
+    onBusyChange?.(true);
     setError(null);
     const failures = [];
     let added = 0;
@@ -210,6 +217,7 @@ function ProjectLinkTab({
       }
     }
     setBusy(false);
+    onBusyChange?.(false);
     if (failures.length === 0) {
       onClose();
       return;

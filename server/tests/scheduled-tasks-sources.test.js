@@ -31,6 +31,8 @@ const harness = await import('./helpers/scheduledTaskHarness.js');
 const { default: configCache } = await import('../configCache.js');
 const { default: logger } = await import('../utils/logger.js');
 const tasks = await import('../services/scheduler/tasks/taskService.js');
+const { createAssignment, updateAssignment } =
+  await import('../services/scheduler/tasks/assignments.js');
 const { executeTaskRun } = await import('../services/scheduler/tasks/taskExecution.js');
 const { getChatFileRepository } = await import('../services/chatFiles/ChatFileRepository.js');
 const { getChatRepository } = await import('../services/chat/ChatRepository.js');
@@ -71,7 +73,8 @@ let tlsBase = '';
 function answer(req, res) {
   const page = pages.get(new URL(req.url, 'http://localhost').pathname);
   res.writeHead(page?.status || (page ? 200 : 404), {
-    'content-type': page?.type || 'text/html; charset=utf-8'
+    'content-type': page?.type || 'text/html; charset=utf-8',
+    ...(page?.disposition ? { 'content-disposition': page.disposition } : {})
   });
   res.end(page?.body || 'not found');
 }
@@ -107,7 +110,8 @@ before(async () => {
   configCache.setCacheEntry('config/ui.json', {
     pages: {
       handbook: { title: { en: 'Team handbook' }, filePath: { en: 'pages/en/handbook.md' } },
-      board: { title: 'Board', allowedGroups: ['board'], filePath: { en: 'pages/en/board.md' } }
+      board: { title: 'Board', allowedGroups: ['board'], filePath: { en: 'pages/en/board.md' } },
+      rules: { title: 'Rules', filePath: { en: 'pages/en/house-rules-2026.md' } }
     }
   });
 });
@@ -208,12 +212,27 @@ describe('a website as a source of a task', () => {
   it('stores the document an address serves, and refuses a type nothing reads', async () => {
     const task = await tasks.createTask(ada(), taskInput());
     pages.set('/prices.csv', { type: 'text/csv', body: 'item,price\nbolt,2\n' });
+    pages.set('/export', {
+      type: 'application/octet-stream',
+      disposition: 'attachment; filename="prices.csv"',
+      body: 'item,price\nnut,1\n'
+    });
     pages.set('/logo.zip', { type: 'application/zip', body: 'PK' });
     const file = await attach(task, {
       source: { kind: 'url', ref: { url: `${base}/prices.csv` } }
     });
     assert.equal(file.name, 'prices.csv');
     assert.match(await textOf(task, file), /bolt/);
+    const named = await attach(task, {
+      name: 'Monthly prices',
+      source: { kind: 'url', ref: { url: `${base}/export` } }
+    });
+    assert.equal(named.name, 'Monthly prices');
+    assert.match(
+      await textOf(task, named),
+      /nut/,
+      'the type comes from the document, not the name'
+    );
     await assert.rejects(
       attach(task, { source: { kind: 'url', ref: { url: `${base}/logo.zip` } } }),
       { code: 'UNSUPPORTED_TYPE', status: 400 }
@@ -277,6 +296,57 @@ describe('an iHub page as a source of a task', () => {
       code: 'SOURCE_GONE',
       status: 404
     });
+  });
+
+  it('is the file the page is configured with, whatever it is called', async () => {
+    const task = await tasks.createTask(ada(), taskInput());
+    const dir = path.join(ROOT, 'contents', 'pages', 'en');
+    fsSync.writeFileSync(path.join(dir, 'house-rules-2026.md'), 'CONFIGURED-FILE');
+    fsSync.writeFileSync(path.join(dir, 'rules.md'), 'NOT-THE-PAGE');
+    const file = await attach(task, {
+      source: { kind: 'page', ref: { pageId: 'rules', language: 'de' } }
+    });
+    assert.match(await textOf(task, file), /CONFIGURED-FILE/);
+  });
+});
+
+describe('a refresh that cannot be stored', () => {
+  const attachPage = async body => {
+    const task = await tasks.createTask(ada(), taskInput());
+    pages.set('/kept', { body });
+    const file = await attach(task, {
+      source: { kind: 'url', ref: { url: `${base}/kept` }, refreshOnRun: true }
+    });
+    return { task, file };
+  };
+
+  it('leaves the file readable', async t => {
+    const { task, file } = await attachPage('<main><p>FIRST</p></main>');
+    pages.set('/kept', { body: '<main><p>SECOND</p></main>' });
+    const store = getChatFileRepository();
+    const failing = t.mock.method(store.documents, 'put', async () => {
+      throw new Error('disk full');
+    });
+    assert.equal((await refresh(task))[0].status, 'failed');
+    failing.mock.restore();
+    assert.match(await textOf(task, file), /FIRST|SECOND/);
+    assert.equal((await refresh(task))[0].status, 'refreshed');
+    assert.match(await textOf(task, file), /SECOND/);
+  });
+
+  it('does not bring back a file removed while it was fetched', async t => {
+    const { task, file } = await attachPage('<main><p>OLD</p></main>');
+    pages.set('/kept', { body: '<main><p>NEW</p></main>' });
+    const store = getChatFileRepository();
+    const list = store.list.bind(store);
+    t.mock.method(store, 'list', async scope => {
+      const files = await list(scope);
+      await store.delete(scope, file.id);
+      return files;
+    });
+    assert.deepEqual(await refresh(task), []);
+    t.mock.restoreAll();
+    assert.deepEqual(await store.list(scopeOf(task)), []);
   });
 });
 
@@ -413,6 +483,60 @@ describe('the projects of a task', () => {
     assert.deepEqual(
       await issuesOf(tasks.createTask(user, taskInput({ projectIds: [project.id] }))),
       [['projectIds', 'PROJECT_NOT_ALLOWED']]
+    );
+  });
+
+  it('are checked against the new app when the task gets another one', async () => {
+    const user = ada();
+    const { project } = await newProject(user, 'Moves along');
+    const lost = await newProject(user, 'Lost');
+    const task = await tasks.createTask(
+      user,
+      taskInput({ projectIds: [project.id, lost.project.id] })
+    );
+    await getProjectRepository().delete(lost.project.id);
+    configCache.setCacheEntry(
+      'config/apps.json',
+      APPS.map(app => (app.id === 'plain' ? { ...app, features: { userProjects: false } } : app))
+    );
+    const move = () => tasks.updateTask(user, task.id, { appId: 'plain', enabledTools: null });
+    assert.deepEqual(await issuesOf(move()), [['projectIds', 'PROJECT_NOT_ALLOWED']]);
+    configCache.setCacheEntry('config/apps.json', APPS);
+    assert.equal((await move()).projectIds.length, 2, 'a lost project does not block the change');
+  });
+
+  it('are checked as each user a task set up by an administrator is given to later', async () => {
+    const { project } = await newProject(ada(), 'Only for Ada');
+    const lookupUser = id => ({
+      found: true,
+      record: {
+        username: id,
+        name: id,
+        active: true,
+        internalGroups: ['users'],
+        authMethods: ['local']
+      }
+    });
+    const admin = principal({ id: 'user-admin', name: 'Admin' });
+    const assignment = await createAssignment(
+      admin,
+      { ...taskInput({ projectIds: [project.id] }), userIds: ['user-ada'] },
+      { lookupUser }
+    );
+    await assert.rejects(
+      updateAssignment(
+        admin,
+        assignment.id,
+        { userIds: ['user-ada', 'user-grace'] },
+        { lookupUser }
+      ),
+      error => {
+        assert.deepEqual(
+          error.details.issues.map(issue => [issue.userId, issue.code]),
+          [['user-grace', 'PROJECT_NOT_AVAILABLE']]
+        );
+        return true;
+      }
     );
   });
 

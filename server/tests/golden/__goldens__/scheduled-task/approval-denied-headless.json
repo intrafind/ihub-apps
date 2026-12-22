@@ -743,6 +743,7 @@
         "username": "golden-user"
       },
       "ownerId": "golden-user",
+      "projectIds": null,
       "retention": null,
       "runNumber": 1,
       "schedule": {

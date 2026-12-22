@@ -23,6 +23,7 @@ import {
   buildTaskDestination,
   canUseProjectDocument,
   fileEntry,
+  hasProjectDocument,
   MAX_TASK_PROJECTS,
   projectDocumentRequest,
   requestEntry
@@ -136,6 +137,7 @@ export default function TaskSourceDialog({
       fetchLinkSource: projectId => fetchProject(projectId),
       canLinkItem: canUseProjectDocument,
       linkedItemBody: projectDocumentRequest,
+      hasLinkedItem: hasProjectDocument,
       wholeProject: {
         only: projectsOnly,
         add: onAddProject,

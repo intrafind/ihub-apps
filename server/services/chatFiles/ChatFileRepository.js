@@ -605,6 +605,9 @@ export class ChatFileRepository {
         ownerId ? { ownerId: String(ownerId) } : {}
       );
     } catch (error) {
+      // Replacing a file: its document still names these blobs, so they stay.
+      // They hold the newer content, and the next refresh writes the document.
+      if (replaces) throw error;
       await this.blobs.delete(CHAT_FILE_BLOBS_NAMESPACE, textBlobKey(key)).catch(() => {});
       if (pagesBuf) {
         await this.blobs.delete(CHAT_FILE_BLOBS_NAMESPACE, pagesBlobKey(key)).catch(() => {});
