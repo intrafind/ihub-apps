@@ -15,6 +15,7 @@ import { errorMessage } from '../../tasks/utils/taskFormat';
 import AgentAvatar from '../components/AgentAvatar';
 import AgentChatEntry from '../components/AgentChatEntry';
 import AgentMemoryPanel from '../components/AgentMemoryPanel';
+import AgentLessonsPanel from '../components/AgentLessonsPanel';
 import AgentScheduledTasks from '../components/AgentScheduledTasks';
 import UnattendedConsentCard from '../components/UnattendedConsentCard';
 import AgentShareDialog from '../components/AgentShareDialog';
@@ -28,6 +29,7 @@ import {
 } from '../utils/agentRoutes';
 import { isAgentId } from '../../../../../shared/agentDefinition.js';
 import { GOAL_RUNS_FEATURE } from '../../../../../shared/goalRuns.js';
+import { AGENT_LEARNING_FEATURE } from '../../../../../shared/agentLearning.js';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 
 /** A list of chats of the agent, loaded when its tab opens. */
@@ -91,7 +93,10 @@ export default function AgentPage() {
   const [needsYou, setNeedsYou] = useState([]);
   const [task, setTask] = useState('');
   // Work until done (feature `goalRuns`): the task goes to the chat as a goal.
-  const goalRunsFeature = useFeatureFlags().isEnabled(GOAL_RUNS_FEATURE, false);
+  const featureFlags = useFeatureFlags();
+  const goalRunsFeature = featureFlags.isEnabled(GOAL_RUNS_FEATURE, false);
+  // Agents that learn (feature `agentLearning`): a Lessons tab for the owner.
+  const learningFeature = featureFlags.isEnabled(AGENT_LEARNING_FEATURE, false);
   const [untilDone, setUntilDone] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -99,7 +104,12 @@ export default function AgentPage() {
   const [sharing, setSharing] = useState(false);
 
   const requestedTab = searchParams.get('tab');
-  const tab = AGENT_TABS.includes(requestedTab) ? requestedTab : AGENT_TABS[0];
+  const ownAgent = loaded.agentId === agentId ? loaded.agent : null;
+  // Only the owner's view carries `learning`: the Lessons tab is theirs.
+  const visibleTabs = AGENT_TABS.filter(
+    id => id !== 'lessons' || (learningFeature && ownAgent?.learning !== undefined)
+  );
+  const tab = visibleTabs.includes(requestedTab) ? requestedTab : AGENT_TABS[0];
 
   useEffect(() => {
     if (!isAgentId(agentId)) return undefined;
@@ -203,7 +213,7 @@ export default function AgentPage() {
     t('agents.delete.versions')
   ];
 
-  const tabs = AGENT_TABS.map(id => ({ id, label: t(`agents.page.tabs.${id}`) }));
+  const tabs = visibleTabs.map(id => ({ id, label: t(`agents.page.tabs.${id}`) }));
 
   return (
     <div className="min-h-full px-4 sm:px-6 py-8">
@@ -408,6 +418,14 @@ export default function AgentPage() {
               </>
             )}
             {tab === 'memory' && <AgentMemoryPanel agentId={agent.id} />}
+            {tab === 'lessons' && (
+              <AgentLessonsPanel
+                agent={agent}
+                onAgentChange={saved =>
+                  setLoaded(prev => ({ ...prev, agent: { ...prev.agent, ...saved } }))
+                }
+              />
+            )}
           </div>
         </div>
       </div>

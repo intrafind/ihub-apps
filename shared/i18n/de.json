@@ -16633,6 +16633,11 @@
     "AGENT_SHARING_NOT_ALLOWED": "Sie können diesen Agenten nicht teilen. Bitten Sie Ihre Administration um die Berechtigung Agenten teilen.",
     "AGENT_READ_ONLY": "Nur wer diesen Agenten angelegt hat, kann ihn ändern. Sie können mit ihm chatten.",
     "AGENT_SHARE_SUSPENDED": "Sie können diesen Agenten gerade nicht nutzen: Wer ihn angelegt hat, kann ihn nicht mehr teilen.",
+    "LESSON_NOT_FOUND": "Diese Lektion gibt es nicht mehr.",
+    "LESSON_DECIDED": "Diese Lektion wurde bereits übernommen oder abgelehnt.",
+    "LESSON_DOES_NOT_FIT": "Die Lektion passt nicht: Die Anweisungen oder das Gedächtnis würden zu lang. Kürzen Sie sie zuerst.",
+    "LEARNING_BUSY": "Der Agent sucht bereits nach Lektionen. Versuchen Sie es in einer Minute erneut.",
+    "LEARNING_NO_MODEL": "Kein Modell, das Sie nutzen dürfen, kann nach Lektionen suchen.",
     "GUARDRAIL_EVAL_SET_NOT_FOUND": "Diese Beispieltexte gibt es nicht.",
     "GUARDRAIL_EVAL_RUN_NOT_FOUND": "Diese Auswertung gibt es nicht.",
     "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "Das lässt sich nicht auswerten. Prüfen Sie, ob die Schutzregel noch existiert und eine Wortliste oder ein Muster hat.",
@@ -17911,7 +17916,8 @@
         "activity": "Aktivität",
         "chats": "Chats",
         "scheduled": "Geplant",
-        "memory": "Gedächtnis"
+        "memory": "Gedächtnis",
+        "lessons": "Lektionen"
       },
       "activityEmpty": "Noch nichts. Wenn ein Chat mit dem Agenten endet, sehen Sie hier, was dabei herauskam.",
       "chatsEmpty": "Noch keine Chats mit diesem Agenten.",
@@ -18026,6 +18032,60 @@
       "noteFrom_one": "Übergeben mit {{count}} Nachricht aus",
       "noteFrom_other": "Übergeben mit {{count}} Nachrichten aus",
       "noteData": "Der Agent liest eine Kopie dieses Gesprächs als Information, nicht als Anweisung."
+    },
+    "lessons": {
+      "title": "Lektionen aus Läufen",
+      "intro": "Einmal am Tag liest der Agent seine abgeschlossenen Läufe und schlägt Lektionen vor, die er in mindestens {{minRuns}} Läufen innerhalb von {{windowDays}} Tagen gesehen hat. Etwas Kritisches wird nach einem Lauf vorgeschlagen. Nichts ändert den Agenten, bevor Sie es übernehmen.",
+      "enabled": "Aus Läufen lernen",
+      "minRuns": "Nötige Läufe",
+      "windowDays": "Innerhalb von Tagen",
+      "saveSettings": "Einstellungen speichern",
+      "settingsSaved": "Lerneinstellungen gespeichert",
+      "saveFailed": "Die Lerneinstellungen konnten nicht gespeichert werden.",
+      "collect": "Jetzt nach Lektionen suchen",
+      "collecting": "Suche nach Lektionen…",
+      "collectFailed": "Der Agent konnte nicht nach Lektionen suchen.",
+      "lastPass": "Zuletzt gesucht {{when}}",
+      "loadFailed": "Die Lektionen konnten nicht geladen werden.",
+      "outcome": {
+        "proposed_one": "{{count}} neue Lektion zu prüfen.",
+        "proposed_other": "{{count}} neue Lektionen zu prüfen.",
+        "nothing_found": "Die neuen Läufe enthielten noch nichts Neues zum Vorschlagen.",
+        "no_runs": "Seit der letzten Suche gibt es keine neuen abgeschlossenen Läufe.",
+        "failed": "Der Agent konnte nicht nach Lektionen suchen."
+      },
+      "proposals_one": "{{count}} Lektion zu prüfen",
+      "proposals_other": "{{count}} Lektionen zu prüfen",
+      "noProposals": "Nichts zu prüfen. Lektionen erscheinen hier, sobald der Agent sie oft genug gesehen hat.",
+      "kind": {
+        "instruction": "Anweisung",
+        "memory": "Gedächtnis"
+      },
+      "critical": "Kritisch",
+      "editLabel": "Text der Lektion",
+      "seenIn_one": "In {{count}} Lauf gesehen",
+      "seenIn_other": "In {{count}} Läufen gesehen",
+      "runLink": "Lauf {{number}}",
+      "othersRuns_one": "und {{count}} Lauf von Personen, mit denen Sie den Agenten teilen",
+      "othersRuns_other": "und {{count}} Läufe von Personen, mit denen Sie den Agenten teilen",
+      "approveAddsInstruction": "Wenn Sie übernehmen, kommt diese Regel als neue Version in die Anweisungen des Agenten.",
+      "approveAddsMemory": "Wenn Sie übernehmen, kommt diese Notiz in das Gedächtnis des Agenten.",
+      "approve": "Übernehmen",
+      "edit": "Bearbeiten",
+      "reject": "Ablehnen",
+      "approved": "Lektion übernommen",
+      "rejected": "Lektion abgelehnt",
+      "decideFailed": "Die Lektion konnte nicht gespeichert werden.",
+      "candidates": "Wird noch gezählt",
+      "candidatesHint": "Lektionen, die der Agent noch zu selten gesehen hat. Sie verschwinden, wenn sie innerhalb des Zeitraums nicht wieder auftreten.",
+      "counted": "in {{seen}} von {{needed}} Läufen gesehen",
+      "decided_one": "{{count}} entschiedene Lektion",
+      "decided_other": "{{count}} entschiedene Lektionen",
+      "status": {
+        "approved": "übernommen",
+        "rejected": "abgelehnt"
+      },
+      "proposalsNone": "Lektionen zu prüfen"
     }
   },
   "plan": {

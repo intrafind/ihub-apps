@@ -46,6 +46,7 @@ import registerArtifactLibraryRoutes from '../routes/artifactLibraries.js';
 import registerScheduledTaskRoutes from '../routes/scheduledTasks.js';
 import runLog from '../services/loop/RunLog.js';
 import { startChatRetentionSweep } from '../services/chat/chatRetention.js';
+import { startAgentLearningSchedule } from '../services/agents/learningJob.js';
 import { startProjectRetentionSweep } from '../services/projects/projectRetention.js';
 import { startProvenanceRetentionSweep } from '../services/provenance/provenanceRetention.js';
 import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corpusRetention.js';
@@ -183,6 +184,9 @@ const ROUTE_STEPS = [
       startProvenanceRetentionSweep();
       // Crawls of the Website Corpus older than their 14 days, also of people who stopped using it.
       startWebsiteCorpusRetentionSweep();
+      // Once a day, agents whose owners turned learning on read their runs
+      // and propose lessons (feature `agentLearning`).
+      startAgentLearningSchedule();
       // Notifications past their 30 days, also of people who get no new ones.
       startNotificationRetentionSweep();
       // What the cleanup of a deleted user could not finish (a failed step, or

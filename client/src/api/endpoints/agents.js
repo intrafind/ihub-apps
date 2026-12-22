@@ -158,6 +158,53 @@ export const saveAgentMemory = (agentId, body, expectedVersion) =>
   call(() => apiClient.put(`${agentPath(agentId)}/memory`, { body, expectedVersion }));
 
 /**
+ * The lessons the learning job found in an agent's runs (owner only, feature
+ * `agentLearning`): `{ items, learning, lastPassAt, lastOutcome }`.
+ *
+ * @param {string} agentId
+ * @returns {Promise<Object>}
+ */
+export const fetchAgentLessons = agentId =>
+  call(() => apiClient.get(`${agentPath(agentId)}/lessons`));
+
+/**
+ * Look for lessons in the agent's runs now: `{ outcome, proposed, found, runs }`.
+ *
+ * @param {string} agentId
+ * @returns {Promise<Object>}
+ */
+export const collectAgentLessons = agentId =>
+  call(() => apiClient.post(`${agentPath(agentId)}/lessons/_collect`, {}));
+
+/**
+ * Approve a lesson, with the text as the owner edited it.
+ *
+ * @param {string} agentId
+ * @param {string} lessonId
+ * @param {string} [text]
+ * @returns {Promise<{lesson: Object, agentVersion: number}>}
+ */
+export const approveAgentLesson = (agentId, lessonId, text) =>
+  call(() =>
+    apiClient.post(
+      `${agentPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_approve`,
+      text === undefined ? {} : { text }
+    )
+  );
+
+/**
+ * Reject a lesson.
+ *
+ * @param {string} agentId
+ * @param {string} lessonId
+ * @returns {Promise<{lesson: Object}>}
+ */
+export const rejectAgentLesson = (agentId, lessonId) =>
+  call(() =>
+    apiClient.post(`${agentPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_reject`, {})
+  );
+
+/**
  * The users and groups the caller may share an agent with.
  *
  * @param {string} [q] - Filters by name; users from two characters on.

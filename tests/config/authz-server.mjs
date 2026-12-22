@@ -82,7 +82,8 @@ writeJson(featuresPath, {
   integrations: true,
   userApps: true,
   userWorkflows: true,
-  agents: true
+  agents: true,
+  agentLearning: true
 });
 
 // --- Platform: anonymous access as requested, local login on.

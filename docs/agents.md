@@ -262,6 +262,33 @@ where it stopped.
 
 Memory belongs to an agent. A scheduled task keeps **Notes** instead; the two are separate.
 
+## Let an agent learn from its runs
+
+An agent can propose lessons from its own runs, so a mistake it made last week does not happen
+again. Nothing changes the agent until you approve it.
+
+1. Open the agent and the **Lessons** tab.
+2. Select **Learn from runs**. **Runs needed** (3 by default) and **Within days** (30) say how often
+   the agent must see a lesson before it proposes it.
+3. Once a day the agent reads its finished runs. Select **Look for lessons now** to do it at once.
+
+A lesson is a rule for the agent's **Instruction** or a note for its **Memory**. It comes from runs
+that ended blocked or needing your attention, and from what you corrected in a chat. Each proposal
+says why and links the runs it was seen in. Choose **Approve**, **Edit** and then **Approve**, or
+**Reject**:
+
+- An approved instruction is added to the agent's instructions as a new version. Restore an earlier
+  version to undo it.
+- An approved note is added to the agent's memory.
+- A rejected lesson comes back only if the agent sees it again in as many new runs.
+
+Something critical, such as a refused action, lost data or a permission error, is proposed after
+one run. A lesson the agent does not see again within the time window goes away.
+
+The agent never learns from a chat that read web pages, documents or other content from outside:
+such content cannot write its rules. From the runs of people you shared the agent with, it reads
+only how they ended, never what they wrote. The proposal counts their runs but does not link them.
+
 ## Change or delete an agent
 
 - **Edit** on the agent page opens the form. If the agent was changed somewhere else in the
@@ -379,6 +406,10 @@ Agents. Each check is one extra model call on the chat's model, charged to the p
 When you switch the preview off again, agents keep the setting and their owners can still edit
 it, but their chats run without a plan, as agents that decide their own steps, until you switch it
 on again.
+
+**Agents That Learn** is a separate preview: **Admin → Features → Agents That Learn**. It needs
+Agents. Each agent whose owner turns it on makes one model call a day when it has new finished
+runs, on the agent's model and charged to its owner. Provided agents do not learn yet.
 
 ### Provide an agent to groups
 

@@ -1,0 +1,180 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The lessons of an agent (feature `agentLearning`): what its learning job
+ * found in its runs, and the job's own state.
+ *
+ *   `agent-lessons/<agentId>__<lessonId>`   one lesson
+ *   `agent-lessons/<agentId>__state`        when the job last read the runs
+ *
+ * Every document is filed under the agent id, so the lessons go with the
+ * agent. A lesson keeps the runs it was seen in as chat ids and times, and
+ * whether the run was the owner's: never words of a chat, never who else ran
+ * it.
+ *
+ * @module services/agents/agentLessons
+ */
+import { randomBytes } from 'node:crypto';
+import { getStorage, readFacet } from '../../storage/bootstrap.js';
+import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
+import { isAgentId } from '../../../shared/agentDefinition.js';
+
+/** Namespace of the lessons. */
+export const AGENT_LESSONS_NAMESPACE = RUNTIME_NAMESPACES.agentLessons;
+
+/** The key suffix of the job's state. */
+const STATE_KEY = 'state';
+
+/** The lessons kept per agent; the oldest decided ones go first. */
+export const MAX_LESSONS_PER_AGENT = 200;
+
+const PAGE_SIZE = 200;
+
+/** Whether a string is a lesson id. */
+export function isLessonId(id) {
+  return typeof id === 'string' && /^lsn_[a-f0-9]{16}$/.test(id);
+}
+
+/** A new lesson id. */
+export function newLessonId() {
+  return `lsn_${randomBytes(8).toString('hex')}`;
+}
+
+/**
+ * The lesson store on a document store.
+ */
+export class AgentLessonStore {
+  constructor({ documents = null } = {}) {
+    this.documents = documents || null;
+  }
+
+  isAvailable() {
+    return Boolean(this.documents);
+  }
+
+  /**
+   * Every lesson of an agent, newest seen first.
+   *
+   * @param {string} agentId
+   * @returns {Promise<Object[]>}
+   */
+  async list(agentId) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return [];
+    const found = [];
+    let cursor = null;
+    do {
+      const page = await this.documents.list(AGENT_LESSONS_NAMESPACE, {
+        ownerId: agentId,
+        limit: PAGE_SIZE,
+        includeData: true,
+        ...(cursor ? { cursor } : {})
+      });
+      for (const doc of page.items) {
+        if (doc?.data && isLessonId(doc.data.id)) found.push(doc.data);
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+    return found.sort((a, b) => String(b.lastSeenAt).localeCompare(String(a.lastSeenAt)));
+  }
+
+  /**
+   * One lesson.
+   *
+   * @param {string} agentId
+   * @param {string} lessonId
+   * @returns {Promise<Object|null>}
+   */
+  async get(agentId, lessonId) {
+    if (!this.isAvailable() || !isAgentId(agentId) || !isLessonId(lessonId)) return null;
+    return (await this.documents.get(AGENT_LESSONS_NAMESPACE, `${agentId}__${lessonId}`))?.data;
+  }
+
+  /**
+   * Write one lesson.
+   *
+   * @param {Object} lesson - With `agentId` and `id`.
+   * @returns {Promise<Object|null>}
+   */
+  async put(lesson) {
+    if (!this.isAvailable() || !isAgentId(lesson?.agentId) || !isLessonId(lesson?.id)) return null;
+    const doc = await this.documents.put(
+      AGENT_LESSONS_NAMESPACE,
+      `${lesson.agentId}__${lesson.id}`,
+      lesson,
+      { ownerId: lesson.agentId }
+    );
+    return doc?.data || lesson;
+  }
+
+  /**
+   * Remove one lesson.
+   *
+   * @param {string} agentId
+   * @param {string} lessonId
+   * @returns {Promise<boolean>}
+   */
+  async remove(agentId, lessonId) {
+    if (!this.isAvailable() || !isAgentId(agentId) || !isLessonId(lessonId)) return false;
+    return Boolean(await this.documents.delete(AGENT_LESSONS_NAMESPACE, `${agentId}__${lessonId}`));
+  }
+
+  /**
+   * The job's state of an agent: `{ lastPassAt, lastOutcome }`.
+   *
+   * @param {string} agentId
+   * @returns {Promise<Object>}
+   */
+  async getState(agentId) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return {};
+    return (
+      (await this.documents.get(AGENT_LESSONS_NAMESPACE, `${agentId}__${STATE_KEY}`))?.data || {}
+    );
+  }
+
+  /**
+   * Replace the job's state of an agent.
+   *
+   * @param {string} agentId
+   * @param {Object} state
+   * @returns {Promise<Object|null>}
+   */
+  async putState(agentId, state) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    const doc = await this.documents.put(
+      AGENT_LESSONS_NAMESPACE,
+      `${agentId}__${STATE_KEY}`,
+      { ...state, agentId },
+      { ownerId: agentId }
+    );
+    return doc?.data || state;
+  }
+
+  /**
+   * Remove every lesson of an agent and the job's state.
+   *
+   * @param {string} agentId
+   * @returns {Promise<void>}
+   */
+  async removeAgent(agentId) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return;
+    await this.documents.deletePrefix(AGENT_LESSONS_NAMESPACE, `${agentId}__`);
+  }
+}
+
+let cached = null;
+let cachedProvider = null;
+
+/**
+ * The process-wide lesson store on the configured storage.
+ *
+ * @returns {AgentLessonStore}
+ */
+export function getAgentLessonStore() {
+  const provider = getStorage();
+  if (!cached || cachedProvider !== provider) {
+    cachedProvider = provider;
+    cached = new AgentLessonStore({ documents: readFacet(provider, 'documents') });
+  }
+  return cached;
+}

@@ -249,6 +249,15 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   agentChatText: 'agent-chat-text',
   /**
+   * What the learning job of an agent found in its runs (feature
+   * `agentLearning`): one document per lesson, keyed `<agentId>__<lessonId>`,
+   * and the job's own state under `<agentId>__state`, all filed under the
+   * agent id, so they go with the agent. A lesson holds its text, its kind,
+   * its status and the runs it was seen in (chat ids and times, no words of
+   * the chats).
+   */
+  agentLessons: 'agent-lessons',
+  /**
    * The conversation a person handed over to an agent, frozen when it was
    * handed over: one document per agent chat of kind `handoff`, keyed by its
    * id and filed under it, so it goes with that chat.

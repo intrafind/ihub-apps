@@ -1014,6 +1014,21 @@ the result with it.
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-plan-its-work)
 
+## Agents Learn from Their Own Runs (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Agents That Learn** switched on
+
+An agent can now propose lessons from its runs, so it does not repeat a mistake. Turn it on in the
+agent's **Lessons** tab. Once a day the agent reads its finished runs and proposes a rule for its
+instructions or a note for its memory when it saw the same thing in at least 3 runs within 30 days.
+
+- You approve, edit or reject every lesson. Nothing changes the agent without you.
+- An approved rule is a new version of the agent, so the version history undoes it.
+- Something critical is proposed after one run.
+- Chats that read web pages, documents or other outside content are never used.
+
+**Learn more:** [Agents](../../agents.md#let-an-agent-learn-from-its-runs)
+
 ## Long Chats Keep What Earlier Turns Found
 
 **For:** users · **Available:** on by default, in every stored chat
