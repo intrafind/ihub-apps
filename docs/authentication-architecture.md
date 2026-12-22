@@ -564,6 +564,7 @@ for unattended work. A permission has effect only while the feature is on
 | --- | --- | --- | --- |
 | `agents` | Use agents | Create agents of one's own and chat with them | `admins`, `users`, `authenticated` |
 | `publishAgents` | Publish agents | Provide agents for other users; `adminAccess` implies it | `admins` |
+| `agentSharing` | Share agents | Share one's own agents with users and groups, who use them as themselves | `admins`, `users`, `authenticated` |
 | `scheduledTasks` | Scheduled Tasks | Let an agent run while nobody is present (schedule, webhook, follow-up) | unchanged |
 
 Anonymous users, OAuth clients, agent principals and third-party apps holding a user-delegated
@@ -571,7 +572,16 @@ token (`oauth_authorization_code`) never hold agents, whatever their groups say.
 acts as its user. A delegated token never publishes agents. The run service refuses a run that
 belongs to an agent (`RunContext.agentId`) with `AGENTS_NOT_ALLOWED` when the principal may not use
 agents, and with `AGENT_UNATTENDED_NOT_ALLOWED` when the run starts with nobody present and the
-principal lacks `scheduledTasks`. Migration V289 seeds the two keys for the built-in groups.
+principal lacks `scheduledTasks`. Migration V289 seeds the two keys for the built-in groups,
+and V290 seeds `agentSharing`.
+
+Someone an agent is shared with chats with it as themselves: their own rights, connections, chats
+and memory, and a capability only when the owner may use it too
+(`server/services/agents/agentSharing.js`). Only the owner changes, shares or deletes it. A share
+holds only while the owner may still use and share agents, checked against a snapshot of the
+owner's groups taken when they last shared or opened the agent; otherwise the agent shows as
+suspended to its members. Sharing reaches users and groups, never everyone, and never through a
+personal API key or a delegated token.
 
 ### Content Admins and Group Access
 

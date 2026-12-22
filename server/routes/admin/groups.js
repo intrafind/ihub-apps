@@ -143,7 +143,8 @@ function normalizeGroupPermissions(incoming = {}, existing = {}, adminAccess = u
     userWorkflowSharing: Boolean(incoming.userWorkflowSharing ?? existing.userWorkflowSharing),
     userWorkflowTriggers: Boolean(incoming.userWorkflowTriggers ?? existing.userWorkflowTriggers),
     agents: Boolean(incoming.agents ?? existing.agents),
-    publishAgents: Boolean(incoming.publishAgents ?? existing.publishAgents)
+    publishAgents: Boolean(incoming.publishAgents ?? existing.publishAgents),
+    agentSharing: Boolean(incoming.agentSharing ?? existing.agentSharing)
   };
 }
 

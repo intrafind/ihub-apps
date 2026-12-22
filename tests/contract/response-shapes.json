@@ -4992,6 +4992,17 @@
   "GET /api/agents/:agentId/versions": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/agents/share-targets": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/announcements": {
     "status": 403,
     "shape": {
@@ -5258,6 +5269,7 @@
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",
+          "agentSharing": "boolean",
           "agents": "boolean",
           "apps": "object",
           "contentAdmin": "boolean",
@@ -5297,6 +5309,7 @@
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",
+          "agentSharing": "boolean",
           "agents": "boolean",
           "apps": "object",
           "contentAdmin": "boolean",

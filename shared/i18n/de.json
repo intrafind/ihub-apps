@@ -7286,6 +7286,8 @@
       "agentsHint": "Mitglieder dürfen eigene Agenten anlegen und mit ihnen chatten (erfordert die Funktion „Agenten“). Ein Agent läuft als das Mitglied; um zu laufen, während das Mitglied abwesend ist, braucht es zusätzlich „Geplante Aufgaben“.",
       "publishAgents": "Agenten bereitstellen",
       "publishAgentsHint": "Mitglieder dürfen Agenten für andere Benutzer bereitstellen (erfordert die Funktion „Agenten“). Administratorzugriff schließt das ein.",
+      "agentSharing": "Agenten teilen",
+      "agentSharingHint": "Mitglieder dürfen ihre eigenen Agenten mit anderen Benutzern oder Gruppen teilen. Diese chatten mit dem Agenten als sie selbst; ändern kann ihn nur, wer ihn angelegt hat.",
       "retention": {
         "title": "Aufbewahrung",
         "intro": "Wie lange Chats und Dateien der Mitglieder aufbewahrt werden. Ist eine Person in mehreren Gruppen, zählt die Gruppe, die am längsten aufbewahrt.",
@@ -16835,6 +16837,9 @@
     "AGENT_PROCEDURE_NOT_AVAILABLE": "Ein Agent mit festem Ablauf startet seinen Workflow nur mit einer neuen Nachricht.",
     "AGENT_LIMIT_REACHED": "Sie haben so viele Agenten, wie Sie haben dürfen ({{limit}}). Löschen Sie einen, um einen neuen anzulegen.",
     "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut.",
+    "AGENT_SHARING_NOT_ALLOWED": "Sie können diesen Agenten nicht teilen. Bitten Sie Ihre Administration um die Berechtigung Agenten teilen.",
+    "AGENT_READ_ONLY": "Nur wer diesen Agenten angelegt hat, kann ihn ändern. Sie können mit ihm chatten.",
+    "AGENT_SHARE_SUSPENDED": "Sie können diesen Agenten gerade nicht nutzen: Wer ihn angelegt hat, kann ihn nicht mehr teilen.",
     "GUARDRAIL_EVAL_SET_NOT_FOUND": "Diese Beispieltexte gibt es nicht.",
     "GUARDRAIL_EVAL_RUN_NOT_FOUND": "Diese Auswertung gibt es nicht.",
     "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "Das lässt sich nicht auswerten. Prüfen Sie, ob die Schutzregel noch existiert und eine Wortliste oder ein Muster hat.",

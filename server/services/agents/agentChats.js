@@ -41,6 +41,8 @@ const OPEN_ITEM_CHARS = 300;
 
 const PAGE_SIZE = 200;
 const MAX_SCANNED = 5000;
+// Reading one person's entries of an agent many people use.
+const MAX_SCANNED_FOR_ONE = 100000;
 
 /** The key of one entry. */
 export function entryKey(agentId, chatId) {
@@ -150,12 +152,27 @@ export class AgentChatIndex {
   /**
    * The entries of one agent, last activity first.
    *
+   * With `ownerIds`, only one person's entries: they are filtered while the
+   * index is read, so the cap counts that person's entries, and an agent many
+   * people use (a provided or widely shared one) does not hide some of them.
+   * With `complete`, the whole index is read and nothing is capped: for
+   * erasure, which must not miss an entry.
+   *
    * @param {string} agentId
+   * @param {Object} [options]
+   * @param {string[]} [options.ownerIds] - The person's chat owner ids (`chatOwnerIdsOf`).
+   * @param {boolean} [options.complete] - Read every entry, without a cap.
    * @returns {Promise<Object[]>}
    */
-  async list(agentId) {
+  async list(agentId, { ownerIds, complete = false } = {}) {
     if (!this.isAvailable() || !isAgentId(agentId)) return [];
+    const only = Array.isArray(ownerIds) ? new Set(ownerIds.map(String)) : null;
+    if (only && only.size === 0) return [];
     const found = [];
+    // Without a cap for erasure; otherwise at most so many entries, read or kept.
+    const foundCap = complete ? Infinity : MAX_SCANNED;
+    const scanCap = complete ? Infinity : only ? MAX_SCANNED_FOR_ONE : MAX_SCANNED;
+    let scanned = 0;
     let cursor = null;
     do {
       const page = await this.documents.list(AGENT_CHATS_NAMESPACE, {
@@ -164,9 +181,14 @@ export class AgentChatIndex {
         includeData: true,
         ...(cursor ? { cursor } : {})
       });
-      found.push(...page.items.filter(doc => doc?.data).map(doc => doc.data));
+      scanned += page.items.length;
+      for (const doc of page.items) {
+        if (!doc?.data) continue;
+        if (only && !only.has(String(doc.data.ownerId ?? ''))) continue;
+        found.push(doc.data);
+      }
       cursor = page.nextCursor;
-    } while (cursor && found.length < MAX_SCANNED);
+    } while (cursor && found.length < foundCap && scanned < scanCap);
     return found.sort((a, b) => String(b.activityAt).localeCompare(String(a.activityAt)));
   }
 
@@ -190,7 +212,7 @@ export class AgentChatIndex {
    */
   async removeAgent(agentId) {
     let removed = 0;
-    for (const entry of await this.list(agentId)) {
+    for (const entry of await this.list(agentId, { complete: true })) {
       if (await this.remove(agentId, entry.chatId)) removed += 1;
     }
     return removed;

@@ -224,6 +224,18 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   agentMemory: 'agent-memory',
   /**
+   * The memory a person keeps with an agent someone shared with them, one
+   * document per agent and person, keyed `<agentId>__<digest of the person>`
+   * and filed under the person: it goes when they are deleted, and with the
+   * agent (by key prefix).
+   */
+  agentMemberMemory: 'agent-member-memory',
+  /**
+   * Share markers of agents, one per target, filed under the principal they
+   * reach (`user:<id>`, `group:<name>`), as for personal workflows.
+   */
+  agentShares: 'agent-shares',
+  /**
    * The words of an agent's chats for `search_chats`, one document per chat,
    * keyed `<agentId>__<chatId>` and filed under the agent id: the title and
    * the text of the newest messages, written when a run ends.
