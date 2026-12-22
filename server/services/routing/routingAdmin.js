@@ -10,7 +10,12 @@
  *
  * @module services/routing/routingAdmin
  */
-import { isClearedFor, isRouterId, levelRank } from '../../../shared/routing/levels.js';
+import {
+  isClearedFor,
+  isRouterId,
+  levelRank,
+  offersRouter
+} from '../../../shared/routing/levels.js';
 import { modelSupportsTools } from '../../../shared/modelCapabilities.js';
 import { decideRoute, isRoutable, levelReason } from './decide.js';
 import { cappedText, conversationPieces } from './observeTurn.js';
@@ -73,7 +78,8 @@ export function routingWarnings(policy, models) {
   // A level without a model refuses messages wherever routing is on: the
   // global mode, or one app switched to it while the rest only observes.
   const routes =
-    policy?.mode === 'route' || Object.values(policy?.appModes || {}).includes('route');
+    offersRouter(policy?.mode) ||
+    Object.values(policy?.appModes || {}).some(mode => offersRouter(mode));
   if (routes) {
     for (const row of routingCoverage(policy, models)) {
       if (row.models.length === 0) warnings.push({ code: 'LEVEL_WITHOUT_MODEL', level: row.level });

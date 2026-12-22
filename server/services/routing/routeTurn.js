@@ -18,20 +18,28 @@
  *
  * @module services/routing/routeTurn
  */
-import { highestLevel, isRouterId, levelRank, ROUTER_ID } from '../../../shared/routing/levels.js';
+import {
+  highestLevel,
+  isRouterId,
+  levelRank,
+  offersRouter,
+  ROUTER_ID
+} from '../../../shared/routing/levels.js';
 import { recordRoutingAssessment, recordRoutingRoute } from '../../telemetry/metrics.js';
 import { decideRoute, isRoutable, levelReason, ROUTING_REFUSALS } from './decide.js';
-import { candidateModels, cappedText, conversationPieces } from './observeTurn.js';
+import { assessTurn } from './assessTurn.js';
+import { candidateModels } from './observeTurn.js';
 import { routingModeFor } from './routingPolicy.js';
-import { assessLevel } from './sensitivity.js';
 import { askJudge, chooseRoute, matchPatternRoute } from './routes.js';
 import { modelSupportsTools, TOOL_SUPPORT } from '../../../shared/modelCapabilities.js';
+import { normalizeFiles } from '../../../shared/promptContext.js';
 
 /** Why the router cannot be used: routing is not in route mode, or a model took its id. */
 export const ROUTER_UNAVAILABLE = 'ROUTING_UNAVAILABLE';
 
 /**
- * Whether the router can be used for an app.
+ * Whether the router can be used for an app: routing is in `route` or
+ * `enforce` there.
  *
  * @param {Object|null} policy - A validated `modelRouting.json`
  * @param {Array<Object>} models - All configured models
@@ -39,7 +47,7 @@ export const ROUTER_UNAVAILABLE = 'ROUTING_UNAVAILABLE';
  * @returns {{available: boolean, reason: 'off'|'reserved'|null}}
  */
 export function routerAvailability(policy, models, appId) {
-  if (routingModeFor(policy, appId) !== 'route') return { available: false, reason: 'off' };
+  if (!offersRouter(routingModeFor(policy, appId))) return { available: false, reason: 'off' };
   // A model named `auto` keeps working; the router steps aside.
   if ((Array.isArray(models) ? models : []).some(model => isRouterId(model?.id))) {
     return { available: false, reason: 'reserved' };
@@ -74,8 +82,14 @@ export function routerCandidates(policy, models, app, user) {
  */
 export function turnNeeds(messages) {
   const list = Array.isArray(messages) ? messages : [];
-  const vision = list.some(message =>
-    [message?.imageData].flat().some(image => image && typeof image === 'object')
+  // A scanned PDF has no text and travels as its rendered pages, which
+  // RequestBuilder adds to imageData later; it needs vision just as an image does.
+  const vision = list.some(
+    message =>
+      [message?.imageData].flat().some(image => image && typeof image === 'object') ||
+      normalizeFiles(message?.fileData).some(
+        file => !file.content && Array.isArray(file.pageImages) && file.pageImages.length > 0
+      )
   );
   return { vision };
 }
@@ -141,6 +155,7 @@ export async function judgeChatTurn({ policy, models, messages, history, ...rest
  * @param {Array<Object>} input.models - All configured models
  * @param {Array<Object>} input.messages - The conversation that will be sent
  * @param {string|null} [input.storedLevel] - The level the chat reached before
+ * @param {string[]} [input.dismissedRules] - Soft rules set aside earlier in this chat
  * @param {string|null} [input.lastModelId] - The model of the chat's last routed answer
  * @param {{routeId: string|null, status: string}|null} [input.judge] - The judge's verdict
  *   ({@link judgeChatTurn}), null when it was not asked
@@ -154,14 +169,18 @@ export function routeChatTurn({
   models,
   messages,
   storedLevel = null,
+  dismissedRules = [],
   lastModelId = null,
   judge = null
 }) {
   const started = process.hrtime.bigint();
-  const assessed = assessLevel(policy, {
-    text: cappedText(conversationPieces(messages)),
+  // Soft rules the person set aside with a model picked by hand stay aside
+  // when the chat switches to Automatic.
+  const assessed = assessTurn(policy, {
+    messages,
     appId,
-    groups: Array.isArray(user?.groups) ? user.groups : []
+    groups: Array.isArray(user?.groups) ? user.groups : [],
+    dismissedRules
   });
   const stored = levelRank(policy.levels, storedLevel) === -1 ? null : storedLevel;
   const level = highestLevel(policy.levels, [assessed.level, stored]);
@@ -259,10 +278,10 @@ export function publicRouterEntry(policy, models) {
   const apps = Object.fromEntries(
     Object.keys(policy.appModes || {}).map(appId => [
       appId,
-      routingModeFor(policy, appId) === 'route'
+      offersRouter(routingModeFor(policy, appId))
     ])
   );
-  const byDefault = routingModeFor(policy, undefined) === 'route';
+  const byDefault = offersRouter(routingModeFor(policy, undefined));
   if (!byDefault && !Object.values(apps).some(Boolean)) return null;
   const listed = policy.router?.candidates || ['*'];
   const ids = new Set(listed.map(id => String(id).toLowerCase()));

@@ -79,24 +79,20 @@ export function chatLevelOf(messages, router) {
 }
 
 /**
- * Why the router picked the answer's model, in one or two sentences.
+ * Why the chat has its level, in one sentence ("Your chat counts as
+ * Confidential because it holds IBAN."). Empty when nothing raised it.
  *
- * @param {Object} routing - `{ level, because, kinds, sticky, route }`
+ * @param {{level: string, because: string|null, kinds?: string[]}} routing
  * @param {Object|null} router - The router entry of the model list
- * @param {string} modelName - The answer's model as a person reads it
  * @param {Function} t
  * @param {string} [language]
  * @returns {string}
  */
-export function routingSentence(routing, router, modelName, t, language) {
+export function levelReasonSentence(routing, router, t, language) {
   const level = levelName(router, routing?.level, language);
   const kinds = (Array.isArray(routing?.kinds) ? routing.kinds : [])
     .map(kind => t(`guardrails.kinds.${kind}`, kind))
     .join(', ');
-  const chose = t('modelRouting.reason.chose', '{{router}} chose {{model}} for this message.', {
-    router: routerName(router, language, t),
-    model: modelName
-  });
   const reasons = {
     rule: t(
       'modelRouting.reason.rule',
@@ -125,6 +121,33 @@ export function routingSentence(routing, router, modelName, t, language) {
     ),
     policy: t('modelRouting.reason.policy', 'Every chat counts as at least {{level}}.', { level })
   };
+  return reasons[routing?.because] || '';
+}
+
+/**
+ * Why the router picked the answer's model, in one or two sentences. In
+ * enforce mode a cleared model may have answered instead of the one the
+ * person picked (`routing.rerouted`): the sentence names both.
+ *
+ * @param {Object} routing - `{ level, because, kinds, sticky, route, rerouted }`
+ * @param {Object|null} router - The router entry of the model list
+ * @param {string} modelName - The answer's model as a person reads it
+ * @param {Function} t
+ * @param {string} [language]
+ * @param {string} [requestedName] - The model the person picked, when it was rerouted
+ * @returns {string}
+ */
+export function routingSentence(routing, router, modelName, t, language, requestedName = '') {
+  const chose = routing?.rerouted
+    ? t(
+        'modelRouting.reason.rerouted',
+        '{{requested}} is not approved for this chat, so {{model}} answered.',
+        { requested: requestedName || routing.rerouted.from, model: modelName }
+      )
+    : t('modelRouting.reason.chose', '{{router}} chose {{model}} for this message.', {
+        router: routerName(router, language, t),
+        model: modelName
+      });
   const route = routeName(router, routing?.route, language);
   const fits = route
     ? t(
@@ -136,7 +159,7 @@ export function routingSentence(routing, router, modelName, t, language) {
       )
     : '';
   const reason =
-    reasons[routing?.because] ||
+    levelReasonSentence(routing, router, t, language) ||
     t('modelRouting.reason.none', 'Nothing in your chat needed a stricter model.');
   const sticky = routing?.sticky
     ? t('modelRouting.reason.sticky', 'The chat stays on this model while it is allowed.')

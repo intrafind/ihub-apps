@@ -734,7 +734,11 @@ function publicRoute(routing) {
           route: { id: typeof route.id === 'string' ? route.id : null, source: route.source }
         }
       : {}),
-    ...(JUDGE_STATUSES.has(routing.judge) ? { judge: routing.judge } : {})
+    ...(JUDGE_STATUSES.has(routing.judge) ? { judge: routing.judge } : {}),
+    // Enforce mode answered with a cleared model instead of the one picked.
+    ...(typeof routing.rerouted?.from === 'string' && routing.rerouted.from
+      ? { rerouted: { from: routing.rerouted.from } }
+      : {})
   };
 }
 
@@ -2048,7 +2052,8 @@ export class ChatHost {
         appId: turn.app?.id,
         language: turn.language,
         firstAnswerOnly: true,
-        contentLevel: turn.routing?.level ?? null
+        // The level the turn was cleared for, routed or picked by hand.
+        contentLevel: turn.routing?.level ?? turn.clearanceLevel ?? null
       });
     }
     // A leftover the caller starts as the next turn (`chatTurnStart.js`).

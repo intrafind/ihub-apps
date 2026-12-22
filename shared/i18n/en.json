@@ -11360,7 +11360,7 @@
       "invalidFile": "The stored routing file has errors. The page shows the routing in force; saving replaces the file.",
       "rollout": {
         "title": "Rollout",
-        "description": "Observe counts how sensitive messages are and changes nothing. Route offers \"Automatic\" in the model picker.",
+        "description": "Observe counts how sensitive messages are and changes nothing. Route offers \"Automatic\" in the model picker. Enforce also checks a model picked by hand.",
         "mode": "Mode",
         "appModes": "Apps with their own mode: {{apps}}"
       },
@@ -11414,7 +11414,22 @@
       "modes": {
         "off": "Off",
         "observe": "Observe",
-        "route": "Route"
+        "route": "Route",
+        "enforce": "Enforce"
+      },
+      "manual": {
+        "title": "Models picked by hand",
+        "description": "In Enforce mode, a model picked by hand must be approved for the chat. Say what happens when it is not.",
+        "selection": "When the model is not approved",
+        "choices": {
+          "block": "Block the message and show the ways out",
+          "reroute": "Answer with an approved model",
+          "warn": "Ask the user to confirm"
+        },
+        "warnUpTo": "Ask up to this level, block above",
+        "overrideGroups": "Groups that may send anyway",
+        "overrideHelp": "One group per line. Experts in these groups may send to a model that is not approved. Each time is stored with the message and in the audit log.",
+        "reasonRequired": "Ask experts for a reason"
       }
     },
     "opensearch": {
@@ -12023,6 +12038,7 @@
     "noModelsForUser": "You don't have permission to access any AI models. Please contact your administrator to request access.",
     "routingUnavailable": "Automatic model selection is not available here. Choose a model and send the message again.",
     "routingNoEligibleModel": "No approved model can take this message. Nothing was sent. Remove the sensitive content, start a new chat or ask your administrator which model is approved for it.",
+    "routingModelNotCleared": "The model you picked is not approved for how sensitive this chat is. Nothing was sent.",
     "failoverOfferUnavailable": "The model offered can no longer take this message. Nothing was sent. Choose a model and send the message again.",
     "malformedModelResponse": "The AI model returned an incomplete response and no answer could be generated. This can happen intermittently — please try sending your message again.",
     "outputValidationFailed": "The AI model's answer did not match the required output format.",
@@ -16696,6 +16712,7 @@
     "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Name the version of the sample texts you changed (If-Match).",
     "ROUTING_UNAVAILABLE": "Automatic model choice is not available here. Choose a model.",
     "ROUTING_NO_ELIGIBLE_MODEL": "No model you may use is cleared for how sensitive this chat is. Ask your administrator.",
+    "ROUTING_MODEL_NOT_CLEARED": "The model you picked is not approved for how sensitive this chat is. Pick an approved model.",
     "FAILOVER_OFFER_UNAVAILABLE": "The model offered can no longer take this message. Choose a model."
   },
   "workspace": {
@@ -18050,10 +18067,27 @@
       "unsure": "Your chat counts as {{level}} because it could not be checked in full.",
       "policy": "Every chat counts as at least {{level}}.",
       "none": "Nothing in your chat needed a stricter model.",
-      "sticky": "The chat stays on this model while it is allowed."
+      "sticky": "The chat stays on this model while it is allowed.",
+      "rerouted": "{{requested}} is not approved for this chat, so {{model}} answered."
     },
     "chatLevel": {
       "title": "This chat counts as {{level}}. Only models cleared for it answer."
+    },
+    "clearance": {
+      "title": "This model is not approved for this chat",
+      "intro": "{{model}} is not approved for {{level}} content. Nothing was sent.",
+      "useModel": "Answer with an approved model",
+      "maskHint": "“Mask and edit” puts your message back with placeholders such as [IBAN_1] instead of {{kinds}}. Check it and send it again.",
+      "expertHint": "You may send it to this model anyway. This is recorded with the message and your administrator can see it.",
+      "dismissHint": "If the classification is wrong, say why and send it anyway. This is recorded with the message and your administrator can see it.",
+      "confirmHint": "You may send it to this model anyway. This is recorded with the message.",
+      "reason": "Why do you send it anyway?",
+      "reasonMissing": "Say why you send it anyway.",
+      "sendAnyway": "Send anyway",
+      "dismiss": "The classification is wrong",
+      "confirm": "Send anyway",
+      "mask": "Mask and edit",
+      "edit": "Edit message"
     }
   },
   "slides": {

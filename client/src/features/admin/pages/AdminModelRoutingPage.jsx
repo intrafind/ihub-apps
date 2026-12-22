@@ -28,7 +28,8 @@ import { emptyRoute, routeIdFrom, setLocalized, toggleIn } from '../utils/modelR
 const CARD = 'rounded-lg border border-border bg-surface p-5 shadow-xs';
 const CARD_TITLE = 'text-base font-semibold text-fg';
 const CARD_TEXT = 'mt-1 text-sm text-fg-muted';
-const MODES = ['off', 'observe', 'route'];
+const MODES = ['off', 'observe', 'route', 'enforce'];
+const MANUAL_SELECTION = ['block', 'reroute', 'warn'];
 const FAILOVER_MODES = ['off', 'ask', 'auto'];
 
 /** One card of the page, named by its heading. */
@@ -299,7 +300,7 @@ function AdminModelRoutingPage() {
             title={t('admin.modelRouting.rollout.title', 'Rollout')}
             description={t(
               'admin.modelRouting.rollout.description',
-              'Observe counts how sensitive messages are and changes nothing. Route offers "Automatic" in the model picker.'
+              'Observe counts how sensitive messages are and changes nothing. Route offers "Automatic" in the model picker. Enforce also checks a model picked by hand.'
             )}
             testId="model-routing-rollout"
           >
@@ -654,6 +655,85 @@ function AdminModelRoutingPage() {
                 />
               </div>
             </div>
+          </Card>
+
+          <Card
+            title={t('admin.modelRouting.manual.title', 'Models picked by hand')}
+            description={t(
+              'admin.modelRouting.manual.description',
+              'In Enforce mode, a model picked by hand must be approved for the chat. Say what happens when it is not.'
+            )}
+            testId="model-routing-manual"
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className={LABEL_CLASS} htmlFor="routing-manual-selection">
+                  {t('admin.modelRouting.manual.selection', 'When the model is not approved')}
+                </label>
+                <select
+                  id="routing-manual-selection"
+                  className={INPUT_CLASS}
+                  value={draft.manualSelection || 'block'}
+                  onChange={event => update(next => (next.manualSelection = event.target.value))}
+                >
+                  {MANUAL_SELECTION.map(choice => (
+                    <option key={choice} value={choice}>
+                      {t(`admin.modelRouting.manual.choices.${choice}`, choice)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {draft.manualSelection === 'warn' && (
+                <div>
+                  <label className={LABEL_CLASS} htmlFor="routing-warn-up-to">
+                    {t('admin.modelRouting.manual.warnUpTo', 'Ask up to this level, block above')}
+                  </label>
+                  <select
+                    id="routing-warn-up-to"
+                    className={INPUT_CLASS}
+                    value={draft.warnUpToLevel || draft.levels?.[1]?.id || ''}
+                    onChange={event => update(next => (next.warnUpToLevel = event.target.value))}
+                  >
+                    {(draft.levels || []).map(level => (
+                      <option key={level.id} value={level.id}>
+                        {levelName(level.id)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+            <div>
+              <label className={LABEL_CLASS} htmlFor="routing-override-groups">
+                {t('admin.modelRouting.manual.overrideGroups', 'Groups that may send anyway')}
+              </label>
+              <LinesTextarea
+                id="routing-override-groups"
+                rows={2}
+                className={MONO_INPUT_CLASS}
+                lines={draft.override?.groups}
+                onLines={groups =>
+                  update(next => {
+                    next.override = { ...(next.override || {}), groups };
+                  })
+                }
+              />
+              <p className={HELP_CLASS}>
+                {t(
+                  'admin.modelRouting.manual.overrideHelp',
+                  'One group per line. Experts in these groups may send to a model that is not approved. Each time is stored with the message and in the audit log.'
+                )}
+              </p>
+            </div>
+            <Switch
+              checked={draft.override?.reasonRequired !== false}
+              onChange={checked =>
+                update(next => {
+                  next.override = { ...(next.override || {}), reasonRequired: checked };
+                })
+              }
+              label={t('admin.modelRouting.manual.reasonRequired', 'Ask experts for a reason')}
+            />
           </Card>
 
           <Card

@@ -304,7 +304,8 @@ function BasisPopover({
                   ? answerModelName(failover.requested, models, i18n?.language) || modelName
                   : modelName,
                 t,
-                i18n?.language
+                i18n?.language,
+                answerModelName(routing.rerouted?.from, models, i18n?.language) || ''
               )}
             </p>
           )}

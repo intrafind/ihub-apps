@@ -3083,7 +3083,7 @@ export function setCircuitOpenSource(source) {
   circuitOpenSource = typeof source === 'function' ? source : () => [];
 }
 
-/** The rollout modes of `ihub.routing.*`; `enforce` follows later. */
+/** The rollout modes of `ihub.routing.*`. */
 export const ROUTING_METRIC_MODES = Object.freeze(['off', 'observe', 'route', 'enforce']);
 const ROUTING_MODE_SET = new Set(ROUTING_METRIC_MODES);
 
@@ -3096,7 +3096,15 @@ export const ROUTING_METRIC_OUTCOMES = Object.freeze([
   // nothing cleared could take it.
   'routed',
   'kept',
-  'refused'
+  'refused',
+  // Enforce mode, a model picked by hand: cleared, sent anyway by an expert,
+  // soft rules set aside, confirmed, answered by a cleared model instead, or blocked.
+  'passed',
+  'overridden',
+  'dismissed',
+  'confirmed',
+  'rerouted',
+  'blocked'
 ]);
 const ROUTING_OUTCOME_SET = new Set(ROUTING_METRIC_OUTCOMES);
 

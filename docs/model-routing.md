@@ -14,20 +14,24 @@ There are two steps:
   them. It changes nothing for your users.
 - **Route mode** offers **Automatic** in the chat. Each message runs on a model cleared for the
   chat's level, and the chat never becomes less sensitive.
+- **Enforce mode** does the same, and also checks a model the user picked by hand. A model that is
+  not cleared for the chat gets nothing, unless the user takes one of the ways out you allow.
 
 Start with observe mode to answer two questions:
 
 - How many messages contain bank details, tax ids, secrets or the words you list?
 - Would those messages have a model cleared for them, or would they be refused?
 
-You set both modes on **Admin → Models → Routing**, or in `contents/config/modelRouting.json`.
+You set the mode on **Admin → Models → Routing**, or in `contents/config/modelRouting.json`.
 
 ## Set up routing in the admin UI
 
 Open **Admin → Models → Routing**. The page saves `contents/config/modelRouting.json`, and a change
 applies to the next message without a restart.
 
-- **Rollout**: the mode (`mode`): off, observe or route.
+- **Rollout**: the mode (`mode`): off, observe, route or enforce.
+- **Models picked by hand**: what enforce mode does with a model that is not cleared
+  (`manualSelection`, `warnUpToLevel`) and which groups may send anyway (`override`).
 - **Approved models per level**: the models **Automatic** may pick at each level. A level with no
   model refuses every message that reaches it. You approve a model for a level on the model itself
   (see [Clear a model](#clear-a-model)).
@@ -59,7 +63,7 @@ mode is an entry of its own.
    "appModes": { "hr-assistant": "observe" },
    ```
 
-- `mode` is `off` (the default), `observe` or `route`, for every app.
+- `mode` is `off` (the default), `observe`, `route` or `enforce`, for every app.
 - `appModes` sets a different mode for single apps, for example `route` for one app first.
 
 A file that is not valid is refused. Routing then stays off, or keeps the last valid copy, and the
@@ -214,6 +218,53 @@ your model keeps working as before. Rename the model to use Automatic.
 model's limit, goal checks and the tool approval review go only to models cleared for the chat's
 level. If the title model is not cleared, the chat gets no generated title.
 
+## Check models picked by hand (enforce)
+
+Set `mode`, or an app's entry in `appModes`, to `enforce`. **Automatic** works as in route mode. In
+addition, each message sent with a model the user picked is checked: the model must be cleared for
+the chat's level, worked out the same way. If it is, nothing changes. If it is not, nothing is sent
+and `manualSelection` decides what happens:
+
+- `block` (the default): the chat shows why and offers the ways out below.
+- `reroute`: a cleared model answers. **About this answer** says that the picked model is not
+  approved for this chat. The chat keeps the user's model.
+- `warn`: the user confirms and the message goes to the picked model. Only up to `warnUpToLevel`
+  (default: the second level); above it, the message is blocked.
+
+```json
+"mode": "enforce",
+"manualSelection": "block",
+"override": { "groups": ["finance-experts"], "reasonRequired": true }
+```
+
+The ways out of a block, as the dialog offers them:
+
+- **Answer with an approved model**: one click sends the message to a cleared model the user may
+  use and selects it in the picker.
+- **Mask and edit**: when the level comes only from values in the new message (an IBAN, an e-mail
+  address), the message goes back into the message field with placeholders such as `[IBAN_1]`.
+  The user checks it and sends it again.
+- **Send anyway**: members of an `override.groups` group are experts and may send to the picked
+  model, with a reason when `reasonRequired` is on. It holds for the rest of the chat with that
+  model, until the chat becomes more sensitive than it was. Then the user is asked again.
+- **The classification is wrong**: a rule with `"dismiss": "soft"` may be set aside by anyone,
+  experts included, with a reason. The chat then does not rise because of that rule for the rest of
+  the chat, also when the user switches to **Automatic**. Rules are `hard` unless you say so; the
+  shipped `many-emails` rule is soft. Minimum levels and the chat's earlier level are never set
+  aside this way.
+
+The check reads everything the message sends: the text, attached files and the email, meeting or
+page an add-in sends along. A conversation longer than about 256,000 characters is checked at its
+start and its end; the part in between counts as unsure (`unsure.detectorError`). When a user
+accepts another model because theirs is busy, that model must be cleared for the new message too.
+
+Each **Send anyway**, confirmation and dismissed rule is stored with the user's message and written
+to the audit log (resource `modelRouting`), with the level and whether a reason was given. The
+reason itself stays with the message. The other model calls of that message, such as the chat
+title, go only to models cleared for the level the message was accepted at.
+
+Enforce mode checks chat messages. It does not check the OpenAI-compatible API or workflows yet.
+
 ## When a model is busy or down
 
 When a model is overloaded, rate limited or cannot be reached, another model can answer instead.
@@ -276,7 +327,10 @@ counts once, by outcome:
 - `would_refuse`: no model the user may use is cleared.
 
 In route mode each message that asks for Automatic counts once, by outcome: `routed` (a model was
-picked), `kept` (the chat stayed on its model) or `refused` (no model was cleared).
+picked), `kept` (the chat stayed on its model) or `refused` (no model was cleared). In enforce mode
+each message with a model picked by hand counts once too: `passed`, `overridden`, `dismissed`,
+`confirmed`, `rerouted`, `blocked` or `refused`. A rule that users dismiss or override often may be
+too strict.
 
 The count holds the level's rank, never a text, a value or a person. The check runs after the turn
 has started, so the answer does not wait for it. It still uses CPU on the same server, about 1 to

@@ -34,7 +34,7 @@ import {
   turnNeeds
 } from '../../services/routing/routeTurn.js';
 import { chatLevelOf, holdChatLevel } from '../../services/routing/chatLevels.js';
-import { mergeSensitivity } from '../../services/chat/ChatRepository.js';
+import { mergeSensitivity, storableClearanceOverride } from '../../services/chat/ChatRepository.js';
 import { turnRequestOfStored, turnSnapshotOf } from '../../services/chat/chatTurnJob.js';
 import { answerFields, publicRouting } from '../../services/run/hosts/ChatHost.js';
 import { runStartedData } from '../../services/loop/contracts/sseV2.js';
@@ -323,6 +323,24 @@ describe("the chat's stored level", () => {
     });
     assert.equal(mergeSensitivity(undefined, null), null);
   });
+
+  it('adds up the soft rules set aside, and never drops them', () => {
+    const first = mergeSensitivity(undefined, {
+      level: 'public',
+      levels: order,
+      dismissedRules: ['many-emails']
+    });
+    assert.deepEqual(first, { level: 'public', dismissedRules: ['many-emails'] });
+    assert.deepEqual(mergeSensitivity(first, { level: 'internal', levels: order }), {
+      level: 'internal',
+      dismissedRules: ['many-emails']
+    });
+    assert.deepEqual(
+      mergeSensitivity(first, { level: 'public', levels: order, dismissedRules: ['phones'] })
+        .dismissedRules,
+      ['many-emails', 'phones']
+    );
+  });
 });
 
 describe('model calls while a routed turn runs', () => {
@@ -406,5 +424,58 @@ describe('the decision on the turn, the stream and the answer', () => {
     assert.equal(fields.model, 'onprem');
     assert.deepEqual(fields.routing, shown);
     assert.equal(publicRouting(null), null);
+  });
+});
+
+describe('soft rules set aside by hand', () => {
+  const emails = ['a@x.example', 'b@x.example', 'c@x.example', 'd@x.example', 'e@x.example'];
+
+  it('stay aside when the chat switches to Automatic', () => {
+    const input = {
+      policy: policy(),
+      user: { id: 'u1', groups: ['users'] },
+      models,
+      messages: [{ role: 'user', content: `Mail ${emails.join(', ')}` }]
+    };
+    assert.notEqual(routeChatTurn(input).decision.level, 'public');
+    const aside = routeChatTurn({ ...input, dismissedRules: ['many-emails'] });
+    assert.equal(aside.decision.level, 'public');
+  });
+});
+
+describe('a way out of a model that is not cleared', () => {
+  it('keeps the level it was given for through a rebuild', () => {
+    const snapshot = turnSnapshotOf({
+      clearanceOverride: { kind: 'expert', reason: 'Test account', level: 'internal', at: 'x' },
+      requestOptions: { modelId: 'cloud' },
+      language: 'en'
+    });
+    assert.deepEqual(snapshot.clearanceOverride, {
+      kind: 'expert',
+      reason: 'Test account',
+      level: 'internal'
+    });
+    const request = turnRequestOfStored({
+      recipe: { chatId: 'c', appId: 'a' },
+      question: { id: 'q', content: 'x', turn: snapshot },
+      chat: {},
+      user: { id: 'u' }
+    });
+    assert.equal(request.clearanceOverride.level, 'internal');
+  });
+
+  it('keeps the soft rules a message set aside, and only for a dismissal', () => {
+    assert.deepEqual(
+      storableClearanceOverride({
+        kind: 'dismiss',
+        reason: 'Own team',
+        rules: ['many-emails', 'many-emails', 42, 'x'.repeat(65)]
+      }).rules,
+      ['many-emails']
+    );
+    assert.equal(
+      'rules' in storableClearanceOverride({ kind: 'expert', rules: ['many-emails'] }),
+      false
+    );
   });
 });

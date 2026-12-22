@@ -10,8 +10,9 @@
  * rollout modes `off`, `observe` and `route`, and the router ("Automatisch")
  * with its candidates and a default model per level, and what happens when a
  * model is busy or down (`failover`), and the routes with the judge that
- * order the cleared models. `manualSelection` follows with a later release; the schema is strict so a
- * misspelt key is refused rather than ignored.
+ * order the cleared models, and in `enforce` what happens to a model picked by
+ * hand that is not cleared for the chat (`manualSelection`, `override`). The
+ * schema is strict so a misspelt key is refused rather than ignored.
  *
  * @module validators/modelRoutingConfigSchema
  */
@@ -43,6 +44,9 @@ const localized = max =>
     .record(z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/), z.string().trim().min(1).max(max))
     .refine(value => typeof value.en === 'string', { message: 'An English text (en) is required' });
 
+/** Who may set a level rule aside: only the override groups, or anyone. */
+export const RULE_DISMISS = Object.freeze(['hard', 'soft']);
+
 const levelSchema = z
   .object({
     id: z.string().regex(LEVEL_ID),
@@ -72,7 +76,10 @@ const ruleSchema = z
     minCount: z.number().int().min(1).max(1000).optional(),
     // ... or at least this many different values (e-mail addresses repeat in signatures).
     minDistinct: z.number().int().min(1).max(1000).optional(),
-    level: z.string().regex(LEVEL_ID)
+    level: z.string().regex(LEVEL_ID),
+    // Who may set the rule aside when it blocks a model picked by hand: `hard`
+    // only the override groups, `soft` anyone, with a reason ("Einstufung falsch").
+    dismiss: z.enum(RULE_DISMISS).optional().prefault('hard')
   })
   .strict()
   .superRefine((rule, ctx) => {
@@ -164,6 +171,13 @@ const routerSchema = z
   })
   .strict();
 
+/**
+ * What `enforce` does with a model picked by hand that is not cleared for the
+ * chat's level: refuse the message, let a cleared model answer, or ask the
+ * person to confirm (only up to `warnUpToLevel`).
+ */
+export const MANUAL_SELECTION = Object.freeze(['block', 'reroute', 'warn']);
+
 /** What iHub does when a model is busy or down (#4516). */
 export const FAILOVER_MODES = Object.freeze(['off', 'ask', 'auto']);
 
@@ -240,6 +254,19 @@ export const modelRoutingConfigSchema = z
       .strict()
       .optional()
       .prefault({}),
+    // In `enforce`: a model picked by hand that is not cleared for the chat.
+    manualSelection: z.enum(MANUAL_SELECTION).optional().prefault('block'),
+    // `warn` asks up to this level and blocks above it (default: the second level).
+    warnUpToLevel: z.string().regex(LEVEL_ID).optional(),
+    // People who may send to a model that is not cleared anyway (experts), stored and audited.
+    override: z
+      .object({
+        groups: z.array(z.string().min(1).max(200)).max(100).optional().prefault([]),
+        reasonRequired: z.boolean().optional().prefault(true)
+      })
+      .strict()
+      .optional()
+      .prefault({}),
     router: routerSchema.optional().prefault({}),
     failover: failoverSchema.optional().prefault({})
   })
@@ -259,6 +286,7 @@ export const modelRoutingConfigSchema = z
     };
     known(policy.unsure.startLevel, ['unsure', 'startLevel']);
     known(policy.unsure.detectorError, ['unsure', 'detectorError']);
+    known(policy.warnUpToLevel, ['warnUpToLevel']);
     const ruleIds = new Set();
     policy.levelRules.forEach((rule, index) => {
       known(rule.level, ['levelRules', index, 'level']);
@@ -351,6 +379,8 @@ export const MODEL_ROUTING_OFF = Object.freeze({
   levelRules: [],
   allowlist: { values: [], emailDomains: [] },
   floors: { apps: {}, groups: {} },
+  manualSelection: 'block',
+  override: { groups: [], reasonRequired: true },
   router: {
     name: { en: 'Automatic', de: 'Automatisch' },
     description: {

@@ -181,8 +181,21 @@ function routingSnapshotOf(routing) {
       routing.route && ROUTE_SOURCES.has(routing.route.source)
         ? { id: nameOf(routing.route.id, 64) ?? null, source: routing.route.source }
         : undefined,
-    judge: JUDGE_STATUSES.has(routing.judge) ? routing.judge : undefined
+    judge: JUDGE_STATUSES.has(routing.judge) ? routing.judge : undefined,
+    // Enforce mode answered with a cleared model instead of the one picked.
+    rerouted: nameOf(routing.rerouted?.from) ? { from: nameOf(routing.rerouted.from) } : undefined
   });
+}
+
+const CLEARANCE_KINDS = new Set(['expert', 'dismiss', 'confirm']);
+
+/** The way out of a model that is not cleared, as a rebuild checks it again. */
+function clearanceSnapshotOf(override) {
+  if (!override || !CLEARANCE_KINDS.has(override.kind)) return undefined;
+  const reason = typeof override.reason === 'string' ? override.reason.slice(0, 500) : undefined;
+  // The chat's level the way out was given for: a rebuild at a higher level
+  // asks the person again.
+  return compact({ kind: override.kind, reason, level: nameOf(override.level, 64) });
 }
 
 const ROUTE_SOURCES = new Set(['pattern', 'judge', 'default']);
@@ -223,6 +236,8 @@ export function turnSnapshotOf(turn, { appPromptTemplate = false, messageVariabl
     routing: routingSnapshotOf(turn.routing),
     // An accepted failover offer: a rebuild checks it again.
     failoverFrom: turn.failover?.mode === 'ask' ? nameOf(turn.failover.requested) : undefined,
+    // Enforce mode: the way out the person chose; a rebuild checks it again.
+    clearanceOverride: clearanceSnapshotOf(turn.clearanceOverride),
     style: nameOf(options.style),
     outputFormat: nameOf(options.outputFormat, 40),
     language: nameOf(turn.language, 40),
@@ -305,6 +320,9 @@ export function turnRequestOfStored({ recipe, question, chat, user, client, app 
       ? { storedRouting: snapshot.routing }
       : {}),
     ...(typeof snapshot.failoverFrom === 'string' ? { failoverFrom: snapshot.failoverFrom } : {}),
+    ...(clearanceSnapshotOf(snapshot.clearanceOverride)
+      ? { clearanceOverride: clearanceSnapshotOf(snapshot.clearanceOverride) }
+      : {}),
     style: snapshot.style,
     outputFormat: snapshot.outputFormat,
     language: snapshot.language,

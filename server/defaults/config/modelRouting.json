@@ -21,7 +21,13 @@
       "kinds": ["providerKey", "privateKey"],
       "level": "strictly-confidential"
     },
-    { "id": "many-emails", "kinds": ["email"], "minDistinct": 5, "level": "internal" },
+    {
+      "id": "many-emails",
+      "kinds": ["email"],
+      "minDistinct": 5,
+      "level": "internal",
+      "dismiss": "soft"
+    },
     {
       "id": "marked-confidential",
       "enabled": false,

@@ -51,6 +51,9 @@ const ONPREM = {
   dataHandling: { maxSensitivity: 'confidential' }
 };
 
+// A second public model: a failover offer between equals.
+const CLOUD_B = { ...CLOUD, id: 'cloud-model-b', modelId: 'gpt-cloud-b', default: false };
+
 const DESK = {
   id: 'desk',
   name: { en: 'Desk' },
@@ -81,7 +84,7 @@ before(async () => {
       globalPromptVariables: { context: '' },
       runs: { chatJobs: false }
     },
-    models: [CLOUD, ONPREM],
+    models: [CLOUD, ONPREM, CLOUD_B],
     apps: [DESK],
     groups: {
       groups: {
@@ -244,4 +247,91 @@ test('an offer whose model may no longer take over is refused, never sent elsewh
   assert.equal(started.refusal.status, 409);
   assert.equal(started.refusal.code, 'FAILOVER_OFFER_UNAVAILABLE');
   assert.equal(model.requests.length, 0);
+});
+
+function setEnforce(extra = {}) {
+  env.configCache.setCacheEntry(
+    'config/modelRouting.json',
+    modelRoutingConfigSchema.parse({ ...shipped, mode: 'enforce', ...extra })
+  );
+}
+
+test('enforce blocks a model picked by hand that is not cleared, before any model call', async t => {
+  const model = script(t, []);
+  setEnforce();
+  const chatId = crypto.randomUUID();
+  const request = { ...turnRequest(chatId, `Pay ${VALID_IBAN}`, 'm1'), modelId: CLOUD.id };
+  const started = await startChatTurn(request, ctx());
+  assert.equal(started.refusal.status, 409);
+  assert.equal(started.refusal.code, 'ROUTING_MODEL_NOT_CLEARED');
+  assert.equal(started.refusal.message, 'localized:routingModelNotCleared');
+  assert.deepEqual(started.refusal.details.clearedModels, [ONPREM.id]);
+  assert.deepEqual(started.refusal.details.maskKinds, ['iban']);
+  assert.equal(model.requests.length, 0);
+  assert.equal(await getChatRepository().getChat(chatId), null, 'nothing was stored');
+});
+
+test('enforce lets an expert send anyway and stores the way out with the message', async t => {
+  const model = script(t, [turn.text('Sent anyway.')]);
+  setEnforce({ override: { groups: ['users'] } });
+  const chatId = crypto.randomUUID();
+  const request = {
+    ...turnRequest(chatId, `Pay ${VALID_IBAN}`, 'm1'),
+    modelId: CLOUD.id,
+    clearanceOverride: { kind: 'expert', reason: 'Test account' }
+  };
+  const started = await startChatTurn(request, ctx());
+  await started.done;
+  await env.settle();
+  assert.equal(model.requests[0].body.model, CLOUD.modelId);
+  const chat = await getChatRepository().getChat(chatId);
+  assert.deepEqual(chat.sensitivity, { level: 'confidential' }, 'the chat keeps its true level');
+  const { messages } = await getChatRepository().getMessages(chatId);
+  const question = messages.find(message => message.role === 'user');
+  assert.equal(question.clearanceOverride.kind, 'expert');
+  assert.equal(question.clearanceOverride.level, 'confidential');
+  assert.equal(question.clearanceOverride.modelId, CLOUD.id);
+  assert.equal(question.clearanceOverride.reason, 'Test account');
+});
+
+test('enforce with reroute answers with a cleared model and keeps the model picked', async t => {
+  const model = script(t, [turn.text('Answered on premises.')]);
+  setEnforce({ manualSelection: 'reroute' });
+  const chatId = crypto.randomUUID();
+  const request = { ...turnRequest(chatId, `Pay ${VALID_IBAN}`, 'm1'), modelId: CLOUD.id };
+  const started = await startChatTurn(request, ctx());
+  await started.done;
+  await env.settle();
+  assert.equal(model.requests[0].body.model, ONPREM.modelId);
+  const chat = await getChatRepository().getChat(chatId);
+  assert.equal(chat.modelId, CLOUD.id);
+  const { messages } = await getChatRepository().getMessages(chatId);
+  const answer = messages.filter(message => message.role === 'assistant').at(-1);
+  assert.equal(answer.model, ONPREM.id);
+  assert.deepEqual(answer.routing.rerouted, { from: CLOUD.id });
+});
+
+test('enforce checks an accepted failover offer against the new message', async t => {
+  const model = script(t, []);
+  setEnforce();
+  const request = {
+    ...turnRequest(crypto.randomUUID(), `Pay ${VALID_IBAN}`, 'm1'),
+    modelId: CLOUD_B.id,
+    failoverFrom: CLOUD.id
+  };
+  const started = await startChatTurn(request, ctx());
+  assert.equal(started.refusal.status, 409);
+  assert.equal(started.refusal.code, 'FAILOVER_OFFER_UNAVAILABLE');
+  assert.equal(model.requests.length, 0);
+});
+
+test('enforce passes a cleared model and a harmless message untouched', async t => {
+  const model = script(t, [turn.text('Hi.')]);
+  setEnforce();
+  const chatId = crypto.randomUUID();
+  const request = { ...turnRequest(chatId, 'Hello', 'm1'), modelId: CLOUD.id };
+  const started = await startChatTurn(request, ctx());
+  await started.done;
+  await env.settle();
+  assert.equal(model.requests[0].body.model, CLOUD.modelId);
 });

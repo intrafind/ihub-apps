@@ -1125,7 +1125,11 @@ function AppChat({
     // The server refused the turn until the AI-use notice is confirmed and the
     // user closed the dialog: the message goes back into the composer.
     // So is what the person attached to it.
-    onSendRefused: restoreRefusedSend
+    onSendRefused: restoreRefusedSend,
+    // The dialog about a model not approved for the chat names the models, and
+    // a switch to an approved one shows in the model picker.
+    models,
+    onModelSwitch: setSelectedModel
   });
   const aiAcknowledgement = useAiAcknowledgement();
 

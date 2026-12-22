@@ -106,7 +106,10 @@ export const routingData = z.object({
     .object({ id: z.string().nullable(), source: z.enum(['pattern', 'judge', 'default']) })
     .optional(),
   // What the judge came to, when it was asked.
-  judge: z.enum(['ok', 'other', 'timeout', 'error', 'skipped']).optional()
+  judge: z.enum(['ok', 'other', 'timeout', 'error', 'skipped']).optional(),
+  // Enforce mode: the model the person picked, which is not cleared for the
+  // chat; a cleared model answered instead.
+  rerouted: z.object({ from: z.string() }).optional()
 });
 
 /**
