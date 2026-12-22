@@ -707,17 +707,14 @@ function AdminModelRoutingPage() {
               <label className={LABEL_CLASS} htmlFor="routing-override-groups">
                 {t('admin.modelRouting.manual.overrideGroups', 'Groups that may send anyway')}
               </label>
-              <textarea
+              <LinesTextarea
                 id="routing-override-groups"
                 rows={2}
                 className={MONO_INPUT_CLASS}
-                value={textOfLines(draft.override?.groups)}
-                onChange={event =>
+                lines={draft.override?.groups}
+                onLines={groups =>
                   update(next => {
-                    next.override = {
-                      ...(next.override || {}),
-                      groups: linesOf(event.target.value)
-                    };
+                    next.override = { ...(next.override || {}), groups };
                   })
                 }
               />
