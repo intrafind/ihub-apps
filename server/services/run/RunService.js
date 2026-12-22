@@ -151,7 +151,8 @@ let bypassLogged = false;
 export function refusalOfAgentRun(context, { featureConfig } = {}) {
   if (!context?.agentId) return null;
   const ownIdentity =
-    context.principal?.agentIdentity?.agentId === context.agentId && context.origin === 'schedule';
+    context.principal?.agentIdentity?.agentId === context.agentId &&
+    (context.origin === 'schedule' || context.origin === 'webhook');
   return agentRunRefusal(context.principal, {
     unattended: context.origin !== 'person' && !ownIdentity,
     featureConfig

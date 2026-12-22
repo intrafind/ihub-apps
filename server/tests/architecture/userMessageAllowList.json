@@ -212,6 +212,12 @@
       "removal": null
     },
     {
+      "path": "services/agents/learningJob.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the agent learning job, outside any run, which gives the finished runs of an agent to the model as data blocks to find lessons in.",
+      "removal": null
+    },
+    {
       "path": "services/scheduler/tasks/taskExecution.js",
       "rules": ["role user"],
       "reason": "A scheduled run's first message is the task's instructions, which its owner wrote (the run's origin is schedule); a continuation adds fixed text naming who approved the paused tool.",

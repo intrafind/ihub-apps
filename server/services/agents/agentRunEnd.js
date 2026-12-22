@@ -30,6 +30,7 @@ import {
 } from './agentChats.js';
 import { chatTextOf, getAgentChatTextIndex } from './chatSearch.js';
 import { AGENT_ATTENTION_REASONS } from './agentToolIds.js';
+import { chatIsTainted } from '../run/chatTaint.js';
 
 const COMPONENT = 'AgentRunEnd';
 
@@ -186,6 +187,7 @@ export async function settleAgentRun(
       title: chat.title || '',
       agentVersion: agent.version,
       activityAt: chat.lastMessageAt || now,
+      tainted: tainted === true || chatIsTainted(chat),
       ...(end
         ? {
             endState: end.endState,

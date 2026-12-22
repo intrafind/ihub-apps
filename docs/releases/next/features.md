@@ -1114,6 +1114,7 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - A scheduled task can run as an agent: **Run as an agent** on the task. Each run is a new chat of the agent that knows how the last run ended, and the agent's **Scheduled** tab lists the tasks. **Detach** goes back to the app.
 - An admin can let a provided agent run its scheduled tasks as its own identity, with groups and token limits of its own instead of the rights of a person. The admin names who may read its chats and answer its questions.
 - Once a scheduled run of an agent has read content from outside, it skips any step that sends something out or deletes something. The owner can let the agent act without asking; that stops counting when its tools change. Tasks without an agent work as before.
+- An admin can add a **Webhook** to a scheduled task that runs as such an agent. Another system then starts a run with a signed call; what it sends is data for the agent, never an instruction. Each call starts at most one run.
 - **Hand over to an agent** in a chat's menu gives the chat to one of your agents. The agent gets a copy of the conversation, reads it as information, and goes on with your task in a chat of its own.
 
 To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
@@ -1157,6 +1158,21 @@ the result with it.
 ![The form for a new agent offers the Planning assistant template](../../assets/screenshots/releases/agents-planning-assistant-template.png)
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-plan-its-work)
+
+## Agents Learn from Their Own Runs (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Agents That Learn** switched on
+
+An agent can now propose lessons from its runs, so it does not repeat a mistake. Turn it on in the
+agent's **Lessons** tab. Once a day the agent reads its finished runs and proposes a rule for its
+instructions or a note for its memory when it saw the same thing in at least 3 runs within 30 days.
+
+- You approve, edit or reject every lesson. Nothing changes the agent without you.
+- An approved rule is a new version of the agent, so the version history undoes it.
+- Something critical is proposed after one run.
+- Chats that read web pages, documents or other outside content are never used.
+
+**Learn more:** [Agents](../../agents.md#let-an-agent-learn-from-its-runs)
 
 ## Long Chats Keep What Earlier Turns Found
 

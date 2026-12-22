@@ -68,6 +68,8 @@ export const SCHEDULED_TASK_SOURCE_ID = 'scheduled-tasks';
 
 /** How often the run history retention sweep runs. */
 const RETENTION_SWEEP_MS = 24 * 60 * 60_000;
+/** How often the nonces of webhook calls that are too old are deleted. */
+const NONCE_SWEEP_MS = 10 * 60_000;
 
 /**
  * Whether a task's owner has not been seen for longer than
@@ -380,6 +382,15 @@ export class ScheduledTaskSource {
           });
         }
       }
+    }
+    if (now - (this._lastNonceSweep || 0) >= NONCE_SWEEP_MS) {
+      this._lastNonceSweep = now;
+      // The nonces of webhook calls too old to be accepted again.
+      import('./taskService.js')
+        .then(({ sweepWebhookNonces }) => sweepWebhookNonces(now))
+        .catch(error =>
+          logger.warn('Webhook nonce sweep failed', { component: COMPONENT, error: error.message })
+        );
     }
     if (now - this._lastSweep >= RETENTION_SWEEP_MS) {
       this._lastSweep = now;

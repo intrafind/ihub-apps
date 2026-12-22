@@ -10,7 +10,7 @@ export const AGENTS_PATH = '/agents';
 export const NEW_AGENT_PATH = '/agents/new';
 
 /** The tabs of an agent's page, in their order; the first is the default. */
-export const AGENT_TABS = Object.freeze(['activity', 'chats', 'scheduled', 'memory']);
+export const AGENT_TABS = Object.freeze(['activity', 'chats', 'scheduled', 'memory', 'lessons']);
 
 const seg = agentId => encodeURIComponent(agentId);
 
