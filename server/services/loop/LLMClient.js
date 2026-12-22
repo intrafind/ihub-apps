@@ -833,6 +833,11 @@ export class LLMClient {
             plan.switchTo(after, { from: skippedFrom, reason: 'circuit' });
             model = after;
           } else {
+            recordModelFailover({
+              modelId: skippedFrom.id,
+              reason: 'circuit',
+              outcome: 'no_candidate'
+            });
             plan.returnTo(skippedFrom);
             model = skippedFrom;
             skippedFrom = null;
