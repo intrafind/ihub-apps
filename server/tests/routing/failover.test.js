@@ -332,6 +332,42 @@ describe('failover: the plan of a turn', () => {
     });
     assert.equal(routed.mode, 'auto');
   });
+
+  it("in enforce mode, takes over only with a model cleared for the chat's level", () => {
+    // An approval let EU-GPT (internal) answer a confidential chat: its backups
+    // must be cleared for confidential themselves.
+    const plan = buildFailoverPlan({
+      policy: POLICY,
+      models: MODELS,
+      model: EU_GPT,
+      level: 'confidential'
+    });
+    assert.equal(plan.next(EU_GPT, new Set()).id, 'onprem');
+    const unleveled = buildFailoverPlan({ policy: POLICY, models: MODELS, model: EU_GPT });
+    assert.equal(unleveled.next(EU_GPT, new Set()).id, 'cloud-same');
+  });
+
+  it('keeps the accepted retry on the model named, even with "every time in this chat"', () => {
+    const plan = buildFailoverPlan({
+      policy: POLICY,
+      models: MODELS,
+      model: EU_GPT,
+      askOnly: true,
+      autoForChat: true
+    });
+    assert.equal(plan.mode, 'ask');
+  });
+
+  it('switches on its own in a chat whose person chose "every time in this chat"', () => {
+    const forChat = { policy: POLICY, models: MODELS, model: EU_GPT, autoForChat: true };
+    assert.equal(buildFailoverPlan(forChat).mode, 'auto');
+    // Only where the app asks: an app with failover off stays off.
+    const off = modelRoutingConfigSchema.parse({
+      levels: POLICY.levels,
+      failover: { mode: 'off' }
+    });
+    assert.equal(buildFailoverPlan({ ...forChat, policy: off }), null);
+  });
 });
 
 describe('failover: the circuit', () => {
@@ -465,6 +501,100 @@ describe('failover: LLMClient.execute', () => {
     const stream = await client.execute({ model: EU_GPT, messages, failover: plan });
     assert.equal(stream.answeredBy, 'onprem');
     assert.deepEqual(calls, ['eu-gpt', 'cloud-same', 'onprem']);
+  });
+
+  it('passes over a backup refused at send time after skipping a model in its break', async () => {
+    const auto = modelRoutingConfigSchema.parse({
+      levels: POLICY.levels,
+      failover: { mode: 'auto' }
+    });
+    for (let i = 0; i < 3; i += 1) recordModelFailure('eu-gpt');
+    assert.equal(isCircuitOpen('eu-gpt'), true);
+    const plan = buildFailoverPlan({ policy: auto, models: MODELS, model: EU_GPT });
+    const { client, calls } = scriptedClient({
+      'cloud-same': new LLMError('flagged', { code: LLM_ERROR_CODES.GUARDRAIL_BLOCKED })
+    });
+    const stream = await client.execute({ model: EU_GPT, messages, failover: plan });
+    assert.equal(stream.answeredBy, 'onprem');
+    assert.deepEqual(calls, ['cloud-same', 'onprem']);
+  });
+
+  it('goes back to the model in its break when every backup refuses at send time', async () => {
+    const auto = modelRoutingConfigSchema.parse({
+      levels: POLICY.levels,
+      failover: { mode: 'auto' }
+    });
+    for (let i = 0; i < 3; i += 1) recordModelFailure('eu-gpt');
+    const switched = [];
+    const plan = buildFailoverPlan({
+      policy: auto,
+      models: MODELS,
+      model: { ...EU_GPT, failover: { models: ['cloud-same'] } },
+      onSwitch: info => switched.push(info)
+    });
+    const blocked = () => new LLMError('flagged', { code: LLM_ERROR_CODES.GUARDRAIL_BLOCKED });
+    const { client, calls } = scriptedClient({ 'cloud-same': blocked() });
+    const stream = await client.execute({ model: EU_GPT, messages, failover: plan });
+    assert.equal(stream.answeredBy, 'eu-gpt');
+    assert.deepEqual(calls, ['cloud-same', 'eu-gpt']);
+    plan.confirm();
+    assert.equal(switched.length, 0, 'going back records no switch');
+  });
+
+  it('never offers or switches to a candidate the usage limit or a guardrail refuses', async () => {
+    const vetted = [];
+    const guardrails = {
+      checkInput: call => {
+        vetted.push({ model: call.model.id, record: call.record });
+        assert.equal(call.messages.at(-1).content, `disclosed:${call.model.id}`);
+        if (call.model.id === 'onprem') {
+          throw new LLMError('blocked', { code: LLM_ERROR_CODES.GUARDRAIL_BLOCKED });
+        }
+        return { verdict: 'pass' };
+      }
+    };
+    const quota = {
+      assert: async (_user, candidate) => {
+        if (candidate.id === 'cloud-same') {
+          throw new LLMError('limit', { code: LLM_ERROR_CODES.QUOTA_EXCEEDED });
+        }
+      }
+    };
+    const plan = buildFailoverPlan({
+      policy: POLICY,
+      models: [...MODELS, model('onprem-3', { dataHandling: ONPREM.dataHandling })],
+      model: { ...EU_GPT, failover: { models: ['cloud-same', 'onprem', 'onprem-3'] } }
+    });
+    const client = new LLMClient({
+      usage: null,
+      quota,
+      contentGuardrails: guardrails,
+      // The AI disclosure the call would add is part of what is vetted.
+      guardrail: (list, target) => [...list, { role: 'system', content: `disclosed:${target.id}` }]
+    });
+    const calls = [];
+    client._executeOn = async params => {
+      calls.push(params.model.id);
+      throw httpError(503);
+    };
+    await assert.rejects(
+      client.execute({
+        model: EU_GPT,
+        messages,
+        failover: plan,
+        options: { user: { id: 'alice' } }
+      }),
+      err => {
+        assert.deepEqual(err.failover, { model: 'onprem-3', reason: 'overloaded' });
+        return true;
+      }
+    );
+    assert.deepEqual(calls, ['eu-gpt'], 'nothing is sent to a candidate that is vetted');
+    // The over-limit model is not checked further; the guardrail check records nothing.
+    assert.deepEqual(vetted, [
+      { model: 'onprem', record: false },
+      { model: 'onprem-3', record: false }
+    ]);
   });
 
   it('counts a load failure towards the circuit, with or without a plan', async () => {

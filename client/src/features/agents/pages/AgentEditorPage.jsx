@@ -113,6 +113,22 @@ function contentOf(form, agent) {
 }
 
 /**
+ * What the consent to act without asking covers, from the form
+ * (`server/services/agents/consent.js`): compared with the stored agent, it
+ * says whether a change to that scope is not saved yet.
+ */
+function consentScopeOf(form, agent) {
+  const content = contentOf(form, agent);
+  return JSON.stringify({
+    tools: content.tools,
+    skills: content.skills,
+    mode: content.mode,
+    procedure: content.procedure,
+    identity: identityBodyOf(form, agent)
+  });
+}
+
+/**
  * How the plans of an agent in planned mode are approved: before they run,
  * and whether that approval covers the changes the agent makes while a plan
  * runs.
@@ -771,6 +787,7 @@ export default function AgentEditorPage({ provided = false }) {
               <UnattendedConsentCard
                 agentId={agent.id}
                 consent={agent.unattendedConsent || null}
+                scopeUnsaved={consentScopeOf(form, agent) !== consentScopeOf(formOf(agent), agent)}
                 onChange={consent => setAgent(prev => ({ ...prev, unattendedConsent: consent }))}
               />
             )}

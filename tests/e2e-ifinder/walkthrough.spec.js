@@ -681,11 +681,16 @@ async function openChatAttach(page, d, labels = CHAT_ENGLISH) {
     .getByRole('button', { name: labels.commands, exact: true })
     .filter({ visible: true })
     .first();
-  await d.click(trigger);
   const row = page
     .getByRole('dialog', { name: labels.commands })
     .getByRole('option', { name: labels.menu });
-  await expect(row).toBeVisible();
+  // Right after the page opens it is still loading its models and settings, and
+  // a click in that moment can be lost: the menu does not open. Click again
+  // until it is open, but never on an open menu, which would close it.
+  await expect(async () => {
+    if (!(await row.isVisible())) await d.click(trigger);
+    await expect(row).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
   return { row, dialog: page.getByRole('dialog', { name: labels.title }) };
 }
 

@@ -6,7 +6,7 @@ import { defineWalkthrough } from './kit.js';
 
 /**
  * Let an agent act without asking when nobody is present: on the agent's
- * Scheduled tab the owner sees that its unattended runs ask before they send
+ * Scheduled tab the owner sees that its unattended runs skip what would send
  * anything out once they read content from outside, gives the consent after
  * typing the word the dialog shows, and sees who allowed it and when.
  *
@@ -59,18 +59,18 @@ defineWalkthrough({
     const agent = await made.json();
     created.push(agent.id);
 
-    // 1 · The Scheduled tab: by default the agent asks first.
+    // 1 · The Scheduled tab: by default the agent skips such steps.
     await page.goto(`/agents/${agent.id}?tab=scheduled`);
     const card = page.getByTestId('agent-unattended-consent');
     await expect(card.getByText(t('agents.consent.offText'))).toBeVisible();
-    await d.step(1, 'By default the agent asks before it acts');
+    await d.step(1, 'By default the agent skips sending and deleting');
     await card.evaluate(el => el.scrollIntoView({ block: 'center' }));
     await d.pause();
     await d.shot({
-      slug: '01-asks-first',
-      title: 'It asks first',
+      slug: '01-skips-first',
+      title: 'It skips such steps',
       description:
-        'When the agent runs while nobody is present and has read content from outside, it asks before it sends anything out or deletes something.'
+        'When the agent runs while nobody is present and has read content from outside, it skips any step that sends something out or deletes something.'
     });
 
     // 2 · The dialog says what can go wrong and asks for the word.
@@ -98,7 +98,7 @@ defineWalkthrough({
       slug: '03-allowed',
       title: 'Allowed',
       description:
-        'The agent now acts without asking when nobody is present. Ask again before it acts withdraws it.'
+        'The agent now acts without asking when nobody is present. Withdraw permission takes it back.'
     });
   }
 });
