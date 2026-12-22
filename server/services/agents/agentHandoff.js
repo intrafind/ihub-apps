@@ -165,6 +165,10 @@ export async function copyHandoffFiles({ store, from, to, ownerId, log = null })
       const bytes = original?.data || null;
       const stored = await store.put(to, {
         id: file.id,
+        // A copy only duplicates bytes: it never evicts another original to
+        // fit, and its original is kept no longer than the source's.
+        policy: { ...store.policy(), evictOldestOriginalsOnQuota: false },
+        ...(file.createdAt ? { createdAt: file.createdAt } : {}),
         ownerId,
         name: file.name,
         mimeType: file.mimeType,

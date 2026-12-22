@@ -895,27 +895,26 @@ export default function registerAgentRoutes(app) {
         ...handing.transcript
       });
     }
-    // The files of the chat go with it, under the new chat: its delete takes them.
-    const files = handing
-      ? await copyHandoffFiles({
+    const discard = async () => {
+      await handoffs.remove(chatId).catch(() => {});
+      await repository
+        .fileStore()
+        .deleteScope(repository.fileScope(chatId))
+        .catch(() => {});
+    };
+    let files = null;
+    let chat;
+    try {
+      // The files of the chat go with it, under the new chat: its delete takes them.
+      if (handing) {
+        files = await copyHandoffFiles({
           store: repository.fileStore(),
           from: repository.fileScope(handing.sourceChat.id),
           to: repository.fileScope(chatId),
           ownerId: owner.id,
           log: logger
-        })
-      : null;
-    const discard = async () => {
-      await handoffs.remove(chatId).catch(() => {});
-      if (files?.copied > 0) {
-        await repository
-          .fileStore()
-          .deleteScope(repository.fileScope(chatId))
-          .catch(() => {});
+        });
       }
-    };
-    let chat;
-    try {
       chat = await repository.ensureChat({
         chatId,
         ownerId: owner.id,

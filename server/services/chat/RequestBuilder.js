@@ -796,7 +796,13 @@ class RequestBuilder {
           ? await chatContextInventory({ chatId, user })
           : null;
       let chatContext = inventory;
-      if (inventory && !historyContext) chatContext = inventory.handoff ? { handoff: true } : null;
+      // The files handed over with the chat are its files from the first turn
+      // on: the handoff tells the agent to list them.
+      if (inventory && !historyContext) {
+        chatContext = inventory.handoff
+          ? { handoff: true, ...(inventory.files ? { files: true } : {}) }
+          : null;
+      }
       // The files of earlier turns stay inline within a share of the context
       // window; an older one is a stub the model reads with `chat_files_read`,
       // which the chat offers because it has files.

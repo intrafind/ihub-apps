@@ -294,6 +294,13 @@ describe('handing a chat over', () => {
     const { enhanceUserWithPermissions } = await import('../utils/authorization.js');
     const agent = await newAgent();
     const sourceChatId = await sourceChat();
+    await getChatRepository().fileStore().put(getChatRepository().fileScope(sourceChatId), {
+      ownerId: ADA.id,
+      name: 'notes.txt',
+      mimeType: 'text/plain',
+      text: 'Hotel near the office.',
+      storageMode: 'server_text_only'
+    });
     const handed = await drive(route.newChat, {
       user: ADA,
       params: { agentId: agent.id },
@@ -336,8 +343,14 @@ describe('handing a chat over', () => {
       assert.equal(result.success, true, result.error?.message);
       return (result.data.tools || []).map(tool => tool.id);
     };
-    assert.ok((await toolsOfFirstTurn(handed.body.chatId)).includes('chat_handoff_read'));
-    assert.ok(!(await toolsOfFirstTurn(plain.body.chatId)).includes('chat_handoff_read'));
+    const handedTools = await toolsOfFirstTurn(handed.body.chatId);
+    assert.ok(handedTools.includes('chat_handoff_read'));
+    // The files handed over are there from the turn that carries the task.
+    assert.ok(handedTools.includes('chat_files_list'));
+    assert.ok(handedTools.includes('chat_files_read'));
+    const plainTools = await toolsOfFirstTurn(plain.body.chatId);
+    assert.ok(!plainTools.includes('chat_handoff_read'));
+    assert.ok(!plainTools.includes('chat_files_list'));
   });
 
   it('flags the read tool as returning outside content', async () => {
@@ -574,6 +587,66 @@ describe('files of the chat handed over', () => {
     const chat = await getChatRepository().getChat(res.body.chatId);
     assert.equal(chat.handoff.fileCount, 1);
     assert.equal(chat.handoff.filesSkipped, 1);
+  });
+
+  it('copies without evicting other originals, and keeps when each file was uploaded', async () => {
+    const agent = await newAgent();
+    const sourceChatId = await sourceChat();
+    const { store, scope } = await withFiles(sourceChatId);
+    const uploaded = Object.fromEntries((await store.list(scope)).map(f => [f.name, f.createdAt]));
+    const originalPut = store.put;
+    const puts = [];
+    store.put = async function (target, file) {
+      puts.push(file);
+      return originalPut.call(this, target, file);
+    };
+    let res;
+    try {
+      res = await drive(route.newChat, {
+        user: ADA,
+        params: { agentId: agent.id },
+        body: { handoff: { chatId: sourceChatId } }
+      });
+    } finally {
+      store.put = originalPut;
+    }
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    assert.equal(puts.length, 2);
+    for (const file of puts) {
+      assert.equal(file.policy?.evictOldestOriginalsOnQuota, false, file.name);
+    }
+    const copies = await store.list(getChatRepository().fileScope(res.body.chatId));
+    for (const copy of copies) assert.equal(copy.createdAt, uploaded[copy.name], copy.name);
+  });
+
+  it('removes the copy when the files of the chat cannot be read', async () => {
+    const agent = await newAgent();
+    const sourceChatId = await sourceChat();
+    const { store } = await withFiles(sourceChatId);
+    const handoffs = getAgentHandoffStore();
+    const originalList = store.list;
+    const originalPut = handoffs.put;
+    let copiedTo = null;
+    handoffs.put = async function (chatId, data) {
+      copiedTo = chatId;
+      return originalPut.call(this, chatId, data);
+    };
+    store.list = async () => {
+      throw new Error('storage down');
+    };
+    try {
+      const res = await drive(route.newChat, {
+        user: ADA,
+        params: { agentId: agent.id },
+        body: { handoff: { chatId: sourceChatId } }
+      });
+      assert.equal(res.statusCode, 500, JSON.stringify(res.body));
+    } finally {
+      store.list = originalList;
+      handoffs.put = originalPut;
+    }
+    assert.ok(copiedTo);
+    assert.equal(await handoffs.get(copiedTo), null);
   });
 
   it('removes the copied files when the chat cannot be created', async () => {
