@@ -128,13 +128,17 @@ function CloudItemTab({
     setBusy(true);
     onBusyChange?.(true);
     setError(null);
-    const { added, takenFiles, failures } = await addAll(api, projectId, picks);
-    added.forEach(item => onAdded(item));
-    setBusy(false);
-    onBusyChange?.(false);
-    if (failures.length > 0) setError(failures.join('\n'));
+    let result;
+    try {
+      result = await addAll(api, projectId, picks);
+      result.added.forEach(item => onAdded(item));
+    } finally {
+      setBusy(false);
+      onBusyChange?.(false);
+    }
+    if (result.failures.length > 0) setError(result.failures.join('\n'));
     else onClose();
-    return takenFiles;
+    return result.takenFiles;
   };
 
   if (providers === null) {

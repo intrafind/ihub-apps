@@ -320,7 +320,7 @@ describe('a refresh that cannot be stored', () => {
     return { task, file };
   };
 
-  it('leaves the file readable', async t => {
+  it('keeps the stored version, also when the source goes back to it', async t => {
     const { task, file } = await attachPage('<main><p>FIRST</p></main>');
     pages.set('/kept', { body: '<main><p>SECOND</p></main>' });
     const store = getChatFileRepository();
@@ -329,9 +329,42 @@ describe('a refresh that cannot be stored', () => {
     });
     assert.equal((await refresh(task))[0].status, 'failed');
     failing.mock.restore();
-    assert.match(await textOf(task, file), /FIRST|SECOND/);
+    assert.match(await textOf(task, file), /FIRST/);
+
+    pages.set('/kept', { body: '<main><p>FIRST</p></main>' });
+    assert.notEqual((await refresh(task))[0].status, 'failed');
+    assert.match(await textOf(task, file), /FIRST/);
+
+    pages.set('/kept', { body: '<main><p>SECOND</p></main>' });
     assert.equal((await refresh(task))[0].status, 'refreshed');
     assert.match(await textOf(task, file), /SECOND/);
+  });
+
+  it('puts back the text when a later blob cannot be written', async t => {
+    const task = await tasks.createTask(ada(), taskInput());
+    const store = getChatFileRepository();
+    const scope = scopeOf(task);
+    const version = text => ({
+      scope,
+      ownerId: 'ada',
+      name: 'list.txt',
+      mimeType: 'text/plain',
+      text,
+      pageImages: [`data:image/png;base64,${text}`]
+    });
+    const file = await store.put(version('FIRST'));
+    const put = store.blobs.put.bind(store.blobs);
+    let calls = 0;
+    t.mock.method(store.blobs, 'put', async (...args) => {
+      calls += 1;
+      if (calls === 2) throw new Error('disk full');
+      return put(...args);
+    });
+    await assert.rejects(store.put({ ...version('SECOND'), id: file.id }), /disk full/);
+    t.mock.restoreAll();
+    assert.match(await textOf(task, file), /FIRST/);
+    const stored = await store.getText(scope, file.id);
+    assert.deepEqual(stored.pageImages, version('FIRST').pageImages);
   });
 
   it('does not bring back a file removed while it was fetched', async t => {

@@ -199,25 +199,28 @@ function ProjectLinkTab({
     setError(null);
     const failures = [];
     let added = 0;
-    for (const entry of items.filter(candidate => picked.has(candidate.item.id))) {
-      try {
-        onAdded(
-          await api.addItem(
-            projectId,
-            api.linkedItemBody?.(sourceId, entry.item, { pinned }) ?? {
-              kind: 'project-item',
-              ref: { projectId: sourceId, itemId: entry.item.id },
-              pinned
-            }
-          )
-        );
-        added += 1;
-      } catch (err) {
-        failures.push(`${entry.item.name}: ${api.errorMessage(err)}`);
+    try {
+      for (const entry of items.filter(candidate => picked.has(candidate.item.id))) {
+        try {
+          onAdded(
+            await api.addItem(
+              projectId,
+              api.linkedItemBody?.(sourceId, entry.item, { pinned }) ?? {
+                kind: 'project-item',
+                ref: { projectId: sourceId, itemId: entry.item.id },
+                pinned
+              }
+            )
+          );
+          added += 1;
+        } catch (err) {
+          failures.push(`${entry.item.name}: ${api.errorMessage(err)}`);
+        }
       }
+    } finally {
+      setBusy(false);
+      onBusyChange?.(false);
     }
-    setBusy(false);
-    onBusyChange?.(false);
     if (failures.length === 0) {
       onClose();
       return;
