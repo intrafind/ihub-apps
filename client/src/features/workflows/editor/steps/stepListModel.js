@@ -663,7 +663,7 @@ export function missingFieldsOf(step) {
       )
   );
   const choices =
-    [step?.schema, step?.outputSchema].some(hasEmptyChoice) ||
+    [step?.schema, step?.outputSchema].some(schema => hasEmptyChoice(schema)) ||
     (step?.kind === 'start' &&
       Object.values(step.inputs || {}).some(
         input => input?.type === 'select' && isEmptyValue(input.options)

@@ -134,7 +134,9 @@ export function LinesField({ value, onChange, numeric = false, rows = 3, ...prop
   const [draft, setDraft] = useState(() => entries.join('\n'));
   const read = text => {
     const lines = text.split('\n').filter(line => line.trim());
-    return numeric ? lines.map(Number).filter(Number.isFinite) : lines;
+    return numeric
+      ? lines.map(line => Number(line)).filter(entry => Number.isFinite(entry))
+      : lines;
   };
   // The draft counts as long as it says what is stored; else the value changed elsewhere.
   const shown = sameEntries(read(draft), entries) ? draft : entries.join('\n');

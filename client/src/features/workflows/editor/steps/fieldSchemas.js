@@ -96,7 +96,8 @@ export function hasEmptyChoice(schema) {
   if (!schema || typeof schema !== 'object') return false;
   if (Array.isArray(schema.enum)) return schema.enum.every(entry => entry === '');
   return (
-    hasEmptyChoice(schema.items) || Object.values(schema.properties || {}).some(hasEmptyChoice)
+    hasEmptyChoice(schema.items) ||
+    Object.values(schema.properties || {}).some(field => hasEmptyChoice(field))
   );
 }
 
