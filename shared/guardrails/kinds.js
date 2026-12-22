@@ -24,46 +24,56 @@ export const BUILTIN_KINDS = Object.freeze([
 ]);
 
 /**
- * Kinds that only the server finds: values of this installation, and passages
- * a check service flagged. The browser check never reports them.
+ * Kinds an entity model finds (#4433, #4434): names of people, addresses,
+ * organisations and dates of birth. Evaluation sets annotate them too.
  */
-export const SERVER_ONLY_KINDS = Object.freeze(['secret', 'flagged']);
+export const ENTITY_KINDS = Object.freeze(['name', 'address', 'organisation', 'dateOfBirth']);
+
+/**
+ * Kinds that only the server finds: values of this installation, passages a
+ * check service flagged, and what an entity model found (the browser's own
+ * model is #4437). The browser check never reports them.
+ */
+export const SERVER_ONLY_KINDS = Object.freeze(['secret', 'flagged', ...ENTITY_KINDS]);
 
 /**
  * Every kind a finding can carry: the built-in patterns, this installation's
- * secrets, a listed word, a match of an admin's own regex, and a passage a check
- * service flagged (`flagged`, webhook detector). Also the i18n
- * key suffix `guardrails.kinds.<kind>`, which says in words what was found.
+ * secrets, a listed word, a match of an admin's own regex, a passage a check
+ * service flagged (`flagged`, webhook detector) and what an entity model
+ * found. Also the i18n key suffix `guardrails.kinds.<kind>`, which says in
+ * words what was found.
  */
 export const FINDING_KINDS = Object.freeze([
   ...BUILTIN_KINDS,
   'secret',
   'word',
   'custom',
-  'flagged'
+  'flagged',
+  ...ENTITY_KINDS
 ]);
-
-/**
- * Kinds an entity model finds (#4433, #4434). Evaluation sets annotate them
- * already, so a set written today scores the entity model of tomorrow; the
- * pattern detectors show them as "not covered".
- */
-export const ENTITY_KINDS = Object.freeze(['name', 'address', 'organisation', 'dateOfBirth']);
 
 /**
  * Every kind an evaluation set may annotate. An admin's own label is
  * `custom:<label>` and is accepted besides these.
  */
-export const EVAL_KINDS = Object.freeze([...FINDING_KINDS, ...ENTITY_KINDS]);
+export const EVAL_KINDS = FINDING_KINDS;
 
 /**
  * The detector types. `webhook` (#4434) asks a check service the
- * installation runs; later stories add `entities` and `modelCheck`.
+ * installation runs; `entities` runs an entity model or an NER service the
+ * installation has (#4434). #4435 adds `modelCheck`.
  */
-export const DETECTOR_TYPES = Object.freeze(['builtin', 'regex', 'wordlist', 'secrets', 'webhook']);
+export const DETECTOR_TYPES = Object.freeze([
+  'builtin',
+  'regex',
+  'wordlist',
+  'secrets',
+  'webhook',
+  'entities'
+]);
 
 /** Detector types that only run on the server. Never sent to a browser. */
-export const SERVER_ONLY_DETECTORS = Object.freeze(['secrets', 'webhook']);
+export const SERVER_ONLY_DETECTORS = Object.freeze(['secrets', 'webhook', 'entities']);
 
 /** Most check services (`webhook` detectors) one guardrail asks. */
 export const MAX_WEBHOOKS = 3;

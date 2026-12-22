@@ -1502,7 +1502,9 @@
         "openai-responses": "OpenAI Responses API",
         "anthropic": "Anthropic",
         "google": "Google Gemini",
-        "bedrock": "AWS Bedrock"
+        "bedrock": "AWS Bedrock",
+        "onnx": "Model files in iHub (ONNX)",
+        "ner-service": "NER service"
       },
       "linkedModels": {
         "title": "Linked models",
@@ -1877,7 +1879,7 @@
         "parallelToolCalls": "Only has an effect while the feature \"Read-only tool calls side by side\" is on (Admin → Features). Turn it off for a model whose tool calls should run one after the other.",
         "supportsImageGeneration": "Enable if this model can generate images (e.g., Gemini Image models)",
         "maxReferenceImages": "Maximum number of reference images (1-14)",
-        "modelType": "Chat models answer prompts. Transcription models convert audio to text via a realtime endpoint (e.g. Voxtral). Text-to-speech models read chat messages aloud (e.g. Voxtral TTS).",
+        "modelType": "Chat models answer prompts. Transcription models convert audio to text via a realtime endpoint (e.g. Voxtral). Text-to-speech models read chat messages aloud (e.g. Voxtral TTS). Entity models find names and addresses for guardrails.",
         "realtimeUrl": "Endpoint of the transcription service: a vLLM /v1/realtime WebSocket URL, an OpenAI-compatible /audio/transcriptions URL (Whisper with the OpenAI or Local provider), or the provider’s API. It stays server-side and never reaches the browser.",
         "nativeWebSearch": "Apps with web search use the provider's built-in search on this model. Turn it off for models or gateways that do not support it; they fall back to Brave Search.",
         "promptCachingOpenAI": "Sends a cache key so requests that start with the same prompt reuse OpenAI’s cache. On by default for api.openai.com; turn it off for OpenAI-compatible servers that reject unknown parameters.",
@@ -1903,7 +1905,10 @@
         "linkedProvider": "Uses the API key of the provider \"{{provider}}\" and its API type ({{apiType}}).",
         "markingDetectorUrl": "Optional. Leave empty to use the detection endpoint next to the model URL or, for a model whose chat goes through an iFinder Model Gateway, that gateway. The model's API key goes only to the model URL's own host.",
         "autoDiscovery": "Automatically detect the active model from the /v1/models endpoint. Useful for local LLM providers (vLLM, LM Studio, Jan.ai) where the model can change. Only available for OpenAI-compatible providers.",
-        "apiKeyLookupOrder": "Optional. When it is empty the server uses the first key it finds, in this order: this model’s key, the key of its provider, the environment variable {{modelEnv}}, the environment variable {{providerEnv}}. A local server (vLLM, LM Studio, Jan.ai, Ollama) needs no key. Keys are stored encrypted."
+        "apiKeyLookupOrder": "Optional. When it is empty the server uses the first key it finds, in this order: this model’s key, the key of its provider, the environment variable {{modelEnv}}, the environment variable {{providerEnv}}. A local server (vLLM, LM Studio, Jan.ai, Ollama) needs no key. Keys are stored encrypted.",
+        "nerServiceModel": "The model the NER service is asked for, as it serves it (for example Davlan/xlm-roberta-base-ner-hrl).",
+        "nerServiceUrl": "Address of the NER service (the /pooling endpoint of the vLLM NER plugin; /pooling is added when missing). Texts go there to be read.",
+        "nerServiceApiKey": "Optional. Sent to the NER service as a bearer token. When it is empty, the environment variable {{modelEnv}} is used if it is set. Keys are stored encrypted."
       },
       "placeholders": {
         "maxOutputTokens": "Default: {{value}}",
@@ -1933,7 +1938,8 @@
       "modelType": {
         "chat": "Chat",
         "transcription": "Transcription",
-        "tts": "Text-to-Speech"
+        "tts": "Text-to-Speech",
+        "entities": "Entity model (guardrails)"
       },
       "imageQuality": {
         "low": "Low (1K)",
@@ -2077,7 +2083,8 @@
       "types": {
         "chat": "Chat",
         "transcription": "Transcription",
-        "tts": "Text-to-speech"
+        "tts": "Text-to-speech",
+        "entities": "Entity models"
       },
       "providerOwnTimeouts": "This provider sets its own timeouts",
       "fromMarketplace": "Install from Marketplace",
@@ -2130,7 +2137,58 @@
       "defaultAssigned": "\"{{name}}\" is now the default model.",
       "madeDefault": "\"{{name}}\" is the default model now.",
       "makeDefault": "Make default",
-      "makeDefaultDisabled": "Enable the model first"
+      "makeDefaultDisabled": "Enable the model first",
+      "entities": {
+        "title": "Entity model",
+        "intro": "Finds names, addresses, organisations and dates of birth for guardrails. Nobody chats with it, and it is offered in no model list of the chat. A guardrail uses it with \"Add an entity model\".",
+        "catalogue": "Model from the catalogue",
+        "catalogueNone": "None: I place the files myself",
+        "catalogueChosen": "Licence {{licence}}, trained on {{count}} data sets that allow commercial use. iHub downloads the files only when you install them.",
+        "catalogueHelp": "iHub offers models whose licence and training data allow commercial use. The licence of a model you place yourself is your decision.",
+        "kinds": "Entity types",
+        "kindsHelp": "Which of the model’s entity types counts as which kind. Types not listed are ignored.",
+        "kindType": "Entity type of the model",
+        "kindKind": "Counts as",
+        "kindRemove": "Remove this entity type",
+        "kindAdd": "+ Add an entity type",
+        "minScore": "Minimum confidence",
+        "maxTokens": "Tokens per window",
+        "threads": "CPU cores",
+        "device": "Runs on",
+        "deviceCpu": "CPU",
+        "deviceGpu": "GPU (CUDA), when there is one",
+        "maxChars": "Characters per request",
+        "languages": "Languages (one code per line)",
+        "source": "Model page",
+        "licence": "Licence of the model",
+        "trainingData": "Training data (one per line)",
+        "filesAfterSave": "Save the model once to install its files or to see whether they are there.",
+        "files": "Model files",
+        "filesInstalled": "Installed ({{size}}).",
+        "filesInstalling": "Downloading and checking: {{percent}} %",
+        "progress": "Download",
+        "filesMissingCatalogue": "Not installed yet. Install downloads {{size}} from the model page and checks every file against the checksum iHub pins.",
+        "filesMissingPlace": "Not there yet. Place {{files}} in the folder contents/data/entity-models/{{id}}/ on the server.",
+        "saveFirst": "Save the model first: the install reads the saved model.",
+        "install": "Install files",
+        "retry": "Try again",
+        "installStarted": "Downloading the files. You can leave this page.",
+        "usedBy": "Used by guardrails: {{ids}}",
+        "installError": {
+          "CHECKSUM_MISMATCH": "A file differs from the one iHub expects, so nothing was installed. Try again later.",
+          "SIZE_MISMATCH": "A file has another size than iHub expects, so nothing was installed. Try again later.",
+          "DOWNLOAD_FAILED": "The download failed. Check the proxy settings and try again.",
+          "WRITE_FAILED": "The files could not be stored. Check the free disk space and try again."
+        },
+        "filesIncomplete": "The folder contents/data/entity-models/{{id}}/ lacks some of {{files}}. Add them, or delete the folder on the server to install the files again."
+      },
+      "entityFiles": {
+        "installingShort": "Installing files: {{percent}} %",
+        "failedShort": "Install of the files failed",
+        "missingShort": "Files not installed",
+        "deleteCatalogue": "Its model files are deleted from the server. You can install them again later.",
+        "deletePlaced": "Its model files are deleted from the server. iHub cannot restore them."
+      }
     },
     "auth": {
       "configuration": "Authentication Configuration",
@@ -10931,7 +10989,8 @@
         "regex": "Own pattern",
         "wordlist": "Word list",
         "secrets": "Secrets",
-        "webhook": "Check service"
+        "webhook": "Check service",
+        "entities": "Entity model"
       },
       "applies": {
         "platform": "Platform",
@@ -11142,7 +11201,23 @@
         "webhookUnavailable": "A check service works with Observe, Warn or Block, on messages and tools, not on answers.",
         "webhookLimit": "A guardrail asks at most {{count}} check services.",
         "stageWebhookHint": "A check service checks what is sent, not answers while they stream.",
-        "maskWebhookHint": "Not with a check service: it says where it found something, not what to put there."
+        "maskWebhookHint": "Not with a check service: it says where it found something, not what to put there.",
+        "entities": "Entity model",
+        "entitiesHelp": "A model on this server finds names, addresses, organisations and dates of birth that no pattern describes. It reads each text in about 0.1 to 1 second.",
+        "removeEntities": "Remove the entity model",
+        "entitiesModel": "Model",
+        "entitiesChoose": "Choose a model",
+        "entitiesMissing": "This model is not ready: it is switched off, or its files are not there. Until it is ready, the guardrail fails as set under \"If the check fails or runs out of time\".",
+        "entitiesModelHelp": "Entity models on the Models page that are ready.",
+        "entitiesTimeout": "Wait at most (ms)",
+        "entitiesTimeoutHelp": "For each 20,000 characters: between 200 and 30,000 ms; 5,000 when empty. A late answer counts as a failed check.",
+        "entitiesKinds": "Find",
+        "entitiesMinScore": "Minimum confidence",
+        "entitiesMinScoreHelp": "From 0 to 1. Higher finds less, with fewer mistakes. Empty uses the model's own minimum. The evaluation shows the effect of each value.",
+        "addEntities": "Add an entity model",
+        "entitiesUnavailable": "An entity model checks messages and tools, not answers.",
+        "stageEntitiesHint": "An entity model checks what is sent, not answers while they stream.",
+        "entitiesLoadFailed": "The entity models could not be loaded."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -11396,6 +11471,10 @@
           "minimum": "Minimum confidence",
           "modelMinimum": "This model passes on only findings at or above {{minimum}}, so lower minimums were not measured."
         }
+      },
+      "entityModels": {
+        "title": "Entity models",
+        "manage": "Manage entity models"
       }
     },
     "agents": {
@@ -13297,6 +13376,23 @@
       }
     },
     "stepEditor": {
+      "defaultModel": "Default model of the installation",
+      "notAvailable": "{{name}} (not available)",
+      "chooseAction": "Choose an action…",
+      "readNotes": "Read a section of the person’s notes",
+      "tools": {
+        "choose": "Choose tools",
+        "close": "Close the list",
+        "search": "Search tools",
+        "webSearch": "Web search",
+        "all": "{{name}} (all actions)",
+        "actions": "Actions ({{number}})",
+        "actionsOf": "Actions of {{name}}",
+        "remove": "Remove {{name}}",
+        "none": "No tools: the step only uses the model.",
+        "noMatch": "No tool matches.",
+        "notLoaded": "The integrations are not loaded. If they do not appear, reload the page."
+      },
       "settings": "Workflow",
       "steps": "Steps",
       "intro": "The steps run from top to bottom. Open a step to change it.",
@@ -13375,7 +13471,7 @@
         "checkInstructions": "How to check",
         "system": "Role of the model",
         "model": "Model",
-        "tools": "Tools it may use, separated by commas",
+        "tools": "Tools it may use",
         "freshContext": "Run on its own, with a fresh context",
         "outputSchema": "Shape of the data it returns (JSON schema)",
         "source": "Where to search",
@@ -13429,11 +13525,9 @@
       },
       "hints": {
         "title": "Empty: the name of the kind.",
-        "model": "Empty: the default model of the installation.",
         "schema": "The fields each document gives, such as a summary and a date.",
         "quotes": "Such as quotes[].text. Each quote is checked against the document.",
         "items": "The steps inside run once for each entry of this list.",
-        "action": "An action of a connected system, such as jira.create-issue.",
         "template": "Write the text. Put a value in double braces, such as {{example}}.",
         "variables": "Each value gets a name. Write the name in double braces in the text, such as {{example}}.",
         "inputName": "Letters and digits. Steps use the input by this name.",
@@ -16483,7 +16577,11 @@
       "secret": "a key or password of this installation",
       "word": "a listed word",
       "custom": "content that matches a rule",
-      "flagged": "content your organization's check service flagged"
+      "flagged": "content your organization's check service flagged",
+      "name": "a person's name",
+      "address": "an address",
+      "organisation": "the name of an organisation",
+      "dateOfBirth": "a date of birth"
     },
     "dialog": {
       "warningTitle": "Check your message before you send it",
@@ -16528,7 +16626,15 @@
       "custom_one": "{{count}} match of a rule",
       "custom_other": "{{count}} matches of a rule",
       "flagged_one": "{{count}} passage your check service flagged",
-      "flagged_other": "{{count}} passages your check service flagged"
+      "flagged_other": "{{count}} passages your check service flagged",
+      "name_one": "{{count}} name",
+      "name_other": "{{count}} names",
+      "address_one": "{{count}} address",
+      "address_other": "{{count}} addresses",
+      "organisation_one": "{{count}} organisation",
+      "organisation_other": "{{count}} organisations",
+      "dateOfBirth_one": "{{count}} date of birth",
+      "dateOfBirth_other": "{{count}} dates of birth"
     },
     "composer": {
       "found": "Looks like: {{found}}"
@@ -16544,7 +16650,11 @@
       "secret": "keys or passwords of this installation",
       "word": "listed words",
       "custom": "values that match a rule",
-      "flagged": "passages your check service flagged"
+      "flagged": "passages your check service flagged",
+      "name": "names of people",
+      "address": "addresses",
+      "organisation": "names of organisations",
+      "dateOfBirth": "dates of birth"
     }
   },
   "apiErrors": {
@@ -16599,6 +16709,10 @@
     "GUARDRAIL_WARNING": "This message may contain information a content rule of your organization asks you to check.",
     "GUARDRAIL_CONFIRMATION_INVALID": "Your confirmation has expired or does not match the message. Send the message again.",
     "GUARDRAIL_REASON_REQUIRED": "Say why you send this message anyway.",
+    "ENTITY_MODEL_NOT_INSTALLABLE": "Only an entity model from the catalogue can be installed. Place the files of other models by hand.",
+    "ENTITY_MODEL_EXISTS": "The files of this entity model are there already.",
+    "ENTITY_MODEL_INSTALLING": "This entity model is being installed. Wait until it is done.",
+    "ENTITY_MODEL_IN_USE": "Guardrails use this entity model. Change them first.",
     "CHAT_SHARING_UNAVAILABLE": "Chat sharing is not available right now.",
     "ARTIFACT_SHARING_DISABLED": "Sharing single artifacts is not allowed here.",
     "SHARE_MODE_DISABLED": "This kind of link is not allowed here.",

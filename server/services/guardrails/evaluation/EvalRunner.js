@@ -468,7 +468,10 @@ export class EvalRunner {
               } catch (failure) {
                 errors += 1;
                 failuresInARow += 1;
-                error = failure?.name === 'GuardrailTimeoutError' ? 'timeout' : 'error';
+                error =
+                  failure?.name === 'GuardrailTimeoutError' || failure?.code === 'GUARDRAIL_TIMEOUT'
+                    ? 'timeout'
+                    : 'error';
               }
             }
             items.push({

@@ -245,6 +245,31 @@ export function agentCeilingSettings(agent, userAppSettings = null) {
 }
 
 /**
+ * Switch on what the ceiling granted, from the first message on.
+ *
+ * The ceiling hands web search and connected systems over as "available": in a
+ * personal app the person chatting switches them on in the message box. Who
+ * gives an agent a tool has switched it on already, and a scheduled run has no
+ * message box. Someone the agent is shared with is still asked before each
+ * call (`toolApproval`), and everyone can switch a tool off for a chat.
+ *
+ * @param {Object} app - The app of the agent, changed in place.
+ */
+function startWithGrantedTools(app) {
+  if (app.websearch?.enabled === true) {
+    app.websearch = { ...app.websearch, enabledByDefault: true };
+  }
+  if (app.integrations) {
+    app.integrations = Object.fromEntries(
+      Object.entries(app.integrations).map(([id, binding]) => [
+        id,
+        { ...binding, enabledByDefault: true }
+      ])
+    );
+  }
+}
+
+/**
  * The app a chat of the agent runs with, for the person who chats with it.
  *
  * @param {Object} agent - The stored agent.
@@ -296,6 +321,7 @@ export function assembleAgentApp(
   ]) {
     if (decided.app[key] !== undefined) app[key] = decided.app[key];
   }
+  startWithGrantedTools(app);
   const member = Boolean(runner) && String(runner.id) !== String(agent.ownerId);
   // Someone the owner shared the agent with picks only among the models the
   // owner may use too: the owner's instructions go to the model either way.

@@ -94,6 +94,17 @@ const GROUPS = {
   }
 };
 
+/** A search engine without a key; the tests only look at the tools offered. */
+const SEARCH_ENGINE = {
+  id: 'searxng',
+  definition: 'com.intrafind/searxng-search',
+  definitionVersion: '1.0.0',
+  enabled: true,
+  values: { instanceUrl: 'https://search.example.org' },
+  auth: { mode: 'none' },
+  actions: { enabled: ['*'], disabled: [], overrides: {} }
+};
+
 const PLATFORM = {
   chats: { enabled: true },
   scheduledTasks: { staggerMinutes: 0, minIntervalMinutes: 15, maxTasksPerUser: 4 },
@@ -302,6 +313,47 @@ describe('a scheduled task that runs as an agent with its own identity', () => {
 });
 
 describe('a scheduled task that runs as an agent', () => {
+  it("offers the model the agent's web search and connected systems from the start", async () => {
+    const user = ada();
+    configCache.setCacheEntry('config/integrations.json', {
+      ...harnessIntegrations(),
+      installed: [...harnessIntegrations().installed, SEARCH_ENGINE]
+    });
+    try {
+      const toolsOf = async tools => {
+        const agent = await newAgent(user, { tools });
+        const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+        const queued = await tasks.requestRun(user, task.id);
+        const { service, requests } = scriptedChatService([openaiText(['Done.'])]);
+        const run = await executeTaskRun(
+          { taskId: task.id, runId: queued.id },
+          { chatService: service }
+        );
+        assert.equal(run.status, 'succeeded', JSON.stringify(run.reason));
+        return {
+          names: (requests[0].body.tools || []).map(tool => tool.id),
+          system: systemOf(requests[0])
+        };
+      };
+
+      const on = await toolsOf({
+        webSearch: true,
+        integrations: [{ id: 'lookup', actions: ['lookup'] }]
+      });
+      assert.ok(on.names.includes('searxngSearch'), on.names.join(', '));
+      assert.ok(on.names.includes('read_url'), on.names.join(', '));
+      assert.ok(on.names.includes('lookup'), on.names.join(', '));
+      assert.doesNotMatch(on.system, /Web search is currently turned off/);
+
+      const off = await toolsOf({ webSearch: false });
+      assert.ok(!off.names.includes('searxngSearch'), off.names.join(', '));
+      assert.ok(!off.names.includes('lookup'), off.names.join(', '));
+    } finally {
+      configCache.setCacheEntry('config/integrations.json', harnessIntegrations());
+      await cleanup(user);
+    }
+  });
+
   it('runs each time in a new chat of the agent that knows the run before', async () => {
     const user = ada();
     const agent = await newAgent(user);

@@ -11,9 +11,12 @@
  *     [--engine auto|native|wasm] [--device cpu|gpu] [--threads <n>]
  *
  * `--models` is a directory of model directories as an installation places
- * them (`model.onnx`, `tokenizer.json`, `tokenizer_config.json`, `config.json`,
- * `labels.json`); the default is `contents/data/entity-models`. Each model runs
- * with the same runner and the same scoring as an evaluation in the product.
+ * them (`model.onnx`, `tokenizer.json`, `tokenizer_config.json`, `config.json`),
+ * each with a `candidate.json`: the candidate's `name` and the settings an
+ * entity model gets on Admin → Models (`kinds`, `minScore`, `licence`, …, see
+ * `server/validators/entityModelSettingsSchema.js`). The default is
+ * `contents/data/entity-models`. Each model runs with the same runner and the
+ * same scoring as an evaluation in the product.
  *
  * Printed per model and language: recall of names and addresses, precision
  * over the entity kinds the model finds, and per model the time for 2,000
@@ -122,11 +125,26 @@ export function checkBar(result, bar) {
 }
 
 /**
+ * A candidate's name and settings, from its `candidate.json`.
+ *
+ * @param {string} dir
+ * @returns {Promise<Object>}
+ */
+async function readCandidate(dir) {
+  const { entityModelSettingsSchema } =
+    await import('../../server/validators/entityModelSettingsSchema.js');
+  const { name, ...settings } = JSON.parse(
+    await fs.readFile(path.join(dir, 'candidate.json'), 'utf8')
+  );
+  return { name: String(name || path.basename(dir)), ...entityModelSettingsSchema.parse(settings) };
+}
+
+/**
  * Measure one model directory on the sets.
  *
  * @param {string} dir
  * @param {Array<Object>} sets
- * @param {Object} [runtime] - Replaces `runtime` of the model's `labels.json`
+ * @param {Object} [runtime] - Replaces `runtime` of the candidate's settings
  * @returns {Promise<Object>}
  */
 export async function measure(dir, sets, runtime) {
@@ -134,8 +152,9 @@ export async function measure(dir, sets, runtime) {
     await import('../../server/services/guardrails/detectors/entities/runner.js');
   const { modelKinds } =
     await import('../../server/services/guardrails/detectors/entities/modelInfo.js');
+  const info = await readCandidate(dir);
   const before = process.memoryUsage().rss;
-  const model = await loadEntityModel(dir, { runtime });
+  const model = await loadEntityModel(dir, info, { runtime });
   const loadedRss = process.memoryUsage().rss - before;
   const kinds = modelKinds(model.info).filter(kind => ENTITY_KINDS.includes(kind));
   const languages = {};

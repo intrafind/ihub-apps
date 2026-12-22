@@ -7,7 +7,8 @@ import { defineWalkthrough } from './kit.js';
 /**
  * A chat with one of your agents, on its own page: `/agents/{agentId}/chats/new`.
  * The line above the chat says whose agent it is and that it runs as you. The
- * first message keeps the chat under the agent's address. The journey switches
+ * first message keeps the chat under the agent's address, and the agent's name
+ * opens the agent's page. The journey switches
  * the preview feature `agents` on and creates the agent through the API; the
  * cleanup deletes the agent with its chats and switches the feature back.
  */
@@ -26,7 +27,7 @@ let featureWasOn = false;
 defineWalkthrough({
   name: 'agent-chat',
   title: 'Chat with one of your agents',
-  looks: ['de'],
+  looks: ['phone', 'de'],
   cleanup: async ({ request }) => {
     if (agentId) {
       const removed = await request.delete(`/api/agents/${agentId}`);
@@ -51,9 +52,10 @@ defineWalkthrough({
       (await features.json()).items?.find(feature => feature.id === 'agents')?.enabled === true;
     const switched = await page.request.put('/api/admin/features', { data: { agents: true } });
     expect(switched.ok()).toBe(true);
+    const agentName = look.language === 'de' ? 'Wochenbericht' : 'Weekly report';
     const created = await page.request.post('/api/agents', {
       data: {
-        name: look.language === 'de' ? 'Wochenbericht' : 'Weekly report',
+        name: agentName,
         goal:
           look.language === 'de'
             ? 'Fasse jeden Freitag meine Woche zusammen.'
@@ -89,6 +91,7 @@ defineWalkthrough({
     await expect(page).toHaveURL(new RegExp(`/agents/${agentId}/chats/(?!new)[^/]+$`), {
       timeout: 30_000
     });
+    const chatId = new URL(page.url()).pathname.split('/').pop();
     const answer = shown(page, `E2E reply to: ${question}`);
     await expect(answer).toBeVisible({ timeout: 30_000 });
     await d.point(answer);
@@ -98,6 +101,37 @@ defineWalkthrough({
       title: 'The agent answers',
       description:
         "The question and the agent's answer. The address of the page is now the stored chat under the agent: /agents/{agent}/chats/{chat}."
+    });
+
+    // 3 · The agent's name, in the header and in the line, opens the agent's page.
+    const agentUrl = new RegExp(`/agents/${agentId}$`);
+    await d.step(3, 'Open the agent from its name');
+    await d.click(page.getByTestId('chat-header-agent'));
+    await expect(page).toHaveURL(agentUrl);
+    await page.goBack();
+    await d.click(line.getByRole('link'));
+    await expect(page).toHaveURL(agentUrl);
+    await expect(page.getByRole('tab').first()).toBeVisible();
+    await d.pause();
+    await d.shot({
+      slug: '03-agent-page',
+      title: 'The page of the agent',
+      description:
+        "A click on the agent's name in the chat opens the agent: its goal, its chats, its memory and its settings."
+    });
+
+    // 4 · The list of all chats names the agent.
+    await d.step(4, 'Find the chat under All chats');
+    await page.goto('/chats');
+    const row = page.locator(`main a[href$="/agents/${agentId}/chats/${chatId}"]`);
+    await expect(row).toContainText(agentName);
+    await expect(row).not.toContainText(agentId);
+    await d.point(row);
+    await d.pause();
+    await d.shot({
+      slug: '04-all-chats',
+      title: 'All chats',
+      description: "The chat is labelled with the agent's name and shows the agent's icon."
     });
   }
 });

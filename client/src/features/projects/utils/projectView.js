@@ -22,6 +22,7 @@
 
 import { appAllowsUserProjects } from '../../../../../shared/appProjects.js';
 import { isKnowledgeMode } from '../../../../../shared/knowledgeModes.js';
+import { storedChatPath } from '../../agents/utils/chatPath.js';
 import { localizedText, usedItemWeight } from './projectItems';
 
 /** Prefix of user project ids (`prj_` + 22 url-safe characters). */
@@ -658,15 +659,13 @@ export function memberCountOf(project) {
 // --- chats -------------------------------------------------------------------------------
 
 /**
- * Where a chat opens: inside its app, or the chat list when it has none.
+ * Where a chat opens: inside its app or agent, or the chat list when it has none.
  *
  * @param {{id: string, appId?: string|null}} chat
  * @returns {string}
  */
 export function chatPath(chat) {
-  return chat?.appId
-    ? `/apps/${encodeURIComponent(chat.appId)}/c/${encodeURIComponent(chat.id)}`
-    : '/chats';
+  return chat?.appId ? storedChatPath(chat.appId, chat.id) : '/chats';
 }
 
 /**

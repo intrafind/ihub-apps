@@ -5,7 +5,8 @@ import { normalizeModelHint } from '../components/ModelHintSection';
 
 /**
  * The parts of a model form that a save drops before it sends the model: the
- * `tts` block of a model that is no longer a text-to-speech model, voices
+ * `tts` block of a model that is no longer a text-to-speech model, the
+ * `entities` block of one that is no longer an entity model, voices
  * added without a voice ID, and hint languages without text (a hint without
  * any text goes). The save sends what this returns, and the form validates
  * it, so a field the save would drop never blocks a save.
@@ -18,6 +19,14 @@ import { normalizeModelHint } from '../components/ModelHintSection';
  */
 export function withoutDroppedParts(model) {
   const result = { ...model };
+  // What the list shows about an entity model's files; never saved.
+  delete result.entityFiles;
+  if (result.modelType !== 'entities') {
+    delete result.entities;
+  } else if (result.provider === 'onnx') {
+    // Model files in iHub name no remote model: the id stands in for it.
+    result.modelId = result.entities?.catalogueId || result.id;
+  }
   if ((result.modelType || 'chat') !== 'tts') {
     delete result.tts;
   } else if (result.tts?.voices) {
