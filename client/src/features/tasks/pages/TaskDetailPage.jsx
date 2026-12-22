@@ -345,7 +345,8 @@ export default function TaskDetailPage() {
                       appName={appName}
                       readOnly={Boolean(task.managed)}
                       canAttach={agentsOffered}
-                      onChanged={saved => setTask(saved)}
+                      // A save that ends after the page moved to another task leaves that task.
+                      onChanged={saved => setTask(prev => (prev?.id === saved.id ? saved : prev))}
                     />
                   </dd>
                 </div>
