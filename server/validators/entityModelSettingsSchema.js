@@ -16,14 +16,13 @@
  * @module validators/entityModelSettingsSchema
  */
 import { z } from 'zod';
-import { EVAL_KINDS } from '../../shared/guardrails/kinds.js';
+import { ENTITY_KINDS } from '../../shared/guardrails/kinds.js';
 import { ENTITY_MODEL_ID, ENTITY_PROVIDERS } from '../../shared/guardrails/entityModels.js';
 
 export { ENTITY_MODEL_ID, ENTITY_PROVIDERS };
 
-const KIND = z.string().refine(kind => EVAL_KINDS.includes(kind) || kind.startsWith('custom:'), {
-  message: 'Unknown kind'
-});
+/** A guardrail can choose only these kinds of an entity model. */
+const KIND = z.enum(ENTITY_KINDS);
 
 export const entityModelSettingsSchema = z
   .object({

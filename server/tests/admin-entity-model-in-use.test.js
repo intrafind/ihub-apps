@@ -173,3 +173,24 @@ describe('an entity model a guardrail reads with', () => {
     expect(stored('ner').enabled).toBe(false);
   });
 });
+
+describe('saving entity settings', () => {
+  beforeEach(() => {
+    guardrails = [];
+    seed(chat('small', { default: true }), entity('ner'));
+  });
+
+  test('a chat model keeps no entity settings', async () => {
+    const res = await request(app)
+      .put('/api/admin/models/small')
+      .send({ ...chat('small', { default: true }), entities: { kinds: { PER: 'name' } } });
+    expect(res.status).toBe(200);
+    expect(stored('small').entities).toBeUndefined();
+  });
+
+  test('an entity model id must suit the models folder', async () => {
+    const res = await request(app).post('/api/admin/models').send(entity('_pii'));
+    expect(res.status).toBe(400);
+    expect(stored('_pii')).toBeUndefined();
+  });
+});

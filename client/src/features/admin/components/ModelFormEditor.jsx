@@ -303,7 +303,10 @@ export function modelFieldErrors(formModel, schema, t, { isNewModel, takenIds })
       errors.name = t(FIELD_KEYS.nameRequired);
     }
   }
-  if (!errors.url && model.provider !== 'bedrock' && isBlank(model.url)) {
+  // Bedrock builds its URL; an entity model whose files run in iHub has none.
+  const needsUrl =
+    model.provider !== 'bedrock' && !(model.modelType === 'entities' && model.provider === 'onnx');
+  if (!errors.url && needsUrl && isBlank(model.url)) {
     errors.url = t(FIELD_KEYS.urlRequired);
   }
   // Checked with or without the schema: a model ID with an uppercase letter

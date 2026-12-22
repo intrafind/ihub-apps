@@ -136,6 +136,15 @@ function EntityModelFiles({ modelId, catalogueId }) {
           )}
         </p>
       )}
+      {files?.state === 'incomplete' && (
+        <p className={CALLOUT_CLASS.warning}>
+          {t(
+            'admin.models.entities.filesIncomplete',
+            'The folder contents/data/entity-models/{{id}}/ lacks some of {{files}}. Add them, or delete the folder on the server to install the files again.',
+            { files: ENTITY_MODEL_FILES.join(', '), id: modelId }
+          )}
+        </p>
+      )}
       {files?.state === 'missing' && (
         <p className="text-sm text-fg-secondary">
           {files.installable

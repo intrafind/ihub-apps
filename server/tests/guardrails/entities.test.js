@@ -576,6 +576,15 @@ describe('installing the files of an entity model', () => {
     assert.equal((await modelFileState(model, { root, catalogue: [entry()] })).state, 'installed');
   });
 
+  it('says a folder lacks files instead of offering an install it would refuse', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
+    await fs.mkdir(path.join(root, 'my-tiny'));
+    await fs.writeFile(path.join(root, 'my-tiny', 'config.json'), '{}');
+    const state = await modelFileState(model, { root, catalogue: [entry()] });
+    assert.equal(state.state, 'incomplete');
+    assert.equal(state.installable, false);
+  });
+
   it('refuses a file of another size', async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
     const bad = entry();

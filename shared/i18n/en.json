@@ -2179,7 +2179,8 @@
           "SIZE_MISMATCH": "A file has another size than iHub expects, so nothing was installed. Try again later.",
           "DOWNLOAD_FAILED": "The download failed. Check the proxy settings and try again.",
           "WRITE_FAILED": "The files could not be stored. Check the free disk space and try again."
-        }
+        },
+        "filesIncomplete": "The folder contents/data/entity-models/{{id}}/ lacks some of {{files}}. Add them, or delete the folder on the server to install the files again."
       },
       "entityFiles": {
         "installingShort": "Installing files: {{percent}} %",

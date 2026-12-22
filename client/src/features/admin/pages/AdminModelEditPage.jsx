@@ -257,7 +257,11 @@ function AdminModelEditPage() {
     const cleaned = withoutDroppedParts(dataToSend);
     delete dataToSend.tts;
     delete dataToSend.hint;
+    delete dataToSend.entities;
+    delete dataToSend.entityFiles;
     if (cleaned.tts) dataToSend.tts = cleaned.tts;
+    if (cleaned.entities) dataToSend.entities = cleaned.entities;
+    if (cleaned.modelId !== undefined) dataToSend.modelId = cleaned.modelId;
     dataToSend.hint = cleaned.hint;
 
     // Remove empty and undefined fields (but preserve API key placeholder)

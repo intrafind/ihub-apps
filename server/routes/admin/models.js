@@ -6,7 +6,8 @@ import configStore from '../../services/config/ConfigStore.js';
 import configCache from '../../configCache.js';
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
-import { responseEtag } from '../../utils/etag.js';
+import { createHash } from 'node:crypto';
+import { etagWithSuffix, responseEtag } from '../../utils/etag.js';
 import { assertValidId, assertValidIds } from '../../utils/pathSecurity.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { isApiErrorCode } from '../../../shared/apiErrors.js';
@@ -46,6 +47,7 @@ import {
   removeModelFiles
 } from '../../services/guardrails/detectors/entities/entityModelStore.js';
 import { testEntityModel } from '../../services/guardrails/detectors/entities/entityModelTest.js';
+import { ENTITY_MODEL_ID } from '../../../shared/guardrails/entityModels.js';
 
 /** Largest voice sample accepted (Mistral needs seconds, not minutes, of audio). */
 const MAX_VOICE_SAMPLE_BYTES = 10 * 1024 * 1024;
@@ -160,7 +162,18 @@ function modelPath(modelId) {
  */
 function normalizeEntityModel(model) {
   delete model.entityFiles;
-  if (model.modelType === 'entities' && model.provider === 'onnx') {
+  if (model.modelType !== 'entities') {
+    delete model.entities;
+    return;
+  }
+  // The models folder and the guardrails name an entity model by this id.
+  if (!ENTITY_MODEL_ID.test(model.id)) {
+    throw new ServiceError(
+      'BAD_REQUEST',
+      'An entity model id has up to 64 lowercase letters, digits, dots, dashes or underscores and starts with a letter or digit'
+    );
+  }
+  if (model.provider === 'onnx') {
     model.modelId = model.entities?.catalogueId || model.id;
   }
 }
@@ -431,7 +444,16 @@ export default function registerAdminModelsRoutes(app) {
       return maskedModel;
     });
 
-    res.setHeader('ETag', responseEtag(modelsEtag));
+    // The file state comes from the disk, not the config: an install changes
+    // it without changing the config's ETag.
+    const filesDigest = entityFiles.size
+      ? createHash('sha256')
+          .update(JSON.stringify([...entityFiles]))
+          .digest('hex')
+          .slice(0, 16)
+      : null;
+    const etag = responseEtag(modelsEtag);
+    res.setHeader('ETag', filesDigest && etag ? etagWithSuffix(etag, `f${filesDigest}`) : etag);
     res.json({ items: maskedModels });
   });
 

@@ -16,6 +16,7 @@ import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 import EntityModelSettings from '../../../client/src/features/admin/components/models/EntityModelSettings';
 import GuardrailEntityFields from '../../../client/src/features/admin/components/guardrails/GuardrailEntityFields';
+import { withoutDroppedParts } from '../../../client/src/features/admin/utils/modelPayload';
 import {
   fetchEntityCatalogue,
   fetchEntityModelFiles,
@@ -289,5 +290,12 @@ describe('Entity model of a guardrail', () => {
       </MemoryRouter>
     );
     expect(screen.getByLabelText('name')).toBeDisabled();
+  });
+});
+
+describe('Saving an entity model', () => {
+  it('drops the entity settings of a model switched back to chat', () => {
+    const chat = { ...catalogueItem.model, modelType: 'chat', provider: 'openai' };
+    expect(withoutDroppedParts(chat).entities).toBeUndefined();
   });
 });

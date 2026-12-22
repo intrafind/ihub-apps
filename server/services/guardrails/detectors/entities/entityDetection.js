@@ -288,6 +288,12 @@ async function fill(table, missing, { signal, limits }) {
       const { model, text } = todo[next++];
       const key = entityKey(model, text);
       if (table.has(key)) continue;
+      if (signal?.aborted) throw signal.reason;
+      // Past the deadline: hand the model thread nothing more to read.
+      if (both.aborted) {
+        table.set(key, { error: 'GUARDRAIL_TIMEOUT' });
+        continue;
+      }
       try {
         const spans = await findEntities(model, text, { signal: both, timeoutMs: null });
         table.set(key, { spans });

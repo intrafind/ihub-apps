@@ -121,7 +121,9 @@ export function guardrailNotice({ kind, stage, guardrails, results, language }) 
   const kinds = new Set();
   for (const result of results || []) {
     if (!ids.has(result.guardrailId)) continue;
-    for (const found of Object.keys(result.kinds || {})) kinds.add(found);
+    for (const found of Object.keys(result.kinds || {})) {
+      if (FINDING_KIND_SET.has(found)) kinds.add(found);
+    }
   }
   return {
     kind,

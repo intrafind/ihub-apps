@@ -283,6 +283,8 @@ function entryOf(model, catalogue) {
  * - `installed`: all files are there (`bytes`: the model file's size).
  * - `installing`: an install runs (`progress`).
  * - `failed`: the last install failed (`error`: its code).
+ * - `incomplete`: the model's folder is there but lacks files. An install
+ *   does not write over a folder, so it is not offered.
  * - `missing`: the files are not there; `installable` says whether the
  *   catalogue has them.
  *
@@ -311,6 +313,13 @@ export async function modelFileState(
   if (status?.state === 'failed') {
     return { state: 'failed', installable, error: status.error || 'DOWNLOAD_FAILED', totalBytes };
   }
+  const folder =
+    MODEL_ID.test(model.id) &&
+    (await fs
+      .stat(under(root, model.id))
+      .then(stat => stat.isDirectory())
+      .catch(() => false));
+  if (folder) return { state: 'incomplete', installable: false };
   return { state: 'missing', installable, totalBytes };
 }
 
