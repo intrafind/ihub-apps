@@ -41,6 +41,7 @@ import {
   webhookRunInput
 } from '../services/scheduler/tasks/taskWebhooks.js';
 import { FRAME_HEAD } from '../services/run/assemble/dataFrame.js';
+import { setRunExecutorForTests } from '../services/run/jobs/RunExecutor.js';
 import registerScheduledTaskRoutes from '../routes/scheduledTasks.js';
 import errorHandler from '../middleware/errorHandler.js';
 import tokenStorageService from '../services/TokenStorageService.js';
@@ -532,6 +533,63 @@ describe('task webhooks: a call', () => {
     }
     assert.equal(new Set(accepted.map(r => r.value.run.id)).size, 1);
     assert.equal((await runsOf(task)).length, 1);
+    await cleanup(admin);
+  });
+
+  it('acknowledges a second delivery only once the run is admitted', async () => {
+    const { admin, task, webhook, secret } = await webhookTask();
+    const body = '{"ticket":11}';
+    const headers = signed(secret, body);
+    let entered;
+    const firstSubmit = new Promise(resolve => {
+      entered = resolve;
+    });
+    let release;
+    const gate = new Promise(resolve => {
+      release = resolve;
+    });
+    const full = () =>
+      Object.assign(new Error('Too many runs are waiting'), { code: 'RUN_QUEUE_FULL' });
+    let submits = 0;
+    setRunExecutorForTests({
+      async submit() {
+        submits += 1;
+        if (submits === 1) {
+          entered();
+          await gate;
+        }
+        throw full();
+      }
+    });
+    try {
+      const first = refusal(call(task, webhook, headers, body));
+      await firstSubmit;
+      const second = await refusal(call(task, webhook, headers, body));
+      assert.equal(second.code, 'RUN_QUEUE_FULL', 'the duplicate is not acknowledged');
+      release();
+      assert.equal((await first).code, 'RUN_QUEUE_FULL');
+    } finally {
+      setRunExecutorForTests(null);
+    }
+    assert.equal((await runsOf(task)).length, 0);
+    await cleanup(admin);
+  });
+
+  it('keeps a run another delivery attached, even once the task is paused', async () => {
+    const { admin, task, webhook, secret } = await webhookTask();
+    const body = '{"ticket":12}';
+    const headers = signed(secret, body);
+    const accepted = await call(task, webhook, headers, body);
+    const key = `${webhook.id}__${nonceHashOf(headers[WEBHOOK_HEADERS.nonce]).slice(0, 48)}`;
+    const { getStorage, readFacet } = await import('../storage/bootstrap.js');
+    const documents = readFacet(getStorage(), 'documents');
+    const doc = await documents.get('trigger-nonces', key);
+    await documents.put('trigger-nonces', key, { ...doc.data, done: false }, { ownerId: 'system' });
+    await tasks.setTaskStatus(admin, task.id, 'paused');
+    const again = await call(task, webhook, headers, body);
+    assert.equal(again.run.id, accepted.run.id);
+    const runs = await runsOf(task);
+    assert.equal(runs.length, 1, 'the accepted run stays');
     await cleanup(admin);
   });
 

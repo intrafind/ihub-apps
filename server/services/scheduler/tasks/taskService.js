@@ -2267,7 +2267,9 @@ async function queueWebhookRun(taskId, runId, input, now) {
   // Started, or ended: an earlier delivery of the call got that far.
   if (stored && stored.status !== 'queued') return stored;
   const current = await repository.getTask(taskId);
-  if (stored && current?.activeRun?.id === runId) return stored;
+  // Queued and attached by an earlier delivery, whose admission may still be
+  // pending: this delivery is acknowledged only once the run is admitted.
+  if (stored && current?.activeRun?.id === runId) return admitWebhookRun(taskId, stored);
   if (!stored) {
     const early = refusal(current);
     if (early) throw early;
@@ -2288,23 +2290,40 @@ async function queueWebhookRun(taskId, runId, input, now) {
   try {
     await repository.mutateTask(taskId, task => {
       runNumber = null;
+      // Attached by another delivery first: its run, whatever the task's state now.
+      if (task?.activeRun?.id === runId) return null;
       const refused = refusal(task);
       if (refused) throw refused;
-      if (task.activeRun?.id === runId) return null;
       attachQueuedRun(task, stored);
       runNumber = task.runNumber;
       return task;
     });
   } catch (error) {
     // Not attached, so it never runs: the queued run goes, and the call may
-    // be delivered again.
-    await repository.deleteRun(taskId, runId).catch(() => {});
+    // be delivered again. A run another delivery attached meanwhile stays.
+    const latest = await repository.getTask(taskId).catch(() => null);
+    if (latest?.activeRun?.id !== runId) await repository.deleteRun(taskId, runId).catch(() => {});
     throw error;
   }
   let run = stored;
   if (runNumber !== null && runNumber !== stored.runNumber) {
     run = (await repository.mutateRun(taskId, runId, doc => ({ ...doc, runNumber }))) || stored;
   }
+  return admitWebhookRun(taskId, run);
+}
+
+/**
+ * Admit a queued webhook run to the executor. Every delivery of a call
+ * submits it: the executor admits a run id once, so a duplicate is
+ * acknowledged only when the run holds its place, and a refusal over the
+ * quota reaches every delivery waiting on it.
+ *
+ * @param {string} taskId
+ * @param {Object} run
+ * @returns {Promise<Object>} The run.
+ */
+async function admitWebhookRun(taskId, run) {
+  const repository = getScheduledTaskRepository();
   const executor = getRunExecutor();
   if (executor) {
     const task = await repository.getTask(taskId);
