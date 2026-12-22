@@ -106,6 +106,22 @@ Select **Build or change it in a conversation** beside **List** and **Flow** in 
 - As with every edit in the list, the list order becomes the run order. A flow with parallel branches then runs one step after another.
 - The conversation is there for workflows built from steps, not for legacy workflows. It is part of the list view.
 
+### Test a workflow before you save it
+
+Select **Test** at the top of the step editor. A panel opens beside the steps. Fill in what the **Start** step asks for and select **Start test**.
+
+![The test panel beside the steps, with the input and output of each step](assets/screenshots/releases/workflow-test-panel.png)
+
+- The test runs the steps as they stand in the editor, with your unsaved changes. It saves nothing to the workflow.
+- A test is a real run with your rights. It calls models, searches documents and uses connected systems.
+- Before an **Action** step runs, the test asks you, unless the action is known to only read. The question shows what the step would send.
+- An **Agent step** with tools of connected systems uses them without asking. The panel names these steps before you start.
+- While the test runs, each step shows its **Input** and **Output** (see [What a step read and returned](#what-a-step-read-and-returned)).
+- **Test again** goes back to the inputs and keeps what you typed. A finished test cannot be resumed.
+- Closing the panel does not stop the test. **Cancel test** does. Tests are listed under **My Executions** with the label **Test**, and do not count for the health of the workflow.
+
+The same button is in the editor of a [personal workflow](personal-workflows.md#test-a-workflow). Legacy workflows on the canvas have no test panel.
+
 ### Two views of a workflow
 
 An admin can see a workflow built from steps as a **List** or as a **Flow**. The switch at the top of the editor changes the view, not the workflow: both views edit the same steps.
@@ -278,6 +294,17 @@ A run on the old node types keeps its own view and shows the **Legacy** label ne
 In a chat, the list of workflow steps under an answer leaves out the **Start** step of a workflow, and the start and end of an old one. A **For each** shows as one line that counts up.
 
 `GET /api/runs/{runId}/plan` returns the same data: every step has `chatVisible`, and a **For each** that listed its items has `progress`, `failedItems` and `failedItemsMore`.
+
+### What a step read and returned
+
+On the page of your own run, select a step under **Steps** to see its values:
+
+- **Input** lists each value the step read, its name and where it comes from, such as an input of **Start** or an earlier step.
+- **Output** is what the step returned. A step that failed shows its error instead.
+- A step inside a **For each** shows one item at a time. **Previous item** and **Next item** move through the items. A normal run keeps these values only until its **For each** ends; a test keeps them.
+- Long values are shortened. The run itself used the full value.
+
+Only the person the run belongs to sees the values. An administrator sees the steps and their status of other people's runs, but not what they read and returned.
 
 ### The result of a run
 

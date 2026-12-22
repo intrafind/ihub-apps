@@ -24,6 +24,7 @@ import {
 import RunResult from '../components/RunResult';
 import RunStateBadge, { runStateLabel } from '../../../shared/components/RunStateBadge';
 import ActionMenu from '../../../shared/components/ActionMenu';
+import Badge from '../../../shared/components/Badge';
 import Button from '../../../shared/components/Button';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { readableResultName, runResultsOf, workflowRunState } from '../utils/runResults';
@@ -39,6 +40,7 @@ import { apiClient } from '../../../api/client';
 import { invalidateChatsCache } from '../../../shared/hooks/useChats';
 import { getDisplayableOutput } from '../utils/filterInternalFields';
 import { ProjectInputValue } from '../components/ProjectInputField';
+import { UNSAVED_WORKFLOW_ID, isTestExecution } from '../utils/workflowTest';
 import { PROJECT_INPUT_TYPE } from '../utils/projectNodeConfig';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
 import { writeClipboardText } from '../../../shared/utils/clipboard';
@@ -497,6 +499,8 @@ function WorkflowExecutionPage() {
   const isActive = state.status === 'running' || state.status === 'paused';
   const hasCheckpoint = !!state.pendingCheckpoint;
   const isV2 = state.engine === 'v2';
+  // A test run is not started again: the editor starts a new test.
+  const isTest = isTestExecution(state);
   const isDone = state.status === 'completed' || state.status === 'approved';
   // A run whose question waits for this person says so, even while its other
   // items go on (a For each asks for one item and keeps running the rest).
@@ -550,7 +554,7 @@ function WorkflowExecutionPage() {
       ? `/apps/${encodeURIComponent(state.data._appId)}/c/${encodeURIComponent(state.data._chatId)}`
       : null;
   const editLink =
-    (isAdmin || isPersonalWorkflow) && state.workflowId
+    (isAdmin || isPersonalWorkflow) && state.workflowId && state.workflowId !== UNSAVED_WORKFLOW_ID
       ? isPersonalWorkflow
         ? `/workflows/mine/${encodeURIComponent(state.workflowId)}`
         : `/admin/workflows/${state.workflowId}/edit`
@@ -655,6 +659,11 @@ function WorkflowExecutionPage() {
             <div className="flex items-center gap-3 mb-2 flex-wrap">
               <h1 className="text-2xl font-bold text-fg-strong">{workflowName}</h1>
               <RunStateBadge state={runState} size="md" />
+              {isTest && (
+                <Badge tone="neutral" variant="outline">
+                  {t('workflows.test.label', 'Test')}
+                </Badge>
+              )}
               {/* A run of the old engine keeps its own view, with the label the server sets. */}
               {state.engine === 'legacy' && <LegacyChip t={t} />}
               {isActive && (
@@ -782,20 +791,21 @@ function WorkflowExecutionPage() {
                   state.errors[state.errors.length - 1]}
               </p>
             )}
-            {((state.currentNodes || []).length > 0 || (state.failedNodes || []).length > 0) && (
-              <Button
-                className="mt-3"
-                variant="secondary"
-                size="sm"
-                loading={restarting}
-                onClick={handleRestart}
-              >
-                <Icon name="play" className="w-4 h-4" aria-hidden="true" />
-                {restarting
-                  ? t('workflows.resuming', 'Resuming…')
-                  : t('workflows.resume', 'Resume from last step')}
-              </Button>
-            )}
+            {!isTest &&
+              ((state.currentNodes || []).length > 0 || (state.failedNodes || []).length > 0) && (
+                <Button
+                  className="mt-3"
+                  variant="secondary"
+                  size="sm"
+                  loading={restarting}
+                  onClick={handleRestart}
+                >
+                  <Icon name="play" className="w-4 h-4" aria-hidden="true" />
+                  {restarting
+                    ? t('workflows.resuming', 'Resuming…')
+                    : t('workflows.resume', 'Resume from last step')}
+                </Button>
+              )}
             {restartError && <p className="mt-2 text-sm text-danger">{restartError}</p>}
           </section>
         )}
@@ -823,7 +833,8 @@ function WorkflowExecutionPage() {
               </p>
             )}
             {/* Resume: the engine refuses a run its person cancelled */}
-            {state.status === 'cancelled' &&
+            {!isTest &&
+              state.status === 'cancelled' &&
               cancellationReason !== 'user_cancelled' &&
               cancellationReason !== 'user_requested' && (
                 <Button

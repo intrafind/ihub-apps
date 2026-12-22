@@ -72,7 +72,12 @@ import {
 } from '../../utils/contentAdminScope.js';
 import { grantNewContentToCreator } from '../../services/contentAdminGrant.js';
 import { createExecutionChat } from '../../services/workflow/executionChat.js';
-import { assertProjectInputs } from '../../services/workflow/projectNodes.js';
+import {
+  UNSAVED_WORKFLOW_ID,
+  assertUsableProjectInputs,
+  startTestRun,
+  workflowTestSchema
+} from '../../services/workflow/workflowTestRun.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import { resolveChatStorage } from '../../services/chat/chatPersistence.js';
 import runLog from '../../services/loop/RunLog.js';
@@ -963,6 +968,64 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
   /**
    * @swagger
+   * /api/workflows/_test:
+   *   post:
+   *     summary: Start a test run of a workflow as it stands in the editor
+   *     description: |
+   *       For content admins, from the admin workflow editor. Body
+   *       `{ workflow, initialData?, language? }`: a version 2 workflow, saved or not, and
+   *       the values of its Start step. Nothing is saved as a workflow and its triggers are
+   *       ignored. The run is real and acts for the caller; before an Action step calls
+   *       anything that is not a trusted read, the run asks the caller. A `workflow.id` of a
+   *       stored workflow needs the right to change that workflow. A test run is not started
+   *       again after its end (`_restart` answers 400).
+   *     tags: [Workflows]
+   *     responses:
+   *       201:
+   *         description: >-
+   *           The run (`executionId`, `status`, `workflowId`, `startedAt`), with the `Location`
+   *           of the execution. `workflowId` is `unsaved-draft` for a workflow that was never saved.
+   *       400:
+   *         description: The workflow or its input is not valid (VALIDATION_FAILED, WORKFLOW_FORMAT_UNSUPPORTED)
+   *       403:
+   *         description: Content admin access required, or not allowed to change this workflow
+   */
+  app.post(
+    buildServerPath('/api/workflows/_test'),
+    checkWorkflowsFeature,
+    contentAdminAuth,
+    aiAcknowledgementRequired,
+    async (req, res) => {
+      const body = workflowTestSchema.parse(req.body || {});
+      const { triggers: _triggers, ...draft } = body.workflow;
+      const id = typeof draft.id === 'string' && isValidId(draft.id) ? draft.id : null;
+      const stored = id ? await findWorkflowDocument(id) : null;
+      if (stored) assertMayManageContent(req.user, 'workflows', id);
+      const validation = validateWorkflow({ ...draft, id: stored ? id : UNSAVED_WORKFLOW_ID });
+      if (!validation.success) throw invalidWorkflowError(validation);
+      if (engineKindOf(validation.data) !== 'v2') {
+        throw new ServiceError(
+          'WORKFLOW_FORMAT_UNSUPPORTED',
+          'Only a workflow of steps (schemaVersion 2) can be tested'
+        );
+      }
+      const run = await startTestRun({
+        workflow: validation.data,
+        initialData: body.initialData,
+        language: body.language,
+        user: req.user,
+        engines
+      });
+      logger.info('Workflow test run started', {
+        component: 'WorkflowRoutes',
+        executionId: run.executionId
+      });
+      sendCreated(res, `/api/workflows/executions/${segment(run.executionId)}`, run);
+    }
+  );
+
+  /**
+   * @swagger
    * /api/workflows/{id}/_convert:
    *   post:
    *     summary: Convert a legacy workflow into a draft of steps
@@ -1125,20 +1188,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         }
 
         // A project input must name a project the caller may use (#1036).
-        try {
-          await assertProjectInputs(workflow, initialData, req.user);
-        } catch (error) {
-          if (error?.code === 'PROJECT_NOT_FOUND') {
-            throw new ServiceError('NOT_FOUND', 'Project not found', { cause: error });
-          }
-          if (error?.code === 'INVALID_REF') {
-            throw new ServiceError('BAD_REQUEST', error.message, {
-              details: error.details,
-              cause: error
-            });
-          }
-          throw error;
-        }
+        await assertUsableProjectInputs(workflow, initialData, req.user);
 
         // The legacy engine resumes from the definition stored in the start
         // data; the new engine never reads it (it keeps its own copy).
@@ -1155,13 +1205,15 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         // not get to say which chat its execution belongs to. Nor its id: the
         // server mints it, so a caller cannot take over the id of another run.
         // Nor whether the run writes its own plan (`planned`, `plan`): only a
-        // planned agent's run does, and the server starts those.
+        // planned agent's run does, and the server starts those. Nor whether it
+        // is a test (`test`): only the editor's own route starts one.
         const {
           chat: _chat,
           executionId: _executionId,
           language: _language,
           planned: _planned,
           plan: _plan,
+          test: _test,
           ...requestOptions
         } = options && typeof options === 'object' ? options : {};
         const state = await startWorkflow(

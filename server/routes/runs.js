@@ -85,6 +85,7 @@ import { getDefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import configCache from '../configCache.js';
 import { planOf } from '../services/workflow/v2/plan.js';
+import { runStepValuesOf } from '../services/workflow/v2/runStepValues.js';
 import {
   isPlanApprovalStepId,
   PLAN_CHECK_STEP_ID,
@@ -746,11 +747,12 @@ export default function registerRunRoutes(app, deps = {}) {
    *     responses:
    *       200:
    *         description: >-
-   *           `{ runId, status, revision, definitionHash, locked, steps: [{ id, kind, title,
+   *           `{ runId, status, valuesAvailable, revision, definitionHash, locked, steps: [{ id, kind, title,
    *           status, parent, after, chatVisible }] }`. A For each that listed its items
    *           also has `progress` (`{ total, done, failed, running, waiting, skipped }`),
    *           `failedItems` (`[{ number, label, step, stepTitle, code, message }]`, at most
-   *           100) and `failedItemsMore`.
+   *           100) and `failedItemsMore`. `valuesAvailable` says whether the caller may read
+   *           what each step read and returned (`GET /api/runs/{runId}/plan/steps/{stepId}`).
    *       403: { description: Not the caller's run (FORBIDDEN) }
    *       404: { description: No such run, or not a run of a version 2 workflow (NOT_FOUND) }
    *       409: { description: The definition of the run is missing (WORKFLOW_DEFINITION_MISSING) }
@@ -759,9 +761,9 @@ export default function registerRunRoutes(app, deps = {}) {
    * The engine, state and definition record of a version 2 run the caller may
    * read; refuses everything else.
    */
-  async function planSourceOf(runId, user) {
+  async function planSourceOf(runId, user, intent = 'read') {
     assertValidId(runId, 'run');
-    await requireRunAccess(runId, user, 'read');
+    await requireRunAccess(runId, user, intent);
     const engine = deps.workflowEngineV2 || getWorkflowEngineV2();
     const state = await engine.getState(runId);
     if (!isV2State(state)) {
@@ -794,12 +796,67 @@ export default function registerRunRoutes(app, deps = {}) {
     const language = planLanguageOf(req);
     // The steps as the newest holder of the run keeps them (`v2/stepState.js`).
     const steps = (await engine.stepsOf?.(runId)) ?? state.steps;
+    const values = await loadRunAccess(runId, req.user, { intent: 'values' });
     res.json({
       runId,
       status: state.status,
+      valuesAvailable: values.ok === true,
       ...planOf(record, { ...state, steps }, { language })
     });
   });
+
+  /**
+   * @swagger
+   * /api/runs/{runId}/plan/steps/{stepId}:
+   *   get:
+   *     summary: What a step of a version 2 workflow run read and returned
+   *     description: >-
+   *       The values the step read (`inputs`), each with its name and where it comes from, and
+   *       the value it returned (`output`) or why it failed (`error`). Long values are cut and
+   *       marked `shortened`. Only for the person the run belongs to: an admin gets 403 for
+   *       somebody else's run. `loop` is set for a step inside a For each; `item` picks the item. A
+   *       finished For each keeps the values of its items only in a test run (`itemsKept`).
+   *     tags: [Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - { in: path, name: runId, required: true, schema: { type: string } }
+   *       - { in: path, name: stepId, required: true, schema: { type: string } }
+   *       - { in: query, name: item, schema: { type: integer, minimum: 1 }, description: The item of the For each (default the first that failed, else the first) }
+   *       - { in: query, name: lang, schema: { type: string, example: de }, description: Language of the titles (default en) }
+   *     responses:
+   *       200:
+   *         description: >-
+   *           `{ id, kind, title, status, startedAt, completedAt, model, inputs: [{ name, from:
+   *           [{ kind, title? }], value, shortened }], output: { value, shortened } | null,
+   *           error: { code, message } | null, loop: { title, itemsKept, item, total, label } |
+   *           null }`. `from.kind` is `step`, `input`, `item`, `chat`, `conversation`, `person`
+   *           or `fixed`.
+   *       400: { description: The item is not a whole number of at least 1 (VALIDATION_FAILED) }
+   *       403: { description: Not the caller's own run (FORBIDDEN) }
+   *       404: { description: No such run or step, or not a run of a version 2 workflow (NOT_FOUND) }
+   *       409: { description: The definition of the run is missing (WORKFLOW_DEFINITION_MISSING) }
+   */
+  app.get(
+    buildServerPath('/api/runs/:runId/plan/steps/:stepId'),
+    authRequired,
+    async (req, res) => {
+      const { runId, stepId } = req.params;
+      const { engine, state, record } = await planSourceOf(runId, req.user, 'values');
+      if (req.query.item !== undefined && !/^[1-9]\d{0,6}$/.test(String(req.query.item))) {
+        throw new ServiceError('VALIDATION_FAILED', 'The item is a whole number of at least 1');
+      }
+      const steps = (await engine.stepsOf?.(runId)) ?? state.steps;
+      const values = runStepValuesOf(record.definition, state, steps, stepId, {
+        item: req.query.item === undefined ? null : Number(req.query.item),
+        language: planLanguageOf(req)
+      });
+      if (!values) throw new ServiceError('NOT_FOUND', 'The run has no such step');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(values);
+    }
+  );
 
   /**
    * @swagger

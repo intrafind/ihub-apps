@@ -93,7 +93,13 @@ import { resolveWebSearchEngine } from '../services/tools/webSearchResolver.js';
 import { loadTools } from '../services/tools/catalog.js';
 import { AUTO_ENGINE } from '../services/search/webSearchEngines.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
-import { assertProjectInputs } from '../services/workflow/projectNodes.js';
+import {
+  UNSAVED_WORKFLOW_ID,
+  assertUsableProjectInputs,
+  startTestRun,
+  stepModelsOf,
+  workflowTestSchema
+} from '../services/workflow/workflowTestRun.js';
 import {
   userWorkflowBodySchema,
   userWorkflowDuplicateSchema,
@@ -425,15 +431,6 @@ async function noteStepsSaved(req, before, after) {
   }
 }
 
-/** The models a definition names, for the runs list. */
-function modelsOf(workflow) {
-  const models = new Set();
-  for (const step of workflow.steps || []) {
-    if (typeof step.model === 'string' && step.model) models.add(step.model);
-  }
-  return [...models];
-}
-
 /** Start a run of a personal workflow for the caller; the run acts for them. */
 async function startRun(req, deps, record, owner, initialData) {
   const workflow = engineWorkflowOf(record.id, record);
@@ -442,20 +439,7 @@ async function startRun(req, deps, record, owner, initialData) {
     throw refusal(problems[0].message, 'USER_WORKFLOW_STEP_NOT_ALLOWED', { problems });
   }
   assertCapabilities(record.definition, { owner, runner: req.user, settings: deps.settings });
-  try {
-    await assertProjectInputs(workflow, initialData, req.user);
-  } catch (error) {
-    if (error?.code === 'PROJECT_NOT_FOUND') {
-      throw new ServiceError('NOT_FOUND', 'Project not found', { cause: error });
-    }
-    if (error?.code === 'INVALID_REF') {
-      throw new ServiceError('BAD_REQUEST', error.message, {
-        details: error.details,
-        cause: error
-      });
-    }
-    throw error;
-  }
+  await assertUsableProjectInputs(workflow, initialData, req.user);
   const state = await startWorkflow(workflow, initialData, { user: req.user });
   getExecutionRegistry().register(state.executionId, {
     userId: String(req.user.id),
@@ -463,7 +447,7 @@ async function startRun(req, deps, record, owner, initialData) {
     workflowName: workflow.name,
     status: state.status,
     startedAt: state.createdAt,
-    models: modelsOf(workflow)
+    models: stepModelsOf(workflow)
   });
   logger.info('Personal workflow execution started', {
     component: 'UserWorkflowRoutes',
@@ -917,6 +901,57 @@ export default function registerUserWorkflowRoutes(
       });
       res.setHeader('Cache-Control', 'private, no-store');
       res.json(draft);
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/user-workflows/_test:
+   *   post:
+   *     summary: Start a test run of a personal workflow as it stands in the editor
+   *     description: |
+   *       Body `{ workflow, workflowId?, initialData?, language? }`: the workflow with its
+   *       unsaved changes, the id of the stored workflow it edits, and the values of the Start
+   *       step. Who may test is as for `_draft`. The steps are checked as at a save and as at
+   *       the start of a run (`USER_WORKFLOW_STEP_NOT_ALLOWED`,
+   *       `USER_WORKFLOW_CAPABILITY_DENIED`). Nothing is saved as a workflow. The run is real
+   *       and acts for the caller; before an Action step calls anything that is not a trusted
+   *       read, the run asks the caller. Answers 201 with the `Location` of the execution.
+   *     tags:
+   *       - Workflows
+   */
+  app.post(
+    buildServerPath(`${base}/_test`),
+    ...gate,
+    aiAcknowledgementRequired,
+    async (req, res) => {
+      const deps = requireUserWorkflows(req);
+      const body = workflowTestSchema.parse(req.body || {});
+      const loaded = body.workflowId ? await loadWorkflow(req, deps, body.workflowId) : null;
+      if (loaded && !loaded.permissions.canEdit) {
+        throw refusal('You cannot change this workflow');
+      }
+      if (!loaded && !mayCreateUserWorkflows(req.user))
+        throw refusal('You cannot create workflows');
+      const id = loaded?.record.id ?? UNSAVED_WORKFLOW_ID;
+      const content = checkedContent(id, { workflow: body.workflow });
+      assertCapabilities(content.definition, {
+        // A new workflow would belong to the caller.
+        owner: loaded?.owner ?? ownerLookupFromRequest(req.user),
+        runner: req.user,
+        settings: deps.settings
+      });
+      const run = await startTestRun({
+        workflow: engineWorkflowOf(id, content),
+        initialData: body.initialData,
+        language: body.language,
+        user: req.user
+      });
+      logger.info('Personal workflow test run started', {
+        component: 'UserWorkflowRoutes',
+        executionId: run.executionId
+      });
+      sendCreated(res, `/api/workflows/executions/${segment(run.executionId)}`, run);
     }
   );
 
