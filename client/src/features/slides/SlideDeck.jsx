@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../shared/components/Icon';
+import { useAnnounce } from '../../shared/announce/AnnouncerProvider';
 import SlideView from './SlideView';
 
 /**
@@ -97,6 +98,15 @@ function Presenter({ deck, start, showNotes, onClose }) {
   const [notes, setNotes] = useState(showNotes);
   const rootRef = useRef(null);
   const last = deck.slides.length - 1;
+  const announce = useAnnounce();
+  const announced = t('slides.presenting', 'Presentation, slide {{number}} of {{count}}', {
+    number: index + 1,
+    count: last + 1
+  });
+  // A screen reader hears where the presentation is after each step.
+  useEffect(() => {
+    announce(announced);
+  }, [announce, announced]);
   const go = useCallback(step => setIndex(i => Math.min(last, Math.max(0, i + step))), [last]);
 
   const close = useCallback(() => {
@@ -189,7 +199,7 @@ function Presenter({ deck, start, showNotes, onClose }) {
         >
           <Icon name="chevron-left" size="sm" />
         </button>
-        <span aria-live="polite">
+        <span>
           {index + 1} / {last + 1}
         </span>
         <button

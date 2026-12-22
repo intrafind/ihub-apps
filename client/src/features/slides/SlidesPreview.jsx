@@ -32,7 +32,7 @@ export default function SlidesPreview({ blob, fill = false }) {
   const padding = fill ? 'p-4' : '';
   if (state.status === 'loading') {
     return (
-      <p className={`text-sm text-fg-muted ${padding}`} role="status">
+      <p className={`text-sm text-fg-muted ${padding}`}>
         {t('chatArtifacts.previewLoading', 'Loading preview…')}
       </p>
     );
