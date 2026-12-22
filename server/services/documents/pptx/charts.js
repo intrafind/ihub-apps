@@ -74,6 +74,15 @@ export function sanitizeChart(chart, warnings) {
   };
 }
 
+/** The first colour of the list with visible hue; the first one when all are greys. */
+export function firstChromatic(colors) {
+  const chroma = hex => {
+    const [r, g, b] = [0, 2, 4].map(i => Number.parseInt(String(hex).slice(i, i + 2), 16) || 0);
+    return Math.max(r, g, b) - Math.min(r, g, b);
+  };
+  return colors.find(hex => chroma(hex) > 40) || colors[0];
+}
+
 function chartOptions(chart, rect, { colors, font }) {
   const inches = value => value / EMU_PER_INCH;
   const pie = chart.type === 'pie' || chart.type === 'doughnut';
@@ -82,7 +91,9 @@ function chartOptions(chart, rect, { colors, font }) {
     y: inches(rect.y),
     w: inches(rect.cx),
     h: inches(rect.cy),
-    chartColors: colors,
+    // One series is one colour (else PowerPoint colours every bar differently): the first
+    // accent that is a colour, not a grey.
+    chartColors: chart.series.length === 1 && !pie ? [firstChromatic(colors)] : colors,
     showLegend: pie || chart.series.length > 1,
     legendPos: 'b',
     legendFontFace: font,
@@ -92,12 +103,9 @@ function chartOptions(chart, rect, { colors, font }) {
     showValue: chart.showValues,
     dataLabelFontFace: font,
     dataLabelFontSize: 11,
-    // Pie and doughnut labels show percentages: keep a percent format there.
-    dataLabelFormatCode: pie
-      ? chart.numberFormat?.includes('%')
-        ? chart.numberFormat
-        : '0%'
-      : chart.numberFormat || 'General'
+    // Pie and doughnut labels are shares of the whole (0.41): a format such as 0"%" would
+    // show them as 0 %, so they always take a percent format.
+    dataLabelFormatCode: pie ? '0%' : chart.numberFormat || 'General'
   };
   if (pie) {
     options.showPercent = chart.showValues;

@@ -174,7 +174,10 @@ describe('text and colours of a slide', () => {
     expect(slideKind({ layout: 'titleOnly' })).toBe('title-only');
     // A first slide with nothing but a title and subtitle is the title slide.
     expect(slideKind({ title: 'Q3', subtitle: 'October' }, 0)).toBe('title');
-    expect(slideKind({ title: 'Q3', subtitle: 'October' }, 1)).toBe('content');
+    // A later slide with nothing but its title is built as a section slide.
+    expect(slideKind({ title: 'Q3', subtitle: 'October' }, 1)).toBe('section');
+    expect(slideKind({ title: 'Q3', layout: 'content' }, 3)).toBe('section');
+    expect(slideKind({ title: 'Q3', layout: 'Kapitel' }, 3)).toBe('content');
     expect(slideKind({ title: 'Q3', text: 'Hi' }, 0)).toBe('content');
     expect(slideKind({ title: 'Q3', timeline: [{ title: 'a' }] }, 0)).toBe('content');
   });
