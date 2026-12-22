@@ -281,6 +281,27 @@
                 "required": ["spec", "ai_generated", "output_id"],
                 "additionalProperties": {}
               },
+              "model": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "failover": {
+                "type": "object",
+                "properties": {
+                  "requested": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": ["auto", "ask"]
+                  }
+                },
+                "required": ["requested", "reason", "mode"],
+                "additionalProperties": false
+              },
               "cost": {
                 "type": "number",
                 "minimum": 0
@@ -1251,6 +1272,10 @@
               "argsRepaired": {
                 "type": "boolean"
               },
+              "argsMasked": {
+                "type": "boolean",
+                "const": true
+              },
               "execution": {
                 "type": "string",
                 "enum": ["server", "caller", "clarification", "passthrough"]
@@ -1420,6 +1445,14 @@
               "readOutcome": {
                 "type": "string",
                 "enum": ["opened", "empty"]
+              },
+              "guardrailMask": {
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
               },
               "places": {
                 "maxItems": 10,
@@ -3238,11 +3271,15 @@
               },
               "kind": {
                 "type": "string",
-                "enum": ["warning", "blocked", "masked"]
+                "enum": ["warning", "blocked", "masked", "toolBlocked", "toolWithheld"]
               },
               "stage": {
                 "type": "string",
-                "enum": ["input", "output"]
+                "enum": ["input", "output", "toolArguments", "toolResult"]
+              },
+              "callId": {
+                "type": "string",
+                "maxLength": 200
               },
               "guardrailIds": {
                 "type": "array",
@@ -4398,7 +4435,13 @@
                   "type": "string",
                   "enum": ["run", "result"]
                 },
-                "result": {}
+                "result": {},
+                "guardrailMask": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
               },
               "required": ["call", "disposition"],
               "additionalProperties": false
@@ -5581,6 +5624,10 @@
               "errorCode": {
                 "type": "string",
                 "maxLength": 64
+              },
+              "failoverModel": {
+                "type": "string",
+                "maxLength": 200
               }
             },
             "required": ["code", "message", "retryable"],
@@ -5711,6 +5758,34 @@
                   },
                   "sticky": {
                     "type": "boolean"
+                  },
+                  "route": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": ["string", "null"]
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": ["pattern", "judge", "default"]
+                      }
+                    },
+                    "required": ["id", "source"],
+                    "additionalProperties": false
+                  },
+                  "judge": {
+                    "type": "string",
+                    "enum": ["ok", "other", "timeout", "error", "skipped"]
+                  },
+                  "rerouted": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["from"],
+                    "additionalProperties": false
                   }
                 },
                 "required": ["router", "level", "because", "kinds", "sticky"],
@@ -5765,6 +5840,26 @@
               },
               "finishReason": {
                 "type": ["string", "null"]
+              },
+              "model": {
+                "type": "string"
+              },
+              "failover": {
+                "type": "object",
+                "properties": {
+                  "requested": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": ["auto", "ask"]
+                  }
+                },
+                "required": ["requested", "reason", "mode"],
+                "additionalProperties": false
               },
               "usage": {
                 "type": "object",
@@ -6067,6 +6162,10 @@
                   "errorCode": {
                     "type": "string",
                     "maxLength": 64
+                  },
+                  "failoverModel": {
+                    "type": "string",
+                    "maxLength": 200
                   }
                 },
                 "required": ["message"],
@@ -7236,11 +7335,15 @@
               },
               "kind": {
                 "type": "string",
-                "enum": ["warning", "blocked", "masked"]
+                "enum": ["warning", "blocked", "masked", "toolBlocked", "toolWithheld"]
               },
               "stage": {
                 "type": "string",
-                "enum": ["input", "output"]
+                "enum": ["input", "output", "toolArguments", "toolResult"]
+              },
+              "callId": {
+                "type": "string",
+                "maxLength": 200
               },
               "guardrailIds": {
                 "type": "array",

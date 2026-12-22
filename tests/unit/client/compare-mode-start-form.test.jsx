@@ -60,3 +60,8 @@ test('keeps the panels when the form goes, so what it sent them stays', () => {
   expect(mockPanels.props.map(p => p.hideTranscript)).toEqual([false, false]);
   expect(mockPanels.mounts).toBe(2);
 });
+
+test('both panels share the comparison mask scope the page gives', () => {
+  render(<CompareModeView {...props} maskScope="compare-1" />);
+  expect(mockPanels.props.map(p => p.maskScope)).toEqual(['compare-1', 'compare-1']);
+});

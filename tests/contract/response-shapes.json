@@ -32,6 +32,17 @@
   "GET /api/admin/access/:type/:id/verdict": {
     "skipped": "its parent path is not a readable list"
   },
+  "GET /api/admin/announcements": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/admin/app-templates": {
     "status": 200,
     "shape": {
@@ -2518,6 +2529,66 @@
       }
     }
   },
+  "GET /api/admin/model-routing": {
+    "status": 200,
+    "shape": {
+      "config": {
+        "allowlist": {
+          "emailDomains": [],
+          "values": "array"
+        },
+        "appModes": {},
+        "failover": {
+          "appModes": "object",
+          "circuit": "object",
+          "maxWaitSeconds": "number",
+          "mode": "string"
+        },
+        "floors": {
+          "apps": "object",
+          "groups": "object"
+        },
+        "levelRules": ["object"],
+        "levels": ["object"],
+        "manualSelection": "string",
+        "mode": "string",
+        "override": {
+          "groups": [],
+          "reasonRequired": "boolean"
+        },
+        "review": {
+          "approvalDays": "number",
+          "enabled": "boolean",
+          "retentionDays": "number"
+        },
+        "router": {
+          "candidates": "array",
+          "defaultRoute": "object",
+          "description": "object",
+          "judge": "object",
+          "levelDefaults": "object",
+          "name": "object",
+          "routes": []
+        },
+        "unsure": {
+          "detectorError": "string",
+          "startLevel": "string"
+        },
+        "version": "number"
+      },
+      "coverage": [
+        {
+          "images": "boolean",
+          "level": "string",
+          "models": "[]|array",
+          "tools": "boolean"
+        }
+      ],
+      "stored": "boolean",
+      "valid": "boolean",
+      "warnings": []
+    }
+  },
   "GET /api/admin/models": {
     "status": 200,
     "shape": {
@@ -2768,6 +2839,31 @@
         }
       ],
       "taskpaneUrl": "string"
+    }
+  },
+  "GET /api/admin/opensearch/config": {
+    "status": 200,
+    "shape": {
+      "apiKey": "string",
+      "environment": {
+        "apiKey": "boolean",
+        "notificationStorage": "boolean",
+        "password": "boolean",
+        "url": "boolean",
+        "username": "boolean"
+      },
+      "notifications": {
+        "defaultNotificationsIndex": "string",
+        "defaultStatesIndex": "string",
+        "effectiveStorage": "string",
+        "notificationsIndex": "string",
+        "options": ["object"],
+        "statesIndex": "string",
+        "storage": "string"
+      },
+      "password": "string",
+      "url": "string",
+      "username": "string"
     }
   },
   "GET /api/admin/overview/stats": {
@@ -3321,6 +3417,17 @@
       }
     }
   },
+  "GET /api/admin/routing-reviews": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "nextCursor": "null",
+      "openCount": "number"
+    }
+  },
+  "GET /api/admin/routing-reviews/:id": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/admin/run-limits": {
     "status": 200,
     "shape": {
@@ -3668,6 +3775,7 @@
           "default": "object",
           "description": "object",
           "enabled": "object",
+          "failover": "object",
           "hint": "object",
           "id": "object",
           "imageGeneration": "object",
@@ -3728,6 +3836,7 @@
           "ntlmAuth": "object",
           "ocr": "object",
           "oidcAuth": "object",
+          "opensearch": "object",
           "projects": "object",
           "provenance": "object",
           "proxy": "object",
@@ -4864,6 +4973,17 @@
   },
   "GET /api/agents/:agentId/versions": {
     "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/announcements": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
   },
   "GET /api/apps": {
     "status": 200,
@@ -6577,6 +6697,39 @@
       }
     }
   },
+  "GET /api/notification-mutes": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/notifications": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/notifications/_summary": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/oauth/authorize": {
     "skipped": "a redirect or sign-in flow"
   },
@@ -7049,6 +7202,20 @@
       "id": "string",
       "source": "string"
     }
+  },
+  "GET /api/routing-reviews": {
+    "status": 400,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/routing-reviews/:reviewId": {
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/runs": {
     "status": 200,

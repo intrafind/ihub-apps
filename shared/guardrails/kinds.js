@@ -57,8 +57,14 @@ export const EVAL_KINDS = Object.freeze([...FINDING_KINDS, ...ENTITY_KINDS]);
  */
 export const DETECTOR_TYPES = Object.freeze(['builtin', 'regex', 'wordlist', 'secrets']);
 
-/** Where a guardrail runs: before the model call, or on the answer. #4434 adds tool stages. */
-export const STAGES = Object.freeze(['input', 'output']);
+/**
+ * Where a guardrail runs: before the model call, on the answer, on the
+ * arguments a tool gets, or on what a tool returns (#4434).
+ */
+export const STAGES = Object.freeze(['input', 'output', 'toolArguments', 'toolResult']);
+
+/** The stages that check a tool call, narrowed by `appliesTo.tools`. */
+export const TOOL_STAGES = Object.freeze(['toolArguments', 'toolResult']);
 
 /** Which parts of the input a guardrail reads. */
 export const SCOPES = Object.freeze(['systemPrompt', 'userMessage', 'history', 'attachments']);
@@ -103,4 +109,21 @@ const VERDICT_RANK = new Map(VERDICTS.map((verdict, index) => [verdict, index]))
  */
 export function stricterVerdict(a, b) {
   return (VERDICT_RANK.get(b) ?? 0) > (VERDICT_RANK.get(a) ?? 0) ? b : a;
+}
+
+/**
+ * Lists of guardrail ids as one, without repeats: the marks of a tool result
+ * that a `toolResult` guardrail masks (`guardrailMask`), and of every text
+ * made from it (a condensed digest, a recalled result).
+ *
+ * @param {...(string[]|undefined)} lists
+ * @returns {string[]}
+ */
+export function mergeMarks(...lists) {
+  const ids = new Set();
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const id of list) if (typeof id === 'string' && id) ids.add(id);
+  }
+  return [...ids];
 }

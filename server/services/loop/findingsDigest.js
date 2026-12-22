@@ -37,6 +37,8 @@
  */
 import { estimateMessageTokens } from './contextTracker.js';
 import { getLocalizedString } from '../../utils/localize.js';
+import { mergeMarks } from '../../../shared/guardrails/kinds.js';
+import { cutBeforeSecrets, installationSecretsOrNone } from '../guardrails/detectors/secrets.js';
 
 /** The loop-internal tool that reads a condensed result again. */
 export const RECALL_TOOL_ID = 'recall_tool_result';
@@ -312,7 +314,12 @@ export function collectCalls(messages, batches, { nextRef, toolOf = () => null }
         content,
         failed: failedResult(content),
         sources: extractSources(content),
-        toolDef: toolOf(name) || null
+        toolDef: toolOf(name) || null,
+        // A result a `toolResult` guardrail masks (#4434): every text made
+        // from it is masked by the same guardrails.
+        ...(Array.isArray(message.guardrailMask) && message.guardrailMask.length
+          ? { guardrailMask: [...message.guardrailMask] }
+          : {})
       });
     }
   }
@@ -412,7 +419,10 @@ export function shareOfChunk(lengths, budget) {
  * @param {number} opts.chunkChars
  * @returns {Array<{role: string, content: string}>}
  */
-export function buildSummaryMessages(chunk, { task, chunkChars, roomChars }) {
+export function buildSummaryMessages(
+  chunk,
+  { task, chunkChars, roomChars, secrets = installationSecretsOrNone() }
+) {
   const limits = shareOfChunk(
     chunk.map(call => call.content.length),
     Math.max(MIN_CHUNK_CHARS / 2, chunkChars)
@@ -421,9 +431,11 @@ export function buildSummaryMessages(chunk, { task, chunkChars, roomChars }) {
     const limit = limits[index];
     // A result cut for the summary is marked: the digest says it was only partly read.
     if (call.content.length > limit) call.cut = true;
+    // Never through a secret: its first part would pass the masking.
+    const at = call.content.length > limit ? cutBeforeSecrets(call.content, limit, secrets) : limit;
     const body =
       call.content.length > limit
-        ? `${call.content.slice(0, limit)}\n[… result cut here for the summary; ${call.content.length - limit} more characters]`
+        ? `${call.content.slice(0, at)}\n[… result cut here for the summary; ${call.content.length - at} more characters]`
         : call.content;
     return [
       `### [${call.ref}] ${call.name}`,
@@ -434,6 +446,8 @@ export function buildSummaryMessages(chunk, { task, chunkChars, roomChars }) {
     ].join('\n');
   });
   const hint = task ? truncate(task, MAX_TASK_CHARS) : '';
+  // The summary model gets the results: masked ones with placeholders.
+  const marks = mergeMarks(...chunk.map(call => call.guardrailMask));
   return [
     { role: 'system', content: SYSTEM_PROMPT },
     {
@@ -449,7 +463,8 @@ export function buildSummaryMessages(chunk, { task, chunkChars, roomChars }) {
         Number(roomChars) > 0
           ? `Size limit: all your lines together may take at most ${Math.floor(roomChars)} characters. Write the FACT and NOTFOUND lines now.`
           : 'Write the FACT and NOTFOUND lines now.'
-      ].join('\n')
+      ].join('\n'),
+      ...(marks.length ? { guardrailMask: marks } : {})
     }
   ];
 }
@@ -725,6 +740,17 @@ export function numbersAppearIn(fact, content, present = presentNumbersOf(conten
 }
 
 /**
+ * A fact about a result a guardrail masked (#4434) may hold its placeholders
+ * (`[EMAIL_10]`, the summary model saw no values): their numbers are no
+ * figures of the result.
+ */
+// In brackets, as the masking writes them and as a model writes them back
+// (`[Email 10]`, `[EMAIL\\_10]`, `%5BEMAIL_10%5D`); a bare `ISO_9001` is a fact.
+const PLACEHOLDER =
+  /\[[A-Za-z][A-Za-z0-9_\\]*?(?:_|\\_| )\d+\]|%5B[A-Za-z][A-Za-z0-9_\\]*?(?:_|\\_| )\d+%5D/g;
+const withoutPlaceholders = text => text.replace(PLACEHOLDER, ' ');
+
+/**
  * Keep the facts that can be checked against the results they cite: a known
  * ref, every number of the fact and of its source column found in that
  * result, and no URL in the fact that the result does not hold. A source
@@ -756,7 +782,7 @@ export function verifyDigest(parsed, callsByRef) {
       // A URL in the source is checked as a URL below, not for its digits:
       // a mis-copied article id drops the source, not the fact.
       !numbersAppearIn(
-        `${fact.text} ${String(fact.source ?? '').replace(URL_PATTERN, ' ')}`,
+        withoutPlaceholders(`${fact.text} ${String(fact.source ?? '').replace(URL_PATTERN, ' ')}`),
         call.content,
         presentOf(call)
       ) ||
@@ -1173,11 +1199,18 @@ export function condensedStub(call, digestNumber) {
 export function applyDigest(messages, calls, digestText, digestNumber) {
   const out = [...messages];
   const last = calls[calls.length - 1];
+  // The digest holds facts of every call: it carries the marks of all of
+  // them (#4434), so what a masked result said stays masked.
+  const marks = mergeMarks(...calls.map(call => call.guardrailMask));
   for (const call of calls) {
     const stub = condensedStub(call, digestNumber);
+    const rest = { ...messages[call.index] };
+    delete rest.guardrailMask;
+    const mark = call === last ? marks : [];
     out[call.index] = {
-      ...messages[call.index],
-      content: call === last ? `${stub}\n${digestText}` : stub
+      ...rest,
+      content: call === last ? `${stub}\n${digestText}` : stub,
+      ...(mark.length ? { guardrailMask: mark } : {})
     };
   }
   return out;

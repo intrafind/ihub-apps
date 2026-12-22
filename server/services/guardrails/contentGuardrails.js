@@ -39,10 +39,6 @@ const COMPONENT = 'ContentGuardrails';
 const FINDING_KIND_SET = new Set(FINDING_KINDS);
 const KIND_BY_PLACEHOLDER = new Map(FINDING_KINDS.map(kind => [placeholderKind({ kind }), kind]));
 
-/**
- * The finding kind of a placeholder token (`CREDIT_CARD_2` → `creditCard`);
- * an admin's own label counts as `custom`.
- */
 /** The characters of text in a transcript: content and tool-call arguments. */
 function transcriptLength(messages) {
   let length = 0;
@@ -62,7 +58,14 @@ function transcriptLength(messages) {
   return length;
 }
 
-function kindOfToken(token) {
+/**
+ * The finding kind of a placeholder token (`CREDIT_CARD_2` → `creditCard`);
+ * an admin's own label counts as `custom`.
+ *
+ * @param {string} token
+ * @returns {string}
+ */
+export function kindOfToken(token) {
   const kind = token.replace(/_\d+$/, '');
   return KIND_BY_PLACEHOLDER.get(kind) || 'custom';
 }
@@ -310,6 +313,7 @@ export function createContentGuardrails(deps = {}) {
   const secrets = deps.secrets || getInstallationSecrets;
   const record = deps.record || recordGuardrailResults;
   const configIdentity = deps.configIdentity || (() => getCompiledGuardrails());
+  const configGuardrails = deps.guardrails || (() => getCompiledGuardrails());
   // `null` checks every text on the event loop (tests).
   const offThread = deps.offThread === undefined ? runChainOffThread : deps.offThread;
   const memo = new Map();
@@ -562,12 +566,35 @@ export function createContentGuardrails(deps = {}) {
       const guardrails = resolve('input', { user, appId, modelId: model?.id }).filter(
         guardrail => guardrail.action === 'mask'
       );
-      if (guardrails.length === 0) return null;
+      // Tool results a `toolResult` guardrail marked when the tool ran, and
+      // texts made from them (a condensed digest): masked by that guardrail
+      // as long as it is still on. One switched to block or warn since then
+      // masks them too: what it would now withhold must not reach the model
+      // unmasked. Only one switched to observe lets them through.
+      const marked = new Set(
+        (Array.isArray(messages) ? messages : []).flatMap(message =>
+          message?.role !== 'system' && Array.isArray(message?.guardrailMask)
+            ? message.guardrailMask
+            : []
+        )
+      );
+      const toolResultGuardrails = marked.size
+        ? configGuardrails().filter(
+            guardrail =>
+              marked.has(guardrail.id) &&
+              guardrail.enabled &&
+              guardrail.action !== 'observe' &&
+              guardrail.stages.includes('toolResult') &&
+              !guardrails.includes(guardrail)
+          )
+        : [];
+      if (guardrails.length === 0 && toolResultGuardrails.length === 0) return null;
+      const masking = [...guardrails, ...toolResultGuardrails];
       let masked = null;
       if (offThread && transcriptLength(messages) >= OFF_THREAD_MIN_CHARS) {
         let threadSecrets = null;
         try {
-          threadSecrets = guardrails.some(guardrail =>
+          threadSecrets = masking.some(guardrail =>
             guardrail.detectors?.some(detector => detector.type === 'secrets')
           )
             ? secrets()
@@ -578,7 +605,14 @@ export function createContentGuardrails(deps = {}) {
         if (threadSecrets) {
           try {
             const result = await offThread(
-              { kind: 'mask', guardrails, messages, secrets: threadSecrets, parts: [] },
+              {
+                kind: 'mask',
+                guardrails,
+                toolResultGuardrails,
+                messages,
+                secrets: threadSecrets,
+                parts: []
+              },
               { signal: call.signal }
             );
             masked = { ...result, map: PlaceholderMap.fromJSON(result.map) };
@@ -587,12 +621,22 @@ export function createContentGuardrails(deps = {}) {
           }
         }
       }
-      masked ??= maskMessages(messages, guardrails, { secrets, runRegex: runCustomRegex });
+      masked ??= maskMessages(
+        messages,
+        guardrails,
+        { secrets, runRegex: runCustomRegex },
+        { toolResultGuardrails }
+      );
       // Sending a request with only some values masked would leak the rest:
       // too many values, or a detector failed with `onError: "closed"`.
+      // Images and files refuse only for a guardrail that reads their
+      // message: a tool-result guardrail does not refuse a person's photo.
+      const readsNonText = new Set(masked.nonTextGuardrailIds || []);
       const refusing = masked.map.incomplete
-        ? guardrails
-        : guardrails.filter(guardrail => guardrail.nonText === 'block');
+        ? masking
+        : masking.filter(
+            guardrail => guardrail.nonText === 'block' && readsNonText.has(guardrail.id)
+          );
       if ((masked.map.incomplete || masked.nonText > 0) && refusing.length > 0) {
         const results = refusing.map(guardrail => ({
           guardrailId: guardrail.id,
@@ -620,15 +664,15 @@ export function createContentGuardrails(deps = {}) {
         messages: masked.messages,
         map: masked.map,
         // Any guardrail that leaves placeholders in the answer wins.
-        restore: guardrails.every(guardrail => guardrail.restore !== false),
+        restore: masking.every(guardrail => guardrail.restore !== false),
         // Counted when the provider answers, so a call that never left iHub
         // (no key, a failed request) does not count as values sent.
         onSent: () => recordGuardrailMasked(values),
         notice: {
           kind: 'masked',
           stage: 'input',
-          guardrailIds: guardrails.slice(0, 20).map(guardrail => guardrail.id),
-          guardrails: guardrails.slice(0, 20).map(guardrail => ({
+          guardrailIds: masking.slice(0, 20).map(guardrail => guardrail.id),
+          guardrails: masking.slice(0, 20).map(guardrail => ({
             id: guardrail.id,
             name: guardrailName(guardrail, call.language).slice(0, 200)
           })),

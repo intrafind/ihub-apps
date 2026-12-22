@@ -12,6 +12,7 @@ import logger from '../utils/logger.js';
 import { errorTypeOf } from './spans.js';
 import { SURFACES } from '../services/usage/callRecord.js';
 import { CLIENT_CHANNELS } from './channel.js';
+import { NOTIFICATION_KINDS } from '../../shared/notifications/kinds.js';
 
 // Spec buckets for the per-inference token histograms (in tokens)
 const TOKEN_USAGE_BUCKETS = [
@@ -106,6 +107,11 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the events that wait for a chat (`services/run/events/EventQueue.js`): closed sets
   'ihub.chat_event.type',
   'ihub.chat_event.outcome',
+  // the notification center (`services/notifications/`): closed sets
+  'ihub.notification.kind',
+  'ihub.notification.outcome',
+  'ihub.notification.source',
+  'ihub.notification.reason',
   // iFinder browser and project items (#4098, plan 4.8): closed sets, `other` outside them
   'ihub.ifinder.operation',
   'ihub.ifinder.outcome',
@@ -156,7 +162,14 @@ const ALLOWED_METRIC_LABELS = new Set([
   'routing.mode',
   'routing.outcome',
   'routing.level_rank',
-  'routing.stage'
+  'routing.stage',
+  // routes of the router: ROUTING_ROUTE_SOURCES / ROUTING_JUDGE_STATUSES
+  'routing.route_source',
+  'routing.judge_status',
+  // approval requests: ROUTING_REVIEW_OUTCOMES
+  'routing.review_outcome',
+  'failover.reason',
+  'failover.outcome'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -254,6 +267,8 @@ let userCleanupsCounter = null;
 let userCleanupDurationHistogram = null;
 let runJobEventsCounter = null;
 let chatEventsCounter = null;
+let notificationsCounter = null;
+let notificationSourceErrorsCounter = null;
 let runJobSweepHistogram = null;
 let runJobQueuedHistogram = null;
 let runJobStuckGauge = null;
@@ -285,7 +300,14 @@ let guardrailBrowserEventsCounter = null;
 let guardrailMaskedCounter = null;
 // automatic model routing (#2900)
 let routingDecisionsCounter = null;
+let modelFailoversCounter = null;
+let modelCircuitOpenGauge = null;
+/** The models whose circuit is open now (`services/routing/modelCircuit.js`). */
+let circuitOpenSource = () => [];
 let routingDurationHistogram = null;
+let routingRoutesCounter = null;
+let routingJudgeCounter = null;
+let routingReviewsCounter = null;
 let routingDetectorErrorsCounter = null;
 // guardrail evaluation (#4433)
 let guardrailEvalRunsCounter = null;
@@ -1533,6 +1555,16 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });
+  notificationsCounter = meter.createCounter('ihub.notifications', {
+    description:
+      'Notifications of the notification center, by kind and outcome (created, duplicate, muted, disabled, invalid, error)',
+    unit: '{notification}'
+  });
+  notificationSourceErrorsCounter = meter.createCounter('ihub.notifications.source.errors', {
+    description:
+      'Reads of another system for the notification center that failed, by source and reason',
+    unit: '{error}'
+  });
   chatEventsCounter = meter.createCounter('ihub.chat_events', {
     description:
       'The events that wait for a chat, by type and what became of them (created, apply, fire, cancel, drop, lost, integrity)',
@@ -1674,6 +1706,38 @@ function initializeOperationsInstruments(meter) {
     description: 'Time one stage of model routing took for a turn',
     unit: 's',
     advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
+  });
+  routingRoutesCounter = meter.createCounter('ihub.routing.routes', {
+    description:
+      'Routed turns by where their route came from: a pattern, the judge, or the default route (per process: sum across workers)',
+    unit: '{turn}'
+  });
+  routingJudgeCounter = meter.createCounter('ihub.routing.judge.calls', {
+    description:
+      'Calls of the routing judge by result: a route, other, timeout, error, or skipped because its model is missing or not cleared',
+    unit: '{call}'
+  });
+  routingReviewsCounter = meter.createCounter('ihub.routing.reviews', {
+    description:
+      'Approval requests of automatic model routing by what came of them: requested, approved, rejected or withdrawn (per process: sum across workers)',
+    unit: '{request}'
+  });
+  modelFailoversCounter = meter.createCounter('ihub.model.failovers', {
+    description:
+      'Model calls that failed for load or an outage and what came of it: switched to another model, offered to the person, or no model could take over (per process: sum across workers)',
+    unit: '{failover}'
+  });
+  modelCircuitOpenGauge = meter.createObservableGauge('ihub.model.circuit_open', {
+    description:
+      'Models that failed several times within the window and are skipped for a short while (1 while skipped; every worker reports the same state: max across workers per model)',
+    unit: '{model}'
+  });
+  modelCircuitOpenGauge.addCallback(observableResult => {
+    safely('model circuit gauge', () => {
+      for (const modelId of circuitOpenSource()) {
+        observableResult.observe(1, { 'gen_ai.request.model': String(modelId) });
+      }
+    });
   });
   routingDetectorErrorsCounter = meter.createCounter('ihub.routing.detector_errors', {
     description:
@@ -1885,6 +1949,64 @@ export function recordRunJobEvent(event, kind) {
     'run.kind': inSet(kind, RUN_JOB_KIND_SET)
   };
   safely('run job event', () => runJobEventsCounter.add(1, labels));
+}
+
+/** What became of a notification `notify()` was asked for (`ihub.notification.outcome`). */
+export const NOTIFICATION_OUTCOMES = Object.freeze([
+  'created',
+  'duplicate',
+  'muted',
+  'disabled',
+  'invalid',
+  'error'
+]);
+const NOTIFICATION_OUTCOME_SET = new Set(NOTIFICATION_OUTCOMES);
+const NOTIFICATION_KIND_SET = new Set(NOTIFICATION_KINDS);
+
+/**
+ * Record what became of a notification.
+ *
+ * @param {string} kind - One of `NOTIFICATION_KINDS`; anything else is `other`
+ * @param {string} outcome - One of {@link NOTIFICATION_OUTCOMES}; anything else is `other`
+ */
+export function recordNotification(kind, outcome) {
+  if (!notificationsCounter) return;
+  const labels = {
+    'ihub.notification.kind': inSet(kind, NOTIFICATION_KIND_SET),
+    'ihub.notification.outcome': inSet(outcome, NOTIFICATION_OUTCOME_SET)
+  };
+  safely('notification', () => notificationsCounter.add(1, labels));
+}
+
+/** The other systems the notification center reads (`ihub.notification.source`). */
+export const NOTIFICATION_SOURCES = Object.freeze(['ifinder']);
+const NOTIFICATION_SOURCE_SET = new Set(NOTIFICATION_SOURCES);
+
+/** Why a read of another system failed (`ihub.notification.reason`). */
+export const NOTIFICATION_SOURCE_REASONS = Object.freeze([
+  'timeout',
+  'network',
+  'unauthorized',
+  'status',
+  'invalid_body',
+  'no_token'
+]);
+const NOTIFICATION_SOURCE_REASON_SET = new Set(NOTIFICATION_SOURCE_REASONS);
+
+/**
+ * Record a failed read of another system for the notification center: the
+ * list goes on without it.
+ *
+ * @param {string} source - One of {@link NOTIFICATION_SOURCES}
+ * @param {string} reason - One of {@link NOTIFICATION_SOURCE_REASONS}
+ */
+export function recordNotificationSourceError(source, reason) {
+  if (!notificationSourceErrorsCounter) return;
+  const labels = {
+    'ihub.notification.source': inSet(source, NOTIFICATION_SOURCE_SET),
+    'ihub.notification.reason': inSet(reason, NOTIFICATION_SOURCE_REASON_SET)
+  };
+  safely('notification source error', () => notificationSourceErrorsCounter.add(1, labels));
 }
 
 /** The types of event that wait for a chat (`ihub.chat_event.type`). */
@@ -2479,7 +2601,12 @@ export function recordWorkflowInputSource({ kind, outcome } = {}) {
 // ---- retention sweeps -------------------------------------------------------
 
 /** What a retention sweep deletes (`ihub.retention.kind`). */
-export const RETENTION_KINDS = Object.freeze(['chat', 'original_file']);
+export const RETENTION_KINDS = Object.freeze([
+  'chat',
+  'original_file',
+  'notification',
+  'announcement'
+]);
 
 /** Why it was deleted (`ihub.retention.rule`): too old, over the count, a temporary chat. */
 export const RETENTION_RULES = Object.freeze(['age', 'count', 'temporary']);
@@ -2719,7 +2846,7 @@ export function recordWorkflowWebhookRejection(reason) {
 }
 
 /** The stages of `ihub.guardrail.*`. */
-export const GUARDRAIL_STAGES = Object.freeze(['input', 'output']);
+export const GUARDRAIL_STAGES = Object.freeze(['input', 'output', 'toolArguments', 'toolResult']);
 const GUARDRAIL_STAGE_SET = new Set(GUARDRAIL_STAGES);
 
 /** The detector types of `ihub.guardrail.*`; `none` when nothing fired. */
@@ -2918,7 +3045,53 @@ export function recordGuardrailCheck({ stage, detector, outcome, action, seconds
   });
 }
 
-/** The rollout modes of `ihub.routing.*`; `enforce` follows later. */
+/** Why a model call failed over (`ihub.model.failovers`). */
+export const FAILOVER_METRIC_REASONS = Object.freeze([
+  'rate_limit',
+  'overloaded',
+  'unavailable',
+  'timeout',
+  'circuit'
+]);
+const FAILOVER_REASON_SET = new Set(FAILOVER_METRIC_REASONS);
+
+/** What came of a failover (`ihub.model.failovers`). */
+export const FAILOVER_METRIC_OUTCOMES = Object.freeze(['switched', 'offered', 'no_candidate']);
+const FAILOVER_OUTCOME_SET = new Set(FAILOVER_METRIC_OUTCOMES);
+
+/**
+ * Record one failover of a model call (`ihub.model.failovers`). The model is
+ * the one that failed: a configured model id, so the label set stays closed.
+ *
+ * @param {Object} input
+ * @param {string} input.modelId - The model that failed
+ * @param {string} input.reason - One of {@link FAILOVER_METRIC_REASONS}
+ * @param {string} input.outcome - One of {@link FAILOVER_METRIC_OUTCOMES}
+ * @example
+ * recordModelFailover({ modelId: 'eu-gpt', reason: 'overloaded', outcome: 'switched' });
+ */
+export function recordModelFailover({ modelId, reason, outcome }) {
+  if (!modelFailoversCounter) return;
+  safely('model failover', () => {
+    modelFailoversCounter.add(1, {
+      'gen_ai.request.model': String(modelId || 'unknown'),
+      'failover.reason': inSet(reason, FAILOVER_REASON_SET),
+      'failover.outcome': inSet(outcome, FAILOVER_OUTCOME_SET)
+    });
+  });
+}
+
+/**
+ * Tell the `ihub.model.circuit_open` gauge where to read the models that are
+ * skipped now.
+ *
+ * @param {() => string[]} source
+ */
+export function setCircuitOpenSource(source) {
+  circuitOpenSource = typeof source === 'function' ? source : () => [];
+}
+
+/** The rollout modes of `ihub.routing.*`. */
 export const ROUTING_METRIC_MODES = Object.freeze(['off', 'observe', 'route', 'enforce']);
 const ROUTING_MODE_SET = new Set(ROUTING_METRIC_MODES);
 
@@ -2931,13 +3104,87 @@ export const ROUTING_METRIC_OUTCOMES = Object.freeze([
   // nothing cleared could take it.
   'routed',
   'kept',
-  'refused'
+  'refused',
+  // Enforce mode, a model picked by hand: cleared, sent anyway by an expert,
+  // soft rules set aside, confirmed, answered by a cleared model instead, or blocked.
+  'passed',
+  'overridden',
+  'dismissed',
+  'confirmed',
+  'rerouted',
+  'blocked',
+  // ... or sent because an admin approved the model for the chat.
+  'approved'
 ]);
 const ROUTING_OUTCOME_SET = new Set(ROUTING_METRIC_OUTCOMES);
 
 /** The stages of `ihub.routing.duration`. */
-export const ROUTING_METRIC_STAGES = Object.freeze(['sensitivity']);
+export const ROUTING_METRIC_STAGES = Object.freeze(['sensitivity', 'judge']);
 const ROUTING_STAGE_SET = new Set(ROUTING_METRIC_STAGES);
+
+/** Where the route of a routed turn came from (`ihub.routing.routes`). */
+export const ROUTING_ROUTE_SOURCES = Object.freeze(['pattern', 'judge', 'default']);
+const ROUTING_ROUTE_SOURCE_SET = new Set(ROUTING_ROUTE_SOURCES);
+
+/** What the routing judge came to (`ihub.routing.judge.calls`). */
+export const ROUTING_JUDGE_STATUSES = Object.freeze(['ok', 'other', 'timeout', 'error', 'skipped']);
+const ROUTING_JUDGE_STATUS_SET = new Set(ROUTING_JUDGE_STATUSES);
+
+/**
+ * Count the route of one routed turn (`ihub.routing.routes`). The route's id
+ * is the admin's and never a label.
+ *
+ * @param {{source: string}} input
+ */
+export function recordRoutingRoute({ source }) {
+  if (!routingRoutesCounter) return;
+  safely('routing route', () => {
+    routingRoutesCounter.add(1, {
+      'routing.route_source': inSet(source, ROUTING_ROUTE_SOURCE_SET)
+    });
+  });
+}
+
+/**
+ * Count one call of the routing judge (`ihub.routing.judge.calls`) and its
+ * time (`ihub.routing.duration`, stage `judge`).
+ *
+ * @param {{status: string, seconds?: number}} input
+ */
+export function recordRoutingJudge({ status, seconds }) {
+  if (!routingJudgeCounter) return;
+  safely('routing judge', () => {
+    routingJudgeCounter.add(1, { 'routing.judge_status': inSet(status, ROUTING_JUDGE_STATUS_SET) });
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      routingDurationHistogram.record(seconds, {
+        'routing.stage': inSet('judge', ROUTING_STAGE_SET)
+      });
+    }
+  });
+}
+
+/** What became of an approval request (`ihub.routing.reviews`). */
+export const ROUTING_REVIEW_OUTCOMES = Object.freeze([
+  'requested',
+  'approved',
+  'rejected',
+  'withdrawn'
+]);
+const ROUTING_REVIEW_OUTCOME_SET = new Set(ROUTING_REVIEW_OUTCOMES);
+
+/**
+ * Count one step of an approval request (`ihub.routing.reviews`).
+ *
+ * @param {{outcome: string}} input
+ */
+export function recordRoutingReview({ outcome }) {
+  if (!routingReviewsCounter) return;
+  safely('routing review', () => {
+    routingReviewsCounter.add(1, {
+      'routing.review_outcome': inSet(outcome, ROUTING_REVIEW_OUTCOME_SET)
+    });
+  });
+}
 
 /**
  * Record one model routing decision (`ihub.routing.decisions`,

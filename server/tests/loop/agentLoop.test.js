@@ -2183,3 +2183,31 @@ test('without provider usage, a step counts only what is new, array content incl
   // The array content is counted as its text, not as "[object Object]".
   assert.ok(result.usage.promptTokens >= 3 * estimateTokens(doc), `${result.usage.promptTokens}`);
 });
+
+// ── clearance check of a run outside the chat ─────────────────────────────
+
+test('clearance: each call checks what it sends, tool results included, and refuses before sending', async () => {
+  const checked = [];
+  const { loop, requests } = makeLoop([
+    toolTurn([{ id: 'c1', name: 'webSearch', arguments: '{"query":"iban"}' }]),
+    textTurn('never sent')
+  ]);
+  const result = await loop.run({
+    model,
+    messages: baseMessages,
+    tools: [searchTool],
+    executeTool: async () => ({ text: 'Pay DE02 1203 0000 0000 2020 51' }),
+    checkClearance: ({ model: called, messages }) => {
+      checked.push(messages.length);
+      // Clear for the start; not once the tool result holds an IBAN.
+      return JSON.stringify(messages).includes('DE02')
+        ? { modelId: called.id, level: 'confidential', clearedModels: ['onprem'] }
+        : null;
+    }
+  });
+  assert.equal(result.status, 'error');
+  assert.equal(result.error.providerCode, 'MODEL_NOT_CLEARED');
+  assert.deepEqual(result.error.details, { level: 'confidential', clearedModels: ['onprem'] });
+  assert.equal(requests.length, 1, 'the second call is never sent');
+  assert.equal(checked.length, 2, 'both calls were checked');
+});

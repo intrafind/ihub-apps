@@ -12,6 +12,9 @@
  *   server does not retry, so the error shows at once), one containing `e2e-auth`
  *   with HTTP 401 (a model that is set up with a wrong key). These words count
  *   outside the JSON arguments of an `e2e-tool:` marker only, as does `e2e-slow`.
+ * - A last user message containing `e2e-busy:<model id>` is answered with HTTP 503 and
+ *   `Retry-After: 120` when the request is for that model (`body.model`), and as usual
+ *   for any other model: the requested model is overloaded, another one can answer.
  * - A last user message containing a bare `e2e-slow` (not `e2e-slow:` followed by
  *   anything, such as the timed `e2e-slow:<ms>:<n>` below) gets the reply above only after
  *   `E2E_LLM_SLOW_MS` milliseconds (default 5000), for timeouts and "Cancel". A
@@ -1187,6 +1190,14 @@ export function startLlmStub(
     if (standalone.includes('e2e-fail')) {
       res.writeHead(400, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: { message: 'The stub model refused this request.' } }));
+      return;
+    }
+    // `e2e-busy:<model>`: that model is overloaded (HTTP 503 and a long
+    // `Retry-After`), so the server fails over to another model at once (#4516).
+    const busy = /e2e-busy:([\w.-]+)/.exec(standalone);
+    if (busy && body.model === busy[1]) {
+      res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '120' });
+      res.end(JSON.stringify({ error: { message: 'The stub model is overloaded.' } }));
       return;
     }
     if (standalone.includes('e2e-auth')) {

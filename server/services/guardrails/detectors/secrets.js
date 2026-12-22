@@ -229,3 +229,48 @@ export function resetInstallationSecretsMemo() {
 export function detectSecrets(text, secrets = getInstallationSecrets()) {
   return findSecrets(text, secrets);
 }
+
+/**
+ * Where to cut `text` at or before `at` so no installation secret is cut in
+ * two: a part of a secret is no longer found, so it would pass every later
+ * check. Also for the form JSON writes a secret in.
+ *
+ * @param {string} text
+ * @param {number} at - Where the caller would cut
+ * @param {string[]} secrets
+ * @returns {number}
+ */
+export function cutBeforeSecrets(text, at, secrets) {
+  if (typeof text !== 'string' || !Array.isArray(secrets) || secrets.length === 0) return at;
+  const forms = new Set();
+  for (const secret of secrets) {
+    if (typeof secret !== 'string' || !secret) continue;
+    forms.add(secret);
+    forms.add(JSON.stringify(secret).slice(1, -1));
+  }
+  let cut = at;
+  for (let moved = true; moved && cut > 0;) {
+    moved = false;
+    for (const form of forms) {
+      let index = text.indexOf(form, Math.max(0, cut - form.length + 1));
+      while (index !== -1 && index < cut) {
+        if (index + form.length > cut) {
+          cut = index;
+          moved = true;
+          break;
+        }
+        index = text.indexOf(form, index + 1);
+      }
+    }
+  }
+  return cut;
+}
+
+/** The installation secrets, or none when they cannot be read (tests, tools). */
+export function installationSecretsOrNone() {
+  try {
+    return getInstallationSecrets();
+  } catch {
+    return [];
+  }
+}
