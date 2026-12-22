@@ -247,14 +247,21 @@ Switch it on in **Admin → Security → Tool approval** (`toolApproval.review`)
 
 **Learn more:** [Tool Approval → Review before asking](../../tool-approval.md#review-before-asking)
 
-## See What Fills a Chat's Context
+## See What Fills a Chat's Context and How Many Tokens It Used
 
-**For:** users · **Available:** on by default, for models with a known context window
+**For:** users · **Available:** on by default
 
-Select the token counter above the chat input to see what fills the model's context window: the
-app's instructions, the tools, the conversation and, while an answer runs, its tools' results. You
-also see the room kept for the answer and what is still free. This shows whether a new chat or
-fewer attachments would help.
+Select the ring to the right of **Incognito mode** to see how many tokens the chat has used so far. Its sub-agents have
+their own line, so you see how much of the total is theirs.
+
+- The ring fills with the model's context window. Its panel lists what is in there: instructions,
+  tools, the conversation and tool results, and what is still free.
+- Each finished sub-agent shows its tokens in its row.
+- **AI-generated** under an answer shows the total of the chat.
+
+The ring replaces the token counter above the chat input.
+
+![The panel of the ring with the tokens of the chat and its sub-agents](../../assets/screenshots/releases/chat-token-usage.png)
 
 **Learn more:** [User Guide → The chat input](../../user-guide.md#the-chat-input)
 
@@ -1153,7 +1160,7 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - An admin can let a provided agent run its scheduled tasks as its own identity, with groups and token limits of its own instead of the rights of a person. The admin names who may read its chats and answer its questions.
 - Once a scheduled run of an agent has read content from outside, it skips any step that sends something out or deletes something. The owner can let the agent act without asking; that stops counting when its tools change. Tasks without an agent work as before.
 - An admin can add a **Webhook** to a scheduled task that runs as such an agent. Another system then starts a run with a signed call; what it sends is data for the agent, never an instruction. Each call starts at most one run.
-- **Hand over to an agent** in a chat's menu gives the chat to one of your agents. The agent gets a copy of the conversation, reads it as information, and goes on with your task in a chat of its own.
+- **Hand over to an agent** in a chat's menu gives the chat to one of your agents. The agent gets a copy of the conversation and its files, reads them as information, and goes on with your task in a chat of its own. You can also type `@` and the agent's name in the message box.
 
 To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
 only that group **Use agents** under **Admin → Groups**.

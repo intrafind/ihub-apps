@@ -393,13 +393,18 @@ function childOf(child) {
     child.refusal && typeof child.refusal.code === 'string'
       ? { code: child.refusal.code, title: textOrNull(child.refusal.title) }
       : null;
+  const tokens =
+    Number.isInteger(child.tokens?.inputTokens) && Number.isInteger(child.tokens?.outputTokens)
+      ? { inputTokens: child.tokens.inputTokens, outputTokens: child.tokens.outputTokens }
+      : null;
   return {
     runId: child.runId,
     title: textOrNull(child.title) || '',
     state: textOrNull(child.state) || 'running',
     ...(report ? { report } : {}),
     ...(Number.isInteger(child.openQuestions) ? { openQuestions: child.openQuestions } : {}),
-    ...(refusal ? { refusal } : {})
+    ...(refusal ? { refusal } : {}),
+    ...(tokens ? { tokens } : {})
   };
 }
 
