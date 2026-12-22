@@ -147,6 +147,8 @@ function ChatInput({
   // `null`: the app offers no tool selection; left out: nothing selected yet.
   enabledTools: enabledToolsProp,
   onEnabledToolsChange = null,
+  // `@agent`: (agentId, task) => void; hands the chat over to the agent (a stored chat with a message).
+  onHandOffToAgent = null,
   websearchEnabled = false,
   onWebsearchEnabledChange = null,
   // Integration scopes (#3050), from `useIntegrationScopes`: picked in the
@@ -405,11 +407,13 @@ function ChatInput({
         : [],
     [picker.rows, enabledTools, onEnabledToolsChange]
   );
+  const agentMentionsEnabled = typeof onHandOffToAgent === 'function';
   const workflowMentionsEnabled =
     (featureFlags.isEnabled('workflows', true) &&
       Array.isArray(app?.workflows) &&
       app.workflows.length > 0) ||
-    mentionIntegrations.length > 0;
+    mentionIntegrations.length > 0 ||
+    agentMentionsEnabled;
 
   // Derive the @mention query from the current input value
   const mentionQuery = showWorkflowSearch ? value.match(/@([\w.-]*)$/)?.[1] || '' : '';
@@ -1323,6 +1327,14 @@ function ChatInput({
               onEnabledToolsChange?.(setRowOn(picker.rows, enabledTools, rowId, true));
               setShowWorkflowSearch(false);
               setTimeout(() => focusInputAtEnd(), 0);
+            }}
+            agentsEnabled={agentMentionsEnabled}
+            onSelectAgent={agentId => {
+              // The chat goes to the agent; what was typed is its task.
+              const rest = value.replace(/@[\w.-]*$/, '');
+              onChange({ target: { value: rest } });
+              setShowWorkflowSearch(false);
+              onHandOffToAgent?.(agentId, rest.trim());
             }}
           />
         )}

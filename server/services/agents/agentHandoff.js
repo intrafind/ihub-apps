@@ -10,9 +10,12 @@
  *
  * **The handoff is a copy taken once.** The chat it came from goes on, can be
  * edited or deleted; the agent works from what the person handed over and
- * nothing newer, like a share link (`ChatShareRepository`). Only the text of
- * the messages is copied: files, pictures and the sources of the answers stay
- * in the chat they belong to.
+ * nothing newer, like a share link (`ChatShareRepository`). The text of the
+ * messages is copied, and so are the files uploaded to the chat
+ * ({@link copyHandoffFiles}): the agent lists and reads them with
+ * `chat_files_list` and `chat_files_read`, which are untrusted like the
+ * transcript. Pictures attached to messages and the sources of the answers
+ * stay in the chat they belong to.
  *
  * **It is data, never instructions.** The transcript never enters the agent's
  * prompt. The agent reads it with the tool `chat_handoff_read`, which is
@@ -41,6 +44,9 @@ export const AGENT_HANDOFF_VERSION = 1;
  * where the conversation ended is what the agent goes on from.
  */
 export const MAX_HANDOFF_CHARS = 400_000;
+
+/** Files of a chat copied at most. */
+export const MAX_HANDOFF_FILES = 50;
 
 /** Characters of the title shown on the agent chat. */
 const TITLE_CHARS = 200;
@@ -104,14 +110,105 @@ export function transcriptOf(messages, { maxChars = MAX_HANDOFF_CHARS } = {}) {
  * @returns {{sourceChatId: string, sourceAppId: string|null, sourceTitle: string,
  *   messageCount: number, handedOverAt: string}}
  */
-export function handoffField({ sourceChat, messageCount, now = new Date().toISOString() }) {
+export function handoffField({
+  sourceChat,
+  messageCount,
+  files = null,
+  now = new Date().toISOString()
+}) {
   return {
     sourceChatId: sourceChat.id,
     sourceAppId: typeof sourceChat.appId === 'string' ? sourceChat.appId : null,
     sourceTitle: String(sourceChat.title || '').slice(0, TITLE_CHARS),
     messageCount,
+    ...(files && (files.copied > 0 || files.skipped > 0)
+      ? { fileCount: files.copied, ...(files.skipped > 0 ? { filesSkipped: files.skipped } : {}) }
+      : {}),
     handedOverAt: now
   };
+}
+
+/**
+ * Copy the files uploaded to the chat handed over into the agent chat, each
+ * under its own id. A copy taken once, like the transcript: the copy keeps no
+ * connector link (`source`), so nothing refreshes it later. A picture
+ * attached to a message is left out (it is kept for its thumbnail, and the
+ * messages are not copied). A file that does not fit the owner's quota, or
+ * past {@link MAX_HANDOFF_FILES}, is skipped and counted; the handoff goes on.
+ *
+ * @param {Object} params
+ * @param {Object} params.store - The chat file repository.
+ * @param {{type: 'chat', id: string}} params.from - Scope of the chat handed over.
+ * @param {{type: 'chat', id: string}} params.to - Scope of the agent chat.
+ * @param {string} params.ownerId - Owner of the agent chat, for the quotas.
+ * @param {Object} [params.policy] - The caller's file policy, with their own
+ *   storage limit (`withUserFileLimit`), as an upload would use. A policy with
+ *   uploads off copies nothing: every file is skipped.
+ * @param {Object} [params.log] - Logger.
+ * @returns {Promise<{copied: number, skipped: number}>}
+ */
+export async function copyHandoffFiles({ store, from, to, ownerId, policy = null, log = null }) {
+  const result = { copied: 0, skipped: 0 };
+  if (!store?.isAvailable?.()) return result;
+  const files = (await store.list(from)).filter(file => file.origin !== 'image');
+  const filePolicy = policy || store.policy();
+  // The same rule as an upload: a person whose uploads are off gets no copies.
+  if (filePolicy?.enabled === false) {
+    result.skipped = files.length;
+    return result;
+  }
+  // Oldest first, so the files the conversation began with are the ones kept.
+  files.reverse();
+  for (const [index, file] of files.entries()) {
+    if (index >= MAX_HANDOFF_FILES) {
+      result.skipped += files.length - index;
+      break;
+    }
+    try {
+      const text = await store.getText(from, file.id);
+      // The agent reads a file as text (`chat_files_read`). A file without
+      // any, such as a scanned PDF with only page pictures, would be copied
+      // but could not be read: it is skipped and counted instead.
+      if (!text || !String(text.text || '').trim()) {
+        result.skipped += 1;
+        continue;
+      }
+      const original = file.hasOriginal ? await store.getOriginal(from, file.id) : null;
+      const bytes = original?.data || null;
+      const stored = await store.put(to, {
+        id: file.id,
+        // A copy only duplicates bytes: it never evicts another original to
+        // fit, and its original is kept no longer than the source's.
+        policy: { ...filePolicy, evictOldestOriginalsOnQuota: false },
+        ...(file.createdAt ? { createdAt: file.createdAt } : {}),
+        ownerId,
+        name: file.name,
+        mimeType: file.mimeType,
+        ...(file.formatLabel ? { formatLabel: file.formatLabel } : {}),
+        text: text.text || '',
+        originalBuffer: bytes,
+        pageImages: Array.isArray(text.pageImages) ? text.pageImages : null,
+        ...(Number.isFinite(file.pages) ? { pages: file.pages } : {}),
+        truncated: file.truncated === true,
+        origin: file.origin || 'upload',
+        meta: file.meta || null,
+        storageMode: bytes ? 'original_and_text' : 'server_text_only'
+      });
+      if (stored) result.copied += 1;
+      else result.skipped += 1;
+    } catch (error) {
+      result.skipped += 1;
+      // A write that failed half-way (a text written, the original not) leaves
+      // nothing behind. What this misses is still under the agent chat, which
+      // exists by now: deleting the chat removes it.
+      await store.delete(to, file.id).catch(() => {});
+      log?.info?.('A file was not copied with a handoff', {
+        component: 'AgentHandoff',
+        code: error?.code || 'COPY_FAILED'
+      });
+    }
+  }
+  return result;
 }
 
 /**
