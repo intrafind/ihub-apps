@@ -524,7 +524,8 @@ export class AgentRepository {
   }
 
   /**
-   * Replace who the agent is shared with: the agent first, then the markers.
+   * Replace who the agent is shared with: the markers of the new list, then the agent, then
+   * the removal of the markers it no longer has.
    * Not a change of the content, so no new version.
    *
    * @param {string} agentId
@@ -535,13 +536,16 @@ export class AgentRepository {
    * @param {Object|null} [options.ownerPrincipal] - A fresh snapshot of the owner's groups.
    * @param {(agent: Object) => boolean} [options.authorize] - Checked on the stored agent, under
    *   the lock; false refuses with `AGENT_NOT_FOUND`.
+   * @param {(added: string[]) => (void|Promise<void>)} [options.confirmAdded] - Called under the
+   *   lock with the target keys the change adds, once their markers are written and before the
+   *   commit; throws to refuse.
    * @param {string} [options.now]
    * @returns {Promise<{agent: Object, added: string[], removed: string[]}|null>}
    */
   async setShares(
     agentId,
     shares,
-    { actor, ownerPrincipal = null, authorize, now = new Date().toISOString() } = {}
+    { actor, ownerPrincipal = null, authorize, confirmAdded, now = new Date().toISOString() } = {}
   ) {
     if (!this.isAvailable() || !isAgentId(agentId)) return null;
     return this._withLock(agentId, async () => {
@@ -566,10 +570,33 @@ export class AgentRepository {
         next.ownerPrincipalAt = now;
       }
       if (next.shares.length === 0) delete next.shares;
-      const stored = await this._write(next, etag);
       const added = [...after].filter(key => !before.has(key));
       const removed = [...before].filter(key => !after.has(key));
-      await this._syncMarkers(agentId, agent, stored);
+      // The markers of the new list first: a share whose marker failed would be
+      // one nobody finds (the person's list, a user deletion). A marker left
+      // by a commit that fails grants nothing; access goes by the list.
+      const keep = markerKeysOf(next);
+      const had = markerKeysOf(agent);
+      await this._writeMarkers(agentId, [...keep]);
+      // Checked after the markers are down: a person deleted from here on finds
+      // the marker in their cleanup, which waits for this lock and takes the
+      // share off; a person deleted before is refused now.
+      if (confirmAdded && added.length > 0) {
+        try {
+          await confirmAdded(added);
+        } catch (error) {
+          await this._removeMarkers(
+            agentId,
+            added.filter(key => !had.has(key))
+          );
+          throw error;
+        }
+      }
+      const stored = await this._write(next, etag);
+      await this._removeMarkers(
+        agentId,
+        [...had].filter(key => !keep.has(key))
+      );
       return { agent: stored, added, removed };
     });
   }
