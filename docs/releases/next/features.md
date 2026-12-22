@@ -85,7 +85,7 @@ later, this is where you see its choice. Answers written before this update show
 
 ## See how sensitive chats are before automatic model routing
 
-**For:** admins · **Available:** off by default; switch it on in a file
+**For:** admins · **Available:** off by default; switch it on under **Admin → Models → Routing**
 
 Automatic model routing will send each chat turn only to models you cleared for how sensitive it
 is. Its first part, **observe mode**, counts how many turns contain bank details, tax ids, secrets
@@ -95,13 +95,13 @@ their models.
 - Clear a model with `dataHandling.maxSensitivity` in its configuration.
 - The counts are in the telemetry metric `ihub.routing.decisions`, without text or names.
 
-Switch it on in `contents/config/modelRouting.json` (`mode: "observe"`).
+Switch it on under **Admin → Models → Routing** (mode **Observe**).
 
 **Learn more:** [Automatic Model Routing](../../model-routing.md)
 
 ## Let iHub pick a cleared model for each message
 
-**For:** admins · **Available:** off by default; switch it on in a file
+**For:** admins · **Available:** off by default; switch it on under **Admin → Models → Routing**
 
 Your users can choose **Automatic** (Automatisch) in the model picker. iHub then runs each message
 on a model you cleared for how sensitive the chat is. A chat never goes down a level, and a message
@@ -111,9 +111,96 @@ with no cleared model is refused instead of sent elsewhere.
 - A chat above the lowest level shows a lock with the level's name in its header.
 - Chat titles and summaries also go only to cleared models.
 
-Switch it on in `contents/config/modelRouting.json` (`mode: "route"`, or one app in `appModes`).
+Switch it on under **Admin → Models → Routing** (mode **Route**), or for one app in `appModes`.
 
 **Learn more:** [Automatic Model Routing](../../model-routing.md)
+
+## Another model answers when one is busy or down
+
+**For:** admins · **Available:** on for **Automatic**; for a model picked by hand, once you list
+the models that may take over
+
+When a model is overloaded, rate limited or cannot be reached, your users no longer only see an
+error. The failed answer offers **Answer with …** another model, and one click sends the message
+again. Set the mode to `auto`, and iHub switches on its own and says so in **About this answer**.
+
+- Only models cleared for the same level take over, and an internal model never fails over to an
+  external one.
+- Models that keep failing are skipped for a minute.
+
+**Automatic** switches among the models it may pick, with no list. For a model picked by hand,
+list the models that may take over on each model (`failover.models`). Set the mode in
+`contents/config/modelRouting.json` (`failover.mode`); `off` there, or for an app in
+`failover.appModes`, turns failover off.
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md#when-a-model-is-busy-or-down)
+
+## Automatic picks the right model for code, contracts and other kinds of requests
+
+**For:** admins · **Available:** off until you add routes
+
+You can now tell **Automatic** which models suit which kind of request. A route has a name, a
+description, examples, optional patterns and a list of models. A message that matches a pattern
+goes to the route's first cleared model. Optionally, a small local model, the judge, picks the route
+when no pattern matches.
+
+- Routes only choose among the models cleared for the chat's level.
+- **About this answer** names the route, for example "Programming".
+- A chat stays on its model unless a route moves it.
+
+Add routes under **Admin → Models → Routing**, in **Kinds of request**.
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md#routes-the-right-model-for-the-kind-of-request)
+
+## Set up automatic model choice on its own admin page
+
+**For:** admins · **Available:** under **Admin → Models → Routing**
+
+You no longer edit a file to set up **Automatic**. The new **Routing** tab shows which models
+Automatic may pick at each level, and warns about a level with no model or a route that names an
+unknown model.
+
+- Switch between **Off**, **Observe** and **Route**.
+- Add kinds of request with their examples, patterns and models, and set up the judge and failover.
+- **Try a message** shows the level, the route and the model Automatic would pick, before you save.
+
+You still clear a model for a level in its configuration (`dataHandling.maxSensitivity`).
+
+**Learn more:** [Set up routing in the admin UI](../../model-routing.md#set-up-routing-in-the-admin-ui)
+
+## Check models picked by hand against how sensitive the chat is
+
+**For:** admins · **Available:** off by default; choose **Enforce** under **Admin → Models → Routing**
+
+In enforce mode, a model your users pick by hand must be cleared for the chat's level, as with
+**Automatic**. If it is not, nothing is sent, and the chat shows why and what the user can do:
+
+- answer with an approved model, in one click;
+- mask the values that raised the level and send the message again;
+- **Send anyway**, for members of the groups you name, with a reason if you ask for one;
+- **The classification is wrong**, for soft rules such as the shipped `many-emails` rule. It stays
+  set aside for the rest of the chat.
+
+Instead of blocking, a cleared model can answer, or users can confirm up to a level you choose.
+Each send-anyway is stored with the message and in the audit log.
+
+**Learn more:** [Check models picked by hand](../../model-routing.md#check-models-picked-by-hand-enforce)
+
+## Let Users Ask for a Model to Be Approved for a Chat
+
+**For:** admins · **Available:** on in enforce mode; switch it off under **Admin → Models → Routing**
+
+When enforce mode blocks a model, the user can ask an administrator to approve it for that chat,
+with a reason. The request carries a copy of the chat and the text of its files, and marks what was
+found, such as an IBAN. You find it under **Admin → Models → Approval requests**.
+
+- **Approve for this chat** lets the chat use the model for 7 days. The user sends again.
+- **Reject** with a reason from a list, and a note if you like.
+
+Another administrator decides your own requests. Every view and decision is in the audit log. The
+copy is deleted 30 days after the decision, or sooner when the user withdraws or deletes the chat.
+
+**Learn more:** [Approval requests](../../model-routing.md#approval-requests)
 
 ## Let a Review Model Decide Which Tool Calls Need a Person
 

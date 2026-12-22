@@ -272,6 +272,8 @@ function addCompletionMetadata(extras, run, finished) {
   if (typeof run.model === 'string' && run.model) extras.modelId = run.model;
   // Why it ran on that model under "Automatisch" (`run/started.routing`).
   if (run.routing && typeof run.routing === 'object') extras.routing = run.routing;
+  // Another model answered because the person's was busy or down (`run/ended.failover`).
+  if (run.failover && typeof run.failover === 'object') extras.failover = run.failover;
   if (run.finishReason !== null && run.finishReason !== undefined) {
     extras.finishReason = run.finishReason;
   }

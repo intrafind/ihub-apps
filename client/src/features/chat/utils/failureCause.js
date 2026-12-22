@@ -108,9 +108,15 @@ export function failureCauseMessage(t, error) {
  *   errorCode?: string }|null} null when the server named no cause
  */
 export function failureDiagnostics(error) {
-  if (typeof error?.failureCause !== 'string' || !error.failureCause) return null;
+  const failoverModel =
+    typeof error?.failoverModel === 'string' && error.failoverModel ? error.failoverModel : null;
+  if (typeof error?.failureCause !== 'string' || !error.failureCause) {
+    // The model was busy or down and another one could answer (#4516).
+    return failoverModel ? { failoverModel } : null;
+  }
   return {
     messageKey: error.failureCause,
+    ...(failoverModel ? { failoverModel } : {}),
     ...(Number.isInteger(error.upstreamStatus) ? { upstreamStatus: error.upstreamStatus } : {}),
     ...(typeof error.host === 'string' && error.host ? { host: error.host } : {}),
     ...(typeof error.errorCode === 'string' && error.errorCode

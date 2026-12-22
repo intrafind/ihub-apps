@@ -687,15 +687,45 @@ iHub product counters & gauges:
   (the level's position in the policy, `0` = lowest; never the admin's level name). In route mode
   each message sent with "Automatisch" is counted once with `routing.mode` `route` and
   `routing.outcome` `routed` (a model was picked), `kept` (the chat stayed on its model) or
-  `refused` (no model is cleared; the message was refused). The histogram
-  carries `routing.stage` (`sensitivity`). Each check has a span `assess_sensitivity` with
+  `refused` (no model is cleared; the message was refused). In enforce mode a message sent with a
+  model picked by hand is counted with `routing.mode` `enforce` and `routing.outcome` `passed` (the
+  model is cleared), `overridden` (an expert sent it anyway), `dismissed` (soft rules were set
+  aside), `confirmed` (the person confirmed under `warn`), `rerouted` (a cleared model answered),
+  `blocked` (the message was refused with its ways out), `approved` (an administrator approved the
+  model for the chat) or `refused` (`reroute` found no cleared model). Each `overridden`,
+  `dismissed` and `confirmed` message also writes an audit entry (resource `modelRouting`). The histogram
+  carries `routing.stage` (`sensitivity`, or `judge` for the time the routing judge took). Each check has a span `assess_sensitivity` with
   `ihub.routing.outcome`, `ihub.routing.level_rank`, `ihub.routing.rules` (the ids of the rules that
   matched), `ihub.routing.eligible_count`, `ihub.routing.dropped_clearance`,
   `ihub.routing.detector_error` and `ihub.routing.truncated`. No text, value or person is a label
   or an attribute
+- `ihub.routing.routes` - counter of the messages sent with "Automatisch" that got a model, by
+  `routing.route_source`: `pattern` (a route's pattern matched), `judge` (the judge named a route)
+  or `default` (the default route). The route's id is the admin's and never a label
+- `ihub.routing.judge.calls` - counter of the calls of the routing judge, by
+  `routing.judge_status`: `ok` (it named a route), `other` (no route fits), `timeout`, `error`, or
+  `skipped` (the judge is on but its model is missing, switched off or not cleared for the highest
+  level). Alert on a rising share of `timeout` and `error`: those messages take the default route.
+  The call itself is a model call with purpose `routing-judge` and its own span
+- `ihub.routing.reviews` - counter of the approval requests of enforce mode, by
+  `routing.review_outcome`: `requested`, `approved`, `rejected` or `withdrawn`. A growing gap
+  between `requested` and the decisions means requests wait; many `approved` for one model suggest
+  clearing it higher. Each step is also an audit entry (resource `modelRouting`), as is each time
+  an administrator opens the shared chat
 - `ihub.routing.detector_errors` - counter of the turns whose sensitivity check failed; such a turn
   counts at least at the policy's `unsure.detectorError` level (an app or group minimum can raise
   it further). A rising count means the checks are broken
+- `ihub.model.failovers` - counter of model calls that failed for load or an outage before
+  anything was written (#4516), by `gen_ai.request.model` (the model that failed),
+  `failover.reason` (`rate_limit`, `overloaded`, `unavailable`, `timeout`, `circuit`) and
+  `failover.outcome` (`switched`: another model took over on its own; `offered`: the chat offered
+  another model; `no_candidate`: no model may take over). Alert when one model fails over more than
+  a few times an hour
+- `ihub.model.circuit_open` - gauge, `1` per `gen_ai.request.model` while the model is skipped
+  after failing `failover.circuit.failures` times within `failover.circuit.windowSeconds`. The
+  worker processes share every failure over the cluster bus and so skip the same models: aggregate
+  with max across workers per model, not sum. Alert rule `IHubModelFailingOver` and the panels
+  beside the model metrics in `ihub-llm.json` show both signals
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,

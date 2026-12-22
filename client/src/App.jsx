@@ -105,6 +105,12 @@ const AdminShortLinkEditPage = lazyWithRetry(
 const AdminModelEditPage = lazyWithRetry(() => import('./features/admin/pages/AdminModelEditPage'));
 const AdminModelsPage = lazyWithRetry(() => import('./features/admin/pages/AdminModelsPage'));
 const AdminProvidersPage = lazyWithRetry(() => import('./features/admin/pages/AdminProvidersPage'));
+const AdminModelRoutingPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminModelRoutingPage')
+);
+const AdminRoutingReviewsPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminRoutingReviewsPage')
+);
 const AdminProviderEditPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminProviderEditPage')
 );
@@ -774,6 +780,24 @@ function App({ router = 'browser' } = {}) {
             )}
             {showAdminPage('providers') && (
               <Route path="providers" element={<LazyAdminRoute component={AdminProvidersPage} />} />
+            )}
+            {showAdminPage('models') && (
+              <Route
+                path="model-routing"
+                element={<LazyAdminRoute component={AdminModelRoutingPage} />}
+              />
+            )}
+            {showAdminPage('models') && (
+              <Route
+                path="routing-reviews"
+                element={<LazyAdminRoute component={AdminRoutingReviewsPage} />}
+              />
+            )}
+            {showAdminPage('models') && (
+              <Route
+                path="routing-reviews/:reviewId"
+                element={<LazyAdminRoute component={AdminRoutingReviewsPage} />}
+              />
             )}
             {showAdminPage('providers') && (
               <Route

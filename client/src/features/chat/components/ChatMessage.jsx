@@ -80,6 +80,7 @@ function ChatCheckpoint({ executionId, checkpoint }) {
   );
 }
 import AnswerBasis from './AnswerBasis';
+import FailoverOffer from './FailoverOffer';
 import { basisEntries, splitScope } from './answerBasisModel';
 import ExportDialog from './ExportDialog';
 import MessageFeedbackDialog from './MessageFeedbackDialog';
@@ -165,6 +166,7 @@ function ChatMessage({
   onDelete,
   onEdit,
   onResend,
+  onResendWithModel = null,
   editable = true,
   appId,
   chatId,
@@ -385,6 +387,16 @@ function ChatMessage({
     !isUser && message.abortCause?.kind === 'time_limit' ? message.abortCause.limit?.value : null;
   // Retry needs a place that can resend: not a shared, read-only transcript.
   const canRetry = !readOnly && typeof onResend === 'function';
+  // The model was busy or down and the server offers another one (#4516):
+  // under the newest answer only, where sending again makes sense.
+  const offeredModelId =
+    !isUser &&
+    isLatestAssistantMessage &&
+    !readOnly &&
+    typeof onResendWithModel === 'function' &&
+    typeof message.failureDiagnostics?.failoverModel === 'string'
+      ? message.failureDiagnostics.failoverModel
+      : null;
   // "Continue" under the latest answer stopped at its time limit sends a normal
   // follow-up message through the chat's composer (#3777); a surface without a
   // composer, or a shared transcript, offers none.
@@ -1337,8 +1349,30 @@ function ChatMessage({
           <ConnectCards prompts={message.integrationAuthRequired} readOnly={readOnly} />
         )}
         {renderContent()}
+        {offeredModelId && (
+          <FailoverOffer
+            requestedModelId={message.modelId || message.model || null}
+            offeredModelId={offeredModelId}
+            models={models}
+            onAccept={() =>
+              onResendWithModel(message.id, offeredModelId, {
+                failoverFrom: message.modelId || message.model || null
+              })
+            }
+            // "Try again" asks the model that failed again, whatever the picker shows now.
+            onRetry={
+              canRetry
+                ? () => {
+                    const failed = message.modelId || message.model;
+                    if (failed && onResendWithModel) onResendWithModel(message.id, failed);
+                    else handleResend();
+                  }
+                : null
+            }
+          />
+        )}
         {/* A failed model call in the admin test panel: status, host, what to check. */}
-        {!isUser && showFailureDiagnostics && message.failureDiagnostics && (
+        {!isUser && showFailureDiagnostics && message.failureDiagnostics?.messageKey && (
           <ConnectionErrorDetails
             details={message.failureDiagnostics}
             className="mt-2"
@@ -1443,6 +1477,7 @@ function ChatMessage({
                   models={models}
                   modelId={message.modelId}
                   routing={message.routing}
+                  failover={message.failover}
                   newest={isLatestAssistantMessage}
                 />
               )}
@@ -1675,6 +1710,7 @@ function ChatMessage({
           {/* A message a content guardrail refused would be refused again: no Retry. */}
           {(message.finishReason === 'connection_closed' || message.finishReason === 'error') &&
             !Number.isFinite(timeLimitMinutes) &&
+            !offeredModelId &&
             !message.guardrailNotices?.some(notice => notice.kind === 'blocked') && (
               <>
                 <Icon name="exclamation-circle" size="sm" className="text-red-500" />

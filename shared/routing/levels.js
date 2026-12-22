@@ -20,9 +20,22 @@ export const MAX_LEVELS = 8;
 
 /**
  * The rollout states: `observe` counts what routing would do; `route` routes
- * the turns that ask for the router ("Automatisch"). `enforce` follows later.
+ * the turns that ask for the router ("Automatisch"); `enforce` does the same
+ * and also checks a model picked by hand against the chat's level
+ * (`manualSelection`).
  */
-export const ROUTING_MODES = Object.freeze(['off', 'observe', 'route']);
+export const ROUTING_MODES = Object.freeze(['off', 'observe', 'route', 'enforce']);
+
+/**
+ * Whether a rollout state offers the router ("Automatisch"): `route` and
+ * `enforce`.
+ *
+ * @param {string} mode
+ * @returns {boolean}
+ */
+export function offersRouter(mode) {
+  return mode === 'route' || mode === 'enforce';
+}
 
 /**
  * The id of the router a person or an app picks instead of a model. A model

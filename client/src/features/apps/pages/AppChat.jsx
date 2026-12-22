@@ -276,6 +276,27 @@ const hasSomethingToSend = (content, files, app) =>
 const attachmentsOf = ({ imageData, audioData, fileData }) =>
   [imageData, audioData, fileData].flatMap(data => (data ? [data].flat() : []));
 
+/**
+ * Whether a resend of `messageId` would have something to send: checked
+ * before the exchange is taken off the screen. A reopened chat keeps only
+ * references to a question's files, so a question that was files alone has
+ * nothing to send again and stays where it is.
+ */
+const canResend = (messages, messageId, app) => {
+  const index = messages.findIndex(message => message.id === messageId);
+  if (index < 0) return false;
+  const target = messages[index];
+  const question =
+    target.role === 'assistant'
+      ? messages
+          .slice(0, index)
+          .reverse()
+          .find(message => message.role === 'user')
+      : target;
+  if (!question) return false;
+  return hasSomethingToSend(question.rawContent || question.content, attachmentsOf(question), app);
+};
+
 /** The first non-empty text, trimmed ('' when there is none). */
 const firstText = (...texts) => (texts.find(Boolean) || '').trim();
 
@@ -1104,7 +1125,11 @@ function AppChat({
     // The server refused the turn until the AI-use notice is confirmed and the
     // user closed the dialog: the message goes back into the composer.
     // So is what the person attached to it.
-    onSendRefused: restoreRefusedSend
+    onSendRefused: restoreRefusedSend,
+    // The dialog about a model not approved for the chat names the models, and
+    // a switch to an approved one shows in the model picker.
+    models,
+    onModelSwitch: setSelectedModel
   });
   const aiAcknowledgement = useAiAcknowledgement();
 
@@ -1239,6 +1264,8 @@ function AppChat({
   // Set by the submits the user did not type (a resend, an auto-send, an MCP App
   // message): they leave a pending quote where it is.
   const skipQuoteRef = useRef(false);
+  // An accepted failover offer: the model that could not answer, for the next send.
+  const failoverFromRef = useRef(null);
   // A quote belongs to the chat it was taken in: another chat, or a cleared one,
   // starts without it.
   useEffect(() => {
@@ -2259,11 +2286,12 @@ function AppChat({
     // A transcription turn's audio is not kept: there is nothing to resend,
     // and preparing a resend would already remove the transcript.
     if (isTranscriptionTurn(messages, messageId)) return;
+    if (editedContent === undefined && !canResend(messages, messageId, app)) return false;
     const resendData = prepareResend(messageId, editedContent);
     const filesToRestore = attachmentsOf(resendData);
 
     // Allow resending if there's content OR if the app allows empty content (for variable-only messages)
-    if (!hasSomethingToSend(resendData.content, filesToRestore, app)) return;
+    if (!hasSomethingToSend(resendData.content, filesToRestore, app)) return false;
 
     setInput(resendData.content || '');
     restoreVariables(resendData.variables);
@@ -2284,6 +2312,31 @@ function AppChat({
     // submitting from the effect below guarantees the state is committed
     // first.
     setPendingAutoSubmit(true);
+    return true;
+  };
+
+  /**
+   * The model was busy or down and the person chose the model offered instead
+   * (#4516): the chat switches to it and sends the question again. With
+   * `failoverFrom` the server checks the offer again and sends to that model
+   * or to none: never to a model it picks in its place.
+   *
+   * @param {string} messageId - The failed answer
+   * @param {string} modelId - The model to answer with
+   * @param {Object} [options]
+   * @param {string|null} [options.failoverFrom] - The model that could not answer
+   */
+  const handleResendWithModel = (messageId, modelId, { failoverFrom = null } = {}) => {
+    if (typeof modelId !== 'string' || !modelId) return;
+    if (!canResend(messages, messageId, app)) return;
+    // The resend would be dropped while an attachment is processed, with the offer gone.
+    if (fileUploadHandler.isAttachmentProcessing) return;
+    setSelectedModel(modelId);
+    failoverFromRef.current =
+      typeof failoverFrom === 'string' && failoverFrom && failoverFrom !== modelId
+        ? failoverFrom
+        : null;
+    if (handleResendMessage(messageId) === false) failoverFromRef.current = null;
   };
 
   // Fires the actual resubmission only after the state handleResendMessage
@@ -2884,6 +2937,10 @@ function AppChat({
     { voiceText, typedInVoiceMode = false, text } = {}
   ) => {
     e.preventDefault();
+    // An accepted failover offer (#4516) belongs to this send only: taken now,
+    // so a send that stops early below leaves nothing for a later message.
+    const failoverFrom = failoverFromRef.current;
+    failoverFromRef.current = null;
     const isVoiceTurn = typeof voiceText === 'string';
     const ownText = isVoiceTurn ? voiceText : text;
     // A spoken or automatic turn is its own message: a file staged in the
@@ -3040,7 +3097,9 @@ function AppChat({
       // The projects picked for this chat; the server adds them to the chat's own.
       ...(!chatStoredServerSide && attachedProjectIds.length > 0
         ? { projects: attachedProjectIds }
-        : {})
+        : {}),
+      // An accepted failover offer (#4516): the model that could not answer.
+      ...(failoverFrom ? { failoverFrom } : {})
     };
 
     debugLog('📤 Sending message with params:', params);
@@ -3962,6 +4021,7 @@ function AppChat({
                               onDelete={deleteMessage}
                               onEdit={handleEditMessage}
                               onResend={handleResendMessage}
+                              onResendWithModel={handleResendWithModel}
                               // Editing starts a typed run voice mode knows nothing about.
                               editable={!voiceMode.active}
                               appId={appId}
@@ -4021,6 +4081,7 @@ function AppChat({
                               onDelete={deleteMessage}
                               onEdit={handleEditMessage}
                               onResend={handleResendMessage}
+                              onResendWithModel={handleResendWithModel}
                               // Editing starts a typed run voice mode knows nothing about.
                               editable={!voiceMode.active}
                               appId={appId}
@@ -4075,6 +4136,7 @@ function AppChat({
                           onDelete={deleteMessage}
                           onEdit={handleEditMessage}
                           onResend={handleResendMessage}
+                          onResendWithModel={handleResendWithModel}
                           // Editing starts a typed run voice mode knows nothing about.
                           editable={!voiceMode.active}
                           appId={appId}
@@ -4114,6 +4176,7 @@ function AppChat({
                         onDelete={deleteMessage}
                         onEdit={handleEditMessage}
                         onResend={handleResendMessage}
+                        onResendWithModel={handleResendWithModel}
                         // Editing starts a typed run voice mode knows nothing about.
                         editable={!voiceMode.active}
                         appId={appId}

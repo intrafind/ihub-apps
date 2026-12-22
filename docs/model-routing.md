@@ -14,13 +14,41 @@ There are two steps:
   them. It changes nothing for your users.
 - **Route mode** offers **Automatic** in the chat. Each message runs on a model cleared for the
   chat's level, and the chat never becomes less sensitive.
+- **Enforce mode** does the same, and also checks a model the user picked by hand. A model that is
+  not cleared for the chat gets nothing, unless the user takes one of the ways out you allow.
 
 Start with observe mode to answer two questions:
 
 - How many messages contain bank details, tax ids, secrets or the words you list?
 - Would those messages have a model cleared for them, or would they be refused?
 
-Both modes are set in a file for now. The admin page follows later.
+You set the mode on **Admin → Models → Routing**, or in `contents/config/modelRouting.json`.
+
+## Set up routing in the admin UI
+
+Open **Admin → Models → Routing**. The page saves `contents/config/modelRouting.json`, and a change
+applies to the next message without a restart.
+
+- **Rollout**: the mode (`mode`): off, observe, route or enforce.
+- **Models picked by hand**: what enforce mode does with a model that is not cleared
+  (`manualSelection`, `warnUpToLevel`) and which groups may send anyway (`override`).
+- **Approved models per level**: the models **Automatic** may pick at each level. A level with no
+  model refuses every message that reaches it. You approve a model for a level on the model itself
+  (see [Clear a model](#clear-a-model)).
+- **Kinds of request**: the kinds of request, their patterns and example messages, and the models
+  meant for each (`router.routes`), the default models (`router.defaultRoute`), and which models
+  **Automatic** may pick at all (`router.candidates`).
+- **Judge**: the small model that names the kind of request when no pattern matches
+  (`router.judge`).
+- **When a model is busy or down**: the failover mode and how long iHub waits (`failover`).
+- **Try a message**: what **Automatic** would do with a message under your unsaved changes: its
+  level, its kind and the model, and why each other model was left out. No model is asked, and the
+  message is not kept.
+- **Edit as JSON**: levels, the rules that set them, the allowlist and minimum levels.
+
+The page warns when a level has no model, when a list names a model that does not exist, and when an
+example message matches the pattern of another kind. Each save is in the audit log; a change of the
+mode is an entry of its own.
 
 ## Switch observe mode on
 
@@ -35,7 +63,7 @@ Both modes are set in a file for now. The admin page follows later.
    "appModes": { "hr-assistant": "observe" },
    ```
 
-- `mode` is `off` (the default), `observe` or `route`, for every app.
+- `mode` is `off` (the default), `observe`, `route` or `enforce`, for every app.
 - `appModes` sets a different mode for single apps, for example `route` for one app first.
 
 A file that is not valid is refused. Routing then stays off, or keeps the last valid copy, and the
@@ -139,12 +167,188 @@ On a model, `routing` tunes the pick:
   `frontier`, then `small`.
 - `"autoSelectable": false` keeps a model out of Automatic. Users can still choose it by hand.
 
+### Routes: the right model for the kind of request
+
+Routes tell Automatic which models suit which kind of request, for example code or contracts.
+A route only orders the models that are cleared for the chat's level. It never sends a message to a
+model below that level.
+
+```json
+"routes": [
+  {
+    "id": "code",
+    "name": { "en": "Programming", "de": "Programmierung" },
+    "description": { "en": "Writing, reviewing or debugging code, scripts or SQL." },
+    "examples": ["Why does this Java code throw a NullPointerException?", "Write a SQL query that …"],
+    "patterns": ["\\bsql\\b", "stack ?trace"],
+    "models": ["qwen3-coder-onprem", "claude-sonnet-eu"]
+  }
+],
+"defaultRoute": { "models": ["mistral-eu"] },
+"judge": { "enabled": false, "modelId": "local-mistral", "timeoutMs": 800 }
+```
+
+For each message, Automatic finds the route in this order:
+
+1. **Patterns.** The first route with a pattern that matches the message wins. Patterns are regular
+   expressions, matched without regard to case. A pattern that takes too long counts as no match.
+2. **The judge.** When no pattern matches and the judge is on, a model reads the route
+   descriptions, the examples and the user's last three messages, and names one route or "other".
+   It waits at most `timeoutMs`. If it is slow or fails, the default route applies.
+3. **The default route.**
+
+Then Automatic picks the first model on the route's list that is cleared and can do what the
+message needs. If none is, it goes on as described above: the level's default, then the best tier.
+
+- `name`: what users see in **About this answer**: "Your message is about Programming, and this
+  model is meant for it."
+- `description` and `examples`: what the judge reads, in English. When a pattern sends one of the
+  examples to another route, the server log warns you.
+- **A chat stays on its model.** The default route never moves a chat to another model. A pattern
+  or the judge moves it only to a model on its route's list.
+
+**The judge must be cleared for the highest level.** It reads the message before iHub knows how
+sensitive it is. If its model is missing, switched off or not cleared, iHub skips it and counts
+that in `ihub.routing.judge.calls`. Use a small local model; the judge answers with a single word.
+
 **A model named `auto`.** If one of your models has the id `auto`, Automatic is not offered, and
 your model keeps working as before. Rename the model to use Automatic.
 
 **Other model calls of the chat.** Chat titles, the summaries that keep a long chat within the
 model's limit, goal checks and the tool approval review go only to models cleared for the chat's
 level. If the title model is not cleared, the chat gets no generated title.
+
+## Check models picked by hand (enforce)
+
+Set `mode`, or an app's entry in `appModes`, to `enforce`. **Automatic** works as in route mode. In
+addition, each message sent with a model the user picked is checked: the model must be cleared for
+the chat's level, worked out the same way. If it is, nothing changes. If it is not, nothing is sent
+and `manualSelection` decides what happens:
+
+- `block` (the default): the chat shows why and offers the ways out below.
+- `reroute`: a cleared model answers. **About this answer** says that the picked model is not
+  approved for this chat. The chat keeps the user's model.
+- `warn`: the user confirms and the message goes to the picked model. Only up to `warnUpToLevel`
+  (default: the second level); above it, the message is blocked.
+
+```json
+"mode": "enforce",
+"manualSelection": "block",
+"override": { "groups": ["finance-experts"], "reasonRequired": true }
+```
+
+The ways out of a block, as the dialog offers them:
+
+- **Answer with an approved model**: one click sends the message to a cleared model the user may
+  use and selects it in the picker.
+- **Mask and edit**: when the level comes only from values in the new message (an IBAN, an e-mail
+  address), the message goes back into the message field with placeholders such as `[IBAN_1]`.
+  The user checks it and sends it again.
+- **Send anyway**: members of an `override.groups` group are experts and may send to the picked
+  model, with a reason when `reasonRequired` is on. It holds for the rest of the chat with that
+  model, until the chat becomes more sensitive than it was. Then the user is asked again.
+- **The classification is wrong**: a rule with `"dismiss": "soft"` may be set aside by anyone,
+  experts included, with a reason. The chat then does not rise because of that rule for the rest of
+  the chat, also when the user switches to **Automatic**. Rules are `hard` unless you say so; the
+  shipped `many-emails` rule is soft. Minimum levels and the chat's earlier level are never set
+  aside this way.
+- **Ask for approval**: the user asks an administrator to approve the picked model for this chat,
+  with a reason. See [Approval requests](#approval-requests).
+
+The check reads everything the message sends: the text, attached files and the email, meeting or
+page an add-in sends along. A conversation longer than about 256,000 characters is checked at its
+start and its end; the part in between counts as unsure (`unsure.detectorError`). When a user
+accepts another model because theirs is busy, that model must be cleared for the new message too.
+
+Each **Send anyway**, confirmation and dismissed rule is stored with the user's message and written
+to the audit log (resource `modelRouting`), with the level and whether a reason was given. The
+reason itself stays with the message. The other model calls of that message, such as the chat
+title, go only to models cleared for the level the message was accepted at.
+
+Enforce mode checks chat messages. It does not check the OpenAI-compatible API or workflows yet.
+
+### Approval requests
+
+A user who is blocked can ask an administrator to approve the model for one chat. Nothing is sent
+to a model. The user writes why they need the model, and the message goes back into the message
+field. A new chat is kept in the user's chat history, so they can come back to it later.
+Administrators find the request under **Admin → Models → Approval requests**.
+
+The request carries a copy of what the message would have sent: the chat history that goes with
+it, the new message and the text of its attached files. The user is told that administrators read
+it and that every view is logged. The request page marks what the detectors found, such as an IBAN.
+
+- **Approve for this chat**: the chat may use the model up to the level the administrator saw, for
+  `review.approvalDays` (default 7). The user sends the message again. If the chat later rises to
+  a higher level, it is blocked again.
+- **Reject**: pick a reason from the list and add a note if you like. The user sees both the next
+  time the model is blocked.
+
+Nobody decides their own request: another administrator must do it. Each open of a request's copy,
+each decision and each request is written to the audit log (resource `modelRouting`, actions
+`read`, `requestDecision` and `request`). The copy is deleted when the user withdraws the request,
+when the chat is deleted, and `review.retentionDays` (default 30) after the decision. Nobody can
+open it after that time, and it is removed from storage the next time the list of requests is read.
+The record of the request and the audit entries stay.
+
+```json
+"review": { "enabled": true, "approvalDays": 7, "retentionDays": 30 }
+```
+
+Turn requests off with `"enabled": false`, or under **Admin → Models → Routing**, card **Models
+picked by hand**. The user is not notified when you decide yet: they see the outcome when they
+send again.
+
+## When a model is busy or down
+
+When a model is overloaded, rate limited or cannot be reached, another model can answer instead.
+You decide which models may take over, and whether iHub asks the user first.
+
+On a model, list the models that may take over, in order:
+
+```json
+"failover": { "models": ["eu-gpt-backup", "local-mistral"] }
+```
+
+In `contents/config/modelRouting.json`, choose how it happens:
+
+```json
+"failover": {
+  "mode": "ask",
+  "appModes": { "hr-assistant": "off" },
+  "maxWaitSeconds": 20,
+  "circuit": { "failures": 3, "windowSeconds": 60, "cooldownSeconds": 60 }
+}
+```
+
+- `ask` (the default): the failed answer shows **Answer with …**. One click sends the message again
+  to that model and selects it in the picker. iHub checks the offer again when the message is
+  sent: if that model may no longer take over, nothing is sent. **Try again** stays on the user's
+  model.
+- `auto`: iHub switches on its own. **About this answer** says which model answered and why.
+- `off`: nothing changes; the error shows as before.
+- `appModes`: a different mode for one app.
+- `maxWaitSeconds`: when the provider asks iHub to wait longer than this, iHub moves on to the
+  next model instead of waiting.
+- `circuit`: a model that failed 3 times within 60 seconds is skipped for 60 seconds. Answers in
+  between do not reset the count, and failures on every server process count together.
+
+A model only takes over when all of these hold:
+
+- It is cleared for at least the same level as the user's model (`dataHandling.maxSensitivity`).
+- When the user's model has `"dataHandling": { "hosting": "internal" }`, it is internal too. An
+  internal model never fails over to an external one.
+- The user may use it in the app, and it can do what the message needs: tools, pictures and the
+  length of the conversation.
+
+When the user chose **Automatic**, iHub always switches on its own, with no list needed. It picks
+among the listed models and the models Automatic may pick (`router.candidates`), never another one.
+iHub fails over only before the first words of the answer appear, also when a tool ran before. An
+answer that breaks off in the middle is not sent to another model.
+
+The telemetry metric `ihub.model.failovers` counts each failover by reason and outcome, and
+`ihub.model.circuit_open` shows how many models are skipped right now (see
+[Telemetry](telemetry.md)).
 
 ## What you see
 
@@ -157,7 +361,10 @@ counts once, by outcome:
 - `would_refuse`: no model the user may use is cleared.
 
 In route mode each message that asks for Automatic counts once, by outcome: `routed` (a model was
-picked), `kept` (the chat stayed on its model) or `refused` (no model was cleared).
+picked), `kept` (the chat stayed on its model) or `refused` (no model was cleared). In enforce mode
+each message with a model picked by hand counts once too: `passed`, `overridden`, `dismissed`,
+`confirmed`, `rerouted`, `blocked` or `refused`. A rule that users dismiss or override often may be
+too strict.
 
 The count holds the level's rank, never a text, a value or a person. The check runs after the turn
 has started, so the answer does not wait for it. It still uses CPU on the same server, about 1 to

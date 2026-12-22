@@ -123,7 +123,31 @@ export const ROUTING_ERROR_CODES = Object.freeze({
   /** The router was asked for, but routing is not in route mode for the app (or a model took its id). */
   ROUTING_UNAVAILABLE: 409,
   /** No model the person may use is cleared for how sensitive the chat is. Nothing was sent. */
-  ROUTING_NO_ELIGIBLE_MODEL: 409
+  ROUTING_NO_ELIGIBLE_MODEL: 409,
+  /**
+   * Enforce mode: the model picked by hand is not cleared for the chat. `details` names the
+   * ways out (cleared models, override, dismiss, confirm, masking). Nothing was sent.
+   */
+  ROUTING_MODEL_NOT_CLEARED: 409,
+  /** An accepted failover offer whose model may no longer take over. Nothing was sent. */
+  FAILOVER_OFFER_UNAVAILABLE: 409,
+  /**
+   * Enforce mode: the message was not sent; an admin was asked to approve the model for the
+   * chat instead (`details.review`). The person sends again once it is approved.
+   */
+  ROUTING_REVIEW_REQUESTED: 409,
+  /** An approval request of model routing that does not exist or is not the caller's. */
+  REVIEW_NOT_FOUND: 404,
+  /** The chat already has an open approval request. */
+  REVIEW_EXISTS: 409,
+  /** The approval request was decided or withdrawn already. */
+  REVIEW_CLOSED: 409,
+  /** The approval request changed meanwhile. */
+  REVIEW_CONFLICT: 409,
+  /** Admins do not decide their own approval requests. */
+  REVIEW_OWN_REQUEST: 403,
+  /** Approval requests are switched off, or the person cannot file one for this message. */
+  REVIEW_UNAVAILABLE: 409
 });
 
 /**

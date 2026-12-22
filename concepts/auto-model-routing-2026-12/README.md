@@ -503,6 +503,14 @@ alert when a model fails over more than N times an hour.
 "failover": { "models": ["mistral-onprem", "llama-onprem"] }
 ```
 
+**Built first (#4516).** Chat turns, both modes and `off`, the trust and hosting rules, the
+capability checks (tools, pictures, context window), the model list, "Automatisch" switching on
+its own, the circuit across workers, `maxWaitSeconds`, the two metrics and **About this answer**.
+`ask` shows two buttons: answer with the other model, or try again. Not yet: "Für diesen Chat
+immer", `userChoice`, the queue signal, the guardrail and usage-limit checks of the candidate,
+"Mit Mistral fortsetzen" after a broken answer, helper calls, unattended runs, and the outcomes
+`accepted` and `declined`.
+
 ## Where the model is called
 
 - **`RequestBuilder`**: with a routing decision present it never falls back; at the end of model

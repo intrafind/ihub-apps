@@ -650,6 +650,11 @@
     }
   },
   "chat": {
+    "routingReview": {
+      "withdrawn": "Your request was withdrawn. The shared copy of the chat is deleted.",
+      "withdrawClosed": "An administrator has already decided on this request, so it cannot be withdrawn.",
+      "withdrawFailed": "The request could not be withdrawn. Please try again."
+    },
     "title": "Chat",
     "contextUsage": "~{{used}} / {{total}} context tokens",
     "contextPanel": {
@@ -2061,7 +2066,9 @@
       "tabs": {
         "models": "Models",
         "providers": "Providers",
-        "aria": "Models sections"
+        "aria": "Models sections",
+        "routing": "Routing",
+        "reviews": "Approval requests"
       },
       "providerFilter": "Provider",
       "filterAllProviders": "All providers",
@@ -9233,7 +9240,8 @@
         "providers": "Connect a provider",
         "apps": "Build your first app",
         "prompts": "Manage prompts",
-        "access": "Who can use apps, models and prompts"
+        "access": "Who can use apps, models and prompts",
+        "routing": "Set up automatic model choice"
       }
     },
     "aiDisclosure": {
@@ -11316,6 +11324,165 @@
         }
       }
     },
+    "modelRouting": {
+      "saved": "Routing saved. It applies to the next message.",
+      "saveFailed": "The routing could not be saved.",
+      "json": {
+        "invalid": "This is not valid JSON.",
+        "title": "Edit as JSON",
+        "description": "Levels, the rules that set them, the allowlist and minimum levels for apps and groups are edited here.",
+        "apply": "Use this",
+        "open": "Open the JSON"
+      },
+      "try": {
+        "failed": "The message could not be tried.",
+        "status": {
+          "picked": "Picked",
+          "eligible": "Could take it",
+          "notCleared": "Not approved for this level",
+          "notAutoSelectable": "Never picked automatically",
+          "notCandidate": "Not offered to Automatic",
+          "disabled": "Turned off",
+          "notChat": "Not a chat model",
+          "noVision": "Cannot look at pictures"
+        },
+        "title": "Try a message",
+        "description": "See what Automatic would do with your changes, before you save them. No model is asked and nothing is kept.",
+        "label": "Message",
+        "run": "Try it",
+        "result": "Level {{level}}. Automatic picks {{model}}.",
+        "refused": "Level {{level}}. No approved model can take it: refused.",
+        "route": "Kind of request: {{route}}.",
+        "done": "The result is shown below."
+      },
+      "warnings": {
+        "judgeNotCleared": "The judge {{model}} is not approved for {{level}}, so it is never asked. Pick a model approved for the highest level.",
+        "levelWithoutModel": "No model is approved for {{level}}. Messages at this level are refused.",
+        "unknownModel": "{{where}} names the model {{model}}, which does not exist.",
+        "exampleMatchesOther": "Example {{number}} of {{route}} matches a pattern of {{other}}, so it would go there.",
+        "title": "Check these"
+      },
+      "title": "Routing",
+      "invalidFile": "The stored routing file has errors. The page shows the routing in force; saving replaces the file.",
+      "rollout": {
+        "title": "Rollout",
+        "description": "Observe counts how sensitive messages are and changes nothing. Route offers \"Automatic\" in the model picker. Enforce also checks a model picked by hand.",
+        "mode": "Mode",
+        "appModes": "Apps with their own mode: {{apps}}"
+      },
+      "coverage": {
+        "title": "Approved models per level",
+        "description": "The models Automatic may pick at each level, as last saved. A model is approved for a level on its own page.",
+        "level": "Level",
+        "models": "Models",
+        "tools": "Tools",
+        "images": "Pictures",
+        "none": "None: refused"
+      },
+      "routes": {
+        "title": "Kinds of request",
+        "description": "Automatic prefers the models of the first kind a message matches. Patterns are checked first; the judge decides when none matches. Everything else uses the default models.",
+        "allModels": "Automatic may pick any model",
+        "allModelsHint": "Turn off to choose the models Automatic may pick.",
+        "candidates": "Models Automatic may pick",
+        "name": "Name",
+        "descriptionLabel": "What belongs here",
+        "patterns": "Patterns, one per line",
+        "patternsHint": "Regular expressions, not case-sensitive. Example: \\bsql\\b",
+        "examples": "Example messages, one per line",
+        "examplesHint": "They help the judge decide.",
+        "models": "Preferred models, in this order",
+        "remove": "Remove",
+        "newName": "New kind",
+        "add": "Add a kind of request",
+        "defaultModels": "Default models, for everything else"
+      },
+      "judge": {
+        "title": "Judge",
+        "description": "A small model reads the message when no pattern matches and names its kind. It must be approved for the highest level, because it reads every message.",
+        "enabled": "Ask the judge",
+        "model": "Judge model",
+        "none": "None",
+        "timeout": "Wait at most (milliseconds)"
+      },
+      "failover": {
+        "title": "When a model is busy or down",
+        "description": "Another model approved for at least the same level can answer. An internal model never fails over to an external one.",
+        "mode": "For a model the user picked",
+        "modeHint": "Automatic always switches on its own. Off turns failover off for Automatic too.",
+        "maxWait": "Wait at most (seconds) before switching",
+        "modes": {
+          "off": "Off",
+          "ask": "Ask the user first",
+          "auto": "Switch on its own"
+        }
+      },
+      "modes": {
+        "off": "Off",
+        "observe": "Observe",
+        "route": "Route",
+        "enforce": "Enforce"
+      },
+      "manual": {
+        "title": "Models picked by hand",
+        "description": "In Enforce mode, a model picked by hand must be approved for the chat. Say what happens when it is not.",
+        "selection": "When the model is not approved",
+        "choices": {
+          "block": "Block the message and show the ways out",
+          "reroute": "Answer with an approved model",
+          "warn": "Ask the user to confirm"
+        },
+        "warnUpTo": "Ask up to this level, block above",
+        "overrideGroups": "Groups that may send anyway",
+        "overrideHelp": "One group per line. Experts in these groups may send to a model that is not approved. Each time is stored with the message and in the audit log.",
+        "reasonRequired": "Ask experts for a reason",
+        "reviewEnabled": "People may ask for approval",
+        "reviewHelp": "A blocked person can share the chat with administrators and ask them to approve the model for that chat. You find the requests under Approval requests.",
+        "approvalDays": "An approval lasts (days)",
+        "retentionDays": "Keep the shared chat after the decision (days)"
+      }
+    },
+    "routingReviews": {
+      "title": "Approval requests",
+      "intro": "People ask here when a model they need is not approved for how sensitive their chat is. Read what they shared, then approve the model for that chat or reject with a reason.",
+      "empty": "No approval requests yet. When people are blocked from using a model in Enforce mode, they can ask you here.",
+      "rowTitle": "{{person}} asks for {{model}}",
+      "status": {
+        "open": "Open",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "withdrawn": "Withdrawn"
+      },
+      "back": "All requests",
+      "request": "Request",
+      "levelLine": "Chat classified as {{level}} · asked {{time}}",
+      "becauseKinds": "Found: {{kinds}}",
+      "reason": "Their reason",
+      "approvedBy": "Approved by {{name}}, valid until {{until}}.",
+      "rejectedBy": "Rejected by {{name}}: {{reason}}.",
+      "withdrawnText": "The person withdrew the request.",
+      "chat": "Shared chat",
+      "viewLogged": "The person shared this chat for your decision. Your view is recorded in the audit log.",
+      "person": "Person",
+      "assistant": "Answer",
+      "file": "File: {{name}} ({{count}} found)",
+      "contentDeleted": "The shared chat was deleted: after the retention time, on withdrawal, or because the chat was deleted.",
+      "decision": "Decision",
+      "ownRequest": "This is your own request. Another administrator must decide it.",
+      "approveHint": "Approving lets this chat use the model up to this level for a few days. Nothing else changes.",
+      "note": "Note to the person (optional)",
+      "approve": "Approve for this chat",
+      "rejectReason": "Reason for rejecting",
+      "reject": "Reject",
+      "approved": "Approved. The person can send the message again.",
+      "rejected": "Rejected. The person sees your reason.",
+      "rejectReasons": {
+        "really_sensitive": "The content really is that sensitive",
+        "use_approved_model": "An approved model can do this",
+        "needs_more_context": "More context is needed",
+        "other": "Another reason (see note)"
+      }
+    },
     "opensearch": {
       "test": {
         "unauthorized": "OpenSearch refused the credentials. Check the user and password or the API key.",
@@ -11666,6 +11833,12 @@
     "showThoughts": "Show thinking process"
   },
   "chatMessage": {
+    "failover": {
+      "offer": "{{requested}} is busy or not reachable right now. {{offered}} can answer instead.",
+      "offerUnnamed": "The model is busy or not reachable right now. {{offered}} can answer instead.",
+      "accept": "Answer with {{offered}}",
+      "retry": "Try again"
+    },
     "user": "You",
     "assistant": "Assistant",
     "system": "System",
@@ -11715,6 +11888,8 @@
       "aiShort": "AI",
       "model": "Model",
       "modelSentence": "Written by {{model}}.",
+      "failoverBusy": "{{model}} answered because {{requested}} was busy.",
+      "failoverDown": "{{model}} answered because {{requested}} could not be reached.",
       "sentence": "This answer was generated by AI, based on {{what}}.",
       "sentenceModel": "This answer was generated by AI, based on the model's knowledge.",
       "sentenceWorkflow": "This answer was generated by AI in a workflow.",
@@ -11774,7 +11949,8 @@
         "audio": "Audio recording"
       },
       "outdated_one": "{{count}} outdated document is being refreshed; this answer used its stored text",
-      "outdated_other": "{{count}} outdated documents are being refreshed; this answer used their stored text"
+      "outdated_other": "{{count}} outdated documents are being refreshed; this answer used their stored text",
+      "failoverChosen": "You chose {{model}} because {{requested}} could not answer."
     },
     "provenance": {
       "model": "Model",
@@ -11913,6 +12089,8 @@
     "noModelsForUser": "You don't have permission to access any AI models. Please contact your administrator to request access.",
     "routingUnavailable": "Automatic model selection is not available here. Choose a model and send the message again.",
     "routingNoEligibleModel": "No approved model can take this message. Nothing was sent. Remove the sensitive content, start a new chat or ask your administrator which model is approved for it.",
+    "routingModelNotCleared": "The model you picked is not approved for how sensitive this chat is. Nothing was sent.",
+    "failoverOfferUnavailable": "The model offered can no longer take this message. Nothing was sent. Choose a model and send the message again.",
     "malformedModelResponse": "The AI model returned an incomplete response and no answer could be generated. This can happen intermittently — please try sending your message again.",
     "outputValidationFailed": "The AI model's answer did not match the required output format.",
     "apiKeyUnreadable": "The API key stored for model {modelId} cannot be decrypted. The server's encryption key is not the one it was saved with. An administrator has to enter the key again (Admin › Models) or provide it as an environment variable.",
@@ -11925,7 +12103,9 @@
     "projectTestNotFound": "Project not found",
     "projectTestChatKept": "A project test runs in a temporary chat only",
     "projectTestChatMismatch": "This chat was not started by a test of this project",
-    "projectTestChatNotKeepable": "A chat that tests a project cannot be kept"
+    "projectTestChatNotKeepable": "A chat that tests a project cannot be kept",
+    "routingReviewUnavailable": "You cannot ask for approval for this message. Nothing was sent.",
+    "routingReviewRequested": "Your message was not sent. An administrator was asked to approve the model for this chat."
   },
   "toolErrors": {
     "MISSING_URL": "URL parameter is required.",
@@ -16584,7 +16764,16 @@
     "GUARDRAIL_EVAL_SET_IN_USE": "An evaluation is waiting for or measuring these sample texts now. Wait until it ends or cancel it.",
     "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Name the version of the sample texts you changed (If-Match).",
     "ROUTING_UNAVAILABLE": "Automatic model choice is not available here. Choose a model.",
-    "ROUTING_NO_ELIGIBLE_MODEL": "No model you may use is cleared for how sensitive this chat is. Ask your administrator."
+    "ROUTING_NO_ELIGIBLE_MODEL": "No model you may use is cleared for how sensitive this chat is. Ask your administrator.",
+    "ROUTING_MODEL_NOT_CLEARED": "The model you picked is not approved for how sensitive this chat is. Pick an approved model.",
+    "FAILOVER_OFFER_UNAVAILABLE": "The model offered can no longer take this message. Choose a model.",
+    "ROUTING_REVIEW_REQUESTED": "Your message was not sent. An administrator was asked to approve the model for this chat.",
+    "REVIEW_NOT_FOUND": "This approval request does not exist.",
+    "REVIEW_EXISTS": "This chat already has an open approval request.",
+    "REVIEW_CLOSED": "This approval request was already decided or withdrawn.",
+    "REVIEW_CONFLICT": "The approval request changed meanwhile. Try again.",
+    "REVIEW_OWN_REQUEST": "Another administrator must decide your own approval request.",
+    "REVIEW_UNAVAILABLE": "You cannot ask for approval for this message."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -17929,6 +18118,7 @@
     },
     "reason": {
       "chose": "{{router}} chose {{model}} for this message.",
+      "route": "Your message is about {{route}}, and this model is meant for it.",
       "rule": "Your chat counts as {{level}} because it holds {{kinds}}.",
       "keyword": "Your chat counts as {{level}} because of a marking in it.",
       "app": "Chats in this app count as at least {{level}}.",
@@ -17937,10 +18127,46 @@
       "unsure": "Your chat counts as {{level}} because it could not be checked in full.",
       "policy": "Every chat counts as at least {{level}}.",
       "none": "Nothing in your chat needed a stricter model.",
-      "sticky": "The chat stays on this model while it is allowed."
+      "sticky": "The chat stays on this model while it is allowed.",
+      "rerouted": "{{requested}} is not approved for this chat, so {{model}} answered."
     },
     "chatLevel": {
       "title": "This chat counts as {{level}}. Only models cleared for it answer."
+    },
+    "clearance": {
+      "title": "This model is not approved for this chat",
+      "intro": "{{model}} is not approved for {{level}} content. Nothing was sent.",
+      "useModel": "Answer with an approved model",
+      "maskHint": "“Mask and edit” puts your message back with placeholders such as [IBAN_1] instead of {{kinds}}. Check it and send it again.",
+      "expertHint": "You may send it to this model anyway. This is recorded with the message and your administrator can see it.",
+      "dismissHint": "If the classification is wrong, say why and send it anyway. This is recorded with the message and your administrator can see it.",
+      "confirmHint": "You may send it to this model anyway. This is recorded with the message.",
+      "reason": "Why do you send it anyway?",
+      "reasonMissing": "Say why you send it anyway.",
+      "sendAnyway": "Send anyway",
+      "dismiss": "The classification is wrong",
+      "confirm": "Send anyway",
+      "mask": "Mask and edit",
+      "edit": "Edit message"
+    },
+    "review": {
+      "hint": "You can also ask an administrator to approve this model for this chat. They will read this chat, its attached files and your reason, and every view is recorded.",
+      "reason": "Why do you need this model?",
+      "reasonMissing": "Say why you need this model.",
+      "ask": "Ask for approval",
+      "requestedTitle": "Approval requested",
+      "requested": "An administrator will read this chat and decide. Your message is back in the box: send it again once {{model}} is approved for this chat.",
+      "open": "You asked an administrator on {{date}} to approve {{model}} for this chat. They have not decided yet. Send your message again once it is approved.",
+      "rejected": "An administrator did not approve {{model}} for this chat: {{reason}}.",
+      "approvedEnded": "An earlier approval for this chat has ended or no longer covers it.",
+      "withdraw": "Withdraw request",
+      "close": "OK",
+      "rejectReasons": {
+        "really_sensitive": "the content really is that sensitive",
+        "use_approved_model": "an approved model can do this",
+        "needs_more_context": "more context is needed",
+        "other": "see the note"
+      }
     }
   },
   "slides": {

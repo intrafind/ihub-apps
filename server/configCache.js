@@ -45,6 +45,7 @@ import {
   modelRoutingConfigSchema,
   describeRoutingIssue
 } from './validators/modelRoutingConfigSchema.js';
+import { crossCheckExamples } from './services/routing/routePatterns.js';
 import { isGuardrailsUpdatePending } from './utils/setupUtils.js';
 
 /**
@@ -258,6 +259,17 @@ const CONFIG_LOADERS = {
             .map(describeRoutingIssue)
             .join('; ')}`
         );
+      }
+      // Examples a pattern sends to another route: the admin's patterns and
+      // examples disagree (the router still works).
+      const conflicts = crossCheckExamples(parsed.data);
+      if (conflicts.length > 0) {
+        logger.warn('Route examples match the pattern of another route', {
+          component: 'ConfigCache',
+          conflicts: conflicts
+            .slice(0, 10)
+            .map(c => `${c.routeId}.examples[${c.example}] -> ${c.matchedRouteId}`)
+        });
       }
       return parsed.data;
     },
