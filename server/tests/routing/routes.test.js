@@ -161,6 +161,25 @@ describe('routes: the pick', () => {
     // `coder` is cleared up to internal, `cloud` not at all: the route has no eligible model.
     const confidential = decideRoute({ levels, level: 'confidential', candidates, route });
     assert.ok(['lawyer', 'onprem'].includes(confidential.modelId));
+    assert.notEqual(confidential.fromRoute, true, 'the route did not pick this model');
+  });
+
+  it('says whether the model came from the route list', () => {
+    const base = { levels, level: 'public', candidates };
+    const route = { source: 'pattern', models: CODE.models };
+    assert.equal(decideRoute({ ...base, route }).fromRoute, true);
+    assert.equal(
+      decideRoute({ ...base, route, lastModelId: 'cloud' }).fromRoute,
+      true,
+      'kept, on the list'
+    );
+    const keptOff = decideRoute({
+      ...base,
+      lastModelId: 'onprem',
+      route: { source: 'pattern', models: ['missing'] }
+    });
+    assert.deepEqual([keptOff.modelId, keptOff.fromRoute], ['onprem', false]);
+    assert.notEqual(decideRoute({ ...base, route: null }).fromRoute, true);
   });
 
   it('never moves a chat on the default route; a pattern route moves it to a model on its list', () => {
@@ -286,6 +305,14 @@ describe('routes: the judge', () => {
       messages: ask('hm')
     });
     assert.deepEqual(skipped, { routeId: null, status: 'skipped' });
+    assert.equal(complete.mock.callCount(), 0);
+    // No routes: nothing to judge, and no `skipped` that points at the judge model.
+    const noRoutes = await judgeChatTurn({
+      policy: policy({ routes: [], judge: { enabled: true, modelId: 'judge' } }),
+      models,
+      messages: ask('hm')
+    });
+    assert.equal(noRoutes, null);
     assert.equal(complete.mock.callCount(), 0);
   });
 
