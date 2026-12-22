@@ -321,9 +321,7 @@ function ReviewDetail({ review, language, levelName, kindLabel, onDecided, onBac
                             )}
                           </span>
                           {fileError?.fileId === file.fileId && (
-                            <span className="text-sm text-danger" role="alert">
-                              {fileError.message}
-                            </span>
+                            <span className="text-sm text-danger">{fileError.message}</span>
                           )}
                         </div>
                       )}
