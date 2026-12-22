@@ -49,7 +49,10 @@ export default function HandoffDialog({ chatId, initialAgentId, initialTask, onC
   const errorId = useId();
   const [agents, setAgents] = useState(null);
   const [selected, setSelected] = useState('');
-  const [task, setTask] = useState(() => initialTask?.trim() || t('agents.handoff.defaultTask'));
+  // What the task starts as: the text typed with `@agent` stays in the message
+  // box, so only a change made here is unsaved input.
+  const [initialValue] = useState(() => initialTask?.trim() || t('agents.handoff.defaultTask'));
+  const [task, setTask] = useState(initialValue);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -149,7 +152,7 @@ export default function HandoffDialog({ chatId, initialAgentId, initialTask, onC
       onClose={onClose}
       labelledBy={titleId}
       maxWidthClassName="max-w-lg"
-      isDirty={task.trim() !== t('agents.handoff.defaultTask') && task.trim() !== ''}
+      isDirty={task.trim() !== initialValue && task.trim() !== ''}
       dirtyTitle={t('agents.handoff.title')}
     >
       {({ requestClose }) => (

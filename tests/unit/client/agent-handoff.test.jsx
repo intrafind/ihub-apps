@@ -129,6 +129,37 @@ describe('HandoffDialog', () => {
     expect(screen.getByLabelText(t('agents.handoff.taskLabel'))).toHaveValue('Write it up');
   });
 
+  it('closes without a discard question when the task typed with @agent is unchanged', async () => {
+    mockApi.fetchAgents.mockResolvedValue({
+      items: [{ id: AGENT_ID, name: 'Trip planner', access: 'owner' }]
+    });
+    const onClose = renderDialog(jest.fn(), {
+      initialAgentId: AGENT_ID,
+      initialTask: 'Book the flight'
+    });
+    await screen.findByRole('radio', { name: /Trip planner/ });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByText(t('common.discardDialog.title'))).not.toBeInTheDocument();
+  });
+
+  it('asks before discarding a task changed in the dialog', async () => {
+    mockApi.fetchAgents.mockResolvedValue({
+      items: [{ id: AGENT_ID, name: 'Trip planner', access: 'owner' }]
+    });
+    const onClose = renderDialog(jest.fn(), {
+      initialAgentId: AGENT_ID,
+      initialTask: 'Book the flight'
+    });
+    await screen.findByRole('radio', { name: /Trip planner/ });
+    fireEvent.change(screen.getByLabelText(t('agents.handoff.taskLabel')), {
+      target: { value: 'Book the flight and the hotel' }
+    });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(await screen.findByText(t('common.discardDialog.title'))).toBeInTheDocument();
+  });
+
   it('chooses nothing for an agent the chat cannot go to, and keeps the default task', async () => {
     mockApi.fetchAgents.mockResolvedValue({
       items: [
