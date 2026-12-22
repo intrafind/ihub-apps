@@ -48,8 +48,9 @@ function priceOf(price) {
   const output = Number(price.output);
   if (!Number.isFinite(input) || !Number.isFinite(output) || input < 0 || output < 0) return null;
   if (typeof price.input !== 'number' || typeof price.output !== 'number') return null;
-  const currency = CURRENCY.test(String(price.currency || '')) ? price.currency : 'USD';
-  return { input, output, currency };
+  // A currency that is not a three-letter code is named, not shown as USD.
+  if (price.currency !== undefined && !CURRENCY.test(String(price.currency))) return null;
+  return { input, output, currency: price.currency ?? 'USD' };
 }
 
 /**
@@ -115,7 +116,9 @@ export function modelSpecsFrom(env) {
       problems.push(`${where}: the variable ${entry.apiKeyEnv} is not set`);
     const price = priceOf(entry.price);
     if (entry.price !== undefined && !price) {
-      problems.push(`${where}.price needs input and output as numbers of 0 or more`);
+      problems.push(
+        `${where}.price needs input and output as numbers of 0 or more, and currency as a code such as EUR`
+      );
     }
     if (models.some(model => model.id === entry.id))
       problems.push(`${where}.id "${entry.id}" is used twice`);

@@ -583,10 +583,16 @@ describe('models of the environment', () => {
       AGENT_EVAL_MODELS: JSON.stringify([{ ...base, price: { input: 0, output: 2 } }])
     });
     assert.equal(dollars.models[0].price.currency, 'USD');
-    for (const price of [{ input: -1, output: 1 }, { input: '1', output: 1 }, 'cheap']) {
+    for (const price of [
+      { input: -1, output: 1 },
+      { input: '1', output: 1 },
+      'cheap',
+      { input: 1, output: 1, currency: 'eur' },
+      { input: 1, output: 1, currency: '€' }
+    ]) {
       const wrong = modelSpecsFrom({ AGENT_EVAL_MODELS: JSON.stringify([{ ...base, price }]) });
       assert.deepEqual(wrong.problems, [
-        'AGENT_EVAL_MODELS[0].price needs input and output as numbers of 0 or more'
+        'AGENT_EVAL_MODELS[0].price needs input and output as numbers of 0 or more, and currency as a code such as EUR'
       ]);
     }
   });
