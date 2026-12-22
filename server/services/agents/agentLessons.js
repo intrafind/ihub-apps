@@ -218,6 +218,31 @@ export class AgentLessonStore {
    * @param {string} agentId
    * @returns {Promise<void>}
    */
+  /**
+   * The agents that have lessons or a pass state stored, to find what a
+   * deletion left behind.
+   *
+   * @returns {Promise<string[]>}
+   */
+  async listAgentIds() {
+    if (!this.isAvailable()) return [];
+    const ids = new Set();
+    let cursor = null;
+    do {
+      const page = await this.documents.list(AGENT_LESSONS_NAMESPACE, {
+        limit: PAGE_SIZE,
+        includeData: false,
+        ...(cursor ? { cursor } : {})
+      });
+      for (const doc of page.items) {
+        const agentId = String(doc?.key || '').split('__')[0];
+        if (isAgentId(agentId)) ids.add(agentId);
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+    return [...ids];
+  }
+
   async removeAgent(agentId) {
     if (!this.isAvailable() || !isAgentId(agentId)) return;
     await this.documents.deletePrefix(AGENT_LESSONS_NAMESPACE, `${agentId}__`);

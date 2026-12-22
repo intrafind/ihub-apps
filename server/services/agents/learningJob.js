@@ -872,7 +872,38 @@ export async function runNightlyLearning(deps = {}) {
   } catch (error) {
     logger.error('The nightly learning job failed', { component: COMPONENT, code: error?.code });
   }
+  await sweepDeletedAgents(deps);
   return { agents: agents.length, passes };
+}
+
+/**
+ * Remove the lessons of agents that no longer exist: what a deletion could not
+ * remove (its last sweep failed, or a stalled pass wrote after it) goes at the
+ * next night.
+ *
+ * @param {Object} [deps] - `repo`, `store` (tests).
+ * @returns {Promise<number>} How many agents' lessons were removed.
+ */
+export async function sweepDeletedAgents(deps = {}) {
+  let removed = 0;
+  try {
+    const store = deps.store || getAgentLessonStore();
+    const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();
+    for (const agentId of await store.listAgentIds()) {
+      if (await repo.get(agentId)) continue;
+      await withAgentLearningLock('lessons', agentId, async () => {
+        if (await repo.get(agentId)) return;
+        await store.removeAgent(agentId);
+        removed += 1;
+      });
+    }
+  } catch (error) {
+    logger.warn('The lessons of deleted agents were not swept', {
+      component: COMPONENT,
+      code: error?.code
+    });
+  }
+  return removed;
 }
 
 let timer = null;

@@ -988,6 +988,19 @@ describe('agent learning: the owner decides', () => {
     await deleteAgentWithData(agent, {});
     assert.deepEqual(await getAgentLessonStore().list(agent.id), []);
   });
+
+  it('sweeps at night what a deletion left behind, and only that', async () => {
+    const gone = await turnLearningOn(await newAgent());
+    await deleteAgentWithData(gone, {});
+    // A pass that stalled past the deletion's last sweep wrote after it.
+    await proposed(gone, 'memory', 'Left behind.');
+    const kept = await turnLearningOn(await newAgent());
+    await proposed(kept, 'memory', 'Still here.');
+    assert.equal(await learning.sweepDeletedAgents(), 1);
+    assert.deepEqual(await getAgentLessonStore().list(gone.id), []);
+    assert.equal((await getAgentLessonStore().list(kept.id)).length, 1);
+    await deleteAgentWithData(kept, {});
+  });
 });
 
 describe('agent learning: signals', () => {
