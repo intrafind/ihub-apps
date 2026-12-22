@@ -25,7 +25,8 @@ const require = createRequire(import.meta.url);
 const JSZip = require('jszip');
 const { PNG } = require('pngjs');
 
-const { restylePptx, RestyleError } = await import('../services/documents/pptx/restylePptx.js');
+const { restylePptx, RestyleError, drawnSlideArea } =
+  await import('../services/documents/pptx/restylePptx.js');
 const { renderPptx } = await import('../services/documents/pptx/renderPptx.js');
 const { buildBaseTemplate } = await import('../services/documents/pptx/baseTemplate.js');
 const { contentArea } = await import('../services/documents/pptx/buildPptx.js');
@@ -434,6 +435,64 @@ describe('restylePptx', () => {
     // Content alone goes into the content area, not into the subtitle line.
     const alone = shapeWith(await text(result, 'ppt/slides/slide3.xml'), 'Alone');
     assert.match(alone.toString(), /<p:ph idx="1"/);
+  });
+
+  it('puts a drawn first slide on the cover: largest text as title, next as subtitle, the rest out', async () => {
+    const PptxGenJS = require('pptxgenjs');
+    const pres = new PptxGenJS();
+    pres.layout = 'LAYOUT_WIDE';
+    const cover = pres.addSlide();
+    cover.addShape(pres.ShapeType.rect, {
+      x: 0,
+      y: 0,
+      w: 13.33,
+      h: 7.5,
+      fill: { color: '111111' }
+    });
+    cover.addText('STRATEGY 2027', { x: 0.6, y: 0.5, w: 6, h: 0.4, fontSize: 11, color: 'FF0000' });
+    cover.addText('From search to platform', {
+      x: 0.6,
+      y: 1,
+      w: 10,
+      h: 1.2,
+      fontSize: 44,
+      bold: true
+    });
+    cover.addText('Leadership team, December', { x: 0.6, y: 2.4, w: 10, h: 0.6, fontSize: 20 });
+    const next = pres.addSlide();
+    next.addText('A content slide', { x: 0.6, y: 0.4, w: 10, h: 0.8, fontSize: 30 });
+    next.addText('Body', { x: 0.6, y: 1.4, w: 10, h: 4, fontSize: 16 });
+    const source = await pres.write({ outputType: 'nodebuffer' });
+    const template = await companyTemplate();
+    const { buffer, warnings } = await restylePptx(source, template);
+    const zip = await JSZip.loadAsync(buffer);
+    const loaded = await loadPresentationTemplate(template);
+    const titleLayout = loaded.layouts.find(l => l.placeholders.some(p => p.type === 'ctrTitle'));
+    assert.equal(await layoutNameOf(zip, 1), titleLayout.name);
+    const first = await text(zip, 'ppt/slides/slide1.xml');
+    assert.match(first, /<p:ph type="ctrTitle"\/>[\s\S]*From search to platform/);
+    assert.match(first, /<p:ph type="subTitle"[^>]*\/>[\s\S]*Leadership team, December/);
+    assert.doesNotMatch(first, /STRATEGY 2027|sz="4400"|111111/);
+    assert.ok(warnings.some(w => /Slide 1:.*STRATEGY 2027/.test(w)));
+    // A later drawn slide is not a cover, and keeps its own title text box.
+    assert.notEqual(await layoutNameOf(zip, 2), titleLayout.name);
+    assert.match(await text(zip, 'ppt/slides/slide2.xml'), /A content slide/);
+  });
+
+  it('gives drawn slides the room from the template title down, and tells scripts that area', async () => {
+    const template = await loadPresentationTemplate(await companyTemplate());
+    const area = drawnSlideArea(template);
+    const content = template.layouts.find(l => l.name === 'Title and Content');
+    const title = content.placeholders.find(p => p.type === 'title').rect;
+    const body = content.placeholders.find(p => p.idx === '1').rect;
+    assert.equal(area.y, title.y);
+    assert.equal(area.y + area.cy, body.y + body.cy);
+    const { scriptBrandFor } = await import('../services/documents/pptxScript/pptxScriptTools.js');
+    const { brand } = await scriptBrandFor(null);
+    assert.ok(
+      brand.area.w > 0 && brand.area.h > 0 && brand.area.y < 1.5,
+      JSON.stringify(brand.area)
+    );
   });
 
   it('refuses what is no presentation', async () => {

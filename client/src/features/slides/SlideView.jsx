@@ -153,9 +153,13 @@ function Box({ item, colors, fonts, size = 14, defaultTone = 'light', arrow = fa
   );
 }
 
-function Row({ children, gap = 10 }) {
+function Row({ children, gap = 10, grow = false }) {
+  // A row that grows takes the free height, up to a cap, as cards do in the PowerPoint file.
   return (
-    <div className="flex min-h-0 items-stretch" style={{ gap: pt(gap) }}>
+    <div
+      className={`flex min-h-0 items-stretch ${grow ? 'flex-1' : ''}`}
+      style={{ gap: pt(gap), ...(grow ? { maxHeight: pt(245) } : {}) }}
+    >
       {children}
     </div>
   );
@@ -647,7 +651,15 @@ function Block({ block, colors, fonts, compact = false }) {
         ? block.bullets.map(b => `- ${textOf(b)}`).join('\n')
         : '';
   const bodySize = compact ? 14 : SIZES.body;
-  const banner = callouts.length > 0 && !text && !visual;
+  // One short paragraph with cards is their lead: it stands above them and the callouts become
+  // the banner below, as in the PowerPoint file.
+  const lead =
+    cards.length > 0 &&
+    !visual &&
+    text.length <= 240 &&
+    !text.includes('\n') &&
+    !/^\s*([-*+]|\d+[.)])\s/.test(text);
+  const banner = callouts.length > 0 && !visual && (!text || lead);
   return (
     <div className="flex h-full min-h-0 flex-col" style={{ gap: pt(10) }}>
       {block.heading && (
@@ -698,7 +710,7 @@ function Block({ block, colors, fonts, compact = false }) {
         </div>
       )}
       {cards.length > 0 && (
-        <Row gap={8}>
+        <Row gap={8} grow>
           {cards.map((c, i) => (
             <Box key={i} item={c} {...props} size={compact ? 11 : 12} />
           ))}
@@ -763,7 +775,8 @@ const BODY = [
  * The slide type a slide is drawn as, resolved the way the PowerPoint builder
  * resolves it: a known layout name or alias, else two-column when it has
  * columns, a title slide when it is the first and shows nothing but its title
- * and subtitle, and content otherwise.
+ * and subtitle, a section slide when a later content slide shows nothing but its
+ * title, and content otherwise.
  *
  * @param {Object} slide
  * @param {number} [index] - Its place in the deck, from 0.
@@ -772,10 +785,13 @@ export function slideKind(slide, index = -1) {
   const layout = String(slide?.layout || '')
     .trim()
     .toLowerCase();
+  const empty = !BODY.some(key => slide?.[key]);
+  // A content slide with nothing but its title is built as a section slide.
+  if (LAYOUTS[layout] === 'content' && empty) return 'section';
   if (LAYOUTS[layout]) return LAYOUTS[layout];
   if (slide?.left || slide?.right) return 'two-column';
-  if (index === 0 && !BODY.some(key => slide?.[key])) return 'title';
-  return 'content';
+  if (index === 0 && empty) return 'title';
+  return layout || !empty ? 'content' : 'section';
 }
 
 function Kicker({ slide, colors }) {

@@ -257,7 +257,8 @@ const COLUMN_FIELDS = new Set(BLOCK_FIELDS);
  * unless it is a list item already).
  */
 function markdownOf(value) {
-  if (typeof value === 'string') return value;
+  // Models sometimes escape line breaks twice; a literal "\\n" in slide text is never meant.
+  if (typeof value === 'string') return value.replace(/\\n/g, '\n');
   if (!Array.isArray(value) || !value.every(line => typeof line === 'string')) return '';
   return value.map(line => (/^\s*([-*+]|\d+[.)])\s/.test(line) ? line : `- ${line}`)).join('\n');
 }
@@ -476,10 +477,22 @@ export function sanitizeSlides(slides, ctx) {
         }.`
       );
     }
-    const kind = named
+    let kind = named
       ? slideKindOnLayout(named, left || right)
       : requested || defaultKind(content, left || right, index);
-    if (showsOnlyTitle(kind, content, left, right)) {
+    // A content slide with nothing but its title is a chapter divider: build it as one.
+    // Only when the model sent no content at all: content it got wrong is reported below.
+    const sentContent = [...BODY_FIELDS, ...DIAGRAMS, 'left', 'right'].some(
+      field => source[field] !== undefined
+    );
+    if (
+      !named &&
+      !sentContent &&
+      kind === 'content' &&
+      showsOnlyTitle(kind, content, left, right)
+    ) {
+      kind = 'section';
+    } else if (showsOnlyTitle(kind, content, left, right)) {
       ctx.warnings.push(
         `Slide ${number}: the slide shows nothing but its title. Give it content (text, cards, steps, callout, split, metrics, table, chart, image, a diagram or shapes), or use layout "title-only" or "section".`
       );
@@ -712,9 +725,23 @@ function titleAutofit(paragraphs, rect, size, ctx, slideNumber) {
     return lines * points * 1.15 * 12700;
   };
   const available = rect.cy - pad;
-  if (heightAt(1) <= available) return '<a:normAutofit/>';
+  // The longest word must fit on one line, or PowerPoint breaks it inside the word.
+  const longest = Math.max(
+    0,
+    ...paragraphs
+      .flatMap(p =>
+        (p.runs || [])
+          .map(r => r.text || '')
+          .join('')
+          .split(/\s+/)
+      )
+      .map(word => word.length)
+  );
+  const wordFits = scale => longest <= width / ((size / 100) * scale * 0.55 * 12700);
+  const fits = scale => heightAt(scale) <= available && wordFits(scale);
+  if (fits(1)) return '<a:normAutofit/>';
   let scale = 1;
-  while (scale > MIN_TITLE_SCALE && heightAt(scale) > available) scale -= 0.05;
+  while (scale > MIN_TITLE_SCALE && !fits(scale)) scale -= 0.05;
   scale = Math.max(MIN_TITLE_SCALE, scale);
   if (heightAt(scale) > available + 1) {
     const points = (size / 100) * MIN_TITLE_SCALE;
@@ -1049,9 +1076,10 @@ class SlideBuilder {
     const gap = Math.round(0.2 * EMU_PER_INCH);
     const shapes = this.shapeContext();
     let area = block.source ? this.sourceLine(block.source, rect) : rect;
-    // One short paragraph with steps or a split bar is their introduction: it goes above them.
+    // One short paragraph with steps, a split bar or cards is their introduction: it goes above
+    // them, and callouts become the banner below (lead, cards, conclusion).
     const intro =
-      (steps.length > 0 || split.length > 0) &&
+      (steps.length > 0 || split.length > 0 || cards.length > 0) &&
       !visual &&
       paragraphs.length === 1 &&
       !paragraphs[0].list &&
@@ -1087,7 +1115,19 @@ class SlideBuilder {
         this.metrics(block.metrics, area);
         return;
       }
-      this.metrics(block.metrics, take(Math.min(1.35 * EMU_PER_INCH, area.cy * 0.34)));
+      // Metrics with one short sentence are the slide's message: they take most of the height.
+      const hero =
+        hasText &&
+        !visual &&
+        !cards.length &&
+        !steps.length &&
+        !split.length &&
+        !callouts.length &&
+        textLength(paragraphs) <= 240;
+      this.metrics(
+        block.metrics,
+        take(hero ? area.cy * 0.62 : Math.min(1.6 * EMU_PER_INCH, area.cy * 0.36))
+      );
     }
     if (split.length) {
       this.shapes.push(
@@ -1100,7 +1140,10 @@ class SlideBuilder {
     }
     if (steps.length) {
       const natural = naturalHeight(steps, stepWidth(steps.length, area.cx));
-      const height = Math.min(natural, below ? area.cy * 0.45 : area.cy);
+      // Steps with nothing below them take the free room, up to a cap; text stays at their top.
+      const height = below
+        ? Math.min(natural, area.cy * 0.45)
+        : Math.min(area.cy, Math.max(natural, 2.8 * EMU_PER_INCH));
       this.shapes.push(
         ...stepShapes({
           steps,

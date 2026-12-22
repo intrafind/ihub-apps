@@ -1,5 +1,17 @@
 # Features — Unreleased
 
+## Presentations: slides that look designed, not like a draft
+
+**For:** users · **Available:** on by default, in apps with the `pptx` skill
+
+Generated presentations now look more like decks people design by hand. Each slide states its
+point in the title, adds a short lead sentence and shows one form: cards with real sentences,
+steps, big numbers or a one-colour chart. Content fills the slide instead of its top half, key
+numbers are drawn large, and the model uses only the facts you gave it.
+
+On templates whose slide titles did not appear (some company masters), every slide now shows its
+title.
+
 ## Look Through and Present Generated Presentations in the Browser
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill
@@ -56,6 +68,9 @@ PptxGenJS script that places every shape itself, in your template's colours and 
 
 The script runs on the iHub server in its own Node.js process, without file writes, programs or
 network, for at most 60 seconds. This is no full sandbox: use it only with models and users you trust.
+
+For decks in the company design, the model moves the slides onto your template: the first slide
+becomes the template's cover, and the others fill the room between its frame, logo and footer.
 
 **Learn more:** [Document Templates → Presentations from scripts](../../document-templates.md#presentations-from-scripts-preview)
 
