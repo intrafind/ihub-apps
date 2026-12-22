@@ -26,7 +26,7 @@ import {
   schemaOfReference
 } from './stepValues';
 import { freeName, localText, setField, withLocalText } from './stepText';
-import { quotePathsOf } from './schemaFields';
+import { quotePathsOf } from './fieldSchemas';
 import ActionInputs from './ActionInputs';
 import NameField from './NameField';
 import SchemaFields from './SchemaFields';

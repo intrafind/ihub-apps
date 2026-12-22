@@ -13,7 +13,7 @@ import {
   renameField,
   requireField,
   schemaWithType
-} from './schemaFields';
+} from './fieldSchemas';
 import { freeName } from './stepText';
 
 /** One field of a result: its name, its type and what it holds. */

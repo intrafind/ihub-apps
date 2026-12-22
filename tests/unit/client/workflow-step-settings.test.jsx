@@ -14,7 +14,7 @@ import {
 import {
   canShowSchema,
   quotePathsOf
-} from '../../../client/src/features/workflows/editor/steps/schemaFields';
+} from '../../../client/src/features/workflows/editor/steps/fieldSchemas';
 import { updateStep } from '../../../client/src/features/workflows/editor/steps/stepListModel';
 import {
   missingValuesOf,
