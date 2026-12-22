@@ -194,7 +194,10 @@ const dataHandlingSchema = z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}/)
       .optional(),
-    reference: z.string().trim().max(500).optional()
+    reference: z.string().trim().max(500).optional(),
+    // Where the model runs: `internal` (our servers or a private cloud we run).
+    // Unset counts as external. An internal model only fails over to internal ones.
+    hosting: z.enum(['internal', 'external']).optional()
   })
   .strict();
 
@@ -443,6 +446,15 @@ const baseModelConfigSchema = z
       .object({
         autoSelectable: z.boolean().optional(),
         tier: z.enum(['small', 'standard', 'frontier']).optional()
+      })
+      .strict()
+      .optional(),
+    // When this model is busy or down (#4516): the models to try instead, in
+    // this order. Each must be cleared at least as high, and internal when this
+    // one is. Not listed: no failover for a model picked by hand.
+    failover: z
+      .object({
+        models: z.array(z.string().trim().min(1).max(200)).max(20).optional()
       })
       .strict()
       .optional(),

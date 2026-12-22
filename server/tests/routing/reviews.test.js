@@ -1,0 +1,396 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Approval requests of automatic model routing (#2900, "Review by an admin"):
+ * `services/routing/RoutingReviewService.js`, the person's routes
+ * (`/api/routing-reviews`) and the admin's (`/api/admin/routing-reviews`).
+ *
+ * Pinned here: one open request per person and chat; withdrawing and deleting
+ * the chat drop the shared copy; the copy is dropped after the retention time;
+ * nobody decides their own request; an approval holds for its days, for its
+ * model, up to the level the admin saw; someone else's request reads as
+ * absent; reading a shared copy and every decision are audited; the admin
+ * detail marks where the detectors found something.
+ */
+import { after, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import request from 'supertest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { scratchDocuments } from '../helpers/testStorage.js';
+
+const scratch = await scratchDocuments();
+const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'routing-reviews-'));
+process.env.CONTENTS_DIR = path.join(tmpDir, 'contents');
+
+const { default: configCache } = await import('../../configCache.js');
+const { RoutingReviewService, frozenContentOf, reviewIdFor, setRoutingReviewServiceForTests } =
+  await import('../../services/routing/RoutingReviewService.js');
+const { enforceManualPick } = await import('../../services/routing/enforceTurn.js');
+const { modelRoutingConfigSchema } = await import('../../validators/modelRoutingConfigSchema.js');
+const { default: userRoutes } = await import('../../routes/routing/routingReviews.js');
+const { default: registerAdminRoutes } = await import('../../routes/admin/routingReviews.js');
+const { flushAuditLog, queryAuditLog } = await import('../../services/AuditLogService.js');
+const { default: errorHandler } = await import('../../middleware/errorHandler.js');
+
+const DAY = 24 * 60 * 60 * 1000;
+const IBAN = 'DE02 1203 0000 0000 2020 51';
+const clock = { now: Date.parse('2026-12-21T10:00:00Z') };
+
+const MODELS = [
+  { id: 'cloud', provider: 'openai', enabled: true, name: { en: 'Cloud' }, default: true },
+  {
+    id: 'onprem',
+    provider: 'openai',
+    enabled: true,
+    name: { en: 'On-prem' },
+    dataHandling: { maxSensitivity: 'confidential' }
+  }
+];
+const policy = modelRoutingConfigSchema.parse({
+  ...(await import('../../defaults/config/modelRouting.json', { with: { type: 'json' } })).default,
+  mode: 'enforce'
+});
+
+const USERS = {
+  alice: { id: 'alice', name: 'Alice', groups: ['users'] },
+  bob: { id: 'bob', name: 'Bob', groups: ['users'] },
+  admin: { id: 'admin', name: 'Admin', isAdmin: true, groups: ['admins'] },
+  admin2: { id: 'admin2', name: 'Admin Two', isAdmin: true, groups: ['admins'] }
+};
+
+const saved = {
+  getModelRouting: configCache.getModelRouting,
+  getModels: configCache.getModels,
+  getGroups: configCache.getGroups
+};
+configCache.getModelRouting = () => policy;
+configCache.getModels = () => ({ data: MODELS });
+configCache.getGroups = () => ({
+  data: { groups: { admins: { id: 'admins', permissions: { adminAccess: true } } } }
+});
+after(async () => {
+  Object.assign(configCache, saved);
+  await flushAuditLog();
+  rmSync(tmpDir, { recursive: true, force: true });
+});
+
+const app = express();
+app.use(express.json());
+app.use((req, _res, next) => {
+  req.user = USERS[req.headers['x-test-user']] || { id: 'anonymous', groups: ['anonymous'] };
+  next();
+});
+app.use('/api/routing-reviews', userRoutes);
+registerAdminRoutes(app);
+app.use(errorHandler);
+const as = (user, method, url) => request(app)[method](url).set('x-test-user', user);
+
+let service;
+beforeEach(async () => {
+  await scratch.reset();
+  clock.now = Date.parse('2026-12-21T10:00:00Z');
+  service = new RoutingReviewService({ documents: scratch.documents, now: () => clock.now });
+  setRoutingReviewServiceForTests(service);
+});
+
+const content = frozenContentOf([
+  { role: 'user', content: 'Hello' },
+  { role: 'assistant', content: 'Hi.' },
+  {
+    role: 'user',
+    content: `Pay ${IBAN}`,
+    fileData: [{ name: 'invoice.txt', content: `Account ${IBAN}` }]
+  }
+]);
+const file = (user = USERS.alice, chatId = 'chat-1') =>
+  service.create({
+    user,
+    chatId,
+    appId: 'desk',
+    modelId: 'cloud',
+    level: 'confidential',
+    because: 'rule',
+    kinds: ['iban'],
+    reason: 'Needs the cloud model',
+    content
+  });
+
+describe('the service', () => {
+  it('keeps one open request per person and chat', async () => {
+    const first = await file();
+    assert.equal(first.id, reviewIdFor('alice', 'chat-1'));
+    assert.equal(first.status, 'open');
+    assert.equal(first.content.messages[2].files[0].name, 'invoice.txt');
+    await assert.rejects(file(), { code: 'REVIEW_EXISTS' });
+    // Another chat, or another person, is another request.
+    await file(USERS.alice, 'chat-2');
+    await file(USERS.bob, 'chat-1');
+  });
+
+  it('lets a closed request be replaced by a new one', async () => {
+    const first = await file();
+    await service.decide(first.id, { decision: 'rejected', admin: USERS.admin });
+    const second = await file();
+    assert.equal(second.status, 'open');
+  });
+
+  it('drops the shared copy on withdrawal, only for the requester', async () => {
+    const review = await file();
+    await assert.rejects(service.withdraw(review.id, USERS.bob), { code: 'REVIEW_NOT_FOUND' });
+    const withdrawn = await service.withdraw(review.id, USERS.alice);
+    assert.equal(withdrawn.status, 'withdrawn');
+    assert.equal(withdrawn.content, null);
+    await assert.rejects(service.withdraw(review.id, USERS.alice), { code: 'REVIEW_CLOSED' });
+  });
+
+  it('lets nobody decide their own request', async () => {
+    const review = await file(USERS.admin);
+    await assert.rejects(service.decide(review.id, { decision: 'approved', admin: USERS.admin }), {
+      code: 'REVIEW_OWN_REQUEST'
+    });
+    const decided = await service.decide(review.id, { decision: 'approved', admin: USERS.admin2 });
+    assert.equal(decided.decidedBy.id, 'admin2');
+  });
+
+  it('grants an approval for its days only', async () => {
+    const review = await file();
+    const approved = await service.decide(review.id, {
+      decision: 'approved',
+      admin: USERS.admin,
+      approvalDays: 7
+    });
+    assert.deepEqual(service.approvalOf(approved), {
+      modelId: 'cloud',
+      level: 'confidential',
+      reviewId: review.id
+    });
+    clock.now += 8 * DAY;
+    assert.equal(service.approvalOf(approved), null);
+    assert.equal(service.approvalOf({ ...approved, status: 'rejected' }), null);
+  });
+
+  it('drops the shared copy after the retention time, on the next read', async () => {
+    const review = await file();
+    await service.decide(review.id, { decision: 'rejected', admin: USERS.admin });
+    clock.now += 29 * DAY;
+    assert.ok((await service.get(review.id, { retentionDays: 30 })).content);
+    clock.now += 2 * DAY;
+    const later = await service.get(review.id, { retentionDays: 30 });
+    assert.equal(later.content, null);
+    assert.ok(later.contentDeletedAt);
+    assert.equal((await service.get(review.id)).content, null, 'the drop was written');
+  });
+
+  it('keeps a single attached file, given as an object, in the shared copy', () => {
+    const one = frozenContentOf([
+      { role: 'user', content: 'See file', fileData: { name: 'a.txt', content: `IBAN ${IBAN}` } }
+    ]);
+    assert.deepEqual(one.messages[0].files, [{ name: 'a.txt', text: `IBAN ${IBAN}` }]);
+  });
+
+  it('drops copies past their retention when the list is read', async () => {
+    const review = await file();
+    await service.decide(review.id, { decision: 'rejected', admin: USERS.admin });
+    clock.now += 31 * DAY;
+    const [listed] = await service.list({ retentionDays: 30 });
+    assert.equal(listed.hasContent, false);
+    assert.equal((await service.get(review.id)).content, null, 'the drop was written');
+  });
+
+  it('drops the copy when the chat is deleted under another owner id', async () => {
+    const review = await file();
+    // Pseudonymized identity mode: the chat's owner id is not the user id.
+    assert.equal(await service.forgetChat('usr_hash', 'chat-1'), true);
+    const after = await service.get(review.id);
+    assert.equal(after.status, 'withdrawn');
+    assert.equal(after.content, null);
+  });
+
+  it('drops the copy when the chat is deleted and forgets a deleted account', async () => {
+    const review = await file();
+    assert.equal(await service.forgetChat('alice', 'chat-1'), true);
+    const after = await service.get(review.id);
+    assert.equal(after.status, 'withdrawn');
+    assert.equal(after.content, null);
+    await file(USERS.alice, 'chat-2');
+    assert.equal(await service.forgetUser('alice'), 2);
+    assert.equal(await service.get(review.id), null);
+  });
+});
+
+describe('an approval in enforce mode', () => {
+  const pick = approval =>
+    enforceManualPick({
+      policy,
+      user: USERS.alice,
+      app: null,
+      appId: 'desk',
+      models: MODELS,
+      modelId: 'cloud',
+      messages: [{ role: 'user', content: `Pay ${IBAN}` }],
+      approval
+    });
+
+  it('blocks and offers to ask without one', () => {
+    const result = pick(null);
+    assert.equal(result.outcome, 'blocked');
+    assert.equal(result.refusal.details.canRequestReview, true);
+  });
+
+  it('passes the model it names up to the level the admin saw', () => {
+    const result = pick({ modelId: 'cloud', level: 'confidential', reviewId: 'rrev_x' });
+    assert.equal(result.outcome, 'approved');
+    assert.equal(result.pass.chatLevel, 'confidential');
+    assert.equal(result.pass.heldLevel, 'public', 'helper calls stay at the model clearance');
+    assert.deepEqual(result.pass.override, {
+      kind: 'approved',
+      level: 'confidential',
+      reviewId: 'rrev_x'
+    });
+  });
+
+  it('does not cover another model or a higher level', () => {
+    assert.equal(
+      pick({ modelId: 'onprem', level: 'confidential', reviewId: 'r' }).outcome,
+      'blocked'
+    );
+    assert.equal(pick({ modelId: 'cloud', level: 'internal', reviewId: 'r' }).outcome, 'blocked');
+  });
+
+  it('is not offered when the admin switched requests off', () => {
+    const result = enforceManualPick({
+      policy: { ...policy, review: { ...policy.review, enabled: false } },
+      user: USERS.alice,
+      appId: 'desk',
+      models: MODELS,
+      modelId: 'cloud',
+      messages: [{ role: 'user', content: `Pay ${IBAN}` }]
+    });
+    assert.equal(result.refusal.details.canRequestReview, false);
+  });
+});
+
+describe('the routes', () => {
+  it('shows the person their own request, and nobody else', async () => {
+    const review = await file();
+    const mine = await as('alice', 'get', '/api/routing-reviews?chatId=chat-1');
+    assert.equal(mine.status, 200);
+    assert.equal(mine.body.items[0].id, review.id);
+    assert.equal(mine.body.items[0].content, undefined, 'the copy is not sent back');
+    assert.equal(mine.body.nextCursor, null);
+    assert.deepEqual((await as('bob', 'get', '/api/routing-reviews?chatId=chat-1')).body.items, []);
+    assert.equal((await as('bob', 'get', `/api/routing-reviews/${review.id}`)).status, 404);
+    assert.equal((await request(app).get(`/api/routing-reviews/${review.id}`)).status, 401);
+  });
+
+  it('lets the person withdraw', async () => {
+    const review = await file();
+    assert.equal(
+      (await as('bob', 'post', `/api/routing-reviews/${review.id}/_withdraw`)).status,
+      404,
+      'nobody else can withdraw it'
+    );
+    const res = await as('alice', 'post', `/api/routing-reviews/${review.id}/_withdraw`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.status, 'withdrawn');
+    assert.equal(
+      (await as('alice', 'post', `/api/routing-reviews/${review.id}/_withdraw`)).status,
+      409
+    );
+  });
+
+  it('refuses people who are not admins on the admin routes', async () => {
+    assert.equal((await as('alice', 'get', '/api/admin/routing-reviews')).status, 403);
+  });
+
+  it('lists requests without their copy and audits each read of one', async () => {
+    const since = new Date().toISOString();
+    const review = await file();
+    const list = await as('admin', 'get', '/api/admin/routing-reviews');
+    assert.equal(list.status, 200);
+    assert.equal(list.body.openCount, 1);
+    assert.equal(list.body.items[0].content, undefined);
+    assert.equal(list.body.items[0].hasContent, true);
+    assert.equal(list.body.items[0].modelName, 'Cloud');
+
+    const detail = await as('admin', 'get', `/api/admin/routing-reviews/${review.id}`);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.ownRequest, false);
+    const marked = detail.body.findings[2];
+    assert.equal(marked.content.length, 1);
+    assert.equal(marked.content[0].kind, 'iban');
+    const { start, end } = marked.content[0];
+    assert.equal(detail.body.content.messages[2].content.slice(start, end), IBAN);
+    assert.equal(marked.files[0].length, 1);
+
+    await flushAuditLog();
+    const { entries } = await queryAuditLog({ resource: 'modelRouting' });
+    const read = entries.find(
+      entry => entry.action === 'read' && entry.ts >= since && entry.resourceId === review.id
+    );
+    assert.ok(read, 'the read is audited');
+    assert.equal(read.resourceId, review.id);
+  });
+
+  it('approves and rejects with a reason from the list, and audits both', async () => {
+    const since = new Date().toISOString();
+    const review = await file();
+    const own = await file(USERS.admin, 'chat-9');
+    assert.equal(
+      (await as('admin', 'post', `/api/admin/routing-reviews/${own.id}/_approve`)).status,
+      403
+    );
+    const approved = await as(
+      'admin',
+      'post',
+      `/api/admin/routing-reviews/${review.id}/_approve`
+    ).send({
+      note: 'For this contract only'
+    });
+    assert.equal(approved.status, 200);
+    assert.equal(approved.body.status, 'approved');
+    assert.equal(approved.body.note, 'For this contract only');
+    assert.equal(Date.parse(approved.body.approvedUntil) - clock.now, 7 * DAY);
+    assert.equal(
+      (
+        await as('admin', 'post', `/api/admin/routing-reviews/${review.id}/_reject`).send({
+          rejectReason: 'other'
+        })
+      ).status,
+      409
+    );
+
+    const other = await file(USERS.bob);
+    assert.equal(
+      (
+        await as('admin', 'post', `/api/admin/routing-reviews/${other.id}/_reject`).send({
+          rejectReason: 'because'
+        })
+      ).status,
+      400
+    );
+    const rejected = await as(
+      'admin',
+      'post',
+      `/api/admin/routing-reviews/${other.id}/_reject`
+    ).send({
+      rejectReason: 'use_approved_model'
+    });
+    assert.equal(rejected.body.status, 'rejected');
+    assert.equal(rejected.body.rejectReason, 'use_approved_model');
+
+    await flushAuditLog();
+    const { entries } = await queryAuditLog({ resource: 'modelRouting' });
+    const decisions = entries.filter(
+      entry =>
+        entry.action === 'requestDecision' &&
+        entry.ts >= since &&
+        [review.id, other.id].includes(entry.resourceId)
+    );
+    assert.equal(decisions.length, 2);
+  });
+});

@@ -86,15 +86,29 @@ export function decryptPlatformSecrets(platformData) {
       });
     }
   }
+  if (platformData.opensearch && typeof platformData.opensearch === 'object') {
+    for (const field of OPENSEARCH_SECRET_FIELDS) {
+      if (platformData.opensearch[field]) {
+        platformData.opensearch[field] = decryptIfEncrypted(platformData.opensearch[field], {
+          configPath: 'config/platform.json',
+          setting: `opensearch.${field}`
+        });
+      }
+    }
+  }
   return platformData;
 }
+
+/** The secrets of the shared OpenSearch connection (`platform.opensearch`). */
+const OPENSEARCH_SECRET_FIELDS = Object.freeze(['password', 'apiKey']);
 
 /**
  * The inverse of {@link decryptPlatformSecrets}, for the way back to disk.
  *
  * The runtime cache holds the Azure Speech subscription key and the OTLP
  * exporter headers decrypted, and an admin save sends new values in plain
- * text, so a write would store them in plain text. This encrypts them, and
+ * text, so a write would store them in plain text. This encrypts them, the
+ * password and API key of the shared OpenSearch connection (`opensearch`), and
  * the S3 secret access key of the blob storage (`storage.blobs.s3`), which an
  * operator writes into the file by hand; an environment variable placeholder
  * (`${NAME}`) and a value that is already encrypted stay as they are, so
@@ -114,7 +128,15 @@ export async function encryptPlatformSecrets(platformData) {
   const keyNeedsEncryption = needsEncryption(key);
   const s3Secret = platformData?.storage?.blobs?.s3?.secretAccessKey;
   const s3SecretNeedsEncryption = needsEncryption(s3Secret);
-  if (!keyNeedsEncryption && !headerNeedsEncryption && !s3SecretNeedsEncryption) {
+  const openSearchSecrets = OPENSEARCH_SECRET_FIELDS.filter(field =>
+    needsEncryption(platformData?.opensearch?.[field])
+  );
+  if (
+    !keyNeedsEncryption &&
+    !headerNeedsEncryption &&
+    !s3SecretNeedsEncryption &&
+    openSearchSecrets.length === 0
+  ) {
     return platformData;
   }
   // The file is also saved early in startup (migrations), before the server
@@ -167,6 +189,20 @@ export async function encryptPlatformSecrets(platformData) {
             secretAccessKey: tokenStorageService.encryptString(s3Secret)
           }
         }
+      }
+    };
+  }
+  if (openSearchSecrets.length > 0) {
+    next = {
+      ...next,
+      opensearch: {
+        ...next.opensearch,
+        ...Object.fromEntries(
+          openSearchSecrets.map(field => [
+            field,
+            tokenStorageService.encryptString(next.opensearch[field])
+          ])
+        )
       }
     };
   }

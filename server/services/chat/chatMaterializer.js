@@ -262,6 +262,8 @@ function failedError(info) {
     ...(Number.isInteger(failure?.upstreamStatus)
       ? { upstreamStatus: failure.upstreamStatus }
       : {}),
+    // The model another one could answer with (#4516): a reopened chat still offers it.
+    ...(typeof failure?.failoverModel === 'string' ? { failoverModel: failure.failoverModel } : {}),
     // What the run needs from its owner (a call whose outcome is unknown): ids only.
     ...(needsOfError(info.needs) ? { needs: needsOfError(info.needs) } : {})
   };
@@ -727,7 +729,8 @@ export async function settleAssistantTurn({
   onlyIfUnanswered: unlessAnswered = false,
   supersedeMessageId = null,
   runLog = null,
-  takeLeftover = null
+  takeLeftover = null,
+  personId = null
 }) {
   const outcome = { message: null, skipped: false, released: false };
   if (!repository) return outcome;
@@ -1005,7 +1008,8 @@ export async function settleAssistantTurn({
         content,
         repository,
         watched: clientConnected === true,
-        tainted
+        tainted,
+        personId
       });
     }
     return outcome;

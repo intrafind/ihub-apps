@@ -29,7 +29,7 @@ import { modelFileOf, modelSpecsFrom } from '../../tests/evals/agents/models.mjs
 import { AGENT_END_STATES as SERVER_END_STATES } from '../services/agents/agentChats.js';
 import { FINISH_RUN_TOOL_ID } from '../services/agents/agentToolIds.js';
 import { PLAN_SET_TOOL_ID } from '../services/agents/planToolIds.js';
-import { FINISH_RUN, PLAN_SET } from '../../tests/evals/agents/measure.mjs';
+import { FINISH_RUN, IFINDER_SEARCH, PLAN_SET } from '../../tests/evals/agents/measure.mjs';
 
 let nextCall = 0;
 const call = toolId => ({
@@ -619,5 +619,56 @@ describe('models of the environment', () => {
       text,
       'call <redacted> on <redacted> with <redacted> and <redacted> via api.openai.com'
     );
+  });
+
+  it('scrubs a secret endpoint in its JSON-escaped form too', () => {
+    const url = 'https://gpu.example.com/v1?q="team"&path=a\\b';
+    const json = JSON.stringify({ url, host: 'gpu.example.com' });
+    const text = scrub(json, secretsOf([{ url, urlSecret: true }]));
+    assert.equal(text, '{"url":"<redacted>","host":"<redacted>"}');
+  });
+});
+
+describe('measureRuns: iFinder hits', () => {
+  const search = (preview, error) => {
+    const c = call(IFINDER_SEARCH);
+    return [
+      c,
+      {
+        type: 'tool/result',
+        data: {
+          toolId: IFINDER_SEARCH,
+          name: IFINDER_SEARCH,
+          callId: c.data.callId,
+          resultPreview: preview,
+          ...(error ? { error } : {})
+        }
+      }
+    ];
+  };
+
+  it('adds up the hits of each search', () => {
+    const measured = measureRuns([
+      {
+        runId: 'r',
+        events: [
+          ...search('{"totalFound":0,"results":[]'),
+          ...search('{"totalFound": 3,"results":[{"id":"d1"')
+        ]
+      }
+    ]);
+    assert.equal(measured.searchHits, 3);
+    assert.equal(measured.toolCalls[IFINDER_SEARCH], 2);
+  });
+
+  it('counts no hits for a failed search or one without a count', () => {
+    const measured = measureRuns([
+      {
+        runId: 'r',
+        events: [...search('{"totalFound":5', { message: 'down' }), ...search('no json')]
+      }
+    ]);
+    assert.equal(measured.searchHits, 0);
+    assert.equal(measured.toolErrors, 1);
   });
 });

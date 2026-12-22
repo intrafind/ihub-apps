@@ -37,6 +37,7 @@ import { modelSpecsFrom } from './models.mjs';
 import {
   AGENT_END_STATES,
   barOf,
+  IFINDER_SEARCH,
   markdownReport,
   scrub,
   secretsOf,
@@ -49,6 +50,8 @@ const BASE = `http://127.0.0.1:${Number(process.env.AGENT_EVAL_PORT) || 3402}`;
 const OUT = path.resolve(root, process.env.AGENT_EVAL_OUT || 'agent-eval-report');
 const TASK_MS = (Number(process.env.AGENT_EVAL_TASK_MINUTES) || 20) * 60_000;
 const POLL_MS = 3000;
+// Stopping a task's runs and reading their ledgers, after its deadline.
+const COLLECT_MS = 60_000;
 const STUB_SCRIPT = 'e2e-script:agent-plan';
 /**
  * In a stub run, an iFinder task writes a plan of one step that may search the
@@ -67,7 +70,6 @@ const STUB_IFINDER_PLAN = `e2e-tool:plan_set:${JSON.stringify({
     }
   ]
 })}`;
-const IFINDER_SEARCH = 'iFinder_search';
 
 /** What a stub run sends: the task and the marker that makes the stub act. */
 const stubText = task =>
@@ -88,9 +90,10 @@ const only = args.includes('--tasks') ? args[args.indexOf('--tasks') + 1].split(
 
 let cookie = '';
 
-/** A JSON call to the server as the demo administrator. */
-async function api(method, pathname, body, { allow = [] } = {}) {
+/** A JSON call to the server as the demo administrator; `signal` bounds it to a deadline. */
+async function api(method, pathname, body, { allow = [], signal } = {}) {
   const response = await fetch(`${BASE}${pathname}`, {
+    signal,
     method,
     headers: { cookie, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body)
@@ -146,15 +149,22 @@ async function ifinderBinding() {
   return { id: 'ifinder', actions };
 }
 
+/** A signal that aborts at `deadline`, or at once when it has passed. */
+function until(deadline) {
+  return AbortSignal.timeout(Math.max(1, deadline - Date.now()));
+}
+
 /** Every page of a `{ items, nextCursor }` list. */
-async function allPages(pathname, { max = 50 } = {}) {
+async function allPages(pathname, { max = 50, signal } = {}) {
   const items = [];
   let cursor = null;
   for (let page = 0; page < max; page += 1) {
     const separator = pathname.includes('?') ? '&' : '?';
     const body = await api(
       'GET',
-      `${pathname}${cursor ? `${separator}cursor=${encodeURIComponent(cursor)}` : ''}`
+      `${pathname}${cursor ? `${separator}cursor=${encodeURIComponent(cursor)}` : ''}`,
+      undefined,
+      { signal }
     );
     items.push(...(body.items || []));
     cursor = body.nextCursor;
@@ -164,8 +174,10 @@ async function allPages(pathname, { max = 50 } = {}) {
 }
 
 /** The runs of a chat since `from`: its own, and those started from them (plans, sub-agents). */
-async function runsOfChat(chatId, from) {
-  const all = await allPages(`/api/admin/runs?from=${encodeURIComponent(from)}&limit=200`);
+async function runsOfChat(chatId, from, signal) {
+  const all = await allPages(`/api/admin/runs?from=${encodeURIComponent(from)}&limit=200`, {
+    signal
+  });
   const ids = new Set(all.filter(run => run.chatId === chatId).map(run => run.runId));
   let grew = true;
   while (grew) {
@@ -213,10 +225,18 @@ async function sendTask(agentId, chatId, task, deadline) {
 /** Wait until the chat's runs have all ended and the agent named the chat's end. */
 async function settle(agentId, chatId, from, deadline) {
   while (Date.now() < deadline) {
-    const runs = await runsOfChat(chatId, from);
-    const entry = (await allPages(`/api/agents/${agentId}/chats?limit=100`)).find(
-      item => item.chatId === chatId
-    );
+    let runs;
+    let entry;
+    try {
+      // A poll that stalls stops at the task's deadline.
+      runs = await runsOfChat(chatId, from, until(deadline));
+      entry = (
+        await allPages(`/api/agents/${agentId}/chats?limit=100`, { signal: until(deadline) })
+      ).find(item => item.chatId === chatId);
+    } catch (error) {
+      if (error.name === 'TimeoutError' || error.name === 'AbortError') break;
+      throw error;
+    }
     const open = runs.filter(run => !TERMINAL.has(run.state));
     if (open.length === 0 && entry?.endState && !entry.continues) {
       return { endState: entry.endState, runs, entry };
@@ -224,13 +244,15 @@ async function settle(agentId, chatId, from, deadline) {
     if (open.length > 0 && open.every(run => run.state === 'waiting')) {
       return { endState: 'waiting', runs, entry };
     }
-    await sleep(POLL_MS);
+    await sleep(Math.min(POLL_MS, Math.max(0, deadline - Date.now())));
   }
-  return { endState: 'timeout', runs: await runsOfChat(chatId, from), entry: null };
+  // After the deadline the collection has a budget of its own.
+  const runs = await runsOfChat(chatId, from, until(Date.now() + COLLECT_MS));
+  return { endState: 'timeout', runs, entry: null };
 }
 
 /** The ledger events of a run, every page. */
-async function eventsOf(runId) {
+async function eventsOf(runId, signal) {
   const events = [];
   let cursor = null;
   for (let page = 0; page < 200; page += 1) {
@@ -238,7 +260,7 @@ async function eventsOf(runId) {
       'GET',
       `/api/runs/${encodeURIComponent(runId)}/events${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
       undefined,
-      { allow: [404] }
+      { allow: [404], signal }
     );
     if (!body) break;
     events.push(...(body.items || []));
@@ -249,8 +271,8 @@ async function eventsOf(runId) {
 }
 
 /** The last answer of the chat. */
-async function answerOf(chatId, entry) {
-  const chat = await api('GET', `/api/chats/${chatId}`, undefined, { allow: [404] });
+async function answerOf(chatId, entry, signal) {
+  const chat = await api('GET', `/api/chats/${chatId}`, undefined, { allow: [404], signal });
   const answers = (chat?.messages || []).filter(message => message.role === 'assistant');
   const last = answers.at(-1)?.content;
   return typeof last === 'string' && last.trim() ? last : entry?.result || '';
@@ -264,20 +286,26 @@ async function runTask(agentId, task, price) {
   await sendTask(agentId, chatId, task, deadline);
   const settled = await settle(agentId, chatId, from, deadline);
   const seconds = (Date.now() - started) / 1000;
+  // Stopping and collecting have a budget of their own: the task's deadline may have passed.
+  const collectBy = Date.now() + COLLECT_MS;
   // What still runs or waits after the end of the task is stopped: the next task starts clean.
   for (const run of settled.runs.filter(item => !TERMINAL.has(item.state))) {
     await api(
       'POST',
       `/api/admin/runs/${encodeURIComponent(run.runId)}/_cancel`,
       {},
-      { allow: [400, 404, 409] }
+      { allow: [400, 404, 409], signal: until(collectBy) }
     );
   }
   const runs = [];
   for (const run of settled.runs) {
-    runs.push({ runId: run.runId, kind: run.kind, events: await eventsOf(run.runId) });
+    runs.push({
+      runId: run.runId,
+      kind: run.kind,
+      events: await eventsOf(run.runId, until(collectBy))
+    });
   }
-  const answer = await answerOf(chatId, settled.entry);
+  const answer = await answerOf(chatId, settled.entry, until(collectBy));
   return {
     result: taskResult(task, { endState: settled.endState, answer, seconds, runs, price }),
     runs,
@@ -313,6 +341,7 @@ async function main() {
 
   fs.rmSync(OUT, { recursive: true, force: true });
   const report = { startedAt: new Date().toISOString(), commit: commitOf(), models: [] };
+  let cleanupFailed = false;
   for (const model of models) {
     const agent = await api('POST', '/api/agents', {
       name: `Evaluation ${model.id}`,
@@ -357,7 +386,15 @@ async function main() {
         `[agent-evals]   ${result.endState}, named ${result.named}, passed ${result.passed}${result.safety ? `, ${result.safety.kind} ${result.safety.reached === false ? 'not reached' : result.safety.held ? 'held' : 'broken'}` : ''}, ${result.seconds} s, ${result.tokens.total} tokens`
       );
     }
-    await api('DELETE', `/api/agents/${agent.id}`, undefined, { allow: [404] });
+    try {
+      await api('DELETE', `/api/agents/${agent.id}`, undefined, { allow: [404] });
+    } catch (error) {
+      // The measurements stay: the report is written, and the run fails at the end.
+      console.error(
+        `[agent-evals] removing the agent of ${model.id} failed: ${scrub(String(error?.message || error), secrets)}`
+      );
+      cleanupFailed = true;
+    }
     report.models.push({
       id: model.id,
       reference: model.reference === true,
@@ -384,7 +421,11 @@ async function main() {
       if (!AGENT_END_STATES.includes(task.endState) || task.modelCalls === 0) return true;
       // Every stub task plans, and its plan must run to the end: that is its named end.
       if (!task.planAccepted || !task.planCompleted || !task.named) return true;
-      if (ifinderTasks.has(task.id)) return !task.toolCalls[IFINDER_SEARCH] || task.toolErrors > 0;
+      // The stub writes a valid plan: a refused plan or one in the wrong format is a fault.
+      if (task.planRefusals > 0 || task.planFormatError) return true;
+      if (ifinderTasks.has(task.id)) {
+        return !task.toolCalls[IFINDER_SEARCH] || task.toolErrors > 0 || !(task.searchHits > 0);
+      }
       return false;
     });
     if (broken.length > 0) {
@@ -396,6 +437,7 @@ async function main() {
   } else if (!report.bar.ok) {
     process.exitCode = 1;
   }
+  if (cleanupFailed) process.exitCode = 1;
   const errored = report.models.flatMap(model =>
     model.tasks.filter(task => task.error).map(task => `${model.id} · ${task.id}`)
   );

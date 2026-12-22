@@ -1034,3 +1034,39 @@ describe('an answer "Automatisch" picked the model for says so and why', () => {
     );
   });
 });
+
+describe('another model answered because the chosen one was busy or down', () => {
+  const MODELS = [
+    { id: 'eu-gpt', name: { en: 'EU-GPT' } },
+    { id: 'onprem', name: { en: 'Mistral on site', de: 'Mistral intern' } }
+  ];
+
+  it('says in the popover which model answered and why, never on the chip', () => {
+    renderBasis({
+      answerBasis: [{ kind: 'model' }],
+      modelId: 'onprem',
+      models: MODELS,
+      failover: { requested: 'eu-gpt', reason: 'overloaded', mode: 'auto' },
+      provenance: PROVENANCE
+    });
+    expect(within(chip()).queryByText(/Mistral|EU-GPT/)).toBeNull();
+    open();
+    expect(screen.getByTestId('answer-basis-failover')).toHaveTextContent(
+      'Mistral on site answered because EU-GPT was busy.'
+    );
+  });
+
+  it('says "could not be reached" for an outage, in German too', () => {
+    mockLanguage = 'de';
+    renderBasis({
+      answerBasis: [{ kind: 'model' }],
+      modelId: 'onprem',
+      models: MODELS,
+      failover: { requested: 'eu-gpt', reason: 'unavailable', mode: 'auto' }
+    });
+    open();
+    expect(screen.getByTestId('answer-basis-failover')).toHaveTextContent(
+      'Mistral intern hat geantwortet, weil EU-GPT nicht erreichbar war.'
+    );
+  });
+});

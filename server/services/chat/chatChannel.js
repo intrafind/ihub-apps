@@ -120,6 +120,11 @@ export function createChatChannel({ chatId, runId = null, stream }) {
     // provider-run web search — as the loop reported them (`ctx.addSources`).
     onSources(frame) {
       emit(SSE_V2_EVENTS.SOURCES_ADDED, frame);
+    },
+    // A content guardrail on a tool call (#4434): a call it stopped, a result
+    // it withheld, arguments it masked (the ledger has it from the loop).
+    onGuardrailNotice(notice) {
+      emit(SSE_V2_EVENTS.GUARDRAIL_NOTICE, notice);
     }
   };
 }

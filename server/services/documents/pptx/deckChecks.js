@@ -83,7 +83,7 @@ export function deckWarnings(slides) {
 
   const unfinished = [];
   slides.forEach((slide, index) => {
-    const { notes: _notes, ...content } = slide;
+    const { notes: _notes, layoutName: _layoutName, ...content } = slide;
     const hit = stringsOf(content).map(placeholderIn).find(Boolean);
     if (hit) unfinished.push({ n: index + 1, text: hit });
   });

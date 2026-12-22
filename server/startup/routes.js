@@ -38,6 +38,7 @@ import registerMcpServerRoutes from '../routes/mcpServer.js';
 import registerSwaggerRoutes from '../routes/swagger.js';
 import registerWorkflowRoutes from '../routes/workflow/index.js';
 import registerRunRoutes from '../routes/runs.js';
+import registerNotificationRoutes from '../routes/notifications.js';
 import registerStoredChatRoutes from '../routes/chats.js';
 import registerChatShareRoutes from '../routes/chatShares.js';
 import registerShareEmbedPageRoutes from '../routes/shareEmbedPage.js';
@@ -48,6 +49,7 @@ import { startChatRetentionSweep } from '../services/chat/chatRetention.js';
 import { startProjectRetentionSweep } from '../services/projects/projectRetention.js';
 import { startProvenanceRetentionSweep } from '../services/provenance/provenanceRetention.js';
 import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corpusRetention.js';
+import { startNotificationRetentionSweep } from '../services/notifications/notificationRetention.js';
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
 import { registerCheckpointResume } from '../services/workflow/checkpointResume.js';
 import { registerStepAnswers } from '../services/workflow/v2/questions.js';
@@ -75,6 +77,7 @@ import personalApiKeyRoutes from '../routes/integrations/personalApiKeys.js';
 import connectionRoutes from '../routes/integrations/connections.js';
 import userIntegrationRoutes from '../routes/integrations/userIntegrations.js';
 import integrationRequestRoutes from '../routes/integrations/integrationRequests.js';
+import routingReviewRoutes from '../routes/routing/routingReviews.js';
 import integrationScopeRoutes from '../routes/integrations/scopes.js';
 import integrationFilesRoutes from '../routes/integrations/files.js';
 import nextcloudEmbedRoutes from '../routes/integrations/nextcloudEmbed.js';
@@ -137,6 +140,7 @@ const ROUTE_STEPS = [
   app => registerAgentRoutes(app),
   app => registerTriggerRoutes(app),
   app => registerRunRoutes(app),
+  app => registerNotificationRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>
     registerStoredChatRoutes(app, { getLocalizedError, DEFAULT_TIMEOUT }),
   app => registerChatShareRoutes(app),
@@ -180,6 +184,8 @@ const ROUTE_STEPS = [
       startProvenanceRetentionSweep();
       // Crawls of the Website Corpus older than their 14 days, also of people who stopped using it.
       startWebsiteCorpusRetentionSweep();
+      // Notifications past their 30 days, also of people who get no new ones.
+      startNotificationRetentionSweep();
       // What the cleanup of a deleted user could not finish (a failed step, or
       // a process that ended during it) runs again. In the background.
       retryUserCleanupsAtBoot().catch(error =>
@@ -200,6 +206,8 @@ const ROUTE_STEPS = [
   // Requests for catalog integrations (GET/POST /api/integrations/requests), before
   // the user integrations, whose GET /:id hands ids it does not know on.
   app => app.use(buildApiPath('/integrations/requests'), integrationRequestRoutes),
+  // A person's own approval requests of automatic model routing.
+  app => app.use(buildApiPath('/routing-reviews'), routingReviewRoutes),
   app => app.use(buildApiPath('/integrations'), userIntegrationRoutes),
   // Documents by reference from an installed integration (the `files` capability).
   app => app.use(buildApiPath('/integrations'), integrationFilesRoutes),

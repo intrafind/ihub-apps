@@ -1,0 +1,75 @@
+name: Set up Node.js and dependencies
+description: >-
+  Install Node.js, the exact dependencies of the root, client and server lockfiles,
+  and optionally Playwright browsers from a cache. Shared by the PR and nightly test jobs.
+
+# npm ci, not `npm run install:all`: install:all runs `npm install`, which may resolve
+# versions the lockfiles do not name, so CI could pass on a tree nobody else installs.
+# Not for jobs that publish artifacts: the npm and browser caches are written by PR runs
+# (zizmor cache-poisoning); release workflows set up Node.js themselves without a cache.
+inputs:
+  node-version:
+    description: Node.js version.
+    required: false
+    default: '26'
+  playwright-browsers:
+    description: >-
+      Space-separated Playwright browsers to install (for example "chromium").
+      Empty installs none.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: 'npm'
+        cache-dependency-path: |
+          package-lock.json
+          client/package-lock.json
+          server/package-lock.json
+
+    - name: Install dependencies
+      shell: bash
+      # --ignore-scripts: no dependency runs code at install time. None of the
+      # tests needs one: onnxruntime-node ships its CPU binary in the package, and
+      # its install script only fetches the CUDA build.
+      run: |
+        npm ci --ignore-scripts
+        npm ci --ignore-scripts --prefix client
+        npm ci --ignore-scripts --prefix server
+
+    - name: Read the Playwright version
+      id: playwright
+      if: inputs.playwright-browsers != ''
+      shell: bash
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+    - name: Restore Playwright browsers
+      id: browser-cache
+      if: inputs.playwright-browsers != ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ inputs.playwright-browsers }}
+
+    - name: Install Playwright browsers
+      if: inputs.playwright-browsers != '' && steps.browser-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        BROWSERS: ${{ inputs.playwright-browsers }}
+      # --no-install: use the Playwright version pinned by the lockfile, never fetch one on demand.
+      # shellcheck disable=SC2086 # BROWSERS is a space-separated list
+      run: npx --no-install playwright install --with-deps $BROWSERS
+
+    - name: Install the browsers' system packages
+      # The cache holds the browsers, not the OS packages they need.
+      if: inputs.playwright-browsers != '' && steps.browser-cache.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        BROWSERS: ${{ inputs.playwright-browsers }}
+      # shellcheck disable=SC2086
+      run: npx --no-install playwright install-deps $BROWSERS

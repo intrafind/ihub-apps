@@ -478,6 +478,14 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   integrationRequestsHidden: 'integration-requests-hidden',
   /**
+   * Approval requests of automatic model routing: a person whose message was
+   * blocked asks an admin to approve a model for one chat and shares a frozen
+   * copy of the chat. One document per (user, chat), keyed `rrev_<hash>` and
+   * owned by the requester; the shared copy is deleted on withdrawal and some
+   * days after the decision.
+   */
+  routingReviews: 'routing-reviews',
+  /**
    * What the website corpus sizer crawled for a user, keyed by corpus id and
    * owned by the user: the document holds the settings and the progress, the
    * blobs of the same namespace the URL list (`<id>__urls`) and the extracted
@@ -511,6 +519,33 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * failed, so the next start runs them again. Removed once every step ran.
    */
   userCleanups: 'user-cleanups',
+  /**
+   * Notifications of the notification center: one document per notification,
+   * created create-only and never changed, keyed `<inverted time>-<id>` so a
+   * listing of one owner's notifications is newest first, and filed under the
+   * person it is for. `services/notifications/NotificationStore.js`.
+   */
+  userNotifications: 'user-notifications',
+  /**
+   * What each person did with their notifications (read, removed) and the
+   * sources they muted: one document per person, keyed by a hash of the id,
+   * changed by compare-and-set.
+   */
+  userNotificationState: 'user-notification-state',
+  /**
+   * One marker per event that produced a notification, created create-only
+   * before the notification: of two workers that see the same event, one
+   * writes it. Keyed by a hash of the person and the event, filed under the
+   * person.
+   */
+  notificationDedupe: 'notification-dedupe',
+  /**
+   * Announcements an admin wrote for everyone or some groups
+   * (`services/notifications/AnnouncementStore.js`), one document per
+   * announcement, filed under `system`. Who read or hid one is in the
+   * reader's `user-notification-state`.
+   */
+  announcements: 'announcements',
   /**
    * Guardrail evaluation runs (#4433): one document per run (state, progress,
    * scores; offsets and kinds only, never text), and per run one blob

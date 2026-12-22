@@ -49,9 +49,21 @@ import { getIntegrationConnectionService } from '../integrations/auth/Integratio
 import { resolveChatScopes, resolveChatSearches } from '../integrations/scopes/index.js';
 import { appendMcpAppContext, renderMcpAppContext } from '../mcp/mcpAppContext.js';
 import { startAgentProcedure, tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
-import { observeSensitivity } from '../routing/observeTurn.js';
+import { candidateModels, observeSensitivity } from '../routing/observeTurn.js';
+import { failoverNeeds, mayTakeOver } from '../routing/failover.js';
+import { CLEARANCE_REFUSAL, enforceManualPick } from '../routing/enforceTurn.js';
+import {
+  frozenContentOf,
+  getRoutingReviewService,
+  publicReviewOf,
+  REVIEW_STATUSES
+} from '../routing/RoutingReviewService.js';
+import { routingModeFor } from '../routing/routingPolicy.js';
+import { recordRoutingAssessment, recordRoutingReview } from '../../telemetry/metrics.js';
+import { logAudit } from '../AuditLogService.js';
 import {
   checkStoredRoute,
+  judgeChatTurn,
   lastRoutedModelOf,
   routeChatTurn,
   routerAvailability
@@ -1192,6 +1204,307 @@ async function checkGuardrails(draft) {
 }
 
 /**
+ * An accepted failover offer (#4516): the person chose the model offered
+ * when theirs was busy or down. Checked again now, against the config as it
+ * is: the model offered must still be one the person may use in this app, and
+ * still be allowed to take over from the model that failed (never less
+ * trusted, never outside the house for an internal model, cleared for the
+ * chat's level). Otherwise the turn is refused; it is never sent to another
+ * model in its place.
+ *
+ * @param {Object} draft
+ * @returns {Promise<{refusal: TurnRefusal}|null>}
+ */
+async function checkFailoverOffer(draft) {
+  const { request, settings } = draft;
+  const from = typeof request.failoverFrom === 'string' ? request.failoverFrom : null;
+  const offeredId = settings.modelId;
+  if (!from || !offeredId || from === offeredId || draft.routing || isRouterId(offeredId)) {
+    return null;
+  }
+  const policy = configCache.getModelRouting?.() || null;
+  const models = configCache.getModels()?.data || [];
+  const byId = id => models.find(model => model.id.toLowerCase() === String(id).toLowerCase());
+  const original = byId(from);
+  // Spelled as the person's pick may be: the configured id is kept from here on.
+  const offered = candidateModels(models, draft.chatApp, draft.user).find(
+    model => model.id.toLowerCase() === String(offeredId).toLowerCase()
+  );
+  const chatLevel = (await draft.repository?.getChat?.(request.chatId))?.sensitivity?.level ?? null;
+  const allowed =
+    original &&
+    offered &&
+    mayTakeOver({
+      levels: policy?.levels || [],
+      original,
+      candidate: offered,
+      chatLevel,
+      // What the conversation needs of the model (pictures, its length); the
+      // tools are checked when the request is built.
+      needs: failoverNeeds({ messages: draft.conversation })
+    });
+  if (!allowed) {
+    const message = await draft.getLocalizedError('failoverOfferUnavailable', {}, draft.language);
+    return refused(409, message, { code: 'FAILOVER_OFFER_UNAVAILABLE' });
+  }
+  draft.settings = { ...settings, modelId: offered.id };
+  draft.failover = {
+    model: offered.id,
+    requested: original.id,
+    // Why the first model failed is not sent back with the offer; About this
+    // answer says the person chose the model (`mode: 'ask'`).
+    reason: 'unavailable',
+    mode: 'ask'
+  };
+  return null;
+}
+
+/**
+ * The person's approval request for this chat (`RoutingReviewService`): the
+ * record, whether the person may file one, and the approval it grants now.
+ *
+ * @param {Object} draft
+ * @param {Object} policy
+ * @returns {Promise<{available: boolean, record: Object|null, approval: Object|null}>}
+ */
+async function reviewOfTurn(draft, policy) {
+  const userId = draft.user?.id;
+  const chatId = draft.request.chatId;
+  const available =
+    policy?.review?.enabled !== false &&
+    Boolean(userId) &&
+    !isAnonymousUser(draft.user) &&
+    Boolean(chatId);
+  if (!available) return { available: false, record: null, approval: null };
+  try {
+    const service = getRoutingReviewService();
+    const record = await service.getForChat(userId, chatId, {
+      retentionDays: policy.review?.retentionDays
+    });
+    return { available: true, record, approval: service.approvalOf(record) };
+  } catch (error) {
+    // Without the store the person cannot ask, and no approval applies.
+    logger.warn('Could not read the approval request of a chat', {
+      component: COMPONENT,
+      errorType: error?.code || error?.name
+    });
+    return { available: false, record: null, approval: null };
+  }
+}
+
+/**
+ * The person asks an admin to approve the blocked model for this chat: the
+ * conversation this turn would have sent (the history it includes, the new
+ * message and the text of its files) is shared frozen with the request.
+ * The message is not stored and nothing is sent to a model; a new chat is
+ * kept, empty, so the person can return to it and send again once an admin
+ * approved.
+ *
+ * @param {Object} draft
+ * @param {Object} input
+ * @returns {Promise<{refusal: TurnRefusal}>}
+ */
+async function requestReview(draft, { appId, review, refusal, override }) {
+  const details = refusal.details;
+  const reason = typeof override.reason === 'string' ? override.reason.trim() : '';
+  const possible =
+    refusal.code === CLEARANCE_REFUSAL &&
+    details?.canRequestReview === true &&
+    review.available &&
+    review.record?.status !== REVIEW_STATUSES.OPEN &&
+    Boolean(reason);
+  if (!possible) {
+    const message = await draft.getLocalizedError('routingReviewUnavailable', {}, draft.language);
+    return refused(409, message, { code: 'REVIEW_UNAVAILABLE' });
+  }
+  const record = await getRoutingReviewService().create({
+    user: draft.user,
+    chatId: draft.request.chatId,
+    appId,
+    modelId: details.modelId,
+    level: details.level,
+    because: details.because,
+    kinds: details.kinds,
+    reason,
+    content: frozenContentOf(draft.conversation)
+  });
+  // The chat is kept, still empty, so that the person finds it again in the
+  // history once an admin decided; the message itself is not stored.
+  await draft.repository
+    ?.ensureChat?.({
+      chatId: draft.request.chatId,
+      ownerId: draft.owner?.id,
+      identityMode: draft.owner?.mode,
+      appId,
+      modelId: details.modelId,
+      settings: draft.settings,
+      origin: { createdVia: 'ui' },
+      temporary: draft.temporary === true
+    })
+    .catch(error => {
+      logger.warn('Could not keep the chat of an approval request', {
+        component: COMPONENT,
+        errorType: error?.code || error?.name
+      });
+    });
+  recordRoutingReview({ outcome: 'requested' });
+  logAudit({
+    action: 'request',
+    resource: 'modelRouting',
+    resourceId: record.id,
+    summary: 'A person asked an admin to approve a model for a chat',
+    source: 'web',
+    ...(draft.user ? { actor: draft.user } : {}),
+    details: {
+      modelId: details.modelId,
+      level: details.level,
+      ...(appId ? { appId } : {}),
+      chatId: draft.request.chatId
+    }
+  });
+  const message = await draft.getLocalizedError('routingReviewRequested', {}, draft.language);
+  return refused(409, message, {
+    code: 'ROUTING_REVIEW_REQUESTED',
+    details: { review: publicReviewOf(record) }
+  });
+}
+
+/**
+ * Enforce mode of automatic model routing (`services/routing/enforceTurn.js`):
+ * a model picked by hand must be cleared for how sensitive the chat is. When
+ * it is not, the policy's `manualSelection` decides: the message is refused
+ * with its ways out (nothing is stored or sent), a cleared model answers, or
+ * the person confirms. A way out the person chose (`clearanceOverride`) is
+ * checked here again, stored with the message and audited.
+ *
+ * A routed turn, a woken turn and a resume after a connect are not checked
+ * again. An accepted failover offer is: the offer was checked against the
+ * chat's stored level, the new message may raise it, and the model taking
+ * over must be cleared for that too. A turn rebuilt from its job is checked,
+ * with the way out it was posted with, and is not audited a second time.
+ *
+ * @param {Object} draft
+ * @returns {Promise<{refusal: TurnRefusal}|null>}
+ */
+async function enforceModelClearance(draft) {
+  const { request, settings } = draft;
+  if (draft.routing || request.wake || draft.connectResume?.record) return null;
+  const policy = configCache.getModelRouting?.() || null;
+  const appId = draft.chatApp?.id || request.appId;
+  if (routingModeFor(policy, appId) !== 'enforce') return null;
+  const requested = settings.modelId || draft.chatApp?.preferredModel || null;
+  if (isRouterId(requested)) return null;
+  const models = configCache.getModels()?.data || [];
+  const override = request.clearanceOverride || null;
+  const review = await reviewOfTurn(draft, policy);
+  const chatSensitivity = (await draft.repository?.getChat?.(request.chatId))?.sensitivity;
+  const started = process.hrtime.bigint();
+  const result = enforceManualPick({
+    policy,
+    user: draft.user,
+    app: draft.chatApp,
+    appId,
+    models,
+    modelId: requested,
+    messages: draft.conversation,
+    storedLevel: chatSensitivity?.level ?? null,
+    dismissedRules: chatSensitivity?.dismissedRules || [],
+    override,
+    approval: review.approval
+  });
+  recordRoutingAssessment({
+    mode: 'enforce',
+    outcome: result.outcome,
+    levelRank: result.levelRank,
+    detectorError: result.detectorError,
+    seconds: Number(process.hrtime.bigint() - started) / 1e9
+  });
+  const levels = policy.levels.map(level => level.id);
+  if (draft.failover && !(result.pass && !result.pass.override)) {
+    // The model the person accepted is not cleared for this message: the
+    // offer is gone, as when the model became unavailable.
+    const message = await draft.getLocalizedError('failoverOfferUnavailable', {}, draft.language);
+    return refused(409, message, { code: 'FAILOVER_OFFER_UNAVAILABLE' });
+  }
+  if (result.refusal && override?.kind === 'review') {
+    return requestReview(draft, { appId, review, refusal: result.refusal, override });
+  }
+  if (result.refusal) {
+    const notCleared = result.refusal.code === CLEARANCE_REFUSAL;
+    const message = await draft.getLocalizedError(
+      notCleared ? 'routingModelNotCleared' : 'routingNoEligibleModel',
+      {},
+      draft.language
+    );
+    const details = result.refusal.details
+      ? {
+          ...result.refusal.details,
+          // An approval request needs a signed-in person and a stored chat;
+          // while one is open, the person sees it instead of a second one.
+          canRequestReview:
+            result.refusal.details.canRequestReview === true &&
+            review.available &&
+            review.record?.status !== REVIEW_STATUSES.OPEN,
+          ...(review.record ? { review: publicReviewOf(review.record) } : {})
+        }
+      : null;
+    return refused(409, message, {
+      code: result.refusal.code,
+      ...(details ? { details } : {})
+    });
+  }
+  if (result.reroute) {
+    // A cleared model answers; the chat keeps the model the person picked.
+    draft.routing = result.reroute;
+    draft.settings = { ...settings, modelId: result.reroute.modelId };
+    draft.chatModelId = result.reroute.rerouted.from;
+    draft.sensitivityPatch = { level: result.reroute.level, levels };
+    return null;
+  }
+  if (!result.pass) return null;
+  // The model calls of this turn go only to models cleared for this level.
+  draft.clearanceLevel = result.pass.heldLevel;
+  const chosen = result.pass.override;
+  draft.sensitivityPatch = {
+    level: result.pass.chatLevel,
+    levels,
+    // Soft rules set aside stay aside for the rest of the chat.
+    ...(chosen?.rules?.length ? { dismissedRules: chosen.rules } : {})
+  };
+  if (!chosen) return null;
+  draft.clearanceOverride = {
+    kind: chosen.kind,
+    level: chosen.level,
+    modelId: result.pass.modelId,
+    ...(chosen.rules?.length ? { rules: chosen.rules } : {}),
+    ...(chosen.reason ? { reason: chosen.reason } : {}),
+    ...(chosen.reviewId ? { reviewId: chosen.reviewId } : {}),
+    at: new Date().toISOString()
+  };
+  // An approval was audited when the admin decided; its use is on the message.
+  if (!request.storedQuestion && chosen.kind !== 'approved') {
+    logAudit({
+      action: 'override',
+      resource: 'modelRouting',
+      resourceId: result.pass.modelId,
+      // The person's decision; whether the turn then ran is in the chat and
+      // the request log.
+      summary: `A person sent a message to a model not cleared for the chat (${chosen.kind})`,
+      source: 'web',
+      ...(draft.user ? { actor: draft.user } : {}),
+      details: {
+        kind: chosen.kind,
+        level: chosen.level,
+        hasReason: Boolean(chosen.reason),
+        ...(appId ? { appId } : {}),
+        ...(request.chatId ? { chatId: request.chatId } : {})
+      }
+    });
+  }
+  return null;
+}
+
+/**
  * Route mode of automatic model routing (`services/routing/routeTurn.js`): a
  * turn that asks for the router ("Automatisch"), or runs in an app that
  * prefers it, gets the model cleared for how sensitive the chat is. Before the
@@ -1211,10 +1524,16 @@ async function routeModel(draft) {
   const policy = configCache.getModelRouting();
   const models = configCache.getModels()?.data || [];
   const appId = draft.chatApp?.id || request.appId;
-  if (!routerAvailability(policy, models, appId).available) {
+  // A rebuilt turn that enforce mode moved off a model picked by hand never
+  // asked for Automatic: its stored model is checked below, not the router.
+  const reroutedManualPick = Boolean(request.storedRouting?.rerouted);
+  if (!reroutedManualPick && !routerAvailability(policy, models, appId).available) {
     const message = await draft.getLocalizedError('routingUnavailable', {}, draft.language);
     return refused(409, message, { code: 'ROUTING_UNAVAILABLE' });
   }
+  const chatSensitivity = request.storedRouting
+    ? null
+    : (await draft.repository.getChat(request.chatId))?.sensitivity;
   const result = request.storedRouting
     ? checkStoredRoute({
         policy,
@@ -1231,17 +1550,30 @@ async function routeModel(draft) {
         appId,
         models,
         messages: draft.conversation,
-        storedLevel: (await draft.repository.getChat(request.chatId))?.sensitivity?.level ?? null,
-        lastModelId: lastRoutedModelOf(draft.history)
+        storedLevel: chatSensitivity?.level ?? null,
+        dismissedRules: chatSensitivity?.dismissedRules || [],
+        lastModelId: lastRoutedModelOf(draft.history),
+        // The judge, when it is on and no route pattern decides (once per turn: a
+        // rebuilt turn keeps its stored decision above).
+        judge: await judgeChatTurn({
+          policy,
+          models,
+          messages: draft.conversation,
+          history: draft.history,
+          user: draft.user,
+          appId,
+          chatId: request.chatId
+        })
       });
   if (result.refusal) {
     const message = await draft.getLocalizedError('routingNoEligibleModel', {}, draft.language);
     return refused(409, message, { code: 'ROUTING_NO_ELIGIBLE_MODEL' });
   }
   draft.routing = result.decision;
-  // The turn runs on the routed model; the chat keeps "Automatisch".
+  // The turn runs on the routed model; the chat keeps "Automatisch", or the
+  // model picked by hand when enforce mode answered with another one.
   draft.settings = { ...settings, modelId: result.decision.modelId };
-  draft.chatModelId = ROUTER_ID;
+  draft.chatModelId = result.decision.rerouted?.from || ROUTER_ID;
   // The level only goes up: the repository merges it with the stored one.
   draft.sensitivityPatch = {
     level: result.decision.level,
@@ -1311,11 +1643,14 @@ function userMessageExtrasOf(draft) {
   // A message sent to work until done: the goal's condition.
   if (draft.goal) metadata.goal = { doneWhen: draft.goal.doneWhen };
   const overrides = draft.guardrailOverrides?.length ? draft.guardrailOverrides : null;
+  const clearance = draft.clearanceOverride || null;
   const hasMetadata = Object.keys(metadata).length > 0;
-  if (!hasMetadata && !overrides) return undefined;
+  if (!hasMetadata && !overrides && !clearance) return undefined;
   return {
     ...(hasMetadata ? { metadata } : {}),
-    ...(overrides ? { guardrailOverrides: overrides } : {})
+    ...(overrides ? { guardrailOverrides: overrides } : {}),
+    // A model picked by hand that is not cleared for the chat, sent anyway.
+    ...(clearance ? { clearanceOverride: clearance } : {})
   };
 }
 
@@ -1584,6 +1919,9 @@ const PREPARE_STEPS = Object.freeze([
   buildConversation,
   // Before the guardrails: they check what is sent against the routed model.
   routeModel,
+  checkFailoverOffer,
+  // A model picked by hand, in enforce mode: cleared for the chat, or a way out.
+  enforceModelClearance,
   checkGuardrails,
   // After the guardrails: a message they refuse is never sent, so it is not
   // counted. Never refuses.
@@ -1637,11 +1975,19 @@ function preparedTurnOf(draft) {
       // The routing decision ("Automatisch"): the request builder runs the
       // turn on its model or not at all.
       routing: draft.routing || null,
+      // An accepted failover offer: the same, for the model offered.
+      ...(draft.failover ? { acceptedFailover: draft.failover } : {}),
       // The only place `resolvedApp` is set: the chat turn is the one way to
       // run an app that is not published (see `scopeProjects`).
       resolvedApp: draft.requestApp
     },
     routing: draft.routing || null,
+    // An accepted failover offer: the answer says which model it replaced.
+    ...(draft.failover ? { failover: draft.failover } : {}),
+    // Enforce mode: the level this turn's model calls are held to, and the way
+    // out the person chose (a rebuilt turn is checked with it again).
+    ...(draft.clearanceLevel ? { clearanceLevel: draft.clearanceLevel } : {}),
+    ...(draft.clearanceOverride ? { clearanceOverride: draft.clearanceOverride } : {}),
     personalApp: draft.personalApp,
     agent: draft.agent ?? null,
     // Work until done: the goal the turn's checks read.
@@ -2198,9 +2544,9 @@ async function runModelTurn(run) {
 
   // The model calls of this run read what the person confirmed.
   const releasePrecheck = holdTurnPrecheck(run.runId, turn.guardrailPrecheck);
-  // A routed turn: every model call made for the chat while it runs goes only
-  // to a model cleared for the chat's level (`LLMClient`).
-  const releaseLevel = holdChatLevel(turn.chatId, turn.routing?.level);
+  // A routed turn, or a checked one in enforce mode: every model call made for
+  // the chat while it runs goes only to a model cleared for that level (`LLMClient`).
+  const releaseLevel = holdChatLevel(turn.chatId, turn.routing?.level ?? turn.clearanceLevel);
   let result;
   try {
     result = await host.chatService.runTurn({

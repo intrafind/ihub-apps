@@ -273,6 +273,15 @@ function EventList({ state, nameOf, guardrailIds, autoRefresh }) {
                           {t('admin.usage.safety.inBrowser', '(browser)')}
                         </span>
                       )}
+                      {event.tool && (
+                        <span
+                          className="block max-w-[14rem] truncate font-mono text-xs text-fg-muted"
+                          title={event.tool}
+                          data-testid="safety-event-tool"
+                        >
+                          {event.tool}
+                        </span>
+                      )}
                     </td>
                     <td className={TD}>
                       <EventOutcome event={event} />

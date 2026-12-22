@@ -43,6 +43,9 @@ export const FINISH_RUN = 'finish_run';
 /** The tool that writes a plan (`server/services/agents/planToolIds.js`). */
 export const PLAN_SET = 'plan_set';
 
+/** The tool of an iFinder search; its result says how many documents it found. */
+export const IFINDER_SEARCH = 'iFinder_search';
+
 /** The bar of the reference model: tasks that end in a named end state without a plan-format error. */
 export const BAR = Object.freeze({ required: 9, of: 10 });
 
@@ -69,6 +72,7 @@ export function measureRuns(runs) {
   const tokens = { prompt: 0, completion: 0, total: 0 };
   let modelCalls = 0;
   let toolErrors = 0;
+  let searchHits = 0;
   let steps = 0;
   let finishRun = false;
   let planSet = false;
@@ -127,6 +131,10 @@ export function measureRuns(runs) {
         if (data.error || /PLAN_(FALLBACK|INVALID)/.test(result)) {
           refusedPlans.add(`${run.runId}:${data.callId}`);
         }
+      } else if (event.type === 'tool/result' && tool === IFINDER_SEARCH && !data.error) {
+        // The preview is the start of the result's JSON, which begins with its hit count.
+        const found = /"totalFound"\s*:\s*(\d+)/.exec(textOf(data.resultPreview));
+        if (found) searchHits += Number(found[1]);
       } else if (event.type === 'tool/result' && data.error && !tool.startsWith(WORKFLOW_STEP)) {
         toolErrors += 1;
       } else if (event.type === 'segment/start') {
@@ -147,6 +155,7 @@ export function measureRuns(runs) {
     toolCalls,
     toolCallCount: Object.values(toolCalls).reduce((sum, count) => sum + count, 0),
     toolErrors,
+    searchHits,
     steps,
     tokens,
     // A named end: the agent called `finish_run`, or its accepted plan ran to the end. An
@@ -378,6 +387,11 @@ export function scrub(text, secrets = []) {
   const values = [
     ...new Set(secrets.filter(value => typeof value === 'string' && value.length >= 4))
   ];
+  // In JSON output a value with a quote or backslash is escaped: scrub that form too.
+  for (const value of [...values]) {
+    const escaped = JSON.stringify(value).slice(1, -1);
+    if (escaped !== value) values.push(escaped);
+  }
   // The longest first: a URL is replaced before the host inside it.
   for (const value of values.sort((a, b) => b.length - a.length)) {
     out = out.split(value).join('<redacted>');
