@@ -96,7 +96,7 @@ function WorkflowEditorPage() {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null); // { kind: 'success'|'error', message }
   // The models and tools the step forms offer.
-  const stepCatalog = useStepCatalog({ withTools: true });
+  const stepCatalog = useStepCatalog({ tools: 'admin' });
   // The groups an Ask a person step may name as who answers; [] while they load or failed.
   const [approverGroups, setApproverGroups] = useState([]);
   useEffect(() => {

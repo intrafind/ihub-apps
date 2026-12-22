@@ -76,6 +76,7 @@ import {
   userWorkflowsClientSettings
 } from '../services/userWorkflows/userWorkflowSettings.js';
 import {
+  actionToolsFor,
   deniedCapabilities,
   structuralProblems,
   userWorkflowCatalog
@@ -91,6 +92,8 @@ import { getDefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { planSearchesTheWeb, workflowOfPlan } from '../services/agents/planToWorkflow.js';
 import { resolveWebSearchEngine } from '../services/tools/webSearchResolver.js';
 import { loadTools } from '../services/tools/catalog.js';
+import { toolCatalogEntry } from '../services/tools/toolCatalogEntry.js';
+import { isInteractiveTool } from '../utils/toolSelection.js';
 import { AUTO_ENGINE } from '../services/search/webSearchEngines.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import { assertProjectInputs } from '../services/workflow/projectNodes.js';
@@ -1005,6 +1008,42 @@ export default function registerUserWorkflowRoutes(
       canCreate: mayCreateUserWorkflows(req.user),
       canShare: req.user.permissions?.userWorkflowSharing === true,
       canSetTriggers: maySetTriggers(req.user)
+    });
+  });
+
+  /**
+   * @swagger
+   * /api/user-workflows/actions:
+   *   get:
+   *     summary: The actions the caller may name in an Action step of a personal workflow
+   *     description: |
+   *       The actions of connected systems that the administrator allows for personal
+   *       workflows and the caller's groups grant, each with `parameters`, the JSON schema
+   *       of what it takes. Returns `{ items, nextCursor }`; the list is always complete.
+   *     tags:
+   *       - Workflows
+   *     parameters:
+   *       - in: query
+   *         name: lang
+   *         description: The language of the names, such as `de`.
+   *         schema:
+   *           type: string
+   */
+  app.get(buildServerPath(`${base}/actions`), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    const lang = LANGUAGE_CODE_PATTERN.test(req.query.lang || '') ? req.query.lang : 'en';
+    const tools = actionToolsFor(await loadTools(lang), {
+      user: req.user,
+      settings: deps.settings,
+      catalog: userWorkflowCatalog()
+    });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      items: tools
+        // Nobody can answer a tool that asks the person while a step runs.
+        .filter(tool => !isInteractiveTool(tool))
+        .map(tool => toolCatalogEntry(tool, { withParameters: true })),
+      nextCursor: null
     });
   });
 

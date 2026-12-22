@@ -29,10 +29,11 @@ import {
   kindKeyOf,
   referenceLabel
 } from '../../../client/src/features/workflows/steps/stepLabels';
-import StepForm, {
+import StepForm from '../../../client/src/features/workflows/editor/steps/StepForm';
+import {
   freeName,
   withLocalText
-} from '../../../client/src/features/workflows/editor/steps/StepForm';
+} from '../../../client/src/features/workflows/editor/steps/stepText';
 
 /**
  * The step list editor of a version 2 workflow: the list model (order, the
@@ -444,7 +445,7 @@ describe('the step list editor', () => {
     const second = screen.getByRole('textbox', { name: 'Name 2' });
     fireEvent.change(second, { target: { value: 'doc' } });
     expect(second).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Another entry already has this name.')).toBeInTheDocument();
+    expect(screen.getByText('This name is already in use.')).toBeInTheDocument();
     expect(latest).toBeUndefined();
     fireEvent.change(second, { target: { value: 'doc2' } });
     expect(Object.keys(latest.steps[0].inputs)).toEqual(['doc', 'doc2']);
@@ -465,7 +466,8 @@ describe('the step list editor', () => {
     const workflow = {
       ...base,
       steps: [
-        ...base.steps,
+        { ...base.steps[0], inputs: { ...base.steps[0].inputs, score: { type: 'number' } } },
+        ...base.steps.slice(1),
         {
           id: 'route',
           kind: 'branch',
@@ -477,10 +479,10 @@ describe('the step list editor', () => {
     render(<Harness initial={workflow} onChange={next => (latest = next)} />);
     fireEvent.click(screen.getByRole('button', { name: /^Step \d+: Branch/ }));
     fireEvent.change(screen.getByRole('combobox', { name: /This result/ }), {
-      target: { value: 'input.topic' }
+      target: { value: 'input.score' }
     });
     expect(latest.steps.find(step => step.id === 'route').when).toEqual({
-      equals: [{ ref: 'input.topic' }, 3]
+      equals: [{ ref: 'input.score' }, 3]
     });
     fireEvent.change(screen.getByRole('combobox', { name: 'Holds when it' }), {
       target: { value: 'greater' }
@@ -490,7 +492,7 @@ describe('the step list editor', () => {
     expect(value).toHaveValue('0.');
     fireEvent.change(value, { target: { value: '0.8' } });
     expect(latest.steps.find(step => step.id === 'route').when).toEqual({
-      greater: [{ ref: 'input.topic' }, 0.8]
+      greater: [{ ref: 'input.score' }, 0.8]
     });
   });
 
