@@ -1,5 +1,28 @@
 # Features — Unreleased
 
+## Presentations Use All the Layouts of Your Slide Template
+
+**For:** admins · **Available:** on by default, with a PowerPoint template
+
+The assistant can now build a slide on any layout of your PowerPoint template, such as **Agenda**, **Quote** or **Picture right**, not only on the six standard slide types. It knows each layout's fields and sees the sample slides in your file as examples. In **Admin → Customization → Document templates**, open **Layouts the model can choose** to say what a layout is for, or to hide one.
+
+**Learn more:** [Document templates → PowerPoint](../../document-templates.md#powerpoint)
+
+## See What Happened While You Were Away (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Notifications** switched on
+
+A bell in the sidebar now tells you what finished, failed or was shared while you were elsewhere.
+
+- The bell counts what waits for you and shows a dot for unread notifications.
+- Its panel lists scheduled tasks and workflows that ended, chats that answered, shares and project changes. Each one opens what it is about.
+- Mark notifications read or unread, remove them, or mute a task, chat or project.
+- **Admin → Announcements** sends news or maintenance notices to everyone or some groups. Maintenance shows as a banner. iFinder's announcements can show too.
+
+![The notifications panel next to the sidebar](../../assets/screenshots/releases/notification-center.png)
+
+**Learn more:** [Notifications](../../notifications.md)
+
 ## Diagrams, Shapes and Icons in Generated Presentations
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill
@@ -291,6 +314,7 @@ You can now stop content from reaching a model or an answer, or only watch for i
 - Every model call passes the guardrails: chats, workflows, agents, scheduled tasks and the API.
 - Manage them under **Admin → Platform → Guardrails**: start from a template, try a sample, see the hits of the last 7 days before you switch to warn or block.
 - In a chat, a guardrail that warns or blocks shows a dialog: it names the guardrail and what it found, and keeps your text so you can edit it. Where you allow it, people can **Send anyway**, with a reason if you ask for one. The chat marks such a message.
+- A guardrail can also **mask** what it finds: the model gets placeholders such as `[IBAN_1]`, and the answer shows the real values again. A **Protected** chip above the answer says what was masked.
 - A guardrail can also check a message while it is typed. People then see what it found and can send the message with placeholders instead. Start it in test mode, which only counts.
 - **Usage Reports → Safety** shows what the guardrails did and where. Matched text is never stored.
 - The guardrail **Secrets of this installation** blocks a message or an answer that contains a key or password of this iHub. It is on in new installations. An update adds it switched off, and guardrails you already have stay as they are: turn it on under **Admin → Platform → Guardrails**.

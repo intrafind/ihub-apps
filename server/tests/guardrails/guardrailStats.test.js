@@ -93,6 +93,7 @@ describe('guardrail summary', () => {
       events: 5,
       blocked: 1,
       warned: 0,
+      masked: 0,
       observed: 2,
       overridden: 1,
       errors: 1,
@@ -134,6 +135,23 @@ describe('guardrail summary', () => {
         ['helper', 1]
       ]
     );
+  });
+
+  it('counts masked values in the totals and over time', async () => {
+    writeDay('2026-12-18', [
+      event('2026-12-18T10:00:00.000Z', { gid: 'contact', mode: 'mask', act: 'mask' })
+    ]);
+    clearGuardrailStatsCache();
+    try {
+      const summary = await getGuardrailSummary({ range: '7d' }, NOW);
+      assert.equal(summary.totals.masked, 1);
+      const day = summary.series.find(point => point.t.startsWith('2026-12-18'));
+      assert.equal(day.mask, 1);
+      assert.equal(day.observe, 0);
+    } finally {
+      fs.rmSync(path.join(getGuardrailEventsDir(), '2026-12-18.jsonl'), { force: true });
+      clearGuardrailStatsCache();
+    }
   });
 
   it('refuses an unknown range', async () => {

@@ -165,6 +165,7 @@ Most of our readers read English as a second language, and many use the German A
 | Audit Log            | Audit-Log                 | `/admin/audit-log`        |
 | Features             | Funktionen                | `/admin/features`         |
 | Voice Input          | Spracheingabe             | `/admin/voice-input`      |
+| OpenSearch           | OpenSearch                | `/admin/opensearch`       |
 | Artifacts            | Artefakte                 | `/admin/artifacts`        |
 | Security             | Sicherheit                | `/admin/security`         |
 | EU AI Act            | EU-KI-Verordnung          | `/admin/eu-ai-act`        |
