@@ -23,11 +23,16 @@ import { filterBrowserToolsForUser } from '../peopleDirectory/LdapBrowserService
 import { isWebSearchEngineTool } from '../search/webSearchEngines.js';
 import logger from '../../utils/logger.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
-import { TODO_WRITE_TOOL_ID } from '../agents/agentToolIds.js';
-import { PLAN_SET_TOOL_ID } from '../agents/planToolIds.js';
+import { AGENT_TOOL_IDS, TODO_WRITE_TOOL_ID } from '../agents/agentToolIds.js';
+import { PLAN_SET_TOOL_ID, waitsForPlanApproval } from '../agents/planToolIds.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import { filterSchedulingTools } from '../scheduler/tasks/toolGate.js';
-import { hasProjectScope, knowledgeToolsFor } from '../knowledge/knowledgeTools.js';
+import {
+  KNOWLEDGE_TOOL_IDS,
+  hasProjectScope,
+  knowledgeToolsFor
+} from '../knowledge/knowledgeTools.js';
+import { CHAT_CONTEXT_TOOL_IDS } from '../chat/chatContextToolIds.js';
 import { mentionAccess } from '../workflow/workflowAccess.js';
 import { chatToolParameters, takesChatFiles } from '../workflow/v2/chatInputs.js';
 import { systemSkillToolsFor, usesDocumentTemplates } from '../systemSkillTools.js';
@@ -166,18 +171,43 @@ export async function getToolsForNode(node = {}, language = null, context = {}) 
 }
 
 /**
+ * What an agent whose plans need approval may use before the approval: its
+ * plan, its own chats, what this chat and its projects hold, and the
+ * instructions of its skills. A step of a plan has no project tools, so the
+ * agent reads its projects here.
+ */
+const BEFORE_APPROVAL_TOOL_IDS = new Set([
+  PLAN_SET_TOOL_ID,
+  ...AGENT_TOOL_IDS,
+  ...CHAT_CONTEXT_TOOL_IDS,
+  ...KNOWLEDGE_TOOL_IDS,
+  ACTIVATE_SKILL_TOOL_ID,
+  READ_SKILL_RESOURCE_TOOL_ID,
+  FIND_SKILL_TOOL_ID
+]);
+
+/**
  * Before its plan, an agent in planned mode only looks around: it is offered
  * the tools that read, and the plan's steps do the rest. That holds also when
  * a rule denies `plan_set`: the agent then only reads and answers.
+ *
+ * When the owner approves each plan, that approval comes before the work, so
+ * the chat holds back what does the work: web search, reading pages,
+ * connected systems, sub-agents and workflows. Only {@link BEFORE_APPROVAL_TOOL_IDS}
+ * and questions to the person stay. The rest is named in the description of
+ * `plan_set` and runs in the steps of an approved plan. The prompt alone does
+ * not hold a model back that can search and answer right away.
  *
  * @param {Object} app
  * @param {Object[]} tools - Stamped with their side effect.
  * @returns {Object[]}
  */
 export function beforeThePlan(app, tools) {
-  return app?.plannedMode || tools.some(tool => tool.id === PLAN_SET_TOOL_ID)
-    ? tools.filter(tool => tool.sideEffect === 'read')
-    : tools;
+  if (!app?.plannedMode && !tools.some(tool => tool.id === PLAN_SET_TOOL_ID)) return tools;
+  const reading = tools.filter(tool => tool.sideEffect === 'read');
+  return waitsForPlanApproval(app)
+    ? reading.filter(tool => BEFORE_APPROVAL_TOOL_IDS.has(tool.id) || isInteractiveTool(tool))
+    : reading;
 }
 
 async function offeredTools(app, language, context, nodeTools) {

@@ -24,18 +24,25 @@ and gave you the permission.
 2. Enter a **Name** and a **Goal**. The goal is what the agent works towards in every chat.
 3. Optional: a **Description** and **Instructions** (how it works: steps, sources, tone, what it
    must not do).
-4. Under **How it works**, choose how the agent works and its **Model**.
+4. Under **How it works**, choose how the agent works and its **Model**. Type in the list of models
+   to search it. Web search and connected systems need a model that can call tools; the form warns you
+   when yours cannot.
 5. Under **What it can use**, switch on what the agent may use (see below).
 6. Select **Create agent**.
 
 ### What it can use
 
 - **Web search** and **Files you upload**.
-- **Projects it answers from**: at most 3. The agent finds documents only in projects you may use.
 - **Skills**, when skills are switched on for your installation.
+- **Projects it answers from**: at most 3. Select **Add project**, search the list and tick the
+  projects. The agent finds documents only in projects you may use.
 - **Connected systems**: at most 5, such as Jira or an MCP server, each with at most 30 actions.
-  Switch a system on, then switch off the actions the agent must not call. The agent gets only the
-  actions you leave on.
+  Select **Add system** and tick a system. All its actions are on at first, up to 30. Select
+  **Actions** next to it to switch off what the agent must not call, then select **Apply**.
+
+The form shows only what you picked. Select **×** next to an entry to take it out.
+
+![The form for a new agent with two projects and a connected system](assets/screenshots/agents-form.png)
 
 Web search and the connected systems you switch on here are on in every new chat with the agent and
 in its scheduled runs. In a chat, you can switch them off for that chat in the message box. Web
@@ -90,7 +97,12 @@ When you send a task, the agent first reads what it needs, with tools that chang
 writes its plan. The plan runs step by step, and a final check compares the result with what the
 plan says "done" means.
 
-If you asked to approve plans, the chat shows the plan with its steps, the tools each step uses and
+If you asked to approve plans, the agent plans every task and starts no work before you approve.
+Until then it reads only what is already here: the chat, its earlier chats, its projects and its
+skills. It searches the web and uses connected systems only in the steps of a plan you approved.
+Without a plan it answers only when there is no task, for example a question about its last answer.
+
+The chat shows the plan with its steps, the tools each step uses and
 an estimate of the cost. Choose:
 
 - **Approve** to run the plan.
@@ -522,7 +534,8 @@ its lessons, not the people who use it.
 3. Approve, edit or reject the lessons it proposes, as for your own agent.
 
 Like every agent, a provided agent learns only rules for its instructions, and never one about a
-single person. It reads how the runs of the people who use it ended, never what they wrote. From the runs of its own identity it also reads the result. A proposal counts the
+single person. It reads how the runs of the people who use it ended, never what they wrote. From
+the runs of its own identity it also reads the result. A proposal counts the
 runs but links none of them.
 
 The daily look runs as the agent's own identity, on its model and limits. Without an identity of

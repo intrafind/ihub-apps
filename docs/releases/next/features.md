@@ -221,6 +221,9 @@ found, such as an IBAN. You can download the original of each attached file. You
 
 When notifications are on, the user is told about the decision in the bell.
 
+Business experts can review too: add reviewer groups and choose which requests each sees, by
+level, app or the user's group. Reviewers get no other admin rights.
+
 Another administrator decides your own requests. Every view and decision is in the audit log. The
 copy is deleted 30 days after the decision, or sooner when the user withdraws or deletes the chat.
 
@@ -243,14 +246,21 @@ Switch it on in **Admin → Security → Tool approval** (`toolApproval.review`)
 
 **Learn more:** [Tool Approval → Review before asking](../../tool-approval.md#review-before-asking)
 
-## See What Fills a Chat's Context
+## See What Fills a Chat's Context and How Many Tokens It Used
 
-**For:** users · **Available:** on by default, for models with a known context window
+**For:** users · **Available:** on by default
 
-Select the token counter above the chat input to see what fills the model's context window: the
-app's instructions, the tools, the conversation and, while an answer runs, its tools' results. You
-also see the room kept for the answer and what is still free. This shows whether a new chat or
-fewer attachments would help.
+Select the ring to the right of **Incognito mode** to see how many tokens the chat has used so far. Its sub-agents have
+their own line, so you see how much of the total is theirs.
+
+- The ring fills with the model's context window. Its panel lists what is in there: instructions,
+  tools, the conversation and tool results, and what is still free.
+- Each finished sub-agent shows its tokens in its row.
+- **AI-generated** under an answer shows the total of the chat.
+
+The ring replaces the token counter above the chat input.
+
+![The panel of the ring with the tokens of the chat and its sub-agents](../../assets/screenshots/releases/chat-token-usage.png)
 
 **Learn more:** [User Guide → The chat input](../../user-guide.md#the-chat-input)
 
@@ -469,6 +479,7 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
 - Pick a step's model, tools and action from lists; nothing is typed as an ID.
+- Or say it: **Build or change it in a conversation** opens an assistant beside the list that adds, changes or removes steps.
 - Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
 
 **Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)
@@ -531,7 +542,7 @@ You can now write down the steps of a task you repeat, such as "find the documen
 one, write a report", and run it whenever you need it.
 
 - **Workflows → My workflows** lists your workflows and the ones shared with you.
-- **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps; ask for changes, or change the steps yourself. Each step is written in your own words; the steps pass their results down by themselves.
+- **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps; ask for changes, or change the steps yourself. A saved workflow opens with the same conversation, so you can change it later in a sentence. Each step is written in your own words; the steps pass their results down by themselves.
 - **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
 - A workflow runs with the rights of the person who starts it.
 - Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.
@@ -629,6 +640,22 @@ the same page.
 - Your tasks, their schedules and their runs do not change.
 
 **Learn more:** [Scheduled](../../scheduled-tasks.md)
+
+## Scheduled Tasks Read Websites, OneDrive Files and Whole Projects
+
+**For:** users · **Available:** on by default, where scheduled tasks are switched on
+
+A scheduled task can now read the same sources as a project, not only uploaded files. In the task,
+go to **Sources** and select **Add source**: a file, a text, a web page, an iHub page, a document
+from iFinder, OneDrive, Google Drive or Nextcloud, or a project.
+
+- **Whole project:** every run works with the documents the project holds at that time.
+- **Single documents:** pick only the ones the task needs.
+- **Read again before every run** keeps a page or document up to date.
+
+![Adding a whole project to a scheduled task](../../assets/screenshots/releases/scheduled-task-add-source.png)
+
+**Learn more:** [Scheduled Tasks → Sources](../../scheduled-tasks.md#sources)
 
 ## Make a Skill Available in All Apps
 
@@ -1126,7 +1153,7 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - Its **Memory** can be read and changed.
 - For a task of several steps, the agent keeps a to-do list. The answer's activity shows it as a checklist of what is done, in progress and open.
 - An agent can follow a fixed procedure: one of your workflows, at the version you chose. Every message starts the workflow.
-- Under **What it can use**, an agent gets web search, files, projects, skills and connected systems, with only the actions you switch on.
+- Under **What it can use**, an agent gets web search, files, projects, skills and connected systems, with only the actions you switch on. You search projects, systems and models in a list, and the form shows only what you picked.
 - Admins can provide agents to groups under **Admin → Agents** (permission **Publish agents**; the page itself needs admin access for now). People in those groups find them under **Provided for you**, run them as themselves, and may change the model or skills for their own chats if the admin allows it.
 - A scheduled task can run as an agent: **Run as an agent** on the task. Each run is a new chat of the agent that knows how the last run ended, and the agent's **Scheduled** tab lists the tasks. **Detach** goes back to the app.
 - An admin can let a provided agent run its scheduled tasks as its own identity, with groups and token limits of its own instead of the rights of a person. The admin names who may read its chats and answer its questions.
@@ -1164,7 +1191,7 @@ An agent can now work **With a plan**. It first reads what it needs with tools t
 then writes its steps and what "done" means. The plan runs step by step, and a final check compares
 the result with it.
 
-- If you choose **Ask me to approve each plan before it runs**, the chat shows the plan with a cost estimate, and you choose **Approve**, **Request changes** or **Cancel**.
+- If you choose **Ask me to approve each plan before it runs**, the chat shows the plan with a cost estimate, and you choose **Approve**, **Request changes** or **Cancel**. The agent searches the web and uses connected systems only after you approve.
 - A plan can repeat steps for each item it found, ask you to choose between two ways, and call a tool directly. A loop that calls a tool needing approval asks you once, with every item listed.
 - While a plan runs, the agent can change the steps that have not started. Your approval covers these changes unless you switch that off; then the chat asks you again.
 - Scheduled runs of an agent that asks for approval wait for you each time.

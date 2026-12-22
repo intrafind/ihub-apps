@@ -325,6 +325,22 @@
     },
     "messageList": "Chat-Nachrichten",
     "contextUsage": "~{{used}} / {{total}} Kontext-Tokens",
+    "tokens": {
+      "title": "In diesem Chat verbraucht",
+      "button": "Token-Verbrauch",
+      "buttonPercent": "Token-Verbrauch: Kontext zu {{percent}} % gefüllt",
+      "none": "Noch keine Tokens verbraucht.",
+      "input": "Eingabe",
+      "output": "Ausgabe",
+      "answers": "Antworten und Tools",
+      "subAgents_one": "{{count}} Sub-Agent",
+      "subAgents_other": "{{count}} Sub-Agenten",
+      "helpers": "Titel, Zusammenfassungen, Prüfungen",
+      "total": "Gesamt",
+      "note": "Jede Nachricht sendet die Unterhaltung erneut. Deshalb wächst die Summe schneller als der Kontext.",
+      "section": "Tokens",
+      "inOut": "{{input}} Eingabe · {{output}} Ausgabe"
+    },
     "contextPanel": {
       "title": "Was den Kontext füllt",
       "instructions": "Anweisungen",
@@ -483,6 +499,7 @@
       "timeout": "Der Dienst des KI-Modells hat zu lange für die Antwort gebraucht. Bitte versuchen Sie es erneut."
     },
     "subAgent": {
+      "tokens": "{{tokens}} Tokens",
       "writtenBy": "Vom Sub-Agenten geschrieben (keine geprüfte Begründung)",
       "asks": "Ein Sub-Agent fragt: {{question}}",
       "failed": "Die Antwort konnte nicht gesendet werden.",
@@ -1377,7 +1394,7 @@
     "projectTestChatMismatch": "Dieser Chat wurde nicht von einem Test dieses Projekts gestartet",
     "projectTestChatNotKeepable": "Ein Chat, der ein Projekt testet, kann nicht gespeichert werden",
     "routingReviewUnavailable": "Für diese Nachricht können Sie keine Freigabe anfragen. Es wurde nichts gesendet.",
-    "routingReviewRequested": "Ihre Nachricht wurde nicht gesendet. Ein Administrator wurde gebeten, das Modell für diesen Chat freizugeben."
+    "routingReviewRequested": "Ihre Nachricht wurde nicht gesendet. Eine prüfende Person wurde gebeten, das Modell für diesen Chat freizugeben."
   },
   "toolErrors": {
     "MISSING_URL": "URL-Parameter ist erforderlich.",
@@ -8371,8 +8388,8 @@
         "removeHint": "Wird ein Benutzer entfernt, wird seine Kopie gelöscht; die Chats ihrer Läufe bleiben in seinem Verlauf.",
         "toolsHelp": "Ein Lauf kann nur nutzen, was hier eingeschaltet ist. Zu Beginn gelten die Standards der App. Die Läufe jedes Benutzers nutzen seine eigenen Verbindungen; ein Lauf, der schreiben würde, fragt diesen Benutzer um Freigabe.",
         "toolsFailed": "Die Werkzeuge der App konnten nicht geladen werden. Versuchen Sie es vor dem Speichern erneut.",
-        "filesHelp": "Referenzdokumente oder Vorlagen, die jeder Lauf lesen kann. Die Kopie jedes Benutzers erhält dieselben Dateien; wird eine entfernt, ist sie für alle entfernt.",
-        "someFilesFailed": "Die Aufgabe wurde eingerichtet, aber einige Dateien konnten nicht angehängt werden:",
+        "filesHelp": "Was jeder Lauf lesen kann: Dateien, Texte, Websites, Seiten und Projekte. Jede Kopie erhält dieselben Quellen, und jeder Benutzer braucht Zugriff auf die Projekte. Entfernen Sie eine Quelle, ist sie für alle entfernt.",
+        "someFilesFailed": "Die Aufgabe wurde eingerichtet, aber einige Quellen konnten nicht hinzugefügt werden:",
         "notify": "Benutzer benachrichtigen",
         "memory": "Zwischen Läufen merken (jeder Benutzer hat eigene Notizen)",
         "create_one": "Für {{count}} Benutzer einrichten",
@@ -8388,7 +8405,10 @@
           "APP_NOT_ACCESSIBLE": "Seine Gruppen geben ihm diese App nicht",
           "MODEL_NOT_ACCESSIBLE": "Seine Gruppen geben ihm dieses Modell nicht",
           "TOOL_NOT_AVAILABLE": "Die App bietet ihm eines der Werkzeuge nicht an",
-          "INTEGRATION_SCOPE_NOT_ALLOWED": "Er darf dort nicht suchen, wo die Aufgabe sucht"
+          "INTEGRATION_SCOPE_NOT_ALLOWED": "Er darf dort nicht suchen, wo die Aufgabe sucht",
+          "PAGE_NOT_ACCESSIBLE": "Darf eine der iHub-Seiten nicht öffnen",
+          "PROJECT_NOT_AVAILABLE": "Darf eines der Projekte nicht verwenden",
+          "PROJECT_NOT_ALLOWED": "Die App arbeitet mit einem der Projekte nicht"
         }
       }
     },
@@ -12098,6 +12118,8 @@
         "readerUsersPlaceholder": "zum Beispiel jane.doe, max.mustermann",
         "readerGroups": "Gruppen"
       },
+      "addGroup": "Gruppe hinzufügen",
+      "searchGroups": "Gruppen suchen",
       "memory": {
         "title": "Gemeinsames Gedächtnis",
         "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text, für alle, die ihn nutzen."
@@ -12216,9 +12238,24 @@
         "overrideHelp": "Eine Gruppe pro Zeile. Experten in diesen Gruppen dürfen an ein nicht freigegebenes Modell senden. Jedes Mal wird mit der Nachricht und im Audit-Log gespeichert.",
         "reasonRequired": "Experten nach einem Grund fragen",
         "reviewEnabled": "Personen dürfen eine Freigabe anfragen",
-        "reviewHelp": "Eine gesperrte Person kann den Chat mit Administratoren teilen und sie bitten, das Modell für diesen Chat freizugeben. Die Anfragen finden Sie unter Freigabeanfragen.",
+        "reviewHelp": "Eine gesperrte Person kann den Chat teilen und bitten, das Modell für diesen Chat freizugeben. Es entscheiden Administratoren und die Prüfergruppen unten. Die Anfragen finden Sie unter Freigabeanfragen.",
         "approvalDays": "Eine Freigabe gilt (Tage)",
         "retentionDays": "Geteilten Chat nach der Entscheidung aufbewahren (Tage)"
+      },
+      "reviewers": {
+        "title": "Prüfergruppen",
+        "help": "Fachexperten, die Anfragen zusätzlich zu den Administratoren prüfen. Sie sehen nur die Anfragen, die zu ihrem Eintrag passen, und erhalten keine weiteren Adminrechte. Lassen Sie ein Feld leer, damit es auf alles passt.",
+        "entry": "Prüfergruppe {{number}}",
+        "name": "Name",
+        "groups": "Gruppen, die prüfen",
+        "groupsMissing": "Nennen Sie mindestens eine Gruppe oder entfernen Sie diese Prüfergruppe, um zu speichern.",
+        "groupsHelp": "Gruppen-IDs, eine pro Zeile. Es zählen nur direkte Mitglieder, nicht Mitglieder von Gruppen, die von ihr erben.",
+        "unknownLevel": "{{id}} (Stufe gibt es nicht)",
+        "levels": "Stufen",
+        "apps": "Apps (IDs)",
+        "requesterGroups": "Anfragen aus diesen Gruppen",
+        "remove": "Prüfergruppe entfernen",
+        "add": "Prüfergruppe hinzufügen"
       }
     },
     "routingReviews": {
@@ -13685,7 +13722,8 @@
         "create": "Workflow erstellen",
         "created": "Workflow erstellt",
         "saved": "Workflow gespeichert",
-        "introConversation": "Sagen Sie dem Assistenten, was der Workflow tun soll, oder fügen Sie die Schritte selbst hinzu. Gespeichert wird erst, wenn Sie den Workflow erstellen."
+        "introConversation": "Sagen Sie dem Assistenten, was der Workflow tun soll, oder fügen Sie die Schritte selbst hinzu. Gespeichert wird erst, wenn Sie den Workflow erstellen.",
+        "introChange": "Sagen Sie dem Assistenten, was sich ändern soll, oder ändern Sie die Schritte selbst. Gespeichert wird erst, wenn Sie „Änderungen speichern“ wählen."
       },
       "errors": {
         "conflict": "Jemand anderes hat diesen Workflow inzwischen geändert. Öffnen Sie ihn erneut, um die neueste Version zu sehen.",
@@ -13771,7 +13809,13 @@
       "addedBadge": "Im Gespräch hinzugefügt",
       "changedBadge": "Im Gespräch geändert",
       "undo": "Letzte Änderung rückgängig machen",
-      "undone": "Die letzte Änderung ist rückgängig gemacht."
+      "undone": "Die letzte Änderung ist rückgängig gemacht.",
+      "headingChange": "Im Gespräch ändern",
+      "introChange": "Sagen Sie, was anders sein soll. Der Assistent fügt Schritte hinzu, ändert oder entfernt sie, und Sie können sie jederzeit selbst ändern.",
+      "hintChange": "Zum Beispiel: „Liste auch die Enddaten der Verträge auf“ oder „Entferne die Zusammenfassung“. Eingabe sendet, Umschalt+Eingabe beginnt eine neue Zeile.",
+      "open": "Im Gespräch erstellen oder ändern",
+      "close": "Gespräch schließen",
+      "closed": "Das Gespräch ist geschlossen."
     },
     "run": {
       "startedAt": "Gestartet {{time}}",
@@ -15430,7 +15474,7 @@
       "help": "Ältere Läufe und ihre Chats werden automatisch gelöscht. Ein leeres Feld verwendet den Standard. Laufende Läufe werden nie gelöscht."
     },
     "files": {
-      "someFailed": "Die Aufgabe wurde gespeichert, aber einige Dateien konnten nicht angehängt werden:",
+      "someFailed": "Die Aufgabe wurde gespeichert, aber einige Quellen konnten nicht hinzugefügt werden:",
       "errors": {
         "fileTooLarge": "Die Datei ist zu groß.",
         "taskQuota": "Diese Aufgabe hat ihr Limit für angehängte Dateien erreicht. Entfernen Sie zuerst eine Datei.",
@@ -15440,20 +15484,53 @@
         "rejected": "Die Datei wurde von der Sicherheitsprüfung abgelehnt.",
         "disabled": "Datei-Uploads sind ausgeschaltet.",
         "textOnly": "Diese Installation speichert nur Text: Dateien werden zuerst im Browser gelesen.",
-        "failed": "Die Datei konnte nicht angehängt werden."
+        "failed": "Die Datei konnte nicht angehängt werden.",
+        "pageNotAccessible": "Nicht alle Benutzer der Aufgabe dürfen diese iHub-Seite öffnen.",
+        "sourceForbidden": "Sie haben keinen Zugriff auf diese Quelle, oder Ihr Konto ist nicht damit verbunden.",
+        "sourceGone": "Die Quelle wurde nicht gefunden.",
+        "sourceUnavailable": "Diese Art von Quelle ist gerade nicht verfügbar.",
+        "sourceInvalid": "Diese Quelle kann hier nicht verwendet werden.",
+        "sourceFailed": "Die Quelle konnte nicht gelesen werden. Versuchen Sie es gleich noch einmal."
       },
       "deleteFailed": "Die Datei konnte nicht entfernt werden.",
       "original": "Original gespeichert",
       "textOnly": "Nur Text",
       "template": "als Vorlage verwendbar",
-      "title": "Angehängte Dateien",
-      "help": "Referenzdokumente oder Vorlagen, die jeder Lauf lesen kann, zum Beispiel ein Styleguide, eine Berichtsvorlage oder eine Preisliste. Sie bleiben, bis Sie sie entfernen oder die Aufgabe löschen.",
-      "add": "Dateien anhängen",
-      "textOnlyMode": "Diese Installation speichert nur extrahierten Text, daher können hier keine Dateien an Aufgaben angehängt werden.",
       "loadFailed": "Die angehängten Dateien konnten nicht geladen werden.",
-      "uploading": "{{name}} wird hochgeladen…",
-      "remove": "{{name}} entfernen",
-      "stagedHint": "Die Dateien werden angehängt, wenn Sie die Aufgabe speichern."
+      "remove": "{{name}} entfernen"
+    },
+    "sources": {
+      "title": "Quellen",
+      "help": "Was jeder Lauf lesen kann: Dateien, Texte, Websites, Dokumente aus verbundenen Systemen und Projekte. Sie bleiben, bis Sie sie entfernen oder die Aufgabe löschen.",
+      "add": "Quelle hinzufügen",
+      "dialogTitle": "Quelle hinzufügen",
+      "added": "{{name}} hinzugefügt",
+      "refresh": "Vor jedem Lauf neu lesen",
+      "refreshed": "wird vor jedem Lauf neu gelesen",
+      "text": "Text",
+      "fromProject": "Aus einem Projekt",
+      "projectTab": "Projekt",
+      "projectHint": "Verwenden Sie ein ganzes Projekt oder einzelne Dokumente daraus. Ein Lauf liest sie mit Ihrem Zugriff.",
+      "noProjects": "Es gibt kein Projekt, das Sie verwenden können.",
+      "noItems": "Dieses Projekt hat keine Dokumente, die eine Aufgabe lesen kann.",
+      "already": "Bereits hinzugefügt",
+      "submitDocumentsNone": "Dokumente hinzufügen",
+      "submitDocuments_one": "{{count}} Dokument hinzufügen",
+      "submitDocuments_other": "{{count}} Dokumente hinzufügen",
+      "submitProject": "Projekt hinzufügen",
+      "use": "Was die Aufgabe verwendet",
+      "wholeProject": "Das ganze Projekt",
+      "wholeProjectHint": "Jeder Lauf arbeitet mit den Dokumenten, die das Projekt dann enthält.",
+      "singleDocuments": "Einzelne Dokumente",
+      "projectAdded": "Die Aufgabe verwendet dieses Projekt bereits.",
+      "projectNotAllowed": "Die App der Aufgabe arbeitet nicht mit diesem Projekt.",
+      "tooManyProjects": "Eine Aufgabe kann höchstens {{max}} Projekte verwenden.",
+      "projectDetail": "Ganzes Projekt · jeder Lauf liest die Dokumente, die es dann enthält",
+      "projectUnavailable": "Ein Projekt, das Sie nicht öffnen können",
+      "projectsHint": "Speichern Sie die Aufgabe, um die Änderungen an ihren Projekten zu behalten.",
+      "stagedHint": "Die Quellen werden gelesen und gespeichert, wenn Sie die Aufgabe speichern.",
+      "cloudHint": "Die Dateien werden mit Ihrem Konto gelesen, jetzt und vor jedem Lauf, solange die Option an ist.",
+      "cloudAdd": "Zur Aufgabe hinzufügen"
     },
     "tools": {
       "webSearch": "Websuche",
@@ -16919,6 +16996,7 @@
     "NO_TEXT": "Die Datei enthält keinen Text.",
     "EXTRACTION_FAILED": "Der Text konnte nicht aus der Datei extrahiert werden.",
     "EXTRACTION_TIMEOUT": "Das Lesen der Datei hat zu lange gedauert und wurde abgebrochen. Teilen Sie die Datei auf oder entfernen Sie unnötige Inhalte.",
+    "PAGE_NOT_ACCESSIBLE": "Nicht alle Benutzer dürfen diese iHub-Seite öffnen.",
     "SOURCE_FORBIDDEN": "Sie dürfen keine Dateien aus diesem angebundenen System anhängen.",
     "SOURCE_GONE": "Die Datei existiert im angebundenen System nicht mehr.",
     "SOURCE_UNAVAILABLE": "Das angebundene System ist nicht verfügbar.",
@@ -17099,12 +17177,12 @@
     "ROUTING_NO_ELIGIBLE_MODEL": "Kein Modell, das Sie nutzen dürfen, ist dafür freigegeben, wie vertraulich dieser Chat ist. Wenden Sie sich an Ihren Administrator.",
     "ROUTING_MODEL_NOT_CLEARED": "Das gewählte Modell ist nicht dafür freigegeben, wie vertraulich dieser Chat ist. Wählen Sie ein freigegebenes Modell.",
     "FAILOVER_OFFER_UNAVAILABLE": "Das angebotene Modell kann diese Nachricht nicht mehr verarbeiten. Wählen Sie ein Modell.",
-    "ROUTING_REVIEW_REQUESTED": "Ihre Nachricht wurde nicht gesendet. Ein Administrator wurde gebeten, das Modell für diesen Chat freizugeben.",
+    "ROUTING_REVIEW_REQUESTED": "Ihre Nachricht wurde nicht gesendet. Eine prüfende Person wurde gebeten, das Modell für diesen Chat freizugeben.",
     "REVIEW_NOT_FOUND": "Diese Freigabeanfrage gibt es nicht.",
     "REVIEW_EXISTS": "Für diesen Chat ist bereits eine Freigabeanfrage offen.",
     "REVIEW_CLOSED": "Über diese Freigabeanfrage wurde schon entschieden, oder sie wurde zurückgezogen.",
     "REVIEW_CONFLICT": "Die Freigabeanfrage hat sich inzwischen geändert. Versuchen Sie es erneut.",
-    "REVIEW_OWN_REQUEST": "Über Ihre eigene Freigabeanfrage muss ein anderer Administrator entscheiden.",
+    "REVIEW_OWN_REQUEST": "Über Ihre eigene Freigabeanfrage muss jemand anderes entscheiden.",
     "REVIEW_UNAVAILABLE": "Für diese Nachricht können Sie keine Freigabe anfragen.",
     "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben."
   },
@@ -18039,6 +18117,42 @@
         "save": "Diese Suche verwenden"
       }
     },
+    "task": {
+      "results": {
+        "noRoom": "Mehr Dokumente lassen sich nicht auf einmal hinzufügen",
+        "notSelectable": "Dieses Dokument kann nicht zu einer Aufgabe hinzugefügt werden."
+      },
+      "selection": {
+        "review": "Prüfen und hinzufügen ({{count}})",
+        "addNow": "Jetzt hinzufügen",
+        "fastPathHint": "Strg+Eingabe fügt 1–3 Dokumente sofort hinzu",
+        "pageCapped": "{{selected}} von {{total}} ausgewählt; mehr lassen sich nicht auf einmal hinzufügen.",
+        "announceFull": "Mehr Dokumente lassen sich nicht auf einmal hinzufügen.",
+        "discardTitle": "Dokumente hinzufügen",
+        "restoreNoRoom_one": "{{count}} Dokument ließ sich nicht mehr hinzufügen und wurde ausgelassen.",
+        "restoreNoRoom_other": "{{count}} Dokumente ließen sich nicht mehr hinzufügen und wurden ausgelassen."
+      },
+      "states": {
+        "noProfilesBody": "Bitten Sie Ihre Administration um Zugriff auf ein Suchprofil in iFinder. Bis dahin können Sie Dateien hochladen oder ein Projekt verwenden."
+      },
+      "review": {
+        "documentsHint": "Jedes Dokument wird mit Ihren Rechten aus iFinder gelesen, jetzt und vor jedem Lauf.",
+        "over": "Sie können noch {{room}} auf einmal hinzufügen. Sie haben {{count}} ausgewählt.",
+        "duplicates_one": "{{count}} ist bereits hinzugefügt und wird ausgelassen.",
+        "duplicates_other": "{{count}} sind bereits hinzugefügt und werden ausgelassen.",
+        "submitDocuments_one": "{{count}} Dokument hinzufügen",
+        "submitDocuments_other": "{{count}} Dokumente hinzufügen"
+      },
+      "outcome": {
+        "partial": "{{added}} von {{total}} hinzugefügt. {{failed}} konnten nicht hinzugefügt werden.",
+        "added_one": "{{count}} Dokument hinzugefügt.",
+        "added_other": "{{count}} Dokumente hinzugefügt.",
+        "reason": {
+          "QUOTA": "In dieser Aufgabe ist kein Platz für weitere Dateien.",
+          "other": "Dieses Dokument konnte nicht hinzugefügt werden."
+        }
+      }
+    },
     "chatAttach": {
       "menu": "iFinder-Dokumente…",
       "title": "Aus iFinder anhängen",
@@ -18321,10 +18435,12 @@
         "planned": "Mit Plan",
         "plannedHint": "Der Agent sieht sich zuerst um, schreibt einen Plan aus Schritten mit den Kriterien, die das Ergebnis erfüllen muss, und arbeitet ihn dann ab.",
         "approvalRequired": "Jeden Plan vor dem Start von mir freigeben lassen",
+        "approvalRequiredHint": "Der Agent sucht im Web und nutzt angebundene Systeme erst, wenn Sie seinen Plan freigegeben haben.",
         "approvalCoversChanges": "Meine Freigabe gilt auch für Änderungen, die der Agent während des Laufs macht",
         "approvalCoversChangesHint": "Der Agent kann Schritte, die noch nicht begonnen haben, ändern, ohne Sie erneut zu fragen.",
         "approvalFixedHint": "Ein Plan läuft so, wie Sie ihn freigegeben haben: Der Agent kann ihn während des Laufs nicht ändern.",
-        "approvalScheduledWarning": "Geplante Läufe warten jedes Mal auf Sie."
+        "approvalScheduledWarning": "Geplante Läufe warten jedes Mal auf Sie.",
+        "searchWorkflows": "Workflows suchen"
       },
       "sections": {
         "about": "Über den Agenten"
@@ -18336,8 +18452,36 @@
         "projects": "Projekte, aus denen er antwortet",
         "projectsHint": "Höchstens {{max}}. Der Agent findet Dokumente nur in Projekten, die Sie nutzen dürfen.",
         "integrations": "Angebundene Systeme",
-        "integrationsHint": "Höchstens {{max}}, jedes mit höchstens {{maxActions}} Aktionen. Der Agent bekommt nur die Aktionen, die Sie einschalten."
+        "integrationsHint": "Höchstens {{max}}, jedes mit höchstens {{maxActions}} Aktionen.",
+        "webSearchHint": "Findet und liest Seiten im Web.",
+        "uploadHint": "Liest die Dateien, die Sie einem Chat hinzufügen.",
+        "skillsHint": "Nutzt die Skills, die Sie nutzen dürfen, wenn eine Aufgabe sie braucht.",
+        "addProject": "Projekt hinzufügen",
+        "projectsFull": "Ein Agent kann höchstens {{max}} Projekte nutzen.",
+        "projectsLoadFailed": "Ihre Projekte konnten nicht geladen werden.",
+        "addSystem": "System hinzufügen",
+        "searchSystems": "Systeme suchen",
+        "systemsFull": "Ein Agent kann höchstens {{max}} angebundene Systeme nutzen.",
+        "integrationsLoadFailed": "Die angebundenen Systeme konnten nicht geladen werden.",
+        "systemGone": "Sie können dieses System nicht mehr nutzen.",
+        "systemUnavailable": "Dieses System ist gerade nicht verfügbar.",
+        "actionTotal_one": "{{count}} Aktion",
+        "actionTotal_other": "{{count}} Aktionen",
+        "actionsCount": "{{on}} von {{total}} Aktionen an",
+        "chooseActions": "Aktionen",
+        "chooseActionsOf": "Aktionen von {{name}} auswählen",
+        "actionsTitle": "Aktionen von {{name}}",
+        "actionsHint": "Der Agent kann nur die Aktionen aufrufen, die Sie einschalten, höchstens {{max}}.",
+        "searchActions": "Aktionen suchen",
+        "allOn": "Alle einschalten",
+        "allOff": "Alle ausschalten",
+        "noActions": "Schalten Sie mindestens eine Aktion ein oder entfernen Sie das System.",
+        "apply": "Übernehmen"
       },
+      "defaultModelHint": "Das Modell, das Ihre Administration als Standard festgelegt hat.",
+      "searchModels": "Modelle suchen",
+      "modelWithoutTools": "Dieses Modell kann keine Tools aufrufen. Solange die Websuche oder ein angebundenes System eingeschaltet ist, antwortet der Agent mit einem anderen Modell.",
+      "modelsLoadFailed": "Die Modelle konnten nicht geladen werden.",
       "memoryScope": {
         "label": "Gedächtnis",
         "personal": "Eines pro Person",
@@ -18647,14 +18791,14 @@
       "edit": "Nachricht bearbeiten"
     },
     "review": {
-      "hint": "Sie können auch einen Administrator bitten, dieses Modell für diesen Chat freizugeben. Er liest diesen Chat, die angehängten Dateien und Ihre Begründung; jeder Zugriff wird protokolliert.",
+      "hint": "Sie können auch eine Freigabe dieses Modells für diesen Chat anfragen. Die prüfende Person liest diesen Chat, die angehängten Dateien und Ihre Begründung; jeder Zugriff wird protokolliert.",
       "reason": "Wofür brauchen Sie dieses Modell?",
       "reasonMissing": "Sagen Sie, wofür Sie dieses Modell brauchen.",
       "ask": "Freigabe anfragen",
       "requestedTitle": "Freigabe angefragt",
-      "requested": "Ein Administrator liest diesen Chat und entscheidet. Ihre Nachricht steht wieder im Eingabefeld: Senden Sie sie erneut, sobald {{model}} für diesen Chat freigegeben ist.",
+      "requested": "Eine prüfende Person liest diesen Chat und entscheidet. Ihre Nachricht steht wieder im Eingabefeld: Senden Sie sie erneut, sobald {{model}} für diesen Chat freigegeben ist.",
       "open": "Sie haben am {{date}} angefragt, {{model}} für diesen Chat freizugeben. Es wurde noch nicht entschieden. Senden Sie Ihre Nachricht erneut, sobald die Freigabe da ist.",
-      "rejected": "Ein Administrator hat {{model}} für diesen Chat nicht freigegeben: {{reason}}.",
+      "rejected": "Die prüfende Person hat {{model}} für diesen Chat nicht freigegeben: {{reason}}.",
       "approvedEnded": "Eine frühere Freigabe für diesen Chat ist abgelaufen oder deckt ihn nicht mehr ab.",
       "withdraw": "Anfrage zurückziehen",
       "close": "OK",
@@ -18677,5 +18821,11 @@
     "previous": "Vorherige Folie",
     "endShow": "Beenden (Esc)",
     "noPlan": "Für diese Präsentation gibt es keine Vorschau: Sie wurde nicht aus Folien erstellt, die iHub geschrieben hat. Laden Sie sie herunter, um sie zu öffnen."
+  },
+  "searchPicker": {
+    "search": "Suchen",
+    "noMatches": "Keine Treffer.",
+    "empty": "Es gibt nichts zur Auswahl.",
+    "remove": "{{name}} entfernen"
   }
 }

@@ -66,6 +66,12 @@ defineWalkthrough({
       true
     );
 
+    const addGroup = async (field, name) => {
+      await field.getByRole('button', { name: t('admin.agentEditor.addGroup') }).click();
+      await field.getByRole('option', { name, exact: true }).click();
+      await page.keyboard.press('Escape');
+    };
+
     // 1 · The agent form: Runs as → Its own identity, with groups, limits and readers.
     await page.goto('/admin/agents/new');
     await expect(
@@ -74,10 +80,10 @@ defineWalkthrough({
     await d.step(1, 'Let the agent run as its own identity');
     await page.getByLabel(t('agents.editor.name'), { exact: false }).first().fill(text.agent);
     await page.getByLabel(t('agents.editor.goal'), { exact: false }).first().fill(text.goal);
-    await page.getByTestId('provided-agent-groups').getByLabel('Admins', { exact: true }).check();
+    await addGroup(page.getByTestId('provided-agent-groups'), 'Admins');
     const section = page.getByTestId('provided-agent-identity');
     await d.click(section.getByTestId('identity-own'));
-    await section.getByTestId('identity-groups').getByLabel('Agents', { exact: true }).check();
+    await addGroup(section.getByTestId('identity-groups'), 'Agents');
     const readers = section.getByTestId('identity-chat-access');
     await readers.getByLabel(t('admin.agentEditor.identity.readerUsers')).fill(USER.username);
     await section.evaluate(el => el.scrollIntoView({ block: 'start' }));

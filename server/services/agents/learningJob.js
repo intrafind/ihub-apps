@@ -41,6 +41,15 @@
  * how the runs of the people who use it ended, never their words; and it
  * is told that a lesson is never about one person.
  *
+ * **A provided agent** (Admin → Agents) learns too, with these differences:
+ * its publishers turn learning on and decide the lessons there; the nightly
+ * pass runs as the agent's own identity when it has one, otherwise as the
+ * publisher who last saved it with learning on (while that person may still
+ * publish agents); it reads the results of its own identity's runs and only
+ * how the runs of the people who use it ended, never their words; and it
+ * proposes only instructions, since a memory entry would be about one person
+ * and land with everyone.
+ *
  * Signals: a root span `agent_learning.pass`, `ihub.agent.learning.passes`
  * and `ihub.agent.learning.duration` by outcome and trigger. No lesson text,
  * agent or person on any of them.

@@ -2621,7 +2621,8 @@
         "review": {
           "approvalDays": "number",
           "enabled": "boolean",
-          "retentionDays": "number"
+          "retentionDays": "number",
+          "reviewers": []
         },
         "router": {
           "candidates": "array",
@@ -3494,6 +3495,24 @@
     "status": 200,
     "shape": {
       "items": [],
+      "levelNames": {
+        "confidential": {
+          "de": "string",
+          "en": "string"
+        },
+        "internal": {
+          "de": "string",
+          "en": "string"
+        },
+        "public": {
+          "de": "string",
+          "en": "string"
+        },
+        "strictly-confidential": {
+          "de": "string",
+          "en": "string"
+        }
+      },
       "nextCursor": "null",
       "openCount": "number"
     }
@@ -3609,6 +3628,7 @@
           "notify": "string",
           "owner": "object",
           "ownerId": "string",
+          "projectIds": "null",
           "retention": "null",
           "runNumber": "number",
           "schedule": "object",
@@ -3702,6 +3722,7 @@
         "username": "string"
       },
       "ownerId": "string",
+      "projectIds": "null",
       "retention": "null",
       "runNumber": "number",
       "schedule": {
@@ -5346,6 +5367,7 @@
         "groups": ["string"],
         "id": "string",
         "isAdmin": "boolean",
+        "isRoutingReviewer": "boolean",
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",
@@ -5386,6 +5408,7 @@
         "groups": ["string"],
         "id": "string",
         "isAdmin": "boolean",
+        "isRoutingReviewer": "boolean",
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",
@@ -5551,6 +5574,26 @@
           "viewCount": "number"
         }
       ]
+    }
+  },
+  "GET /api/chats/:chatId/usage": {
+    "status": 200,
+    "shape": {
+      "answers": {
+        "inputTokens": "number",
+        "outputTokens": "number"
+      },
+      "helpers": {
+        "inputTokens": "number",
+        "outputTokens": "number"
+      },
+      "inputTokens": "number",
+      "outputTokens": "number",
+      "subAgents": {
+        "count": "number",
+        "inputTokens": "number",
+        "outputTokens": "number"
+      }
     }
   },
   "GET /api/configs/mimetypes": {
@@ -7393,6 +7436,7 @@
           "notify": "string",
           "owner": "object",
           "ownerId": "string",
+          "projectIds": "null",
           "retention": "null",
           "runNumber": "number",
           "schedule": "object",
@@ -7458,6 +7502,7 @@
         "username": "string"
       },
       "ownerId": "string",
+      "projectIds": "null",
       "retention": "null",
       "runNumber": "number",
       "schedule": {

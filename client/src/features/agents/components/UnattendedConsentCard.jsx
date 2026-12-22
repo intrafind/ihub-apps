@@ -79,7 +79,7 @@ export default function UnattendedConsentCard({
   return (
     <section
       aria-labelledby={titleId}
-      className="mt-4 rounded-xl border border-line p-4"
+      className="mt-4 rounded-xl border border-line bg-surface p-4"
       data-testid="agent-unattended-consent"
     >
       <h2 id={titleId} className="text-sm font-semibold text-fg">

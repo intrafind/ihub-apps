@@ -867,6 +867,8 @@ export const USER_CLEANUP_STEPS = [
           await getAgentChatTextIndex().remove(agentId, chatId);
           if (await getAgentChatIndex().remove(agentId, chatId)) entriesRemoved += 1;
         }
+        // Copies keyed by the user whose entry is already gone.
+        await getAgentChatIndex().removeOfPersons(agentId, ownerIds);
       }
       const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
       const memoriesRemoved = await getAgentMemoryStore().removeOfMember(String(userId));

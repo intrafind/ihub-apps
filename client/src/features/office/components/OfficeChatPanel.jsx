@@ -1410,6 +1410,7 @@ function OfficeChatPanel({
                   // Conversation so far + the app's history setting, so the
                   // context-window indicator counts the whole multiturn context.
                   messages={adapter.messages}
+                  chatId={chatIdRef.current}
                   sendChatHistory={selectedApp?.sendChatHistory !== false}
                   // Include email body, pinned emails AND extracted attachment
                   // content in the live token estimate so the context-window

@@ -30,7 +30,14 @@ const ADMIN_ROUTES_DIR = join(__dirname, '../server/routes/admin');
 // as guarded only when one of them is passed as an argument of its own.
 // `publishAgentsAuth` guards Admin → Agents: provided agents are published by
 // holders of `publishAgents` (admins hold it through `adminAccess`).
-const ADMIN_GUARDS = new Set(['adminAuth', 'contentAdminAuth', 'publishAgentsAuth']);
+// routingReviewerAuth admits admins and the reviewer groups of model routing,
+// who see only the approval requests in their scope.
+const ADMIN_GUARDS = new Set([
+  'adminAuth',
+  'contentAdminAuth',
+  'publishAgentsAuth',
+  'routingReviewerAuth'
+]);
 
 // Known intentional exceptions (endpoints that should NOT have adminAuth)
 const INTENTIONAL_EXCEPTIONS = new Set([

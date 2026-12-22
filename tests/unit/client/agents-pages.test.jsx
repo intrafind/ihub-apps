@@ -90,6 +90,13 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   default: () => null
 }));
 
+const mockAnnounce = jest.fn();
+jest.mock('../../../client/src/shared/announce/AnnouncerProvider', () => ({
+  __esModule: true,
+  AnnouncerProvider: ({ children }) => children,
+  useAnnounce: () => mockAnnounce
+}));
+
 jest.mock('react-i18next', () => {
   const { enT } = require('./helpers/i18nMock');
   return { useTranslation: () => ({ t: enT, i18n: { language: 'en' } }) };
@@ -121,6 +128,12 @@ async function renderAt(path) {
       </MemoryRouter>
     );
   });
+}
+
+/** Opens the searchable list behind a button of the form and returns its panel. */
+function openPicker(name) {
+  fireEvent.click(screen.getByRole('button', { name }));
+  return screen.getByRole('listbox').parentElement;
 }
 
 const AGENT = {
@@ -315,14 +328,27 @@ describe('AgentEditorPage', () => {
     await renderAt('/agents/new');
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Tickets' } });
     fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Triage tickets' } });
-    const jira = await screen.findByRole('checkbox', { name: 'Atlassian Jira' });
+    // Nothing is listed until its list is opened.
+    expect(screen.queryByText('Atlassian Jira')).not.toBeInTheDocument();
+    expect(screen.queryByText('Handbook')).not.toBeInTheDocument();
+    const systems = openPicker('Add system');
     // Only systems with actions the agent can call; web search has its own switch.
-    expect(screen.queryByRole('checkbox', { name: 'Brave' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: 'iHub' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: 'Down' })).not.toBeInTheDocument();
-    fireEvent.click(jira);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Create issue' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Handbook' }));
+    expect(within(systems).getAllByRole('option')).toHaveLength(1);
+    fireEvent.click(within(systems).getByRole('option', { name: /Atlassian Jira/ }));
+    fireEvent.keyDown(within(systems).getByRole('combobox'), { key: 'Escape' });
+    expect(screen.getByTestId('agent-system-jira')).toHaveTextContent('2 of 2 actions on');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose the actions of Atlassian Jira' }));
+    const dialog = screen.getByRole('dialog', { name: 'Actions of Atlassian Jira' });
+    // A system needs an action.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Switch all off' }));
+    expect(within(dialog).getByRole('button', { name: 'Apply' })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Search issues' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('agent-system-jira')).toHaveTextContent('1 of 2 actions on');
+    const projects = openPicker('Add project');
+    fireEvent.click(within(projects).getByRole('option', { name: 'Handbook' }));
+    fireEvent.keyDown(within(projects).getByRole('combobox'), { key: 'Escape' });
     fireEvent.click(screen.getByRole('switch', { name: 'Skills' }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
     expect(mockApi.createAgent).toHaveBeenCalledWith(
@@ -343,13 +369,144 @@ describe('AgentEditorPage', () => {
     await renderAt('/agents/new');
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Big' } });
     fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Use it' } });
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Big system' }));
-    expect(screen.getByRole('checkbox', { name: 'a31' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'a1' }));
-    expect(screen.getByRole('checkbox', { name: 'a31' })).toBeEnabled();
+    const systems = openPicker('Add system');
+    fireEvent.click(within(systems).getByRole('option', { name: /Big system/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose the actions of Big system' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('checkbox', { name: 'a31' })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'a1' }));
+    expect(within(dialog).getByRole('checkbox', { name: 'a31' })).toBeEnabled();
+    // The search narrows the list.
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Search actions' }), {
+      target: { value: 'a32' }
+    });
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
     const { tools } = mockApi.createAgent.mock.calls[0][0];
     expect(tools.integrations[0].actions).toHaveLength(29);
+  });
+
+  it('says that a bound system is unavailable, not that the access is gone', async () => {
+    mockFetchUserIntegrations.mockResolvedValue([
+      { id: 'jira', name: 'Atlassian Jira', actions: [], connection: { status: 'unavailable' } },
+      {
+        id: 'other',
+        name: 'Other',
+        actions: [{ name: 'x' }],
+        connection: { status: 'unavailable' }
+      }
+    ]);
+    mockApi.fetchAgent.mockResolvedValue({
+      ...AGENT,
+      tools: { ...AGENT.tools, integrations: [{ id: 'jira' }, { id: 'lost' }] }
+    });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    const down = screen.getByTestId('agent-system-jira');
+    expect(down).toHaveTextContent('Atlassian Jira');
+    expect(down).toHaveTextContent('not available right now');
+    expect(down).not.toHaveTextContent('no longer use');
+    expect(screen.getByTestId('agent-system-lost')).toHaveTextContent('no longer use');
+    // A system that is not available is not offered.
+    expect(within(openPicker('Add system')).queryByRole('option')).not.toBeInTheDocument();
+  });
+
+  it('takes at most 3 projects, and a chip takes one out again', async () => {
+    mockFetchProjects.mockResolvedValue(
+      ['One', 'Two', 'Three', 'Four'].map(name => ({ id: `prj_${name}`, name }))
+    );
+    await renderAt('/agents/new');
+    const panel = openPicker('Add project');
+    for (const name of ['One', 'Two', 'Three']) {
+      fireEvent.click(within(panel).getByRole('option', { name }));
+    }
+    expect(within(panel).getByRole('option', { name: 'Four' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(panel).toHaveTextContent('An agent can use at most 3 projects.');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Two' }));
+    expect(screen.getByRole('button', { name: 'Add project' })).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Remove Two' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Three' })).toBeInTheDocument();
+  });
+
+  it('chooses a model from a searchable list', async () => {
+    mockApi.fetchModels.mockResolvedValue([
+      { id: 'house-model', name: 'House model' },
+      { id: 'fast-model', name: 'Fast model', description: { en: 'For short answers' } }
+    ]);
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Quick' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Answer fast' } });
+    const panel = openPicker('Model Default model');
+    fireEvent.change(within(panel).getByRole('combobox'), { target: { value: 'short' } });
+    expect(within(panel).getAllByRole('option')).toHaveLength(1);
+    fireEvent.click(within(panel).getByRole('option', { name: /Fast model/ }));
+    expect(screen.getByRole('button', { name: 'Model Fast model' })).toHaveFocus();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'fast-model' })
+    );
+  });
+
+  it('warns when the chosen model cannot call the tools the agent uses', async () => {
+    mockApi.fetchModels.mockResolvedValue([
+      { id: 'plain', name: 'Plain model', supportsTools: 'none' },
+      { id: 'able', name: 'Able model', supportsTools: 'auto' }
+    ]);
+    await renderAt('/agents/new');
+    fireEvent.click(
+      within(openPicker('Model Default model')).getByRole('option', { name: 'Plain model' })
+    );
+    expect(screen.queryByTestId('agent-model-warning')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Web search' }));
+    expect(screen.getByTestId('agent-model-warning')).toHaveTextContent('cannot call tools');
+    fireEvent.click(
+      within(openPicker('Model Plain model')).getByRole('option', { name: 'Able model' })
+    );
+    expect(screen.queryByTestId('agent-model-warning')).not.toBeInTheDocument();
+  });
+
+  it('says when the models could not be loaded, and loads them again', async () => {
+    mockApi.fetchModels.mockRejectedValueOnce(new Error('down'));
+    await renderAt('/agents/new');
+    expect(screen.getByText('The models could not be loaded.')).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+    expect(screen.queryByText('The models could not be loaded.')).not.toBeInTheDocument();
+    const panel = openPicker('Model Default model');
+    expect(within(panel).getByRole('option', { name: 'House model' })).toBeInTheDocument();
+  });
+
+  it('tells a screen reader about every failed try, not only the first', async () => {
+    const said = text => mockAnnounce.mock.calls.filter(([value]) => value === text).length;
+    mockAnnounce.mockClear();
+    mockApi.fetchModels.mockRejectedValueOnce(new Error('down'));
+    mockApi.fetchModels.mockRejectedValueOnce(new Error('down'));
+    await renderAt('/agents/new');
+    expect(said('The models could not be loaded.')).toBe(1);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+    expect(said('The models could not be loaded.')).toBe(2);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+
+    mockFetchProjects.mockRejectedValueOnce(new Error('down'));
+    mockFetchProjects.mockRejectedValueOnce(new Error('down'));
+    cleanup();
+    await renderAt('/agents/new');
+    expect(said('Your projects could not be loaded.')).toBe(1);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+    expect(said('Your projects could not be loaded.')).toBe(2);
+  });
+
+  it('says when the projects could not be loaded, and loads them again', async () => {
+    mockFetchProjects.mockRejectedValueOnce(new Error('down'));
+    await renderAt('/agents/new');
+    expect(screen.getByText('Your projects could not be loaded.')).toBeInTheDocument();
+    mockFetchProjects.mockResolvedValue([{ id: 'prj_1', name: 'Handbook' }]);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+    expect(screen.queryByText('Your projects could not be loaded.')).not.toBeInTheDocument();
+    expect(within(openPicker('Add project')).getByRole('option')).toHaveTextContent('Handbook');
   });
 
   it('follows a workflow at its current version in fixed mode, and asks for one', async () => {
@@ -360,9 +517,12 @@ describe('AgentEditorPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Fixed procedure/ }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
     expect(mockApi.createAgent).not.toHaveBeenCalled();
-    const select = screen.getByLabelText('Workflow');
-    expect(select).toHaveAttribute('aria-invalid', 'true');
-    fireEvent.change(select, { target: { value: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa' } });
+    // The focus goes to the field that is missing, which says why.
+    const field = screen.getByRole('button', { name: /^Workflow/ });
+    expect(field).toHaveFocus();
+    expect(field).toHaveAccessibleDescription('Choose the workflow the agent follows.');
+    const panel = openPicker(/^Workflow/);
+    fireEvent.click(within(panel).getByRole('option', { name: 'Ticket digest' }));
     expect(screen.getByText(/Uses version 4/)).toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
     expect(mockApi.createAgent).toHaveBeenCalledWith(
@@ -477,6 +637,18 @@ describe('AgentEditorPage', () => {
       workflowId: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa',
       revision: 4
     });
+  });
+
+  it('keeps the pinned version when the same workflow is picked again', async () => {
+    mockApi.fetchAgent.mockResolvedValue({
+      ...AGENT,
+      mode: 'fixed',
+      procedure: { workflowId: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa', revision: 2 }
+    });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    const panel = openPicker(/^Workflow/);
+    fireEvent.click(within(panel).getByRole('option', { name: 'Ticket digest' }));
+    expect(screen.getByText(/Uses version 2/)).toBeInTheDocument();
   });
 
   it('says so when the agent was changed elsewhere', async () => {

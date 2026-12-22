@@ -229,6 +229,12 @@ describe('a provided agent for the people who use it', () => {
   });
 });
 
+/** Adds a group in a groups field of the form. */
+function addGroup(field, name) {
+  fireEvent.click(within(field).getByRole('button', { name: 'Add group' }));
+  fireEvent.click(within(field).getByRole('option', { name }));
+}
+
 describe('Admin → Agents', () => {
   it('lists provided agents with their groups and what people may change', async () => {
     mockApi.fetchProvidedAgents.mockResolvedValue([
@@ -290,7 +296,7 @@ describe('Admin → Agents', () => {
       });
     });
     const groups = screen.getByTestId('provided-agent-groups');
-    await act(async () => fireEvent.click(within(groups).getByLabelText('Sales')));
+    addGroup(groups, 'Sales');
     const open = screen.getByTestId('provided-agent-open-fields');
     await act(async () => fireEvent.click(within(open).getByRole('switch', { name: 'Model' })));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
@@ -365,15 +371,15 @@ describe('Admin → Agents', () => {
     const groups = within(section).getByTestId('identity-groups');
     const readers = within(section).getByTestId('identity-chat-access');
     await act(async () => {
-      fireEvent.click(within(groups).getByLabelText('Robots'));
       fireEvent.change(within(section).getByLabelText('Tokens per day'), {
         target: { value: '5000' }
       });
       fireEvent.change(within(readers).getByLabelText(/^People/), {
         target: { value: 'rita, tim' }
       });
-      fireEvent.click(within(readers).getByLabelText('Sales'));
     });
+    addGroup(groups, 'Robots');
+    addGroup(within(readers).getByTestId('identity-chat-groups'), 'Sales');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
     expect(mockApi.createProvidedAgent).toHaveBeenCalledWith(
       expect.objectContaining({

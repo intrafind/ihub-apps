@@ -201,9 +201,15 @@ with a question, and the user can ask again.
 
 A reviewer cannot decide their own request (four-eyes rule).
 
-**Who reviews.** For now, members of the `admins` group, or of a group with the admin area
-`routingReviews` from the custom-roles concept (PR 4449). Dedicated reviewer groups, so that business
-experts can review per level or app, are a later step (#4515).
+**Who reviews.** Admins review every request. Dedicated reviewer groups (#4515, built) let business
+experts review too: `review.reviewers` lists entries of `groups` and a scope (`levels`, `apps`,
+`requesterGroups`; empty means any). A reviewer sees and decides only the requests in their scope,
+gets no other admin rights, and needs no extra clearance: the levels of their entry are the admin's
+statement of what they may read. Delegated and machine principals never review. The requester's
+groups are stored with the request for the scope. Settled with #4515 (open to change):
+a separate list rather than custom roles (#4244 is not built); no escalation and no
+two-person approval yet; new requests notify nobody yet, since group members are only known once
+they sign in.
 
 **How long it is kept.** The case content is deleted `review.retentionDays` (default 30) after the
 decision, at once when the user withdraws, and when the user deletes the chat (the request is then
@@ -647,7 +653,7 @@ the answer does not wait for it, but the pass still uses CPU on the worker that 
   override groups, hard and soft rules, send masked (ways 1 to 3).
 - **PR 7, Freigaben:** review cases with chat and file view, self-service allowlist (ways 4 and 5).
   Time-boxed exceptions and the noisy-rule alarm (ways 6 and 7) come with or after PR 5.
-- **Later:** dedicated reviewer groups (business experts), tracked in #4515.
+- **Built after phase 1:** dedicated reviewer groups (business experts), #4515.
 
 **Phase 2:** `postTool` clearance check, entity model as an observe-only level source, embedding
 routes in front of the judge, the OpenAI-compatible `model: "auto"`, evaluation of routes.

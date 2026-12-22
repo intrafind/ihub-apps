@@ -337,7 +337,7 @@ function runScopeOf({ runId, kind, context, chatId, model }) {
  * Run `fn` inside the scopes of a run: its ids for the log lines and spans
  * (`utils/runScope.js`), and where its model calls came from for the usage
  * records (`usage/usageAttribution.js`: the origin, the agent and the
- * scheduled task of the run context).
+ * scheduled task of the run context, and the chat).
  *
  * @template T
  * @param {Object} ids - {@link runScopeOf}
@@ -346,7 +346,9 @@ function runScopeOf({ runId, kind, context, chatId, model }) {
  * @returns {T}
  */
 function withRunScopes(ids, run, fn) {
-  return withUsageAttribution(usageAttributionOfRun(run), () => withRunScope(ids, fn));
+  return withUsageAttribution({ ...usageAttributionOfRun(run), chatId: ids.chatId }, () =>
+    withRunScope(ids, fn)
+  );
 }
 
 /**

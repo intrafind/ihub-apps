@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -23,8 +23,8 @@ import { useUnsavedChanges } from '../../admin/hooks/useUnsavedChanges';
 import WorkflowOutline from '../components/WorkflowOutline';
 import useStepCatalog from '../editor/steps/useStepCatalog';
 import StepListEditor from '../editor/steps/StepListEditor';
-import WorkflowConversation from '../editor/steps/WorkflowConversation';
-import { applyWorkflowDraft } from '../editor/steps/simpleSteps';
+import WorkflowConversation, { OpenConversationButton } from '../editor/steps/WorkflowConversation';
+import useWorkflowConversation from '../editor/steps/useWorkflowConversation';
 import { normalizeStepWorkflow } from '../editor/steps/stepListModel';
 import { userWorkflowErrorMessage, userWorkflowProblemsByStep } from '../utils/userWorkflowErrors';
 import WhenItRunsSection from '../editor/triggers/WhenItRunsSection';
@@ -62,17 +62,14 @@ function starter(t) {
   };
 }
 
-/** The steps an answer added or changed, as the step list marks them; null for none. */
-function marksOf(added, changed) {
-  if (!added.length && !changed.length) return null;
-  return Object.fromEntries([
-    ...changed.map(id => [id, 'changed']),
-    ...added.map(id => [id, 'added'])
-  ]);
-}
-
 /** The line under the heading: how to build the workflow, or that it can only be run. */
-function introOf(t, { showConversation, canEdit }) {
+function introOf(t, { showConversation, canEdit, isNew }) {
+  if (showConversation && !isNew) {
+    return t(
+      'workflows.personal.editor.introChange',
+      'Tell the assistant what should change, or change the steps yourself. Nothing is saved until you select Save Changes.'
+    );
+  }
   if (showConversation) {
     return t(
       'workflows.personal.editor.introConversation',
@@ -116,14 +113,8 @@ function PersonalWorkflowEditor({ workflowId }) {
   const [saveError, setSaveError] = useState(null);
   const [problems, setProblems] = useState({});
   const [editorKey, setEditorKey] = useState(0);
-  // A new workflow starts with a conversation beside the steps, unless the person skips it.
-  const [conversing, setConversing] = useState(isNew);
-  // The steps the conversation added or changed, marked until the next change by hand.
-  const [marks, setMarks] = useState(null);
-  // The workflow before the conversation's last change, for Undo; null when there is none.
-  const [beforeAnswer, setBeforeAnswer] = useState(null);
-  // A conversation message waits for its answer: Create waits too, so it saves what the person sees.
-  const [drafting, setDrafting] = useState(false);
+  // The conversation beside the steps is open until the person closes it.
+  const [conversing, setConversing] = useState(true);
   // When it runs by itself: the triggers as saved (with their state), and as
   // the editor holds them; null until loaded, and for anyone but the owner.
   const [savedTriggers, setSavedTriggers] = useState(null);
@@ -162,76 +153,18 @@ function PersonalWorkflowEditor({ workflowId }) {
   }, [workflowId, isNew, isOwner]);
 
   const edited = draft ?? loaded;
-  // The workflow as it is now, for an answer that comes after the person changed it.
-  const editedRef = useRef(edited);
-  useEffect(() => {
-    editedRef.current = edited;
-  }, [edited]);
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-  // Counts Discards: an answer that comes after one changes nothing.
-  const generationRef = useRef(0);
-  // The steps the pending answer was asked about. A step removed by hand meanwhile leaves the
-  // list, so a new step that gets its id is one the answer never saw.
-  const sentStepsRef = useRef(null);
-
-  const handleConversation = useCallback(
-    async messages => {
-      const generation = generationRef.current;
-      const sent = editedRef.current;
-      sentStepsRef.current = sent.steps || [];
-      let answer;
-      try {
-        answer = await draftUserWorkflow({
-          messages,
-          workflow: sent,
-          workflowId: isNew ? null : workflowId,
-          language: i18n.language
-        });
-      } catch (error) {
-        if (generation === generationRef.current) sentStepsRef.current = null;
-        throw error;
-      }
-      if (!mountedRef.current || generation !== generationRef.current) {
-        return { reply: answer.reply };
-      }
-      const sentSteps = sentStepsRef.current || [];
-      sentStepsRef.current = null;
-      const { workflow, added, changed, removed } = applyWorkflowDraft(
-        editedRef.current,
-        answer,
-        i18n.language,
-        sentSteps
-      );
-      if (workflow !== editedRef.current) setBeforeAnswer(editedRef.current);
-      setDraft(workflow);
-      setMarks(marksOf(added, changed));
-      return { reply: answer.reply, added: added.length, changed: changed.length, removed };
-    },
-    [isNew, workflowId, i18n.language]
+  const draftFromConversation = useCallback(
+    request => draftUserWorkflow({ ...request, workflowId: isNew ? null : workflowId }),
+    [isNew, workflowId]
   );
-  const handleStepsChange = useCallback(next => {
-    // A change by hand ends what Undo could take back.
-    setBeforeAnswer(null);
-    setMarks(null);
-    if (sentStepsRef.current) {
-      const present = new Set((next?.steps || []).map(step => step.id));
-      sentStepsRef.current = sentStepsRef.current.filter(step => present.has(step.id));
-    }
-    setDraft(next);
-  }, []);
-  const handleUndo = useCallback(() => {
-    if (!beforeAnswer) return;
-    setDraft(beforeAnswer);
-    setBeforeAnswer(null);
-    setMarks(null);
-    announce(t('workflows.conversation.undone', 'The last change is undone.'));
-  }, [beforeAnswer, announce, t]);
+  const conversation = useWorkflowConversation({
+    workflow: edited,
+    onChange: setDraft,
+    draft: draftFromConversation,
+    language: i18n.language,
+    keepLanguages: !isNew
+  });
+  const { drafting, reset: resetConversation } = conversation;
   const editedTriggers = triggersDraft ?? savedTriggers;
   const triggerStates = useMemo(
     () => Object.fromEntries((savedTriggers || []).map(item => [item.id, item])),
@@ -256,7 +189,7 @@ function PersonalWorkflowEditor({ workflowId }) {
       JSON.stringify(triggersToSave(editedTriggers || []));
   const { blocker, markSaved, isDirty } = useUnsavedChanges(loadedState, editedState);
   const canEdit = record?.permissions?.canEdit === true;
-  const showConversation = canEdit && isNew && conversing;
+  const showConversation = canEdit && conversing;
   const title = useMemo(
     () =>
       getLocalizedContent(edited?.name, i18n.language) ||
@@ -328,17 +261,13 @@ function PersonalWorkflowEditor({ workflowId }) {
   );
 
   const handleDiscard = useCallback(() => {
-    generationRef.current += 1;
-    sentStepsRef.current = null;
+    resetConversation();
     setDraft(null);
     setTriggersDraft(null);
     setProblems({});
     setSaveError(null);
-    setMarks(null);
-    setBeforeAnswer(null);
-    setDrafting(false);
     setEditorKey(key => key + 1);
-  }, []);
+  }, [resetConversation]);
 
   if (loadError) {
     return (
@@ -369,7 +298,12 @@ function PersonalWorkflowEditor({ workflowId }) {
           <h1 className="mt-2 mb-1 text-2xl font-semibold text-fg">
             {isNew ? t('workflows.personal.editor.newHeading', 'New workflow') : title}
           </h1>
-          <p className="mb-4 text-sm text-fg-muted">{introOf(t, { showConversation, canEdit })}</p>
+          <p className="mb-4 text-sm text-fg-muted">
+            {introOf(t, { showConversation, canEdit, isNew })}
+          </p>
+          {canEdit && !conversing && (
+            <OpenConversationButton className="mb-4" onClick={() => setConversing(true)} />
+          )}
           {canEdit ? (
             <div
               className={
@@ -382,31 +316,24 @@ function PersonalWorkflowEditor({ workflowId }) {
                 <div className="lg:sticky lg:top-0">
                   <WorkflowConversation
                     key={editorKey}
-                    onSend={handleConversation}
+                    editing={!isNew}
+                    onSend={conversation.send}
                     errorMessage={error => userWorkflowErrorMessage(error, t)}
-                    onUndo={beforeAnswer ? handleUndo : null}
-                    onBusyChange={setDrafting}
+                    onUndo={conversation.canUndo ? conversation.undo : null}
+                    onBusyChange={conversation.setDrafting}
                     disabled={saving}
-                    onSkip={() => {
-                      setConversing(false);
-                      announce(
-                        t(
-                          'workflows.conversation.skipped',
-                          'The conversation is closed. Add the steps with Add step.'
-                        )
-                      );
-                    }}
+                    onClose={() => setConversing(false)}
                   />
                 </div>
               )}
               <StepListEditor
                 key={editorKey}
                 workflow={edited}
-                onChange={handleStepsChange}
+                onChange={conversation.changeByHand}
                 problems={problems}
                 simple
                 catalog={stepCatalog}
-                marks={marks}
+                marks={conversation.marks}
                 // The conversation describes the steps; below the list only without it.
                 onDescribe={
                   showConversation
