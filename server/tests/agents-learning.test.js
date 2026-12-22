@@ -748,6 +748,13 @@ describe('agent learning: the owner decides', () => {
     assert.equal(stored.ownerPrincipal.userId, ADA.id, 'the nightly job can run as the owner');
   });
 
+  it('stores the owner when an agent is created with learning on', async () => {
+    const agent = await newAgent(ADA, { learning: { enabled: true } });
+    const stored = await getAgentRepository().get(agent.id);
+    assert.equal(stored.content.learning?.enabled, true);
+    assert.equal(stored.ownerPrincipal?.userId, ADA.id, 'the nightly job can run as the owner');
+  });
+
   it('deletes the lessons with the agent', async () => {
     const agent = await turnLearningOn(await newAgent());
     await proposed(agent, 'memory', 'Gone soon.');
