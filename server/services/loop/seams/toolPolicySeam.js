@@ -103,7 +103,7 @@ function resultValueOf(content) {
  * result the later seams read (chat preview, interaction log, image lift),
  * and the binary parts lifted out of it.
  */
-function replaceResult(result, content) {
+export function replaceResult(result, content) {
   if (result.message) {
     result.message = { ...result.message, content };
     delete result.message.imageData;

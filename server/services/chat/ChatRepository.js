@@ -215,6 +215,8 @@ const OPTIONAL_MESSAGE_FIELDS = [
   'answerBasis',
   // Why an answer ran on its model under "Automatisch" (see services/routing/routeTurn.js).
   'routing',
+  // Another model answered because the person's was busy or down (#4516).
+  'failover',
   // How the run of an agent ended (see services/agents/agentRunEnd.js).
   'agentRun',
   // An answer continued after a server restart: `{ attempt, reason, at }`
@@ -596,11 +598,30 @@ export function chatProjectConflict(chat, { claimContainer = null, expectedConta
  * turn's, by the order the turn names (`levels`, lowest first). A level the
  * order does not know is kept as it is, never lowered or replaced.
  *
- * @param {{level?: string}|undefined} stored
- * @param {{level?: string, levels?: string[]}|null|undefined} incoming
- * @returns {{level: string}|null}
+ * Soft rules set aside in the chat (`dismissedRules`) are added up, never
+ * taken away.
+ *
+ * @param {{level?: string, dismissedRules?: string[]}|undefined} stored
+ * @param {{level?: string, levels?: string[], dismissedRules?: string[]}|null|undefined} incoming
+ * @returns {{level: string, dismissedRules?: string[]}|null}
  */
 export function mergeSensitivity(stored, incoming) {
+  const merged = mergeLevel(stored, incoming);
+  if (!merged) return null;
+  const rules = [
+    ...new Set(
+      [stored?.dismissedRules, incoming?.dismissedRules]
+        .flatMap(list => (Array.isArray(list) ? list : []))
+        .filter(id => typeof id === 'string' && id && id.length <= 64)
+    )
+  ].slice(0, MAX_DISMISSED_RULES);
+  return rules.length > 0 ? { ...merged, dismissedRules: rules } : merged;
+}
+
+/** Most soft rules a chat keeps as set aside. */
+const MAX_DISMISSED_RULES = 50;
+
+function mergeLevel(stored, incoming) {
   const storedLevel = typeof stored?.level === 'string' && stored.level ? stored.level : null;
   const level = typeof incoming?.level === 'string' && incoming.level ? incoming.level : null;
   const order = Array.isArray(incoming?.levels) ? incoming.levels : [];
@@ -784,6 +805,49 @@ export function storableMessageExtras(message = {}) {
   if (message.role === 'user' && Array.isArray(message.guardrailOverrides)) {
     const overrides = storableOverrides(message.guardrailOverrides);
     if (overrides.length > 0) out.guardrailOverrides = overrides;
+  }
+  // Enforce mode of model routing: the person sent to a model not cleared for
+  // the chat (`expert`, `dismiss` or `confirm`), with the level and reason.
+  if (message.role === 'user' && message.clearanceOverride) {
+    const clearance = storableClearanceOverride(message.clearanceOverride);
+    if (clearance) out.clearanceOverride = clearance;
+  }
+  return out;
+}
+
+const CLEARANCE_OVERRIDE_KINDS = new Set(['expert', 'dismiss', 'confirm', 'approved']);
+
+/**
+ * A way out of a model that is not cleared, as a user message keeps it: the
+ * kind, the chat's level, the model, the reason, the time and, for `dismiss`,
+ * the soft rules set aside. Null for
+ * anything else.
+ *
+ * @param {unknown} value
+ * @returns {Object|null}
+ */
+export function storableClearanceOverride(value) {
+  if (!value || typeof value !== 'object' || !CLEARANCE_OVERRIDE_KINDS.has(value.kind)) return null;
+  const text = (field, max) =>
+    typeof value[field] === 'string' && value[field] ? value[field].slice(0, max) : undefined;
+  const out = { kind: value.kind };
+  for (const [field, max] of [
+    ['level', 64],
+    ['modelId', 200],
+    ['reason', 500],
+    ['reviewId', 40],
+    ['at', 40]
+  ]) {
+    const kept = text(field, max);
+    if (kept) out[field] = kept;
+  }
+  // The soft rules this message set aside: the chat adds them up, the message
+  // keeps which ones it was.
+  if (value.kind === 'dismiss' && Array.isArray(value.rules)) {
+    const rules = [
+      ...new Set(value.rules.filter(id => typeof id === 'string' && id && id.length <= 64))
+    ].slice(0, MAX_DISMISSED_RULES);
+    if (rules.length > 0) out.rules = rules;
   }
   return out;
 }

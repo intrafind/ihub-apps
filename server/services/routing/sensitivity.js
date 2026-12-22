@@ -164,10 +164,12 @@ function unsureLevel(policy) {
  * @param {string} input.text - Everything of the turn that is scanned
  * @param {string} [input.appId]
  * @param {string[]} [input.groups]
+ * @param {boolean} [input.omitted] - Part of the turn was left out of `text`
+ *   (a very long conversation): what was not scanned is not taken as harmless
  * @param {(policy: Object, text: string) => Object} [input.match] - Replaces {@link matchRules} (tests)
  * @returns {{level: string, rank: number, levelSources: Array<Object>, detectorError: boolean, truncated: boolean}}
  */
-export function assessLevel(policy, { text, appId, groups, match } = {}) {
+export function assessLevel(policy, { text, appId, groups, omitted = false, match } = {}) {
   if (!Array.isArray(policy?.levels) || policy.levels.length === 0) {
     // Only a validated policy reaches here; anything else must not pass as harmless.
     throw new TypeError('A model routing policy needs levels');
@@ -182,9 +184,9 @@ export function assessLevel(policy, { text, appId, groups, match } = {}) {
     for (const hit of result.hits) {
       levelSources.push({ source: 'rule', id: hit.id, level: hit.level, count: hit.count });
     }
-    if (truncated) {
-      // More findings than the scan keeps: a rule may have missed its count, so the turn
-      // is treated like one whose detector failed.
+    if (truncated || omitted) {
+      // More findings than the scan keeps, or text the scan never saw: a rule may
+      // have missed it, so the turn is treated like one whose detector failed.
       levelSources.push({ source: 'scan_limit', level: unsureLevel(policy) });
     }
   } catch {

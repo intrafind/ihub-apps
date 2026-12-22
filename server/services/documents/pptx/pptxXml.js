@@ -348,8 +348,11 @@ export function paragraphsXml(
  */
 export function placeholderShape({ id, name, ph, body, rect, bodyPr = '' }) {
   const phAttrs = [];
+  // A slide has one title, and titles are matched to the layout's by type. Its idx is left out:
+  // templates give titles idx values that do not link (the slide title then inherits no position).
+  const title = ph.type === 'title' || ph.type === 'ctrTitle';
   if (ph.type && ph.type !== 'obj') phAttrs.push(`type="${xmlEscape(ph.type)}"`);
-  if (ph.idx) phAttrs.push(`idx="${xmlEscape(ph.idx)}"`);
+  if (ph.idx && !title) phAttrs.push(`idx="${xmlEscape(ph.idx)}"`);
   if (ph.orient) phAttrs.push(`orient="${xmlEscape(ph.orient)}"`);
   const spPr = rect
     ? `<p:spPr><a:xfrm><a:off x="${rect.x}" y="${rect.y}"/><a:ext cx="${rect.cx}" cy="${rect.cy}"/></a:xfrm></p:spPr>`
@@ -517,22 +520,34 @@ export function metricCardStyle(colors = {}) {
  * @param {Object<string, string>} [params.colors] - The template's theme colours by role.
  * @returns {string[]} One group shape per metric.
  */
+/**
+ * A metric value kept on one line: no break after a leading sign ("−28 %") or before a unit.
+ */
+export function unbreakable(value) {
+  return String(value)
+    .replace(/^([-+−–±≈~<>])\s?/, '$1\u2060')
+    .replace(/(\d)\s+(?=\S{1,4}$)/, '$1\u00a0');
+}
+
 export function metricCards({ nextId, rect, metrics, lang, colors }) {
   const count = metrics.length;
   if (!count) return [];
   const gap = Math.round((rect.cx < 5 * EMU_PER_INCH ? 0.16 : 0.22) * EMU_PER_INCH);
   const cardWidth = Math.max(1, Math.floor((rect.cx - gap * (count - 1)) / count));
-  const cardHeight = Math.min(rect.cy, Math.round(2.2 * EMU_PER_INCH));
+  // Metrics alone on a slide get taller cards: they are the slide's message.
+  const cardHeight = Math.min(
+    rect.cy,
+    Math.round((rect.cy > 2.6 * EMU_PER_INCH ? 3 : 2.2) * EMU_PER_INCH)
+  );
   const cardY = Math.round(rect.y + Math.max(0, (rect.cy - cardHeight) / 2));
   const ruleHeight = Math.min(cardHeight, 38100);
   const compact = cardHeight < Math.round(1.4 * EMU_PER_INCH);
-  const valSz = compact
-    ? 2200
-    : count <= 2 && rect.cx > 6 * EMU_PER_INCH
-      ? 3600
-      : count === 3
-        ? 3000
-        : 2400;
+  // The value is the number to remember: as large as the card's width (by its length) and
+  // height allow, between 24 and 80 pt.
+  const longest = Math.max(1, ...metrics.map(metric => String(metric.value).length));
+  const byWidth = ((cardWidth - 2 * 137160) / EMU_PER_INCH) * (130 / longest);
+  const byHeight = (cardHeight / EMU_PER_INCH) * 72 * (compact ? 0.38 : 0.42);
+  const valSz = Math.round(Math.max(24, Math.min(80, byWidth, byHeight))) * 100;
   const labelSz = compact ? 1200 : 1400;
   const noteSz = 1100;
   const safeLang = xmlEscape(lang);
@@ -544,13 +559,13 @@ export function metricCards({ nextId, rect, metrics, lang, colors }) {
     const cardId = nextId();
     const ruleId = nextId();
     const x = rect.x + idx * (cardWidth + gap);
-    const valPara = `<a:p><a:pPr algn="l"><a:spcAft><a:spcPts val="300"/></a:spcAft><a:buNone/></a:pPr><a:r><a:rPr lang="${safeLang}" sz="${valSz}" b="1" dirty="0"><a:solidFill>${style.valueFill}</a:solidFill></a:rPr><a:t>${xmlEscape(metric.value)}</a:t></a:r><a:endParaRPr lang="${safeLang}" dirty="0"/></a:p>`;
+    const valPara = `<a:p><a:pPr algn="l"><a:spcAft><a:spcPts val="300"/></a:spcAft><a:buNone/></a:pPr><a:r><a:rPr lang="${safeLang}" sz="${valSz}" b="1" dirty="0"><a:solidFill>${style.valueFill}</a:solidFill></a:rPr><a:t>${xmlEscape(unbreakable(metric.value))}</a:t></a:r><a:endParaRPr lang="${safeLang}" dirty="0"/></a:p>`;
     const labelPara = `<a:p><a:pPr algn="l"><a:buNone/></a:pPr><a:r><a:rPr lang="${safeLang}" sz="${labelSz}" b="1" dirty="0">${textFill}</a:rPr><a:t>${xmlEscape(metric.label)}</a:t></a:r><a:endParaRPr lang="${safeLang}" dirty="0"/></a:p>`;
     const notePara = metric.note
       ? `<a:p><a:pPr algn="l"><a:spcBef><a:spcPts val="200"/></a:spcBef><a:buNone/></a:pPr><a:r><a:rPr lang="${safeLang}" sz="${noteSz}" dirty="0">${textFill}</a:rPr><a:t>${xmlEscape(metric.note)}</a:t></a:r><a:endParaRPr lang="${safeLang}" dirty="0"/></a:p>`
       : '';
     const frame = `<a:off x="${x}" y="${cardY}"/><a:ext cx="${cardWidth}" cy="${cardHeight}"/>`;
-    const card = `<p:sp><p:nvSpPr><p:cNvPr id="${cardId}" name="Metric ${cardId}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>${frame}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${style.fill}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="137160" tIns="137160" rIns="137160" bIns="91440" rtlCol="0" anchor="t"><a:normAutofit/></a:bodyPr><a:lstStyle/>${valPara}${labelPara}${notePara}</p:txBody></p:sp>`;
+    const card = `<p:sp><p:nvSpPr><p:cNvPr id="${cardId}" name="Metric ${cardId}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>${frame}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${style.fill}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="137160" tIns="137160" rIns="137160" bIns="91440" rtlCol="0" anchor="${compact ? 't' : 'ctr'}"><a:normAutofit/></a:bodyPr><a:lstStyle/>${valPara}${labelPara}${notePara}</p:txBody></p:sp>`;
     const rule = `<p:sp><p:nvSpPr><p:cNvPr id="${ruleId}" name="Metric rule ${ruleId}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${cardY}"/><a:ext cx="${cardWidth}" cy="${ruleHeight}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val="${style.accent}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr rtlCol="0" anchor="ctr"/><a:lstStyle/><a:p><a:endParaRPr lang="${safeLang}" dirty="0"/></a:p></p:txBody></p:sp>`;
     return `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="${groupId}" name="Metric card ${groupId}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>${frame}<a:chOff x="${x}" y="${cardY}"/><a:chExt cx="${cardWidth}" cy="${cardHeight}"/></a:xfrm></p:grpSpPr>${card}${rule}</p:grpSp>`;
   });

@@ -388,7 +388,7 @@ describe('checks of the whole deck', () => {
         { kind: 'title', title: 'Deck' },
         slide('One'),
         slide('Two', { cards: [{ title: 'x' }] }),
-        slide('Three'),
+        slide('Three', { callout: [{ title: 'y' }] }),
         { kind: 'section', title: 'Part' },
         slide('Four', { notes: 'TODO: rehearse' })
       ]),

@@ -536,3 +536,45 @@ describe('the ids of a run in its logs and spans, and the active-runs gauge', ()
     }
   });
 });
+
+describe('failover of a chat turn on the run service (#4516)', () => {
+  it('hands the failover plan of the turn to the agent loop', async t => {
+    t.after(() => mock.restoreAll());
+    const backup = { ...MODEL, id: 'backup-model', modelId: 'gpt-backup', default: false };
+    const models = env.configCache.getModels();
+    const withFailover = models.data.map(model =>
+      model.id === MODEL.id ? { ...model, failover: { models: [backup.id] } } : model
+    );
+    mock.method(env.configCache, 'getModels', () => ({
+      ...models,
+      data: [...withFailover, backup]
+    }));
+    const routing = env.configCache.getModelRouting();
+    mock.method(env.configCache, 'getModelRouting', () => ({
+      ...routing,
+      failover: { mode: 'ask', maxWaitSeconds: 20 }
+    }));
+    const plans = [];
+    const loop = env.chatService.agentLoop;
+    const run = loop.run.bind(loop);
+    mock.method(loop, 'run', request => {
+      plans.push(request.failover ?? null);
+      return run(request);
+    });
+    env.script(t, [turn.text('Done.', { usage: USAGE })]);
+    const { context } = requestRunContext(user);
+    const chatId = newChatId('failover');
+    const prep = await prepared(context, chatId);
+    const summary = await runTurn({
+      spec: turnRunSpec({ context, prep }),
+      chatId,
+      prep: { ...prep, model: withFailover.find(model => model.id === MODEL.id) }
+    });
+    assert.equal(summary.status, 'completed');
+    assert.equal(plans.length, 1);
+    assert.equal(plans[0]?.mode, 'ask');
+    // The plan saw the answer start: from then on nothing takes over.
+    assert.equal(plans[0].answerStarted, true);
+    assert.equal(plans[0].hasCandidate(), false);
+  });
+});

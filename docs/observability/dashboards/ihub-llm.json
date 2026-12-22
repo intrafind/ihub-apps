@@ -1,6 +1,6 @@
 {
   "uid": "ihub-llm",
-  "title": "iHub \u00b7 LLM calls",
+  "title": "iHub · LLM calls",
   "description": "Model calls per provider, model and endpoint: latency, time to first chunk, errors, tokens, saturation.",
   "tags": [
     "ihub",
@@ -452,6 +452,98 @@
         }
       ],
       "id": 11
+    },
+    {
+      "type": "timeseries",
+      "title": "Failovers by model and outcome",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (gen_ai_request_model, failover_outcome) (increase(ihub_model_failovers_total{job=~\"$job\"}[1h]))",
+          "legendFormat": "{{gen_ai_request_model}} {{failover_outcome}}"
+        }
+      ],
+      "id": 12
+    },
+    {
+      "type": "timeseries",
+      "title": "Models skipped after repeated failures",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 43,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (gen_ai_request_model) (ihub_model_circuit_open{job=~\"$job\"})",
+          "legendFormat": "{{gen_ai_request_model}}"
+        }
+      ],
+      "id": 13
     }
   ]
 }

@@ -107,6 +107,20 @@ export function chatFailureCause(err, { model, keyless = false, revealEndpoint =
   };
 }
 
+/**
+ * Add the model another one could answer with (`failoverModel`, #4516) to a
+ * failure's cause: the chat then offers to answer with it.
+ *
+ * @param {ChatFailureCause|null} failure
+ * @param {Error & {failover?: {model?: string}}} err
+ * @returns {ChatFailureCause|null}
+ */
+export function withFailoverOffer(failure, err) {
+  const offered = err?.failover?.model;
+  if (typeof offered !== 'string' || !offered) return failure;
+  return { ...(failure || {}), failoverModel: offered };
+}
+
 /** A number in the user's locale; plain digits for a locale Intl rejects. */
 function formatNumber(value, language) {
   try {
@@ -237,7 +251,7 @@ export async function describeChatError(
   }
   const safeDetails = llm ? userFacingDetails(llm, details) : details;
 
-  const failure = chatFailureCause(err, { model, keyless, revealEndpoint });
+  const failure = withFailoverOffer(chatFailureCause(err, { model, keyless, revealEndpoint }), err);
   return {
     message: revealEndpoint ? message : safeMessage,
     code,

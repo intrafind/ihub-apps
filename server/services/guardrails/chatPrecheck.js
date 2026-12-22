@@ -33,6 +33,7 @@ import { mayOverride, resolveApplicable } from './guardrailConfig.js';
 import { recordGuardrailResults } from './guardrailEvents.js';
 import { getInstallationSecrets } from './detectors/secrets.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
+import { addRemoteFindings } from './remoteDetectors.js';
 import { guardrailMessage } from './contentGuardrails.js';
 import { issueConfirmation, verifyConfirmation } from './confirmationToken.js';
 import { logAudit } from '../AuditLogService.js';
@@ -88,7 +89,44 @@ function sumKinds(results) {
  * a long text (a large attachment). A failed thread falls back to the event
  * loop, so a guardrail is never skipped.
  */
-async function runCheck({ guardrails, parts, user, appId, modelId }, deps) {
+async function runCheck(params, deps) {
+  const local = await runLocalCheck(params, deps);
+  // The guardrails' check services (#4434), with what the chain found. A
+  // message that a guardrail refuses for good is not sent to any service: only
+  // where the person may overrule every refusal is it asked, so the person
+  // sees everything at once. The model call asks again; an answer is kept a
+  // minute, so the same text is not sent twice.
+  const byId = new Map(params.guardrails.map(guardrail => [guardrail.id, guardrail]));
+  const refusedForGood = local.results.some(
+    result =>
+      result.action === 'block' &&
+      !(
+        result.findings.length > 0 &&
+        !result.failure &&
+        mayOverride(byId.get(result.guardrailId), params.user)
+      )
+  );
+  return addRemoteFindings(
+    local,
+    {
+      guardrails: params.guardrails,
+      parts: params.parts,
+      stage: 'input',
+      unattended: false,
+      exhaustive: !refusedForGood,
+      signal: params.signal,
+      context: {
+        requestId: params.requestId,
+        appId: params.appId,
+        modelId: params.modelId,
+        user: params.user
+      }
+    },
+    { call: deps.callWebhook }
+  );
+}
+
+async function runLocalCheck({ guardrails, parts, user, appId, modelId }, deps) {
   const request = {
     stage: 'input',
     parts,
@@ -141,6 +179,8 @@ async function runCheck({ guardrails, parts, user, appId, modelId }, deps) {
  * @param {string} [params.surface='chat']
  * @param {boolean} [params.replay=false] - A turn rebuilt from its job: the
  *   message was checked, and its overrides audited, when it was posted
+ * @param {AbortSignal} [params.signal] - Stops waiting for the check services
+ * @param {string} [params.requestId] - Sent to the check services
  * @param {Object} [deps] - Seams for tests: `resolve`, `secrets`, `record`, `offThread`, `now`
  * @returns {Promise<{refusal: {status: number, code: string, message: string, details: Object}}
  *   | {precheck: {confirmed: string[], text: string}|null, overrides: Object[]}>}
@@ -159,7 +199,9 @@ export async function precheckChatMessage(
     language,
     confirmation,
     surface = 'chat',
-    replay = false
+    replay = false,
+    signal,
+    requestId = null
   },
   deps = {}
 ) {
@@ -175,7 +217,10 @@ export async function precheckChatMessage(
   ].filter(part => part.text);
   if (parts.length === 0) return none;
 
-  const checked = await runCheck({ guardrails, parts, user, appId, modelId }, deps);
+  const checked = await runCheck(
+    { guardrails, parts, user, appId, modelId, signal, requestId },
+    deps
+  );
   const acting = checked.results.filter(
     result => result.action === 'warn' || result.action === 'block'
   );

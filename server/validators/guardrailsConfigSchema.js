@@ -20,13 +20,22 @@ import {
   BROWSER_MODES,
   BUILTIN_KINDS,
   NON_TEXT_POLICIES,
+  MAX_WEBHOOKS,
   ON_ERROR,
   SCOPES,
+  SERVER_ONLY_DETECTORS,
   STAGES,
+  TOOL_STAGES,
   UNATTENDED_ACTIONS,
   WARN_CHOICES
 } from '../../shared/guardrails/kinds.js';
 import { validateRegexPattern } from '../utils/safeRegex.js';
+import { zSafeId } from './common.js';
+import {
+  isSecureHookUrl,
+  toolConfigProblemText,
+  toolPatternIssue
+} from '../../shared/toolRules.js';
 
 /** The longest match an output pattern may have: the answer buffer holds at most this much. */
 export const MAX_OUTPUT_MATCH_LENGTH = 256;
@@ -38,9 +47,14 @@ export const GUARDRAIL_LIMITS = Object.freeze({
   words: 2000,
   wordChars: 100,
   detectors: 20,
+  tools: 200,
   guardrails: 200,
-  groups: 100
+  groups: 100,
+  webhooks: MAX_WEBHOOKS
 });
+
+/** How long a check service may take by default, and at most (ms). */
+export const WEBHOOK_TIMEOUT_MS = Object.freeze({ default: 2000, min: 100, max: 10000 });
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const LABEL_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,40}$/;
@@ -124,29 +138,89 @@ const wordlistDetector = z
 
 const secretsDetector = z.object({ type: z.literal('secrets') }).strict();
 
+/** A credential profile id (Admin → Credentials). */
+const credentialRef = zSafeId.min(1).max(64).optional();
+
+/**
+ * A check service the installation runs (#4434 slice 3): iHub sends it the
+ * texts and it answers whether, and where, it found something.
+ */
+const webhookDetector = z
+  .object({
+    type: z.literal('webhook'),
+    url: z.string().trim().max(2000).refine(isSecureHookUrl, {
+      message: 'Use an https address (http only for localhost)'
+    }),
+    // Sent as the Authorization header (bearer, basic, secret) or the API key header.
+    credentialRef,
+    // Its secret signs each request (X-iHub-Signature), as for tool hooks.
+    signingCredentialRef: credentialRef,
+    timeoutMs: z.number().int().min(WEBHOOK_TIMEOUT_MS.min).max(WEBHOOK_TIMEOUT_MS.max).optional(),
+    // The person's id goes with the texts only when this is on.
+    includeUser: z.boolean().optional()
+  })
+  .strict();
+
 export const detectorSchema = z.discriminatedUnion('type', [
   builtinDetector,
   regexDetector,
   wordlistDetector,
-  secretsDetector
+  secretsDetector,
+  webhookDetector
 ]);
+
+/**
+ * Tool patterns as tool rules write them (`shared/toolRules.js`):
+ * `mcp:crm:*`, `integration:*:send_*`, `tool:webSearch`.
+ */
+const toolPatterns = z
+  .array(
+    z
+      .string()
+      .trim()
+      .superRefine((pattern, ctx) => {
+        const problem = toolPatternIssue(pattern, '');
+        if (problem) {
+          ctx.addIssue({
+            code: 'custom',
+            message: toolConfigProblemText(problem).replace(/^: /, '')
+          });
+        }
+      })
+  )
+  .max(GUARDRAIL_LIMITS.tools);
 
 const appliesToSchema = z
   .object({
     platform: z.boolean().optional(),
     models: z.array(z.string().min(1).max(200)).max(500).optional(),
     apps: z.array(z.string().min(1).max(200)).max(500).optional(),
-    groups: z.array(z.string().min(1).max(200)).max(GUARDRAIL_LIMITS.groups).optional()
+    groups: z.array(z.string().min(1).max(200)).max(GUARDRAIL_LIMITS.groups).optional(),
+    // Tool stages only: the tools whose calls the guardrail checks.
+    tools: toolPatterns.optional()
   })
   .strict()
   .refine(
     value =>
       value.platform === true ||
-      (value.models?.length ?? 0) + (value.apps?.length ?? 0) + (value.groups?.length ?? 0) > 0,
+      (value.models?.length ?? 0) +
+        (value.apps?.length ?? 0) +
+        (value.groups?.length ?? 0) +
+        (value.tools?.length ?? 0) >
+        0,
     {
-      message: 'Say where the guardrail applies: the platform, or at least one model, app or group'
+      message:
+        'Say where the guardrail applies: the platform, or at least one model, app, group or tool'
     }
   );
+
+/** Whether `appliesTo` names a place besides tools: the platform, a model, an app or a group. */
+export function appliesBeyondTools(target = {}) {
+  return (
+    target.platform === true ||
+    (target.models?.length ?? 0) + (target.apps?.length ?? 0) + (target.groups?.length ?? 0) > 0
+  );
+}
 
 const browserSchema = z
   .object({
@@ -186,6 +260,8 @@ export const guardrailSchema = z
     restore: z.boolean().optional(),
     // `mask` only: what happens to images, audio and files, which cannot be masked.
     nonText: z.enum(NON_TEXT_POLICIES).optional(),
+    // `mask` at `toolArguments` only: external tools that still get the real values.
+    restoreFor: toolPatterns.optional(),
     warnChoices: z.array(z.enum(WARN_CHOICES)).min(1).optional(),
     override: overrideSchema.optional(),
     onError: z.enum(ON_ERROR).optional(),
@@ -207,13 +283,43 @@ export const guardrailSchema = z
         message: 'Choices belong to a guardrail that warns'
       });
     }
+    const toolStages = guardrail.stages.filter(stage => TOOL_STAGES.includes(stage));
+    const otherStages = guardrail.stages.filter(stage => !TOOL_STAGES.includes(stage));
+    if (otherStages.length > 0 && !appliesBeyondTools(guardrail.appliesTo)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['appliesTo'],
+        message:
+          'Requests and answers are checked by platform, model, app or group: tools narrow only the tool stages'
+      });
+    }
+    if (guardrail.appliesTo?.tools?.length && toolStages.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['appliesTo', 'tools'],
+        message: 'Tools narrow the tool stages: add Tool arguments or Tool results'
+      });
+    }
+    // No rule for `browser.enabled` without the stage input: earlier forms
+    // could save it, and the browser check only reads guardrails of the stage
+    // input (`clientConfig.js`), so it does nothing there.
+    if (guardrail.restoreFor !== undefined) {
+      if (guardrail.action !== 'mask' || !guardrail.stages.includes('toolArguments')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['restoreFor'],
+          message: 'Belongs to a guardrail that masks tool arguments'
+        });
+      }
+    }
     if (guardrail.action === 'mask') {
       // Masking changes what is sent; an answer has already been written.
-      if (guardrail.stages.some(stage => stage !== 'input')) {
+      if (guardrail.stages.includes('output')) {
         ctx.addIssue({
           code: 'custom',
           path: ['stages'],
-          message: 'A guardrail that masks checks requests only: use the stage input'
+          message:
+            'A guardrail that masks checks what is sent: use the stages input, tool arguments or tool results'
         });
       }
       if (guardrail.browser?.enabled) {
@@ -246,12 +352,51 @@ export const guardrailSchema = z
       });
     }
     const onlySecrets = guardrail.detectors.every(detector => detector.type === 'secrets');
+    const onlyServer = guardrail.detectors.every(detector =>
+      SERVER_ONLY_DETECTORS.includes(detector.type)
+    );
     if (guardrail.browser?.enabled && onlySecrets) {
       ctx.addIssue({
         code: 'custom',
         path: ['browser', 'enabled'],
         message: 'Secrets of the installation are never sent to a browser'
       });
+    } else if (guardrail.browser?.enabled && onlyServer) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['browser', 'enabled'],
+        message:
+          'A check service is asked by the server only: add patterns or word lists for the browser'
+      });
+    }
+    const webhooks = guardrail.detectors.filter(detector => detector.type === 'webhook');
+    if (webhooks.length > GUARDRAIL_LIMITS.webhooks) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['detectors'],
+        message: `At most ${GUARDRAIL_LIMITS.webhooks} check services per guardrail`
+      });
+    }
+    if (webhooks.length > 0) {
+      // An answer streams while it is written: a check service that answers
+      // in seconds cannot hold it back piece by piece (follow-up of #4434).
+      if (guardrail.stages.includes('output')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['stages'],
+          message:
+            'A check service checks messages, tool arguments and tool results: not answers while they stream'
+        });
+      }
+      // The service says where it found something, not what to put there: masking
+      // with its passages is a follow-up.
+      if (guardrail.action === 'mask') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['action'],
+          message: 'A check service can observe, warn or block; it cannot mask yet'
+        });
+      }
     }
   });
 

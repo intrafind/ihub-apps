@@ -175,9 +175,31 @@ function routingSnapshotOf(routing) {
     kinds: Array.isArray(routing.kinds)
       ? routing.kinds.filter(kind => nameOf(kind, 64)).slice(0, MAX_SNAPSHOT_LIST)
       : [],
-    sticky: routing.sticky === true
+    sticky: routing.sticky === true,
+    // The route and the judge's result: a rebuilt turn shows them without asking again.
+    route:
+      routing.route && ROUTE_SOURCES.has(routing.route.source)
+        ? { id: nameOf(routing.route.id, 64) ?? null, source: routing.route.source }
+        : undefined,
+    judge: JUDGE_STATUSES.has(routing.judge) ? routing.judge : undefined,
+    // Enforce mode answered with a cleared model instead of the one picked.
+    rerouted: nameOf(routing.rerouted?.from) ? { from: nameOf(routing.rerouted.from) } : undefined
   });
 }
+
+const CLEARANCE_KINDS = new Set(['expert', 'dismiss', 'confirm', 'review']);
+
+/** The way out of a model that is not cleared, as a rebuild checks it again. */
+function clearanceSnapshotOf(override) {
+  if (!override || !CLEARANCE_KINDS.has(override.kind)) return undefined;
+  const reason = typeof override.reason === 'string' ? override.reason.slice(0, 500) : undefined;
+  // The chat's level the way out was given for: a rebuild at a higher level
+  // asks the person again.
+  return compact({ kind: override.kind, reason, level: nameOf(override.level, 64) });
+}
+
+const ROUTE_SOURCES = new Set(['pattern', 'judge', 'default']);
+const JUDGE_STATUSES = new Set(['ok', 'other', 'timeout', 'error', 'skipped']);
 
 /**
  * The turn snapshot stored on the question of a job: the non-secret inputs a
@@ -212,6 +234,10 @@ export function turnSnapshotOf(turn, { appPromptTemplate = false, messageVariabl
     // rebuild checks again and never makes a second time.
     modelId: turn.routing ? ROUTER_ID : nameOf(options.modelId),
     routing: routingSnapshotOf(turn.routing),
+    // An accepted failover offer: a rebuild checks it again.
+    failoverFrom: turn.failover?.mode === 'ask' ? nameOf(turn.failover.requested) : undefined,
+    // Enforce mode: the way out the person chose; a rebuild checks it again.
+    clearanceOverride: clearanceSnapshotOf(turn.clearanceOverride),
     style: nameOf(options.style),
     outputFormat: nameOf(options.outputFormat, 40),
     language: nameOf(turn.language, 40),
@@ -292,6 +318,10 @@ export function turnRequestOfStored({ recipe, question, chat, user, client, app 
     modelId: snapshot.modelId,
     ...(snapshot.routing && typeof snapshot.routing === 'object'
       ? { storedRouting: snapshot.routing }
+      : {}),
+    ...(typeof snapshot.failoverFrom === 'string' ? { failoverFrom: snapshot.failoverFrom } : {}),
+    ...(clearanceSnapshotOf(snapshot.clearanceOverride)
+      ? { clearanceOverride: clearanceSnapshotOf(snapshot.clearanceOverride) }
       : {}),
     style: snapshot.style,
     outputFormat: snapshot.outputFormat,
