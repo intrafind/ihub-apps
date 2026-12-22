@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLEARANCE_REFUSAL, enforceManualPick } from '../../services/routing/enforceTurn.js';
+import { turnNeeds } from '../../services/routing/routeTurn.js';
 import { modelRoutingConfigSchema } from '../../validators/modelRoutingConfigSchema.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -237,6 +238,39 @@ test('replacement models must take the pictures and audio of the message', () =>
   });
   // A model Automatic leaves out may still be picked by hand.
   assert.deepEqual(result.refusal.details.clearedModels, [seeing.id]);
+});
+
+test('a scanned PDF needs a replacement model that takes pictures', () => {
+  const blind = { id: 'onprem-text', dataHandling: { maxSensitivity: 'confidential' } };
+  const seeing = {
+    id: 'onprem-vision',
+    supportsVision: true,
+    dataHandling: { maxSensitivity: 'confidential' }
+  };
+  const result = enforceManualPick({
+    policy: policyOf(),
+    user: { id: 'u1', groups: [] },
+    app: null,
+    appId: 'desk',
+    models: [CLOUD, blind, seeing],
+    modelId: CLOUD.id,
+    messages: [
+      {
+        role: 'user',
+        content: `Pay ${VALID_IBAN}`,
+        fileData: [{ fileName: 'scan.pdf', content: '', pageImages: ['page-1'] }]
+      }
+    ]
+  });
+  assert.deepEqual(result.refusal.details.clearedModels, [seeing.id]);
+});
+
+test('a PDF with text needs no picture model', () => {
+  assert.equal(
+    turnNeeds([{ role: 'user', fileData: [{ content: 'text', pageImages: ['page-1'] }] }]).vision,
+    false
+  );
+  assert.equal(turnNeeds([{ role: 'user', fileData: { pageImages: ['page-1'] } }]).vision, true);
 });
 
 test('masking takes the soft rules set aside into account', () => {
