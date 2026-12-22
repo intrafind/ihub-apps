@@ -370,7 +370,7 @@ one is missing and never works them out from a tool id or a provider. The old `a
 (`web` or `documents`) is gone: where a call looked is `activityOrigin`.
 
 - `tool/started`, the `args` progress frames and the ledger `tool/call` carry `activityOrigin`:
-  `project | web | ifinder | iassistant | documents | integration`, the kinds of the footer's
+  `project | web | ifinder | iassistant | documents | chats | integration`, the kinds of the footer's
   `answerBasis` (`activityOriginOf` in `utils/toolDisplay.js` reads the tool's declared category,
   [`activity`](tool-calling.md#what-a-tool-is-in-the-chat-activity)). Absent when the tool declares no
   origin and is no connected system. `read_url` declares `web`; an integration is named by `integration`.
@@ -437,7 +437,8 @@ chip under the answer reads (see [Answer Sources](answer-sources.md#what-users-s
 `[{ kind, label? }]`, one entry per kind of source the answer used and one per
 connected system. `kind` is `project`, `web`, `ifinder`, `iassistant`,
 `documents` (kept for chats stored before admin-configured sources became projects; no new answer carries it), `integration` (with its `label`,
-for example `Jira`; an MCP server or remote agent as well), `email`, `file`,
+for example `Jira`; an MCP server or remote agent as well), `chats` (earlier chats
+with the same agent), `email`, `file`,
 `audio`, or `model` when the answer used none of them (its own knowledge), which
 then stands alone. The server decides it; the client maps no tool id. A project
 counts only when it `contributed` (see `knowledge/scope` below). A passthrough

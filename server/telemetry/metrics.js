@@ -1249,6 +1249,7 @@ const TOOL_ORIGINS = new Set([
   'ifinder',
   'iassistant',
   'documents',
+  'chats',
   'integration',
   'none'
 ]);

@@ -50,3 +50,19 @@ export function agentChatOfLink(href) {
     return null;
   }
 }
+
+const CHAT_CITATION = /([ \t]*)\[([^\][]*)\]\((\/agents\/[^()\s]+)\)/g;
+
+/**
+ * A text without its links to chats of an agent, for a reader who cannot open
+ * them: a citation (`[1](…)`) goes, a link with its own wording keeps the words.
+ *
+ * @param {string} text - Markdown
+ * @returns {string}
+ */
+export function withoutAgentChatLinks(text) {
+  return text.replace(CHAT_CITATION, (whole, gap, label, href) => {
+    if (!agentChatOfLink(href)) return whole;
+    return /^\s*\d*\s*$/.test(label) ? '' : `${gap}${label}`;
+  });
+}
