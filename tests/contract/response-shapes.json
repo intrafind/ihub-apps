@@ -5566,7 +5566,6 @@
       "subAgents": {
         "count": "number",
         "inputTokens": "number",
-        "items": [],
         "outputTokens": "number"
       }
     }

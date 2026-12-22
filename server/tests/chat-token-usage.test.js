@@ -70,10 +70,11 @@ describe('the tokens a chat has used', () => {
     await recordLlmCall({ chatId: 'tok-1', runId: 'r1', usage: usage(100, 10) });
     await recordLlmCall({ chatId: 'tok-1', runId: 'r1', usage: usage(150, 20) });
     await recordLlmCall({ chatId: 'tok-1', helper: true, usage: usage(30, 5) });
-    const expected = { answers: pair(250, 30), helpers: pair(30, 5) };
+    const none = { ...pair(0, 0), count: 0 };
+    const expected = { answers: pair(250, 30), helpers: pair(30, 5), subAgents: none };
 
     const waiting = await usageOf('tok-1');
-    assert.deepEqual({ answers: waiting.answers, helpers: waiting.helpers }, expected);
+    assert.deepEqual(waiting, { ...pair(280, 35), ...expected });
 
     await repository().updateChat('tok-1', { status: 'active' });
     assert.equal(takePending('tok-1'), null, 'the write took the counts along');
@@ -186,51 +187,67 @@ describe('GET /api/chats/:chatId/usage', () => {
     return res;
   }
 
-  it('lists each sub-agent with its tokens and adds them to the total, for the owner only', async () => {
-    await newChat('tok-parent');
-    for (const id of ['a', 'b']) {
-      await repository().ensureDelegateChat({
-        parentChatId: 'tok-parent',
-        chatId: `tok-sub-${id}`,
-        ownerId: ADA.id,
-        appId: 'chat',
-        title: `Task ${id}`
-      });
-      await repository().recordDelegate(`tok-sub-${id}`, {
-        runId: `run-${id}`,
-        parentRunId: 'run-parent',
-        state: 'completed'
-      });
-    }
-    noteCallTokens({ chatId: 'tok-parent', usage: usage(100, 10) });
-    noteCallTokens({ chatId: 'tok-sub-a', usage: usage(2000, 200) });
+  async function startSubAgent(parentChatId, id) {
+    await repository().ensureDelegateChat({
+      parentChatId,
+      chatId: `tok-sub-${id}`,
+      ownerId: ADA.id,
+      appId: 'chat',
+      title: `Task ${id}`
+    });
+    await repository().recordDelegate(`tok-sub-${id}`, {
+      runId: `run-${id}`,
+      parentRunId: 'run-parent',
+      state: 'completed'
+    });
+  }
 
-    const own = await read('tok-parent', ADA);
-    assert.equal(own.statusCode, 200);
-    assert.deepEqual(own.body, {
-      ...pair(2100, 210),
+  it('counts sub-agents apart, also when their own chats are gone, for the owner only', async () => {
+    await newChat('tok-parent');
+    noteCallTokens({ chatId: 'tok-parent', usage: usage(100, 10) });
+    for (const id of ['a', 'b']) {
+      await startSubAgent('tok-parent', id);
+      const end = tallyRun(`run-${id}`, { chatId: `tok-sub-${id}`, parentChatId: 'tok-parent' });
+      noteCallTokens({ chatId: `tok-sub-${id}`, runId: `run-${id}`, usage: usage(2000, 200) });
+      // A workflow the sub-agent ran: another run in the same hidden chat.
+      noteCallTokens({ chatId: `tok-sub-${id}`, runId: `flow-${id}`, usage: usage(10, 1) });
+      assert.deepEqual(end(), pair(2010, 201));
+    }
+    const expected = {
+      ...pair(4120, 412),
       answers: pair(100, 10),
       helpers: pair(0, 0),
-      subAgents: {
-        ...pair(2000, 200),
-        count: 2,
-        items: [
-          { runId: 'run-b', title: 'Task b', ...pair(0, 0) },
-          { runId: 'run-a', title: 'Task a', ...pair(2000, 200) }
-        ]
-      }
-    });
+      subAgents: { ...pair(4020, 402), count: 2 }
+    };
+    const own = await read('tok-parent', ADA);
+    assert.equal(own.statusCode, 200);
+    assert.deepEqual(own.body, expected);
     assert.equal((await read('tok-parent', GRACE)).statusCode, 404);
     assert.equal((await read('tok-missing', ADA)).statusCode, 404);
 
-    // A sub-agent from before the count: what its run recorded.
-    const older = await usageOf('tok-parent', {
-      runUsage: async runId => (runId === 'run-b' ? usage(500, 50) : null)
-    });
-    assert.deepEqual(older.subAgents.items[0], {
-      runId: 'run-b',
-      title: 'Task b',
-      ...pair(500, 50)
-    });
+    await repository().writeTokenUsage('tok-parent');
+    await repository().deleteChat('tok-sub-a');
+    await repository().deleteChat('tok-sub-b');
+    assert.equal(takePending('tok-parent'), null);
+    assert.deepEqual((await read('tok-parent', ADA)).body, expected);
+  });
+
+  it('starts an older chat with what the runs of its sub-agents used, once', async () => {
+    await newChat('tok-older');
+    await startSubAgent('tok-older', 'old');
+    // As a chat looked before the count: no `tokenUsage` on it.
+    const { data, etag } = await repository().documents.get('chats', 'tok-older');
+    const { tokenUsage, ...before } = data;
+    assert.equal(tokenUsage.subAgents.count, 1);
+    await repository().documents.put('chats', 'tok-older', before, { ownerId: ADA.id, etag });
+
+    const runUsage = async runId => (runId === 'run-old' ? usage(500, 50) : null);
+    const older = await usageOf('tok-older', { runUsage });
+    assert.deepEqual(older.subAgents, { ...pair(500, 50), count: 1 });
+
+    // A new sub-agent beside it counts once.
+    noteCallTokens({ chatId: 'tok-older', usage: usage(1, 1) });
+    await startSubAgent('tok-older', 'new');
+    assert.equal((await usageOf('tok-older')).subAgents.count, 2);
   });
 });

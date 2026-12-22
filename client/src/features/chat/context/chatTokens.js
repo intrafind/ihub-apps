@@ -64,6 +64,6 @@ export function usageOfMessages(messages) {
     ...addTokens(answers, delegated),
     answers,
     helpers: addTokens(),
-    subAgents: { ...delegated, count: total, items: [] }
+    subAgents: { ...delegated, count: total }
   };
 }

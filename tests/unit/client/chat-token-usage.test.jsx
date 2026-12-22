@@ -61,11 +61,7 @@ const chatUsage = {
   helpers: pair(100, 10),
   subAgents: {
     ...pair(60000, 1950),
-    count: 2,
-    items: [
-      { runId: 'run-b', title: 'Compare prices', ...pair(40000, 1050) },
-      { runId: 'run-a', title: 'Read the policy', ...pair(20000, 900) }
-    ]
+    count: 2
   }
 };
 

@@ -782,7 +782,10 @@ async function runChild({
       });
   let outcome;
   // Counted per model call, so a sub-agent that failed or was stopped has its tokens too.
-  const endTally = tallyRun(childRunId);
+  const endTally = tallyRun(childRunId, {
+    chatId: hidden?.chat?.id,
+    parentChatId: hidden ? params.chatId : null
+  });
   try {
     outcome = await service.spawnChild(
       run,

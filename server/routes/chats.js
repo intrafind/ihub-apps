@@ -739,7 +739,7 @@ export default function registerChatRoutes(app, deps = {}) {
    *     description: >-
    *       Input and output tokens of every model call made for the chat: in all, for its answers
    *       with their tool rounds, for the calls iHub makes beside them (titles, summaries, checks)
-   *       and for each of its sub-agents, newest first. Authorized like the chat itself.
+   *       and for its sub-agents. Authorized like the chat itself.
    *     tags:
    *       - Chats
    *     parameters:
@@ -752,7 +752,7 @@ export default function registerChatRoutes(app, deps = {}) {
    *       200:
    *         description: >-
    *           `{ inputTokens, outputTokens, answers, helpers, subAgents: { inputTokens,
-   *           outputTokens, count, items } }`
+   *           outputTokens, count } }`
    *       404:
    *         description: Chat not found
    */
@@ -762,9 +762,7 @@ export default function registerChatRoutes(app, deps = {}) {
     const repository = requireRepository();
     const access = await loadOwnedChat(chatId, req.user, repository, 'read');
     if (!access) throw notFound('Chat');
-    res.json(
-      await usageOfChat(access.chat, { repository, runUsage: runId => runLog.usageOf(runId) })
-    );
+    res.json(await usageOfChat(access.chat, { repository }));
   });
 
   // The sub-agents this chat started (`delegate`), newest first: their task,

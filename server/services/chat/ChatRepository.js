@@ -56,11 +56,11 @@ import { AgentHandoffStore } from '../agents/agentHandoff.js';
 import { AgentChatTextIndex } from '../agents/chatSearch.js';
 import { ChatCheckpointStore, chatInstanceOf } from './ChatCheckpointStore.js';
 import {
+  countedTokenUsage,
   forgetPending,
-  mergeTokenUsage,
+  noteSubAgent,
   restorePending,
-  takePending,
-  tokensOfMessages
+  takePending
 } from './chatTokenUsage.js';
 import { MAX_GOAL_DONE_WHEN_CHARS } from '../../../shared/goalRuns.js';
 
@@ -1315,7 +1315,13 @@ export class ChatRepository {
     let doc;
     try {
       const counted = waiting
-        ? { ...chat, tokenUsage: await this._countedTokenUsage(chat, waiting) }
+        ? {
+            ...chat,
+            tokenUsage: await countedTokenUsage(chat, waiting, {
+              getMessages: async id => (await this._readMessages(id)).messages,
+              getChat: async id => (await this._loadChat(id)).chat
+            })
+          }
         : chat;
       doc = await this.documents.put(CHATS_NAMESPACE, chat.id, counted, {
         ownerId: chat.ownerId,
@@ -1331,23 +1337,6 @@ export class ChatRepository {
     const stored = toChat(doc);
     this._rememberOwnerChat(chat.ownerId, stored);
     return stored;
-  }
-
-  /**
-   * The `tokenUsage` to store with waiting counts added. A chat from before
-   * its tokens were counted starts with what its stored answers used.
-   *
-   * @param {Object} chat - Chat about to be written.
-   * @param {Object} waiting - `chatTokenUsage.takePending`.
-   * @returns {Promise<Object>}
-   * @private
-   */
-  async _countedTokenUsage(chat, waiting) {
-    if (chat.tokenUsage || !(chat.messageCount > 0)) {
-      return mergeTokenUsage(chat.tokenUsage, waiting);
-    }
-    const { messages } = await this._readMessages(chat.id);
-    return mergeTokenUsage({ answers: tokensOfMessages(messages, waiting.runIds) }, waiting);
   }
 
   /**
@@ -1798,6 +1787,7 @@ export class ChatRepository {
       const recorded = Array.isArray(existing.delegateChatIds) ? existing.delegateChatIds : [];
       if (recorded.includes(chatId)) return existing;
       const delegateChatIds = [...recorded, chatId].slice(-MAX_DELEGATE_CHAT_IDS);
+      noteSubAgent(parentChatId);
       return this._writeChat({ ...applyChatPatch(existing, {}), delegateChatIds }, etag);
     });
     if (!parent) return null;
