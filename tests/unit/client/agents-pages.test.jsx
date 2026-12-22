@@ -308,6 +308,17 @@ describe('AgentEditorPage', () => {
     expect(screen.queryByRole('button', { name: 'Save memory' })).toBeNull();
   });
 
+  it('switches the search in earlier chats off, and is on for an agent saved without it', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+    mockApi.updateAgent.mockResolvedValue({ ...AGENT, version: 4 });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    const earlier = screen.getByRole('switch', { name: 'Earlier chats' });
+    expect(earlier).toBeChecked();
+    fireEvent.click(earlier);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+    expect(mockApi.updateAgent.mock.calls[0][1].tools.earlierChats).toBe(false);
+  });
+
   it('binds a connected system with the actions switched on, and links a project', async () => {
     mockFetchUserIntegrations.mockResolvedValue([
       {

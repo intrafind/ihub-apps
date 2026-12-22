@@ -64,6 +64,7 @@ const EMPTY = {
   webSearch: false,
   upload: false,
   skills: false,
+  earlierChats: true,
   integrations: [],
   projects: [],
   mode: 'free',
@@ -105,6 +106,8 @@ function formOf(agent) {
     webSearch: agent.tools?.webSearch === true,
     upload: agent.tools?.upload === true,
     skills: agent.skills === true,
+    // On unless it was switched off, also for an agent saved before the setting existed.
+    earlierChats: agent.tools?.earlierChats !== false,
     integrations: Array.isArray(agent.tools?.integrations) ? agent.tools.integrations : [],
     projects: Array.isArray(agent.tools?.projects) ? agent.tools.projects : [],
     mode: ['fixed', 'planned'].includes(agent.mode) ? agent.mode : 'free',
@@ -130,7 +133,9 @@ function contentOf(form, agent) {
       webSearch: form.webSearch,
       upload: form.upload,
       integrations: form.integrations,
-      projects: form.projects
+      projects: form.projects,
+      // Only "off" is stored, as on the server.
+      earlierChats: form.earlierChats ? undefined : false
     },
     skills: form.skills,
     mode: form.mode,

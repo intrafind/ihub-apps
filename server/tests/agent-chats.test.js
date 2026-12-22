@@ -32,6 +32,7 @@ const { getAgentChatIndex, agentOfChat, noteAgentChatActivity } =
 const { getAgentMemoryStore } = await import('../services/agents/agentMemory.js');
 const { resolveAppForChat, isUnresolvedUserAppId, isStoreGrantedApp } =
   await import('../services/userApps/resolveApp.js');
+const { agentContentSchema } = await import('../validators/agentDefinitionSchema.js');
 const { agentSystemPrompt, inputBudgetChars, cutTo, CUT_MARK, agentCeilingSettings } =
   await import('../services/run/assemble/fromAgent.js');
 const { sweepChats } = await import('../services/chat/chatRetention.js');
@@ -264,6 +265,21 @@ describe('agent chats: the system prompt', () => {
     assert.ok(!prompt.includes('## Your memory'));
     assert.ok(!prompt.includes('## Open items'));
     assert.ok(!prompt.includes('## Your instructions'));
+  });
+
+  it('mentions the search in earlier chats only while the agent may use it', () => {
+    assert.ok(agentSystemPrompt({ agent }).includes('search_chats'));
+    const tools = { ...agent.content.tools, earlierChats: false };
+    const off = agentSystemPrompt({ agent: { ...agent, content: { ...agent.content, tools } } });
+    assert.ok(!off.includes('search_chats'));
+  });
+
+  it('keeps only "off" of the setting for earlier chats', () => {
+    const kept = tools =>
+      'earlierChats' in agentContentSchema.parse({ name: 'A', goal: 'G', tools }).tools;
+    assert.equal(kept({ earlierChats: false }), true);
+    assert.equal(kept({ earlierChats: true }), false);
+    assert.equal(kept({}), false);
   });
 
   it("offers only the agent's own bindings to the ceiling, never iHub itself", () => {

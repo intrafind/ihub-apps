@@ -12,6 +12,7 @@ import {
   hasPassageText,
   selectPreviewPassages
 } from '../../documentPreview/utils/passageSelection';
+import ChatSourceLink from './ChatSourceLink';
 import SourceDetailsModal from './SourceDetailsModal';
 import {
   attachSourceToMail,
@@ -41,9 +42,11 @@ import {
   matchesOrigin,
   scopeLabelOf,
   siteOf,
+  sourceTitleOf,
   sourceScopesOf
 } from '../sources/sourcesView';
 import ItemProvenance from '../../projects/components/ItemProvenance';
+import { KIND_ICON } from './answerBasisModel';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { useArtifactViewer } from '../contexts/ArtifactViewerContext';
 import { usePortalContainer } from '../../../shared/contexts/PortalContainerContext';
@@ -356,8 +359,8 @@ function SearchQueryList({ queries }) {
 function AnswerSourceRow({ source, messageKey, active }) {
   const { t } = useTranslation();
   const site = siteOf(source);
-  const title = source.title || site || source.url || t('sources.untitled', 'Untitled');
-  const where = site || source.fileName || '';
+  const title = sourceTitleOf(t, source);
+  const where = source.chat ? originNounOf(t, source.origin) : site || source.fileName || '';
   const numbered = source.n != null;
   // Focus returns to the number (or to the title of a source without one)
   // when the panel closes, however it was opened.
@@ -371,7 +374,15 @@ function AnswerSourceRow({ source, messageKey, active }) {
   const body = (
     <>
       <SourceIcon source={source} className="h-4 w-4" />
-      {hasHttpUrl(source) ? (
+      {source.chat ? (
+        <ChatSourceLink
+          source={source}
+          linkRef={numbered ? undefined : openerRef}
+          className={titleClass}
+        >
+          {title}
+        </ChatSourceLink>
+      ) : hasHttpUrl(source) ? (
         // A real link (middle click, copy link address), but a plain click
         // opens it through the host (`openSource`), as on the card. Where the
         // host cannot open it, the panel shows the source and its actions.
@@ -1038,7 +1049,7 @@ function SourceCard({ source, messageKey, active, host, attachEnabled, onAction 
   const date = source.publishedDate ? formatDate(source.publishedDate, i18n.language) : null;
   const passages = source.passages || [];
   const canPreview = actions.includes('preview');
-  const title = source.title || site || source.url || t('sources.untitled', 'Untitled');
+  const title = sourceTitleOf(t, source);
   const hover = source.n
     ? {
         onMouseEnter: () => highlightCitation(messageKey, source.n),
@@ -1103,7 +1114,14 @@ function SourceCard({ source, messageKey, active, host, attachEnabled, onAction 
               </span>
             )}
           </div>
-          {actions.includes('open') ? (
+          {source.chat ? (
+            <ChatSourceLink
+              source={source}
+              className="mt-1 flex items-start gap-1 text-sm font-medium text-fg hover:text-link hover:underline"
+            >
+              <span className="line-clamp-2 break-words">{title}</span>
+            </ChatSourceLink>
+          ) : actions.includes('open') ? (
             // A real link (middle click, copy link address), but a plain click
             // opens it through the host (`openSource`): in the Outlook task pane
             // and the extension side panel a new tab is a silent no-op.
@@ -1437,7 +1455,7 @@ function SourceIcon({ source, className = '' }) {
         aria-hidden="true"
         className={`inline-flex shrink-0 items-center justify-center rounded-full bg-white text-gray-500 dark:bg-gray-800 ${className}`}
       >
-        <Icon name="cube" size="xs" />
+        <Icon name={source.chat ? KIND_ICON.chats : 'cube'} size="xs" />
       </span>
     );
   }

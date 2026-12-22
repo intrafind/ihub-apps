@@ -5,9 +5,10 @@
     "de": "Früheren Chat lesen"
   },
   "description": {
-    "en": "Read the messages of an earlier chat of this agent with this user: pass the chatId that search_chats returned as id. Returns the newest messages, at most 40.",
-    "de": "Die Nachrichten eines früheren Chats dieses Agenten mit diesem Nutzer lesen: die chatId, die search_chats geliefert hat, als id übergeben. Liefert die neuesten Nachrichten, höchstens 40."
+    "en": "Read the messages of an earlier chat of this agent with this user: pass the chatId that search_chats returned as id. Returns the newest messages, at most 40. When your answer relies on the chat, cite it as [n](link) with the link in the result.",
+    "de": "Die Nachrichten eines früheren Chats dieses Agenten mit diesem Nutzer lesen: die chatId, die search_chats geliefert hat, als id übergeben. Liefert die neuesten Nachrichten, höchstens 40. Stützt sich die Antwort auf den Chat, ihn mit dem link aus dem Ergebnis als [n](link) zitieren."
   },
+  "activity": { "kind": "fetch", "origin": "chats" },
   "sideEffect": "read",
   "dataFlow": "internal",
   "untrustedInput": true,

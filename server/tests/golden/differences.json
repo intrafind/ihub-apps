@@ -498,6 +498,48 @@
       "pr": "4556",
       "signedBy": null,
       "signedOn": null
+    },
+    {
+      "id": "chat-token-usage",
+      "title": "A stored chat records the tokens its answers used",
+      "state": "proposed",
+      "decision": "Proposed: a chat has the new field tokenUsage (tokens of its answers, of helper calls and of sub-agents). The change is additive: what the model gets and what the run answers stay the same.",
+      "goldens": [
+        "chat/approval-approve-post-stream.json",
+        "chat/approval-approve.json",
+        "chat/approval-deny-post-stream.json",
+        "chat/approval-deny.json",
+        "chat/approval-pause-continue-post-stream.json",
+        "chat/approval-pause-continue.json",
+        "chat/compaction-post-stream.json",
+        "chat/compaction.json",
+        "chat/connect-resume-post-stream.json",
+        "chat/connect-resume.json",
+        "chat/one-tool-post-stream.json",
+        "chat/one-tool.json",
+        "chat/plain-post-stream.json",
+        "chat/plain.json",
+        "chat/question-pause-resume-post-stream.json",
+        "chat/question-pause-resume.json",
+        "chat/structured-output-post-stream.json",
+        "chat/structured-output.json",
+        "chat/superseded-turn-post-stream.json",
+        "chat/superseded-turn.json",
+        "chat/temporary-chat-post-stream.json",
+        "chat/temporary-chat.json",
+        "chat/two-tools-post-stream.json",
+        "chat/two-tools.json",
+        "scheduled-task/admin-owner.json",
+        "scheduled-task/approval-denied-headless.json",
+        "scheduled-task/memory-composer.json",
+        "scheduled-task/notes-injection.json",
+        "scheduled-task/plain.json",
+        "scheduled-task/tool.json"
+      ],
+      "parts": ["storedMessage"],
+      "pr": "4564",
+      "signedBy": null,
+      "signedOn": null
     }
   ]
 }

@@ -20,6 +20,12 @@ export const READ_CHAT_TOOL_ID = 'read_chat';
 /** Replaces the agent's to-do list for the run (`services/agents/todoList.js`). */
 export const TODO_WRITE_TOOL_ID = 'todo_write';
 
+/** The tools that look into the agent's earlier chats; an agent can switch them off. */
+export const EARLIER_CHAT_TOOL_IDS = Object.freeze([SEARCH_CHATS_TOOL_ID, READ_CHAT_TOOL_ID]);
+
+/** The provider of the sources these tools report (`services/sources/producers/agentChat.js`). */
+export const AGENT_CHAT_PROVIDER = 'agent-chat';
+
 /** Every tool of agent chats. */
 export const AGENT_TOOL_IDS = Object.freeze([
   FINISH_RUN_TOOL_ID,

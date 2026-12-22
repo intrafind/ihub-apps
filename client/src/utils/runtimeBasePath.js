@@ -11,6 +11,7 @@
 
 import { isCompleteAssetUrl, resolveAssetUrl } from './assetUrl';
 import { isElementEmbed } from './elementEmbed';
+import { IS_DEV_BUILD } from '../shared/utils/isDevBuild';
 import { getPackageAssetUrl } from './packageAssets';
 
 /**
@@ -328,7 +329,7 @@ export const buildAssetUrl = asset => {
   }
 
   // For Vite dev server, use root paths
-  if (import.meta.env.DEV) {
+  if (IS_DEV_BUILD) {
     return asset.startsWith('/') ? asset : '/' + asset;
   }
 
