@@ -43,6 +43,22 @@ import { shareTargetKey } from '../prompts/userPromptAccess.js';
 /** Namespace holding the agents. */
 export const AGENTS_NAMESPACE = RUNTIME_NAMESPACES.userAgents;
 
+/**
+ * The share keys that find the agent in `listSharedWith`: its shares, and for
+ * a provided agent with its own identity the people and groups that read its
+ * chats, so they find it on their Agents page. A marker grants nothing; access
+ * is decided on the stored agent.
+ *
+ * @param {Object|null} agent
+ * @returns {Set<string>}
+ */
+function markerKeysOf(agent) {
+  const keys = new Set((agent?.shares || []).map(shareTargetKey));
+  for (const id of agent?.chatAccess?.users || []) keys.add(shareTargetKey({ type: 'user', id }));
+  for (const id of agent?.chatAccess?.groups || []) keys.add(shareTargetKey({ type: 'group', id }));
+  return keys;
+}
+
 /** Namespace holding the versions. */
 export const AGENT_VERSIONS_NAMESPACE = RUNTIME_NAMESPACES.agentVersions;
 
@@ -374,6 +390,67 @@ export class AgentRepository {
     });
   }
 
+  /**
+   * Set or clear a provided agent's own identity and who may read its chats.
+   * Not a version: an admin's setting, like the access groups. `identity: null`
+   * clears both, since chat access exists only with an own identity.
+   *
+   * @param {string} agentId
+   * @param {{identity: Object|null, chatAccess?: {users: string[], groups: string[]}}} values
+   * @param {Object} [options]
+   * @param {Object} [options.actor]
+   * @param {string} [options.now]
+   * @returns {Promise<{agent: Object, before: Object}|null>} null for an agent that is not provided
+   */
+  async setIdentity(agentId, values, { actor, now } = {}) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    return this._withLock(agentId, async () => {
+      const { agent, etag } = await this._load(agentId);
+      if (!isProvidedAgent(agent)) return null;
+      const before = { identity: agent.identity || null, chatAccess: agent.chatAccess || null };
+      const next = { ...agent };
+      // A key left out keeps what is stored; `identity: null` clears both.
+      if (values.identity === null) {
+        delete next.identity;
+        delete next.chatAccess;
+      } else {
+        if (Object.hasOwn(values, 'identity')) next.identity = values.identity;
+        if (Object.hasOwn(values, 'chatAccess')) next.chatAccess = values.chatAccess;
+      }
+      const same =
+        JSON.stringify(next.identity || null) === JSON.stringify(before.identity) &&
+        JSON.stringify(next.chatAccess || null) === JSON.stringify(before.chatAccess);
+      if (same) return { agent, before };
+      next.updatedAt = now || new Date().toISOString();
+      next.updatedBy = actorOf(actor);
+      const stored = await this._write(next, etag);
+      await this._syncMarkers(agentId, agent, stored);
+      return { agent: stored, before };
+    });
+  }
+
+  /**
+   * Remove a deleted user from the chat access of every provided agent.
+   *
+   * @param {string} userId
+   * @returns {Promise<number>} How many agents changed
+   */
+  async removeFromChatAccess(userId) {
+    if (!this.isAvailable()) return 0;
+    let changed = 0;
+    for (const agent of await this.listOwned(PROVIDED_OWNER_ID)) {
+      if (!(agent.chatAccess?.users || []).some(id => String(id) === String(userId))) continue;
+      const result = await this.setIdentity(agent.id, {
+        chatAccess: {
+          ...agent.chatAccess,
+          users: agent.chatAccess.users.filter(id => String(id) !== String(userId))
+        }
+      });
+      if (result) changed += 1;
+    }
+    return changed;
+  }
+
   async _writeMarkers(agentId, targetKeys) {
     for (const targetKey of targetKeys) {
       await this.documents.put(
@@ -383,6 +460,16 @@ export class AgentRepository {
         { ownerId: targetKey }
       );
     }
+  }
+
+  /** Write the markers of `after` and remove those only `before` had. */
+  async _syncMarkers(agentId, before, after) {
+    const keep = markerKeysOf(after);
+    await this._writeMarkers(agentId, [...keep]);
+    await this._removeMarkers(
+      agentId,
+      [...markerKeysOf(before)].filter(key => !keep.has(key))
+    );
   }
 
   async _removeMarkers(agentId, targetKeys) {
@@ -445,7 +532,9 @@ export class AgentRepository {
       // The markers of the new list first: a share whose marker failed would be
       // one nobody finds (the person's list, a user deletion). A marker left
       // by a commit that fails grants nothing; access goes by the list.
-      await this._writeMarkers(agentId, [...after]);
+      const keep = markerKeysOf(next);
+      const had = markerKeysOf(agent);
+      await this._writeMarkers(agentId, [...keep]);
       // Checked after the markers are down: a person deleted from here on finds
       // the marker in their cleanup, which waits for this lock and takes the
       // share off; a person deleted before is refused now.
@@ -453,12 +542,18 @@ export class AgentRepository {
         try {
           await confirmAdded(added);
         } catch (error) {
-          await this._removeMarkers(agentId, added);
+          await this._removeMarkers(
+            agentId,
+            added.filter(key => !had.has(key))
+          );
           throw error;
         }
       }
       const stored = await this._write(next, etag);
-      await this._removeMarkers(agentId, removed);
+      await this._removeMarkers(
+        agentId,
+        [...had].filter(key => !keep.has(key))
+      );
       return { agent: stored, added, removed };
     });
   }
@@ -698,7 +793,7 @@ export class AgentRepository {
       }
       await this.documents.delete(AGENTS_NAMESPACE, agentId);
       // The agent is gone first, so a marker left by a failure grants nothing.
-      await this._removeMarkers(agentId, (agent.shares || []).map(shareTargetKey));
+      await this._removeMarkers(agentId, [...markerKeysOf(agent)]);
       return true;
     });
   }

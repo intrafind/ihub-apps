@@ -442,15 +442,23 @@ function zipNameFor(chat) {
  *   else's chat is refused even for an admin.
  * @returns {Promise<{chat: Object, viaAdmin: boolean, viaProject: boolean, nonOwner: boolean}|null>}
  *   The chat and how it was authorized, or null once a 404 is due. `nonOwner`
- *   is set for every read that does not rest on ownership (an admin's or a
- *   project member's), so the owner's side effects can be skipped.
+ *   is set for every read that does not rest on ownership (an admin's, a
+ *   project member's, or one granted by an agent's chat access), so the
+ *   owner's side effects can be skipped.
  */
 async function loadOwnedChat(chatId, user, repository, intent = 'read') {
   const auth = await authorizeChat(chatId, user, { repository, intent });
   if (!auth.ok || !auth.chat) return null;
   const viaAdmin = auth.viaAdmin === true;
   const viaProject = auth.viaProject === true;
-  return { chat: auth.chat, viaAdmin, viaProject, nonOwner: viaAdmin || viaProject };
+  // A user named in the chat access of an agent's own identity reads its chats, as nobody's owner.
+  const viaAgentAccess = auth.viaAgentAccess === true;
+  return {
+    chat: auth.chat,
+    viaAdmin,
+    viaProject,
+    nonOwner: viaAdmin || viaProject || viaAgentAccess
+  };
 }
 
 /**

@@ -3,6 +3,7 @@
 
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import Icon from '../../../shared/components/Icon';
 import { formatDateTime, formatRelative } from '../../tasks/utils/taskFormat';
 import { agentChatPath } from '../utils/agentRoutes';
 
@@ -52,6 +53,15 @@ export default function AgentChatEntry({ agentId, entry, showAction = false }) {
         <span className="text-xs text-fg-tertiary">
           {t(`agents.chat.kind.${entry.kind || 'conversation'}`)}
         </span>
+        {entry.runsAs === 'agent' && (
+          <span
+            className="inline-flex items-center gap-1 text-xs text-fg-tertiary"
+            data-testid="agent-chat-runs-as-agent"
+          >
+            <Icon name="cpu-chip" size="xs" />
+            {t('agents.identity.runsAsItself')}
+          </span>
+        )}
         <span
           className="ml-auto text-xs text-fg-tertiary"
           title={formatDateTime(entry.activityAt, language)}
