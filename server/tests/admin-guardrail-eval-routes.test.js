@@ -40,8 +40,8 @@ const { EvalRunner, _setEvalRunnerForTests, MAX_QUEUED } =
 const { getRunStore, newRunId } = await import('../services/guardrails/evaluation/runStore.js');
 const { readEntries } = await import('../services/guardrails/evaluation/setStore.js');
 const { initializeMetrics } = await import('../telemetry/metrics.js');
-const { _setEntityModelsDirForTests } =
-  await import('../services/guardrails/detectors/entities/modelInfo.js');
+const { _setEntityModelConfigsForTests } =
+  await import('../services/guardrails/detectors/entities/entityModels.js');
 const { registerEvalDetector } = await import('../services/guardrails/evaluation/adapters.js');
 
 const routes = [];
@@ -254,7 +254,7 @@ describe('guardrail evaluation routes', () => {
     for (const entry of entries.slice(0, 20)) assert.ok(!stored.includes(entry.text));
   });
 
-  it('measures an NER service an admin placed as an entity model', async () => {
+  it('measures an NER service configured as an entity model', async () => {
     const entries = await readEntries('shipped-de-mixed-v1');
     const names = new Set(
       entries.flatMap(entry => entry.expect.filter(span => span.kind === 'name').map(s => s.value))
@@ -286,19 +286,17 @@ describe('guardrail evaluation routes', () => {
       });
     });
     await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
-    const modelsDir = path.join(ROOT, 'entity-models');
-    const dir = path.join(modelsDir, 'ner-service');
-    fs.mkdirSync(dir, { recursive: true });
-    _setEntityModelsDirForTests(modelsDir);
-    fs.writeFileSync(
-      path.join(dir, 'labels.json'),
-      JSON.stringify({
-        name: 'Test NER service',
-        kinds: { PER: 'name' },
-        licence: { model: 'Apache-2.0' },
-        service: { url: `http://127.0.0.1:${service.address().port}`, model: 'test/ner' }
-      })
-    );
+    const nerModel = settings => ({
+      id: 'ner-service',
+      modelId: 'test/ner',
+      modelType: 'entities',
+      provider: 'ner-service',
+      url: `http://127.0.0.1:${service.address().port}`,
+      name: { en: 'Test NER service' },
+      description: { en: 'Test NER service' },
+      entities: { kinds: { PER: 'name' }, licence: { model: 'Apache-2.0' }, ...settings }
+    });
+    _setEntityModelConfigsForTests([nerModel()]);
     try {
       const listed = await call('get', '/detectors');
       const item = listed.body.items.find(entry => entry.type === 'entities');
@@ -336,16 +334,7 @@ describe('guardrail evaluation routes', () => {
       assert.equal(unknown.statusCode, 400);
       // A model that drops finds below 0.7 itself was not measured below it:
       // those rows are left out instead of repeating the 0.7 row.
-      fs.writeFileSync(
-        path.join(dir, 'labels.json'),
-        JSON.stringify({
-          name: 'Test NER service',
-          kinds: { PER: 'name' },
-          minScore: 0.7,
-          licence: { model: 'Apache-2.0' },
-          service: { url: `http://127.0.0.1:${service.address().port}`, model: 'test/ner' }
-        })
-      );
+      _setEntityModelConfigsForTests([nerModel({ minScore: 0.7 })]);
       const floored = await finishedRun([
         { kind: 'detector', type: 'entities', model: 'ner-service' }
       ]);
@@ -357,8 +346,7 @@ describe('guardrail evaluation routes', () => {
       );
     } finally {
       service.close();
-      _setEntityModelsDirForTests(null);
-      fs.rmSync(modelsDir, { recursive: true, force: true });
+      _setEntityModelConfigsForTests(null);
     }
   });
 

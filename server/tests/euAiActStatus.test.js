@@ -205,6 +205,8 @@ describe('model checks', () => {
     );
     expect(tts).toEqual([]);
     expect(modelChecks({ id: 's', modelType: 'transcription' }, context())).toEqual([]);
+    // An entity model only finds passages for guardrails: it writes nothing.
+    expect(modelChecks({ id: 'e', modelType: 'entities' }, context())).toEqual([]);
     // Only models marked "ihub" get the watermark chain.
     expect(find(image, 'model.watermark.detector')).toBeUndefined();
     expect(find(image, 'model.watermark.selftest')).toBeUndefined();

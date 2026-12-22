@@ -40,7 +40,26 @@ import { buildBulkToggleConfirm } from '../utils/bulkToggleConfirm';
 import { deleteConfirmText } from '../utils/confirmText';
 import { copyId } from '../utils/copyId';
 
-function ModelNameCell({ model, currentLanguage }) {
+/** What an entity model's files lack, or null when it can read a text. */
+function entityFilesNote(model, t) {
+  if (model.modelType !== 'entities') return null;
+  const files = model.entityFiles;
+  if (!files || files.state === 'installed' || files.state === 'service') return null;
+  if (files.state === 'installing') {
+    const { bytes = 0, totalBytes = 0 } = files.progress || {};
+    const percent = totalBytes > 0 ? Math.floor((bytes / totalBytes) * 100) : 0;
+    return t('admin.models.entityFiles.installingShort', 'Installing files: {{percent}} %', {
+      percent
+    });
+  }
+  if (files.state === 'failed') {
+    return t('admin.models.entityFiles.failedShort', 'Install of the files failed');
+  }
+  return t('admin.models.entityFiles.missingShort', 'Files not installed');
+}
+
+function ModelNameCell({ model, currentLanguage, t }) {
+  const note = entityFilesNote(model, t);
   return (
     <div className="flex items-center">
       <div className="shrink-0 h-8 w-8">
@@ -53,6 +72,11 @@ function ModelNameCell({ model, currentLanguage }) {
           {getLocalizedContent(model.name, currentLanguage)}
         </div>
         <div className="text-xs text-gray-500 dark:text-gray-400 truncate">{model.id}</div>
+        {note && (
+          <div className="text-xs text-warning truncate" data-testid="model-entity-files-note">
+            {note}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -146,6 +170,25 @@ function ProviderCell({ model, providers, language, t }) {
       )}
     </span>
   );
+}
+
+/**
+ * Deleting an entity model deletes its files on the server. Files an admin
+ * placed by hand cannot be installed again from iHub.
+ */
+function entityFilesConsequence(model, t) {
+  if (model?.modelType !== 'entities' || model.entityFiles?.state !== 'installed') return [];
+  return [
+    model.entityFiles.installable
+      ? t(
+          'admin.models.entityFiles.deleteCatalogue',
+          'Its model files are deleted from the server. You can install them again later.'
+        )
+      : t(
+          'admin.models.entityFiles.deletePlaced',
+          'Its model files are deleted from the server. iHub cannot restore them.'
+        )
+  ];
 }
 
 function AdminModelsPage() {
@@ -361,11 +404,14 @@ function AdminModelsPage() {
         t,
         message: deleteWithHistoryMessage({ type: 'model', path: `/admin/models/${model.id}`, t })
       }),
-      consequences: modelDeleteConsequences(dependants, {
-        t,
-        language: currentLanguage,
-        modelName: modelNameById
-      }),
+      consequences: [
+        ...modelDeleteConsequences(dependants, {
+          t,
+          language: currentLanguage,
+          modelName: modelNameById
+        }),
+        ...entityFilesConsequence(model, t)
+      ],
       action: async () => {
         const response = await makeAdminApiCall(`/admin/models/${model.id}`, { method: 'DELETE' });
         const assigned = assignedDefaultModelId(response);
@@ -478,7 +524,7 @@ function AdminModelsPage() {
       header: t('admin.models.name', 'Name'),
       sortable: true,
       sortAccessor: m => getLocalizedContent(m.name, currentLanguage),
-      render: m => <ModelNameCell model={m} currentLanguage={currentLanguage} />
+      render: m => <ModelNameCell model={m} currentLanguage={currentLanguage} t={t} />
     },
     {
       key: 'provider',
@@ -500,7 +546,9 @@ function AdminModelsPage() {
       header: t('admin.models.table.marking', 'Output marking'),
       hideBelow: 'lg',
       render: m =>
-        m.modelType === 'transcription' || m.modelType === 'tts' ? null : (
+        m.modelType === 'transcription' ||
+        m.modelType === 'tts' ||
+        m.modelType === 'entities' ? null : (
           <MarkingBadge marking={m.contentMarking?.text} t={t} />
         )
     },
@@ -696,7 +744,8 @@ function AdminModelsPage() {
                   value: 'transcription',
                   label: t('admin.models.types.transcription', 'Transcription')
                 },
-                { value: 'tts', label: t('admin.models.types.tts', 'Text-to-speech') }
+                { value: 'tts', label: t('admin.models.types.tts', 'Text-to-speech') },
+                { value: 'entities', label: t('admin.models.types.entities', 'Entity models') }
               ]}
             />
             <FilterSelect

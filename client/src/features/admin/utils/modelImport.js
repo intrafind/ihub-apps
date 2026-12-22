@@ -35,7 +35,9 @@ const API_TYPE_LABELS = {
   'openai-responses': 'OpenAI Responses API',
   anthropic: 'Anthropic',
   google: 'Google Gemini',
-  bedrock: 'AWS Bedrock'
+  bedrock: 'AWS Bedrock',
+  onnx: 'Model files in iHub (ONNX)',
+  'ner-service': 'NER service'
 };
 
 export function apiTypeLabel(t, apiType) {

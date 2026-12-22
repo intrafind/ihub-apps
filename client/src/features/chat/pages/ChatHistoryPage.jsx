@@ -22,6 +22,7 @@ import ChatTitleEditor from '../components/ChatTitleEditor';
 import { useMyProjects } from '../../projects/hooks/useProjects';
 import { projectDisplayName } from '../../projects/utils/projectView';
 import { storedChatPath } from '../../agents/utils/chatPath.js';
+import { chatSource } from '../../agents/utils/chatSource.js';
 
 // Grouping modes
 const GROUPINGS = ['recent', 'app', 'date'];
@@ -126,8 +127,8 @@ function ChatRow({ chat, editing, timeLabel, onStartRename, onRename, onCancelRe
 
   const summary = (
     <span className="flex-1 min-w-0">
-      <span className="flex items-center gap-2 mb-0.5">
-        <span className="text-[0.9375rem] font-bold text-gray-900 dark:text-gray-100 truncate">
+      <span className="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1 mb-0.5">
+        <span className="max-w-full text-[0.9375rem] font-bold text-gray-900 dark:text-gray-100 truncate">
           {chat.displayTitle}
         </span>
         <span
@@ -382,7 +383,8 @@ export default function ChatHistoryPage() {
   }, [apps]);
 
   // `GET /api/chats` returns the stored document and nothing else: the app's
-  // name, colour and icon are joined here from the apps list, and the recency
+  // name, colour and icon are joined here from the apps list (an agent's come
+  // with its chat, see `chatSource`), and the recency
   // bucket is computed from `lastMessageAt` — one clock reading for the whole
   // list so it cannot split across a midnight boundary mid-render.
   const resolvedChats = useMemo(() => {
@@ -390,17 +392,14 @@ export default function ChatHistoryPage() {
     return (chats || []).filter(Boolean).map(chat => {
       const app = chat.appId ? appsById.get(chat.appId) : null;
       const title = chat.title ?? '';
-      const appName =
-        (app && getLocalizedContent(app.name, currentLanguage)) ||
-        chat.appId ||
-        t('chatHistory.unknownApp', 'Unknown app');
+      const source = chatSource(chat, app, currentLanguage, t);
       return {
         ...chat,
         title,
         displayTitle: title || t('chatHistory.untitled', 'Untitled chat'),
-        appName,
-        appColor: app?.color || DEFAULT_APP_COLOR,
-        appIcon: app?.icon || DEFAULT_APP_ICON,
+        appName: source.name || t('chatHistory.unknownApp', 'Unknown app'),
+        appColor: source.color || DEFAULT_APP_COLOR,
+        appIcon: source.icon || DEFAULT_APP_ICON,
         group: chatRecencyGroup(chat.lastMessageAt, now),
         projectName: chat.projectId
           ? projectNames.get(chat.projectId) || t('projects.chatBar.unnamed', 'Project')

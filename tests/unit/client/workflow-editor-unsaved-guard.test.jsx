@@ -13,6 +13,10 @@ import { apiClient } from '../../../client/src/api/client';
  * integration" link or any other navigation drops unsaved canvas edits.
  */
 
+jest.mock('../../../client/src/features/workflows/editor/steps/useStepCatalog', () => ({
+  __esModule: true,
+  default: () => ({ models: null, tools: null })
+}));
 // A stable `t`, as react-i18next gives: the page reloads the workflow when it changes.
 // "When it runs" has its own test (workflow-when-it-runs).
 jest.mock('../../../client/src/features/workflows/editor/triggers/WhenItRunsSection', () => ({
