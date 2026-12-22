@@ -757,6 +757,12 @@ export class AgentRepository {
           changed = true;
         }
       }
+      // The snapshot of the publisher the learning job runs as.
+      if (String(data?.ownerPrincipal?.userId ?? '') === id) {
+        delete next.ownerPrincipal;
+        delete next.ownerPrincipalAt;
+        changed = true;
+      }
       return changed ? next : null;
     };
     let changed = 0;

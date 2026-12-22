@@ -32,6 +32,7 @@ const { getAgentLessonStore } = await import('../services/agents/agentLessons.js
 const { PROVIDED_LEARNING_NOTE, learnerOf, runLearningPass, runNightlyLearning } =
   await import('../services/agents/learningJob.js');
 const { resolveOwnerPrincipal } = await import('../services/scheduler/tasks/ownerPrincipal.js');
+const { USER_CLEANUP_STEPS } = await import('../services/userDeletion.js');
 
 const PUBLISHER = {
   id: 'user-pub',
@@ -377,5 +378,23 @@ describe('provided agent learning: the nightly pass', () => {
       resolveIdentity: async () => ({ ok: true, principal: identity })
     });
     assert.equal(learner, identity);
+  });
+
+  it('forgets the publisher and who decided its lessons when the publisher is deleted', async () => {
+    const agent = await provide();
+    const lesson = await proposed(agent, 'instruction', 'Ask first.');
+    const approved = await drive(admin.approve, {
+      user: PUBLISHER,
+      params: { agentId: agent.id, lessonId: lesson.id }
+    });
+    assert.equal(approved.statusCode, 200, JSON.stringify(approved.body));
+    const step = USER_CLEANUP_STEPS.find(entry => entry.name === 'agents');
+    const result = await step.run(PUBLISHER.id);
+    assert.ok(result.lessonDecidersForgotten >= 1);
+    const stored = await getAgentRepository().get(agent.id);
+    assert.equal(stored.ownerPrincipal, undefined);
+    const after = await getAgentLessonStore().get(agent.id, lesson.id);
+    assert.deepEqual(after.decidedBy, { id: null, name: null });
+    assert.equal(after.status, 'approved');
   });
 });
