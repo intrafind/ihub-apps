@@ -174,6 +174,7 @@ function PlanApprovalChoice({ form, setForm }) {
       />
       {approval.required && (
         <>
+          <p className="text-xs text-fg-tertiary">{t('agents.editor.mode.approvalRequiredHint')}</p>
           <Switch
             checked={approval.coversLaterChanges}
             onChange={set('coversLaterChanges')}

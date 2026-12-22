@@ -1181,7 +1181,7 @@ An agent can now work **With a plan**. It first reads what it needs with tools t
 then writes its steps and what "done" means. The plan runs step by step, and a final check compares
 the result with it.
 
-- If you choose **Ask me to approve each plan before it runs**, the chat shows the plan with a cost estimate, and you choose **Approve**, **Request changes** or **Cancel**.
+- If you choose **Ask me to approve each plan before it runs**, the chat shows the plan with a cost estimate, and you choose **Approve**, **Request changes** or **Cancel**. The agent searches the web and uses connected systems only after you approve.
 - A plan can repeat steps for each item it found, ask you to choose between two ways, and call a tool directly. A loop that calls a tool needing approval asks you once, with every item listed.
 - While a plan runs, the agent can change the steps that have not started. Your approval covers these changes unless you switch that off; then the chat asks you again.
 - Scheduled runs of an agent that asks for approval wait for you each time.

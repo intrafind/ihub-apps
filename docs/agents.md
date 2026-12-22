@@ -97,7 +97,12 @@ When you send a task, the agent first reads what it needs, with tools that chang
 writes its plan. The plan runs step by step, and a final check compares the result with what the
 plan says "done" means.
 
-If you asked to approve plans, the chat shows the plan with its steps, the tools each step uses and
+If you asked to approve plans, the agent plans every task and starts no work before you approve.
+Until then it reads only what is already here: the chat, its earlier chats, its projects and its
+skills. It searches the web and uses connected systems only in the steps of a plan you approved.
+Without a plan it answers only when there is no task, for example a question about its last answer.
+
+The chat shows the plan with its steps, the tools each step uses and
 an estimate of the cost. Choose:
 
 - **Approve** to run the plan.
