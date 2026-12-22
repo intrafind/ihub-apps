@@ -378,6 +378,9 @@ export function createContentGuardrails(deps = {}) {
      * @param {string} [call.language]
      * @param {{checkedHashes?: string[]}} [call.precheck] - What the chat checked already
      * @param {ReturnType<typeof createGuardrailSummary>} [call.summary]
+     * @param {boolean} [call.record] - `false`: only tell whether the request
+     *   passes (a failover candidate is vetted); nothing is counted, recorded
+     *   or remembered for a later call, and no check service is asked
      * @returns {{verdict: string}|Promise<{verdict: string}>}
      */
     checkInput(call) {
@@ -409,7 +412,9 @@ export function createContentGuardrails(deps = {}) {
         .sort(byCodeUnit)
         .join(',');
       const overruled = [...confirmed].sort(byCodeUnit).join(',');
-      const key = runId ? `${runId}|${identityOf()}|${applied}|${overruled}|${hash}` : null;
+      const recording = call.record !== false;
+      const key =
+        runId && recording ? `${runId}|${identityOf()}|${applied}|${overruled}|${hash}` : null;
       const cached = key ? memo.get(key) : undefined;
       if (cached) return conclude(cached, guardrails, call);
       // The same check still running in the thread (two steps of one run at
@@ -452,6 +457,7 @@ export function createContentGuardrails(deps = {}) {
         });
         span.end();
         const outcome = { verdict: checked.verdict, results: checked.results };
+        if (!recording) return outcome;
         if (key) remember(key, outcome);
         summary?.add(checked.results);
         persist(checked.results, {
@@ -470,7 +476,10 @@ export function createContentGuardrails(deps = {}) {
       const settle = checked => conclude(recordOutcome(checked), guardrails, call);
       // Guardrails that ask a check service (#4434) add its answer to what
       // the chain found: then the check is a promise.
-      const remote = guardrails.some(hasRemoteDetectors);
+      // A check that records nothing (a failover candidate vetted) asks no
+      // service: nothing leaves iHub, and the service decides when the message
+      // is really sent.
+      const remote = recording && guardrails.some(hasRemoteDetectors);
       // In the input span's context, so each service's span is its child.
       const withRemote = checked =>
         span

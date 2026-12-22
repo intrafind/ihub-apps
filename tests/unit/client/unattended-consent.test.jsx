@@ -87,7 +87,7 @@ describe('UnattendedConsentCard', () => {
     expect(onChange).toHaveBeenCalledWith(null);
   });
 
-  it('says when a consent no longer covers the agent, and offers to give it again', () => {
+  it('says when a consent no longer covers the agent, offers to give it again or withdraw it', () => {
     render(
       <UnattendedConsentCard
         agentId={AGENT_ID}
@@ -100,5 +100,12 @@ describe('UnattendedConsentCard', () => {
     );
     expect(screen.getByText(/no longer valid/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: t('agents.consent.give') })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('agents.consent.withdraw') })).toBeInTheDocument();
+  });
+
+  it('is given only after a change to what it covers is saved', () => {
+    render(<UnattendedConsentCard agentId={AGENT_ID} consent={null} scopeUnsaved />);
+    expect(screen.getByText(t('agents.consent.saveFirst'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('agents.consent.give') })).toBeDisabled();
   });
 });

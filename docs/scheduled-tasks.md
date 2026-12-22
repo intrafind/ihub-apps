@@ -465,9 +465,9 @@ next to **Agent**, then pick the agent.
   with the reason (`AGENTS_OFF`, `AGENT_NOT_AVAILABLE`); it never runs with
   its app instead. Deleting the agent detaches and pauses its tasks
   (`AGENT_DELETED`); the delete dialog says how many.
-- Once a run of the agent has read content from outside, it asks before it
-  sends anything out or deletes something, and **Always allow for this task**
-  does not skip that question. The agent's owner can let it act without
+- Once a run of the agent has read content from outside, it skips any step
+  that sends something out or deletes something, and **Always allow for this
+  task** does not change that. The agent's owner can let it act without
   asking. A task without an agent keeps its **Always allow** list as before.
   See [Agents → When the agent reads content from outside](agents.md#when-the-agent-reads-content-from-outside).
 
@@ -485,9 +485,9 @@ it to the other system. A task with a webhook usually has the schedule
   task's owner can always remove it.
 - What the call sends enters the run as data after the task's instruction,
   never as an instruction. The run counts as having read content from outside
-  from its start: it asks before it sends anything out or deletes something,
-  unless an admin let the agent act without asking. The users named in the
-  agent's chat access read the run's chat and answer its questions.
+  from its start: it skips any step that sends something out or deletes
+  something, unless an admin let the agent act without asking. The users named
+  in the agent's chat access read the run's chat.
 - A call is refused while a run of the task is in progress (`RUN_IN_PROGRESS`),
   while the task is paused (`TASK_PAUSED`) or disabled. The other system may
   send the same call again later.

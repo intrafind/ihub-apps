@@ -331,9 +331,9 @@ stop, select **Detach** on the task; its next runs use its app again. See
 ### When the agent reads content from outside
 
 A scheduled run of an agent may read content from outside, such as a web page or an email. That
-content can hide instructions. So once a run has read it, the agent asks you before it sends
-anything out, writes to a connected system or deletes something. The run waits under **Needs you**
-until you answer. The task's **Always allow for this task** does not skip this question.
+content can hide instructions. So once a run has read it, the agent does not send anything out,
+write to a connected system or delete something. It skips that step and goes on; the run's chat
+shows the step as not run. The task's **Always allow for this task** does not change this.
 
 If you trust the agent with this, you can let it act without asking:
 
@@ -342,14 +342,14 @@ If you trust the agent with this, you can let it act without asking:
 3. Type the word the dialog shows, and confirm.
 
 The card then says who allowed it and when. It stops counting when you add a tool or connected
-system to the agent, or change its skills or fixed workflow; then the agent asks again until you
-allow it again. Changing its instructions keeps it. Select **Ask again before it acts** to withdraw
-it. For a provided agent, an administrator gives it under **Admin → Agents**.
+system to the agent, or change its skills or fixed workflow; then the agent skips such steps again
+until you allow it again. Changing its instructions keeps it. A run that started before such a
+change is not covered either. Select **Withdraw permission** to withdraw it. For a provided agent, an administrator gives it under **Admin → Agents**.
 
 Your permission covers only your own tasks. When you share the agent, the tasks of the people you
-share with still ask them, because their runs use their accounts. An administrator's permission for
+share with still skip such steps, because their runs use their accounts. An administrator's permission for
 a provided agent covers everyone it is provided for. If a person turns on skills for themselves,
-their tasks ask again.
+their tasks skip such steps again.
 
 ![Letting an agent act without asking](assets/screenshots/agents-unattended-consent.png)
 
@@ -490,8 +490,8 @@ Chats that people start with the agent themselves still run as them.
 
 A scheduled task of such an agent can also be started by another system, for example when a ticket
 comes in: select **Add webhook** on the task. Only an administrator can add one. What the other
-system sends is data for the agent, never an instruction, and the run asks before it sends anything
-out or deletes something. See
+system sends is data for the agent, never an instruction, and the run skips any step that sends
+something out or deletes something. See
 [Scheduled → Start a run from another system](scheduled-tasks.md#start-a-run-from-another-system).
 
 The default limits of an agent's identity are set in the

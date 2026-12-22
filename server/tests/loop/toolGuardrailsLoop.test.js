@@ -20,7 +20,10 @@ import { makeClient, sseResponse, captureRunLog, MODELS } from './helpers/llmFix
 const EMAIL = 'anna.schmidt@example.com';
 const dirs = [];
 after(async () => {
-  for (const dir of dirs) await fs.rm(dir, { recursive: true, force: true });
+  // The run log flushes on a timer; a write can still land while the
+  // directory is removed (ENOTEMPTY), so the removal is retried.
+  for (const dir of dirs)
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 function textTurn(content) {

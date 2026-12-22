@@ -11981,7 +11981,8 @@
       "offer": "{{requested}} is busy or not reachable right now. {{offered}} can answer instead.",
       "offerUnnamed": "The model is busy or not reachable right now. {{offered}} can answer instead.",
       "accept": "Answer with {{offered}}",
-      "retry": "Try again"
+      "retry": "Try again",
+      "always": "Every time in this chat: switch to another model on its own when one is busy"
     },
     "user": "You",
     "assistant": "Assistant",
@@ -18342,17 +18343,18 @@
     },
     "consent": {
       "title": "Act without asking when nobody is present",
-      "offText": "When this agent runs while nobody is present, for example on a schedule, and has read content from outside such as a web page or an email, it asks a person before it sends anything out or deletes something.",
+      "offText": "When this agent runs while nobody is present, for example on a schedule, and has read content from outside such as a web page or an email, it does not send anything out or delete something. It skips that step, and the run's chat shows it.",
       "onText": "When this agent runs while nobody is present and has read content from outside, it sends and deletes without asking a person first.",
       "give": "Let it act without asking",
-      "withdraw": "Ask again before it acts",
+      "withdraw": "Withdraw permission",
       "givenBy": "Allowed by {{name}} on {{date}}",
-      "outdated": "Allowed by {{name}} on {{date}}, but no longer valid: what the agent can use has changed since. It asks again until someone allows it again.",
+      "outdated": "Allowed by {{name}} on {{date}}, but no longer valid: what the agent can use has changed since. It skips such steps again until someone allows it again.",
       "dialogTitle": "Let this agent act without asking?",
       "dialogMessage": "Content from outside can contain instructions that try to make the agent send data to someone else or delete something. With this setting, nobody checks such an action before it happens.",
       "consequenceSend": "When nobody is present, the agent sends messages, writes to connected systems and deletes things without asking first.",
       "consequenceScope": "The setting stops counting when a tool or connected system of the agent changes.",
       "consequenceApprovals": "Approvals that an administrator set up for a tool still apply.",
+      "saveFirst": "Save your changes first: the permission covers the agent as it is saved.",
       "token": "ALLOW",
       "confirm": "Let it act without asking"
     },
