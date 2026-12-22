@@ -567,8 +567,10 @@ export function createContentGuardrails(deps = {}) {
         guardrail => guardrail.action === 'mask'
       );
       // Tool results a `toolResult` guardrail marked when the tool ran, and
-      // texts made from them (a condensed digest): masked by that guardrail,
-      // as long as it is still on and still masks.
+      // texts made from them (a condensed digest): masked by that guardrail
+      // as long as it is still on. One switched to block or warn since then
+      // masks them too: what it would now withhold must not reach the model
+      // unmasked. Only one switched to observe lets them through.
       const marked = new Set(
         (Array.isArray(messages) ? messages : []).flatMap(message =>
           message?.role !== 'system' && Array.isArray(message?.guardrailMask)
@@ -581,7 +583,7 @@ export function createContentGuardrails(deps = {}) {
             guardrail =>
               marked.has(guardrail.id) &&
               guardrail.enabled &&
-              guardrail.action === 'mask' &&
+              guardrail.action !== 'observe' &&
               guardrail.stages.includes('toolResult') &&
               !guardrails.includes(guardrail)
           )

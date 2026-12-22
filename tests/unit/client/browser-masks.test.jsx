@@ -110,3 +110,18 @@ test('no rendered image address carries a restored value', () => {
     }
   }
 });
+
+test('in JSON a value is restored beside a field that looks like an address', () => {
+  maskForChat('ACME', [{ kind: 'word', start: 0, end: 4 }], 'chat');
+  const restored = restoreForChat('{"company":"[TERM_1]","path":"/docs"}', 'chat');
+  expect(JSON.parse(restored)).toEqual({ company: 'ACME', path: '/docs' });
+  expect(restoreForChat('{"link":"/a?q=[TERM_1]"}', 'chat')).toBe('{"link":"/a?q=[TERM_1]"}');
+});
+
+test('many open link targets in one paragraph are read in one pass', () => {
+  maskForChat('a@example.com', email('a@example.com'), 'chat');
+  const text = `${'[x]('.repeat(20_000)} EMAIL_1`;
+  const started = performance.now();
+  expect(restoreForChat(text, 'chat')).toBe(text);
+  expect(performance.now() - started).toBeLessThan(2_000);
+});

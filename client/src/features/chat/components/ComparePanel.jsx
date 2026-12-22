@@ -8,6 +8,7 @@ import { deleteChat } from '../../../api';
 import ChatMessageList from './ChatMessageList';
 import ModelSelector from './ModelSelector';
 import { isStartFormEnabled } from '../utils/startForm';
+import { BrowserMaskScopeContext } from '../utils/browserMasks';
 
 /**
  * Self-contained chat panel used in compare mode.
@@ -167,51 +168,54 @@ const ComparePanel = forwardRef(function ComparePanel(
   };
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 min-h-0">
-      <div
-        className={`shrink-0 pb-3 ${hideTranscript ? '' : 'mb-3 border-b border-gray-200 dark:border-gray-700'}`}
-      >
-        <div className="flex items-center gap-2">
-          <div className={`w-3 h-3 rounded-full shrink-0 ${accentColorClass}`} />
-          <span className="text-sm font-semibold text-gray-700 dark:text-gray-300 shrink-0">
-            {label}
-          </span>
-          <ModelSelector
+    // A comparison is a chat of its own: it never shows another chat's values (#4434 Q5).
+    <BrowserMaskScopeContext value={chatId}>
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        <div
+          className={`shrink-0 pb-3 ${hideTranscript ? '' : 'mb-3 border-b border-gray-200 dark:border-gray-700'}`}
+        >
+          <div className="flex items-center gap-2">
+            <div className={`w-3 h-3 rounded-full shrink-0 ${accentColorClass}`} />
+            <span className="text-sm font-semibold text-gray-700 dark:text-gray-300 shrink-0">
+              {label}
+            </span>
+            <ModelSelector
+              app={app}
+              models={models}
+              selectedModel={selectedModel}
+              onModelChange={setSelectedModel}
+              currentLanguage={currentLanguage}
+              dropdownDirection="down"
+            />
+          </div>
+        </div>
+        <div className={hideTranscript ? 'hidden' : 'flex-1 min-h-0 flex flex-col'}>
+          <ChatMessageList
+            messages={chat.messages}
+            outputFormat={outputFormat}
+            onDelete={chat.deleteMessage}
+            onEdit={chat.editMessage}
+            onResend={handleResend}
+            editable={true}
+            appId={appId}
+            chatId={chatId}
+            modelId={selectedModel}
+            onOpenInCanvas={onOpenInCanvas}
+            canvasEnabled={canvasEnabled}
+            requiredIntegrations={requiredIntegrations}
+            onConnectIntegration={onConnectIntegration}
             app={app}
             models={models}
-            selectedModel={selectedModel}
-            onModelChange={setSelectedModel}
-            currentLanguage={currentLanguage}
-            dropdownDirection="down"
+            onClarificationSubmit={onClarificationSubmit}
+            onClarificationSkip={onClarificationSkip}
+            onOpenSourceInApp={onOpenSourceInApp}
+            linkPath={linkPath}
+            compact={true}
+            announceLabel={label}
           />
         </div>
       </div>
-      <div className={hideTranscript ? 'hidden' : 'flex-1 min-h-0 flex flex-col'}>
-        <ChatMessageList
-          messages={chat.messages}
-          outputFormat={outputFormat}
-          onDelete={chat.deleteMessage}
-          onEdit={chat.editMessage}
-          onResend={handleResend}
-          editable={true}
-          appId={appId}
-          chatId={chatId}
-          modelId={selectedModel}
-          onOpenInCanvas={onOpenInCanvas}
-          canvasEnabled={canvasEnabled}
-          requiredIntegrations={requiredIntegrations}
-          onConnectIntegration={onConnectIntegration}
-          app={app}
-          models={models}
-          onClarificationSubmit={onClarificationSubmit}
-          onClarificationSkip={onClarificationSkip}
-          onOpenSourceInApp={onOpenSourceInApp}
-          linkPath={linkPath}
-          compact={true}
-          announceLabel={label}
-        />
-      </div>
-    </div>
+    </BrowserMaskScopeContext>
   );
 });
 

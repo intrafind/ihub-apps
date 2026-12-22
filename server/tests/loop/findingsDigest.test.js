@@ -507,6 +507,22 @@ test('a placeholder of a masked result is no figure the result must hold', () =>
   assert.equal(facts.length, 1);
 });
 
+test('a placeholder as a model writes it back is not a figure to check', () => {
+  const content =
+    'Contacts: ' + Array.from({ length: 10 }, (_, i) => `p${i}@example.com`).join(', ');
+  const results = new Map([['r1', { ref: 'r1', content }]]);
+  for (const text of ['The last contact is [Email 10].', 'Last: %5BEMAIL_10%5D']) {
+    const { facts } = verifyDigest({ facts: [{ ref: 'r1', text }], notFound: [] }, results);
+    assert.equal(facts.length, 1, text);
+  }
+  // A bare word with a number is a fact: checked.
+  const { dropped } = verifyDigest(
+    { facts: [{ ref: 'r1', text: 'Certified ISO_9001.' }], notFound: [] },
+    results
+  );
+  assert.equal(dropped, 1);
+});
+
 test('a long run of digit groups is read in linear time', () => {
   const run = Array.from({ length: 20_000 }, () => '123').join(' ');
   const started = Date.now();

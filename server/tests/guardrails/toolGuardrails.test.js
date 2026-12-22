@@ -24,6 +24,7 @@ import {
 import { pausedTurnTranscript } from '../../services/chat/chatToolApproval.js';
 import { readResume } from '../../services/loop/loopResume.js';
 import { boundedResult, checkpointMessage } from '../../services/chat/ChatCheckpointStore.js';
+import { cutBeforeSecrets } from '../../services/guardrails/detectors/secrets.js';
 
 const EMAIL = 'anna.schmidt@example.com';
 const IBAN = 'DE89 3704 0044 0532 0130 00';
@@ -279,6 +280,22 @@ describe('the tool guardrail seam: arguments', () => {
     assert.deepEqual(notices[0].counts, { email: 1, iban: 1 });
   });
 
+  it('stops a call when a finding spans keys and values, so masking cannot cover it', async () => {
+    const { seam, recorded } = seamWith([
+      compiled({
+        action: 'mask',
+        detectors: [{ type: 'regex', label: 'pair', pattern: 'acme","pin":"[0-9]{4}' }]
+      })
+    ]);
+    const { ctx, notices } = context();
+    const call = info(CRM_MAIL, { org: 'acme', pin: '1234' });
+    const handled = await seam.preTool(ctx, call);
+    assert.equal(handled?.handled, true, 'the tool does not run');
+    assert.deepEqual(call.args, { org: 'acme', pin: '1234' });
+    assert.equal(notices[0].kind, 'toolBlocked');
+    assert.equal(recorded[0].results[0].action, 'block');
+  });
+
   it('gives a tool inside iHub, and one that restoreFor names, the real values', async () => {
     const { seam, recorded } = seamWith([compiled({ action: 'mask', restoreFor: ['mcp:crm:*'] })]);
     const { ctx } = context();
@@ -456,6 +473,30 @@ describe('a masked tool result on the wire', () => {
     assert.ok(JSON.parse(sent).note.startsWith('x '), 'still valid JSON');
   });
 
+  it('finds and masks a value a tool spelled with escapes JSON.stringify never writes', async () => {
+    const marking = resultGuardrailCompiled();
+    const { seam } = seamWith([marking]);
+    const toolText = '{"mail":"anna.schmidt\\u0040example\\u002ecom","site":"a\\/b"}';
+    const call = info(CRM_MAIL, {});
+    const { ctx } = context();
+    await seam.filterResult(ctx, call, { rawResult: toolText });
+    assert.deepEqual(call.guardrailMask, ['result-mask'], 'the check finds the escaped email');
+    const content = createContentGuardrails({
+      resolve: () => [],
+      guardrails: () => [marking],
+      secrets: () => [],
+      record: async () => 0,
+      offThread: null
+    });
+    const masking = await content.prepareMasking({
+      model: { id: 'gpt-cloud' },
+      messages: [{ role: 'tool', content: toolText, guardrailMask: call.guardrailMask }]
+    });
+    const sent = masking.messages.find(message => message.role === 'tool').content;
+    assert.ok(!JSON.parse(sent).mail.includes('anna'), sent);
+    assert.equal(JSON.parse(sent).site, 'a/b');
+  });
+
   it('masks an escaped value right beside letters in a marked result', async () => {
     const content = createContentGuardrails({
       resolve: () => [],
@@ -523,19 +564,25 @@ describe('a masked tool result on the wire', () => {
     );
   });
 
-  it('is sent as it is when the guardrail no longer masks', async () => {
-    const content = createContentGuardrails({
-      resolve: () => [],
-      guardrails: () => [resultGuardrailCompiled({ action: 'block' })],
-      secrets: () => [],
-      record: async () => 0,
-      offThread: null
-    });
-    const masking = await content.prepareMasking({
-      model: { id: 'gpt-cloud' },
-      messages: [{ role: 'tool', content: IBAN, guardrailMask: ['result-mask'] }]
-    });
-    assert.equal(masking, null);
+  it('is still masked when the guardrail now blocks, and sent as it is when it only observes', async () => {
+    const withAction = action =>
+      createContentGuardrails({
+        resolve: () => [],
+        guardrails: () => [resultGuardrailCompiled({ action })],
+        secrets: () => [],
+        record: async () => 0,
+        offThread: null
+      }).prepareMasking({
+        model: { id: 'gpt-cloud' },
+        messages: [{ role: 'tool', content: IBAN, guardrailMask: ['result-mask'] }]
+      });
+    const blocking = await withAction('block');
+    assert.equal(
+      blocking.messages.find(m => m.role === 'tool').content,
+      '[IBAN_1]',
+      'what it would withhold is not sent'
+    );
+    assert.equal(await withAction('observe'), null);
   });
 });
 
@@ -664,5 +711,29 @@ describe('a masked tool result after the live transcript (#4434 review)', () => 
     const call = { ...info(NOTES, {}), guardrailMask: ['first'] };
     await seam.filterResult(ctx, call, { rawResult: `IBAN ${IBAN}` });
     assert.deepEqual(call.guardrailMask, ['first', 'second']);
+  });
+});
+
+describe('a cut never splits a secret (#4434 review)', () => {
+  const secret = 'zq9X-secret-7Lk2-wP4r';
+
+  it('moves the cut to before a secret it would split, also in its JSON form', () => {
+    const text = `start ${secret} end`;
+    assert.equal(cutBeforeSecrets(text, 10, [secret]), 6);
+    assert.equal(cutBeforeSecrets(text, 4, [secret]), 4, 'a cut before it stays');
+    assert.equal(cutBeforeSecrets(text, 6 + secret.length, [secret]), 6 + secret.length);
+    const slashed = 'ab\\cd-secret-1234';
+    const json = JSON.stringify({ key: slashed });
+    const at = json.indexOf('cd');
+    assert.equal(cutBeforeSecrets(json, at, [slashed]), json.indexOf('ab'));
+  });
+
+  it('leaves no part of a secret in the summary input', () => {
+    // The smallest share of a result is 4,000 characters: the secret starts before it.
+    const content = `${'x'.repeat(3_990)} ${secret} ${'y'.repeat(60_000)}`;
+    const calls = [{ ref: 'r1', name: 'crm', args: '{}', content }];
+    const [, input] = buildSummaryMessages(calls, { chunkChars: 1, secrets: [secret] });
+    assert.ok(input.content.includes('x'.repeat(3_990)), 'cut just before it');
+    assert.ok(!input.content.includes(secret.slice(0, 4)), 'no first part of the secret');
   });
 });

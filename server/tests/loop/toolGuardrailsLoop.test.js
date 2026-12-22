@@ -165,6 +165,17 @@ test('a long stand-in result is kept whole for a resume', async () => {
   assert.ok(recorded.data.contentSpill, 'the whole result is stored');
 });
 
+test('the stand-in result is logged with its size in bytes', async () => {
+  const { events, requests } = await runWith(
+    [guardrail({ action: 'block', message: { en: 'Nicht über Grenzen schicken' } })],
+    [toolTurn('crm__send_mail', { to: EMAIL }), textTurn('Not sent.')]
+  );
+  const content = requests[1].body.messages.find(message => message.role === 'tool').content;
+  const recorded = events.find(event => event.type === RUN_LOG_EVENTS.TOOL_RESULT);
+  assert.equal(recorded.data.resultBytes, Buffer.byteLength(content, 'utf8'));
+  assert.ok(recorded.data.resultBytes > content.length);
+});
+
 test('a result a guardrail masks keeps its mark in the transcript', async () => {
   const { result, events } = await runWith(
     [guardrail({ stages: ['toolResult'] })],

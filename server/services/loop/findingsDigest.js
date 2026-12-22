@@ -38,6 +38,7 @@
 import { estimateMessageTokens } from './contextTracker.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import { mergeMarks } from '../../../shared/guardrails/kinds.js';
+import { cutBeforeSecrets, installationSecretsOrNone } from '../guardrails/detectors/secrets.js';
 
 /** The loop-internal tool that reads a condensed result again. */
 export const RECALL_TOOL_ID = 'recall_tool_result';
@@ -418,7 +419,10 @@ export function shareOfChunk(lengths, budget) {
  * @param {number} opts.chunkChars
  * @returns {Array<{role: string, content: string}>}
  */
-export function buildSummaryMessages(chunk, { task, chunkChars, roomChars }) {
+export function buildSummaryMessages(
+  chunk,
+  { task, chunkChars, roomChars, secrets = installationSecretsOrNone() }
+) {
   const limits = shareOfChunk(
     chunk.map(call => call.content.length),
     Math.max(MIN_CHUNK_CHARS / 2, chunkChars)
@@ -427,9 +431,11 @@ export function buildSummaryMessages(chunk, { task, chunkChars, roomChars }) {
     const limit = limits[index];
     // A result cut for the summary is marked: the digest says it was only partly read.
     if (call.content.length > limit) call.cut = true;
+    // Never through a secret: its first part would pass the masking.
+    const at = call.content.length > limit ? cutBeforeSecrets(call.content, limit, secrets) : limit;
     const body =
       call.content.length > limit
-        ? `${call.content.slice(0, limit)}\n[… result cut here for the summary; ${call.content.length - limit} more characters]`
+        ? `${call.content.slice(0, at)}\n[… result cut here for the summary; ${call.content.length - at} more characters]`
         : call.content;
     return [
       `### [${call.ref}] ${call.name}`,
@@ -738,7 +744,10 @@ export function numbersAppearIn(fact, content, present = presentNumbersOf(conten
  * (`[EMAIL_10]`, the summary model saw no values): their numbers are no
  * figures of the result.
  */
-const PLACEHOLDER = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
+// In brackets, as the masking writes them and as a model writes them back
+// (`[Email 10]`, `[EMAIL\\_10]`, `%5BEMAIL_10%5D`); a bare `ISO_9001` is a fact.
+const PLACEHOLDER =
+  /\[[A-Za-z][A-Za-z0-9_\\]*?(?:_|\\_| )\d+\]|%5B[A-Za-z][A-Za-z0-9_\\]*?(?:_|\\_| )\d+%5D/g;
 const withoutPlaceholders = text => text.replace(PLACEHOLDER, ' ');
 
 /**

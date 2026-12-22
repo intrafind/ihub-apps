@@ -166,7 +166,7 @@ export function restoreForChat(text, scope) {
     if (value === undefined) return undefined;
     // A placeholder in a word that looks like part of an address (written
     // in a way the patterns above miss) stays.
-    if (at && URL_LIKE.test(wordAround(part, at))) return undefined;
+    if (at && URL_LIKE.test(wordAround(part, at, json))) return undefined;
     return json ? JSON.stringify(value).slice(1, -1) : value;
   };
   const restore = part => restorePlaceholders(part, (token, at) => valueOf(token, at, part));
@@ -182,12 +182,17 @@ export function restoreForChat(text, scope) {
 /** A word that may be part of an address: a path, a query, a tag, a link target. */
 const URL_LIKE = /[<>=/]|\]\(/;
 
-/** The text around a placeholder up to the spaces on either side, without it. */
-function wordAround(text, { offset, length }) {
+/**
+ * The text around a placeholder up to the spaces on either side, without it.
+ * In JSON a string ends a word too: `{"company":"[TERM_1]","path":"/docs"}`
+ * reads `[TERM_1]` alone, and `/docs` keeps its own value.
+ */
+function wordAround(text, { offset, length }, json = false) {
+  const ends = i => /\s/.test(text[i]) || (json && text[i] === '"' && text[i - 1] !== '\\');
   let start = offset;
-  while (start > 0 && !/\s/.test(text[start - 1])) start -= 1;
+  while (start > 0 && !ends(start - 1)) start -= 1;
   let end = offset + length;
-  while (end < text.length && !/\s/.test(text[end])) end += 1;
+  while (end < text.length && !ends(end)) end += 1;
   return text.slice(start, offset) + text.slice(offset + length, end);
 }
 
@@ -200,6 +205,9 @@ function addressRanges(text) {
   const ranges = [];
   for (const match of text.matchAll(ADDRESS)) {
     let end = match.index + match[0].length;
+    // A `](` inside a target read already ends no later than that target as
+    // Markdown reads it: not read again, so many of them stay one pass.
+    if (match[0].startsWith('](') && ranges.length && match.index < ranges.at(-1)[1]) continue;
     if (match[0].startsWith('](')) {
       let depth = 0;
       end = text.length;

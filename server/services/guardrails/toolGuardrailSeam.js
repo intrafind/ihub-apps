@@ -40,7 +40,7 @@ import { recordGuardrailResults } from './guardrailEvents.js';
 import { getInstallationSecrets } from './detectors/secrets.js';
 import { runCustomRegex } from './detectors/customRegex.js';
 import { guardrailMessage, kindOfToken } from './contentGuardrails.js';
-import { escapedStrings, maskToolArguments } from './pseudonymizer.js';
+import { canonicalJson, escapedStrings, maskToolArguments } from './pseudonymizer.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
 import { FINDING_KINDS, mergeMarks } from '../../../shared/guardrails/kinds.js';
 import { resolveDataFlow, toolRuleIdOf } from '../../utils/toolApproval.js';
@@ -90,8 +90,11 @@ export function withheldPayload(toolName, message) {
  * @returns {string}
  */
 export function checkedText(json, value) {
-  const decoded = escapedStrings(json, value);
-  return decoded.length ? `${json}\n${decoded.join('\n')}` : json;
+  // Escapes `JSON.stringify` does not write (`\u0040`) hide a value from a
+  // detector: such a text is checked as `JSON.stringify` writes it.
+  const text = value === undefined ? canonicalJson(json) : json;
+  const decoded = escapedStrings(text, value);
+  return decoded.length ? `${text}\n${decoded.join('\n')}` : text;
 }
 
 function callOf(ctx) {
@@ -320,7 +323,24 @@ export function toolGuardrailSeam(deps = {}) {
         secrets,
         runRegex: runCustomRegex
       });
-      if (map.incomplete) {
+      // The check read the arguments as one text; the masking reads each key
+      // and value. A finding that only the whole text holds is not masked:
+      // check the masked arguments again, and stop the call when a masking
+      // guardrail still finds something in them.
+      let leftOver = map.incomplete;
+      if (!leftOver) {
+        const again = await check(
+          'toolArguments',
+          'toolArguments',
+          checkedText(JSON.stringify(masked ?? {}), masked ?? {}),
+          masking,
+          ctx?.signal
+        );
+        leftOver = again.results.some(
+          result => maskingIds.has(result.guardrailId) && result.action !== 'pass'
+        );
+      }
+      if (leftOver) {
         // Some values could not be masked: the tool would get them.
         const results = outcome.results.map(result =>
           maskingIds.has(result.guardrailId) ? { ...result, action: 'block' } : result

@@ -1703,7 +1703,7 @@ export class AgentLoop {
           toolId,
           name,
           resultPreview: previewValue(content),
-          resultBytes: content.length,
+          resultBytes: Buffer.byteLength(content, 'utf8'),
           ...(contentSpill ? { contentSpill } : {}),
           durationMs: 0
         });

@@ -81,6 +81,29 @@ const PLACEHOLDER = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
 /** A string as JSON writes it inside quotes: `a"b` → `a\\"b`. */
 const jsonEscaped = value => JSON.stringify(value).slice(1, -1);
 
+/** Escapes JSON allows but `JSON.stringify` never writes: `\/`, `\u0041`. */
+const NONCANONICAL_ESCAPE = /\\(?:\/|u[0-9a-fA-F]{4})/;
+
+/**
+ * A JSON text written with escapes `JSON.stringify` does not use, written
+ * again as `JSON.stringify` writes it; any other text as it is. A value is
+ * then found and replaced in one spelling only: the one `escapedStrings`
+ * decodes and `jsonEscaped` writes.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function canonicalJson(text) {
+  if (typeof text !== 'string' || !NONCANONICAL_ESCAPE.test(text)) return text;
+  const start = text.trimStart()[0];
+  if (start !== '{' && start !== '[' && start !== '"') return text;
+  try {
+    return JSON.stringify(JSON.parse(text));
+  } catch {
+    return text;
+  }
+}
+
 /**
  * The keys and string values of JSON text that JSON writes with escapes
  * (quotes, backslashes, line breaks), decoded. A detector looks for a value
@@ -696,7 +719,8 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
     }
     const masked = {
       ...message,
-      content: mapContent(message.content, text => {
+      content: mapContent(message.content, raw => {
+        const text = canonicalJson(raw);
         const out = maskText(text, own, map, deps);
         // Values JSON escapes are found decoded; the step below replaces
         // their escaped form in the text.
