@@ -284,7 +284,8 @@ Agents are off until you switch them on:
    **Admin → Groups**. An upgrade gives it to admins, users and signed-in users.
 
 The people an agent is shared with chat with it as themselves: with their own rights, connections,
-chats and memory. A tool or connected system works for them only when the owner may use it too.
+chats and memory. A model, tool or connected system works for them only when the owner may use it
+too, also in the steps of a plan.
 Only the owner changes the agent. If the owner loses **Use agents** or **Share agents**, the agent
 stays listed for the others but they can no longer chat with it until the owner has the permission
 again. If the owner's account is deleted, their agents are deleted too, and the others keep only

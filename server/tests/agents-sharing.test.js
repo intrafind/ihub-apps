@@ -36,6 +36,8 @@ const { agentPermissions, lookupAgentOwner, mayShareAgents } =
   await import('../services/agents/agentSharing.js');
 const { USER_CLEANUP_STEPS } = await import('../services/userDeletion.js');
 const { chatOwnerIdsOf, entriesOf } = await import('../services/agents/agentResolution.js');
+const { loadUsers, saveUsers } = await import('../utils/userManager.js');
+const { localUsersFile } = await import('../utils/contentsPath.js');
 
 const ADA = { id: 'user-ada', name: 'Ada Lovelace', groups: ['authenticated', 'research'] };
 const GRACE = { id: 'user-grace', name: 'Grace Hopper', groups: ['authenticated'] };
@@ -350,6 +352,129 @@ describe('agent sharing: review fixes', () => {
   });
 });
 
+describe('agent sharing: second review round', () => {
+  it('writes the markers before the share list, so no share is left that nobody finds', async () => {
+    const agent = await newAgent();
+    const repo = getAgentRepository();
+    const writeMarkers = repo._writeMarkers;
+    repo._writeMarkers = async () => {
+      throw new Error('marker store down');
+    };
+    try {
+      await assert.rejects(
+        repo.setShares(agent.id, [{ type: 'user', id: GRACE.id }], { actor: ADA }),
+        /marker store down/
+      );
+    } finally {
+      repo._writeMarkers = writeMarkers;
+    }
+    assert.equal((await repo.get(agent.id)).shares, undefined, 'the share was not stored');
+  });
+
+  it('refuses a person deleted while the share was made, and leaves no marker', async () => {
+    const agent = await newAgent();
+    const repo = getAgentRepository();
+    let asked = null;
+    await assert.rejects(
+      repo.setShares(agent.id, [{ type: 'user', id: GRACE.id }], {
+        actor: ADA,
+        confirmAdded: added => {
+          asked = added;
+          throw new Error('gone');
+        }
+      }),
+      /gone/
+    );
+    assert.deepEqual(asked, [`user:${GRACE.id}`]);
+    assert.equal((await repo.get(agent.id)).shares, undefined);
+    const found = await repo.listSharedWith([`user:${GRACE.id}`], { complete: true });
+    assert.ok(!found.some(entry => entry.id === agent.id), 'no marker is left behind');
+  });
+
+  it('asks again under the lock whether a person to share with still exists', async () => {
+    const agent = await newAgent();
+    const repo = getAgentRepository();
+    const setShares = repo.setShares.bind(repo);
+    const file = localUsersFile(platform.localAuth);
+    const kept = structuredClone(loadUsers(file));
+    // The person is deleted after the route checked the targets, before the commit.
+    repo.setShares = async (...args) => {
+      const users = structuredClone(kept);
+      delete users.users[LINUS.id];
+      await saveUsers(users, file);
+      return setShares(...args);
+    };
+    try {
+      const res = await share(agent, [{ type: 'user', id: LINUS.id }]);
+      assert.equal(res.statusCode, 400, JSON.stringify(res.body));
+      assert.deepEqual(res.body.details?.unknown, [LINUS.id]);
+    } finally {
+      repo.setShares = setShares;
+      await saveUsers(kept, file);
+    }
+    assert.equal((await repo.get(agent.id)).shares, undefined);
+  });
+
+  it('offers a member only the models the owner may use too', async () => {
+    const agent = await newAgent();
+    await share(agent, [{ type: 'user', id: GRACE.id }]);
+    const models = [
+      {
+        id: 'house-model',
+        enabled: true,
+        modelType: 'chat',
+        default: true,
+        contextWindow: 8000,
+        maxOutputTokens: 2000
+      }
+    ];
+    configCache.setCacheEntry('config/models.json', [
+      ...models,
+      {
+        id: 'side-model',
+        enabled: true,
+        modelType: 'chat',
+        contextWindow: 8000,
+        maxOutputTokens: 2000
+      }
+    ]);
+    configCache.setCacheEntry(
+      'config/groups.json',
+      resolveGroupInheritance({
+        groups: {
+          authenticated: {
+            id: 'authenticated',
+            name: 'Authenticated',
+            permissions: { apps: [], models: ['house-model'], agents: true, agentSharing: false }
+          },
+          research: {
+            id: 'research',
+            name: 'Research',
+            permissions: { apps: [], agentSharing: true }
+          },
+          reviewers: {
+            id: 'reviewers',
+            name: 'Reviewers',
+            permissions: { apps: [], models: ['side-model'] }
+          },
+          anonymous: { id: 'anonymous', name: 'Anonymous', permissions: { apps: [] } }
+        }
+      })
+    );
+    try {
+      const member = principal({ ...GRACE, groups: ['authenticated', 'reviewers'] });
+      const resolved = await resolveAppForChat(agent.id, member);
+      assert.ok(resolved);
+      assert.deepEqual(resolved.app.allowedModels, ['house-model'], 'not the model only Grace has');
+      const owner = await resolveAppForChat(agent.id, principal(ADA));
+      assert.equal(owner.app.allowedModels, undefined, 'the owner picks as before');
+    } finally {
+      configCache.setCacheEntry('config/models.json', models);
+      setGroups();
+    }
+  });
+});
+
 describe('agent sharing: what a member sees and may do', () => {
   it('lists the agent for a user and a group member, read-only, and hides the shares', async () => {
     const agent = await newAgent();
@@ -383,7 +508,8 @@ describe('agent sharing: what a member sees and may do', () => {
       assert.equal(res.body.code, 'AGENT_READ_ONLY', name);
     }
     const reshare = await share(agent, [{ type: 'user', id: LINUS.id }], GRACE);
-    assert.equal(reshare.body.code, 'AGENT_SHARING_NOT_ALLOWED');
+    assert.equal(reshare.statusCode, 403);
+    assert.equal(reshare.body.code, 'AGENT_READ_ONLY', 'like every other change by a member');
     assert.equal((await getAgentRepository().get(agent.id)).content.name, 'Weekly report');
   });
 
