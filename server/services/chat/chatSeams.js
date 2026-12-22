@@ -1073,7 +1073,7 @@ export function chatPassthroughOptions({
           chatId,
           passthrough: true,
           // Set by the plan approval seam for the plan the person approved.
-          ...(info.planApproved === true ? { planApproved: true } : {}),
+          planApproved: info.planApproved === true,
           appConfig: app,
           integrationScopes,
           fileData: userFileData,
