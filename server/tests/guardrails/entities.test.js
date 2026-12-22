@@ -121,6 +121,34 @@ describe('German nouns that are also surnames', () => {
     );
   });
 
+  const nameAt = (text, word) => {
+    const start = text.indexOf(word);
+    return { start, end: start + word.length, kind: 'name' };
+  };
+  const kept = (text, spans) => dropCommonNouns(text, spans).length;
+
+  it('keeps a surname written before the first name', () => {
+    const text = 'Von: Müller, Hans';
+    assert.equal(kept(text, [nameAt(text, 'Müller'), nameAt(text, 'Hans')]), 2);
+  });
+
+  it('keeps a surname after an academic title, with or without a dot', () => {
+    for (const text of [
+      'Termin bei Dr. med. Koch',
+      'Gutachten von Prof. Dr.-Ing. Wagner',
+      'Dipl.-Ing. Müller ruft an',
+      'Frag Dr Koch'
+    ]) {
+      const word = ['Koch', 'Wagner', 'Müller'].find(each => text.includes(each));
+      assert.equal(kept(text, [nameAt(text, word)]), 1, text);
+    }
+  });
+
+  it('still drops a lone noun', () => {
+    const text = 'Das Rezept vom Koch, bitte.';
+    assert.equal(kept(text, [nameAt(text, 'Koch')]), 0);
+  });
+
   it('keeps a two-word name and other kinds', () => {
     const text = 'Anna Koch wohnt in der Bäckerstraße.';
     const spans = [

@@ -337,7 +337,8 @@ with only an entity model has no browser check.
 
 **German words that are also surnames.** Nouns such as Koch, Fischer or Wolf are often surnames
 too. A single such word counts as a name only after a title such as Herr, Frau or Dr.: in "Herr
-Koch hat das Rezept vom Koch" only the first Koch is a name. Two-word names such as "Anna Koch"
+Koch hat das Rezept vom Koch" only the first Koch is a name. Academic titles count too, as in
+"Dr. med. Koch" or "Prof. Dr.-Ing. Wagner". Two-word names such as "Anna Koch" or "Koch, Anna"
 always count.
 
 **Speed.** The model runs in a thread of its own, one text at a time. Chats and tool calls go before

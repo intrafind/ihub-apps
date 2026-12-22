@@ -90,7 +90,10 @@ export const MODEL_API_TYPES = Object.freeze([
   'bedrock',
   'vllm-realtime',
   'google-live',
-  'google-transcribe'
+  'google-transcribe',
+  // Entity models for guardrails (modelType "entities").
+  'onnx',
+  'ner-service'
 ]);
 
 /**
