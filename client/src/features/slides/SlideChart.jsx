@@ -40,14 +40,33 @@ export function chartData(chart) {
         return Number.isFinite(v) ? v : 0;
       })
     }));
-  return { type, categories, series, stacked: Boolean(chart?.stacked) };
+  // The PowerPoint builder stacks only these types; a stacked line shows its real values there.
+  const stacked = chart?.stacked === true && ['bar', 'column', 'area'].includes(type);
+  return { type, categories, series, stacked };
 }
 
-function niceMax(value) {
+function niceStep(value) {
   if (value <= 0) return 1;
   const power = 10 ** Math.floor(Math.log10(value));
-  const step = [1, 2, 2.5, 5, 10].find(s => s * power >= value) * power;
-  return step;
+  return [1, 2, 2.5, 5, 10].find(s => s * power >= value) * power;
+}
+
+/**
+ * The value axis: from `low` (0, or below it for negative values) to `high`,
+ * in four or so even steps. Negative values are drawn below the zero line, as
+ * the native PowerPoint chart draws them.
+ */
+export function valueAxis(min, max) {
+  const lo = Math.min(0, min);
+  const hi = Math.max(0, max);
+  if (lo === hi) return { low: 0, high: 1, ticks: [0, 0.25, 0.5, 0.75, 1] };
+  const step = niceStep((hi - lo) / 4);
+  const low = Math.floor(lo / step) * step;
+  const high = Math.ceil(hi / step) * step;
+  const ticks = [];
+  for (let tick = low; tick <= high + step / 2; tick += step)
+    ticks.push(Math.round(tick * 1e9) / 1e9);
+  return { low, high, ticks };
 }
 
 function Legend({ names, palette, color }) {
@@ -144,17 +163,28 @@ export default function SlideChart({ chart, colors }) {
   }
   const { categories, series, stacked } = data;
   const horizontal = data.type === 'bar';
-  const totals = categories.map((_, c) =>
-    stacked
-      ? series.reduce((sum, s) => sum + Math.max(0, s.values[c]), 0)
-      : Math.max(...series.map(s => s.values[c]))
-  );
-  const max = niceMax(Math.max(...totals, 0));
+  // Stacked values add up from the zero line: positive ones upward, negative ones downward.
+  const sums = sign =>
+    categories.map((_, c) =>
+      series.reduce((sum, s) => sum + (Math.sign(s.values[c]) === sign ? s.values[c] : 0), 0)
+    );
+  const all = series.flatMap(s => s.values);
+  const lineStack = stacked && data.type === 'area';
+  const cumulative = (si, c) => series.slice(0, si + 1).reduce((sum, t) => sum + t.values[c], 0);
+  const extremes =
+    stacked && !lineStack
+      ? [...sums(1), ...sums(-1)]
+      : lineStack
+        ? categories.flatMap((_, c) => series.map((__, si) => cumulative(si, c)))
+        : all;
+  const { low, high, ticks } = valueAxis(Math.min(...extremes), Math.max(...extremes));
   const plotW = W - PAD.left - PAD.right;
   const plotH = H - PAD.top - PAD.bottom;
+  const extent = horizontal ? plotW : plotH;
   const band = (horizontal ? plotH : plotW) / categories.length;
-  const scale = v => (Math.max(0, v) / max) * (horizontal ? plotW : plotH);
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => f * max);
+  // Distance of a value from the low end of the axis.
+  const at = v => ((v - low) / (high - low)) * extent;
+  const zero = at(0);
   const ink = colors.dk1;
   const marks = [];
 
@@ -162,17 +192,16 @@ export default function SlideChart({ chart, colors }) {
     series.forEach((s, si) => {
       const pts = s.values.map((v, c) => [
         PAD.left + band * (c + 0.5),
-        PAD.top +
-          plotH -
-          scale(stacked ? series.slice(0, si + 1).reduce((sum, t) => sum + t.values[c], 0) : v)
+        PAD.top + plotH - at(lineStack ? cumulative(si, c) : v)
       ]);
       const color = palette[si % palette.length];
       const path = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(' ');
       if (data.type === 'area') {
+        const base = PAD.top + plotH - zero;
         marks.push(
           <path
             key={`a${si}`}
-            d={`${path} L${pts.at(-1)[0]},${PAD.top + plotH} L${pts[0][0]},${PAD.top + plotH} Z`}
+            d={`${path} L${pts.at(-1)[0]},${base} L${pts[0][0]},${base} Z`}
             fill={color}
             opacity="0.35"
           />
@@ -192,32 +221,50 @@ export default function SlideChart({ chart, colors }) {
     });
   } else {
     categories.forEach((_, c) => {
-      let offset = 0;
+      const offsets = { 1: 0, [-1]: 0 };
       const width = stacked ? band * 0.6 : (band * 0.7) / series.length;
       series.forEach((s, si) => {
-        const length = scale(s.values[c]);
+        const value = s.values[c];
+        const sign = value < 0 ? -1 : 1;
+        // The bar runs from `from` to `to`, both measured from the low end of the axis.
+        const from = at(stacked ? offsets[sign] : 0);
+        const to = at((stacked ? offsets[sign] : 0) + value);
+        if (stacked) offsets[sign] += value;
+        const length = Math.abs(to - from);
         const start = band * c + band * (stacked ? 0.2 : 0.15) + (stacked ? 0 : width * si);
         const color = palette[si % palette.length];
         const rect = horizontal
-          ? { x: PAD.left + offset, y: PAD.top + start, width: length, height: width }
-          : { x: PAD.left + start, y: PAD.top + plotH - offset - length, width, height: length };
+          ? { x: PAD.left + Math.min(from, to), y: PAD.top + start, width: length, height: width }
+          : { x: PAD.left + start, y: PAD.top + plotH - Math.max(from, to), width, height: length };
         marks.push(<rect key={`r${si}-${c}`} {...rect} fill={color} />);
-        if (chart?.showValues && length > 0) {
+        if (chart?.showValues && value !== 0) {
+          const below = value < 0;
           marks.push(
             <text
               key={`v${si}-${c}`}
-              x={horizontal ? rect.x + rect.width + 3 : rect.x + rect.width / 2}
-              y={horizontal ? rect.y + rect.height / 2 : rect.y - 3}
-              textAnchor={horizontal ? 'start' : 'middle'}
+              x={
+                horizontal
+                  ? below
+                    ? rect.x - 3
+                    : rect.x + rect.width + 3
+                  : rect.x + rect.width / 2
+              }
+              y={
+                horizontal
+                  ? rect.y + rect.height / 2
+                  : below
+                    ? rect.y + rect.height + 13
+                    : rect.y - 3
+              }
+              textAnchor={horizontal ? (below ? 'end' : 'start') : 'middle'}
               dominantBaseline={horizontal ? 'middle' : 'auto'}
               fontSize="13"
               fill={ink}
             >
-              {formatValue(s.values[c], chart.numberFormat)}
+              {formatValue(value, chart.numberFormat)}
             </text>
           );
         }
-        if (stacked) offset += length;
       });
     });
   }
@@ -231,17 +278,17 @@ export default function SlideChart({ chart, colors }) {
         aria-label={chart?.title || series.map(s => s.name).join(', ')}
       >
         {ticks.map((tick, i) => {
-          const at = (tick / max) * (horizontal ? plotW : plotH);
+          const position = at(tick);
           return horizontal ? (
             <g key={i}>
               <line
-                x1={PAD.left + at}
-                x2={PAD.left + at}
+                x1={PAD.left + position}
+                x2={PAD.left + position}
                 y1={PAD.top}
                 y2={PAD.top + plotH}
-                stroke={colors.lt2}
+                stroke={tick === 0 && low < 0 ? ink : colors.lt2}
               />
-              <text x={PAD.left + at} y={H - 12} textAnchor="middle" fontSize="12" fill={ink}>
+              <text x={PAD.left + position} y={H - 12} textAnchor="middle" fontSize="12" fill={ink}>
                 {formatValue(tick, chart?.numberFormat)}
               </text>
             </g>
@@ -250,13 +297,13 @@ export default function SlideChart({ chart, colors }) {
               <line
                 x1={PAD.left}
                 x2={W - PAD.right}
-                y1={PAD.top + plotH - at}
-                y2={PAD.top + plotH - at}
-                stroke={colors.lt2}
+                y1={PAD.top + plotH - position}
+                y2={PAD.top + plotH - position}
+                stroke={tick === 0 && low < 0 ? ink : colors.lt2}
               />
               <text
                 x={PAD.left - 4}
-                y={PAD.top + plotH - at}
+                y={PAD.top + plotH - position}
                 textAnchor="end"
                 dominantBaseline="middle"
                 fontSize="12"

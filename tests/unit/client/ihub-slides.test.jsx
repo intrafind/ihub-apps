@@ -7,7 +7,7 @@
  * model's text as text only, and presented one slide at a time.
  */
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import JSZip from 'jszip';
 
 jest.mock('../../../client/src/shared/components/Icon', () => ({
@@ -29,7 +29,11 @@ import {
   safeImage,
   toneStyle
 } from '../../../client/src/features/slides/slideStyle';
-import { chartData, formatValue } from '../../../client/src/features/slides/SlideChart';
+import SlideChart, {
+  chartData,
+  formatValue,
+  valueAxis
+} from '../../../client/src/features/slides/SlideChart';
 import SlideView, { slideKind } from '../../../client/src/features/slides/SlideView';
 import SlideDeck from '../../../client/src/features/slides/SlideDeck';
 import { previewTypeOf } from '../../../client/src/features/chat/utils/artifactFiles';
@@ -162,6 +166,58 @@ describe('text and colours of a slide', () => {
     expect(slideKind({ layout: 'Title' })).toBe('title');
     expect(slideKind({ left: { text: 'a' } })).toBe('two-column');
   });
+
+  it('resolves the slide type the way the PowerPoint builder does', () => {
+    expect(slideKind({ layout: 'cover' })).toBe('title');
+    expect(slideKind({ layout: 'comparison' })).toBe('two-column');
+    expect(slideKind({ layout: 'two_column' })).toBe('two-column');
+    expect(slideKind({ layout: 'titleOnly' })).toBe('title-only');
+    // A first slide with nothing but a title and subtitle is the title slide.
+    expect(slideKind({ title: 'Q3', subtitle: 'October' }, 0)).toBe('title');
+    expect(slideKind({ title: 'Q3', subtitle: 'October' }, 1)).toBe('content');
+    expect(slideKind({ title: 'Q3', text: 'Hi' }, 0)).toBe('content');
+    expect(slideKind({ title: 'Q3', timeline: [{ title: 'a' }] }, 0)).toBe('content');
+  });
+
+  it('stacks only the chart types PowerPoint stacks', () => {
+    const chart = { categories: ['A'], series: [{ values: [1] }], stacked: true };
+    expect(chartData({ ...chart, type: 'column' }).stacked).toBe(true);
+    expect(chartData({ ...chart, type: 'area' }).stacked).toBe(true);
+    expect(chartData({ ...chart, type: 'line' }).stacked).toBe(false);
+    expect(chartData({ ...chart, type: 'column', stacked: 'yes' }).stacked).toBe(false);
+  });
+
+  it('runs the value axis below zero for negative values', () => {
+    expect(valueAxis(0, 7)).toEqual({ low: 0, high: 8, ticks: [0, 2, 4, 6, 8] });
+    const axis = valueAxis(-2, 4);
+    expect(axis.low).toBeLessThan(0);
+    expect(axis.ticks).toContain(0);
+    expect(axis.high).toBeGreaterThanOrEqual(4);
+    expect(valueAxis(0, 0)).toMatchObject({ low: 0, high: 1 });
+  });
+
+  it('draws a negative column below the zero line, with its value', () => {
+    const colors = { dk1: '#000000', lt1: '#ffffff', lt2: '#eeeeee', accent1: '#e30613' };
+    const { container } = render(
+      <SlideChart
+        chart={{
+          type: 'column',
+          categories: ['Q1', 'Q2', 'Q3'],
+          series: [{ name: 'Growth', values: [4, -2, 3] }],
+          showValues: true
+        }}
+        colors={colors}
+      />
+    );
+    const bars = [...container.querySelectorAll('rect')];
+    expect(bars).toHaveLength(3);
+    const top = bar => Number(bar.getAttribute('y'));
+    const height = bar => Number(bar.getAttribute('height'));
+    expect(height(bars[1])).toBeGreaterThan(0);
+    // The negative bar starts where the positive ones end: at the zero line.
+    expect(top(bars[1])).toBeCloseTo(top(bars[0]) + height(bars[0]));
+    expect(container.textContent).toContain('-2');
+  });
 });
 
 describe('the slides in the viewer', () => {
@@ -181,14 +237,16 @@ describe('the slides in the viewer', () => {
     expect(screen.getByText('ACME')).toBeInTheDocument();
   });
 
-  it('lists the slides with their notes and presents them with the keyboard', () => {
+  it('lists the slides with their notes and presents them with the keyboard', async () => {
     render(<SlideDeck deck={deck} />);
     expect(screen.getByText('Revenue up')).toBeInTheDocument();
     expect(screen.queryByText('Say hi')).toBeNull();
     fireEvent.click(screen.getByLabelText('Speaker notes'));
     expect(screen.getByText('Say hi')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Present' }));
+    const present = screen.getByRole('button', { name: 'Present' });
+    present.focus();
+    fireEvent.click(present);
     const presenter = screen.getByTestId('slide-presenter');
     expect(within(presenter).getByText('1 / 3')).toBeInTheDocument();
     fireEvent.keyDown(presenter, { key: 'ArrowRight' });
@@ -197,8 +255,17 @@ describe('the slides in the viewer', () => {
     expect(within(presenter).getByText('3 / 3')).toBeInTheDocument();
     fireEvent.keyDown(presenter, { key: 'Home' });
     expect(within(presenter).getByText('1 / 3')).toBeInTheDocument();
+    // Enter on a toolbar button presses that button: Previous goes back.
+    fireEvent.keyDown(presenter, { key: 'End' });
+    const previous = within(presenter).getByRole('button', { name: 'Previous slide' });
+    fireEvent.keyDown(previous, { key: 'Enter' });
+    expect(within(presenter).getByText('3 / 3')).toBeInTheDocument();
+    fireEvent.click(previous);
+    expect(within(presenter).getByText('2 / 3')).toBeInTheDocument();
     fireEvent.keyDown(presenter, { key: 'Escape' });
     expect(screen.queryByTestId('slide-presenter')).toBeNull();
+    // Focus goes back to the button that opened the presentation.
+    await waitFor(() => expect(present).toHaveFocus());
   });
 
   it('opens presentations in the viewer', () => {

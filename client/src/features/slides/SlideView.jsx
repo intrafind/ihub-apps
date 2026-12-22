@@ -713,16 +713,58 @@ function Block({ block, colors, fonts, compact = false }) {
   );
 }
 
-const KINDS = ['title', 'section', 'content', 'two-column', 'title-only', 'blank'];
+/** The layout names the PowerPoint builder accepts, with its aliases. */
+const LAYOUTS = {
+  title: 'title',
+  cover: 'title',
+  section: 'section',
+  content: 'content',
+  'two-column': 'two-column',
+  twocolumn: 'two-column',
+  two_column: 'two-column',
+  comparison: 'two-column',
+  'title-only': 'title-only',
+  titleonly: 'title-only',
+  blank: 'blank'
+};
 
-/** The slide type a slide is drawn as; a template layout named by the model counts as content. */
-export function slideKind(slide) {
+/** What a slide can show besides its title, as the plan names it. */
+const BODY = [
+  'text',
+  'metrics',
+  'table',
+  'chart',
+  'image',
+  'cards',
+  'steps',
+  'callout',
+  'split',
+  'shapes',
+  'diagram',
+  'matrix',
+  'timeline',
+  'funnel',
+  'agenda',
+  'quote',
+  'source'
+];
+
+/**
+ * The slide type a slide is drawn as, resolved the way the PowerPoint builder
+ * resolves it: a known layout name or alias, else two-column when it has
+ * columns, a title slide when it is the first and shows nothing but its title
+ * and subtitle, and content otherwise.
+ *
+ * @param {Object} slide
+ * @param {number} [index] - Its place in the deck, from 0.
+ */
+export function slideKind(slide, index = -1) {
   const layout = String(slide?.layout || '')
     .trim()
     .toLowerCase();
-  if (KINDS.includes(layout)) return layout;
-  if (layout === 'two-columns' || layout === 'twocolumn') return 'two-column';
+  if (LAYOUTS[layout]) return LAYOUTS[layout];
   if (slide?.left || slide?.right) return 'two-column';
+  if (index === 0 && !BODY.some(key => slide?.[key])) return 'title';
   return 'content';
 }
 
@@ -748,7 +790,7 @@ function Kicker({ slide, colors }) {
  */
 export default function SlideView({ slide, deck, number }) {
   const { colors, fonts } = deck.theme;
-  const kind = slideKind(slide);
+  const kind = slideKind(slide, number - 1);
   const ratio = deck.aspectRatio === '4:3' ? '4 / 3' : '16 / 9';
   const shapes = listOf(slide.shapes);
   const props = { colors, fonts };

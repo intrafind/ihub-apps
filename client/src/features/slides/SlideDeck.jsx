@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../shared/components/Icon';
 import { useAnnounce } from '../../shared/announce/AnnouncerProvider';
+import { useFocusTrap } from '../../shared/hooks/useFocusTrap';
 import SlideView from './SlideView';
 
 /**
@@ -97,7 +98,10 @@ function Presenter({ deck, start, showNotes, onClose }) {
   const [index, setIndex] = useState(start);
   const [notes, setNotes] = useState(showNotes);
   const rootRef = useRef(null);
+  const slideButtonRef = useRef(null);
   const last = deck.slides.length - 1;
+  // Tab stays inside the presentation; closing it returns focus to the button that opened it.
+  useFocusTrap(rootRef, { isActive: true, initialFocusRef: rootRef });
   const announce = useAnnounce();
   const announced = t('slides.presenting', 'Presentation, slide {{number}} of {{count}}', {
     number: index + 1,
@@ -116,7 +120,6 @@ function Presenter({ deck, start, showNotes, onClose }) {
 
   useEffect(() => {
     const element = rootRef.current;
-    element?.focus();
     // The whole screen where the browser allows it; the overlay covers the window anyway.
     element?.requestFullscreen?.().catch(() => {});
     const onFullscreen = () => {
@@ -135,6 +138,12 @@ function Presenter({ deck, start, showNotes, onClose }) {
   }, []);
 
   const onKey = event => {
+    // Enter and Space on a toolbar button press that button, not "next slide".
+    const onOtherButton =
+      event.target instanceof Element &&
+      event.target.closest('button') &&
+      event.target !== slideButtonRef.current;
+    if ((event.key === 'Enter' || event.key === ' ') && onOtherButton) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       close();
@@ -175,6 +184,7 @@ function Presenter({ deck, start, showNotes, onClose }) {
     >
       <div className="flex min-h-0 flex-1 items-center justify-center p-2">
         <button
+          ref={slideButtonRef}
           type="button"
           onClick={() => go(1)}
           className="block cursor-pointer focus:outline-none"
