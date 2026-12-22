@@ -85,7 +85,7 @@ later, this is where you see its choice. Answers written before this update show
 
 ## See how sensitive chats are before automatic model routing
 
-**For:** admins · **Available:** off by default; switch it on in a file
+**For:** admins · **Available:** off by default; switch it on under **Admin → Models → Routing**
 
 Automatic model routing will send each chat turn only to models you cleared for how sensitive it
 is. Its first part, **observe mode**, counts how many turns contain bank details, tax ids, secrets
@@ -95,13 +95,13 @@ their models.
 - Clear a model with `dataHandling.maxSensitivity` in its configuration.
 - The counts are in the telemetry metric `ihub.routing.decisions`, without text or names.
 
-Switch it on in `contents/config/modelRouting.json` (`mode: "observe"`).
+Switch it on under **Admin → Models → Routing** (mode **Observe**).
 
 **Learn more:** [Automatic Model Routing](../../model-routing.md)
 
 ## Let iHub pick a cleared model for each message
 
-**For:** admins · **Available:** off by default; switch it on in a file
+**For:** admins · **Available:** off by default; switch it on under **Admin → Models → Routing**
 
 Your users can choose **Automatic** (Automatisch) in the model picker. iHub then runs each message
 on a model you cleared for how sensitive the chat is. A chat never goes down a level, and a message
@@ -111,7 +111,7 @@ with no cleared model is refused instead of sent elsewhere.
 - A chat above the lowest level shows a lock with the level's name in its header.
 - Chat titles and summaries also go only to cleared models.
 
-Switch it on in `contents/config/modelRouting.json` (`mode: "route"`, or one app in `appModes`).
+Switch it on under **Admin → Models → Routing** (mode **Route**), or for one app in `appModes`.
 
 **Learn more:** [Automatic Model Routing](../../model-routing.md)
 
@@ -148,9 +148,25 @@ when no pattern matches.
 - **About this answer** names the route, for example "Programming".
 - A chat stays on its model unless a route moves it.
 
-Add routes in `contents/config/modelRouting.json` (`router.routes`).
+Add routes under **Admin → Models → Routing**, in **Kinds of request**.
 
 **Learn more:** [Automatic Model Routing](../../model-routing.md#routes-the-right-model-for-the-kind-of-request)
+
+## Set up automatic model choice on its own admin page
+
+**For:** admins · **Available:** under **Admin → Models → Routing**
+
+You no longer edit a file to set up **Automatic**. The new **Routing** tab shows which models
+Automatic may pick at each level, and warns about a level with no model or a route that names an
+unknown model.
+
+- Switch between **Off**, **Observe** and **Route**.
+- Add kinds of request with their examples, patterns and models, and set up the judge and failover.
+- **Try a message** shows the level, the route and the model Automatic would pick, before you save.
+
+You still clear a model for a level in its configuration (`dataHandling.maxSensitivity`).
+
+**Learn more:** [Set up routing in the admin UI](../../model-routing.md#set-up-routing-in-the-admin-ui)
 
 ## Let a Review Model Decide Which Tool Calls Need a Person
 

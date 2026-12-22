@@ -11,15 +11,22 @@ import useAdminPageAccess from '../hooks/useAdminPageAccess';
  * Shared header (title + description + tabs) of the models area.
  *
  * Models and the providers that serve them are one job — make models available
- * to apps — so they share one sidebar entry and one tab bar. Each tab is its own
- * route (`/admin/models`, `/admin/providers`), which keeps both deep-linkable and
- * leaves every existing link working.
+ * to apps — so they share one sidebar entry and one tab bar, with how
+ * "Automatic" picks among them (Routing). Each tab is its own route
+ * (`/admin/models`, `/admin/providers`, `/admin/model-routing`), which keeps
+ * each deep-linkable and leaves every existing link working.
  *
  * @param {Object} props
  * @param {number} [props.modelCount] Count badge for the Models tab
  * @param {number} [props.providerCount] Count badge for the Providers tab
  * @param {React.ReactNode} [props.actions] The tab's primary actions, shown beside the title
  */
+const TAB_PATHS = {
+  models: '/admin/models',
+  providers: '/admin/providers',
+  routing: '/admin/model-routing'
+};
+
 function ModelsTabsHeader({ modelCount, providerCount, actions }) {
   const { t } = useTranslation();
   // Each page keeps its own permission (`admin.pages.models` / `admin.pages.providers`).
@@ -45,14 +52,20 @@ function ModelsTabsHeader({ modelCount, providerCount, actions }) {
             count: typeof providerCount === 'number' ? providerCount : undefined
           }
         ]
-      : [])
+      : []),
+    // How "Automatic" picks a model: a page of the models area (`admin.pages.models`).
+    ...(access.models ? [{ id: 'routing', label: t('admin.models.tabs.routing', 'Routing') }] : [])
   ];
 
-  const activeId = location.pathname.startsWith('/admin/providers') ? 'providers' : 'models';
+  const activeId = location.pathname.startsWith('/admin/providers')
+    ? 'providers'
+    : location.pathname.startsWith('/admin/model-routing')
+      ? 'routing'
+      : 'models';
 
   const handleChange = id => {
     if (id === activeId) return;
-    navigate(id === 'providers' ? '/admin/providers' : '/admin/models');
+    navigate(TAB_PATHS[id] || '/admin/models');
   };
 
   return (

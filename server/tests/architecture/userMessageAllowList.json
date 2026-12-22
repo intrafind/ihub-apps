@@ -80,6 +80,12 @@
       "removal": null
     },
     {
+      "path": "services/routing/routingAdmin.js",
+      "rules": ["role user"],
+      "reason": "The admin's trial of the routing: the sample text is shaped as one message so the level and route checks read it as they read a chat; it is never sent to a model or stored.",
+      "removal": null
+    },
+    {
       "path": "services/routing/routes.js",
       "rules": ["role user"],
       "reason": "The routing judge: a separate model call with its own fixed prompt, not a message of a run's transcript; the recent conversation is quoted as the text to classify into a route.",

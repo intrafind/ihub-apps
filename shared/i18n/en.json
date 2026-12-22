@@ -2061,7 +2061,8 @@
       "tabs": {
         "models": "Models",
         "providers": "Providers",
-        "aria": "Models sections"
+        "aria": "Models sections",
+        "routing": "Routing"
       },
       "providerFilter": "Provider",
       "filterAllProviders": "All providers",
@@ -9233,7 +9234,8 @@
         "providers": "Connect a provider",
         "apps": "Build your first app",
         "prompts": "Manage prompts",
-        "access": "Who can use apps, models and prompts"
+        "access": "Who can use apps, models and prompts",
+        "routing": "Set up automatic model choice"
       }
     },
     "aiDisclosure": {
@@ -11314,6 +11316,105 @@
           "minimum": "Minimum confidence",
           "modelMinimum": "This model passes on only findings at or above {{minimum}}, so lower minimums were not measured."
         }
+      }
+    },
+    "modelRouting": {
+      "saved": "Routing saved. It applies to the next message.",
+      "saveFailed": "The routing could not be saved.",
+      "json": {
+        "invalid": "This is not valid JSON.",
+        "title": "Edit as JSON",
+        "description": "Levels, the rules that set them, the allowlist and minimum levels for apps and groups are edited here.",
+        "apply": "Use this",
+        "open": "Open the JSON"
+      },
+      "try": {
+        "failed": "The message could not be tried.",
+        "status": {
+          "picked": "Picked",
+          "eligible": "Could take it",
+          "notCleared": "Not approved for this level",
+          "notAutoSelectable": "Never picked automatically",
+          "notCandidate": "Not offered to Automatic",
+          "disabled": "Turned off",
+          "notChat": "Not a chat model",
+          "noVision": "Cannot look at pictures"
+        },
+        "title": "Try a message",
+        "description": "See what Automatic would do with your changes, before you save them. No model is asked and nothing is kept.",
+        "label": "Message",
+        "run": "Try it",
+        "result": "Level {{level}}. Automatic picks {{model}}.",
+        "refused": "Level {{level}}. No approved model can take it: refused.",
+        "route": "Kind of request: {{route}}.",
+        "done": "The result is shown below."
+      },
+      "warnings": {
+        "judgeNotCleared": "The judge {{model}} is not approved for {{level}}, so it is never asked. Pick a model approved for the highest level.",
+        "levelWithoutModel": "No model is approved for {{level}}. Messages at this level are refused.",
+        "unknownModel": "{{where}} names the model {{model}}, which does not exist.",
+        "exampleMatchesOther": "Example {{number}} of {{route}} matches a pattern of {{other}}, so it would go there.",
+        "title": "Check these"
+      },
+      "title": "Routing",
+      "invalidFile": "The stored routing file has errors. The page shows the routing in force; saving replaces the file.",
+      "rollout": {
+        "title": "Rollout",
+        "description": "Observe counts how sensitive messages are and changes nothing. Route offers \"Automatic\" in the model picker.",
+        "mode": "Mode",
+        "appModes": "Apps with their own mode: {{apps}}"
+      },
+      "coverage": {
+        "title": "Approved models per level",
+        "description": "The models Automatic may pick at each level, as last saved. A model is approved for a level on its own page.",
+        "level": "Level",
+        "models": "Models",
+        "tools": "Tools",
+        "images": "Pictures",
+        "none": "None: refused"
+      },
+      "routes": {
+        "title": "Kinds of request",
+        "description": "Automatic prefers the models of the first kind a message matches. Patterns are checked first; the judge decides when none matches. Everything else uses the default models.",
+        "allModels": "Automatic may pick any model",
+        "allModelsHint": "Turn off to choose the models Automatic may pick.",
+        "candidates": "Models Automatic may pick",
+        "name": "Name",
+        "descriptionLabel": "What belongs here",
+        "patterns": "Patterns, one per line",
+        "patternsHint": "Regular expressions, not case-sensitive. Example: \\bsql\\b",
+        "examples": "Example messages, one per line",
+        "examplesHint": "They help the judge decide.",
+        "models": "Preferred models, in this order",
+        "remove": "Remove",
+        "newName": "New kind",
+        "add": "Add a kind of request",
+        "defaultModels": "Default models, for everything else"
+      },
+      "judge": {
+        "title": "Judge",
+        "description": "A small model reads the message when no pattern matches and names its kind. It must be approved for the highest level, because it reads every message.",
+        "enabled": "Ask the judge",
+        "model": "Judge model",
+        "none": "None",
+        "timeout": "Wait at most (milliseconds)"
+      },
+      "failover": {
+        "title": "When a model is busy or down",
+        "description": "Another model approved for at least the same level can answer. An internal model never fails over to an external one.",
+        "mode": "For a model the user picked",
+        "modeHint": "Automatic always switches on its own. Off turns failover off for Automatic too.",
+        "maxWait": "Wait at most (seconds) before switching",
+        "modes": {
+          "off": "Off",
+          "ask": "Ask the user first",
+          "auto": "Switch on its own"
+        }
+      },
+      "modes": {
+        "off": "Off",
+        "observe": "Observe",
+        "route": "Route"
       }
     },
     "opensearch": {

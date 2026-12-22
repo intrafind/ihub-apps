@@ -2529,6 +2529,56 @@
       }
     }
   },
+  "GET /api/admin/model-routing": {
+    "status": 200,
+    "shape": {
+      "config": {
+        "allowlist": {
+          "emailDomains": [],
+          "values": "array"
+        },
+        "appModes": {},
+        "failover": {
+          "appModes": "object",
+          "circuit": "object",
+          "maxWaitSeconds": "number",
+          "mode": "string"
+        },
+        "floors": {
+          "apps": "object",
+          "groups": "object"
+        },
+        "levelRules": ["object"],
+        "levels": ["object"],
+        "mode": "string",
+        "router": {
+          "candidates": "array",
+          "defaultRoute": "object",
+          "description": "object",
+          "judge": "object",
+          "levelDefaults": "object",
+          "name": "object",
+          "routes": []
+        },
+        "unsure": {
+          "detectorError": "string",
+          "startLevel": "string"
+        },
+        "version": "number"
+      },
+      "coverage": [
+        {
+          "images": "boolean",
+          "level": "string",
+          "models": "[]|array",
+          "tools": "boolean"
+        }
+      ],
+      "stored": "boolean",
+      "valid": "boolean",
+      "warnings": []
+    }
+  },
   "GET /api/admin/models": {
     "status": 200,
     "shape": {

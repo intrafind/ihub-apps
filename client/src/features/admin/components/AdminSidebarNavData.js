@@ -107,7 +107,7 @@ export function getAdminNavSections({ t, showAdminPage, featureFlags, badges = {
           label: t('admin.nav.models', 'Models'),
           // Only one of the two pages may be hidden: the entry opens the one that is left.
           href: showAdminPage('models') ? '/admin/models' : '/admin/providers',
-          activeFor: ['/admin/providers', '/admin/models'],
+          activeFor: ['/admin/providers', '/admin/models', '/admin/model-routing'],
           icon: CpuChipIcon,
           visible: showAdminPage('models') || showAdminPage('providers')
         },
