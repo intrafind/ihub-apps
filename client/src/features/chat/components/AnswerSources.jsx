@@ -1117,7 +1117,7 @@ function SourceCard({ source, messageKey, active, host, attachEnabled, onAction 
           {source.chat ? (
             <ChatSourceLink
               source={source}
-              className="mt-1 flex items-start gap-1 text-sm font-medium text-gray-900 hover:text-indigo-600 hover:underline dark:text-gray-100 dark:hover:text-indigo-300"
+              className="mt-1 flex items-start gap-1 text-sm font-medium text-fg hover:text-link hover:underline"
             >
               <span className="line-clamp-2 break-words">{title}</span>
             </ChatSourceLink>

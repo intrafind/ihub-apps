@@ -841,7 +841,7 @@ function FetchRow({ item, details }) {
         {page?.chat ? (
           <ChatSourceLink
             source={page}
-            className="inline-flex min-h-6 min-w-0 max-w-full items-center rounded-sm text-indigo-600 hover:underline break-words dark:text-indigo-400 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="inline-flex min-h-6 min-w-0 max-w-full items-center rounded-sm text-link hover:underline break-words focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
           >
             {sourceTitleOf(t, page)}
           </ChatSourceLink>
@@ -1125,7 +1125,7 @@ function SourceRow({ source }) {
       {source.chat ? (
         <ChatSourceLink
           source={source}
-          className="inline-flex min-h-6 min-w-0 max-w-full items-center rounded-sm text-indigo-600 hover:underline dark:text-indigo-400 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
+          className="inline-flex min-h-6 min-w-0 max-w-full items-center rounded-sm text-link hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
         >
           <span className="line-clamp-2 break-words">{sourceTitleOf(t, source)}</span>
         </ChatSourceLink>
