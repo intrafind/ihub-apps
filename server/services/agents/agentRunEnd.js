@@ -173,7 +173,7 @@ function noticeText(end, agentName) {
  * @returns {Promise<Object|null>} The end recorded, or null.
  */
 export async function settleAgentRun(
-  { chat, runId, status, content, repository, watched = false, tainted = false },
+  { chat, runId, status, content, repository, watched = false, tainted = false, personId = null },
   deps = {}
 ) {
   const agent = agentOfChat(chat);
@@ -228,12 +228,13 @@ export async function settleAgentRun(
   // A turn the user watched needs no notice: they saw how it ended. A goal
   // that goes on in a new run needs none yet: that run's end tells them.
   if (end && !watched && end.continues !== true && NOTIFYING_END_STATES.includes(end.endState)) {
-    await notifyEnd({ chat, runId, end, tainted, agentName: deps.agentName }, deps).catch(error =>
-      logger.warn('The notice of an agent run was not sent', {
-        component: COMPONENT,
-        agentId: agent.id,
-        error: error.message
-      })
+    await notifyEnd({ chat, runId, end, tainted, personId, agentName: deps.agentName }, deps).catch(
+      error =>
+        logger.warn('The notice of an agent run was not sent', {
+          component: COMPONENT,
+          agentId: agent.id,
+          error: error.message
+        })
     );
   }
   return end;
@@ -244,7 +245,7 @@ export async function settleAgentRun(
  * limits of `notify_user` hold here too: one notice per run, and none past
  * the cap of unseen notices. A tainted run's notice is marked tainted.
  */
-async function notifyEnd({ chat, runId, end, tainted, agentName }, deps) {
+async function notifyEnd({ chat, runId, end, tainted, personId, agentName }, deps) {
   const { getEventQueue } = await import('../run/events/EventQueue.js');
   const { NOTICE_EVENT_TYPE, MAX_UNSEEN_NOTICES } = await import('../followups/notifyUser.js');
   const queue = deps.queue || getEventQueue();
@@ -266,7 +267,8 @@ async function notifyEnd({ chat, runId, end, tainted, agentName }, deps) {
         .catch(() => null)
     )?.content?.name;
   }
-  await queue.create({
+  const text = noticeText(end, name);
+  const event = await queue.create({
     chatId: chat.id,
     ownerId: chat.ownerId,
     type: NOTICE_EVENT_TYPE,
@@ -275,13 +277,32 @@ async function notifyEnd({ chat, runId, end, tainted, agentName }, deps) {
     taint: tainted === true,
     ...(runId ? { runId: String(runId) } : {}),
     payload: {
-      text: noticeText(end, name),
+      text,
       appId: String(chat.appId || chat.agent.id),
       agentId: chat.agent.id,
       endState: end.endState,
       reason: end.reason
     }
   });
+  // The notification center keeps it too, while the feature is on, as it does
+  // a notice of `notify_user`.
+  // Filed under the person, who reads it by their user id; the chat's owner
+  // can be a pseudonym of them, which only the queue event knows.
+  const recipient = personId || (chat.identityMode === 'pseudonymized' ? null : chat.ownerId);
+  if (!recipient) return;
+  const { notifyNotice } = await import('../notifications/producers.js');
+  await notifyNotice(
+    {
+      ownerId: String(recipient),
+      queueOwnerId: chat.ownerId,
+      chatId: chat.id,
+      agentId: chat.agent.id,
+      runId: runId ? String(runId) : `end:${event?.id ?? chat.id}`,
+      text,
+      noticeId: event?.id ? String(event.id) : null
+    },
+    deps.notificationDeps
+  );
 }
 
 /** What the person is asked to do when a goal could not go on in a new run. */

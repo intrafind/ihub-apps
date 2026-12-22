@@ -727,7 +727,8 @@ export async function settleAssistantTurn({
   onlyIfUnanswered: unlessAnswered = false,
   supersedeMessageId = null,
   runLog = null,
-  takeLeftover = null
+  takeLeftover = null,
+  personId = null
 }) {
   const outcome = { message: null, skipped: false, released: false };
   if (!repository) return outcome;
@@ -1005,7 +1006,8 @@ export async function settleAssistantTurn({
         content,
         repository,
         watched: clientConnected === true,
-        tainted
+        tainted,
+        personId
       });
     }
     return outcome;

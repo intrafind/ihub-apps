@@ -38,6 +38,7 @@ import registerMcpServerRoutes from '../routes/mcpServer.js';
 import registerSwaggerRoutes from '../routes/swagger.js';
 import registerWorkflowRoutes from '../routes/workflow/index.js';
 import registerRunRoutes from '../routes/runs.js';
+import registerNotificationRoutes from '../routes/notifications.js';
 import registerStoredChatRoutes from '../routes/chats.js';
 import registerChatShareRoutes from '../routes/chatShares.js';
 import registerShareEmbedPageRoutes from '../routes/shareEmbedPage.js';
@@ -49,6 +50,7 @@ import { startAgentLearningSchedule } from '../services/agents/learningJob.js';
 import { startProjectRetentionSweep } from '../services/projects/projectRetention.js';
 import { startProvenanceRetentionSweep } from '../services/provenance/provenanceRetention.js';
 import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corpusRetention.js';
+import { startNotificationRetentionSweep } from '../services/notifications/notificationRetention.js';
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
 import { registerCheckpointResume } from '../services/workflow/checkpointResume.js';
 import { registerStepAnswers } from '../services/workflow/v2/questions.js';
@@ -138,6 +140,7 @@ const ROUTE_STEPS = [
   app => registerAgentRoutes(app),
   app => registerTriggerRoutes(app),
   app => registerRunRoutes(app),
+  app => registerNotificationRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>
     registerStoredChatRoutes(app, { getLocalizedError, DEFAULT_TIMEOUT }),
   app => registerChatShareRoutes(app),
@@ -184,6 +187,8 @@ const ROUTE_STEPS = [
       // Once a day, agents whose owners turned learning on read their runs
       // and propose lessons (feature `agentLearning`).
       startAgentLearningSchedule();
+      // Notifications past their 30 days, also of people who get no new ones.
+      startNotificationRetentionSweep();
       // What the cleanup of a deleted user could not finish (a failed step, or
       // a process that ended during it) runs again. In the background.
       retryUserCleanupsAtBoot().catch(error =>

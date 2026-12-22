@@ -81,6 +81,7 @@ import {
   checkTaskPrincipal
 } from '../services/scheduler/tasks/taskPolicy.js';
 import * as tasks from '../services/scheduler/tasks/taskService.js';
+import { markSourceSeen } from '../services/notifications/notify.js';
 import { sendCreated, segment } from '../utils/created.js';
 import { SCHEDULES_API_PATH } from '../services/scheduler/tasks/paths.js';
 
@@ -375,7 +376,12 @@ export default function registerScheduledTaskRoutes(app) {
 
   app.get(`${base}/:taskId`, ...guard, async (req, res) => {
     assertValidId(req.params.taskId, 'task');
-    res.json(await tasks.getTask(req.user, req.params.taskId, { language: requestLanguage(req) }));
+    const task = await tasks.getTask(req.user, req.params.taskId, {
+      language: requestLanguage(req)
+    });
+    // Opening the task reads the caller's notifications about it; not awaited.
+    void markSourceSeen(req.user?.id, { type: 'task', id: req.params.taskId });
+    res.json(task);
   });
 
   const agentChangeNote = (before, after) => {
