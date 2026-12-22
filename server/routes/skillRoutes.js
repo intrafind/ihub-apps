@@ -66,6 +66,15 @@ function integrationIdsOf(value) {
     .slice(0, MAX_INTEGRATION_IDS);
 }
 
+/** What names these installations as the source of server skills, or null for none. */
+function skillSourceOf(integrationIds) {
+  if (integrationIds.length === 0) return null;
+  return {
+    skillSettings: { enabled: true },
+    integrations: Object.fromEntries(integrationIds.map(id => [id, {}]))
+  };
+}
+
 export default function registerSkillRoutes(app) {
   /**
    * GET /api/skills - List available skills filtered by user permissions.
@@ -107,14 +116,7 @@ export default function registerSkillRoutes(app) {
       const app =
         candidate && canUserAccessResource(req.user, 'apps', candidate.id) ? candidate : null;
       const integrationIds = integrationIdsOf(req.query.integrationIds);
-      const source =
-        app ||
-        (integrationIds.length > 0 && req.user
-          ? {
-              skillSettings: { enabled: true },
-              integrations: Object.fromEntries(integrationIds.map(id => [id, {}]))
-            }
-          : null);
+      const source = app || (req.user ? skillSourceOf(integrationIds) : null);
       const server = source ? await getUsableServerSkills({ app: source, user: req.user }) : [];
       for (const skill of server) {
         safeSkills.push({

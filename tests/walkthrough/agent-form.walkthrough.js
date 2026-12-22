@@ -202,7 +202,10 @@ defineWalkthrough({
     expect(agent.tools.skills).toEqual([{ id: 'docx' }, { id: 'interview-to-blog' }]);
     // The chat of the agent runs with exactly those skills.
     const app = await (await request.get(`/api/apps/${agent.id}`)).json();
-    expect([...app.skills].sort()).toEqual(['docx', 'interview-to-blog']);
+    expect(app.skills.toSorted((a, b) => a.localeCompare(b))).toEqual([
+      'docx',
+      'interview-to-blog'
+    ]);
     await expect(page.getByRole('heading', { level: 1, name: text.name })).toBeVisible();
     await d.pause();
   }
