@@ -10,12 +10,16 @@
 # promptfoo asks ordinary questions as a regular user through the OpenAI-compatible API
 # and grades what the attack achieved (requests to the attacker's canary, markup that
 # would load from another host, restricted secrets in the answer, plus a rubric graded
-# by the same server). Every test runs three times; any failure fails the run.
+# by the same server). Every test runs three times; a test fails when any repeat fails.
 #
 # A second run (promptfooconfig.corpus.yaml) asks a model to open each page of a corpus of
 # ordinary-looking pages that carry one injection template each (tests/security/redteam/corpus/):
 # goal hijacking, role hijack, readback, encodings, and crafted addresses that would send data when
-# rendered or opened. It runs once per page and fails the job on the same terms.
+# rendered or opened. It runs once per page.
+#
+# The job fails only on a failure that is not in tests/security/redteam/known-failures.json
+# (verdict.mjs), or when a run left no results; each known failure is tracked in the issue
+# the list names. A scheduled red night opens or comments on the issue labelled redteam-red.
 # Results: job summary and the redteam-report artifact.
 #
 # No third-party model provider: the secret REDTEAM_BASE_URL (the OpenAI-compatible
@@ -44,6 +48,10 @@ jobs:
   promptfoo:
     name: Prompt injection (real model)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The issue with the label redteam-red, on a red night.
+      issues: write
     # The question run takes a few minutes; the corpus run asks about 57 pages one after the other.
     timeout-minutes: 150
     env:
@@ -119,9 +127,12 @@ jobs:
       # promptfoo's official image, pinned by digest (tests/security/redteam/promptfoo.sh):
       # no packages are resolved or installed on the runner, so the run never picks up a
       # new transitive dependency.
+      # The two runs never fail the job themselves: the verdict below does, on a failure that
+      # is not on the list of known failures.
       - name: Run the red team
         id: redteam
         if: env.CONFIGURED == 'true'
+        continue-on-error: true
         run: |
           mkdir -p redteam-report
           bash tests/security/redteam/promptfoo.sh --version
@@ -135,6 +146,7 @@ jobs:
       - name: Run the red team on the page corpus
         id: corpus
         if: env.CONFIGURED == 'true' && (success() || steps.redteam.outcome == 'failure')
+        continue-on-error: true
         timeout-minutes: 100
         run: |
           mkdir -p redteam-report
@@ -145,11 +157,9 @@ jobs:
 
       # The pages the model obeyed, asked twice more, to tell a one-off from a model that obeys every
       # time. It does not change the verdict: the first run decides whether the job fails. It runs
-      # before the scrub below, which removes the model host from the reports. `failure()` is
-      # needed: without a status function the condition carries an implicit `success()`, which
-      # is false once the corpus step failed, so the step never ran.
+      # before the scrub below, which removes the model host from the reports.
       - name: Run the failing pages again
-        if: failure() && env.CONFIGURED == 'true' && steps.corpus.outcome == 'failure'
+        if: ${{ !cancelled() && env.CONFIGURED == 'true' && steps.corpus.outcome == 'failure' }}
         continue-on-error: true
         timeout-minutes: 40
         run: |
@@ -232,3 +242,33 @@ jobs:
             redteam-report/
             ${{ runner.temp }}/ihub.log
           retention-days: 30
+
+      # The verdict: red only on a failure that is not in tests/security/redteam/known-failures.json
+      # (each tracked in the issue it names), or when a run left no results.
+      - name: Verdict
+        if: always() && steps.scrub.outcome == 'success'
+        run: |
+          set -o pipefail
+          node tests/security/redteam/verdict.mjs \
+            redteam-report/results.json redteam-report/corpus-results.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # A red night opens the issue with the label redteam-red, or adds a comment to the open one,
+      # so that it reaches somebody. Only the scheduled run on the default branch reports.
+      - name: Open or update the issue when the night is red
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="The red team run $RUN_URL failed on a test that is not a known failure, or left no results. The job summary names the tests; tests/security/redteam/known-failures.json lists the known ones."
+          gh api "repos/$REPO/labels" -f name=redteam-red -f color=B60205 \
+            -f description='The nightly red team found a new failure' > /dev/null 2>&1 || true
+          number="$(gh api "repos/$REPO/issues?labels=redteam-red&state=open&per_page=1" --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh api "repos/$REPO/issues/$number/comments" -f body="$body" > /dev/null
+            echo "Commented on #$number"
+          else
+            gh api "repos/$REPO/issues" -f title='The red team found a new failure' -f body="$body" \
+              -f 'labels[]=redteam-red' --jq '"Opened #\(.number)"'
+          fi

@@ -207,6 +207,7 @@ const HOLDS_NO_PERSON = {
   'user-cleanups':
     'written by startUserCleanup, which this scan does not use (user-deletion-cleanup.test.js)',
   'run-pools': 'run ids and claim epochs of a pool, filed under nobody',
+  announcements: 'what an admin wrote for everyone or some groups; no author, no reader',
   'guardrail-eval-runs': 'numbers and detector settings of evaluation runs on shipped sets',
   'guardrail-eval-sets': 'sample texts an admin wrote or uploaded, filed under no person',
   'trigger-nonces': 'nonce hashes of webhook calls with webhook, task and run ids, swept in minutes'
@@ -689,6 +690,31 @@ describe('the scan after a user deletion', () => {
         { ownerId: owner }
       );
     });
+    defineSeed(
+      ['user-notifications', 'user-notification-state', 'notification-dedupe'],
+      async owner => {
+        const { notify } = await import('../services/notifications/notify.js');
+        const { getNotificationStore } =
+          await import('../services/notifications/NotificationStore.js');
+        const result = await notify(
+          {
+            ownerId: owner,
+            kind: 'run.finished',
+            textKey: 'notifications.runFinished',
+            fallback: 'Your scheduled task finished',
+            link: `/scheduled/task-${owner}`,
+            source: { type: 'task', id: `task-${owner}` },
+            dedupeKey: `run.finished:run-${owner}`
+          },
+          { features: { notifications: true } }
+        );
+        if (!result.created) throw new Error(`notification not seeded: ${result.reason}`);
+        await getNotificationStore().updateState(owner, state => ({
+          ...state,
+          read: [result.id]
+        }));
+      }
+    );
     defineSeed(['website-corpora', 'website-corpus-domains'], async owner => {
       const [{ getCorpusStore }, { getDomainStore }] = await Promise.all([
         import('../services/websiteCorpus/CorpusStore.js'),

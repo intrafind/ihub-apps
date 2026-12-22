@@ -26,6 +26,7 @@ const { resolveGroupInheritance, enhanceUserWithPermissions } =
 const { getChatRepository } = await import('../services/chat/ChatRepository.js');
 const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
 const { getAgentChatIndex } = await import('../services/agents/agentChats.js');
+const { getNotificationStore } = await import('../services/notifications/NotificationStore.js');
 const { AgentChatTextIndex, getAgentChatTextIndex, chatTextOf } =
   await import('../services/agents/chatSearch.js');
 const {
@@ -81,7 +82,11 @@ function recordingQueue() {
   return {
     created,
     available: true,
-    create: async event => created.push(event),
+    create: async event => {
+      const stored = { ...event, id: `event-${created.length + 1}` };
+      created.push(stored);
+      return stored;
+    },
     entries: async chatId =>
       created.filter(event => event.chatId === chatId).map(event => ({ event })),
     pendingOfOwner: async ownerId => created.filter(event => event.ownerId === ownerId)
@@ -188,7 +193,7 @@ describe('agent runs: the end state', () => {
         content: 'I cannot reach Jira.',
         repository: getChatRepository()
       },
-      { queue, agentName: 'Weekly report' }
+      { queue, agentName: 'Weekly report', notificationDeps: { features: { notifications: true } } }
     );
     assert.equal(end.endState, 'needs_attention');
     assert.equal(peekRunEnd('run-1'), null);
@@ -204,6 +209,15 @@ describe('agent runs: the end state', () => {
       queue.created[0].payload.text,
       /Weekly report: needs your attention\. Connect Jira\./
     );
+    // The notification center keeps it too, linked to the agent's chat, and
+    // reading it there claims the queue event.
+    const kept = (await getNotificationStore().listAll(ADA.id)).filter(
+      item => item.source?.id === chat.id
+    );
+    assert.equal(kept.length, 1);
+    assert.equal(kept[0].kind, 'notice');
+    assert.equal(kept[0].link, `/agents/${agent.id}/chats/${chat.id}`);
+    assert.equal(kept[0].params.noticeId, String(queue.created[0].id));
   });
 
   it('saves a to-do list with todo_write in an agent chat, and refuses a bad one', async () => {
@@ -234,6 +248,47 @@ describe('agent runs: the end state', () => {
       items: []
     });
     assert.equal(elsewhere.code, 'NOT_AVAILABLE');
+  });
+
+  it('files the notice of a pseudonymized chat under the person, never the pseudonym', async () => {
+    const agent = await newAgent();
+    const stored = await agentChat(agent, ADA, 'chat-pseudonym');
+    const chat = { ...stored, ownerId: 'pseudo-ada', identityMode: 'pseudonymized' };
+    const finish = runId =>
+      runAgentTool(
+        'finish_run',
+        {
+          user: principal(ADA),
+          chatId: stored.id,
+          endState: 'blocked',
+          result: 'Stuck',
+          reason: 'missing_access',
+          action: 'Connect Jira.'
+        },
+        { run: { runId } }
+      );
+    const deps = () => ({
+      queue: recordingQueue(),
+      agentName: 'A',
+      notificationDeps: { features: { notifications: true } }
+    });
+    const keptFor = async ownerId =>
+      (await getNotificationStore().listAll(ownerId)).filter(item => item.source?.id === stored.id);
+
+    // Without the person's id nobody can be told in the center.
+    await finish('run-unknown');
+    await settleAgentRun({ chat, runId: 'run-unknown' }, deps());
+    assert.equal((await keptFor('pseudo-ada')).length, 0);
+    assert.equal((await keptFor(ADA.id)).length, 0);
+
+    await finish('run-known');
+    const known = deps();
+    await settleAgentRun({ chat, runId: 'run-known', personId: ADA.id }, known);
+    assert.equal(known.queue.created[0].ownerId, 'pseudo-ada');
+    const kept = await keptFor(ADA.id);
+    assert.equal(kept.length, 1);
+    assert.equal(kept[0].params.queueOwnerId, 'pseudo-ada');
+    assert.equal((await keptFor('pseudo-ada')).length, 0);
   });
 
   it('sends no notice for a watched turn, one per run, and marks a tainted run', async () => {

@@ -178,6 +178,15 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   // A chat's compaction checkpoints (#3192), filed under the chat's owner.
   'chat-checkpoints': { filedUnder: 'user', step: 'chats' },
   'run-evidence': { filedUnder: 'user', step: 'runEvidence' },
+  'user-notifications': { filedUnder: 'user', step: 'notifications' },
+  'user-notification-state': { filedUnder: 'user', step: 'notifications' },
+  'notification-dedupe': { filedUnder: 'user', step: 'notifications' },
+  announcements: {
+    filedUnder: 'system',
+    exempt:
+      'Announcements an admin wrote for everyone or some groups: text, link, level, audience ' +
+      'and times; no author (the audit log has it) and no reader.'
+  },
   'user-cleanups': {
     filedUnder: 'system',
     exempt:

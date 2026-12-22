@@ -30,6 +30,7 @@ import { getEventQueue } from '../run/events/EventQueue.js';
 import { isRunContext } from '../run/RunContext.js';
 import { areFollowUpsConfigured, canUseFollowUps } from './followUpSettings.js';
 import { FOLLOWUP_CODES } from './followUps.js';
+import { notifyNotice } from '../notifications/producers.js';
 
 const COMPONENT = 'NotifyUser';
 
@@ -138,6 +139,15 @@ export async function notifyUser(params = {}, deps = {}) {
     taint: run.taint === true,
     runId,
     payload: { text, ...(chat.appId ? { appId: String(chat.appId) } : {}) }
+  });
+  // The notification center keeps it too, while the feature is on.
+  await notifyNotice({
+    ownerId: chat.ownerId,
+    chatId: chat.id,
+    appId: chat.appId ? String(chat.appId) : null,
+    runId,
+    text,
+    noticeId: event.id ? String(event.id) : null
   });
   logger.info('Notice sent to the user', { component: COMPONENT, tainted: event.taint === true });
   return {
