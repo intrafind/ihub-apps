@@ -37,6 +37,10 @@ and gave you the permission.
   Switch a system on, then switch off the actions the agent must not call. The agent gets only the
   actions you leave on.
 
+Web search and the connected systems you switch on here are on in every new chat with the agent and
+in its scheduled runs. In a chat, you can switch them off for that chat in the message box. Web
+search needs a search engine that your administrator set up.
+
 The lists show only what you may use yourself.
 
 The form says **Runs as you, with your connections.** The agent can do what you can do, and no
