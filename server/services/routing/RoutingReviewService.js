@@ -105,6 +105,30 @@ function nameOf(user) {
 }
 
 /**
+ * Ties each file of a shared copy to the version the person shared: its
+ * original's sha256 as the chat stores it now. A download later serves only
+ * these bytes; a file without a kept original loses its `fileId`.
+ *
+ * @param {{messages: Array<Object>}} content - From {@link frozenContentOf}
+ * @param {(fileId: string) => Promise<Object|null>} describe - The chat file's descriptor
+ * @returns {Promise<{messages: Array<Object>}>} the same copy, changed in place
+ */
+export async function bindFileVersions(content, describe) {
+  for (const message of content?.messages || []) {
+    for (const file of message.files || []) {
+      if (!file.fileId) continue;
+      const descriptor = await Promise.resolve(describe(file.fileId)).catch(() => null);
+      if (descriptor?.hasOriginal && typeof descriptor.sha256 === 'string' && descriptor.sha256) {
+        file.sha256 = descriptor.sha256;
+      } else {
+        delete file.fileId;
+      }
+    }
+  }
+  return content;
+}
+
+/**
  * The shared copy of a conversation: roles, texts and the text of the files,
  * capped.
  *

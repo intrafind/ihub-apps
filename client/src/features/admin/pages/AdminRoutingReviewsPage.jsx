@@ -139,12 +139,13 @@ function ReviewDetail({ review, language, levelName, kindLabel, onDecided, onBac
   const [rejectReason, setRejectReason] = useState('really_sensitive');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [fileBusy, setFileBusy] = useState(null);
+  // Downloads in flight, by file id: each clears only its own.
+  const [fileBusy, setFileBusy] = useState(() => new Set());
   const [fileError, setFileError] = useState(null);
   const open = review.status === 'open';
 
   const downloadFile = async file => {
-    setFileBusy(file.fileId);
+    setFileBusy(pending => new Set(pending).add(file.fileId));
     setFileError(null);
     try {
       await saveItemOriginal(fetchReviewFile, review.id, { id: file.fileId, name: file.name });
@@ -159,7 +160,11 @@ function ReviewDetail({ review, language, levelName, kindLabel, onDecided, onBac
       setFileError({ fileId: file.fileId, message });
       announce(message);
     } finally {
-      setFileBusy(null);
+      setFileBusy(pending => {
+        const next = new Set(pending);
+        next.delete(file.fileId);
+        return next;
+      });
     }
   };
   const findings = review.findings || [];
@@ -309,7 +314,7 @@ function ReviewDetail({ review, language, levelName, kindLabel, onDecided, onBac
                             type="button"
                             className="text-sm font-medium text-link hover:underline disabled:opacity-60"
                             onClick={() => downloadFile(file)}
-                            disabled={fileBusy === file.fileId}
+                            disabled={fileBusy.has(file.fileId)}
                             data-testid="routing-review-file-download"
                           >
                             {t('admin.routingReviews.downloadOriginal', 'Download original')}

@@ -16801,7 +16801,8 @@
     "REVIEW_CLOSED": "Über diese Freigabeanfrage wurde schon entschieden, oder sie wurde zurückgezogen.",
     "REVIEW_CONFLICT": "Die Freigabeanfrage hat sich inzwischen geändert. Versuchen Sie es erneut.",
     "REVIEW_OWN_REQUEST": "Über Ihre eigene Freigabeanfrage muss ein anderer Administrator entscheiden.",
-    "REVIEW_UNAVAILABLE": "Für diese Nachricht können Sie keine Freigabe anfragen."
+    "REVIEW_UNAVAILABLE": "Für diese Nachricht können Sie keine Freigabe anfragen.",
+    "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",

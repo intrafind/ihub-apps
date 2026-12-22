@@ -29,8 +29,13 @@ const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'routing-reviews-'));
 process.env.CONTENTS_DIR = path.join(tmpDir, 'contents');
 
 const { default: configCache } = await import('../../configCache.js');
-const { RoutingReviewService, frozenContentOf, reviewIdFor, setRoutingReviewServiceForTests } =
-  await import('../../services/routing/RoutingReviewService.js');
+const {
+  RoutingReviewService,
+  bindFileVersions,
+  frozenContentOf,
+  reviewIdFor,
+  setRoutingReviewServiceForTests
+} = await import('../../services/routing/RoutingReviewService.js');
 const { enforceManualPick } = await import('../../services/routing/enforceTurn.js');
 const { modelRoutingConfigSchema } = await import('../../validators/modelRoutingConfigSchema.js');
 const { default: userRoutes } = await import('../../routes/routing/routingReviews.js');
@@ -445,6 +450,39 @@ describe('the routes', () => {
         originalBuffer: Buffer.from('x')
       }
     );
+    const page = await files.put(
+      { type: 'chat', id: 'chat-1' },
+      {
+        ownerId: 'alice',
+        name: 'page.html',
+        mimeType: 'text/html',
+        text: 'Hello',
+        originalBuffer: Buffer.from('<script>alert(1)</script>')
+      }
+    );
+    const textOnly = await files.put(
+      { type: 'chat', id: 'chat-1' },
+      { ownerId: 'alice', name: 'notes.txt', mimeType: 'text/plain', text: 'only text' }
+    );
+    const chatScope = { type: 'chat', id: 'chat-1' };
+    const content = await bindFileVersions(
+      frozenContentOf([
+        {
+          role: 'user',
+          content: `Pay ${IBAN}`,
+          fileData: [
+            { fileId: stored.id, name: 'invoice.pdf', content: `Account ${IBAN}` },
+            { fileId: page.id, name: 'page.html', content: 'Hello' },
+            { fileId: textOnly.id, name: 'notes.txt', content: 'only text' }
+          ]
+        }
+      ]),
+      fileId => files.getDescriptor(chatScope, fileId)
+    );
+    // Bound to the version shared; a file without a kept original is not offered.
+    const sharedFiles = content.messages[0].files;
+    assert.match(sharedFiles[0].sha256, /^[0-9a-f]{64}$/);
+    assert.equal(sharedFiles[2].fileId, undefined);
     const review = await service.create({
       user: USERS.alice,
       chatId: 'chat-1',
@@ -453,13 +491,7 @@ describe('the routes', () => {
       level: 'confidential',
       kinds: ['iban'],
       reason: 'Needs the cloud model',
-      content: frozenContentOf([
-        {
-          role: 'user',
-          content: `Pay ${IBAN}`,
-          fileData: [{ fileId: stored.id, name: 'invoice.pdf', content: `Account ${IBAN}` }]
-        }
-      ])
+      content
     });
     const url = fileId => `/api/admin/routing-reviews/${review.id}/files/${fileId}`;
 
@@ -467,11 +499,18 @@ describe('the routes', () => {
     const download = await as('admin', 'get', url(stored.id)).buffer(true);
     assert.equal(download.status, 200);
     assert.equal(download.body.toString(), '%PDF-1.4 original');
-    assert.match(download.headers['content-disposition'], /^attachment/);
+    assert.match(download.headers['content-disposition'], /^attachment;.*filename="invoice\.pdf"/);
     assert.equal(download.headers['x-content-type-options'], 'nosniff');
     assert.equal(download.headers['cache-control'], 'private, no-store');
+    assert.equal(download.headers['content-security-policy'], undefined);
+    // An active type is sandboxed as well as sent as an attachment.
+    const html = await as('admin', 'get', url(page.id)).buffer(true);
+    assert.equal(html.status, 200);
+    assert.match(html.headers['content-disposition'], /^attachment;.*filename="page\.html"/);
+    assert.match(html.headers['content-security-policy'], /sandbox/);
     // A file of the chat the person did not share is not reachable.
     assert.equal((await as('admin', 'get', url(notShared.id))).status, 404);
+    assert.equal((await as('admin', 'get', url(textOnly.id))).status, 404);
 
     await flushAuditLog();
     const { entries } = await queryAuditLog({ resource: 'modelRouting' });
@@ -479,6 +518,19 @@ describe('the routes', () => {
       entry => entry.action === 'read' && entry.ts >= since && entry.details?.fileId === stored.id
     );
     assert.equal(reads.length, 1);
+
+    // The chat replaced the page under the same id: not the version shared.
+    await files.put(chatScope, {
+      id: page.id,
+      ownerId: 'alice',
+      name: 'page.html',
+      mimeType: 'text/html',
+      text: 'Hello again',
+      originalBuffer: Buffer.from('<p>newer</p>')
+    });
+    const changed = await as('admin', 'get', url(page.id));
+    assert.equal(changed.status, 410);
+    assert.equal(changed.body.code, 'ORIGINAL_DISCARDED');
 
     // Once the chat dropped the original: 410. Once the copy is gone: 404.
     await files.discardOriginal({ type: 'chat', id: 'chat-1' }, stored.id);

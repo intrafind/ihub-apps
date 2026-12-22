@@ -147,7 +147,9 @@ export const ROUTING_ERROR_CODES = Object.freeze({
   /** Admins do not decide their own approval requests. */
   REVIEW_OWN_REQUEST: 403,
   /** Approval requests are switched off, or the person cannot file one for this message. */
-  REVIEW_UNAVAILABLE: 409
+  REVIEW_UNAVAILABLE: 409,
+  /** A file of an approval request is released only once its download is in the audit log. */
+  REVIEW_AUDIT_UNAVAILABLE: 503
 });
 
 /**

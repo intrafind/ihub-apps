@@ -306,7 +306,9 @@ it, the new message and the text of its attached files. The user is told that ad
 it and that every view is logged. The request page marks what the detectors found, such as an IBAN.
 Under each attached file, **Download original** saves the file the user attached, as long as the
 chat still keeps it and the copy is not deleted. Only files of the request can be downloaded, and
-each download is written to the audit log.
+only in the version the user shared: if the chat replaced the file since, the download is refused.
+The file is sent only after its download is written to the audit log; if the audit log cannot
+record it, the download is refused.
 
 - **Approve for this chat**: the chat may use the model up to the level the administrator saw, for
   `review.approvalDays` (default 7). The user sends the message again. If the chat later rises to

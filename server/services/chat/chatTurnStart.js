@@ -54,6 +54,7 @@ import { failoverNeeds, mayTakeOver } from '../routing/failover.js';
 import { CLEARANCE_REFUSAL, enforceManualPick } from '../routing/enforceTurn.js';
 import {
   frozenContentOf,
+  bindFileVersions,
   getRoutingReviewService,
   publicReviewOf,
   REVIEW_STATUSES
@@ -1326,7 +1327,12 @@ async function requestReview(draft, { appId, review, refusal, override }) {
     because: details.because,
     kinds: details.kinds,
     reason,
-    content: frozenContentOf(draft.conversation)
+    content: await bindFileVersions(frozenContentOf(draft.conversation), fileId => {
+      const repository = getChatRepository();
+      return repository
+        .fileStore()
+        .getDescriptor(repository.fileScope(draft.request.chatId), fileId);
+    })
   });
   // The chat is kept, still empty, so that the person finds it again in the
   // history once an admin decided; the message itself is not stored.

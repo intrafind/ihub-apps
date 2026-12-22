@@ -23,7 +23,8 @@
 import configCache from '../../configCache.js';
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
-import { logAudit } from '../../services/AuditLogService.js';
+import { createHash } from 'node:crypto';
+import { logAudit, logAuditDurably } from '../../services/AuditLogService.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { recordRoutingReview } from '../../telemetry/metrics.js';
 import { notifyRoutingReviewDecided } from '../../services/notifications/producers.js';
@@ -189,14 +190,16 @@ export default function registerAdminRoutingReviewRoutes(app) {
    *   get:
    *     summary: Download the original of a file the shared copy names
    *     description: >
-   *       Only files of the shared copy, and only while the copy is kept. The
-   *       original comes from the chat; each download is written to the audit log.
+   *       Only files of the shared copy, in the version shared, and only while
+   *       the copy is kept. The original comes from the chat; the file is sent
+   *       only after its download is written to the audit log.
    *     tags:
    *       - Admin - Model routing
    *     responses:
    *       200: { description: The file, as an attachment }
    *       404: { description: No such request, or the copy names no such file }
-   *       410: { description: The chat no longer keeps the original (ORIGINAL_DISCARDED) }
+   *       410: { description: The chat no longer keeps the original, or it changed since (ORIGINAL_DISCARDED) }
+   *       503: { description: The audit log could not record the download (REVIEW_AUDIT_UNAVAILABLE) }
    */
   app.get(
     buildServerPath('/api/admin/routing-reviews/:id/files/:fileId'),
@@ -204,15 +207,18 @@ export default function registerAdminRoutingReviewRoutes(app) {
     async (req, res) => {
       const id = reviewIdOf(req);
       const { fileId } = req.params;
-      const review = await getRoutingReviewService().get(id, {
-        retentionDays: reviewSettings().retentionDays
-      });
+      const { retentionDays } = reviewSettings();
+      const service = getRoutingReviewService();
+      // Only a file the person shared, in the version they shared, and only
+      // while the copy is kept.
+      const sharedFile = review =>
+        (review?.content?.messages || [])
+          .flatMap(message => message.files || [])
+          .find(file => file.fileId === fileId) || null;
+      const review = await service.get(id, { retentionDays });
       if (!review) throw new ServiceError('REVIEW_NOT_FOUND', 'Approval request not found');
-      // Only a file the person shared, and only while the copy is kept.
-      const named = (review.content?.messages || []).some(message =>
-        (message.files || []).some(file => file.fileId === fileId)
-      );
-      if (!named) throw new ServiceError('NOT_FOUND', 'File not found');
+      const shared = sharedFile(review);
+      if (!shared) throw new ServiceError('NOT_FOUND', 'File not found');
       const repository = getChatRepository();
       const original = await repository
         .fileStore()
@@ -223,14 +229,35 @@ export default function registerAdminRoutingReviewRoutes(app) {
       if (original.discarded) {
         throw new ServiceError('ORIGINAL_DISCARDED', 'The original file is no longer available');
       }
-      logAudit({
-        req,
-        action: 'read',
-        resource: 'modelRouting',
-        resourceId: review.id,
-        summary: 'Downloaded a file shared with an approval request',
-        details: { chatId: review.chatId, fileId, status: review.status }
-      });
+      // The chat may have replaced the file since (a refreshed email or page
+      // keeps its id): never hand out bytes the person did not share.
+      const sha256 = createHash('sha256').update(original.data).digest('hex');
+      if (!shared.sha256 || shared.sha256 !== sha256) {
+        throw new ServiceError(
+          'ORIGINAL_DISCARDED',
+          'The file changed after the approval request was shared'
+        );
+      }
+      // Withdrawn or deleted while the file was read: the access has ended.
+      if (!sharedFile(await service.get(id, { retentionDays }))) {
+        throw new ServiceError('REVIEW_NOT_FOUND', 'Approval request not found');
+      }
+      // The file leaves only once its download is on disk in the audit log.
+      try {
+        await logAuditDurably({
+          req,
+          action: 'read',
+          resource: 'modelRouting',
+          resourceId: review.id,
+          summary: 'Downloaded a file shared with an approval request',
+          details: { chatId: review.chatId, fileId, status: review.status }
+        });
+      } catch {
+        throw new ServiceError(
+          'REVIEW_AUDIT_UNAVAILABLE',
+          'The audit log is not available, so the file was not released'
+        );
+      }
       // Always a download, under the type the person declared: an HTML or SVG
       // file must never run in the admin's browser.
       setUserFileContentType(res, servedMediaType(original.mimeType));
