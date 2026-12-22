@@ -1,95 +1,163 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
-import { scheduledTaskFilesApi } from '../../../api';
+import { fetchProject, scheduledTaskFilesApi } from '../../../api';
 import { formatBytes } from '../../chat/utils/artifactFiles';
-import { uploadErrorCode } from '../../chat/utils/chatFileUpload';
 import { uploadedFileBadge, uploadedStorageState } from '../../chat/utils/uploadedFiles';
+import { useProjectsAvailability, useProjectsConfig } from '../../projects/hooks/useProjects';
+import { kindIcon, localizedText, PROJECT_ITEM_KIND } from '../../projects/utils/projectItems';
+import { projectDisplayName } from '../../projects/utils/projectView';
+import TaskSourceDialog from './TaskSourceDialog';
+
+const NO_IDS = Object.freeze([]);
 
 /**
- * Why a file could not be attached, in words.
+ * The names of a task's projects: a string, or null for a project the viewer
+ * cannot open (any more). An id that is still loading is missing.
  *
- * @param {string} code - Server error code (`QUOTA_*`, `UNSUPPORTED_TYPE`, …).
- * @param {Function} t
- * @returns {string}
+ * @param {string[]} ids
+ * @param {boolean} enabled - Projects are on.
+ * @param {string} language
+ * @returns {[Record<string, string|null>, (project: Object) => void]} The names, and how to
+ *   add a project that is known already.
  */
-export function taskFileErrorText(code, t) {
-  switch (code) {
-    case 'QUOTA_FILE_BYTES':
-      return t('scheduledTasks.files.errors.fileTooLarge', 'The file is too large.');
-    case 'QUOTA_CHAT_FILES':
-    case 'QUOTA_CHAT_BYTES':
-      return t(
-        'scheduledTasks.files.errors.taskQuota',
-        'This task has reached its limit for attached files. Remove one first.'
-      );
-    case 'QUOTA_USER_BYTES':
-    case 'QUOTA_SERVER_BYTES':
-      return t('scheduledTasks.files.errors.storageFull', 'The file storage is full.');
-    case 'UNSUPPORTED_TYPE':
-      return t('scheduledTasks.files.errors.unsupported', 'This file type is not supported.');
-    case 'NO_TEXT':
-      return t('scheduledTasks.files.errors.noText', 'The file contains no readable text.');
-    case 'SCAN_REJECTED':
-      return t(
-        'scheduledTasks.files.errors.rejected',
-        'The file was rejected by the security scan.'
-      );
-    case 'UPLOADS_DISABLED':
-      return t('scheduledTasks.files.errors.disabled', 'File uploads are switched off.');
-    case 'BINARY_UPLOAD_NOT_ALLOWED':
-      return t(
-        'scheduledTasks.files.errors.textOnly',
-        'This installation stores only text: files are read in the browser first.'
-      );
-    default:
-      return t('scheduledTasks.files.errors.failed', 'The file could not be attached.');
-  }
+function useProjectNames(ids, enabled, language) {
+  const [projects, setProjects] = useState({});
+  const askedRef = useRef(new Set());
+  const know = useCallback((id, project) => setProjects(prev => ({ ...prev, [id]: project })), []);
+  useEffect(() => {
+    if (!enabled) return;
+    for (const id of ids) {
+      if (askedRef.current.has(id)) continue;
+      askedRef.current.add(id);
+      fetchProject(id)
+        .then(project => know(id, project))
+        .catch(() => know(id, null));
+    }
+  }, [ids, enabled, know]);
+  const remember = useCallback(
+    project => {
+      askedRef.current.add(project.id);
+      know(project.id, project);
+    },
+    [know]
+  );
+  const names = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(projects).map(([id, project]) => [
+          id,
+          project && projectDisplayName(project, language)
+        ])
+      ),
+    [projects, language]
+  );
+  return [names, remember];
+}
+
+/** One row of the list of sources. */
+function SourceRow({ row }) {
+  const { t } = useTranslation();
+  return (
+    <li className="flex items-center gap-3 px-3 py-2">
+      {row.badge ? (
+        <span className="rounded bg-gray-200 dark:bg-gray-600 px-1 text-xs font-semibold text-gray-700 dark:text-gray-100">
+          {row.badge}
+        </span>
+      ) : (
+        <Icon
+          name={kindIcon(row.kind)}
+          size="sm"
+          aria-hidden="true"
+          className="shrink-0 text-gray-500 dark:text-gray-400"
+        />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-fg">{row.name}</span>
+        <span className="block text-xs text-fg-tertiary break-words">{row.detail}</span>
+      </span>
+      <button
+        type="button"
+        onClick={row.onRemove}
+        className="shrink-0 p-1 text-fg-muted hover:text-danger"
+        aria-label={t('scheduledTasks.files.remove', 'Remove {{name}}', { name: row.name })}
+      >
+        <Icon name="trash" size="sm" />
+      </button>
+    </li>
+  );
 }
 
 /**
- * Reference documents and templates attached to a scheduled task. Every run
- * sees them (their text is part of the run's prompt, and Word, PowerPoint, Excel
- * and PDF files can be used as templates or filled in by the run's tools); they
- * stay until the task or the file is deleted.
+ * The sources of a scheduled task: what every run can read besides its
+ * instructions. They are added in the dialog the projects use for their items
+ * (`TaskSourceDialog`): files, texts, websites, iHub pages, documents of
+ * connected systems, documents of projects, and whole projects.
  *
- * On a saved task a file is uploaded at once. While the task is being created the
- * files are held in `staged` and the page uploads them once the task exists.
+ * - **Files** (everything but whole projects) are stored with the task; one that
+ *   came from another place is read again before every run when the user wants
+ *   it. On a saved task they are stored at once; while the task is being created
+ *   they are held in `staged` and the page uploads them once the task exists.
+ * - **Whole projects** are part of the task itself (`projectIds`): the page
+ *   saves them with it.
  *
  * @param {Object} props
  * @param {string|null} props.taskId - The saved task, or null while it is created.
- * @param {File[]} [props.staged] - Files chosen for a task that does not exist yet.
- * @param {(files: File[]) => void} [props.onStagedChange]
+ * @param {import('../utils/taskSources').TaskSourceEntry[]} [props.staged] - Sources of a task
+ *   that does not exist yet.
+ * @param {(update: (entries: Object[]) => Object[]) => void} [props.onStagedChange] - A state
+ *   setter: it gets a function of the previous list.
+ * @param {string[]} [props.projectIds] - The projects the task works with.
+ * @param {(ids: string[]) => void} [props.onProjectIdsChange]
+ * @param {string} [props.projectsError] - Why the server refused the projects.
+ * @param {Object|null} [props.app] - The task's app: it may take no projects.
  * @param {string} [props.className] - Section classes of the editor.
  * @param {{list: Function, upload: Function, remove: Function}} [props.api] - Where the
  *   files live; the user's own task by default, `scheduleAssignmentFilesApi` (with an
  *   assignment id as `taskId`) for a task an administrator sets up for users.
+ * @param {boolean} [props.assigned=false] - An administrator sets the task up for users: only
+ *   sources that are not read with one person's account.
  * @param {string} [props.help] - Replaces the help text under the title.
  */
 export default function TaskFilesSection({
   taskId,
-  staged = [],
+  staged = NO_IDS,
   onStagedChange,
+  projectIds = NO_IDS,
+  onProjectIdsChange,
+  projectsError,
+  app = null,
   className = '',
   api = scheduledTaskFilesApi,
+  assigned = false,
   help
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language = i18n?.language || 'en';
+  const announce = useAnnounce();
+  const titleId = useId();
   const { platformConfig } = usePlatformConfig();
+  const { projectsEnabled } = useProjectsAvailability();
+  const { config: projectsConfig, loading: projectsLoading } = useProjectsConfig({
+    withoutUserProjects: true
+  });
   const uploads = platformConfig?.uploads;
-  const textOnlyMode = uploads?.storageMode === 'client_text_only';
-  const inputRef = useRef(null);
+  const filesOn = uploads?.enabled !== false;
   const [items, setItems] = useState([]);
   const [status, setStatus] = useState(taskId ? 'loading' : 'ready');
-  const [busy, setBusy] = useState(null); // name of the file being uploaded
   const [error, setError] = useState(null);
+  const [adding, setAdding] = useState(false);
+  // On a saved task files change at once, but its projects with "Save".
+  const [projectsChanged, setProjectsChanged] = useState(false);
+  const [projectNames, rememberProject] = useProjectNames(projectIds, projectsEnabled, language);
 
   const load = useCallback(async () => {
-    if (!taskId) return;
+    if (!taskId || !filesOn) return;
     try {
       const result = await api.list(taskId);
       setItems(Array.isArray(result?.items) ? result.items : []);
@@ -97,39 +165,53 @@ export default function TaskFilesSection({
     } catch {
       setStatus('error');
     }
-  }, [api, taskId]);
+  }, [api, taskId, filesOn]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  if (uploads?.enabled === false) return null;
-
-  const upload = async file => {
-    setBusy(file.name);
-    setError(null);
-    try {
-      await api.upload(taskId, file);
-      await load();
-    } catch (err) {
-      setError(`${file.name}: ${taskFileErrorText(uploadErrorCode(err), t)}`);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handlePick = async event => {
-    const files = Array.from(event.target.files || []);
-    event.target.value = '';
-    if (taskId) {
-      // One at a time: the task's quota is checked per upload.
-      for (const file of files) {
-        await upload(file);
+  const add = useCallback(
+    async entry => {
+      if (!taskId) {
+        onStagedChange?.(previous => [...previous, entry]);
+        return { id: entry.key, name: entry.name };
       }
-    } else {
-      onStagedChange?.([...staged, ...files]);
-    }
-  };
+      const result = await api.upload(taskId, entry.payload);
+      const file = result?.file ?? result;
+      return { ...file, name: file?.name || entry.name };
+    },
+    [api, taskId, onStagedChange]
+  );
+
+  const addProject = useCallback(
+    project => {
+      rememberProject(project);
+      setProjectsChanged(true);
+      onProjectIdsChange?.([...projectIds, project.id]);
+      announce(
+        t('scheduledTasks.sources.added', '{{name}} added', {
+          name: projectDisplayName(project, language)
+        })
+      );
+    },
+    [rememberProject, onProjectIdsChange, projectIds, announce, t, language]
+  );
+
+  // What the task has, as the dialog compares it with what it offers.
+  const sources = useMemo(
+    () =>
+      taskId
+        ? items
+            .filter(item => item.source)
+            .map(item => ({ id: item.id, kind: item.source.kind, ref: item.source.ref }))
+        : staged
+            .filter(entry => entry.ref)
+            .map(entry => ({ id: entry.key, kind: entry.kind, ref: entry.ref })),
+    [taskId, items, staged]
+  );
+
+  if (!filesOn && !projectsEnabled) return null;
 
   const remove = async file => {
     setError(null);
@@ -141,126 +223,163 @@ export default function TaskFilesSection({
     }
   };
 
-  const rows = taskId
+  /** Where a source comes from: a website's address, else the name of its kind. */
+  const originOf = (kind, ref) => {
+    if (kind === 'url') return ref?.url || null;
+    if (kind === 'text') return t('scheduledTasks.sources.text', 'Text');
+    if (kind === PROJECT_ITEM_KIND) {
+      return t('scheduledTasks.sources.fromProject', 'From a project');
+    }
+    const entry = (projectsConfig?.kinds || []).find(candidate => candidate.id === kind);
+    return kind !== 'upload' && entry ? localizedText(entry.name, language) : null;
+  };
+  const refreshText = on =>
+    on ? t('scheduledTasks.sources.refreshed', 'read again before every run') : null;
+  const joined = parts => parts.filter(Boolean).join(' · ');
+
+  const fileRows = taskId
     ? items.map(item => ({
         key: item.id,
         name: item.name,
         badge: uploadedFileBadge(item),
-        detail: [
+        detail: joined([
+          originOf(item.source?.kind, item.source?.ref),
+          refreshText(item.source?.refreshOnRun === true),
           formatBytes(item.bytes),
           uploadedStorageState(item) === 'original'
             ? t('scheduledTasks.files.original', 'Original saved')
             : t('scheduledTasks.files.textOnly', 'Text only'),
           item.canUseAsTemplate ? t('scheduledTasks.files.template', 'usable as a template') : null
-        ]
-          .filter(Boolean)
-          .join(' · '),
+        ]),
         onRemove: () => remove(item)
       }))
-    : staged.map((file, index) => ({
-        key: `${file.name}-${file.size}-${index}`,
-        name: file.name,
-        badge: uploadedFileBadge({ name: file.name, mimeType: file.type }),
-        detail: formatBytes(file.size),
-        onRemove: () => onStagedChange?.(staged.filter((_, i) => i !== index))
+    : staged.map(entry => ({
+        key: entry.key,
+        name: entry.name,
+        kind: entry.kind,
+        badge: entry.kind === 'upload' ? uploadedFileBadge(entry) : null,
+        detail: joined([
+          originOf(entry.kind, entry.ref),
+          refreshText(entry.refreshOnRun),
+          Number.isFinite(entry.size) ? formatBytes(entry.size) : null
+        ]),
+        onRemove: () => onStagedChange?.(previous => previous.filter(other => other !== entry))
       }));
 
+  const projectRows = projectIds.map(id => ({
+    key: `project-${id}`,
+    name:
+      projectNames[id] ??
+      (projectNames[id] === null || !projectsEnabled
+        ? t('scheduledTasks.sources.projectUnavailable', 'A project you cannot open')
+        : t('common.loading', 'Loading…')),
+    kind: PROJECT_ITEM_KIND,
+    detail: t(
+      'scheduledTasks.sources.projectDetail',
+      'Whole project · every run reads the documents it holds then'
+    ),
+    onRemove: () => {
+      setProjectsChanged(true);
+      onProjectIdsChange?.(projectIds.filter(other => other !== id));
+    }
+  }));
+  const rows = [...projectRows, ...fileRows];
+
   return (
-    <section className={className} data-testid="task-files-section" aria-labelledby="task-files-h">
-      <div className="flex items-start justify-between gap-3">
+    <section
+      className={className}
+      data-testid="task-files-section"
+      aria-labelledby={titleId}
+      aria-describedby={projectsError ? `${titleId}-error` : undefined}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
         <div>
-          <h2
-            id="task-files-h"
-            className="text-base font-semibold text-gray-900 dark:text-gray-100"
-          >
-            {t('scheduledTasks.files.title', 'Attached files')}
+          <h2 id={titleId} className="text-base font-semibold text-fg">
+            {t('scheduledTasks.sources.title', 'Sources')}
           </h2>
-          <p className="mt-1 text-xs text-gray-600 dark:text-gray-400 sm:max-w-xl">
+          <p className="mt-1 text-xs text-fg-tertiary sm:max-w-xl">
             {help ||
               t(
-                'scheduledTasks.files.help',
-                'Reference documents or templates every run can read, for example a style guide, a report template or a price list. They stay until you remove them or delete the task.'
+                'scheduledTasks.sources.help',
+                'What every run can read: files, texts, websites, documents of connected systems, and projects. They stay until you remove them or delete the task.'
               )}
           </p>
         </div>
-        <div className="shrink-0">
-          <input
-            ref={inputRef}
-            type="file"
-            multiple
-            hidden
-            onChange={handlePick}
-            data-testid="task-files-input"
-          />
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            disabled={busy !== null || textOnlyMode}
-            className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm font-medium text-gray-800 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50"
-          >
-            <Icon name="paper-clip" size="sm" />
-            {t('scheduledTasks.files.add', 'Attach files')}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setError(null);
+            setAdding(true);
+          }}
+          disabled={projectsLoading && !projectsConfig}
+          data-testid="task-sources-add"
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-md border border-gray-300 dark:border-gray-600 px-3 py-1.5 text-sm font-medium text-gray-800 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50"
+        >
+          <Icon name="plus" size="sm" />
+          {t('scheduledTasks.sources.add', 'Add source')}
+        </button>
       </div>
 
-      {textOnlyMode && (
-        <p className="text-xs text-amber-700 dark:text-amber-300">
-          {t(
-            'scheduledTasks.files.textOnlyMode',
-            'This installation keeps only extracted text, so files cannot be attached to tasks here.'
-          )}
-        </p>
-      )}
-      {status === 'loading' && (
+      {status === 'loading' && filesOn && (
         <output className="block text-sm text-gray-500">{t('common.loading', 'Loading…')}</output>
       )}
       {status === 'error' && (
-        <p className="text-sm text-red-600" role="alert">
+        <p className="text-sm text-danger" role="alert">
           {t('scheduledTasks.files.loadFailed', 'The attached files could not be loaded.')}
         </p>
       )}
-      {busy && (
-        <output className="block text-sm text-gray-600 dark:text-gray-300">
-          {t('scheduledTasks.files.uploading', 'Uploading {{name}}…', { name: busy })}
-        </output>
-      )}
       {error && (
-        <p className="text-sm text-red-600" role="alert" data-testid="task-files-error">
+        <p className="text-sm text-danger" role="alert" data-testid="task-files-error">
           {error}
+        </p>
+      )}
+      {projectsError && (
+        <p id={`${titleId}-error`} className="text-xs text-danger">
+          {projectsError}
         </p>
       )}
       {rows.length > 0 && (
         <ul className="divide-y divide-gray-200 dark:divide-gray-700 rounded-md border border-gray-200 dark:border-gray-700">
           {rows.map(row => (
-            <li key={row.key} className="flex items-center gap-3 px-3 py-2">
-              <span className="rounded bg-gray-200 dark:bg-gray-600 px-1 text-xs font-semibold text-gray-700 dark:text-gray-100">
-                {row.badge}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-gray-900 dark:text-gray-100">
-                  {row.name}
-                </span>
-                <span className="block truncate text-xs text-gray-600 dark:text-gray-400">
-                  {row.detail}
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={row.onRemove}
-                className="shrink-0 p-1 text-gray-500 hover:text-red-600"
-                aria-label={t('scheduledTasks.files.remove', 'Remove {{name}}', { name: row.name })}
-              >
-                <Icon name="trash" size="sm" />
-              </button>
-            </li>
+            <SourceRow key={row.key} row={row} />
           ))}
         </ul>
       )}
       {!taskId && staged.length > 0 && (
-        <p className="text-xs text-gray-600 dark:text-gray-400">
-          {t('scheduledTasks.files.stagedHint', 'The files are attached when you save the task.')}
+        <p className="text-xs text-fg-tertiary">
+          {t(
+            'scheduledTasks.sources.stagedHint',
+            'The sources are read and stored when you save the task.'
+          )}
         </p>
+      )}
+      {taskId && projectsChanged && (
+        <p className="text-xs text-fg-tertiary">
+          {t(
+            'scheduledTasks.sources.projectsHint',
+            'Save the task to keep the changes to its projects.'
+          )}
+        </p>
+      )}
+      {adding && (
+        <TaskSourceDialog
+          taskId={taskId}
+          onClose={() => setAdding(false)}
+          onAdd={add}
+          onAdded={item => {
+            load();
+            if (item?.name) {
+              announce(t('scheduledTasks.sources.added', '{{name}} added', { name: item.name }));
+            }
+          }}
+          sources={sources}
+          projectIds={projectIds}
+          onAddProject={addProject}
+          app={app}
+          config={projectsEnabled ? projectsConfig : null}
+          uploads={uploads}
+          assigned={assigned}
+        />
       )}
     </section>
   );

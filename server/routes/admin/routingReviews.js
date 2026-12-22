@@ -12,6 +12,10 @@
  *   POST /api/admin/routing-reviews/:id/_approve  { note? }                → the request
  *   POST /api/admin/routing-reviews/:id/_reject   { rejectReason, note? }  → the request
  *
+ * Admins see and decide every request. Members of a reviewer group
+ * (`review.reviewers`, #4515) see and decide only the requests in their
+ * scope; any other request answers 404, as if it did not exist.
+ *
  * Reading a request's shared copy is an audit entry of its own (`read`), as
  * is each download of an original and every decision (`requestDecision`). Nobody decides their own request.
  * An approval lets the chat use the model up to the level the admin saw for
@@ -21,7 +25,6 @@
  * @module routes/admin/routingReviews
  */
 import configCache from '../../configCache.js';
-import { adminAuth } from '../../middleware/adminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { createHash } from 'node:crypto';
 import { logAudit, logAuditDurably } from '../../services/AuditLogService.js';
@@ -39,10 +42,29 @@ import {
   REVIEW_LIMITS,
   REVIEW_STATUSES
 } from '../../services/routing/RoutingReviewService.js';
+import { inReviewerScope } from '../../services/routing/reviewers.js';
+import { routingReviewerAuth } from '../../middleware/routingReviewerAuth.js';
 import { detectPatterns } from '../../../shared/guardrails/detect.js';
 import { BUILTIN_KINDS } from '../../../shared/guardrails/kinds.js';
 
 const BUILTIN = new Set(BUILTIN_KINDS);
+
+/** Whether the caller acts as an administrator or as a member of a reviewer group. */
+function actingAsOf(req) {
+  return req.reviewerScopes === 'all' ? 'admin' : 'reviewer';
+}
+
+/** The scope check `decide()` runs on the record it writes. */
+function scopeCheckOf(req) {
+  return req.reviewerScopes === 'all'
+    ? null
+    : review => inReviewerScope(review, req.reviewerScopes);
+}
+
+/** A request outside the caller's scope is answered as if it did not exist. */
+function inScopeOrNull(req, review) {
+  return review && inReviewerScope(review, req.reviewerScopes) ? review : null;
+}
 
 function reviewSettings() {
   const review = configCache.getModelRouting?.()?.review || {};
@@ -108,9 +130,11 @@ function languageOf(req) {
 
 /** The request without its shared copy, as the list shows it. */
 function listView(review, language) {
-  const { content, ...rest } = review;
+  const { content, requester, ...rest } = review;
   return {
     ...rest,
+    // Who asked; their groups stay on the server (reviewer scopes read them).
+    requester: { id: requester?.id, name: requester?.name },
     modelName: modelNameOf(review.modelId, language),
     hasContent: content === undefined ? Boolean(review.hasContent) : Boolean(content)
   };
@@ -132,18 +156,24 @@ export default function registerAdminRoutingReviewRoutes(app) {
    *     tags:
    *       - Admin - Model routing
    *     responses:
-   *       200: { description: "{ items, nextCursor: null, openCount }" }
+   *       200: { description: "{ items, nextCursor: null, openCount, levelNames }" }
    */
-  app.get(buildServerPath('/api/admin/routing-reviews'), adminAuth, async (req, res) => {
+  app.get(buildServerPath('/api/admin/routing-reviews'), routingReviewerAuth, async (req, res) => {
     const language = languageOf(req);
-    const items = await getRoutingReviewService().list({
-      retentionDays: reviewSettings().retentionDays
-    });
+    const items = (
+      await getRoutingReviewService().list({
+        retentionDays: reviewSettings().retentionDays
+      })
+    ).filter(review => inReviewerScope(review, req.reviewerScopes));
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       items: items.map(review => listView(review, language)),
       nextCursor: null,
-      openCount: items.filter(review => review.status === REVIEW_STATUSES.OPEN).length
+      openCount: items.filter(review => review.status === REVIEW_STATUSES.OPEN).length,
+      // The levels' names by id, for a reviewer who cannot read the routing settings.
+      levelNames: Object.fromEntries(
+        (configCache.getModelRouting?.()?.levels || []).map(({ id, name }) => [id, name])
+      )
     });
   });
 
@@ -159,30 +189,37 @@ export default function registerAdminRoutingReviewRoutes(app) {
    *       200: { description: "The request with content, findings and ownRequest" }
    *       404: { description: No such request }
    */
-  app.get(buildServerPath('/api/admin/routing-reviews/:id'), adminAuth, async (req, res) => {
-    const id = reviewIdOf(req);
-    const review = await getRoutingReviewService().get(id, {
-      retentionDays: reviewSettings().retentionDays
-    });
-    if (!review) throw new ServiceError('REVIEW_NOT_FOUND', 'Approval request not found');
-    if (review.content) {
-      logAudit({
+  app.get(
+    buildServerPath('/api/admin/routing-reviews/:id'),
+    routingReviewerAuth,
+    async (req, res) => {
+      const id = reviewIdOf(req);
+      const review = inScopeOrNull(
         req,
-        action: 'read',
-        resource: 'modelRouting',
-        resourceId: review.id,
-        summary: 'Read the chat shared with an approval request',
-        details: { chatId: review.chatId, status: review.status }
+        await getRoutingReviewService().get(id, {
+          retentionDays: reviewSettings().retentionDays
+        })
+      );
+      if (!review) throw new ServiceError('REVIEW_NOT_FOUND', 'Approval request not found');
+      if (review.content) {
+        logAudit({
+          req,
+          action: 'read',
+          resource: 'modelRouting',
+          resourceId: review.id,
+          summary: 'Read the chat shared with an approval request',
+          details: { chatId: review.chatId, status: review.status, actingAs: actingAsOf(req) }
+        });
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ...listView(review, languageOf(req)),
+        content: review.content,
+        findings: findingsOf(review.content, review.kinds),
+        ownRequest: review.requester.id === String(req.user?.id)
       });
     }
-    res.setHeader('Cache-Control', 'no-store');
-    res.json({
-      ...listView(review, languageOf(req)),
-      content: review.content,
-      findings: findingsOf(review.content, review.kinds),
-      ownRequest: review.requester.id === String(req.user?.id)
-    });
-  });
+  );
 
   /**
    * @swagger
@@ -203,7 +240,7 @@ export default function registerAdminRoutingReviewRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/routing-reviews/:id/files/:fileId'),
-    adminAuth,
+    routingReviewerAuth,
     async (req, res) => {
       const id = reviewIdOf(req);
       const { fileId } = req.params;
@@ -215,7 +252,7 @@ export default function registerAdminRoutingReviewRoutes(app) {
         (review?.content?.messages || [])
           .flatMap(message => message.files || [])
           .find(file => file.fileId === fileId) || null;
-      const review = await service.get(id, { retentionDays });
+      const review = inScopeOrNull(req, await service.get(id, { retentionDays }));
       if (!review) throw new ServiceError('REVIEW_NOT_FOUND', 'Approval request not found');
       const shared = sharedFile(review);
       if (!shared) throw new ServiceError('NOT_FOUND', 'File not found');
@@ -239,7 +276,8 @@ export default function registerAdminRoutingReviewRoutes(app) {
         );
       }
       // Withdrawn or deleted while the file was read: the access has ended.
-      if (!sharedFile(await service.get(id, { retentionDays }))) {
+      // Filed again since, the record may lie outside the caller's scope now.
+      if (!sharedFile(inScopeOrNull(req, await service.get(id, { retentionDays })))) {
         throw new ServiceError('REVIEW_NOT_FOUND', 'Approval request not found');
       }
       // The file leaves only once its download is on disk in the audit log.
@@ -250,7 +288,12 @@ export default function registerAdminRoutingReviewRoutes(app) {
           resource: 'modelRouting',
           resourceId: review.id,
           summary: 'Downloaded a file shared with an approval request',
-          details: { chatId: review.chatId, fileId, status: review.status }
+          details: {
+            chatId: review.chatId,
+            fileId,
+            status: review.status,
+            actingAs: actingAsOf(req)
+          }
         });
       } catch {
         throw new ServiceError(
@@ -286,7 +329,7 @@ export default function registerAdminRoutingReviewRoutes(app) {
    */
   app.post(
     buildServerPath('/api/admin/routing-reviews/:id/_approve'),
-    adminAuth,
+    routingReviewerAuth,
     async (req, res) => {
       const id = reviewIdOf(req);
       const note = noteOf(req);
@@ -294,16 +337,22 @@ export default function registerAdminRoutingReviewRoutes(app) {
         decision: REVIEW_STATUSES.APPROVED,
         admin: req.user,
         note,
-        approvalDays: reviewSettings().approvalDays
+        approvalDays: reviewSettings().approvalDays,
+        authorize: scopeCheckOf(req)
       });
-      recordRoutingReview({ outcome: 'approved' });
+      recordRoutingReview({ outcome: 'approved', decidedAs: actingAsOf(req) });
       logAudit({
         req,
         action: 'requestDecision',
         resource: 'modelRouting',
         resourceId: review.id,
         summary: `Approved ${review.modelId} for a chat of ${review.requester.id} until ${review.approvedUntil}`,
-        details: { modelId: review.modelId, level: review.level, chatId: review.chatId }
+        details: {
+          modelId: review.modelId,
+          level: review.level,
+          chatId: review.chatId,
+          actingAs: actingAsOf(req)
+        }
       });
       void tellRequester(review);
       res.json(listView(review, languageOf(req)));
@@ -326,7 +375,7 @@ export default function registerAdminRoutingReviewRoutes(app) {
    */
   app.post(
     buildServerPath('/api/admin/routing-reviews/:id/_reject'),
-    adminAuth,
+    routingReviewerAuth,
     async (req, res) => {
       const id = reviewIdOf(req);
       const note = noteOf(req);
@@ -341,16 +390,22 @@ export default function registerAdminRoutingReviewRoutes(app) {
         decision: REVIEW_STATUSES.REJECTED,
         admin: req.user,
         note,
-        rejectReason
+        rejectReason,
+        authorize: scopeCheckOf(req)
       });
-      recordRoutingReview({ outcome: 'rejected' });
+      recordRoutingReview({ outcome: 'rejected', decidedAs: actingAsOf(req) });
       logAudit({
         req,
         action: 'requestDecision',
         resource: 'modelRouting',
         resourceId: review.id,
         summary: `Rejected ${review.modelId} for a chat of ${review.requester.id} (${rejectReason})`,
-        details: { modelId: review.modelId, level: review.level, chatId: review.chatId }
+        details: {
+          modelId: review.modelId,
+          level: review.level,
+          chatId: review.chatId,
+          actingAs: actingAsOf(req)
+        }
       });
       void tellRequester(review);
       res.json(listView(review, languageOf(req)));

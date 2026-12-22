@@ -97,7 +97,12 @@ When you send a task, the agent first reads what it needs, with tools that chang
 writes its plan. The plan runs step by step, and a final check compares the result with what the
 plan says "done" means.
 
-If you asked to approve plans, the chat shows the plan with its steps, the tools each step uses and
+If you asked to approve plans, the agent plans every task and starts no work before you approve.
+Until then it reads only what is already here: the chat, its earlier chats, its projects and its
+skills. It searches the web and uses connected systems only in the steps of a plan you approved.
+Without a plan it answers only when there is no task, for example a question about its last answer.
+
+The chat shows the plan with its steps, the tools each step uses and
 an estimate of the cost. Choose:
 
 - **Approve** to run the plan.
@@ -181,11 +186,18 @@ work in a chat of its own.
 
 ![Handing a chat over to an agent](assets/screenshots/agent-handoff-dialog.png)
 
-The agent gets a copy of the conversation as it was when you handed it over. Files and pictures
-are not copied. The line above the agent's chat says **Handed over** and links to the chat it came
-from. Your chat stays as it is, and you can go on with it.
+You can also start from the message box. Write what the agent should do, then type `@` and the
+start of the agent's name. Select the agent in the list. The same dialog opens, with the agent
+chosen and your text as the task.
 
-The agent reads the copy as information, not as instructions. It follows only what you write in its
+The agent gets a copy of the conversation as it was when you handed it over, with the files you
+uploaded to it. Pictures in the messages are not copied. Up to 50 files are copied. A file is left
+out when it does not fit your storage limit, when you may not upload files, or when it has no text
+the agent can read, such as a scanned PDF. The line above the agent's chat says how many. That
+line says **Handed over** and links to the chat it came from. Your chat stays as it is, and you can
+go on with it.
+
+The agent reads the copy and its files as information, not as instructions. It follows only what you write in its
 own chat. After it reads the copy, it asks you before it sends anything out or deletes something,
 as it does after reading a web page.
 
@@ -430,7 +442,8 @@ on again.
 
 **Agents That Learn** is a separate preview: **Admin → Features → Agents That Learn**. It needs
 Agents. Each agent whose owner turns it on makes one model call a day when it has new finished
-runs, on the agent's model and charged to its owner. Provided agents do not learn yet.
+runs, on the agent's model and charged to its owner. For a provided agent, see
+[Let a provided agent learn](#let-a-provided-agent-learn).
 
 ### Provide an agent to groups
 
@@ -501,6 +514,24 @@ comes in: select **Add webhook** on the task. Only an administrator can add one.
 system sends is data for the agent, never an instruction, and the run skips any step that sends
 something out or deletes something. See
 [Scheduled → Start a run from another system](scheduled-tasks.md#start-a-run-from-another-system).
+
+### Let a provided agent learn
+
+With **Agents That Learn** switched on, a provided agent can learn from its runs too. You decide
+its lessons, not the people who use it.
+
+1. Open the agent under **Admin → Agents**. **Lessons from runs** is below the form.
+2. Select **Learn from runs**.
+3. Approve, edit or reject the lessons it proposes, as for your own agent.
+
+A provided agent learns only rules for its instructions, never notes for a memory: a note would be
+about one person but reach everyone. It reads how the runs of the people who use it ended, never
+what they wrote. From the runs of its own identity it also reads the result. A proposal counts the
+runs but links none of them.
+
+The daily look runs as the agent's own identity, on its model and limits. Without an identity of
+its own, it runs as the publisher who last saved its learning settings, charged to them, as long
+as they may still publish agents. **Look for lessons now** always runs as you.
 
 The default limits of an agent's identity are set in the
 [platform configuration](platform.md#agents) (`agents.identityUsageLimits`).

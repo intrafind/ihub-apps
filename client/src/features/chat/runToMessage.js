@@ -221,6 +221,8 @@ function addToolSideChannels(extras, run) {
   if (run.guardrailNotices?.length) extras.guardrailNotices = run.guardrailNotices;
   // How full the context window is, as the server counts it — tool results included.
   if (run.context) extras.context = run.context;
+  // The tokens the answer used, all its tool rounds included.
+  if (run.usage) extras.usage = run.usage;
   if (run.searchStatus !== null && run.searchStatus !== undefined) {
     extras.searchStatus = run.searchStatus;
   }

@@ -7,6 +7,8 @@ import { Link } from 'react-router-dom';
 import Icon from '../../../shared/components/Icon';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { usePopoverPanel } from '../hooks/usePopoverPanel';
+import { tokenPair } from '../context/chatTokens';
+import useChatTokenUsage from '../context/useChatTokenUsage';
 import { routerOf, routingSentence } from '../utils/routingReason';
 import { ProvenanceDetails } from './ProvenanceInfo';
 import ProviderMark from './ProviderMark';
@@ -237,6 +239,37 @@ function provenanceRecords(provenance, images) {
 }
 
 /**
+ * The tokens the whole chat has used, its sub-agents included, on one line.
+ * The split is in the panel of the ring below the chat input. Nothing for a
+ * chat whose usage cannot be read (a shared or an unsaved one).
+ */
+function ChatTokens({ chatId }) {
+  const { t, i18n } = useTranslation();
+  const { usage, loading } = useChatTokenUsage({ chatId, enabled: Boolean(chatId) });
+  const total = tokenPair(usage);
+  if (!loading && !total) return null;
+  return (
+    <Section title={t('chat.tokens.section', 'Tokens')} testId="answer-basis-tokens">
+      <dl className="m-0 flex items-start justify-between gap-3 text-fg-secondary">
+        <dt className="min-w-0">{t('chat.tokens.title', 'Used in this chat')}</dt>
+        <dd
+          className="m-0 shrink-0 whitespace-nowrap tabular-nums"
+          aria-busy={loading || undefined}
+        >
+          {total
+            ? t('chat.tokens.inOut', {
+                input: total.inputTokens.toLocaleString(i18n?.language),
+                output: total.outputTokens.toLocaleString(i18n?.language),
+                defaultValue: '{{input}} in · {{output}} out'
+              })
+            : '…'}
+        </dd>
+      </dl>
+    </Section>
+  );
+}
+
+/**
  * "About this answer": what the answer is, what it is based on, what was left
  * out, and the record of it. A non-modal dialog like the other disclosures:
  * Escape closes it and returns the focus to the chip.
@@ -348,6 +381,8 @@ function BasisPopover({
           <NotUsedList projects={unused} t={t} />
         </Section>
       )}
+
+      <ChatTokens chatId={chatId} />
 
       {records.length > 0 && (
         <Section

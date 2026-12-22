@@ -426,7 +426,14 @@ describe('where a sub-agent stands, for the chat and the Activity page', () => {
     assert.deepEqual(runningSubAgentsOf(parent.runId), [], 'no longer working');
 
     const frame = await completedFrame(parent.runId, 'call-1', result);
-    assert.deepEqual(frame.data.child, {
+    const { tokens, ...child } = frame.data.child;
+    assert.ok(tokens.inputTokens > 0 && tokens.outputTokens > 0, 'what its model calls used');
+    // The same calls, on its hidden chat and in the parent chat's total.
+    assert.deepEqual(hidden.tokenUsage.answers, tokens);
+    await getChatRepository().writeTokenUsage(parent.chatId);
+    const { tokenUsage } = await getChatRepository().getChat(parent.chatId);
+    assert.deepEqual(tokenUsage.subAgents, { ...tokens, count: 1 });
+    assert.deepEqual(child, {
       runId: childRunId,
       title: TASK,
       state: 'completed',

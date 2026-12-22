@@ -309,13 +309,14 @@ function countUnreadable(item, reason, ctx) {
 /**
  * The page routes' policy (`authRequired`, `allowedGroups` on the page in
  * `ui.pages`), applied to the reader of a page item: a project is not a way
- * round a page's own access control, whoever added the item.
+ * round a page's own access control, whoever added the item. A page attached
+ * to a scheduled task (`chatFiles/webSources.js`) follows the same rule.
  *
  * @param {string} pageId
  * @param {Object|null|undefined} user
  * @param {Object} where
  */
-function assertPageReadable(pageId, user, where) {
+export function assertPageReadable(pageId, user, where) {
   const page = configCache.getUI?.()?.data?.pages?.[pageId];
   if (!page) throw new KnowledgeError('SOURCE_GONE', `Page ${pageId} does not exist`, where);
   const anonymous = !user || user.id === 'anonymous' || user.anonymous === true;

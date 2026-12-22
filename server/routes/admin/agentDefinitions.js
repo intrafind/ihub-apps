@@ -31,6 +31,13 @@
  *
  * | `GET /api/admin/agents/identity-groups` | `{ items, nextCursor }`: the groups an identity can act with (admin only) |
  *
+ * With the feature `agentLearning`, a provided agent learns from its runs as a
+ * personal agent does (`agents/learningJob.js`), and its publishers decide the
+ * lessons: `GET …/{agentId}/lessons`, `POST …/lessons/_collect`, `POST
+ * …/lessons/{lessonId}/_approve` and `_reject`. A save with learning on keeps
+ * a snapshot of the publisher, whom the nightly pass runs as when the agent has
+ * no identity of its own.
+ *
  * @module routes/admin/agentDefinitions
  */
 import { z } from 'zod';
@@ -74,6 +81,15 @@ import runLog from '../../services/loop/RunLog.js';
 import { AGENT_CONTENT_KEYS, agentContentSchema } from '../../validators/agentDefinitionSchema.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { findUserByIdentifier, loadUsers } from '../../utils/userManager.js';
+import { AGENT_LEARNING_FEATURE, learningOf } from '../../../shared/agentLearning.js';
+import { getAgentLessonStore, isLessonId } from '../../services/agents/agentLessons.js';
+import { decideLesson, runLearningPass } from '../../services/agents/learningJob.js';
+import {
+  LESSON_ORDER,
+  lessonApprovalSchema,
+  lessonView
+} from '../../services/agents/lessonView.js';
+import { userAppOwnerSnapshot } from '../../services/userApps/userAppAccess.js';
 import { localUsersFile } from '../../utils/contentsPath.js';
 
 const NOT_FOUND = 'Agent not found';
@@ -357,6 +373,8 @@ function providedView(agent) {
   return {
     ...agentView(agent),
     provided: true,
+    // Whether it learns from its runs (feature `agentLearning`); its publishers decide.
+    learning: learningOf(agent.content),
     runsAs: own ? 'agent' : 'user',
     identity: own
       ? {
@@ -446,6 +464,20 @@ const patchSchema = z
   .passthrough();
 
 /**
+ * With learning on, keep a snapshot of the publisher who saved it: the nightly
+ * pass of an agent without an identity of its own runs as them.
+ */
+async function rememberLearner(req, repo, agent) {
+  if (!agent?.content?.learning?.enabled) return agent;
+  return (await repo.refreshOwnerSnapshot(agent.id, userAppOwnerSnapshot(req.user))) || agent;
+}
+
+/** A display name of the person deciding a lesson. */
+function actorOf(user) {
+  return { id: String(user.id), name: String(user.name || user.username || user.id) };
+}
+
+/**
  * @param {import('express').Express} app
  */
 export default function registerAdminAgentDefinitionRoutes(app) {
@@ -503,6 +535,7 @@ export default function registerAdminAgentDefinitionRoutes(app) {
     }
     audit(req, 'create', agent);
     agent = await applyIdentityChange(req, repo, agent, identity);
+    agent = await rememberLearner(req, repo, agent);
     sendCreated(res, `${base}/${segment(agent.id)}`, providedView(agent));
   });
 
@@ -627,6 +660,7 @@ export default function registerAdminAgentDefinitionRoutes(app) {
     }
     audit(req, 'update', agent);
     agent = await applyIdentityChange(req, repo, agent, identity);
+    if (changes.learning !== undefined) agent = await rememberLearner(req, repo, agent);
     res.json(providedView(agent));
   });
 
@@ -677,4 +711,115 @@ export default function registerAdminAgentDefinitionRoutes(app) {
       });
     }
   );
+  /**
+   * @swagger
+   * /api/admin/agents/{agentId}/lessons:
+   *   get:
+   *     summary: The lessons the learning job found in a provided agent's runs
+   *     description: >-
+   *       Needs `publishAgents` and the feature `agentLearning`. Answers `{ items, nextCursor, learning, lastPassAt, lastOutcome }` as for a personal agent. A provided agent learns only instructions, and every run is a count (`othersRuns`): its runs belong to the people who use it or to its own identity.
+   *     tags:
+   *       - Admin - Agents
+   * /api/admin/agents/{agentId}/lessons/_collect:
+   *   post:
+   *     summary: Look for lessons in a provided agent's runs now
+   *     description: >-
+   *       With learning turned on. Runs one pass on the agent's model and the caller's quota and answers `{ outcome, proposed, found, runs }`. `LEARNING_BUSY` (409), `LEARNING_NO_MODEL` (409).
+   *     tags:
+   *       - Admin - Agents
+   * /api/admin/agents/{agentId}/lessons/{lessonId}/_approve:
+   *   post:
+   *     summary: Approve a lesson of a provided agent
+   *     description: >-
+   *       Body `text` (optional): the lesson as the publisher edited it. The instruction is added to the agent's instructions as a new version. Answers `{ lesson, agentVersion }`.
+   *     tags:
+   *       - Admin - Agents
+   * /api/admin/agents/{agentId}/lessons/{lessonId}/_reject:
+   *   post:
+   *     summary: Reject a lesson of a provided agent
+   *     description: >-
+   *       Answers `{ lesson }`.
+   *     tags:
+   *       - Admin - Agents
+   */
+  const learningGate = [...gate, requireFeature(AGENT_LEARNING_FEATURE)];
+
+  app.get(
+    buildServerPath(`${base}/:agentId/lessons`),
+    ...learningGate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const agent = await loadProvided(req, repo);
+      const store = getAgentLessonStore();
+      const [lessons, state] = await Promise.all([store.list(agent.id), store.getState(agent.id)]);
+      const learning = learningOf(agent.content);
+      const items = lessons
+        .map(lesson => lessonView(lesson, learning, { links: false }))
+        .sort(
+          (a, b) =>
+            (LESSON_ORDER[a.status] ?? 9) - (LESSON_ORDER[b.status] ?? 9) ||
+            String(b.lastSeenAt || '').localeCompare(String(a.lastSeenAt || ''))
+        );
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        items,
+        nextCursor: null,
+        learning,
+        lastPassAt: state.lastPassAt || null,
+        lastOutcome: state.lastOutcome || null
+      });
+    }
+  );
+
+  app.post(
+    buildServerPath(`${base}/:agentId/lessons/_collect`),
+    ...learningGate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const agent = await loadProvided(req, repo);
+      if (!learningOf(agent.content).enabled) {
+        throw new ServiceError('VALIDATION_FAILED', 'Turn learning on for this agent first');
+      }
+      const result = await runLearningPass(agent, { user: req.user, trigger: 'owner' });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(result);
+    }
+  );
+
+  for (const decision of ['approve', 'reject']) {
+    app.post(
+      buildServerPath(`${base}/:agentId/lessons/:lessonId/_${decision}`),
+      ...learningGate,
+      publishAgentsAuth,
+      async (req, res) => {
+        const { repo, settings } = requirePublisher(req);
+        const agent = await loadProvided(req, repo);
+        if (!isLessonId(req.params.lessonId)) {
+          throw new ServiceError('LESSON_NOT_FOUND', 'Lesson not found');
+        }
+        const body = decision === 'approve' ? lessonApprovalSchema.parse(req.body || {}) : {};
+        const result = await decideLesson(agent, req.params.lessonId, {
+          decision,
+          text: body.text,
+          actor: actorOf(req.user),
+          repo,
+          maxVersions: settings.maxVersions
+        });
+        logAudit({
+          req,
+          action: 'update',
+          resource: 'agent',
+          resourceId: agent.id,
+          summary: `${decision === 'approve' ? 'Approved' : 'Rejected'} lesson ${result.lesson.id} of provided agent ${agent.id}`
+        });
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json({
+          lesson: lessonView(result.lesson, learningOf(result.agent.content), { links: false }),
+          ...(decision === 'approve' ? { agentVersion: result.agent.version } : {})
+        });
+      }
+    );
+  }
 }

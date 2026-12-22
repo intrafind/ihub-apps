@@ -60,6 +60,7 @@ import { isFeatureEnabled, requireFeature } from '../featureRegistry.js';
 import configCache from '../configCache.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
+import logger from '../utils/logger.js';
 import {
   canUserAccessResource,
   enhanceUserWithPermissions,
@@ -84,6 +85,7 @@ import { isAgentId } from '../../shared/agentDefinition.js';
 import { AGENT_LEARNING_FEATURE, learningOf } from '../../shared/agentLearning.js';
 import { getAgentLessonStore, isLessonId } from '../services/agents/agentLessons.js';
 import { decideLesson, runLearningPass } from '../services/agents/learningJob.js';
+import { LESSON_ORDER, lessonApprovalSchema, lessonView } from '../services/agents/lessonView.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import runLog from '../services/loop/RunLog.js';
@@ -94,8 +96,11 @@ import {
   MAX_TITLE_LENGTH
 } from '../services/chat/ChatRepository.js';
 import { getAgentChatIndex } from '../services/agents/agentChats.js';
+import { chatFilePolicy } from '../services/chatFiles/chatFilePolicy.js';
+import { withUserFileLimit } from '../services/quota/quotaService.js';
 import {
   getAgentHandoffStore,
+  copyHandoffFiles,
   handoffField,
   handoffMessages,
   transcriptOf
@@ -429,6 +434,47 @@ async function frozenHandoff(req, sourceChatId, repository) {
   return { sourceChat: read.chat, transcript: transcriptOf(handed) };
 }
 
+/**
+ * Copy the files of the chat handed over into the agent chat, which exists by
+ * now, and note on it how many went. The files are read by chat id: if the
+ * chat handed over was deleted and another made under its id while they were
+ * read, they are not the files of the chat the caller was allowed to hand
+ * over, and the agent chat is removed again.
+ */
+async function copyFilesOfHandoff({ req, repository, handing, chat, owner }) {
+  const source = handing.sourceChat;
+  const sameSource = current =>
+    Boolean(current) &&
+    current.ownerId === source.ownerId &&
+    current.createdAt === source.createdAt;
+  let files;
+  try {
+    files = await copyHandoffFiles({
+      store: repository.fileStore(),
+      from: repository.fileScope(source.id),
+      to: repository.fileScope(chat.id),
+      ownerId: owner.id,
+      // The caller's own limit, as their upload would have.
+      policy: withUserFileLimit(chatFilePolicy(), req.user),
+      log: logger
+    });
+    if (!sameSource(await repository.getChat(source.id))) {
+      throw new ServiceError('NOT_FOUND', 'Chat not found');
+    }
+  } catch (error) {
+    // The chat takes its transcript and any copies with it.
+    await repository.deleteChat(chat.id).catch(() => {});
+    throw error;
+  }
+  if (files.copied === 0 && files.skipped === 0) return chat;
+  const handoff = handoffField({
+    sourceChat: source,
+    messageCount: handing.transcript.messageCount,
+    files
+  });
+  return (await repository.updateChat(chat.id, { handoff })) || { ...chat, handoff };
+}
+
 /** The body of `PUT /api/agents/{agentId}/memory`. */
 const memorySchema = z
   .object({
@@ -529,44 +575,6 @@ function audit(req, action, agent) {
     summary: `${action} agent ${agent.id} (version ${agent.version})`
   });
 }
-
-/** The body of approving a lesson: the text as the owner edited it, if they did. */
-const lessonApprovalSchema = z
-  .object({ text: z.string().max(2000).transform(stripHiddenCharacters).optional() })
-  .strict();
-
-/**
- * A lesson as its owner sees it: how often it was seen within the window, and
- * links only to the owner's own runs; the runs of others as a count.
- */
-function lessonView(lesson, learning, now = Date.now()) {
-  const from = now - learning.windowDays * 24 * 60 * 60 * 1000;
-  const recent = (lesson.evidence || []).filter(entry => Date.parse(entry.endedAt) >= from);
-  return {
-    id: lesson.id,
-    kind: lesson.kind,
-    text: lesson.text,
-    why: lesson.why || '',
-    critical: lesson.critical === true,
-    status: lesson.status,
-    seenInRuns: recent.length,
-    runsNeeded: learning.minRuns,
-    ownRuns: recent
-      .filter(entry => entry.own)
-      .slice(0, 10)
-      .map(entry => ({ chatId: entry.chatId, endedAt: entry.endedAt })),
-    othersRuns: recent.filter(entry => !entry.own).length,
-    firstSeenAt: lesson.firstSeenAt || null,
-    lastSeenAt: lesson.lastSeenAt || null,
-    proposedAt: lesson.proposedAt || null,
-    decidedAt: lesson.decidedAt || null,
-    ...(lesson.editedText ? { editedText: true } : {}),
-    ...(lesson.appliedVersion ? { appliedVersion: lesson.appliedVersion } : {})
-  };
-}
-
-/** Proposals first, then candidates, then decided lessons; newest first within each. */
-const LESSON_ORDER = { proposed: 0, candidate: 1, approved: 2, rejected: 3 };
 
 /**
  * @param {import('express').Express} app
@@ -895,6 +903,9 @@ export default function registerAgentRoutes(app) {
     }
     let chat;
     try {
+      // The chat before its files: a copy is then always under a chat its
+      // owner sees, deletes and an erasure finds, even if this request stops
+      // half-way.
       chat = await repository.ensureChat({
         chatId,
         ownerId: owner.id,
@@ -923,6 +934,7 @@ export default function registerAgentRoutes(app) {
       if (handing) await handoffs.remove(chatId).catch(() => {});
       throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
     }
+    if (handing) chat = await copyFilesOfHandoff({ req, repository, handing, chat, owner });
     if (!permissions.isOwner) await repo.markParticipant(agent.id, req.user.id, chat.ownerId);
     await getAgentChatIndex().upsert(agent.id, chatId, {
       ownerId: chat.ownerId,
@@ -937,7 +949,7 @@ export default function registerAgentRoutes(app) {
         action: 'create',
         resource: 'agentHandoff',
         resourceId: chatId,
-        summary: `Handed chat ${handing.sourceChat.id} over to agent ${agent.id} (${handing.transcript.messageCount} messages)`
+        summary: `Handed chat ${handing.sourceChat.id} over to agent ${agent.id} (${handing.transcript.messageCount} messages, ${chat.handoff?.fileCount || 0} files)`
       });
     }
     sendCreated(res, `/api/chats/${segment(chatId)}`, {

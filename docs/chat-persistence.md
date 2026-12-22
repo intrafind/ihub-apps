@@ -747,6 +747,8 @@ index can answer "list my chats" without scanning:
   status,               // 'active' | 'running' | 'error'
   temporary?,           // true for a chat that is not kept — see Temporary chats
   runIds: [],           // most recent 200, for the delete cascade
+  tokenUsage?,          // { answers, helpers, subAgents }: input and output tokens of every model call made for
+                        // the chat, answers since replaced included; clients read GET …/usage
   pendingConnect?,      // the call(s) that stopped on a missing connection, kept for 15 minutes so
                         // the connect can resume them once — see Integrations; never sent to clients
                         // (they get only { id, integrations, callIds, expiresAt })
@@ -873,6 +875,7 @@ with the other public API prefixes (500 requests/minute/IP by default).
 | `GET /api/chats/:chatId/artifacts` | What this chat's turns produced, newest first, as descriptors |
 | `GET /api/chats/:chatId/artifacts/:artifactId` | The bytes of one artifact, as its own media type |
 | `GET /api/chats/:chatId/artifacts/:artifactId/provenance` | What the provider embedded in a generated image (its Content Credentials); `404` when no record was kept |
+| `GET /api/chats/:chatId/usage` | The tokens the chat has used: `{ inputTokens, outputTokens, answers, helpers, subAgents }`. `answers` includes tool rounds, `helpers` are titles, summaries and checks, and `subAgents` has its own sums and `count`, and keeps them when the retention removes a sub-agent's own chat. Independent of usage tracking. A chat from before the count starts with what its stored answers and its sub-agents' runs used |
 | `PATCH /api/chats/:chatId` | `{ title }` — rename; capped at 200 characters and marked as user-set. `{ temporary: false }` — keep a temporary chat (there is no way back; not combinable with `projectId` or `attachedProjectIds`) |
 | `DELETE /api/chats/:chatId` | Erase the chat, its transcript and its runs                             |
 | `POST /api/chats/:chatId/messages` | Send one message and start its turn; see [Sending a message](#sending-a-message) |

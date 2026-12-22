@@ -870,7 +870,9 @@ export class ChatHost {
     // Every model call of the turn (the answer, its title) is recorded with
     // where it came from, in both positions of the kill switch; on the run
     // service the run context says it again for the loop's calls.
-    return withUsageAttribution(turnUsageAttribution(params), () => this._runTurnScoped(params));
+    return withUsageAttribution({ ...turnUsageAttribution(params), chatId: params?.chatId }, () =>
+      this._runTurnScoped(params)
+    );
   }
 
   /** {@link ChatHost#runTurn} inside the turn's usage attribution. @private */

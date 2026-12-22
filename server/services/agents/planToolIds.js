@@ -20,3 +20,14 @@ export const PLAN_CLOSE_STEP_TOOL_ID = 'plan_close_step';
 
 /** Every tool of planned mode. */
 export const PLAN_TOOL_IDS = Object.freeze([PLAN_SET_TOOL_ID, PLAN_CLOSE_STEP_TOOL_ID]);
+
+/**
+ * Whether the app is the chat of an agent whose owner approves each plan
+ * before it runs (`fromAgent.js` sets it).
+ *
+ * @param {Object|null|undefined} app
+ * @returns {boolean}
+ */
+export function waitsForPlanApproval(app) {
+  return app?.plannedMode?.approvalRequired === true;
+}
