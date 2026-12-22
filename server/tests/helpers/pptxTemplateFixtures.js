@@ -68,6 +68,13 @@ export async function addLayout(zip, baseName, name, shapes) {
   return target.split('/').pop();
 }
 
+/** The built-in template changed by `edit(zip)`, as a buffer. */
+export async function editedTemplate(edit) {
+  const zip = await JSZip.loadAsync(await buildBaseTemplate({}));
+  await edit(zip);
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
 /** The built-in template with the given extra layouts: `[baseName, name, shapes]`. */
 export async function templateWith(...layouts) {
   const zip = await JSZip.loadAsync(await buildBaseTemplate({}));

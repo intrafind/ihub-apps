@@ -503,15 +503,18 @@ The slides come from the slide plan the file carries (`customXml/ihubSource.xml`
 `server/services/documents/editableSource.js`) and the colours and fonts of its theme, so they
 need no server call and follow every `edit_pptx`. They show the same fields as the
 PowerPoint file (cards, steps, callouts, metrics, split bars, tables, charts as SVG, the
-diagrams, pictures, free shapes, two columns), in the template's colours and fonts; the
-template's own pictures and master graphics (a logo, a background) are not drawn. A slide on a
-template layout the model named is drawn as a content slide. The model's text is only ever
+diagrams, pictures, free shapes, two columns), in the template's colours and fonts. Each
+slide also has its template's look: the background, the logo, pictures and shapes of its
+slide master and layout, and the layout's boxes for the title, the subtitle, the content,
+the footer and the slide number, read from the file. Template pictures in PNG, JPEG, GIF,
+WebP or SVG are drawn (up to 4 MB each); other formats, such as EMF, and freely drawn shapes
+are left out. A template that cannot be read leaves iHub's own layout. The model's text is only ever
 shown as text, and pictures only as the inline `data:image/…` URIs the PowerPoint builder
 takes. A file without a slide plan (uploaded, made from a script, or made before the plan was
 kept) says that it can only be downloaded.
 
 Code: `client/src/features/slides/` (`readDeck.js` reads the plan and the theme,
-`SlideView.jsx` draws a slide, `SlideChart.jsx` its chart, `SlideDeck.jsx` the list and the
+`readTemplateLook.js` the template's look, `TemplateLayer.jsx` draws it, `SlideView.jsx` a slide, `SlideChart.jsx` its chart, `SlideDeck.jsx` the list and the
 presenter), loaded on demand from `ArtifactPreview.jsx`.
 
 ### Keep chatting

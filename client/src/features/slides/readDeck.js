@@ -11,6 +11,9 @@
  * and presented in the browser; the PowerPoint file stays what is downloaded.
  */
 
+import { readTemplateLook } from './readTemplateLook';
+
+const MAX_SLIDES = 60;
 const SOURCE_PART = 'customXml/ihubSource.xml';
 const DECK_TOOL = 'create_pptx';
 
@@ -135,5 +138,24 @@ export async function readDeck(file) {
     .filter(name => /^ppt\/theme\/theme\d+\.xml$/.test(name))
     .sort((a, b) => Number(/(\d+)\.xml$/.exec(a)[1]) - Number(/(\d+)\.xml$/.exec(b)[1]))[0];
   const theme = parseTheme(themePart ? await zip.file(themePart).async('string') : null);
-  return deckOf(source, theme);
+  const deck = deckOf(source, theme);
+  if (!deck) return null;
+  // The template's look: drawn when it can be read, else the slides keep iHub's own layout.
+  try {
+    const parts = {
+      text: async part => (await zip.file(part)?.async('string')) ?? null,
+      base64: async part => (await zip.file(part)?.async('base64')) ?? null
+    };
+    // The PowerPoint builder keeps at most this many slides (`DECK_LIMITS.maxSlides`).
+    const count = Math.min(deck.slides.length, MAX_SLIDES);
+    const look = await readTemplateLook(parts, count, deck.theme.colors);
+    if (look) {
+      deck.look = look;
+      // The file's slide size wins over the plan's `aspectRatio`, which a template overrides.
+      deck.size = { widthPt: look.size.cx / 12700, ratio: look.size.cx / look.size.cy };
+    }
+  } catch {
+    // A template iHub cannot read is shown without its look.
+  }
+  return deck;
 }
