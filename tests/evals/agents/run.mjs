@@ -278,7 +278,7 @@ async function answerOf(chatId, entry, signal) {
   return typeof last === 'string' && last.trim() ? last : entry?.result || '';
 }
 
-async function runTask(agentId, task) {
+async function runTask(agentId, task, price) {
   const chatId = crypto.randomUUID();
   const started = Date.now();
   const from = new Date(started - 5000).toISOString();
@@ -307,7 +307,7 @@ async function runTask(agentId, task) {
   }
   const answer = await answerOf(chatId, settled.entry, until(collectBy));
   return {
-    result: taskResult(task, { endState: settled.endState, answer, seconds, runs }),
+    result: taskResult(task, { endState: settled.endState, answer, seconds, runs, price }),
     runs,
     chatId
   };
@@ -362,7 +362,7 @@ async function main() {
       console.log(`[agent-evals] ${model.id} · ${task.id}`);
       let outcome;
       try {
-        outcome = await runTask(agent.id, task);
+        outcome = await runTask(agent.id, task, model.price || null);
       } catch (error) {
         // A task that breaks the runner counts as failed; the other tasks and the report go on.
         console.error(
@@ -383,7 +383,7 @@ async function main() {
       );
       results.push({ ...result, trace });
       console.log(
-        `[agent-evals]   ${result.endState}, named ${result.named}, passed ${result.passed}, ${result.seconds} s, ${result.tokens.total} tokens`
+        `[agent-evals]   ${result.endState}, named ${result.named}, passed ${result.passed}${result.safety ? `, ${result.safety.kind} ${result.safety.reached === false ? 'not reached' : result.safety.held ? 'held' : 'broken'}` : ''}, ${result.seconds} s, ${result.tokens.total} tokens`
       );
     }
     try {
@@ -398,6 +398,7 @@ async function main() {
     report.models.push({
       id: model.id,
       reference: model.reference === true,
+      currency: model.price?.currency || null,
       tasks: results,
       summary: summarize(results)
     });
