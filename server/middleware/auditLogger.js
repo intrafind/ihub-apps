@@ -99,7 +99,12 @@ export function redact(value) {
  * @returns {string} empty when nothing is kept
  */
 export function auditBodySummary(body) {
-  if (Buffer.isBuffer(body)) return body.length > 0 ? ` bytes=${body.length}` : '';
+  if (Buffer.isBuffer(body)) {
+    // byteLength, not .length: the value comes from the request, and only a
+    // Buffer reaches this line.
+    const size = Buffer.byteLength(body);
+    return size > 0 ? ` bytes=${size}` : '';
+  }
   if (!body || typeof body !== 'object' || Object.keys(body).length === 0) return '';
   try {
     return ` body=${JSON.stringify(redact(body)).slice(0, 500)}`;

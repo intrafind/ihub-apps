@@ -144,8 +144,14 @@ export async function deleteAgentWithData(
   // A learning pass that was waiting for its model writes under this lease
   // only while the agent exists: once the record is gone, this sweep removes
   // what such a pass wrote before, and nothing comes back after it.
-  await withAgentLearningLock('lessons', agent.id, () =>
-    getAgentLessonStore().removeAgent(agent.id)
+  // The pass holds that lease only for its writes; a minute covers a slow store.
+  await withAgentLearningLock(
+    'lessons',
+    agent.id,
+    () => getAgentLessonStore().removeAgent(agent.id),
+    {
+      waitMs: 60_000
+    }
   ).catch(error =>
     logger.error('The lessons of a deleted agent were not removed', {
       component: COMPONENT,
