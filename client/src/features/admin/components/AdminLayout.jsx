@@ -91,10 +91,13 @@ function AdminLayoutInner() {
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <AdminSidebar />
 
+        {/* `relative`: an absolutely positioned descendant (an `sr-only` label far down
+            a long form) scrolls with this pane. Without it, the label stretches the
+            shell, and `scrollIntoView` then scrolls the whole shell away. */}
         <main
           ref={mainRef}
           id="admin-main-content"
-          className="flex-1 overflow-y-auto bg-gray-50 dark:bg-gray-950 focus:outline-hidden"
+          className="relative flex-1 overflow-y-auto bg-gray-50 dark:bg-gray-950 focus:outline-hidden"
           tabIndex={-1}
         >
           <AdminStorageAlert
