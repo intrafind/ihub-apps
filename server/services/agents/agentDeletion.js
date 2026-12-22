@@ -53,6 +53,29 @@ export async function countAgentData(agent, { index, memoryStore, chatOwnerId } 
 }
 
 /**
+ * Delete one chat of an agent with its runs, as `DELETE /api/chats/{chatId}` does.
+ *
+ * @param {Object} repository - The chat repository.
+ * @param {string} chatId
+ * @returns {Promise<void>}
+ */
+export async function deleteAgentChat(repository, chatId) {
+  const [{ stopChatJob }, { deleteChatWithCascade }, { default: runLog }, workflowState] =
+    await Promise.all([
+      import('../chat/chatTurnJob.js'),
+      import('../chat/chatDeletion.js'),
+      import('../loop/RunLog.js'),
+      import('../workflow/WorkflowStateRepository.js')
+    ]);
+  await stopChatJob(chatId, { code: 'CHAT_DELETED' });
+  await deleteChatWithCascade(repository, chatId, {
+    deleteRun: runId => runLog.deleteRun(runId),
+    removeWorkflowState: runId => workflowState.getWorkflowStateRepository().remove(runId),
+    component: 'AgentDeletion'
+  });
+}
+
+/**
  * Whether an index entry is filed under one of the chat owner ids: one id, or
  * the ids of one person in every identity mode (`agentResolution.chatOwnerIdsOf`).
  *

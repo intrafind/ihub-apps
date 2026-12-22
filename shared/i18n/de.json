@@ -12056,7 +12056,9 @@
         "tasks_one": "{{count}} geplante Aufgabe, die als dieser Agent läuft, wird pausiert.",
         "tasks_other": "{{count}} geplante Aufgaben, die als dieser Agent laufen, werden pausiert.",
         "confirm": "Agenten löschen"
-      }
+      },
+      "ownIdentity_one": "Läuft als eigene Identität · 1 Person liest mit",
+      "ownIdentity_other": "Läuft als eigene Identität · {{count}} lesen mit"
     },
     "agentEditor": {
       "newTitle": "Agenten bereitstellen",
@@ -12071,6 +12073,30 @@
       "open": {
         "model": "Modell",
         "skills": "Skills nutzen"
+      },
+      "identity": {
+        "title": "Läuft als",
+        "runsAsLabel": "Mit wessen Rechten seine geplanten Aufgaben laufen",
+        "asUser": "Die Person, der die Aufgabe gehört",
+        "asUserHint": "Eine geplante Aufgabe läuft mit den Rechten, Verbindungen und dem Verbrauch ihrer Besitzerin oder ihres Besitzers. So laufen Chats mit dem Agenten immer.",
+        "asItself": "Eigene Identität",
+        "asItselfHint": "Eine geplante Aufgabe läuft als der Agent, mit den Gruppen unten und eigenen Nutzungslimits, nie mit den Rechten oder Verbindungen einer Person. Nur Administratorinnen und Administratoren können eine Aufgabe so laufen lassen. Geplante Aufgaben anderer Personen, die schon als dieser Agent laufen, werden pausiert.",
+        "groups": "Gruppen seiner Identität",
+        "groupsHint": "Was der Agent nutzen darf, wenn er als er selbst läuft. Gruppen mit Administrationsrechten werden nicht angeboten.",
+        "groupsRequired": "Wählen Sie mindestens eine Gruppe.",
+        "limits": "Nutzungslimits seiner Identität",
+        "limitsHint": "Tokens über alle Modelle. Lassen Sie ein Feld leer, gilt die Vorgabe dieser Installation; -1 heißt ohne Limit.",
+        "perDay": "Tokens pro Tag",
+        "perMonth": "Tokens pro Monat",
+        "unlimited": "Ohne Limit",
+        "defaultLimit_one": "Vorgabe: {{amount}} Token",
+        "defaultLimit_other": "Vorgabe: {{amount}} Tokens",
+        "limitInvalid": "Geben Sie eine ganze Zahl ein, oder -1 für kein Limit.",
+        "readers": "Wer seine Chats liest",
+        "readersHint": "Diese Personen sehen die Chats seiner geplanten Aufgaben auf der Seite des Agenten und antworten, wenn eine Aufgabe auf eine Freigabe oder Antwort wartet. Administratorinnen und Administratoren können die Chats lesen und eine Aufgabe stoppen, aber nicht antworten.",
+        "readerUsers": "Personen (Benutzernamen oder E-Mail-Adressen, durch Kommas getrennt)",
+        "readerUsersPlaceholder": "zum Beispiel jane.doe, max.mustermann",
+        "readerGroups": "Gruppen"
       }
     },
     "modelRouting": {
@@ -15522,7 +15548,8 @@
       "detachConfirm": "Lösen",
       "saveFailed": "Die Aufgabe konnte nicht geändert werden.",
       "loadFailed": "Ihre Agenten konnten nicht geladen werden. Schließen Sie dies und öffnen Sie es erneut, um es noch einmal zu versuchen.",
-      "agentTools": "Die Werkzeuge des Agenten, wie sie beim Agenten eingestellt sind"
+      "agentTools": "Die Werkzeuge des Agenten, wie sie beim Agenten eingestellt sind",
+      "ownIdentityOption": "{{name}} (läuft als eigene Identität)"
     }
   },
   "memoryEditor": {
@@ -16995,6 +17022,7 @@
     "WORKFLOW_TRIGGER_PAUSED": "Dieser Webhook ist angehalten.",
     "AGENTS_NOT_ALLOWED": "Sie dürfen keine Agenten nutzen. Bitten Sie Ihre Administration um die Berechtigung Agenten nutzen.",
     "AGENT_UNATTENDED_NOT_ALLOWED": "Dieser Agent kann nicht laufen, während Sie abwesend sind: Sie dürfen keine unbeaufsichtigte Ausführung nutzen.",
+    "AGENT_IDENTITY_ADMIN_ONLY": "Nur Administratorinnen und Administratoren können einem Agenten eine eigene Identität geben oder eine Aufgabe als dieser laufen lassen.",
     "AGENT_NOT_FOUND": "Diesen Agenten gibt es nicht, oder Sie können ihn nicht öffnen.",
     "GOAL_NOT_AVAILABLE": "Dieser Chat kann nicht bis zum Ziel arbeiten: Er muss ein Chat mit einem Agenten sein und eine Nachricht haben, und die Funktion muss eingeschaltet sein.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "Ein Agent mit festem Ablauf startet seinen Workflow nur mit einer neuen Nachricht.",
@@ -18370,6 +18398,11 @@
       "saved": "Ihre Einstellungen wurden gespeichert.",
       "saveFailed": "Ihre Einstellungen konnten nicht gespeichert werden.",
       "loadFailed": "Ihre Einstellungen konnten nicht geladen werden."
+    },
+    "identity": {
+      "runsAsItself": "Läuft als eigene Identität",
+      "scheduledRunsAsItself": "Geplante Aufgaben laufen als eigene Identität",
+      "readerNote": "Eine Administratorin oder ein Administrator lässt Sie die Chats lesen, die dieser Agent als eigene Identität führt, und antworten, wenn er auf Sie wartet. Chats mit ihm starten können Sie nicht."
     },
     "templates": {
       "title": "Mit einer Vorlage beginnen",

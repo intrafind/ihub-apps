@@ -139,6 +139,15 @@ export default function AdminAgentsPage() {
                       })
                     : t('admin.agents.noOpenFields')}
                 </p>
+                {agent.runsAs === 'agent' && (
+                  <p className="text-sm text-fg-tertiary" data-testid="provided-agent-own-identity">
+                    {t('admin.agents.ownIdentity', {
+                      count:
+                        (agent.chatAccess?.users?.length || 0) +
+                        (agent.chatAccess?.groups?.length || 0)
+                    })}
+                  </p>
+                )}
               </div>
               <div className="flex gap-2">
                 <Link

@@ -5,7 +5,7 @@
  * Provided agents (`routes/admin/agentDefinitions.js`): a publisher provides
  * an agent to groups; the people in them find it on `/api/agents` and run it
  * as themselves, with their own chats, memory and settings; nobody else sees
- * it; fields that need the agent's own identity are refused for everyone.
+ * it; triggers are refused for everyone (the own identity: agents-identity.test.js).
  *
  * Run: node --test server/tests/agents-provided.test.js
  */
@@ -247,17 +247,23 @@ describe('provided agents: who may provide them, and which fields', () => {
     assert.ok(list.body.items.some(item => item.id === byAdmin.id));
   });
 
-  it('refuses identity, chat access and triggers for everyone', async () => {
+  it('refuses triggers for everyone, and identity and chat access to a publisher who is no admin', async () => {
     for (const user of [PUBLISHER, ADMIN]) {
-      for (const field of ['identity', 'chatAccess', 'triggers']) {
-        const res = await drive(admin.create, {
-          user,
-          body: { name: 'x', goal: 'y', [field]: {} }
-        });
-        assert.equal(res.statusCode, 400, `${user.id} ${field}`);
-        assert.equal(res.body.code, 'VALIDATION_FAILED');
-        assert.ok(JSON.stringify(res.body).includes(field), JSON.stringify(res.body));
-      }
+      const res = await drive(admin.create, {
+        user,
+        body: { name: 'x', goal: 'y', triggers: {} }
+      });
+      assert.equal(res.statusCode, 400, user.id);
+      assert.equal(res.body.code, 'VALIDATION_FAILED');
+      assert.ok(JSON.stringify(res.body).includes('triggers'), JSON.stringify(res.body));
+    }
+    for (const field of ['identity', 'chatAccess']) {
+      const res = await drive(admin.create, {
+        user: PUBLISHER,
+        body: { name: 'x', goal: 'y', [field]: {} }
+      });
+      assert.equal(res.statusCode, 403, field);
+      assert.equal(res.body.code, 'AGENT_IDENTITY_ADMIN_ONLY');
     }
     const agent = await provide();
     const patch = await drive(admin.update, {
