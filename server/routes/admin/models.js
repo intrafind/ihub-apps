@@ -153,7 +153,6 @@ function modelPath(modelId) {
   return configStore.resolveIdToPath('models', modelId);
 }
 
-/** Prompt sent by the admin "test model" diagnostic. */
 /**
  * What an entity model's config is saved as: the fields the admin page
  * reads but never writes dropped, and the `modelId` of a model whose files
@@ -166,6 +165,24 @@ function normalizeEntityModel(model) {
   }
 }
 
+/**
+ * Refuse to turn an entity model that guardrails read with into something
+ * they cannot read with: another type, or switched off. Deleting it is
+ * refused the same way.
+ *
+ * @param {string} modelId
+ * @param {Object} next - The model as it would be saved
+ * @throws {ServiceError} `ENTITY_MODEL_IN_USE`
+ */
+function assertEntityModelKept(modelId, next) {
+  const { data: models = [] } = configCache.getModels(true);
+  const current = models.find(model => model.id === modelId);
+  if (current?.modelType !== 'entities') return;
+  const stillUsable = (next.modelType || 'chat') === 'entities' && next.enabled !== false;
+  if (!stillUsable) assertModelUnused(modelId, getCompiledGuardrails());
+}
+
+/** Prompt sent by the admin "test model" diagnostic. */
 const MODEL_TEST_MESSAGE = 'Hello, can you respond with a simple "Test successful" message?';
 
 /** Hard cap for one model test call (interactive admin request). */
@@ -687,6 +704,7 @@ export default function registerAdminModelsRoutes(app) {
     delete updatedModel.apiKeySet;
     delete updatedModel.apiKeyMasked;
     normalizeEntityModel(updatedModel);
+    assertEntityModelKept(modelId, updatedModel);
 
     const limitsError = normalizeModelUsageLimits(updatedModel);
     if (limitsError) throw new ServiceError('BAD_REQUEST', limitsError);
@@ -849,6 +867,12 @@ export default function registerAdminModelsRoutes(app) {
     const ids = assertValidIds(modelIds, 'model');
 
     const resolvedIds = ids.includes('*') ? (await storedModels()).map(m => m.id) : ids;
+    // Checked for all before any is written, so a refusal changes nothing.
+    if (!enabled) {
+      for (const id of resolvedIds) {
+        assertEntityModelKept(id, { modelType: 'entities', enabled: false });
+      }
+    }
     const previousDefaultId = liveDefaultModelId();
 
     for (const id of resolvedIds) {
