@@ -12,6 +12,7 @@ import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import ModelsTabsHeader from '../components/ModelsTabsHeader';
 import LinesTextarea from '../components/LinesTextarea';
+import GroupMultiSelect from '../components/GroupMultiSelect';
 import RoutingReviewersEditor, {
   reviewerEntryComplete
 } from '../components/RoutingReviewersEditor';
@@ -83,6 +84,7 @@ function AdminModelRoutingPage() {
   const [draft, setDraft] = useState(null);
   const [etag, setEtag] = useState(null);
   const [models, setModels] = useState([]);
+  const [groups, setGroups] = useState([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [jsonOpen, setJsonOpen] = useState(false);
@@ -111,6 +113,12 @@ function AdminModelRoutingPage() {
         load: async () => (await makeAdminApiCall('/admin/models')).data,
         onLoad: data => setModels(Array.isArray(data?.items) ? data.items : []),
         required: false
+      },
+      // The groups to pick from; the group fields still take a typed name without it.
+      groups: {
+        load: async () => (await makeAdminApiCall('/admin/groups')).data,
+        onLoad: data => setGroups(Object.values(data?.groups || {})),
+        required: false
       }
     }
   });
@@ -121,6 +129,17 @@ function AdminModelRoutingPage() {
         .filter(model => (model.modelType || 'chat') === 'chat' && model.id !== 'auto')
         .map(model => ({ id: model.id, label: getLocalizedContent(model.name, lang) || model.id })),
     [models, lang]
+  );
+  const groupOptions = useMemo(
+    () =>
+      groups
+        .filter(group => group?.id)
+        .map(group => ({
+          id: group.id,
+          name: getLocalizedContent(group.name, lang) || group.id,
+          description: getLocalizedContent(group.description, lang) || ''
+        })),
+    [groups, lang]
   );
   const nameOf = useCallback(
     id => chatModels.find(model => model.id === id)?.label || id,
@@ -707,24 +726,22 @@ function AdminModelRoutingPage() {
               )}
             </div>
             <div>
-              <label className={LABEL_CLASS} htmlFor="routing-override-groups">
-                {t('admin.modelRouting.manual.overrideGroups', 'Groups that may send anyway')}
-              </label>
-              <LinesTextarea
+              <GroupMultiSelect
                 id="routing-override-groups"
-                rows={2}
-                className={MONO_INPUT_CLASS}
-                lines={draft.override?.groups}
-                onLines={groups =>
+                label={t('admin.modelRouting.manual.overrideGroups', 'Groups that may send anyway')}
+                value={draft.override?.groups || []}
+                onChange={overrideGroups =>
                   update(next => {
-                    next.override = { ...(next.override || {}), groups };
+                    next.override = { ...(next.override || {}), groups: overrideGroups };
                   })
                 }
+                availableGroups={groupOptions}
+                commitOnBlur
               />
               <p className={HELP_CLASS}>
                 {t(
                   'admin.modelRouting.manual.overrideHelp',
-                  'One group per line. Experts in these groups may send to a model that is not approved. Each time is stored with the message and in the audit log.'
+                  'Experts in these groups may send to a model that is not approved. Each time is stored with the message and in the audit log.'
                 )}
               </p>
             </div>
@@ -806,6 +823,7 @@ function AdminModelRoutingPage() {
                 reviewers={draft.review?.reviewers || []}
                 levels={draft.levels || []}
                 levelName={levelName}
+                availableGroups={groupOptions}
                 onChange={reviewers =>
                   update(next => {
                     next.review = { ...(next.review || {}), reviewers };

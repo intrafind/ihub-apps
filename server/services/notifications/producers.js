@@ -441,6 +441,46 @@ export function notifyProjectMembersAdded(
 }
 
 /**
+ * Someone asked for a model to be approved for a chat, and the request lies
+ * in the scope of these reviewers (#4515). It leads to the request in the
+ * admin area and names only the model: who asked and why is read there,
+ * where each read is audited.
+ *
+ * @param {Object} review - as `RoutingReviewService#create` stored it
+ * @param {string[]} reviewerIds - from `reviewerAudience`
+ * @param {Object} [options]
+ * @param {string|Object} [options.modelName] - The model's name (may be localized)
+ * @param {Object} [deps]
+ * @returns {Promise<Object[]>}
+ */
+export function notifyRoutingReviewRequested(review, reviewerIds, { modelName } = {}, deps) {
+  if (review?.status !== 'open' || !review.id) return Promise.resolve([]);
+  const english = typeof modelName === 'string' ? modelName : modelName?.en;
+  const model = short(english) || short(review.modelId);
+  const requester = String(review.requester?.id || '');
+  const recipients = [...new Set((reviewerIds || []).map(String))].filter(
+    id => id && id !== requester
+  );
+  return Promise.all(
+    recipients.map(ownerId =>
+      notify(
+        {
+          ownerId,
+          kind: 'review.requested',
+          textKey: 'notifications.review.requested',
+          params: { modelName: model },
+          fallback: `Someone asked for ${model} to be approved for a chat`,
+          link: `/admin/routing-reviews/${encodeURIComponent(review.id)}`,
+          source: { type: 'routing-review', id: String(review.id) },
+          dedupeKey: `routing-review-requested:${review.id}:${review.createdAt || ''}:${ownerId}`
+        },
+        deps
+      )
+    )
+  );
+}
+
+/**
  * An admin decided the approval request a person sent for a chat whose model
  * was blocked by automatic model routing. It is about the chat, like the
  * chat's other notifications: opening the chat reads it.

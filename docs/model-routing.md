@@ -91,7 +91,8 @@ words (`keywords`):
   matter.
 - `allowlist.emailDomains`: addresses in these domains never count.
 - `floors.apps` and `floors.groups` set a minimum level for every turn of an app, or of a member of
-  a group.
+  a group. Routing counts members of groups that inherit from a group as its members too, here
+  and in `override.groups` and the reviewer groups.
 - `unsure.startLevel` is the level every turn starts at. `unsure.detectorError` is the level of a
   turn whose check failed.
 
@@ -342,11 +343,12 @@ members review, and which requests they see:
 
 - **Levels**: the chat's level when the user asked, such as Strictly confidential.
 - **Apps**: the app IDs the chat ran in.
-- **Requests from these groups**: the groups of the user who asked, as they were at that time.
+- **Requests from these groups**: the groups of the user who asked, as they were at that time,
+  with the groups those inherit.
 
 Leave a field empty to match every request. A request must match all fields that are filled in.
-Groups are group IDs, and only direct members count: members of a group that inherits from
-`legal` are not members of `legal` here. An entry must name at least one group that reviews.
+Pick the groups from the list. Members of a group that inherits from `legal` count as members of
+`legal`. An entry must name at least one group that reviews.
 For example, the legal team reviews Strictly confidential chats of the contract apps, and HR
 reviews requests from the HR group.
 
@@ -356,6 +358,11 @@ levels or models. A request outside their entry cannot be opened. They read the 
 files and decide as administrators do. The audit entries say whether someone acted as an
 administrator or as a reviewer (`actingAs`). Administrators still see and
 decide every request, including those no reviewer group matches. Nobody decides their own request.
+
+Reviewers get a notification when a request in their entry comes in, with a link to it. It names
+only the model. People are known as reviewers once they have signed in at least once: someone
+who never signed in gets no notification, but still sees the request. Administrators are not
+notified; the **Approval requests** tab shows how many requests are open.
 
 To match **Requests from these groups**, each request keeps the groups the user had when they
 asked, for as long as the request's record is kept. The groups are never shown to reviewers.

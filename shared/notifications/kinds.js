@@ -26,6 +26,7 @@ export const NOTIFICATION_KINDS = Object.freeze([
   'project.added',
   'project.documents_changed',
   'project.default_app_changed',
+  'review.requested',
   'review.approved',
   'review.rejected'
 ]);

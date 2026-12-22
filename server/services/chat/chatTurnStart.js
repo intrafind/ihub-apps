@@ -32,6 +32,7 @@
  */
 import { cancelFollowUpsForTurn } from '../followups/followUps.js';
 import configCache from '../../configCache.js';
+import { tellReviewersOfRequest } from '../routing/reviewerAudience.js';
 import { resolveChatProjects } from '../knowledge/chatProjects.js';
 import {
   checkProjectTestChat,
@@ -1419,6 +1420,7 @@ async function requestReview(draft, { appId, review, refusal, override }) {
       chatId: draft.request.chatId
     }
   });
+  void tellReviewersOfRequest(record);
   const message = await draft.getLocalizedError('routingReviewRequested', {}, draft.language);
   return refused(409, message, {
     code: 'ROUTING_REVIEW_REQUESTED',
