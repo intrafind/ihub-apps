@@ -1518,6 +1518,9 @@ async function enforceModelClearance(draft) {
   if (!result.pass) return null;
   // The model calls of this turn go only to models cleared for this level.
   draft.clearanceLevel = result.pass.heldLevel;
+  // A model that takes over after a failure is cleared for the chat's real
+  // level: an approval or a way out covers the model it names, never a backup.
+  draft.failoverLevel = result.pass.chatLevel || result.pass.heldLevel;
   const chosen = result.pass.override;
   draft.sensitivityPatch = {
     level: result.pass.chatLevel,
@@ -2036,6 +2039,8 @@ function preparedTurnOf(draft) {
       ...(draft.failover ? { acceptedFailover: draft.failover } : {}),
       // Failovers of this chat switch on their own (the person's choice).
       ...(draft.failoverAuto ? { failoverAuto: true } : {}),
+      // Enforce mode: the level a model taking over must be cleared for.
+      ...(draft.failoverLevel ? { failoverLevel: draft.failoverLevel } : {}),
       // The only place `resolvedApp` is set: the chat turn is the one way to
       // run an app that is not published (see `scopeProjects`).
       resolvedApp: draft.requestApp

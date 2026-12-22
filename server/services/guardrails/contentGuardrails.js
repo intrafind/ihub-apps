@@ -380,7 +380,7 @@ export function createContentGuardrails(deps = {}) {
      * @param {ReturnType<typeof createGuardrailSummary>} [call.summary]
      * @param {boolean} [call.record] - `false`: only tell whether the request
      *   passes (a failover candidate is vetted); nothing is counted, recorded
-     *   or remembered for a later call
+     *   or remembered for a later call, and no check service is asked
      * @returns {{verdict: string}|Promise<{verdict: string}>}
      */
     checkInput(call) {
@@ -476,7 +476,10 @@ export function createContentGuardrails(deps = {}) {
       const settle = checked => conclude(recordOutcome(checked), guardrails, call);
       // Guardrails that ask a check service (#4434) add its answer to what
       // the chain found: then the check is a promise.
-      const remote = guardrails.some(hasRemoteDetectors);
+      // A check that records nothing (a failover candidate vetted) asks no
+      // service: nothing leaves iHub, and the service decides when the message
+      // is really sent.
+      const remote = recording && guardrails.some(hasRemoteDetectors);
       // In the input span's context, so each service's span is its child.
       const withRemote = checked =>
         span

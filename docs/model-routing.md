@@ -360,7 +360,8 @@ In `contents/config/modelRouting.json`, choose how it happens:
   to that model and selects it in the picker. iHub checks the offer again when the message is
   sent: if that model may no longer take over, nothing is sent. **Try again** stays on the user's
   model. When the user ticks **Every time in this chat**, later failovers in that chat switch on
-  their own, as in `auto`. The choice stays with the chat; other chats still ask.
+  their own, as in `auto`, starting with the next message. The choice stays with the chat; other
+  chats still ask.
 - `auto`: iHub switches on its own. **About this answer** says which model answered and why.
 - `off`: nothing changes; the error shows as before.
 - `appModes`: a different mode for one app.
@@ -378,7 +379,10 @@ A model only takes over when all of these hold:
   length of the conversation.
 - The user's usage limit for it is not used up, and the guardrails that apply to it
   (`appliesTo.models`) let the message through. iHub checks both before it offers or switches to
-  the model; this check is not recorded on the **Safety** tab, because nothing is sent.
+  the model. This check is not recorded on the **Safety** tab, and it asks no check service: a
+  guardrail's check service is asked only when the message is really sent.
+- In enforce mode, it is cleared for the chat's level. An approval or a way out covers the model it
+  names, never a backup.
 
 When the user chose **Automatic**, iHub always switches on its own, with no list needed. It picks
 among the listed models and the models Automatic may pick (`router.candidates`), never another one.

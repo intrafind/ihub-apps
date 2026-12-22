@@ -892,9 +892,12 @@ export class LLMClient {
     }
     if (this.contentGuardrails && params?.guardrails !== false) {
       try {
+        // What the call would send to the candidate: with its AI disclosure.
+        const raw = Array.isArray(params?.messages) ? params.messages : [];
+        const messages = this.guardrail ? this.guardrail(raw, candidate) : raw;
         await this.contentGuardrails.checkInput({
           model: candidate,
-          messages: Array.isArray(params?.messages) ? params.messages : [],
+          messages,
           user: user || telemetry.reportUser || null,
           appId: telemetry.appId || options.appConfig?.id || null,
           chatId: telemetry.chatId || null,

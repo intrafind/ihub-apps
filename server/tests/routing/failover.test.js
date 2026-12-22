@@ -333,6 +333,31 @@ describe('failover: the plan of a turn', () => {
     assert.equal(routed.mode, 'auto');
   });
 
+  it("in enforce mode, takes over only with a model cleared for the chat's level", () => {
+    // An approval let EU-GPT (internal) answer a confidential chat: its backups
+    // must be cleared for confidential themselves.
+    const plan = buildFailoverPlan({
+      policy: POLICY,
+      models: MODELS,
+      model: EU_GPT,
+      level: 'confidential'
+    });
+    assert.equal(plan.next(EU_GPT, new Set()).id, 'onprem');
+    const unleveled = buildFailoverPlan({ policy: POLICY, models: MODELS, model: EU_GPT });
+    assert.equal(unleveled.next(EU_GPT, new Set()).id, 'cloud-same');
+  });
+
+  it('keeps the accepted retry on the model named, even with "every time in this chat"', () => {
+    const plan = buildFailoverPlan({
+      policy: POLICY,
+      models: MODELS,
+      model: EU_GPT,
+      askOnly: true,
+      autoForChat: true
+    });
+    assert.equal(plan.mode, 'ask');
+  });
+
   it('switches on its own in a chat whose person chose "every time in this chat"', () => {
     const forChat = { policy: POLICY, models: MODELS, model: EU_GPT, autoForChat: true };
     assert.equal(buildFailoverPlan(forChat).mode, 'auto');
@@ -483,6 +508,7 @@ describe('failover: LLMClient.execute', () => {
     const guardrails = {
       checkInput: call => {
         vetted.push({ model: call.model.id, record: call.record });
+        assert.equal(call.messages.at(-1).content, `disclosed:${call.model.id}`);
         if (call.model.id === 'onprem') {
           throw new LLMError('blocked', { code: LLM_ERROR_CODES.GUARDRAIL_BLOCKED });
         }
@@ -501,7 +527,13 @@ describe('failover: LLMClient.execute', () => {
       models: [...MODELS, model('onprem-3', { dataHandling: ONPREM.dataHandling })],
       model: { ...EU_GPT, failover: { models: ['cloud-same', 'onprem', 'onprem-3'] } }
     });
-    const client = new LLMClient({ usage: null, quota, contentGuardrails: guardrails });
+    const client = new LLMClient({
+      usage: null,
+      quota,
+      contentGuardrails: guardrails,
+      // The AI disclosure the call would add is part of what is vetted.
+      guardrail: (list, target) => [...list, { role: 'system', content: `disclosed:${target.id}` }]
+    });
     const calls = [];
     client._executeOn = async params => {
       calls.push(params.model.id);

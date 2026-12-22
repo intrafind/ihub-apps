@@ -199,6 +199,8 @@ export function failoverCandidates({
  * @param {Object} [input.needs] - From {@link failoverNeeds}
  * @param {boolean} [input.askOnly] - Never switch on its own (an offer the person
  *   accepted: a second failure offers again)
+ * @param {string|null} [input.level] - Enforce mode: the chat's level, which a
+ *   model taking over must be cleared for (an approval covers its own model only)
  * @param {boolean} [input.autoForChat] - The person chose "every time in this
  *   chat": where the app asks, this chat's turns switch on their own
  * @param {(info: {from: Object, to: Object, reason: string, mode: string}) => void} [input.onSwitch]
@@ -214,6 +216,7 @@ export function buildFailoverPlan({
   routing = null,
   needs = {},
   askOnly = false,
+  level = null,
   autoForChat = false,
   onSwitch = null
 }) {
@@ -228,7 +231,7 @@ export function buildFailoverPlan({
     : routed || (configured === 'ask' && autoForChat)
       ? 'auto'
       : configured;
-  const chatLevel = routed ? routing.level : null;
+  const chatLevel = routed ? routing.level : level || null;
   let pending = null;
   const plan = {
     mode,

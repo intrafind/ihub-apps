@@ -205,7 +205,7 @@ export function messageTurnRequestOf(req) {
     toolApprovalCapable: body.toolApprovalCapable,
     guardrailConfirmation: body.guardrailConfirmation,
     failoverFrom: body.failoverFrom,
-    failoverAlways: body.failoverAlways === true,
+    failoverAlways: body.failoverAlways,
     clearanceOverride: body.clearanceOverride,
     origin: 'person',
     bypassAppPrompts: body.bypassAppPrompts,
