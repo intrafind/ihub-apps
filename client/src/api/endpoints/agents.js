@@ -126,6 +126,17 @@ export const startAgentChat = (agentId, { title } = {}) =>
   call(() => apiClient.post(`${agentPath(agentId)}/chats`, title ? { title } : {}));
 
 /**
+ * Hand one of the caller's chats over to an agent: the agent gets a copy of
+ * its text, taken now, in a new chat of kind `handoff`.
+ *
+ * @param {string} agentId
+ * @param {string} chatId - The chat to hand over.
+ * @returns {Promise<{chatId: string, agentId: string, agentVersion: number, kind: string}>}
+ */
+export const handOverChat = (agentId, chatId) =>
+  call(() => apiClient.post(`${agentPath(agentId)}/chats`, { handoff: { chatId } }));
+
+/**
  * The memory of an agent: `{ body, version, updatedAt, updatedBy }`.
  *
  * @param {string} agentId

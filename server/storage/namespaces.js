@@ -249,6 +249,12 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   agentChatText: 'agent-chat-text',
   /**
+   * The conversation a person handed over to an agent, frozen when it was
+   * handed over: one document per agent chat of kind `handoff`, keyed by its
+   * id and filed under it, so it goes with that chat.
+   */
+  agentHandoffs: 'agent-handoffs',
+  /**
    * The compaction checkpoints of a chat, one document per chat keyed by its
    * id and filed under the chat's owner: the findings digests the loop wrote
    * when the context filled, which run wrote them, and the refs (`r3`) of the

@@ -64,6 +64,7 @@ const SHIPPED = {
   chat_artifacts_read: ['read', 'returns the text of one of them'],
   chat_files_list: ['read', 'lists the files uploaded to this chat'],
   chat_files_read: ['read', 'returns the text of one uploaded file'],
+  chat_handoff_read: ['read', 'returns the conversation handed over to this agent chat'],
   chat_sources_list: ['read', 'lists the sources earlier answers of this chat found'],
   chat_sources_read: ['read', 'returns the stored text of one source'],
   create_task: ['write', "adds a task to the run's task queue (workflow state)"],
@@ -213,8 +214,8 @@ function internalToolMarks() {
 describe('the shipped tool files declare their side effect', () => {
   const { tools, files } = shippedTools();
 
-  it('covers the 36 shipped files', () => {
-    assert.equal(files.length, 36, 'a tool file was added or removed: update the table');
+  it('covers the 37 shipped files', () => {
+    assert.equal(files.length, 37, 'a tool file was added or removed: update the table');
   });
 
   it('every tool, and every function of a tool, declares one', () => {
@@ -610,6 +611,7 @@ describe('resolveUntrustedInput', () => {
       'chat_artifacts_read',
       'chat_files_list',
       'chat_files_read',
+      'chat_handoff_read',
       'chat_sources_list',
       'chat_sources_read',
       'delegate',

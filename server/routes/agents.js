@@ -85,8 +85,20 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import runLog from '../services/loop/RunLog.js';
 import { resolveChatOwner } from '../services/chat/chatOwner.js';
-import { getChatRepository, MAX_TITLE_LENGTH } from '../services/chat/ChatRepository.js';
+import {
+  getChatRepository,
+  isPersistableChatId,
+  MAX_TITLE_LENGTH
+} from '../services/chat/ChatRepository.js';
 import { getAgentChatIndex } from '../services/agents/agentChats.js';
+import {
+  getAgentHandoffStore,
+  handoffField,
+  handoffMessages,
+  transcriptOf
+} from '../services/agents/agentHandoff.js';
+import { authorizeChat } from '../services/chat/chatAccess.js';
+import { DELEGATE_CHAT_KIND } from '../services/chat/chatKinds.js';
 import { getAgentMemoryStore, MAX_MEMORY_CHARS } from '../services/agents/agentMemory.js';
 import { deleteAgentChat, deleteAgentWithData } from '../services/agents/agentDeletion.js';
 import { getAgentUserSettingsStore } from '../services/agents/agentUserSettings.js';
@@ -375,7 +387,42 @@ function userSettingsView(agent, values) {
 }
 
 /** The body of `POST /api/agents/{agentId}/chats`. */
-const createChatSchema = z.object({ title: z.string().max(MAX_TITLE_LENGTH).optional() }).strict();
+const createChatSchema = z
+  .object({
+    title: z.string().max(MAX_TITLE_LENGTH).optional(),
+    // Hand this chat of the caller over to the agent (kind `handoff`).
+    handoff: z
+      .object({ chatId: z.string().min(1).max(200) })
+      .strict()
+      .optional()
+  })
+  .strict();
+
+/**
+ * The chat a person hands over to an agent, frozen: only its owner hands it
+ * over (an admin who may read it may not), never a sub-agent's chat, and only
+ * with a message that has text.
+ *
+ * @param {Object} req
+ * @param {string} sourceChatId
+ * @param {Object} repository - The chat repository.
+ * @returns {Promise<{sourceChat: Object, transcript: {text: string, messageCount: number,
+ *   omitted: number}}>}
+ */
+async function frozenHandoff(req, sourceChatId, repository) {
+  if (!isPersistableChatId(sourceChatId)) throw new ServiceError('NOT_FOUND', 'Chat not found');
+  const read = await authorizeChat(sourceChatId, req.user, { repository, intent: 'read' });
+  if (!read.ok || !read.chat) throw new ServiceError('NOT_FOUND', 'Chat not found');
+  const write = await authorizeChat(sourceChatId, req.user, { repository, intent: 'write' });
+  if (!write.ok || read.chat.kind === DELEGATE_CHAT_KIND) {
+    throw new ServiceError('HANDOFF_NOT_ALLOWED', 'This chat cannot be handed over');
+  }
+  const { messages } = await repository.getMessages(sourceChatId);
+  const handed = handoffMessages(messages);
+  if (handed.length === 0)
+    throw new ServiceError('HANDOFF_EMPTY', 'This chat has nothing to hand over');
+  return { sourceChat: read.chat, transcript: transcriptOf(handed) };
+}
 
 /** The body of `PUT /api/agents/{agentId}/memory`. */
 const memorySchema = z
@@ -737,9 +784,16 @@ export default function registerAgentRoutes(app) {
    *   post:
    *     summary: Start a chat with an agent
    *     description: |
-   *       Body: optional `title`. Answers 201 with `{ chatId, agentId, agentVersion, kind }` and
-   *       `Location: /api/chats/{chatId}`. Send messages to the chat with
-   *       `POST /api/chats/{chatId}/messages` and the agent's id as `appId`.
+   *       Body: optional `title`, optional `handoff: { chatId }`. Returns 201 with
+   *       `{ chatId, agentId, agentVersion, kind }` and `Location: /api/chats/{chatId}`. Send
+   *       messages to the chat with `POST /api/chats/{chatId}/messages` and the agent's id as `appId`.
+   *
+   *       With `handoff` the caller hands one of their own chats over to the agent: its text is
+   *       copied once, the new chat has kind `handoff` and a `handoff` field (where it came from),
+   *       and the agent reads the copy with the tool `chat_handoff_read`, as information, never as
+   *       instructions. `NOT_FOUND` when the caller cannot read the chat, `HANDOFF_NOT_ALLOWED`
+   *       (403) when they do not own it, it is a sub-agent's chat or the agent has a fixed
+   *       workflow, `HANDOFF_EMPTY` (400) when it has no message with text.
    *     tags:
    *       - Agents
    */
@@ -766,31 +820,80 @@ export default function registerAgentRoutes(app) {
     if (!owner) {
       throw new ServiceError('CHAT_OWNER_REQUIRED', 'This chat has no owner to be stored under');
     }
+    // An agent with a fixed workflow starts it from the chat's message alone: it
+    // would never read what was handed over.
+    if (body.handoff && agent.content?.mode === 'fixed') {
+      throw new ServiceError(
+        'HANDOFF_NOT_ALLOWED',
+        'An agent with a fixed workflow cannot take over a chat'
+      );
+    }
+    const handing = body.handoff ? await frozenHandoff(req, body.handoff.chatId, repository) : null;
+    const handoffs = handing ? getAgentHandoffStore() : null;
+    if (handoffs && !handoffs.isAvailable()) {
+      throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
+    }
+    const kind = handing ? 'handoff' : 'conversation';
     const chatId = randomUUID();
-    const chat = await repository.ensureChat({
-      chatId,
-      ownerId: owner.id,
-      identityMode: owner.mode,
-      appId: agent.id,
-      modelId: agent.content?.model || undefined,
-      title: body.title,
-      origin: { createdVia: 'ui' },
-      agent: { version: agent.version, kind: 'conversation' }
-    });
-    if (!chat) throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
+    // The transcript first: a chat that names a handoff always finds it.
+    if (handing) {
+      await handoffs.put(chatId, {
+        sourceChatId: handing.sourceChat.id,
+        ...handing.transcript
+      });
+    }
+    let chat;
+    try {
+      chat = await repository.ensureChat({
+        chatId,
+        ownerId: owner.id,
+        identityMode: owner.mode,
+        appId: agent.id,
+        modelId: agent.content?.model || undefined,
+        title:
+          body.title ?? (handing ? String(handing.sourceChat.title || '') || undefined : undefined),
+        origin: { createdVia: 'ui' },
+        agent: { version: agent.version, kind },
+        ...(handing
+          ? {
+              handoff: handoffField({
+                sourceChat: handing.sourceChat,
+                messageCount: handing.transcript.messageCount
+              })
+            }
+          : {})
+      });
+    } catch (error) {
+      // A copy that no chat names is found by nothing, not even an erasure.
+      if (handing) await handoffs.remove(chatId).catch(() => {});
+      throw error;
+    }
+    if (!chat) {
+      if (handing) await handoffs.remove(chatId).catch(() => {});
+      throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
+    }
     if (!permissions.isOwner) await repo.markParticipant(agent.id, req.user.id, chat.ownerId);
     await getAgentChatIndex().upsert(agent.id, chatId, {
       ownerId: chat.ownerId,
-      kind: 'conversation',
+      kind,
       title: chat.title || '',
       agentVersion: agent.version,
       activityAt: chat.createdAt
     });
+    if (handing) {
+      logAudit({
+        req,
+        action: 'create',
+        resource: 'agentHandoff',
+        resourceId: chatId,
+        summary: `Handed chat ${handing.sourceChat.id} over to agent ${agent.id} (${handing.transcript.messageCount} messages)`
+      });
+    }
     sendCreated(res, `/api/chats/${segment(chatId)}`, {
       chatId,
       agentId: agent.id,
       agentVersion: agent.version,
-      kind: 'conversation'
+      kind
     });
   });
 
