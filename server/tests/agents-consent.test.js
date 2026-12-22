@@ -278,6 +278,24 @@ describe('the consent: what it covers', () => {
     assert.equal(await agentHasConsent(agent.id, { principalId: OWNER.id }), false);
   });
 
+  it('covers a run only when the version it was prepared with had the same scope', async () => {
+    const agent = await personalAgent();
+    const update = body =>
+      drive(route.update, { user: OWNER, params: { agentId: agent.id }, body });
+    const wide = await update({ tools: { webSearch: true } });
+    assert.equal(wide.statusCode, 200, JSON.stringify(wide.body));
+    const narrow = await update({ tools: { webSearch: false } });
+    assert.equal(narrow.statusCode, 200, JSON.stringify(narrow.body));
+    await drive(route.give, { user: OWNER, params: { agentId: agent.id } });
+    const reworded = await update({ instructions: 'Keep it short.' });
+    assert.equal(reworded.statusCode, 200, JSON.stringify(reworded.body));
+    const has = agentVersion => agentHasConsent(agent.id, { principalId: OWNER.id, agentVersion });
+    assert.equal(await has(wide.body.version), false, 'a run of the wider version');
+    assert.equal(await has(narrow.body.version), true, 'the version consented to');
+    assert.equal(await has(reworded.body.version), true, 'new instructions keep it');
+    assert.equal(await has(9999), false, 'a version that cannot be read');
+  });
+
   it('an identity changes the scope', () => {
     const base = { content: { tools: {}, mode: 'free' } };
     const own = { ...base, identity: { mode: 'own', groups: ['robots'] } };
