@@ -151,7 +151,8 @@ function entrySchemaOf(schema) {
 export function schemaOfReference(workflow, reference, step = null, seen = new Set()) {
   if (typeof reference !== 'string') return null;
   const steps = workflow?.steps || [];
-  const [root, name, ...rest] = reference.split('.');
+  const [root, ...path] = reference.split('.');
+  const [name, ...rest] = path;
   if (root === 'input') {
     const start = steps.find(entry => entry.kind === 'start');
     return schemaAt(inputSchema(start?.inputs?.[name]), rest);
@@ -170,7 +171,7 @@ export function schemaOfReference(workflow, reference, step = null, seen = new S
       null,
       new Set([...seen, `item:${loop.id}`])
     );
-    return schemaAt(entrySchemaOf(list), name === undefined ? [] : [name, ...rest]);
+    return schemaAt(entrySchemaOf(list), path);
   }
   if (root === 'chat') return schemaAt(CHAT_SCHEMAS[name], rest);
   if (['index', 'number', 'total', 'round'].includes(root)) return NUMBER;
