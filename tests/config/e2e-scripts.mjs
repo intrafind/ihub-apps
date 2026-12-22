@@ -33,6 +33,14 @@ export const say = (content, extra = {}) => ({ content, ...extra });
 /** A turn that calls tools: `callTools({ name: 'read_url', args: { url } })`. */
 export const callTools = (...toolCalls) => ({ toolCalls });
 
+/** The chat the last `search_chats` or `read_chat` call of a request returned: `{ chatId, link }`. */
+function earlierChatOf(body) {
+  const results = (body?.messages || []).filter(message => message.role === 'tool');
+  const text = JSON.stringify(results).replaceAll('\\', '');
+  const link = /\/agents\/agt_[a-f0-9]{32}\/chats\/([\w%.~-]+)/.exec(text);
+  return link ? { link: link[0], chatId: decodeURIComponent(link[1]) } : null;
+}
+
 /** The text of the last user message of a request body. */
 function lastUserText(body) {
   const users = (body?.messages || []).filter(message => message.role === 'user');
@@ -299,6 +307,13 @@ export const E2E_SCRIPTS = {
       ]
     }),
     say('12 tickets are open this week. Contoso has 5, two of them wait for us.')
+  ],
+  // tests/walkthrough/agent-earlier-chats.walkthrough.js: an agent finds an
+  // earlier chat, reads it and cites it with the link the tool returned.
+  'agent-earlier-chat': [
+    callTools({ name: 'search_chats', args: { query: 'Contoso budget' } }),
+    body => callTools({ name: 'read_chat', args: { id: earlierChatOf(body)?.chatId } }),
+    body => say(`The budget for Contoso is 40,000 euros [1](${earlierChatOf(body)?.link}).`)
   ],
   // tests/walkthrough/agent-plan.walkthrough.js: an agent in planned mode
   // writes its plan, which waits for the owner's approval.

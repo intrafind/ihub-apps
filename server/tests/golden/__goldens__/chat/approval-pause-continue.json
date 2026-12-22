@@ -2020,6 +2020,21 @@
       "taintedAt": "<ts>",
       "title": "Close records A-1 and B-2.",
       "titleSetByUser": false,
+      "tokenUsage": {
+        "answers": {
+          "inputTokens": 192,
+          "outputTokens": 24
+        },
+        "helpers": {
+          "inputTokens": 0,
+          "outputTokens": 0
+        },
+        "subAgents": {
+          "count": 0,
+          "inputTokens": 0,
+          "outputTokens": 0
+        }
+      },
       "toolApproval": {
         "grants": [
           "dangerous"
