@@ -335,3 +335,10 @@ endpoint, and chats failed with:
 > Missing required parameter: 'messages'.
 
 The URL now follows the provider: `…/chat/completions` becomes `…/responses`, and back.
+
+## Chat: text typed right after opening an app is kept
+
+**For:** users
+
+When you opened an app and typed at once, the message box could empty itself a moment later. This
+happened when the texts of your language arrived after the page. The page now keeps what you typed.

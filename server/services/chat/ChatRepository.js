@@ -55,6 +55,13 @@ import { AgentChatIndex } from '../agents/agentChats.js';
 import { AgentHandoffStore } from '../agents/agentHandoff.js';
 import { AgentChatTextIndex } from '../agents/chatSearch.js';
 import { ChatCheckpointStore, chatInstanceOf } from './ChatCheckpointStore.js';
+import {
+  countedTokenUsage,
+  forgetPending,
+  noteSubAgent,
+  restorePending,
+  takePending
+} from './chatTokenUsage.js';
 import { MAX_GOAL_DONE_WHEN_CHARS } from '../../../shared/goalRuns.js';
 
 const COMPONENT = 'ChatRepository';
@@ -182,6 +189,8 @@ const PROTECTED_CHAT_FIELDS = new Set([
   'agent',
   // Where a sub-agent stands; only `recordDelegate` writes it.
   'delegate',
+  // Counted per model call; only `_writeChat` adds to it (see chatTokenUsage.js).
+  'tokenUsage',
   '__proto__',
   'constructor',
   'prototype'
@@ -1301,16 +1310,48 @@ export class ChatRepository {
     // holds the ids and the next write tries again. The other order loses them.
     const retired = chat[RETIRED_RUN_IDS];
     if (retired?.length) await this._retireRunIds(chat.id, chat.ownerId, retired);
-    const doc = await this.documents.put(CHATS_NAMESPACE, chat.id, chat, {
-      ownerId: chat.ownerId,
-      etag
-    });
+    // The tokens of the calls made since the last write go with this one.
+    const waiting = takePending(chat.id);
+    let doc;
+    try {
+      const counted = waiting
+        ? {
+            ...chat,
+            tokenUsage: await countedTokenUsage(chat, waiting, {
+              getMessages: async id => (await this._readMessages(id)).messages,
+              getChat: async id => (await this._loadChat(id)).chat
+            })
+          }
+        : chat;
+      doc = await this.documents.put(CHATS_NAMESPACE, chat.id, counted, {
+        ownerId: chat.ownerId,
+        etag
+      });
+    } catch (error) {
+      restorePending(chat.id, waiting);
+      throw error;
+    }
     // The single funnel for every change a listing can show — create, rename,
     // a turn moving the chat to the top, the unseen flag — so the memo is
     // brought up to date here rather than at each of them.
     const stored = toChat(doc);
     this._rememberOwnerChat(chat.ownerId, stored);
     return stored;
+  }
+
+  /**
+   * Store the tokens counted for a chat that no other write took along
+   * (`chatTokenUsage.js`). A chat that is not stored keeps them waiting.
+   *
+   * @param {string} chatId - Chat id.
+   * @returns {Promise<void>}
+   */
+  async writeTokenUsage(chatId) {
+    if (!this._usable(chatId, 'writeTokenUsage')) return;
+    await this._withChatLock(chatId, async () => {
+      const { chat, etag } = await this._loadChat(chatId);
+      if (chat) await this._writeChat(chat, etag);
+    });
   }
 
   /**
@@ -1746,6 +1787,7 @@ export class ChatRepository {
       const recorded = Array.isArray(existing.delegateChatIds) ? existing.delegateChatIds : [];
       if (recorded.includes(chatId)) return existing;
       const delegateChatIds = [...recorded, chatId].slice(-MAX_DELEGATE_CHAT_IDS);
+      noteSubAgent(parentChatId);
       return this._writeChat({ ...applyChatPatch(existing, {}), delegateChatIds }, etag);
     });
     if (!parent) return null;
@@ -2394,6 +2436,7 @@ export class ChatRepository {
       // A delete is the other thing that changes a listing, and it does not go
       // through `_writeChat`.
       this._forgetOwnerChat(existing?.ownerId, chatId);
+      forgetPending(chatId);
       return {
         deleted: removedChat || removedMessages,
         runIds,

@@ -325,6 +325,22 @@
     },
     "messageList": "Chat-Nachrichten",
     "contextUsage": "~{{used}} / {{total}} Kontext-Tokens",
+    "tokens": {
+      "title": "In diesem Chat verbraucht",
+      "button": "Token-Verbrauch",
+      "buttonPercent": "Token-Verbrauch: Kontext zu {{percent}} % gefüllt",
+      "none": "Noch keine Tokens verbraucht.",
+      "input": "Eingabe",
+      "output": "Ausgabe",
+      "answers": "Antworten und Tools",
+      "subAgents_one": "{{count}} Sub-Agent",
+      "subAgents_other": "{{count}} Sub-Agenten",
+      "helpers": "Titel, Zusammenfassungen, Prüfungen",
+      "total": "Gesamt",
+      "note": "Jede Nachricht sendet die Unterhaltung erneut. Deshalb wächst die Summe schneller als der Kontext.",
+      "section": "Tokens",
+      "inOut": "{{input}} Eingabe · {{output}} Ausgabe"
+    },
     "contextPanel": {
       "title": "Was den Kontext füllt",
       "instructions": "Anweisungen",
@@ -483,6 +499,7 @@
       "timeout": "Der Dienst des KI-Modells hat zu lange für die Antwort gebraucht. Bitte versuchen Sie es erneut."
     },
     "subAgent": {
+      "tokens": "{{tokens}} Tokens",
       "writtenBy": "Vom Sub-Agenten geschrieben (keine geprüfte Begründung)",
       "asks": "Ein Sub-Agent fragt: {{question}}",
       "failed": "Die Antwort konnte nicht gesendet werden.",
@@ -16419,7 +16436,8 @@
     "integrationOn": "Integration · in diesem Chat an",
     "integrationOff": "Integration · für diesen Chat einschalten",
     "myWorkflow": "Meine Workflows",
-    "sharedWorkflow": "Mit Ihnen geteilt"
+    "sharedWorkflow": "Mit Ihnen geteilt",
+    "agent": "Agent · diesen Chat übergeben"
   },
   "chatArtifacts": {
     "title": "Artefakte",
@@ -18616,7 +18634,7 @@
     "handoff": {
       "menu": "An einen Agenten übergeben",
       "title": "An einen Agenten übergeben",
-      "intro": "Der Agent erhält eine Kopie dieses Gesprächs in seinem jetzigen Stand und arbeitet in einem neuen Chat damit weiter. Dateien und Bilder werden nicht kopiert. Der Agent liest die Kopie als Information, nicht als Anweisung.",
+      "intro": "Der Agent erhält eine Kopie dieses Gesprächs in seinem jetzigen Stand und arbeitet in einem neuen Chat damit weiter. Seine Dateien werden mitkopiert, Bilder in den Nachrichten nicht. Der Agent liest die Kopie als Information, nicht als Anweisung.",
       "agentLabel": "Agent",
       "taskLabel": "Was soll der Agent tun?",
       "defaultTask": "Bitte das übergebene Gespräch lesen und die Arbeit von dort aus fortsetzen.",
@@ -18630,6 +18648,10 @@
       "untitled": "einem Chat ohne Titel",
       "noteFrom_one": "Übergeben mit {{count}} Nachricht aus",
       "noteFrom_other": "Übergeben mit {{count}} Nachrichten aus",
+      "noteFiles_one": "{{count}} Datei wurde mitkopiert.",
+      "noteFiles_other": "{{count}} Dateien wurden mitkopiert.",
+      "noteFilesSkipped_one": "{{count}} Datei passte nicht und wurde weggelassen.",
+      "noteFilesSkipped_other": "{{count}} Dateien passten nicht und wurden weggelassen.",
       "noteData": "Der Agent liest eine Kopie dieses Gesprächs als Information, nicht als Anweisung."
     },
     "lessons": {

@@ -51,10 +51,10 @@ beforeEach(() => {
   mockNavigate.mockReset();
 });
 
-function renderDialog(onClose = jest.fn()) {
+function renderDialog(onClose = jest.fn(), props = {}) {
   render(
     <MemoryRouter>
-      <HandoffDialog.default chatId="chat-1" onClose={onClose} />
+      <HandoffDialog.default chatId="chat-1" onClose={onClose} {...props} />
     </MemoryRouter>
   );
   return onClose;
@@ -116,6 +116,66 @@ describe('HandoffDialog', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
+  it('starts from the agent and the task typed with @agent', async () => {
+    mockApi.fetchAgents.mockResolvedValue({
+      items: [
+        { id: AGENT_ID, name: 'Trip planner', access: 'owner' },
+        { id: OTHER_ID, name: 'Report writer', access: 'use' }
+      ]
+    });
+    renderDialog(jest.fn(), { initialAgentId: OTHER_ID, initialTask: '  Write it up  ' });
+    expect(await screen.findByRole('radio', { name: /Report writer/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Trip planner/ })).not.toBeChecked();
+    expect(screen.getByLabelText(t('agents.handoff.taskLabel'))).toHaveValue('Write it up');
+  });
+
+  it('closes without a discard question when the task typed with @agent is unchanged', async () => {
+    mockApi.fetchAgents.mockResolvedValue({
+      items: [{ id: AGENT_ID, name: 'Trip planner', access: 'owner' }]
+    });
+    const onClose = renderDialog(jest.fn(), {
+      initialAgentId: AGENT_ID,
+      initialTask: 'Book the flight'
+    });
+    await screen.findByRole('radio', { name: /Trip planner/ });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByText(t('common.discardDialog.title'))).not.toBeInTheDocument();
+  });
+
+  it('asks before discarding a task changed in the dialog', async () => {
+    mockApi.fetchAgents.mockResolvedValue({
+      items: [{ id: AGENT_ID, name: 'Trip planner', access: 'owner' }]
+    });
+    const onClose = renderDialog(jest.fn(), {
+      initialAgentId: AGENT_ID,
+      initialTask: 'Book the flight'
+    });
+    await screen.findByRole('radio', { name: /Trip planner/ });
+    fireEvent.change(screen.getByLabelText(t('agents.handoff.taskLabel')), {
+      target: { value: 'Book the flight and the hotel' }
+    });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(await screen.findByText(t('common.discardDialog.title'))).toBeInTheDocument();
+  });
+
+  it('chooses nothing for an agent the chat cannot go to, and keeps the default task', async () => {
+    mockApi.fetchAgents.mockResolvedValue({
+      items: [
+        { id: AGENT_ID, name: 'Trip planner', access: 'owner' },
+        { id: OTHER_ID, name: 'Reader only', access: 'chatAccess' },
+        { id: 'agt_' + 'c'.repeat(32), name: 'Report writer', access: 'use' }
+      ]
+    });
+    renderDialog(jest.fn(), { initialAgentId: OTHER_ID, initialTask: '' });
+    await screen.findByRole('radio', { name: /Trip planner/ });
+    expect(screen.queryByRole('radio', { checked: true })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(t('agents.handoff.taskLabel'))).toHaveValue(
+      t('agents.handoff.defaultTask')
+    );
+  });
+
   it('points to creating an agent when the person has none', async () => {
     mockApi.fetchAgents.mockResolvedValue({ items: [] });
     renderDialog();
@@ -153,10 +213,33 @@ describe('the agent chat of a handoff', () => {
     const note = screen.getByTestId('handoff-note');
     expect(note).toHaveTextContent('Handed over with 3 messages from');
     expect(note).toHaveTextContent(t('agents.handoff.noteData'));
+    expect(note).not.toHaveTextContent('copied with it');
     expect(screen.getByRole('link', { name: 'Lisbon in May' })).toHaveAttribute(
       'href',
       '/apps/chat/c/chat-1'
     );
+  });
+
+  it('says how many files were copied and how many were left out', () => {
+    render(
+      <MemoryRouter>
+        <AgentChatLine
+          app={app}
+          handoff={{
+            sourceChatId: 'chat-1',
+            sourceAppId: 'chat',
+            sourceTitle: 'Lisbon in May',
+            messageCount: 3,
+            fileCount: 2,
+            filesSkipped: 1,
+            handedOverAt: '2026-12-21T08:00:00.000Z'
+          }}
+        />
+      </MemoryRouter>
+    );
+    const note = screen.getByTestId('handoff-note');
+    expect(note).toHaveTextContent('2 files were copied with it.');
+    expect(note).toHaveTextContent('1 file did not fit and was left out.');
   });
 
   it('shows no note in a chat that was not handed over', () => {

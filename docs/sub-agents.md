@@ -184,6 +184,16 @@ Stopping the answer stops its sub-agents.
 The tokens of a sub-agent count for the user and the app of the chat, with the origin `sub-agent` in
 **Admin → Usage Reports** ([Usage Reporting](usage-reporting.md)).
 
+You see them in the chat too:
+
+- The row of a finished sub-agent shows the tokens it used.
+- The ring below the chat input shows the sub-agents of the whole chat as their own line under **Used in
+  this chat**. That includes a sub-agent that ended in the background after the answer.
+- **AI-generated** under an answer shows the total of the chat, its sub-agents included.
+
+For developers: `GET /api/chats/{chatId}/usage` returns these figures ([Chat Persistence →
+API](chat-persistence.md#api)).
+
 ## Not yet available
 
 - A sub-agent that is still working when the server restarts is not continued: the answer ends as

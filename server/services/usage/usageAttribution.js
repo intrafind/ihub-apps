@@ -13,11 +13,15 @@
  * (`scheduler/tasks/taskExecution.js`), and the run service adds what the
  * run context says (`run/RunService.js`, {@link usageAttributionOfRun}).
  *
- * This module has no dependencies on the server.
+ * A scope also names the chat the work is for (`chatId`), which the chat's own
+ * token count reads (`chat/chatTokenUsage.js`); the usage record keeps its
+ * conversation id. A run without a stored chat of its own (a workflow a chat
+ * started) leaves the outer chat in place.
  *
  * @module services/usage/usageAttribution
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { isValidId } from '../../utils/pathSecurity.js';
 
 /**
  * The origin of the work a call was made for.
@@ -57,7 +61,7 @@ const ID = /^[A-Za-z0-9._:@-]{1,200}$/;
  * The fields of a scope that are known and valid; the rest is left out.
  *
  * @param {Object} fields
- * @returns {{origin?: string, agentId?: string, taskId?: string, trigger?: string}}
+ * @returns {{origin?: string, agentId?: string, taskId?: string, trigger?: string, chatId?: string}}
  */
 export function attributionFields(fields = {}) {
   const out = {};
@@ -67,6 +71,7 @@ export function attributionFields(fields = {}) {
     if (typeof value === 'string' && ID.test(value)) out[key] = value;
   }
   if (USAGE_TRIGGERS.includes(fields?.trigger)) out.trigger = fields.trigger;
+  if (isValidId(fields?.chatId)) out.chatId = fields.chatId;
   return out;
 }
 
@@ -74,7 +79,7 @@ export function attributionFields(fields = {}) {
  * Run `fn` with these fields added to the attribution of its model calls.
  *
  * @template T
- * @param {Object} fields - `origin`, `agentId`, `taskId`, `trigger`; unknown or invalid ones are
+ * @param {Object} fields - `origin`, `agentId`, `taskId`, `trigger`, `chatId`; unknown or invalid ones are
  *   left out
  * @param {() => T} fn
  * @returns {T}
@@ -87,7 +92,7 @@ export function withUsageAttribution(fields, fn) {
 /**
  * The attribution of the calls made here, or an empty object outside every scope.
  *
- * @returns {Readonly<{origin?: string, agentId?: string, taskId?: string, trigger?: string}>}
+ * @returns {Readonly<{origin?: string, agentId?: string, taskId?: string, trigger?: string, chatId?: string}>}
  */
 export function currentUsageAttribution() {
   return storage.getStore() || {};

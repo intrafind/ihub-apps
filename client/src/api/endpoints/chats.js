@@ -315,6 +315,23 @@ export const fetchChatBackgroundSubAgents = async chatId => {
 };
 
 /**
+ * The tokens a chat has used (`GET /api/chats/:chatId/usage`):
+ * `{ inputTokens, outputTokens, answers, helpers, subAgents }`.
+ *
+ * @param {string} chatId
+ * @returns {Promise<Object>}
+ */
+export const fetchChatUsage = async chatId => {
+  if (!chatId) throw new Error('Missing required parameters');
+  return handleApiResponse(
+    () => apiClient.get(`/chats/${encodeURIComponent(chatId)}/usage`),
+    null,
+    null,
+    false
+  );
+};
+
+/**
  * Stop a sub-agent of a chat that works in the background
  * (`POST /api/chats/:chatId/delegates/:runId/_cancel`). Answers 404 once it ended.
  *

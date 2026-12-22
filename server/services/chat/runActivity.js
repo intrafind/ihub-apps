@@ -512,7 +512,14 @@ function boundChild(child) {
     state: text(child.state, 50),
     report,
     openQuestions: integer(child.openQuestions),
-    refusal
+    refusal,
+    tokens:
+      child.tokens && typeof child.tokens === 'object'
+        ? compact({
+            inputTokens: integer(child.tokens.inputTokens),
+            outputTokens: integer(child.tokens.outputTokens)
+          })
+        : undefined
   });
 }
 

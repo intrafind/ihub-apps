@@ -25,6 +25,8 @@ function AppRouterWrapper() {
   const [error, setError] = useState(null);
   const [notFound, setNotFound] = useState(false);
 
+  // Not again when `t` changes (the translations arrive after the first render):
+  // the spinner would replace a chat somebody is already typing in.
   useEffect(() => {
     const loadApp = async () => {
       try {
@@ -41,7 +43,7 @@ function AppRouterWrapper() {
           return;
         }
         console.error('Error loading app:', err);
-        setError(err.message || t('app.error'));
+        setError({ message: err.message });
       } finally {
         setLoading(false);
       }
@@ -50,7 +52,7 @@ function AppRouterWrapper() {
     if (appId) {
       void loadApp();
     }
-  }, [appId, t]);
+  }, [appId]);
 
   if (loading) {
     return (
@@ -65,7 +67,7 @@ function AppRouterWrapper() {
   if (error) {
     return (
       <div className="text-center py-12">
-        <div className="text-red-500 mb-4">{error}</div>
+        <div className="text-red-500 mb-4">{error.message || t('app.error')}</div>
         <button
           className="bg-indigo-600 text-white px-4 py-2 rounded-sm hover:bg-indigo-700"
           onClick={() => window.location.reload()}
