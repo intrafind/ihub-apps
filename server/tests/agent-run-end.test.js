@@ -634,6 +634,13 @@ describe('agent runs: which chats get the tools', () => {
     for (const id of ['finish_run', 'search_chats', 'read_chat', 'todo_write']) {
       assert.ok(ids.includes(id), id);
     }
+    assert.ok(!ids.includes('notes_write'), 'only an agent that keeps notes of its own');
+    const keeping = await getToolsForApp(
+      { id: 'agt_' + 'c'.repeat(32), tools: [], ownNotes: true },
+      'en',
+      { user, chatId: 'chat-1' }
+    );
+    assert.ok(keeping.some(tool => tool.id === 'notes_write'));
     const plain = await getToolsForApp({ id: 'plain-app', tools: [] }, 'en', { user, chatId: 'c' });
     assert.ok(!plain.some(tool => tool.id === 'finish_run'));
     assert.deepEqual(agentToolsFor({ chatId: null }), []);

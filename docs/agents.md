@@ -303,6 +303,23 @@ Use a shared memory for what everyone should know, never for one person's data.
 An agent also reads what its earlier chats ended with and what they left open, so it can pick up
 where it stopped.
 
+### Let the agent keep its own notes
+
+Switch on **Agent keeps its own notes** in the agent's form, and the agent writes down facts and
+what it did last, for its next chats. Its notes sit beside your memory on the **Memory** tab, under
+**Agent's notes**. The agent never changes your text. You can correct or clear its notes there.
+
+Some chats only propose notes, and you approve them on the **Memory** tab:
+
+- a chat that read content from outside, such as a web page, an email or a handed-over chat;
+- a colleague's chat, when the memory is **Shared by everyone**.
+
+You can edit a proposal before you approve it. Approving replaces the agent's notes. A scheduled
+task that runs as the agent's own identity writes directly, unless it read content from outside.
+
+Notes hold facts. How the agent should work belongs in its instructions or in lessons, see
+[Let an agent learn from its runs](#let-an-agent-learn-from-its-runs).
+
 Memory belongs to an agent. A scheduled task keeps **Notes** instead; the two are separate.
 
 ## Earlier chats

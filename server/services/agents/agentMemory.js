@@ -24,6 +24,18 @@
  * ({@link memoryPlaceFor}); the memories of their own stay and come back when
  * it is no longer shared.
  *
+ * An agent that keeps its own notes (`ownNotes`) writes them into the same
+ * document, beside the owner's text and never into it:
+ *
+ *   `notes`      `{ body, version, updatedAt }`: what the agent keeps, written
+ *                with the tool `notes_write` (`agentNotes.js`);
+ *   `proposals`  notes a run could not write itself (it read untrusted content,
+ *                or a colleague's chat on a memory shared by everyone), waiting
+ *                for the person who manages the memory.
+ *
+ * Each part has its own writer, so each write keeps the other parts as they
+ * are: a save of the owner's text never drops the agent's notes.
+ *
  * @module services/agents/agentMemory
  */
 import { createHash } from 'node:crypto';
@@ -85,7 +97,29 @@ export function memoryPlaceFor(agent, { isOwner, userId }) {
 /** The longest memory, in characters. */
 export const MAX_MEMORY_CHARS = 20_000;
 
+/** The longest notes an agent keeps, in characters. */
+export const MAX_NOTES_CHARS = 8_000;
+
+/** The most notes waiting for a decision; the oldest goes when another comes. */
+export const MAX_PROPOSALS = 20;
+
 const EMPTY = Object.freeze({ body: '', version: 0, updatedAt: null, updatedBy: null });
+
+const EMPTY_NOTES = Object.freeze({ body: '', version: 0, updatedAt: null });
+
+/** How often a write of the notes is tried again when another write came first. */
+const NOTES_ATTEMPTS = 3;
+
+/** The agent's notes of a stored memory: always the full shape. */
+export function notesOf(memory) {
+  const notes = memory?.notes;
+  return notes && typeof notes === 'object' ? { ...EMPTY_NOTES, ...notes } : { ...EMPTY_NOTES };
+}
+
+/** The proposals of a stored memory, oldest first. */
+export function proposalsOf(memory) {
+  return Array.isArray(memory?.proposals) ? memory.proposals : [];
+}
 
 /**
  * The memory store on a document store.
@@ -137,6 +171,8 @@ export class AgentMemoryStore {
       });
     }
     const next = {
+      // The agent's notes and the proposals are not the owner's text: kept.
+      ...current,
       body: String(body ?? '').slice(0, MAX_MEMORY_CHARS),
       version: current.version + 1,
       updatedAt: new Date().toISOString(),
@@ -147,6 +183,43 @@ export class AgentMemoryStore {
       etag: doc ? doc.etag : null
     });
     return stored?.data || next;
+  }
+
+  /**
+   * Change the agent's own part of a memory: its notes and the proposals.
+   * `change` gets the stored memory and returns the fields to replace
+   * (`notes`, `proposals`), or null to write nothing. The owner's text stays
+   * as it is. A write that loses the race to another one is tried again on
+   * the new state.
+   *
+   * @param {string} agentId
+   * @param {(memory: Object) => Object|null} change
+   * @param {Object} [options]
+   * @param {string} [options.memberId]
+   * @returns {Promise<Object|null>} The memory after the change, or null when nothing was written.
+   */
+  async changeAgentPart(agentId, change, { memberId } = {}) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    const place = placeOf(agentId, memberId);
+    for (let attempt = 1; ; attempt += 1) {
+      const doc = await this.documents.get(place.ns, place.key);
+      const current = doc?.data ? { ...EMPTY, ...doc.data } : { ...EMPTY };
+      const fields = change(current);
+      if (!fields) return null;
+      const next = { ...current };
+      if (fields.notes !== undefined) next.notes = fields.notes;
+      if (fields.proposals !== undefined) next.proposals = fields.proposals;
+      try {
+        const stored = await this.documents.put(place.ns, place.key, next, {
+          ownerId: place.ownerId,
+          etag: doc ? doc.etag : null
+        });
+        return stored?.data || next;
+      } catch (error) {
+        const lost = error?.code === 'ETAG_MISMATCH' || error?.code === 'VERSION_CONFLICT';
+        if (!lost || attempt >= NOTES_ATTEMPTS) throw error;
+      }
+    }
   }
 
   /**

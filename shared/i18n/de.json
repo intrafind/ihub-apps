@@ -18499,6 +18499,10 @@
       "searchModels": "Modelle suchen",
       "modelWithoutTools": "Dieses Modell kann keine Tools aufrufen. Solange die Websuche oder ein angebundenes System eingeschaltet ist, antwortet der Agent mit einem anderen Modell.",
       "modelsLoadFailed": "Die Modelle konnten nicht geladen werden.",
+      "ownNotes": {
+        "label": "Agent führt eigene Notizen",
+        "hint": "Der Agent notiert Fakten und was er zuletzt getan hat, für seine nächsten Chats. Ein Chat, der Inhalte von außen gelesen hat, oder der Chat einer Kollegin oder eines Kollegen mit einem Gedächtnis, das alle teilen, schlägt sie nur vor, und Sie geben sie frei."
+      },
       "memoryScope": {
         "label": "Gedächtnis",
         "personal": "Eines pro Person",
@@ -18550,6 +18554,26 @@
       "activityEmpty": "Noch nichts. Wenn ein Chat mit dem Agenten endet, sehen Sie hier, was dabei herauskam.",
       "chatsEmpty": "Noch keine Chats mit diesem Agenten.",
       "scheduledEmpty": "Dieser Agent läuft noch nicht nach Zeitplan."
+    },
+    "notes": {
+      "title": "Notizen des Agenten",
+      "hint": "Was der Agent selbst festhält: Fakten und was er zuletzt getan hat. Ihren Text oben ändert er nie. Hier korrigieren oder leeren Sie seine Notizen.",
+      "empty": "Noch keine Notizen.",
+      "save": "Notizen speichern",
+      "saved": "Notizen gespeichert.",
+      "saveFailed": "Die Notizen konnten nicht gespeichert werden.",
+      "conflict": "Der Agent hat seine Notizen inzwischen geändert. Die neueren Notizen werden angezeigt.",
+      "proposals_one": "{{count}} Vorschlag wartet",
+      "proposals_other": "{{count}} Vorschläge warten",
+      "proposalsHint": "Eine Freigabe ersetzt die Notizen des Agenten durch den Text unten. Bearbeiten Sie ihn vorher, wenn Sie möchten.",
+      "reasonUntrusted": "Vorgeschlagen in einem Chat, der Inhalte von außen gelesen hat.",
+      "reasonShared": "Vorgeschlagen in einem Chat von {{name}}.",
+      "proposedText": "Vorgeschlagene Notizen",
+      "approve": "Freigeben",
+      "reject": "Ablehnen",
+      "approved": "Notizen freigegeben.",
+      "rejected": "Vorschlag abgelehnt.",
+      "decideFailed": "Über den Vorschlag konnte nicht entschieden werden."
     },
     "memory": {
       "label": "Gedächtnis",

@@ -166,6 +166,43 @@ export const saveAgentMemory = (agentId, body, expectedVersion, expectedScope) =
   );
 
 /**
+ * Replace the notes the agent keeps itself (`ownNotes`): to correct or clear
+ * them. `expectedVersion` is the version of the notes the change was made against.
+ *
+ * @param {string} agentId
+ * @param {string} body
+ * @param {number} expectedVersion
+ * @returns {Promise<Object>} The memory after the change.
+ */
+export const saveAgentNotes = (agentId, body, expectedVersion) =>
+  call(() => apiClient.put(`${agentPath(agentId)}/memory/notes`, { body, expectedVersion }));
+
+/**
+ * Approve notes the agent proposed; `body` is the text as the person edited it.
+ *
+ * @param {string} agentId
+ * @param {string} proposalId
+ * @param {string} [body]
+ * @returns {Promise<Object>} The memory after the decision.
+ */
+export const approveAgentNotes = (agentId, proposalId, body) =>
+  call(() =>
+    apiClient.post(`${agentPath(agentId)}/memory/proposals/${proposalId}/_approve`, {
+      ...(typeof body === 'string' ? { body } : {})
+    })
+  );
+
+/**
+ * Reject notes the agent proposed.
+ *
+ * @param {string} agentId
+ * @param {string} proposalId
+ * @returns {Promise<void>}
+ */
+export const rejectAgentNotes = (agentId, proposalId) =>
+  call(() => apiClient.delete(`${agentPath(agentId)}/memory/proposals/${proposalId}`));
+
+/**
  * The lessons the learning job found in an agent's runs (owner only, feature
  * `agentLearning`): `{ items, learning, lastPassAt, lastOutcome }`.
  *
@@ -337,6 +374,22 @@ export const fetchProvidedAgentMemory = agentId =>
  */
 export const saveProvidedAgentMemory = (agentId, body, expectedVersion) =>
   call(() => apiClient.put(`${providedPath(agentId)}/memory`, { body, expectedVersion }));
+
+/** Like {@link saveAgentNotes}, for the shared memory of a provided agent (publishers). */
+export const saveProvidedAgentNotes = (agentId, body, expectedVersion) =>
+  call(() => apiClient.put(`${providedPath(agentId)}/memory/notes`, { body, expectedVersion }));
+
+/** Like {@link approveAgentNotes}, for a provided agent (publishers). */
+export const approveProvidedAgentNotes = (agentId, proposalId, body) =>
+  call(() =>
+    apiClient.post(`${providedPath(agentId)}/memory/proposals/${proposalId}/_approve`, {
+      ...(typeof body === 'string' ? { body } : {})
+    })
+  );
+
+/** Like {@link rejectAgentNotes}, for a provided agent (publishers). */
+export const rejectProvidedAgentNotes = (agentId, proposalId) =>
+  call(() => apiClient.delete(`${providedPath(agentId)}/memory/proposals/${proposalId}`));
 
 /**
  * The lessons of a provided agent (needs `publishAgents`, feature `agentLearning`):

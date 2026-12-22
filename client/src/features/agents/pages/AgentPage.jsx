@@ -426,7 +426,9 @@ export default function AgentPage() {
                 )}
               </>
             )}
-            {tab === 'memory' && <AgentMemoryPanel agentId={agent.id} />}
+            {tab === 'memory' && (
+              <AgentMemoryPanel agentId={agent.id} ownNotes={agent.ownNotes === true} />
+            )}
             {tab === 'lessons' && (
               <AgentLessonsPanel
                 agent={agent}

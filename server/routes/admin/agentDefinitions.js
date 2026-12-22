@@ -77,9 +77,15 @@ import {
 import { consentView } from '../../services/agents/consent.js';
 import {
   getAgentMemoryStore,
+  MAX_NOTES_CHARS,
   isMemoryShared,
   MAX_MEMORY_CHARS
 } from '../../services/agents/agentMemory.js';
+import {
+  agentPartView,
+  decideNotesProposal,
+  replaceAgentNotes
+} from '../../services/agents/agentNotes.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import { resolveChatOwner } from '../../services/chat/chatOwner.js';
 import runLog from '../../services/loop/RunLog.js';
@@ -505,8 +511,38 @@ function sharedMemoryView(agent, memory) {
     updatedAt: memory?.updatedAt ?? null,
     updatedBy: memory?.updatedBy ?? null,
     scope: isMemoryShared(agent) ? 'shared' : 'personal',
-    editable: true
+    editable: true,
+    ...agentPartView(memory, true)
   };
+}
+
+/** The body of `PUT /api/admin/agents/{agentId}/memory/notes`. */
+const providedNotesSchema = z
+  .object({
+    body: z
+      .string()
+      .transform(stripHiddenCharacters)
+      .pipe(z.string().max(MAX_NOTES_CHARS, `At most ${MAX_NOTES_CHARS} characters`)),
+    expectedVersion: z.number().int().min(0).optional()
+  })
+  .strict();
+
+/** The body of `POST /api/admin/agents/{agentId}/memory/proposals/{proposalId}/_approve`. */
+const providedApprovalSchema = z
+  .object({
+    body: z
+      .string()
+      .transform(stripHiddenCharacters)
+      .pipe(z.string().max(MAX_NOTES_CHARS, `At most ${MAX_NOTES_CHARS} characters`))
+      .optional()
+  })
+  .strict();
+
+/** A proposal id of the path, or 404. */
+function proposalIdOf(req) {
+  const id = String(req.params.proposalId || '');
+  if (!/^prp_[a-f0-9]{16}$/.test(id)) throw new ServiceError('NOT_FOUND', 'Proposal not found');
+  return id;
 }
 
 export default function registerAdminAgentDefinitionRoutes(app) {
@@ -771,6 +807,120 @@ export default function registerAdminAgentDefinitionRoutes(app) {
         summary: `update shared memory of provided agent ${agent.id} (version ${memory.version})`
       });
       res.json(sharedMemoryView(agent, memory));
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/admin/agents/{agentId}/memory/notes:
+   *   put:
+   *     summary: Replace the notes a provided agent keeps in its shared memory
+   *     description: |
+   *       Body: `body` (at most 8,000 characters) and `expectedVersion` of the notes. Answers
+   *       the memory like `GET`. `VERSION_CONFLICT` (409) when the notes moved on.
+   *     tags:
+   *       - Admin - Agents
+   * /api/admin/agents/{agentId}/memory/proposals/{proposalId}/_approve:
+   *   post:
+   *     summary: Approve notes a provided agent proposed for its shared memory
+   *     description: |
+   *       Replaces the notes with the proposal, or with `body` when edited. Answers the memory.
+   *       `NOT_FOUND` (404) for a proposal that is gone.
+   *     tags:
+   *       - Admin - Agents
+   * /api/admin/agents/{agentId}/memory/proposals/{proposalId}:
+   *   delete:
+   *     summary: Reject notes a provided agent proposed
+   *     description: The proposal goes; the notes stay. 204.
+   *     tags:
+   *       - Admin - Agents
+   */
+  app.put(
+    buildServerPath(`${base}/:agentId/memory/notes`),
+    ...gate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const agent = await loadProvided(req, repo);
+      const body = providedNotesSchema.parse(req.body || {});
+      if (!getAgentMemoryStore().isAvailable())
+        throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
+      let memory;
+      try {
+        memory = await replaceAgentNotes({
+          agentId: agent.id,
+          place: {},
+          body: body.body,
+          expectedVersion: body.expectedVersion
+        });
+      } catch (error) {
+        if (error?.code === 'VERSION_CONFLICT' || error?.code === 'ETAG_MISMATCH') {
+          throw new ServiceError('VERSION_CONFLICT', 'The notes were changed in the meantime');
+        }
+        throw error;
+      }
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'agent',
+        resourceId: agent.id,
+        summary: `update the agent's notes in shared memory of provided agent ${agent.id}`
+      });
+      res.json(sharedMemoryView(agent, memory));
+    }
+  );
+
+  app.post(
+    buildServerPath(`${base}/:agentId/memory/proposals/:proposalId/_approve`),
+    ...gate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const agent = await loadProvided(req, repo);
+      const body = providedApprovalSchema.parse(req.body || {});
+      const proposalId = proposalIdOf(req);
+      const memory = await decideNotesProposal({
+        agentId: agent.id,
+        place: {},
+        proposalId,
+        approve: true,
+        body: body.body
+      });
+      if (!memory) throw new ServiceError('NOT_FOUND', 'Proposal not found');
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'agent',
+        resourceId: agent.id,
+        summary: `approve proposed notes ${proposalId} of provided agent ${agent.id}`
+      });
+      res.json(sharedMemoryView(agent, memory));
+    }
+  );
+
+  app.delete(
+    buildServerPath(`${base}/:agentId/memory/proposals/:proposalId`),
+    ...gate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const agent = await loadProvided(req, repo);
+      const proposalId = proposalIdOf(req);
+      const memory = await decideNotesProposal({
+        agentId: agent.id,
+        place: {},
+        proposalId,
+        approve: false
+      });
+      if (!memory) throw new ServiceError('NOT_FOUND', 'Proposal not found');
+      logAudit({
+        req,
+        action: 'delete',
+        resource: 'agent',
+        resourceId: agent.id,
+        summary: `reject proposed notes ${proposalId} of provided agent ${agent.id}`
+      });
+      res.status(204).end();
     }
   );
 
