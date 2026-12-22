@@ -74,6 +74,7 @@ const EMPTY = {
   webSearch: false,
   upload: false,
   skills: false,
+  chosenSkills: [],
   earlierChats: true,
   integrations: [],
   projects: [],
@@ -117,6 +118,7 @@ function formOf(agent) {
     webSearch: agent.tools?.webSearch === true,
     upload: agent.tools?.upload === true,
     skills: agent.skills === true,
+    chosenSkills: Array.isArray(agent.tools?.skills) ? agent.tools.skills : [],
     // On unless it was switched off, also for an agent saved before the setting existed.
     earlierChats: agent.tools?.earlierChats !== false,
     integrations: Array.isArray(agent.tools?.integrations) ? agent.tools.integrations : [],
@@ -146,6 +148,7 @@ function contentOf(form, agent) {
       upload: form.upload,
       integrations: form.integrations,
       projects: form.projects,
+      skills: form.chosenSkills,
       // Only "off" is stored, as on the server.
       earlierChats: form.earlierChats ? undefined : false
     },
@@ -939,7 +942,7 @@ export default function AgentEditorPage({ provided = false }) {
                     labelPosition="start"
                   />
                 </EditorCard>
-                <AgentToolsSection form={form} set={set} />
+                <AgentToolsSection form={form} set={set} provided={provided} />
               </div>
             </div>
 

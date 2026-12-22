@@ -41,6 +41,9 @@ jest.unstable_mockModule('../services/skillAccess.js', () => ({
   getUsablePersonalSkills: async () => [],
   getUsableServerSkills: async () => []
 }));
+jest.unstable_mockModule('../services/agents/agentResolution.js', () => ({
+  resolveAgentForChat: async () => null
+}));
 jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
 }));

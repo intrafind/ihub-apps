@@ -692,6 +692,22 @@ describe('in chat', () => {
     assert.doesNotMatch(body, /WEEKLY BODY/);
   });
 
+  it('keeps user skills an agent did not choose out of its chats', async () => {
+    const chosen = await create(ADA, { name: 'chosen-one' });
+    const other = await create(ADA, { name: 'other-one' });
+    const ada = { ...ADA, permissions: { skills: new Set(['*']) } };
+    const agentApp = { ...app, skillSettings: { enabled: true, selected: [chosen.id] } };
+    const listed = await skillAccess.listSkillsForPrompt({ app: agentApp, user: ada });
+    assert.deepEqual(
+      listed.filter(entry => entry.name.startsWith('usk_')).map(entry => entry.name),
+      [chosen.id]
+    );
+    const load = skill_name =>
+      runTool('activate_skill', { skill_name, appConfig: agentApp, user: ada });
+    assert.match(await load(chosen.id), /WEEKLY BODY/);
+    assert.doesNotMatch(await load(other.id), /WEEKLY BODY/);
+  });
+
   it('offers and loads no user skills in workflow nodes, even with no skills of their own', async () => {
     const skill = await create(ADA, { name: 'node-blocked' });
     const ada = { ...ADA, permissions: { skills: new Set(['*']) } };

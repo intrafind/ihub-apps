@@ -656,8 +656,10 @@ export default function registerAgentRoutes(app) {
    *     description: |
    *       Body: the agent's content. `name` and `goal` are required; `description`,
    *       `instructions`, `icon`, `color`, `model`, `tools` (`webSearch`, `upload`,
-   *       `integrations`, `projects`, `earlierChats`: `false` keeps the agent from searching and
-   *       reading its earlier chats with the person), `skills`, `mode` (`free`, `fixed`) and `delegation`
+   *       `integrations`, `projects`, `skills`: at most 20 `{ id }` as `GET /api/skills`
+   *       names them, `earlierChats`: `false` keeps the agent from searching and reading its
+   *       earlier chats with the person), `skills` (`true`: every skill the caller may use),
+   *       `mode` (`free`, `fixed`) and `delegation`
    *       (`off`, `normal`, `extensive`) have defaults. Mode `fixed` needs `procedure`
    *       (`{ workflowId, revision }`): a personal workflow the caller may run, at a kept
    *       revision; every run of the agent follows that revision. Answers 201 with the agent
@@ -1249,7 +1251,7 @@ export default function registerAgentRoutes(app) {
    *   put:
    *     summary: Replace the caller's own settings of a provided agent
    *     description: >-
-   *       Body: `model` (a model id the caller may use, or `null` for the agent's own) and `skills` (boolean), each only when the publisher left it open; anything else is 400 `VALIDATION_FAILED`. Answers like `GET`.
+   *       Body: `model` (a model id the caller may use, or `null` for the agent's own) and `skills` (boolean; `true`: every skill the caller may use), each only when the publisher left it open; anything else is 400 `VALIDATION_FAILED`. Answers like `GET`.
    *     tags:
    *       - Agents
    */
