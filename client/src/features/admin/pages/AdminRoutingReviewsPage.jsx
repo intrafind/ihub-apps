@@ -8,6 +8,8 @@ import { getAdminApiErrorMessage, makeAdminApiCall } from '../../../api/adminApi
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import AdminLoadGate from '../components/AdminLoadGate';
 import ModelsTabsHeader from '../components/ModelsTabsHeader';
+import { useAuth } from '../../../shared/contexts/AuthContext';
+import { isFullAdmin } from '../utils/adminAccess';
 import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import {
   INPUT_CLASS,
@@ -440,6 +442,9 @@ function ReviewDetail({ review, language, levelName, kindLabel, onDecided, onBac
  */
 function AdminRoutingReviewsPage() {
   const { t, i18n } = useTranslation();
+  const { user } = useAuth();
+  // The Models tabs lead to pages only full admins may open.
+  const fullAdmin = isFullAdmin(user);
   const navigate = useNavigate();
   const { reviewId } = useParams();
   const language = i18n.language || 'en';
@@ -457,12 +462,11 @@ function AdminRoutingReviewsPage() {
         onLoad: data => {
           setItems(Array.isArray(data?.items) ? data.items : []);
           setOpenCount(data?.openCount || 0);
+          // The levels' names come with the list: a reviewer cannot read the routing settings.
+          if (data?.levelNames && typeof data.levelNames === 'object') {
+            setLevels(Object.entries(data.levelNames).map(([id, name]) => ({ id, name })));
+          }
         }
-      },
-      routing: {
-        load: async () => (await makeAdminApiCall('/admin/model-routing')).data,
-        onLoad: data => setLevels(data?.config?.levels || []),
-        required: false
       }
     }
   });
@@ -509,7 +513,15 @@ function AdminRoutingReviewsPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <ModelsTabsHeader reviewCount={openCount} />
+      {!fullAdmin ? (
+        <div className="mb-6">
+          <h1 className="text-2xl font-semibold text-fg">
+            {t('admin.routingReviews.title', 'Approval requests')}
+          </h1>
+        </div>
+      ) : (
+        <ModelsTabsHeader reviewCount={openCount} />
+      )}
       {load.status !== 'ready' ? (
         <AdminLoadGate
           load={load}

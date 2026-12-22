@@ -221,6 +221,9 @@ found, such as an IBAN. You can download the original of each attached file. You
 
 When notifications are on, the user is told about the decision in the bell.
 
+Business experts can review too: add reviewer groups and choose which requests each sees, by
+level, app or the user's group. Reviewers get no other admin rights.
+
 Another administrator decides your own requests. Every view and decision is in the audit log. The
 copy is deleted 30 days after the decision, or sooner when the user withdraws or deletes the chat.
 

@@ -26,9 +26,11 @@ const SEQUENCE_TIMEOUT_MS = 300;
  *
  * @param {Object} [options]
  * @param {() => void} [options.onNew]  Called when `n` is pressed on list pages
+ * @param {boolean} [options.navigation=true]  The g + letter shortcuts; off for
+ *   people who may not open those pages (reviewers of approval requests)
  * @returns {{ showCheatsheet: boolean, setShowCheatsheet: (v: boolean) => void }}
  */
-export function useAdminKeyboardShortcuts({ onNew } = {}) {
+export function useAdminKeyboardShortcuts({ onNew, navigation = true } = {}) {
   const navigate = useNavigate();
   const [showCheatsheet, setShowCheatsheet] = useState(false);
   const pendingKeyRef = useRef(null);
@@ -66,7 +68,7 @@ export function useAdminKeyboardShortcuts({ onNew } = {}) {
       }
 
       // g + letter sequence
-      if (key === 'g') {
+      if (key === 'g' && navigation) {
         e.preventDefault();
         if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
         pendingKeyRef.current = 'g';
@@ -86,7 +88,7 @@ export function useAdminKeyboardShortcuts({ onNew } = {}) {
         }
       }
     },
-    [navigate, onNew]
+    [navigate, onNew, navigation]
   );
 
   useEffect(() => {

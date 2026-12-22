@@ -159,7 +159,12 @@ function flattenSearchResults(data) {
   return items;
 }
 
-export default function AdminCommandPalette() {
+/**
+ * @param {Object} props
+ * @param {boolean} [props.entitySearch=true] - Search apps, users and the like
+ *   (`/api/admin/search`, full admins only) as well as pages.
+ */
+export default function AdminCommandPalette({ entitySearch = true }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -227,7 +232,7 @@ export default function AdminCommandPalette() {
       clearTimeout(debounceRef.current);
     }
 
-    if (query.length < 2) {
+    if (!entitySearch || query.length < 2) {
       setEntityResults([]);
       setEntityLoading(false);
       return;
@@ -251,7 +256,7 @@ export default function AdminCommandPalette() {
         clearTimeout(debounceRef.current);
       }
     };
-  }, [query]);
+  }, [query, entitySearch]);
 
   // Build sections
   const sections = useMemo(() => {

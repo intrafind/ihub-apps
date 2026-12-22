@@ -11663,9 +11663,24 @@
         "overrideHelp": "One group per line. Experts in these groups may send to a model that is not approved. Each time is stored with the message and in the audit log.",
         "reasonRequired": "Ask experts for a reason",
         "reviewEnabled": "People may ask for approval",
-        "reviewHelp": "A blocked person can share the chat with administrators and ask them to approve the model for that chat. You find the requests under Approval requests.",
+        "reviewHelp": "A blocked person can share the chat and ask for the model to be approved for that chat. Administrators and the reviewer groups below decide. You find the requests under Approval requests.",
         "approvalDays": "An approval lasts (days)",
         "retentionDays": "Keep the shared chat after the decision (days)"
+      },
+      "reviewers": {
+        "title": "Reviewer groups",
+        "help": "Business experts who review requests besides the administrators. They see only the requests that match their entry and get no other admin rights. Leave a field empty to match everything.",
+        "entry": "Reviewer group {{number}}",
+        "name": "Name",
+        "groups": "Groups that review",
+        "groupsMissing": "Name at least one group, or remove this reviewer group, to save.",
+        "groupsHelp": "Group IDs, one per line. Only direct members count, not members of groups that inherit from it.",
+        "unknownLevel": "{{id}} (no such level)",
+        "levels": "Levels",
+        "apps": "Apps (IDs)",
+        "requesterGroups": "Requests from these groups",
+        "remove": "Remove reviewer group",
+        "add": "Add a reviewer group"
       }
     },
     "routingReviews": {
@@ -12334,7 +12349,7 @@
     "projectTestChatMismatch": "This chat was not started by a test of this project",
     "projectTestChatNotKeepable": "A chat that tests a project cannot be kept",
     "routingReviewUnavailable": "You cannot ask for approval for this message. Nothing was sent.",
-    "routingReviewRequested": "Your message was not sent. An administrator was asked to approve the model for this chat."
+    "routingReviewRequested": "Your message was not sent. A reviewer was asked to approve the model for this chat."
   },
   "toolErrors": {
     "MISSING_URL": "URL parameter is required.",
@@ -17142,12 +17157,12 @@
     "ROUTING_NO_ELIGIBLE_MODEL": "No model you may use is cleared for how sensitive this chat is. Ask your administrator.",
     "ROUTING_MODEL_NOT_CLEARED": "The model you picked is not approved for how sensitive this chat is. Pick an approved model.",
     "FAILOVER_OFFER_UNAVAILABLE": "The model offered can no longer take this message. Choose a model.",
-    "ROUTING_REVIEW_REQUESTED": "Your message was not sent. An administrator was asked to approve the model for this chat.",
+    "ROUTING_REVIEW_REQUESTED": "Your message was not sent. A reviewer was asked to approve the model for this chat.",
     "REVIEW_NOT_FOUND": "This approval request does not exist.",
     "REVIEW_EXISTS": "This chat already has an open approval request.",
     "REVIEW_CLOSED": "This approval request was already decided or withdrawn.",
     "REVIEW_CONFLICT": "The approval request changed meanwhile. Try again.",
-    "REVIEW_OWN_REQUEST": "Another administrator must decide your own approval request.",
+    "REVIEW_OWN_REQUEST": "Someone else must decide your own approval request.",
     "REVIEW_UNAVAILABLE": "You cannot ask for approval for this message.",
     "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released."
   },
@@ -18744,14 +18759,14 @@
       "edit": "Edit message"
     },
     "review": {
-      "hint": "You can also ask an administrator to approve this model for this chat. They will read this chat, its attached files and your reason, and every view is recorded.",
+      "hint": "You can also ask for this model to be approved for this chat. A reviewer will read this chat, its attached files and your reason, and every view is recorded.",
       "reason": "Why do you need this model?",
       "reasonMissing": "Say why you need this model.",
       "ask": "Ask for approval",
       "requestedTitle": "Approval requested",
-      "requested": "An administrator will read this chat and decide. Your message is back in the box: send it again once {{model}} is approved for this chat.",
-      "open": "You asked an administrator on {{date}} to approve {{model}} for this chat. They have not decided yet. Send your message again once it is approved.",
-      "rejected": "An administrator did not approve {{model}} for this chat: {{reason}}.",
+      "requested": "A reviewer will read this chat and decide. Your message is back in the box: send it again once {{model}} is approved for this chat.",
+      "open": "You asked on {{date}} for {{model}} to be approved for this chat. They have not decided yet. Send your message again once it is approved.",
+      "rejected": "A reviewer did not approve {{model}} for this chat: {{reason}}.",
       "approvedEnded": "An earlier approval for this chat has ended or no longer covers it.",
       "withdraw": "Withdraw request",
       "close": "OK",

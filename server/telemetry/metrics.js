@@ -180,6 +180,7 @@ const ALLOWED_METRIC_LABELS = new Set([
   'routing.judge_status',
   // approval requests: ROUTING_REVIEW_OUTCOMES
   'routing.review_outcome',
+  'routing.decided_as',
   'failover.reason',
   'failover.outcome'
 ]);
@@ -3526,17 +3527,22 @@ export const ROUTING_REVIEW_OUTCOMES = Object.freeze([
 ]);
 const ROUTING_REVIEW_OUTCOME_SET = new Set(ROUTING_REVIEW_OUTCOMES);
 
+/** Who decided an approval request: an administrator or a member of a reviewer group. */
+export const ROUTING_REVIEW_DECIDERS = Object.freeze(['admin', 'reviewer']);
+const ROUTING_REVIEW_DECIDER_SET = new Set(ROUTING_REVIEW_DECIDERS);
+
 /**
  * Count one step of an approval request (`ihub.routing.reviews`).
  *
- * @param {{outcome: string}} input
+ * @param {{outcome: string, decidedAs?: string}} input - `decidedAs` only on
+ *   `approved` and `rejected`.
  */
-export function recordRoutingReview({ outcome }) {
+export function recordRoutingReview({ outcome, decidedAs }) {
   if (!routingReviewsCounter) return;
   safely('routing review', () => {
-    routingReviewsCounter.add(1, {
-      'routing.review_outcome': inSet(outcome, ROUTING_REVIEW_OUTCOME_SET)
-    });
+    const labels = { 'routing.review_outcome': inSet(outcome, ROUTING_REVIEW_OUTCOME_SET) };
+    if (decidedAs) labels['routing.decided_as'] = inSet(decidedAs, ROUTING_REVIEW_DECIDER_SET);
+    routingReviewsCounter.add(1, labels);
   });
 }
 
