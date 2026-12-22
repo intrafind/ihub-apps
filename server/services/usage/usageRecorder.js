@@ -28,6 +28,7 @@ import logger from '../../utils/logger.js';
 import { recordFeedbackEvent as recordFeedbackMetric } from '../../telemetry/metrics.js';
 import { fingerprint, fingerprintConversation, fingerprintRunId } from '../UserFingerprint.js';
 import { appendUsageRecord } from '../UsageEventLog.js';
+import { noteCallTokens } from '../chat/chatTokenUsage.js';
 import { quotaUserKey, recordModelUsage } from '../quota/quotaService.js';
 import { buildCallRecord, buildFeedbackRecord, reportGroupsOf } from './callRecord.js';
 
@@ -103,11 +104,16 @@ export async function resolveRunIds({ agentId, taskId, mode }, deps = FINGERPRIN
  * user's limits (by the real user, whatever the tracking mode, and also when
  * tracking is off — a limit must hold either way), then the call record is
  * stored for the reports. Both come from the same `call.usage`, so the limits
- * and the reports cannot drift apart.
+ * and the reports cannot drift apart. The chat's own count
+ * (`chat/chatTokenUsage.js`) is a third reader of it, and like the limits
+ * independent of the tracking switch.
  *
  * @param {Object} call - see `buildCallRecord`, with `user` instead of `uid`
  *   and `groups`
  * @param {boolean} [call.countQuota=true] - false: keep it off the user's budget
+ * @param {string|null} [call.chatId] - the chat it was made for, as it is stored
+ * @param {string|null} [call.runId] - the run it was made in
+ * @param {boolean} [call.helper] - made beside the answer: a title, a summary, a check
  * @returns {Promise<Object|null>} the record written, or null
  */
 export async function recordLlmCall(call) {
@@ -119,6 +125,7 @@ export async function recordLlmCall(call) {
         appId: call?.appId
       });
     }
+    noteCallTokens(call || {});
     if (!isUsageTrackingEnabled()) return null;
     const mode = getUsageTrackingMode();
     const { uid, cid } = await resolveIdentity({

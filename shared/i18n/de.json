@@ -325,6 +325,22 @@
     },
     "messageList": "Chat-Nachrichten",
     "contextUsage": "~{{used}} / {{total}} Kontext-Tokens",
+    "tokens": {
+      "title": "In diesem Chat verbraucht",
+      "button": "Token-Verbrauch",
+      "buttonPercent": "Token-Verbrauch: Kontext zu {{percent}} % gefüllt",
+      "none": "Noch keine Tokens verbraucht.",
+      "input": "Eingabe",
+      "output": "Ausgabe",
+      "answers": "Antworten und Tools",
+      "subAgents_one": "{{count}} Sub-Agent",
+      "subAgents_other": "{{count}} Sub-Agenten",
+      "helpers": "Titel, Zusammenfassungen, Prüfungen",
+      "total": "Gesamt",
+      "note": "Jede Nachricht sendet die Unterhaltung erneut. Deshalb wächst die Summe schneller als der Kontext.",
+      "section": "Tokens",
+      "inOut": "{{input}} Eingabe · {{output}} Ausgabe"
+    },
     "contextPanel": {
       "title": "Was den Kontext füllt",
       "instructions": "Anweisungen",
@@ -483,6 +499,7 @@
       "timeout": "Der Dienst des KI-Modells hat zu lange für die Antwort gebraucht. Bitte versuchen Sie es erneut."
     },
     "subAgent": {
+      "tokens": "{{tokens}} Tokens",
       "writtenBy": "Vom Sub-Agenten geschrieben (keine geprüfte Begründung)",
       "asks": "Ein Sub-Agent fragt: {{question}}",
       "failed": "Die Antwort konnte nicht gesendet werden.",

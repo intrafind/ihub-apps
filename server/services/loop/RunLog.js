@@ -999,6 +999,18 @@ export class RunLog {
   }
 
   /**
+   * The tokens the run's summary recorded when it ended, or null.
+   *
+   * @param {string} runId
+   * @returns {Promise<Object|null>} normalized usage
+   */
+  async usageOf(runId) {
+    if (!this.isEnabled()) return null;
+    assertRunId(runId);
+    return (await this._store.getSummary(runId))?.usage || null;
+  }
+
+  /**
    * Whether the run's journal was deleted after it ended (see `sweepJournals`).
    *
    * @param {string} runId

@@ -50,6 +50,7 @@ export function endedChildOf(runId, info) {
     state: outcome.state,
     ...(outcome.report ? { report: { ...outcome.report } } : {}),
     ...(Number.isInteger(outcome.openQuestions) ? { openQuestions: outcome.openQuestions } : {}),
+    ...(outcome.tokens ? { tokens: { ...outcome.tokens } } : {}),
     ...(outcome.refusal ? { refusal: { ...outcome.refusal } } : {})
   };
 }
