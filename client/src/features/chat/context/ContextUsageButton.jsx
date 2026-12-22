@@ -162,13 +162,15 @@ function ChatTotalSection({ total, loading, n, t }) {
       <h3 className="mb-1 text-sm font-semibold text-fg-strong">
         {t('chat.tokens.title', 'Used in this chat')}
       </h3>
-      {loading ? (
+      {loading && (
         <p className="text-fg-muted" aria-busy="true">
           {t('common.loading', 'Loading...')}
         </p>
-      ) : !tokenPair(total) ? (
+      )}
+      {!loading && !tokenPair(total) && (
         <p className="text-fg-muted">{t('chat.tokens.none', 'No tokens used yet.')}</p>
-      ) : (
+      )}
+      {!loading && tokenPair(total) && (
         <>
           <table className="w-full">
             <thead>

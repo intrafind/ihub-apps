@@ -21,7 +21,7 @@ export default function useChatTokenUsage({ chatId, enabled, revision }) {
   useEffect(() => {
     if (!enabled || !chatId) return undefined;
     let current = true;
-    (async () => {
+    void (async () => {
       let usage = null;
       try {
         // Loaded when a panel is opened: the chat does not pull in the API client for it.

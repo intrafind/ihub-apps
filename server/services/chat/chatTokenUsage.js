@@ -279,7 +279,7 @@ export async function usageOfChat(chat, { repository, runUsage = null }) {
     );
     items.push(...batch.filter(Boolean));
   }
-  const delegated = items.reduce(sum, pairOf());
+  const delegated = items.reduce((total, item) => sum(total, item), pairOf());
   return {
     ...sum(sum(answers, helpers), delegated),
     answers,
