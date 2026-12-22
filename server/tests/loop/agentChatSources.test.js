@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractToolOutcome, extractToolSources } from '../../services/sources/index.js';
 import { readShippedToolDefinitions } from '../../services/tools/shippedToolDefinitions.js';
+import { snapshotMessage } from '../../services/chat/ChatShareRepository.js';
 import { classifyToolKnowledgeSource } from '../../services/loop/seams/knowledgeSourceSeam.js';
 import { sourcesAddedData } from '../../services/loop/contracts/runLogEvents.js';
 import {
@@ -101,4 +102,12 @@ test('only the plain path of an agent chat is a link to a chat', () => {
   ]) {
     assert.equal(agentChatOfLink(href), null, String(href));
   }
+});
+
+test('a share drops the links to earlier chats from the answer, and no other link', () => {
+  const share = content => snapshotMessage({ role: 'assistant', content }).content;
+  assert.equal(share(`The budget is 40,000 euros [1](${link}).`), 'The budget is 40,000 euros.');
+  assert.equal(share(`See [the budget chat](${link}).`), 'See the budget chat.');
+  const other = 'See [1](https://example.com/a) and [2](/agents/other).';
+  assert.equal(share(other), other);
 });

@@ -451,6 +451,21 @@ describe('the announcer', () => {
     );
   });
 
+  test('announces an empty search in earlier chats', () => {
+    const frames = [
+      started(2, 'p1', 'search_chats', {
+        ...project,
+        activityOrigin: 'chats',
+        args: { query: 'q' }
+      }),
+      completed(3, 'p1', 'search_chats', { resultCount: 0 })
+    ];
+    const { announcements } = derive(messageOf(frames));
+    expect(announcements.map(entry => entry.text)).toContain(
+      'toolActivity.announce.noResults.chats'
+    );
+  });
+
   test('is silent about results that were not declared', () => {
     const frames = [
       started(2, 'p1', 'knowledge_search', { ...project, args: { query: 'q' } }),

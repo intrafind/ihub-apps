@@ -884,7 +884,7 @@ iHub product counters & gauges:
   `tool_hook preTool` / `tool_hook postTool` and an `ihub.outbound.request.duration` entry with
   `ihub.dependency.kind` `tool_hook`. Which tool, user and hook is in the audit log, never here
 - `ihub.tool.calls` - search and fetch calls, labelled by `tool.origin` (`web`, `project`,
-  `ifinder`, `iassistant`, `documents`, `integration`, or `none` for a call the server could
+  `ifinder`, `iassistant`, `documents`, `chats`, `integration`, or `none` for a call the server could
   not place) and `tool.outcome` (`results`, `empty`, `error`, `unknown`). `none` on a built-in
   tool is a classifier gap. `empty` needs the server to have declared a count of zero (or a
   page read that delivered no text); a result that does not say is `unknown`, never `empty`.
