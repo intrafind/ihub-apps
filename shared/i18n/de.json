@@ -15398,6 +15398,7 @@
       "detachText": "Die nächsten Läufe nutzen wieder die App {{app}}. Frühere Lauf-Chats bleiben beim Agenten.",
       "detachConfirm": "Lösen",
       "saveFailed": "Die Aufgabe konnte nicht geändert werden.",
+      "loadFailed": "Ihre Agenten konnten nicht geladen werden. Schließen Sie dies und öffnen Sie es erneut, um es noch einmal zu versuchen.",
       "agentTools": "Die Werkzeuge des Agenten, wie sie beim Agenten eingestellt sind"
     }
   },
