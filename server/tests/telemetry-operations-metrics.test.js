@@ -23,6 +23,8 @@ import {
   recordRunJobEvent,
   recordRunJobSweep,
   recordChatEvent,
+  recordNotification,
+  recordNotificationSourceError,
   recordRunQueued,
   runsStuckForTests,
   setRunsStuck,
@@ -184,6 +186,36 @@ describe('closed label sets', () => {
       { 'ihub.chat_event.type': 'other', 'ihub.chat_event.outcome': 'other' }
     ]);
     for (const labels of labelsOf('ihub.chat_events')) {
+      for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+    }
+  });
+
+  test('notifications are counted by kind and outcome from closed sets, never a person or a title', () => {
+    recordNotification('run.finished', 'created');
+    recordNotification('run.failed', 'duplicate');
+    recordNotification('chat.answered', 'muted');
+    recordNotification('Kündigung Müller', 'ada');
+    expect(labelsOf('ihub.notifications')).toEqual([
+      { 'ihub.notification.kind': 'run.finished', 'ihub.notification.outcome': 'created' },
+      { 'ihub.notification.kind': 'run.failed', 'ihub.notification.outcome': 'duplicate' },
+      { 'ihub.notification.kind': 'chat.answered', 'ihub.notification.outcome': 'muted' },
+      { 'ihub.notification.kind': 'other', 'ihub.notification.outcome': 'other' }
+    ]);
+    for (const labels of labelsOf('ihub.notifications')) {
+      for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+    }
+  });
+
+  test('failed reads of another system are counted by source and reason, never a host or a person', () => {
+    recordNotificationSourceError('ifinder', 'timeout');
+    recordNotificationSourceError('ifinder', 'unauthorized');
+    recordNotificationSourceError('https://if.example.com', 'ada@example.com');
+    expect(labelsOf('ihub.notifications.source.errors')).toEqual([
+      { 'ihub.notification.source': 'ifinder', 'ihub.notification.reason': 'timeout' },
+      { 'ihub.notification.source': 'ifinder', 'ihub.notification.reason': 'unauthorized' },
+      { 'ihub.notification.source': 'other', 'ihub.notification.reason': 'other' }
+    ]);
+    for (const labels of labelsOf('ihub.notifications.source.errors')) {
       for (const key of Object.keys(labels)) expect(allowed).toContain(key);
     }
   });
