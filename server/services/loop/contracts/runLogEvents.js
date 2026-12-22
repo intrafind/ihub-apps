@@ -186,6 +186,12 @@ export const runEndData = z.object({
   limitReachedIn: limitReachedInSchema.optional(),
   /** Provenance of the answer, so a replay of the ledger keeps it. */
   provenance: provenanceContractSchema.optional(),
+  /** The model that answered, when another one took over (#4516). */
+  model: z.string().max(200).optional(),
+  /** Why another model answered: as `run/ended.failover` reported it. */
+  failover: z
+    .object({ requested: z.string(), reason: z.string(), mode: z.enum(['auto', 'ask']) })
+    .optional(),
   cost: z.number().nonnegative().optional(),
   durationMs: z.number().int().nonnegative().optional(),
   /** Set when the run was aborted: who stopped it, from where and when. */

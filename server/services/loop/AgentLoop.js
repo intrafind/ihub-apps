@@ -847,6 +847,8 @@ export class AgentLoop {
             language: request.language,
             signal,
             timeoutMs: request.timeoutMs,
+            // When the model is busy or down: which model may take over (#4516).
+            ...(request.failover ? { failover: request.failover } : {}),
             telemetry: {
               runId,
               step: iteration,

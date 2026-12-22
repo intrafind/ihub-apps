@@ -929,7 +929,9 @@ export class RunLog {
       cause,
       provenance,
       attention,
-      answer
+      answer,
+      model,
+      failover
     } = {}
   ) {
     return this.append(runId, RUN_LOG_EVENTS.RUN_END, {
@@ -942,6 +944,8 @@ export class RunLog {
       ...(answerBasis ? { answerBasis } : {}),
       ...(limitReachedIn ? { limitReachedIn } : {}),
       ...(provenance ? { provenance } : {}),
+      // Another model answered (#4516): a replay names it, as the live end did.
+      ...(typeof model === 'string' && failover ? { model, failover } : {}),
       // Who stopped an aborted run (`services/chat/abortCause.js`).
       ...(cause ? { cause } : {}),
       // What the run needs from its owner: a call whose outcome is unknown

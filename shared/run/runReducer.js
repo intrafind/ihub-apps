@@ -10,7 +10,7 @@
  * reducer folds them into a plain, serialisable stream state:
  *
  *   StreamState { streamId, connected, lastSeq, gap, runs: { [runId]: RunState }, order, activeRunId, error }
- *   RunState    { runId, kind, status, refs, model, routing, text, thinking, images, steps, tools, progress,
+ *   RunState    { runId, kind, status, refs, model, routing, failover, text, thinking, images, steps, tools, progress,
  *                 argStreams, argOrder, waiting,
  *                 nodes, interactions, pendingInteractionId, meta, knowledgeSources, sources, … }
  *
@@ -93,6 +93,8 @@ export function createRunState(runId, init = {}) {
     model: init.model || null,
     // Why the run got its model under "Automatisch" (`run/started.routing`), or null.
     routing: init.routing || null,
+    // Another model answered because the run's was busy or down (`run/ended.failover`).
+    failover: null,
     parentRunId: init.parentRunId || null,
     // answer content
     text: '',
@@ -826,6 +828,9 @@ export function reduceRunEvent(state, envelope) {
         ...run,
         status: data.status || 'completed',
         finishReason: data.finishReason ?? null,
+        // A failover: the model that answered and why (`run/ended.model`, `.failover`).
+        model: typeof data.model === 'string' && data.model ? data.model : run.model,
+        failover: data.failover || run.failover || null,
         limitReachedIn: data.limitReachedIn ?? null,
         usage: data.usage || run.usage,
         context: data.context || run.context,

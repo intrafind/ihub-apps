@@ -445,6 +445,18 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // The user's notifications, the markers that kept them to one per event,
+    // and what they read, removed or muted.
+    name: 'notifications',
+    kind: 'content',
+    run: async userId => {
+      const { getNotificationStore } = await import('./notifications/NotificationStore.js');
+      const store = getNotificationStore();
+      if (!store.isAvailable()) return { removed: 0 };
+      return store.forgetOwner(userId);
+    }
+  },
+  {
     name: 'chats',
     kind: 'content',
     run: async userId => {
@@ -842,6 +854,15 @@ export const USER_CLEANUP_STEPS = [
       const { getIntegrationRequestService } =
         await import('./integrations/IntegrationRequestService.js');
       return { removed: await getIntegrationRequestService().forgetUser(userId) };
+    }
+  },
+  {
+    // Approval requests of automatic model routing carry a copy of a chat.
+    name: 'routingReviews',
+    kind: 'content',
+    run: async userId => {
+      const { getRoutingReviewService } = await import('./routing/RoutingReviewService.js');
+      return { removed: await getRoutingReviewService().forgetUser(userId) };
     }
   },
   {

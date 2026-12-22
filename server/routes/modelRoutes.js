@@ -23,8 +23,9 @@ const PRIVATE_TEXT_MARKING_FIELDS = ['statementRef', 'detectorUrl'];
 /**
  * Strip server-side secrets before a model is sent to the browser.
  * - `apiKey` (an encrypted ciphertext blob) is removed for EVERY model.
- * - `dataHandling` keeps only `maxSensitivity`: the approver, date and
- *   reference of a clearance are the operator's own records.
+ * - `dataHandling` keeps only `maxSensitivity`: the approver, date,
+ *   reference and hosting of a clearance are the operator's own records.
+ * - `failover` (the models that take over) is removed.
  * - `url` is removed for transcription and text-to-speech models so a
  *   self-hosted endpoint never reaches the browser (the acceptance criterion
  *   for issue #1927). Chat models keep their `url` (the client shows/uses it
@@ -47,6 +48,9 @@ function sanitizeModelForPublic(model) {
     if (maxSensitivity) clean.dataHandling = { maxSensitivity };
     else delete clean.dataHandling;
   }
+  // Which models take over when this one is busy or down is the operator's
+  // setup; the chat learns the one model it may offer when it needs it.
+  delete clean.failover;
   if (clean.modelType === 'transcription' || clean.modelType === 'tts') {
     delete clean.url;
   }

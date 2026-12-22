@@ -77,6 +77,8 @@ export function saveName(name) {
  * @param {{ kind?: string, mimeType?: string, name?: string }} artifact
  * @returns {'image'|'pdf'|'html'|'svg'|'csv'|'ipynb'|'markdown'|'json'|'code'|'none'}
  */
+const PPTX_MEDIA_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
 export function previewTypeOf(artifact) {
   const mimeType = artifact?.mimeType || '';
   const name = typeof artifact?.name === 'string' ? artifact.name.trim() : '';
@@ -91,6 +93,8 @@ export function previewTypeOf(artifact) {
     return 'csv';
   }
   if (mimeType === 'application/x-ipynb+json' || /\.ipynb$/i.test(name)) return 'ipynb';
+  // A presentation iHub made is shown as iHub Slides, from the slide plan it carries.
+  if (mimeType === PPTX_MEDIA_TYPE || /\.pptx$/i.test(name)) return 'slides';
   if (/\.html?$/i.test(name)) return 'html';
   if (/\.svg$/i.test(name)) return 'svg';
   if (mimeType === 'application/json') return 'json';

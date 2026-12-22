@@ -478,6 +478,19 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
   stopped or not taken), `lost` (a decision that came after another one) and `integrity` (a
   stored record that does not verify; it is never applied). A steady `integrity` count means
   records were edited outside iHub or the installation key was replaced.
+- `ihub.notifications` - counter of the notifications of the notification center, by
+  `ihub.notification.kind` (`run.finished`, `run.failed`, `workflow.finished`, `workflow.failed`,
+  `subagent.reported`, `followup.woke`, `notice`, `chat.answered`, `share.received`,
+  `project.added`, `project.documents_changed`, `project.default_app_changed`) and
+  `ihub.notification.outcome`: `created`, `duplicate` (another worker already told the person about
+  the same event), `muted` (the person muted the task, chat or project), `disabled` (the feature is
+  off), `invalid` (a producer sent a malformed notification: a bug) and `error` (storage failed; the
+  run that caused it is not affected). A steady `error` or `invalid` count needs a look.
+- `ihub.notifications.source.errors` - counter of failed reads of another system for the
+  notification center, by `ihub.notification.source` (`ifinder`: its announcements) and
+  `ihub.notification.reason` (`timeout`, `network`, `unauthorized`, `status`, `invalid_body`,
+  `no_token`). The list is shown without that source. A steady count means iFinder's
+  notification API is down or refuses iHub's tokens.
 - `ihub.run_job.events` - counter by `ihub.run_job.event` (`admitted`, `refused` over the queue
   quota, `claimed`, `done`, `failed`, `cancelled`, `waiting`, `interrupted` = settled after the
   process that held the run ended, without continuing it, `recovered` = a claim that stopped
@@ -590,7 +603,7 @@ iHub product counters & gauges:
   mode both are the **union** over the workers (a project used on three workers is
   one project), refreshed about every 10 seconds
 - `ihub.retention.deleted` - counter of what the retention sweeps deleted, by
-  `ihub.retention.kind` (`chat`, `original_file`) and `ihub.retention.rule` (`age`, `count`,
+  `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`) and `ihub.retention.rule` (`age`, `count`,
   `temporary`). A chat counts once with everything it takes along; an original file counts
   when its original is discarded and its text kept. Per process: sum across workers
 - `ihub.agents.goal.checks` - counter of the goal checks of agent runs that work until done
@@ -675,15 +688,45 @@ iHub product counters & gauges:
   (the level's position in the policy, `0` = lowest; never the admin's level name). In route mode
   each message sent with "Automatisch" is counted once with `routing.mode` `route` and
   `routing.outcome` `routed` (a model was picked), `kept` (the chat stayed on its model) or
-  `refused` (no model is cleared; the message was refused). The histogram
-  carries `routing.stage` (`sensitivity`). Each check has a span `assess_sensitivity` with
+  `refused` (no model is cleared; the message was refused). In enforce mode a message sent with a
+  model picked by hand is counted with `routing.mode` `enforce` and `routing.outcome` `passed` (the
+  model is cleared), `overridden` (an expert sent it anyway), `dismissed` (soft rules were set
+  aside), `confirmed` (the person confirmed under `warn`), `rerouted` (a cleared model answered),
+  `blocked` (the message was refused with its ways out), `approved` (an administrator approved the
+  model for the chat) or `refused` (`reroute` found no cleared model). Each `overridden`,
+  `dismissed` and `confirmed` message also writes an audit entry (resource `modelRouting`). The histogram
+  carries `routing.stage` (`sensitivity`, or `judge` for the time the routing judge took). Each check has a span `assess_sensitivity` with
   `ihub.routing.outcome`, `ihub.routing.level_rank`, `ihub.routing.rules` (the ids of the rules that
   matched), `ihub.routing.eligible_count`, `ihub.routing.dropped_clearance`,
   `ihub.routing.detector_error` and `ihub.routing.truncated`. No text, value or person is a label
   or an attribute
+- `ihub.routing.routes` - counter of the messages sent with "Automatisch" that got a model, by
+  `routing.route_source`: `pattern` (a route's pattern matched), `judge` (the judge named a route)
+  or `default` (the default route). The route's id is the admin's and never a label
+- `ihub.routing.judge.calls` - counter of the calls of the routing judge, by
+  `routing.judge_status`: `ok` (it named a route), `other` (no route fits), `timeout`, `error`, or
+  `skipped` (the judge is on but its model is missing, switched off or not cleared for the highest
+  level). Alert on a rising share of `timeout` and `error`: those messages take the default route.
+  The call itself is a model call with purpose `routing-judge` and its own span
+- `ihub.routing.reviews` - counter of the approval requests of enforce mode, by
+  `routing.review_outcome`: `requested`, `approved`, `rejected` or `withdrawn`. A growing gap
+  between `requested` and the decisions means requests wait; many `approved` for one model suggest
+  clearing it higher. Each step is also an audit entry (resource `modelRouting`), as is each time
+  an administrator opens the shared chat
 - `ihub.routing.detector_errors` - counter of the turns whose sensitivity check failed; such a turn
   counts at least at the policy's `unsure.detectorError` level (an app or group minimum can raise
   it further). A rising count means the checks are broken
+- `ihub.model.failovers` - counter of model calls that failed for load or an outage before
+  anything was written (#4516), by `gen_ai.request.model` (the model that failed),
+  `failover.reason` (`rate_limit`, `overloaded`, `unavailable`, `timeout`, `circuit`) and
+  `failover.outcome` (`switched`: another model took over on its own; `offered`: the chat offered
+  another model; `no_candidate`: no model may take over). Alert when one model fails over more than
+  a few times an hour
+- `ihub.model.circuit_open` - gauge, `1` per `gen_ai.request.model` while the model is skipped
+  after failing `failover.circuit.failures` times within `failover.circuit.windowSeconds`. The
+  worker processes share every failure over the cluster bus and so skip the same models: aggregate
+  with max across workers per model, not sum. Alert rule `IHubModelFailingOver` and the panels
+  beside the model metrics in `ihub-llm.json` show both signals
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,

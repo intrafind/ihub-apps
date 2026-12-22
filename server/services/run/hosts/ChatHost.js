@@ -27,6 +27,7 @@
 
 import crypto from 'node:crypto';
 import configCache from '../../../configCache.js';
+import { buildFailoverPlan, failoverNeeds } from '../../routing/failover.js';
 import {
   abortChatRequest,
   activeRequests,
@@ -127,6 +128,7 @@ import {
 import { getRunSummaryRepository } from '../../runtime/RunSummaryRepository.js';
 import { matchTool } from '../../loop/toolArgs.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../../loop/nudges.js';
+import { notifyChatTurnEnded } from '../../notifications/producers.js';
 import { restoreGoalEnd } from '../../agents/goalCheck.js';
 
 const NO_STREAM = { emit: () => null, runId: null };
@@ -136,6 +138,39 @@ const NO_STREAM = { emit: () => null, runId: null };
  * caller's own answer when it supplied one (the inference API knows whether
  * its HTTP client is connected), else an attached SSE client.
  */
+/**
+ * Tell the owner of a kept chat that a turn answered while they had the chat
+ * closed (the notification center). Not awaited; it never fails the turn.
+ */
+function notifyAwayTurn(turn, outcome, clientConnected) {
+  const { persist } = turn;
+  if (!persist || persist.temporary === true || turn.headless || clientConnected === true) return;
+  let origin = null;
+  if (turn.wake) origin = turn.wake.origin === 'followup' ? 'followup' : null;
+  else if (turn.caller === 'chat' && !turn.user?.scheduledRun) origin = 'person';
+  if (!origin) return;
+  void (async () => {
+    // The chat's title as stored: `persist.chat` only carries a change to it.
+    const patched = typeof persist.chat?.title === 'string' ? persist.chat.title : null;
+    const stored = patched
+      ? null
+      : await Promise.resolve(persist.repository?.getChat?.(turn.chatId)).catch(() => null);
+    const chatTitle = patched || (typeof stored?.title === 'string' ? stored.title : null);
+    await notifyChatTurnEnded({
+      // The person's user id; the chat's owner can be a pseudonym of it.
+      ownerId: turn.user?.id ? String(turn.user.id) : null,
+      chatId: turn.chatId,
+      appId: turn.app?.id ?? null,
+      runId: turn.runId,
+      origin,
+      status: outcome?.status,
+      durationMs: Number.isFinite(turn.startedAt) ? Date.now() - turn.startedAt : 0,
+      watched: false,
+      chatTitle
+    });
+  })().catch(() => {});
+}
+
 function clientConnectedOf(persist, chatId) {
   if (typeof persist?.clientConnected === 'function') {
     try {
@@ -575,10 +610,97 @@ export function completedTurnResult({ result, run }) {
 export function answerFields(turn, extra) {
   const fields = { ...extra };
   // A label the host set already (the inference API's `app:<id>/<model>`) stays.
-  if (turn.model?.id && !fields.model) fields.model = turn.model.id;
+  // After a failover the answer names the model that wrote it.
+  const modelId = turn.failover?.model || turn.model?.id;
+  if (modelId && !fields.model) fields.model = modelId;
   // "Automatisch": the answer says why it ran on its model.
-  if (turn.routing && !fields.routing) fields.routing = turn.routing;
+  if (turn.routing && !fields.routing) fields.routing = publicRouting(turn.routing);
+  // The person's model was busy or down and another one answered (#4516).
+  if (turn.failover && !fields.failover) fields.failover = publicFailover(turn.failover);
   return fields;
+}
+
+/**
+ * The model that wrote the answer: the turn's model, or after a failover the
+ * model that took over.
+ *
+ * @param {Object|null} model - The turn's model
+ * @param {Object|null} failover - `turn.failover`
+ * @returns {Object|null}
+ */
+export function answeringModel(model, failover) {
+  if (!failover?.model || failover.model === model?.id) return model || null;
+  // The configuration the call went to, not a lookup that a reload can change.
+  if (failover.modelConfig?.id === failover.model) return failover.modelConfig;
+  let models = [];
+  try {
+    models = configCache.getModels?.()?.data || [];
+  } catch {
+    return model || null;
+  }
+  return models.find(candidate => candidate?.id === failover.model) || { id: failover.model };
+}
+
+/**
+ * A failover as the stream and the stored answer carry it: the model that was
+ * asked for, why it could not answer (a closed word) and whether iHub switched
+ * on its own (`auto`) or the person chose the other model (`ask`).
+ *
+ * @param {Object|null} failover - `turn.failover`
+ * @returns {{requested: string, reason: string, mode: string}|null}
+ */
+export function publicFailover(failover) {
+  if (!failover || typeof failover.requested !== 'string') return null;
+  return {
+    requested: failover.requested,
+    reason: typeof failover.reason === 'string' ? failover.reason : 'unavailable',
+    mode: failover.mode === 'ask' ? 'ask' : 'auto'
+  };
+}
+
+/**
+ * The failover plan of a chat turn (`routing/failover.js`): null when failover
+ * is off for the app or nothing could take over. A switch is recorded on the
+ * turn, so the answer names the model that wrote it and why.
+ *
+ * @param {Object} turn
+ * @returns {Object|null}
+ */
+export function chatFailoverPlan(turn) {
+  let policy = null;
+  let models = [];
+  try {
+    policy = configCache.getModelRouting?.() || null;
+    models = configCache.getModels?.()?.data || [];
+  } catch {
+    return null;
+  }
+  return buildFailoverPlan({
+    policy,
+    models,
+    app: turn.app || null,
+    user: turn.user || null,
+    model: turn.model,
+    routing: turn.routing,
+    needs: failoverNeeds({
+      messages: turn.llmMessages,
+      tools: Array.isArray(turn.loopTools) && turn.loopTools.length > 0
+    }),
+    // An offer the person accepted never moves on to a third model by itself.
+    askOnly: turn.failover?.mode === 'ask' && !turn.routing,
+    // Called once the model that took over answers, not when it is picked.
+    onSwitch: ({ to, reason, mode }) => {
+      turn.failover = {
+        model: to.id,
+        modelConfig: to,
+        requested: turn.failover?.requested || turn.model?.id,
+        reason,
+        mode
+      };
+      // The context window shown with the answer is that model's.
+      turn.contextTracker?.useModel?.(to);
+    }
+  });
 }
 
 /**
@@ -595,7 +717,28 @@ export function publicRouting(routing) {
     level: routing.level,
     because: typeof routing.because === 'string' ? routing.because : null,
     kinds: Array.isArray(routing.kinds) ? routing.kinds.filter(k => typeof k === 'string') : [],
-    sticky: routing.sticky === true
+    sticky: routing.sticky === true,
+    ...publicRoute(routing)
+  };
+}
+
+const ROUTE_SOURCES = new Set(['pattern', 'judge', 'default']);
+const JUDGE_STATUSES = new Set(['ok', 'other', 'timeout', 'error', 'skipped']);
+
+/** The route and judge result of a decision, as far as they are well formed. */
+function publicRoute(routing) {
+  const route = routing.route;
+  return {
+    ...(route && ROUTE_SOURCES.has(route.source)
+      ? {
+          route: { id: typeof route.id === 'string' ? route.id : null, source: route.source }
+        }
+      : {}),
+    ...(JUDGE_STATUSES.has(routing.judge) ? { judge: routing.judge } : {}),
+    // Enforce mode answered with a cleared model instead of the one picked.
+    ...(typeof routing.rerouted?.from === 'string' && routing.rerouted.from
+      ? { rerouted: { from: routing.rerouted.from } }
+      : {})
   };
 }
 
@@ -973,7 +1116,8 @@ export class ChatHost {
       integrationScopes = {},
       integrationSearches = {},
       toolSelection = null,
-      routing = null
+      routing = null,
+      failover = null
     } = prep;
     const persist = persistence?.repository ? persistence : null;
     // The run limits of the turn: whether a person waits for it, and what
@@ -985,6 +1129,8 @@ export class ChatHost {
       prep,
       // "Automatisch": why the turn runs on its model (`routing/routeTurn.js`).
       routing: publicRouting(routing),
+      // An accepted failover offer: the answer says which model it replaced.
+      ...(failover?.model ? { failover } : {}),
       chatId,
       messageId,
       activatedSkills,
@@ -1371,6 +1517,8 @@ export class ChatHost {
       prior: continuesTranscript ? null : turn.priorContext,
       resent: turn.promptResent && !continuesTranscript
     });
+    // A failover moves the window to the model that took over.
+    turn.contextTracker = contextTracker;
     const structured = turn.structuredOutput;
     const outputSeam =
       typeof structured?.validate === 'function'
@@ -1574,6 +1722,8 @@ export class ChatHost {
       seams: () => parts.trailing,
       meta: { stream: turn.stream },
       channel: parts.channel,
+      // When the model is busy or down: which model may take over (#4516).
+      failover: chatFailoverPlan(turn),
       toolContext: info => this._toolContext(turn, parts, info),
       completed: completedTurnResult,
       failed: ({ error }) => refusedRunResult(error)
@@ -1645,6 +1795,8 @@ export class ChatHost {
       runId: inputs.runId,
       kind: 'chat',
       model,
+      // When the model is busy or down: which model may take over (#4516).
+      failover: chatFailoverPlan(turn),
       messages: inputs.messages,
       ...(inputs.resume ? { resume: inputs.resume } : {}),
       tools: inputs.tools,
@@ -1796,6 +1948,8 @@ export class ChatHost {
       priorBasis: prior,
       contextTracker: parts.contextTracker,
       resumedAfterRestart: turn.resumedAfterRestart || null,
+      // Read when the turn ends: a failover happens while it runs.
+      failoverOf: () => turn.failover || null,
       signal: turn.controller.signal,
       structured: parts.outputSeam
         ? {
@@ -1848,6 +2002,10 @@ export class ChatHost {
       limitReachedIn: outcome.limitReachedIn,
       provenance: outcome.provenance,
       cause: outcome.abortCause,
+      // Another model answered: a replay of the ledger names it, as the live end did.
+      ...(turn.failover?.model
+        ? { model: turn.failover.model, failover: publicFailover(turn.failover) }
+        : {}),
       startedAt: turn.startedAt
     });
     // The single choke point: every terminal shape `_finishTurn` produces —
@@ -1863,16 +2021,21 @@ export class ChatHost {
     // run that is still open in its recording (`runActivity.js`).
     try {
       if (persist) {
-        await materializeAssistantTurn({
+        const clientConnected = clientConnectedOf(persist, chatId);
+        const stored = await materializeAssistantTurn({
           repository: persist.repository,
           chatId,
           runId,
           summary: result?.tainted === true ? { ...outcome, tainted: true } : outcome,
-          clientConnected: clientConnectedOf(persist, chatId),
+          clientConnected,
           message: answerFields(turn, persist.assistant),
           runLog: svc.runLog,
+          // The person (the chat's owner can be a pseudonym of them).
+          personId: turn.user?.id,
           takeLeftover: turn.leftover.takerFor(outcome.status, outcome.abortCause?.kind)
         });
+        // Only an answer that is in the chat is worth telling about.
+        if (stored) notifyAwayTurn(turn, outcome, clientConnected);
       }
     } finally {
       held.flush();
@@ -1889,7 +2052,8 @@ export class ChatHost {
         appId: turn.app?.id,
         language: turn.language,
         firstAnswerOnly: true,
-        contentLevel: turn.routing?.level ?? null
+        // The level the turn was cleared for, routed or picked by hand.
+        contentLevel: turn.routing?.level ?? turn.clearanceLevel ?? null
       });
     }
     // A leftover the caller starts as the next turn (`chatTurnStart.js`).
@@ -2258,7 +2422,8 @@ export class ChatHost {
         message: answerFields(turn),
         clientConnected: hasChatClient(turn.chatId),
         onlyIfUnanswered: true,
-        runLog: this.svc.runLog
+        runLog: this.svc.runLog,
+        personId: turn.user?.id
       });
     }
     return { runId: turn.runId, ...summary };
@@ -2304,6 +2469,7 @@ export class ChatHost {
           },
           clientConnected: clientConnectedOf(persist, chatId),
           runLog: svc.runLog,
+          personId: turn.user?.id,
           takeLeftover: turn.leftover.takerFor('error')
         });
       }
@@ -2364,7 +2530,8 @@ export class ChatHost {
     knowledgeScope = null,
     priorBasis = null,
     contextTracker = null,
-    resumedAfterRestart = null
+    resumedAfterRestart = null,
+    failoverOf = () => null
   }) {
     const svc = this.svc;
     // A continuation after an approval starts a new loop run: what the turn used
@@ -2427,9 +2594,12 @@ export class ChatHost {
       // `runTurn` passes a stream that holds the terminal frames back until the
       // answer is stored, so the client is told the turn is over only then.
       endRun: data => {
+        // Another model answered: the end of the run names it and why (#4516).
+        const failover = failoverOf();
         stream.emit(SSE_V2_EVENTS.RUN_ENDED, {
           ...(usage ? { usage } : {}),
           ...(context ? { context } : {}),
+          ...(failover ? { model: failover.model, failover: publicFailover(failover) } : {}),
           ...data
         });
       },
@@ -2439,12 +2609,14 @@ export class ChatHost {
       // turn. Set on the summary so every terminal branch below carries it onto
       // the stored message, and on `run/ended` so a ledger replay keeps it.
       attachProvenance: async () => {
+        // After a failover the record names the model that wrote the text.
+        const writer = answeringModel(model, failoverOf());
         const provenance = await recordTextOutput({
           outputId,
           text: summary.content,
           finalText: result.answerText,
-          model: { id: model?.id },
-          modelConfig: model,
+          model: { id: writer?.id },
+          modelConfig: writer,
           marking: result.marking?.text,
           user
         });

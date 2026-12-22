@@ -90,7 +90,8 @@ const DEDICATED_SECTION_ROUTES = Object.freeze({
   rateLimit: '/api/admin/rate-limits',
   proxy: '/api/admin/proxy/config',
   logging: '/api/admin/logging/config',
-  runs: '/api/admin/run-limits'
+  runs: '/api/admin/run-limits',
+  opensearch: '/api/admin/opensearch/config'
 });
 
 /** Top-level sections whose `null` has a meaning in the POST (it removes the block). */

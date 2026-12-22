@@ -239,7 +239,8 @@ export async function slideGuideFor(
     stat.size,
     language,
     others,
-    userUploads
+    userUploads,
+    template.pptx?.layoutNotes || {}
   ]);
   if (guideCache.has(key)) return guideCache.get(key);
   let guide = '';
@@ -253,7 +254,8 @@ export async function slideGuideFor(
       language,
       others,
       templateName: getLocalizedString(template.name, language) || template.id,
-      userUploads
+      userUploads,
+      layoutNotes: template.pptx?.layoutNotes || {}
     });
   } catch (error) {
     logger.warn('The slides of a document template could not be described', {
