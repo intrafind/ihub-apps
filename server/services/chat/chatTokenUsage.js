@@ -1,0 +1,296 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * How many tokens a chat has used: every model call made for it, whatever
+ * became of the answer. Not how full its context window is
+ * (`loop/contextTracker.js`): each message sends the conversation again, so
+ * the two are different numbers.
+ *
+ * `usage/usageRecorder.js` hands every finished model call to
+ * {@link noteCallTokens}, next to the usage limits. The counts wait here and
+ * are written with the chat's next own write (`ChatRepository._writeChat`),
+ * so a turn costs no write of its own; calls no write follows are written by
+ * a timer ({@link FLUSH_MS}). A server that stops hard loses at most that.
+ *
+ * The chat document keeps them as `tokenUsage`:
+ *
+ * - `answers`: the answers with their tool rounds, and workflows the chat ran;
+ * - `helpers`: calls iHub makes beside the answer (`telemetry.kind: 'utility'`:
+ *   the title, a summary of the conversation, a check).
+ *
+ * A sub-agent works in a hidden chat of its own (`delegation/childRun.js`), so
+ * its tokens are on that chat and {@link usageOfChat} reads them per
+ * sub-agent. Independent of `features.usageTracking`: numbers only, stored
+ * with the chat and deleted with it, like the `usage` of its messages.
+ *
+ * @module services/chat/chatTokenUsage
+ */
+import logger from '../../utils/logger.js';
+import { isValidId } from '../../utils/pathSecurity.js';
+import { isDelegateChat } from './chatKinds.js';
+
+const COMPONENT = 'ChatTokenUsage';
+
+/** How long counts wait for a write of the chat before they get one of their own. */
+export const FLUSH_MS = 10_000;
+
+/** Attempts to write waiting counts: a chat may only be stored after its first call. */
+const MAX_FLUSH_ATTEMPTS = 6;
+
+/** Chats with waiting counts; the oldest is dropped first. */
+const MAX_PENDING_CHATS = 5000;
+
+/** Hidden chats read at once. */
+const READ_BATCH = 10;
+
+/** Sub-agents the chat's usage lists one by one, newest first; the sum counts all. */
+export const MAX_LISTED_SUB_AGENTS = 200;
+
+/** @type {Map<string, {answers: Object, helpers: Object, runIds: Set<string>, attempts: number, timer: Object|null}>} */
+const pending = new Map();
+
+/** Runs somebody waits to know the tokens of, by run id. */
+const tallies = new Map();
+
+function count(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? Math.round(number) : 0;
+}
+
+function pairOf(value) {
+  return { inputTokens: count(value?.inputTokens), outputTokens: count(value?.outputTokens) };
+}
+
+function sum(a, b) {
+  return {
+    inputTokens: count(a?.inputTokens) + count(b?.inputTokens),
+    outputTokens: count(a?.outputTokens) + count(b?.outputTokens)
+  };
+}
+
+/** A normalized usage (`loop/llmUsage.js`) as input and output tokens. */
+function tokensOf(usage) {
+  return {
+    inputTokens: count(usage?.promptTokens),
+    outputTokens: count(usage?.completionTokens)
+  };
+}
+
+const isEmpty = pair => pair.inputTokens === 0 && pair.outputTokens === 0;
+
+function entryOf(chatId) {
+  let entry = pending.get(chatId);
+  if (!entry) {
+    if (pending.size >= MAX_PENDING_CHATS) {
+      const [oldest, dropped] = pending.entries().next().value;
+      clearTimeout(dropped.timer);
+      pending.delete(oldest);
+    }
+    entry = { answers: pairOf(), helpers: pairOf(), runIds: new Set(), attempts: 0, timer: null };
+    pending.set(chatId, entry);
+  }
+  return entry;
+}
+
+function scheduleFlush(chatId, entry) {
+  if (entry.timer) return;
+  entry.timer = setTimeout(() => {
+    entry.timer = null;
+    void flush(chatId, entry);
+  }, FLUSH_MS);
+  entry.timer.unref?.();
+}
+
+async function flush(chatId, entry) {
+  if (pending.get(chatId) !== entry) return;
+  entry.attempts += 1;
+  try {
+    const { getChatRepository } = await import('./ChatRepository.js');
+    await getChatRepository().writeTokenUsage(chatId);
+  } catch (error) {
+    logger.warn('Could not store the tokens a chat used', {
+      component: COMPONENT,
+      chatId,
+      error: error.message
+    });
+  }
+  // Still waiting: the chat is not stored (yet), or the write failed.
+  const left = pending.get(chatId);
+  if (!left) return;
+  if (entry.attempts >= MAX_FLUSH_ATTEMPTS) pending.delete(chatId);
+  else {
+    left.attempts = entry.attempts;
+    scheduleFlush(chatId, left);
+  }
+}
+
+/**
+ * Count one finished model call for its chat. Synchronous, so the counts are
+ * in place before the turn that made the call is stored.
+ *
+ * @param {Object} call
+ * @param {string|null} [call.chatId] - the chat the call was made for; none or one that cannot be
+ *   stored is not counted
+ * @param {string|null} [call.runId] - the run the call was made in
+ * @param {boolean} [call.helper] - made beside the answer: a title, a summary, a check
+ * @param {Object|null} [call.usage] - normalized usage
+ */
+export function noteCallTokens({ chatId, runId, helper = false, usage } = {}) {
+  const tokens = tokensOf(usage);
+  if (isEmpty(tokens)) return;
+  const tally = runId ? tallies.get(runId) : null;
+  if (tally) Object.assign(tally, sum(tally, tokens));
+  if (!isValidId(chatId)) return;
+  const entry = entryOf(chatId);
+  const part = helper ? 'helpers' : 'answers';
+  entry[part] = sum(entry[part], tokens);
+  if (runId) entry.runIds.add(runId);
+  scheduleFlush(chatId, entry);
+}
+
+/**
+ * Count the tokens of one run from now on, whatever way it ends.
+ *
+ * @param {string} runId
+ * @returns {() => {inputTokens: number, outputTokens: number}} ends the count and returns it
+ */
+export function tallyRun(runId) {
+  const tally = pairOf();
+  tallies.set(runId, tally);
+  return () => {
+    if (tallies.get(runId) === tally) tallies.delete(runId);
+    return { ...tally };
+  };
+}
+
+/**
+ * The counts that wait for a chat, for the write that stores them.
+ *
+ * @param {string} chatId
+ * @returns {Object|null}
+ */
+export function takePending(chatId) {
+  const entry = pending.get(chatId);
+  if (!entry) return null;
+  clearTimeout(entry.timer);
+  entry.timer = null;
+  pending.delete(chatId);
+  return entry;
+}
+
+/** Put counts back whose write failed. */
+export function restorePending(chatId, taken) {
+  if (!taken) return;
+  const entry = entryOf(chatId);
+  entry.answers = sum(entry.answers, taken.answers);
+  entry.helpers = sum(entry.helpers, taken.helpers);
+  for (const runId of taken.runIds) entry.runIds.add(runId);
+  entry.attempts = Math.max(entry.attempts, taken.attempts);
+  scheduleFlush(chatId, entry);
+}
+
+/** Drop what waits for a chat that was deleted. */
+export function forgetPending(chatId) {
+  takePending(chatId);
+}
+
+/**
+ * What the stored answers of a chat used, for a chat from before its tokens
+ * were counted. Answers that were edited away or generated again are not in it.
+ *
+ * @param {Object[]} messages - stored messages
+ * @param {Set<string>} [exceptRunIds] - runs that are counted already
+ * @returns {{inputTokens: number, outputTokens: number}}
+ */
+export function tokensOfMessages(messages, exceptRunIds = new Set()) {
+  let total = pairOf();
+  for (const message of Array.isArray(messages) ? messages : []) {
+    if (message?.role !== 'assistant' || !message.usage) continue;
+    if (message.runId && exceptRunIds.has(message.runId)) continue;
+    total = sum(total, tokensOf(message.usage));
+  }
+  return total;
+}
+
+/**
+ * The `tokenUsage` of a chat with waiting counts added.
+ *
+ * @param {Object|null|undefined} stored - the chat's `tokenUsage`
+ * @param {Object|null} waiting - from {@link takePending}
+ * @returns {{answers: Object, helpers: Object}}
+ */
+export function mergeTokenUsage(stored, waiting) {
+  return {
+    answers: sum(stored?.answers, waiting?.answers),
+    helpers: sum(stored?.helpers, waiting?.helpers)
+  };
+}
+
+/** What a chat used itself: stored, or from its messages, plus what waits in this process. */
+async function ownUsageOf(chat, repository) {
+  const waiting = pending.get(chat.id) || null;
+  if (chat.tokenUsage) return mergeTokenUsage(chat.tokenUsage, waiting);
+  const { messages } = await repository.getMessages(chat.id);
+  return mergeTokenUsage({ answers: tokensOfMessages(messages, waiting?.runIds) }, waiting);
+}
+
+/** What the sub-agent of a hidden chat used; one from before the count, from its run's summary. */
+async function subAgentTokensOf(hidden, runUsage) {
+  const waiting = pending.get(hidden.id) || null;
+  if (hidden.tokenUsage || waiting) {
+    const { answers, helpers } = mergeTokenUsage(hidden.tokenUsage, waiting);
+    return sum(answers, helpers);
+  }
+  const runId = hidden.delegate?.runId;
+  if (!runId || !runUsage) return pairOf();
+  try {
+    return tokensOf(await runUsage(runId));
+  } catch {
+    return pairOf();
+  }
+}
+
+/**
+ * The tokens a chat has used: in all, for its answers, for iHub's own calls
+ * beside them and for each of its sub-agents.
+ *
+ * @param {Object} chat - the chat, authorized by the caller
+ * @param {{repository: Object, runUsage?: (runId: string) => Promise<Object|null>}} deps
+ * @returns {Promise<{inputTokens: number, outputTokens: number, answers: Object, helpers: Object,
+ *   subAgents: {inputTokens: number, outputTokens: number, count: number, items: Object[]}}>}
+ */
+export async function usageOfChat(chat, { repository, runUsage = null }) {
+  const { answers, helpers } = await ownUsageOf(chat, repository);
+  const ids = Array.isArray(chat.delegateChatIds) ? [...chat.delegateChatIds].reverse() : [];
+  const items = [];
+  for (let i = 0; i < ids.length; i += READ_BATCH) {
+    const batch = await Promise.all(
+      ids.slice(i, i + READ_BATCH).map(async id => {
+        const hidden = await repository.getChat(id).catch(() => null);
+        if (!hidden || !isDelegateChat(hidden)) return null;
+        if (hidden.parentChatId !== chat.id || hidden.ownerId !== chat.ownerId) return null;
+        return {
+          runId: hidden.delegate?.runId || null,
+          title: typeof hidden.title === 'string' ? hidden.title : '',
+          ...(await subAgentTokensOf(hidden, runUsage))
+        };
+      })
+    );
+    items.push(...batch.filter(Boolean));
+  }
+  const delegated = items.reduce(sum, pairOf());
+  return {
+    ...sum(sum(answers, helpers), delegated),
+    answers,
+    helpers,
+    subAgents: { ...delegated, count: items.length, items: items.slice(0, MAX_LISTED_SUB_AGENTS) }
+  };
+}
+
+/** Forget everything counted. Tests only. */
+export function _resetChatTokenUsage() {
+  for (const entry of pending.values()) clearTimeout(entry.timer);
+  pending.clear();
+  tallies.clear();
+}

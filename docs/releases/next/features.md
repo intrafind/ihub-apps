@@ -243,14 +243,21 @@ Switch it on in **Admin → Security → Tool approval** (`toolApproval.review`)
 
 **Learn more:** [Tool Approval → Review before asking](../../tool-approval.md#review-before-asking)
 
-## See What Fills a Chat's Context
+## See What Fills a Chat's Context and How Many Tokens It Used
 
-**For:** users · **Available:** on by default, for models with a known context window
+**For:** users · **Available:** on by default
 
-Select the token counter above the chat input to see what fills the model's context window: the
-app's instructions, the tools, the conversation and, while an answer runs, its tools' results. You
-also see the room kept for the answer and what is still free. This shows whether a new chat or
-fewer attachments would help.
+Select the ring next to the model to see how many tokens the chat has used so far. Its sub-agents have
+their own line, so you see how much of the total is theirs.
+
+- The ring fills with the model's context window. Its panel lists what is in there: instructions,
+  tools, the conversation and tool results, and what is still free.
+- Each finished sub-agent shows its tokens in its row.
+- **AI-generated** under an answer lists the tokens of that answer and of each of its sub-agents.
+
+The ring replaces the token counter above the chat input.
+
+![The panel of the ring with the tokens of the chat and its sub-agents](../../assets/screenshots/releases/chat-token-usage.png)
 
 **Learn more:** [User Guide → The chat input](../../user-guide.md#the-chat-input)
 

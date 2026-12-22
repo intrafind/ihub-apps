@@ -7,6 +7,8 @@ import { Link } from 'react-router-dom';
 import Icon from '../../../shared/components/Icon';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { usePopoverPanel } from '../hooks/usePopoverPanel';
+import { addTokens, answerSubAgents, answerTokens } from '../context/chatTokens';
+import useChatTokenUsage from '../context/useChatTokenUsage';
 import { routerOf, routingSentence } from '../utils/routingReason';
 import { ProvenanceDetails } from './ProvenanceInfo';
 import ProviderMark from './ProviderMark';
@@ -237,6 +239,56 @@ function provenanceRecords(provenance, images) {
 }
 
 /**
+ * The tokens the answer used, its tool rounds included, and each of its
+ * sub-agents'. One that ended after the answer has no figure in its row: the
+ * chat's usage is read for it.
+ */
+function AnswerTokens({ message, chatId }) {
+  const { t, i18n } = useTranslation();
+  const own = answerTokens(message);
+  const missing = answerSubAgents(message).some(agent => !agent.tokens);
+  const { usage } = useChatTokenUsage({ chatId, enabled: missing });
+  const agents = answerSubAgents(message, usage).filter(agent => agent.tokens);
+  if (!own && agents.length === 0) return null;
+  const figures = tokens =>
+    t('chat.tokens.inOut', {
+      input: tokens.inputTokens.toLocaleString(i18n?.language),
+      output: tokens.outputTokens.toLocaleString(i18n?.language),
+      defaultValue: '{{input}} in · {{output}} out'
+    });
+  const rows = [
+    ...(own ? [{ key: 'answer', label: t('chat.tokens.answer', 'Answer'), tokens: own }] : []),
+    ...agents.map(agent => ({
+      key: agent.runId,
+      label: t('chat.tokens.subAgent', {
+        title: agent.title,
+        defaultValue: 'Sub-agent: {{title}}'
+      }),
+      tokens: agent.tokens
+    }))
+  ];
+  if (rows.length > 1) {
+    rows.push({
+      key: 'total',
+      label: t('chat.tokens.total', 'Total'),
+      tokens: rows.reduce((sum, row) => addTokens(sum, row.tokens), null)
+    });
+  }
+  return (
+    <Section title={t('chat.tokens.section', 'Tokens')} testId="answer-basis-tokens">
+      <dl className="m-0 space-y-1 text-fg-secondary">
+        {rows.map(row => (
+          <div key={row.key} className="flex items-start justify-between gap-3">
+            <dt className="min-w-0 break-words">{row.label}</dt>
+            <dd className="m-0 shrink-0 whitespace-nowrap tabular-nums">{figures(row.tokens)}</dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
+  );
+}
+
+/**
  * "About this answer": what the answer is, what it is based on, what was left
  * out, and the record of it. A non-modal dialog like the other disclosures:
  * Escape closes it and returns the focus to the chip.
@@ -252,6 +304,7 @@ function BasisPopover({
   modelName,
   routing,
   failover,
+  message,
   panelProps
 }) {
   const { t, i18n } = useTranslation();
@@ -349,6 +402,8 @@ function BasisPopover({
         </Section>
       )}
 
+      {message && <AnswerTokens message={message} chatId={chatId} />}
+
       {records.length > 0 && (
         <Section
           title={t('chatMessage.answerBasis.details', 'Details')}
@@ -407,6 +462,7 @@ function BasisChip({
   modelName,
   routing,
   failover,
+  message,
   className = ''
 }) {
   const { t, i18n } = useTranslation();
@@ -495,6 +551,7 @@ function BasisChip({
           modelName={modelName}
           routing={routing}
           failover={failover}
+          message={message}
           panelProps={popover}
         />
       )}
@@ -557,6 +614,7 @@ function UnavailableChip({ projects, newest, t }) {
  *   answered (`run/ended.failover`, stored as `failover`): the popover says so
  * @param {Object} [props.routing] - Why "Automatisch" picked the model (`run/started.routing`,
  *   stored as `routing`): the popover says that it picked the model and why
+ * @param {Object} [props.message] - The answer, for the tokens it and its sub-agents used
  * @param {boolean} [props.newest=false] - Whether this is the newest answer of the chat
  */
 function AnswerBasis({
@@ -570,6 +628,7 @@ function AnswerBasis({
   modelId,
   routing = null,
   failover = null,
+  message = null,
   newest = false,
   className = ''
 }) {
@@ -595,6 +654,7 @@ function AnswerBasis({
           modelName={modelName}
           routing={modelName ? routing : null}
           failover={modelName ? failover : null}
+          message={message}
         />
       )}
       {unavailable.length > 0 && <UnavailableChip projects={unavailable} newest={newest} t={t} />}

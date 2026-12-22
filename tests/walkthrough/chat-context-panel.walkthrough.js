@@ -5,10 +5,10 @@ import { expect } from '@playwright/test';
 import { USER, defineWalkthrough } from './kit.js';
 
 /**
- * What fills a chat's context (#4486): after an answer, the token counter
- * above the input opens a panel with the app's instructions, the tools, the
- * conversation and the tool results, the room kept for the answer and what is
- * still free. The model is the e2e stub; cleanup deletes the chat.
+ * What fills a chat's context (#4486) and the tokens the chat has used: after
+ * an answer, the ring next to the model opens a panel with the app's
+ * instructions, the tools, the conversation and the tool results, the room
+ * kept for the answer, what is still free, and the chat's tokens. The model is the e2e stub; cleanup deletes the chat.
  */
 
 const QUESTIONS = {
@@ -20,7 +20,7 @@ const shown = (page, text) => page.getByText(text).filter({ visible: true }).fir
 
 defineWalkthrough({
   name: 'chat-context-panel',
-  title: 'See what fills a chat’s context',
+  title: 'See what fills a chat’s context and what the chat used',
   looks: ['phone', 'dark', 'de'],
   video: false,
   user: USER,
@@ -55,19 +55,20 @@ defineWalkthrough({
       timeout: 30_000
     });
 
-    await d.step(1, 'Select the token counter to see what fills the context');
+    await d.step(1, 'Select the ring to see what fills the context and what the chat used');
     const counter = page.getByTestId('context-usage-button').filter({ visible: true }).first();
     await expect(counter).toBeVisible();
     await d.click(counter);
     const panel = page.getByTestId('context-usage-panel').filter({ visible: true }).first();
     await expect(panel).toBeVisible();
     await expect(panel).toContainText(t('chat.contextPanel.conversation'));
+    await expect(panel.getByTestId('chat-tokens-total')).toBeVisible();
     await d.pause();
     await d.shot({
       slug: '01-context-panel',
-      title: 'What fills the context',
+      title: 'What fills the context, and the tokens of the chat',
       description:
-        'The panel above the token counter lists the instructions, the tools, the conversation and the tool results, the room kept for the answer and what is still free.'
+        'The panel above the ring lists the instructions, the tools, the conversation and the tool results, the room kept for the answer and what is still free. Below, "Used in this chat" gives the input and output tokens so far.'
     });
   }
 });

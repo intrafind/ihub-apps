@@ -55,6 +55,13 @@ import { AgentChatIndex } from '../agents/agentChats.js';
 import { AgentHandoffStore } from '../agents/agentHandoff.js';
 import { AgentChatTextIndex } from '../agents/chatSearch.js';
 import { ChatCheckpointStore, chatInstanceOf } from './ChatCheckpointStore.js';
+import {
+  forgetPending,
+  mergeTokenUsage,
+  restorePending,
+  takePending,
+  tokensOfMessages
+} from './chatTokenUsage.js';
 import { MAX_GOAL_DONE_WHEN_CHARS } from '../../../shared/goalRuns.js';
 
 const COMPONENT = 'ChatRepository';
@@ -182,6 +189,8 @@ const PROTECTED_CHAT_FIELDS = new Set([
   'agent',
   // Where a sub-agent stands; only `recordDelegate` writes it.
   'delegate',
+  // Counted per model call; only `_writeChat` adds to it (see chatTokenUsage.js).
+  'tokenUsage',
   '__proto__',
   'constructor',
   'prototype'
@@ -1301,16 +1310,59 @@ export class ChatRepository {
     // holds the ids and the next write tries again. The other order loses them.
     const retired = chat[RETIRED_RUN_IDS];
     if (retired?.length) await this._retireRunIds(chat.id, chat.ownerId, retired);
-    const doc = await this.documents.put(CHATS_NAMESPACE, chat.id, chat, {
-      ownerId: chat.ownerId,
-      etag
-    });
+    // The tokens of the calls made since the last write go with this one.
+    const waiting = takePending(chat.id);
+    let doc;
+    try {
+      const counted = waiting
+        ? { ...chat, tokenUsage: await this._countedTokenUsage(chat, waiting) }
+        : chat;
+      doc = await this.documents.put(CHATS_NAMESPACE, chat.id, counted, {
+        ownerId: chat.ownerId,
+        etag
+      });
+    } catch (error) {
+      restorePending(chat.id, waiting);
+      throw error;
+    }
     // The single funnel for every change a listing can show — create, rename,
     // a turn moving the chat to the top, the unseen flag — so the memo is
     // brought up to date here rather than at each of them.
     const stored = toChat(doc);
     this._rememberOwnerChat(chat.ownerId, stored);
     return stored;
+  }
+
+  /**
+   * The `tokenUsage` to store with waiting counts added. A chat from before
+   * its tokens were counted starts with what its stored answers used.
+   *
+   * @param {Object} chat - Chat about to be written.
+   * @param {Object} waiting - `chatTokenUsage.takePending`.
+   * @returns {Promise<Object>}
+   * @private
+   */
+  async _countedTokenUsage(chat, waiting) {
+    if (chat.tokenUsage || !(chat.messageCount > 0)) {
+      return mergeTokenUsage(chat.tokenUsage, waiting);
+    }
+    const { messages } = await this._readMessages(chat.id);
+    return mergeTokenUsage({ answers: tokensOfMessages(messages, waiting.runIds) }, waiting);
+  }
+
+  /**
+   * Store the tokens counted for a chat that no other write took along
+   * (`chatTokenUsage.js`). A chat that is not stored keeps them waiting.
+   *
+   * @param {string} chatId - Chat id.
+   * @returns {Promise<void>}
+   */
+  async writeTokenUsage(chatId) {
+    if (!this._usable(chatId, 'writeTokenUsage')) return;
+    await this._withChatLock(chatId, async () => {
+      const { chat, etag } = await this._loadChat(chatId);
+      if (chat) await this._writeChat(chat, etag);
+    });
   }
 
   /**
@@ -2394,6 +2446,7 @@ export class ChatRepository {
       // A delete is the other thing that changes a listing, and it does not go
       // through `_writeChat`.
       this._forgetOwnerChat(existing?.ownerId, chatId);
+      forgetPending(chatId);
       return {
         deleted: removedChat || removedMessages,
         runIds,

@@ -329,8 +329,10 @@ export function publicChatView(chat) {
   let visible = chat;
   // The ids of the hidden sub-agent chats a chat started are there for the
   // delete cascade only; the client never reads them.
-  if (chat.delegateChatIds) {
-    const { delegateChatIds: _internal, ...rest } = chat;
+  // Its token count has a route of its own, which adds the sub-agents'
+  // (`GET /api/chats/{chatId}/usage`).
+  if (chat.delegateChatIds || chat.tokenUsage) {
+    const { delegateChatIds: _internal, tokenUsage: _tokens, ...rest } = chat;
     visible = rest;
   }
   // The record that resumes a call after a connect (#3752) holds raw

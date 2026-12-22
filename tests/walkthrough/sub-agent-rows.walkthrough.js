@@ -8,8 +8,10 @@ import { defineWalkthrough } from './kit.js';
  * The sub-agents of an answer in the chat (#3196): the answer hands two tasks
  * to two sub-agents, and its activity list says what they came to under one
  * headline ("2 sub-agents · 2 done"). Each sub-agent has a row with its task,
- * its state and how long it worked; a row opens to show its steps, and its
- * report opens beside the chat.
+ * its state, how long it worked and the tokens it used; a row opens to show its steps, and its
+ * report opens beside the chat. The ring next to the model gives the tokens of
+ * the whole chat with its sub-agents apart, "About this answer" those of the
+ * answer and each of its sub-agents.
  *
  * The model is the stub of the end-to-end stack: the message
  * `e2e-script:delegate-two` makes the answer call `delegate` twice, and each
@@ -94,11 +96,41 @@ defineWalkthrough({
       slug: '02-rows',
       title: 'A row per sub-agent',
       description:
-        'The list shows both sub-agents under one headline. Each row names its task, shows the state Done and how long it worked, links its report, and says it left one open question.'
+        'The list shows both sub-agents under one headline. Each row names its task, shows the state Done, how long it worked and the tokens it used, links its report, and says it left one open question.'
     });
 
-    // 3 · A row opens and shows the steps of its sub-agent.
-    await d.step(3, 'Open a row to see what the sub-agent did');
+    // 3 · The tokens: the whole chat, and this answer.
+    await d.step(3, 'What the chat used, sub-agents apart');
+    await d.click(visible(page.getByTestId('context-usage-button')));
+    const tokens = visible(page.getByTestId('context-usage-panel'));
+    await expect(tokens.getByTestId('chat-tokens-subagents')).toContainText(
+      t('chat.tokens.subAgents_other', { count: 2 })
+    );
+    await tokens.getByTestId('chat-tokens').evaluate(el => el.scrollIntoView({ block: 'end' }));
+    await d.pause();
+    await d.shot({
+      slug: '03-chat-tokens',
+      title: 'The tokens of the chat',
+      description:
+        '"Used in this chat" lists the input and output tokens of the answers, of the two sub-agents and of the titles and checks, and the total.'
+    });
+    await page.keyboard.press('Escape');
+    await d.step(4, 'What this answer and each sub-agent used');
+    await d.click(visible(page.getByTestId('answer-basis-chip')));
+    const about = visible(page.getByTestId('answer-basis-tokens'));
+    await expect(about).toBeVisible();
+    await about.evaluate(el => el.scrollIntoView({ block: 'nearest' }));
+    await d.pause();
+    await d.shot({
+      slug: '04-answer-tokens',
+      title: 'The tokens of one answer',
+      description:
+        '"About this answer" lists the tokens of the answer, of each of its two sub-agents by task, and their total.'
+    });
+    await page.keyboard.press('Escape');
+
+    // 5 · A row opens and shows the steps of its sub-agent.
+    await d.step(5, 'Open a row to see what the sub-agent did');
     const first = group.getByTestId('subagent-row').first();
     const disclosure = first.locator('button[aria-expanded]');
     await d.click(disclosure);
@@ -106,21 +138,21 @@ defineWalkthrough({
     await expect(first).not.toContainText(t('chat.subAgent.steps.loading'));
     await d.pause();
     await d.shot({
-      slug: '03-steps',
+      slug: '05-steps',
       title: 'The steps of a sub-agent',
       description:
         'The first row is open. Below it, the steps of the sub-agent are listed; this one wrote its report without calling a tool, so the list says it used no tools.'
     });
 
-    // 4 · The report opens beside the chat.
-    await d.step(4, 'Open the report');
+    // 6 · The report opens beside the chat.
+    await d.step(6, 'Open the report');
     await d.click(first.getByTestId('subagent-report'));
     const report = visible(page.getByText('The limit is 150 EUR a night.'));
     await expect(report).toBeVisible({ timeout: 15_000 });
     await d.point(report);
     await d.pause();
     await d.shot({
-      slug: '04-report',
+      slug: '06-report',
       title: 'The report of a sub-agent',
       description:
         'The report opens in the workspace pane beside the chat: the task, then Findings, Evidence, Open questions and Not done.'

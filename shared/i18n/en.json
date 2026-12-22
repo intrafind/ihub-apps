@@ -657,6 +657,24 @@
     },
     "title": "Chat",
     "contextUsage": "~{{used}} / {{total}} context tokens",
+    "tokens": {
+      "title": "Used in this chat",
+      "button": "Token usage",
+      "buttonPercent": "Token usage: context {{percent}}% full",
+      "none": "No tokens used yet.",
+      "input": "Input",
+      "output": "Output",
+      "answers": "Answers and tools",
+      "subAgents_one": "{{count}} sub-agent",
+      "subAgents_other": "{{count}} sub-agents",
+      "helpers": "Titles, summaries, checks",
+      "total": "Total",
+      "note": "Every message sends the conversation again, so the total grows faster than the context.",
+      "section": "Tokens",
+      "answer": "Answer",
+      "subAgent": "Sub-agent: {{title}}",
+      "inOut": "{{input}} in · {{output}} out"
+    },
     "contextPanel": {
       "title": "What fills the context",
       "instructions": "Instructions",
@@ -836,6 +854,7 @@
       "timeout": "The service of the AI model took too long to answer. Please try again."
     },
     "subAgent": {
+      "tokens": "{{tokens}} tokens",
       "writtenBy": "Written by the sub-agent (not a verified reason)",
       "asks": "A sub-agent asks: {{question}}",
       "failed": "The answer could not be sent.",

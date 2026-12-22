@@ -3680,6 +3680,7 @@ function AppChat({
       // indicator reflects everything the next turn will send — not just the
       // pending message (issue #2283).
       messages,
+      chatId,
       sendChatHistory,
       // A passage quoted from the workspace pane, sent with the next message.
       quote: workspaceQuote,

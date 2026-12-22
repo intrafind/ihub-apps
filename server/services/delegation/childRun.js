@@ -70,6 +70,7 @@ import {
   childSurfaceOf,
   endChildInParentChat
 } from './childInteractions.js';
+import { tallyRun } from '../chat/chatTokenUsage.js';
 import { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask } from './childRunIds.js';
 
 export { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask };
@@ -780,6 +781,8 @@ async function runChild({
         onWaitEnd: slot?.take
       });
   let outcome;
+  // Counted per model call, so a sub-agent that failed or was stopped has its tokens too.
+  const endTally = tallyRun(childRunId);
   try {
     outcome = await service.spawnChild(
       run,
@@ -809,6 +812,8 @@ async function runChild({
   } finally {
     unmark();
   }
+  const tokens = endTally();
+  if (tokens.inputTokens + tokens.outputTokens > 0) outcome = { ...outcome, tokens };
   if (signal?.aborted && outcome?.status !== 'ok') {
     outcome = { ...outcome, aborted: true, stopCode: signal.reason?.code || null };
   }
@@ -904,7 +909,12 @@ async function finishChild({
   const report = artifact?.id
     ? { id: artifact.id, name: artifact.name || title, mimeType: 'text/markdown' }
     : null;
-  recordOutcome(childRunId, { state, ...(report ? { report } : {}), openQuestions });
+  recordOutcome(childRunId, {
+    state,
+    ...(report ? { report } : {}),
+    openQuestions,
+    ...(outcome?.tokens ? { tokens: outcome.tokens } : {})
+  });
   const recorded = await recordInParentList(hidden, {
     runId: childRunId,
     parentRunId: run.runId,

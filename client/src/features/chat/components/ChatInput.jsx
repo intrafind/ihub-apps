@@ -213,6 +213,8 @@ function ChatInput({
   // pending message (issue #2283). Optional: surfaces without it simply show
   // the pending input's share of the window.
   messages = NO_MESSAGES,
+  // The chat, for the tokens it has used so far (the ring next to the model).
+  chatId = null,
   // Mirrors the app/user "send chat history" setting. When off, no history is
   // re-sent and the estimate covers the pending message only.
   sendChatHistory = true,
@@ -500,15 +502,13 @@ function ChatInput({
   // Estimate how much of the model's context window the next request would
   // consume: system prompt + full conversation + pending input. This is a live,
   // client-side estimate using the shared tokenizer; the provider-reported count
-  // after each turn is authoritative. Only shown when the model exposes a context
-  // window and there is something to report — a fresh, untouched chat stays quiet.
+  // after each turn is authoritative. Null when the model exposes no context window.
   // Note: extraContextTokens (e.g. Outlook email body / pinned emails) can make
   // pendingTokens non-zero even when no text has been typed and no files attached.
   const contextUsage = useMemo(() => {
     const contextWindow = selectedModelData?.contextWindow;
     if (!contextWindow) return null;
     const pendingTokens = valueTokens + fileTokens + extraContextTokens;
-    if (pendingTokens === 0 && historyTokens === 0 && !serverContext) return null;
     return computeContextUsage({
       contextWindow,
       // The server's count already holds the system prompt and the history up
@@ -545,12 +545,12 @@ function ChatInput({
   // Warn as the window fills up: the indicator is the only place a user can see
   // a multiturn conversation approaching the limit.
   const contextUsageTone = !contextUsage
-    ? ''
+    ? 'text-fg-muted'
     : contextUsage.remaining <= 0
       ? 'text-red-600 dark:text-red-400'
       : contextUsage.usedRatio >= 0.85
         ? 'text-amber-700 dark:text-amber-400'
-        : 'text-gray-500 dark:text-gray-400';
+        : 'text-action';
 
   // Determine input mode configuration
   const inputMode = app?.inputMode;
@@ -1279,14 +1279,10 @@ function ChatInput({
       )}
 
       {/* Status line above the input: send hint left, ephemeral "not saved"
-          notice centered, token count right. Rendered as one row to keep
-          vertical space tight. */}
-      {(ephemeral || (contextUsage && !fileTokenWarning) || showSendHint) && (
-        /* Flex on mobile so the token count gets the width it needs: in the
-           three-column grid it was squeezed into a 1fr column and wrapped
-           ("~290 / 32,768 context" + "tokens" on a second line). The send
-           hint is left out there: a phone's keyboard has no Ctrl. */
-        <div className="mx-2 mb-0.5 flex items-center justify-between gap-2 text-xs sm:grid sm:grid-cols-[1fr_auto_1fr]">
+          notice centered. Rendered as one row to keep vertical space tight. */}
+      {(ephemeral || showSendHint) && (
+        /* The send hint is left out on mobile: a phone's keyboard has no Ctrl. */
+        <div className="mx-2 mb-0.5 flex items-center justify-center gap-2 text-xs sm:grid sm:grid-cols-[1fr_auto_1fr]">
           <span
             className="hidden sm:block min-w-0 truncate text-gray-500 dark:text-gray-400"
             aria-hidden="true"
@@ -1300,15 +1296,6 @@ function ChatInput({
                 'Temporary chat — not saved to your history and deleted {{hours}} hours after its last activity.',
                 { hours: temporaryHours }
               )}
-          </span>
-          <span className="shrink-0 whitespace-nowrap justify-self-end">
-            {contextUsage && !fileTokenWarning && (
-              <ContextUsageButton
-                usage={contextUsage}
-                breakdown={contextBreakdown}
-                className={contextUsageTone}
-              />
-            )}
           </span>
         </div>
       )}
@@ -1720,6 +1707,17 @@ function ChatInput({
                 <span>{t('chat.modelSelector.noModels', 'No models available')}</span>
               </div>
             )}
+
+            {/* How full the context is, and the tokens the chat has used. */}
+            <ContextUsageButton
+              usage={contextUsage}
+              breakdown={contextBreakdown}
+              chatId={chatId}
+              messages={messages}
+              processing={isProcessing}
+              direction={menuDirection}
+              className={contextUsageTone}
+            />
 
             {/* Model Selector */}
             {showModelSelector && models && models.length > 0 && onModelChange && (
