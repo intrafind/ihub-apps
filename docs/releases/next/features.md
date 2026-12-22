@@ -614,6 +614,22 @@ the same page.
 
 **Learn more:** [Scheduled](../../scheduled-tasks.md)
 
+## Scheduled Tasks Read Websites, OneDrive Files and Whole Projects
+
+**For:** users · **Available:** on by default, where scheduled tasks are switched on
+
+A scheduled task can now read the same sources as a project, not only uploaded files. In the task,
+go to **Sources** and select **Add source**: a file, a text, a web page, an iHub page, a document
+from iFinder, OneDrive, Google Drive or Nextcloud, or a project.
+
+- **Whole project:** every run works with the documents the project holds at that time.
+- **Single documents:** pick only the ones the task needs.
+- **Read again before every run** keeps a page or document up to date.
+
+![Adding a whole project to a scheduled task](../../assets/screenshots/releases/scheduled-task-add-source.png)
+
+**Learn more:** [Scheduled Tasks → Sources](../../scheduled-tasks.md#sources)
+
 ## Make a Skill Available in All Apps
 
 **For:** admins · **Available:** with skills switched on

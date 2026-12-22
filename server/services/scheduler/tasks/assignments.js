@@ -69,6 +69,7 @@ export const ASSIGNMENT_FIELDS = Object.freeze([
   'enabledTools',
   'websearchEnabled',
   'integrationScopes',
+  'projectIds',
   'memory',
   'retention',
   'notify',

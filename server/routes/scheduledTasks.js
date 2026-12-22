@@ -29,7 +29,7 @@
  *   POST   /api/schedules/:taskId/runs/:runId/_cancel      stop a run
  *   POST   /api/schedules/:taskId/runs/:runId/approval     { decision, alwaysAllow }
  *   GET    /api/schedules/:taskId/files                    files attached to the task (kept until the task is deleted)
- *   POST   /api/schedules/:taskId/files                    attach a file (multipart `file`, or JSON `text` / `data`)
+ *   POST   /api/schedules/:taskId/files                    attach a file (multipart `file`, or JSON `text` / `data` / `source`)
  *   GET    /api/schedules/:taskId/files/:fileId            one file (`?format=text` extracted text, `?download=1` original)
  *   DELETE /api/schedules/:taskId/files/:fileId            remove it
  *   DELETE /api/schedules/:taskId/allowed-tools/:toolId    revoke "always allow"
@@ -234,6 +234,11 @@ export default function registerScheduledTaskRoutes(app) {
    *               variables: { type: object }
    *               enabledTools: { type: array, items: { type: string }, nullable: true }
    *               websearchEnabled: { type: boolean, nullable: true }
+   *               projectIds:
+   *                 type: array
+   *                 items: { type: string }
+   *                 nullable: true
+   *                 description: Projects every run works with (at most 10), checked again before each run
    *               notify: { type: string, enum: [always, failure, never] }
    *               schedule:
    *                 type: object

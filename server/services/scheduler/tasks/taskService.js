@@ -73,6 +73,7 @@ import {
 import { announceTaskChanged } from './taskEvents.js';
 import { effectiveRetention, parseRetention, selectRunsToPrune } from './runRetention.js';
 import { validateTaskScopes } from './taskScopes.js';
+import { validateTaskProjects } from './taskProjects.js';
 import { copyTaskFiles, deleteTaskFiles, taskFileScope } from '../../chatFiles/taskFiles.js';
 import { requiresApproval } from './runSeams.js';
 import {
@@ -551,6 +552,17 @@ export async function validateTaskFields(
   }
   out.integrationScopes = scopeCheck.scopes;
 
+  // The projects every run works with: the ones the request adds are checked as
+  // the owner; an edit that does not name them keeps the task's own.
+  const projectCheck = await validateTaskProjects(
+    has('projectIds') ? body.projectIds : previous?.projectIds,
+    { user, app, previous: previous?.projectIds }
+  );
+  if (projectCheck.error) {
+    errors.push(fieldError('projectIds', projectCheck.error.code, projectCheck.error.message));
+  }
+  out.projectIds = projectCheck.projectIds;
+
   // Web search: what the request says; else on when the request lists a web
   // search tool; else the task's own setting, which an edit that names
   // neither keeps; only a task without one is switched on by a web search
@@ -1012,6 +1024,7 @@ export async function duplicateTask(user, taskId, { language = 'en' } = {}) {
       variables: task.variables,
       enabledTools: task.enabledTools,
       integrationScopes: task.integrationScopes ?? null,
+      projectIds: task.projectIds ?? null,
       websearchEnabled: task.websearchEnabled,
       // The setting, not the notes: the copy starts with its own first run.
       memory: task.memory,

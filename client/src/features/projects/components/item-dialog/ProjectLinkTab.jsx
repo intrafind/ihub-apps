@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { linkSourceProjects, linkableItems } from '../../utils/projectItems';
 import Icon from '../../../../shared/components/Icon';
@@ -9,7 +9,52 @@ import { projectDisplayName } from '../../utils/projectView';
 import ProjectItemStatus from '../ProjectItemStatus';
 import { ProjectPickerPanel } from '../ProjectPicker';
 import CheckableList from './CheckableList';
-import { LABEL_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './dialogStyles';
+import { itemDialogTexts } from './dialogTexts';
+import { HINT_CLASS, LABEL_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './dialogStyles';
+
+/**
+ * Whether the whole project or single documents of it are added.
+ *
+ * @param {{value: 'all'|'documents', onChange: Function, blocked: string|null, disabled: boolean}} props -
+ *   `blocked`: why the whole project cannot be added.
+ */
+function WholeProjectChoice({ value, onChange, blocked, disabled }) {
+  const { t } = useTranslation();
+  const hintId = useId();
+  const row = (id, label, props = {}) => (
+    <label className="flex items-center gap-2 text-sm text-gray-900 dark:text-gray-100">
+      <input
+        type="radio"
+        name="project-item-whole"
+        checked={value === id}
+        onChange={() => onChange(id)}
+        disabled={disabled}
+        className="h-4 w-4 text-indigo-600 border-gray-300 focus:ring-indigo-500"
+        {...props}
+      />
+      {label}
+    </label>
+  );
+  return (
+    <fieldset className="space-y-2">
+      <legend className={LABEL_CLASS}>{t('scheduledTasks.sources.use', 'Use')}</legend>
+      <div>
+        {row('all', t('scheduledTasks.sources.wholeProject', 'The whole project'), {
+          'aria-describedby': hintId,
+          disabled: disabled || Boolean(blocked)
+        })}
+        <p id={hintId} className={`${HINT_CLASS} pl-6`}>
+          {blocked ||
+            t(
+              'scheduledTasks.sources.wholeProjectHint',
+              'Every run works with the documents the project holds then.'
+            )}
+        </p>
+      </div>
+      {row('documents', t('scheduledTasks.sources.singleDocuments', 'Single documents'))}
+    </fieldset>
+  );
+}
 
 /**
  * The "From another project" tab of the "Add item" dialog: pick a project
@@ -27,10 +72,24 @@ import { LABEL_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './dialogStyles';
  * @param {() => void} props.onClose - Closes the dialog without asking (after an add).
  * @param {() => void} [props.requestClose] - What Cancel calls: closes the dialog
  *   through its dirty guard (`ItemDialogTabLayoutProps`); defaults to `onClose`.
+ * @param {'project'|'task'} [props.variant='project'] - See `AddProjectItemDialog`. For a
+ *   scheduled task the tab offers every project the viewer may use, and with
+ *   `api.wholeProject` (`{ add(project), blockedBy(project), only? }`) also the project
+ *   itself; `only` leaves out its documents.
  * @returns {JSX.Element}
  */
-function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClose = onClose }) {
+function ProjectLinkTab({
+  projectId,
+  project,
+  api,
+  onAdded,
+  onClose,
+  requestClose = onClose,
+  variant = 'project'
+}) {
   const { t, i18n } = useTranslation();
+  const forTask = variant === 'task';
+  const texts = itemDialogTexts(t, variant);
   const language = i18n?.language || 'en';
   const [projects, setProjects] = useState(null);
   const [sourceId, setSourceId] = useState('');
@@ -43,7 +102,8 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
   }, [sourceId]);
   const [source, setSource] = useState(null);
   const [picked, setPicked] = useState(() => new Set());
-  const [pinned, setPinned] = useState(false);
+  const [pinned, setPinned] = useState(forTask);
+  const [use, setUse] = useState('all');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -51,7 +111,7 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
     let active = true;
     api
       .fetchLinkSources()
-      .then(list => active && setProjects(linkSourceProjects(list, projectId)))
+      .then(list => active && setProjects(linkSourceProjects(list, projectId, { shared: forTask })))
       .catch(err => {
         if (!active) return;
         setProjects([]);
@@ -60,10 +120,13 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
     return () => {
       active = false;
     };
-  }, [api, projectId]);
+  }, [api, projectId, forTask]);
+
+  const { wholeProject } = api;
+  const documentsOffered = !wholeProject?.only;
 
   useEffect(() => {
-    if (!sourceId) return undefined;
+    if (!sourceId || !documentsOffered) return undefined;
     let active = true;
     api
       .fetchLinkSource(sourceId)
@@ -72,11 +135,16 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
     return () => {
       active = false;
     };
-  }, [api, sourceId]);
+  }, [api, sourceId, documentsOffered]);
 
   const items = useMemo(
-    () => (source && source.id === sourceId ? linkableItems(source, project) : []),
-    [source, sourceId, project]
+    () =>
+      source && source.id === sourceId
+        ? linkableItems(source, project).filter(
+            ({ item }) => !api.canLinkItem || api.canLinkItem(item)
+          )
+        : [],
+    [source, sourceId, project, api]
   );
 
   // Where a project came from, under its name.
@@ -89,6 +157,11 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
         ? t('projects.addItem.linkPublishedDetail', 'Published for everyone')
         : t('projects.addItem.linkFromAppsDetail', 'Comes with one of your apps');
   const sourceProject = (sourceId && projects?.find(entry => entry.id === sourceId)) || null;
+  const blocked = (sourceProject && wholeProject?.blockedBy(sourceProject)) || null;
+  // The whole project unless it cannot be added and its documents can.
+  const adding =
+    wholeProject && (!documentsOffered || (use === 'all' && !blocked)) ? 'all' : 'documents';
+  const showDocuments = documentsOffered && (!wholeProject || adding === 'documents');
 
   const choose = id => {
     // "Change" goes back to the list: focus its search.
@@ -96,6 +169,7 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
     setSourceId(id);
     setSource(null);
     setPicked(new Set());
+    setUse('all');
     setError(null);
   };
 
@@ -108,6 +182,11 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
     });
 
   const handleAdd = async () => {
+    if (adding === 'all') {
+      wholeProject.add(sourceProject);
+      onClose();
+      return;
+    }
     if (picked.size === 0 || busy) return;
     setBusy(true);
     setError(null);
@@ -116,11 +195,14 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
     for (const entry of items.filter(candidate => picked.has(candidate.item.id))) {
       try {
         onAdded(
-          await api.addItem(projectId, {
-            kind: 'project-item',
-            ref: { projectId: sourceId, itemId: entry.item.id },
-            pinned
-          })
+          await api.addItem(
+            projectId,
+            api.linkedItemBody?.(sourceId, entry.item, { pinned }) ?? {
+              kind: 'project-item',
+              ref: { projectId: sourceId, itemId: entry.item.id },
+              pinned
+            }
+          )
         );
         added += 1;
       } catch (err) {
@@ -136,6 +218,19 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
     if (added > 0) setPicked(new Set());
   };
 
+  const option = (
+    <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+      <input
+        type="checkbox"
+        checked={pinned}
+        onChange={e => setPinned(e.target.checked)}
+        disabled={busy}
+        className="h-4 w-4 text-indigo-600 border-gray-300 rounded-sm focus:ring-indigo-500"
+      />
+      {texts.option}
+    </label>
+  );
+
   if (projects === null) {
     return (
       <p className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
@@ -147,16 +242,9 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
   return (
     <>
       <div className="px-6 py-4 space-y-3 overflow-y-auto">
-        <p className="text-xs text-gray-500 dark:text-gray-400">
-          {t(
-            'projects.addItem.linkHint',
-            'Linked documents are not copied: chats read the original, so changes there show here too. Someone who uses this project sees a linked document only if they may use its project as well.'
-          )}
-        </p>
+        <p className="text-xs text-gray-500 dark:text-gray-400">{texts.linkHint}</p>
         {projects.length === 0 ? (
-          <p className="text-sm text-gray-600 dark:text-gray-400">
-            {t('projects.addItem.linkNoProjects', 'There is no other project you can use.')}
-          </p>
+          <p className="text-sm text-gray-600 dark:text-gray-400">{texts.linkNoProjects}</p>
         ) : (
           <div className="space-y-2">
             <span id="project-item-link-source-label" className={LABEL_CLASS}>
@@ -190,16 +278,7 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
                     {t('projects.addItem.linkChangeProject', 'Change')}
                   </button>
                 </div>
-                <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                  <input
-                    type="checkbox"
-                    checked={pinned}
-                    onChange={e => setPinned(e.target.checked)}
-                    disabled={busy}
-                    className="h-4 w-4 text-indigo-600 border-gray-300 rounded-sm focus:ring-indigo-500"
-                  />
-                  {t('projects.addItem.pinned', 'Pinned (always in the prompt)')}
-                </label>
+                {!forTask && option}
               </div>
             ) : (
               <ProjectPickerPanel
@@ -214,17 +293,21 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
             )}
           </div>
         )}
-        {sourceId && !source && !error && (
+        {sourceProject && wholeProject && documentsOffered && (
+          <WholeProjectChoice value={adding} onChange={setUse} blocked={blocked} disabled={busy} />
+        )}
+        {sourceProject && wholeProject && !documentsOffered && blocked && (
+          <p className="text-sm text-gray-600 dark:text-gray-400">{blocked}</p>
+        )}
+        {showDocuments && sourceId && !source && !error && (
           <p className="text-sm text-gray-500 dark:text-gray-400">
             {t('common.loading', 'Loading...')}
           </p>
         )}
-        {source && source.id === sourceId && items.length === 0 && (
-          <p className="text-sm text-gray-600 dark:text-gray-400">
-            {t('projects.addItem.linkNoItems', 'This project has no documents.')}
-          </p>
+        {showDocuments && source && source.id === sourceId && items.length === 0 && (
+          <p className="text-sm text-gray-600 dark:text-gray-400">{texts.linkNoItems}</p>
         )}
-        {items.length > 0 && (
+        {showDocuments && items.length > 0 && (
           <fieldset>
             <legend className={LABEL_CLASS}>
               {t('projects.addItem.linkDocuments', 'Documents')}
@@ -245,12 +328,14 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
                 ),
                 // An unavailable link says why through its item state ("No
                 // access", "Source removed").
-                status: linked ? t('projects.addItem.linkAlready', 'Already linked') : undefined,
+                status: linked ? texts.linkAlready : undefined,
                 badge: linked ? undefined : <ProjectItemStatus item={item} />
               }))}
             />
           </fieldset>
         )}
+        {/* Beside the project it would leave a phone no room for the project's name. */}
+        {forTask && showDocuments && items.length > 0 && option}
         {error && (
           <p role="alert" className="text-sm text-red-600 dark:text-red-400 whitespace-pre-line">
             {error}
@@ -264,12 +349,16 @@ function ProjectLinkTab({ projectId, project, api, onAdded, onClose, requestClos
         <button
           type="button"
           onClick={handleAdd}
-          disabled={picked.size === 0 || busy}
+          disabled={
+            busy || (adding === 'all' ? !sourceProject || Boolean(blocked) : picked.size === 0)
+          }
           className={PRIMARY_BUTTON}
         >
-          {picked.size > 0
-            ? t('projects.addItem.linkSubmit', 'Link {{count}} documents', { count: picked.size })
-            : t('projects.addItem.linkSubmitNone', 'Link documents')}
+          {adding === 'all'
+            ? t('scheduledTasks.sources.submitProject', 'Add project')
+            : picked.size > 0
+              ? texts.linkSubmit(picked.size)
+              : texts.linkSubmitNone}
         </button>
       </div>
     </>

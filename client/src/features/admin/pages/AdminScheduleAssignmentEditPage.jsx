@@ -22,7 +22,8 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import ScheduleBuilder from '../../tasks/components/ScheduleBuilder';
 import TaskToolsSection from '../../tasks/components/TaskToolsSection';
 import TaskScopesSection from '../../tasks/components/TaskScopesSection';
-import TaskFilesSection, { taskFileErrorText } from '../../tasks/components/TaskFilesSection';
+import TaskFilesSection from '../../tasks/components/TaskFilesSection';
+import { taskFileErrorText } from '../../tasks/utils/taskSourceErrors';
 import {
   RunVariablesHelp,
   TaskRunSettings,
@@ -55,6 +56,7 @@ function emptyDraft() {
     modelId: '',
     variables: {},
     integrationScopes: {},
+    projectIds: [],
     notify: 'always',
     memory: { enabled: false },
     retention: { maxRuns: '', maxAgeDays: '' }
@@ -112,6 +114,14 @@ export function issueText(t, issue) {
     INTEGRATION_SCOPE_NOT_ALLOWED: t(
       'admin.scheduledTasks.assigned.issues.INTEGRATION_SCOPE_NOT_ALLOWED',
       'They cannot search where the task searches'
+    ),
+    PROJECT_NOT_AVAILABLE: t(
+      'admin.scheduledTasks.assigned.issues.PROJECT_NOT_AVAILABLE',
+      'They may not use one of the projects'
+    ),
+    PROJECT_NOT_ALLOWED: t(
+      'admin.scheduledTasks.assigned.issues.PROJECT_NOT_ALLOWED',
+      'The app does not work with one of the projects'
     )
   };
   return known[issue?.code] || issue?.message || '';
@@ -154,7 +164,7 @@ function AssignmentForm() {
     location.state?.fileErrors?.length
       ? `${t(
           'admin.scheduledTasks.assigned.someFilesFailed',
-          'The task was set up, but some files could not be attached:'
+          'The task was set up, but some sources could not be added:'
         )} ${location.state.fileErrors.join('; ')}`
       : null
   );
@@ -165,8 +175,8 @@ function AssignmentForm() {
   const formRef = useRef(null);
   const announce = useAnnounce();
   const [models, setModels] = useState([]);
-  // Files chosen while the task is set up; they go up once it exists.
-  const [stagedFiles, setStagedFiles] = useState([]);
+  // Sources picked while the task is set up; they go up once it exists.
+  const [stagedSources, setStagedSources] = useState([]);
   // The app's tool options (plus the `appId` they belong to), the app whose
   // options could not be loaded, and a counter "Retry" bumps.
   const [toolOptions, setToolOptions] = useState(null);
@@ -241,6 +251,7 @@ function AssignmentForm() {
             modelId: a.modelId || '',
             variables: a.variables || {},
             integrationScopes: a.integrationScopes || {},
+            projectIds: a.projectIds || [],
             notify: a.notify || 'always',
             memory: { enabled: a.memory?.enabled === true },
             retention: {
@@ -440,6 +451,7 @@ function AssignmentForm() {
       // keeps what it has.
       ...(currentToolOptions ? selectionToTask(currentToolOptions, toolSelection) : {}),
       integrationScopes: scopeIntegrations.length > 0 ? pickedScopes : draft.integrationScopes,
+      projectIds: draft.projectIds.length ? draft.projectIds : null,
       notify: draft.notify,
       memory: { enabled: draft.memory?.enabled === true },
       retention: retentionToTask(draft.retention),
@@ -462,16 +474,16 @@ function AssignmentForm() {
         savedId = response.data?.id;
       }
       markSaved();
-      // The files chosen for a new task go up now that it exists. One the
-      // server refuses leaves the task set up: the form opens on it, so the
-      // file can be attached again.
+      // The sources of a new task go up now that it exists. One the server
+      // refuses leaves the task set up: the form opens on it, so the source can
+      // be added again.
       const failed = [];
       if (!editing && savedId) {
-        for (const file of stagedFiles) {
+        for (const source of stagedSources) {
           try {
-            await scheduleAssignmentFilesApi.upload(savedId, file);
+            await scheduleAssignmentFilesApi.upload(savedId, source.payload);
           } catch (uploadError) {
-            failed.push(`${file.name}: ${taskFileErrorText(uploadErrorCode(uploadError), t)}`);
+            failed.push(`${source.name}: ${taskFileErrorText(uploadErrorCode(uploadError), t)}`);
           }
         }
       }
@@ -777,12 +789,16 @@ function AssignmentForm() {
 
             <TaskFilesSection
               taskId={editing ? assignmentId : null}
-              staged={stagedFiles}
-              onStagedChange={setStagedFiles}
+              staged={stagedSources}
+              onStagedChange={setStagedSources}
+              projectIds={draft.projectIds}
+              onProjectIdsChange={projectIds => setField('projectIds', projectIds)}
+              app={app}
+              assigned
               api={scheduleAssignmentFilesApi}
               help={t(
                 'admin.scheduledTasks.assigned.filesHelp',
-                'Reference documents or templates every run can read. Every user’s copy gets the same files; removing one removes it for all.'
+                'What every run can read: files, texts, websites, pages and projects. Every user’s copy gets the same sources, and each user needs access to the projects; removing a source removes it for all.'
               )}
               className={card}
             />

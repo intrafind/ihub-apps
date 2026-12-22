@@ -7758,8 +7758,8 @@
         "removeHint": "Removing a user deletes their copy; the chats of its runs stay in their history.",
         "toolsHelp": "A run can use only what is on here. It starts with the app's defaults. Each user's runs use their own connections; a run that would write asks that user for approval.",
         "toolsFailed": "The app's tools could not be loaded. Try again before you save.",
-        "filesHelp": "Reference documents or templates every run can read. Every user's copy gets the same files; removing one removes it for all.",
-        "someFilesFailed": "The task was set up, but some files could not be attached:",
+        "filesHelp": "What every run can read: files, texts, websites, pages and projects. Every user’s copy gets the same sources, and each user needs access to the projects; removing a source removes it for all.",
+        "someFilesFailed": "The task was set up, but some sources could not be added:",
         "notify": "Tell the user",
         "memory": "Remember between runs (each user keeps their own notes)",
         "create_one": "Set up for {{count}} user",
@@ -7775,7 +7775,9 @@
           "APP_NOT_ACCESSIBLE": "Their groups do not give them this app",
           "MODEL_NOT_ACCESSIBLE": "Their groups do not give them this model",
           "TOOL_NOT_AVAILABLE": "The app does not offer them one of the tools",
-          "INTEGRATION_SCOPE_NOT_ALLOWED": "They cannot search where the task searches"
+          "INTEGRATION_SCOPE_NOT_ALLOWED": "They cannot search where the task searches",
+          "PROJECT_NOT_AVAILABLE": "They may not use one of the projects",
+          "PROJECT_NOT_ALLOWED": "The app does not work with one of the projects"
         }
       }
     },
@@ -15263,7 +15265,7 @@
       "help": "Older runs and their chats are deleted automatically. Leave a field empty to use the default. Runs in progress are never deleted."
     },
     "files": {
-      "someFailed": "The task was saved, but some files could not be attached:",
+      "someFailed": "The task was saved, but some sources could not be added:",
       "errors": {
         "fileTooLarge": "The file is too large.",
         "taskQuota": "This task has reached its limit for attached files. Remove one first.",
@@ -15273,20 +15275,52 @@
         "rejected": "The file was rejected by the security scan.",
         "disabled": "File uploads are switched off.",
         "textOnly": "This installation stores only text: files are read in the browser first.",
-        "failed": "The file could not be attached."
+        "failed": "The file could not be attached.",
+        "sourceForbidden": "You have no access to this source, or your account is not connected to it.",
+        "sourceGone": "The source was not found.",
+        "sourceUnavailable": "This kind of source is not available right now.",
+        "sourceInvalid": "This source cannot be used here.",
+        "sourceFailed": "The source could not be read. Try again in a moment."
       },
       "deleteFailed": "The file could not be removed.",
       "original": "Original saved",
       "textOnly": "Text only",
       "template": "usable as a template",
-      "title": "Attached files",
-      "help": "Reference documents or templates every run can read, for example a style guide, a report template or a price list. They stay until you remove them or delete the task.",
-      "add": "Attach files",
-      "textOnlyMode": "This installation keeps only extracted text, so files cannot be attached to tasks here.",
       "loadFailed": "The attached files could not be loaded.",
-      "uploading": "Uploading {{name}}…",
-      "remove": "Remove {{name}}",
-      "stagedHint": "The files are attached when you save the task."
+      "remove": "Remove {{name}}"
+    },
+    "sources": {
+      "title": "Sources",
+      "help": "What every run can read: files, texts, websites, documents of connected systems, and projects. They stay until you remove them or delete the task.",
+      "add": "Add source",
+      "dialogTitle": "Add source",
+      "added": "{{name}} added",
+      "refresh": "Read again before every run",
+      "refreshed": "read again before every run",
+      "text": "Text",
+      "fromProject": "From a project",
+      "projectTab": "Project",
+      "projectHint": "Use a whole project or single documents of it. A run reads them with your access.",
+      "noProjects": "There is no project you can use.",
+      "noItems": "This project has no documents a task can read.",
+      "already": "Already added",
+      "submitDocumentsNone": "Add documents",
+      "submitDocuments_one": "Add {{count}} document",
+      "submitDocuments_other": "Add {{count}} documents",
+      "submitProject": "Add project",
+      "use": "What the task uses",
+      "wholeProject": "The whole project",
+      "wholeProjectHint": "Every run works with the documents the project holds then.",
+      "singleDocuments": "Single documents",
+      "projectAdded": "The task already uses this project.",
+      "projectNotAllowed": "The task's app does not work with this project.",
+      "tooManyProjects": "A task can use at most {{max}} projects.",
+      "projectDetail": "Whole project · every run reads the documents it holds then",
+      "projectUnavailable": "A project you cannot open",
+      "projectsHint": "Save the task to keep the changes to its projects.",
+      "stagedHint": "The sources are read and stored when you save the task.",
+      "cloudHint": "The files are read with your account, now and before every run if you keep the option on.",
+      "cloudAdd": "Add to task"
     },
     "tools": {
       "webSearch": "Web search",
@@ -17816,6 +17850,42 @@
       },
       "editSearch": {
         "save": "Use this search"
+      }
+    },
+    "task": {
+      "results": {
+        "noRoom": "No more documents can be added at once",
+        "notSelectable": "This document cannot be added to a task."
+      },
+      "selection": {
+        "review": "Review and add ({{count}})",
+        "addNow": "Add now",
+        "fastPathHint": "Ctrl+Enter adds 1–3 documents right away",
+        "pageCapped": "Selected {{selected}} of {{total}}; no more can be added at once.",
+        "announceFull": "No more documents can be added at once.",
+        "discardTitle": "Add documents",
+        "restoreNoRoom_one": "{{count}} document could not be added at once and was left out.",
+        "restoreNoRoom_other": "{{count}} documents could not be added at once and were left out."
+      },
+      "states": {
+        "noProfilesBody": "Ask your administrator for access to a search profile in iFinder. Until then you can upload files or use a project."
+      },
+      "review": {
+        "documentsHint": "Each document is read from iFinder with your rights, now and before every run.",
+        "over": "You can add {{room}} more at once. You selected {{count}}.",
+        "duplicates_one": "{{count}} is already added and is left out.",
+        "duplicates_other": "{{count}} are already added and are left out.",
+        "submitDocuments_one": "Add {{count}} document",
+        "submitDocuments_other": "Add {{count}} documents"
+      },
+      "outcome": {
+        "partial": "{{added}} of {{total}} added. {{failed}} could not be added.",
+        "added_one": "{{count}} document added.",
+        "added_other": "{{count}} documents added.",
+        "reason": {
+          "QUOTA": "This task has no room for more files.",
+          "other": "This document could not be added."
+        }
       }
     },
     "chatAttach": {

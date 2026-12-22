@@ -86,6 +86,7 @@ import { loadTaskPromptFiles, withTaskFiles } from '../../chatFiles/taskFiles.js
 import { refreshTaskFiles } from '../../chatFiles/fileSources.js';
 import { currentPolicy, deleteRunChat, pruneTaskRuns } from './taskService.js';
 import { resolveRunScopes } from './taskScopes.js';
+import { MAX_TASK_PROJECTS, resolveRunProjects } from './taskProjects.js';
 import { assembleTurn } from '../../run/assemble/fromApp.js';
 import { scheduledRunContext } from '../../run/principalResolver.js';
 import { withUsageAttribution } from '../../usage/usageAttribution.js';
@@ -710,6 +711,10 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     });
     const staleTaskFiles = refreshed.filter(result => result.status === 'failed');
     messages = withTaskFiles(messages, await loadTaskPromptFiles(task.id));
+    // The task's projects as they are now, reached like a chat's attached ones.
+    const runProjects = await resolveRunProjects(task, { user, app });
+    const attachedProjects =
+      runProjects.projectIds.length > 0 ? { attachedProjectIds: runProjects.projectIds } : {};
 
     // A run as an agent: a chat of that agent of kind `scheduled`, in its
     // Chats tab, with the agent's own tools; the task's tool list is the app's.
@@ -728,7 +733,14 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       principal: user,
       request: agent
         ? // The agent's app as resolved for the owner; the published apps do not hold it.
-          { appId: app.id, resolvedApp: app, messages, language, chatId: run.chatId }
+          {
+            appId: app.id,
+            resolvedApp: app,
+            messages,
+            language,
+            chatId: run.chatId,
+            ...attachedProjects
+          }
         : {
             appId: app.id,
             modelId: task.modelId || undefined,
@@ -737,7 +749,8 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
             chatId: run.chatId,
             ...(Array.isArray(task.enabledTools) ? { enabledTools: task.enabledTools } : {}),
             ...(typeof websearchEnabled === 'boolean' ? { websearchEnabled } : {}),
-            ...(integrationScopes ? { integrationScopes } : {})
+            ...(integrationScopes ? { integrationScopes } : {}),
+            ...attachedProjects
           }
     });
     if (!prep.success) {
@@ -773,6 +786,18 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
         `Some attached files could not be refreshed from their source before this run, so their last stored version is used: ${staleTaskFiles
           .map(file => `"${file.name}"`)
           .join(', ')}. Mention in your answer that these files may be out of date.`
+      );
+    }
+    if (runProjects.unavailable > 0) {
+      logger.warn('A scheduled run goes on without projects its owner can no longer use', {
+        component: COMPONENT,
+        taskId,
+        runId,
+        projects: runProjects.unavailable
+      });
+      appendSystemNote(
+        prepared.llmMessages,
+        `${runProjects.unavailable} of the projects this scheduled task works with could not be used in this run: deleted, no longer shared with the user, or not reachable right now. Mention in your answer that it was written without them.`
       );
     }
     if (memoryOn) {
@@ -870,6 +895,10 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       }),
       ...(task.variables && !continuation ? { variables: task.variables } : {}),
       ...(questionKept ? { questionStored: true } : {}),
+      // The run's chat keeps the projects when the owner goes on in it.
+      ...(runProjects.projectIds.length > 0
+        ? { projects: { attach: runProjects.projectIds, maxAttached: MAX_TASK_PROJECTS } }
+        : {}),
       ...(continuation ? {} : { chat: { title: runTitle(task, run, language) } }),
       origin: {
         createdVia: SCHEDULED_TASK_ORIGIN,

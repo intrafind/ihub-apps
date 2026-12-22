@@ -226,20 +226,42 @@ form names a saved scope the owner lost; saving picks another one. A task
 without `integrationScopes` runs as before: its tools search the default
 profile, or the one the model names after the usual checks.
 
-### Attached files
+### Sources
 
-A task can carry files: a brief, a template, a price list. The form has an **Attached files**
-section where the user uploads files (**Attach files**) and removes them. Every run reads them, like
-files in a chat, and the document skills can use them as templates (see
-[Chat and Scheduled-Task Files](chat-files.md)).
+Sources are what every run can read besides the instructions: a brief, a price list, a web page, a
+whole project. In the task form, go to **Sources** and select **Add source**. The dialog is the one
+projects use for their items. It shows the kinds your installation offers:
 
-- Through the API a file can instead name a document in a connected system (Nextcloud, Microsoft
-  365, Google Drive, iFinder) with `refreshOnRun: true`: the run fetches it again at its start with
-  the task owner's credentials. When that fails (access revoked, document gone, system down), the
-  run uses the last stored version and says so in its answer.
-- The task's files count toward the usual limits (`platform.uploads.quotas`), and the original of a
-  task file is kept as long as the task exists.
-- **Duplicate** copies the files too; **Delete** removes them with the task.
+| Kind | What a run reads |
+| --- | --- |
+| **Upload**, **Text** | The file or text as you added it |
+| **Web page (URL)**, **iHub page** | The page, or the document behind the address |
+| **iFinder**, **OneDrive / SharePoint**, **Google Drive**, **Nextcloud** | The document, read with your account |
+| **Project** → **The whole project** | The documents the project holds when the run starts |
+| **Project** → **Single documents** | The documents you pick |
+
+![The sources of a task: a project, a file and a page](assets/screenshots/scheduled-task-sources.png)
+
+- **Read again before every run** is on for everything that comes from another place. Switch it off
+  to keep the version of today. If a source cannot be read again (access revoked, document gone,
+  system down), the run uses the last stored version and says so in its answer.
+- A task can use up to 10 whole projects. Every run checks that you may still use them. If you lost
+  access to one, the run goes on without it and says so.
+- The app decides whether projects are allowed. If it takes no projects, you can still pick single
+  documents.
+- Documents marked **Not for AI** are not offered.
+- On a saved task, files change at once. Changes to its projects need **Save**.
+- **Duplicate** copies the sources too; **Delete** removes the task's files with it, never the
+  project.
+
+Files can serve as templates for generated documents, see
+[Chat and Scheduled-Task Files](chat-files.md). They count toward the usual limits
+(`platform.uploads.quotas`), and the original of a task file is kept as long as the task exists.
+Where uploads are switched off, a task takes whole projects only. Where the installation keeps only
+text in the browser (`client_text_only`), the dialog has no **Upload**.
+
+Through the API, whole projects are the task's `projectIds`. Everything else is a file of the task,
+see [Files from connected systems](chat-files.md#files-from-connected-systems).
 
 ## Schedules
 
@@ -681,13 +703,15 @@ clears of a task's notes are logged as `scheduledTaskMemory`, without their cont
 An admin can set up a task for one user or for many: a daily summary for a team, a weekly report
 for every manager. Open **Admin → Scheduled Tasks → Set up for users → Set up a task for users**,
 pick the users, and fill in the task like a task of your own: the name, app, model, the app's
-variables, instructions, tools and integrations, where integrations search, attached files,
+variables, instructions, tools and integrations, where integrations search, sources,
 schedule, notes, notification and how long runs are kept. Each user gets a copy of their own.
 
 **Tools start from the app's defaults**, not from yours; **Reset to app defaults** brings them back.
 Each user's runs use that user's own connections, and a run that would write asks that user for
-approval. **Attached files** reach every user's copy: attach a file once and each copy gets it;
-remove it and it is gone from every copy. A user you add later gets the same files.
+approval. **Sources** reach every user's copy: add one and each copy gets it;
+remove it and it is gone from every copy. A user you add later gets the same sources. The dialog
+offers uploads, texts, web pages, iHub pages and whole projects, but nothing that is read with one
+person's account. Each user needs access to the projects.
 
 ![Setting up a task for users: users, app, instructions and schedule](assets/screenshots/admin-schedule-assignment.png)
 
@@ -700,7 +724,8 @@ names the user and the reason:
 - the user does not exist or is deactivated;
 - none of the user's groups has the **Scheduled tasks** permission;
 - the user's groups do not give them the app, the model or a tool;
-- the user may not search where the task searches (an integration scope).
+- the user may not search where the task searches (an integration scope);
+- the user may not use one of the task's projects.
 
 You can pick users who have an account in iHub (**Admin → Users**). A user who signs in through an
 identity provider (OIDC, LDAP, proxy, …) has, until their next sign-in, only the groups assigned in
