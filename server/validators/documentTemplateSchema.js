@@ -113,9 +113,29 @@ const docxSchema = z
   })
   .strict();
 
+/** How many layouts of a slide template can carry a note. */
+export const MAX_LAYOUT_NOTES = 60;
+
+/**
+ * The admin's note on one layout of the slide template, by its name: what it
+ * is for (told to the model), or that the model should not use it.
+ */
+const layoutNoteSchema = z
+  .object({
+    description: localizedString.optional(),
+    hidden: z.boolean().optional()
+  })
+  .strict();
+
 const pptxSchema = z
   .object({
-    template: assetName.optional()
+    template: assetName.optional(),
+    layoutNotes: z
+      .record(z.string().trim().min(1).max(200), layoutNoteSchema)
+      .refine(notes => Object.keys(notes).length <= MAX_LAYOUT_NOTES, {
+        message: `At most ${MAX_LAYOUT_NOTES} layout notes per template`
+      })
+      .optional()
   })
   .strict();
 

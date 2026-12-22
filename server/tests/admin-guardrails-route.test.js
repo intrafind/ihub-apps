@@ -268,6 +268,60 @@ describe('POST /api/admin/guardrails/_test', () => {
     assert.equal(req._auditLogged, true);
   });
 
+  it('asks the check service even when a pattern refuses, and audits a credential it sends', async () => {
+    const http = await import('node:http');
+    const seen = [];
+    const server = http.createServer((req, res) => {
+      let raw = '';
+      req.on('data', chunk => (raw += chunk));
+      req.on('end', () => {
+        seen.push({ headers: req.headers, body: JSON.parse(raw) });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ verdict: 'flag', categories: ['customer'] }));
+      });
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    configCache.setCacheEntry('config/credentials.json', {
+      credentials: { 'dlp-token': { type: 'bearer', token: 'route-test-token' } }
+    });
+    try {
+      const { port } = server.address();
+      const text = 'Mail max.mustermann@example.com about K-4711';
+      const { res } = await call('post', '/guardrails/_test', {
+        body: {
+          guardrail: newGuardrail({
+            id: 'company-dlp',
+            action: 'block',
+            detectors: [
+              { type: 'builtin', patterns: ['email'] },
+              {
+                type: 'webhook',
+                url: `http://127.0.0.1:${port}/check`,
+                credentialRef: 'dlp-token'
+              }
+            ]
+          }),
+          text
+        }
+      });
+      assert.equal(res.statusCode, 200);
+      assert.equal(seen.length, 1);
+      assert.equal(seen[0].headers.authorization, 'Bearer route-test-token');
+      assert.deepEqual(res.body.kinds, { email: 1, flagged: 1 });
+      await flushAuditLog();
+      const { entries } = await queryAuditLog({ resource: 'guardrail', limit: 20 });
+      const entry = entries.find(each => /Try it sent credentials/.test(each.summary || ''));
+      assert.ok(entry, JSON.stringify(entries.map(each => each.action)));
+      assert.deepEqual(entry.details.credentialRefs, ['dlp-token']);
+      assert.deepEqual(entry.details.hosts, [`127.0.0.1:${port}`]);
+      assert.equal(JSON.stringify(entries).includes('K-4711'), false);
+      assert.equal(JSON.stringify(entries).includes('route-test-token'), false);
+    } finally {
+      configCache.setCacheEntry('config/credentials.json', { credentials: {} });
+      await new Promise(resolve => server.close(resolve));
+    }
+  });
+
   it('refuses a text over the limit', async () => {
     const { res } = await call('post', '/guardrails/_test', {
       body: { guardrail: newGuardrail(), text: 'x'.repeat(20001) }

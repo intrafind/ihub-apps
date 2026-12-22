@@ -3,6 +3,7 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import GuardrailWarningDialog from '../../features/chat/components/GuardrailWarningDialog';
+import ModelClearanceDialog from '../../features/chat/components/ModelClearanceDialog';
 import GuardrailPromptContext from './guardrailPromptContextValue';
 
 /** How long an answer given to the browser check stands in for the server's question. */
@@ -92,7 +93,25 @@ export function GuardrailPromptProvider({ children }) {
     [takePreApproval]
   );
 
-  const value = useMemo(() => ({ ask, preApprove }), [ask, preApprove]);
+  // The model picked is not approved for the chat (enforce mode of model
+  // routing): one question at a time; a new one settles the open one as "Edit".
+  const [clearance, setClearance] = useState(null);
+  const clearanceWaiterRef = useRef(null);
+  const settleClearance = useCallback(answer => {
+    const resolve = clearanceWaiterRef.current;
+    clearanceWaiterRef.current = null;
+    setClearance(null);
+    resolve?.(answer);
+  }, []);
+  const askClearance = useCallback(({ details, models }) => {
+    return new Promise(resolve => {
+      clearanceWaiterRef.current?.({ choice: 'edit' });
+      clearanceWaiterRef.current = resolve;
+      setClearance({ details, models });
+    });
+  }, []);
+
+  const value = useMemo(() => ({ ask, preApprove, askClearance }), [ask, preApprove, askClearance]);
   return (
     <GuardrailPromptContext value={value}>
       {children}
@@ -107,6 +126,13 @@ export function GuardrailPromptProvider({ children }) {
               ? () => settle({ choice: 'sendMasked' })
               : undefined
           }
+        />
+      )}
+      {clearance && (
+        <ModelClearanceDialog
+          details={clearance.details}
+          models={clearance.models}
+          onAnswer={settleClearance}
         />
       )}
     </GuardrailPromptContext>

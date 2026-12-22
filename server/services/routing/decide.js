@@ -6,8 +6,7 @@
  * `concepts/auto-model-routing-2026-12/`, "How a turn is routed", steps 2
  * and 3), and what routing would do with the model the turn is about to use.
  *
- * A pure function: no I/O, no config reads, no clock. This release uses it
- * for the observe mode only; later releases add routes and stickiness here.
+ * A pure function: no I/O, no config reads, no clock.
  *
  * @module services/routing/decide
  */
@@ -79,14 +78,21 @@ export function isRoutable(levels, model, level, needs = {}) {
 }
 
 /**
- * Pick the model for a routed turn (concept, "How a turn is routed", steps 2,
- * 3, 5 and 6; routes and the judge follow later). Pure: the caller passes
- * everything in.
+ * Pick the model for a routed turn (concept, "How a turn is routed", steps 2
+ * to 6). Pure: the caller passes everything in, the route included.
  *
- * Order: the chat's last model when it is still eligible (a chat does not
- * hop between models), then the level's default, then the best eligible model
- * by tier (standard first), then the app's preferred model, the default model
- * and config order.
+ * Order:
+ *
+ * 1. The chat's last model, when it is still eligible and the route lets it
+ *    stay: the default route always does (a chat does not hop between
+ *    models), a pattern or judge route when the model is on its list or no
+ *    model of its list is eligible.
+ * 2. The first eligible model on the route's list.
+ * 3. The level's default.
+ * 4. The best eligible model by tier (standard first), then the app's
+ *    preferred model, the default model and config order.
+ *
+ * A route never reaches a model that is not eligible: it only orders them.
  *
  * @param {Object} input
  * @param {Array<{id: string}>} input.levels - The policy's levels
@@ -97,7 +103,9 @@ export function isRoutable(levels, model, level, needs = {}) {
  * @param {string|null} [input.lastModelId] - The model of the chat's last routed answer
  * @param {Object<string, string>} [input.levelDefaults] - `router.levelDefaults`
  * @param {string|null} [input.preferredModel] - The app's preferred model
- * @returns {{modelId: string, sticky: boolean, eligible: string[]}|{refusal: string, eligible: []}}
+ * @param {{source: string, models: string[]}|null} [input.route] - The turn's route
+ *   (`routes.js` `chooseRoute`); none is the default route without models
+ * @returns {{modelId: string, sticky: boolean, fromRoute?: boolean, eligible: string[]}|{refusal: string, eligible: []}}
  */
 export function decideRoute({
   levels,
@@ -106,7 +114,8 @@ export function decideRoute({
   needs = {},
   lastModelId = null,
   levelDefaults = {},
-  preferredModel = null
+  preferredModel = null,
+  route = null
 }) {
   const eligible = (Array.isArray(candidates) ? candidates : []).filter(model =>
     isRoutable(levels, model, level, needs)
@@ -114,7 +123,19 @@ export function decideRoute({
   if (eligible.length === 0) return { refusal: ROUTING_REFUSALS.NO_ELIGIBLE_MODEL, eligible: [] };
   const ids = eligible.map(model => model.id);
   const has = id => typeof id === 'string' && ids.includes(id);
-  if (has(lastModelId)) return { modelId: lastModelId, sticky: true, eligible: ids };
+  const routeModels = Array.isArray(route?.models) ? route.models : [];
+  const moves = route?.source === 'pattern' || route?.source === 'judge';
+  const listed = routeModels.find(has);
+  // A route without an eligible model of its own does not move the chat either.
+  if (has(lastModelId) && (!moves || !listed || routeModels.includes(lastModelId))) {
+    return {
+      modelId: lastModelId,
+      sticky: true,
+      fromRoute: routeModels.includes(lastModelId),
+      eligible: ids
+    };
+  }
+  if (listed) return { modelId: listed, sticky: false, fromRoute: true, eligible: ids };
   const levelDefault = levelDefaults?.[level];
   if (has(levelDefault)) return { modelId: levelDefault, sticky: false, eligible: ids };
   const tierOf = model => TIER_ORDER[model.routing?.tier || 'standard'] ?? TIER_ORDER.standard;

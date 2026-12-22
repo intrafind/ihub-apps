@@ -3,6 +3,7 @@
 
 import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
+import { TOOL_STAGES } from '../../../../../../shared/guardrails/kinds.js';
 
 /**
  * Pieces of Admin → Guardrails that the list, the edit page and the Safety
@@ -74,13 +75,15 @@ export function detectorSummary(guardrail, t) {
 
 /** "Platform", "3 models, 2 apps" — where a guardrail applies. */
 export function appliesSummary(appliesTo, t) {
-  if (appliesTo?.platform) return t('admin.guardrails.applies.platform', 'Platform');
   const parts = [];
+  if (appliesTo?.platform) parts.push(t('admin.guardrails.applies.platform', 'Platform'));
   for (const [key, defaultValue] of [
     ['models', '{{count}} models'],
     ['apps', '{{count}} apps'],
-    ['groups', '{{count}} groups']
+    ['groups', '{{count}} groups'],
+    ['tools', '{{count}} tool patterns']
   ]) {
+    if (appliesTo?.platform && key !== 'tools') continue;
     const count = appliesTo?.[key]?.length || 0;
     if (count) parts.push(t(`admin.guardrails.applies.${key}`, { count, defaultValue }));
   }
@@ -197,6 +200,11 @@ export function overrideModeOf(override) {
   return Array.isArray(override.groups) ? 'groups' : 'yes';
 }
 
+/** Tool patterns as the text area holds them: trimmed, without empty lines. */
+function cleanPatterns(lines) {
+  return (Array.isArray(lines) ? lines : []).map(line => String(line).trim()).filter(Boolean);
+}
+
 export function toSaveable(guardrail) {
   const out = { ...guardrail };
   out.name = cleanLocalized(guardrail.name) || { en: '' };
@@ -204,10 +212,18 @@ export function toSaveable(guardrail) {
   const description = cleanLocalized(guardrail.description);
   if (description) out.description = description;
   else delete out.description;
-  // Masking changes what is sent: requests only, never in the browser. Set
+  // Masking changes what is sent: never answers, never in the browser. Set
   // before the scope is cleaned, so the scope of the request is kept.
-  if (out.action === 'mask') out.stages = ['input'];
-  if (!out.stages?.includes('input')) delete out.scope;
+  if (out.action === 'mask') {
+    const kept = (out.stages || []).filter(stage => stage !== 'output');
+    out.stages = kept.length ? kept : ['input'];
+  }
+  const checksTools = (out.stages || []).some(stage => TOOL_STAGES.includes(stage));
+  if (!out.stages?.includes('input')) {
+    delete out.scope;
+    // The browser checks messages only: without the stage input it is off.
+    if (out.browser?.enabled) out.browser = { ...out.browser, enabled: false };
+  }
   if (out.action === 'block' || out.action === 'mask') delete out.warnChoices;
   if (out.action === 'mask') {
     if (out.browser) out.browser = { ...out.browser, enabled: false };
@@ -215,6 +231,12 @@ export function toSaveable(guardrail) {
   } else {
     delete out.restore;
     delete out.nonText;
+  }
+  const restoreFor = cleanPatterns(guardrail.restoreFor);
+  if (out.action === 'mask' && out.stages.includes('toolArguments') && restoreFor.length) {
+    out.restoreFor = restoreFor;
+  } else {
+    delete out.restoreFor;
   }
   if (out.override && !out.override.allowed) out.override = { allowed: false };
   // "Only these groups" with no group picked lets nobody send anyway, never everybody.
@@ -224,12 +246,26 @@ export function toSaveable(guardrail) {
   for (const key of ['models', 'apps', 'groups']) {
     if (guardrail.appliesTo?.[key]?.length) appliesTo[key] = [...guardrail.appliesTo[key]];
   }
+  const tools = cleanPatterns(guardrail.appliesTo?.tools);
+  if (checksTools && tools.length) appliesTo.tools = tools;
   out.appliesTo = appliesTo;
   out.detectors = (guardrail.detectors || []).map(detector =>
     detector.type === 'wordlist'
       ? { ...detector, words: detector.words.map(word => word.trim()).filter(Boolean) }
-      : detector
+      : detector.type === 'webhook'
+        ? cleanWebhook(detector)
+        : detector
   );
+  return out;
+}
+
+/** A check service as the schema takes it: no empty fields. */
+function cleanWebhook(detector) {
+  const out = { type: 'webhook', url: String(detector.url || '').trim() };
+  if (detector.credentialRef) out.credentialRef = detector.credentialRef;
+  if (detector.signingCredentialRef) out.signingCredentialRef = detector.signingCredentialRef;
+  if (Number.isInteger(detector.timeoutMs)) out.timeoutMs = detector.timeoutMs;
+  if (detector.includeUser) out.includeUser = true;
   return out;
 }
 

@@ -59,7 +59,8 @@ import { composerLineLimits } from '../utils/composerLines';
 import { submitShortcutLabel } from '../utils/submitShortcut';
 import { entryKey } from '../utils/chatFileUpload';
 import useComposerGuardrails from '../hooks/useComposerGuardrails';
-import { browserRefusalOf, maskText } from '../utils/composerGuardrails';
+import { browserRefusalOf } from '../utils/composerGuardrails';
+import { maskForChat, useBrowserMaskScope } from '../utils/browserMasks';
 import { foundCounts } from '../utils/guardrailText';
 import ContextUsageButton from '../context/ContextUsageButton';
 import { contextPartsOf } from '../context/contextParts';
@@ -320,6 +321,8 @@ function ChatInput({
     enabled: !disabled
   });
   const guardrailPrompt = useGuardrailPrompt();
+  // The chat whose "Send masked" values this tab keeps (#4434 Q5).
+  const maskScope = useBrowserMaskScope();
   const announce = useAnnounce();
   const guardrailFound = composerGuardrails.found
     ? foundCounts(t, i18n.language, composerGuardrails.found)
@@ -1012,9 +1015,14 @@ function ChatInput({
       );
     if (answer?.choice === 'sendMasked') {
       reportAll('masked_in_browser');
-      const masked = maskText(
+      // Numbered on from the chat's earlier placeholders; the values stay in
+      // this tab, so the answer shows them again (#4434 Q5).
+      // The server's own placeholders in the chat keep their numbers.
+      const masked = maskForChat(
         text,
-        acting.flatMap(result => result.findings)
+        acting.flatMap(result => result.findings),
+        maskScope,
+        messages.map(message => message?.content)
       );
       maskedSendRef.current = { text: masked, event: e };
       onChange({ target: { value: masked } });

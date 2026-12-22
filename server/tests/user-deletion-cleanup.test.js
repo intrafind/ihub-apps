@@ -518,6 +518,7 @@ describe('the cleanup', () => {
       'userWorkflows',
       'agents',
       'integrationRequests',
+      'routingReviews',
       'usageLimitCounters',
       'shortLinks'
     ]);
@@ -563,6 +564,7 @@ describe('the cleanup', () => {
       'userSkills',
       'userWorkflows',
       'integrationRequests',
+      'routingReviews',
       'usageLimitCounters',
       'shortLinks'
     ]) {

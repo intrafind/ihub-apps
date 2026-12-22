@@ -50,3 +50,20 @@ export const fetchUsageLimitNear = async ({ threshold, limit } = {}) => {
   if (limit != null) params.set('limit', String(limit));
   return (await makeAdminApiCall(`/admin/usage/limits/near?${params}`)).data;
 };
+
+/**
+ * Uploaded file storage: server totals and one page of users, heaviest first.
+ *
+ * @param {{search?: string, cursor?: string, limit?: number}} query
+ * @returns {Promise<{available: boolean, totalBytes: number, fileCount: number, userCount: number,
+ *   serverLimit: number|null, guests: Object|null, other: Object|null, items: Object[],
+ *   nextCursor: string|null, total: number}>}
+ */
+export const fetchStorageOverview = async (query = {}) => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value == null || value === '') continue;
+    params.set(key, String(value));
+  }
+  return (await makeAdminApiCall(`/admin/usage/storage?${params}`)).data;
+};

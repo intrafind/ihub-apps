@@ -11,6 +11,10 @@
 # sequence itself - a broken import, a migration that throws, a crash before
 # listen() - ships green through all of them. boot-smoke starts the real
 # server/server.js entrypoint and requires it to serve GET /api/health.
+#
+# The upgrade-smoke job starts the image of the last stable release on an empty
+# contents directory, then starts this version on what that release wrote. It
+# fails when this version does not start there or a migration fails.
 
 name: Integration Tests
 
@@ -81,3 +85,103 @@ jobs:
       # copied from server/defaults, every migration applied from scratch).
       - name: Boot the server and check /api/health
         run: npm run test:boot
+
+  upgrade-smoke:
+    name: Upgrade from the last release
+    # A fresh install applies every migration to today's defaults; this job applies them
+    # to what the last stable release wrote, which is what customers actually upgrade.
+    # Only when the server changed.
+    if: ${{ !cancelled() && inputs.server != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    env:
+      CI: 'true'
+      CONTENTS_DIR: .upgrade-contents
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Find the last stable release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "Upgrading from ${tag}"
+
+      - name: Let the last release write its contents
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}:${{ steps.release.outputs.version }}
+        run: |
+          # A named volume takes the owner of /app/contents in the image, so the
+          # release's own user can write to it.
+          # docker-ci.yml pushes the image after the release is published: wait for it.
+          if ! timeout 600 bash -c 'until docker pull --quiet "$IMAGE"; do sleep 30; done'; then
+            echo "::error::The image $IMAGE of the last release is not available"
+            exit 1
+          fi
+          docker volume create ihub-upgrade-contents
+          docker run --rm -d --name ihub-previous \
+            -e JWT_SECRET=upgrade-smoke-secret \
+            -e NODE_ENV=production \
+            -v ihub-upgrade-contents:/app/contents \
+            -p 3000:3000 \
+            "$IMAGE"
+          if ! timeout 120 bash -c 'until curl -fs http://localhost:3000/api/health; do sleep 2; done'; then
+            echo "::error::The last release did not start"
+            docker logs ihub-previous
+            exit 1
+          fi
+          docker stop ihub-previous
+          # Copy what it wrote out of the volume, owned by the runner's user.
+          mkdir -p "$CONTENTS_DIR"
+          docker run --rm --user 0 --entrypoint sh \
+            -v ihub-upgrade-contents:/src:ro \
+            -v "$PWD/$CONTENTS_DIR:/dst" \
+            "$IMAGE" -c "cp -a /src/. /dst/ && chown -R $(id -u):$(id -g) /dst"
+          jq '.migrations | length' "$CONTENTS_DIR/.migration-history.json" > "$RUNNER_TEMP/applied-before"
+          echo "Migrations applied by the last release: $(cat "$RUNNER_TEMP/applied-before")"
+
+      - name: Set up Node.js and dependencies
+        uses: $/.github/actions/setup-node-deps
+
+      - name: Start this version on those contents
+        env:
+          JWT_SECRET: upgrade-smoke-secret
+          NODE_ENV: production
+          PORT: '3001'
+          WORKERS: '1'
+        run: |
+          node server/server.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          pid=$!
+          if ! timeout 120 bash -c 'until curl -fs http://localhost:3001/api/health; do sleep 2; done'; then
+            echo "::error::This version did not start on the contents of the last release"
+            cat "$RUNNER_TEMP/server.log"
+            kill "$pid" || true
+            exit 1
+          fi
+          kill "$pid"
+          wait "$pid" || true
+          history="$CONTENTS_DIR/.migration-history.json"
+          failed=$(jq '[.migrations[] | select(.status == "failed")] | length' "$history")
+          after=$(jq '.migrations | length' "$history")
+          echo "Migrations recorded after the upgrade: ${after} (before: $(cat "$RUNNER_TEMP/applied-before"))"
+          # A migration error before any migration runs (for example two migrations
+          # with one version) leaves no failed row: the boot log shows it.
+          if grep -E '"level":"error"|Uncaught exception|UnhandledPromiseRejection' "$RUNNER_TEMP/server.log"; then
+            echo "::error::This version logged errors while starting on the contents of the last release"
+            exit 1
+          fi
+          if [ "$failed" -gt 0 ]; then
+            echo "::error::${failed} migration(s) failed on the contents of the last release"
+            jq '.migrations[] | select(.status == "failed")' "$history"
+            cat "$RUNNER_TEMP/server.log"
+            exit 1
+          fi

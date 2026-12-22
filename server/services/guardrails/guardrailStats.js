@@ -248,6 +248,8 @@ function listItem(id, event) {
     action: event.act,
     mode: event.mode,
     stage: event.stage,
+    // At a tool stage: the tool's rule id (#4434).
+    tool: event.tool || null,
     parts: event.parts || [],
     kinds: event.kinds || {},
     detector: event.det,

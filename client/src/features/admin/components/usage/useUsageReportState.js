@@ -24,7 +24,15 @@ export function rangeAround(ts) {
   if (!Number.isFinite(ms)) return null;
   return { range: 'custom', from: utcDay(ms - DAY_MS), to: utcDay(ms + DAY_MS) };
 }
-export const TABS = ['overview', 'breakdown', 'reliability', 'safety', 'requests', 'limits'];
+export const TABS = [
+  'overview',
+  'breakdown',
+  'reliability',
+  'safety',
+  'requests',
+  'limits',
+  'storage'
+];
 export const DIMENSIONS = ['user', 'group', 'app', 'model', 'provider', 'surface'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 

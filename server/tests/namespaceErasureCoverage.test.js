@@ -689,6 +689,18 @@ describe('the scan after a user deletion', () => {
         { ownerId: owner }
       );
     });
+    defineSeed('routing-reviews', async owner => {
+      const { getRoutingReviewService } =
+        await import('../services/routing/RoutingReviewService.js');
+      await getRoutingReviewService().create({
+        user: person(owner),
+        chatId: `chat-of-${owner}`,
+        modelId: 'cloud',
+        level: 'confidential',
+        reason: 'Needs it',
+        content: { messages: [{ role: 'user', content: `From ${owner}` }] }
+      });
+    });
     defineSeed(
       ['user-notifications', 'user-notification-state', 'notification-dedupe'],
       async owner => {
