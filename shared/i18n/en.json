@@ -10899,7 +10899,8 @@
         "builtin": "Patterns",
         "regex": "Own pattern",
         "wordlist": "Word list",
-        "secrets": "Secrets"
+        "secrets": "Secrets",
+        "webhook": "Check service"
       },
       "applies": {
         "platform": "Platform",
@@ -10932,7 +10933,8 @@
         "dateOfBirth": "Dates of birth",
         "word": "Listed words",
         "custom": "Own patterns",
-        "secret": "Keys and passwords of this installation"
+        "secret": "Keys and passwords of this installation",
+        "flagged": "Flagged by the check service"
       },
       "scope": {
         "systemPrompt": "System prompt of the app",
@@ -11088,7 +11090,28 @@
         "toolsTesterYes": "Yes, by the pattern {{pattern}}.",
         "toolsTesterNo": "No: none of the patterns matches.",
         "toolsTesterRestored": "But nothing is masked for it, because {{pattern}} names it under the tools that still get the real values.",
-        "toolsTesterRestoredResults": "Its arguments keep the real values, because {{pattern}} names it under the tools that still get them. Only its results are checked."
+        "toolsTesterRestoredResults": "Its arguments keep the real values, because {{pattern}} names it under the tools that still get them. Only its results are checked.",
+        "webhook": "Check service",
+        "webhookHelp": "iHub sends the text to your service, for example a DLP system, and it answers allow or flag. A flag counts as a finding: the action below decides what happens.",
+        "removeWebhook": "Remove this check service",
+        "webhookUrl": "Address",
+        "webhookUrlInvalid": "Use an https address. Plain http works only for this machine (localhost).",
+        "webhookUrlHelp": "A self-signed certificate works when the host is on the SSL whitelist of the platform settings.",
+        "webhookCredential": "Sign in with",
+        "webhookNoCredential": "No sign-in",
+        "webhookCredentialHelp": "Sent as the Authorization header, or as the API key header of the credential.",
+        "webhookSigning": "Sign requests with",
+        "webhookNoSigning": "Do not sign",
+        "webhookSigningHelp": "Adds X-iHub-Signature (HMAC-SHA256 of the timestamp and the body), as tool hooks do, so your service can tell the request came from iHub.",
+        "webhookTimeout": "Wait at most (ms)",
+        "webhookTimeoutHelp": "Between 100 and 10,000 ms; 2,000 when empty. A late answer counts as a failed check. After 5 failures in a minute, the service is skipped for 30 seconds.",
+        "webhookIncludeUser": "Send the person's user id",
+        "webhookIncludeUserHelp": "Off: the service gets the text, the app, the model and the tool, but not who sent it.",
+        "addWebhook": "Add a check service",
+        "webhookUnavailable": "A check service works with Observe, Warn or Block, on messages and tools, not on answers.",
+        "webhookLimit": "A guardrail asks at most {{count}} check services.",
+        "stageWebhookHint": "A check service checks what is sent, not answers while they stream.",
+        "maskWebhookHint": "Not with a check service: it says where it found something, not what to put there."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -11104,7 +11127,8 @@
           "timeout": "A custom pattern ran out of time.",
           "error": "A detector failed."
         },
-        "duration": "{{ms}} ms"
+        "duration": "{{ms}} ms",
+        "serviceError": "The check service failed ({{code}})."
       },
       "people_one": "{{count}} person",
       "people_other": "{{count}} people",
@@ -16315,7 +16339,8 @@
       "privateKey": "a private key",
       "secret": "a key or password of this installation",
       "word": "a listed word",
-      "custom": "content that matches a rule"
+      "custom": "content that matches a rule",
+      "flagged": "content your organization's check service flagged"
     },
     "dialog": {
       "warningTitle": "Check your message before you send it",
@@ -16358,7 +16383,9 @@
       "word_one": "{{count}} listed word",
       "word_other": "{{count}} listed words",
       "custom_one": "{{count}} match of a rule",
-      "custom_other": "{{count}} matches of a rule"
+      "custom_other": "{{count}} matches of a rule",
+      "flagged_one": "{{count}} passage your check service flagged",
+      "flagged_other": "{{count}} passages your check service flagged"
     },
     "composer": {
       "found": "Looks like: {{found}}"
@@ -16373,7 +16400,8 @@
       "privateKey": "private keys",
       "secret": "keys or passwords of this installation",
       "word": "listed words",
-      "custom": "values that match a rule"
+      "custom": "values that match a rule",
+      "flagged": "passages your check service flagged"
     }
   },
   "apiErrors": {

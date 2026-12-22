@@ -19,6 +19,18 @@ import { runCustomRegex } from './detectors/customRegex.js';
 /** Parts read whole, whatever the guardrail's input scope says. */
 const WHOLE_PARTS = new Set(['answer', 'toolArguments', 'toolResult']);
 
+/**
+ * Whether a guardrail reads a part: the scope narrows a request; an answer
+ * and a tool call are read whole.
+ *
+ * @param {{scope: string[]}} guardrail - Compiled
+ * @param {string} part
+ * @returns {boolean}
+ */
+export function readsPart(guardrail, part) {
+  return WHOLE_PARTS.has(part) || guardrail.scope.includes(part);
+}
+
 /** Values shorter than this are never looked for as secrets. */
 export const MIN_SECRET_LENGTH = 16;
 
@@ -72,8 +84,7 @@ export function runGuardrail(guardrail, parts, { secrets, runRegex }) {
   const checksSecrets = guardrail.detectors.some(detector => detector.type === 'secrets');
   for (const { part, text } of parts) {
     if (typeof text !== 'string' || text.length === 0) continue;
-    // The scope narrows a request; an answer and a tool call are read whole.
-    if (!WHOLE_PARTS.has(part) && !guardrail.scope.includes(part)) continue;
+    if (!readsPart(guardrail, part)) continue;
     if (checksSecrets) {
       try {
         for (const finding of findSecrets(text, secrets())) findings.push({ part, ...finding });

@@ -42,6 +42,7 @@ import { runCustomRegex } from './detectors/customRegex.js';
 import { guardrailMessage, kindOfToken } from './contentGuardrails.js';
 import { canonicalJson, escapedStrings, maskToolArguments } from './pseudonymizer.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
+import { addRemoteFindings } from './remoteDetectors.js';
 import { FINDING_KINDS, mergeMarks } from '../../../shared/guardrails/kinds.js';
 import { resolveDataFlow, toolRuleIdOf } from '../../utils/toolApproval.js';
 import { toolPatternMatches } from '../../../shared/toolRules.js';
@@ -107,6 +108,17 @@ function callOf(ctx) {
     chatId: refs.chatId ?? null,
     runId: ctx?.runId ?? null,
     language: request.language ?? null
+  };
+}
+
+/** What a check service is told about the call besides the text (#4434). */
+function remoteContext(call, toolId) {
+  return {
+    requestId: call.runId,
+    toolId,
+    appId: call.appId,
+    modelId: call.modelId,
+    user: call.user
   };
 }
 
@@ -222,8 +234,21 @@ export function toolGuardrailSeam(deps = {}) {
     return own.length ? [{ guardrails: own, call, toolId }] : [];
   };
 
-  /** Check one text; long texts in the check thread, as at the model call. */
-  const check = async (stage, part, text, guardrails, signal) => {
+  /**
+   * Check one text; long texts in the check thread, as at the model call.
+   * Then the guardrails' check services (#4434) add what they find.
+   */
+  const check = async (stage, part, text, guardrails, signal, context = null) => {
+    const local = await checkLocally(stage, part, text, guardrails, signal);
+    if (!context) return local;
+    return addRemoteFindings(
+      local,
+      { guardrails, parts: [{ part, text }], stage, unattended: true, context, signal },
+      { call: deps.callWebhook }
+    );
+  };
+
+  const checkLocally = async (stage, part, text, guardrails, signal) => {
     const parts = [{ part, text }];
     const request = { stage, parts, guardrails, unattended: true };
     if (offThread && text.length >= OFF_THREAD_MIN_CHARS) {
@@ -272,7 +297,8 @@ export function toolGuardrailSeam(deps = {}) {
         'toolArguments',
         checkedText(JSON.stringify(args), args),
         guardrails,
-        ctx?.signal
+        ctx?.signal,
+        remoteContext(call, toolId)
       );
       const step = Number.isInteger(ctx?.iteration) ? ctx.iteration : 0;
       const callId = info.call?.id ? String(info.call.id) : undefined;
@@ -389,7 +415,8 @@ export function toolGuardrailSeam(deps = {}) {
         'toolResult',
         checkedText(text),
         guardrails,
-        ctx?.signal
+        ctx?.signal,
+        remoteContext(call, toolId)
       );
       persist(outcome.results, 'toolResult', call, toolId);
       const step = Number.isInteger(ctx?.iteration) ? ctx.iteration : 0;

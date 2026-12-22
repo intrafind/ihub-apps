@@ -3320,7 +3320,8 @@
                     "privateKey",
                     "secret",
                     "word",
-                    "custom"
+                    "custom",
+                    "flagged"
                   ]
                 }
               },
@@ -3338,7 +3339,8 @@
                     "privateKey",
                     "secret",
                     "word",
-                    "custom"
+                    "custom",
+                    "flagged"
                   ]
                 },
                 "additionalProperties": {
@@ -7384,7 +7386,8 @@
                     "privateKey",
                     "secret",
                     "word",
-                    "custom"
+                    "custom",
+                    "flagged"
                   ]
                 }
               },
@@ -7402,7 +7405,8 @@
                     "privateKey",
                     "secret",
                     "word",
-                    "custom"
+                    "custom",
+                    "flagged"
                   ]
                 },
                 "additionalProperties": {

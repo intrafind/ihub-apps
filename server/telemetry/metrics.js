@@ -155,6 +155,7 @@ const ALLOWED_METRIC_LABELS = new Set([
   'guardrail.thread_outcome',
   // what a person did after the browser check: GUARDRAIL_BROWSER_EVENTS
   'guardrail.browser_event',
+  'guardrail.webhook_outcome',
   // how a guardrail evaluation run ended (#4433): GUARDRAIL_EVAL_OUTCOMES
   'guardrail_eval.outcome',
   // automatic model routing (#2900): ROUTING_METRIC_MODES / ROUTING_METRIC_OUTCOMES / the
@@ -298,6 +299,7 @@ let guardrailThreadDurationHistogram = null;
 let guardrailBrowserEventsCounter = null;
 // masking (#4434)
 let guardrailMaskedCounter = null;
+let guardrailWebhookCounter = null;
 // automatic model routing (#2900)
 let routingDecisionsCounter = null;
 let modelFailoversCounter = null;
@@ -1458,6 +1460,8 @@ export const DEPENDENCY_KINDS = Object.freeze([
   'watermark',
   // an admin's tool hook (#3195)
   'tool_hook',
+  // a check service a guardrail asks (#4434)
+  'guardrail',
   'other'
 ]);
 const DEPENDENCY_SET = new Set(DEPENDENCY_KINDS);
@@ -1696,6 +1700,11 @@ function initializeOperationsInstruments(meter) {
     description:
       'Values sent to a model as placeholders by a guardrail that masks, counted once per model call, by stage',
     unit: '{value}'
+  });
+  guardrailWebhookCounter = meter.createCounter('ihub.guardrail.webhook.calls', {
+    description:
+      'Calls of a check service a guardrail asks, by outcome: allow, flag, error, timeout, or circuit_open when skipped after repeated failures',
+    unit: '{call}'
   });
   routingDecisionsCounter = meter.createCounter('ihub.routing.decisions', {
     description:
@@ -2855,6 +2864,7 @@ export const GUARDRAIL_DETECTORS = Object.freeze([
   'regex',
   'wordlist',
   'secrets',
+  'webhook',
   'mixed',
   'none'
 ]);
@@ -2981,6 +2991,34 @@ export function recordGuardrailMasked(count, stage = 'input') {
   if (!Number.isInteger(count) || count <= 0) return;
   safely('guardrail masked', () =>
     guardrailMaskedCounter.add(count, { 'guardrail.stage': inSet(stage, GUARDRAIL_STAGE_SET) })
+  );
+}
+
+/** What one call of a guardrail's check service came to. */
+export const GUARDRAIL_WEBHOOK_OUTCOMES = Object.freeze([
+  'allow',
+  'flag',
+  'error',
+  'timeout',
+  'circuit_open'
+]);
+const GUARDRAIL_WEBHOOK_OUTCOME_SET = new Set(GUARDRAIL_WEBHOOK_OUTCOMES);
+
+/**
+ * Record one call of a guardrail's check service (`ihub.guardrail.webhook.calls`).
+ * Its duration is `ihub.outbound.request.duration` with `kind=guardrail`.
+ *
+ * @param {string} outcome - One of {@link GUARDRAIL_WEBHOOK_OUTCOMES}
+ *
+ * @example
+ * recordGuardrailWebhook('flag');
+ */
+export function recordGuardrailWebhook(outcome) {
+  if (!guardrailWebhookCounter) return;
+  safely('guardrail webhook', () =>
+    guardrailWebhookCounter.add(1, {
+      'guardrail.webhook_outcome': inSet(outcome, GUARDRAIL_WEBHOOK_OUTCOME_SET)
+    })
   );
 }
 

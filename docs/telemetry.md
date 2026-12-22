@@ -530,7 +530,7 @@ Capacity and dependencies:
 - `ihub.outbound.request.duration` - histogram (seconds, until the response headers) of every
   outbound request through `httpFetch`, by `ihub.dependency.kind` (`llm`, `ifinder`, `iassistant`,
   `idp`, `search`, `web`, `integration`, `watermark` (text watermark detection at the model image
-  or a Model Gateway), `tool_hook` (an admin's tool hook), …, `other`) and `error.type` (`http_<status>`, `tls`,
+  or a Model Gateway), `tool_hook` (an admin's tool hook), `guardrail` (a guardrail's check service), …, `other`) and `error.type` (`http_<status>`, `tls`,
   `connection_refused`, `dns`, `timeout`, `network`). Requests to the S3 blob storage are kind
   `storage`. For an object read the measurement ends at the response headers: a body that stalls
   or breaks after them fails the blob call, not this measurement. A listing includes its XML body. Their `error.type` is the lower-case operator code of
@@ -643,7 +643,7 @@ iHub product counters & gauges:
 - `ihub.guardrail.checks` + `ihub.guardrail.duration` - counter and histogram (seconds) of the
   content guardrail checks (`contents/config/guardrails.json`), one per guardrail and request or answer, by
   `guardrail.stage` (`input`, `output`, `toolArguments`, `toolResult`), `guardrail.detector` (`builtin`, `regex`, `wordlist`,
-  `secrets`, `mixed` when several fired, `none` when nothing did), `guardrail.outcome` (`pass`,
+  `secrets`, `webhook`, `mixed` when several fired, `none` when nothing did), `guardrail.outcome` (`pass`,
   `hit`, `error`, `timeout`) and `guardrail.action` (`pass`, `observe`, `mask`, `warn`, `block`). The
   histogram carries the stage and, for a failed check, `error.type`. The guardrail id is not a
   label: admins name guardrails. What was found is in the guardrail events
@@ -656,6 +656,12 @@ iHub product counters & gauges:
   arguments of a call to a tool outside iHub (`toolArguments`, counted when the call is masked). A value counts once
   per call however often it occurs. The metric carries neither values nor placeholders. The chat
   and, with run-log recording on, the run log keep the original messages, masked values included
+- `ihub.guardrail.webhook.calls` - counter of the calls of a guardrail's check service (a
+  detector of type `webhook`), by `guardrail.webhook_outcome`: `allow`, `flag`, `error`, `timeout`,
+  or `circuit_open` when the service was skipped after 5 failures within a minute. Each call is a
+  CLIENT span `guardrail_webhook` with `ihub.guardrail.stage`, and an
+  `ihub.outbound.request.duration` entry with `ihub.dependency.kind` `guardrail`. The text, the
+  address and the guardrail id are on none of them
 - `ihub.guardrail.thread.jobs` + `ihub.guardrail.thread.duration` - counter and histogram
   (seconds, from hand-over until it settled, waiting included) of the requests checked in the guardrail
   check thread, by `guardrail.thread_outcome`: `ok`, `error` (the check failed in the thread),

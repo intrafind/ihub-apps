@@ -33,11 +33,17 @@ export function segmentsOf(text, findings) {
 export default function GuardrailTryIt({ guardrail }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
-  const failureText = failure =>
-    t(`admin.guardrails.tryIt.failure.${failure}`, {
-      defaultValue:
-        failure === 'timeout' ? 'A custom pattern ran out of time.' : 'A detector failed.'
-    });
+  // A check service that failed says why, with its closed code.
+  const failureText = ({ failure, serviceError }) =>
+    serviceError
+      ? t('admin.guardrails.tryIt.serviceError', {
+          code: serviceError,
+          defaultValue: 'The check service failed ({{code}}).'
+        })
+      : t(`admin.guardrails.tryIt.failure.${failure}`, {
+          defaultValue:
+            failure === 'timeout' ? 'A custom pattern ran out of time.' : 'A detector failed.'
+        });
   const id = useId();
   const [text, setText] = useState('');
   const [result, setResult] = useState(null);
@@ -63,8 +69,7 @@ export default function GuardrailTryIt({ guardrail }) {
       // A failed check is said first, and "Nothing found" only after a check
       // that worked: on a failure it would sound like a pass.
       if (!outcome.failure) announce(count);
-      else
-        announce(found ? `${failureText(outcome.failure)} ${count}` : failureText(outcome.failure));
+      else announce(found ? `${failureText(outcome)} ${count}` : failureText(outcome));
     } catch (err) {
       const message = getAdminApiErrorMessage(err);
       setResult(null);
@@ -125,7 +130,7 @@ export default function GuardrailTryIt({ guardrail }) {
               {/* A failed check that let the message through is no clean pass:
                   the failure takes the place of "Nothing found". */}
               {result.failure && result.findings.length === 0 ? (
-                <span className="text-warning">{failureText(result.failure)}</span>
+                <span className="text-warning">{failureText(result)}</span>
               ) : (
                 <>
                   <ActionBadge action={result.verdict} />
@@ -137,9 +142,7 @@ export default function GuardrailTryIt({ guardrail }) {
                           defaultValue: '{{count}} findings'
                         })}
                   </span>
-                  {result.failure && (
-                    <span className="text-warning">{failureText(result.failure)}</span>
-                  )}
+                  {result.failure && <span className="text-warning">{failureText(result)}</span>}
                 </>
               )}
               <span className="text-xs text-fg-muted">
