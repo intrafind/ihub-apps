@@ -46,6 +46,19 @@ leaves out what steps cannot do, such as sending email, and says so.
 
 To build the steps yourself, select **Start with an empty list**.
 
+### Change a workflow in a conversation
+
+A saved workflow opens with the conversation too. It asks **What should change?**
+
+1. Open the workflow with **Edit**.
+2. Write what should be different, for example "Also list the contract end dates" or "Remove the
+   summary". The assistant adds, changes or removes steps and leaves the others as they are.
+3. Check the marked steps, then select **Save Changes**. Until then, **Undo last change** takes the last
+   answer back.
+
+**Close the conversation** gives the list the full width. **Build or change it in a conversation**
+opens a new one.
+
 ## Keep the plan of an agent
 
 When an agent that works with a plan has finished, select **Save as workflow** on the plan card in
@@ -95,7 +108,8 @@ starts.
 
 ![Find documents looks in the project picked at the start](assets/screenshots/personal-workflows/find-in-project.png)
 
-You can also write what should happen next under **Describe the next step**, for example
+With the conversation closed, you can also write what should happen next under
+**Describe the next step**, for example
 "Summarise each document in three bullets", and select **Add these steps**. The assistant adds the
 steps for you, marked **Added from your description**. Check them before you save: nothing is saved
 until you select **Create workflow** or **Save**. Something no step can do, such as sending an

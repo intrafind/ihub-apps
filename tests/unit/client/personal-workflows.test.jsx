@@ -203,6 +203,56 @@ describe('UserWorkflowEditorPage for someone who may only run it', () => {
   });
 });
 
+describe('UserWorkflowEditorPage for a workflow that exists', () => {
+  it('changes the saved steps in the conversation, which can be closed and opened again', async () => {
+    const { createMemoryRouter, RouterProvider } = jest.requireActual('react-router-dom');
+    const api = jest.requireMock('../../../client/src/api');
+    api.fetchUserWorkflow.mockResolvedValueOnce({
+      id: 'uwf_1',
+      revision: 1,
+      permissions: { canEdit: true },
+      workflow: {
+        name: { en: 'Digest' },
+        steps: [
+          { id: 'start', kind: 'start' },
+          { id: 'sum', kind: 'agent-step', title: { en: 'Summarise' }, instructions: 'Sum it up.' }
+        ]
+      }
+    });
+    api.draftUserWorkflow.mockReset();
+    api.draftUserWorkflow.mockResolvedValueOnce({
+      name: '',
+      description: '',
+      reply: 'Done.',
+      steps: [
+        { id: 'sum', task: 'Two lines.' },
+        { kind: 'assistant', title: 'Dates', task: 'List them.' }
+      ]
+    });
+    const { default: Page } =
+      await import('../../../client/src/features/workflows/pages/UserWorkflowEditorPage');
+    const router = createMemoryRouter(
+      [{ path: '/workflows/mine/:workflowId', element: <Page /> }],
+      { initialEntries: ['/workflows/mine/uwf_1'] }
+    );
+    render(<RouterProvider router={router} />);
+    const conversation = await screen.findByTestId('workflow-conversation');
+    const box = within(conversation).getByLabelText('What should change?');
+    fireEvent.change(box, { target: { value: 'Shorter, and list the dates' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(await within(conversation).findByText('Done.')).toBeInTheDocument();
+    expect(within(conversation).getByText('1 step added. 1 step changed.')).toBeInTheDocument();
+    expect(api.draftUserWorkflow.mock.calls[0][0].workflowId).toBe('uwf_1');
+    expect(screen.getAllByTestId('conversation-step')).toHaveLength(2);
+
+    fireEvent.click(within(conversation).getByRole('button', { name: 'Close the conversation' }));
+    expect(screen.queryByTestId('workflow-conversation')).not.toBeInTheDocument();
+    expect(screen.getByTestId('describe-step')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('open-workflow-conversation'));
+    expect(screen.getByTestId('workflow-conversation')).toBeInTheDocument();
+  });
+});
+
 describe('UserWorkflowEditorPage for a new workflow', () => {
   async function openNew() {
     const { createMemoryRouter, RouterProvider } = jest.requireActual('react-router-dom');

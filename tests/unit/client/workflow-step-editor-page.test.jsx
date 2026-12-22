@@ -43,6 +43,12 @@ jest.mock('../../../client/src/features/workflows/editor/WorkflowEditor', () => 
   WorkflowEditor: () => <div data-testid="canvas" />
 }));
 
+// The flow canvas needs a browser (ResizeObserver); its own tests cover it.
+jest.mock('../../../client/src/features/workflows/editor/flow/FlowEditor', () => ({
+  __esModule: true,
+  default: () => <div data-testid="flow-editor" />
+}));
+
 /** A hand-written file: the steps out of list order, no `after`. */
 const STORED = {
   id: 'digest',
@@ -124,5 +130,46 @@ describe('the admin editor of a version 2 workflow', () => {
     expect(
       await within(screen.getByTestId('step-row-summary')).findByText('Instructions are too long')
     ).toBeInTheDocument();
+  });
+
+  it('changes the steps in a conversation, unsaved, and keeps the connections set by hand', async () => {
+    renderEditor();
+    fireEvent.click(await screen.findByTestId('open-workflow-conversation'));
+    const conversation = screen.getByTestId('workflow-conversation');
+    apiClient.post.mockResolvedValueOnce({
+      data: {
+        name: '',
+        description: '',
+        reply: 'Done.',
+        steps: [
+          { id: 'summary', task: 'Summarise {{topic}} briefly' },
+          { kind: 'assistant', title: 'Dates', task: 'List the dates.' },
+          { id: 'report' }
+        ]
+      }
+    });
+    const box = within(conversation).getByLabelText('What should change?');
+    fireEvent.change(box, { target: { value: 'Shorter, and list the dates' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(await within(conversation).findByText('Done.')).toBeInTheDocument();
+    const [url, body] = apiClient.post.mock.calls.at(-1);
+    expect(url).toBe('/workflows/_draft');
+    expect(body.messages).toEqual([{ role: 'user', text: 'Shorter, and list the dates' }]);
+    expect(screen.getAllByTestId('conversation-step')).toHaveLength(2);
+    expect(apiClient.put).not.toHaveBeenCalled();
+
+    // The flow view hides the conversation and keeps it for the way back.
+    fireEvent.click(screen.getByRole('button', { name: 'Flow' }));
+    expect(conversation).not.toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    expect(within(conversation).getByText('Done.')).toBeVisible();
+
+    apiClient.put.mockResolvedValueOnce({ data: {} });
+    fireEvent.click(screen.getByRole('button', { name: /^save/i }));
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
+    const saved = apiClient.put.mock.calls[0][1];
+    expect(saved.steps.map(step => step.id)).toEqual(['start', 'summary', 'agent_step', 'report']);
+    expect(saved.steps[1].variables).toEqual({ topic: { ref: 'input.topic' } });
+    expect(saved.steps[3].variables).toEqual({ text: 'steps.summary.output.text' });
   });
 });

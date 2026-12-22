@@ -1321,6 +1321,7 @@ export const ADMIN_ONLY = [
   },
   { route: 'DELETE /api/workflows/:id', params: { id: 'workflowId' } },
   { route: 'POST /api/workflows/:id/publish', params: { id: 'workflowId' }, data: {} },
+  { route: 'POST /api/workflows/_draft', data: {} },
   { route: 'POST /api/workflows/:id/_convert', params: { id: 'workflowId' }, data: {} }
 ];
 
