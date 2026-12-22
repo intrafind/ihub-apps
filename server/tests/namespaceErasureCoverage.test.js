@@ -399,6 +399,7 @@ describe('the scan after a user deletion', () => {
         'user-agents',
         'agent-versions',
         'agent-chats',
+        'agent-chats-by-person',
         'agent-memory',
         'agent-chat-text',
         'agent-lessons',

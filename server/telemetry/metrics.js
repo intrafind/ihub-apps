@@ -137,6 +137,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   // see AGENT_LEARNING_OUTCOMES / AGENT_LEARNING_TRIGGERS
   'ihub.agent_learning.outcome',
   'ihub.agent_learning.trigger',
+  // what a completion of an agent's per-person chat index came to: closed set, see
+  // AGENT_CHAT_INDEX_OUTCOMES
+  'ihub.agent_chat_index.outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
   'ui.theme_source',
@@ -179,6 +182,7 @@ const ALLOWED_METRIC_LABELS = new Set([
   'routing.judge_status',
   // approval requests: ROUTING_REVIEW_OUTCOMES
   'routing.review_outcome',
+  'routing.decided_as',
   'failover.reason',
   'failover.outcome'
 ]);
@@ -348,6 +352,8 @@ let workflowWebhookRejectionsCounter = null;
 let taskWebhookCallsCounter = null;
 let agentLearningPassesCounter = null;
 let agentLearningDurationHistogram = null;
+let agentChatIndexCompletionsCounter = null;
+let agentChatIndexDurationHistogram = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
 let goalRunsCounter = null;
@@ -1919,6 +1925,16 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });
+  agentChatIndexCompletionsCounter = meter.createCounter('ihub.agent.chat_index.completions', {
+    description:
+      'Completions of the per-person copy of an agent chat index, by outcome (per process: sum across workers)',
+    unit: '{completion}'
+  });
+  agentChatIndexDurationHistogram = meter.createHistogram('ihub.agent.chat_index.duration', {
+    description: 'How long one completion of the per-person copy of an agent chat index took',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
 }
 
 function safely(name, fn) {
@@ -3008,6 +3024,41 @@ export function recordAgentLearningPass(outcome, trigger, seconds) {
   }
 }
 
+/**
+ * What a completion of an agent's per-person chat index came to
+ * (`ihub.agent_chat_index.outcome`): `incomplete` when a document was
+ * unreadable or a copy failed meanwhile, so the copy is not marked complete.
+ */
+export const AGENT_CHAT_INDEX_OUTCOMES = Object.freeze([
+  'completed',
+  'incomplete',
+  'failed',
+  'other'
+]);
+const AGENT_CHAT_INDEX_OUTCOME_SET = new Set(AGENT_CHAT_INDEX_OUTCOMES);
+
+/**
+ * One completion of an agent's per-person chat index
+ * (`ihub.agent.chat_index.completions`, `ihub.agent.chat_index.duration`).
+ * The outcome only: no agent, person or chat.
+ *
+ * @param {string} outcome - One of {@link AGENT_CHAT_INDEX_OUTCOMES}.
+ * @param {number} seconds
+ */
+export function recordAgentChatIndexCompletion(outcome, seconds) {
+  const labels = {
+    'ihub.agent_chat_index.outcome': inSet(outcome, AGENT_CHAT_INDEX_OUTCOME_SET)
+  };
+  if (agentChatIndexCompletionsCounter) {
+    safely('agent chat index completion', () => agentChatIndexCompletionsCounter.add(1, labels));
+  }
+  if (agentChatIndexDurationHistogram && Number.isFinite(seconds) && seconds >= 0) {
+    safely('agent chat index duration', () =>
+      agentChatIndexDurationHistogram.record(seconds, labels)
+    );
+  }
+}
+
 /** The stages of `ihub.guardrail.*`. */
 export const GUARDRAIL_STAGES = Object.freeze(['input', 'output', 'toolArguments', 'toolResult']);
 const GUARDRAIL_STAGE_SET = new Set(GUARDRAIL_STAGES);
@@ -3534,17 +3585,22 @@ export const ROUTING_REVIEW_OUTCOMES = Object.freeze([
 ]);
 const ROUTING_REVIEW_OUTCOME_SET = new Set(ROUTING_REVIEW_OUTCOMES);
 
+/** Who decided an approval request: an administrator or a member of a reviewer group. */
+export const ROUTING_REVIEW_DECIDERS = Object.freeze(['admin', 'reviewer']);
+const ROUTING_REVIEW_DECIDER_SET = new Set(ROUTING_REVIEW_DECIDERS);
+
 /**
  * Count one step of an approval request (`ihub.routing.reviews`).
  *
- * @param {{outcome: string}} input
+ * @param {{outcome: string, decidedAs?: string}} input - `decidedAs` only on
+ *   `approved` and `rejected`.
  */
-export function recordRoutingReview({ outcome }) {
+export function recordRoutingReview({ outcome, decidedAs }) {
   if (!routingReviewsCounter) return;
   safely('routing review', () => {
-    routingReviewsCounter.add(1, {
-      'routing.review_outcome': inSet(outcome, ROUTING_REVIEW_OUTCOME_SET)
-    });
+    const labels = { 'routing.review_outcome': inSet(outcome, ROUTING_REVIEW_OUTCOME_SET) };
+    if (decidedAs) labels['routing.decided_as'] = inSet(decidedAs, ROUTING_REVIEW_DECIDER_SET);
+    routingReviewsCounter.add(1, labels);
   });
 }
 

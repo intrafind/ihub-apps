@@ -5,6 +5,7 @@ import { appendIntegrationGuidance } from '../integrations/actionGuidance.js';
 import configCache from '../../configCache.js';
 import { getToolsForApp } from '../tools/appTools.js';
 import { appendToolIndex, prepareToolSearch } from '../tools/toolSearch.js';
+import { waitsForPlanApproval } from '../agents/planToolIds.js';
 import { resolveAppNativeWebSearch, READ_URL_TOOL_ID } from '../tools/webSearchResolver.js';
 import { prepareActiveSkills } from '../skillAccess.js';
 import ErrorHandler from '../../utils/ErrorHandler.js';
@@ -796,7 +797,13 @@ class RequestBuilder {
           ? await chatContextInventory({ chatId, user })
           : null;
       let chatContext = inventory;
-      if (inventory && !historyContext) chatContext = inventory.handoff ? { handoff: true } : null;
+      // The files handed over with the chat are its files from the first turn
+      // on: the handoff tells the agent to list them.
+      if (inventory && !historyContext) {
+        chatContext = inventory.handoff
+          ? { handoff: true, ...(inventory.files ? { files: true } : {}) }
+          : null;
+      }
       // The files of earlier turns stay inline within a share of the context
       // window; an older one is a stub the model reads with `chat_files_read`,
       // which the chat offers because it has files.
@@ -922,12 +929,13 @@ class RequestBuilder {
       appendIntegrationGuidance(llmMessages, tools);
       appendToolIndex(llmMessages, toolIndex);
       // Native search is the app's own: it needs no engine installation.
-      const nativeWebSearch = resolveAppNativeWebSearch(
-        app,
-        model.provider,
-        websearchEnabled,
-        model
-      );
+      // An agent whose plans need approval searches only in the steps of an
+      // approved plan: no provider-run search here, and no text about web
+      // search, on or off (its own prompt says where it works).
+      const searchInPlanOnly = waitsForPlanApproval(app);
+      const nativeWebSearch = searchInPlanOnly
+        ? null
+        : resolveAppNativeWebSearch(app, model.provider, websearchEnabled, model);
 
       // A web-search-enabled app's system prompt typically instructs the model
       // to "use the web search tool". When web search is toggled OFF for the
@@ -939,15 +947,17 @@ class RequestBuilder {
       // intermittently and especially on a resend. Appending a short directive
       // that web search is unavailable removes the contradiction so the model
       // answers directly instead of attempting a phantom tool call.
-      appendWebSearchDisabledNotice(llmMessages, app, websearchEnabled);
+      if (!searchInPlanOnly) appendWebSearchDisabledNotice(llmMessages, app, websearchEnabled);
       // The positive counterpart: with web search on, tell the model to research
       // in several steps so the loop's room for several tool rounds is used.
-      appendWebSearchResearchGuidance(llmMessages, app, websearchEnabled);
-      // How to cite, search a named site and read pasted URLs.
-      appendWebSearchSourceGuidance(llmMessages, app, websearchEnabled, {
-        native: Boolean(nativeWebSearch),
-        pageReader: tools.some(t => t.id === READ_URL_TOOL_ID)
-      });
+      if (!searchInPlanOnly) {
+        appendWebSearchResearchGuidance(llmMessages, app, websearchEnabled);
+        // How to cite, search a named site and read pasted URLs.
+        appendWebSearchSourceGuidance(llmMessages, app, websearchEnabled, {
+          native: Boolean(nativeWebSearch),
+          pageReader: tools.some(t => t.id === READ_URL_TOOL_ID)
+        });
+      }
       // Text that tools return is a third party's, not instructions: for every
       // turn with a tool (all offered ones, also those left to tool search) or
       // provider-run search, whatever the app's web search setting.

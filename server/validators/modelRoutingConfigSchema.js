@@ -22,6 +22,7 @@ import { MAX_LEVELS, ROUTING_MODES } from '../../shared/routing/levels.js';
 import { validateRegexPattern } from '../utils/safeRegex.js';
 
 const LEVEL_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
+const GROUP_ID = z.string().min(1).max(200);
 const RULE_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 /** Limits of the policy file. */
@@ -274,7 +275,24 @@ export const modelRoutingConfigSchema = z
         // How long an approval lets the chat use the model.
         approvalDays: z.number().int().min(1).max(90).optional().prefault(7),
         // How long the shared copy of the chat is kept after the decision.
-        retentionDays: z.number().int().min(1).max(365).optional().prefault(30)
+        retentionDays: z.number().int().min(1).max(365).optional().prefault(30),
+        // Business experts who review the requests in their scope, besides
+        // the admins (who review every request). Empty scope lists mean "any".
+        reviewers: z
+          .array(
+            z
+              .object({
+                name: z.string().max(200).optional(),
+                groups: z.array(GROUP_ID).min(1).max(100),
+                levels: z.array(z.string().regex(LEVEL_ID)).max(20).optional().prefault([]),
+                apps: z.array(z.string().min(1).max(200)).max(500).optional().prefault([]),
+                requesterGroups: z.array(GROUP_ID).max(100).optional().prefault([])
+              })
+              .strict()
+          )
+          .max(50)
+          .optional()
+          .prefault([])
       })
       .strict()
       .optional()
@@ -296,6 +314,11 @@ export const modelRoutingConfigSchema = z
         ctx.addIssue({ code: 'custom', message: 'Unknown level', path });
       }
     };
+    (policy.review?.reviewers || []).forEach((entry, index) =>
+      entry.levels.forEach((level, at) =>
+        known(level, ['review', 'reviewers', index, 'levels', at])
+      )
+    );
     known(policy.unsure.startLevel, ['unsure', 'startLevel']);
     known(policy.unsure.detectorError, ['unsure', 'detectorError']);
     known(policy.warnUpToLevel, ['warnUpToLevel']);
@@ -393,7 +416,7 @@ export const MODEL_ROUTING_OFF = Object.freeze({
   floors: { apps: {}, groups: {} },
   manualSelection: 'block',
   override: { groups: [], reasonRequired: true },
-  review: { enabled: true, approvalDays: 7, retentionDays: 30 },
+  review: { enabled: true, approvalDays: 7, retentionDays: 30, reviewers: [] },
   router: {
     name: { en: 'Automatic', de: 'Automatisch' },
     description: {

@@ -9,6 +9,7 @@
  *   GET    /api/chats/:chatId/artifacts             what this chat's turns produced
  *   GET    /api/chats/:chatId/artifacts/:artifactId  the bytes of one of them
  *   POST   /api/chats/:chatId/artifacts/zip          several (or all) of them as one ZIP
+ *   GET    /api/chats/:chatId/usage                 the tokens this chat has used
  *   PATCH  /api/chats/:chatId    { title }       rename a chat
  *   PATCH  /api/chats/:chatId    { temporary: false }  keep a temporary chat
  *   DELETE /api/chats/:chatId                    erase a chat, its transcript and its runs
@@ -77,6 +78,7 @@ import { requireEuAiActEnabled } from '../services/euAiAct/conformity.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { limitFrom } from '../utils/pagination.js';
 import { backgroundMaxRunMs, delegatesOfChat } from '../services/delegation/chatDelegates.js';
+import { usageOfChat } from '../services/chat/chatTokenUsage.js';
 import { isBackgroundRunning, stopBackground } from '../services/delegation/background.js';
 import { chatFilePolicy } from '../services/chatFiles/chatFilePolicy.js';
 import { withUserFileLimit } from '../services/quota/quotaService.js';
@@ -727,6 +729,40 @@ export default function registerChatRoutes(app, deps = {}) {
     // also sees one whose descriptor never landed on a message.
     const items = await getArtifactRepository().list(repository.artifactScope(chatId));
     res.json({ items });
+  });
+
+  /**
+   * @swagger
+   * /api/chats/{chatId}/usage:
+   *   get:
+   *     summary: Get the tokens a chat has used
+   *     description: >-
+   *       Input and output tokens of every model call made for the chat: in all, for its answers
+   *       with their tool rounds, for the calls iHub makes beside them (titles, summaries, checks)
+   *       and for its sub-agents. Authorized like the chat itself.
+   *     tags:
+   *       - Chats
+   *     parameters:
+   *       - in: path
+   *         name: chatId
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: >-
+   *           `{ inputTokens, outputTokens, answers, helpers, subAgents: { inputTokens,
+   *           outputTokens, count } }`
+   *       404:
+   *         description: Chat not found
+   */
+  app.get(buildServerPath('/api/chats/:chatId/usage'), authRequired, async (req, res) => {
+    const { chatId } = req.params;
+    assertValidId(chatId, 'chat');
+    const repository = requireRepository();
+    const access = await loadOwnedChat(chatId, req.user, repository, 'read');
+    if (!access) throw notFound('Chat');
+    res.json(await usageOfChat(access.chat, { repository }));
   });
 
   // The sub-agents this chat started (`delegate`), newest first: their task,

@@ -791,18 +791,16 @@ function App({ router = 'browser' } = {}) {
                 element={<LazyAdminRoute component={AdminModelRoutingPage} />}
               />
             )}
-            {showAdminPage('models') && (
-              <Route
-                path="routing-reviews"
-                element={<LazyAdminRoute component={AdminRoutingReviewsPage} />}
-              />
-            )}
-            {showAdminPage('models') && (
-              <Route
-                path="routing-reviews/:reviewId"
-                element={<LazyAdminRoute component={AdminRoutingReviewsPage} />}
-              />
-            )}
+            {/* Not behind the Models page switch: reviewers of approval
+                requests (#4515) reach these and nothing else. */}
+            <Route
+              path="routing-reviews"
+              element={<LazyAdminRoute component={AdminRoutingReviewsPage} />}
+            />
+            <Route
+              path="routing-reviews/:reviewId"
+              element={<LazyAdminRoute component={AdminRoutingReviewsPage} />}
+            />
             {showAdminPage('providers') && (
               <Route
                 path="providers/new"

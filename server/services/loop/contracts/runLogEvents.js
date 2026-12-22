@@ -401,7 +401,8 @@ export const childStartedSchema = z.object({
  * A `delegate` call's sub-agent as it ended (`delegation/childRun.js`).
  * `report` is the stored report, an artifact of the chat; `openQuestions`
  * the items under its "Open questions"; `refusal` the reason a call started
- * no sub-agent, with the title the chat shows for it.
+ * no sub-agent, with the title the chat shows for it; `tokens` what all its
+ * model calls used.
  */
 export const childEndedSchema = z.object({
   runId: z.string(),
@@ -409,7 +410,13 @@ export const childEndedSchema = z.object({
   state: z.enum(CHILD_END_STATES),
   report: z.object({ id: z.string(), name: z.string(), mimeType: z.string() }).optional(),
   openQuestions: z.number().int().nonnegative().optional(),
-  refusal: z.object({ code: z.string(), title: z.string() }).optional()
+  refusal: z.object({ code: z.string(), title: z.string() }).optional(),
+  tokens: z
+    .object({
+      inputTokens: z.number().int().nonnegative(),
+      outputTokens: z.number().int().nonnegative()
+    })
+    .optional()
 });
 
 export const toolCallData = z.object({

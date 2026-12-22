@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { QuestionMarkCircleIcon } from '@heroicons/react/24/outline';
 import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
 import { docsHelpPath } from '../utils/docsHelpTopics';
+import { isContentAdminOnly, isRoutingReviewerOnly } from '../utils/adminAccess';
 
 /**
  * The name of each help topic, as the link's tooltip and accessible name read it
@@ -46,10 +47,7 @@ export default function DocsLink({ topic, className = '' }) {
   const { t } = useTranslation();
   const user = useOptionalAuth()?.user;
   const to = docsHelpPath(topic);
-  const isContentAdminOnly = Boolean(
-    user?.permissions?.contentAdmin && !user?.permissions?.adminAccess && !user?.isAdmin
-  );
-  if (!to || isContentAdminOnly) return null;
+  if (!to || isContentAdminOnly(user) || isRoutingReviewerOnly(user)) return null;
 
   const label = t('admin.docs.helpLink', 'Help: {{topic}}', {
     topic: topicLabels(t)[topic] || topic

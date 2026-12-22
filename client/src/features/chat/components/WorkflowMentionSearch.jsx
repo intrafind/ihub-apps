@@ -14,6 +14,8 @@ import { useTranslation } from 'react-i18next';
 import Fuse from 'fuse.js';
 import { apiClient } from '../../../api/client';
 import { fetchUserWorkflows } from '../../../api/endpoints/userWorkflows';
+import { fetchAgents } from '../../../api';
+import { handoffTargets } from '../../agents/components/HandoffDialog';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import Icon from '../../../shared/components/Icon';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
@@ -21,8 +23,9 @@ import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 const NO_INTEGRATIONS = [];
 
 /**
- * Inline suggestion dropdown for @mention autocomplete: the app's workflows
- * and, from the integrations picker (#2923), its integrations.
+ * Inline suggestion dropdown for @mention autocomplete: the app's workflows,
+ * from the integrations picker (#2923) its integrations, and the agents the
+ * chat can be handed over to.
  * No input field — focus stays in the parent textarea.
  * The parent passes a `query` string (text typed after '@') and
  * forwards keyboard events via the imperative ref.
@@ -37,6 +40,8 @@ const NO_INTEGRATIONS = [];
  * @param {Array<{id: string, name: string, description?: string, on: boolean}>} [props.integrations]
  *   The integrations of the picker; picking one switches it on in this chat
  * @param {(id: string) => void} [props.onSelectIntegration]
+ * @param {boolean} [props.agentsEnabled] - Offer the agents the chat can be handed over to
+ * @param {(id: string) => void} [props.onSelectAgent] - Hand the chat over to this agent
  */
 const WorkflowMentionSearch = forwardRef((props, ref) => {
   const {
@@ -46,10 +51,13 @@ const WorkflowMentionSearch = forwardRef((props, ref) => {
     onSelect,
     app,
     integrations = NO_INTEGRATIONS,
-    onSelectIntegration
+    onSelectIntegration,
+    agentsEnabled = false,
+    onSelectAgent
   } = props;
   const { t, i18n } = useTranslation();
   const [workflowItems, setWorkflows] = useState([]);
+  const [agentItems, setAgentItems] = useState([]);
   const [results, setResults] = useState([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const fuseRef = useRef(null);
@@ -120,9 +128,10 @@ const WorkflowMentionSearch = forwardRef((props, ref) => {
         localizedName: integration.name,
         localizedDescription: integration.description || ''
       })),
-      ...workflowItems
+      ...workflowItems,
+      ...agentItems
     ],
-    [integrations, workflowItems]
+    [integrations, workflowItems, agentItems]
   );
   useEffect(() => {
     fuseRef.current = new Fuse(workflows, {
@@ -130,16 +139,42 @@ const WorkflowMentionSearch = forwardRef((props, ref) => {
       threshold: 0.4
     });
   }, [workflows]);
-  const pick = item =>
-    item.kind === 'integration' ? onSelectIntegration?.(item.id) : onSelect(item.id);
+  const pick = item => {
+    if (item.kind === 'integration') onSelectIntegration?.(item.id);
+    else if (item.kind === 'agent') onSelectAgent?.(item.id);
+    else onSelect(item.id);
+  };
+
+  // The agents the chat can be handed over to, once per opening.
+  const fetchAgentItems = useCallback(async () => {
+    if (!agentsEnabled) {
+      setAgentItems([]);
+      return;
+    }
+    try {
+      const { items } = await fetchAgents();
+      setAgentItems(
+        handoffTargets(items).map(agent => ({
+          id: agent.id,
+          kind: 'agent',
+          localizedName: getLocalizedContent(agent.name, i18n.language) || agent.id,
+          localizedDescription: getLocalizedContent(agent.goal, i18n.language) || ''
+        }))
+      );
+    } catch {
+      // Without the list, `@` offers what else there is.
+      setAgentItems([]);
+    }
+  }, [agentsEnabled, i18n.language]);
 
   // Fetch workflows when dropdown opens
   useEffect(() => {
     if (isOpen) {
       setSelectedIndex(0);
       fetchAndFilter();
+      fetchAgentItems();
     }
-  }, [isOpen, fetchAndFilter]);
+  }, [isOpen, fetchAndFilter, fetchAgentItems]);
 
   // Filter results when query changes
   useEffect(() => {
@@ -234,7 +269,13 @@ const WorkflowMentionSearch = forwardRef((props, ref) => {
               <div className="flex items-center gap-2">
                 <Icon
                   name={
-                    wf.kind === 'integration' ? 'link' : wf.kind === 'personal' ? 'user' : 'cog'
+                    wf.kind === 'integration'
+                      ? 'link'
+                      : wf.kind === 'agent'
+                        ? 'sparkles'
+                        : wf.kind === 'personal'
+                          ? 'user'
+                          : 'cog'
                   }
                   size="sm"
                   className="text-indigo-500 shrink-0"
@@ -245,22 +286,25 @@ const WorkflowMentionSearch = forwardRef((props, ref) => {
                   </div>
                   {(wf.kind === 'integration' ||
                     wf.kind === 'personal' ||
+                    wf.kind === 'agent' ||
                     wf.localizedDescription) && (
                     <div className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                      {wf.kind === 'integration'
-                        ? wf.on
-                          ? t('mentions.integrationOn', 'Integration · on in this chat')
-                          : t('mentions.integrationOff', 'Integration · switch on for this chat')
-                        : wf.kind === 'personal'
-                          ? [
-                              wf.scope === 'mine'
-                                ? t('mentions.myWorkflow', 'My workflows')
-                                : t('mentions.sharedWorkflow', 'Shared with you'),
-                              wf.localizedDescription
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')
-                          : wf.localizedDescription}
+                      {wf.kind === 'agent'
+                        ? t('mentions.agent', 'Agent · hand this chat over')
+                        : wf.kind === 'integration'
+                          ? wf.on
+                            ? t('mentions.integrationOn', 'Integration · on in this chat')
+                            : t('mentions.integrationOff', 'Integration · switch on for this chat')
+                          : wf.kind === 'personal'
+                            ? [
+                                wf.scope === 'mine'
+                                  ? t('mentions.myWorkflow', 'My workflows')
+                                  : t('mentions.sharedWorkflow', 'Shared with you'),
+                                wf.localizedDescription
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')
+                            : wf.localizedDescription}
                     </div>
                   )}
                 </div>

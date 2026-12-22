@@ -10,6 +10,7 @@ import { buildToolActivity } from '../../../../../shared/run/toolActivity.js';
 import { activeLabel, subAgentSegment } from '../activityHeadline.js';
 import { subAgentStateOf } from '../subAgentState.js';
 import { useArtifactViewer } from '../contexts/ArtifactViewerContext';
+import { tokenPair } from '../context/chatTokens.js';
 import { useNow } from './ActivityProgress';
 
 /** Test ids of the parts, for unit and end-to-end tests. */
@@ -97,7 +98,7 @@ export function SubAgentGroup({ items }) {
  * @param {{item: Object}} props - a `delegate` row of `buildToolActivity`
  */
 export function SubAgentRow({ item }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const viewer = useArtifactViewer();
   const panelId = useId();
   const child = item.child || {};
@@ -125,6 +126,7 @@ export function SubAgentRow({ item }) {
     : Number.isFinite(item.durationMs)
       ? item.durationMs
       : null;
+  const tokens = tokenPair(child.tokens);
   const report = child.report || null;
   const openQuestions = Number.isInteger(child.openQuestions) ? child.openQuestions : 0;
 
@@ -208,6 +210,14 @@ export function SubAgentRow({ item }) {
         )}
         {elapsedMs !== null && !inBackground && (
           <span className="whitespace-nowrap text-fg-muted">{elapsedText(t, elapsedMs)}</span>
+        )}
+        {tokens && (
+          <span data-testid="subagent-tokens" className="whitespace-nowrap text-fg-muted">
+            {t('chat.subAgent.tokens', {
+              tokens: (tokens.inputTokens + tokens.outputTokens).toLocaleString(i18n?.language),
+              defaultValue: '{{tokens}} tokens'
+            })}
+          </span>
         )}
         {report && viewer?.openArtifact && (
           <button

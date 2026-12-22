@@ -1129,6 +1129,11 @@ export class LLMClient {
             telemetry.runId ||
             null,
           requestId,
+          // For the tokens the chat itself shows (`chat/chatTokenUsage.js`). The scope
+          // below names the chat too, and wins: a workflow's calls name only their run.
+          chatId: telemetry.chatId || runMeta?.refs?.chatId || null,
+          runId: currentRunScope()?.runId || telemetry.runId || null,
+          helper: telemetry.kind === 'utility',
           usage,
           outcome: guardrailBlocked ? 'blocked' : outcomeOf(err, { aborted }),
           errorCode: guardrailBlocked ? LLM_ERROR_CODES.GUARDRAIL_BLOCKED : errorCodeOf(err),

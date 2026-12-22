@@ -82,10 +82,10 @@ optionally the original. Scopes:
   files, a short list per file (id, kind, name, type and size; no size once only the text is kept).
   They never carry the contents of a file, the images or the audio, which a message sent in the
   current session still holds in memory. Markdown, HTML and text exports are unchanged.
-- **Task editor.** A scheduled task's form has an **Attached files** section to upload and remove
-  files. Files from a connected system with `refreshOnRun` are set through the API; if a refresh
-  fails, the run uses the last stored version and says so (see
-  [Scheduled Tasks](scheduled-tasks.md#attached-files)).
+- **Task editor.** A scheduled task's form has a **Sources** section. It adds files, texts, web
+  pages, iHub pages, documents of connected systems and documents of projects. What comes from
+  another place can be read again before every run; if that fails, the run uses the last stored
+  version and says so (see [Scheduled Tasks](scheduled-tasks.md#sources)).
 - **E-mail attachments.** The same attachment is stored once per chat: a second copy with the same
   name and content (byte hash, or text hash when no original is kept) is recognised and not stored
   again.
@@ -201,6 +201,16 @@ Zero or less switches a limit off. A refused upload answers `413` (`QUOTA_FILE_B
 project items use. The server downloads the file with the user's stored credentials. On a task file
 `refreshOnRun` fetches it again at the start of every run with the task owner's credentials.
 
+A task also takes a website and an iHub page. A chat refuses these two (`SOURCE_INVALID`):
+
+```json
+{ "name": "Price list", "source": { "kind": "url", "ref": { "url": "https://example.com/prices" }, "refreshOnRun": true } }
+{ "source": { "kind": "page", "ref": { "pageId": "faq", "language": "en" }, "refreshOnRun": true } }
+```
+
+`name` is optional and only read for these two. Without it, the file is named after the page.
+Addresses in the internal network are refused as for project items.
+
 ### Files copied from iHub ("Use in app")
 
 ```json
@@ -224,7 +234,8 @@ project items use. The server downloads the file with the user's stored credenti
   refused.
 - The file is a **copy**, stored under the chat's app policy like an upload (`origin: "connector"`,
   `source.kind` says which). Deleting the source chat, revoking the share or deleting the project
-  document leaves it. It is never refreshed, and `refreshOnRun` is ignored for these kinds.
+  document leaves it. A chat never refreshes it. On a scheduled task, a `project-item` with `refreshOnRun` is
+  read again before every run; for the other two kinds `refreshOnRun` is ignored.
 - ZIP archives are refused (`UNSUPPORTED_TYPE`), as for an upload; so are images, unless the app
   reads them as text ([Text recognition in chats](#text-recognition-in-chats)). `SOURCE_GONE` (404)
   covers both "does not exist" and "not yours to read"; `SOURCE_FORBIDDEN` (403) a document marked
