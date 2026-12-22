@@ -278,6 +278,42 @@ describe('the consent: what it covers', () => {
     assert.equal(await agentHasConsent(agent.id, { principalId: OWNER.id }), false);
   });
 
+  it('covers a run only when the version it was prepared with had the same scope', async () => {
+    const agent = await personalAgent();
+    const update = body =>
+      drive(route.update, { user: OWNER, params: { agentId: agent.id }, body });
+    const wide = await update({ tools: { webSearch: true } });
+    assert.equal(wide.statusCode, 200, JSON.stringify(wide.body));
+    const narrow = await update({ tools: { webSearch: false } });
+    assert.equal(narrow.statusCode, 200, JSON.stringify(narrow.body));
+    await drive(route.give, { user: OWNER, params: { agentId: agent.id } });
+    const reworded = await update({ instructions: 'Keep it short.' });
+    assert.equal(reworded.statusCode, 200, JSON.stringify(reworded.body));
+    const has = agentVersion => agentHasConsent(agent.id, { principalId: OWNER.id, agentVersion });
+    assert.equal(await has(wide.body.version), false, 'a run of the wider version');
+    assert.equal(await has(narrow.body.version), true, 'the version consented to');
+    assert.equal(await has(reworded.body.version), true, 'new instructions keep it');
+    assert.equal(await has(9999), false, 'a version that cannot be read');
+  });
+
+  it('the order of integrations and their actions does not change the scope', () => {
+    const scope = integrations => consentScopeHash({ content: { tools: { integrations } } });
+    assert.equal(
+      scope([
+        { id: 'mail', actions: ['read', 'send'] },
+        { id: 'jira', actions: ['search'] }
+      ]),
+      scope([
+        { id: 'jira', actions: ['search'] },
+        { id: 'mail', actions: ['send', 'read'] }
+      ])
+    );
+    assert.notEqual(
+      scope([{ id: 'mail', actions: ['read'] }]),
+      scope([{ id: 'mail', actions: ['read', 'send'] }])
+    );
+  });
+
   it('an identity changes the scope', () => {
     const base = { content: { tools: {}, mode: 'free' } };
     const own = { ...base, identity: { mode: 'own', groups: ['robots'] } };
@@ -288,6 +324,28 @@ describe('the consent: what it covers', () => {
       'the order of the groups does not matter'
     );
     assert.equal(hasValidConsent(base), false);
+  });
+});
+
+describe('the consent: erasure', () => {
+  it('forgets the administrator who gave it on a provided agent, and keeps the consent', async () => {
+    const made = await drive(admin.create, {
+      user: PUBLISHER,
+      body: {
+        name: 'Erasure digest',
+        goal: 'Sum up the offers',
+        access: { groups: ['publishers'] }
+      }
+    });
+    assert.equal(made.statusCode, 201, JSON.stringify(made.body));
+    await drive(route.give, { user: ADMIN, params: { agentId: made.body.id } });
+    const before = (await getAgentRepository().get(made.body.id)).unattendedConsent;
+    assert.equal(before.givenBy.id, ADMIN.id);
+    await getAgentRepository().forgetActor(ADMIN.id);
+    const after = (await getAgentRepository().get(made.body.id)).unattendedConsent;
+    assert.notEqual(after.givenBy.id, ADMIN.id);
+    assert.notEqual(after.givenBy.name, ADMIN.name);
+    assert.equal(after.scopeHash, before.scopeHash);
   });
 });
 

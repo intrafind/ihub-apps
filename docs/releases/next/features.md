@@ -141,6 +141,9 @@ again. Set the mode to `auto`, and iHub switches on its own and says so in **Abo
 
 - Only models cleared for the same level take over, and an internal model never fails over to an
   external one.
+- A model is offered only when the user's usage limit and the guardrails for it let the message
+  through.
+- Users can tick **Every time in this chat**, and later failovers in that chat happen on their own.
 - Models that keep failing are skipped for a minute.
 
 **Automatic** switches among the models it may pick, with no list. For a model picked by hand,
@@ -1110,7 +1113,7 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - Admins can provide agents to groups under **Admin → Agents** (permission **Publish agents**; the page itself needs admin access for now). People in those groups find them under **Provided for you**, run them as themselves, and may change the model or skills for their own chats if the admin allows it.
 - A scheduled task can run as an agent: **Run as an agent** on the task. Each run is a new chat of the agent that knows how the last run ended, and the agent's **Scheduled** tab lists the tasks. **Detach** goes back to the app.
 - An admin can let a provided agent run its scheduled tasks as its own identity, with groups and token limits of its own instead of the rights of a person. The admin names who may read its chats and answer its questions.
-- Once a scheduled run of an agent has read content from outside, it asks before it sends anything out or deletes something. The owner can let the agent act without asking; that stops counting when its tools change. Tasks without an agent work as before.
+- Once a scheduled run of an agent has read content from outside, it skips any step that sends something out or deletes something. The owner can let the agent act without asking; that stops counting when its tools change. Tasks without an agent work as before.
 - **Hand over to an agent** in a chat's menu gives the chat to one of your agents. The agent gets a copy of the conversation, reads it as information, and goes on with your task in a chat of its own.
 
 To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give

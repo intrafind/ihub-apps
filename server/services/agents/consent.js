@@ -42,6 +42,27 @@ function canonical(value) {
 }
 
 /**
+ * The tools with every list of plain values sorted: the lists are sets
+ * (integrations by id, their actions, projects), so their order does not change
+ * what the agent can reach.
+ */
+function asSets(value) {
+  if (Array.isArray(value)) {
+    const items = value.map(asSets);
+    const plain = items.every(item => item === null || typeof item !== 'object');
+    const keyed = items.every(item => typeof item?.id === 'string');
+    if (plain) return [...items].sort((x, y) => byCodeUnit(JSON.stringify(x), JSON.stringify(y)));
+    // Bindings of one integration each, such as the integrations with their actions.
+    if (keyed) return [...items].sort((x, y) => byCodeUnit(x.id, y.id));
+    return items;
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, asSets(item)]));
+  }
+  return value;
+}
+
+/**
  * What the consent covers: what the agent can reach and as whom it runs.
  *
  * @param {Object} agent - The stored agent (its `content` and `identity`).
@@ -54,7 +75,7 @@ export function consentScopeHash(agent) {
       : { mode: 'user' };
   const content = agent?.content || {};
   const scope = {
-    tools: content.tools || {},
+    tools: asSets(content.tools || {}),
     skills: content.skills === true,
     mode: content.mode || 'free',
     procedure: content.mode === 'fixed' ? content.procedure || null : null,
@@ -122,11 +143,16 @@ export function consentView(agent) {
  * @param {string|null|undefined} agentId
  * @param {Object} [options]
  * @param {string|null} [options.principalId] - The id of the principal the run acts as.
+ * @param {number|string|null} [options.agentVersion] - The version of the agent the run was
+ *   prepared with; the consent must cover that version's scope too.
  * @param {{get: (id: string) => Promise<Object|null>}} [options.repository]
  * @param {{get: (agentId: string, userId: string) => Promise<Object|null>}} [options.settings]
  * @returns {Promise<boolean>}
  */
-export async function agentHasConsent(agentId, { principalId = null, repository, settings } = {}) {
+export async function agentHasConsent(
+  agentId,
+  { principalId = null, agentVersion = null, repository, settings } = {}
+) {
   if (!agentId || !principalId) return false;
   try {
     const { getAgentRepository, isProvidedAgent } = await import('./AgentRepository.js');
@@ -134,14 +160,34 @@ export async function agentHasConsent(agentId, { principalId = null, repository,
     if (!repo?.isAvailable?.() && !repository) return false;
     const agent = await repo.get(String(agentId));
     if (!agent) return false;
-    if (!isProvidedAgent(agent)) {
-      return String(agent.ownerId) === String(principalId) && hasValidConsent(agent);
-    }
-    return hasValidConsent(await asRunBy(agent, String(principalId), settings));
+    if (!isProvidedAgent(agent) && String(agent.ownerId) !== String(principalId)) return false;
+    const provided = isProvidedAgent(agent);
+    const asRun = a => (provided ? asRunBy(a, String(principalId), settings) : a);
+    if (!hasValidConsent(await asRun(agent))) return false;
+    // The run keeps the tools it was prepared with: a consent given for the
+    // agent as it is now covers the run only when the run's version had the
+    // same scope (a run of a wider version is not covered by consent to a
+    // narrower one).
+    return coversPreparedVersion(repo, agent, agentVersion, asRun);
   } catch {
     // No answer is no consent: the call waits for a person.
     return false;
   }
+}
+
+/**
+ * Whether the consent of the agent also covers the version a run was prepared
+ * with: the same scope, read from that version's stored content. A version
+ * that cannot be read is not covered.
+ */
+async function coversPreparedVersion(repo, agent, agentVersion, asRun) {
+  if (agentVersion === null || agentVersion === undefined) return true;
+  const version = Number(agentVersion);
+  if (version === agent.version) return true;
+  const stored = await repo.getVersion?.(String(agent.id), version);
+  if (!stored?.content) return false;
+  const prepared = await asRun({ ...agent, content: stored.content });
+  return consentScopeHash(prepared) === agent.unattendedConsent.scopeHash;
 }
 
 /** A provided agent with the person's own values for the fields its publisher left open. */
