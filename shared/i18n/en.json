@@ -11543,7 +11543,9 @@
         "readerUsers": "People (user names or emails, separated by commas)",
         "readerUsersPlaceholder": "for example jane.doe, max.mustermann",
         "readerGroups": "Groups"
-      }
+      },
+      "addGroup": "Add group",
+      "searchGroups": "Search groups"
     },
     "modelRouting": {
       "saved": "Routing saved. It applies to the next message.",
@@ -18328,7 +18330,8 @@
         "approvalCoversChanges": "My approval also covers changes the agent makes while the plan runs",
         "approvalCoversChangesHint": "The agent can change steps that have not started yet without asking you again.",
         "approvalFixedHint": "A plan runs as you approved it: the agent cannot change it while it runs.",
-        "approvalScheduledWarning": "Scheduled runs will wait for you each time."
+        "approvalScheduledWarning": "Scheduled runs will wait for you each time.",
+        "searchWorkflows": "Search workflows"
       },
       "sections": {
         "about": "About the agent"
@@ -18340,8 +18343,36 @@
         "projects": "Projects it answers from",
         "projectsHint": "At most {{max}}. The agent finds documents only in projects you may use.",
         "integrations": "Connected systems",
-        "integrationsHint": "At most {{max}}, each with at most {{maxActions}} actions. The agent gets only the actions you switch on."
-      }
+        "integrationsHint": "At most {{max}}, each with at most {{maxActions}} actions.",
+        "webSearchHint": "Finds and reads pages on the web.",
+        "uploadHint": "Reads the files you add to a chat.",
+        "skillsHint": "Uses the skills you may use when a task needs them.",
+        "addProject": "Add project",
+        "projectsFull": "An agent can use at most {{max}} projects.",
+        "projectsLoadFailed": "Your projects could not be loaded.",
+        "addSystem": "Add system",
+        "searchSystems": "Search systems",
+        "systemsFull": "An agent can use at most {{max}} connected systems.",
+        "integrationsLoadFailed": "The connected systems could not be loaded.",
+        "systemGone": "You can no longer use this system.",
+        "systemUnavailable": "This system is not available right now.",
+        "actionTotal_one": "{{count}} action",
+        "actionTotal_other": "{{count}} actions",
+        "actionsCount": "{{on}} of {{total}} actions on",
+        "chooseActions": "Actions",
+        "chooseActionsOf": "Choose the actions of {{name}}",
+        "actionsTitle": "Actions of {{name}}",
+        "actionsHint": "The agent can call only the actions you switch on, at most {{max}}.",
+        "searchActions": "Search actions",
+        "allOn": "Switch all on",
+        "allOff": "Switch all off",
+        "noActions": "Switch on at least one action, or remove the system.",
+        "apply": "Apply"
+      },
+      "defaultModelHint": "The model your administrator set as the default.",
+      "searchModels": "Search models",
+      "modelWithoutTools": "This model cannot call tools. While web search or a connected system is on, the agent answers with another model.",
+      "modelsLoadFailed": "The models could not be loaded."
     },
     "endState": {
       "done": "Done",
@@ -18668,5 +18699,11 @@
     "previous": "Previous slide",
     "endShow": "End (Esc)",
     "noPlan": "This presentation has no preview: it was not made from slides iHub wrote. Download it to open it."
+  },
+  "searchPicker": {
+    "search": "Search",
+    "noMatches": "Nothing matches.",
+    "empty": "There is nothing to choose.",
+    "remove": "Remove {{name}}"
   }
 }

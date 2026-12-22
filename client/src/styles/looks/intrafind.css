@@ -302,7 +302,9 @@
 }
 
 /* The composer shows focus on its frame (`focus-within:ring`), so its text
-   field draws no second ring inside it. */
-[data-look='intrafind'] [data-composer] textarea:focus-visible {
+   field draws no second ring inside it. So does a search field whose frame
+   holds its icon (`data-focus-frame`). */
+[data-look='intrafind'] [data-composer] textarea:focus-visible,
+[data-look='intrafind'] [data-focus-frame] input:focus-visible {
   outline: none;
 }

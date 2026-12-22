@@ -3,6 +3,11 @@
 
 import { identityFormOf } from '../../../client/src/features/agents/components/AgentIdentitySection.jsx';
 
+jest.mock('../../../client/src/shared/components/Icon', () => ({
+  __esModule: true,
+  default: () => null
+}));
+
 describe('identityFormOf', () => {
   const identity = { groups: ['robots'], ownUsageLimits: {} };
 
