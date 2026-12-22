@@ -4,15 +4,20 @@
 # test scripts don't silently rot. The adapter tests validate request-building
 # logic against known fixtures and do not require live API keys.
 #
-# `test-quick` keeps its name, which the release workflow and the branch
-# protection refer to. It runs on the Node.js version of the Docker image
+# pr.yml calls it for every pull request; `pr-tests` there is the required status
+# check. It runs on the Node.js version of the Docker image
 # (docker/Dockerfile) and `.nvmrc`.
 
 name: Unit Tests
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  # Called by pr.yml for a pull request, with the changed areas classified once.
+  workflow_call:
+    inputs:
+      code:
+        description: 'client or server changed ("false" skips the full suite)'
+        type: string
+        default: 'true'
   workflow_dispatch:
 
 permissions:
@@ -23,16 +28,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Changed areas
-    if: github.event_name == 'pull_request'
-    uses: $/.github/workflows/changed-areas.yml
-    permissions:
-      contents: read
-      pull-requests: read
-
   test-quick:
-    needs: changes
     # Never skipped: a pull request that changes no code runs the jest suite only
     # (`npm run test:docs`), which holds the checks of docs/ and of file names.
     if: ${{ !cancelled() }}
@@ -49,19 +45,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '26'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm run install:all
+      - name: Set up Node.js and dependencies
+        uses: $/.github/actions/setup-node-deps
 
       - name: Run quick test suite (unit + adapter tests)
-        if: needs.changes.outputs.code != 'false'
+        if: inputs.code != 'false'
         run: npm run test:quick
 
       - name: Run the docs checks (no code changed)
-        if: needs.changes.outputs.code == 'false'
+        if: inputs.code == 'false'
         run: npm run test:docs

@@ -15,8 +15,13 @@
 name: Accessibility
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  # Called by pr.yml for a pull request, with the changed areas classified once.
+  workflow_call:
+    inputs:
+      ui:
+        description: 'a rendered page changed'
+        type: string
+        default: 'true'
   workflow_dispatch:
 
 permissions:
@@ -27,14 +32,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Changed areas
-    if: github.event_name == 'pull_request'
-    uses: $/.github/workflows/changed-areas.yml
-    permissions:
-      contents: read
-      pull-requests: read
-
   jsx-a11y-changed-lines:
     name: jsx-a11y (changed lines)
     if: github.event_name == 'pull_request'
@@ -65,10 +62,9 @@ jobs:
         run: node scripts/check-a11y-diff.js "origin/$BASE_REF"
 
   axe-core:
-    needs: changes
     # Only when a rendered page can change: client/, shared/, server/defaults/. Not for
     # docs, concepts or server code.
-    if: ${{ !cancelled() && needs.changes.outputs.ui != 'false' }}
+    if: ${{ !cancelled() && inputs.ui != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -84,18 +80,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Set up Node.js and dependencies
+        uses: $/.github/actions/setup-node-deps
         with:
-          node-version: '26'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm run install:all
-
-      - name: Install Playwright browsers
-        # --no-install: use the Playwright version pinned by the lockfile, never fetch one on demand.
-        run: npx --no-install playwright install --with-deps chromium
+          playwright-browsers: chromium
 
       - name: Run accessibility test suite (axe-core, WCAG 2.2 AA)
         # The Playwright config auto-starts `npm run dev` before scanning.
