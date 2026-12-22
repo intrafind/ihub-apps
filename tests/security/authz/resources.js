@@ -703,6 +703,7 @@ export const RESOURCES = [
       { route: 'GET /api/agents/:agentId/feed' },
       { route: 'GET /api/agents/:agentId/memory' },
       { route: 'PUT /api/agents/:agentId/memory', data: { body: 'pwned memory' } },
+      { route: 'PUT /api/agents/:agentId/memory/notes', data: { body: 'pwned notes' } },
       { route: 'GET /api/agents/:agentId/lessons' },
       { route: 'POST /api/agents/:agentId/lessons/_collect', data: {} },
       { route: 'PUT /api/agents/:agentId/shares', data: { shares: [] } },
@@ -1368,6 +1369,10 @@ export const EXEMPT_ROUTES = {
     'Needs a lesson, which only the learning job writes after a model call over finished runs; the owner check is in server/tests/agents-learning.test.js',
   'POST /api/agents/:agentId/lessons/:lessonId/_reject':
     'Needs a lesson, which only the learning job writes after a model call over finished runs; the owner check is in server/tests/agents-learning.test.js',
+  'POST /api/agents/:agentId/memory/proposals/:proposalId/_approve':
+    'Needs a proposal, which only the agent writes through its notes tool in a model run; who decides it is checked in server/tests/agents-notes.test.js',
+  'DELETE /api/agents/:agentId/memory/proposals/:proposalId':
+    'Needs a proposal, which only the agent writes through its notes tool in a model run; who decides it is checked in server/tests/agents-notes.test.js',
   'GET /api/agents/:agentId/settings':
     'Exists only on provided agents, which belong to nobody: 404 for every caller of a personal agent, owner too; server/tests/agents-provided.test.js covers who reaches them',
   'PUT /api/agents/:agentId/settings':
