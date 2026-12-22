@@ -123,16 +123,28 @@ describe('AgentChatLine', () => {
   const app = { id: AGENT_ID, name: { en: 'Weekly report' }, agent: { id: AGENT_ID, version: 1 } };
 
   it('says whose agent it is and that it runs as the person', () => {
-    render(<AgentChatLine app={app} />);
+    render(
+      <MemoryRouter>
+        <AgentChatLine app={app} />
+      </MemoryRouter>
+    );
     const line = screen.getByTestId('agent-chat-line');
     expect(line).toHaveTextContent('Weekly report');
+    expect(screen.getByRole('link', { name: 'Weekly report' })).toHaveAttribute(
+      'href',
+      `/agents/${AGENT_ID}`
+    );
     expect(line).toHaveTextContent('Conversation');
     expect(line).toHaveTextContent('Runs as you');
   });
 
   it('is German in German', () => {
     mockLanguage = 'de';
-    render(<AgentChatLine app={app} />);
+    render(
+      <MemoryRouter>
+        <AgentChatLine app={app} />
+      </MemoryRouter>
+    );
     expect(screen.getByTestId('agent-chat-line')).toHaveTextContent('Läuft als Sie');
   });
 

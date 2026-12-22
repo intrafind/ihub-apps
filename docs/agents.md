@@ -154,7 +154,7 @@ Open the agent and type the task under **Give the agent a task**, then select **
 with the agent opens and the task is sent. **New chat** opens an empty chat.
 
 A chat with an agent works like any chat. The line above the chat names the agent and says
-**Runs as you**.
+**Runs as you**. Select the agent's name there or in the header to open the agent's page.
 
 ![A chat with an agent](assets/screenshots/agent-chat.png)
 
