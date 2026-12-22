@@ -12,6 +12,7 @@ import {
   flowToWorkflow,
   workflowSaveErrorMessage
 } from '../../workflows/editor/workflowEditorUtils';
+import useStepCatalog from '../../workflows/editor/steps/useStepCatalog';
 import StepListEditor from '../../workflows/editor/steps/StepListEditor';
 import WorkflowConversation, {
   OpenConversationButton
@@ -94,6 +95,8 @@ function WorkflowEditorPage() {
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null); // { kind: 'success'|'error', message }
+  // The models and tools the step forms offer.
+  const stepCatalog = useStepCatalog({ withTools: true });
   // The groups an Ask a person step may name as who answers; [] while they load or failed.
   const [approverGroups, setApproverGroups] = useState([]);
   useEffect(() => {
@@ -481,6 +484,7 @@ function WorkflowEditorPage() {
                 onChange={changeByHand}
                 problems={stepProblems}
                 approverGroups={approverGroups}
+                catalog={stepCatalog}
               />
             ) : null}
             <div
@@ -511,6 +515,7 @@ function WorkflowEditorPage() {
                   onChange={changeByHand}
                   problems={stepProblems}
                   approverGroups={approverGroups}
+                  catalog={stepCatalog}
                   marks={conversation.marks}
                 />
               )}

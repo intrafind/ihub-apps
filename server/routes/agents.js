@@ -31,6 +31,8 @@
  * | `PUT /api/agents/{agentId}/settings` | the settings after the change |
  * | `GET /api/agents/share-targets` | `{ allowed, users, groups }` the caller may share an agent with |
  * | `PUT /api/agents/{agentId}/shares` | the agent with its new `shares` |
+ * | `PUT /api/agents/{agentId}/unattended-consent` | the consent: who gave it, when, whether it is `current` |
+ * | `DELETE /api/agents/{agentId}/unattended-consent` | 204 |
  *
  * Chats, feed and memory are the caller's own: the owner's for the owner, and
  * their own for someone the agent is shared with.
@@ -61,13 +63,15 @@ import { ServiceError } from '../utils/ServiceError.js';
 import {
   canUserAccessResource,
   enhanceUserWithPermissions,
-  getAuthenticatedGroup
+  getAuthenticatedGroup,
+  isAdmin
 } from '../utils/authorization.js';
 import { sendCreated, segment } from '../utils/created.js';
 import { logAudit } from '../services/AuditLogService.js';
 import { AGENTS_FEATURE, mayUseAgents } from '../services/agents/agentAccess.js';
 import { PLANNED_MODE_FEATURE } from '../services/agents/planToolIds.js';
-import { getAgentRepository } from '../services/agents/AgentRepository.js';
+import { getAgentRepository, isProvidedAgent } from '../services/agents/AgentRepository.js';
+import { consentRecord, consentView } from '../services/agents/consent.js';
 import { currentAgentSettings } from '../services/agents/agentSettings.js';
 import { agentCounts, agentView } from '../services/agents/agentView.js';
 import {
@@ -77,12 +81,27 @@ import {
   agentRestoreSchema
 } from '../validators/agentDefinitionSchema.js';
 import { isAgentId } from '../../shared/agentDefinition.js';
+import { AGENT_LEARNING_FEATURE, learningOf } from '../../shared/agentLearning.js';
+import { getAgentLessonStore, isLessonId } from '../services/agents/agentLessons.js';
+import { decideLesson, runLearningPass } from '../services/agents/learningJob.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import runLog from '../services/loop/RunLog.js';
 import { resolveChatOwner } from '../services/chat/chatOwner.js';
-import { getChatRepository, MAX_TITLE_LENGTH } from '../services/chat/ChatRepository.js';
+import {
+  getChatRepository,
+  isPersistableChatId,
+  MAX_TITLE_LENGTH
+} from '../services/chat/ChatRepository.js';
 import { getAgentChatIndex } from '../services/agents/agentChats.js';
+import {
+  getAgentHandoffStore,
+  handoffField,
+  handoffMessages,
+  transcriptOf
+} from '../services/agents/agentHandoff.js';
+import { authorizeChat } from '../services/chat/chatAccess.js';
+import { DELEGATE_CHAT_KIND } from '../services/chat/chatKinds.js';
 import { getAgentMemoryStore, MAX_MEMORY_CHARS } from '../services/agents/agentMemory.js';
 import { deleteAgentChat, deleteAgentWithData } from '../services/agents/agentDeletion.js';
 import { getAgentUserSettingsStore } from '../services/agents/agentUserSettings.js';
@@ -176,8 +195,12 @@ function viewFor(agent, permissions) {
     canEdit: permissions.canEdit,
     canShare: permissions.canShare
   };
-  if (permissions.isOwner) body.shares = sharesView(agent);
-  else body.runsAs = 'user';
+  if (permissions.isOwner) {
+    body.shares = sharesView(agent);
+    body.unattendedConsent = consentView(agent);
+    // Whether the agent learns from its runs; the owner turns it on (feature `agentLearning`).
+    body.learning = learningOf(agent.content);
+  } else body.runsAs = 'user';
   if (permissions.access === 'provided' || permissions.access === 'chatAccess') {
     body.provided = true;
     body.userSettableFields =
@@ -369,7 +392,42 @@ function userSettingsView(agent, values) {
 }
 
 /** The body of `POST /api/agents/{agentId}/chats`. */
-const createChatSchema = z.object({ title: z.string().max(MAX_TITLE_LENGTH).optional() }).strict();
+const createChatSchema = z
+  .object({
+    title: z.string().max(MAX_TITLE_LENGTH).optional(),
+    // Hand this chat of the caller over to the agent (kind `handoff`).
+    handoff: z
+      .object({ chatId: z.string().min(1).max(200) })
+      .strict()
+      .optional()
+  })
+  .strict();
+
+/**
+ * The chat a person hands over to an agent, frozen: only its owner hands it
+ * over (an admin who may read it may not), never a sub-agent's chat, and only
+ * with a message that has text.
+ *
+ * @param {Object} req
+ * @param {string} sourceChatId
+ * @param {Object} repository - The chat repository.
+ * @returns {Promise<{sourceChat: Object, transcript: {text: string, messageCount: number,
+ *   omitted: number}}>}
+ */
+async function frozenHandoff(req, sourceChatId, repository) {
+  if (!isPersistableChatId(sourceChatId)) throw new ServiceError('NOT_FOUND', 'Chat not found');
+  const read = await authorizeChat(sourceChatId, req.user, { repository, intent: 'read' });
+  if (!read.ok || !read.chat) throw new ServiceError('NOT_FOUND', 'Chat not found');
+  const write = await authorizeChat(sourceChatId, req.user, { repository, intent: 'write' });
+  if (!write.ok || read.chat.kind === DELEGATE_CHAT_KIND) {
+    throw new ServiceError('HANDOFF_NOT_ALLOWED', 'This chat cannot be handed over');
+  }
+  const { messages } = await repository.getMessages(sourceChatId);
+  const handed = handoffMessages(messages);
+  if (handed.length === 0)
+    throw new ServiceError('HANDOFF_EMPTY', 'This chat has nothing to hand over');
+  return { sourceChat: read.chat, transcript: transcriptOf(handed) };
+}
 
 /** The body of `PUT /api/agents/{agentId}/memory`. */
 const memorySchema = z
@@ -472,6 +530,44 @@ function audit(req, action, agent) {
   });
 }
 
+/** The body of approving a lesson: the text as the owner edited it, if they did. */
+const lessonApprovalSchema = z
+  .object({ text: z.string().max(2000).transform(stripHiddenCharacters).optional() })
+  .strict();
+
+/**
+ * A lesson as its owner sees it: how often it was seen within the window, and
+ * links only to the owner's own runs; the runs of others as a count.
+ */
+function lessonView(lesson, learning, now = Date.now()) {
+  const from = now - learning.windowDays * 24 * 60 * 60 * 1000;
+  const recent = (lesson.evidence || []).filter(entry => Date.parse(entry.endedAt) >= from);
+  return {
+    id: lesson.id,
+    kind: lesson.kind,
+    text: lesson.text,
+    why: lesson.why || '',
+    critical: lesson.critical === true,
+    status: lesson.status,
+    seenInRuns: recent.length,
+    runsNeeded: learning.minRuns,
+    ownRuns: recent
+      .filter(entry => entry.own)
+      .slice(0, 10)
+      .map(entry => ({ chatId: entry.chatId, endedAt: entry.endedAt })),
+    othersRuns: recent.filter(entry => !entry.own).length,
+    firstSeenAt: lesson.firstSeenAt || null,
+    lastSeenAt: lesson.lastSeenAt || null,
+    proposedAt: lesson.proposedAt || null,
+    decidedAt: lesson.decidedAt || null,
+    ...(lesson.editedText ? { editedText: true } : {}),
+    ...(lesson.appliedVersion ? { appliedVersion: lesson.appliedVersion } : {})
+  };
+}
+
+/** Proposals first, then candidates, then decided lessons; newest first within each. */
+const LESSON_ORDER = { proposed: 0, candidate: 1, approved: 2, rejected: 3 };
+
 /**
  * @param {import('express').Express} app
  */
@@ -559,12 +655,16 @@ export default function registerAgentRoutes(app) {
         });
       }
     }
-    const agent = await repo.create({
+    const created = await repo.create({
       owner: req.user,
       content,
       maxVersions: settings.maxVersions
     });
-    if (!agent) throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
+    if (!created) throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
+    // The nightly learning job runs as the owner from this snapshot.
+    const agent = created.content?.learning?.enabled
+      ? (await repo.refreshOwnerSnapshot(created.id, userAppOwnerSnapshot(req.user))) || created
+      : created;
     audit(req, 'create', agent);
     sendCreated(
       res,
@@ -639,7 +739,11 @@ export default function registerAgentRoutes(app) {
     );
     if (!agent) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
     audit(req, 'update', agent);
-    res.json(viewFor(agent, agentAccessFor(agent, req.user).permissions));
+    // The nightly learning job runs as the owner from this snapshot.
+    const refreshed = agent.content?.learning?.enabled
+      ? (await repo.refreshOwnerSnapshot(agent.id, userAppOwnerSnapshot(req.user))) || agent
+      : agent;
+    res.json(viewFor(refreshed, agentAccessFor(refreshed, req.user).permissions));
   });
 
   app.delete(buildServerPath(`${base}/:agentId`), ...idGate, async (req, res) => {
@@ -731,9 +835,16 @@ export default function registerAgentRoutes(app) {
    *   post:
    *     summary: Start a chat with an agent
    *     description: |
-   *       Body: optional `title`. Answers 201 with `{ chatId, agentId, agentVersion, kind }` and
-   *       `Location: /api/chats/{chatId}`. Send messages to the chat with
-   *       `POST /api/chats/{chatId}/messages` and the agent's id as `appId`.
+   *       Body: optional `title`, optional `handoff: { chatId }`. Returns 201 with
+   *       `{ chatId, agentId, agentVersion, kind }` and `Location: /api/chats/{chatId}`. Send
+   *       messages to the chat with `POST /api/chats/{chatId}/messages` and the agent's id as `appId`.
+   *
+   *       With `handoff` the caller hands one of their own chats over to the agent: its text is
+   *       copied once, the new chat has kind `handoff` and a `handoff` field (where it came from),
+   *       and the agent reads the copy with the tool `chat_handoff_read`, as information, never as
+   *       instructions. `NOT_FOUND` when the caller cannot read the chat, `HANDOFF_NOT_ALLOWED`
+   *       (403) when they do not own it, it is a sub-agent's chat or the agent has a fixed
+   *       workflow, `HANDOFF_EMPTY` (400) when it has no message with text.
    *     tags:
    *       - Agents
    */
@@ -760,31 +871,80 @@ export default function registerAgentRoutes(app) {
     if (!owner) {
       throw new ServiceError('CHAT_OWNER_REQUIRED', 'This chat has no owner to be stored under');
     }
+    // An agent with a fixed workflow starts it from the chat's message alone: it
+    // would never read what was handed over.
+    if (body.handoff && agent.content?.mode === 'fixed') {
+      throw new ServiceError(
+        'HANDOFF_NOT_ALLOWED',
+        'An agent with a fixed workflow cannot take over a chat'
+      );
+    }
+    const handing = body.handoff ? await frozenHandoff(req, body.handoff.chatId, repository) : null;
+    const handoffs = handing ? getAgentHandoffStore() : null;
+    if (handoffs && !handoffs.isAvailable()) {
+      throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
+    }
+    const kind = handing ? 'handoff' : 'conversation';
     const chatId = randomUUID();
-    const chat = await repository.ensureChat({
-      chatId,
-      ownerId: owner.id,
-      identityMode: owner.mode,
-      appId: agent.id,
-      modelId: agent.content?.model || undefined,
-      title: body.title,
-      origin: { createdVia: 'ui' },
-      agent: { version: agent.version, kind: 'conversation' }
-    });
-    if (!chat) throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
+    // The transcript first: a chat that names a handoff always finds it.
+    if (handing) {
+      await handoffs.put(chatId, {
+        sourceChatId: handing.sourceChat.id,
+        ...handing.transcript
+      });
+    }
+    let chat;
+    try {
+      chat = await repository.ensureChat({
+        chatId,
+        ownerId: owner.id,
+        identityMode: owner.mode,
+        appId: agent.id,
+        modelId: agent.content?.model || undefined,
+        title:
+          body.title ?? (handing ? String(handing.sourceChat.title || '') || undefined : undefined),
+        origin: { createdVia: 'ui' },
+        agent: { version: agent.version, kind },
+        ...(handing
+          ? {
+              handoff: handoffField({
+                sourceChat: handing.sourceChat,
+                messageCount: handing.transcript.messageCount
+              })
+            }
+          : {})
+      });
+    } catch (error) {
+      // A copy that no chat names is found by nothing, not even an erasure.
+      if (handing) await handoffs.remove(chatId).catch(() => {});
+      throw error;
+    }
+    if (!chat) {
+      if (handing) await handoffs.remove(chatId).catch(() => {});
+      throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
+    }
     if (!permissions.isOwner) await repo.markParticipant(agent.id, req.user.id, chat.ownerId);
     await getAgentChatIndex().upsert(agent.id, chatId, {
       ownerId: chat.ownerId,
-      kind: 'conversation',
+      kind,
       title: chat.title || '',
       agentVersion: agent.version,
       activityAt: chat.createdAt
     });
+    if (handing) {
+      logAudit({
+        req,
+        action: 'create',
+        resource: 'agentHandoff',
+        resourceId: chatId,
+        summary: `Handed chat ${handing.sourceChat.id} over to agent ${agent.id} (${handing.transcript.messageCount} messages)`
+      });
+    }
     sendCreated(res, `/api/chats/${segment(chatId)}`, {
       chatId,
       agentId: agent.id,
       agentVersion: agent.version,
-      kind: 'conversation'
+      kind
     });
   });
 
@@ -1058,4 +1218,226 @@ export default function registerAgentRoutes(app) {
     }
     res.json(viewFor(result.agent, agentAccessFor(result.agent, req.user).permissions));
   });
+
+  /**
+   * The agent whose consent the caller may give or withdraw: the owner of a
+   * personal agent, an admin for a provided one. Someone who sees the agent
+   * otherwise gets 403 `AGENT_CONSENT_NOT_ALLOWED`; anyone else a 404.
+   */
+  async function loadForConsent(req, repo) {
+    const { agentId } = req.params;
+    if (!isAgentId(agentId)) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+    const agent = await repo.get(agentId);
+    if (!agent) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+    const provided = isProvidedAgent(agent);
+    if (provided && isAdmin(req.user)) return agent;
+    const { permissions } = agentAccessFor(agent, req.user);
+    if (!permissions.canView) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+    if (provided || !permissions.isOwner) {
+      throw new ServiceError(
+        'AGENT_CONSENT_NOT_ALLOWED',
+        provided
+          ? 'Only an administrator can let a provided agent run without approval'
+          : 'Only the owner can let this agent run without approval'
+      );
+    }
+    return agent;
+  }
+
+  /** Whether the caller may still give or withdraw the consent of the stored agent. */
+  const consentAuthorizer = req => stored =>
+    isProvidedAgent(stored) ? isAdmin(req.user) : String(stored.ownerId) === String(req.user.id);
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/unattended-consent:
+   *   put:
+   *     summary: Let an agent run without approval when nobody is present
+   *     description: |
+   *       Without the consent, an unattended run of the agent (a scheduled run, a
+   *       follow-up) that read content from outside waits for a person before a call that
+   *       sends data out or deletes something. With it, such calls run. It covers the agent
+   *       as it is now: when a tool, a connected system, skills, the fixed procedure or the
+   *       identity changes, it no longer counts (`current: false`) and has to be given again.
+   *       It never lowers an approval an administrator configured. Body (optional):
+   *       `{ updatedAt }`, the `updatedAt` of the agent as the person reviewed it;
+   *       `VERSION_CONFLICT` (409) when the agent changed since, so a confirmation covers
+   *       only what was seen. A save that changes what the consent covers ends it. The
+   *       owner of a personal agent, an admin for a provided one; others 403
+   *       `AGENT_CONSENT_NOT_ALLOWED`. Answers `{ givenBy, givenAt, current }`.
+   *     tags:
+   *       - Agents
+   *   delete:
+   *     summary: Withdraw the consent; the next such call waits for a person again
+   *     tags:
+   *       - Agents
+   */
+  app.put(buildServerPath(`${base}/:agentId/unattended-consent`), ...idGate, async (req, res) => {
+    const { repo } = requireAgents(req);
+    const agent = await loadForConsent(req, repo);
+    const actor = { id: String(req.user.id), name: displayName(req.user) };
+    const seen = typeof req.body?.updatedAt === 'string' ? req.body.updatedAt : null;
+    const result = await repo.setConsent(agent.id, null, {
+      authorize: consentAuthorizer(req),
+      build: stored => {
+        // The consent covers what the person reviewed, never a later change.
+        if (seen !== null && String(stored.updatedAt) !== seen) {
+          throw new ServiceError(
+            'VERSION_CONFLICT',
+            'The agent was changed since you looked at it. Review it and allow it again.'
+          );
+        }
+        return consentRecord(stored, actor);
+      }
+    });
+    if (!result) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+    logAudit({
+      req,
+      action: 'update',
+      resource: 'agentConsent',
+      resourceId: agent.id,
+      summary: `Let agent ${agent.id} run without approval when nobody is present`
+    });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(consentView(result.agent));
+  });
+
+  app.delete(
+    buildServerPath(`${base}/:agentId/unattended-consent`),
+    ...idGate,
+    async (req, res) => {
+      const { repo } = requireAgents(req);
+      const agent = await loadForConsent(req, repo);
+      const result = await repo.setConsent(agent.id, null, {
+        authorize: consentAuthorizer(req)
+      });
+      if (!result) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+      if (result.before) {
+        logAudit({
+          req,
+          action: 'delete',
+          resource: 'agentConsent',
+          resourceId: agent.id,
+          summary: `Withdrew the consent of agent ${agent.id} to run without approval`
+        });
+      }
+      res.status(204).end();
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/lessons:
+   *   get:
+   *     summary: The lessons the learning job found in the agent's runs
+   *     description: >-
+   *       Owner only; needs the feature `agentLearning`. Answers `{ items, nextCursor, learning, lastPassAt, lastOutcome }`: proposals first, then candidates still being counted, then approved and rejected lessons. Each item has `kind` (`instruction`, `memory`), `text`, `why`, `critical`, `status`, `seenInRuns` and `runsNeeded` (within `learning.windowDays`), `ownRuns` (links to the owner's own runs) and `othersRuns` (a count of runs of people the agent is shared with).
+   *     tags:
+   *       - Agents
+   */
+  const learningGate = [...idGate, requireFeature(AGENT_LEARNING_FEATURE)];
+
+  app.get(buildServerPath(`${base}/:agentId/lessons`), ...learningGate, async (req, res) => {
+    const { repo } = requireAgents(req);
+    const agent = await loadOwned(req, repo);
+    // The nightly job runs as the owner from this snapshot: keep it current.
+    if (!agent.ownerPrincipal || ownerSnapshotNeedsRefresh(agent, req.user)) {
+      await repo.refreshOwnerSnapshot(agent.id, userAppOwnerSnapshot(req.user));
+    }
+    const store = getAgentLessonStore();
+    const [lessons, state] = await Promise.all([store.list(agent.id), store.getState(agent.id)]);
+    const learning = learningOf(agent.content);
+    const items = lessons
+      .map(lesson => lessonView(lesson, learning))
+      .sort(
+        (a, b) =>
+          (LESSON_ORDER[a.status] ?? 9) - (LESSON_ORDER[b.status] ?? 9) ||
+          String(b.lastSeenAt || '').localeCompare(String(a.lastSeenAt || ''))
+      );
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      items,
+      nextCursor: null,
+      learning,
+      lastPassAt: state.lastPassAt || null,
+      lastOutcome: state.lastOutcome || null
+    });
+  });
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/lessons/_collect:
+   *   post:
+   *     summary: Look for lessons in the agent's runs now
+   *     description: >-
+   *       Owner only, with learning turned on (`learning.enabled`). Runs one pass of the learning job over the runs since the last pass, on the agent's model and the caller's quota, and answers `{ outcome, proposed, found, runs }`; `outcome` is `proposed`, `nothing_found` or `no_runs`. `LEARNING_BUSY` (409) while a pass runs; `LEARNING_NO_MODEL` (409) when no model the caller may use can run it.
+   *     tags:
+   *       - Agents
+   */
+  app.post(
+    buildServerPath(`${base}/:agentId/lessons/_collect`),
+    ...learningGate,
+    async (req, res) => {
+      const { repo } = requireAgents(req);
+      const agent = await loadOwned(req, repo);
+      if (!learningOf(agent.content).enabled) {
+        throw new ServiceError('VALIDATION_FAILED', 'Turn learning on for this agent first');
+      }
+      await repo.refreshOwnerSnapshot(agent.id, userAppOwnerSnapshot(req.user));
+      const result = await runLearningPass(agent, { user: req.user, trigger: 'owner' });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(result);
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/lessons/{lessonId}/_approve:
+   *   post:
+   *     summary: Approve a lesson
+   *     description: >-
+   *       Owner only. Body `text` (optional): the lesson as the owner edited it. An instruction is added to the agent's instructions as a new version; a memory entry to the owner's memory of the agent. Answers `{ lesson, agentVersion }`. `LESSON_NOT_FOUND` (404), `LESSON_DECIDED` (409), `LESSON_DOES_NOT_FIT` (400) when the instructions or the memory would get too long.
+   *     tags:
+   *       - Agents
+   * /api/agents/{agentId}/lessons/{lessonId}/_reject:
+   *   post:
+   *     summary: Reject a lesson
+   *     description: >-
+   *       Owner only. The lesson is not proposed again unless it is seen in new runs as often as a new one must be. Answers `{ lesson }`.
+   *     tags:
+   *       - Agents
+   */
+  for (const decision of ['approve', 'reject']) {
+    app.post(
+      buildServerPath(`${base}/:agentId/lessons/:lessonId/_${decision}`),
+      ...learningGate,
+      async (req, res) => {
+        const { repo, settings } = requireAgents(req);
+        const agent = await loadOwned(req, repo);
+        if (!isLessonId(req.params.lessonId)) {
+          throw new ServiceError('LESSON_NOT_FOUND', 'Lesson not found');
+        }
+        const body = decision === 'approve' ? lessonApprovalSchema.parse(req.body || {}) : {};
+        const result = await decideLesson(agent, req.params.lessonId, {
+          decision,
+          text: body.text,
+          actor: { id: String(req.user.id), name: displayName(req.user) },
+          repo,
+          maxVersions: settings.maxVersions
+        });
+        logAudit({
+          req,
+          action: 'update',
+          resource: 'agent',
+          resourceId: agent.id,
+          summary: `${decision === 'approve' ? 'Approved' : 'Rejected'} lesson ${result.lesson.id} of agent ${agent.id}`
+        });
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json({
+          lesson: lessonView(result.lesson, learningOf(result.agent.content)),
+          ...(decision === 'approve' ? { agentVersion: result.agent.version } : {})
+        });
+      }
+    );
+  }
 }

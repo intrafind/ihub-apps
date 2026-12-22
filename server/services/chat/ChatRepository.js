@@ -52,6 +52,7 @@ import { DELEGATE_CHAT_KIND, isDelegateChat, isListableChat } from './chatKinds.
 import { storableOverrides } from '../../../shared/guardrails/overrides.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { AgentChatIndex } from '../agents/agentChats.js';
+import { AgentHandoffStore } from '../agents/agentHandoff.js';
 import { AgentChatTextIndex } from '../agents/chatSearch.js';
 import { ChatCheckpointStore, chatInstanceOf } from './ChatCheckpointStore.js';
 import { MAX_GOAL_DONE_WHEN_CHARS } from '../../../shared/goalRuns.js';
@@ -1645,6 +1646,9 @@ export class ChatRepository {
    *   the agent `appId` (feature `agents`): which version it started with and its kind
    *   (`conversation`, `scheduled`, `handoff`). A new chat whose app is an agent is always
    *   recorded as one, `conversation` when nothing else is said.
+   * @param {Object} [options.handoff] - The chat goes on with a conversation handed over to the
+   *   agent (`agentHandoff.handoffField`): where it came from, never the transcript. Only for a
+   *   new agent chat of kind `handoff`.
    * @returns {Promise<Object|null>} The chat, or null when it cannot be stored.
    */
   async ensureChat({
@@ -1659,7 +1663,8 @@ export class ChatRepository {
     metadata,
     temporary = false,
     parentChatId = null,
-    agent = null
+    agent = null,
+    handoff = null
   } = {}) {
     if (!this._usable(chatId, 'ensureChat') || !ownerId) return null;
     const agentField = isAgentId(appId)
@@ -1703,6 +1708,9 @@ export class ChatRepository {
           ...(temporary === true ? { temporary: true } : {}),
           ...(hasParent ? { kind: DELEGATE_CHAT_KIND, parentChatId } : {}),
           ...(agentField && !hasParent ? { agent: agentField } : {}),
+          ...(agentField?.kind === 'handoff' && !hasParent && handoff && typeof handoff === 'object'
+            ? { handoff: { ...handoff } }
+            : {}),
           ...(origin && typeof origin === 'object' ? { origin: { ...origin } } : {}),
           ...(metadata && typeof metadata === 'object' ? { metadata: { ...metadata } } : {})
         },
@@ -2370,6 +2378,10 @@ export class ChatRepository {
       // transcript. Same rule `put` states — invisible data is worse than a
       // dangling index entry.
       const removedMessages = await this.documents.delete(CHAT_MESSAGES_NAMESPACE, chatId);
+      // The copy of a conversation handed over to the chat (`agentHandoff.js`)
+      // goes before the chat document too: nothing else finds it. Asked of
+      // every chat: the field could be gone from an edited document.
+      await new AgentHandoffStore({ documents: this.documents }).remove(chatId);
       const removedChat = await this.documents.delete(CHATS_NAMESPACE, chatId);
       // The artifacts the transcript referenced, and any it never got to
       // reference. Last, for the same reason the transcript goes before the

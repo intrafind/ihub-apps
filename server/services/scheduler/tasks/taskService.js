@@ -16,7 +16,7 @@
  * @module services/scheduler/tasks/taskService
  */
 import configCache from '../../../configCache.js';
-import { canUserAccessResource } from '../../../utils/authorization.js';
+import { canUserAccessResource, isAdmin } from '../../../utils/authorization.js';
 import { findByIdCaseInsensitive } from '../../../utils/resourceLookup.js';
 import { getLocalizedString } from '../../../utils/localize.js';
 import logger from '../../../utils/logger.js';
@@ -65,6 +65,7 @@ import {
 } from './taskModel.js';
 import { isOwnerSnapshotStale, taskOwnerSnapshot } from './ownerPrincipal.js';
 import { runLimitSettings } from '../../run/limits.js';
+import { chatOnRunService } from '../../run/RunService.js';
 import {
   checkTaskPrincipal,
   isScheduledTasksConfigured,
@@ -128,6 +129,20 @@ export function toolChangeNote(before, after) {
   return notes.length > 0 ? `; ${notes.join(', ')}` : '';
 }
 import { ServiceError } from '../../../utils/ServiceError.js';
+import tokenStorageService from '../../TokenStorageService.js';
+import {
+  getWebhookNonceStore,
+  isWebhookId,
+  newWebhookId,
+  newWebhookSecret,
+  nonceHashOf,
+  publicWebhook,
+  readWebhookHeaders,
+  verifyWebhookSignature,
+  webhookRunId,
+  webhookRunInput,
+  withoutWebhookBody
+} from './taskWebhooks.js';
 import { getRunExecutor, SHUTTING_DOWN } from '../../run/jobs/RunExecutor.js';
 import { scheduledRunSpec } from '../../run/jobs/recipes.js';
 import { refreshTaskOwners } from '../../run/principalRefresh.js';
@@ -375,6 +390,7 @@ export async function detachAgentFromTasks(agentId, { now = Date.now() } = {}) {
     await repository.mutateTask(id, stored => {
       if (stored.agentId !== agentId) return null;
       stored.agentId = null;
+      delete stored.webhook;
       if (stored.status === 'active') {
         holdTask(
           stored,
@@ -679,10 +695,11 @@ export function toPublicTask(task, { language = 'en', settings, admin = false, n
           runCount: task.scheduledRunCount || 0
         }).map(slot => new Date(slot.getTime() + stagger).toISOString())
       : [];
-  const { owner, managed, ...rest } = task;
+  const { owner, managed, webhook, ...rest } = task;
   return {
     ...rest,
     ...(managed ? { managed: publicManaged(managed, { admin }) } : {}),
+    ...(webhook ? { webhook: publicWebhook(webhook) } : {}),
     owner: owner
       ? {
           userId: owner.userId,
@@ -769,7 +786,12 @@ export async function listTasks(user, { language = 'en', agentId } = {}) {
 export async function getTask(user, taskId, { language = 'en' } = {}) {
   const { settings } = assertAvailable();
   const { task } = await loadOwnedTask(user, taskId);
-  return toPublicTask(task, { language, settings });
+  const view = toPublicTask(task, { language, settings });
+  // Whether the caller may add a webhook to it: the task page offers one then. Only
+  // set when true, like the other optional parts of the view, so the view of a task
+  // that cannot have one stays as it was.
+  if (await canAddWebhook(user, task)) view.webhookAllowed = true;
+  return view;
 }
 
 /**
@@ -889,7 +911,10 @@ export async function updateTask(
   const { task } = await getScheduledTaskRepository().mutateTask(taskId, stored => {
     if (stored.ownerId !== ownerId) throw notFound();
     assertNotManaged(stored);
+    const agentBefore = stored.agentId || null;
     applyTaskEdit(stored, fields, { now, settings });
+    // A webhook starts runs as the agent it was added for, never as another.
+    if ((stored.agentId || null) !== agentBefore) delete stored.webhook;
     stored.owner = taskOwnerSnapshot(user, identity.mode);
     return stored;
   });
@@ -1306,7 +1331,7 @@ export async function cancelRun(user, taskId, runId) {
     })
   );
   if (task.activeRun.status !== 'running') announceTaskChanged(taskId);
-  return getScheduledTaskRepository().getRun(taskId, runId);
+  return withoutWebhookBody(await getScheduledTaskRepository().getRun(taskId, runId));
 }
 
 /**
@@ -1320,7 +1345,8 @@ export async function cancelRun(user, taskId, runId) {
 export async function listRuns(user, taskId, { limit, cursor } = {}) {
   assertAvailable();
   await loadOwnedTask(user, taskId);
-  return getScheduledTaskRepository().listRuns(taskId, { limit, cursor });
+  const page = await getScheduledTaskRepository().listRuns(taskId, { limit, cursor });
+  return { ...page, items: (page.items || []).map(withoutWebhookBody) };
 }
 
 /**
@@ -1336,7 +1362,7 @@ export async function getRun(user, taskId, runId) {
   await loadOwnedTask(user, taskId);
   const run = isRunId(runId) ? await getScheduledTaskRepository().getRun(taskId, runId) : null;
   if (!run) throw new ServiceError('RUN_NOT_FOUND', 'Run not found');
-  return run;
+  return withoutWebhookBody(run);
 }
 
 // ── run deletion and retention ──────────────────────────────────────────────
@@ -1605,7 +1631,7 @@ export async function answerApproval(user, taskId, runId, { decision, alwaysAllo
       status: Number.isInteger(error.status) ? error.status : 409
     });
   }
-  return getScheduledTaskRepository().getRun(taskId, runId);
+  return withoutWebhookBody(await getScheduledTaskRepository().getRun(taskId, runId));
 }
 
 /**
@@ -2002,7 +2028,8 @@ export async function adminSetTaskStatus(admin, taskId, status, message) {
  */
 export async function adminListRuns(taskId, { limit, cursor } = {}) {
   if (!isTaskId(taskId)) throw notFound();
-  return getScheduledTaskRepository().listRuns(taskId, { limit, cursor });
+  const page = await getScheduledTaskRepository().listRuns(taskId, { limit, cursor });
+  return { ...page, items: (page.items || []).map(withoutWebhookBody) };
 }
 
 /**
@@ -2055,6 +2082,457 @@ export async function deleteTasksOfOwner(ownerIds) {
     }
   }
   return { tasks, chatsDeleted };
+}
+
+// ── webhooks ───────────────────────────────────────────────────────────────
+
+/**
+ * Whether a task can have a webhook: it runs as a provided agent with its own
+ * identity (`agents/agentIdentity.js`). A webhook call has no person behind
+ * it, so the run must not act as one.
+ *
+ * @param {Object} task
+ * @returns {Promise<boolean>}
+ */
+async function runsAsOwnIdentity(task) {
+  if (!task?.agentId) return false;
+  const [{ getAgentRepository }, { hasOwnIdentity }] = await Promise.all([
+    import('../../agents/AgentRepository.js'),
+    import('../../agents/agentIdentity.js')
+  ]);
+  const repository = getAgentRepository();
+  if (!repository.isAvailable()) return false;
+  const agent = await repository.get(task.agentId).catch(() => null);
+  return hasOwnIdentity(agent);
+}
+
+/** Only an administrator adds a webhook or replaces its secret. */
+function assertWebhookAdmin(user) {
+  if (!isAdmin(user)) {
+    throw new ServiceError(
+      'AGENT_IDENTITY_ADMIN_ONLY',
+      'Only an administrator can add a webhook to a task that runs as an agent with its own identity'
+    );
+  }
+}
+
+const needsOwnIdentity = () =>
+  new ServiceError(
+    'TRIGGER_NEEDS_OWN_IDENTITY',
+    'A webhook can start only a task that runs as a provided agent with its own identity'
+  );
+
+/**
+ * Whether the caller may add a webhook to their task now: the address and
+ * panel of the task page show only then.
+ *
+ * @param {Object} user
+ * @param {Object} task - The stored task.
+ * @returns {Promise<boolean>}
+ */
+export async function canAddWebhook(user, task) {
+  return isAdmin(user) && (await runsAsOwnIdentity(task));
+}
+
+/**
+ * Add a webhook to one of the caller's tasks. The secret is returned here and
+ * when it is replaced, never again.
+ *
+ * @param {Object} user
+ * @param {string} taskId
+ * @returns {Promise<{webhook: Object, secret: string}>}
+ */
+export async function createTaskWebhook(user, taskId) {
+  assertAvailable();
+  assertPrincipal(user);
+  const { task, ownerId } = await loadOwnedTask(user, taskId);
+  assertWebhookAdmin(user);
+  if (!(await runsAsOwnIdentity(task))) throw needsOwnIdentity();
+  const secret = newWebhookSecret();
+  const now = new Date().toISOString();
+  const { task: saved } = await getScheduledTaskRepository().mutateTask(taskId, stored => {
+    if (stored.ownerId !== ownerId) throw notFound();
+    if (stored.agentId !== task.agentId) throw needsOwnIdentity();
+    if (stored.webhook) {
+      throw new ServiceError('WEBHOOK_EXISTS', 'This task already has a webhook');
+    }
+    stored.webhook = {
+      id: newWebhookId(),
+      secret: tokenStorageService.encryptString(secret),
+      createdAt: now,
+      createdBy: { id: String(user.id), name: user.name || user.username || '' },
+      rotatedAt: null
+    };
+    stored.updatedAt = now;
+    return stored;
+  });
+  if (!saved) throw notFound();
+  announceTaskChanged(taskId);
+  return { webhook: publicWebhook(saved.webhook), secret };
+}
+
+/**
+ * Replace the secret of a task's webhook: calls signed with the old one are
+ * refused from now on.
+ *
+ * @param {Object} user
+ * @param {string} taskId
+ * @param {string} webhookId - the webhook the caller means; another id changes nothing
+ * @returns {Promise<{webhook: Object, secret: string}>}
+ */
+export async function rotateTaskWebhookSecret(user, taskId, webhookId) {
+  assertAvailable();
+  assertPrincipal(user);
+  const { ownerId } = await loadOwnedTask(user, taskId);
+  assertWebhookAdmin(user);
+  const secret = newWebhookSecret();
+  const now = new Date().toISOString();
+  const { task: saved } = await getScheduledTaskRepository().mutateTask(taskId, stored => {
+    if (stored.ownerId !== ownerId) throw notFound();
+    // The id is checked before the secret changes: a stale id leaves the live secret as it is.
+    if (!stored.webhook || stored.webhook.id !== webhookId) throw webhookNotFound();
+    stored.webhook = {
+      ...stored.webhook,
+      secret: tokenStorageService.encryptString(secret),
+      rotatedAt: now
+    };
+    stored.updatedAt = now;
+    return stored;
+  });
+  if (!saved) throw notFound();
+  announceTaskChanged(taskId);
+  return { webhook: publicWebhook(saved.webhook), secret };
+}
+
+/**
+ * Remove a task's webhook. Its owner may always do so, admin or not.
+ *
+ * @param {Object} user
+ * @param {string} taskId
+ * @param {string} webhookId - The webhook to remove; another one stays
+ * @returns {Promise<void>}
+ */
+export async function deleteTaskWebhook(user, taskId, webhookId) {
+  assertAvailable();
+  const { ownerId } = await loadOwnedTask(user, taskId);
+  const { task: saved } = await getScheduledTaskRepository().mutateTask(taskId, stored => {
+    if (stored.ownerId !== ownerId) throw notFound();
+    if (!stored.webhook || stored.webhook.id !== webhookId) throw webhookNotFound();
+    delete stored.webhook;
+    stored.updatedAt = new Date().toISOString();
+    return stored;
+  });
+  if (!saved) throw notFound();
+  announceTaskChanged(taskId);
+}
+
+const webhookNotFound = () => new ServiceError('WEBHOOK_NOT_FOUND', 'Webhook not found');
+
+/** A refused call: the error, with the outcome the metric counts. */
+function refusedCall(outcome, code, message) {
+  const error = new ServiceError(code, message);
+  error.webhookOutcome = outcome;
+  return error;
+}
+
+/**
+ * Queue the run of a webhook call, or find it when an earlier delivery of the
+ * same call queued it. Refused while the task runs, or is paused or disabled.
+ *
+ * @param {string} taskId
+ * @param {string} runId - Derived from the call (`webhookRunId`).
+ * @param {Object} input - From `webhookRunInput`.
+ * @param {number} now
+ * @param {Object} verified - The task as the call was checked against: the run
+ *   is queued only while the task has the same webhook, secret and agent.
+ * @returns {Promise<Object>} The run.
+ */
+async function queueWebhookRun(taskId, runId, input, now, verified) {
+  // Deliveries of one call run one after another, across workers: attaching
+  // the run, admitting it and taking it back again never interleave, so no
+  // delivery acknowledges a run another one withdraws.
+  return withWebhookRunLock(runId, lease =>
+    queueWebhookRunLocked(taskId, runId, input, now, verified, lease)
+  );
+}
+
+/** How long a delivery waits for another delivery of the same call. */
+const WEBHOOK_RUN_LOCK = { ttlMs: 30_000, waitMs: 15_000 };
+
+async function withWebhookRunLock(runId, fn) {
+  const { getStorage, readFacet } = await import('../../../storage/bootstrap.js');
+  let locks = null;
+  try {
+    locks = readFacet(getStorage(), 'locks');
+  } catch {
+    locks = null;
+  }
+  if (!locks || typeof locks.withLock !== 'function') return fn(null);
+  try {
+    return await locks.withLock(`webhook-run:${runId}`, fn, WEBHOOK_RUN_LOCK);
+  } catch (error) {
+    if (error?.code !== 'LOCK_TIMEOUT') throw error;
+    throw refusedCall('busy', 'RUN_IN_PROGRESS', 'Another delivery of this call is being taken');
+  }
+}
+
+/**
+ * Whether this delivery still holds the call's lock. A delivery that stalled
+ * past it takes nothing back: the delivery that took the lock over may have
+ * attached or admitted the run meanwhile, and a queued run left over is
+ * handed over by the scheduler.
+ */
+async function stillHolds(lease) {
+  if (!lease || typeof lease.isCurrent !== 'function') return true;
+  try {
+    return (await lease.isCurrent()) === true;
+  } catch {
+    return false;
+  }
+}
+
+async function queueWebhookRunLocked(taskId, runId, input, now, verified, lease = null) {
+  const repository = getScheduledTaskRepository();
+  const refusal = stored => {
+    if (!stored) return refusedCall('not_found', 'WEBHOOK_NOT_FOUND', 'Webhook not found');
+    // Removed, replaced, its secret rotated, or the task moved to another
+    // agent since the call was checked: the call is not for this task now.
+    if (
+      stored.webhook?.id !== verified.webhook.id ||
+      stored.webhook?.secret !== verified.webhook.secret ||
+      (stored.agentId || null) !== (verified.agentId || null)
+    ) {
+      return refusedCall('not_found', 'WEBHOOK_NOT_FOUND', 'Webhook not found');
+    }
+    if (stored.status === 'disabled') {
+      return refusedCall(
+        'inactive',
+        'TASK_DISABLED',
+        stored.statusReason?.message || 'This task is disabled and cannot run'
+      );
+    }
+    if (stored.status === 'paused') {
+      return refusedCall('inactive', 'TASK_PAUSED', 'This task is paused and starts no run');
+    }
+    if (stored.activeRun && stored.activeRun.id !== runId) {
+      return refusedCall('busy', 'RUN_IN_PROGRESS', 'The task is already running');
+    }
+    return null;
+  };
+  let stored = await repository.getRun(taskId, runId);
+  // Started, or ended: an earlier delivery of the call got that far.
+  if (stored && stored.status !== 'queued') return stored;
+  const current = await repository.getTask(taskId);
+  // Queued and attached by an earlier delivery, whose admission may still be
+  // pending: this delivery is acknowledged only once the run is admitted.
+  if (stored && current?.activeRun?.id === runId) return admitWebhookRun(taskId, stored, lease);
+  if (!stored) {
+    const early = refusal(current);
+    if (early) throw early;
+    // The run first, with the call's body, and only then the task's mark: a
+    // task never points at a webhook run that lacks its body.
+    ({ run: stored } = await repository.createRun(
+      newRunDocument(current, {
+        trigger: 'webhook',
+        status: 'queued',
+        now,
+        id: runId,
+        extra: { webhook: input }
+      })
+    ));
+    if (stored.status !== 'queued') return stored;
+  }
+  let runNumber = null;
+  try {
+    await repository.mutateTask(taskId, task => {
+      runNumber = null;
+      // Attached by another delivery first: its run, whatever the task's state now.
+      if (task?.activeRun?.id === runId) return null;
+      const refused = refusal(task);
+      if (refused) throw refused;
+      attachQueuedRun(task, stored);
+      runNumber = task.runNumber;
+      return task;
+    });
+  } catch (error) {
+    // Not attached, so it never runs: the queued run goes, and the call may
+    // be delivered again. A run another delivery attached meanwhile stays.
+    // Under the call's lock no other delivery attaches it meanwhile; a task
+    // that cannot be read keeps the run (the scheduler's sweep finds it).
+    const latest = await repository.getTask(taskId).then(
+      task => ({ task }),
+      () => null
+    );
+    if (latest && latest.task?.activeRun?.id !== runId && (await stillHolds(lease))) {
+      await repository.deleteRun(taskId, runId).catch(() => {});
+    }
+    throw error;
+  }
+  let run = stored;
+  if (runNumber !== null && runNumber !== stored.runNumber) {
+    run = (await repository.mutateRun(taskId, runId, doc => ({ ...doc, runNumber }))) || stored;
+  }
+  return admitWebhookRun(taskId, run, lease);
+}
+
+/**
+ * Admit a queued webhook run to the executor. Every delivery of a call
+ * submits it: the executor admits a run id once, so a duplicate is
+ * acknowledged only when the run holds its place, and a refusal over the
+ * quota reaches every delivery waiting on it.
+ *
+ * @param {string} taskId
+ * @param {Object} run
+ * @param {Object|null} [lease] - The call's lock: a delivery that lost it
+ *   withdraws nothing.
+ * @returns {Promise<Object>} The run.
+ */
+async function admitWebhookRun(taskId, run, lease = null) {
+  const repository = getScheduledTaskRepository();
+  const executor = getRunExecutor();
+  if (executor) {
+    const task = await repository.getTask(taskId);
+    try {
+      await executor.submit(scheduledRunSpec(task || { id: taskId, ownerId: run.ownerId }, run));
+    } catch (error) {
+      if (error?.code === 'RUN_QUEUE_FULL') {
+        if (await stillHolds(lease)) await withdrawQueuedRun(taskId, run.id);
+        throw refusedCall('busy', 'RUN_QUEUE_FULL', error.message || 'Too many runs are waiting');
+      }
+      // Shutting down, or the job exists already (an earlier delivery
+      // submitted it): the run stays queued, and the scheduler owner hands it
+      // over at its next tick.
+      if (error?.code !== SHUTTING_DOWN) {
+        logger.info('A webhook run was not submitted now; the scheduler hands it over', {
+          component: COMPONENT,
+          taskId,
+          code: error?.code || 'unknown'
+        });
+      }
+    }
+  }
+  announceTaskChanged(taskId);
+  return run;
+}
+
+/**
+ * Take a webhook call (`POST /api/schedules/{taskId}/webhooks/{webhookId}`):
+ * check its form, its time and its signature, take it once, and queue the
+ * task's run with the call's body as data. See `taskWebhooks.js`.
+ *
+ * Errors carry `webhookOutcome`, the metric's label.
+ *
+ * @param {Object} call
+ * @param {string} call.taskId
+ * @param {string} call.webhookId
+ * @param {Object} call.headers - `req.headers`
+ * @param {Buffer} call.rawBody
+ * @param {string|null} [call.contentType]
+ * @param {number} [call.now]
+ * @returns {Promise<{run: Object, outcome: 'accepted'|'completed'}>}
+ * @throws {ServiceError}
+ */
+export async function acceptWebhookCall({
+  taskId,
+  webhookId,
+  headers,
+  rawBody,
+  contentType = null,
+  now = Date.now()
+}) {
+  assertAvailable();
+  if (!isTaskId(taskId) || !isWebhookId(webhookId)) {
+    throw refusedCall('not_found', 'WEBHOOK_NOT_FOUND', 'Webhook not found');
+  }
+  const task = await getScheduledTaskRepository().getTask(taskId);
+  if (!task?.webhook || task.webhook.id !== webhookId) {
+    throw refusedCall('not_found', 'WEBHOOK_NOT_FOUND', 'Webhook not found');
+  }
+  const call = readWebhookHeaders(headers, now);
+  if (!call.ok) {
+    throw refusedCall(
+      call.outcome,
+      'WEBHOOK_SIGNATURE_INVALID',
+      call.outcome === 'stale'
+        ? 'The call is too old or dated in the future'
+        : 'The call needs the headers X-iHub-Timestamp, X-iHub-Nonce and X-iHub-Signature in their form'
+    );
+  }
+  let secret = null;
+  try {
+    secret = tokenStorageService.decryptString(task.webhook.secret);
+  } catch {
+    secret = null;
+  }
+  if (!verifyWebhookSignature(secret, call, rawBody)) {
+    throw refusedCall('bad_signature', 'WEBHOOK_SIGNATURE_INVALID', 'The signature does not match');
+  }
+  if (!chatOnRunService()) {
+    // Without the run service a run has no context: it could not start
+    // tainted, so no webhook call is taken (`taskExecution.js` refuses it too).
+    throw refusedCall(
+      'inactive',
+      'TRIGGER_NEEDS_OWN_IDENTITY',
+      'Webhook calls are turned off while runs do not use the run service'
+    );
+  }
+  if (!(await runsAsOwnIdentity(task))) {
+    throw refusedCall(
+      'inactive',
+      'TRIGGER_NEEDS_OWN_IDENTITY',
+      'The task no longer runs as an agent with its own identity'
+    );
+  }
+  const nonces = getWebhookNonceStore();
+  if (!nonces.isAvailable()) {
+    throw new ServiceError('SCHEDULED_TASKS_UNAVAILABLE', 'Webhook calls cannot be taken now');
+  }
+  const nonceHash = nonceHashOf(call.nonce);
+  const runId = webhookRunId(webhookId, call.timestampMs, nonceHash);
+  const claim = await nonces.claim({
+    webhookId,
+    nonceHash,
+    taskId,
+    runId,
+    timestampMs: call.timestampMs
+  });
+  if (!claim.created && claim.nonce?.done === true) {
+    throw refusedCall('replayed', 'WEBHOOK_REPLAYED', 'This call was already taken');
+  }
+  const nonce = claim.nonce || {
+    webhookId,
+    taskId,
+    runId,
+    expiresAt: new Date(call.timestampMs).toISOString()
+  };
+  let run;
+  try {
+    run = await queueWebhookRun(
+      taskId,
+      nonce.runId || runId,
+      webhookRunInput(rawBody, { contentType, now }),
+      now,
+      task
+    );
+  } catch (error) {
+    // Nothing started: the sender may deliver the call again.
+    if (claim.created && error?.webhookOutcome) {
+      await nonces.release(webhookId, nonceHash).catch(() => {});
+    }
+    throw error;
+  }
+  await nonces.markDone(nonce, nonceHash);
+  return { run: withoutWebhookBody(run), outcome: claim.created ? 'accepted' : 'completed' };
+}
+
+/**
+ * The scheduler's sweep of the nonces too old to matter.
+ *
+ * @param {number} [now]
+ * @returns {Promise<number>}
+ */
+export async function sweepWebhookNonces(now = Date.now()) {
+  return getWebhookNonceStore().sweep(now);
 }
 
 // ── memory ─────────────────────────────────────────────────────────────────

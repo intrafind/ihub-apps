@@ -24,7 +24,14 @@ jest.mock('react-i18next', () => ({
   })
 }));
 const mockNavigate = jest.fn();
-jest.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate }));
+jest.mock('react-router-dom', () => ({
+  useNavigate: () => mockNavigate,
+  Link: ({ to, children, ...props }) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
+  )
+}));
 jest.mock('../../../client/src/shared/components/Icon', () => ({
   __esModule: true,
   default: () => null
@@ -103,6 +110,22 @@ describe('chatHeaderMenuItems', () => {
     expect(items[1]).toMatchObject({ checked: true });
     expect(items[0].checked).toBeUndefined();
   });
+
+  it('offers the handoff to an agent before deleting, only when the page passes it', () => {
+    const onHandOff = jest.fn();
+    expect(
+      chatHeaderMenuItems({ t, show: { deleteChat: true }, handlers: {} }).map(item => item.id)
+    ).toEqual(['deleteChat']);
+    const items = chatHeaderMenuItems({
+      t,
+      show: { handoff: true, deleteChat: true },
+      handlers: { handoff: onHandOff }
+    });
+    expect(items.map(item => item.id)).toEqual(['handoff', 'deleteChat']);
+    expect(items[0].label).toBe('Hand over to an agent');
+    items[0].onSelect();
+    expect(onHandOff).toHaveBeenCalled();
+  });
 });
 
 describe('ChatPageHeader', () => {
@@ -122,6 +145,23 @@ describe('ChatPageHeader', () => {
     render(<ChatPageHeader {...baseProps} conversationTitle={null} chatStored={false} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Chat' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Rename chat' })).not.toBeInTheDocument();
+  });
+
+  it('links the name of an agent to its page, under the title and as the heading', () => {
+    const agent = { id: 'agt_1', name: 'Weekly report', agent: { id: 'agt_1', version: 1 } };
+    const props = { ...baseProps, app: agent, title: agent.name, appId: agent.id };
+    const { rerender } = render(<ChatPageHeader {...props} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Trip to Paris' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Weekly report' })).toHaveAttribute(
+      'href',
+      '/agents/agt_1'
+    );
+    expect(screen.queryByTestId('chat-header-app')).not.toBeInTheDocument();
+
+    rerender(<ChatPageHeader {...props} conversationTitle={null} chatStored={false} />);
+    const heading = screen.getByRole('heading', { level: 1, name: 'Weekly report' });
+    expect(heading.querySelector('a')).toHaveAttribute('href', '/agents/agt_1');
+    expect(screen.queryByTestId('chat-header-app')).not.toBeInTheDocument();
   });
 
   it('renames the chat on Enter and shows the stored title', async () => {

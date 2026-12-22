@@ -8,7 +8,12 @@
 import { EventEmitter } from 'events';
 import { jest } from '@jest/globals';
 import configCache from '../configCache.js';
-import { auditLogger, deriveResource, redact } from '../middleware/auditLogger.js';
+import {
+  auditBodySummary,
+  auditLogger,
+  deriveResource,
+  redact
+} from '../middleware/auditLogger.js';
 
 function makeReqRes({
   method = 'POST',
@@ -113,5 +118,22 @@ describe('redact', () => {
     expect(out.list[1].fine).toBe(2);
     expect(out.privateKey).toBe('***REDACTED***');
     expect(out.authorization).toBe('***REDACTED***');
+  });
+});
+
+describe('auditBodySummary', () => {
+  test('keeps only the size of raw bytes, never their content', () => {
+    const summary = auditBodySummary(Buffer.from('{"token":"secret-value"}'));
+    expect(summary).toBe(' bytes=24');
+    expect(summary).not.toContain('secret');
+    expect(auditBodySummary(Buffer.alloc(0))).toBe('');
+  });
+
+  test('keeps a redacted JSON body', () => {
+    expect(auditBodySummary({ name: 'x', password: 'p' })).toBe(
+      ' body={"name":"x","password":"***REDACTED***"}'
+    );
+    expect(auditBodySummary({})).toBe('');
+    expect(auditBodySummary(undefined)).toBe('');
   });
 });

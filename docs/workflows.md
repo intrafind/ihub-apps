@@ -84,7 +84,11 @@ Open **Admin → Workflows → New workflow** to build a workflow from steps. It
 - **Remove** removes a step, and a For each with the steps inside it. While another step uses its result, the editor asks you to change that step first.
 - A field that uses an earlier result, such as the documents an **Extract data** step reads, is a list: **Use result of step…** offers the inputs of **Start**, the results of the steps above, and inside a For each the entry it goes through. You never type a reference.
 - Each form shows the fields a step needs first. **Options** holds the rest, such as the model or what happens when one entry fails. A step that is still missing a field says so in the list.
-- **Tools it may use** of an **Agent step** takes the integrations it may use (`jira`), one action of one (`jira:search`), and `web-search` for web search. With `web-search` the step searches as an app with web search on: with the model's own search where its provider has one, else with the first search engine the person may use, and it can open the pages it finds. A personal workflow names its search engine instead.
+- **Model** is a list of the models you may use. **Default model of the installation** is the first entry. A model that is not available any more stays in the step, marked, until you pick another.
+- **Tools it may use** of an **Agent step**: select **Choose tools** and tick what the step may use. The list has a search. Tick an integration for all its actions, or open **Actions** and tick single ones.
+- **Web search** in that list lets the step search as an app with web search on: with the model's own search where its provider has one, else with the first search engine the person may use. The step can also open the pages it finds. A personal workflow names its search engine instead.
+- The file stores these tools as `jira` (all actions), `jira:search` (one action) and `web-search`.
+- **Action** of an **Action** step is a list of the actions of the installed integrations.
 - Every **Write result** step at the top level is a result of the workflow: the run returns its file.
 - **Workflow** at the top sets the name, the description and **Sub-agents**: how much the Agent steps may hand to sub-agents (`delegation`).
 

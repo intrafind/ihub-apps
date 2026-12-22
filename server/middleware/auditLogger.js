@@ -90,6 +90,29 @@ export function redact(value) {
   return value;
 }
 
+/**
+ * The part of a request body the fallback audit entry keeps at verbosity
+ * `request` or `full`: a JSON or form body, redacted and cut. Raw bytes (a
+ * webhook call's body, an upload) are never written: only their size.
+ *
+ * @param {*} body - `req.body`
+ * @returns {string} empty when nothing is kept
+ */
+export function auditBodySummary(body) {
+  if (Buffer.isBuffer(body)) {
+    // byteLength, not .length: the value comes from the request, and only a
+    // Buffer reaches this line.
+    const size = Buffer.byteLength(body);
+    return size > 0 ? ` bytes=${size}` : '';
+  }
+  if (!body || typeof body !== 'object' || Object.keys(body).length === 0) return '';
+  try {
+    return ` body=${JSON.stringify(redact(body)).slice(0, 500)}`;
+  } catch {
+    return '';
+  }
+}
+
 export function auditLogger() {
   return (req, res, next) => {
     const action = METHOD_ACTION[req.method];
@@ -118,17 +141,8 @@ export function auditLogger() {
         const result = res.statusCode < 400 ? 'success' : 'failure';
 
         let summary = `${req.method} ${path.split('?')[0]} -> ${res.statusCode}`;
-        if (
-          (verbosity === 'request' || verbosity === 'full') &&
-          req.body &&
-          typeof req.body === 'object' &&
-          Object.keys(req.body).length > 0
-        ) {
-          try {
-            summary += ` body=${JSON.stringify(redact(req.body)).slice(0, 500)}`;
-          } catch {
-            // ignore body serialization issues
-          }
+        if (verbosity === 'request' || verbosity === 'full') {
+          summary += auditBodySummary(req.body);
         }
 
         logAudit({ req, action, resource, resourceId, summary, result, requestId });

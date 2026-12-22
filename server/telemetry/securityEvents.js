@@ -12,8 +12,11 @@
  * @module telemetry/securityEvents
  */
 
-/** Audit resources whose changes alter who may do what. */
-const PERMISSION_RESOURCES = new Set(['group', 'credential']);
+/**
+ * Audit resources whose changes alter who may do what; `agentConsent` lets an
+ * agent act without asking when nobody is present, or withdraws that.
+ */
+const PERMISSION_RESOURCES = new Set(['group', 'credential', 'agentConsent']);
 /** Audit resources of OAuth clients (iHub as authorization server). */
 const OAUTH_CLIENT_RESOURCES = new Set(['oauthClient', 'oauthCimdClient', 'oauthCimd']);
 /** Audit resources of sharing something with others. */

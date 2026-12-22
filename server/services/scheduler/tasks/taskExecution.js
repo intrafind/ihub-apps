@@ -81,10 +81,12 @@ import { offeredToolsOf, webSearchToolIds } from './taskTools.js';
 import { isMemoryOn } from './taskMemory.js';
 import { prepareRunMemory, settleMemoryMarker } from './runMemory.js';
 import { composeTaskMemory, ownerMessagesAfterPreviousRun, sumUsage } from './memoryComposer.js';
+import { chatIsTainted } from '../../run/chatTaint.js';
 import { announceTaskChanged } from './taskEvents.js';
 import { loadTaskPromptFiles, withTaskFiles } from '../../chatFiles/taskFiles.js';
 import { refreshTaskFiles } from '../../chatFiles/fileSources.js';
 import { currentPolicy, deleteRunChat, pruneTaskRuns } from './taskService.js';
+import { insertAfterInstructions, webhookCallMessages } from './taskWebhooks.js';
 import { resolveRunScopes } from './taskScopes.js';
 import { assembleTurn } from '../../run/assemble/fromApp.js';
 import { scheduledRunContext } from '../../run/principalResolver.js';
@@ -132,17 +134,18 @@ class RunFailure extends Error {
  * `scheduledRun`, as before.
  *
  * @param {Object} owner - the owner's resolved principal
- * @param {{taskId: string, runId: string}} schedule
+ * @param {{taskId: string, runId: string, agent?: Object|null}} schedule - `agent`: the agent
+ *   the task runs as (`{ id, version }`), once it is known
  * @returns {{user: Object, context: Readonly<Object>|null}}
  * @throws {RunFailure} when no context can be built for the owner
  */
-function runPrincipalOf(owner, { taskId, runId }) {
+function runPrincipalOf(owner, { taskId, runId, agent = null, origin = 'schedule' }) {
   if (!chatOnRunService()) {
     // Only this run's own task may be changed from inside it; see the tools.
     owner.scheduledRun = { taskId, runId };
     return { user: owner, context: null };
   }
-  const scheduled = scheduledRunContext(owner, { taskId, runId });
+  const scheduled = scheduledRunContext(owner, { taskId, runId, agent, origin });
   if (!scheduled.ok) throw new RunFailure('failed', scheduled.code, scheduled.message);
   return { user: scheduled.context.principal, context: scheduled.context };
 }
@@ -425,6 +428,24 @@ async function openAgentRunChat({ repository, agent, task, run, title, content, 
  * @param {string} chatId
  * @returns {Promise<{endState: string, result: string|null}|null>}
  */
+/**
+ * Whether the previous run's result may enter the next run's prompt: not from
+ * a webhook run, and not from a chat a tainted run wrote into.
+ *
+ * @param {Object} repository - The chat repository
+ * @param {Object} lastRun - `task.lastRun`
+ * @returns {Promise<boolean>}
+ */
+export async function previousResultMayCarry(repository, lastRun) {
+  if (!lastRun?.chatId || lastRun.trigger === 'webhook') return false;
+  try {
+    const chat = await repository.getChat(lastRun.chatId);
+    return !chatIsTainted(chat);
+  } catch {
+    return false;
+  }
+}
+
 async function agentEndOf(repository, chatId) {
   try {
     const stored = await repository.getMessages(chatId);
@@ -485,7 +506,7 @@ function endOfAbort(signal, cause, at) {
 }
 
 /** The closed set of `ihub.trigger.type` values on `scheduled_task.run`. */
-const SCHEDULED_TRIGGERS = new Set(['schedule', 'manual', 'catch_up']);
+const SCHEDULED_TRIGGERS = new Set(['schedule', 'manual', 'catch_up', 'webhook']);
 
 /** A run's trigger as a span attribute value, `other` outside the closed set. */
 function scheduledTriggerOf(trigger) {
@@ -754,9 +775,34 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     // Who the run's chat belongs to: the owner, or the agent's own identity,
     // whose chats the users named in its chat access read.
     let chatOwner = { ownerId: task.ownerId, identityMode: task.owner?.identityMode || 'default' };
+    // The context names the agent the run belongs to: only then does the taint
+    // gate hold its external writes after outside content. The agent is known
+    // only now, so the context is built again.
+    // What the agent can reach in this run, as its consent must cover it: the
+    // stored agent with the person's own settings, fixed for the whole run.
+    const runAgent = agent ? (await import('../../agents/consent.js')).runAgentOf(agent) : null;
+    // A run a webhook call started starts tainted: the call's body is data
+    // from outside (`taskWebhooks.js`).
+    const origin = run.trigger === 'webhook' ? 'webhook' : 'schedule';
     if (identity) {
-      ({ user, context } = runPrincipalOf(identity, { taskId, runId }));
+      ({ user, context } = runPrincipalOf(identity, { taskId, runId, agent: runAgent, origin }));
       chatOwner = await identityChatOwner(identity);
+    } else if (runAgent && context) {
+      ({ user, context } = runPrincipalOf(owner.user, { taskId, runId, agent: runAgent, origin }));
+    }
+    if (
+      run.trigger === 'webhook' &&
+      (!identity || !context || typeof run.webhook?.body !== 'string')
+    ) {
+      // Only an agent's own identity runs what a webhook brings, and only with
+      // the call's body: nothing else is started for it. Without a run context
+      // (the run service switched off) the run could not start tainted, and the
+      // gate that holds its external writes would not apply: it is not started.
+      throw new RunFailure(
+        'failed',
+        'TRIGGER_NEEDS_OWN_IDENTITY',
+        'A webhook call starts only a task that runs as an agent with its own identity'
+      );
     }
 
     // Messages: the instructions (first turn), or the stored conversation plus
@@ -842,10 +888,19 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       );
     }
     appendSystemNote(prepared.llmMessages, UNATTENDED_NOTE);
+    // The call's body enters after the task's instructions, as the result of
+    // a call the model did not make: data, never a message of the person.
+    if (run.trigger === 'webhook') {
+      insertAfterInstructions(prepared.llmMessages, webhookCallMessages(run, context));
+    }
     if (agent && !continuation) {
-      const previous = task.lastRun?.chatId
-        ? await agentEndOf(chatRepository, task.lastRun.chatId)
-        : null;
+      // The previous result is carried over only from a run that read nothing
+      // from outside: a webhook run's answer, or one a tainted run wrote, would
+      // reach this run untainted. Its status is still noted.
+      const carry = task.lastRun?.chatId
+        ? await previousResultMayCarry(chatRepository, task.lastRun)
+        : false;
+      const previous = carry ? await agentEndOf(chatRepository, task.lastRun.chatId) : null;
       appendSystemNote(prepared.llmMessages, lastRunNote(task.lastRun, previous?.result || null));
     }
     if (staleTaskFiles.length > 0) {
