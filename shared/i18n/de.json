@@ -12018,7 +12018,9 @@
         "readerUsers": "Personen (Benutzernamen oder E-Mail-Adressen, durch Kommas getrennt)",
         "readerUsersPlaceholder": "zum Beispiel jane.doe, max.mustermann",
         "readerGroups": "Gruppen"
-      }
+      },
+      "addGroup": "Gruppe hinzufügen",
+      "searchGroups": "Gruppen suchen"
     },
     "modelRouting": {
       "coverage": {
@@ -18173,7 +18175,8 @@
         "approvalCoversChanges": "Meine Freigabe gilt auch für Änderungen, die der Agent während des Laufs macht",
         "approvalCoversChangesHint": "Der Agent kann Schritte, die noch nicht begonnen haben, ändern, ohne Sie erneut zu fragen.",
         "approvalFixedHint": "Ein Plan läuft so, wie Sie ihn freigegeben haben: Der Agent kann ihn während des Laufs nicht ändern.",
-        "approvalScheduledWarning": "Geplante Läufe warten jedes Mal auf Sie."
+        "approvalScheduledWarning": "Geplante Läufe warten jedes Mal auf Sie.",
+        "searchWorkflows": "Workflows suchen"
       },
       "sections": {
         "about": "Über den Agenten"
@@ -18185,8 +18188,35 @@
         "projects": "Projekte, aus denen er antwortet",
         "projectsHint": "Höchstens {{max}}. Der Agent findet Dokumente nur in Projekten, die Sie nutzen dürfen.",
         "integrations": "Angebundene Systeme",
-        "integrationsHint": "Höchstens {{max}}, jedes mit höchstens {{maxActions}} Aktionen. Der Agent bekommt nur die Aktionen, die Sie einschalten."
-      }
+        "integrationsHint": "Höchstens {{max}}, jedes mit höchstens {{maxActions}} Aktionen.",
+        "webSearchHint": "Findet und liest Seiten im Web.",
+        "uploadHint": "Liest die Dateien, die Sie einem Chat hinzufügen.",
+        "skillsHint": "Nutzt die Skills, die Sie nutzen dürfen, wenn eine Aufgabe sie braucht.",
+        "addProject": "Projekt hinzufügen",
+        "projectsFull": "Ein Agent kann höchstens {{max}} Projekte nutzen.",
+        "projectsLoadFailed": "Ihre Projekte konnten nicht geladen werden.",
+        "addSystem": "System hinzufügen",
+        "searchSystems": "Systeme suchen",
+        "systemsFull": "Ein Agent kann höchstens {{max}} angebundene Systeme nutzen.",
+        "integrationsLoadFailed": "Die angebundenen Systeme konnten nicht geladen werden.",
+        "systemGone": "Sie können dieses System nicht mehr nutzen.",
+        "actionTotal_one": "{{count}} Aktion",
+        "actionTotal_other": "{{count}} Aktionen",
+        "actionsCount": "{{on}} von {{total}} Aktionen an",
+        "chooseActions": "Aktionen",
+        "chooseActionsOf": "Aktionen von {{name}} auswählen",
+        "actionsTitle": "Aktionen von {{name}}",
+        "actionsHint": "Der Agent kann nur die Aktionen aufrufen, die Sie einschalten, höchstens {{max}}.",
+        "searchActions": "Aktionen suchen",
+        "allOn": "Alle einschalten",
+        "allOff": "Alle ausschalten",
+        "noActions": "Schalten Sie mindestens eine Aktion ein oder entfernen Sie das System.",
+        "apply": "Übernehmen"
+      },
+      "defaultModelHint": "Das Modell, das Ihre Administration als Standard festgelegt hat.",
+      "searchModels": "Modelle suchen",
+      "modelWithoutTools": "Dieses Modell kann keine Tools aufrufen. Solange die Websuche oder ein angebundenes System eingeschaltet ist, antwortet der Agent mit einem anderen Modell.",
+      "modelsLoadFailed": "Die Modelle konnten nicht geladen werden."
     },
     "endState": {
       "done": "Erledigt",
@@ -18422,5 +18452,11 @@
     "previous": "Vorherige Folie",
     "endShow": "Beenden (Esc)",
     "noPlan": "Für diese Präsentation gibt es keine Vorschau: Sie wurde nicht aus Folien erstellt, die iHub geschrieben hat. Laden Sie sie herunter, um sie zu öffnen."
+  },
+  "searchPicker": {
+    "search": "Suchen",
+    "noMatches": "Keine Treffer.",
+    "empty": "Es gibt nichts zur Auswahl.",
+    "remove": "{{name}} entfernen"
   }
 }

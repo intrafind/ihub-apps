@@ -1,17 +1,19 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Switch from '../../../shared/components/Switch';
-import ConnectedSystemsField, {
-  CheckboxSwitch
-} from '../../../shared/components/ConnectedSystemsField';
+import { MultiPickerField } from '../../../shared/components/PickerFields';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
+import ProjectPicker from '../../projects/components/ProjectPicker';
 import { fetchUserIntegrations } from '../../../api/userIntegrationsApi';
 import { fetchProjects } from '../../../api/endpoints/projects';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { USER_APP_LIMITS } from '../../../../../shared/userAppContent.js';
+import AgentSystemsField from './AgentSystemsField';
+import EditorCard from './EditorCard';
+import LoadFailed from './LoadFailed';
 
 /** Installations an agent never binds itself: web search has its own switch. */
 const NOT_BOUND = new Set(['ihub']);
@@ -39,11 +41,33 @@ export function agentSystemsOf(integrations) {
     .map(entry => ({ id: entry.id, label: entry.name || entry.id, actions: entry.actions }));
 }
 
+/** Loads a list once; `failed` says that it could not be loaded, `retry` loads it again. */
+function useList(load, enabled = true) {
+  const [state, setState] = useState({ items: [], loaded: false, failed: false });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let active = true;
+    load()
+      .then(
+        list =>
+          active &&
+          setState({ items: Array.isArray(list) ? list : [], loaded: true, failed: false })
+      )
+      .catch(() => active && setState({ items: [], loaded: false, failed: true }));
+    return () => {
+      active = false;
+    };
+  }, [load, enabled, attempt]);
+  return { ...state, retry: () => setAttempt(value => value + 1) };
+}
+
 /**
- * "What it can use": web search, files, projects, skills and connected
- * systems with the actions the agent may call. A system or project the agent
- * is bound to and the person can no longer see stays listed under its id, so
- * it can be switched off.
+ * "What it can use": web search, files, skills, projects and connected systems
+ * with the actions the agent may call. Only what was picked shows; the lists of
+ * everything there is open on demand and can be searched. A system or project
+ * the agent is bound to and the person can no longer see stays listed under its
+ * id, so it can be taken out.
  *
  * @param {Object} props
  * @param {{webSearch: boolean, upload: boolean, skills: boolean,
@@ -55,110 +79,98 @@ export default function AgentToolsSection({ form, set }) {
   const flags = useFeatureFlags();
   const skillsOn = flags.isEnabled('skills', false);
   const projectsOn = flags.isEnabled('projects', true);
-  const [integrations, setIntegrations] = useState([]);
-  const [projects, setProjects] = useState([]);
+  const integrations = useList(fetchUserIntegrations);
+  const projects = useList(fetchProjects, projectsOn);
 
-  useEffect(() => {
-    let active = true;
-    fetchUserIntegrations()
-      .then(list => active && setIntegrations(list))
-      .catch(() => active && setIntegrations([]));
-    return () => {
-      active = false;
-    };
-  }, []);
+  const systems = useMemo(() => agentSystemsOf(integrations.items), [integrations.items]);
+  const linkedIds = useMemo(() => form.projects.map(link => link.id), [form.projects]);
+  const projectOptions = useMemo(
+    () =>
+      projects.items.map(project => ({
+        id: project.id,
+        label: getLocalizedContent(project.name, i18n.language) || project.id
+      })),
+    [projects.items, i18n.language]
+  );
+  const projectsFull = linkedIds.length >= USER_APP_LIMITS.projects;
+  const showProjects =
+    projectsOn && (projects.items.length > 0 || projects.failed || linkedIds.length > 0);
+  const showSystems = systems.length > 0 || integrations.failed || form.integrations.length > 0;
 
-  useEffect(() => {
-    if (!projectsOn) return undefined;
-    let active = true;
-    fetchProjects()
-      .then(list => active && setProjects(Array.isArray(list) ? list : []))
-      .catch(() => active && setProjects([]));
-    return () => {
-      active = false;
-    };
-  }, [projectsOn]);
-
-  const available = agentSystemsOf(integrations);
-  const systems = [
-    ...available,
-    ...form.integrations
-      .filter(binding => !available.some(system => system.id === binding.id))
-      .map(binding => ({ id: binding.id, label: binding.id, actions: binding.actions }))
+  const switches = [
+    { key: 'webSearch', label: t('agents.editor.webSearch') },
+    { key: 'upload', label: t('agents.editor.upload') },
+    ...(skillsOn ? [{ key: 'skills', label: t('agents.editor.tools.skills') }] : [])
   ];
-  const linkedIds = form.projects.map(link => link.id);
-  const listedProjects = [
-    ...projects,
-    ...linkedIds
-      .filter(id => !projects.some(project => project.id === id))
-      .map(id => ({ id, name: id }))
-  ];
-  const toggleProject = (id, checked) => {
-    const ids = checked
-      ? [...linkedIds.filter(other => other !== id), id].slice(0, USER_APP_LIMITS.projects)
-      : linkedIds.filter(other => other !== id);
-    set('projects')(ids.map(entry => ({ id: entry })));
-  };
 
   return (
-    <section aria-labelledby="agent-tools-title" className="space-y-4">
-      <div>
-        <h2 id="agent-tools-title" className="text-base font-semibold text-fg">
-          {t('agents.editor.tools.title')}
-        </h2>
-        <p className="mt-0.5 text-xs text-fg-tertiary">{t('agents.editor.tools.hint')}</p>
-      </div>
-      <div className="space-y-3">
-        <Switch
-          checked={form.webSearch}
-          onChange={set('webSearch')}
-          label={t('agents.editor.webSearch')}
-        />
-        <Switch checked={form.upload} onChange={set('upload')} label={t('agents.editor.upload')} />
-        {skillsOn && (
+    <EditorCard
+      id="agent-tools-title"
+      title={t('agents.editor.tools.title')}
+      hint={t('agents.editor.tools.hint')}
+    >
+      <div className="space-y-4">
+        {switches.map(({ key, label }) => (
           <Switch
-            checked={form.skills}
-            onChange={set('skills')}
-            label={t('agents.editor.tools.skills')}
+            key={key}
+            checked={form[key]}
+            onChange={set(key)}
+            label={label}
+            description={t(`agents.editor.tools.${key}Hint`)}
+            labelPosition="start"
           />
-        )}
+        ))}
       </div>
 
-      {projectsOn && listedProjects.length > 0 && (
-        <fieldset className="space-y-2" data-testid="agent-projects">
-          <legend className="text-sm font-medium text-fg">
-            {t('agents.editor.tools.projects')}
-          </legend>
-          <p className="text-xs text-fg-tertiary">
-            {t('agents.editor.tools.projectsHint', { max: USER_APP_LIMITS.projects })}
-          </p>
-          {listedProjects.map(project => (
-            <CheckboxSwitch
-              key={project.id}
-              checked={linkedIds.includes(project.id)}
-              onChange={checked => toggleProject(project.id, checked)}
-              label={getLocalizedContent(project.name, i18n.language) || project.id}
-              disabled={
-                !linkedIds.includes(project.id) && linkedIds.length >= USER_APP_LIMITS.projects
-              }
+      {showProjects && (
+        <div className="border-t border-line pt-5">
+          <MultiPickerField
+            testId="agent-projects"
+            label={t('agents.editor.tools.projects')}
+            hint={t('agents.editor.tools.projectsHint', { max: USER_APP_LIMITS.projects })}
+            addLabel={t('agents.editor.tools.addProject')}
+            icon="folder"
+            options={projectOptions}
+            selectedIds={linkedIds}
+            onChange={ids => set('projects')(ids.map(id => ({ id })))}
+            max={USER_APP_LIMITS.projects}
+            fullText={t('agents.editor.tools.projectsFull', { max: USER_APP_LIMITS.projects })}
+            renderPicker={picker => (
+              <ProjectPicker
+                {...picker}
+                projects={projects.items}
+                isDisabled={project => projectsFull && !linkedIds.includes(project.id)}
+                describe={project => getLocalizedContent(project.description, i18n.language) || ''}
+              />
+            )}
+          />
+          {projects.failed && (
+            <LoadFailed
+              text={t('agents.editor.tools.projectsLoadFailed')}
+              onRetry={projects.retry}
             />
-          ))}
-        </fieldset>
+          )}
+        </div>
       )}
 
-      <ConnectedSystemsField
-        systems={systems}
-        bindings={form.integrations}
-        onChange={set('integrations')}
-        legend={t('agents.editor.tools.integrations')}
-        help={t('agents.editor.tools.integrationsHint', {
-          max: USER_APP_LIMITS.integrations,
-          maxActions: USER_APP_LIMITS.integrationActions
-        })}
-        testIdPrefix="agent-system"
-        max={USER_APP_LIMITS.integrations}
-        maxActions={USER_APP_LIMITS.integrationActions}
-      />
-    </section>
+      {showSystems && (
+        <div className="border-t border-line pt-5">
+          <AgentSystemsField
+            systems={systems}
+            loaded={integrations.loaded}
+            bindings={form.integrations}
+            onChange={set('integrations')}
+            max={USER_APP_LIMITS.integrations}
+            maxActions={USER_APP_LIMITS.integrationActions}
+          />
+          {integrations.failed && (
+            <LoadFailed
+              text={t('agents.editor.tools.integrationsLoadFailed')}
+              onRetry={integrations.retry}
+            />
+          )}
+        </div>
+      )}
+    </EditorCard>
   );
 }
