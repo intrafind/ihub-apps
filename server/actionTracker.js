@@ -123,6 +123,17 @@ export class ActionTracker extends EventEmitter {
     };
   }
 
+  /**
+   * Whether a stream watches `runId` on this worker or another one.
+   *
+   * @param {string} runId
+   * @returns {boolean}
+   */
+  isRunWatched(runId) {
+    if (typeof runId !== 'string' || !runId) return false;
+    return (watchedRuns.get(runId) || 0) > 0 || hasRemote(RUN_WATCH_PRESENCE, runId);
+  }
+
   _relayToWatchers(payload) {
     if (!payload || typeof payload !== 'object') return;
     if (payload.event === 'workflow.subworkflow.start') {

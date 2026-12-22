@@ -14,8 +14,13 @@
 name: Response shapes
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  # Called by pr.yml for a pull request, with the changed areas classified once.
+  workflow_call:
+    inputs:
+      server:
+        description: 'server/, shared/ or docker/ changed'
+        type: string
+        default: 'true'
   workflow_dispatch:
 
 permissions:
@@ -26,19 +31,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Changed areas
-    if: github.event_name == 'pull_request'
-    uses: $/.github/workflows/changed-areas.yml
-    permissions:
-      contents: read
-      pull-requests: read
-
   response-shapes:
     name: Response shapes
-    needs: changes
     # Only when the server changed.
-    if: ${{ !cancelled() && needs.changes.outputs.server != 'false' }}
+    if: ${{ !cancelled() && inputs.server != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -52,14 +48,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '26'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm run install:all
+      - name: Set up Node.js and dependencies
+        uses: $/.github/actions/setup-node-deps
 
       - name: Compare the answers with the snapshot
         run: npm run check:response-shapes

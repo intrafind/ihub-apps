@@ -89,7 +89,9 @@ export async function createPptx(spec, { app, template, templateFile = null } = 
     applied.assets = { powerpointTemplate: templateFile.buffer };
     applied.spec = {
       ...applied.spec,
-      templateMode: templateFile.mode === 'append' ? 'append' : 'styles_only'
+      templateMode: templateFile.mode === 'append' ? 'append' : 'styles_only',
+      // The admin's notes are about the company template's layouts, not this deck's.
+      hiddenLayouts: []
     };
     applied.templateId = null;
   }

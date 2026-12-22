@@ -82,6 +82,10 @@
     "subAgents_one": "{{count}} Sub-Agent arbeitet",
     "subAgents_other": "{{count}} Sub-Agenten arbeiten",
     "allScheduled": "Alle geplanten Aufgaben",
+    "tabs": {
+      "now": "Jetzt"
+    },
+    "views": "Ansichten der Aktivität",
     "approvalsIntro": "Workflows fragen eine Gruppe, zu der Sie gehören. Eine Antwort eines beliebigen Mitglieds setzt den Lauf fort.",
     "approvalWorkflow": "Workflow: {{name}}"
   },
@@ -3954,7 +3958,9 @@
       "disclaimer": "Haftungsausschluss",
       "artifacts": "Artefakte",
       "limits": "Limits & Aufbewahrung",
-      "guardrails": "Guardrails"
+      "announcements": "Ankündigungen",
+      "guardrails": "Guardrails",
+      "opensearch": "OpenSearch"
     },
     "mcp": {
       "common": {
@@ -7856,7 +7862,8 @@
           "observed": "Nur protokolliert",
           "overridden": "Trotzdem gesendet",
           "errors": "Fehler und Zeitüberschreitungen",
-          "people": "Personen"
+          "people": "Personen",
+          "masked": "Maskiert"
         },
         "overTime": "Ereignisse im Zeitverlauf",
         "overTimeHelp": "„Nur protokolliert“ zählt, was Guardrails im Beobachtungsmodus gefunden haben: worauf sie reagiert hätten.",
@@ -9252,7 +9259,7 @@
         "word": "Word-Vorlage",
         "wordHelp": "Laden Sie Ihre Word-Vorlage hoch (.dotx oder .docx). Ihre Formatvorlagen, Kopf- und Fußzeilen (Logo, Briefpapier, Seitenzahlen), Seiteneinrichtung und ihr Design werden verwendet. Schreiben Sie {{placeholders}} hinein, wo Text eingesetzt werden soll.",
         "powerpoint": "PowerPoint-Vorlage",
-        "powerpointHelp": "Laden Sie Ihre Folienvorlage hoch (.potx oder .pptx). Folien verwenden ihre Layouts, daher kommen Titel, Texte, Schriften, Farben, Logos, Fußzeilen und Foliennummern aus ihr; Beispielfolien der Datei werden nicht übernommen. Ohne Vorlage entstehen Folien in den Markenfarben.",
+        "powerpointHelp": "Laden Sie Ihre Folienvorlage hoch (.potx oder .pptx). Folien verwenden ihre Layouts, daher kommen Titel, Texte, Schriften, Farben, Logos, Fußzeilen und Foliennummern aus ihr; Beispielfolien der Datei werden nicht übernommen, dienen dem Modell aber als Beispiele. Ohne Vorlage entstehen Folien in den Markenfarben.",
         "preview": "Vorschau",
         "previewHelp": "Beispieldokumente mit der gespeicherten Vorlage. Offene Änderungen werden vorher gespeichert.",
         "marginsOwn": "Hier festgelegt.",
@@ -9298,7 +9305,13 @@
           "blank": "Leer"
         },
         "found": "{{count}} Layouts, Folienformat {{size}}. $t(product.nameShort) wählt das Layout jeder Folienart selbst:",
-        "slotsFound": "Textplatzhalter, die am Namen erkannt wurden und die eine Folie neben Titel und Inhalt füllen kann: {{list}}."
+        "slotsFound": "Textplatzhalter, die am Namen erkannt wurden und die eine Folie neben Titel und Inhalt füllen kann: {{list}}.",
+        "layoutsTitle": "Layouts, die das Modell wählen kann ({{count}})",
+        "layoutsHelp": "Das Modell erfährt Name und Felder jedes Layouts und wie die Folien in der Datei es füllen. Geben Sie an, wofür ein Layout gedacht ist, damit das Modell das passende wählt, oder blenden Sie ein Layout aus, das es nicht verwenden soll.",
+        "layoutHidden": "Nicht verwenden",
+        "layoutUsedFor": "Verwendet für: {{kinds}}",
+        "layoutExample": "Beispiel in der Datei: {{text}}",
+        "layoutDescription": "Verwenden für"
       },
       "preview": {
         "show": "PDF-Seite anzeigen",
@@ -11277,6 +11290,78 @@
         "partlySaved": "Budgets gespeichert. Der Zeitplan zum Zurücksetzen nicht: {{reason}}"
       }
     },
+    "announcements": {
+      "audience": "Wer sie sieht",
+      "columns": {
+        "actions": "Aktionen",
+        "announcement": "Ankündigung",
+        "audience": "Für",
+        "hidden": "Ausgeblendet",
+        "kind": "Art",
+        "read": "Gelesen",
+        "shown": "Angezeigt"
+      },
+      "countsNote": "Zahlen erscheinen ab 5 Personen, und nie, wer eine Ankündigung gelesen oder ausgeblendet hat.",
+      "deleteMessage": "Sie verschwindet sofort für alle. Um sie nicht mehr zu zeigen, aber zu behalten, setzen Sie ihr Ende auf jetzt.",
+      "deleteError": "Die Ankündigung konnte nicht gelöscht werden.",
+      "discardTitle": "Änderungen verwerfen?",
+      "discardMessage": "Die Ankündigung, die Sie ändern, hat Änderungen, die nicht gespeichert sind.",
+      "discard": "Verwerfen",
+      "deleteOne": "„{{title}}“ löschen",
+      "deleteShort": "Löschen",
+      "deleteTitle": "„{{title}}“ löschen?",
+      "edit": "Ankündigung ändern",
+      "editOne": "„{{title}}“ ändern",
+      "editShort": "Ändern",
+      "empty": "Noch keine Ankündigungen.",
+      "errors": {
+        "text": "Schreiben Sie einen Text in mindestens einer Sprache.",
+        "url": "Verwenden Sie einen Pfad, der mit / beginnt, oder eine Adresse, die mit https:// beginnt.",
+        "groups": "Wählen Sie mindestens eine Gruppe.",
+        "time": "Geben Sie ein gültiges Datum mit Uhrzeit ein.",
+        "until": "Wählen Sie ein Ende nach dem Beginn."
+      },
+      "everyone": "Alle, die sich anmelden",
+      "everyoneShort": "Alle",
+      "fewer": "Weniger als 5 Personen",
+      "fewerShort": "unter 5",
+      "from": "Zeigen ab",
+      "fromIFinder": "Aus iFinder",
+      "fromIHub": "Aus iHub",
+      "ifinderHint": "iFinder-Admins schreiben sie in iFinder. Alle sehen sie in beiden Produkten, und wer eine in iHub liest, hat sie auch in iFinder gelesen.",
+      "intro": "Informieren Sie alle oder einzelne Gruppen über Neues und Wartungen. Infos erscheinen in den Benachrichtigungen, Wartungen zusätzlich als Banner über jeder Seite, bis man sie ausblendet.",
+      "kind": "Art",
+      "kinds": {
+        "info": "Info (in den Benachrichtigungen)",
+        "infoShort": "Info",
+        "maintenance": "Wartung (Banner über jeder Seite)",
+        "maintenanceShort": "Wartung"
+      },
+      "language": "Sprache",
+      "linkLabel": "Linktext",
+      "linkUrl": "Link (optional)",
+      "loadError": "Die Ankündigungen konnten nicht geladen werden.",
+      "new": "Neue Ankündigung",
+      "publish": "Veröffentlichen",
+      "save": "Speichern",
+      "saveError": "Die Ankündigung konnte nicht gespeichert werden.",
+      "settingError": "Die Einstellung konnte nicht gespeichert werden.",
+      "showIFinder": "Ankündigungen aus iFinder in iHub zeigen",
+      "someGroups": "Nur diese Gruppen",
+      "status": {
+        "active": "Wird angezeigt",
+        "ended": "Beendet",
+        "scheduled": "Geplant"
+      },
+      "text": "Text",
+      "textHint": "Schreiben Sie auf Englisch, Deutsch oder beidem. Jede Person sieht ihre Sprache, sonst die andere.",
+      "title": "Titel (optional)",
+      "until": "Bis",
+      "groupsError": "Die Gruppen konnten nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "loading": "Ankündigungen werden geladen…",
+      "linkPlaceholder": "/pages/maintenance oder https://…"
+    },
     "toolRules": {
       "saved": "Werkzeugregeln und Hooks gespeichert.",
       "saveError": "Die Werkzeugregeln und Hooks konnten nicht gespeichert werden.",
@@ -11340,12 +11425,14 @@
         "observe": "Beobachten",
         "warn": "Warnen",
         "block": "Blockieren",
-        "pass": "Nichts gefunden"
+        "pass": "Nichts gefunden",
+        "mask": "Maskieren"
       },
       "actionHint": {
         "observe": "Funde nur protokollieren. Nutzer merken nichts. Beginnen Sie hier und sehen Sie sich zuerst die Treffer an.",
         "warn": "Die Meldung zeigen und Nutzer entscheiden lassen.",
-        "block": "Die Nachricht nicht an das Modell senden oder die Antwort zurückziehen."
+        "block": "Die Nachricht nicht an das Modell senden oder die Antwort zurückziehen.",
+        "mask": "Die Nachricht mit Platzhaltern wie [EMAIL_1] statt der Werte senden. In der Antwort sehen die Personen die echten Werte."
       },
       "stage": {
         "input": "Nachricht",
@@ -11402,19 +11489,24 @@
       "switch": {
         "title": {
           "block": "Nachrichten ab jetzt blockieren?",
-          "warn": "Ab jetzt warnen?"
+          "warn": "Ab jetzt warnen?",
+          "mask": "Werte maskieren?"
         },
         "hits": {
           "block_one": "In den letzten 7 Tagen hätte dies {{count}} Nachricht von {{people}} blockiert.",
           "block_other": "In den letzten 7 Tagen hätte dies {{count}} Nachrichten von {{people}} blockiert.",
           "warn_one": "In den letzten 7 Tagen hätte dies bei {{count}} Nachricht von {{people}} gewarnt.",
-          "warn_other": "In den letzten 7 Tagen hätte dies bei {{count}} Nachrichten von {{people}} gewarnt."
+          "warn_other": "In den letzten 7 Tagen hätte dies bei {{count}} Nachrichten von {{people}} gewarnt.",
+          "mask_one": "In den letzten 7 Tagen hätte dies Werte in {{count}} Nachricht von {{people}} maskiert.",
+          "mask_other": "In den letzten 7 Tagen hätte dies Werte in {{count}} Nachrichten von {{people}} maskiert."
         },
         "noHits": "In den letzten 7 Tagen hat sie nichts gefunden.",
         "unknown": "Die Treffer der letzten 7 Tage konnten nicht geladen werden. Was dies bewirkt hätte, ist daher unbekannt.",
         "consequence": {
           "block": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail statt einer Antwort, wenn sie etwas findet.",
-          "warn": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail mit der Antwort, wenn sie in einer Antwort etwas findet. Eine Warnung zu einer Nachricht wird wie unter „Wo niemand auf eine Warnung antworten kann“ behandelt, bis der Chat vor dem Senden nachfragt."
+          "warn": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail mit der Antwort, wenn sie in einer Antwort etwas findet. Eine Warnung zu einer Nachricht wird wie unter „Wo niemand auf eine Warnung antworten kann“ behandelt, bis der Chat vor dem Senden nachfragt.",
+          "mask": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie [EMAIL_1] statt der gefundenen Werte. In der Antwort sehen die Personen die echten Werte.",
+          "maskKeep": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie [EMAIL_1] statt der gefundenen Werte. Die Antwort zeigt die Platzhalter; Werkzeuge erhalten weiterhin die echten Werte."
         },
         "confirm": "Speichern und anwenden"
       },
@@ -11516,7 +11608,13 @@
         "browserActive": "Aktiv",
         "browserActiveHint": "Personen sehen unter dem Nachrichtenfeld, was sie gefunden hat, und werden vor dem Senden gefragt.",
         "browserUnavailable": "Nur für eine Guardrail, die Nachrichten mit Mustern oder Wortlisten prüft. Geheimnisse dieser Installation werden nie an einen Browser gesendet.",
-        "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar."
+        "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar.",
+        "maskOptions": "Maskieren",
+        "restore": "In der Antwort die echten Werte zeigen",
+        "restoreHint": "Das Modell schreibt Platzhalter wie [EMAIL_1]; iHub setzt die Werte wieder ein, bevor die Antwort angezeigt wird. Ausschalten, um die Platzhalter stehen zu lassen.",
+        "nonTextBlock": "Nachrichten mit Bildern, Audio oder Dateien ablehnen, die sich nicht maskieren lassen",
+        "nonTextHint": "Text aus hochgeladenen Dokumenten wird maskiert. Bilder und Audio nicht: Ohne diese Einstellung werden sie unverändert gesendet.",
+        "stageMaskHint": "Eine maskierende Regel prüft nur Anfragen."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -11884,6 +11982,59 @@
         "overrideHelp": "Eine Gruppe pro Zeile. Experten in diesen Gruppen dürfen an ein nicht freigegebenes Modell senden. Jedes Mal wird mit der Nachricht und im Audit-Log gespeichert.",
         "reasonRequired": "Experten nach einem Grund fragen"
       }
+    },
+    "opensearch": {
+      "apiKey": "API-Schlüssel",
+      "auth": {
+        "apiKey": "API-Schlüssel",
+        "basic": "Benutzer und Passwort",
+        "none": "Keine"
+      },
+      "authentication": "Anmeldung",
+      "connection": "Verbindung",
+      "connectionHelp": "Eine Verbindung für alle Funktionen, die OpenSearch nutzen. Passwort und API-Schlüssel werden verschlüsselt gespeichert.",
+      "description": "Verbinden Sie iHub mit einem OpenSearch-Cluster, zum Beispiel dem Ihres iFinder, und wählen Sie, was iHub dort ablegt.",
+      "envForced": "Vom Server festgelegt",
+      "indexNames": "Indexnamen",
+      "indexNamesHelp": "Leer lassen für die Namen von iFinder. Ändern Sie sie nur, wenn Ihr iFinder andere verwendet.",
+      "notAvailable": "Noch nicht verfügbar",
+      "notifications": "Wo Benachrichtigungen gespeichert werden",
+      "notificationsHelp": "Gilt sofort, ohne Neustart. Bereits gespeicherte Benachrichtigungen bleiben, wo sie sind, und werden nicht verschoben.",
+      "notificationsIndex": "Benachrichtigungen",
+      "notificationsOff": "Die Benachrichtigungszentrale ist ausgeschaltet. Schalten Sie sie ein unter",
+      "password": "Passwort",
+      "saved": "Gespeichert. Gilt sofort, ohne Neustart.",
+      "secretSaved": "Gespeichert – zum Ersetzen eingeben",
+      "statesIndex": "Status gelesen und entfernt",
+      "storage": {
+        "ifinder": "Über die iFinder-API",
+        "ifinderHelp": "Braucht eine iFinder-Version, die Benachrichtigungen über ihre API an einzelne Personen senden kann.",
+        "local": "In iHub",
+        "localHelp": "Standard. Benachrichtigungen bleiben im eigenen Speicher von iHub.",
+        "opensearch": "In der Benachrichtigungszentrale von iFinder (OpenSearch)",
+        "opensearchHelp": "iHub schreibt seine Benachrichtigungen mit der Verbindung oben in die Benachrichtigungsindizes von iFinder. So sehen Personen sie auch in der iFinder-Suchleiste."
+      },
+      "test": {
+        "button": "Verbindung testen",
+        "certificate": "Dem Serverzertifikat wird nicht vertraut. Fügen Sie den Host unter Sicherheit zur SSL-Whitelist hinzu oder installieren Sie das CA-Zertifikat.",
+        "connected": "Verbunden mit {{name}} ({{distribution}} {{version}}) in {{ms}} ms.",
+        "error": "Die Verbindung ist fehlgeschlagen. Details stehen im Server-Log.",
+        "forbidden": "Die Zugangsdaten sind gültig, aber dieser Benutzer darf den Cluster nicht lesen. Geben Sie ihm Lese- und Schreibrechte auf die Benachrichtigungsindizes.",
+        "indexMissing": "nicht gefunden. iFinder legt ihn an, wenn seine Benachrichtigungszentrale startet.",
+        "indexOk": "gefunden, Datenversion {{version}}",
+        "indexUnreadable": "konnte mit diesen Zugangsdaten nicht gelesen werden",
+        "indexVersion": "gefunden, aber Datenversion {{version}} statt {{expected}}",
+        "indexes": "Benachrichtigungsindizes von iFinder:",
+        "notOpenSearch": "Unter dieser Adresse antwortet etwas, aber es ist kein OpenSearch.",
+        "timeout": "OpenSearch hat nicht innerhalb von 10 Sekunden geantwortet.",
+        "unauthorized": "OpenSearch hat die Zugangsdaten abgelehnt. Prüfen Sie Benutzer und Passwort oder den API-Schlüssel.",
+        "unreachable": "iHub erreicht diese Adresse nicht. Prüfen Sie URL, Port und Firewall.",
+        "connectedShort": "Die Verbindung funktioniert."
+      },
+      "testing": "Wird getestet…",
+      "title": "OpenSearch",
+      "url": "URL",
+      "username": "Benutzer"
     }
   },
   "cloudStorage": {
@@ -16066,7 +16217,12 @@
       "refusedBecause_one": "Nicht an das Modell gesendet: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
       "refusedBecause_other": "Nicht an das Modell gesendet: Die Inhaltsregeln {{names}} haben {{found}} gefunden.",
       "withdrawnBecause_one": "Zurückgezogen: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
-      "withdrawnBecause_other": "Zurückgezogen: Die Inhaltsregeln {{names}} haben {{found}} gefunden."
+      "withdrawnBecause_other": "Zurückgezogen: Die Inhaltsregeln {{names}} haben {{found}} gefunden.",
+      "protected": "Geschützt",
+      "protectedLabel": ": zeigen, was als Platzhalter gesendet wurde",
+      "protectedDetail_one": "Ein Wert wurde als Platzhalter an das Modell gesendet: {{kinds}}.",
+      "protectedDetail_other": "{{count}} Werte wurden als Platzhalter an das Modell gesendet: {{kinds}}.",
+      "protectedNonText": "Bilder, Audio und Dateien wurden unverändert gesendet: Sie lassen sich nicht maskieren."
     },
     "kinds": {
       "email": "eine E-Mail-Adresse",
@@ -16125,6 +16281,18 @@
     },
     "composer": {
       "found": "Sieht aus wie: {{found}}"
+    },
+    "kindNames": {
+      "email": "E-Mail-Adressen",
+      "phone": "Telefonnummern",
+      "iban": "IBANs",
+      "creditCard": "Kreditkartennummern",
+      "deTaxId": "Steuer-IDs",
+      "providerKey": "API-Schlüssel",
+      "privateKey": "private Schlüssel",
+      "secret": "Schlüssel oder Passwörter dieser Installation",
+      "word": "gelistete Wörter",
+      "custom": "Werte, die einer Regel entsprechen"
     }
   },
   "apiErrors": {
@@ -16192,6 +16360,8 @@
     "INTERACTIVE_USER_REQUIRED": "Geplante Aufgaben erfordern eine angemeldete Person, kein Token und keinen Agenten.",
     "PERMISSION_DENIED": "Das dürfen Sie nicht.",
     "TASK_NOT_FOUND": "Die geplante Aufgabe wurde nicht gefunden.",
+    "NOTIFICATION_NOT_FOUND": "Die Benachrichtigung wurde nicht gefunden.",
+    "ANNOUNCEMENT_NOT_FOUND": "Die Ankündigung wurde nicht gefunden.",
     "TASK_MANAGED": "Ein Administrator hat diese Aufgabe für Sie eingerichtet. Nur ein Administrator kann sie ändern.",
     "ASSIGNMENT_NOT_FOUND": "Die für Benutzer eingerichtete Aufgabe wurde nicht gefunden.",
     "RUN_NOT_FOUND": "Der Lauf wurde nicht gefunden.",
@@ -17587,6 +17757,102 @@
     "done": "Ihr Passwort wurde geändert. Auf allen anderen Geräten wurden Sie abgemeldet.",
     "saving": "Wird geändert…",
     "submit": "Passwort ändern"
+  },
+  "notifications": {
+    "title": "Benachrichtigungen",
+    "intro": "Was gerade läuft und was passiert ist, während Sie weg waren.",
+    "banner": {
+      "hide": "Diese Ankündigung ausblenden",
+      "label": "Wartungsankündigung",
+      "hideFailed": "Die Ankündigung konnte nicht ausgeblendet werden. Bitte versuchen Sie es erneut."
+    },
+    "bell": {
+      "unread_one": "{{count}} ungelesen",
+      "unread_other": "{{count}} ungelesen",
+      "waiting_one": "{{count}} wartet auf Sie",
+      "waiting_other": "{{count}} warten auf Sie"
+    },
+    "close": "Benachrichtigungen schließen",
+    "empty": {
+      "all": "Nichts Neues. Wenn eine Aufgabe, ein Workflow oder ein Chat fertig wird, während Sie weg sind, finden Sie es hier.",
+      "filtered": "Keine Benachrichtigung passt zu diesem Filter.",
+      "unread": "Keine ungelesenen Benachrichtigungen."
+    },
+    "actionFailed": "Das hat nicht geklappt. Bitte versuchen Sie es noch einmal.",
+    "error": "Die Benachrichtigungen konnten nicht geladen werden.",
+    "filter": "Filter",
+    "filters": {
+      "all": "Alle",
+      "announcements": "Ankündigungen",
+      "failures": "Fehler",
+      "unread": "Ungelesen",
+      "unreadCount": "Ungelesen · {{count}}"
+    },
+    "fromIFinder": "iFinder",
+    "hide": "Ausblenden",
+    "keptFor": "Ihre letzten 200 Benachrichtigungen werden bis zu 30 Tage aufbewahrt.",
+    "loadMoreError": "Weitere Benachrichtigungen konnten nicht geladen werden.",
+    "learnMore": "Mehr erfahren",
+    "loading": "Benachrichtigungen werden geladen…",
+    "markAllRead": "Alle als gelesen markieren",
+    "markRead": "Als gelesen markieren",
+    "markUnread": "Als ungelesen markieren",
+    "moreFor": "Weitere Aktionen für {{title}}",
+    "mute": {
+      "all": "Alles {{from}} melden",
+      "failures": "Nur Fehler {{from}}",
+      "never": "Nichts {{from}}",
+      "fromChat": "aus diesem Chat",
+      "fromProject": "aus diesem Projekt",
+      "fromTask": "aus dieser Aufgabe"
+    },
+    "open": {
+      "chat": "Chat öffnen",
+      "default": "Öffnen",
+      "project": "Projekt öffnen",
+      "run": "Lauf öffnen",
+      "share": "Öffnen",
+      "task": "Aufgabe öffnen"
+    },
+    "remove": "Entfernen",
+    "retry": "Erneut versuchen",
+    "sections": {
+      "announcements": "Ankündigungen",
+      "earlier": "Früher",
+      "today": "Heute",
+      "waiting": "Wartet auf Sie"
+    },
+    "showAll": "Alle Benachrichtigungen zeigen",
+    "showMore": "Mehr zeigen",
+    "unread": "Ungelesen",
+    "yesterday": "Gestern",
+    "taskRun": {
+      "finished": "„{{taskName}}“ ist fertig",
+      "failed": "„{{taskName}}“ ist fehlgeschlagen"
+    },
+    "notice": "Eine Aufgabe hat Ihnen eine Nachricht geschickt",
+    "chat": {
+      "answered": "„{{chatTitle}}“ hat eine Antwort",
+      "answeredUntitled": "Ihr Chat hat eine Antwort"
+    },
+    "followUp": {
+      "answered": "Ein Follow-up hat in „{{chatTitle}}“ geantwortet",
+      "answeredUntitled": "Ein Follow-up hat in Ihrem Chat geantwortet"
+    },
+    "workflow": {
+      "finished": "„{{workflowName}}“ ist fertig",
+      "failed": "„{{workflowName}}“ ist fehlgeschlagen"
+    },
+    "share": {
+      "received": "„{{title}}“ wurde mit Ihnen geteilt",
+      "receivedFrom": "{{sharer}} hat „{{title}}“ mit Ihnen geteilt"
+    },
+    "project": {
+      "documentsChanged": "Dokumente in „{{projectName}}“ haben sich geändert",
+      "defaultAppChanged": "Die Standard-App von „{{projectName}}“ hat sich geändert",
+      "added": "Sie können jetzt „{{projectName}}“ nutzen",
+      "roleChanged": "Ihr Zugriff auf „{{projectName}}“ hat sich geändert"
+    }
   },
   "agents": {
     "chat": {

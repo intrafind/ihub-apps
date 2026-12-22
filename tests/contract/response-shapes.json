@@ -32,6 +32,17 @@
   "GET /api/admin/access/:type/:id/verdict": {
     "skipped": "its parent path is not a readable list"
   },
+  "GET /api/admin/announcements": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/admin/app-templates": {
     "status": 200,
     "shape": {
@@ -2825,6 +2836,31 @@
       "taskpaneUrl": "string"
     }
   },
+  "GET /api/admin/opensearch/config": {
+    "status": 200,
+    "shape": {
+      "apiKey": "string",
+      "environment": {
+        "apiKey": "boolean",
+        "notificationStorage": "boolean",
+        "password": "boolean",
+        "url": "boolean",
+        "username": "boolean"
+      },
+      "notifications": {
+        "defaultNotificationsIndex": "string",
+        "defaultStatesIndex": "string",
+        "effectiveStorage": "string",
+        "notificationsIndex": "string",
+        "options": ["object"],
+        "statesIndex": "string",
+        "storage": "string"
+      },
+      "password": "string",
+      "url": "string",
+      "username": "string"
+    }
+  },
   "GET /api/admin/overview/stats": {
     "status": 200,
     "shape": {
@@ -3784,6 +3820,7 @@
           "ntlmAuth": "object",
           "ocr": "object",
           "oidcAuth": "object",
+          "opensearch": "object",
           "projects": "object",
           "provenance": "object",
           "proxy": "object",
@@ -4371,6 +4408,7 @@
         "conversations": "number",
         "errors": "number",
         "events": "number",
+        "masked": "number",
         "observed": "number",
         "overridden": "number",
         "people": "number",
@@ -4382,6 +4420,7 @@
         {
           "block": "number",
           "error": "number",
+          "mask": "number",
           "observe": "number",
           "t": "string",
           "warn": "number"
@@ -4393,6 +4432,7 @@
         "conversations": "number",
         "errors": "number",
         "events": "number",
+        "masked": "number",
         "observed": "number",
         "overridden": "number",
         "people": "number",
@@ -4917,6 +4957,17 @@
   },
   "GET /api/agents/:agentId/versions": {
     "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/announcements": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
   },
   "GET /api/apps": {
     "status": 200,
@@ -6628,6 +6679,39 @@
         "prompt_tokens": "number",
         "total_tokens": "number"
       }
+    }
+  },
+  "GET /api/notification-mutes": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/notifications": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/notifications/_summary": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
     }
   },
   "GET /api/oauth/authorize": {
