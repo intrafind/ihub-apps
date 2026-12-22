@@ -131,6 +131,12 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.workflow.trigger_kind',
   'ihub.workflow.trigger_outcome',
   'ihub.workflow.webhook_rejection',
+  // what came of a call of a scheduled task's webhook: closed set, see TASK_WEBHOOK_OUTCOMES
+  'ihub.task_webhook.outcome',
+  // what a pass of an agent's learning job came to, and what started it: closed sets,
+  // see AGENT_LEARNING_OUTCOMES / AGENT_LEARNING_TRIGGERS
+  'ihub.agent_learning.outcome',
+  'ihub.agent_learning.trigger',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
   'ui.theme_source',
@@ -327,6 +333,9 @@ let projectItemsUnreadableCounter = null;
 let workflowInputSourcesCounter = null;
 let workflowTriggerFiresCounter = null;
 let workflowWebhookRejectionsCounter = null;
+let taskWebhookCallsCounter = null;
+let agentLearningPassesCounter = null;
+let agentLearningDurationHistogram = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
 let goalRunsCounter = null;
@@ -1841,6 +1850,21 @@ function initializeOperationsInstruments(meter) {
       'Calls of a workflow webhook that started nothing, by reason (per process: sum across workers)',
     unit: '{request}'
   });
+  taskWebhookCallsCounter = meter.createCounter('ihub.task.webhook.calls', {
+    description:
+      'Calls of the webhook of a scheduled task that runs as an agent, by outcome (per process: sum across workers)',
+    unit: '{request}'
+  });
+  agentLearningPassesCounter = meter.createCounter('ihub.agent.learning.passes', {
+    description:
+      'Passes of the learning job over the runs of an agent, by outcome and trigger (per process: sum across workers)',
+    unit: '{pass}'
+  });
+  agentLearningDurationHistogram = meter.createHistogram('ihub.agent.learning.duration', {
+    description: 'How long one pass of the learning job of an agent took, by outcome and trigger',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
 }
 
 function safely(name, fn) {
@@ -2852,6 +2876,82 @@ export function recordWorkflowWebhookRejection(reason) {
       'ihub.workflow.webhook_rejection': inSet(reason, WEBHOOK_REJECTION_SET)
     })
   );
+}
+
+/**
+ * What came of a call of a scheduled task's webhook (`ihub.task_webhook.outcome`):
+ * `accepted` started a run, `completed` finished an earlier delivery of the
+ * same call; the others started nothing. Else `other`.
+ */
+export const TASK_WEBHOOK_OUTCOMES = Object.freeze([
+  'accepted',
+  'completed',
+  'malformed',
+  'bad_signature',
+  'stale',
+  'replayed',
+  'not_found',
+  'inactive',
+  'busy',
+  'too_large',
+  'rate_limited',
+  'other'
+]);
+const TASK_WEBHOOK_OUTCOME_SET = new Set(TASK_WEBHOOK_OUTCOMES);
+
+/**
+ * One call of a scheduled task's webhook (`ihub.task.webhook.calls`). The
+ * outcome only: no task, webhook, agent or caller.
+ *
+ * @param {string} outcome - One of {@link TASK_WEBHOOK_OUTCOMES}.
+ */
+export function recordTaskWebhookCall(outcome) {
+  if (!taskWebhookCallsCounter) return;
+  safely('task webhook call', () =>
+    taskWebhookCallsCounter.add(1, {
+      'ihub.task_webhook.outcome': inSet(outcome, TASK_WEBHOOK_OUTCOME_SET)
+    })
+  );
+}
+
+/**
+ * What a pass of an agent's learning job came to (`ihub.agent_learning.outcome`):
+ * `proposed` (at least one new proposal), `nothing_found`, `no_runs` (no new
+ * run to read), `failed`. Else `other`.
+ */
+export const AGENT_LEARNING_OUTCOMES = Object.freeze([
+  'proposed',
+  'nothing_found',
+  'no_runs',
+  'failed',
+  'other'
+]);
+const AGENT_LEARNING_OUTCOME_SET = new Set(AGENT_LEARNING_OUTCOMES);
+
+/** What started a pass (`ihub.agent_learning.trigger`): the nightly job or the owner. */
+export const AGENT_LEARNING_TRIGGERS = Object.freeze(['schedule', 'owner', 'other']);
+const AGENT_LEARNING_TRIGGER_SET = new Set(AGENT_LEARNING_TRIGGERS);
+
+/**
+ * One pass of an agent's learning job (`ihub.agent.learning.passes`,
+ * `ihub.agent.learning.duration`). Outcome and trigger only: no agent, person
+ * or lesson text.
+ *
+ * @param {string} outcome - One of {@link AGENT_LEARNING_OUTCOMES}.
+ * @param {string} trigger - One of {@link AGENT_LEARNING_TRIGGERS}.
+ * @param {number} seconds
+ */
+export function recordAgentLearningPass(outcome, trigger, seconds) {
+  const labels = {
+    'ihub.agent_learning.outcome': inSet(outcome, AGENT_LEARNING_OUTCOME_SET),
+    'ihub.agent_learning.trigger': inSet(trigger, AGENT_LEARNING_TRIGGER_SET)
+  };
+  if (agentLearningPassesCounter) {
+    safely('agent learning pass', () => agentLearningPassesCounter.add(1, labels));
+  }
+  if (agentLearningDurationHistogram && Number.isFinite(seconds) && seconds >= 0) {
+    safely('agent learning duration', () => agentLearningDurationHistogram.record(seconds, labels));
+  }
 }
 
 /** The stages of `ihub.guardrail.*`. */

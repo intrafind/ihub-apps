@@ -11,6 +11,10 @@ import { apiClient } from '../../../client/src/api/client';
  * such page, so there is no link while creating one.
  */
 
+jest.mock('../../../client/src/features/workflows/editor/steps/useStepCatalog', () => ({
+  __esModule: true,
+  default: () => ({ models: null, tools: null })
+}));
 // The translation function reads the real English strings, so a key the page uses but en.json
 // lacks fails here.
 // "When it runs" has its own test (workflow-when-it-runs).

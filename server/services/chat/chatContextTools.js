@@ -18,6 +18,9 @@
  * - `chat_artifacts_list` / `chat_artifacts_read`: the files the turns
  *   produced (documents, code, web artifacts, images), kept in the artifact
  *   store and never sent back to the model.
+ * - `chat_handoff_read`: the conversation a person handed over to an agent
+ *   chat (`services/agents/agentHandoff.js`), offered from the chat's first
+ *   turn on.
  *
  * Each pair is offered only when the chat has something of its kind
  * ({@link chatContextInventory}), so a new chat pays nothing for them. Like
@@ -48,7 +51,8 @@ export {
 export const CHAT_CONTEXT_TOOL_FILES = Object.freeze({
   sources: 'chat_sources',
   files: 'chat_files',
-  artifacts: 'chat_artifacts'
+  artifacts: 'chat_artifacts',
+  handoff: 'chat_handoff'
 });
 
 const DEFINITIONS = readShippedToolDefinitions(Object.values(CHAT_CONTEXT_TOOL_FILES));
@@ -89,14 +93,14 @@ export function turnsOf(messages) {
 /**
  * What a stored chat has for the context tools: whether earlier answers
  * found sources, whether files were uploaded, whether the turns produced
- * files.
+ * files, whether a conversation was handed over to it.
  *
  * @param {Object} params
  * @param {string} params.chatId
  * @param {Object} params.user
  * @param {Object} [params.repository] - The chat repository (tests).
  * @param {Object} [params.artifacts] - The artifact repository (tests).
- * @returns {Promise<{sources: boolean, files: boolean, artifacts: boolean}|null>}
+ * @returns {Promise<{sources: boolean, files: boolean, artifacts: boolean, handoff: boolean}|null>}
  *   null when the chat is not stored or not readable
  */
 export async function chatContextInventory({
@@ -119,7 +123,8 @@ export async function chatContextInventory({
     const hasArtifacts =
       heldGeneratedFilesFor(user, { chatId }).length > 0 ||
       (await artifacts.list(repository.artifactScope(chatId))).length > 0;
-    return { sources, files, artifacts: hasArtifacts };
+    const handoff = Boolean(readable.chat.handoff?.sourceChatId);
+    return { sources, files, artifacts: hasArtifacts, handoff };
   } catch (error) {
     logger.warn('Could not read the chat context inventory', {
       component: 'ChatContextTools',
@@ -134,7 +139,7 @@ export async function chatContextInventory({
  * The chat context tools for one turn: the pairs whose kind the chat has.
  *
  * @param {Object} params
- * @param {{sources?: boolean, files?: boolean, artifacts?: boolean}|null} params.inventory -
+ * @param {{sources?: boolean, files?: boolean, artifacts?: boolean, handoff?: boolean}|null} params.inventory -
  *   From {@link chatContextInventory}; null offers nothing.
  * @param {string|null} [params.language] - Language of the descriptions.
  * @returns {Object[]} Localized tool definitions.

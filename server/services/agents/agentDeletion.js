@@ -4,7 +4,7 @@
 /**
  * Delete an agent with everything that is its own: its chats (when the caller
  * hands over how a chat is deleted), the index of its chats, its memory, its
- * versions and the agent itself.
+ * lessons, its versions and the agent itself.
  *
  * The chats go first and the agent last: a delete that fails half-way leaves
  * an agent that can be deleted again, never chats or a memory nothing points
@@ -18,6 +18,7 @@ import { getAgentChatIndex } from './agentChats.js';
 import { getAgentMemoryStore } from './agentMemory.js';
 import { getAgentChatTextIndex } from './chatSearch.js';
 import { getAgentUserSettingsStore } from './agentUserSettings.js';
+import { getAgentLessonStore, withAgentLearningLock } from './agentLessons.js';
 
 const COMPONENT = 'AgentDeletion';
 
@@ -127,6 +128,8 @@ export async function deleteAgentWithData(
   }
   await (textIndex || getAgentChatTextIndex()).removeAgent(agent.id);
   await (memoryStore || getAgentMemoryStore()).remove(agent.id);
+  // What the learning job found goes with the agent.
+  await getAgentLessonStore().removeAgent(agent.id);
   // What people set on a provided agent for themselves goes with it.
   await getAgentUserSettingsStore()
     .removeAgent(agent.id)
@@ -138,6 +141,24 @@ export async function deleteAgentWithData(
       })
     );
   const deleted = await (repository || getAgentRepository()).delete(agent.id);
+  // A learning pass that was waiting for its model writes under this lease
+  // only while the agent exists: once the record is gone, this sweep removes
+  // what such a pass wrote before, and nothing comes back after it.
+  // The pass holds that lease only for its writes; a minute covers a slow store.
+  await withAgentLearningLock(
+    'lessons',
+    agent.id,
+    () => getAgentLessonStore().removeAgent(agent.id),
+    {
+      waitMs: 60_000
+    }
+  ).catch(error =>
+    logger.error('The lessons of a deleted agent were not removed', {
+      component: COMPONENT,
+      agentId: agent.id,
+      error: error.message
+    })
+  );
   return { deleted: Boolean(deleted), chats, tasks };
 
   async function deleteEntries(entries) {

@@ -458,6 +458,16 @@ Workflows:
 - `ihub.workflow.webhook.rejections` - webhook calls that started nothing, by
   `ihub.workflow.webhook_rejection` (`not_found`, `no_secret`, `bad_signature`, `bad_body`,
   `rate_limited`, `paused`, `other`)
+- `ihub.task.webhook.calls` - calls of the webhook of a scheduled task that runs as an agent with
+  its own identity, by `ihub.task_webhook.outcome`: `accepted` (a run was queued), `completed` (a
+  delivery that stopped half-way was finished), or why nothing started (`malformed`,
+  `bad_signature`, `stale`, `replayed`, `not_found`, `inactive`, `busy`, `too_large`,
+  `rate_limited`, `other`). No task, webhook, agent or caller is a label.
+- `ihub.agent.learning.passes` - passes of an agent's learning job (feature `agentLearning`), by
+  `ihub.agent_learning.outcome` (`proposed`, `nothing_found`, `no_runs`, `failed`, `other`) and
+  `ihub.agent_learning.trigger` (`schedule`, `owner`, `other`); `ihub.agent.learning.duration`
+  (seconds) with the same labels. Each pass has the span `agent_learning.pass`, a root span for
+  the daily job. No agent, person or lesson text is a label or attribute.
 - `ihub.hitl.wait.duration` - how long a workflow waited for a human decision before it resumed
   (measured by the process that paused it; a restart in between loses the measurement)
 

@@ -71,6 +71,9 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'agent-chats': { filedUnder: 'user-agents', step: 'agents' },
   'agent-memory': { filedUnder: 'user-agents', step: 'agents' },
   'agent-chat-text': { filedUnder: 'user-agents', step: 'agents' },
+  'agent-lessons': { filedUnder: 'user-agents', step: 'agents' },
+  // A conversation handed over to an agent, filed under the agent chat it went to.
+  'agent-handoffs': { filedUnder: 'chats', step: 'chats' },
   // A member's memory of a shared agent, filed under the member; share and
   // participant markers filed under the user they reach.
   'agent-member-memory': { filedUnder: 'user', step: 'agents' },
@@ -113,6 +116,12 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   // Written by the step itself: the deletion time is what refuses a job queued before it.
   // Filed under the chat's owner; deleted with the chat, and by owner in the same step.
   'chat-run-claims': { filedUnder: 'user', step: 'chats' },
+  'trigger-nonces': {
+    filedUnder: 'system',
+    exempt:
+      "The hash of a webhook call's nonce with the ids of its webhook, task and run; " +
+      'swept within about fifteen minutes of the call, no person in it.'
+  },
   // Filed under the chat's owner; pending ones are cancelled by `pendingEvents`, and
   // every one is deleted with its chat, and by owner in the `chats` step.
   'chat-events': { filedUnder: 'user', step: 'chats' },

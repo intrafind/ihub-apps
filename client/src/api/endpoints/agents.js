@@ -126,6 +126,17 @@ export const startAgentChat = (agentId, { title } = {}) =>
   call(() => apiClient.post(`${agentPath(agentId)}/chats`, title ? { title } : {}));
 
 /**
+ * Hand one of the caller's chats over to an agent: the agent gets a copy of
+ * its text, taken now, in a new chat of kind `handoff`.
+ *
+ * @param {string} agentId
+ * @param {string} chatId - The chat to hand over.
+ * @returns {Promise<{chatId: string, agentId: string, agentVersion: number, kind: string}>}
+ */
+export const handOverChat = (agentId, chatId) =>
+  call(() => apiClient.post(`${agentPath(agentId)}/chats`, { handoff: { chatId } }));
+
+/**
  * The memory of an agent: `{ body, version, updatedAt, updatedBy }`.
  *
  * @param {string} agentId
@@ -145,6 +156,65 @@ export const fetchAgentMemory = agentId =>
  */
 export const saveAgentMemory = (agentId, body, expectedVersion) =>
   call(() => apiClient.put(`${agentPath(agentId)}/memory`, { body, expectedVersion }));
+
+/**
+ * The lessons the learning job found in an agent's runs (owner only, feature
+ * `agentLearning`): `{ items, learning, lastPassAt, lastOutcome }`.
+ *
+ * @param {string} agentId
+ * @returns {Promise<Object>}
+ */
+export const fetchAgentLessons = agentId =>
+  call(() => apiClient.get(`${agentPath(agentId)}/lessons`));
+
+/**
+ * How long a request to look for lessons may take: the server's pass may take
+ * two minutes for its model call, plus reading the runs and storing results.
+ */
+const COLLECT_LESSONS_TIMEOUT_MS = 180_000;
+
+/**
+ * Look for lessons in the agent's runs now: `{ outcome, proposed, found, runs }`.
+ *
+ * @param {string} agentId
+ * @returns {Promise<Object>}
+ */
+export const collectAgentLessons = agentId =>
+  call(() =>
+    apiClient.post(
+      `${agentPath(agentId)}/lessons/_collect`,
+      {},
+      { timeout: COLLECT_LESSONS_TIMEOUT_MS }
+    )
+  );
+
+/**
+ * Approve a lesson, with the text as the owner edited it.
+ *
+ * @param {string} agentId
+ * @param {string} lessonId
+ * @param {string} [text]
+ * @returns {Promise<{lesson: Object, agentVersion: number}>}
+ */
+export const approveAgentLesson = (agentId, lessonId, text) =>
+  call(() =>
+    apiClient.post(
+      `${agentPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_approve`,
+      text === undefined ? {} : { text }
+    )
+  );
+
+/**
+ * Reject a lesson.
+ *
+ * @param {string} agentId
+ * @param {string} lessonId
+ * @returns {Promise<{lesson: Object}>}
+ */
+export const rejectAgentLesson = (agentId, lessonId) =>
+  call(() =>
+    apiClient.post(`${agentPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_reject`, {})
+  );
 
 /**
  * The users and groups the caller may share an agent with.

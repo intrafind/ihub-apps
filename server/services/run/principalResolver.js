@@ -256,9 +256,11 @@ export function requestRunContext(
  * @param {string} schedule.runId - the scheduled run's id
  * @param {{id: string, version?: number}|null} [schedule.agent] - the agent the task runs as:
  *   its id on the context gates the run's external writes after outside content (`taintGate`)
+ * @param {'schedule'|'webhook'} [schedule.origin='schedule'] - `webhook` for a run a call of the
+ *   task's webhook started: the run starts tainted (`RunContext.js` `TAINTED_RUN_ORIGINS`)
  * @returns {{ok: true, context: Readonly<Object>} | {ok: false, code: string, message: string}}
  */
-export function scheduledRunContext(owner, { taskId, runId, agent = null }) {
+export function scheduledRunContext(owner, { taskId, runId, agent = null, origin = 'schedule' }) {
   const resolved = resolveRequestPrincipal(owner, { origin: 'schedule' });
   if (!resolved.ok) return resolved;
   return {
@@ -266,7 +268,8 @@ export function scheduledRunContext(owner, { taskId, runId, agent = null }) {
     context: createRunContext({
       principal: resolved.principal,
       principalType: resolved.principalType,
-      origin: 'schedule',
+      // `webhook` for a run a webhook call started: it starts tainted.
+      origin: origin === 'webhook' ? 'webhook' : 'schedule',
       schedule: { taskId, runId },
       approvalRoute: 'owner',
       ...agentFields(agent)

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { isInteractiveTool } from '../../utils/toolSelection.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
@@ -48,7 +49,8 @@ export function toolCatalogEntry(tool) {
     id: tool.id,
     name: tool.name,
     description: tool.description,
-    ...(integration ? { integration } : {})
+    ...(integration ? { integration } : {}),
+    ...(isInteractiveTool(tool) ? { interactive: true } : {})
   };
 }
 
@@ -64,6 +66,7 @@ export default function registerAdminIntegrationBuilderRoutes(app) {
    *       integrations (custom ones included), each with the installation it belongs to.
    *       Not filtered by the admin's own group grants. Content admins may read it too
    *       (they edit workflows): it holds ids, names and descriptions, no settings.
+   *       `interactive: true` marks a tool that asks the person: a workflow step is not offered it.
    *     tags:
    *       - Admin - Integrations
    *     security:
