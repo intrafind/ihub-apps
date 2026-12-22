@@ -625,29 +625,29 @@ async function pass(agent, { user, trigger, now }, deps) {
       if (stored?.applying && !before?.applying) return true;
       return DECIDED.has(stored?.status) && stored.status !== before?.status;
     };
-    // Each write is conditional on the version just read: if this pass stalls
-    // after the lease check and a decision lands meanwhile, the storage
-    // refuses the write instead of replacing the decision.
+    // Each write is conditional on the version just read, and the leases are
+    // checked between that read and the write: a decision that lands meanwhile
+    // is not replaced, and a pass that lost its lease writes nothing more.
     const before = new Map(lessons.map(lesson => [lesson.id, lesson]));
     const holds = async () => (await leaseHolds(deps.passLease)) && (await leaseHolds(lease));
     for (const id of merged.removed) {
-      if (!(await holds())) return false;
       const { lesson: stored, etag } = await store.getVersioned(agent.id, id);
       if (!stored || decidedMeanwhile(stored, before.get(id))) continue;
+      if (!(await holds())) return false;
       await store.removeIfUnchanged(agent.id, id, etag);
     }
     for (const lesson of merged.lessons) {
       if (!merged.changed.has(lesson.id)) continue;
-      if (!(await holds())) return false;
       const { lesson: stored, etag } = await store.getVersioned(agent.id, lesson.id);
       if (decidedMeanwhile(stored, before.get(lesson.id))) continue;
+      if (!(await holds())) return false;
       await store.putIfUnchanged(lesson, stored ? etag : null);
     }
     // The watermark only moves forward: a pass that resumes after a newer one
     // finished does not send the next pass back over runs it already read.
-    if (!(await holds())) return false;
     const previous = await store.getState(agent.id);
     if (previous?.lastPassAt && Date.parse(previous.lastPassAt) > now) return true;
+    if (!(await holds())) return false;
     await store.putState(agent.id, {
       lastPassAt: new Date(now).toISOString(),
       lastOutcome: outcome,
