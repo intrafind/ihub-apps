@@ -747,6 +747,82 @@ describe('agent learning: the owner decides', () => {
     assert.equal((await store.get(agent.id, lesson.id)).status, 'approved');
   });
 
+  for (const kind of ['instruction', 'memory']) {
+    it(`finishes an edited ${kind} approval whose decision was not stored, whatever comes next`, async () => {
+      const agent = await turnLearningOn(await newAgent(ADA, { instructions: 'Be brief.' }));
+      const lesson = await proposed(agent, kind, 'Ask which quarter.');
+      const store = getAgentLessonStore();
+      const original = store.put;
+      let failed = false;
+      store.put = async function (doc) {
+        if (!failed && doc.status === 'approved') {
+          failed = true;
+          throw new Error('storage hiccup');
+        }
+        return original.call(this, doc);
+      };
+      try {
+        const first = await drive(route.approve, {
+          user: ADA,
+          params: { agentId: agent.id, lessonId: lesson.id },
+          body: { text: 'Ask which quarter is meant.' }
+        });
+        assert.equal(first.statusCode, 500);
+      } finally {
+        store.put = original;
+      }
+      // Reloaded, the owner approves the original text, then tries to reject.
+      const retry = await drive(route.approve, {
+        user: ADA,
+        params: { agentId: agent.id, lessonId: lesson.id }
+      });
+      assert.equal(retry.statusCode, 200, JSON.stringify(retry.body));
+      assert.equal(retry.body.lesson.text, 'Ask which quarter is meant.');
+      const reject = await drive(route.reject, {
+        user: ADA,
+        params: { agentId: agent.id, lessonId: lesson.id }
+      });
+      assert.equal(reject.statusCode, 409);
+      const target =
+        kind === 'instruction'
+          ? (await getAgentRepository().get(agent.id)).content.instructions
+          : (await getAgentMemoryStore().get(agent.id)).body;
+      assert.equal(target.split('Ask which quarter').length - 1, 1, 'one text, applied once');
+      const stored = await store.get(agent.id, lesson.id);
+      assert.equal(stored.status, 'approved');
+      assert.equal(stored.applying, undefined);
+    });
+
+    it(`does not reject a ${kind} lesson whose approval was applied but not stored`, async () => {
+      const agent = await turnLearningOn(await newAgent(ADA, { instructions: 'Be brief.' }));
+      const lesson = await proposed(agent, kind, 'Ask which quarter.');
+      const store = getAgentLessonStore();
+      const original = store.put;
+      let failed = false;
+      store.put = async function (doc) {
+        if (!failed && doc.status === 'approved') {
+          failed = true;
+          throw new Error('storage hiccup');
+        }
+        return original.call(this, doc);
+      };
+      try {
+        await drive(route.approve, {
+          user: ADA,
+          params: { agentId: agent.id, lessonId: lesson.id }
+        });
+      } finally {
+        store.put = original;
+      }
+      const reject = await drive(route.reject, {
+        user: ADA,
+        params: { agentId: agent.id, lessonId: lesson.id }
+      });
+      assert.equal(reject.statusCode, 409);
+      assert.equal((await store.get(agent.id, lesson.id)).status, 'approved');
+    });
+  }
+
   it('adds an approved memory entry to the owner memory', async () => {
     const agent = await turnLearningOn(await newAgent());
     await getAgentMemoryStore().put(agent.id, 'Prefers short reports', { actor: ADA });
