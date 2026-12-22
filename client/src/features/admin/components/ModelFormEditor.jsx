@@ -39,6 +39,8 @@ import { TOOL_SUPPORT, TOOL_SUPPORT_VALUES } from '../../../../../shared/modelCa
 import EuAiActStateNote from './euAiAct/EuAiActStateNote';
 import GatewaySyncDialog from './GatewaySyncDialog';
 import ModelHintSection from './ModelHintSection';
+import EntityModelSettings from './models/EntityModelSettings';
+import { ENTITY_PROVIDERS } from '../../../../../shared/guardrails/entityModels.js';
 import { CHECKBOX_CLASS, INPUT_CLASS, MONO_INPUT_CLASS } from './formStyles';
 import { urlForProvider } from '../utils/modelEndpointUrl';
 
@@ -301,7 +303,10 @@ export function modelFieldErrors(formModel, schema, t, { isNewModel, takenIds })
       errors.name = t(FIELD_KEYS.nameRequired);
     }
   }
-  if (!errors.url && model.provider !== 'bedrock' && isBlank(model.url)) {
+  // Bedrock builds its URL; an entity model whose files run in iHub has none.
+  const needsUrl =
+    model.provider !== 'bedrock' && !(model.modelType === 'entities' && model.provider === 'onnx');
+  if (!errors.url && needsUrl && isBlank(model.url)) {
     errors.url = t(FIELD_KEYS.urlRequired);
   }
   // Checked with or without the schema: a model ID with an uppercase letter
@@ -607,9 +612,29 @@ function ModelFormEditor({
 
   const isTranscription = data.modelType === 'transcription';
   const isTts = data.modelType === 'tts';
+  // An entity model finds names and addresses for guardrails (#4434).
+  const isEntities = data.modelType === 'entities';
+  // Model files that run in iHub: no URL, no key, no remote model name.
+  const runsInIhub = isEntities && data.provider === 'onnx';
   // Chat-only settings (context window, reasoning, …) mean nothing to a model
-  // that turns audio into text or text into audio.
-  const isChat = !isTranscription && !isTts;
+  // that turns audio into text or text into audio, or that finds entities.
+  const isChat = !isTranscription && !isTts && !isEntities;
+
+  // The type decides the providers: an entity model has its own two.
+  const handleModelTypeChange = e => {
+    const modelType = e.target.value;
+    const next = { ...data, modelType };
+    if (modelType === 'entities') {
+      if (!ENTITY_PROVIDERS.includes(next.provider)) {
+        delete next.providerId;
+        next.provider = 'onnx';
+      }
+      if (!next.entities) next.entities = { kinds: {} };
+    } else if (ENTITY_PROVIDERS.includes(next.provider)) {
+      next.provider = '';
+    }
+    onChange(next);
+  };
 
   const handleTtsChange = (key, value) => {
     const next = { ...data.tts };
@@ -649,7 +674,7 @@ function ModelFormEditor({
     );
   };
 
-  const providerOptions = [
+  const allProviderOptions = [
     { value: 'openai', label: 'OpenAI' },
     { value: 'openai-responses', label: 'OpenAI (Responses API)' },
     { value: 'anthropic', label: 'Anthropic' },
@@ -661,8 +686,16 @@ function ModelFormEditor({
     { value: 'bedrock', label: 'AWS Bedrock' },
     { value: 'vllm-realtime', label: 'vLLM Realtime (Transcription)' },
     { value: 'google-live', label: 'Google Gemini Live (Transcription)' },
-    { value: 'google-transcribe', label: 'Google Gemini Batch (Transcription)' }
+    { value: 'google-transcribe', label: 'Google Gemini Batch (Transcription)' },
+    {
+      value: 'onnx',
+      label: t('admin.providers.apiTypes.onnx', 'Model files in iHub (ONNX)')
+    },
+    { value: 'ner-service', label: t('admin.providers.apiTypes.ner-service', 'NER service') }
   ];
+  const providerOptions = allProviderOptions.filter(
+    option => ENTITY_PROVIDERS.includes(option.value) === isEntities
+  );
 
   // Memoize environment variables tooltip text for API Key field
   const apiKeyTooltip = useMemo(() => {
@@ -693,13 +726,20 @@ function ModelFormEditor({
       provider: data.provider,
       providerId: data.providerId
     });
+    if (data.modelType === 'entities') {
+      return t('admin.models.hints.nerServiceApiKey', {
+        modelEnv: modelEnv || '<MODEL_ID>_API_KEY',
+        defaultValue:
+          'Optional. Sent to the NER service as a bearer token. When it is empty, the environment variable {{modelEnv}} is used if it is set. Keys are stored encrypted.'
+      });
+    }
     return t('admin.models.hints.apiKeyLookupOrder', {
       modelEnv: modelEnv || '<MODEL_ID>_API_KEY',
       providerEnv: providerEnv || '<PROVIDER>_API_KEY',
       defaultValue:
         'Optional. When it is empty the server uses the first key it finds, in this order: this model’s key, the key of its provider, the environment variable {{modelEnv}}, the environment variable {{providerEnv}}. A local server (vLLM, LM Studio, Jan.ai, Ollama) needs no key. Keys are stored encrypted.'
     });
-  }, [data.id, data.provider, data.providerId, t]);
+  }, [data.id, data.provider, data.providerId, data.modelType, t]);
 
   const errorLabels = {
     id: t('admin.models.fields.id', 'Model ID'),
@@ -823,7 +863,7 @@ function ModelFormEditor({
                     id="modelType"
                     name="modelType"
                     value={data.modelType || 'chat'}
-                    onChange={handleInputChange}
+                    onChange={handleModelTypeChange}
                     className="mt-1 block w-full py-2 px-3 border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 rounded-md shadow-xs focus:outline-hidden focus:ring-admin-accent focus:border-admin-accent sm:text-sm"
                   >
                     <option value="chat">{t('admin.models.modelType.chat', 'Chat')}</option>
@@ -831,11 +871,14 @@ function ModelFormEditor({
                       {t('admin.models.modelType.transcription', 'Transcription')}
                     </option>
                     <option value="tts">{t('admin.models.modelType.tts', 'Text-to-Speech')}</option>
+                    <option value="entities">
+                      {t('admin.models.modelType.entities', 'Entity model (guardrails)')}
+                    </option>
                   </select>
                   <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
                     {t(
                       'admin.models.hints.modelType',
-                      'Chat models answer prompts. Transcription models convert audio to text via a realtime endpoint (e.g. Voxtral). Text-to-speech models read chat messages aloud (e.g. Voxtral TTS).'
+                      'Chat models answer prompts. Transcription models convert audio to text via a realtime endpoint (e.g. Voxtral). Text-to-speech models read chat messages aloud (e.g. Voxtral TTS). Entity models find names and addresses for guardrails.'
                     )}
                   </p>
                 </div>
@@ -865,7 +908,7 @@ function ModelFormEditor({
                         {option.label}
                       </option>
                     ))}
-                    {customProviders.length > 0 && (
+                    {!isEntities && customProviders.length > 0 && (
                       <optgroup
                         label={t('admin.models.fields.customProviders', 'Custom providers')}
                       >
@@ -927,48 +970,55 @@ function ModelFormEditor({
                   )}
                 </div>
 
-                <div className="col-span-6 sm:col-span-3">
-                  <label
-                    htmlFor="modelId"
-                    className="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {t('admin.models.fields.modelId')}
-                    <RequiredMark />
-                  </label>
-                  <input
-                    type="text"
-                    name="modelId"
-                    id="modelId"
-                    // Required by the form's own check (the save is held until it is filled).
-                    aria-required="true"
-                    {...fieldErrorAttributes('modelId', errors.modelId)}
-                    value={data.modelId || ''}
-                    onChange={handleInputChange}
-                    placeholder={t('admin.models.placeholders.apiModelId')}
-                    className={`${INPUT_CLASS} mt-1 block ${
-                      errors.modelId
-                        ? 'border-red-500 dark:border-red-400 text-red-900 placeholder-red-300'
-                        : ''
-                    }`}
-                  />
-                  {errors.modelId && (
-                    <p
-                      id={fieldErrorId('modelId')}
-                      className="mt-2 text-sm text-red-600 dark:text-red-400"
+                {!runsInIhub && (
+                  <div className="col-span-6 sm:col-span-3">
+                    <label
+                      htmlFor="modelId"
+                      className="block text-sm font-medium text-gray-700 dark:text-gray-300"
                     >
-                      {errors.modelId}
+                      {t('admin.models.fields.modelId')}
+                      <RequiredMark />
+                    </label>
+                    <input
+                      type="text"
+                      name="modelId"
+                      id="modelId"
+                      // Required by the form's own check (the save is held until it is filled).
+                      aria-required="true"
+                      {...fieldErrorAttributes('modelId', errors.modelId)}
+                      value={data.modelId || ''}
+                      onChange={handleInputChange}
+                      placeholder={t('admin.models.placeholders.apiModelId')}
+                      className={`${INPUT_CLASS} mt-1 block ${
+                        errors.modelId
+                          ? 'border-red-500 dark:border-red-400 text-red-900 placeholder-red-300'
+                          : ''
+                      }`}
+                    />
+                    {errors.modelId && (
+                      <p
+                        id={fieldErrorId('modelId')}
+                        className="mt-2 text-sm text-red-600 dark:text-red-400"
+                      >
+                        {errors.modelId}
+                      </p>
+                    )}
+                    <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                      {isEntities
+                        ? t(
+                            'admin.models.hints.nerServiceModel',
+                            'The model the NER service is asked for, as it serves it (for example Davlan/xlm-roberta-base-ner-hrl).'
+                          )
+                        : t('admin.models.hints.apiModelId')}
                     </p>
-                  )}
-                  <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                    {t('admin.models.hints.apiModelId')}
-                  </p>
-                </div>
+                  </div>
+                )}
 
                 {/*
                 Bedrock builds its endpoint URL from `region` + `modelId` at request time, so
                 a URL field would only confuse admins. Hide the field entirely for Bedrock.
               */}
-                {data.provider !== 'bedrock' && (
+                {data.provider !== 'bedrock' && !runsInIhub && (
                   <div className="col-span-6">
                     <label
                       htmlFor="url"
@@ -1012,6 +1062,14 @@ function ModelFormEditor({
                         {t(
                           'admin.models.hints.realtimeUrl',
                           'Endpoint of the transcription service: a vLLM /v1/realtime WebSocket URL, an OpenAI-compatible /audio/transcriptions URL (Whisper with the OpenAI or Local provider), or the provider’s API. It stays server-side and never reaches the browser.'
+                        )}
+                      </p>
+                    )}
+                    {isEntities && (
+                      <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                        {t(
+                          'admin.models.hints.nerServiceUrl',
+                          'Address of the NER service (the /pooling endpoint of the vLLM NER plugin; /pooling is added when missing). Texts go there to be read.'
                         )}
                       </p>
                     )}
@@ -1170,58 +1228,63 @@ function ModelFormEditor({
                   </div>
                 )}
 
-                <div className="col-span-6">
-                  <div className="flex items-center gap-2">
-                    <label
-                      htmlFor="apiKey"
-                      className="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {t('admin.models.fields.apiKey', 'API Key')}
-                    </label>
-                    {apiKeyTooltip && (
-                      <Icon
-                        name="information-circle"
-                        size="sm"
-                        className="text-gray-500 dark:text-gray-400 cursor-help"
-                        title={apiKeyTooltip}
+                {!runsInIhub && (
+                  <div className="col-span-6">
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="apiKey"
+                        className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {t('admin.models.fields.apiKey', 'API Key')}
+                      </label>
+                      {apiKeyTooltip && (
+                        <Icon
+                          name="information-circle"
+                          size="sm"
+                          className="text-gray-500 dark:text-gray-400 cursor-help"
+                          title={apiKeyTooltip}
+                        />
+                      )}
+                    </div>
+                    <div className="mt-1 relative rounded-md shadow-xs">
+                      <input
+                        type="password"
+                        name="apiKey"
+                        id="apiKey"
+                        value={data.apiKey || ''}
+                        onChange={handleInputChange}
+                        placeholder={
+                          data.apiKeySet
+                            ? t(
+                                'admin.models.placeholders.apiKeySet',
+                                'API key is set (leave blank to keep current)'
+                              )
+                            : t(
+                                'admin.models.placeholders.apiKey',
+                                'Enter API key (optional - will use environment variable if not set)'
+                              )
+                        }
+                        className={`${INPUT_CLASS} pr-10`}
                       />
+                    </div>
+                    <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                      {apiKeyLookupHint}
+                    </p>
+                    {data.apiKeySet && !keyStatus && (
+                      <p className="mt-2 text-sm text-blue-600 dark:text-blue-400">
+                        {t(
+                          'admin.models.hints.apiKeySet',
+                          '✓ API key is configured for this model'
+                        )}
+                      </p>
+                    )}
+                    {keyStatus && (
+                      <div className="mt-3">
+                        <ApiKeyStatusBadge status={keyStatus} detailed />
+                      </div>
                     )}
                   </div>
-                  <div className="mt-1 relative rounded-md shadow-xs">
-                    <input
-                      type="password"
-                      name="apiKey"
-                      id="apiKey"
-                      value={data.apiKey || ''}
-                      onChange={handleInputChange}
-                      placeholder={
-                        data.apiKeySet
-                          ? t(
-                              'admin.models.placeholders.apiKeySet',
-                              'API key is set (leave blank to keep current)'
-                            )
-                          : t(
-                              'admin.models.placeholders.apiKey',
-                              'Enter API key (optional - will use environment variable if not set)'
-                            )
-                      }
-                      className={`${INPUT_CLASS} pr-10`}
-                    />
-                  </div>
-                  <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                    {apiKeyLookupHint}
-                  </p>
-                  {data.apiKeySet && !keyStatus && (
-                    <p className="mt-2 text-sm text-blue-600 dark:text-blue-400">
-                      {t('admin.models.hints.apiKeySet', '✓ API key is configured for this model')}
-                    </p>
-                  )}
-                  {keyStatus && (
-                    <div className="mt-3">
-                      <ApiKeyStatusBadge status={keyStatus} detailed />
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
             </div>
           </div>
@@ -1243,6 +1306,11 @@ function ModelFormEditor({
             </div>
             <div className="mt-5 md:mt-0 md:col-span-2">
               <div className="grid grid-cols-6 gap-6">
+                {isEntities && (
+                  <div className="col-span-6">
+                    <EntityModelSettings model={data} onChange={onChange} isNewModel={isNewModel} />
+                  </div>
+                )}
                 {isChat && (
                   <>
                     <div className="col-span-6 sm:col-span-2">
@@ -1327,166 +1395,174 @@ function ModelFormEditor({
                   </>
                 )}
 
-                <div className="col-span-6 sm:col-span-2">
-                  <label
-                    htmlFor="concurrency"
-                    className="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {t('admin.models.fields.concurrency')}
-                  </label>
-                  <input
-                    type="number"
-                    name="concurrency"
-                    id="concurrency"
-                    {...fieldErrorAttributes('concurrency', errors.concurrency)}
-                    value={data.concurrency || ''}
-                    onChange={handleInputChange}
-                    min="1"
-                    className={`${INPUT_CLASS} mt-1 block ${
-                      errors.concurrency ? 'border-red-500 dark:border-red-400 text-red-900' : ''
-                    }`}
-                  />
-                  {errors.concurrency && (
-                    <p
-                      id={fieldErrorId('concurrency')}
-                      className="mt-2 text-sm text-red-600 dark:text-red-400"
-                    >
-                      {errors.concurrency}
+                {!isEntities && (
+                  <>
+                    <div className="col-span-6 sm:col-span-2">
+                      <label
+                        htmlFor="concurrency"
+                        className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {t('admin.models.fields.concurrency')}
+                      </label>
+                      <input
+                        type="number"
+                        name="concurrency"
+                        id="concurrency"
+                        {...fieldErrorAttributes('concurrency', errors.concurrency)}
+                        value={data.concurrency || ''}
+                        onChange={handleInputChange}
+                        min="1"
+                        className={`${INPUT_CLASS} mt-1 block ${
+                          errors.concurrency
+                            ? 'border-red-500 dark:border-red-400 text-red-900'
+                            : ''
+                        }`}
+                      />
+                      {errors.concurrency && (
+                        <p
+                          id={fieldErrorId('concurrency')}
+                          className="mt-2 text-sm text-red-600 dark:text-red-400"
+                        >
+                          {errors.concurrency}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="col-span-6 sm:col-span-2">
+                      <label
+                        htmlFor="requestDelayMs"
+                        className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {t('admin.models.fields.requestDelay')}
+                      </label>
+                      <input
+                        type="number"
+                        name="requestDelayMs"
+                        id="requestDelayMs"
+                        {...fieldErrorAttributes('requestDelayMs', errors.requestDelayMs)}
+                        value={data.requestDelayMs || ''}
+                        onChange={handleInputChange}
+                        min="0"
+                        className={`${INPUT_CLASS} mt-1 block ${
+                          errors.requestDelayMs
+                            ? 'border-red-500 dark:border-red-400 text-red-900'
+                            : ''
+                        }`}
+                      />
+                      {errors.requestDelayMs && (
+                        <p
+                          id={fieldErrorId('requestDelayMs')}
+                          className="mt-2 text-sm text-red-600 dark:text-red-400"
+                        >
+                          {errors.requestDelayMs}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="col-span-6 sm:col-span-2">
+                      <label
+                        htmlFor="connectTimeoutMs"
+                        className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {t('admin.models.fields.connectTimeoutMs', 'Connect Timeout (ms)')}
+                      </label>
+                      <input
+                        type="number"
+                        name="connectTimeoutMs"
+                        id="connectTimeoutMs"
+                        {...fieldErrorAttributes('connectTimeoutMs', errors.connectTimeoutMs)}
+                        value={data.connectTimeoutMs ?? ''}
+                        onChange={handleInputChange}
+                        min="0"
+                        max="300000"
+                        className={`${INPUT_CLASS} mt-1 block ${
+                          errors.connectTimeoutMs
+                            ? 'border-red-500 dark:border-red-400 text-red-900'
+                            : ''
+                        }`}
+                      />
+                      {errors.connectTimeoutMs && (
+                        <p
+                          id={fieldErrorId('connectTimeoutMs')}
+                          className="mt-2 text-sm text-red-600 dark:text-red-400"
+                        >
+                          {errors.connectTimeoutMs}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="col-span-6 sm:col-span-2">
+                      <label
+                        htmlFor="streamIdleTimeoutMs"
+                        className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {t('admin.models.fields.streamIdleTimeoutMs', 'Stream Idle Timeout (ms)')}
+                      </label>
+                      <input
+                        type="number"
+                        name="streamIdleTimeoutMs"
+                        id="streamIdleTimeoutMs"
+                        {...fieldErrorAttributes('streamIdleTimeoutMs', errors.streamIdleTimeoutMs)}
+                        value={data.streamIdleTimeoutMs ?? ''}
+                        onChange={handleInputChange}
+                        min="0"
+                        max="300000"
+                        className={`${INPUT_CLASS} mt-1 block ${
+                          errors.streamIdleTimeoutMs
+                            ? 'border-red-500 dark:border-red-400 text-red-900'
+                            : ''
+                        }`}
+                      />
+                      {errors.streamIdleTimeoutMs && (
+                        <p
+                          id={fieldErrorId('streamIdleTimeoutMs')}
+                          className="mt-2 text-sm text-red-600 dark:text-red-400"
+                        >
+                          {errors.streamIdleTimeoutMs}
+                        </p>
+                      )}
+                    </div>
+
+                    <p className="col-span-6 -mt-3 text-xs text-gray-500 dark:text-gray-400">
+                      {t(
+                        'admin.models.timeoutsHelp',
+                        'Leave empty to use the provider’s value, else the installation’s (Admin → Providers). 0 turns a ceiling off.'
+                      )}
                     </p>
-                  )}
-                </div>
 
-                <div className="col-span-6 sm:col-span-2">
-                  <label
-                    htmlFor="requestDelayMs"
-                    className="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {t('admin.models.fields.requestDelay')}
-                  </label>
-                  <input
-                    type="number"
-                    name="requestDelayMs"
-                    id="requestDelayMs"
-                    {...fieldErrorAttributes('requestDelayMs', errors.requestDelayMs)}
-                    value={data.requestDelayMs || ''}
-                    onChange={handleInputChange}
-                    min="0"
-                    className={`${INPUT_CLASS} mt-1 block ${
-                      errors.requestDelayMs ? 'border-red-500 dark:border-red-400 text-red-900' : ''
-                    }`}
-                  />
-                  {errors.requestDelayMs && (
-                    <p
-                      id={fieldErrorId('requestDelayMs')}
-                      className="mt-2 text-sm text-red-600 dark:text-red-400"
-                    >
-                      {errors.requestDelayMs}
-                    </p>
-                  )}
-                </div>
-
-                <div className="col-span-6 sm:col-span-2">
-                  <label
-                    htmlFor="connectTimeoutMs"
-                    className="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {t('admin.models.fields.connectTimeoutMs', 'Connect Timeout (ms)')}
-                  </label>
-                  <input
-                    type="number"
-                    name="connectTimeoutMs"
-                    id="connectTimeoutMs"
-                    {...fieldErrorAttributes('connectTimeoutMs', errors.connectTimeoutMs)}
-                    value={data.connectTimeoutMs ?? ''}
-                    onChange={handleInputChange}
-                    min="0"
-                    max="300000"
-                    className={`${INPUT_CLASS} mt-1 block ${
-                      errors.connectTimeoutMs
-                        ? 'border-red-500 dark:border-red-400 text-red-900'
-                        : ''
-                    }`}
-                  />
-                  {errors.connectTimeoutMs && (
-                    <p
-                      id={fieldErrorId('connectTimeoutMs')}
-                      className="mt-2 text-sm text-red-600 dark:text-red-400"
-                    >
-                      {errors.connectTimeoutMs}
-                    </p>
-                  )}
-                </div>
-
-                <div className="col-span-6 sm:col-span-2">
-                  <label
-                    htmlFor="streamIdleTimeoutMs"
-                    className="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {t('admin.models.fields.streamIdleTimeoutMs', 'Stream Idle Timeout (ms)')}
-                  </label>
-                  <input
-                    type="number"
-                    name="streamIdleTimeoutMs"
-                    id="streamIdleTimeoutMs"
-                    {...fieldErrorAttributes('streamIdleTimeoutMs', errors.streamIdleTimeoutMs)}
-                    value={data.streamIdleTimeoutMs ?? ''}
-                    onChange={handleInputChange}
-                    min="0"
-                    max="300000"
-                    className={`${INPUT_CLASS} mt-1 block ${
-                      errors.streamIdleTimeoutMs
-                        ? 'border-red-500 dark:border-red-400 text-red-900'
-                        : ''
-                    }`}
-                  />
-                  {errors.streamIdleTimeoutMs && (
-                    <p
-                      id={fieldErrorId('streamIdleTimeoutMs')}
-                      className="mt-2 text-sm text-red-600 dark:text-red-400"
-                    >
-                      {errors.streamIdleTimeoutMs}
-                    </p>
-                  )}
-                </div>
-
-                <p className="col-span-6 -mt-3 text-xs text-gray-500 dark:text-gray-400">
-                  {t(
-                    'admin.models.timeoutsHelp',
-                    'Leave empty to use the provider’s value, else the installation’s (Admin → Providers). 0 turns a ceiling off.'
-                  )}
-                </p>
-
-                <div className="col-span-6">
-                  <label
-                    htmlFor="supportsTools"
-                    className="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {t('admin.models.fields.supportsTools', 'Tool Calling')}
-                  </label>
-                  <select
-                    id="supportsTools"
-                    name="supportsTools"
-                    value={data.supportsTools || 'none'}
-                    onChange={handleInputChange}
-                    aria-describedby="supportsTools-help"
-                    className={`${INPUT_CLASS} mt-1 block`}
-                  >
-                    {TOOL_SUPPORT_VALUES.map(value => (
-                      <option key={value} value={value}>
-                        {t(`admin.models.toolSupport.${value}`, TOOL_SUPPORT_LABELS[value])}
-                      </option>
-                    ))}
-                  </select>
-                  <p
-                    id="supportsTools-help"
-                    className="mt-2 text-sm text-gray-500 dark:text-gray-400"
-                  >
-                    {t(
-                      'admin.models.hints.supportsTools',
-                      'Whether the model can be given tools, and whether the provider can force it to call one.'
-                    )}
-                  </p>
-                </div>
+                    <div className="col-span-6">
+                      <label
+                        htmlFor="supportsTools"
+                        className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {t('admin.models.fields.supportsTools', 'Tool Calling')}
+                      </label>
+                      <select
+                        id="supportsTools"
+                        name="supportsTools"
+                        value={data.supportsTools || 'none'}
+                        onChange={handleInputChange}
+                        aria-describedby="supportsTools-help"
+                        className={`${INPUT_CLASS} mt-1 block`}
+                      >
+                        {TOOL_SUPPORT_VALUES.map(value => (
+                          <option key={value} value={value}>
+                            {t(`admin.models.toolSupport.${value}`, TOOL_SUPPORT_LABELS[value])}
+                          </option>
+                        ))}
+                      </select>
+                      <p
+                        id="supportsTools-help"
+                        className="mt-2 text-sm text-gray-500 dark:text-gray-400"
+                      >
+                        {t(
+                          'admin.models.hints.supportsTools',
+                          'Whether the model can be given tools, and whether the provider can force it to call one.'
+                        )}
+                      </p>
+                    </div>
+                  </>
+                )}
 
                 <div className="col-span-6">
                   <fieldset>
@@ -1494,58 +1570,62 @@ function ModelFormEditor({
                       {t('admin.models.sections.options', 'Options')}
                     </legend>
                     <div className="mt-4 space-y-4">
-                      <div className="flex items-start">
-                        <div className="flex items-center h-5">
-                          <input
-                            id="supportsVision"
-                            name="supportsVision"
-                            type="checkbox"
-                            checked={data.supportsVision || false}
-                            onChange={handleInputChange}
-                            className={CHECKBOX_CLASS}
-                          />
-                        </div>
-                        <div className="ml-3 text-sm">
-                          <label
-                            htmlFor="supportsVision"
-                            className="font-medium text-gray-700 dark:text-gray-300"
-                          >
-                            {t('admin.models.fields.supportsVision', 'Supports Vision')}
-                          </label>
-                          <p className="text-gray-500 dark:text-gray-400">
-                            {t(
-                              'admin.models.hints.supportsVision',
-                              'Enable if this model can process image inputs'
-                            )}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-start">
-                        <div className="flex items-center h-5">
-                          <input
-                            id="supportsAudio"
-                            name="supportsAudio"
-                            type="checkbox"
-                            checked={data.supportsAudio || false}
-                            onChange={handleInputChange}
-                            className={CHECKBOX_CLASS}
-                          />
-                        </div>
-                        <div className="ml-3 text-sm">
-                          <label
-                            htmlFor="supportsAudio"
-                            className="font-medium text-gray-700 dark:text-gray-300"
-                          >
-                            {t('admin.models.fields.supportsAudio', 'Supports Audio')}
-                          </label>
-                          <p className="text-gray-500 dark:text-gray-400">
-                            {t(
-                              'admin.models.hints.supportsAudio',
-                              'Enable if this model can process audio inputs'
-                            )}
-                          </p>
-                        </div>
-                      </div>
+                      {!isEntities && (
+                        <>
+                          <div className="flex items-start">
+                            <div className="flex items-center h-5">
+                              <input
+                                id="supportsVision"
+                                name="supportsVision"
+                                type="checkbox"
+                                checked={data.supportsVision || false}
+                                onChange={handleInputChange}
+                                className={CHECKBOX_CLASS}
+                              />
+                            </div>
+                            <div className="ml-3 text-sm">
+                              <label
+                                htmlFor="supportsVision"
+                                className="font-medium text-gray-700 dark:text-gray-300"
+                              >
+                                {t('admin.models.fields.supportsVision', 'Supports Vision')}
+                              </label>
+                              <p className="text-gray-500 dark:text-gray-400">
+                                {t(
+                                  'admin.models.hints.supportsVision',
+                                  'Enable if this model can process image inputs'
+                                )}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-start">
+                            <div className="flex items-center h-5">
+                              <input
+                                id="supportsAudio"
+                                name="supportsAudio"
+                                type="checkbox"
+                                checked={data.supportsAudio || false}
+                                onChange={handleInputChange}
+                                className={CHECKBOX_CLASS}
+                              />
+                            </div>
+                            <div className="ml-3 text-sm">
+                              <label
+                                htmlFor="supportsAudio"
+                                className="font-medium text-gray-700 dark:text-gray-300"
+                              >
+                                {t('admin.models.fields.supportsAudio', 'Supports Audio')}
+                              </label>
+                              <p className="text-gray-500 dark:text-gray-400">
+                                {t(
+                                  'admin.models.hints.supportsAudio',
+                                  'Enable if this model can process audio inputs'
+                                )}
+                              </p>
+                            </div>
+                          </div>
+                        </>
+                      )}
                       {isChat && (
                         <div className="flex items-start">
                           <div className="flex items-center h-5">
@@ -1624,66 +1704,72 @@ function ModelFormEditor({
                           </div>
                         </div>
                       )}
-                      <div className="flex items-start">
-                        <div className="flex items-center h-5">
-                          <input
-                            id="supportsImageGeneration"
-                            name="supportsImageGeneration"
-                            type="checkbox"
-                            checked={data.supportsImageGeneration || false}
-                            onChange={handleInputChange}
-                            className={CHECKBOX_CLASS}
-                          />
-                        </div>
-                        <div className="ml-3 text-sm">
-                          <label
-                            htmlFor="supportsImageGeneration"
-                            className="font-medium text-gray-700 dark:text-gray-300"
-                          >
-                            {t(
-                              'admin.models.fields.supportsImageGeneration',
-                              'Supports Image Generation'
-                            )}
-                          </label>
-                          <p className="text-gray-500 dark:text-gray-400">
-                            {t(
-                              'admin.models.hints.supportsImageGeneration',
-                              'Enable if this model can generate images (e.g., Gemini Image models)'
-                            )}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-start">
-                        <div className="flex items-center h-5">
-                          <input
-                            id="autoDiscovery"
-                            name="autoDiscovery"
-                            type="checkbox"
-                            checked={data.autoDiscovery || false}
-                            onChange={handleInputChange}
-                            disabled={!(data.provider === 'openai' || data.provider === 'local')}
-                            className={CHECKBOX_CLASS}
-                          />
-                        </div>
-                        <div className="ml-3 text-sm">
-                          <label
-                            htmlFor="autoDiscovery"
-                            className={`font-medium ${
-                              data.provider === 'openai' || data.provider === 'local'
-                                ? 'text-gray-700 dark:text-gray-300'
-                                : 'text-gray-500 dark:text-gray-600'
-                            }`}
-                          >
-                            {t('admin.models.fields.autoDiscovery', 'Auto Discovery')}
-                          </label>
-                          <p className="text-gray-500 dark:text-gray-400">
-                            {t(
-                              'admin.models.hints.autoDiscovery',
-                              'Automatically detect the active model from the /v1/models endpoint. Useful for local LLM providers (vLLM, LM Studio, Jan.ai) where the model can change. Only available for OpenAI-compatible providers.'
-                            )}
-                          </p>
-                        </div>
-                      </div>
+                      {!isEntities && (
+                        <>
+                          <div className="flex items-start">
+                            <div className="flex items-center h-5">
+                              <input
+                                id="supportsImageGeneration"
+                                name="supportsImageGeneration"
+                                type="checkbox"
+                                checked={data.supportsImageGeneration || false}
+                                onChange={handleInputChange}
+                                className={CHECKBOX_CLASS}
+                              />
+                            </div>
+                            <div className="ml-3 text-sm">
+                              <label
+                                htmlFor="supportsImageGeneration"
+                                className="font-medium text-gray-700 dark:text-gray-300"
+                              >
+                                {t(
+                                  'admin.models.fields.supportsImageGeneration',
+                                  'Supports Image Generation'
+                                )}
+                              </label>
+                              <p className="text-gray-500 dark:text-gray-400">
+                                {t(
+                                  'admin.models.hints.supportsImageGeneration',
+                                  'Enable if this model can generate images (e.g., Gemini Image models)'
+                                )}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-start">
+                            <div className="flex items-center h-5">
+                              <input
+                                id="autoDiscovery"
+                                name="autoDiscovery"
+                                type="checkbox"
+                                checked={data.autoDiscovery || false}
+                                onChange={handleInputChange}
+                                disabled={
+                                  !(data.provider === 'openai' || data.provider === 'local')
+                                }
+                                className={CHECKBOX_CLASS}
+                              />
+                            </div>
+                            <div className="ml-3 text-sm">
+                              <label
+                                htmlFor="autoDiscovery"
+                                className={`font-medium ${
+                                  data.provider === 'openai' || data.provider === 'local'
+                                    ? 'text-gray-700 dark:text-gray-300'
+                                    : 'text-gray-500 dark:text-gray-600'
+                                }`}
+                              >
+                                {t('admin.models.fields.autoDiscovery', 'Auto Discovery')}
+                              </label>
+                              <p className="text-fg-muted">
+                                {t(
+                                  'admin.models.hints.autoDiscovery',
+                                  'Automatically detect the active model from the /v1/models endpoint. Useful for local LLM providers (vLLM, LM Studio, Jan.ai) where the model can change. Only available for OpenAI-compatible providers.'
+                                )}
+                              </p>
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </fieldset>
                 </div>
@@ -2496,19 +2582,21 @@ function ModelFormEditor({
         </div>
 
         {/* User hint shown in the chat when the model is selected */}
-        <ModelHintSection
-          hint={data.hint}
-          onChange={hint => {
-            if (hint) {
-              handleChange('hint', hint);
-            } else {
-              const rest = { ...data };
-              delete rest.hint;
-              onChange(rest);
-            }
-          }}
-          currentLanguage={i18n.language}
-        />
+        {!isEntities && (
+          <ModelHintSection
+            hint={data.hint}
+            onChange={hint => {
+              if (hint) {
+                handleChange('hint', hint);
+              } else {
+                const rest = { ...data };
+                delete rest.hint;
+                onChange(rest);
+              }
+            }}
+            currentLanguage={i18n.language}
+          />
+        )}
       </AdminFormErrorFrame>
       {syncVisible && (
         <GatewaySyncDialog

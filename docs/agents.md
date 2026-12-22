@@ -37,6 +37,10 @@ and gave you the permission.
   Switch a system on, then switch off the actions the agent must not call. The agent gets only the
   actions you leave on.
 
+Web search and the connected systems you switch on here are on in every new chat with the agent and
+in its scheduled runs. In a chat, you can switch them off for that chat in the message box. Web
+search needs a search engine that your administrator set up.
+
 The lists show only what you may use yourself.
 
 The form says **Runs as you, with your connections.** The agent can do what you can do, and no
@@ -154,7 +158,7 @@ Open the agent and type the task under **Give the agent a task**, then select **
 with the agent opens and the task is sent. **New chat** opens an empty chat.
 
 A chat with an agent works like any chat. The line above the chat names the agent and says
-**Runs as you**.
+**Runs as you**. Select the agent's name there or in the header to open the agent's page.
 
 ![A chat with an agent](assets/screenshots/agent-chat.png)
 

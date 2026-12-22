@@ -18,6 +18,8 @@ import { pickDefaultChatApp } from '../../../utils/homePage';
 import { useTranslation } from 'react-i18next';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { buildAssetUrl } from '../../../utils/runtimeBasePath';
+import { storedChatPath } from '../../agents/utils/chatPath.js';
+import { chatSource } from '../../agents/utils/chatSource.js';
 import AppChatStarter from '../../chat/components/AppChatStarter';
 import { buildStartPageGreeting } from '../../../utils/startPageGreeting';
 import { pendingDocumentQuery, readPendingDocument } from '../utils/pendingDocument';
@@ -107,15 +109,16 @@ export default function StartPage() {
     if (!chatsEnabled) return [];
     return chats.slice(0, 3).map(chat => {
       const app = apps.find(a => a.id === chat.appId);
+      const source = chatSource(chat, app, currentLanguage, t);
       return {
         id: chat.id,
         appId: chat.appId,
         title: chat.title,
-        appColor: app?.color || '#4f46e5',
-        appIcon: app?.icon || 'chat'
+        appColor: source.color || '#4f46e5',
+        appIcon: source.icon || 'chat'
       };
     });
-  }, [chatsEnabled, chats, apps]);
+  }, [chatsEnabled, chats, apps, currentLanguage, t]);
 
   // A document waiting for an app (`/start?documentId=…&source=…`): the chat input here belongs to
   // the default app and cannot carry it, so hand over to the app picker, which can.
@@ -248,7 +251,7 @@ export default function StartPage() {
                 <button
                   key={chat.id}
                   onClick={() =>
-                    navigate(chat.appId ? `/apps/${chat.appId}/c/${chat.id}` : '/chats')
+                    navigate(chat.appId ? storedChatPath(chat.appId, chat.id) : '/chats')
                   }
                   className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-700 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all max-w-xs"
                 >

@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import Icon from '../../../shared/components/Icon';
 import Button from '../../../shared/components/Button';
 import ActionMenu from '../../../shared/components/ActionMenu';
@@ -14,6 +14,7 @@ import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import useMediaQuery from '../../../shared/hooks/useMediaQuery';
 import { getLocalizedContent } from '../../../utils/localizeContent';
+import { agentPath } from '../../agents/utils/agentRoutes';
 import { appEditPath } from '../../apps/utils/appEditTarget';
 import { WORKSPACE_PANE_ID } from '../../workspace/components/WorkspacePane';
 import { usePopoverPanel } from '../hooks/usePopoverPanel';
@@ -81,7 +82,8 @@ export function chatHeaderMenuItems({ t, show, checked = {}, disabled = {}, hand
  *
  * Left to right: the app's 24px tile; the chat's title (renamed in place with
  * `ChatTitleEditor` once the chat is stored; the app's name until it has a
- * title) and, under it, the app's name, which opens the app's description;
+ * title) and, under it, the app's name, which opens the app's description (in a
+ * chat with an agent the name is a link to the agent's page);
  * then the ghost buttons **Share** and **Sources** (the workspace) and the
  * "More chat actions" menu with everything else. On a phone Share moves into
  * the menu. The `show*` flags pick the menu's entries; the `on*` callbacks run
@@ -288,9 +290,15 @@ export default function ChatPageHeader({
     }
   });
 
+  // An agent has a page of its own, which says more than the description: its name
+  // links there, as the heading or under the chat's title.
+  const agentTo = app?.agent && appName ? agentPath(app.id) : null;
+  const agentLinkClass =
+    'underline-offset-2 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus';
+
   // The app's name and description. Under a chat title the app's name opens it;
   // before the chat has a title (the heading is the app's name) an info button does.
-  const appInfo = appName ? (
+  const appInfo = agentTo ? null : appName ? (
     <div className="relative inline-flex max-w-full" ref={info.rootRef}>
       <button
         ref={info.buttonRef}
@@ -352,7 +360,15 @@ export default function ChatPageHeader({
           />
         ) : (
           <div className="flex min-w-0 items-center gap-1">
-            <h1 className="truncate text-base font-semibold leading-tight text-fg">{heading}</h1>
+            <h1 className="truncate text-base font-semibold leading-tight text-fg">
+              {agentTo && !chatTitle ? (
+                <Link to={agentTo} className={agentLinkClass} data-testid="chat-header-agent">
+                  {heading}
+                </Link>
+              ) : (
+                heading
+              )}
+            </h1>
             <ChatLevelBadge messages={messages} models={models} />
             {!chatTitle && appInfo}
             {canRename && (
@@ -371,6 +387,15 @@ export default function ChatPageHeader({
           </div>
         )}
         {chatTitle && appInfo}
+        {chatTitle && agentTo && (
+          <Link
+            to={agentTo}
+            className={`block w-fit max-w-full truncate text-xs text-fg-muted hover:text-fg ${agentLinkClass}`}
+            data-testid="chat-header-agent"
+          >
+            {appName}
+          </Link>
+        )}
       </div>
 
       <div className="flex shrink-0 items-center gap-1">

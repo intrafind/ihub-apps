@@ -58,7 +58,8 @@ export function markingOf(model, kind) {
 /** Which marking kinds apply to a model (what it can generate). */
 export function kindsOf(model) {
   // Read-aloud audio is neither recorded nor marked by iHub, so there is nothing to check.
-  if (model.modelType === 'transcription' || model.modelType === 'tts') return [];
+  // An entity model only finds passages for guardrails: it writes no output.
+  if (['transcription', 'tts', 'entities'].includes(model.modelType)) return [];
   const kinds = ['text'];
   if (model.supportsImageGeneration) kinds.push('image');
   return kinds;

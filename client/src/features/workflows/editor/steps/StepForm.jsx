@@ -11,7 +11,15 @@ import {
   readsOfSimpleStep,
   simpleKindKey
 } from './simpleSteps';
+import {
+  EMPTY_STEP_CATALOG,
+  READ_NOTES_ACTION,
+  integrationsOfCatalog,
+  modelOptions,
+  normalizeActionId
+} from './stepCatalog';
 import StepResultPicker from './StepResultPicker';
+import StepToolsPicker from './StepToolsPicker';
 import {
   CheckboxField,
   FIELD_LABEL_CLASS,
@@ -529,27 +537,83 @@ function ArmField({ label, step, field, workflow, onChange }) {
   );
 }
 
-/** The tool ids, typed with commas; the text stays as typed, the list is written. */
-function ToolsField({ label, tools, onChange }) {
-  const listOfText = text =>
-    text
-      .split(',')
-      .map(entry => entry.trim())
-      .filter(Boolean);
-  const [draft, setDraft] = useState((tools || []).join(', '));
-  useEffect(() => {
-    setDraft(current =>
-      listOfText(current).join(',') === (tools || []).join(',') ? current : (tools || []).join(', ')
-    );
-  }, [tools]);
+/**
+ * The model of a step: the default one or one of the list. A model that is
+ * not in the list (switched off, removed) stays until another is picked.
+ */
+function ModelField({ label, value, onChange, models }) {
+  const { t, i18n } = useTranslation();
+  const options = modelOptions(models, i18n.language);
+  // Model ids compare without case, as on the server.
+  const listed = options.find(([id]) => id.toLowerCase() === String(value || '').toLowerCase());
+  const unlisted =
+    value && !listed
+      ? [
+          [
+            value,
+            models === null
+              ? value
+              : t('workflows.stepEditor.notAvailable', '{{name}} (not available)', { name: value })
+          ]
+        ]
+      : [];
   return (
-    <TextField
+    <SelectField
       label={label}
-      value={draft}
-      onChange={text => {
-        setDraft(text);
-        onChange(listOfText(text));
-      }}
+      value={listed ? listed[0] : value}
+      onChange={onChange}
+      options={[
+        ['', t('workflows.stepEditor.defaultModel', 'Default model of the installation')],
+        ...unlisted,
+        ...options
+      ]}
+    />
+  );
+}
+
+/** The action an Action step calls, grouped by integration. */
+function ActionField({ label, value, onChange, tools }) {
+  const { t, i18n } = useTranslation();
+  const integrations = integrationsOfCatalog(tools, i18n.language);
+  const readNotes = [
+    READ_NOTES_ACTION,
+    t('workflows.stepEditor.readNotes', 'Read a section of the person’s notes')
+  ];
+  const picked = normalizeActionId(value);
+  const listed =
+    picked === READ_NOTES_ACTION ||
+    integrations.some(entry => entry.actions.some(action => action.value === picked));
+  const unlisted =
+    value && !listed
+      ? [
+          [
+            value,
+            tools === null
+              ? value
+              : t('workflows.stepEditor.notAvailable', '{{name}} (not available)', { name: value })
+          ]
+        ]
+      : [];
+  return (
+    <SelectField
+      label={label}
+      required
+      value={listed ? picked : value}
+      onChange={onChange}
+      options={[
+        ['', t('workflows.stepEditor.chooseAction', 'Choose an action…')],
+        ...unlisted,
+        readNotes
+      ]}
+      groups={integrations.map(entry => ({
+        id: entry.id,
+        label: entry.name,
+        options: entry.actions.map(action => [
+          action.value,
+          // The closed list shows only this text, so it names the integration too.
+          `${entry.name}: ${action.name}`
+        ])
+      }))}
     />
   );
 }
@@ -628,6 +692,9 @@ function ApproversField({ value, onChange, groups }) {
  * @param {boolean} [props.report=false] - The step is a Write a report step (simple view only).
  * @param {Array<{id: string, name?: string}>|null} [props.approverGroups] - The groups an Ask a
  *   person step may name as who answers; null leaves the field out (a personal workflow).
+ * @param {{models: Object[]|null, tools: Object[]|null, modelChoice?: boolean}} [props.catalog] -
+ *   The models and tools to pick from (`useStepCatalog`). `modelChoice: false`: this person may
+ *   not choose a model, so the field shows only where a step already names one.
  */
 function StepForm({
   step,
@@ -636,7 +703,8 @@ function StepForm({
   onChange,
   simple = false,
   report = false,
-  approverGroups = null
+  approverGroups = null,
+  catalog = EMPTY_STEP_CATALOG
 }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
@@ -683,9 +751,14 @@ function StepForm({
       onChange={v => set('onItemError', v === 'fail' ? undefined : v)}
     />
   );
-  const model = text('model', 'Model', {
-    hint: hint('model', 'Empty: the default model of the installation.')
-  });
+  const model = (catalog.modelChoice !== false || step.model) && (
+    <ModelField
+      label={label('model', 'Model')}
+      value={step.model}
+      onChange={v => set('model', v)}
+      models={catalog.models}
+    />
+  );
   const variables = <VariablesField step={step} onChange={onChange} pick={pick} />;
 
   /** What a simple step reads, in words. */
@@ -733,7 +806,7 @@ function StepForm({
               onChange={v => set('instructions', v)}
             />
             {readsLine()}
-            <Options>{model}</Options>
+            {model && <Options>{model}</Options>}
           </>
         );
       case 'find-documents': {
@@ -895,9 +968,10 @@ function StepForm({
             <Options>
               {text('system', 'Role of the model', { rows: 3 })}
               {model}
-              <ToolsField
-                label={label('tools', 'Tools it may use, separated by commas')}
+              <StepToolsPicker
+                label={label('tools', 'Tools it may use')}
                 tools={step.tools}
+                catalog={catalog.tools}
                 onChange={v => set('tools', v)}
               />
               <CheckboxField
@@ -1153,10 +1227,12 @@ function StepForm({
       case 'action':
         return (
           <>
-            {text('action', 'Action', {
-              required: true,
-              hint: hint('action', 'An action of a connected system, such as jira.create-issue.')
-            })}
+            <ActionField
+              label={label('action', 'Action')}
+              value={step.action}
+              onChange={v => set('action', v)}
+              tools={catalog.tools}
+            />
             <VariablesField step={step} onChange={onChange} pick={pick} field="with" />
             <Options>
               <SelectField

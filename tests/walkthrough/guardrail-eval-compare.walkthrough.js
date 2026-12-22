@@ -1,10 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import fs from 'node:fs';
 import http from 'node:http';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
 
@@ -15,15 +12,13 @@ import { defineWalkthrough } from './kit.js';
  * confidence.
  *
  * The guardrail and both evaluations are made through the admin API. The
- * entity model is a stand-in NER service on a local port, placed under the
- * walkthrough server's contents the way an admin places one.
+ * entity model is a stand-in NER service on a local port, added on the
+ * Models page through the admin API.
  */
 
 const GUARDRAIL_ID = 'walkthrough-compare';
 const MODEL_ID = 'walkthrough-ner';
 const SET_ID = 'shipped-de-mixed-v1';
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const MODEL_DIR = path.join(ROOT, 'contents-e2e-walkthrough', 'data', 'entity-models', MODEL_ID);
 
 const guardrail = patterns => ({
   id: GUARDRAIL_ID,
@@ -42,7 +37,7 @@ const guardrail = patterns => ({
 let nerService = null;
 
 /** A stand-in for a NER service: two capitalised words are a name, longer ones surer. */
-async function startNerService() {
+async function startNerService(request) {
   nerService = http.createServer((req, res) => {
     let body = '';
     req.on('data', chunk => (body += chunk));
@@ -65,16 +60,22 @@ async function startNerService() {
     });
   });
   await new Promise(resolve => nerService.listen(0, '127.0.0.1', resolve));
-  fs.mkdirSync(MODEL_DIR, { recursive: true });
-  fs.writeFileSync(
-    path.join(MODEL_DIR, 'labels.json'),
-    JSON.stringify({
-      name: 'Names model',
-      kinds: { PER: 'name' },
-      licence: { model: 'Apache-2.0' },
-      service: { url: `http://127.0.0.1:${nerService.address().port}`, model: 'walkthrough/ner' }
-    })
-  );
+  const model = {
+    id: MODEL_ID,
+    modelId: 'walkthrough/ner',
+    modelType: 'entities',
+    provider: 'ner-service',
+    url: `http://127.0.0.1:${nerService.address().port}`,
+    name: { en: 'Names model', de: 'Namensmodell' },
+    description: { en: 'Finds names.', de: 'Findet Namen.' },
+    enabled: true,
+    entities: { kinds: { PER: 'name' }, licence: { model: 'Apache-2.0' } }
+  };
+  const existing = await request.get(`/api/admin/models/${MODEL_ID}`);
+  const response = existing.ok()
+    ? await request.put(`/api/admin/models/${MODEL_ID}`, { data: model })
+    : await request.post('/api/admin/models', { data: model });
+  if (!response.ok()) throw new Error(`Saving the entity model failed: HTTP ${response.status()}`);
 }
 
 async function saveGuardrail(request, patterns) {
@@ -116,12 +117,15 @@ defineWalkthrough({
     if (!removed.ok() && removed.status() !== 404) {
       throw new Error(`Deleting the guardrail failed: HTTP ${removed.status()}`);
     }
-    fs.rmSync(MODEL_DIR, { recursive: true, force: true });
+    const model = await request.delete(`/api/admin/models/${MODEL_ID}`);
+    if (!model.ok() && model.status() !== 404) {
+      throw new Error(`Deleting the entity model failed: HTTP ${model.status()}`);
+    }
     if (nerService) await new Promise(resolve => nerService.close(resolve));
     nerService = null;
   },
   journey: async ({ page, d, t }) => {
-    await startNerService();
+    await startNerService(page.request);
     // First only e-mail addresses, then also IBANs and phone numbers.
     await saveGuardrail(page.request, ['email']);
     const before = await evaluate(page.request, [{ kind: 'guardrail', guardrailId: GUARDRAIL_ID }]);

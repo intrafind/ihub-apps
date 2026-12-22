@@ -215,6 +215,18 @@ async function initConfigCache() {
   // keep their own derived state (logger, telemetry, MCP clients). Registered
   // after the cache is loaded so each watcher's baseline is the current config.
   registerConfigReloadHooks();
+
+  // Compile the guardrails now: that loads the entity models they read with.
+  try {
+    const { getCompiledGuardrails } = await import('../services/guardrails/guardrailConfig.js');
+    getCompiledGuardrails();
+  } catch (error) {
+    logger.warn({
+      component: 'Server',
+      message: 'Guardrails could not be compiled at the start',
+      error: error?.code || error?.name
+    });
+  }
 }
 
 /**
