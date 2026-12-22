@@ -129,6 +129,8 @@ export function turnRequestOf(req) {
     clientTimezone: null,
     toolApprovalCapable: req.body.toolApprovalCapable,
     guardrailConfirmation: req.body.guardrailConfirmation,
+    failoverFrom: req.body.failoverFrom,
+    clearanceOverride: req.body.clearanceOverride,
     // A message somebody sent: the only origin this route has.
     origin: 'person',
     bypassAppPrompts: req.body.bypassAppPrompts,

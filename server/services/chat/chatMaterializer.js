@@ -262,6 +262,8 @@ function failedError(info) {
     ...(Number.isInteger(failure?.upstreamStatus)
       ? { upstreamStatus: failure.upstreamStatus }
       : {}),
+    // The model another one could answer with (#4516): a reopened chat still offers it.
+    ...(typeof failure?.failoverModel === 'string' ? { failoverModel: failure.failoverModel } : {}),
     // What the run needs from its owner (a call whose outcome is unknown): ids only.
     ...(needsOfError(info.needs) ? { needs: needsOfError(info.needs) } : {})
   };

@@ -15,6 +15,11 @@ const mockFetchAdminApps = jest.fn();
 const mockFetchAdminPrompts = jest.fn();
 const mockFetchAdminProjects = jest.fn();
 
+// The "Uploaded files" card loads its own data; it has its own test.
+jest.mock('../../../client/src/features/admin/components/FileStorageCard', () => ({
+  __esModule: true,
+  default: () => null
+}));
 jest.mock('../../../client/src/api/adminApi', () => ({
   __esModule: true,
   makeAdminApiCall: (...args) => mockMakeAdminApiCall(...args),

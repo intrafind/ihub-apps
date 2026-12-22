@@ -8,15 +8,18 @@
  * The levels, the rules that raise a turn's level from the guardrail
  * detectors' findings, the allowlist, minimum levels per app and group, the
  * rollout modes `off`, `observe` and `route`, and the router ("Automatisch")
- * with its candidates and a default model per level. Routes, the judge and
- * `manualSelection` follow with later releases; the schema is strict so a
- * misspelt key is refused rather than ignored.
+ * with its candidates and a default model per level, and what happens when a
+ * model is busy or down (`failover`), and the routes with the judge that
+ * order the cleared models, and in `enforce` what happens to a model picked by
+ * hand that is not cleared for the chat (`manualSelection`, `override`). The
+ * schema is strict so a misspelt key is refused rather than ignored.
  *
  * @module validators/modelRoutingConfigSchema
  */
 import { z } from 'zod';
 import { BUILTIN_KINDS } from '../../shared/guardrails/kinds.js';
 import { MAX_LEVELS, ROUTING_MODES } from '../../shared/routing/levels.js';
+import { validateRegexPattern } from '../utils/safeRegex.js';
 
 const LEVEL_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const RULE_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -28,13 +31,21 @@ export const MODEL_ROUTING_LIMITS = Object.freeze({
   keywordChars: 100,
   allowlistValues: 1000,
   allowlistValueChars: 100,
-  emailDomains: 200
+  emailDomains: 200,
+  routes: 30,
+  routeModels: 20,
+  routeExamples: 20,
+  routeExampleChars: 300,
+  routePatterns: 20
 });
 
 const localized = max =>
   z
     .record(z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/), z.string().trim().min(1).max(max))
     .refine(value => typeof value.en === 'string', { message: 'An English text (en) is required' });
+
+/** Who may set a level rule aside: only the override groups, or anyone. */
+export const RULE_DISMISS = Object.freeze(['hard', 'soft']);
 
 const levelSchema = z
   .object({
@@ -65,7 +76,10 @@ const ruleSchema = z
     minCount: z.number().int().min(1).max(1000).optional(),
     // ... or at least this many different values (e-mail addresses repeat in signatures).
     minDistinct: z.number().int().min(1).max(1000).optional(),
-    level: z.string().regex(LEVEL_ID)
+    level: z.string().regex(LEVEL_ID),
+    // Who may set the rule aside when it blocks a model picked by hand: `hard`
+    // only the override groups, `soft` anyone, with a reason ("Einstufung falsch").
+    dismiss: z.enum(RULE_DISMISS).optional().prefault('hard')
   })
   .strict()
   .superRefine((rule, ctx) => {
@@ -89,6 +103,48 @@ const levelMap = z.record(z.string().min(1).max(200), z.string().regex(LEVEL_ID)
 
 const MODEL_ID = z.string().trim().min(1).max(200);
 
+/** A pattern of a route: checked for the known catastrophic shapes; it runs time-limited. */
+const routePattern = z
+  .string()
+  .min(1)
+  .max(300)
+  .superRefine((pattern, ctx) => {
+    const checked = validateRegexPattern(pattern);
+    if (!checked.valid) ctx.addIssue({ code: 'custom', message: checked.error });
+  });
+
+/**
+ * A kind of request the router knows (concept, "Configuration"): its name and
+ * description (for the judge and the admin), examples, patterns that pick it at
+ * once, and the models it prefers, best first.
+ */
+const routeSchema = z
+  .object({
+    id: z.string().regex(RULE_ID),
+    name: localized(60),
+    description: localized(300),
+    examples: z
+      .array(z.string().trim().min(1).max(MODEL_ROUTING_LIMITS.routeExampleChars))
+      .max(MODEL_ROUTING_LIMITS.routeExamples)
+      .optional()
+      .prefault([]),
+    patterns: z.array(routePattern).max(MODEL_ROUTING_LIMITS.routePatterns).optional().prefault([]),
+    models: z.array(MODEL_ID).min(1).max(MODEL_ROUTING_LIMITS.routeModels)
+  })
+  .strict();
+
+/**
+ * The judge: a model that reads the message and names the route that fits, or
+ * `other`. Off by default; it must be cleared for the highest level.
+ */
+const judgeSchema = z
+  .object({
+    enabled: z.boolean().optional().prefault(false),
+    modelId: MODEL_ID.nullable().optional().prefault(null),
+    timeoutMs: z.number().int().min(100).max(10_000).optional().prefault(800)
+  })
+  .strict();
+
 /** The router a person or an app picks instead of a model (`auto`). */
 const routerSchema = z
   .object({
@@ -100,7 +156,49 @@ const routerSchema = z
     // The models the router may pick from (`*`: every model a turn may use).
     candidates: z.array(MODEL_ID).min(1).max(200).optional().prefault(['*']),
     // The model to prefer for a turn of a level (`{ "confidential": "local-mistral" }`).
-    levelDefaults: z.record(z.string().regex(LEVEL_ID), MODEL_ID).optional().prefault({})
+    levelDefaults: z.record(z.string().regex(LEVEL_ID), MODEL_ID).optional().prefault({}),
+    // Kinds of requests and the models they prefer; the first pattern that matches wins,
+    // then the judge, then the default route.
+    routes: z.array(routeSchema).max(MODEL_ROUTING_LIMITS.routes).optional().prefault([]),
+    defaultRoute: z
+      .object({
+        models: z.array(MODEL_ID).max(MODEL_ROUTING_LIMITS.routeModels).optional().prefault([])
+      })
+      .strict()
+      .optional()
+      .prefault({}),
+    judge: judgeSchema.optional().prefault({})
+  })
+  .strict();
+
+/**
+ * What `enforce` does with a model picked by hand that is not cleared for the
+ * chat's level: refuse the message, let a cleared model answer, or ask the
+ * person to confirm (only up to `warnUpToLevel`).
+ */
+export const MANUAL_SELECTION = Object.freeze(['block', 'reroute', 'warn']);
+
+/** What iHub does when a model is busy or down (#4516). */
+export const FAILOVER_MODES = Object.freeze(['off', 'ask', 'auto']);
+
+const failoverSchema = z
+  .object({
+    // `ask`: the chat offers the other model; `auto`: iHub switches on its own.
+    mode: z.enum(FAILOVER_MODES).optional().prefault('ask'),
+    // A different mode for single apps (`{ "hr-assistant": "off" }`).
+    appModes: z.record(z.string().min(1).max(200), z.enum(FAILOVER_MODES)).optional().prefault({}),
+    // A rate limit that asks for a longer wait than this fails over at once.
+    maxWaitSeconds: z.number().int().min(0).max(600).optional().prefault(20),
+    // A model that failed this often within the window is skipped for the cooldown.
+    circuit: z
+      .object({
+        failures: z.number().int().min(1).max(100).optional().prefault(3),
+        windowSeconds: z.number().int().min(1).max(3600).optional().prefault(60),
+        cooldownSeconds: z.number().int().min(1).max(3600).optional().prefault(60)
+      })
+      .strict()
+      .optional()
+      .prefault({})
   })
   .strict();
 
@@ -156,7 +254,33 @@ export const modelRoutingConfigSchema = z
       .strict()
       .optional()
       .prefault({}),
-    router: routerSchema.optional().prefault({})
+    // In `enforce`: a model picked by hand that is not cleared for the chat.
+    manualSelection: z.enum(MANUAL_SELECTION).optional().prefault('block'),
+    // `warn` asks up to this level and blocks above it (default: the second level).
+    warnUpToLevel: z.string().regex(LEVEL_ID).optional(),
+    // People who may send to a model that is not cleared anyway (experts), stored and audited.
+    override: z
+      .object({
+        groups: z.array(z.string().min(1).max(200)).max(100).optional().prefault([]),
+        reasonRequired: z.boolean().optional().prefault(true)
+      })
+      .strict()
+      .optional()
+      .prefault({}),
+    // A person blocked in `enforce` may ask an admin to approve the model for the chat.
+    review: z
+      .object({
+        enabled: z.boolean().optional().prefault(true),
+        // How long an approval lets the chat use the model.
+        approvalDays: z.number().int().min(1).max(90).optional().prefault(7),
+        // How long the shared copy of the chat is kept after the decision.
+        retentionDays: z.number().int().min(1).max(365).optional().prefault(30)
+      })
+      .strict()
+      .optional()
+      .prefault({}),
+    router: routerSchema.optional().prefault({}),
+    failover: failoverSchema.optional().prefault({})
   })
   .strict()
   .superRefine((policy, ctx) => {
@@ -174,6 +298,7 @@ export const modelRoutingConfigSchema = z
     };
     known(policy.unsure.startLevel, ['unsure', 'startLevel']);
     known(policy.unsure.detectorError, ['unsure', 'detectorError']);
+    known(policy.warnUpToLevel, ['warnUpToLevel']);
     const ruleIds = new Set();
     policy.levelRules.forEach((rule, index) => {
       known(rule.level, ['levelRules', index, 'level']);
@@ -186,6 +311,24 @@ export const modelRoutingConfigSchema = z
       for (const [key, value] of Object.entries(policy.floors[scope])) {
         known(value, ['floors', scope, key]);
       }
+    }
+    const routeIds = new Set();
+    policy.router.routes.forEach((route, index) => {
+      if (route.id === 'other' || routeIds.has(route.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: route.id === 'other' ? 'The route id other is reserved' : 'Duplicate route id',
+          path: ['router', 'routes', index, 'id']
+        });
+      }
+      routeIds.add(route.id);
+    });
+    if (policy.router.judge.enabled && !policy.router.judge.modelId) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'The judge needs a model',
+        path: ['router', 'judge', 'modelId']
+      });
     }
     for (const level of Object.keys(policy.router.levelDefaults)) {
       if (!ids.has(level)) {
@@ -209,7 +352,9 @@ const RECORD_KEY_POSITIONS = [
   { prefix: ['floors', 'groups'], index: 2 },
   { prefix: ['levels', null, 'name'], index: 3 },
   { prefix: ['router', 'name'], index: 2 },
-  { prefix: ['router', 'description'], index: 2 }
+  { prefix: ['router', 'description'], index: 2 },
+  { prefix: ['router', 'routes', null, 'name'], index: 4 },
+  { prefix: ['router', 'routes', null, 'description'], index: 4 }
 ];
 
 /**
@@ -246,6 +391,9 @@ export const MODEL_ROUTING_OFF = Object.freeze({
   levelRules: [],
   allowlist: { values: [], emailDomains: [] },
   floors: { apps: {}, groups: {} },
+  manualSelection: 'block',
+  override: { groups: [], reasonRequired: true },
+  review: { enabled: true, approvalDays: 7, retentionDays: 30 },
   router: {
     name: { en: 'Automatic', de: 'Automatisch' },
     description: {
@@ -253,6 +401,15 @@ export const MODEL_ROUTING_OFF = Object.freeze({
       de: 'Wählt für jede Nachricht ein passendes, freigegebenes Modell.'
     },
     candidates: ['*'],
-    levelDefaults: {}
+    levelDefaults: {},
+    routes: [],
+    defaultRoute: { models: [] },
+    judge: { enabled: false, modelId: null, timeoutMs: 800 }
+  },
+  failover: {
+    mode: 'ask',
+    appModes: {},
+    maxWaitSeconds: 20,
+    circuit: { failures: 3, windowSeconds: 60, cooldownSeconds: 60 }
   }
 });

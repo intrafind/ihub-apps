@@ -495,7 +495,8 @@ class RequestBuilder {
     offersDelegation = false,
     offersFollowUps = false,
     offersNotify = false,
-    routing = null
+    routing = null,
+    acceptedFailover = null
   }) {
     try {
       const { data: apps } = configCache.getApps();
@@ -636,6 +637,15 @@ class RequestBuilder {
           error.code = 'routingNoEligibleModel';
           return { success: false, error };
         }
+      }
+
+      // An accepted failover offer runs on the model offered or not at all:
+      // never on a model picked in its place (#4516).
+      const pinnedModelId = acceptedFailover?.model || null;
+      if (pinnedModelId && !permittedModels.some(m => m.id === pinnedModelId)) {
+        const error = new Error('The model offered can no longer take this message.');
+        error.code = 'failoverOfferUnavailable';
+        return { success: false, error };
       }
 
       // Find the default model from the permitted list, or fall back to global default
@@ -1007,6 +1017,8 @@ class RequestBuilder {
           model,
           // The routing decision the model came from ("Automatisch"), or null.
           routing: routing || null,
+          // An accepted failover offer: which model this one replaces (#4516).
+          failover: acceptedFailover || null,
           llmMessages,
           tools,
           toolSearch,

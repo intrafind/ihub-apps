@@ -650,6 +650,11 @@
     }
   },
   "chat": {
+    "routingReview": {
+      "withdrawn": "Your request was withdrawn. The shared copy of the chat is deleted.",
+      "withdrawClosed": "An administrator has already decided on this request, so it cannot be withdrawn.",
+      "withdrawFailed": "The request could not be withdrawn. Please try again."
+    },
     "title": "Chat",
     "contextUsage": "~{{used}} / {{total}} context tokens",
     "contextPanel": {
@@ -2061,7 +2066,9 @@
       "tabs": {
         "models": "Models",
         "providers": "Providers",
-        "aria": "Models sections"
+        "aria": "Models sections",
+        "routing": "Routing",
+        "reviews": "Approval requests"
       },
       "providerFilter": "Provider",
       "filterAllProviders": "All providers",
@@ -3408,7 +3415,8 @@
       "limits": "Limits & retention",
       "announcements": "Announcements",
       "guardrails": "Guardrails",
-      "agents": "Agents"
+      "agents": "Agents",
+      "opensearch": "OpenSearch"
     },
     "mcp": {
       "common": {
@@ -7082,7 +7090,8 @@
         "breakdown": "Breakdown",
         "reliability": "Reliability",
         "requests": "Requests",
-        "safety": "Safety"
+        "safety": "Safety",
+        "storage": "Storage"
       },
       "reports": {
         "dim": {
@@ -7335,6 +7344,28 @@
           "masked": "Chose Send masked",
           "edited": "Chose Edit message after a warning"
         }
+      },
+      "storage": {
+        "loadFailed": "Could not load storage",
+        "unavailable": "File storage is not available on this server, so no uploads are stored.",
+        "total": "Total stored",
+        "serverLimit": "Server limit",
+        "noServerLimit": "No server limit",
+        "files": "Files",
+        "users": "Users with files",
+        "average": "Average per user",
+        "byUser": "Storage by user",
+        "description": "Files uploaded to chats, with their extracted text and kept originals. This is what the file storage limits count.",
+        "search": "Search",
+        "searchPlaceholder": "Name, email or group",
+        "used": "Storage used",
+        "share": "Share of total",
+        "personalLimit": "Of their limit",
+        "noMatch": "No user with files matches the search.",
+        "empty": "No user has uploaded files yet.",
+        "guests": "Guests: {{bytes}} in {{count}} files",
+        "other": "Not linked to a current user (deleted users, scheduled tasks): {{bytes}} in {{count}} files",
+        "page": "Page {{page}} · {{total}} users"
       }
     },
     "localization": {
@@ -7999,7 +8030,12 @@
       "contentSubtitle": "Manage apps, prompts, and projects",
       "quickActions": "Quick actions",
       "subtitle": "Platform overview and quick actions",
-      "oauthLabel": "OAuth"
+      "oauthLabel": "OAuth",
+      "fileStorage": {
+        "title": "Uploaded files",
+        "summary": "{{files}} files · {{users}} users",
+        "viewAll": "Storage by user"
+      }
     },
     "copilotAgent": {
       "copied": "Copied",
@@ -8709,7 +8745,7 @@
         "word": "Word template",
         "wordHelp": "Upload your Word template (.dotx or .docx). Its styles, headers, footers (logo, letterhead, page numbers), page setup and theme are used. Type {{placeholders}} in it where text is filled in.",
         "powerpoint": "PowerPoint template",
-        "powerpointHelp": "Upload your slide template (.potx or .pptx). Slides use its layouts, so titles, text, fonts, colours, logos, footers and slide numbers come from it; sample slides in the file are not copied. Without a template, slides are made in the brand colours.",
+        "powerpointHelp": "Upload your slide template (.potx or .pptx). Slides use its layouts, so titles, text, fonts, colours, logos, footers and slide numbers come from it; sample slides in the file are not copied, but the model sees them as examples. Without a template, slides are made in the brand colours.",
         "preview": "Preview",
         "previewHelp": "Sample documents with the saved template. Pending changes are saved first.",
         "marginsOwn": "Set on this page.",
@@ -8755,7 +8791,13 @@
           "blank": "Blank"
         },
         "found": "{{count}} layouts, slide format {{size}}. $t(product.nameShort) picks the layout of each kind of slide by itself:",
-        "slotsFound": "Text placeholders found by name, which a slide can fill besides its title and content: {{list}}."
+        "slotsFound": "Text placeholders found by name, which a slide can fill besides its title and content: {{list}}.",
+        "layoutsTitle": "Layouts the model can choose ({{count}})",
+        "layoutsHelp": "The model is told the name and fields of each layout, and how the slides in the file fill it. Say what a layout is for, so the model picks the right one, or hide a layout it should not use.",
+        "layoutHidden": "Do not use",
+        "layoutUsedFor": "Used for: {{kinds}}",
+        "layoutExample": "Example in the file: {{text}}",
+        "layoutDescription": "Use it for"
       },
       "preview": {
         "show": "Show PDF page",
@@ -9229,7 +9271,8 @@
         "providers": "Connect a provider",
         "apps": "Build your first app",
         "prompts": "Manage prompts",
-        "access": "Who can use apps, models and prompts"
+        "access": "Who can use apps, models and prompts",
+        "routing": "Set up automatic model choice"
       }
     },
     "aiDisclosure": {
@@ -10879,13 +10922,16 @@
       },
       "stage": {
         "input": "Message",
-        "output": "Answer"
+        "output": "Answer",
+        "toolArguments": "Tool input",
+        "toolResult": "Tool result"
       },
       "detector": {
         "builtin": "Patterns",
         "regex": "Own pattern",
         "wordlist": "Word list",
-        "secrets": "Secrets"
+        "secrets": "Secrets",
+        "webhook": "Check service"
       },
       "applies": {
         "platform": "Platform",
@@ -10895,7 +10941,9 @@
         "apps_other": "{{count}} apps",
         "groups_one": "{{count}} group",
         "groups_other": "{{count}} groups",
-        "nowhere": "Nowhere"
+        "nowhere": "Nowhere",
+        "tools_one": "{{count}} tool pattern",
+        "tools_other": "{{count}} tool patterns"
       },
       "browser": {
         "off": "Browser: off",
@@ -10916,7 +10964,8 @@
         "dateOfBirth": "Dates of birth",
         "word": "Listed words",
         "custom": "Own patterns",
-        "secret": "Keys and passwords of this installation"
+        "secret": "Keys and passwords of this installation",
+        "flagged": "Flagged by the check service"
       },
       "scope": {
         "systemPrompt": "System prompt of the app",
@@ -10995,11 +11044,15 @@
         "stages": "Check",
         "stageLabel": {
           "input": "Messages to the model",
-          "output": "Answers of the model"
+          "output": "Answers of the model",
+          "toolArguments": "What tools receive",
+          "toolResult": "What tools return"
         },
         "stageHint": {
           "input": "Checked before the model call. A blocked message never reaches the model.",
-          "output": "Checked while the answer streams. A blocked answer is withdrawn."
+          "output": "Checked while the answer streams. A blocked answer is withdrawn.",
+          "toolArguments": "Checked before a tool runs. A blocked call does not run; masking gives tools outside iHub placeholders.",
+          "toolResult": "Checked before the result reaches the model. A blocked result is withheld; masking sends it with placeholders. Tick Messages to the model too, so later turns do not send the values either."
         },
         "scope": "Parts of the request",
         "detectSection": "How to detect",
@@ -11057,7 +11110,39 @@
         "restoreHint": "The model writes placeholders such as [EMAIL_1]; iHub puts the values back before people read the answer. Turn off to leave the placeholders.",
         "nonTextBlock": "Refuse messages with images, audio or files that cannot be masked",
         "nonTextHint": "Text from uploaded documents is masked. Images and audio cannot be: without this, they are sent as they are.",
-        "stageMaskHint": "A guardrail that masks checks requests only."
+        "stageMaskHint": "A guardrail that masks checks what is sent, not answers.",
+        "tools": "Tools",
+        "toolsHelp": "Tool patterns, one per line, as in tool rules: mcp:crm:*, integration:*:send_*, tool:webSearch. Empty means every tool.",
+        "restoreFor": "Tools outside iHub that still get the real values",
+        "restoreForHelp": "Tools inside iHub always get the real values. Tools outside iHub get placeholders, unless a pattern here names them.",
+        "toolsTester": "Does it check this tool?",
+        "toolsTesterHelp": "Tool ids: mcp:<server>:<tool>, a2a:<agent>:<skill>, integration:<installation>:<action>, tool:<tool id>.",
+        "toolsTesterAll": "Yes: no tools are listed, so it checks every tool.",
+        "toolsTesterYes": "Yes, by the pattern {{pattern}}.",
+        "toolsTesterNo": "No: none of the patterns matches.",
+        "toolsTesterRestored": "But nothing is masked for it, because {{pattern}} names it under the tools that still get the real values.",
+        "toolsTesterRestoredResults": "Its arguments keep the real values, because {{pattern}} names it under the tools that still get them. Only its results are checked.",
+        "webhook": "Check service",
+        "webhookHelp": "iHub sends the text to your service, for example a DLP system, and it answers allow or flag. A flag counts as a finding: the action below decides what happens.",
+        "removeWebhook": "Remove this check service",
+        "webhookUrl": "Address",
+        "webhookUrlInvalid": "Use an https address. Plain http works only for this machine (localhost).",
+        "webhookUrlHelp": "A self-signed certificate works when the host is on the SSL whitelist of the platform settings.",
+        "webhookCredential": "Sign in with",
+        "webhookNoCredential": "No sign-in",
+        "webhookCredentialHelp": "Sent as the Authorization header, or as the API key header of the credential.",
+        "webhookSigning": "Sign requests with",
+        "webhookNoSigning": "Do not sign",
+        "webhookSigningHelp": "Adds X-iHub-Signature (HMAC-SHA256 of the timestamp and the body), as tool hooks do, so your service can tell the request came from iHub.",
+        "webhookTimeout": "Wait at most (ms)",
+        "webhookTimeoutHelp": "Between 100 and 10,000 ms; 2,000 when empty. A late answer counts as a failed check. After 5 failures in a minute, the service is skipped for 30 seconds.",
+        "webhookIncludeUser": "Send the person's user id",
+        "webhookIncludeUserHelp": "Off: the service gets the text, the app, the model and the tool, but not who sent it.",
+        "addWebhook": "Add a check service",
+        "webhookUnavailable": "A check service works with Observe, Warn or Block, on messages and tools, not on answers.",
+        "webhookLimit": "A guardrail asks at most {{count}} check services.",
+        "stageWebhookHint": "A check service checks what is sent, not answers while they stream.",
+        "maskWebhookHint": "Not with a check service: it says where it found something, not what to put there."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -11073,7 +11158,8 @@
           "timeout": "A custom pattern ran out of time.",
           "error": "A detector failed."
         },
-        "duration": "{{ms}} ms"
+        "duration": "{{ms}} ms",
+        "serviceError": "The check service failed ({{code}})."
       },
       "people_one": "{{count}} person",
       "people_other": "{{count}} people",
@@ -11379,6 +11465,220 @@
         "readerUsersPlaceholder": "for example jane.doe, max.mustermann",
         "readerGroups": "Groups"
       }
+    },
+    "modelRouting": {
+      "saved": "Routing saved. It applies to the next message.",
+      "saveFailed": "The routing could not be saved.",
+      "json": {
+        "invalid": "This is not valid JSON.",
+        "title": "Edit as JSON",
+        "description": "Levels, the rules that set them, the allowlist and minimum levels for apps and groups are edited here.",
+        "apply": "Use this",
+        "open": "Open the JSON"
+      },
+      "try": {
+        "failed": "The message could not be tried.",
+        "status": {
+          "picked": "Picked",
+          "eligible": "Could take it",
+          "notCleared": "Not approved for this level",
+          "notAutoSelectable": "Never picked automatically",
+          "notCandidate": "Not offered to Automatic",
+          "disabled": "Turned off",
+          "notChat": "Not a chat model",
+          "noVision": "Cannot look at pictures"
+        },
+        "title": "Try a message",
+        "description": "See what Automatic would do with your changes, before you save them. No model is asked and nothing is kept.",
+        "label": "Message",
+        "run": "Try it",
+        "result": "Level {{level}}. Automatic picks {{model}}.",
+        "refused": "Level {{level}}. No approved model can take it: refused.",
+        "route": "Kind of request: {{route}}.",
+        "done": "The result is shown below."
+      },
+      "warnings": {
+        "judgeNotCleared": "The judge {{model}} is not approved for {{level}}, so it is never asked. Pick a model approved for the highest level.",
+        "levelWithoutModel": "No model is approved for {{level}}. Messages at this level are refused.",
+        "unknownModel": "{{where}} names the model {{model}}, which does not exist.",
+        "exampleMatchesOther": "Example {{number}} of {{route}} matches a pattern of {{other}}, so it would go there.",
+        "title": "Check these"
+      },
+      "title": "Routing",
+      "invalidFile": "The stored routing file has errors. The page shows the routing in force; saving replaces the file.",
+      "rollout": {
+        "title": "Rollout",
+        "description": "Observe counts how sensitive messages are and changes nothing. Route offers \"Automatic\" in the model picker. Enforce also checks a model picked by hand.",
+        "mode": "Mode",
+        "appModes": "Apps with their own mode: {{apps}}"
+      },
+      "coverage": {
+        "title": "Approved models per level",
+        "description": "The models Automatic may pick at each level, as last saved. A model is approved for a level on its own page.",
+        "level": "Level",
+        "models": "Models",
+        "tools": "Tools",
+        "images": "Pictures",
+        "none": "None: refused"
+      },
+      "routes": {
+        "title": "Kinds of request",
+        "description": "Automatic prefers the models of the first kind a message matches. Patterns are checked first; the judge decides when none matches. Everything else uses the default models.",
+        "allModels": "Automatic may pick any model",
+        "allModelsHint": "Turn off to choose the models Automatic may pick.",
+        "candidates": "Models Automatic may pick",
+        "name": "Name",
+        "descriptionLabel": "What belongs here",
+        "patterns": "Patterns, one per line",
+        "patternsHint": "Regular expressions, not case-sensitive. Example: \\bsql\\b",
+        "examples": "Example messages, one per line",
+        "examplesHint": "They help the judge decide.",
+        "models": "Preferred models, in this order",
+        "remove": "Remove",
+        "newName": "New kind",
+        "add": "Add a kind of request",
+        "defaultModels": "Default models, for everything else"
+      },
+      "judge": {
+        "title": "Judge",
+        "description": "A small model reads the message when no pattern matches and names its kind. It must be approved for the highest level, because it reads every message.",
+        "enabled": "Ask the judge",
+        "model": "Judge model",
+        "none": "None",
+        "timeout": "Wait at most (milliseconds)"
+      },
+      "failover": {
+        "title": "When a model is busy or down",
+        "description": "Another model approved for at least the same level can answer. An internal model never fails over to an external one.",
+        "mode": "For a model the user picked",
+        "modeHint": "Automatic always switches on its own. Off turns failover off for Automatic too.",
+        "maxWait": "Wait at most (seconds) before switching",
+        "modes": {
+          "off": "Off",
+          "ask": "Ask the user first",
+          "auto": "Switch on its own"
+        }
+      },
+      "modes": {
+        "off": "Off",
+        "observe": "Observe",
+        "route": "Route",
+        "enforce": "Enforce"
+      },
+      "manual": {
+        "title": "Models picked by hand",
+        "description": "In Enforce mode, a model picked by hand must be approved for the chat. Say what happens when it is not.",
+        "selection": "When the model is not approved",
+        "choices": {
+          "block": "Block the message and show the ways out",
+          "reroute": "Answer with an approved model",
+          "warn": "Ask the user to confirm"
+        },
+        "warnUpTo": "Ask up to this level, block above",
+        "overrideGroups": "Groups that may send anyway",
+        "overrideHelp": "One group per line. Experts in these groups may send to a model that is not approved. Each time is stored with the message and in the audit log.",
+        "reasonRequired": "Ask experts for a reason",
+        "reviewEnabled": "People may ask for approval",
+        "reviewHelp": "A blocked person can share the chat with administrators and ask them to approve the model for that chat. You find the requests under Approval requests.",
+        "approvalDays": "An approval lasts (days)",
+        "retentionDays": "Keep the shared chat after the decision (days)"
+      }
+    },
+    "routingReviews": {
+      "title": "Approval requests",
+      "intro": "People ask here when a model they need is not approved for how sensitive their chat is. Read what they shared, then approve the model for that chat or reject with a reason.",
+      "empty": "No approval requests yet. When people are blocked from using a model in Enforce mode, they can ask you here.",
+      "rowTitle": "{{person}} asks for {{model}}",
+      "status": {
+        "open": "Open",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "withdrawn": "Withdrawn"
+      },
+      "back": "All requests",
+      "request": "Request",
+      "levelLine": "Chat classified as {{level}} · asked {{time}}",
+      "becauseKinds": "Found: {{kinds}}",
+      "reason": "Their reason",
+      "approvedBy": "Approved by {{name}}, valid until {{until}}.",
+      "rejectedBy": "Rejected by {{name}}: {{reason}}.",
+      "withdrawnText": "The person withdrew the request.",
+      "chat": "Shared chat",
+      "viewLogged": "The person shared this chat for your decision. Your view is recorded in the audit log.",
+      "person": "Person",
+      "assistant": "Answer",
+      "file": "File: {{name}} ({{count}} found)",
+      "contentDeleted": "The shared chat was deleted: after the retention time, on withdrawal, or because the chat was deleted.",
+      "decision": "Decision",
+      "ownRequest": "This is your own request. Another administrator must decide it.",
+      "approveHint": "Approving lets this chat use the model up to this level for a few days. Nothing else changes.",
+      "note": "Note to the person (optional)",
+      "approve": "Approve for this chat",
+      "rejectReason": "Reason for rejecting",
+      "reject": "Reject",
+      "approved": "Approved. The person can send the message again.",
+      "rejected": "Rejected. The person sees your reason.",
+      "rejectReasons": {
+        "really_sensitive": "The content really is that sensitive",
+        "use_approved_model": "An approved model can do this",
+        "needs_more_context": "More context is needed",
+        "other": "Another reason (see note)"
+      },
+      "downloadOriginal": "Download original",
+      "downloadLogged": "The download is recorded in the audit log."
+    },
+    "opensearch": {
+      "test": {
+        "unauthorized": "OpenSearch refused the credentials. Check the user and password or the API key.",
+        "forbidden": "The credentials are valid, but this user may not read the cluster. Give it read and write access to the notification indexes.",
+        "certificate": "The server certificate is not trusted. Add the host to the SSL whitelist under Security, or install the CA certificate.",
+        "unreachable": "iHub cannot reach this address. Check the URL, the port and the firewall.",
+        "timeout": "OpenSearch did not answer within 10 seconds.",
+        "notOpenSearch": "Something answered at this address, but it is not OpenSearch.",
+        "error": "The connection failed. The server log has the details.",
+        "indexOk": "found, data version {{version}}",
+        "indexMissing": "not found. iFinder creates it when its notification center starts.",
+        "indexUnreadable": "could not be read with these credentials",
+        "indexVersion": "found, but data version {{version}} instead of {{expected}}",
+        "button": "Test connection",
+        "connected": "Connected to {{name}} ({{distribution}} {{version}}) in {{ms}} ms.",
+        "indexes": "iFinder's notification indexes:",
+        "connectedShort": "Connection works."
+      },
+      "saved": "Saved. It applies right away, without a restart.",
+      "envForced": "Set by the server",
+      "storage": {
+        "local": "In iHub",
+        "localHelp": "Default. Notifications stay in iHub's own storage.",
+        "opensearch": "In iFinder's notification center (OpenSearch)",
+        "opensearchHelp": "iHub writes its notifications into iFinder's notification indexes with the connection above, so people also see them in the iFinder search bar.",
+        "ifinder": "Through the iFinder API",
+        "ifinderHelp": "Needs an iFinder release that can send notifications to single people over its API."
+      },
+      "title": "OpenSearch",
+      "description": "Connect iHub to an OpenSearch cluster, for example your iFinder's, and choose what iHub keeps there.",
+      "connection": "Connection",
+      "connectionHelp": "One connection for every feature that uses OpenSearch. The password and API key are stored encrypted.",
+      "url": "URL",
+      "authentication": "Sign-in",
+      "auth": {
+        "none": "None",
+        "basic": "User and password",
+        "apiKey": "API key"
+      },
+      "username": "User",
+      "password": "Password",
+      "secretSaved": "Saved – type to replace",
+      "apiKey": "API key",
+      "testing": "Testing…",
+      "notifications": "Where notifications are kept",
+      "notificationsHelp": "Applies right away, without a restart. Notifications stored before stay where they are and are not moved.",
+      "notificationsOff": "The notification center is switched off. Turn it on under",
+      "notAvailable": "Not available yet",
+      "indexNames": "Index names",
+      "notificationsIndex": "Notifications",
+      "statesIndex": "Read and dismissed states",
+      "indexNamesHelp": "Leave empty for iFinder's names. Change them only if your iFinder uses other ones."
     }
   },
   "cloudStorage": {
@@ -11677,6 +11977,12 @@
     "showThoughts": "Show thinking process"
   },
   "chatMessage": {
+    "failover": {
+      "offer": "{{requested}} is busy or not reachable right now. {{offered}} can answer instead.",
+      "offerUnnamed": "The model is busy or not reachable right now. {{offered}} can answer instead.",
+      "accept": "Answer with {{offered}}",
+      "retry": "Try again"
+    },
     "user": "You",
     "assistant": "Assistant",
     "system": "System",
@@ -11726,6 +12032,8 @@
       "aiShort": "AI",
       "model": "Model",
       "modelSentence": "Written by {{model}}.",
+      "failoverBusy": "{{model}} answered because {{requested}} was busy.",
+      "failoverDown": "{{model}} answered because {{requested}} could not be reached.",
       "sentence": "This answer was generated by AI, based on {{what}}.",
       "sentenceModel": "This answer was generated by AI, based on the model's knowledge.",
       "sentenceWorkflow": "This answer was generated by AI in a workflow.",
@@ -11785,7 +12093,8 @@
         "audio": "Audio recording"
       },
       "outdated_one": "{{count}} outdated document is being refreshed; this answer used its stored text",
-      "outdated_other": "{{count}} outdated documents are being refreshed; this answer used their stored text"
+      "outdated_other": "{{count}} outdated documents are being refreshed; this answer used their stored text",
+      "failoverChosen": "You chose {{model}} because {{requested}} could not answer."
     },
     "provenance": {
       "model": "Model",
@@ -11924,6 +12233,8 @@
     "noModelsForUser": "You don't have permission to access any AI models. Please contact your administrator to request access.",
     "routingUnavailable": "Automatic model selection is not available here. Choose a model and send the message again.",
     "routingNoEligibleModel": "No approved model can take this message. Nothing was sent. Remove the sensitive content, start a new chat or ask your administrator which model is approved for it.",
+    "routingModelNotCleared": "The model you picked is not approved for how sensitive this chat is. Nothing was sent.",
+    "failoverOfferUnavailable": "The model offered can no longer take this message. Nothing was sent. Choose a model and send the message again.",
     "malformedModelResponse": "The AI model returned an incomplete response and no answer could be generated. This can happen intermittently — please try sending your message again.",
     "outputValidationFailed": "The AI model's answer did not match the required output format.",
     "apiKeyUnreadable": "The API key stored for model {modelId} cannot be decrypted. The server's encryption key is not the one it was saved with. An administrator has to enter the key again (Admin › Models) or provide it as an environment variable.",
@@ -11936,7 +12247,9 @@
     "projectTestNotFound": "Project not found",
     "projectTestChatKept": "A project test runs in a temporary chat only",
     "projectTestChatMismatch": "This chat was not started by a test of this project",
-    "projectTestChatNotKeepable": "A chat that tests a project cannot be kept"
+    "projectTestChatNotKeepable": "A chat that tests a project cannot be kept",
+    "routingReviewUnavailable": "You cannot ask for approval for this message. Nothing was sent.",
+    "routingReviewRequested": "Your message was not sent. An administrator was asked to approve the model for this chat."
   },
   "toolErrors": {
     "MISSING_URL": "URL parameter is required.",
@@ -16127,7 +16440,15 @@
       "protectedLabel": ": show what was sent as placeholders",
       "protectedDetail_one": "One value was sent to the model as a placeholder: {{kinds}}.",
       "protectedDetail_other": "{{count}} values were sent to the model as placeholders: {{kinds}}.",
-      "protectedNonText": "Images, audio and files were sent as they are: they cannot be masked."
+      "protectedNonText": "Images, audio and files were sent as they are: they cannot be masked.",
+      "protectedToolDetail_one": "One value was sent to a tool outside iHub as a placeholder: {{kinds}}.",
+      "protectedToolDetail_other": "{{count}} values were sent to tools outside iHub as placeholders: {{kinds}}.",
+      "toolBlocked": "A tool was not run because of a content rule of your organization",
+      "toolBlockedBecause_one": "A tool was not run: the content rule {{names}} found {{found}} in what it would have received.",
+      "toolBlockedBecause_other": "A tool was not run: the content rules {{names}} found {{found}} in what it would have received.",
+      "toolWithheld": "A tool result was kept from the model by a content rule of your organization",
+      "toolWithheldBecause_one": "A tool result was kept from the model: the content rule {{names}} found {{found}}.",
+      "toolWithheldBecause_other": "A tool result was kept from the model: the content rules {{names}} found {{found}}."
     },
     "kinds": {
       "email": "an email address",
@@ -16139,7 +16460,8 @@
       "privateKey": "a private key",
       "secret": "a key or password of this installation",
       "word": "a listed word",
-      "custom": "content that matches a rule"
+      "custom": "content that matches a rule",
+      "flagged": "content your organization's check service flagged"
     },
     "dialog": {
       "warningTitle": "Check your message before you send it",
@@ -16182,7 +16504,9 @@
       "word_one": "{{count}} listed word",
       "word_other": "{{count}} listed words",
       "custom_one": "{{count}} match of a rule",
-      "custom_other": "{{count}} matches of a rule"
+      "custom_other": "{{count}} matches of a rule",
+      "flagged_one": "{{count}} passage your check service flagged",
+      "flagged_other": "{{count}} passages your check service flagged"
     },
     "composer": {
       "found": "Looks like: {{found}}"
@@ -16197,7 +16521,8 @@
       "privateKey": "private keys",
       "secret": "keys or passwords of this installation",
       "word": "listed words",
-      "custom": "values that match a rule"
+      "custom": "values that match a rule",
+      "flagged": "passages your check service flagged"
     }
   },
   "apiErrors": {
@@ -16620,7 +16945,17 @@
     "GUARDRAIL_EVAL_SET_IN_USE": "An evaluation is waiting for or measuring these sample texts now. Wait until it ends or cancel it.",
     "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Name the version of the sample texts you changed (If-Match).",
     "ROUTING_UNAVAILABLE": "Automatic model choice is not available here. Choose a model.",
-    "ROUTING_NO_ELIGIBLE_MODEL": "No model you may use is cleared for how sensitive this chat is. Ask your administrator."
+    "ROUTING_NO_ELIGIBLE_MODEL": "No model you may use is cleared for how sensitive this chat is. Ask your administrator.",
+    "ROUTING_MODEL_NOT_CLEARED": "The model you picked is not approved for how sensitive this chat is. Pick an approved model.",
+    "FAILOVER_OFFER_UNAVAILABLE": "The model offered can no longer take this message. Choose a model.",
+    "ROUTING_REVIEW_REQUESTED": "Your message was not sent. An administrator was asked to approve the model for this chat.",
+    "REVIEW_NOT_FOUND": "This approval request does not exist.",
+    "REVIEW_EXISTS": "This chat already has an open approval request.",
+    "REVIEW_CLOSED": "This approval request was already decided or withdrawn.",
+    "REVIEW_CONFLICT": "The approval request changed meanwhile. Try again.",
+    "REVIEW_OWN_REQUEST": "Another administrator must decide your own approval request.",
+    "REVIEW_UNAVAILABLE": "You cannot ask for approval for this message.",
+    "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -17760,6 +18095,10 @@
       "defaultAppChanged": "The default app of \"{{projectName}}\" changed",
       "added": "You can now use \"{{projectName}}\"",
       "roleChanged": "Your access to \"{{projectName}}\" changed"
+    },
+    "review": {
+      "approved": "{{modelName}} was approved for your chat",
+      "rejected": "{{modelName}} was not approved for your chat"
     }
   },
   "agents": {
@@ -17981,6 +18320,18 @@
       "consequenceApprovals": "Approvals that an administrator set up for a tool still apply.",
       "token": "ALLOW",
       "confirm": "Let it act without asking"
+    },
+    "templates": {
+      "title": "Start from a template",
+      "use": "Use this template",
+      "filled": "The form is filled from the template “{{name}}”. Change anything before you create the agent.",
+      "startFrom": "Or start from the template “{{name}}”",
+      "planning-assistant": {
+        "name": "Planning assistant",
+        "description": "Works through tasks of several steps: writes a plan first, carries it out step by step and checks the result.",
+        "goal": "Carry out the tasks I give you from start to finish and end with a usable result.",
+        "instructions": "Work like this:\n\n1. Read the task and decide what a finished result looks like. If something you need is missing and you cannot find it yourself, ask once, briefly.\n2. For a task of more than one step, write a plan first: a few clear steps, each with what it delivers.\n3. Carry out the plan step by step. Use web search, uploaded files and your projects when they help, and say where a fact comes from.\n4. Check the result against the task before you finish. Fix what is missing.\n5. End with the result itself, not a description of what you did. When the task cannot be done, say why and what would make it possible.\n\nNever claim to have done something you could not do, such as booking, sending or buying."
+      }
     }
   },
   "plan": {
@@ -18025,6 +18376,7 @@
     },
     "reason": {
       "chose": "{{router}} chose {{model}} for this message.",
+      "route": "Your message is about {{route}}, and this model is meant for it.",
       "rule": "Your chat counts as {{level}} because it holds {{kinds}}.",
       "keyword": "Your chat counts as {{level}} because of a marking in it.",
       "app": "Chats in this app count as at least {{level}}.",
@@ -18033,10 +18385,58 @@
       "unsure": "Your chat counts as {{level}} because it could not be checked in full.",
       "policy": "Every chat counts as at least {{level}}.",
       "none": "Nothing in your chat needed a stricter model.",
-      "sticky": "The chat stays on this model while it is allowed."
+      "sticky": "The chat stays on this model while it is allowed.",
+      "rerouted": "{{requested}} is not approved for this chat, so {{model}} answered."
     },
     "chatLevel": {
       "title": "This chat counts as {{level}}. Only models cleared for it answer."
+    },
+    "clearance": {
+      "title": "This model is not approved for this chat",
+      "intro": "{{model}} is not approved for {{level}} content. Nothing was sent.",
+      "useModel": "Answer with an approved model",
+      "maskHint": "“Mask and edit” puts your message back with placeholders such as [IBAN_1] instead of {{kinds}}. Check it and send it again.",
+      "expertHint": "You may send it to this model anyway. This is recorded with the message and your administrator can see it.",
+      "dismissHint": "If the classification is wrong, say why and send it anyway. This is recorded with the message and your administrator can see it.",
+      "confirmHint": "You may send it to this model anyway. This is recorded with the message.",
+      "reason": "Why do you send it anyway?",
+      "reasonMissing": "Say why you send it anyway.",
+      "sendAnyway": "Send anyway",
+      "dismiss": "The classification is wrong",
+      "confirm": "Send anyway",
+      "mask": "Mask and edit",
+      "edit": "Edit message"
+    },
+    "review": {
+      "hint": "You can also ask an administrator to approve this model for this chat. They will read this chat, its attached files and your reason, and every view is recorded.",
+      "reason": "Why do you need this model?",
+      "reasonMissing": "Say why you need this model.",
+      "ask": "Ask for approval",
+      "requestedTitle": "Approval requested",
+      "requested": "An administrator will read this chat and decide. Your message is back in the box: send it again once {{model}} is approved for this chat.",
+      "open": "You asked an administrator on {{date}} to approve {{model}} for this chat. They have not decided yet. Send your message again once it is approved.",
+      "rejected": "An administrator did not approve {{model}} for this chat: {{reason}}.",
+      "approvedEnded": "An earlier approval for this chat has ended or no longer covers it.",
+      "withdraw": "Withdraw request",
+      "close": "OK",
+      "rejectReasons": {
+        "really_sensitive": "the content really is that sensitive",
+        "use_approved_model": "an approved model can do this",
+        "needs_more_context": "more context is needed",
+        "other": "see the note"
+      }
     }
+  },
+  "slides": {
+    "count_one": "{{count}} slide",
+    "count_other": "{{count}} slides",
+    "showNotes": "Speaker notes",
+    "present": "Present",
+    "presentFrom": "Present from slide {{number}}: {{title}}",
+    "presenting": "Presentation, slide {{number}} of {{count}}",
+    "next": "Next slide",
+    "previous": "Previous slide",
+    "endShow": "End (Esc)",
+    "noPlan": "This presentation has no preview: it was not made from slides iHub wrote. Download it to open it."
   }
 }

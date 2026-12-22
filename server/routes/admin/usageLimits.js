@@ -12,6 +12,7 @@
  *   GET  /api/admin/usage/limits/models            — per model
  *   GET  /api/admin/usage/limits/groups            — per group
  *   GET  /api/admin/usage/limits/near              — users above 80 % of a limit, soonest reset first
+ *   GET  /api/admin/usage/storage                  — uploaded file storage, total and per user
  *
  * Model, group and user limits are edited with their own admin editors
  * (`usageLimits` on each config).
@@ -34,6 +35,7 @@ import {
   getGroupOverview,
   getModelOverview,
   getQuotaUser,
+  getStorageOverview,
   listNearLimitUsers,
   listQuotaUsers
 } from '../../services/quota/quotaAdmin.js';
@@ -165,6 +167,31 @@ export default function registerAdminUsageLimitRoutes(app) {
    *     responses:
    *       200: { description: "{ items, nextCursor, total }" }
    */
+  /**
+   * @swagger
+   * /admin/usage/storage:
+   *   get:
+   *     summary: Uploaded file storage of the server and per user
+   *     description: Total bytes and files of uploaded chat files, the server limit, and users by storage used (heaviest first). Guests are one entry; files of owners no known user maps to are summed in `other`.
+   *     tags: [Admin - Usage]
+   *     parameters:
+   *       - { in: query, name: search, schema: { type: string } }
+   *       - { in: query, name: limit, schema: { type: integer, maximum: 200 } }
+   *       - { in: query, name: cursor, schema: { type: string } }
+   *     responses:
+   *       200: { description: "{ available, totalBytes, fileCount, userCount, serverLimit, guests, other, items, nextCursor, total }" }
+   */
+  app.get(buildServerPath('/api/admin/usage/storage'), adminAuth, async (req, res) => {
+    const { search, limit, cursor } = req.query;
+    res.json(
+      await getStorageOverview({
+        search: typeof search === 'string' ? search : '',
+        limit,
+        cursor: typeof cursor === 'string' ? cursor : null
+      })
+    );
+  });
+
   app.get(buildServerPath('/api/admin/usage/limits/users'), adminAuth, async (req, res) => {
     const { search, status, modelId, limit, cursor } = req.query;
     res.json(
