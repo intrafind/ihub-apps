@@ -12,6 +12,8 @@
  *    so, OpenAI writes such links itself, the Anthropic and Google converters
  *    append or insert them ({@link citationMarkers}, {@link insertSupportMarkers}),
  *    and answers researched with the iFinder tools link each document's deep link;
+ *  - a link to an earlier chat of the agent by its path (`chatPath.js`):
+ *    `[n](/agents/{agentId}/chats/{chatId})`, matched to the source's `chat`;
  *  - a provider marker naming a source or passage — iAssistant's
  *    `<cite type="r">3</cite>` (the third result document) and
  *    `<cite type="s">7</cite>` (passage 7), matched to the sources and
@@ -26,6 +28,7 @@
  *
  * @module shared/sources/citations
  */
+import { agentChatLink, agentChatOfLink } from './chatPath.js';
 import { httpUrl, markdownLinkUrl, urlKey } from './url.js';
 
 /** A document id shorter than this is too likely to occur in the text by chance. */
@@ -154,10 +157,14 @@ function wasRead(source) {
 export function resolveCitations(markdown, set) {
   const items = Array.isArray(set?.items) ? set.items : [];
   const byUrl = new Map();
+  const byChat = new Map();
   const byMarker = new Map();
   for (const source of items) {
     const key = source?.url ? urlKey(source.url) : null;
     if (key && !byUrl.has(key)) byUrl.set(key, source);
+    if (source?.chat) {
+      byChat.set(agentChatLink(source.chat.agentId, source.chat.chatId), source);
+    }
     for (const marker of source?.markers || []) {
       if (!byMarker.has(marker)) byMarker.set(marker, source);
     }
@@ -165,6 +172,11 @@ export function resolveCitations(markdown, set) {
       if (passage.marker && !byMarker.has(passage.marker)) byMarker.set(passage.marker, source);
     }
   }
+
+  const sourceOfUrl = url => {
+    const chat = byChat.size ? agentChatOfLink(url) : null;
+    return chat ? byChat.get(agentChatLink(chat.agentId, chat.chatId)) : byUrl.get(urlKey(url));
+  };
 
   const numbers = new Map();
   const cited = [];
@@ -174,7 +186,7 @@ export function resolveCitations(markdown, set) {
     cited.push({ ...source, n: cited.length + 1 });
   };
   for (const ref of citationRefs(markdown)) {
-    cite(ref.url ? byUrl.get(urlKey(ref.url)) : byMarker.get(ref.marker));
+    cite(ref.url ? sourceOfUrl(ref.url) : byMarker.get(ref.marker));
   }
   const text = withoutCode(markdown);
   for (const source of items) {
@@ -196,7 +208,7 @@ export function resolveCitations(markdown, set) {
     considered,
     numbers,
     numberOfUrl: url => {
-      const source = byUrl.get(urlKey(url));
+      const source = sourceOfUrl(url);
       return source ? (numbers.get(source.id) ?? null) : null;
     },
     numberOfMarker: marker => {

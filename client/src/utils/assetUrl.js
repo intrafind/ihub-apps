@@ -5,9 +5,6 @@
  * Where an asset URL points on a deployment under a base path (`/ihub`): the
  * header logo, the favicon, an app's icon. Most of them are configured by an
  * admin, so they come in every form someone may type or paste.
- *
- * Kept apart from runtimeBasePath.js, which reads `import.meta` and cannot be
- * loaded by the unit tests.
  */
 
 // Complete URLs: another origin, an inline image, an object URL, or a

@@ -852,7 +852,22 @@
       "status": "active",
       "temporary": true,
       "title": "What about record A-1?",
-      "titleSetByUser": false
+      "titleSetByUser": false,
+      "tokenUsage": {
+        "answers": {
+          "inputTokens": 40,
+          "outputTokens": 6
+        },
+        "helpers": {
+          "inputTokens": 0,
+          "outputTokens": 0
+        },
+        "subAgents": {
+          "count": 0,
+          "inputTokens": 0,
+          "outputTokens": 0
+        }
+      }
     },
     "messages": [
       {
