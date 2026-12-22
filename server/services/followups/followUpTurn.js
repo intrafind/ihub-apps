@@ -131,6 +131,7 @@ export function wakeRequestOf({ recipe, event, chat, question, user, more = [] }
     // An accepted failover offer held for that message only: the wake runs on
     // the chat's model and checks nothing about an old outage.
     failoverFrom: _failoverFrom,
+    failoverAlways: _failoverAlways,
     ...rest
   } = base;
   return {

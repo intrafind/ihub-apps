@@ -50,7 +50,7 @@ import { resolveChatScopes, resolveChatSearches } from '../integrations/scopes/i
 import { appendMcpAppContext, renderMcpAppContext } from '../mcp/mcpAppContext.js';
 import { startAgentProcedure, tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
 import { candidateModels, observeSensitivity } from '../routing/observeTurn.js';
-import { failoverNeeds, mayTakeOver } from '../routing/failover.js';
+import { failoverModeFor, failoverNeeds, mayTakeOver } from '../routing/failover.js';
 import { CLEARANCE_REFUSAL, enforceManualPick } from '../routing/enforceTurn.js';
 import {
   frozenContentOf,
@@ -1252,6 +1252,8 @@ async function checkFailoverOffer(draft) {
     return refused(409, message, { code: 'FAILOVER_OFFER_UNAVAILABLE' });
   }
   draft.settings = { ...settings, modelId: offered.id };
+  // "Every time in this chat": later failovers of this chat switch on their own.
+  if (request.failoverAlways === true) draft.failoverAutoPatch = true;
   draft.failover = {
     model: offered.id,
     requested: original.id,
@@ -1260,6 +1262,49 @@ async function checkFailoverOffer(draft) {
     reason: 'unavailable',
     mode: 'ask'
   };
+  return null;
+}
+
+/**
+ * Whether failovers of this chat switch on their own: the person ticked
+ * "every time in this chat" when they accepted an offer (`chat.failover.auto`,
+ * or on this very turn). Only where the app's failover mode is `ask`: `off`
+ * stays off, and "Automatisch" switches on its own anyway. Never refuses.
+ *
+ * @param {Object} draft
+ * @returns {Promise<null>}
+ */
+async function readFailoverChoice(draft) {
+  if (draft.routing) return null;
+  const policy = configCache.getModelRouting?.() || null;
+  if (failoverModeFor(policy, draft.chatApp?.id || draft.request.appId) !== 'ask') return null;
+  if (draft.failoverAutoPatch) {
+    draft.failoverAuto = true;
+    // A chat that exists (a failed answer sent again) keeps the choice now:
+    // a turn that resends a stored question writes no chat patch. A new chat
+    // gets it with the question.
+    if (draft.request.chatId && draft.repository?.updateChat) {
+      try {
+        const existing = await draft.repository.getChat(draft.request.chatId);
+        if (existing) {
+          await draft.repository.updateChat(draft.request.chatId, { failover: { auto: true } });
+        }
+      } catch (error) {
+        logger.warn('Could not keep the failover choice of a chat', {
+          component: COMPONENT,
+          error: error?.message
+        });
+      }
+    }
+    return null;
+  }
+  if (!draft.request.chatId || !draft.repository?.getChat) return null;
+  try {
+    const chat = await draft.repository.getChat(draft.request.chatId);
+    if (chat?.failover?.auto === true) draft.failoverAuto = true;
+  } catch {
+    // Unreadable: the app's mode applies.
+  }
   return null;
 }
 
@@ -1708,11 +1753,13 @@ function describePersistence(draft) {
     // starts with it, and one a file upload created before the first
     // message gets it now. It is what keeps the chat out of the history.
     ...(projectTest ? { origin: projectTestOrigin(projectTest.projectId) } : {}),
-    ...(projectTest || draft.sensitivityPatch
+    ...(projectTest || draft.sensitivityPatch || draft.failoverAutoPatch
       ? {
           chat: {
             ...(projectTest ? { origin: projectTestOrigin(projectTest.projectId) } : {}),
-            ...(draft.sensitivityPatch ? { sensitivity: draft.sensitivityPatch } : {})
+            ...(draft.sensitivityPatch ? { sensitivity: draft.sensitivityPatch } : {}),
+            // "Every time in this chat", ticked on an accepted failover offer.
+            ...(draft.failoverAutoPatch ? { failover: { auto: true } } : {})
           }
         }
       : {}),
@@ -1929,6 +1976,7 @@ const PREPARE_STEPS = Object.freeze([
   // Before the guardrails: they check what is sent against the routed model.
   routeModel,
   checkFailoverOffer,
+  readFailoverChoice,
   // A model picked by hand, in enforce mode: cleared for the chat, or a way out.
   enforceModelClearance,
   checkGuardrails,
@@ -1986,6 +2034,8 @@ function preparedTurnOf(draft) {
       routing: draft.routing || null,
       // An accepted failover offer: the same, for the model offered.
       ...(draft.failover ? { acceptedFailover: draft.failover } : {}),
+      // Failovers of this chat switch on their own (the person's choice).
+      ...(draft.failoverAuto ? { failoverAuto: true } : {}),
       // The only place `resolvedApp` is set: the chat turn is the one way to
       // run an app that is not published (see `scopeProjects`).
       resolvedApp: draft.requestApp
@@ -1993,6 +2043,8 @@ function preparedTurnOf(draft) {
     routing: draft.routing || null,
     // An accepted failover offer: the answer says which model it replaced.
     ...(draft.failover ? { failover: draft.failover } : {}),
+    // Failovers of this chat switch on their own (the person's choice).
+    ...(draft.failoverAuto ? { failoverAuto: true } : {}),
     // Enforce mode: the level this turn's model calls are held to, and the way
     // out the person chose (a rebuilt turn is checked with it again).
     ...(draft.clearanceLevel ? { clearanceLevel: draft.clearanceLevel } : {}),
