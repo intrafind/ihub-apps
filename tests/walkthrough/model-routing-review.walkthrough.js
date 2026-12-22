@@ -9,10 +9,11 @@ import { ADMIN, USER, defineWalkthrough, signInByApi } from './kit.js';
 
 /**
  * Approval requests (`concepts/auto-model-routing-2026-12/`, "Review by an
- * admin"): the demo user's message with an IBAN is blocked in enforce mode; they
- * ask an administrator to approve the model for the chat. The admin reads the
- * shared chat with the IBAN marked and approves; the bell tells the user, whose
- * click opens the chat; they send again and the picked model answers.
+ * admin"): the demo user's message with an IBAN and an invoice is blocked in
+ * enforce mode; they ask an administrator to approve the model for the chat.
+ * The admin reads the shared chat with the IBAN marked, downloads the invoice
+ * and approves; the bell tells the user, whose click opens the chat; they send
+ * again and the picked model answers.
  *
  * Routing is switched on the way an admin does it: `modelRouting.json` in enforce
  * mode and a clearance on the stub model with tools, then a cache refresh; the
@@ -28,11 +29,13 @@ const CLEARED_MODEL = path.join(CONTENTS, 'models', 'e2e-stub-tools.json');
 const MESSAGES = {
   en: {
     iban: 'Please pay the invoice to DE02 1203 0000 0000 2020 51.',
-    reason: 'The cloud model knows our invoice format.'
+    reason: 'The cloud model knows our invoice format.',
+    file: 'Invoice 2026-118\nPlease transfer 1,250.00 EUR to DE02 1203 0000 0000 2020 51.\n'
   },
   de: {
     iban: 'Bitte überweise die Rechnung an DE02 1203 0000 0000 2020 51.',
-    reason: 'Das Cloud-Modell kennt unser Rechnungsformat.'
+    reason: 'Das Cloud-Modell kennt unser Rechnungsformat.',
+    file: 'Rechnung 2026-118\nBitte überweisen Sie 1.250,00 EUR an DE02 1203 0000 0000 2020 51.\n'
   }
 };
 
@@ -130,11 +133,25 @@ defineWalkthrough({
       if (match && request.method() === 'POST') chatId = decodeURIComponent(match[1]);
     });
 
-    // 1 · Blocked: the user asks for approval, with a reason.
-    await page.goto('/apps/chat');
+    // 1 · Blocked: the user asks for approval, with a reason. The message
+    // carries an invoice, so the administrator can download it.
+    await page.goto('/apps/file-analysis');
     await expect(input).toBeEditable();
     await d.step(1, 'Ask for approval');
+    await page.waitForLoadState('networkidle');
+    await page
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({
+        name: 'invoice.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from(MESSAGES[look.language].file, 'utf8')
+      });
+    await expect(page.getByText('invoice.txt').filter({ visible: true }).first()).toBeVisible({
+      timeout: 15_000
+    });
     await typeMessage();
+    await expect(send()).toBeEnabled({ timeout: 15_000 });
     await d.click(send());
     await expect(dialog).toBeVisible({ timeout: 30_000 });
     await d.type(dialog.getByTestId('model-clearance-reason'), MESSAGES[look.language].reason);
@@ -181,6 +198,24 @@ defineWalkthrough({
       description:
         'The administrator sees the reason, the chat the user shared with the IBAN marked, and decides: approve for this chat, or reject with a reason.'
     });
+
+    // The invoice the user attached: its text with the IBAN marked, and its original.
+    const file = detail.locator('details').filter({ hasText: 'invoice.txt' }).first();
+    await d.click(file.locator('summary'));
+    const downloadButton = file.getByTestId('routing-review-file-download');
+    await expect(downloadButton).toBeVisible();
+    await d.point(downloadButton);
+    await d.pause();
+    await d.shot({
+      slug: '04-file',
+      title: 'The attached file',
+      description:
+        'Each attached file opens with its text and the IBAN marked. Download original saves the file the user attached; the download is recorded in the audit log.'
+    });
+    const [download] = await Promise.all([page.waitForEvent('download'), downloadButton.click()]);
+    expect(download.suggestedFilename()).toBe('invoice.txt');
+
+    await approve.scrollIntoViewIfNeeded();
     await d.click(approve);
     await expect(detail.getByTestId('routing-review-outcome')).toBeVisible();
 
@@ -195,7 +230,7 @@ defineWalkthrough({
     await expect(row).toBeVisible();
     await d.pause();
     await d.shot({
-      slug: '04-notified',
+      slug: '05-notified',
       title: 'The user is told',
       description:
         'The bell has a dot: the model was approved for the chat. The notification opens the chat.'
@@ -214,7 +249,7 @@ defineWalkthrough({
     await page.mouse.move(5, 5);
     await d.pause();
     await d.shot({
-      slug: '05-answered',
+      slug: '06-answered',
       title: 'Approved for this chat',
       description: 'The message goes to the model the user picked; the approval covers this chat.'
     });

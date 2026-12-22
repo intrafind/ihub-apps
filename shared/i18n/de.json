@@ -12105,7 +12105,9 @@
         "use_approved_model": "Ein freigegebenes Modell kann das",
         "needs_more_context": "Es fehlt Kontext",
         "other": "Anderer Grund (siehe Notiz)"
-      }
+      },
+      "downloadOriginal": "Original herunterladen",
+      "downloadLogged": "Der Download wird im Audit-Log festgehalten."
     },
     "opensearch": {
       "apiKey": "API-Schlüssel",
@@ -16855,7 +16857,8 @@
     "REVIEW_CLOSED": "Über diese Freigabeanfrage wurde schon entschieden, oder sie wurde zurückgezogen.",
     "REVIEW_CONFLICT": "Die Freigabeanfrage hat sich inzwischen geändert. Versuchen Sie es erneut.",
     "REVIEW_OWN_REQUEST": "Über Ihre eigene Freigabeanfrage muss ein anderer Administrator entscheiden.",
-    "REVIEW_UNAVAILABLE": "Für diese Nachricht können Sie keine Freigabe anfragen."
+    "REVIEW_UNAVAILABLE": "Für diese Nachricht können Sie keine Freigabe anfragen.",
+    "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",

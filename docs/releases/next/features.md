@@ -210,7 +210,8 @@ sending to a model that is not cleared.
 
 When enforce mode blocks a model, the user can ask an administrator to approve it for that chat,
 with a reason. The request carries a copy of the chat and the text of its files, and marks what was
-found, such as an IBAN. You find it under **Admin → Models → Approval requests**.
+found, such as an IBAN. You can download the original of each attached file. You find it under
+**Admin → Models → Approval requests**.
 
 - **Approve for this chat** lets the chat use the model for 7 days. The user sends again.
 - **Reject** with a reason from a list, and a note if you like.

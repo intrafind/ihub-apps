@@ -3428,6 +3428,9 @@
   "GET /api/admin/routing-reviews/:id": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/admin/routing-reviews/:id/files/:fileId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/admin/run-limits": {
     "status": 200,
     "shape": {

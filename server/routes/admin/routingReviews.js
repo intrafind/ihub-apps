@@ -8,11 +8,12 @@
  *
  *   GET  /api/admin/routing-reviews               every request, open first, without the shared copy
  *   GET  /api/admin/routing-reviews/:id           one request with the shared copy and what was found
+ *   GET  /api/admin/routing-reviews/:id/files/:fileId  the original of a file the copy names, as a download
  *   POST /api/admin/routing-reviews/:id/_approve  { note? }                → the request
  *   POST /api/admin/routing-reviews/:id/_reject   { rejectReason, note? }  → the request
  *
  * Reading a request's shared copy is an audit entry of its own (`read`), as
- * is every decision (`requestDecision`). Nobody decides their own request.
+ * is each download of an original and every decision (`requestDecision`). Nobody decides their own request.
  * An approval lets the chat use the model up to the level the admin saw for
  * `review.approvalDays`; the shared copy is deleted `review.retentionDays`
  * after the decision.
@@ -22,10 +23,15 @@
 import configCache from '../../configCache.js';
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
-import { logAudit } from '../../services/AuditLogService.js';
+import { createHash } from 'node:crypto';
+import { logAudit, logAuditDurably } from '../../services/AuditLogService.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { recordRoutingReview } from '../../telemetry/metrics.js';
 import { notifyRoutingReviewDecided } from '../../services/notifications/producers.js';
+import { getChatRepository } from '../../services/chat/ChatRepository.js';
+import { servedMediaType } from '../../services/artifacts/artifactPolicy.js';
+import { setUserFileContentType } from '../../utils/activeContentHeaders.js';
+import { buildContentDisposition } from '../../utils/safeContentDisposition.js';
 import {
   getRoutingReviewService,
   isReviewId,
@@ -177,6 +183,93 @@ export default function registerAdminRoutingReviewRoutes(app) {
       ownRequest: review.requester.id === String(req.user?.id)
     });
   });
+
+  /**
+   * @swagger
+   * /api/admin/routing-reviews/{id}/files/{fileId}:
+   *   get:
+   *     summary: Download the original of a file the shared copy names
+   *     description: >
+   *       Only files of the shared copy, in the version shared, and only while
+   *       the copy is kept. The original comes from the chat; the file is sent
+   *       only after its download is written to the audit log.
+   *     tags:
+   *       - Admin - Model routing
+   *     responses:
+   *       200: { description: The file, as an attachment }
+   *       404: { description: No such request, or the copy names no such file }
+   *       410: { description: The chat no longer keeps the original, or it changed since (ORIGINAL_DISCARDED) }
+   *       503: { description: The audit log could not record the download (REVIEW_AUDIT_UNAVAILABLE) }
+   */
+  app.get(
+    buildServerPath('/api/admin/routing-reviews/:id/files/:fileId'),
+    adminAuth,
+    async (req, res) => {
+      const id = reviewIdOf(req);
+      const { fileId } = req.params;
+      const { retentionDays } = reviewSettings();
+      const service = getRoutingReviewService();
+      // Only a file the person shared, in the version they shared, and only
+      // while the copy is kept.
+      const sharedFile = review =>
+        (review?.content?.messages || [])
+          .flatMap(message => message.files || [])
+          .find(file => file.fileId === fileId) || null;
+      const review = await service.get(id, { retentionDays });
+      if (!review) throw new ServiceError('REVIEW_NOT_FOUND', 'Approval request not found');
+      const shared = sharedFile(review);
+      if (!shared) throw new ServiceError('NOT_FOUND', 'File not found');
+      const repository = getChatRepository();
+      const original = await repository
+        .fileStore()
+        .getOriginal(repository.fileScope(review.chatId), fileId);
+      if (!original) {
+        throw new ServiceError('ORIGINAL_DISCARDED', 'The chat no longer keeps this file');
+      }
+      if (original.discarded) {
+        throw new ServiceError('ORIGINAL_DISCARDED', 'The original file is no longer available');
+      }
+      // The chat may have replaced the file since (a refreshed email or page
+      // keeps its id): never hand out bytes the person did not share.
+      const sha256 = createHash('sha256').update(original.data).digest('hex');
+      if (!shared.sha256 || shared.sha256 !== sha256) {
+        throw new ServiceError(
+          'ORIGINAL_DISCARDED',
+          'The file changed after the approval request was shared'
+        );
+      }
+      // Withdrawn or deleted while the file was read: the access has ended.
+      if (!sharedFile(await service.get(id, { retentionDays }))) {
+        throw new ServiceError('REVIEW_NOT_FOUND', 'Approval request not found');
+      }
+      // The file leaves only once its download is on disk in the audit log.
+      try {
+        await logAuditDurably({
+          req,
+          action: 'read',
+          resource: 'modelRouting',
+          resourceId: review.id,
+          summary: 'Downloaded a file shared with an approval request',
+          details: { chatId: review.chatId, fileId, status: review.status }
+        });
+      } catch {
+        throw new ServiceError(
+          'REVIEW_AUDIT_UNAVAILABLE',
+          'The audit log is not available, so the file was not released'
+        );
+      }
+      // Always a download, under the type the person declared: an HTML or SVG
+      // file must never run in the admin's browser.
+      setUserFileContentType(res, servedMediaType(original.mimeType));
+      res.setHeader('Content-Length', String(original.data.length));
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Content-Disposition', buildContentDisposition(original.name));
+      // Served as an attachment with nosniff (and a sandbox CSP for active types):
+      // never rendered as HTML in the admin's page.
+      // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
+      return res.send(original.data);
+    }
+  );
 
   /**
    * @swagger

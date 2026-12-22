@@ -22,7 +22,7 @@
  * { id, chatId, appId, modelId, level, because, kinds, reason, status,
  *   requester: { id, name }, createdAt, updatedAt, decidedAt,
  *   decidedBy: { id, name } | null, note, rejectReason, approvedUntil,
- *   content: { messages: [{ role, content, files: [{ name, text }] }] } | null,
+ *   content: { messages: [{ role, content, files: [{ name, text, fileId? }] }] } | null,
  *   contentDeletedAt }
  * ```
  *
@@ -65,6 +65,9 @@ export const REVIEW_LIMITS = Object.freeze({
   fileChars: 100_000
 });
 
+/** Chat file ids a shared copy may name (`file_` and up to 64 safe characters). */
+const FILE_ID_PATTERN = /^file_[A-Za-z0-9_-]{1,64}$/;
+
 /** Review ids: `rrev_` and 32 hex characters. */
 export const REVIEW_ID_PATTERN = /^rrev_[a-f0-9]{32}$/;
 
@@ -102,6 +105,30 @@ function nameOf(user) {
 }
 
 /**
+ * Ties each file of a shared copy to the version the person shared: its
+ * original's sha256 as the chat stores it now. A download later serves only
+ * these bytes; a file without a kept original loses its `fileId`.
+ *
+ * @param {{messages: Array<Object>}} content - From {@link frozenContentOf}
+ * @param {(fileId: string) => Promise<Object|null>} describe - The chat file's descriptor
+ * @returns {Promise<{messages: Array<Object>}>} the same copy, changed in place
+ */
+export async function bindFileVersions(content, describe) {
+  for (const message of content?.messages || []) {
+    for (const file of message.files || []) {
+      if (!file.fileId) continue;
+      const descriptor = await Promise.resolve(describe(file.fileId)).catch(() => null);
+      if (descriptor?.hasOriginal && typeof descriptor.sha256 === 'string' && descriptor.sha256) {
+        file.sha256 = descriptor.sha256;
+      } else {
+        delete file.fileId;
+      }
+    }
+  }
+  return content;
+}
+
+/**
  * The shared copy of a conversation: roles, texts and the text of the files,
  * capped.
  *
@@ -119,11 +146,19 @@ export function frozenContentOf(messages) {
         .flat()
         .filter(file => file && typeof file === 'object')
         .slice(0, REVIEW_LIMITS.files)
-        .map(file => ({
-          name: String(file?.name || file?.fileName || '').slice(0, 200),
-          text:
-            typeof file?.content === 'string' ? file.content.slice(0, REVIEW_LIMITS.fileChars) : ''
-        }));
+        .map(file => {
+          // The chat file it was read from: an admin may download the original
+          // from the chat while the copy is kept.
+          const fileId = file?.fileId || (file?.chatFile ? file?.id : null);
+          return {
+            name: String(file?.name || file?.fileName || '').slice(0, 200),
+            text:
+              typeof file?.content === 'string'
+                ? file.content.slice(0, REVIEW_LIMITS.fileChars)
+                : '',
+            ...(typeof fileId === 'string' && FILE_ID_PATTERN.test(fileId) ? { fileId } : {})
+          };
+        });
       return {
         role: message.role,
         content:

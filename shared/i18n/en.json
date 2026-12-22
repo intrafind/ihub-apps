@@ -11552,7 +11552,9 @@
         "use_approved_model": "An approved model can do this",
         "needs_more_context": "More context is needed",
         "other": "Another reason (see note)"
-      }
+      },
+      "downloadOriginal": "Download original",
+      "downloadLogged": "The download is recorded in the audit log."
     },
     "opensearch": {
       "test": {
@@ -16856,7 +16858,8 @@
     "REVIEW_CLOSED": "This approval request was already decided or withdrawn.",
     "REVIEW_CONFLICT": "The approval request changed meanwhile. Try again.",
     "REVIEW_OWN_REQUEST": "Another administrator must decide your own approval request.",
-    "REVIEW_UNAVAILABLE": "You cannot ask for approval for this message."
+    "REVIEW_UNAVAILABLE": "You cannot ask for approval for this message.",
+    "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
