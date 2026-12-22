@@ -614,7 +614,7 @@ export function answerFields(turn, extra) {
   const modelId = turn.failover?.model || turn.model?.id;
   if (modelId && !fields.model) fields.model = modelId;
   // "Automatisch": the answer says why it ran on its model.
-  if (turn.routing && !fields.routing) fields.routing = turn.routing;
+  if (turn.routing && !fields.routing) fields.routing = publicRouting(turn.routing);
   // The person's model was busy or down and another one answered (#4516).
   if (turn.failover && !fields.failover) fields.failover = publicFailover(turn.failover);
   return fields;
@@ -717,7 +717,24 @@ export function publicRouting(routing) {
     level: routing.level,
     because: typeof routing.because === 'string' ? routing.because : null,
     kinds: Array.isArray(routing.kinds) ? routing.kinds.filter(k => typeof k === 'string') : [],
-    sticky: routing.sticky === true
+    sticky: routing.sticky === true,
+    ...publicRoute(routing)
+  };
+}
+
+const ROUTE_SOURCES = new Set(['pattern', 'judge', 'default']);
+const JUDGE_STATUSES = new Set(['ok', 'other', 'timeout', 'error', 'skipped']);
+
+/** The route and judge result of a decision, as far as they are well formed. */
+function publicRoute(routing) {
+  const route = routing.route;
+  return {
+    ...(route && ROUTE_SOURCES.has(route.source)
+      ? {
+          route: { id: typeof route.id === 'string' ? route.id : null, source: route.source }
+        }
+      : {}),
+    ...(JUDGE_STATUSES.has(routing.judge) ? { judge: routing.judge } : {})
   };
 }
 

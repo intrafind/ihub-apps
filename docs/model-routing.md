@@ -139,6 +139,50 @@ On a model, `routing` tunes the pick:
   `frontier`, then `small`.
 - `"autoSelectable": false` keeps a model out of Automatic. Users can still choose it by hand.
 
+### Routes: the right model for the kind of request
+
+Routes tell Automatic which models suit which kind of request, for example code or contracts.
+A route only orders the models that are cleared for the chat's level. It never sends a message to a
+model below that level.
+
+```json
+"routes": [
+  {
+    "id": "code",
+    "name": { "en": "Programming", "de": "Programmierung" },
+    "description": { "en": "Writing, reviewing or debugging code, scripts or SQL." },
+    "examples": ["Why does this Java code throw a NullPointerException?", "Write a SQL query that …"],
+    "patterns": ["\\bsql\\b", "stack ?trace"],
+    "models": ["qwen3-coder-onprem", "claude-sonnet-eu"]
+  }
+],
+"defaultRoute": { "models": ["mistral-eu"] },
+"judge": { "enabled": false, "modelId": "local-mistral", "timeoutMs": 800 }
+```
+
+For each message, Automatic finds the route in this order:
+
+1. **Patterns.** The first route with a pattern that matches the message wins. Patterns are regular
+   expressions, matched without regard to case. A pattern that takes too long counts as no match.
+2. **The judge.** When no pattern matches and the judge is on, a model reads the route
+   descriptions, the examples and the user's last three messages, and names one route or "other".
+   It waits at most `timeoutMs`. If it is slow or fails, the default route applies.
+3. **The default route.**
+
+Then Automatic picks the first model on the route's list that is cleared and can do what the
+message needs. If none is, it goes on as described above: the level's default, then the best tier.
+
+- `name`: what users see in **About this answer**: "Your message is about Programming, and this
+  model is meant for it."
+- `description` and `examples`: what the judge reads, in English. When a pattern sends one of the
+  examples to another route, the server log warns you.
+- **A chat stays on its model.** The default route never moves a chat to another model. A pattern
+  or the judge moves it only to a model on its route's list.
+
+**The judge must be cleared for the highest level.** It reads the message before iHub knows how
+sensitive it is. If its model is missing, switched off or not cleared, iHub skips it and counts
+that in `ihub.routing.judge.calls`. Use a small local model; the judge answers with a single word.
+
 **A model named `auto`.** If one of your models has the id `auto`, Automatic is not offered, and
 your model keeps working as before. Rename the model to use Automatic.
 

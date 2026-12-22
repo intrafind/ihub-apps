@@ -163,6 +163,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'routing.outcome',
   'routing.level_rank',
   'routing.stage',
+  // routes of the router: ROUTING_ROUTE_SOURCES / ROUTING_JUDGE_STATUSES
+  'routing.route_source',
+  'routing.judge_status',
   'failover.reason',
   'failover.outcome'
 ]);
@@ -300,6 +303,8 @@ let modelCircuitOpenGauge = null;
 /** The models whose circuit is open now (`services/routing/modelCircuit.js`). */
 let circuitOpenSource = () => [];
 let routingDurationHistogram = null;
+let routingRoutesCounter = null;
+let routingJudgeCounter = null;
 let routingDetectorErrorsCounter = null;
 // guardrail evaluation (#4433)
 let guardrailEvalRunsCounter = null;
@@ -1699,6 +1704,16 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
   });
+  routingRoutesCounter = meter.createCounter('ihub.routing.routes', {
+    description:
+      'Routed turns by where their route came from: a pattern, the judge, or the default route (per process: sum across workers)',
+    unit: '{turn}'
+  });
+  routingJudgeCounter = meter.createCounter('ihub.routing.judge.calls', {
+    description:
+      'Calls of the routing judge by result: a route, other, timeout, error, or skipped because its model is missing or not cleared',
+    unit: '{call}'
+  });
   modelFailoversCounter = meter.createCounter('ihub.model.failovers', {
     description:
       'Model calls that failed for load or an outage and what came of it: switched to another model, offered to the person, or no model could take over (per process: sum across workers)',
@@ -3086,8 +3101,49 @@ export const ROUTING_METRIC_OUTCOMES = Object.freeze([
 const ROUTING_OUTCOME_SET = new Set(ROUTING_METRIC_OUTCOMES);
 
 /** The stages of `ihub.routing.duration`. */
-export const ROUTING_METRIC_STAGES = Object.freeze(['sensitivity']);
+export const ROUTING_METRIC_STAGES = Object.freeze(['sensitivity', 'judge']);
 const ROUTING_STAGE_SET = new Set(ROUTING_METRIC_STAGES);
+
+/** Where the route of a routed turn came from (`ihub.routing.routes`). */
+export const ROUTING_ROUTE_SOURCES = Object.freeze(['pattern', 'judge', 'default']);
+const ROUTING_ROUTE_SOURCE_SET = new Set(ROUTING_ROUTE_SOURCES);
+
+/** What the routing judge came to (`ihub.routing.judge.calls`). */
+export const ROUTING_JUDGE_STATUSES = Object.freeze(['ok', 'other', 'timeout', 'error', 'skipped']);
+const ROUTING_JUDGE_STATUS_SET = new Set(ROUTING_JUDGE_STATUSES);
+
+/**
+ * Count the route of one routed turn (`ihub.routing.routes`). The route's id
+ * is the admin's and never a label.
+ *
+ * @param {{source: string}} input
+ */
+export function recordRoutingRoute({ source }) {
+  if (!routingRoutesCounter) return;
+  safely('routing route', () => {
+    routingRoutesCounter.add(1, {
+      'routing.route_source': inSet(source, ROUTING_ROUTE_SOURCE_SET)
+    });
+  });
+}
+
+/**
+ * Count one call of the routing judge (`ihub.routing.judge.calls`) and its
+ * time (`ihub.routing.duration`, stage `judge`).
+ *
+ * @param {{status: string, seconds?: number}} input
+ */
+export function recordRoutingJudge({ status, seconds }) {
+  if (!routingJudgeCounter) return;
+  safely('routing judge', () => {
+    routingJudgeCounter.add(1, { 'routing.judge_status': inSet(status, ROUTING_JUDGE_STATUS_SET) });
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      routingDurationHistogram.record(seconds, {
+        'routing.stage': inSet('judge', ROUTING_STAGE_SET)
+      });
+    }
+  });
+}
 
 /**
  * Record one model routing decision (`ihub.routing.decisions`,

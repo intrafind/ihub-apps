@@ -175,9 +175,18 @@ function routingSnapshotOf(routing) {
     kinds: Array.isArray(routing.kinds)
       ? routing.kinds.filter(kind => nameOf(kind, 64)).slice(0, MAX_SNAPSHOT_LIST)
       : [],
-    sticky: routing.sticky === true
+    sticky: routing.sticky === true,
+    // The route and the judge's result: a rebuilt turn shows them without asking again.
+    route:
+      routing.route && ROUTE_SOURCES.has(routing.route.source)
+        ? { id: nameOf(routing.route.id, 64) ?? null, source: routing.route.source }
+        : undefined,
+    judge: JUDGE_STATUSES.has(routing.judge) ? routing.judge : undefined
   });
 }
+
+const ROUTE_SOURCES = new Set(['pattern', 'judge', 'default']);
+const JUDGE_STATUSES = new Set(['ok', 'other', 'timeout', 'error', 'skipped']);
 
 /**
  * The turn snapshot stored on the question of a job: the non-secret inputs a

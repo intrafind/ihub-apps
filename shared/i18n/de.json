@@ -17939,6 +17939,7 @@
     },
     "reason": {
       "chose": "{{router}} hat {{model}} für diese Nachricht gewählt.",
+      "route": "Ihre Nachricht gehört zu {{route}}, und dafür ist dieses Modell vorgesehen.",
       "rule": "Ihr Chat gilt als {{level}}, weil er {{kinds}} enthält.",
       "keyword": "Ihr Chat gilt als {{level}}, weil er eine Kennzeichnung enthält.",
       "app": "Chats in dieser App gelten mindestens als {{level}}.",

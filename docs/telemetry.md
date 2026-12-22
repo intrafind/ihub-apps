@@ -688,11 +688,19 @@ iHub product counters & gauges:
   each message sent with "Automatisch" is counted once with `routing.mode` `route` and
   `routing.outcome` `routed` (a model was picked), `kept` (the chat stayed on its model) or
   `refused` (no model is cleared; the message was refused). The histogram
-  carries `routing.stage` (`sensitivity`). Each check has a span `assess_sensitivity` with
+  carries `routing.stage` (`sensitivity`, or `judge` for the time the routing judge took). Each check has a span `assess_sensitivity` with
   `ihub.routing.outcome`, `ihub.routing.level_rank`, `ihub.routing.rules` (the ids of the rules that
   matched), `ihub.routing.eligible_count`, `ihub.routing.dropped_clearance`,
   `ihub.routing.detector_error` and `ihub.routing.truncated`. No text, value or person is a label
   or an attribute
+- `ihub.routing.routes` - counter of the messages sent with "Automatisch" that got a model, by
+  `routing.route_source`: `pattern` (a route's pattern matched), `judge` (the judge named a route)
+  or `default` (the default route). The route's id is the admin's and never a label
+- `ihub.routing.judge.calls` - counter of the calls of the routing judge, by
+  `routing.judge_status`: `ok` (it named a route), `other` (no route fits), `timeout`, `error`, or
+  `skipped` (the judge is on but its model is missing, switched off or not cleared for the highest
+  level). Alert on a rising share of `timeout` and `error`: those messages take the default route.
+  The call itself is a model call with purpose `routing-judge` and its own span
 - `ihub.routing.detector_errors` - counter of the turns whose sensitivity check failed; such a turn
   counts at least at the policy's `unsure.detectorError` level (an app or group minimum can raise
   it further). A rising count means the checks are broken

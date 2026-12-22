@@ -37,6 +37,23 @@ export function levelName(router, levelId, language) {
 }
 
 /**
+ * The name of the route a pattern or the judge chose, as the router entry
+ * names it; empty for the default route or a route the list does not know.
+ *
+ * @param {Object|null} router
+ * @param {{id: string|null, source: string}|undefined} route
+ * @param {string} [language]
+ * @returns {string}
+ */
+export function routeName(router, route, language) {
+  if (!route?.id || (route.source !== 'pattern' && route.source !== 'judge')) return '';
+  const entry = Array.isArray(router?.routes)
+    ? router.routes.find(candidate => candidate?.id === route.id)
+    : null;
+  return (entry && getLocalizedContent(entry.name, language)) || '';
+}
+
+/**
  * The highest level any answer of the chat ran at, by the router's order:
  * what the chat header shows. Null when no answer was routed.
  *
@@ -64,7 +81,7 @@ export function chatLevelOf(messages, router) {
 /**
  * Why the router picked the answer's model, in one or two sentences.
  *
- * @param {Object} routing - `{ level, because, kinds, sticky }`
+ * @param {Object} routing - `{ level, because, kinds, sticky, route }`
  * @param {Object|null} router - The router entry of the model list
  * @param {string} modelName - The answer's model as a person reads it
  * @param {Function} t
@@ -108,11 +125,21 @@ export function routingSentence(routing, router, modelName, t, language) {
     ),
     policy: t('modelRouting.reason.policy', 'Every chat counts as at least {{level}}.', { level })
   };
+  const route = routeName(router, routing?.route, language);
+  const fits = route
+    ? t(
+        'modelRouting.reason.route',
+        'Your message is about {{route}}, and this model is meant for it.',
+        {
+          route
+        }
+      )
+    : '';
   const reason =
     reasons[routing?.because] ||
     t('modelRouting.reason.none', 'Nothing in your chat needed a stricter model.');
   const sticky = routing?.sticky
     ? t('modelRouting.reason.sticky', 'The chat stays on this model while it is allowed.')
     : '';
-  return [chose, reason, sticky].filter(Boolean).join(' ');
+  return [chose, fits, reason, sticky].filter(Boolean).join(' ');
 }

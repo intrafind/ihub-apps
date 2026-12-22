@@ -99,7 +99,14 @@ export const routingData = z.object({
   level: z.string(),
   because: z.string().nullable().prefault(null),
   kinds: z.array(z.string()).prefault([]),
-  sticky: z.boolean().prefault(false)
+  sticky: z.boolean().prefault(false),
+  // The kind of request: the admin's route id (null for the default route) and
+  // whether a pattern, the judge or nothing chose it.
+  route: z
+    .object({ id: z.string().nullable(), source: z.enum(['pattern', 'judge', 'default']) })
+    .optional(),
+  // What the judge came to, when it was asked.
+  judge: z.enum(['ok', 'other', 'timeout', 'error', 'skipped']).optional()
 });
 
 /**
