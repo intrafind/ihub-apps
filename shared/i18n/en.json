@@ -17942,5 +17942,17 @@
     "chatLevel": {
       "title": "This chat counts as {{level}}. Only models cleared for it answer."
     }
+  },
+  "slides": {
+    "count_one": "{{count}} slide",
+    "count_other": "{{count}} slides",
+    "showNotes": "Speaker notes",
+    "present": "Present",
+    "presentFrom": "Present from slide {{number}}: {{title}}",
+    "presenting": "Presentation, slide {{number}} of {{count}}",
+    "next": "Next slide",
+    "previous": "Previous slide",
+    "endShow": "End (Esc)",
+    "noPlan": "This presentation has no preview: it was not made from slides iHub wrote. Download it to open it."
   }
 }

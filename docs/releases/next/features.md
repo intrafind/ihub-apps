@@ -1,5 +1,13 @@
 # Features — Unreleased
 
+## Look Through and Present Generated Presentations in the Browser
+
+**For:** users · **Available:** on by default, in apps with the `pptx` skill
+
+A presentation the assistant makes now opens in the file pane as slides, in your template's colours and fonts. Select **Present** to show it on the whole screen and step through it with the arrow keys; **Speaker notes** shows the notes under each slide. Download the PowerPoint file as before to edit it or send it on.
+
+**Learn more:** [Artifacts → iHub Slides](../../artifacts.md#ihub-slides)
+
 ## Presentations Use All the Layouts of Your Slide Template
 
 **For:** admins · **Available:** on by default, with a PowerPoint template
