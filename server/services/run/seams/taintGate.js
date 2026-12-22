@@ -98,7 +98,11 @@ export function isGatedRun(run) {
 async function consentOfRun(run) {
   if (!run?.agentId) return false;
   const { agentHasConsent } = await import('../../agents/consent.js');
-  return agentHasConsent(run.agentId, { principalId: run.principal?.id ?? null });
+  return agentHasConsent(run.agentId, {
+    principalId: run.principal?.id ?? null,
+    agentVersion: run.agentVersion ?? null,
+    scopeHash: run.agentScopeHash ?? null
+  });
 }
 
 /**

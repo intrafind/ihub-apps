@@ -789,17 +789,22 @@ export class LLMClient {
     const tried = new Set();
     let firstError = null;
     let firstReason = null;
+    // The model passed over because its circuit was open: if every backup
+    // then refuses the call, the turn goes back to it rather than failing.
+    let skippedFrom = null;
+    let bypassCircuit = false;
     const circuit = () => plan?.circuit ?? this._circuit();
     for (;;) {
       if (model?.id) tried.add(model.id);
       // A model in its break is skipped when another can take over.
       const skipTo =
-        plan?.mode === 'auto' && model?.id && isCircuitOpen(model.id)
-          ? plan.next(model, tried)
+        !bypassCircuit && plan?.mode === 'auto' && model?.id && isCircuitOpen(model.id)
+          ? await this._nextCandidate(plan, model, tried, params)
           : null;
       if (skipTo) {
         recordModelFailover({ modelId: model.id, reason: 'circuit', outcome: 'switched' });
         plan.switchTo(skipTo, { from: model, reason: 'circuit' });
+        skippedFrom = skippedFrom || model;
         model = skipTo;
         continue;
       }
@@ -815,15 +820,36 @@ export class LLMClient {
         // A candidate that cannot take the turn (its own guardrail, the
         // person's usage limit for it) is passed over; the first failure stays
         // what the person is told.
-        const candidateRefused = firstError && !reason;
+        const candidateRefused = (firstError || skippedFrom) && !reason;
         if (!plan || plan.answerStarted || (!reason && !candidateRefused)) {
           throw firstError || err;
+        }
+        if (!firstError && !reason) {
+          // A backup taken over a model in its break refused the call at
+          // send time (a check service, say): try the next one, else go back
+          // to the model in its break, as a call without a plan would.
+          const after = await this._nextCandidate(plan, model, tried, params);
+          if (after) {
+            plan.switchTo(after, { from: skippedFrom, reason: 'circuit' });
+            model = after;
+          } else {
+            recordModelFailover({
+              modelId: skippedFrom.id,
+              reason: 'circuit',
+              outcome: 'no_candidate'
+            });
+            plan.returnTo(skippedFrom);
+            model = skippedFrom;
+            skippedFrom = null;
+            bypassCircuit = true;
+          }
+          continue;
         }
         if (!firstError) {
           firstError = err;
           firstReason = reason;
         }
-        const next = plan.next(model, tried);
+        const next = await this._nextCandidate(plan, model, tried, params);
         if (!next) {
           recordModelFailover({
             modelId: plan.current?.id || firstError.modelId || model?.id,
@@ -846,6 +872,73 @@ export class LLMClient {
         model = next;
       }
     }
+  }
+
+  /**
+   * The next model of the plan that can take this call: before a candidate is
+   * offered or switched to, the person's usage limit for it and the
+   * guardrails that apply to it are checked on what the call sends, without
+   * recording anything. A candidate they refuse is passed over (concept
+   * "Where it may go", rules 3 and 4), so the person is never offered a model
+   * that would refuse the message.
+   *
+   * @private
+   * @param {Object} plan
+   * @param {Object} failed - The model that could not answer
+   * @param {Set<string>} tried - Changed: refused candidates are added
+   * @param {Object} params - The params of `execute`
+   * @returns {Promise<Object|null>}
+   */
+  async _nextCandidate(plan, failed, tried, params) {
+    for (;;) {
+      const candidate = plan.next(failed, tried);
+      if (!candidate) return null;
+      if (await this._mayTakeCall(candidate, params)) return candidate;
+      tried.add(candidate.id);
+    }
+  }
+
+  /**
+   * Whether `candidate` would accept this call: the usage limit and the input
+   * guardrails, checked as `_executeOn` checks them, but recording nothing.
+   * A check that fails for another reason refuses the candidate too.
+   *
+   * @private
+   */
+  async _mayTakeCall(candidate, params) {
+    const options = params?.options || {};
+    const telemetry = params?.telemetry || {};
+    const user = options.user || telemetry.user || null;
+    if (this.quota && user && params?.quota !== false) {
+      try {
+        await this.quota.assert(user, candidate);
+      } catch {
+        return false;
+      }
+    }
+    if (this.contentGuardrails && params?.guardrails !== false) {
+      try {
+        // What the call would send to the candidate: with its AI disclosure.
+        const raw = Array.isArray(params?.messages) ? params.messages : [];
+        const messages = this.guardrail ? this.guardrail(raw, candidate) : raw;
+        await this.contentGuardrails.checkInput({
+          model: candidate,
+          messages,
+          user: user || telemetry.reportUser || null,
+          appId: telemetry.appId || options.appConfig?.id || null,
+          chatId: telemetry.chatId || null,
+          runId: telemetry.runId || null,
+          language: params?.language,
+          precheck: params?.guardrails || turnPrecheckOf(telemetry.runId || null),
+          signal: params?.signal || undefined,
+          record: false
+        });
+      } catch (err) {
+        if (isStopError(err, params?.signal)) throw err;
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

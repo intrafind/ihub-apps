@@ -199,6 +199,10 @@ export function failoverCandidates({
  * @param {Object} [input.needs] - From {@link failoverNeeds}
  * @param {boolean} [input.askOnly] - Never switch on its own (an offer the person
  *   accepted: a second failure offers again)
+ * @param {string|null} [input.level] - Enforce mode: the chat's level, which a
+ *   model taking over must be cleared for (an approval covers its own model only)
+ * @param {boolean} [input.autoForChat] - The person chose "every time in this
+ *   chat": where the app asks, this chat's turns switch on their own
  * @param {(info: {from: Object, to: Object, reason: string, mode: string}) => void} [input.onSwitch]
  *   Called once the model that took over starts answering
  * @returns {Object|null}
@@ -212,6 +216,8 @@ export function buildFailoverPlan({
   routing = null,
   needs = {},
   askOnly = false,
+  level = null,
+  autoForChat = false,
   onSwitch = null
 }) {
   if (!model) return null;
@@ -220,8 +226,12 @@ export function buildFailoverPlan({
   if (configured === 'off') return null;
   if (!routed && !(model.failover?.models || []).length) return null;
   // "Automatisch" left the choice to iHub: it switches on its own.
-  const mode = askOnly ? 'ask' : routed ? 'auto' : configured;
-  const chatLevel = routed ? routing.level : null;
+  const mode = askOnly
+    ? 'ask'
+    : routed || (configured === 'ask' && autoForChat)
+      ? 'auto'
+      : configured;
+  const chatLevel = routed ? routing.level : level || null;
   let pending = null;
   const plan = {
     mode,
@@ -280,6 +290,11 @@ export function buildFailoverPlan({
     switchTo(to, { from, reason }) {
       plan.current = to;
       pending = { from, to, reason };
+    },
+    /** Go back to `to`, the model the call left, with no switch recorded. */
+    returnTo(to) {
+      plan.current = to;
+      pending = null;
     },
     /** The model the turn runs on now answered: a switch to it is recorded. */
     confirm() {

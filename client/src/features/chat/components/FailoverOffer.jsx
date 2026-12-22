@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { answerModelName } from './AnswerBasis';
@@ -15,7 +16,8 @@ import { answerModelName } from './AnswerBasis';
  * @param {string|null} [props.requestedModelId] - The model that could not answer
  * @param {string} props.offeredModelId - The model that can answer instead
  * @param {Array<Object>} [props.models] - Model list, for the display names
- * @param {() => void} props.onAccept - Answer with the offered model
+ * @param {(choice: {always: boolean}) => void} props.onAccept - Answer with the
+ *   offered model; `always`: later failovers of this chat switch on their own
  * @param {(() => void)|null} [props.onRetry] - Try the same model again
  */
 function FailoverOffer({
@@ -26,6 +28,8 @@ function FailoverOffer({
   onRetry
 }) {
   const { t, i18n } = useTranslation();
+  const [always, setAlways] = useState(false);
+  const alwaysId = useId();
   const offered = answerModelName(offeredModelId, models, i18n?.language);
   const requested = answerModelName(requestedModelId, models, i18n?.language);
   return (
@@ -50,10 +54,10 @@ function FailoverOffer({
               })}
         </span>
       </p>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={onAccept}
+          onClick={() => onAccept({ always })}
           data-testid="failover-accept"
           className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-primary hover:bg-primary-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1"
         >
@@ -73,6 +77,22 @@ function FailoverOffer({
           </button>
         )}
       </div>
+      <label htmlFor={alwaysId} className="flex items-start gap-2 text-fg-muted">
+        <input
+          id={alwaysId}
+          type="checkbox"
+          checked={always}
+          onChange={event => setAlways(event.target.checked)}
+          data-testid="failover-always"
+          className="mt-0.5 h-4 w-4 shrink-0 rounded border-border text-primary focus:ring-focus"
+        />
+        <span>
+          {t(
+            'chatMessage.failover.always',
+            'Every time in this chat: switch to another model on its own when one is busy'
+          )}
+        </span>
+      </label>
     </div>
   );
 }
