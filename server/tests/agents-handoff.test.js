@@ -703,15 +703,15 @@ describe('files of the chat handed over', () => {
   it('removes what a failed copy wrote half-way', async () => {
     const agent = await newAgent();
     const sourceChatId = await sourceChat();
-    const { store } = await withFiles(sourceChatId);
-    const originalPut = store.put;
-    store.put = async function (target, file) {
-      if (file?.name === 'plan.pdf') {
-        // The text is written, then the write of the original fails.
-        await originalPut.call(this, target, { ...file, originalBuffer: null });
+    const { store, plan } = await withFiles(sourceChatId);
+    // Inside the real write: the text blob is stored, then the original's
+    // write fails, before any metadata is written.
+    const originalBlobPut = store.blobs.put;
+    store.blobs.put = async function (namespace, key, ...rest) {
+      if (key.endsWith(`${plan.id}.bin`) && !key.includes(sourceChatId)) {
         throw new Error('blob store down');
       }
-      return originalPut.call(this, target, file);
+      return originalBlobPut.call(this, namespace, key, ...rest);
     };
     let res;
     try {
@@ -721,13 +721,20 @@ describe('files of the chat handed over', () => {
         body: { handoff: { chatId: sourceChatId } }
       });
     } finally {
-      store.put = originalPut;
+      store.blobs.put = originalBlobPut;
     }
     assert.equal(res.statusCode, 201, JSON.stringify(res.body));
-    const copies = await store.list(getChatRepository().fileScope(res.body.chatId));
+    const target = getChatRepository().fileScope(res.body.chatId);
+    const copies = await store.list(target);
     assert.deepEqual(
       copies.map(file => file.name),
       ['notes.txt']
+    );
+    const blobs = await store._scanScopeBlobs(target);
+    assert.ok(blobs.length > 0, 'the copied file keeps its blobs');
+    assert.ok(
+      !blobs.some(key => key.includes(plan.id)),
+      `nothing of the failed copy is left: ${blobs.join(', ')}`
     );
     const chat = await getChatRepository().getChat(res.body.chatId);
     assert.equal(chat.handoff.fileCount, 1);
