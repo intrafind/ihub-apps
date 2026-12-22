@@ -274,10 +274,14 @@ export const fetchIdentityGroups = async () => {
  * provided one.
  *
  * @param {string} agentId
+ * @param {{updatedAt?: string}} [seen] - the agent as the person reviewed it; a later
+ *   change refuses the consent (409 `VERSION_CONFLICT`)
  * @returns {Promise<{givenBy: {id: string, name: string|null}, givenAt: string, current: boolean}>}
  */
-export const giveUnattendedConsent = agentId =>
-  call(() => apiClient.put(`${agentPath(agentId)}/unattended-consent`));
+export const giveUnattendedConsent = (agentId, { updatedAt } = {}) =>
+  call(() =>
+    apiClient.put(`${agentPath(agentId)}/unattended-consent`, updatedAt ? { updatedAt } : {})
+  );
 
 /**
  * Withdraw the consent: the next such call waits for a person again.

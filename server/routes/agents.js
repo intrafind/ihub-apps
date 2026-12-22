@@ -1105,8 +1105,11 @@ export default function registerAgentRoutes(app) {
    *       sends data out or deletes something. With it, such calls run. It covers the agent
    *       as it is now: when a tool, a connected system, skills, the fixed procedure or the
    *       identity changes, it no longer counts (`current: false`) and has to be given again.
-   *       It never lowers an approval an administrator configured. Body: none. The owner of
-   *       a personal agent, an admin for a provided one; others 403
+   *       It never lowers an approval an administrator configured. Body (optional):
+   *       `{ updatedAt }`, the `updatedAt` of the agent as the person reviewed it;
+   *       `VERSION_CONFLICT` (409) when the agent changed since, so a confirmation covers
+   *       only what was seen. A save that changes what the consent covers ends it. The
+   *       owner of a personal agent, an admin for a provided one; others 403
    *       `AGENT_CONSENT_NOT_ALLOWED`. Answers `{ givenBy, givenAt, current }`.
    *     tags:
    *       - Agents
@@ -1119,9 +1122,19 @@ export default function registerAgentRoutes(app) {
     const { repo } = requireAgents(req);
     const agent = await loadForConsent(req, repo);
     const actor = { id: String(req.user.id), name: displayName(req.user) };
+    const seen = typeof req.body?.updatedAt === 'string' ? req.body.updatedAt : null;
     const result = await repo.setConsent(agent.id, null, {
       authorize: consentAuthorizer(req),
-      build: stored => consentRecord(stored, actor)
+      build: stored => {
+        // The consent covers what the person reviewed, never a later change.
+        if (seen !== null && String(stored.updatedAt) !== seen) {
+          throw new ServiceError(
+            'VERSION_CONFLICT',
+            'The agent was changed since you looked at it. Review it and allow it again.'
+          );
+        }
+        return consentRecord(stored, actor);
+      }
     });
     if (!result) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
     logAudit({
