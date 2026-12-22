@@ -282,8 +282,9 @@ it and that every view is logged. The request page marks what the detectors foun
 Nobody decides their own request: another administrator must do it. Each open of a request's copy,
 each decision and each request is written to the audit log (resource `modelRouting`, actions
 `read`, `requestDecision` and `request`). The copy is deleted when the user withdraws the request,
-when the chat is deleted, and `review.retentionDays` (default 30) after the decision. The record of
-the request and the audit entries stay.
+when the chat is deleted, and `review.retentionDays` (default 30) after the decision. Nobody can
+open it after that time, and it is removed from storage the next time the list of requests is read.
+The record of the request and the audit entries stay.
 
 ```json
 "review": { "enabled": true, "approvalDays": 7, "retentionDays": 30 }

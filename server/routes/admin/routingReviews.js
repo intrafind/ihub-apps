@@ -120,7 +120,9 @@ export default function registerAdminRoutingReviewRoutes(app) {
    */
   app.get(buildServerPath('/api/admin/routing-reviews'), adminAuth, async (req, res) => {
     const language = languageOf(req);
-    const items = await getRoutingReviewService().list();
+    const items = await getRoutingReviewService().list({
+      retentionDays: reviewSettings().retentionDays
+    });
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       items: items.map(review => listView(review, language)),

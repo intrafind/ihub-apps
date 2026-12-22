@@ -114,7 +114,10 @@ export function frozenContentOf(messages) {
     .slice(-REVIEW_LIMITS.messages);
   return {
     messages: list.map(message => {
-      const files = (Array.isArray(message.fileData) ? message.fileData : [])
+      // One file comes as an object, several as a list.
+      const files = [message.fileData]
+        .flat()
+        .filter(file => file && typeof file === 'object')
         .slice(0, REVIEW_LIMITS.files)
         .map(file => ({
           name: String(file?.name || file?.fileName || '').slice(0, 200),
@@ -192,6 +195,11 @@ export class RoutingReviewService {
   }
 
   async _list({ ownerId } = {}) {
+    return (await this._listDocs({ ownerId })).map(doc => doc.data);
+  }
+
+  /** Every stored request document (with its etag), optionally of one owner. */
+  async _listDocs({ ownerId } = {}) {
     const documents = this._docs();
     const out = [];
     let cursor = null;
@@ -202,7 +210,7 @@ export class RoutingReviewService {
         ...(ownerId ? { ownerId } : {}),
         ...(cursor ? { cursor } : {})
       });
-      for (const doc of page.items || []) if (doc?.data) out.push(doc.data);
+      for (const doc of page.items || []) if (doc?.data) out.push(doc);
       cursor = page.nextCursor;
     } while (cursor);
     return out;
@@ -242,9 +250,19 @@ export class RoutingReviewService {
     return this.get(reviewIdFor(String(userId), String(chatId)), options);
   }
 
-  /** Every request, open first, then newest first; without content. */
-  async list() {
-    const all = await this._list();
+  /**
+   * Every request, open first, then newest first; without content. Reading the
+   * list also deletes every shared copy past its retention, so a copy nobody
+   * opens again is not kept longer than promised.
+   *
+   * @param {{retentionDays?: number}} [options]
+   */
+  async list({ retentionDays } = {}) {
+    const all = [];
+    for (const doc of await this._listDocs()) {
+      const record = await this._current(doc, retentionDays);
+      if (record) all.push(record);
+    }
     const open = record => (record.status === REVIEW_STATUSES.OPEN ? 0 : 1);
     return all
       .sort((a, b) => open(a) - open(b) || String(b.createdAt).localeCompare(String(a.createdAt)))
@@ -425,12 +443,17 @@ export class RoutingReviewService {
    */
   async forgetChat(userId, chatId) {
     const id = reviewIdFor(String(userId), String(chatId));
-    const doc = await this._docs().get(REVIEWS_NAMESPACE, id);
+    // The chat's owner id may not be the requester's user id (pseudonymized
+    // identity mode), so a miss looks the request up by its chat.
+    const doc =
+      (await this._docs().get(REVIEWS_NAMESPACE, id)) ||
+      (await this._listDocs()).find(entry => entry.data?.chatId === String(chatId)) ||
+      null;
     const current = doc?.data;
     if (!current || (!current.content && current.status !== REVIEW_STATUSES.OPEN)) return false;
     const now = this._iso();
     await this._put(
-      id,
+      current.id,
       {
         ...current,
         status:

@@ -646,6 +646,11 @@
     }
   },
   "chat": {
+    "routingReview": {
+      "withdrawn": "Your request was withdrawn. The shared copy of the chat is deleted.",
+      "withdrawClosed": "An administrator has already decided on this request, so it cannot be withdrawn.",
+      "withdrawFailed": "The request could not be withdrawn. Please try again."
+    },
     "title": "Chat",
     "contextUsage": "~{{used}} / {{total}} context tokens",
     "contextPanel": {

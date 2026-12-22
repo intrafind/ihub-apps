@@ -314,6 +314,11 @@
     "undoMagicPrompt": "Magischen Prompt rückgängig machen"
   },
   "chat": {
+    "routingReview": {
+      "withdrawn": "Ihre Anfrage wurde zurückgezogen. Die geteilte Kopie des Chats ist gelöscht.",
+      "withdrawClosed": "Ein Administrator hat über diese Anfrage bereits entschieden. Sie kann nicht mehr zurückgezogen werden.",
+      "withdrawFailed": "Die Anfrage konnte nicht zurückgezogen werden. Bitte versuchen Sie es erneut."
+    },
     "messageList": "Chat-Nachrichten",
     "contextUsage": "~{{used}} / {{total}} Kontext-Tokens",
     "contextPanel": {

@@ -39,6 +39,7 @@ import { refreshMyUsage } from '../../../shared/hooks/useMyUsage';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
 import { setConnectResumeStatus } from '../../integrations/connect/connectResumeStatus';
 import useRunSteering, { isSteerFrame } from './useRunSteering';
+import { useToasts } from '../../../shared/components/ToastHost';
 
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import { useGuardrailPrompt } from '../../../shared/contexts/guardrailPromptContextValue';
@@ -332,6 +333,7 @@ function useAppChat({
   }, []);
   // Messages the person sends into the running answer (#3191).
   const steering = useRunSteering({ chatId });
+  const { show: showToast } = useToasts();
   const steeringRef = useRef(steering);
   steeringRef.current = steering;
   // The next turn the server made of messages the answer did not read
@@ -773,8 +775,35 @@ function useAppChat({
             reopenToolApproval(error.code);
           }
         };
+        // Withdrawing is the person's privacy control: they hear whether it
+        // worked, and why not when an administrator decided first.
         const withdraw = reviewId => {
-          if (reviewId) void withdrawRoutingReview(reviewId).catch(() => null);
+          if (!reviewId) return;
+          withdrawRoutingReview(reviewId).then(
+            () =>
+              showToast({
+                id: `review-withdrawn-${reviewId}`,
+                text: t(
+                  'chat.routingReview.withdrawn',
+                  'Your request was withdrawn. The shared copy of the chat is deleted.'
+                )
+              }),
+            error =>
+              showToast({
+                id: `review-withdraw-failed-${reviewId}`,
+                text:
+                  error?.response?.data?.code === 'REVIEW_CLOSED'
+                    ? t(
+                        'chat.routingReview.withdrawClosed',
+                        'An administrator has already decided on this request, so it cannot be withdrawn.'
+                      )
+                    : t(
+                        'chat.routingReview.withdrawFailed',
+                        'The request could not be withdrawn. Please try again.'
+                      ),
+                tone: 'danger'
+              })
+          );
         };
         if (reviewRequested) {
           // Nothing was sent; the request is filed. The message waits in the
@@ -913,7 +942,8 @@ function useAppChat({
       reopenClarification,
       acknowledgement,
       guardrailPrompt,
-      removeMessage
+      removeMessage,
+      showToast
     ]
   );
 

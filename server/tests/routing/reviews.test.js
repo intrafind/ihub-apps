@@ -185,6 +185,31 @@ describe('the service', () => {
     assert.equal((await service.get(review.id)).content, null, 'the drop was written');
   });
 
+  it('keeps a single attached file, given as an object, in the shared copy', () => {
+    const one = frozenContentOf([
+      { role: 'user', content: 'See file', fileData: { name: 'a.txt', content: `IBAN ${IBAN}` } }
+    ]);
+    assert.deepEqual(one.messages[0].files, [{ name: 'a.txt', text: `IBAN ${IBAN}` }]);
+  });
+
+  it('drops copies past their retention when the list is read', async () => {
+    const review = await file();
+    await service.decide(review.id, { decision: 'rejected', admin: USERS.admin });
+    clock.now += 31 * DAY;
+    const [listed] = await service.list({ retentionDays: 30 });
+    assert.equal(listed.hasContent, false);
+    assert.equal((await service.get(review.id)).content, null, 'the drop was written');
+  });
+
+  it('drops the copy when the chat is deleted under another owner id', async () => {
+    const review = await file();
+    // Pseudonymized identity mode: the chat's owner id is not the user id.
+    assert.equal(await service.forgetChat('usr_hash', 'chat-1'), true);
+    const after = await service.get(review.id);
+    assert.equal(after.status, 'withdrawn');
+    assert.equal(after.content, null);
+  });
+
   it('drops the copy when the chat is deleted and forgets a deleted account', async () => {
     const review = await file();
     assert.equal(await service.forgetChat('alice', 'chat-1'), true);
