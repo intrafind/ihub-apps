@@ -528,8 +528,78 @@ function stripBackground(doc) {
  *
  * @returns {void} The document is changed in place.
  */
+/** The largest font size of a text shape, in hundredths of a point (18 pt when none is set). */
+function largestFontSize(element) {
+  const sizes = descendants(element, 'rPr')
+    .concat(descendants(element, 'endParaRPr'))
+    .map(rPr => attrNumber(rPr, 'sz'))
+    .filter(Number.isFinite);
+  return sizes.length ? Math.max(...sizes) : 1800;
+}
+
+function textOfShape(element) {
+  return descendants(element, 't')
+    .map(t => t.textContent)
+    .join('')
+    .trim();
+}
+
+/** Make a text shape a placeholder of `type`, styled by the template: its own fonts and colours go. */
+function makePlaceholder(element, type) {
+  const nvPr = firstChild(firstChild(element, 'nvSpPr'), 'nvPr');
+  const ph = element.ownerDocument.createElementNS(NS.p, 'p:ph');
+  ph.setAttribute('type', type);
+  nvPr.insertBefore(ph, nvPr.firstChild);
+  for (const rPr of descendants(element, 'rPr').concat(descendants(element, 'endParaRPr'))) {
+    for (const name of ['sz', 'b', 'i']) rPr.removeAttribute(name);
+    for (const child of childElements(rPr))
+      if (['solidFill', 'latin', 'ea', 'cs'].includes(child.localName)) rPr.removeChild(child);
+  }
+  for (const pPr of descendants(element, 'pPr')) pPr.removeAttribute('algn');
+}
+
+/**
+ * A drawn first slide (a script deck: no placeholders) on the template's cover: its largest
+ * text becomes the cover's title and the next size down its subtitle; everything else on it
+ * goes, as the cover has its own picture and design. Returns the text left out, for a warning.
+ */
+function adoptCover(doc, ctx) {
+  const { tree, elements } = topLevelShapes(doc);
+  if (elements.some(element => placeholderOf(element))) return [];
+  const texts = elements
+    .filter(e => e.localName === 'sp' && textOfShape(e))
+    .map(element => ({ element, size: largestFontSize(element) }))
+    .sort((a, b) => b.size - a.size);
+  const title = texts[0];
+  if (!title || !ctx.layout.placeholders.some(p => p.type === 'title' || p.type === 'ctrTitle'))
+    return [];
+  const subtitle =
+    texts[1] &&
+    texts[1].size < title.size &&
+    ctx.layout.placeholders.some(p => p.type === 'subTitle' || p.type === 'body' || !p.type)
+      ? texts[1]
+      : null;
+  makePlaceholder(title.element, 'ctrTitle');
+  if (subtitle) makePlaceholder(subtitle.element, 'subTitle');
+  const dropped = [];
+  for (const element of elements) {
+    if (element === title.element || element === subtitle?.element) continue;
+    const text = element.localName === 'sp' ? textOfShape(element) : '';
+    if (text) dropped.push(text);
+    tree.removeChild(element);
+  }
+  return dropped;
+}
+
 function restyleSlide(doc, ctx) {
   stripBackground(doc);
+  if (ctx.kind === 'title' && ctx.drawn) {
+    const dropped = adoptCover(doc, ctx);
+    if (dropped.length)
+      ctx.warnings.push(
+        `Slide ${ctx.number}: the template's cover shows the title and subtitle only; left out: ${dropped.map(t => `"${t.slice(0, 60)}"`).join(', ')}.`
+      );
+  }
   const { tree, elements } = topLevelShapes(doc);
   const shapes = elements.map(element => describeShape(element, ctx.sourceLayout));
   const { rest, used } = bindFixedRoles(shapes, ctx.layout);
@@ -652,20 +722,56 @@ async function slideEntries(source) {
   return Promise.all(paths.map(async path => ({ path, rels: await readRels(source.zip, path) })));
 }
 
+/**
+ * Where the drawn slides of a script deck (no placeholders) end up on `template`
+ * after the restyle, in EMU: everything on such a slide is scaled into this
+ * area. A script that draws inside it is not scaled.
+ *
+ * @param {Object} template - From {@link loadPresentationTemplate}.
+ * @returns {{x: number, y: number, cx: number, cy: number}}
+ */
+export function drawnSlideArea(template) {
+  const chosen = chooseLayouts(template.layouts);
+  const kind = layoutKind({ name: '', placeholders: [] }) || 'content';
+  return drawnArea(chosen[kind] || chosen.content, chosen, template.slideSize);
+}
+
+/**
+ * The content area of `layout`, reaching up to the top of its title: a drawn slide
+ * brings its own title, so the template's title zone is part of its room.
+ */
+function drawnArea(layout, chosen, slideSize) {
+  const area = contentArea(layout, chosen, slideSize);
+  // A blank layout has no title: the content layout's title marks where the room starts.
+  const titleOf = l => l?.placeholders.find(p => TITLE_TYPES.has(p.type))?.rect;
+  const title = titleOf(layout) || titleOf(chosen.content);
+  if (!title || title.y >= area.y) return area;
+  return { ...area, y: title.y, cy: area.y + area.cy - title.y };
+}
+
 async function restyleEntry(ctx, entry, index) {
   const doc = await readXmlPart(ctx.source.zip, entry.path);
   const layoutRel = entry.rels.find(r => r.type === REL_TYPES.slideLayout);
   const layoutPath = layoutRel ? resolveTarget(entry.path, layoutRel.target) : null;
   const sourceLayout = ctx.source.layouts.find(l => l.path === layoutPath) || null;
-  const kind = (sourceLayout && layoutKind(sourceLayout)) || (index === 0 ? 'title' : 'content');
+  // A layout without placeholders (PptxGenJS's "DEFAULT") says nothing about the slide.
+  const drawn = !sourceLayout || sourceLayout.placeholders.length === 0;
+  const kind =
+    (drawn && index === 0 ? 'title' : sourceLayout && layoutKind(sourceLayout)) ||
+    (index === 0 ? 'title' : 'content');
   const layout = ctx.chosen[kind] || ctx.chosen.content;
   restyleSlide(doc, {
     ...ctx,
     sourceLayout,
     layout,
     kind,
+    drawn,
     number: index + 1,
-    area: contentArea(layout, ctx.chosen, ctx.target.slideSize)
+    area: (drawn && kind !== 'title' ? drawnArea : contentArea)(
+      layout,
+      ctx.chosen,
+      ctx.target.slideSize
+    )
   });
   const newPath = ctx.slideMap.get(entry.path);
   const rels = [

@@ -1356,6 +1356,10 @@ export const EXEMPT_ROUTES = {
     'Exists only on provided agents, which belong to nobody: 404 for every caller of a personal agent, owner too; server/tests/agents-provided.test.js covers who reaches them',
   'PUT /api/agents/:agentId/settings':
     'Exists only on provided agents, which belong to nobody: 404 for every caller of a personal agent, owner too; server/tests/agents-provided.test.js covers who reaches them',
+  'GET /api/routing-reviews/:reviewId':
+    "An approval request exists only in enforce mode, which this server does not run; someone else's request reads as 404 in server/tests/routing/reviews.test.js",
+  'POST /api/routing-reviews/:reviewId/_withdraw':
+    "An approval request exists only in enforce mode, which this server does not run; withdrawing someone else's request is 404 in server/tests/routing/reviews.test.js",
   'POST /api/notifications/:id/_mark-unread':
     "Behind the preview feature notifications (off here); looked up in the caller's own namespace, another person's id is a 404 (server/tests/notifications/notificationRoutes.test.js)",
   'DELETE /api/notifications/:id':

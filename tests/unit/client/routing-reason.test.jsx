@@ -28,7 +28,8 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
 const {
   chatLevelOf,
   levelName,
-  routingSentence
+  routingSentence,
+  routeName
 } = require('../../../client/src/features/chat/utils/routingReason');
 const ChatLevelBadge =
   require('../../../client/src/features/chat/components/ChatLevelBadge').default;
@@ -100,6 +101,25 @@ describe('the reason sentence', () => {
     expect(say({ level: 'public', because: null, kinds: [], sticky: true })).toMatch(
       /stays on this model/
     );
+  });
+
+  it('names the route a pattern or the judge chose, never the default route', () => {
+    const router = { ...ROUTER, routes: [{ id: 'code', name: { en: 'Programming' } }] };
+    const sayRoute = route =>
+      routingSentence(
+        { level: 'public', because: null, kinds: [], route },
+        router,
+        'Coder',
+        mockT,
+        'en'
+      );
+    expect(sayRoute({ id: 'code', source: 'pattern' })).toBe(
+      'Automatic chose Coder for this message. Your message is about Programming, and this model is meant for it. Nothing in your chat needed a stricter model.'
+    );
+    expect(sayRoute({ id: 'code', source: 'judge' })).toMatch(/about Programming/);
+    expect(sayRoute({ id: null, source: 'default' })).not.toMatch(/about/);
+    expect(sayRoute({ id: 'gone', source: 'pattern' })).not.toMatch(/about/);
+    expect(routeName(router, { id: 'code', source: 'default' }, 'en')).toBe('');
   });
 
   it('every string exists in English and German', () => {

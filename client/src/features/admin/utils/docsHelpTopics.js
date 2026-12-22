@@ -13,6 +13,7 @@
 export const DOCS_HELP_TOPICS = Object.freeze({
   models: { page: 'models.md', section: 'set-up-models-in-the-admin-ui' },
   providers: { page: 'models.md', section: 'connect-a-provider' },
+  routing: { page: 'model-routing.md', section: 'set-up-routing-in-the-admin-ui' },
   apps: { page: 'app-quickstart.md' },
   prompts: { page: 'prompts.md', section: 'admin' },
   access: { page: 'access-control.md' }

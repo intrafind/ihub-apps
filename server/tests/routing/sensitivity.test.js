@@ -96,14 +96,14 @@ describe('modelRouting.json schema', () => {
     assert.equal(twice.success, false);
   });
 
-  it('refuses a minimum level that is not defined, and the modes routing does not have yet', () => {
+  it('refuses a minimum level that is not defined, and a mode routing does not have', () => {
     assert.equal(
       modelRoutingConfigSchema.safeParse({ ...shipped, floors: { apps: { hr: 'top-secret' } } })
         .success,
       false
     );
     assert.equal(
-      modelRoutingConfigSchema.safeParse({ ...shipped, mode: 'enforce' }).success,
+      modelRoutingConfigSchema.safeParse({ ...shipped, mode: 'block-all' }).success,
       false
     );
   });

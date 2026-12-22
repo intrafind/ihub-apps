@@ -53,6 +53,34 @@ function blockedLine(t, language, notice) {
     : t('guardrails.notice.withdrawn', 'Withdrawn by a content rule of your organization');
 }
 
+/**
+ * The line of a tool call that a content guardrail stopped, or of a tool
+ * result it withheld (#4434). The answer goes on: the model was told.
+ */
+function toolLine(t, language, notice) {
+  const names = nameList(language, notice.guardrails);
+  const found = foundList(t, language, notice.kinds);
+  const withheld = notice.kind === 'toolWithheld';
+  if (names && found) {
+    return t(
+      withheld ? 'guardrails.notice.toolWithheldBecause' : 'guardrails.notice.toolBlockedBecause',
+      withheld
+        ? 'A tool result was kept from the model: the content rule {{names}} found {{found}}.'
+        : 'A tool was not run: the content rule {{names}} found {{found}} in what it would have received.',
+      { names, found, count: notice.guardrails.length, interpolation: { escapeValue: false } }
+    );
+  }
+  return withheld
+    ? t(
+        'guardrails.notice.toolWithheld',
+        'A tool result was kept from the model by a content rule of your organization'
+      )
+    : t(
+        'guardrails.notice.toolBlocked',
+        'A tool was not run because of a content rule of your organization'
+      );
+}
+
 /** English defaults of `guardrails.kindNames.*`. */
 const KIND_NAMES = {
   email: 'email addresses',
@@ -64,15 +92,22 @@ const KIND_NAMES = {
   privateKey: 'private keys',
   secret: 'keys or passwords of this installation',
   word: 'listed words',
-  custom: 'values that match a rule'
+  custom: 'values that match a rule',
+  flagged: 'passages your check service flagged'
 };
 
-/** "email addresses (2), IBANs (1)": kinds and counts, never the values. */
-function maskedList(t, language, notices) {
+/**
+ * "email addresses (2), IBANs (1)": kinds and counts, never the values.
+ *
+ * Each request to the model masks the whole conversation again, so its
+ * notices repeat earlier counts: the largest one is the total. Each tool call
+ * is masked on its own, so its counts add up (`sum`).
+ */
+function maskedList(t, language, notices, sum = false) {
   const counts = {};
   for (const notice of notices) {
     for (const [kind, count] of Object.entries(notice.counts || {})) {
-      counts[kind] = Math.max(counts[kind] || 0, count);
+      counts[kind] = sum ? (counts[kind] || 0) + count : Math.max(counts[kind] || 0, count);
     }
   }
   const items = Object.entries(counts).map(
@@ -98,7 +133,11 @@ function MaskedChip({ notices }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const detailId = useId();
-  const { list, total } = maskedList(t, i18n?.language, notices);
+  // What went to the model, and what went to tools (#4434), said apart.
+  const toModel = notices.filter(notice => notice.stage !== 'toolArguments');
+  const toTools = notices.filter(notice => notice.stage === 'toolArguments');
+  const model = maskedList(t, i18n?.language, toModel);
+  const tools = maskedList(t, i18n?.language, toTools, true);
   const nonText = notices.some(notice => notice.nonText > 0);
   return (
     <div className="mb-2 text-xs" data-testid="guardrail-notice-masked">
@@ -116,13 +155,24 @@ function MaskedChip({ notices }) {
         </span>
       </button>
       <div id={detailId} hidden={!open} className="mt-1 text-fg-muted">
-        <p>
-          {t(
-            'guardrails.notice.protectedDetail',
-            '{{count}} values were sent to the model as placeholders: {{kinds}}.',
-            { count: total, kinds: list, interpolation: { escapeValue: false } }
-          )}
-        </p>
+        {model.total > 0 && (
+          <p>
+            {t(
+              'guardrails.notice.protectedDetail',
+              '{{count}} values were sent to the model as placeholders: {{kinds}}.',
+              { count: model.total, kinds: model.list, interpolation: { escapeValue: false } }
+            )}
+          </p>
+        )}
+        {tools.total > 0 && (
+          <p>
+            {t(
+              'guardrails.notice.protectedToolDetail',
+              '{{count}} values were sent to tools outside iHub as placeholders: {{kinds}}.',
+              { count: tools.total, kinds: tools.list, interpolation: { escapeValue: false } }
+            )}
+          </p>
+        )}
         {nonText && (
           <p>
             {t(
@@ -155,17 +205,40 @@ export default function GuardrailNotice({ notices }) {
   if (!Array.isArray(notices) || notices.length === 0) return null;
   const language = i18n?.language;
   const masked = notices.filter(notice => notice.kind === 'masked');
-  const chip = masked.length > 0 ? <MaskedChip notices={masked} /> : null;
+  const maskChip = masked.length > 0 ? <MaskedChip notices={masked} /> : null;
+  const toolNotices = notices.filter(
+    notice => notice.kind === 'toolBlocked' || notice.kind === 'toolWithheld'
+  );
+  const chip =
+    maskChip || toolNotices.length > 0 ? (
+      <>
+        {maskChip}
+        {toolNotices.map((notice, index) => (
+          <p
+            key={`${notice.kind}-${notice.step}-${notice.callId || index}`}
+            data-testid="guardrail-notice-tool"
+            className="mb-2 flex items-start gap-1.5 text-xs text-fg-muted"
+          >
+            <Icon name="shield-exclamation" size="sm" className="mt-px shrink-0" />
+            <span>{toolLine(t, language, notice)}</span>
+          </p>
+        ))}
+      </>
+    ) : null;
   const blocked = notices.find(notice => notice.kind === 'blocked');
   if (blocked) {
+    // A withdrawn answer keeps what happened to its tool calls before.
     return (
-      <p
-        data-testid="guardrail-notice-blocked"
-        className="mb-2 flex items-start gap-1.5 text-xs text-fg-muted"
-      >
-        <Icon name="shield-exclamation" size="sm" className="mt-px shrink-0" />
-        <span>{blockedLine(t, language, blocked)}</span>
-      </p>
+      <>
+        {chip}
+        <p
+          data-testid="guardrail-notice-blocked"
+          className="mb-2 flex items-start gap-1.5 text-xs text-fg-muted"
+        >
+          <Icon name="shield-exclamation" size="sm" className="mt-px shrink-0" />
+          <span>{blockedLine(t, language, blocked)}</span>
+        </p>
+      </>
     );
   }
   const warnings = notices.filter(notice => notice.kind === 'warning');

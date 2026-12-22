@@ -296,6 +296,8 @@ function box(item, rect, { name, ctx, onOverflow, rule = true, scale: start = 1 
 const CARD_GAP = Math.round(0.2 * EMU_PER_INCH);
 /** The text scales cards try, largest first, when there is room. */
 const CARD_SCALES = [1.3, 1.2, 1.1, 1];
+/** How tall a card or step grows to fill free room below it; text stays at its top. */
+const MAX_FILL_HEIGHT = Math.round(3.4 * EMU_PER_INCH);
 
 /**
  * How cards are arranged in a rectangle: up to four in a row, five or six in
@@ -320,7 +322,8 @@ export function cardGrid(cards, rect) {
   const room = Math.max(1, (rect.cy - gap * (rows - 1)) / rows);
   // Larger type for short texts when there is room for it, so a few words do not look lost.
   const scale = CARD_SCALES.find(step => naturalHeight(cards, width, step) <= room) || 1;
-  const height = Math.min(room, naturalHeight(cards, width, scale));
+  // Cards take the free height (up to a cap), so a slide does not end halfway down.
+  const height = Math.min(room, Math.max(naturalHeight(cards, width, scale), MAX_FILL_HEIGHT));
   return {
     columns,
     rows,
@@ -385,7 +388,8 @@ export function stepShapes({ steps, rect, ctx, onOverflow }) {
   if (!count) return [];
   const gap = Math.round(0.04 * EMU_PER_INCH);
   const width = stepWidth(count, rect.cx);
-  const height = Math.min(rect.cy, naturalHeight(steps, width));
+  // The caller gives the row its height: what the text needs, or more when nothing is below.
+  const height = rect.cy;
   return steps.map((step, index) =>
     box(
       step,

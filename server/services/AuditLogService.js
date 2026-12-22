@@ -284,6 +284,22 @@ export function logAudit({
 }
 
 /**
+ * Record an audit entry and wait until it is on stable storage, for an action
+ * that may only happen once it is recorded (releasing a file, say). Unlike
+ * {@link logAudit}, this throws: the caller has to refuse the action.
+ *
+ * @param {Object} options - As for {@link logAudit}
+ * @returns {Promise<Object>} the written entry
+ * @throws {Error} when the entry could not be recorded or written
+ */
+export async function logAuditDurably(options) {
+  const entry = logAudit(options);
+  if (!entry) throw new Error('The audit entry could not be recorded');
+  await appender.flushFile(getContentsPath(AUDIT_LOG_DIR, `${entry.ts.slice(0, 10)}.jsonl`));
+  return entry;
+}
+
+/**
  * Facetable fields. Each is counted over the selected date range so the filter
  * UI can render real option lists with entry counts instead of a hardcoded
  * vocabulary (`resource` in particular is deliberately open-ended — the audit

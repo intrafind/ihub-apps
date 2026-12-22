@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useId, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import Switch from '../../../shared/components/Switch';
@@ -30,6 +30,8 @@ import {
   DEFAULT_PLAN_APPROVAL,
   isAgentId
 } from '../../../../../shared/agentDefinition.js';
+
+import { TEMPLATE_PARAM, formOfTemplate, offeredTemplates } from '../utils/agentTemplates';
 
 /** The feature that offers planned mode. */
 const PLANNED_MODE_FEATURE = 'agentPlannedMode';
@@ -347,6 +349,49 @@ function PublishingSection({ form, setForm, groups, baseId, error }) {
 }
 
 /**
+ * The templates a new agent can start from. Using one fills the form; nothing
+ * is saved until the person creates the agent.
+ */
+function TemplateOffer({ templates, onUse }) {
+  const { t } = useTranslation();
+  return (
+    <section
+      aria-labelledby="agent-templates-title"
+      className="mt-6 rounded-xl border border-line bg-surface/60 p-4"
+      data-testid="agent-templates"
+    >
+      <h2 id="agent-templates-title" className="text-sm font-semibold text-fg">
+        {t('agents.templates.title')}
+      </h2>
+      <ul className="mt-3 space-y-3">
+        {templates.map(template => (
+          <li key={template.id} className="flex flex-col gap-3 sm:flex-row sm:items-start">
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              <Icon name={template.icon} size="md" className="mt-0.5 shrink-0 text-primary-fg" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-fg">
+                  {t(`agents.templates.${template.id}.name`)}
+                </p>
+                <p className="text-sm text-fg-tertiary">
+                  {t(`agents.templates.${template.id}.description`)}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onUse(template)}
+              className="self-start shrink-0 px-3 py-1.5 rounded-lg text-sm font-medium border border-line-control text-fg hover:border-primary-fg/60 focus:outline-hidden focus:ring-2 focus:ring-focus"
+            >
+              {t('agents.templates.use')}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
  * `/agents/new` and `/agents/:agentId/edit` — what an agent is for and what it
  * works with (feature `agents`). Name and goal are required. A change is a new
  * version of the agent; a change made against an old version is refused.
@@ -363,8 +408,20 @@ export default function AgentEditorPage({ provided = false }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const baseId = useId();
+  const [searchParams] = useSearchParams();
+  const features = useFeatureFlags();
+  const templates = editing ? [] : offeredTemplates(id => features.isEnabled(id, false));
   const [agent, setAgent] = useState(null);
-  const [form, setForm] = useState(EMPTY);
+  // `/agents/new?template=<id>` starts from that template's form.
+  const [form, setForm] = useState(() => {
+    const asked = editing ? null : searchParams.get(TEMPLATE_PARAM);
+    const template = templates.find(entry => entry.id === asked);
+    return template ? formOfTemplate(template, EMPTY, t) : EMPTY;
+  });
+  const [templateUsed, setTemplateUsed] = useState(
+    () =>
+      (!editing && templates.some(entry => entry.id === searchParams.get(TEMPLATE_PARAM))) || false
+  );
   const [models, setModels] = useState([]);
   const [workflows, setWorkflows] = useState([]);
   const [groups, setGroups] = useState([]);
@@ -540,10 +597,29 @@ export default function AgentEditorPage({ provided = false }) {
           {provided ? t('admin.agentEditor.runsAs') : t('agents.editor.runsAs')}
         </p>
 
+        {/* Offered only on an untouched form, so a template never replaces what was typed. */}
+        {!loading && !templateUsed && form === EMPTY && templates.length > 0 && (
+          <TemplateOffer
+            templates={templates}
+            onUse={template => {
+              setForm(formOfTemplate(template, EMPTY, t));
+              setErrors({});
+              setTemplateUsed(true);
+              // The offer and its focused button go away: move focus to the filled form.
+              requestAnimationFrame(() => document.getElementById(fieldId('name'))?.focus());
+              announce(
+                t('agents.templates.filled', {
+                  name: t(`agents.templates.${template.id}.name`)
+                })
+              );
+            }}
+          />
+        )}
+
         {loading ? (
           <p className="mt-8 text-sm text-fg-muted">{t('agents.list.loading')}</p>
         ) : (
-          <form onSubmit={submit} noValidate className="mt-6 space-y-8">
+          <form onSubmit={submit} noValidate className="page-form mt-6 space-y-8">
             <section aria-labelledby={`${baseId}-about`} className="space-y-5">
               <h2 id={`${baseId}-about`} className="text-base font-semibold text-fg">
                 {t('agents.editor.sections.about')}

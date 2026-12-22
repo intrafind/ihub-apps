@@ -24,6 +24,7 @@ import {
 } from '@heroicons/react/24/outline';
 import AdminDemoAccountsAlert from '../components/AdminDemoAccountsAlert';
 import AdminLoadError from '../components/AdminLoadError';
+import FileStorageCard from '../components/FileStorageCard';
 import { useOverviewData } from '../hooks/useOverviewData';
 import { useUpdateCheck } from '../hooks/useUpdateCheck';
 import { useRetryCountdown } from '../hooks/useRetryCountdown';
@@ -833,6 +834,7 @@ export default function AdminOverview() {
           {!isFreshInstance && (
             <PlatformInfoSection info={platformInfo} systemPagesVisible={systemPagesVisible} />
           )}
+          {!isFreshInstance && <FileStorageCard />}
         </div>
       </div>
     </div>

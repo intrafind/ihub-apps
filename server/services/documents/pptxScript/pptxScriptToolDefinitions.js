@@ -32,7 +32,7 @@ export const CREATE_PPTX_SCRIPT_TOOL = {
       script: {
         type: 'string',
         description:
-          'JavaScript: the body of an async function. In scope: pres (PptxGenJS presentation), brand ({ colors: { dk1, lt1, dk2, lt2, accent1 … accent6 }, fonts: { heading, body }, tones: { light|dark|accent: { fill, text } }, slide: { width, height } } in inches). Example: const s = pres.addSlide(); s.addText("Revenue grew 12 %", { x: 0.6, y: 0.4, w: brand.slide.width - 1.2, h: 0.9, fontFace: brand.fonts.heading, fontSize: 32, bold: true, color: brand.colors.dk2 });'
+          'JavaScript: the body of an async function. In scope: pres (PptxGenJS presentation), brand ({ colors: { dk1, lt1, dk2, lt2, accent1 … accent6 }, fonts: { heading, body }, tones: { light|dark|accent: { fill, text } }, slide: { width, height }, area: { x, y, w, h } } in inches; with onTemplate draw each slide inside brand.area). Example: const s = pres.addSlide(); s.addText("Revenue grew 12 %", { x: 0.6, y: 0.4, w: brand.slide.width - 1.2, h: 0.9, fontFace: brand.fonts.heading, fontSize: 32, bold: true, color: brand.colors.dk2 });'
       },
       onTemplate: {
         type: 'boolean',

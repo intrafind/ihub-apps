@@ -157,6 +157,7 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'integration-oauth-flows': { filedUnder: 'system', step: 'integrationSignIns' },
   'integration-preferences': { filedUnder: 'user', step: 'integrationPreferences' },
   'integration-requests': { filedUnder: 'user', step: 'integrationRequests' },
+  'routing-reviews': { filedUnder: 'user', step: 'routingReviews' },
   'integration-requests-hidden': {
     filedUnder: 'system',
     exempt: "An admin's decision to hide a catalog entry, filed under `system`.",

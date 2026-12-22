@@ -7,20 +7,10 @@
  * a message the person sent despite a guardrail. Never the text that matched:
  * the server sends kinds and counts only.
  */
+import { FINDING_KINDS } from '../../../../../shared/guardrails/kinds.js';
 
 /** The kinds with a label of their own; anything else is "content that matches a rule". */
-const KNOWN_KINDS = new Set([
-  'email',
-  'phone',
-  'iban',
-  'creditCard',
-  'deTaxId',
-  'providerKey',
-  'privateKey',
-  'secret',
-  'word',
-  'custom'
-]);
+const KNOWN_KINDS = new Set(FINDING_KINDS);
 
 function listFormat(language, items) {
   try {

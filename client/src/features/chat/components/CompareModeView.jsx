@@ -40,6 +40,7 @@ const CompareModeView = forwardRef(function CompareModeView(
     onSendRefused,
     onOpenSourceInApp,
     linkPath,
+    maskScope = null,
     startForm = null
   },
   ref
@@ -116,6 +117,7 @@ const CompareModeView = forwardRef(function CompareModeView(
           onSendRefused={onSendRefused}
           onOpenSourceInApp={onOpenSourceInApp}
           linkPath={linkPath}
+          maskScope={maskScope}
           hideTranscript={Boolean(startForm)}
         />
       ))}

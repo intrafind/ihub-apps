@@ -439,3 +439,41 @@ export function notifyProjectMembersAdded(
     ...changed.map(ownerId => send(ownerId, changedFields))
   ]);
 }
+
+/**
+ * An admin decided the approval request a person sent for a chat whose model
+ * was blocked by automatic model routing. It is about the chat, like the
+ * chat's other notifications: opening the chat reads it.
+ *
+ * @param {Object} review - as `RoutingReviewService#decide` stored it
+ * @param {Object} [options]
+ * @param {string|Object} [options.modelName] - The model's name (may be localized)
+ *   A review without an app (never written by a chat turn) gets no link.
+ * @param {Object} [deps]
+ */
+export function notifyRoutingReviewDecided(review, { modelName } = {}, deps) {
+  const status = review?.status;
+  if ((status !== 'approved' && status !== 'rejected') || !review.requester?.id) {
+    return Promise.resolve({ created: false, reason: 'ignored' });
+  }
+  const approved = status === 'approved';
+  // English, like the fallback text; a name without an English entry falls back to the id.
+  const english = typeof modelName === 'string' ? modelName : modelName?.en;
+  const model = short(english) || short(review.modelId);
+  return notify(
+    {
+      ownerId: String(review.requester.id),
+      kind: approved ? 'review.approved' : 'review.rejected',
+      textKey: approved ? 'notifications.review.approved' : 'notifications.review.rejected',
+      params: { modelName: model },
+      fallback: approved
+        ? `${model} was approved for your chat`
+        : `${model} was not approved for your chat`,
+      link: chatLink(review.appId, review.chatId),
+      source: { type: 'chat', id: String(review.chatId) },
+      groupKey: `chat:${review.chatId}`,
+      dedupeKey: `routing-review:${review.id}:${review.decidedAt || status}`
+    },
+    deps
+  );
+}

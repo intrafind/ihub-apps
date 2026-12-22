@@ -56,8 +56,11 @@ import {
   InferenceApiError,
   inferenceErrorStatus,
   isInferenceApiError,
+  modelNotClearedError,
   sendFlatError
 } from '../services/inference/errors.js';
+import configCache from '../configCache.js';
+import { checkCallClearance } from '../services/routing/apiClearance.js';
 import {
   APP_MODEL_PREFIX,
   isModelPermitted,
@@ -445,6 +448,16 @@ export default function registerOpenAIProxyRoutes(
       // `file` content parts (inline data or a `file_id`) are read like the documents of an
       // app turn; messages without them are forwarded as they came.
       readMessages = await withReadFiles(messages, { files: createFileContext({ user }) });
+      // Automatic model routing in enforce mode: only to a model cleared for
+      // what the messages hold. The caller named the model: nothing switches.
+      const notCleared = checkCallClearance({
+        policy: configCache.getModelRouting?.() || null,
+        user,
+        model,
+        models: configCache.getModels()?.data || [],
+        messages: readMessages
+      });
+      if (notCleared) throw modelNotClearedError(notCleared);
     } catch (error) {
       if (isInferenceApiError(error)) return sendFlatError(res, error);
       throw error;

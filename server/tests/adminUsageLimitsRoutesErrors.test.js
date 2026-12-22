@@ -50,6 +50,10 @@ jest.unstable_mockModule('../services/quota/quotaAdmin.js', () => ({
   getGroupOverview: async () => [],
   getModelOverview: async () => [],
   getQuotaUser: async () => state.user,
+  getStorageOverview: async args => {
+    state.storageArgs = args;
+    return { available: true, items: [], nextCursor: null, total: 0 };
+  },
   listNearLimitUsers: async args => {
     state.nearArgs = args;
     return { items: [], total: 0 };
@@ -190,5 +194,14 @@ describe('usage limit administration routes: errors', () => {
     expect(state.usersArgs).toMatchObject({ limit: '10', cursor: 'abc', status: 'exceeded' });
     expect(state.usersArgs.page).toBeUndefined();
     expect(state.usersArgs.pageSize).toBeUndefined();
+  });
+
+  it('hands search, limit and cursor of the storage overview to the service', async () => {
+    const res = await request(app)
+      .get('/api/admin/usage/storage')
+      .query({ search: 'ann', limit: '5', cursor: 'c1' })
+      .expect(200);
+    expect(res.body.available).toBe(true);
+    expect(state.storageArgs).toEqual({ search: 'ann', limit: '5', cursor: 'c1' });
   });
 });
