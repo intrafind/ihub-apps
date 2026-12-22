@@ -6,7 +6,8 @@ import configStore from '../../services/config/ConfigStore.js';
 import configCache from '../../configCache.js';
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
-import { responseEtag } from '../../utils/etag.js';
+import { createHash } from 'node:crypto';
+import { etagWithSuffix, responseEtag } from '../../utils/etag.js';
 import { assertValidId, assertValidIds } from '../../utils/pathSecurity.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { isApiErrorCode } from '../../../shared/apiErrors.js';
@@ -39,6 +40,14 @@ import { inspectModelApiKey } from '../../utils.js';
 import { usageLimitBucketSchema } from '../../validators/common.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { effectiveDefaultModelId, findModelDependants } from '../../utils/resourceDependants.js';
+import { getCompiledGuardrails } from '../../services/guardrails/guardrailConfig.js';
+import {
+  assertModelUnused,
+  modelFileState,
+  removeModelFiles
+} from '../../services/guardrails/detectors/entities/entityModelStore.js';
+import { testEntityModel } from '../../services/guardrails/detectors/entities/entityModelTest.js';
+import { ENTITY_MODEL_ID } from '../../../shared/guardrails/entityModels.js';
 
 /** Largest voice sample accepted (Mistral needs seconds, not minutes, of audio). */
 const MAX_VOICE_SAMPLE_BYTES = 10 * 1024 * 1024;
@@ -144,6 +153,46 @@ function withExistingModels(result) {
 
 function modelPath(modelId) {
   return configStore.resolveIdToPath('models', modelId);
+}
+
+/**
+ * What an entity model's config is saved as: the fields the admin page
+ * reads but never writes dropped, and the `modelId` of a model whose files
+ * run in iHub set (it names no remote model).
+ */
+function normalizeEntityModel(model) {
+  delete model.entityFiles;
+  if (model.modelType !== 'entities') {
+    delete model.entities;
+    return;
+  }
+  // The models folder and the guardrails name an entity model by this id.
+  if (!ENTITY_MODEL_ID.test(model.id)) {
+    throw new ServiceError(
+      'BAD_REQUEST',
+      'An entity model id has up to 64 lowercase letters, digits, dots, dashes or underscores and starts with a letter or digit'
+    );
+  }
+  if (model.provider === 'onnx') {
+    model.modelId = model.entities?.catalogueId || model.id;
+  }
+}
+
+/**
+ * Refuse to turn an entity model that guardrails read with into something
+ * they cannot read with: another type, or switched off. Deleting it is
+ * refused the same way.
+ *
+ * @param {string} modelId
+ * @param {Object} next - The model as it would be saved
+ * @throws {ServiceError} `ENTITY_MODEL_IN_USE`
+ */
+function assertEntityModelKept(modelId, next) {
+  const { data: models = [] } = configCache.getModels(true);
+  const current = models.find(model => model.id === modelId);
+  if (current?.modelType !== 'entities') return;
+  const stillUsable = (next.modelType || 'chat') === 'entities' && next.enabled !== false;
+  if (!stillUsable) assertModelUnused(modelId, getCompiledGuardrails());
 }
 
 /** Prompt sent by the admin "test model" diagnostic. */
@@ -370,6 +419,14 @@ export default function registerAdminModelsRoutes(app) {
    */
   app.get(buildServerPath('/api/admin/models'), adminAuth, async (req, res) => {
     const { data: models, etag: modelsEtag } = configCache.getModels(true);
+    // Where the files of each entity model stand, for the list's state column.
+    const entityFiles = new Map(
+      await Promise.all(
+        models
+          .filter(model => model.modelType === 'entities')
+          .map(async model => [model.id, await modelFileState(model).catch(() => null)])
+      )
+    );
 
     // Mask API keys in the response for security
     const maskedModels = models.map(model => {
@@ -383,10 +440,20 @@ export default function registerAdminModelsRoutes(app) {
       } else {
         maskedModel.apiKeySet = false;
       }
+      if (entityFiles.get(model.id)) maskedModel.entityFiles = entityFiles.get(model.id);
       return maskedModel;
     });
 
-    res.setHeader('ETag', responseEtag(modelsEtag));
+    // The file state comes from the disk, not the config: an install changes
+    // it without changing the config's ETag.
+    const filesDigest = entityFiles.size
+      ? createHash('sha256')
+          .update(JSON.stringify([...entityFiles]))
+          .digest('hex')
+          .slice(0, 16)
+      : null;
+    const etag = responseEtag(modelsEtag);
+    res.setHeader('ETag', filesDigest && etag ? etagWithSuffix(etag, `f${filesDigest}`) : etag);
     res.json({ items: maskedModels });
   });
 
@@ -658,6 +725,8 @@ export default function registerAdminModelsRoutes(app) {
     // Remove client-side helper fields
     delete updatedModel.apiKeySet;
     delete updatedModel.apiKeyMasked;
+    normalizeEntityModel(updatedModel);
+    assertEntityModelKept(modelId, updatedModel);
 
     const limitsError = normalizeModelUsageLimits(updatedModel);
     if (limitsError) throw new ServiceError('BAD_REQUEST', limitsError);
@@ -742,6 +811,7 @@ export default function registerAdminModelsRoutes(app) {
     // Remove client-side helper fields
     delete newModel.apiKeySet;
     delete newModel.apiKeyMasked;
+    normalizeEntityModel(newModel);
 
     // The duplicate check stays ahead of the default-demotion below: a 409
     // must not leave every other model stripped of its default flag.
@@ -819,6 +889,12 @@ export default function registerAdminModelsRoutes(app) {
     const ids = assertValidIds(modelIds, 'model');
 
     const resolvedIds = ids.includes('*') ? (await storedModels()).map(m => m.id) : ids;
+    // Checked for all before any is written, so a refusal changes nothing.
+    if (!enabled) {
+      for (const id of resolvedIds) {
+        assertEntityModelKept(id, { modelType: 'entities', enabled: false });
+      }
+    }
     const previousDefaultId = liveDefaultModelId();
 
     for (const id of resolvedIds) {
@@ -856,6 +932,11 @@ export default function registerAdminModelsRoutes(app) {
     const model = await configStore.readJson(await modelPath(modelId));
     if (!model) {
       throw new ServiceError('NOT_FOUND', 'Model not found');
+    }
+    // An entity model guardrails read with stays; its files go with it.
+    if (model.modelType === 'entities') {
+      assertModelUnused(modelId, getCompiledGuardrails());
+      await removeModelFiles(modelId);
     }
     const previousDefaultId = liveDefaultModelId();
     if (model.default === true) await ensureStoredDefault(modelId);
@@ -1108,6 +1189,38 @@ export default function registerAdminModelsRoutes(app) {
   }
 
   /**
+   * Read a made-up sentence with an entity model. Same response shape as a
+   * chat model test; `response` lists what the model found.
+   */
+  async function testEntities(model, res) {
+    const safeModel = { ...model };
+    delete safeModel.apiKey;
+    let result;
+    try {
+      result = await testEntityModel(model);
+    } catch (error) {
+      logger.error('Entity model test failed', {
+        component: 'ModelsRoutes',
+        modelId: model.id,
+        provider: model.provider,
+        code: error?.code || error?.name
+      });
+      const message =
+        error?.code === 'MODEL_FILES_MISSING' || error?.code === 'NO_KINDS'
+          ? error.message
+          : `The entity model could not read the text (${error?.code || 'error'})`;
+      throw new ServiceError('UPSTREAM_ERROR', message, { details: { remediation: message } });
+    }
+    const found = result.found.map(entry => `${entry.kind}: ${entry.text}`).join('; ');
+    return res.json({
+      message: 'Model test successful',
+      messageKey: 'testSuccessful',
+      response: found ? `${result.text}\n→ ${found}` : `${result.text}\n→ nothing found`,
+      model: safeModel
+    });
+  }
+
+  /**
    * Start a session with a transcription model's upstream (or, for a batch
    * model, transcribe a second of silence). Same response shape as a chat
    * model test; `response` says what the endpoint did.
@@ -1284,6 +1397,10 @@ export default function registerAdminModelsRoutes(app) {
       // A transcription model is tested by starting a session upstream.
       if (isTranscriptionModel(model)) {
         return testTranscription(model, res);
+      }
+      // An entity model is tested by reading a made-up sentence.
+      if (model.modelType === 'entities') {
+        return testEntities(model, res);
       }
 
       try {

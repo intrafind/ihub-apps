@@ -3,12 +3,12 @@
 
 /**
  * The `entities` detector of an evaluation (#4433 slice 3): an entity model
- * the installation placed under `contents/data/entity-models/<id>/`, run in
- * the entity thread, or the NER service such a directory names.
+ * of Admin → Models (`modelType: "entities"`), its files run in the entity
+ * thread, or the NER service it names.
  *
  * Request spec: `{ kind: 'detector', type: 'entities', model: '<id>' }`. The
- * model is not wired into any guardrail (#4434 does that); the evaluation is
- * how an admin decides whether it is good enough.
+ * evaluation is how an admin decides whether a model is good enough for a
+ * guardrail.
  *
  * @module services/guardrails/evaluation/entityAdapter
  */
@@ -17,12 +17,8 @@ import { canonicalJson } from '../../../storage/canonicalJson.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
 import logger from '../../../utils/logger.js';
 import { detectEntities } from '../detectors/entities/entityPool.js';
-import {
-  MODEL_ID,
-  listEntityModels,
-  modelKinds,
-  modelVersion
-} from '../detectors/entities/modelInfo.js';
+import { MODEL_ID, modelKinds, modelVersion } from '../detectors/entities/modelInfo.js';
+import { listEntityModels, serviceApiKey } from '../detectors/entities/entityModels.js';
 import { detectWithService } from '../detectors/entities/nerService.js';
 import { registerEvalDetector } from './adapters.js';
 
@@ -78,9 +74,9 @@ registerEvalDetector('entities', {
       // Where the model ran, so a result says what it measured.
       runtime: info.service ? 'service' : null,
       detect: info.service
-        ? text => detectWithService(info, text)
+        ? text => detectWithService(info, text, { apiKey: serviceApiKey(model) })
         : async text => {
-            const { found, backend } = await detectEntities(dir, text, { version });
+            const { found, backend } = await detectEntities({ dir, info }, text, { version });
             if (backend && backend !== resolved.runtime) {
               if (info.runtime?.device === 'gpu' && backend !== 'native-gpu') {
                 logger.warn('Entity model asked for a GPU but runs on the CPU', {

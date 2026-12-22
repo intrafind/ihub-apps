@@ -8,7 +8,7 @@
  * common NER pipelines), so a name split into word pieces is never half found.
  * Words of the same entity type join into one passage while the labels say
  * the entity goes on (`I-`, or a label without a `B-`/`I-` prefix). The
- * model's own types become iHub kinds through the model's `labels.json`;
+ * model's own types become iHub kinds through the model's settings (`entities.kinds`);
  * a type with no kind there is dropped. Pure, shared with the browser model
  * (#4437).
  *
