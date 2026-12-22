@@ -546,6 +546,7 @@ describe('agent runs: earlier chats', () => {
     assert.equal(found.results.length, 1, JSON.stringify(found));
     assert.equal(found.results[0].chatId, earlier.id);
     assert.match(found.results[0].excerpt, /ZEBRA-42/);
+    assert.equal(found.results[0].link, `/agents/${agent.id}/chats/${earlier.id}`);
 
     const read = await runAgentTool('read_chat', {
       user: principal(ADA),
@@ -553,6 +554,7 @@ describe('agent runs: earlier chats', () => {
       id: earlier.id
     });
     assert.equal(read.chatId, earlier.id);
+    assert.equal(read.link, `/agents/${agent.id}/chats/${earlier.id}`);
     assert.deepEqual(
       read.messages.map(message => message.content),
       ['Remember: the budget code is ZEBRA-42.', 'Noted, the budget code is ZEBRA-42.']
@@ -635,5 +637,16 @@ describe('agent runs: which chats get the tools', () => {
     const plain = await getToolsForApp({ id: 'plain-app', tools: [] }, 'en', { user, chatId: 'c' });
     assert.ok(!plain.some(tool => tool.id === 'finish_run'));
     assert.deepEqual(agentToolsFor({ chatId: null }), []);
+  });
+
+  it('offers no search or reading of earlier chats when the agent has them off', async () => {
+    const tools = await getToolsForApp(
+      { id: 'agt_' + 'c'.repeat(32), tools: [], earlierChats: false },
+      'en',
+      { user: principal(ADA), chatId: 'chat-1' }
+    );
+    const ids = tools.map(tool => tool.id);
+    assert.ok(ids.includes('finish_run'));
+    assert.ok(!ids.includes('search_chats') && !ids.includes('read_chat'));
   });
 });

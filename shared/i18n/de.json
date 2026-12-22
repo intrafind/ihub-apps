@@ -1142,6 +1142,7 @@
         "ifinder": "iFinder",
         "iassistant": "iAssistant",
         "documents": "Dokumente",
+        "chats": "Frühere Chats",
         "integration": "Integration",
         "email": "E-Mail",
         "file": "Datei",
@@ -1155,6 +1156,7 @@
         "ifinder": "iFinder",
         "iassistant": "iAssistant",
         "documents": "Dokumenten",
+        "chats": "früheren Chats",
         "integration": "einem angebundenen System",
         "email": "der E-Mail",
         "file": "der hochgeladenen Datei",
@@ -1168,6 +1170,7 @@
         "ifinder": "iFinder-Dokumente",
         "iassistant": "iAssistant-Wissensbasis",
         "documents": "Konfigurierte Dokumentquellen",
+        "chats": "Frühere Chats mit diesem Agenten",
         "integration": "Angebundenes System",
         "integrationNamed": "Angebundenes System: {{name}}",
         "email": "E-Mail-Inhalt",
@@ -14576,6 +14579,16 @@
         "rowOpening": "Öffnet Dokument",
         "rowOpened": "Dokument geöffnet",
         "rowOpenedEmpty": "Dokument lieferte keinen Text"
+      },
+      "chats": {
+        "searchingFor": "Durchsucht frühere Chats nach „{{query}}“",
+        "searching": "Durchsucht frühere Chats…",
+        "rowSearching": "Durchsucht frühere Chats nach",
+        "rowSearched": "In früheren Chats gesucht nach",
+        "opening": "Liest den Chat „{{title}}“",
+        "rowOpening": "Liest früheren Chat",
+        "rowOpened": "Früheren Chat gelesen",
+        "rowOpenedEmpty": "Früherer Chat enthält keine Nachrichten"
       }
     },
     "announce": {
@@ -14584,7 +14597,8 @@
         "project": "Die Suche im Projekt hat keine Ergebnisse geliefert",
         "ifinder": "Die Suche in iFinder hat keine Ergebnisse geliefert",
         "iassistant": "Die Suche in iAssistant hat keine Ergebnisse geliefert",
-        "documents": "Die Suche in Dokumentquellen hat keine Ergebnisse geliefert"
+        "documents": "Die Suche in Dokumentquellen hat keine Ergebnisse geliefert",
+        "chats": "Die Suche in früheren Chats hat keine Ergebnisse geliefert"
       },
       "batch": {
         "searches": "{{count}} Suchen laufen",
@@ -18453,6 +18467,8 @@
         "webSearchHint": "Findet und liest Seiten im Web.",
         "uploadHint": "Liest die Dateien, die Sie einem Chat hinzufügen.",
         "skillsHint": "Nutzt die Skills, die Sie nutzen dürfen, wenn eine Aufgabe sie braucht.",
+        "earlierChats": "Frühere Chats",
+        "earlierChatsHint": "Durchsucht und liest Ihre früheren Chats mit diesem Agenten, nie andere Chats. Ist das aus, sieht der Agent weiterhin, wie seine letzten Chats endeten und was offen blieb.",
         "addProject": "Projekt hinzufügen",
         "projectsFull": "Ein Agent kann höchstens {{max}} Projekte nutzen.",
         "projectsLoadFailed": "Ihre Projekte konnten nicht geladen werden.",

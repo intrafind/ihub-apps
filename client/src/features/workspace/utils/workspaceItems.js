@@ -88,7 +88,8 @@ export function collectCitedSources(messages) {
       cited = [];
     }
     for (const source of cited) {
-      if (!source?.id) continue;
+      // An earlier chat is no file: it opens from the answer.
+      if (!source?.id || source.chat) continue;
       if (byId.has(source.id)) continue;
       const entry = { source, answer, messageId: message.id || null };
       byId.set(source.id, entry);

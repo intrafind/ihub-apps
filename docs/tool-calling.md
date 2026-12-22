@@ -368,7 +368,7 @@ never from its id. Declare it in the tool, per function, on an integration defin
 
 - `kind`: `search`, `fetch` or `tool` (the default).
 - `origin`: where it looks, the footer's vocabulary: `web`, `project`, `ifinder`, `iassistant`,
-  `documents`, `integration`. Without it a connected system (integration, MCP server, remote agent)
+  `documents`, `chats` (the agent's own earlier chats), `integration`. Without it a connected system (integration, MCP server, remote agent)
   is `integration`, any other tool has none.
 - `place`: free text such as `"directory"`; reserved for wording, not sent yet.
 

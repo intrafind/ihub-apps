@@ -385,7 +385,11 @@ async function offeredTools(app, language, context, nodeTools) {
   if (!nodeTools && context.user && context.chatId && isAgentId(app?.id)) {
     try {
       const { agentToolsFor } = await import('../agents/agentTools.js');
-      const agentTools = agentToolsFor({ chatId: context.chatId, language });
+      const agentTools = agentToolsFor({
+        chatId: context.chatId,
+        language,
+        earlierChats: app.earlierChats !== false
+      });
       appTools = appTools.concat(agentTools.filter(t => !appTools.some(a => a.id === t.id)));
       // An agent in planned mode writes its plan with `plan_set`; the plan
       // takes the to-do list's place (`agents/planTools.js`).

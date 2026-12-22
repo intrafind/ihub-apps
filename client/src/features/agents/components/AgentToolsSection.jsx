@@ -70,14 +70,14 @@ function useList(load, enabled = true) {
 }
 
 /**
- * "What it can use": web search, files, skills, projects and connected systems
+ * "What it can use": web search, files, skills, its earlier chats, projects and connected systems
  * with the actions the agent may call. Only what was picked shows; the lists of
  * everything there is open on demand and can be searched. A system or project
  * the agent is bound to and the person can no longer see stays listed under its
  * id, so it can be taken out.
  *
  * @param {Object} props
- * @param {{webSearch: boolean, upload: boolean, skills: boolean,
+ * @param {{webSearch: boolean, upload: boolean, skills: boolean, earlierChats: boolean,
  *   integrations: Array<{id: string, actions: string[]}>, projects: Array<{id: string}>}} props.form
  * @param {(key: string) => (value: unknown) => void} props.set - Sets one key of the form.
  */
@@ -110,7 +110,8 @@ export default function AgentToolsSection({ form, set }) {
   const switches = [
     { key: 'webSearch', label: t('agents.editor.webSearch') },
     { key: 'upload', label: t('agents.editor.upload') },
-    ...(skillsOn ? [{ key: 'skills', label: t('agents.editor.tools.skills') }] : [])
+    ...(skillsOn ? [{ key: 'skills', label: t('agents.editor.tools.skills') }] : []),
+    { key: 'earlierChats', label: t('agents.editor.tools.earlierChats') }
   ];
 
   return (

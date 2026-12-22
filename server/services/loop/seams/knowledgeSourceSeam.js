@@ -14,6 +14,7 @@ import { classifyToolResult } from '../toolClassify.js';
 import { integrationLabelOf } from '../../../utils/toolIntegrationLabel.js';
 import { activityOriginOfSource } from '../../chat/answerBasis.js';
 import { categoryOf } from '../../tools/toolCategory.js';
+import { AGENT_CHAT_PROVIDER } from '../../agents/agentToolIds.js';
 
 /**
  * The knowledge source an origin stands for (the inverse of the footer's
@@ -25,6 +26,7 @@ const SOURCE_OF_ORIGIN = Object.freeze({
   iassistant: 'iassistant',
   project: 'project',
   documents: 'documents',
+  chats: 'chats',
   integration: 'integration'
 });
 
@@ -35,7 +37,7 @@ const SOURCE_OF_ORIGIN = Object.freeze({
  * directory lookup or a Jira search is not a web search, whatever its id says —
  * unless it declares another origin.
  * @param {Object} [toolDef]
- * @returns {'websearch'|'ifinder'|'iassistant'|'project'|'documents'|'integration'|null}
+ * @returns {'websearch'|'ifinder'|'iassistant'|'project'|'documents'|'chats'|'integration'|null}
  */
 export function classifyToolKnowledgeSource(toolDef) {
   const { origin } = categoryOf(toolDef);
@@ -51,13 +53,14 @@ export const RECALL_TOOL_ID = 'chat_sources_read';
  * covers the providers' own search (grounding) too; an iAssistant document is
  * an `ifinder` source.
  * @param {string} provider
- * @returns {'websearch'|'ifinder'|'project'|'integration'}
+ * @returns {'websearch'|'ifinder'|'project'|'chats'|'integration'}
  */
 export function classifySourceProvider(provider) {
   const id = String(provider || '');
   if (id === 'web') return 'websearch';
   if (id === 'ifinder') return 'ifinder';
   if (id === 'project') return 'project';
+  if (id === AGENT_CHAT_PROVIDER) return 'chats';
   // Any other provider is a connected system (a declared `provider`, an MCP server).
   return 'integration';
 }
@@ -122,6 +125,8 @@ export const knowledgeSourceSeam = {
     // A project search that found nothing, or a listing, read no project: the
     // answer does not rest on it.
     if (source === 'project' && (outcome.error || !returnedProjectContent(outcome))) return;
+    // The same for the agent's earlier chats: a search without a hit informed nothing.
+    if (source === 'chats' && (outcome.error || !outcome.sources?.items?.length)) return;
     ctx.addKnowledgeSource(source);
     // Each connected system is named on its own: "Jira" and "Munich AD" are two entries.
     if (source === 'integration') ctx.addIntegration(integrationLabelOf(info.toolDef) || '');

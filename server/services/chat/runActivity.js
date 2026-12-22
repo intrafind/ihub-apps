@@ -37,6 +37,7 @@ import {
   reduceRunEvent,
   reduceRunEvents
 } from '../../../shared/run/runReducer.js';
+import { agentChatRefOf } from '../../../shared/sources/index.js';
 import { buildRunActivity } from '../../../shared/run/runActivity.js';
 import { normalizePlaces, sharablePlaces } from '../../../shared/run/places.js';
 import { observeEmittedEnvelopes, projectLedgerEvent } from '../loop/RunStream.js';
@@ -399,6 +400,7 @@ function boundSource(source) {
           label: source.origin.kind === 'integration' ? text(source.origin.label, 100) : undefined
         })
       : undefined,
+    chat: agentChatRefOf(source.chat) ?? undefined,
     read:
       typeof source.read?.ok === 'boolean'
         ? compact({
