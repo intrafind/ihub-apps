@@ -30,6 +30,6 @@ export const ADMIN_ITEM_API = {
   selectionScope: 'adminProject',
   checkUrl: url => checkProjectPickerUrl(url),
   previewUrl: url => previewProjectPickerUrl(url),
-  crawlUrl: (url, options) => crawlProjectPickerUrl(url, options),
+  crawlUrl: (url, options, request) => crawlProjectPickerUrl(url, options, request),
   errorMessage: err => getAdminApiErrorMessage(err)
 };

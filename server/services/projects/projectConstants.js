@@ -122,11 +122,34 @@ export function smartCollectionIdOf(project) {
 
 /**
  * Most items one project may hold, whatever an admin configures
- * (`platform.projects.limits.maxFiles`). 200 is the document cap of an iFinder
- * smart collection (`MAX_COLLECTION_DOCUMENTS`), so both tiers share one
- * ceiling. The bulk endpoints accept at most this many items or ids at once.
+ * (`platform.projects.limits.maxFiles`). The items live in the project's one
+ * document, which every change of an item writes again: at 1,000 items adding
+ * one takes about 0.2 s of processor time, and it grows with the count. The
+ * search is not what bounds it (a few milliseconds from the index).
  */
-export const MAX_FILES_CEILING = 200;
+export const MAX_FILES_CEILING = 1000;
+
+/**
+ * Most pages one website search of the URL picker may list, whatever an admin
+ * configures (`platform.projects.limits.maxCrawlPages`): as many as a project
+ * may hold.
+ */
+export const MAX_CRAWL_PAGES_CEILING = MAX_FILES_CEILING;
+
+/** Most items or ids one request of a bulk endpoint may name. */
+export const MAX_BATCH_ITEMS = 200;
+
+/**
+ * Most iFinder documents one project may hold, saved searches counted by their
+ * hits, whatever `limits.maxFiles` says: the document cap of an iFinder smart
+ * collection (`MAX_COLLECTION_DOCUMENTS`). iFinder items are read from iFinder
+ * with each reader's own rights, up to two requests per document, so a search
+ * in more of them would outlast the request that asked.
+ */
+export const MAX_IFINDER_ITEMS = 200;
+
+/** The item kinds {@link MAX_IFINDER_ITEMS} counts. */
+const IFINDER_ITEM_KINDS = new Set(['ifinder-document', 'ifinder-query']);
 
 /**
  * The hits a saved iFinder search (`ifinder-query`) reads when its reference
@@ -172,6 +195,44 @@ export function itemQuotaWeight(item) {
  */
 export function quotaWeightOf(items) {
   return (items || []).reduce((sum, item) => sum + itemQuotaWeight(item), 0);
+}
+
+/**
+ * Why a project has no room for one more item, or `null` when it has: the item
+ * limit, or for an iFinder item {@link MAX_IFINDER_ITEMS}. An item that is not
+ * from iFinder is never refused for the iFinder documents a project holds.
+ *
+ * @param {Array<Object>|null|undefined} items - What the project holds.
+ * @param {{kind?: string, ref?: Object}|null} item - The item to add; `null`
+ *   counts as one that is not from iFinder (an upload).
+ * @param {number} maxFiles - `limits.maxFiles`
+ * @returns {{limit: number, used: number, source?: 'ifinder'}|null} The
+ *   `details` of the `QUOTA_FILES` refusal
+ *
+ * @example
+ * itemRoomRefusal(items, { kind: 'upload' }, 100); // { limit: 100, used: 100 }
+ */
+export function itemRoomRefusal(items, item, maxFiles) {
+  const weight = itemQuotaWeight(item);
+  const used = quotaWeightOf(items);
+  if (used + weight > maxFiles) return { limit: maxFiles, used };
+  if (!IFINDER_ITEM_KINDS.has(item?.kind)) return null;
+  const fromIFinder = quotaWeightOf((items || []).filter(e => IFINDER_ITEM_KINDS.has(e?.kind)));
+  return fromIFinder + weight > MAX_IFINDER_ITEMS
+    ? { limit: MAX_IFINDER_ITEMS, used: fromIFinder, source: 'ifinder' }
+    : null;
+}
+
+/**
+ * The message of a `QUOTA_FILES` refusal.
+ *
+ * @param {{limit: number, source?: 'ifinder'}} refusal - From {@link itemRoomRefusal}.
+ * @returns {string}
+ */
+export function itemRoomMessage({ limit, source }) {
+  return source === 'ifinder'
+    ? `A project holds at most ${limit} documents from iFinder`
+    : `A project holds at most ${limit} items`;
 }
 
 /** Most members one project may carry. */

@@ -114,12 +114,12 @@ export async function fetchSitePage(url, { siteHost, signal, policy } = {}) {
  * when it cannot be read, and when a redirect leads off the site (the file's own
  * host and port): nothing is sent there.
  */
-async function fetchSiteText(url, { maxBytes, signal, policy }) {
+async function fetchSiteText(url, { maxBytes, signal, policy, throttleId = CORPUS_THROTTLE_ID }) {
   try {
     const siteKey = siteKeyOf(new URL(url));
     const { response, finalUrl, redirectRefused } = await fetchWebPage(url, {
       signal,
-      throttleId: CORPUS_THROTTLE_ID,
+      throttleId,
       policy,
       stayOn: next => onSite(next.href, siteKey)
     });
@@ -141,9 +141,9 @@ async function fetchSiteText(url, { maxBytes, signal, policy }) {
 export const fetchRobotsText = (origin, { signal, policy } = {}) =>
   fetchSiteText(`${origin}/robots.txt`, { maxBytes: MAX_ROBOTS_BYTES, signal, policy });
 
-/** One sitemap file, or `null`. */
-export const fetchSitemapText = (url, { signal, policy } = {}) =>
-  fetchSiteText(url, { maxBytes: MAX_SITEMAP_BYTES, signal, policy });
+/** One sitemap file, or `null`; on the queue `throttleId`, the sizer's by default. */
+export const fetchSitemapText = (url, { signal, policy, throttleId } = {}) =>
+  fetchSiteText(url, { maxBytes: MAX_SITEMAP_BYTES, signal, policy, throttleId });
 
 /**
  * Whether the server may fetch from a site's host, decided the way the guarded

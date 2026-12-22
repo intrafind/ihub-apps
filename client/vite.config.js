@@ -22,6 +22,7 @@ const CLIENT_CONN_HEADER = 'x-ihub-dev-client-conn';
 const clientConnIds = new WeakMap();
 let nextClientConnId = 0;
 let affineAgent;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 function createConnectionAffineAgent() {
   class ConnectionAffineAgent extends http.Agent {
@@ -30,7 +31,10 @@ function createConnectionAffineAgent() {
       return conn ? `${super.getName(options)}|conn-${conn}` : super.getName(options);
     }
   }
-  affineAgent = new ConnectionAffineAgent({ keepAlive: true });
+  // Node only follows the server's "Keep-Alive: timeout=5" when the agent has a
+  // timeout of its own. Without one it keeps an idle connection until the server
+  // closes it, and a request sent at that moment fails with ECONNRESET.
+  affineAgent = new ConnectionAffineAgent({ keepAlive: true, timeout: ONE_DAY_MS });
   return affineAgent;
 }
 

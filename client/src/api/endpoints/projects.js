@@ -514,17 +514,21 @@ export const CRAWL_REQUEST_TIMEOUT_MS = 45_000;
  *
  * @param {string} url
  * @param {{maxPages?: number, maxDepth?: number, samePath?: boolean,
- *   otherHostDocuments?: boolean}} [options] - `otherHostDocuments`: also list
- *   documents on other hosts that the pages link to
+ *   otherHostDocuments?: boolean, continueFrom?: string}} [options] - `otherHostDocuments`:
+ *   also list documents on other hosts that the pages link to; `continueFrom`: the
+ *   `crawlId` of the search to go on from, which then sets every other option but `maxPages`
+ * @param {{signal?: AbortSignal}} [request]
  * @returns {Promise<{ok: boolean, pages?: Array<{url: string, title: string, depth: number,
- *   type: 'page'|'document'}>, truncated?: boolean, error?: string}>}
+ *   type: 'page'|'document'}>, truncated?: boolean, listed?: number, more?: boolean,
+ *   limitReached?: boolean, siteSize?: {pages: number, basis: 'sitemap'|'links',
+ *   atLeast: boolean}, crawlId?: string, error?: string, code?: string}>}
  */
-export const crawlPickerUrl = async (url, options = {}) => {
+export const crawlPickerUrl = async (url, options = {}, { signal } = {}) => {
   const data = await call(() =>
     apiClient.post(
       `${PROJECTS_PATH}/pickers/url/_crawl`,
       { url, ...options },
-      { timeout: CRAWL_REQUEST_TIMEOUT_MS }
+      { timeout: CRAWL_REQUEST_TIMEOUT_MS, signal }
     )
   );
   return data || { ok: false };

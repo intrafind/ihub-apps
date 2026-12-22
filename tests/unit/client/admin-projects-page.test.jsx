@@ -106,9 +106,10 @@ beforeEach(() => {
       maxFiles: 25,
       maxFileBytes: 20 * MB,
       maxProjectBytes: 200 * MB,
-      maxProjectsPerUser: 20
+      maxProjectsPerUser: 20,
+      maxCrawlPages: 200
     },
-    maxFilesCeiling: 200
+    maxFilesCeiling: 1000
   });
 });
 
@@ -298,16 +299,23 @@ describe('AdminProjectsPage – sharing of user projects', () => {
   test('edits the limits, the sizes in MB, and sends only when they changed', async () => {
     mockApi.saveProjectSettings.mockImplementation(async settings => ({
       ...settings,
-      maxFilesCeiling: 200
+      maxFilesCeiling: 1000
     }));
     renderPage();
     const items = await screen.findByLabelText('Items per project');
     expect(items).toHaveValue(25);
     expect(screen.getByLabelText('Size of one file (MB)')).toHaveValue(20);
     expect(screen.getByLabelText('Size of one project (MB)')).toHaveValue(200);
-    expect(screen.getByText('Every kind of item counts. At most 200.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Every kind of item counts. At most 1000; documents from iFinder at most 200 of them.'
+      )
+    ).toBeInTheDocument();
+    const pages = screen.getByLabelText('Pages per website search');
+    expect(pages).toHaveValue(200);
 
     fireEvent.change(items, { target: { value: '150' } });
+    fireEvent.change(pages, { target: { value: '800' } });
     fireEvent.change(screen.getByLabelText('Size of one project (MB)'), {
       target: { value: '1024' }
     });
@@ -319,7 +327,8 @@ describe('AdminProjectsPage – sharing of user projects', () => {
             maxFiles: 150,
             maxFileBytes: 20 * MB,
             maxProjectBytes: 1024 * MB,
-            maxProjectsPerUser: 20
+            maxProjectsPerUser: 20,
+            maxCrawlPages: 800
           }
         })
       )
@@ -334,15 +343,16 @@ describe('AdminProjectsPage – sharing of user projects', () => {
         maxFiles: 25,
         maxFileBytes: 20 * MB,
         maxProjectBytes: 200 * MB,
-        maxProjectsPerUser: 20
+        maxProjectsPerUser: 20,
+        maxCrawlPages: 200
       },
       refreshWaitSeconds: 15,
       ingest: { fetchConcurrency: 8 },
-      maxFilesCeiling: 200
+      maxFilesCeiling: 1000
     });
     mockApi.saveProjectSettings.mockImplementation(async settings => ({
       ...settings,
-      maxFilesCeiling: 200
+      maxFilesCeiling: 1000
     }));
     renderPage();
     const wait = await screen.findByLabelText(
@@ -370,11 +380,11 @@ describe('AdminProjectsPage – sharing of user projects', () => {
   test('refuses to save while a limit is out of range and says why', async () => {
     mockApi.saveProjectSettings.mockImplementation(async settings => ({
       ...settings,
-      maxFilesCeiling: 200
+      maxFilesCeiling: 1000
     }));
     renderPage();
     const items = await screen.findByLabelText('Items per project');
-    fireEvent.change(items, { target: { value: '201' } });
+    fireEvent.change(items, { target: { value: '1001' } });
     expect(items).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText('Enter a number in the allowed range.')).toBeInTheDocument();
     // The bar is there (the field changed) but Save refuses and says why.

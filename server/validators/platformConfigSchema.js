@@ -13,6 +13,7 @@ import {
   MIN_EXTRACTION_MEMORY_MB,
   MIN_EXTRACTION_TIMEOUT_MS,
   MAX_CACHE_HEAP_SHARE,
+  MAX_CRAWL_PAGES_CEILING,
   MAX_FILES_CEILING,
   MAX_INDEX_CACHE_ENTRIES,
   MAX_SEARCH_THREADS,
@@ -1132,7 +1133,9 @@ export const platformConfigSchema = z
             maxFiles: z.number().int().min(1).max(MAX_FILES_CEILING).prefault(100),
             maxFileBytes: z.number().int().positive().prefault(20971520),
             maxProjectBytes: z.number().int().positive().prefault(524288000),
-            maxProjectsPerUser: z.number().int().prefault(20)
+            maxProjectsPerUser: z.number().int().prefault(20),
+            // Pages per website search; the default is in `projectSettings.js`.
+            maxCrawlPages: z.number().int().min(1).max(MAX_CRAWL_PAGES_CEILING).optional()
           })
           .passthrough()
           .prefault({}),

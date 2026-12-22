@@ -19,6 +19,7 @@ import {
   recordSecurityEvent,
   recordToolDuration,
   recordTurn,
+  recordSiteCrawl,
   recordUserCleanup,
   recordRunJobEvent,
   recordRunJobSweep,
@@ -142,6 +143,20 @@ describe('closed label sets', () => {
     ]);
     expect(fake.recorded['ihub.user_cleanup.duration'].map(([value]) => value)).toEqual([3, 1]);
     for (const labels of labelsOf('ihub.user_cleanup.runs')) {
+      for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+    }
+  });
+
+  test('a website search is counted by outcome and whether it continued one, never by its address', () => {
+    recordSiteCrawl('complete');
+    recordSiteCrawl('stopped_early', { continued: true });
+    recordSiteCrawl('https://example.com/');
+    expect(labelsOf('ihub.projects.site_crawls')).toEqual([
+      { 'crawl.outcome': 'complete', 'crawl.continued': 'false' },
+      { 'crawl.outcome': 'stopped_early', 'crawl.continued': 'true' },
+      { 'crawl.outcome': 'error', 'crawl.continued': 'false' }
+    ]);
+    for (const labels of labelsOf('ihub.projects.site_crawls')) {
       for (const key of Object.keys(labels)) expect(allowed).toContain(key);
     }
   });

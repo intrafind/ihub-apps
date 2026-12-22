@@ -243,6 +243,39 @@ describe('batch add (addItems)', () => {
   });
 });
 
+describe('the documents a project may hold from iFinder', () => {
+  it('Given a limit of 1,000, then 200 iFinder documents fill their share and other items still fit', async () => {
+    setMaxFiles(1000);
+    const project = await createProject();
+    await addOk(project.id, search(95, 'a'));
+    await addOk(project.id, search(95, 'b'));
+    await addDocuments(project.id, 1, 8);
+
+    const refused = await addOne(project.id, search(5, 'c'));
+    assert.equal(refused.statusCode, 413, JSON.stringify(refused.body));
+    assert.equal(refused.body.code, 'QUOTA_FILES');
+    assert.deepEqual(refused.body.details, { limit: 200, used: 198, source: 'ifinder' });
+
+    const items = [20, 21, 22, 23].map(n => {
+      ifinder.addDocument(DOC(n), { title: `Title ${n}`, content: 'text' });
+      return { kind: 'ifinder-document', ref: { documentId: DOC(n) } };
+    });
+    const batch = await addOne(project.id, { items });
+    assert.equal(batch.statusCode, 201, JSON.stringify(batch.body));
+    assert.equal(batch.body.added.length, 2);
+    assert.deepEqual(
+      batch.body.skipped.map(entry => entry.code),
+      ['QUOTA_FILES', 'QUOTA_FILES']
+    );
+
+    const stored = await getProjectRepository().get(project.id);
+    assert.equal(quotaWeightOf(stored.items), 200);
+    // A file or a web page is stored in the project: only the project's limit applies.
+    getProjectService()._checkItemQuota(stored, { bytes: 1 });
+    getProjectService()._checkItemQuota(stored, { item: { kind: 'url', ref: {} } });
+  });
+});
+
 describe('updateItem (a saved search asking for more hits)', () => {
   it('Given a project at 85 of 100, then raising a saved search from 10 to 30 is refused and lowering it is allowed', async () => {
     const project = await projectAt85();

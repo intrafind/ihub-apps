@@ -87,6 +87,13 @@ export function projectErrorMessage(error, t) {
         { limit: details.limit ?? '' }
       );
     case 'QUOTA_FILES':
+      if (details.source === 'ifinder') {
+        return t(
+          'projects.errors.quotaIFinder',
+          'This project already holds {{used}} documents from iFinder. It may hold at most {{limit}}, whatever its item limit is.',
+          { limit: details.limit ?? '', used: details.used ?? '' }
+        );
+      }
       return t(
         'projects.errors.quotaFiles',
         'This project already holds {{limit}} items, the most it may hold.',

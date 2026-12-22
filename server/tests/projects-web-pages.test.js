@@ -72,6 +72,8 @@ import { downloadWebPage } from '../services/projects/webFileDownload.js';
 import { _clearPageCache } from '../services/pageCache.js';
 import * as migration from '../migrations/V248__project_web_pages_stored.js';
 import { selfSignedCertificate } from './helpers/mockIFinder.js';
+import { captureRoutes, makeResponse } from './helpers/ifinderTierHarness.js';
+import { registerProjectPickerRoutes } from '../routes/projectItemRoutes.js';
 
 const MASTER = crypto.createHash('sha256').update('web-pages-master').digest('hex');
 const ADA = { id: 'user-ada', name: 'Ada Lovelace', groups: ['authenticated'] };
@@ -1790,5 +1792,106 @@ describe('a reader waits for what is outdated, and fetching is bounded apart fro
       projectSettings({ projects: { refreshWaitSeconds: 999 } }).refreshWaitSeconds,
       120
     );
+  });
+});
+
+describe('the site search of the URL picker', () => {
+  const GRACE = { id: 'user-grace', name: 'Grace', groups: ['authenticated'] };
+  let handler = null;
+
+  before(() => {
+    const { routes } = captureRoutes(registerProjectPickerRoutes);
+    handler = routes.find(entry => entry.routePath.endsWith('/url/_crawl')).handlers.at(-1);
+    // Ten pages linked from the start page, and two only the sitemap names.
+    const links = Array.from({ length: 10 }, (_, n) => `/big/p${n}`);
+    const lost = ['/big/lost1', '/big/lost2'];
+    servePage('/big/', html('Big site', 'Start.', { links }));
+    for (const link of [...links, ...lost]) servePage(link, html(link, `The page ${link}.`));
+    servePage('/robots.txt', `User-agent: *\nSitemap: ${base}/big/map.xml`, {
+      headers: { 'content-type': 'text/plain' }
+    });
+    servePage(
+      '/big/map.xml',
+      `<urlset>${['/big/', ...links, ...lost]
+        .map(link => `<url><loc>${base}${link}</loc></url>`)
+        .join('')}</urlset>`,
+      { headers: { 'content-type': 'application/xml' } }
+    );
+  });
+
+  after(() => {
+    pages.delete('/robots.txt');
+    setPlatform({ projects: { ...platform.projects, limits: { maxProjectsPerUser: 0 } } });
+  });
+
+  const setPageLimit = maxCrawlPages =>
+    setPlatform({
+      projects: { ...platform.projects, limits: { maxProjectsPerUser: 0, maxCrawlPages } }
+    });
+
+  async function crawl(body, user = ADA) {
+    const res = makeResponse();
+    await handler({ body: { url: `${base}/big/`, ...body }, user, headers: {} }, res);
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    return res.body;
+  }
+
+  it('says how large the site is and goes on where it stopped, for its own user only', async () => {
+    setPageLimit(200);
+    seen.length = 0;
+    const first = await crawl({ maxPages: 6 });
+    assert.equal(first.pages.length, 6, JSON.stringify(first));
+    assert.deepEqual(first.siteSize, { pages: 13, basis: 'sitemap', atLeast: false });
+    assert.equal(first.more, true);
+    assert.equal(first.limitReached, false);
+    assert.equal(first.state, undefined, 'the state stays on the server');
+
+    const foreign = await crawl({ continueFrom: first.crawlId, maxPages: 6 }, GRACE);
+    assert.equal(foreign.ok, false);
+    assert.equal(foreign.code, 'CRAWL_EXPIRED');
+
+    const second = await crawl({ continueFrom: first.crawlId, maxPages: 6 });
+    const third = await crawl({ continueFrom: second.crawlId, maxPages: 6 });
+    const found = [...first.pages, ...second.pages, ...third.pages].map(page => page.url);
+    assert.equal(new Set(found).size, 13);
+    assert.ok(found.includes(`${base}/big/lost2`));
+    assert.equal(third.listed, 13);
+    assert.equal(third.more, false);
+    assert.equal(hits('/big/p1'), 1, 'no page is read twice');
+    // A page of a continued search is handed to the add step like any other.
+    assert.ok(
+      await takeCrawledPage({
+        ownerId: ADA.id,
+        crawlId: third.crawlId,
+        url: `${base}/big/lost2`
+      })
+    );
+  });
+
+  it("stops at the admin's limit for all requests of a search together", async () => {
+    setPageLimit(8);
+    const first = await crawl({ maxPages: 6 });
+    const second = await crawl({ continueFrom: first.crawlId, maxPages: 6 });
+    assert.equal(second.pages.length, 2);
+    assert.equal(second.listed, 8);
+    assert.equal(second.more, false);
+    assert.equal(second.limitReached, true);
+    assert.equal(second.limit, 8);
+
+    // Lowered since: the search that went further lists nothing more.
+    setPageLimit(5);
+    const lowered = await crawl({ continueFrom: first.crawlId, maxPages: 6 });
+    assert.deepEqual(lowered.pages, []);
+    assert.equal(lowered.limitReached, true);
+    assert.equal((await crawl({ maxPages: 50 })).pages.length, 5);
+  });
+
+  it('refuses to continue a search for another address or one that is gone', async () => {
+    setPageLimit(200);
+    const first = await crawl({ maxPages: 3 });
+    const elsewhere = await crawl({ url: `${base}/other/`, continueFrom: first.crawlId });
+    assert.equal(elsewhere.code, 'CRAWL_EXPIRED');
+    const gone = await crawl({ continueFrom: newCrawlId() });
+    assert.equal(gone.code, 'CRAWL_EXPIRED');
   });
 });

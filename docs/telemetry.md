@@ -859,6 +859,10 @@ iHub product counters & gauges:
   `rejected_size`, `rejected_link`, `rejected_empty`, `rejected_quota`, `rejected_other`);
   `upload.kind: diagram_edit` counts the diagrams saved from **Edit in draw.io** (same outcomes,
   without `rejected_link`)
+- `ihub.projects.site_crawls` - website searches of the project **Web page (URL)** tab, labelled by
+  `crawl.outcome` (`complete`, `stopped_early`, `blocked`, `cancelled`, `expired`, `error`) and
+  `crawl.continued` (`true` for **Find more**). Many `stopped_early` mean the sites are larger than
+  one search reads; many `blocked` mean they refuse automated access
 - `ihub.config.reload` + `ihub.config.reload.duration` - configuration cache
   reload counter and duration histogram, labelled by `config.file`
 - `ihub.magicprompt.usage` - magic-prompt invocation counter

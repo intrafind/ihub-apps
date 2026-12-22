@@ -495,13 +495,13 @@ describe('destinations/projectDestination', () => {
     });
   });
 
-  test('Given no limit, then the room is unbounded; given no batch call, then it refuses to build', () => {
+  test('Given no limit, then the room is what a project takes from iFinder; given no batch call, then it refuses to build', () => {
     const destination = buildProjectDestination({
       project: { ...PROJECT, members: [] },
       config: {},
       addItems: jest.fn()
     });
-    expect(destination.room.remaining).toBe(Infinity);
+    expect(destination.room).toMatchObject({ limit: 200, used: 1, remaining: 199 });
     expect(destination.sharing).toBeNull();
     expect(() => buildProjectDestination({ project: PROJECT, config: CONFIG })).toThrow(TypeError);
   });

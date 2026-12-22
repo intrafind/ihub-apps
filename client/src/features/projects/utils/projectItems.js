@@ -550,6 +550,12 @@ export function usedItemWeight(usage) {
   return Number.isFinite(usage?.weight) ? usage.weight : 0;
 }
 
+/**
+ * Most iFinder documents a project may hold, saved searches by their hits
+ * (`MAX_IFINDER_ITEMS` of the server), whatever its item limit is.
+ */
+export const MAX_IFINDER_ITEMS = 200;
+
 /** What a saved iFinder search reads, and weighs, when it names no `maxResults` (D-4). */
 export const DEFAULT_SAVED_SEARCH_WEIGHT = 10;
 

@@ -331,7 +331,7 @@ export default function registerAdminProjectsRoutes(app) {
    *       and `defaultAppId` (the app a project chat starts in when the project
    *       names none) and `limits` (items per project, at most
    *       `MAX_FILES_CEILING`; bytes per file and per project; projects per
-   *       user, 0 for no cap) and `refreshTtl` (seconds or `never`: how long
+   *       user, 0 for no cap; pages per website search) and `refreshTtl` (seconds or `never`: how long
    *       files downloaded from websites and web pages are current, unless a
    *       project or an item sets its own) and `refreshMode` (`always`: in the
    *       background, `auto`: in the background while a project is used,

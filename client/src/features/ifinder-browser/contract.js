@@ -122,7 +122,7 @@ export const MAX_RESTORE_DOCUMENT_IDS = 200;
 
 /**
  * Most entries one batch add may carry (E5/E6 `items`; backend.md 1.6,
- * `MAX_FILES_CEILING` of the server).
+ * `MAX_BATCH_ITEMS` of the server).
  */
 export const MAX_BATCH_ITEMS = 200;
 
