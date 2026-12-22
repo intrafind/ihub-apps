@@ -60,7 +60,7 @@ function signedHeaders(secret, body) {
 defineWalkthrough({
   name: 'agent-task-webhook',
   title: 'Start a scheduled task from another system',
-  looks: ['phone', 'de'],
+  looks: ['phone', 'dark', 'de'],
   cleanup: async ({ request }) => {
     await signIn(request);
     const list = await request.get('/api/schedules');

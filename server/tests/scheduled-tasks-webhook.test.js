@@ -418,6 +418,28 @@ describe('task webhooks: who adds one', () => {
     await cleanup(ada());
   });
 
+  it('lets only the owner rotate or remove it, and only an admin owner rotate it', async () => {
+    const { admin, task, webhook } = await webhookTask();
+    let error = await refusal(tasks.rotateTaskWebhookSecret(ada(), task.id, webhook.id));
+    assert.equal(error.code, 'TASK_NOT_FOUND', "another person's task is not found");
+    error = await refusal(tasks.deleteTaskWebhook(ada(), task.id, webhook.id));
+    assert.equal(error.code, 'TASK_NOT_FOUND');
+    // A webhook on the task of an owner who is no admin (an admin added it,
+    // and the owner lost the admin group since).
+    const adaTask = await tasks.createTask(ada(), taskInput());
+    const stored = await getScheduledTaskRepository().getTask(task.id);
+    await getScheduledTaskRepository().mutateTask(adaTask.id, current => ({
+      ...current,
+      webhook: stored.webhook
+    }));
+    error = await refusal(tasks.rotateTaskWebhookSecret(ada(), adaTask.id, webhook.id));
+    assert.equal(error.code, 'AGENT_IDENTITY_ADMIN_ONLY');
+    await tasks.deleteTaskWebhook(ada(), adaTask.id, webhook.id);
+    assert.equal((await getScheduledTaskRepository().getTask(adaTask.id)).webhook, undefined);
+    await cleanup(admin);
+    await cleanup(ada());
+  });
+
   it('drops the webhook when the task runs as another agent, and when it is removed', async () => {
     const { admin, task } = await webhookTask();
     const other = await identityAgent();
