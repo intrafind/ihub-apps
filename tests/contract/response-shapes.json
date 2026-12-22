@@ -3808,6 +3808,7 @@
           "default": "object",
           "description": "object",
           "enabled": "object",
+          "entities": "object",
           "failover": "object",
           "hint": "object",
           "id": "object",
