@@ -527,7 +527,8 @@ export async function runLearningPass(agent, { user, trigger = 'schedule', now }
         const result = await withAgentLearningLock(
           'pass',
           agent.id,
-          () => pass(agent, { user, trigger, now: now ?? Date.now() }, deps),
+          lease =>
+            pass(agent, { user, trigger, now: now ?? Date.now() }, { passLease: lease, ...deps }),
           { waitMs: PASS_LOCK_WAIT_MS }
         );
         outcome = result.outcome;
@@ -613,7 +614,10 @@ async function pass(agent, { user, trigger, now }, deps) {
   // The writes hold the lease that decisions and the deletion of the agent
   // hold too: a lesson the owner decided during the model call is kept as
   // decided, and an agent deleted meanwhile gets nothing back.
-  const kept = await withAgentLearningLock('lessons', agent.id, async () => {
+  const kept = await withAgentLearningLock('lessons', agent.id, async lease => {
+    // A pass whose lease another worker took over (this one stalled past its
+    // time) writes nothing: the newer holder decides.
+    if (!(await leaseHolds(deps.passLease)) || !(await leaseHolds(lease))) return false;
     const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();
     if (!(await repo.get(agent.id))) return false;
     const decidedMeanwhile = async (id, before) => {
@@ -798,6 +802,16 @@ async function appliedNow({ kind, agentId, repo, memoryStore }) {
   }
   const memory = await memoryStore.get(agentId);
   return { appliedMemoryVersion: memory?.version ?? null };
+}
+
+/** Whether a storage lease is still this holder's; no lease (no lock facet) holds. */
+async function leaseHolds(lease) {
+  if (!lease || typeof lease.isCurrent !== 'function') return true;
+  try {
+    return (await lease.isCurrent()) === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Whether the agent's instructions hold the text as a paragraph of its own already. */

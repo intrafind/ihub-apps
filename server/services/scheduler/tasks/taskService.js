@@ -2248,6 +2248,35 @@ function refusedCall(outcome, code, message) {
  * @returns {Promise<Object>} The run.
  */
 async function queueWebhookRun(taskId, runId, input, now, verified) {
+  // Deliveries of one call run one after another, across workers: attaching
+  // the run, admitting it and taking it back again never interleave, so no
+  // delivery acknowledges a run another one withdraws.
+  return withWebhookRunLock(runId, () =>
+    queueWebhookRunLocked(taskId, runId, input, now, verified)
+  );
+}
+
+/** How long a delivery waits for another delivery of the same call. */
+const WEBHOOK_RUN_LOCK = { ttlMs: 30_000, waitMs: 15_000 };
+
+async function withWebhookRunLock(runId, fn) {
+  const { getStorage, readFacet } = await import('../../../storage/bootstrap.js');
+  let locks = null;
+  try {
+    locks = readFacet(getStorage(), 'locks');
+  } catch {
+    locks = null;
+  }
+  if (!locks || typeof locks.withLock !== 'function') return fn();
+  try {
+    return await locks.withLock(`webhook-run:${runId}`, fn, WEBHOOK_RUN_LOCK);
+  } catch (error) {
+    if (error?.code !== 'LOCK_TIMEOUT') throw error;
+    throw refusedCall('busy', 'RUN_IN_PROGRESS', 'Another delivery of this call is being taken');
+  }
+}
+
+async function queueWebhookRunLocked(taskId, runId, input, now, verified) {
   const repository = getScheduledTaskRepository();
   const refusal = stored => {
     if (!stored) return refusedCall('not_found', 'WEBHOOK_NOT_FOUND', 'Webhook not found');
@@ -2313,8 +2342,15 @@ async function queueWebhookRun(taskId, runId, input, now, verified) {
   } catch (error) {
     // Not attached, so it never runs: the queued run goes, and the call may
     // be delivered again. A run another delivery attached meanwhile stays.
-    const latest = await repository.getTask(taskId).catch(() => null);
-    if (latest?.activeRun?.id !== runId) await repository.deleteRun(taskId, runId).catch(() => {});
+    // Under the call's lock no other delivery attaches it meanwhile; a task
+    // that cannot be read keeps the run (the scheduler's sweep finds it).
+    const latest = await repository.getTask(taskId).then(
+      task => ({ task }),
+      () => null
+    );
+    if (latest && latest.task?.activeRun?.id !== runId) {
+      await repository.deleteRun(taskId, runId).catch(() => {});
+    }
     throw error;
   }
   let run = stored;

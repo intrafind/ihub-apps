@@ -614,6 +614,31 @@ describe('agent learning: a pass', () => {
     await held;
   });
 
+  it('writes nothing once another worker took the pass over', async () => {
+    const agent = await turnLearningOn(await newAgent());
+    await endedRun(agent.id, 'stalled-1');
+    const llm = {
+      async complete() {
+        return {
+          content: JSON.stringify({
+            lessons: [{ kind: 'instruction', text: 'Never mail.', runs: ['r1'], critical: true }]
+          })
+        };
+      }
+    };
+    const deps = {
+      llm,
+      model: { id: 'house-model' },
+      ownerIds: [ADA.id],
+      chats: fakeChats({}),
+      // This worker stalled past its lease, and another one holds it now.
+      passLease: { isCurrent: async () => false }
+    };
+    const result = await runLearningPass(agent, { user: ADA, now: NOW }, deps);
+    assert.equal(result.outcome, 'failed');
+    assert.deepEqual(await getAgentLessonStore().list(agent.id), []);
+  });
+
   it('writes nothing for an agent deleted while the model was asked', async () => {
     const agent = await turnLearningOn(await newAgent());
     await endedRun(agent.id, 'gone-1');
