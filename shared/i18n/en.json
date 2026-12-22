@@ -18612,6 +18612,7 @@
       "saveFailed": "The learning settings could not be saved.",
       "collect": "Look for lessons now",
       "collecting": "Looking for lessons…",
+      "providedHint": "This agent is used by many people. It learns only rules for its instructions, from how their runs ended and from the runs of its own identity. It never reads what people wrote.",
       "collectFailed": "The agent could not look for lessons.",
       "lastPass": "Last looked {{when}}",
       "loadFailed": "The lessons could not be loaded.",

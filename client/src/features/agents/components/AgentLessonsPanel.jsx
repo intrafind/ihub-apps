@@ -6,10 +6,15 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   approveAgentLesson,
+  approveProvidedAgentLesson,
   collectAgentLessons,
+  collectProvidedAgentLessons,
   fetchAgentLessons,
+  fetchProvidedAgentLessons,
   rejectAgentLesson,
-  updateAgent
+  rejectProvidedAgentLesson,
+  updateAgent,
+  updateProvidedAgent
 } from '../../../api';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { errorMessage, formatDateTime } from '../../tasks/utils/taskFormat';
@@ -23,11 +28,27 @@ const buttonPrimary =
   'inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium text-white bg-primary hover:bg-primary-hover disabled:opacity-60 focus:outline-hidden focus:ring-2 focus:ring-focus';
 const buttonSecondary =
   'inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium border border-button-secondary-border bg-button-secondary text-button-secondary-fg hover:bg-button-secondary-hover disabled:opacity-60 focus:outline-hidden focus:ring-2 focus:ring-focus';
+/** The calls of the panel: an owner's own agent, or a provided agent under Admin → Agents. */
+const OWN_API = Object.freeze({
+  fetch: fetchAgentLessons,
+  collect: collectAgentLessons,
+  approve: approveAgentLesson,
+  reject: rejectAgentLesson,
+  update: updateAgent
+});
+const PROVIDED_API = Object.freeze({
+  fetch: fetchProvidedAgentLessons,
+  collect: collectProvidedAgentLessons,
+  approve: approveProvidedAgentLesson,
+  reject: rejectProvidedAgentLesson,
+  update: updateProvidedAgent
+});
+
 const inputClass =
   'mt-1 block w-24 rounded-lg border border-line-control bg-control text-fg px-2 py-1 text-sm focus:outline-hidden focus:border-focus focus:ring-2 focus:ring-focus';
 
 /** One proposal: its text (editable before approving), why, and where it was seen. */
-function Proposal({ agentId, lesson, onDecided }) {
+function Proposal({ agentId, lesson, onDecided, api, provided }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
   const id = useId();
@@ -42,8 +63,8 @@ function Proposal({ agentId, lesson, onDecided }) {
     try {
       const result =
         decision === 'approve'
-          ? await approveAgentLesson(agentId, lesson.id, editing ? text : undefined)
-          : await rejectAgentLesson(agentId, lesson.id);
+          ? await api.approve(agentId, lesson.id, editing ? text : undefined)
+          : await api.reject(agentId, lesson.id);
       announce(t(decision === 'approve' ? 'agents.lessons.approved' : 'agents.lessons.rejected'));
       onDecided(result);
     } catch (err) {
@@ -99,7 +120,7 @@ function Proposal({ agentId, lesson, onDecided }) {
             </Link>
           </span>
         ))}
-        {lesson.othersRuns > 0 && (
+        {!provided && lesson.othersRuns > 0 && (
           <span> {t('agents.lessons.othersRuns', { count: lesson.othersRuns })}</span>
         )}
       </p>
@@ -148,11 +169,19 @@ function Proposal({ agentId, lesson, onDecided }) {
  * the agent learns from its runs, the lessons it proposes, and the ones it is
  * still counting. Nothing changes the agent until the owner approves.
  *
+ * With `provided`, the same panel for a provided agent under Admin → Agents:
+ * its publishers decide, the lessons are instructions only, and no run links
+ * into the chats of the people who use it.
+ *
  * @param {Object} props
  * @param {Object} props.agent - The agent as its owner sees it.
  * @param {(agent: Object) => void} props.onAgentChange - Called with the agent after a change.
+ * @param {(result: Object) => void} [props.onApplied] - Called after an approval changed the
+ *   agent (a new version), so a form on the same page can reload it.
+ * @param {boolean} [props.provided]
  */
-export default function AgentLessonsPanel({ agent, onAgentChange }) {
+export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, provided = false }) {
+  const api = provided ? PROVIDED_API : OWN_API;
   const { t, i18n } = useTranslation();
   const announce = useAnnounce();
   const id = useId();
@@ -169,12 +198,12 @@ export default function AgentLessonsPanel({ agent, onAgentChange }) {
 
   const load = useCallback(async () => {
     try {
-      setData(await fetchAgentLessons(agent.id));
+      setData(await api.fetch(agent.id));
       setError(null);
     } catch (err) {
       setError(errorMessage(err, t('agents.lessons.loadFailed')));
     }
-  }, [agent.id, t]);
+  }, [agent.id, api, t]);
 
   useEffect(() => {
     load();
@@ -184,7 +213,7 @@ export default function AgentLessonsPanel({ agent, onAgentChange }) {
     setSaving(true);
     setError(null);
     try {
-      const saved = await updateAgent(agent.id, { learning: next });
+      const saved = await api.update(agent.id, { learning: next });
       setSettings(saved.learning || next);
       onAgentChange?.(saved);
       announce(t('agents.lessons.settingsSaved'));
@@ -200,7 +229,7 @@ export default function AgentLessonsPanel({ agent, onAgentChange }) {
     setError(null);
     setNotice(null);
     try {
-      const result = await collectAgentLessons(agent.id);
+      const result = await api.collect(agent.id);
       const message = t(`agents.lessons.outcome.${result.outcome}`, {
         count: result.proposed
       });
@@ -234,6 +263,9 @@ export default function AgentLessonsPanel({ agent, onAgentChange }) {
             windowDays: settings.windowDays
           })}
         </p>
+        {provided && (
+          <p className="mt-1 text-sm text-fg-secondary">{t('agents.lessons.providedHint')}</p>
+        )}
         <form
           className="mt-3 space-y-3"
           onSubmit={event => {
@@ -338,8 +370,11 @@ export default function AgentLessonsPanel({ agent, onAgentChange }) {
                   key={lesson.id}
                   agentId={agent.id}
                   lesson={lesson}
+                  api={api}
+                  provided={provided}
                   onDecided={result => {
                     setNotice(null);
+                    if (result?.agentVersion) onApplied?.(result);
                     // The decision is saved: show it now, whether or not the reload works.
                     const decided = result?.lesson;
                     if (decided) {

@@ -430,7 +430,8 @@ on again.
 
 **Agents That Learn** is a separate preview: **Admin → Features → Agents That Learn**. It needs
 Agents. Each agent whose owner turns it on makes one model call a day when it has new finished
-runs, on the agent's model and charged to its owner. Provided agents do not learn yet.
+runs, on the agent's model and charged to its owner. For a provided agent, see
+[Let a provided agent learn](#let-a-provided-agent-learn).
 
 ### Provide an agent to groups
 
@@ -501,6 +502,24 @@ comes in: select **Add webhook** on the task. Only an administrator can add one.
 system sends is data for the agent, never an instruction, and the run skips any step that sends
 something out or deletes something. See
 [Scheduled → Start a run from another system](scheduled-tasks.md#start-a-run-from-another-system).
+
+### Let a provided agent learn
+
+With **Agents That Learn** switched on, a provided agent can learn from its runs too. You decide
+its lessons, not the people who use it.
+
+1. Open the agent under **Admin → Agents**. **Lessons from runs** is below the form.
+2. Select **Learn from runs**.
+3. Approve, edit or reject the lessons it proposes, as for your own agent.
+
+A provided agent learns only rules for its instructions, never notes for a memory: a note would be
+about one person but reach everyone. It reads how the runs of the people who use it ended, never
+what they wrote. From the runs of its own identity it also reads the result. A proposal counts the
+runs but links none of them.
+
+The daily look runs as the agent's own identity, on its model and limits. Without an identity of
+its own, it runs as the publisher who last saved its learning settings, charged to them, as long
+as they may still publish agents. **Look for lessons now** always runs as you.
 
 The default limits of an agent's identity are set in the
 [platform configuration](platform.md#agents) (`agents.identityUsageLimits`).

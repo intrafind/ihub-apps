@@ -35,6 +35,8 @@ import AgentIdentitySection, {
   identityFormOf
 } from '../components/AgentIdentitySection';
 import UnattendedConsentCard from '../components/UnattendedConsentCard';
+import AgentLessonsPanel from '../components/AgentLessonsPanel';
+import { AGENT_LEARNING_FEATURE } from '../../../../../shared/agentLearning.js';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import { errorMessage } from '../../tasks/utils/taskFormat';
 import { AGENTS_PATH, PROVIDED_AGENTS_PATH, agentPath } from '../utils/agentRoutes';
@@ -73,6 +75,22 @@ const INPUT_CLASS =
   'mt-1 block w-full rounded-lg border border-line-control bg-control text-fg px-3 py-2 text-sm focus:outline-hidden focus:border-focus focus:ring-2 focus:ring-focus';
 
 /** The form state of a stored agent. */
+/**
+ * The editor after an approved lesson changed the agent's instructions on the
+ * server: the form takes the new instructions and version, unless it holds
+ * instructions of its own not yet saved; then it keeps both, and saving them
+ * meets the version conflict instead of removing the lesson silently.
+ *
+ * @param {Object} form - The form as it is.
+ * @param {Object} agent - The agent the form was loaded from.
+ * @param {Object} fresh - The agent as stored now.
+ * @returns {{form: Object, agent: Object}}
+ */
+export function afterLessonApplied(form, agent, fresh) {
+  if (form.instructions !== formOf(agent).instructions) return { form, agent };
+  return { form: { ...form, instructions: formOf(fresh).instructions }, agent: fresh };
+}
+
 function formOf(agent) {
   return {
     name: agent.name || '',
@@ -872,6 +890,26 @@ export default function AgentEditorPage({ provided = false }) {
               </div>
             </div>
           </form>
+        )}
+        {/* A provided agent's lessons, decided by its publishers (feature `agentLearning`). */}
+        {provided && agent && !loading && features.isEnabled(AGENT_LEARNING_FEATURE, false) && (
+          <div className="mt-8" data-testid="provided-agent-lessons">
+            <AgentLessonsPanel
+              agent={agent}
+              provided
+              onAgentChange={saved => setAgent(prev => ({ ...prev, ...saved }))}
+              onApplied={() =>
+                fetchProvidedAgent(agent.id)
+                  .then(fresh => {
+                    const next = afterLessonApplied(form, agent, fresh);
+                    if (next.agent !== fresh) return;
+                    setAgent(fresh);
+                    setForm(prev => ({ ...prev, instructions: next.form.instructions }));
+                  })
+                  .catch(() => {})
+              }
+            />
+          </div>
         )}
       </div>
     </div>

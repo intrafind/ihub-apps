@@ -309,6 +309,59 @@ export const updateProvidedAgent = (agentId, changes, expectedVersion) =>
   );
 
 /**
+ * The lessons of a provided agent (needs `publishAgents`, feature `agentLearning`):
+ * `{ items, learning, lastPassAt, lastOutcome }`, every run as a count.
+ *
+ * @param {string} agentId
+ * @returns {Promise<Object>}
+ */
+export const fetchProvidedAgentLessons = agentId =>
+  call(() => apiClient.get(`${providedPath(agentId)}/lessons`));
+
+/**
+ * Look for lessons in a provided agent's runs now, on the caller's quota.
+ *
+ * @param {string} agentId
+ * @returns {Promise<Object>}
+ */
+export const collectProvidedAgentLessons = agentId =>
+  call(() =>
+    apiClient.post(
+      `${providedPath(agentId)}/lessons/_collect`,
+      {},
+      { timeout: COLLECT_LESSONS_TIMEOUT_MS }
+    )
+  );
+
+/**
+ * Approve a lesson of a provided agent, with the text as the publisher edited it.
+ *
+ * @param {string} agentId
+ * @param {string} lessonId
+ * @param {string} [text]
+ * @returns {Promise<{lesson: Object, agentVersion: number}>}
+ */
+export const approveProvidedAgentLesson = (agentId, lessonId, text) =>
+  call(() =>
+    apiClient.post(
+      `${providedPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_approve`,
+      text === undefined ? {} : { text }
+    )
+  );
+
+/**
+ * Reject a lesson of a provided agent.
+ *
+ * @param {string} agentId
+ * @param {string} lessonId
+ * @returns {Promise<{lesson: Object}>}
+ */
+export const rejectProvidedAgentLesson = (agentId, lessonId) =>
+  call(() =>
+    apiClient.post(`${providedPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_reject`, {})
+  );
+
+/**
  * Delete a provided agent. The chats people had with it stay theirs.
  *
  * @param {string} agentId

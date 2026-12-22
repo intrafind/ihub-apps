@@ -170,6 +170,25 @@ export class AgentLessonStore {
   }
 
   /**
+   * Forget who decided the lessons of an agent, once that person's account is
+   * deleted: the lessons of a provided agent outlive its publishers.
+   *
+   * @param {string} agentId
+   * @param {string} userId
+   * @returns {Promise<number>} Lessons changed.
+   */
+  async forgetDecider(agentId, userId) {
+    if (!this.isAvailable() || !isAgentId(agentId) || !userId) return 0;
+    let changed = 0;
+    for (const lesson of await this.list(agentId)) {
+      if (String(lesson.decidedBy?.id ?? '') !== String(userId)) continue;
+      await this.put({ ...lesson, decidedBy: { id: null, name: null } });
+      changed += 1;
+    }
+    return changed;
+  }
+
+  /**
    * Remove one lesson.
    *
    * @param {string} agentId

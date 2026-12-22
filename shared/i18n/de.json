@@ -18611,6 +18611,7 @@
       "saveFailed": "Die Lerneinstellungen konnten nicht gespeichert werden.",
       "collect": "Jetzt nach Lektionen suchen",
       "collecting": "Suche nach Lektionen…",
+      "providedHint": "Diesen Agenten nutzen viele Personen. Er lernt nur Regeln für seine Anweisungen, aus dem Ausgang ihrer Läufe und aus den Läufen seiner eigenen Identität. Was Personen geschrieben haben, liest er nie.",
       "collectFailed": "Der Agent konnte nicht nach Lektionen suchen.",
       "lastPass": "Zuletzt gesucht {{when}}",
       "loadFailed": "Die Lektionen konnten nicht geladen werden.",

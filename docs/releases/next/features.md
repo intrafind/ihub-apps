@@ -1205,6 +1205,8 @@ instructions or a note for its memory when it saw the same thing in at least 3 r
 - An approved rule is a new version of the agent, so the version history undoes it.
 - Something critical is proposed after one run.
 - Chats that read web pages, documents or other outside content are never used.
+- Provided agents learn too: their publishers decide under **Admin → Agents**. They learn only rules,
+  never from what people wrote.
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-learn-from-its-runs)
 
