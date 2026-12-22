@@ -113,6 +113,20 @@ export function hasValidConsent(agent) {
 }
 
 /**
+ * The agent without a consent that no longer covers it: a save that changes
+ * what the consent covers ends it, so that changing the scope back later does
+ * not bring it back without a new decision.
+ *
+ * @param {Object} agent
+ * @returns {Object}
+ */
+export function withoutLapsedConsent(agent) {
+  if (!agent?.unattendedConsent || hasValidConsent(agent)) return agent;
+  const { unattendedConsent: _lapsed, ...rest } = agent;
+  return rest;
+}
+
+/**
  * The consent as the API shows it: who gave it and when, and whether it still
  * covers the agent (`current: false` after a tool or connected system changed).
  *
