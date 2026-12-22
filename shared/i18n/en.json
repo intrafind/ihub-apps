@@ -3407,7 +3407,8 @@
       "artifacts": "Artifacts",
       "limits": "Limits & retention",
       "announcements": "Announcements",
-      "guardrails": "Guardrails"
+      "guardrails": "Guardrails",
+      "opensearch": "OpenSearch"
     },
     "mcp": {
       "common": {
@@ -11314,6 +11315,59 @@
           "modelMinimum": "This model passes on only findings at or above {{minimum}}, so lower minimums were not measured."
         }
       }
+    },
+    "opensearch": {
+      "test": {
+        "unauthorized": "OpenSearch refused the credentials. Check the user and password or the API key.",
+        "forbidden": "The credentials are valid, but this user may not read the cluster. Give it read and write access to the notification indexes.",
+        "certificate": "The server certificate is not trusted. Add the host to the SSL whitelist under Security, or install the CA certificate.",
+        "unreachable": "iHub cannot reach this address. Check the URL, the port and the firewall.",
+        "timeout": "OpenSearch did not answer within 10 seconds.",
+        "notOpenSearch": "Something answered at this address, but it is not OpenSearch.",
+        "error": "The connection failed. The server log has the details.",
+        "indexOk": "found, data version {{version}}",
+        "indexMissing": "not found. iFinder creates it when its notification center starts.",
+        "indexUnreadable": "could not be read with these credentials",
+        "indexVersion": "found, but data version {{version}} instead of {{expected}}",
+        "button": "Test connection",
+        "connected": "Connected to {{name}} ({{distribution}} {{version}}) in {{ms}} ms.",
+        "indexes": "iFinder's notification indexes:",
+        "connectedShort": "Connection works."
+      },
+      "saved": "Saved. It applies right away, without a restart.",
+      "envForced": "Set by the server",
+      "storage": {
+        "local": "In iHub",
+        "localHelp": "Default. Notifications stay in iHub's own storage.",
+        "opensearch": "In iFinder's notification center (OpenSearch)",
+        "opensearchHelp": "iHub writes its notifications into iFinder's notification indexes with the connection above, so people also see them in the iFinder search bar.",
+        "ifinder": "Through the iFinder API",
+        "ifinderHelp": "Needs an iFinder release that can send notifications to single people over its API."
+      },
+      "title": "OpenSearch",
+      "description": "Connect iHub to an OpenSearch cluster, for example your iFinder's, and choose what iHub keeps there.",
+      "connection": "Connection",
+      "connectionHelp": "One connection for every feature that uses OpenSearch. The password and API key are stored encrypted.",
+      "url": "URL",
+      "authentication": "Sign-in",
+      "auth": {
+        "none": "None",
+        "basic": "User and password",
+        "apiKey": "API key"
+      },
+      "username": "User",
+      "password": "Password",
+      "secretSaved": "Saved – type to replace",
+      "apiKey": "API key",
+      "testing": "Testing…",
+      "notifications": "Where notifications are kept",
+      "notificationsHelp": "Applies right away, without a restart. Notifications stored before stay where they are and are not moved.",
+      "notificationsOff": "The notification center is switched off. Turn it on under",
+      "notAvailable": "Not available yet",
+      "indexNames": "Index names",
+      "notificationsIndex": "Notifications",
+      "statesIndex": "Read and dismissed states",
+      "indexNamesHelp": "Leave empty for iFinder's names. Change them only if your iFinder uses other ones."
     }
   },
   "cloudStorage": {
