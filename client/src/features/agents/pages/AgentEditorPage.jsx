@@ -29,6 +29,8 @@ import AgentIdentitySection, {
   identityFormOf
 } from '../components/AgentIdentitySection';
 import UnattendedConsentCard from '../components/UnattendedConsentCard';
+import AgentLessonsPanel from '../components/AgentLessonsPanel';
+import { AGENT_LEARNING_FEATURE } from '../../../../../shared/agentLearning.js';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import { errorMessage } from '../../tasks/utils/taskFormat';
 import { AGENTS_PATH, PROVIDED_AGENTS_PATH, agentPath } from '../utils/agentRoutes';
@@ -801,6 +803,16 @@ export default function AgentEditorPage({ provided = false }) {
               </Link>
             </div>
           </form>
+        )}
+        {/* A provided agent's lessons, decided by its publishers (feature `agentLearning`). */}
+        {provided && agent && !loading && features.isEnabled(AGENT_LEARNING_FEATURE, false) && (
+          <div className="mt-8" data-testid="provided-agent-lessons">
+            <AgentLessonsPanel
+              agent={agent}
+              provided
+              onAgentChange={saved => setAgent(prev => ({ ...prev, ...saved }))}
+            />
+          </div>
         )}
       </div>
     </div>

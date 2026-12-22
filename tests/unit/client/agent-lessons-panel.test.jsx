@@ -7,10 +7,13 @@ import { MemoryRouter } from 'react-router-dom';
 import AgentLessonsPanel from '../../../client/src/features/agents/components/AgentLessonsPanel';
 import {
   approveAgentLesson,
+  approveProvidedAgentLesson,
   collectAgentLessons,
   fetchAgentLessons,
+  fetchProvidedAgentLessons,
   rejectAgentLesson,
-  updateAgent
+  updateAgent,
+  updateProvidedAgent
 } from '../../../client/src/api';
 
 /**
@@ -50,7 +53,12 @@ jest.mock('../../../client/src/api', () => ({
   collectAgentLessons: jest.fn(),
   fetchAgentLessons: jest.fn(),
   rejectAgentLesson: jest.fn(),
-  updateAgent: jest.fn()
+  updateAgent: jest.fn(),
+  approveProvidedAgentLesson: jest.fn(),
+  collectProvidedAgentLessons: jest.fn(),
+  fetchProvidedAgentLessons: jest.fn(),
+  rejectProvidedAgentLesson: jest.fn(),
+  updateProvidedAgent: jest.fn()
 }));
 
 const AGENT = {
@@ -178,5 +186,28 @@ describe('AgentLessonsPanel', () => {
       expect(screen.getByRole('button', { name: 'Look for lessons now' })).toBeEnabled()
     );
     expect(onAgentChange).toHaveBeenCalled();
+  });
+
+  it('for a provided agent: uses the admin calls, says what it learns from, and links no runs', async () => {
+    const provided = { ...PROPOSAL, ownRuns: [], othersRuns: 3 };
+    fetchProvidedAgentLessons.mockResolvedValue(lessonsWith([provided]));
+    approveProvidedAgentLesson.mockResolvedValue({ lesson: { ...provided, status: 'approved' } });
+    render(
+      <MemoryRouter>
+        <AgentLessonsPanel agent={AGENT} onAgentChange={jest.fn()} provided />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText(provided.text)).toBeInTheDocument();
+    expect(fetchAgentLessons).not.toHaveBeenCalled();
+    expect(screen.getByText(/It never reads what people wrote/)).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByText(/people you shared the agent with/)).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    });
+    expect(approveProvidedAgentLesson).toHaveBeenCalledWith(AGENT.id, provided.id, undefined);
+    expect(approveAgentLesson).not.toHaveBeenCalled();
+    expect(updateAgent).not.toHaveBeenCalled();
+    expect(updateProvidedAgent).not.toHaveBeenCalled();
   });
 });
