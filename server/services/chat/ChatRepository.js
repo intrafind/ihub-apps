@@ -598,11 +598,30 @@ export function chatProjectConflict(chat, { claimContainer = null, expectedConta
  * turn's, by the order the turn names (`levels`, lowest first). A level the
  * order does not know is kept as it is, never lowered or replaced.
  *
- * @param {{level?: string}|undefined} stored
- * @param {{level?: string, levels?: string[]}|null|undefined} incoming
- * @returns {{level: string}|null}
+ * Soft rules set aside in the chat (`dismissedRules`) are added up, never
+ * taken away.
+ *
+ * @param {{level?: string, dismissedRules?: string[]}|undefined} stored
+ * @param {{level?: string, levels?: string[], dismissedRules?: string[]}|null|undefined} incoming
+ * @returns {{level: string, dismissedRules?: string[]}|null}
  */
 export function mergeSensitivity(stored, incoming) {
+  const merged = mergeLevel(stored, incoming);
+  if (!merged) return null;
+  const rules = [
+    ...new Set(
+      [stored?.dismissedRules, incoming?.dismissedRules]
+        .flatMap(list => (Array.isArray(list) ? list : []))
+        .filter(id => typeof id === 'string' && id && id.length <= 64)
+    )
+  ].slice(0, MAX_DISMISSED_RULES);
+  return rules.length > 0 ? { ...merged, dismissedRules: rules } : merged;
+}
+
+/** Most soft rules a chat keeps as set aside. */
+const MAX_DISMISSED_RULES = 50;
+
+function mergeLevel(stored, incoming) {
   const storedLevel = typeof stored?.level === 'string' && stored.level ? stored.level : null;
   const level = typeof incoming?.level === 'string' && incoming.level ? incoming.level : null;
   const order = Array.isArray(incoming?.levels) ? incoming.levels : [];

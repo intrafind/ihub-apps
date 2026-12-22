@@ -210,7 +210,10 @@ export const chatPostSchema = {
     clearanceOverride: z
       .object({
         kind: z.enum(['expert', 'dismiss', 'confirm', 'review']),
-        reason: z.string().trim().max(500).optional()
+        reason: z.string().trim().max(500).optional(),
+        // The chat's level the way out was given for: a kept "Send anyway"
+        // does not cover a later message at a higher level.
+        level: z.string().min(1).max(64).optional()
       })
       .strict()
       .optional()

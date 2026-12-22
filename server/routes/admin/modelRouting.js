@@ -100,7 +100,11 @@ export default function registerAdminModelRoutingRoutes(app) {
    *         description: Not signed in as an admin
    */
   app.get(buildServerPath('/api/admin/model-routing'), adminAuth, async (req, res) => {
-    const stored = await configStore.readJsonStrict(FILE);
+    const stored = await configStore.readJson(FILE);
+    // A file that exists but is not JSON (edited by hand): the page shows the
+    // policy in force and lets a save replace the file. Its revision is the
+    // one of a missing file, which the repairing PUT checks against.
+    const unparseable = stored === null && (await configStore.exists(FILE));
     const parsed = stored ? modelRoutingConfigSchema.safeParse(stored) : null;
     setRevisionHeaders(res, revisionOf(stored));
     // A stored file that fails the schema is shown as the policy in force:
@@ -108,7 +112,11 @@ export default function registerAdminModelRoutingRoutes(app) {
     const policy = parsed?.success
       ? parsed.data
       : configCache.getModelRouting() || MODEL_ROUTING_OFF;
-    res.json({ ...view(policy), stored: stored !== null, valid: !stored || parsed.success });
+    res.json({
+      ...view(policy),
+      stored: stored !== null || unparseable,
+      valid: unparseable ? false : !stored || parsed.success
+    });
   });
 
   /**
@@ -132,11 +140,17 @@ export default function registerAdminModelRoutingRoutes(app) {
     const parsed = modelRoutingConfigSchema.safeParse(req.body || {});
     if (!parsed.success) throw validationError(parsed.error);
     let before = null;
-    const { data } = await configStore.updateJson(FILE, current => {
-      assertIfMatch(req, current, RESOURCE);
-      before = current;
-      return parsed.data;
-    });
+    const { data } = await configStore.updateJson(
+      FILE,
+      (current, { unparseable } = {}) => {
+        // A file that is not JSON is replaced by a full save: the admin's way
+        // to repair it. The read answered the revision of a missing file.
+        assertIfMatch(req, unparseable ? null : current, RESOURCE);
+        before = unparseable ? null : current;
+        return parsed.data;
+      },
+      { replaceUnparseable: true }
+    );
     await configCache.refreshCacheEntry(FILE);
     req._auditLogged = true;
     logAudit({
