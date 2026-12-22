@@ -18164,6 +18164,18 @@
       "doneWhenPlaceholder": "Optional, for example: the report lists every supplier with a source",
       "marker": "Goal",
       "doneWhenMarker": "done when: {{condition}}"
+    },
+    "templates": {
+      "title": "Start from a template",
+      "use": "Use this template",
+      "filled": "The form is filled from the template “{{name}}”. Change anything before you create the agent.",
+      "startFrom": "Or start from the template “{{name}}”",
+      "planning-assistant": {
+        "name": "Planning assistant",
+        "description": "Works through tasks of several steps: writes a plan first, carries it out step by step and checks the result.",
+        "goal": "Carry out the tasks I give you from start to finish and end with a usable result.",
+        "instructions": "Work like this:\n\n1. Read the task and decide what a finished result looks like. If something you need is missing and you cannot find it yourself, ask once, briefly.\n2. For a task of more than one step, write a plan first: a few clear steps, each with what it delivers.\n3. Carry out the plan step by step. Use web search, uploaded files and your projects when they help, and say where a fact comes from.\n4. Check the result against the task before you finish. Fix what is missing.\n5. End with the result itself, not a description of what you did. When the task cannot be done, say why and what would make it possible.\n\nNever claim to have done something you could not do, such as booking, sending or buying."
+      }
     }
   },
   "plan": {
