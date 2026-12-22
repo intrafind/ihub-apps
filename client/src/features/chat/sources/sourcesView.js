@@ -24,6 +24,20 @@ export function siteOf(source) {
   return source?.url ? hostOf(source.url) : '';
 }
 
+/**
+ * What a source is called: its title, else where it lives. An earlier chat
+ * without a title is an untitled chat.
+ *
+ * @param {Function} t
+ * @param {Object} source
+ * @returns {string}
+ */
+export function sourceTitleOf(t, source) {
+  if (source?.title) return source.title;
+  if (source?.chat) return t('agents.page.untitledChat');
+  return siteOf(source) || source?.url || t('sources.untitled', 'Untitled');
+}
+
 /** Lower-case file type of a document, from its type or its file name. */
 export function fileTypeOf(source) {
   const type = String(source?.type || '').toLowerCase();

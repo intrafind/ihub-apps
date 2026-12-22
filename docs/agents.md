@@ -38,6 +38,8 @@ and gave you the permission.
   from the administrators, and skills of the connected systems you picked. The agent then uses only
   these skills, when a task needs them. Switch on **All skills** instead to let it use every skill you
   may use, also ones added later. Skills need a model that can call tools.
+- **Earlier chats**: the agent searches and reads your earlier chats with it. This is on by default.
+  See [Earlier chats](#earlier-chats).
 - **Projects it answers from**: at most 3. Select **Add project**, search the list and tick the
   projects. The agent finds documents only in projects you may use.
 - **Connected systems**: at most 5, such as Jira or an MCP server, each with at most 30 actions.
@@ -297,6 +299,20 @@ An agent also reads what its earlier chats ended with and what they left open, s
 where it stopped.
 
 Memory belongs to an agent. A scheduled task keeps **Notes** instead; the two are separate.
+
+## Earlier chats
+
+When you refer to earlier work, the agent searches your earlier chats with it and reads the ones that
+fit. It finds only chats between you and this agent: no chats with other agents or apps, and no
+chats of other people.
+
+When an answer uses an earlier chat, the answer links it. Select the chat under **Cited in this
+answer** or **Read for this answer** to open it. A chat the agent only found is listed under
+**N results**.
+
+To stop the agent from searching and reading earlier chats, open the agent, select **Edit** and
+switch off **Earlier chats** under **What it can use**. The agent then still sees how its recent chats
+ended and what they left open. Its memory stays on too.
 
 ## Let an agent learn from its runs
 

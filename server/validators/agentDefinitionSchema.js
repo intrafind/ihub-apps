@@ -132,7 +132,13 @@ export const agentToolsSchema = z
     upload: userAppCapabilitySchemas.upload,
     integrations: userAppCapabilitySchemas.integrations,
     projects: userAppCapabilitySchemas.projects,
-    skills: skillsSchema
+    skills: skillsSchema,
+    // Searching and reading its earlier chats is on by default: only `false` is
+    // kept, so an agent saved before the setting existed stays unchanged.
+    earlierChats: z
+      .boolean()
+      .optional()
+      .transform(value => (value === false ? false : undefined))
   })
   .strict()
   .transform(value =>
