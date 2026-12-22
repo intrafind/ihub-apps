@@ -134,6 +134,11 @@ function schemaAt(schema, path) {
   return current || null;
 }
 
+/** The schema of one entry of a list; a single value is a list of one. */
+function entrySchemaOf(schema) {
+  return typeOfSchema(schema) === 'array' ? schema.items : schema;
+}
+
 /**
  * The schema of what a reference reads, or null when it is not known.
  *
@@ -165,9 +170,7 @@ export function schemaOfReference(workflow, reference, step = null, seen = new S
       null,
       new Set([...seen, `item:${loop.id}`])
     );
-    // A single value is a list of one.
-    const entry = typeOfSchema(list) === 'array' ? list.items : list;
-    return schemaAt(entry, name === undefined ? [] : [name, ...rest]);
+    return schemaAt(entrySchemaOf(list), name === undefined ? [] : [name, ...rest]);
   }
   if (root === 'chat') return schemaAt(CHAT_SCHEMAS[name], rest);
   if (['index', 'number', 'total', 'round'].includes(root)) return NUMBER;
@@ -256,7 +259,7 @@ export function knownValuesOf(schema) {
 }
 
 /** `{{name}}` and `{{#each name}}` in a text: the first segment of each path. */
-const PLACEHOLDER = /\{\{\s*(?:#(?:each|if|unless)\s+)?([A-Za-z_][A-Za-z0-9_-]*)[^{}]*\}\}/g;
+const PLACEHOLDER = /(\{\{\s*(?:#(?:each|if|unless)\s+)?)([A-Za-z_][A-Za-z0-9_-]*)[^{}]*\}\}/g;
 
 /**
  * The names a text uses that no value has.
@@ -266,14 +269,14 @@ const PLACEHOLDER = /\{\{\s*(?:#(?:each|if|unless)\s+)?([A-Za-z_][A-Za-z0-9_-]*)
  * @returns {string[]}
  */
 export function missingValuesOf(text, values = {}) {
-  const names = [...String(text || '').matchAll(PLACEHOLDER)].map(match => match[1]);
+  const names = [...String(text || '').matchAll(PLACEHOLDER)].map(match => match[2]);
   return [...new Set(names)].filter(name => name !== 'this' && !Object.hasOwn(values, name));
 }
 
 /** A text with every use of a value's name replaced by its new name. */
 export function renameInText(text, from, to) {
-  return String(text ?? '').replace(PLACEHOLDER, (match, name) =>
-    name === from ? match.replace(name, to) : match
+  return String(text ?? '').replace(PLACEHOLDER, (match, opening, name) =>
+    name === from ? `${opening}${to}${match.slice(opening.length + name.length)}` : match
   );
 }
 

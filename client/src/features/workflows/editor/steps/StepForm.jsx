@@ -496,7 +496,7 @@ function StepForm({
       label={pickLabel}
       value={value}
       onChange={change}
-      choices={only ? choices.filter(only) : choices}
+      choices={only ? choices.filter(choice => only(choice)) : choices}
       stepsById={stepsById}
       {...extra}
     />

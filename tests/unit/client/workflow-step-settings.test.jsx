@@ -231,6 +231,8 @@ describe('values in a text', () => {
       '{{#each records}}{{this.title}} {{@number}}{{/each}}{{#if note}}{{note}}{{/if}}';
     expect(missingValuesOf(template, { records: 'x' })).toEqual(['note']);
     expect(renameInText(template, 'records', 'rows')).toContain('{{#each rows}}');
+    // A value named like the block keyword leaves the keyword alone.
+    expect(renameInText('{{#each each}}', 'each', 'rows')).toBe('{{#each rows}}');
   });
 });
 
