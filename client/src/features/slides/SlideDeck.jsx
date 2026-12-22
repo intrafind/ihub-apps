@@ -116,7 +116,15 @@ function Presenter({ deck, start, showNotes, onClose }) {
     return () => document.removeEventListener('fullscreenchange', onFullscreen);
   }, [onClose]);
 
-  const onKeyDown = event => {
+  // The keys work wherever focus is while the presentation covers the page.
+  const keyHandlerRef = useRef(null);
+  useEffect(() => {
+    const onKey = event => keyHandlerRef.current?.(event);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
+  const onKey = event => {
     if (event.key === 'Escape') {
       event.preventDefault();
       close();
@@ -134,6 +142,9 @@ function Presenter({ deck, start, showNotes, onClose }) {
       setNotes(value => !value);
     }
   };
+  useEffect(() => {
+    keyHandlerRef.current = onKey;
+  });
 
   const slide = deck.slides[index];
   const ratio = deck.aspectRatio === '4:3' ? 4 / 3 : 16 / 9;
@@ -149,7 +160,6 @@ function Presenter({ deck, start, showNotes, onClose }) {
         count: last + 1
       })}
       tabIndex={-1}
-      onKeyDown={onKeyDown}
       className="fixed inset-0 z-[100] flex flex-col bg-black text-white outline-none"
       data-testid="slide-presenter"
     >
