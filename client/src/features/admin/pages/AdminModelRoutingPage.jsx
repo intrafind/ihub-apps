@@ -162,7 +162,8 @@ function AdminModelRoutingPage() {
       });
       setEtag(response.headers?.etag || null);
       markSaved();
-      applyView({ ...view, ...response.data });
+      // The save replaced the stored file, so it exists and is valid now.
+      applyView({ ...view, ...response.data, stored: true, valid: true });
       announce(t('admin.modelRouting.saved', 'Routing saved. It applies to the next message.'));
     } catch (error) {
       const message =
@@ -246,6 +247,13 @@ function AdminModelRoutingPage() {
           model: warning.modelId,
           where: warning.where,
           defaultValue: '{{where}} names the model {{model}}, which does not exist.'
+        });
+      case 'JUDGE_NOT_CLEARED':
+        return t('admin.modelRouting.warnings.judgeNotCleared', {
+          model: warning.modelId,
+          level: levelName(warning.level),
+          defaultValue:
+            'The judge {{model}} is not approved for {{level}}, so it is never asked. Pick a model approved for the highest level.'
         });
       case 'EXAMPLE_MATCHES_OTHER_ROUTE':
         return t('admin.modelRouting.warnings.exampleMatchesOther', {

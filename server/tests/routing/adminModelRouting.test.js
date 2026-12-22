@@ -120,32 +120,48 @@ async function call(method, suffix, { body, headers = {} } = {}) {
 
 let stored;
 let originals;
+const BROKEN = Symbol('unparseable');
 
 before(() => {
   originals = {
     updateJson: configStore.updateJson,
     readJsonStrict: configStore.readJsonStrict,
+    readJson: configStore.readJson,
+    exists: configStore.exists,
     refresh: configCache.refreshCacheEntry,
     getModels: configCache.getModels,
     getModelRouting: configCache.getModelRouting,
     getApps: configCache.getApps
   };
-  configStore.readJsonStrict = async () => (stored === null ? null : structuredClone(stored));
-  configStore.updateJson = async (_file, mutate) => {
-    const next = await mutate(stored === null ? null : structuredClone(stored));
+  // `BROKEN` stands for a file that exists but is not JSON.
+  const read = () => (stored === null || stored === BROKEN ? null : structuredClone(stored));
+  configStore.readJsonStrict = async () => {
+    if (stored === BROKEN) throw new Error('exists but could not be read');
+    return read();
+  };
+  configStore.readJson = async () => read();
+  configStore.exists = async () => stored !== null;
+  configStore.updateJson = async (_file, mutate, options = {}) => {
+    if (stored === BROKEN && !options.replaceUnparseable) {
+      throw new Error('exists but could not be read');
+    }
+    const next = await mutate(read(), { unparseable: stored === BROKEN });
     stored = structuredClone(next);
     return { data: next, written: true };
   };
   configCache.refreshCacheEntry = async () => {};
   configCache.getModels = () => ({ data: MODELS });
-  configCache.getModelRouting = () => modelRoutingConfigSchema.parse(stored || shipped);
+  configCache.getModelRouting = () =>
+    modelRoutingConfigSchema.parse(stored && stored !== BROKEN ? stored : shipped);
   configCache.getApps = () => ({ data: [{ id: 'desk' }] });
 });
 
 after(() => {
   Object.assign(configStore, {
     updateJson: originals.updateJson,
-    readJsonStrict: originals.readJsonStrict
+    readJsonStrict: originals.readJsonStrict,
+    readJson: originals.readJson,
+    exists: originals.exists
   });
   Object.assign(configCache, {
     refreshCacheEntry: originals.refresh,
@@ -187,6 +203,43 @@ describe('routingAdmin', () => {
     assert.deepEqual(
       routingWarnings(policy, MODELS).filter(w => w.code === 'UNKNOWN_MODEL'),
       [{ code: 'UNKNOWN_MODEL', where: 'router.candidates', modelId: 'gone' }]
+    );
+  });
+
+  it('warns about a level without a model when only an app routes', () => {
+    const policy = modelRoutingConfigSchema.parse({
+      ...shipped,
+      mode: 'observe',
+      appModes: { desk: 'route' }
+    });
+    assert.deepEqual(
+      routingWarnings(policy, MODELS).filter(w => w.code === 'LEVEL_WITHOUT_MODEL'),
+      [{ code: 'LEVEL_WITHOUT_MODEL', level: 'strictly-confidential' }]
+    );
+    const off = modelRoutingConfigSchema.parse({ ...shipped, mode: 'observe' });
+    assert.equal(
+      routingWarnings(off, MODELS).some(w => w.code === 'LEVEL_WITHOUT_MODEL'),
+      false,
+      'nothing routes, nothing is refused'
+    );
+  });
+
+  it('warns about a judge that is not approved for the highest level', () => {
+    const judged = modelId =>
+      modelRoutingConfigSchema.parse(
+        policyWith({ router: { ...shipped.router, judge: { enabled: true, modelId } } })
+      );
+    assert.deepEqual(
+      routingWarnings(judged('onprem'), MODELS).filter(w => w.code === 'JUDGE_NOT_CLEARED'),
+      [{ code: 'JUDGE_NOT_CLEARED', modelId: 'onprem', level: 'strictly-confidential' }]
+    );
+    const top = [
+      ...MODELS,
+      { id: 'vault', enabled: true, dataHandling: { maxSensitivity: 'strictly-confidential' } }
+    ];
+    assert.equal(
+      routingWarnings(judged('vault'), top).some(w => w.code === 'JUDGE_NOT_CLEARED'),
+      false
     );
   });
 
@@ -237,6 +290,21 @@ describe('GET /api/admin/model-routing', () => {
     assert.equal(res.body.stored, true);
     assert.equal(res.body.valid, true);
     assert.equal(res.headers.etag, `"${revisionOf(stored)}"`);
+  });
+
+  it('shows a file that is not JSON as invalid, and a save repairs it', async () => {
+    stored = BROKEN;
+    const { res } = await call('get', '/model-routing');
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.stored, true);
+    assert.equal(res.body.valid, false);
+    assert.equal(res.headers.etag, `"${revisionOf(null)}"`);
+    const saved = await call('put', '/model-routing', {
+      body: policyWith({}),
+      headers: { 'If-Match': res.headers.etag }
+    });
+    assert.equal(saved.res.statusCode, 200);
+    assert.equal(stored.mode, 'route');
   });
 
   it('answers routing off when there is no file', async () => {

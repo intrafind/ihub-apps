@@ -11252,6 +11252,7 @@
         "done": "The result is shown below."
       },
       "warnings": {
+        "judgeNotCleared": "The judge {{model}} is not approved for {{level}}, so it is never asked. Pick a model approved for the highest level.",
         "levelWithoutModel": "No model is approved for {{level}}. Messages at this level are refused.",
         "unknownModel": "{{where}} names the model {{model}}, which does not exist.",
         "exampleMatchesOther": "Example {{number}} of {{route}} matches a pattern of {{other}}, so it would go there.",

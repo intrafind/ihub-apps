@@ -11865,6 +11865,7 @@
       },
       "warnings": {
         "exampleMatchesOther": "Beispiel {{number}} von {{route}} passt zu einem Muster von {{other}} und würde dorthin gehen.",
+        "judgeNotCleared": "Der Richter {{model}} ist nicht für {{level}} freigegeben und wird daher nie gefragt. Wählen Sie ein Modell, das für die höchste Stufe freigegeben ist.",
         "levelWithoutModel": "Kein Modell ist für {{level}} freigegeben. Nachrichten dieser Stufe werden abgelehnt.",
         "title": "Bitte prüfen",
         "unknownModel": "{{where}} nennt das Modell {{model}}, das es nicht gibt."
