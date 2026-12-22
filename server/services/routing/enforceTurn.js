@@ -149,7 +149,9 @@ function maskableKinds({ policy, model, messages, storedLevel, appId, groups }) 
  * @param {string|null} input.modelId - What the turn asks for
  * @param {Array<Object>} input.messages - The conversation that will be sent
  * @param {string|null} [input.storedLevel] - The level the chat reached before
- * @param {{kind: string, reason?: string}|null} [input.override] - The way out the person chose
+ * @param {string[]} [input.dismissedRules] - Soft rules set aside earlier in this chat
+ * @param {{kind: string, reason?: string, level?: string}|null} [input.override] - The way out
+ *   the person chose, with the chat's level it was given for
  * @returns {{outcome: string, levelRank: number, detectorError: boolean,
  *   pass?: {modelId: string, level: string, heldLevel: string, chatLevel: string,
  *     override?: Object},
@@ -164,6 +166,7 @@ export function enforceManualPick({
   modelId,
   messages,
   storedLevel = null,
+  dismissedRules = [],
   override = null
 }) {
   const levels = policy.levels;
@@ -176,8 +179,21 @@ export function enforceManualPick({
     appId,
     groups
   });
+  const soft = new Set(
+    (policy.levelRules || []).filter(rule => rule.dismiss === 'soft').map(rule => rule.id)
+  );
+  const isSoft = source => source.source === 'rule' && soft.has(source.id);
+  // A soft rule set aside earlier in this chat stays aside: the text that
+  // raised it is still in the conversation and would raise it again.
+  const setAside = new Set(Array.isArray(dismissedRules) ? dismissedRules : []);
+  const isSetAside = source => isSoft(source) && setAside.has(source.id);
+  const kept = assessed.levelSources.filter(source => !isSetAside(source));
+  const assessedLevel =
+    kept.length === assessed.levelSources.length
+      ? assessed.level
+      : highestLevel(levels, [policy.unsure?.startLevel, ...kept.map(source => source.level)]);
   const stored = levelRank(levels, storedLevel) === -1 ? null : storedLevel;
-  const level = highestLevel(levels, [assessed.level, stored]);
+  const level = highestLevel(levels, [assessedLevel, stored]);
   const base = {
     levelRank: levelRank(levels, level),
     detectorError: assessed.detectorError === true
@@ -193,13 +209,7 @@ export function enforceManualPick({
   }
 
   const clearance = levels[clearanceRank(levels, model)].id;
-  const levelSources = stored
-    ? [...assessed.levelSources, { source: 'chat', level: stored }]
-    : assessed.levelSources;
-  const soft = new Set(
-    (policy.levelRules || []).filter(rule => rule.dismiss === 'soft').map(rule => rule.id)
-  );
-  const isSoft = source => source.source === 'rule' && soft.has(source.id);
+  const levelSources = stored ? [...kept, { source: 'chat', level: stored }] : kept;
   const withoutSoft = highestLevel(levels, [
     policy.unsure?.startLevel,
     ...levelSources.filter(source => !isSoft(source)).map(source => source.level)
@@ -224,14 +234,18 @@ export function enforceManualPick({
       override: { kind: override.kind, level, ...(reason ? { reason } : {}), ...extra }
     }
   });
-  if (override?.kind === 'expert' && canOverride && (reason || !reasonRequired)) {
+  // A way out given for a lower level does not carry over to this one.
+  const givenFor = levelRank(levels, override?.level);
+  const forThisLevel = givenFor === -1 || levelRank(levels, level) <= givenFor;
+  if (override?.kind === 'expert' && forThisLevel && canOverride && (reason || !reasonRequired)) {
     // The person knows: the chat keeps its true level; the turn's own calls
     // may go to models as trusted as the one picked.
     return passWith(ENFORCE_OUTCOMES.OVERRIDDEN, clearance, level);
   }
   if (override?.kind === 'dismiss' && canDismiss && reason) {
     // The soft rules were wrong: the chat does not rise because of them.
-    return passWith(ENFORCE_OUTCOMES.DISMISSED, withoutSoft, withoutSoft);
+    const rules = [...new Set(levelSources.filter(isSoft).map(source => source.id))];
+    return passWith(ENFORCE_OUTCOMES.DISMISSED, withoutSoft, withoutSoft, { rules });
   }
   if (override?.kind === 'confirm' && canConfirm) {
     return passWith(ENFORCE_OUTCOMES.CONFIRMED, clearance, level);

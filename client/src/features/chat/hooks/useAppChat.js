@@ -767,9 +767,12 @@ function useAppChat({
             if (answer?.choice === 'override') {
               const override = {
                 kind: answer.kind,
-                ...(answer.reason ? { reason: answer.reason } : {})
+                ...(answer.reason ? { reason: answer.reason } : {}),
+                // The level it was given for: a kept choice does not cover a
+                // later message at a higher level; the server asks again then.
+                ...(clearanceDetails.level ? { level: clearanceDetails.level } : {})
               };
-              // Soft rules are set aside for this message only.
+              // The server keeps soft rules set aside for the rest of the chat.
               if (answer.kind !== 'dismiss') {
                 clearanceChoiceRef.current = {
                   chatId: originChatId,

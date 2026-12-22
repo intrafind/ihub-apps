@@ -1278,6 +1278,7 @@ async function enforceModelClearance(draft) {
   if (isRouterId(requested)) return null;
   const models = configCache.getModels()?.data || [];
   const override = request.clearanceOverride || null;
+  const chatSensitivity = (await draft.repository?.getChat?.(request.chatId))?.sensitivity;
   const started = process.hrtime.bigint();
   const result = enforceManualPick({
     policy,
@@ -1287,7 +1288,8 @@ async function enforceModelClearance(draft) {
     models,
     modelId: requested,
     messages: draft.conversation,
-    storedLevel: (await draft.repository?.getChat?.(request.chatId))?.sensitivity?.level ?? null,
+    storedLevel: chatSensitivity?.level ?? null,
+    dismissedRules: chatSensitivity?.dismissedRules || [],
     override
   });
   recordRoutingAssessment({
@@ -1321,13 +1323,19 @@ async function enforceModelClearance(draft) {
   if (!result.pass) return null;
   // The model calls of this turn go only to models cleared for this level.
   draft.clearanceLevel = result.pass.heldLevel;
-  draft.sensitivityPatch = { level: result.pass.chatLevel, levels };
   const chosen = result.pass.override;
+  draft.sensitivityPatch = {
+    level: result.pass.chatLevel,
+    levels,
+    // Soft rules set aside stay aside for the rest of the chat.
+    ...(chosen?.rules?.length ? { dismissedRules: chosen.rules } : {})
+  };
   if (!chosen) return null;
   draft.clearanceOverride = {
     kind: chosen.kind,
     level: chosen.level,
     modelId: result.pass.modelId,
+    ...(chosen.rules?.length ? { rules: chosen.rules } : {}),
     ...(chosen.reason ? { reason: chosen.reason } : {}),
     at: new Date().toISOString()
   };

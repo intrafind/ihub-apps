@@ -122,6 +122,49 @@ test('anyone may set a soft rule aside with a reason; a hard rule stays', () => 
   assert.equal(hard.refusal.details.canDismiss, false);
 });
 
+test('a soft rule set aside stays aside for the later messages of the chat', () => {
+  const text = `Mail ${EMAILS.join(', ')}`;
+  const dismissed = pick({ text, override: { kind: 'dismiss', reason: 'Our own team' } });
+  assert.deepEqual(dismissed.pass.override.rules, ['many-emails']);
+  // The addresses are still in the conversation; the next message passes.
+  const next = enforceManualPick({
+    policy: policyOf(),
+    user: { id: 'u1', groups: [] },
+    app: null,
+    appId: 'desk',
+    models: MODELS,
+    modelId: CLOUD.id,
+    messages: [
+      { role: 'user', content: text },
+      { role: 'assistant', content: 'Done.' },
+      { role: 'user', content: 'Make it shorter' }
+    ],
+    storedLevel: 'public',
+    dismissedRules: dismissed.pass.override.rules
+  });
+  assert.equal(next.outcome, 'passed');
+  // A hard rule is never set aside, whatever the chat says.
+  const hard = pick({ text: `Pay ${VALID_IBAN}`, dismissedRules: ['iban'] });
+  assert.equal(hard.outcome, 'blocked');
+});
+
+test('a kept Send anyway does not cover a later message at a higher level', () => {
+  const policy = policyOf({ override: { groups: ['finance-experts'] } });
+  const expert = (text, level) =>
+    pick({
+      policy,
+      text,
+      groups: ['finance-experts'],
+      override: { kind: 'expert', reason: 'Test account', level }
+    });
+  assert.equal(expert(`Pay ${VALID_IBAN}`, 'confidential').outcome, 'overridden');
+  assert.equal(
+    expert(`Pay ${VALID_IBAN}`, 'internal').outcome,
+    'blocked',
+    'given for a lower level'
+  );
+});
+
 test('warn asks up to its level and blocks above it', () => {
   const policy = policyOf({ manualSelection: 'warn' });
   const internal = `Mail ${EMAILS.join(', ')}`;

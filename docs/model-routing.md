@@ -246,9 +246,10 @@ The ways out of a block, as the dialog offers them:
   The user checks it and sends it again.
 - **Send anyway**: members of an `override.groups` group are experts and may send to the picked
   model, with a reason when `reasonRequired` is on. It holds for the rest of the chat with that
-  model.
+  model, until the chat becomes more sensitive than it was. Then the user is asked again.
 - **The classification is wrong**: a rule with `"dismiss": "soft"` may be set aside by anyone, with
-  a reason. The chat then does not rise because of that rule. Rules are `hard` unless you say so;
+  a reason. The chat then does not rise because of that rule for the rest of the chat. Rules are
+  `hard` unless you say so;
   the shipped `many-emails` rule is soft. Minimum levels and the chat's earlier level are never set
   aside this way.
 

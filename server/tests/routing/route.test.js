@@ -323,6 +323,24 @@ describe("the chat's stored level", () => {
     });
     assert.equal(mergeSensitivity(undefined, null), null);
   });
+
+  it('adds up the soft rules set aside, and never drops them', () => {
+    const first = mergeSensitivity(undefined, {
+      level: 'public',
+      levels: order,
+      dismissedRules: ['many-emails']
+    });
+    assert.deepEqual(first, { level: 'public', dismissedRules: ['many-emails'] });
+    assert.deepEqual(mergeSensitivity(first, { level: 'internal', levels: order }), {
+      level: 'internal',
+      dismissedRules: ['many-emails']
+    });
+    assert.deepEqual(
+      mergeSensitivity(first, { level: 'public', levels: order, dismissedRules: ['phones'] })
+        .dismissedRules,
+      ['many-emails', 'phones']
+    );
+  });
 });
 
 describe('model calls while a routed turn runs', () => {
