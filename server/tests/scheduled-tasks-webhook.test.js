@@ -37,9 +37,11 @@ import {
   readWebhookHeaders,
   signWebhookCall,
   verifyWebhookSignature,
-  webhookRunId
+  webhookRunId,
+  webhookRunInput
 } from '../services/scheduler/tasks/taskWebhooks.js';
 import { FRAME_HEAD } from '../services/run/assemble/dataFrame.js';
+import { setRunExecutorForTests } from '../services/run/jobs/RunExecutor.js';
 import registerScheduledTaskRoutes from '../routes/scheduledTasks.js';
 import errorHandler from '../middleware/errorHandler.js';
 import tokenStorageService from '../services/TokenStorageService.js';
@@ -293,6 +295,21 @@ async function settle(task) {
   });
 }
 
+describe('task webhooks: the body of a call', () => {
+  it('takes only raw bytes as the body; a parsed body counts as none', () => {
+    const now = Date.parse('2026-12-21T12:00:00Z');
+    const raw = webhookRunInput(Buffer.from('{"a":1}'), { contentType: 'application/json', now });
+    assert.equal(raw.body, '{"a":1}');
+    assert.equal(raw.bytes, 7);
+    for (const parsed of [['a', 'b'], { a: 1 }, 'text', undefined]) {
+      const input = webhookRunInput(parsed, { contentType: ['text/plain'], now });
+      assert.equal(input.body, '');
+      assert.equal(input.bytes, 0);
+      assert.equal(input.contentType, null);
+    }
+  });
+});
+
 describe('task webhooks: the headers of a call', () => {
   const secret = 'test-secret';
   const now = Date.parse('2026-12-21T12:00:00Z');
@@ -401,13 +418,41 @@ describe('task webhooks: who adds one', () => {
     await cleanup(ada());
   });
 
+  it('lets only the owner rotate or remove it, and only an admin owner rotate it', async () => {
+    const { admin, task, webhook } = await webhookTask();
+    let error = await refusal(tasks.rotateTaskWebhookSecret(ada(), task.id, webhook.id));
+    assert.equal(error.code, 'TASK_NOT_FOUND', "another person's task is not found");
+    error = await refusal(tasks.deleteTaskWebhook(ada(), task.id, webhook.id));
+    assert.equal(error.code, 'TASK_NOT_FOUND');
+    // A webhook on the task of an owner who is no admin (an admin added it,
+    // and the owner lost the admin group since).
+    const adaTask = await tasks.createTask(ada(), taskInput());
+    const stored = await getScheduledTaskRepository().getTask(task.id);
+    await getScheduledTaskRepository().mutateTask(adaTask.id, current => ({
+      ...current,
+      webhook: stored.webhook
+    }));
+    error = await refusal(tasks.rotateTaskWebhookSecret(ada(), adaTask.id, webhook.id));
+    assert.equal(error.code, 'AGENT_IDENTITY_ADMIN_ONLY');
+    await tasks.deleteTaskWebhook(ada(), adaTask.id, webhook.id);
+    assert.equal((await getScheduledTaskRepository().getTask(adaTask.id)).webhook, undefined);
+    await cleanup(admin);
+    await cleanup(ada());
+  });
+
   it('drops the webhook when the task runs as another agent, and when it is removed', async () => {
     const { admin, task } = await webhookTask();
     const other = await identityAgent();
     await tasks.updateTask(admin, task.id, { agentId: other.id });
     assert.equal((await getScheduledTaskRepository().getTask(task.id)).webhook, undefined);
     const again = await tasks.createTaskWebhook(admin, task.id);
-    await tasks.deleteTaskWebhook(admin, task.id);
+    const stale = await refusal(tasks.deleteTaskWebhook(admin, task.id, 'wh-replaced-meanwhile'));
+    assert.equal(stale.code, 'WEBHOOK_NOT_FOUND', 'a stale removal leaves the new webhook');
+    assert.equal(
+      (await getScheduledTaskRepository().getTask(task.id)).webhook.id,
+      again.webhook.id
+    );
+    await tasks.deleteTaskWebhook(admin, task.id, again.webhook.id);
     assert.equal((await getScheduledTaskRepository().getTask(task.id)).webhook, undefined);
     assert.ok(again.webhook.id);
     await cleanup(admin);
@@ -519,6 +564,63 @@ describe('task webhooks: a call', () => {
     await cleanup(admin);
   });
 
+  it('acknowledges a second delivery only once the run is admitted', async () => {
+    const { admin, task, webhook, secret } = await webhookTask();
+    const body = '{"ticket":11}';
+    const headers = signed(secret, body);
+    let entered;
+    const firstSubmit = new Promise(resolve => {
+      entered = resolve;
+    });
+    let release;
+    const gate = new Promise(resolve => {
+      release = resolve;
+    });
+    const full = () =>
+      Object.assign(new Error('Too many runs are waiting'), { code: 'RUN_QUEUE_FULL' });
+    let submits = 0;
+    setRunExecutorForTests({
+      async submit() {
+        submits += 1;
+        if (submits === 1) {
+          entered();
+          await gate;
+        }
+        throw full();
+      }
+    });
+    try {
+      const first = refusal(call(task, webhook, headers, body));
+      await firstSubmit;
+      const second = await refusal(call(task, webhook, headers, body));
+      assert.equal(second.code, 'RUN_QUEUE_FULL', 'the duplicate is not acknowledged');
+      release();
+      assert.equal((await first).code, 'RUN_QUEUE_FULL');
+    } finally {
+      setRunExecutorForTests(null);
+    }
+    assert.equal((await runsOf(task)).length, 0);
+    await cleanup(admin);
+  });
+
+  it('keeps a run another delivery attached, even once the task is paused', async () => {
+    const { admin, task, webhook, secret } = await webhookTask();
+    const body = '{"ticket":12}';
+    const headers = signed(secret, body);
+    const accepted = await call(task, webhook, headers, body);
+    const key = `${webhook.id}__${nonceHashOf(headers[WEBHOOK_HEADERS.nonce]).slice(0, 48)}`;
+    const { getStorage, readFacet } = await import('../storage/bootstrap.js');
+    const documents = readFacet(getStorage(), 'documents');
+    const doc = await documents.get('trigger-nonces', key);
+    await documents.put('trigger-nonces', key, { ...doc.data, done: false }, { ownerId: 'system' });
+    await tasks.setTaskStatus(admin, task.id, 'paused');
+    const again = await call(task, webhook, headers, body);
+    assert.equal(again.run.id, accepted.run.id);
+    const runs = await runsOf(task);
+    assert.equal(runs.length, 1, 'the accepted run stays');
+    await cleanup(admin);
+  });
+
   it('starts nothing while the task runs or is paused, and the sender may deliver again', async () => {
     const { admin, task, webhook, secret } = await webhookTask();
     await tasks.requestRun(admin, task.id);
@@ -535,6 +637,35 @@ describe('task webhooks: a call', () => {
     const delivered = await call(task, webhook, headers, body);
     assert.equal(delivered.outcome, 'accepted', 'the same call is taken once the task is free');
     await cleanup(admin);
+  });
+
+  it('queues nothing when the webhook changes after the call was checked', async () => {
+    const changes = [
+      ({ admin, task, webhook }) => tasks.rotateTaskWebhookSecret(admin, task.id, webhook.id),
+      async ({ admin, task }) =>
+        tasks.updateTask(admin, task.id, { agentId: (await identityAgent()).id })
+    ];
+    const nonces = getWebhookNonceStore();
+    const claim = nonces.claim;
+    for (const change of changes) {
+      const setup = await webhookTask();
+      const body = '{"ticket":13}';
+      // Between the check of the call and its queueing.
+      nonces.claim = async function (...args) {
+        await change(setup);
+        return claim.apply(this, args);
+      };
+      try {
+        const error = await refusal(
+          call(setup.task, setup.webhook, signed(setup.secret, body), body)
+        );
+        assert.equal(error.code, 'WEBHOOK_NOT_FOUND');
+      } finally {
+        nonces.claim = claim;
+      }
+      assert.equal((await runsOf(setup.task)).length, 0, 'no run for a changed task');
+      await cleanup(setup.admin);
+    }
   });
 
   it('refuses the old secret once it was replaced', async () => {

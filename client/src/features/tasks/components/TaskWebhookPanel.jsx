@@ -35,7 +35,8 @@ function webhookAddress(taskId, webhookId) {
  *
  * @param {Object} props
  * @param {Object} props.task - The task as the API returns it.
- * @param {() => void} props.onChanged - Reload the task.
+ * @param {(webhook: Object|null) => void} props.onChanged - The task's webhook after a change
+ *   (null once removed); the page shows it and reloads the task.
  */
 export default function TaskWebhookPanel({ task, onChanged }) {
   const { t } = useTranslation();
@@ -49,14 +50,19 @@ export default function TaskWebhookPanel({ task, onChanged }) {
   if (!webhook && task.webhookAllowed !== true) return null;
   const address = webhook ? webhookAddress(task.id, webhook.id) : '';
 
-  const act = async (fn, { reveal = false } = {}) => {
+  // A confirmation names the webhook it was opened for: once the task shows
+  // another one, the dialog closes instead of acting on the new one.
+  const confirmingFor = kind =>
+    confirming?.kind === kind && Boolean(webhook) && confirming.webhookId === webhook.id;
+
+  const act = async (fn, { reveal = false, removed = false } = {}) => {
     setBusy(true);
     setError(null);
     try {
       const result = await fn();
       if (reveal && result?.secret) setRevealed(result.secret);
       setConfirming(null);
-      onChanged();
+      onChanged(removed ? null : result?.webhook || webhook);
     } catch (err) {
       setError(errorMessage(err, t('scheduledTasks.webhook.failed')));
     } finally {
@@ -102,7 +108,7 @@ export default function TaskWebhookPanel({ task, onChanged }) {
                 type="button"
                 className={button}
                 disabled={busy}
-                onClick={() => setConfirming('rotate')}
+                onClick={() => setConfirming({ kind: 'rotate', webhookId: webhook.id })}
               >
                 {t('scheduledTasks.webhook.rotate')}
               </button>
@@ -111,7 +117,7 @@ export default function TaskWebhookPanel({ task, onChanged }) {
               type="button"
               className={button}
               disabled={busy}
-              onClick={() => setConfirming('remove')}
+              onClick={() => setConfirming({ kind: 'remove', webhookId: webhook.id })}
             >
               {t('scheduledTasks.webhook.remove')}
             </button>
@@ -133,26 +139,30 @@ export default function TaskWebhookPanel({ task, onChanged }) {
       )}
       {error && !confirming && <p className="text-sm text-danger">{error}</p>}
       <ConfirmDialog
-        isOpen={confirming === 'rotate'}
+        isOpen={confirmingFor('rotate')}
         title={t('scheduledTasks.webhook.rotateTitle')}
         message={t('scheduledTasks.webhook.rotateMessage')}
         confirmLabel={t('scheduledTasks.webhook.rotate')}
         busy={busy}
         error={confirming ? error : null}
         onConfirm={() =>
-          act(() => rotateScheduledTaskWebhookSecret(task.id, webhook.id), { reveal: true })
+          act(() => rotateScheduledTaskWebhookSecret(task.id, confirming.webhookId), {
+            reveal: true
+          })
         }
         onDeny={() => setConfirming(null)}
       />
       <ConfirmDialog
-        isOpen={confirming === 'remove'}
+        isOpen={confirmingFor('remove')}
         title={t('scheduledTasks.webhook.removeTitle')}
         message={t('scheduledTasks.webhook.removeMessage')}
         confirmLabel={t('scheduledTasks.webhook.remove')}
         busy={busy}
         error={confirming ? error : null}
         danger
-        onConfirm={() => act(() => deleteScheduledTaskWebhook(task.id, webhook.id))}
+        onConfirm={() =>
+          act(() => deleteScheduledTaskWebhook(task.id, confirming.webhookId), { removed: true })
+        }
         onDeny={() => setConfirming(null)}
       />
       <SecretRevealDialog

@@ -52,7 +52,12 @@ import {
   learningOf
 } from '../../../shared/agentLearning.js';
 import { AGENT_LIMITS } from '../../../shared/agentDefinition.js';
-import { getAgentLessonStore, MAX_LESSONS_PER_AGENT, newLessonId } from './agentLessons.js';
+import {
+  getAgentLessonStore,
+  MAX_LESSONS_PER_AGENT,
+  newLessonId,
+  withAgentLearningLock
+} from './agentLessons.js';
 import { getAgentChatIndex } from './agentChats.js';
 import { chatIsTainted } from '../run/chatTaint.js';
 import { getAgentMemoryStore, MAX_MEMORY_CHARS } from './agentMemory.js';
@@ -491,6 +496,9 @@ export function learningModelOf(agent, user) {
 /** Agents whose pass is running in this process. */
 const running = new Set();
 
+/** A second pass of an agent is refused at once, on any worker. */
+const PASS_LOCK_WAIT_MS = 1;
+
 /**
  * One pass of the learning job over an agent's runs.
  *
@@ -516,7 +524,12 @@ export async function runLearningPass(agent, { user, trigger = 'schedule', now }
       'agent_learning.pass',
       { root: trigger === 'schedule', attributes: { 'ihub.agent_learning.trigger': trigger } },
       async span => {
-        const result = await pass(agent, { user, trigger, now: now ?? Date.now() }, deps);
+        const result = await withAgentLearningLock(
+          'pass',
+          agent.id,
+          () => pass(agent, { user, trigger, now: now ?? Date.now() }, deps),
+          { waitMs: PASS_LOCK_WAIT_MS }
+        );
         outcome = result.outcome;
         span.setAttributes({ 'ihub.agent_learning.outcome': outcome });
         return result;
@@ -595,28 +608,35 @@ async function pass(agent, { user, trigger, now }, deps) {
     minRuns: settings.minRuns,
     windowDays: settings.windowDays
   });
-  // The owner may have decided a lesson during the model call: such a lesson
-  // is kept as decided, never written back or removed with this pass's copy.
-  const decidedMeanwhile = async (id, before) => {
-    const stored = await store.get(agent.id, id);
-    return DECIDED.has(stored?.status) && stored.status !== before?.status;
-  };
-  const before = new Map(lessons.map(lesson => [lesson.id, lesson]));
-  for (const id of merged.removed) {
-    if (!(await decidedMeanwhile(id, before.get(id)))) await store.remove(agent.id, id);
-  }
-  for (const lesson of merged.lessons) {
-    if (!merged.changed.has(lesson.id)) continue;
-    if (await decidedMeanwhile(lesson.id, before.get(lesson.id))) continue;
-    await store.put(lesson);
-  }
   const outcome =
     runs.length === 0 ? 'no_runs' : merged.proposed.length > 0 ? 'proposed' : 'nothing_found';
-  await store.putState(agent.id, {
-    lastPassAt: new Date(now).toISOString(),
-    lastOutcome: outcome,
-    lastTrigger: trigger
+  // The writes hold the lease that decisions and the deletion of the agent
+  // hold too: a lesson the owner decided during the model call is kept as
+  // decided, and an agent deleted meanwhile gets nothing back.
+  const kept = await withAgentLearningLock('lessons', agent.id, async () => {
+    const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();
+    if (!(await repo.get(agent.id))) return false;
+    const decidedMeanwhile = async (id, before) => {
+      const stored = await store.get(agent.id, id);
+      return DECIDED.has(stored?.status) && stored.status !== before?.status;
+    };
+    const before = new Map(lessons.map(lesson => [lesson.id, lesson]));
+    for (const id of merged.removed) {
+      if (!(await decidedMeanwhile(id, before.get(id)))) await store.remove(agent.id, id);
+    }
+    for (const lesson of merged.lessons) {
+      if (!merged.changed.has(lesson.id)) continue;
+      if (await decidedMeanwhile(lesson.id, before.get(lesson.id))) continue;
+      await store.put(lesson);
+    }
+    await store.putState(agent.id, {
+      lastPassAt: new Date(now).toISOString(),
+      lastOutcome: outcome,
+      lastTrigger: trigger
+    });
+    return true;
   });
+  if (!kept) return { outcome: 'failed', proposed: 0, found: findings.length, runs: runs.length };
   return {
     outcome,
     proposed: merged.proposed.length,
@@ -642,11 +662,19 @@ async function pass(agent, { user, trigger, now }, deps) {
  * @returns {Promise<{lesson: Object, agent: Object}>}
  * @throws {ServiceError} `LESSON_NOT_FOUND`, `LESSON_DECIDED`, `LESSON_DOES_NOT_FIT`
  */
-export async function decideLesson(
+export async function decideLesson(agent, lessonId, params, deps = {}) {
+  // One decision of the agent's lessons at a time, and none while a pass
+  // writes: the status check, the change and the decision go together.
+  return withAgentLearningLock('lessons', agent.id, () =>
+    decideLocked(agent, lessonId, params, deps)
+  );
+}
+
+async function decideLocked(
   agent,
   lessonId,
   { decision, text, actor, repo, maxVersions = 0 },
-  deps = {}
+  deps
 ) {
   const store = deps.store || getAgentLessonStore();
   const lesson = await store.get(agent.id, lessonId);
@@ -672,7 +700,12 @@ export async function decideLesson(
   if (!finalText) throw new ServiceError('VALIDATION_FAILED', 'The lesson cannot be empty');
   let updatedAgent = agent;
   let applied = {};
-  if (lesson.kind === 'instruction') {
+  // An approval whose decision was not stored (a failed write after the
+  // change) is repeated without adding the text a second time.
+  if (lesson.kind === 'instruction' && (await instructionsHold(repo, agent.id, finalText))) {
+    updatedAgent = (await repo.get(agent.id)) || agent;
+    applied = { appliedVersion: updatedAgent?.version ?? null };
+  } else if (lesson.kind === 'instruction') {
     const { agentContentSchema } = await import('../../validators/agentDefinitionSchema.js');
     updatedAgent = await repo.update(
       agent.id,
@@ -691,21 +724,25 @@ export async function decideLesson(
     const memoryStore = deps.memoryStore || getAgentMemoryStore();
     const memory = await memoryStore.get(agent.id);
     const before = String(memory.body || '').trimEnd();
-    const body = before ? `${before}\n- ${finalText}` : `- ${finalText}`;
-    if (body.length > MAX_MEMORY_CHARS) {
-      throw new ServiceError('LESSON_DOES_NOT_FIT', 'The memory would get too long');
-    }
-    try {
-      const stored = await memoryStore.put(agent.id, body, {
-        actor,
-        expectedVersion: memory.version
-      });
-      applied = { appliedMemoryVersion: stored?.version ?? null };
-    } catch (error) {
-      if (error?.code === 'VERSION_CONFLICT' || error?.code === 'ETAG_MISMATCH') {
-        throw new ServiceError('VERSION_CONFLICT', 'The memory was changed in the meantime');
+    if (before.split('\n').includes(`- ${finalText}`)) {
+      applied = { appliedMemoryVersion: memory.version ?? null };
+    } else {
+      const body = before ? `${before}\n- ${finalText}` : `- ${finalText}`;
+      if (body.length > MAX_MEMORY_CHARS) {
+        throw new ServiceError('LESSON_DOES_NOT_FIT', 'The memory would get too long');
       }
-      throw error;
+      try {
+        const stored = await memoryStore.put(agent.id, body, {
+          actor,
+          expectedVersion: memory.version
+        });
+        applied = { appliedMemoryVersion: stored?.version ?? null };
+      } catch (error) {
+        if (error?.code === 'VERSION_CONFLICT' || error?.code === 'ETAG_MISMATCH') {
+          throw new ServiceError('VERSION_CONFLICT', 'The memory was changed in the meantime');
+        }
+        throw error;
+      }
     }
   }
   const updated = {
@@ -718,6 +755,15 @@ export async function decideLesson(
   };
   await store.put(updated);
   return { lesson: updated, agent: updatedAgent || agent };
+}
+
+/** Whether the agent's instructions hold the text as a paragraph of its own already. */
+async function instructionsHold(repo, agentId, text) {
+  const current = await repo.get(agentId);
+  const paragraphs = String(current?.content?.instructions || '')
+    .split(/\n\s*\n/)
+    .map(part => part.trim());
+  return paragraphs.includes(text.trim());
 }
 
 /**

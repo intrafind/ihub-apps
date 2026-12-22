@@ -168,13 +168,25 @@ export const fetchAgentLessons = agentId =>
   call(() => apiClient.get(`${agentPath(agentId)}/lessons`));
 
 /**
+ * How long a request to look for lessons may take: the server's pass may take
+ * two minutes for its model call, plus reading the runs and storing results.
+ */
+const COLLECT_LESSONS_TIMEOUT_MS = 180_000;
+
+/**
  * Look for lessons in the agent's runs now: `{ outcome, proposed, found, runs }`.
  *
  * @param {string} agentId
  * @returns {Promise<Object>}
  */
 export const collectAgentLessons = agentId =>
-  call(() => apiClient.post(`${agentPath(agentId)}/lessons/_collect`, {}));
+  call(() =>
+    apiClient.post(
+      `${agentPath(agentId)}/lessons/_collect`,
+      {},
+      { timeout: COLLECT_LESSONS_TIMEOUT_MS }
+    )
+  );
 
 /**
  * Approve a lesson, with the text as the owner edited it.

@@ -468,11 +468,7 @@ export default function registerScheduledTaskRoutes(app) {
 
   app.delete(`${base}/:taskId/webhooks/:webhookId`, ...guard, async (req, res) => {
     assertValidId(req.params.taskId, 'task');
-    const task = await tasks.getTask(req.user, req.params.taskId);
-    if (task.webhook?.id !== req.params.webhookId) {
-      throw new ServiceError('WEBHOOK_NOT_FOUND', 'Webhook not found');
-    }
-    await tasks.deleteTaskWebhook(req.user, req.params.taskId);
+    await tasks.deleteTaskWebhook(req.user, req.params.taskId, req.params.webhookId);
     audit(req, 'delete', req.params.taskId, 'Removed the webhook of the scheduled task');
     res.status(204).end();
   });

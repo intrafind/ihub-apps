@@ -349,6 +349,15 @@ describe('a scheduled task that runs as an agent', () => {
     const system2 = systemOf(next.requests[0]);
     assert.match(system2, /previous run of this scheduled task/);
     assert.match(system2, /<previous_result>\nThree items\.\n<\/previous_result>/);
+
+    // A result a tainted run wrote does not reach the next run; its status does.
+    await getChatRepository().updateChat(run2.chatId, { taintedAt: new Date().toISOString() });
+    const third = await tasks.requestRun(user, task.id);
+    const last = scriptedChatService([openaiText(['Once more.'])]);
+    await executeTaskRun({ taskId: task.id, runId: third.id }, { chatService: last.service });
+    const system3 = systemOf(last.requests[0]);
+    assert.match(system3, /previous run of this scheduled task/);
+    assert.doesNotMatch(system3, /<previous_result>/);
     await cleanup(user);
   });
 
