@@ -1259,7 +1259,9 @@ export class LLMClient {
           : this.contentGuardrails.createOutputFilter(guardrailCall);
         // Model checks (#4435) read the request beside this call, as it is
         // sent: nothing waits for them, and a stop of the caller ends them.
-        if (!params.guardrailCall) {
+        // Utility calls (title, routing judge, goal check, compaction) carry
+        // the person's text again: the conversation's own call checks it.
+        if (!params.guardrailCall && telemetry.kind !== 'utility') {
           try {
             this.contentGuardrails.startModelChecks?.({
               ...guardrailCall,

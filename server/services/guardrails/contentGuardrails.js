@@ -401,7 +401,12 @@ export function createContentGuardrails(deps = {}) {
         part => scopes.has(part.part) && typeof part.text === 'string' && part.text
       );
       if (parts.length === 0) return null;
-      const key = runId ? `${runId}|${identityOf()}|${hashParts(parts)}` : null;
+      // Like `checkInput`: the nodes of a workflow share a run, not an app or a model.
+      const applied = guardrails
+        .map(guardrail => guardrail.id)
+        .sort((a, b) => a.localeCompare(b))
+        .join(',');
+      const key = runId ? `${runId}|${identityOf()}|${applied}|${hashParts(parts)}` : null;
       if (key) {
         if (modelCheckStarted.has(key)) return null;
         modelCheckStarted.set(key, true);

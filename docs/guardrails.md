@@ -421,8 +421,9 @@ chats checked** to keep the cost down while you try a model.
 **What is recorded.** A flag writes an event with the categories, the model's confidence and the
 time it took, never the text, the rule or what the model wrote. **Usage Reports → Safety** shows
 these events with the detector **Model check**. A check that fails or runs out of time is recorded
-as such; the guardrail's **If the check fails or runs out of time** setting decides, and an
-observing guardrail lets the text through. `ihub.guardrail.model_check.calls` and
+as such. While a model check only observes, a failed check always lets the text through: **Refuse
+the message** cannot be chosen. Chat titles, the routing judge and other helper calls are not
+checked again: the check of the conversation's own call covers them. `ihub.guardrail.model_check.calls` and
 `ihub.guardrail.model_check.duration` count and time the checks by outcome; see
 [Telemetry](telemetry.md).
 

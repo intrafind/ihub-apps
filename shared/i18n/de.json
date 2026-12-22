@@ -11700,6 +11700,7 @@
         "onError": "Wenn die Prüfung fehlschlägt oder zu lange dauert",
         "onErrorOpen": "Nachricht durchlassen",
         "onErrorClosed": "Nachricht ablehnen",
+        "onErrorModelCheck": "Eine Modellprüfung beobachtet nur: Eine fehlgeschlagene Prüfung lehnt nichts ab.",
         "unattended": "Wo niemand auf eine Warnung antworten kann (Workflows, geplante Aufgaben, die API)",
         "unattendedObserve": "Nur protokollieren",
         "unattendedBlock": "Den Aufruf blockieren",

@@ -496,6 +496,15 @@ export const guardrailSchema = z
           message: 'A model check observes for now: warning and blocking follow'
         });
       }
+      // Observing refuses nothing, also when the check fails: a closed
+      // guardrail would withhold tool results on a timeout.
+      if (guardrail.onError === 'closed') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['onError'],
+          message: 'A model check observes for now: a failed check lets the message through'
+        });
+      }
     }
     const webhooks = guardrail.detectors.filter(detector => detector.type === 'webhook');
     if (webhooks.length > GUARDRAIL_LIMITS.webhooks) {

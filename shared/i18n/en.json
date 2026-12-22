@@ -11146,6 +11146,7 @@
         "onError": "If the check fails or runs out of time",
         "onErrorOpen": "Let the message through",
         "onErrorClosed": "Refuse the message",
+        "onErrorModelCheck": "A model check only observes: a failed check refuses nothing.",
         "unattended": "Where nobody can answer a warning (workflows, scheduled tasks, the API)",
         "unattendedObserve": "Only record it",
         "unattendedBlock": "Block the call",

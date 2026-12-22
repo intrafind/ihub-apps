@@ -178,6 +178,8 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
       ],
       stages: stages.length ? stages : ['input'],
       action: 'observe',
+      // It only observes: a failed check refuses nothing.
+      onError: 'open',
       browser: { ...(value.browser || {}), enabled: false, mode: value.browser?.mode || 'test' }
     });
   };
@@ -835,6 +837,15 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
             current={onError}
             onChange={next => set({ onError: next })}
             label={t('admin.guardrails.edit.onErrorClosed', 'Refuse the message')}
+            disabled={hasModelCheck}
+            hint={
+              hasModelCheck
+                ? t(
+                    'admin.guardrails.edit.onErrorModelCheck',
+                    'A model check only observes: a failed check refuses nothing.'
+                  )
+                : undefined
+            }
           />
         </fieldset>
         {value.action !== 'mask' && (
