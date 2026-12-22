@@ -18,15 +18,18 @@
  * @module services/agents/agentResolution
  */
 import configCache from '../../configCache.js';
+import { canUserAccessResource } from '../../utils/authorization.js';
 import logger from '../../utils/logger.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { mayUseAgents } from './agentAccess.js';
-import { getAgentRepository } from './AgentRepository.js';
+import { getAgentRepository, isProvidedAgent } from './AgentRepository.js';
+import { applyUserSettings, getAgentUserSettingsStore } from './agentUserSettings.js';
 import { getAgentMemoryStore } from './agentMemory.js';
 import { getAgentChatIndex } from './agentChats.js';
 import { assembleAgentApp } from '../run/assemble/fromAgent.js';
 import { agentPermissions, lookupAgentOwner } from './agentSharing.js';
 import { effectiveGroups } from '../prompts/userPromptAccess.js';
+import { hasOwnIdentity, identityIdOf, isGrantedChatAccess } from './agentIdentity.js';
 import { resolveChatOwner } from '../chat/chatOwner.js';
 import runLog from '../loop/RunLog.js';
 import { userAppCatalog } from '../userApps/userAppResolution.js';
@@ -118,6 +121,16 @@ export function agentAccessFor(agent, user, { lookupOwner = lookupAgentOwner } =
   if (isAgentOwner(agent, user)) {
     return { permissions: agentPermissions(agent, user), owner: user };
   }
+  if (isProvidedAgent(agent)) {
+    // A provided agent runs as the person who uses it, with their rights.
+    const permissions = agentPermissions(agent, user, { groups: effectiveGroups(user) });
+    if (!permissions.canView && isGrantedChatAccess(agent, user)) {
+      // Named in the chat access of its own identity: sees the agent and reads
+      // the identity's chats, but does not use it.
+      return { permissions: { ...permissions, canView: true, access: 'chatAccess' }, owner: null };
+    }
+    return { permissions, owner: permissions.canUse ? user : null };
+  }
   const info = lookupOwner(agent);
   const permissions = agentPermissions(agent, user, {
     groups: effectiveGroups(user),
@@ -126,7 +139,11 @@ export function agentAccessFor(agent, user, { lookupOwner = lookupAgentOwner } =
   return { permissions, owner: info.principal || null };
 }
 
-async function resolve(agentId, user, { repository, memoryStore, index, lookupOwner }) {
+async function resolve(
+  agentId,
+  user,
+  { repository, memoryStore, index, lookupOwner, settingsStore }
+) {
   if (!isAgentId(agentId) || !mayUseAgents(user)) return null;
   const repo = repository || getAgentRepository();
   if (!repo.isAvailable()) return null;
@@ -141,6 +158,8 @@ async function resolve(agentId, user, { repository, memoryStore, index, lookupOw
   const { permissions, owner } = agentAccessFor(agent, user, { lookupOwner });
   if (!permissions.canUse || !owner) return null;
   const member = !permissions.isOwner;
+  const provided = isProvidedAgent(agent);
+  if (provided) agent = await withUserSettings(agent, user, settingsStore);
 
   const chatOwnerIds = await chatOwnerIdsOf(user);
   const [memory, entries, chatOwnerId, catalog] = await Promise.all([
@@ -151,7 +170,7 @@ async function resolve(agentId, user, { repository, memoryStore, index, lookupOw
     (index || getAgentChatIndex()).list(agentId, { ownerIds: chatOwnerIds }).catch(() => []),
     chatOwnerIdOf(user),
     userAppCatalog({
-      owner: member ? owner : user,
+      owner: member && !provided ? owner : user,
       runner: user,
       content: { capabilities: { projects: agent.content?.tools?.projects || [] } }
     })
@@ -166,7 +185,8 @@ async function resolve(agentId, user, { repository, memoryStore, index, lookupOw
     );
   }
   const { app, capabilities, approval } = assembleAgentApp(agent, {
-    owner: member ? owner : user,
+    // A provided agent's owner is the person who runs it.
+    owner: member && !provided ? owner : user,
     ...(member ? { runner: user } : {}),
     catalog,
     memory,
@@ -185,6 +205,65 @@ async function resolve(agentId, user, { repository, memoryStore, index, lookupOw
       access: permissions.access
     }
   };
+}
+
+/**
+ * What a scheduled run of an agent with its own identity runs: the agent
+ * assembled for that identity, with the identity's memory and chats. Not a
+ * share decision: only the run of an admin's task gets here
+ * (`scheduler/tasks/taskExecution.js`).
+ *
+ * @param {Object} agent - The stored agent, with its own identity.
+ * @param {Object} identity - The identity's resolved principal (`agentIdentity.resolveAgentIdentity`).
+ * @param {Object} [stores]
+ * @returns {Promise<Object|null>} the shape of {@link resolveAgentForChat}
+ */
+export async function resolveAgentAsIdentity(agent, identity, { memoryStore, index } = {}) {
+  if (!hasOwnIdentity(agent) || identity?.id !== identityIdOf(agent.id)) return null;
+  const chatOwnerId = await chatOwnerIdOf(identity);
+  const [memory, entries, catalog] = await Promise.all([
+    (memoryStore || getAgentMemoryStore())
+      .get(agent.id, { memberId: String(identity.id) })
+      .catch(() => null),
+    (index || getAgentChatIndex())
+      .list(agent.id, { ownerIds: chatOwnerId ? [chatOwnerId] : [] })
+      .catch(() => []),
+    userAppCatalog({
+      owner: identity,
+      runner: identity,
+      content: { capabilities: { projects: agent.content?.tools?.projects || [] } }
+    })
+  ]);
+  const { app, capabilities, approval } = assembleAgentApp(agent, {
+    owner: identity,
+    runner: identity,
+    catalog,
+    memory,
+    entries: entriesOf(entries, chatOwnerId),
+    models: configCache.getModels()?.data || [],
+    userAppSettings: currentUserAppSettings()
+  });
+  return {
+    app,
+    userApp: null,
+    agent: { record: agent, version: agent.version, capabilities, approval, access: 'identity' }
+  };
+}
+
+/**
+ * A provided agent with the person's own values for the fields its publisher
+ * left open: a model only while the person may still use it.
+ */
+async function withUserSettings(agent, user, settingsStore) {
+  const open = agent.userSettableFields || [];
+  if (open.length === 0) return agent;
+  const settings = await (settingsStore || getAgentUserSettingsStore())
+    .get(agent.id, String(user.id))
+    .catch(() => null);
+  if (!settings) return agent;
+  const usable = { ...settings };
+  if (usable.model && !canUserAccessResource(user, 'models', usable.model)) delete usable.model;
+  return { ...agent, content: applyUserSettings(agent.content, open, usable) };
 }
 
 /**

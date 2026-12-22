@@ -139,6 +139,10 @@ let bypassLogged = false;
  * personal API key is typed as a client, so its runs are unattended for
  * approvals, but the person behind it is the one who asked.
  *
+ * The own identity of the run's agent (`agents/agentIdentity.js`) runs only
+ * the scheduled tasks an admin attached to it: it is never present, and needs
+ * no permission for unattended work of its own.
+ *
  * @param {Readonly<Object>} context - The run context.
  * @param {Object} [options]
  * @param {Object} [options.featureConfig] - Saved feature flags, for tests.
@@ -146,8 +150,11 @@ let bypassLogged = false;
  */
 export function refusalOfAgentRun(context, { featureConfig } = {}) {
   if (!context?.agentId) return null;
+  const ownIdentity =
+    context.principal?.agentIdentity?.agentId === context.agentId &&
+    (context.origin === 'schedule' || context.origin === 'webhook');
   return agentRunRefusal(context.principal, {
-    unattended: context.origin !== 'person',
+    unattended: context.origin !== 'person' && !ownIdentity,
     featureConfig
   });
 }

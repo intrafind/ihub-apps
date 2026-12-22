@@ -1,0 +1,680 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Admin → Agents — `/api/admin/agents`: provided agents, which a publisher
+ * makes for the people in chosen groups (feature `agents`, group permission
+ * `publishAgents`; `adminAccess` implies it).
+ *
+ * A provided agent belongs to the installation, not to its publisher
+ * (`AgentRepository.PROVIDED_OWNER_ID`). Each person in its access groups
+ * finds it on `/agents` and runs it as themselves: with their own rights,
+ * connections, chats, memory and usage. The publisher may leave the model
+ * and the skills switch open to them (`userSettableFields`).
+ *
+ * | Route | Answers |
+ * | --- | --- |
+ * | `GET /api/admin/agents` | `{ items, nextCursor }`, newest change first |
+ * | `POST /api/admin/agents` | 201 with the agent and its `Location` |
+ * | `GET /api/admin/agents/access-groups` | `{ items, nextCursor }`: the groups an agent can be given to |
+ * | `GET /api/admin/agents/{agentId}` | the agent, with what goes when it is deleted (`counts`) |
+ * | `PATCH /api/admin/agents/{agentId}` | the agent after the change |
+ * | `DELETE /api/admin/agents/{agentId}` | 204 |
+ * | `GET /api/admin/agents/{agentId}/versions` | `{ items, nextCursor }`, newest first |
+ *
+ * Only an admin (`adminAccess`) sets `identity` (the agent's scheduled runs
+ * act as the agent itself, `agents/agentIdentity.js`) and `chatAccess` (who
+ * reads the chats of that identity and answers its questions); a publisher
+ * without admin access gets `AGENT_IDENTITY_ADMIN_ONLY`. Refused for everyone:
+ * `triggers` (not built yet) and the mode `fixed` (it follows a personal
+ * workflow, which the people who use the agent cannot run).
+ *
+ * | `GET /api/admin/agents/identity-groups` | `{ items, nextCursor }`: the groups an identity can act with (admin only) |
+ *
+ * @module routes/admin/agentDefinitions
+ */
+import { z } from 'zod';
+import configCache from '../../configCache.js';
+import { requireFeature } from '../../featureRegistry.js';
+import { publishAgentsAuth } from '../../middleware/publishAgentsAuth.js';
+import { buildServerPath } from '../../utils/basePath.js';
+import { ServiceError } from '../../utils/ServiceError.js';
+import { sendCreated, segment } from '../../utils/created.js';
+import { logAudit } from '../../services/AuditLogService.js';
+import {
+  enhanceUserWithPermissions,
+  isAdmin,
+  loadGroupsConfiguration
+} from '../../utils/authorization.js';
+import { AGENTS_FEATURE, mayPublishAgents } from '../../services/agents/agentAccess.js';
+import {
+  PROVIDED_OWNER,
+  PROVIDED_OWNER_ID,
+  getAgentRepository,
+  isProvidedAgent
+} from '../../services/agents/AgentRepository.js';
+import { currentAgentSettings } from '../../services/agents/agentSettings.js';
+import { agentView } from '../../services/agents/agentView.js';
+import { getAgentChatIndex } from '../../services/agents/agentChats.js';
+import { deleteAgentChat, deleteAgentWithData } from '../../services/agents/agentDeletion.js';
+import { USER_SETTABLE_FIELDS } from '../../services/agents/agentUserSettings.js';
+import {
+  IDENTITY_LIMIT_WINDOWS,
+  assignableIdentityGroups,
+  defaultIdentityUsageLimits,
+  hasOwnIdentity,
+  identityGroupProblem,
+  identityIdOf,
+  identityUsageLimits
+} from '../../services/agents/agentIdentity.js';
+import { consentView } from '../../services/agents/consent.js';
+import { getChatRepository } from '../../services/chat/ChatRepository.js';
+import { resolveChatOwner } from '../../services/chat/chatOwner.js';
+import runLog from '../../services/loop/RunLog.js';
+import { AGENT_CONTENT_KEYS, agentContentSchema } from '../../validators/agentDefinitionSchema.js';
+import { isAgentId } from '../../../shared/agentDefinition.js';
+import { findUserByIdentifier, loadUsers } from '../../utils/userManager.js';
+import { localUsersFile } from '../../utils/contentsPath.js';
+
+const NOT_FOUND = 'Agent not found';
+
+/** Fields no provided agent can have yet. */
+export const FIELDS_NOT_YET_ALLOWED = Object.freeze(['triggers']);
+
+/** Fields only an admin sets. */
+export const ADMIN_ONLY_FIELDS = Object.freeze(['identity', 'chatAccess']);
+
+/** The most groups an identity acts with, and the most users and groups with chat access. */
+const MAX_IDENTITY_GROUPS = 50;
+const MAX_CHAT_ACCESS = 200;
+
+/** Groups a provided agent can never reach. */
+const UNREACHABLE_GROUPS = Object.freeze(['anonymous']);
+
+/** The most access groups on one provided agent. */
+const MAX_ACCESS_GROUPS = 100;
+
+/** The publishing settings a body may carry beside the content. */
+const publishingShape = {
+  access: z
+    .object({
+      groups: z.array(z.string().trim().min(1).max(200)).max(MAX_ACCESS_GROUPS)
+    })
+    .strict()
+    .optional(),
+  userSettableFields: z
+    .array(z.enum(USER_SETTABLE_FIELDS))
+    .max(USER_SETTABLE_FIELDS.length)
+    .optional(),
+  // `null` takes the own identity away (and the chat access with it).
+  identity: z
+    .object({
+      mode: z.literal('own'),
+      groups: z.array(z.string().trim().min(1).max(200)).min(1).max(MAX_IDENTITY_GROUPS),
+      usageLimits: z
+        .object(
+          Object.fromEntries(
+            IDENTITY_LIMIT_WINDOWS.map(window => [window, z.number().int().min(-1).optional()])
+          )
+        )
+        .strict()
+        .optional()
+    })
+    .strict()
+    .nullable()
+    .optional(),
+  chatAccess: z
+    .object({
+      users: z.array(z.string().trim().min(1).max(200)).max(MAX_CHAT_ACCESS).default([]),
+      groups: z.array(z.string().trim().min(1).max(200)).max(MAX_CHAT_ACCESS).default([])
+    })
+    .strict()
+    .optional()
+};
+
+/** The caller's rights and the repository; refuses who may not publish agents. */
+function requirePublisher(req) {
+  const platform = configCache.getPlatform?.() || {};
+  if (req.user && !req.user.permissions) {
+    req.user = enhanceUserWithPermissions(req.user, platform.auth || {}, platform);
+  }
+  if (!mayPublishAgents(req.user)) {
+    throw new ServiceError('AGENTS_NOT_ALLOWED', 'You may not publish agents');
+  }
+  const repo = getAgentRepository();
+  if (!repo.isAvailable()) throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
+  return { repo, settings: currentAgentSettings() };
+}
+
+/** The provided agent under `req.params.agentId`; a 404 for anything else. */
+async function loadProvided(req, repo) {
+  const { agentId } = req.params;
+  if (!isAgentId(agentId)) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+  const agent = await repo.get(agentId);
+  if (!isProvidedAgent(agent)) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+  return agent;
+}
+
+function refuse(path, message) {
+  throw new ServiceError('VALIDATION_FAILED', message, {
+    details: [{ path, code: 'NOT_ALLOWED', message }]
+  });
+}
+
+/** Every key a body may carry. */
+const KNOWN_KEYS = new Set([
+  ...AGENT_CONTENT_KEYS,
+  ...Object.keys(publishingShape),
+  'expectedVersion'
+]);
+
+/**
+ * Refuse the fields no provided agent has yet, whoever asks, any key no
+ * provided agent has, and the admin-only fields from a publisher who is no admin.
+ */
+function assertNoIdentityFields(body, user) {
+  const named = FIELDS_NOT_YET_ALLOWED.filter(field => body?.[field] !== undefined);
+  const unknown = Object.keys(body || {}).filter(
+    key => !KNOWN_KEYS.has(key) && !FIELDS_NOT_YET_ALLOWED.includes(key)
+  );
+  if (unknown.length > 0) {
+    throw new ServiceError('VALIDATION_FAILED', 'Unknown field', {
+      details: unknown.map(path => ({ path, code: 'UNKNOWN_FIELD', message: 'Unknown field' }))
+    });
+  }
+  const adminOnly = ADMIN_ONLY_FIELDS.filter(field => body?.[field] !== undefined);
+  if (adminOnly.length > 0 && !isAdmin(user)) {
+    throw new ServiceError(
+      'AGENT_IDENTITY_ADMIN_ONLY',
+      'Only an administrator gives an agent its own identity or names who reads its chats'
+    );
+  }
+  if (named.length === 0) return;
+  throw new ServiceError('VALIDATION_FAILED', 'This field cannot be set on a provided agent yet', {
+    details: named.map(path => ({
+      path,
+      code: 'NOT_ALLOWED',
+      message: 'This field cannot be set on a provided agent yet'
+    }))
+  });
+}
+
+/** Refuse what a provided agent cannot do: follow a personal workflow, name an unknown model. */
+function assertProvidable(content) {
+  if (content.mode === 'fixed') {
+    refuse('mode', 'A provided agent cannot follow a personal workflow');
+  }
+  if (content.model) {
+    const { data: models = [] } = configCache.getModels?.() || {};
+    if (!models.some(model => model?.id === content.model && model.enabled !== false)) {
+      refuse('model', 'No enabled model of this id');
+    }
+  }
+}
+
+/** The access groups as shares, each checked against the group configuration. */
+function accessShares(groups) {
+  let config;
+  try {
+    config = loadGroupsConfiguration()?.groups || {};
+  } catch {
+    config = {};
+  }
+  const shares = [];
+  for (const id of [...new Set(groups)]) {
+    if (!Object.hasOwn(config, id) || UNREACHABLE_GROUPS.includes(id)) {
+      refuse('access.groups', `Unknown group: ${id}`);
+    }
+    shares.push({ type: 'group', id, name: config[id]?.name || id, permission: 'use' });
+  }
+  return shares;
+}
+
+/** The identity as stored: its groups checked, none twice. */
+function identityOf(input) {
+  const groups = loadGroups();
+  const ids = [...new Set(input.groups)];
+  for (const id of ids) {
+    const problem = identityGroupProblem(id, groups);
+    if (problem === 'admin') {
+      refuse('identity.groups', `A group that grants admin rights cannot be given: ${id}`);
+    }
+    if (problem) refuse('identity.groups', `Unknown group: ${id}`);
+  }
+  return {
+    mode: 'own',
+    groups: ids,
+    ...(input.usageLimits && Object.keys(input.usageLimits).length > 0
+      ? { usageLimits: { ...input.usageLimits } }
+      : {})
+  };
+}
+
+/** Who reads the identity's chats, as stored: known groups and known users only, none twice. */
+function chatAccessOf(input) {
+  const groups = loadGroups();
+  const groupIds = [...new Set(input.groups)];
+  for (const id of groupIds) {
+    if (!Object.hasOwn(groups, id) || UNREACHABLE_GROUPS.includes(id)) {
+      refuse('chatAccess.groups', `Unknown group: ${id}`);
+    }
+  }
+  const usersConfig = usersConfigOf();
+  const unknown = [];
+  const userIds = input.users.map((entry, index) => {
+    const id = userIdOf(entry, usersConfig);
+    if (!id) unknown.push({ entry, index });
+    return id;
+  });
+  if (unknown.length > 0) {
+    // A name that matches nobody would be stored as typed and never match a
+    // person who signs in later (their id is not what was typed): refuse it.
+    throw new ServiceError(
+      'VALIDATION_FAILED',
+      `Unknown users: ${unknown.map(({ entry }) => entry).join(', ')}`,
+      {
+        details: unknown.map(({ entry, index }) => ({
+          path: `chatAccess.users.${index}`,
+          code: 'NOT_FOUND',
+          message: `No user with this id, user name or email has signed in yet: ${entry}`
+        }))
+      }
+    );
+  }
+  return { users: [...new Set(userIds)], groups: groupIds };
+}
+
+/** The users file, as the user admin page reads it. */
+function usersConfigOf() {
+  const platform = configCache.getPlatform() || {};
+  return loadUsers(localUsersFile(platform.localAuth)) || {};
+}
+
+/**
+ * A person named in the chat access, as their user id: a known id stays, a
+ * user name or email of a known user becomes its id. Null for anyone else.
+ */
+function userIdOf(entry, usersConfig = usersConfigOf()) {
+  if (Object.hasOwn(usersConfig.users || {}, entry)) return entry;
+  return findUserByIdentifier(usersConfig, entry)?.id || null;
+}
+
+/** The readers of the chat access as the form shows them: a user name or email, not an id. */
+function readersOf(userIds) {
+  const users = usersConfigOf().users || {};
+  return userIds.map(id => {
+    const user = Object.hasOwn(users, id) ? users[id] : null;
+    return { id, label: user?.username || user?.email || id };
+  });
+}
+
+function loadGroups() {
+  try {
+    return loadGroupsConfiguration()?.groups || {};
+  } catch {
+    return {};
+  }
+}
+
+/** What an admin sets in `identity` and `chatAccess`, checked; undefined when the body sets neither. */
+function identityChange(body, current) {
+  if (body.identity === undefined && body.chatAccess === undefined) return undefined;
+  if (body.identity === null) return { identity: null };
+  const identity = body.identity ? identityOf(body.identity) : current?.identity;
+  if (!identity) {
+    refuse('chatAccess', 'Only an agent with its own identity has chat access');
+  }
+  return {
+    identity,
+    ...(body.chatAccess ? { chatAccess: chatAccessOf(body.chatAccess) } : {})
+  };
+}
+
+/** The difference of a chat access change, for the audit log. */
+function chatAccessDifference(before, after) {
+  const diff = (a = [], b = []) => ({
+    added: b.filter(id => !a.includes(id)),
+    removed: a.filter(id => !b.includes(id))
+  });
+  return {
+    users: diff(before?.users, after?.users),
+    groups: diff(before?.groups, after?.groups)
+  };
+}
+
+/** The chat owner id of an agent's identity, as its chats are stored under it. */
+async function identityChatOwnerId(agentId) {
+  const owner = await resolveChatOwner(
+    { id: identityIdOf(agentId) },
+    { mode: runLog.identityMode() }
+  );
+  return owner?.id || null;
+}
+
+/** The body of one provided agent for its publisher. */
+function providedView(agent) {
+  const own = hasOwnIdentity(agent);
+  return {
+    ...agentView(agent),
+    provided: true,
+    runsAs: own ? 'agent' : 'user',
+    identity: own
+      ? {
+          mode: 'own',
+          groups: [...(agent.identity.groups || [])],
+          usageLimits: identityUsageLimits(agent),
+          ownUsageLimits: { ...(agent.identity.usageLimits || {}) }
+        }
+      : null,
+    chatAccess: own
+      ? {
+          users: [...(agent.chatAccess?.users || [])],
+          readers: readersOf(agent.chatAccess?.users || []),
+          groups: [...(agent.chatAccess?.groups || [])]
+        }
+      : null,
+    access: {
+      groups: (agent.shares || [])
+        .filter(share => share.type === 'group')
+        .map(share => ({ id: share.id, name: share.name || share.id }))
+    },
+    userSettableFields: [...(agent.userSettableFields || [])],
+    unattendedConsent: consentView(agent),
+    createdBy: agent.createdBy || null
+  };
+}
+
+/** What goes, and what stays, when a provided agent is deleted. */
+async function providedCounts(agent) {
+  const entries = await getAgentChatIndex()
+    .list(agent.id)
+    .catch(() => []);
+  const tasks = await import('../../services/scheduler/tasks/taskService.js')
+    .then(service => service.countTasksOfAgent(agent.id))
+    .catch(() => 0);
+  return {
+    // People who chatted with it: their chats stay theirs, their memory and settings go.
+    people: new Set(entries.map(entry => String(entry.ownerId ?? ''))).size,
+    chats: entries.length,
+    tasks
+  };
+}
+
+function audit(req, action, agent, details) {
+  logAudit({
+    req,
+    action,
+    resource: 'agent',
+    resourceId: agent.id,
+    summary: `${action} provided agent ${agent.id} (version ${agent.version})`,
+    ...(details ? { details } : {})
+  });
+}
+
+/** Store an identity change and audit what it changed, chat access with its difference. */
+async function applyIdentityChange(req, repo, agent, change) {
+  if (!change) return agent;
+  const result = await repo.setIdentity(agent.id, change, { actor: req.user });
+  if (!result) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+  const after = result.agent;
+  const before = result.before;
+  if (JSON.stringify(before.identity) !== JSON.stringify(after.identity || null)) {
+    audit(req, 'identity', after, {
+      before: before.identity ? { groups: before.identity.groups } : null,
+      after: after.identity ? { groups: after.identity.groups } : null
+    });
+  }
+  if (JSON.stringify(before.chatAccess) !== JSON.stringify(after.chatAccess || null)) {
+    audit(req, 'chat-access', after, chatAccessDifference(before.chatAccess, after.chatAccess));
+  }
+  return after;
+}
+
+/** The content keys of a body, without anything else. */
+function contentKeysOf(body) {
+  return Object.fromEntries(
+    AGENT_CONTENT_KEYS.filter(key => body[key] !== undefined).map(key => [key, body[key]])
+  );
+}
+
+/** The body of `POST /api/admin/agents`: the content and the publishing settings. */
+const createSchema = z.object({ ...publishingShape }).passthrough();
+
+/** The body of `PATCH /api/admin/agents/{agentId}`. */
+const patchSchema = z
+  .object({ ...publishingShape, expectedVersion: z.number().int().min(1).optional() })
+  .passthrough();
+
+/**
+ * @param {import('express').Express} app
+ */
+export default function registerAdminAgentDefinitionRoutes(app) {
+  const gate = [requireFeature(AGENTS_FEATURE)];
+  const base = '/api/admin/agents';
+
+  /**
+   * @swagger
+   * /api/admin/agents:
+   *   get:
+   *     summary: Provided agents
+   *     description: >-
+   *       Answers `{ items, nextCursor }`, newest change first. Each item has `access.groups` and `userSettableFields`. Needs the feature `agents` and the group permission `publishAgents`.
+   *     tags:
+   *       - Admin - Agents
+   *   post:
+   *     summary: Provide an agent
+   *     description: |
+   *       Body: the agent's content, as for `POST /api/agents`, plus `access.groups` (who sees
+   *       and uses it) and `userSettableFields` (`model`, `skills`). The mode `fixed`, and
+   *       `identity`, `chatAccess` and `triggers`, are refused with 400. Answers 201 with the
+   *       agent and its `Location`.
+   *     tags:
+   *       - Admin - Agents
+   */
+  app.get(buildServerPath(base), ...gate, publishAgentsAuth, async (req, res) => {
+    const { repo } = requirePublisher(req);
+    const agents = await repo.listOwned(PROVIDED_OWNER_ID);
+    const items = agents
+      .filter(isProvidedAgent)
+      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+      .map(providedView);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ items, nextCursor: null });
+  });
+
+  app.post(buildServerPath(base), ...gate, publishAgentsAuth, async (req, res) => {
+    const { repo, settings } = requirePublisher(req);
+    assertNoIdentityFields(req.body, req.user);
+    const body = createSchema.parse(req.body || {});
+    const content = agentContentSchema.parse(contentKeysOf(body));
+    assertProvidable(content);
+    const shares = accessShares(body.access?.groups || []);
+    const identity = identityChange(body, null);
+    let agent = await repo.create({
+      owner: PROVIDED_OWNER,
+      actor: req.user,
+      content,
+      maxVersions: settings.maxVersions,
+      provided: { userSettableFields: body.userSettableFields || [] }
+    });
+    if (!agent) throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
+    if (shares.length > 0) {
+      agent = (await repo.setShares(agent.id, shares, { actor: req.user }))?.agent || agent;
+    }
+    audit(req, 'create', agent);
+    agent = await applyIdentityChange(req, repo, agent, identity);
+    sendCreated(res, `${base}/${segment(agent.id)}`, providedView(agent));
+  });
+
+  /**
+   * @swagger
+   * /api/admin/agents/access-groups:
+   *   get:
+   *     summary: The groups a provided agent can be given to
+   *     description: >-
+   *       Answers `{ items, nextCursor }`, each `{ id, name }`, sorted by name. `anonymous` is never offered. Needs `publishAgents`, so a publisher who is no admin can pick groups.
+   *     tags:
+   *       - Admin - Agents
+   */
+  app.get(buildServerPath(`${base}/access-groups`), ...gate, publishAgentsAuth, (req, res) => {
+    requirePublisher(req);
+    let config;
+    try {
+      config = loadGroupsConfiguration()?.groups || {};
+    } catch {
+      config = {};
+    }
+    const items = Object.entries(config)
+      .filter(([id]) => !UNREACHABLE_GROUPS.includes(id))
+      .map(([id, group]) => ({ id, name: String(group?.name || id) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ items, nextCursor: null });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/agents/identity-groups:
+   *   get:
+   *     summary: The groups an agent's own identity can act with
+   *     description: >-
+   *       Answers `{ items, nextCursor, usageLimitDefaults }`: each item `{ id, name }`, sorted by name, never `anonymous` and never a group that grants admin rights; `usageLimitDefaults` the installation's token limits of an identity (`day`, `week`, `month`, `-1` unlimited). Admin only (`AGENT_IDENTITY_ADMIN_ONLY` otherwise).
+   *     tags:
+   *       - Admin - Agents
+   */
+  app.get(buildServerPath(`${base}/identity-groups`), ...gate, publishAgentsAuth, (req, res) => {
+    requirePublisher(req);
+    if (!isAdmin(req.user)) {
+      throw new ServiceError(
+        'AGENT_IDENTITY_ADMIN_ONLY',
+        'Only an administrator gives an agent its own identity'
+      );
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    // The installation's limits of an identity, which the form shows as the default.
+    res.json({
+      items: assignableIdentityGroups(),
+      nextCursor: null,
+      usageLimitDefaults: defaultIdentityUsageLimits()
+    });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/agents/{agentId}:
+   *   get:
+   *     summary: One provided agent
+   *     description: The agent, and in `counts` what a delete touches (`people` who chatted with it, their `chats`, which stay theirs, and scheduled `tasks`, which are paused).
+   *     tags:
+   *       - Admin - Agents
+   *   patch:
+   *     summary: Change a provided agent
+   *     description: |
+   *       Body: the content keys to change, `access`, `userSettableFields`, and
+   *       `expectedVersion`. A change of the content is a new version; `access` and
+   *       `userSettableFields` are not. `VERSION_CONFLICT` (409) when the agent moved on.
+   *     tags:
+   *       - Admin - Agents
+   *   delete:
+   *     summary: Delete a provided agent
+   *     description: Its versions, everyone's memory and settings of it go; the chats people had with it stay in their history. Scheduled tasks that ran as it are paused.
+   *     tags:
+   *       - Admin - Agents
+   */
+  app.get(buildServerPath(`${base}/:agentId`), ...gate, publishAgentsAuth, async (req, res) => {
+    const { repo } = requirePublisher(req);
+    const agent = await loadProvided(req, repo);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ...providedView(agent), counts: await providedCounts(agent) });
+  });
+
+  app.patch(buildServerPath(`${base}/:agentId`), ...gate, publishAgentsAuth, async (req, res) => {
+    const { repo, settings } = requirePublisher(req);
+    assertNoIdentityFields(req.body, req.user);
+    const current = await loadProvided(req, repo);
+    const body = patchSchema.parse(req.body || {});
+    const changes = contentKeysOf(body);
+    const shares = body.access ? accessShares(body.access.groups) : null;
+    const identity = identityChange(body, current);
+    let agent = current;
+    if (Object.keys(changes).length > 0) {
+      agent = await repo.update(
+        current.id,
+        stored => {
+          if (!isProvidedAgent(stored)) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+          const content = agentContentSchema.parse({ ...stored.content, ...changes });
+          assertProvidable(content);
+          return content;
+        },
+        {
+          actor: req.user,
+          expectedVersion: body.expectedVersion,
+          maxVersions: settings.maxVersions
+        }
+      );
+      if (!agent) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+    } else if (body.expectedVersion !== undefined && body.expectedVersion !== current.version) {
+      throw new ServiceError('VERSION_CONFLICT', 'The agent was changed in the meantime');
+    }
+    if (body.userSettableFields) {
+      agent =
+        (await repo.setUserSettableFields(agent.id, body.userSettableFields, {
+          actor: req.user
+        })) || agent;
+    }
+    if (shares) {
+      agent = (await repo.setShares(agent.id, shares, { actor: req.user }))?.agent || agent;
+    }
+    audit(req, 'update', agent);
+    agent = await applyIdentityChange(req, repo, agent, identity);
+    res.json(providedView(agent));
+  });
+
+  app.delete(buildServerPath(`${base}/:agentId`), ...gate, publishAgentsAuth, async (req, res) => {
+    const { repo } = requirePublisher(req);
+    const agent = await loadProvided(req, repo);
+    // The chats people had with it stay theirs; the chats of its own identity
+    // belong to nobody else and go with it. Asked of every agent, not only one
+    // that has the identity now: an identity taken away earlier leaves its chats.
+    const chats = getChatRepository();
+    await deleteAgentWithData(agent, {
+      repository: repo,
+      chatOwnerId: await identityChatOwnerId(agent.id),
+      deleteChat: chats?.isAvailable?.() ? chatId => deleteAgentChat(chats, chatId) : null
+    });
+    audit(req, 'delete', agent);
+    res.status(204).end();
+  });
+
+  /**
+   * @swagger
+   * /api/admin/agents/{agentId}/versions:
+   *   get:
+   *     summary: The versions of a provided agent, newest first
+   *     description: >-
+   *       Answers `{ items, nextCursor }`; each item has `version`, `name`, `savedAt` and `savedBy`.
+   *     tags:
+   *       - Admin - Agents
+   */
+  app.get(
+    buildServerPath(`${base}/:agentId/versions`),
+    ...gate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const agent = await loadProvided(req, repo);
+      const versions = await repo.listVersions(agent.id);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        items: versions.map(version => ({
+          version: version.version,
+          name: version.content?.name ?? '',
+          savedAt: version.savedAt,
+          savedBy: version.savedBy,
+          ...(version.restoredFrom ? { restoredFrom: version.restoredFrom } : {})
+        })),
+        nextCursor: null
+      });
+    }
+  );
+}

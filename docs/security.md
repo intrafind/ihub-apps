@@ -304,6 +304,27 @@ export const modelAccessRequired = resourceAccessRequired('model');
 - Request throttling for expensive operations
 - Graceful degradation under load
 
+### Webhooks of scheduled tasks
+
+A scheduled task that runs as a provided agent with its own identity can have a webhook, which
+another system calls without signing in. Each call is checked before anything is stored:
+
+- **Signature.** HMAC-SHA256 with the webhook's secret over `<timestamp>.<nonce>.<raw body>`,
+  compared in constant time. The timestamp header holds only digits and the nonce exactly 32
+  characters of `[A-Za-z0-9_-]`, so neither can hold the separator; a header outside that form is
+  refused before the signature is computed. The body is read raw: no parser runs before the check.
+- **Time window.** A timestamp at most 5 minutes old and at most 30 seconds ahead of the server.
+- **Replay.** The nonce is stored once, create-only, after the signature was accepted, and kept until
+  its timestamp is too old. A call sent again starts no second run (`409 WEBHOOK_REPLAYED`).
+- **Size and rate.** 1 MB per body; 60 calls a minute per webhook, counted across the workers of a
+  server.
+- **Secret.** Encrypted at rest with the installation key, shown once, replaceable by an admin.
+- **What the run may do.** The run acts as the agent's identity, never as a person and never with
+  admin rights. The body enters as data and the run is tainted from its start, so an external
+  write is skipped and recorded, not run, unless the agent may act without asking.
+
+Details: [Scheduled → Start a run from another system](scheduled-tasks.md#start-a-run-from-another-system).
+
 ## LLM Integration Security
 
 ### API Key Management
@@ -458,7 +479,11 @@ Text that no person typed can still reach a run: a sub-agent's report, a follow-
 - **Origin.** Every event that wakes or feeds a run carries an origin that the server sets: `person`, `child_report`, `followup`, `handoff`, `webhook` or `schedule`. No request body and no model output can set it. Only a person's input becomes a user message; everything else enters the conversation as data inside a fixed frame.
 - **Taint.** A run that read content from outside iHub's control (a search, a web page, a document, a remote tool, any tool an admin flags `untrustedInput`) is tainted from the next step on, and never clean again. A run woken by a report, a handoff or a webhook call starts tainted. A chat records when a tainted run wrote an answer into it (`taintedAt`); every later run there that nobody watches starts tainted.
 
-**Parking.** In a tainted run that nobody watches and that an event woke (a follow-up, a report, a handoff, a webhook call), an external write, a call of unknown effect that reaches outside, and any destructive call wait for the run's owner. Standing grants do not apply. The run holds no slot while it waits and appears under **Needs you**; an unanswered approval expires. The full table is in [Tool Approval → Runs nobody started](tool-approval.md#runs-nobody-started).
+**Parking.** In a tainted chat run that nobody watches and that an event woke (a follow-up, a report, a handoff), an external write, a call of unknown effect that reaches outside, and any destructive call wait for the run's owner. Standing grants do not apply. The run holds no slot while it waits and appears under **Needs you**; an unanswered approval expires. The full table is in [Tool Approval → Runs nobody started](tool-approval.md#runs-nobody-started).
+
+**Scheduled runs of an agent.** A scheduled task attached to an agent, including a run a webhook call started, holds the same calls, and the task's **Always allow for this task** does not apply to such a call. Nobody can be asked yet: the call is not run, is audited (`tool_parked`), and the run goes on without it. A scheduled task without an agent keeps working as before: its **Always allow** list applies, and no call is parked. Attach a task that reads outside content and sends data out to an agent to get this protection.
+
+**Consent to act without asking.** The owner of a personal agent, or an administrator for a provided agent, can let the agent act without asking when nobody is present (**Act without asking when nobody is present** on the agent's **Scheduled** tab, or in **Admin → Agents**). Then its parked calls run. The consent covers the agent as it was: when a tool, a connected system, skills, its fixed workflow or its identity changes, saving the agent removes the consent and the calls are parked again; restoring the old scope does not revive it. Giving it names the agent's last saved time (`updatedAt`), and the server refuses it with `VERSION_CONFLICT` when the agent changed since the person looked at it. It also covers a run only when the scope the run was prepared with (the agent with the person's own settings, as it was when the run started) is the consented one, so a run that started with a wider tool set is not covered by consent to a narrower one. Changing the instructions keeps it. It never lowers an approval an administrator configured for a tool. Giving and withdrawing it is audited (`agentConsent`).
 
 **Wake limits.** A chain of runs no person started is counted in generations: a person's message is 0, each event it causes is one more. A wake above `platform.runs.maxGenerations` (3) or beyond `platform.runs.maxWakesPerChatPerHour` (10) does not start a run.
 

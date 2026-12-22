@@ -28,7 +28,9 @@ const ADMIN_ROUTES_DIR = join(__dirname, '../server/routes/admin');
 // admits groups with the delegated contentAdmin permission (apps, prompts,
 // sources, skills) and rejects anonymous and machine principals. A route counts
 // as guarded only when one of them is passed as an argument of its own.
-const ADMIN_GUARDS = new Set(['adminAuth', 'contentAdminAuth']);
+// `publishAgentsAuth` guards Admin → Agents: provided agents are published by
+// holders of `publishAgents` (admins hold it through `adminAccess`).
+const ADMIN_GUARDS = new Set(['adminAuth', 'contentAdminAuth', 'publishAgentsAuth']);
 
 // Known intentional exceptions (endpoints that should NOT have adminAuth)
 const INTENTIONAL_EXCEPTIONS = new Set([

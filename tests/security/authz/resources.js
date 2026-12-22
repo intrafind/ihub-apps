@@ -702,7 +702,11 @@ export const RESOURCES = [
       { route: 'GET /api/agents/:agentId/feed' },
       { route: 'GET /api/agents/:agentId/memory' },
       { route: 'PUT /api/agents/:agentId/memory', data: { body: 'pwned memory' } },
-      { route: 'PUT /api/agents/:agentId/shares', data: { shares: [] } }
+      { route: 'GET /api/agents/:agentId/lessons' },
+      { route: 'POST /api/agents/:agentId/lessons/_collect', data: {} },
+      { route: 'PUT /api/agents/:agentId/shares', data: { shares: [] } },
+      { route: 'PUT /api/agents/:agentId/unattended-consent', data: {} },
+      { route: 'DELETE /api/agents/:agentId/unattended-consent' }
     ]
   },
   {
@@ -882,7 +886,8 @@ export const RESOURCES = [
       {
         route: 'DELETE /api/schedules/:taskId/allowed-tools/:toolId',
         params: { toolId: 'toolId' }
-      }
+      },
+      { route: 'POST /api/schedules/:taskId/webhooks', data: {} }
     ]
   },
   {
@@ -1352,6 +1357,20 @@ export const FIXED_IDS = {
  * its parameter, or exercising it needs an external system.
  */
 export const EXEMPT_ROUTES = {
+  'POST /api/schedules/:taskId/webhooks/:webhookId/_rotate-secret':
+    'Needs a webhook, which only an admin adds to a task of a provided agent with its own identity; another person and an owner who is no admin are refused in server/tests/scheduled-tasks-webhook.test.js',
+  'DELETE /api/schedules/:taskId/webhooks/:webhookId':
+    'Needs a webhook, which only an admin adds to a task of a provided agent with its own identity; another person is refused and an owner who is no admin may remove it in server/tests/scheduled-tasks-webhook.test.js',
+  'POST /api/schedules/:taskId/webhooks/:webhookId':
+    'Public by design: no session, the HMAC signature of the webhook secret is the credential; signature, replay and unknown-webhook refusals are in server/tests/scheduled-tasks-webhook.test.js',
+  'POST /api/agents/:agentId/lessons/:lessonId/_approve':
+    'Needs a lesson, which only the learning job writes after a model call over finished runs; the owner check is in server/tests/agents-learning.test.js',
+  'POST /api/agents/:agentId/lessons/:lessonId/_reject':
+    'Needs a lesson, which only the learning job writes after a model call over finished runs; the owner check is in server/tests/agents-learning.test.js',
+  'GET /api/agents/:agentId/settings':
+    'Exists only on provided agents, which belong to nobody: 404 for every caller of a personal agent, owner too; server/tests/agents-provided.test.js covers who reaches them',
+  'PUT /api/agents/:agentId/settings':
+    'Exists only on provided agents, which belong to nobody: 404 for every caller of a personal agent, owner too; server/tests/agents-provided.test.js covers who reaches them',
   'GET /api/routing-reviews/:reviewId':
     "An approval request exists only in enforce mode, which this server does not run; someone else's request reads as 404 in server/tests/routing/reviews.test.js",
   'POST /api/routing-reviews/:reviewId/_withdraw':

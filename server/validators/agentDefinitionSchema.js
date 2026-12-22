@@ -37,6 +37,7 @@ import {
   AGENT_MODES,
   DEFAULT_PLAN_APPROVAL
 } from '../../shared/agentDefinition.js';
+import { AGENT_LEARNING_LIMITS, DEFAULT_AGENT_LEARNING } from '../../shared/agentLearning.js';
 import { stripHiddenCharacters, userAppCapabilitySchemas } from './userAppSchema.js';
 import { SAFE_ID_PATTERN } from '../utils/pathSecurity.js';
 import { USER_APP_COLOR_PATTERN, USER_APP_ICON_PATTERN } from '../../shared/userAppContent.js';
@@ -74,6 +75,29 @@ export const agentPlanApprovalSchema = z
   })
   .strict();
 
+/**
+ * Whether the agent learns from its runs (feature `agentLearning`), and how
+ * often a lesson must be seen before it is proposed: in `minRuns` different
+ * runs within `windowDays`.
+ */
+export const agentLearningSchema = z
+  .object({
+    enabled: z.boolean().prefault(DEFAULT_AGENT_LEARNING.enabled),
+    minRuns: z
+      .number()
+      .int()
+      .min(AGENT_LEARNING_LIMITS.minRunsMin)
+      .max(AGENT_LEARNING_LIMITS.minRunsMax)
+      .prefault(DEFAULT_AGENT_LEARNING.minRuns),
+    windowDays: z
+      .number()
+      .int()
+      .min(AGENT_LEARNING_LIMITS.windowDaysMin)
+      .max(AGENT_LEARNING_LIMITS.windowDaysMax)
+      .prefault(DEFAULT_AGENT_LEARNING.windowDays)
+  })
+  .strict();
+
 /** What the agent works with, besides its model. */
 export const agentToolsSchema = z
   .object({
@@ -101,7 +125,8 @@ export const AGENT_CONTENT_KEYS = Object.freeze([
   'mode',
   'procedure',
   'planApproval',
-  'delegation'
+  'delegation',
+  'learning'
 ]);
 
 const contentShape = {
@@ -117,7 +142,8 @@ const contentShape = {
   mode: z.enum(AGENT_MODES).prefault('free'),
   procedure: agentProcedureSchema.nullish().transform(value => value ?? null),
   planApproval: agentPlanApprovalSchema.nullish().transform(value => value ?? null),
-  delegation: z.enum(AGENT_DELEGATION_LEVELS).prefault('normal')
+  delegation: z.enum(AGENT_DELEGATION_LEVELS).prefault('normal'),
+  learning: agentLearningSchema.nullish().transform(value => value ?? null)
 };
 
 /**
@@ -148,6 +174,8 @@ export const agentContentSchema = z
     // Only a planned agent has a plan approval; one without keeps the default.
     if (out.mode !== 'planned') delete out.planApproval;
     else out.planApproval = out.planApproval ?? { ...DEFAULT_PLAN_APPROVAL };
+    // An agent that never turned learning on keeps no settings for it.
+    if (!out.learning) delete out.learning;
     return out;
   });
 

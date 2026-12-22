@@ -137,6 +137,37 @@ export const deleteScheduledTaskMemory = taskId =>
 export const answerScheduledTaskApproval = (taskId, runId, answer) =>
   call(() => apiClient.post(`${task(taskId)}/runs/${encodeURIComponent(runId)}/approval`, answer));
 
+/**
+ * Add a webhook to a task that runs as an agent with its own identity
+ * (admins only). The secret is in this answer and never again.
+ *
+ * @param {string} taskId
+ * @returns {Promise<{webhook: {id: string, createdAt: string}, secret: string}>}
+ */
+export const createScheduledTaskWebhook = taskId =>
+  call(() => apiClient.post(`${task(taskId)}/webhooks`));
+
+/**
+ * Replace the secret of a task's webhook; calls signed with the old one are refused.
+ *
+ * @param {string} taskId
+ * @param {string} webhookId
+ * @returns {Promise<{webhook: Object, secret: string}>}
+ */
+export const rotateScheduledTaskWebhookSecret = (taskId, webhookId) =>
+  call(() =>
+    apiClient.post(`${task(taskId)}/webhooks/${encodeURIComponent(webhookId)}/_rotate-secret`)
+  );
+
+/**
+ * Remove a task's webhook.
+ *
+ * @param {string} taskId
+ * @param {string} webhookId
+ */
+export const deleteScheduledTaskWebhook = (taskId, webhookId) =>
+  call(() => apiClient.delete(`${task(taskId)}/webhooks/${encodeURIComponent(webhookId)}`));
+
 export const revokeScheduledTaskTool = (taskId, toolId) =>
   call(() => apiClient.delete(`${task(taskId)}/allowed-tools/${encodeURIComponent(toolId)}`));
 

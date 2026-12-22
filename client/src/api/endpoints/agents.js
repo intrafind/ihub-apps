@@ -126,6 +126,17 @@ export const startAgentChat = (agentId, { title } = {}) =>
   call(() => apiClient.post(`${agentPath(agentId)}/chats`, title ? { title } : {}));
 
 /**
+ * Hand one of the caller's chats over to an agent: the agent gets a copy of
+ * its text, taken now, in a new chat of kind `handoff`.
+ *
+ * @param {string} agentId
+ * @param {string} chatId - The chat to hand over.
+ * @returns {Promise<{chatId: string, agentId: string, agentVersion: number, kind: string}>}
+ */
+export const handOverChat = (agentId, chatId) =>
+  call(() => apiClient.post(`${agentPath(agentId)}/chats`, { handoff: { chatId } }));
+
+/**
  * The memory of an agent: `{ body, version, updatedAt, updatedBy }`.
  *
  * @param {string} agentId
@@ -145,6 +156,65 @@ export const fetchAgentMemory = agentId =>
  */
 export const saveAgentMemory = (agentId, body, expectedVersion) =>
   call(() => apiClient.put(`${agentPath(agentId)}/memory`, { body, expectedVersion }));
+
+/**
+ * The lessons the learning job found in an agent's runs (owner only, feature
+ * `agentLearning`): `{ items, learning, lastPassAt, lastOutcome }`.
+ *
+ * @param {string} agentId
+ * @returns {Promise<Object>}
+ */
+export const fetchAgentLessons = agentId =>
+  call(() => apiClient.get(`${agentPath(agentId)}/lessons`));
+
+/**
+ * How long a request to look for lessons may take: the server's pass may take
+ * two minutes for its model call, plus reading the runs and storing results.
+ */
+const COLLECT_LESSONS_TIMEOUT_MS = 180_000;
+
+/**
+ * Look for lessons in the agent's runs now: `{ outcome, proposed, found, runs }`.
+ *
+ * @param {string} agentId
+ * @returns {Promise<Object>}
+ */
+export const collectAgentLessons = agentId =>
+  call(() =>
+    apiClient.post(
+      `${agentPath(agentId)}/lessons/_collect`,
+      {},
+      { timeout: COLLECT_LESSONS_TIMEOUT_MS }
+    )
+  );
+
+/**
+ * Approve a lesson, with the text as the owner edited it.
+ *
+ * @param {string} agentId
+ * @param {string} lessonId
+ * @param {string} [text]
+ * @returns {Promise<{lesson: Object, agentVersion: number}>}
+ */
+export const approveAgentLesson = (agentId, lessonId, text) =>
+  call(() =>
+    apiClient.post(
+      `${agentPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_approve`,
+      text === undefined ? {} : { text }
+    )
+  );
+
+/**
+ * Reject a lesson.
+ *
+ * @param {string} agentId
+ * @param {string} lessonId
+ * @returns {Promise<{lesson: Object}>}
+ */
+export const rejectAgentLesson = (agentId, lessonId) =>
+  call(() =>
+    apiClient.post(`${agentPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_reject`, {})
+  );
 
 /**
  * The users and groups the caller may share an agent with.
@@ -169,3 +239,126 @@ export const updateAgentShares = (agentId, shares) =>
       shares: shares.map(share => ({ type: share.type, id: share.id }))
     })
   );
+
+/**
+ * The caller's own settings of a provided agent: the fields its publisher
+ * left open (`model`, `skills`) and the caller's values for them.
+ *
+ * @param {string} agentId
+ * @returns {Promise<{userSettableFields: string[], values: {model?: string, skills?: boolean}}>}
+ */
+export const fetchAgentSettings = agentId =>
+  call(() => apiClient.get(`${agentPath(agentId)}/settings`));
+
+/**
+ * Replace the caller's own settings of a provided agent. `model: null` goes
+ * back to the agent's own model.
+ *
+ * @param {string} agentId
+ * @param {{model?: string|null, skills?: boolean}} values
+ * @returns {Promise<{userSettableFields: string[], values: Object}>}
+ */
+export const saveAgentSettings = (agentId, values) =>
+  call(() => apiClient.put(`${agentPath(agentId)}/settings`, values));
+
+const PROVIDED_PATH = '/admin/agents';
+
+/** Path of one provided agent, with the ID encoded for the URL. */
+const providedPath = agentId => `${PROVIDED_PATH}/${encodeURIComponent(agentId)}`;
+
+/**
+ * Provided agents (Admin → Agents), newest change first, each with
+ * `access.groups` and `userSettableFields`. Needs `publishAgents`.
+ *
+ * @returns {Promise<Array<Object>>}
+ */
+export const fetchProvidedAgents = async () =>
+  itemsOf(await call(() => apiClient.get(PROVIDED_PATH)));
+
+/**
+ * One provided agent, with `counts` (`people`, `chats`, `tasks`): what a
+ * delete touches.
+ *
+ * @param {string} agentId
+ * @returns {Promise<Object>}
+ */
+export const fetchProvidedAgent = agentId => call(() => apiClient.get(providedPath(agentId)));
+
+/**
+ * Provide an agent: its content, `access.groups` and `userSettableFields`.
+ *
+ * @param {Object} body
+ * @returns {Promise<Object>} The new agent.
+ */
+export const createProvidedAgent = body => call(() => apiClient.post(PROVIDED_PATH, body));
+
+/**
+ * Change a provided agent. A change of the content is a new version.
+ *
+ * @param {string} agentId
+ * @param {Object} changes - Content keys, `access`, `userSettableFields`.
+ * @param {number} [expectedVersion]
+ * @returns {Promise<Object>} The agent after the change.
+ */
+export const updateProvidedAgent = (agentId, changes, expectedVersion) =>
+  call(() =>
+    apiClient.patch(providedPath(agentId), {
+      ...changes,
+      ...(Number.isInteger(expectedVersion) ? { expectedVersion } : {})
+    })
+  );
+
+/**
+ * Delete a provided agent. The chats people had with it stay theirs.
+ *
+ * @param {string} agentId
+ * @returns {Promise<void>}
+ */
+export const deleteProvidedAgent = async agentId => {
+  await call(() => apiClient.delete(providedPath(agentId)));
+};
+
+/**
+ * The groups a provided agent can be given to, each `{ id, name }`.
+ *
+ * @returns {Promise<Array<{id: string, name: string}>>}
+ */
+export const fetchProvidedAgentGroups = async () =>
+  itemsOf(await call(() => apiClient.get(`${PROVIDED_PATH}/access-groups`)));
+
+/**
+ * The groups an agent's own identity can act with (admin only), never one with
+ * admin rights, and the installation's token limits of an identity.
+ *
+ * @returns {Promise<{groups: Array<{id: string, name: string}>, usageLimitDefaults: Object}>}
+ */
+export const fetchIdentityGroups = async () => {
+  const body = await call(() => apiClient.get(`${PROVIDED_PATH}/identity-groups`));
+  return { groups: itemsOf(body), usageLimitDefaults: body?.usageLimitDefaults || {} };
+};
+
+/**
+ * Let an agent run without approval when nobody is present: an unattended run
+ * that read content from outside then performs calls that send data out
+ * without waiting for a person. The owner of a personal agent, an admin for a
+ * provided one.
+ *
+ * @param {string} agentId
+ * @param {{updatedAt?: string}} [seen] - the agent as the person reviewed it; a later
+ *   change refuses the consent (409 `VERSION_CONFLICT`)
+ * @returns {Promise<{givenBy: {id: string, name: string|null}, givenAt: string, current: boolean}>}
+ */
+export const giveUnattendedConsent = (agentId, { updatedAt } = {}) =>
+  call(() =>
+    apiClient.put(`${agentPath(agentId)}/unattended-consent`, updatedAt ? { updatedAt } : {})
+  );
+
+/**
+ * Withdraw the consent: the next such call waits for a person again.
+ *
+ * @param {string} agentId
+ * @returns {Promise<void>}
+ */
+export const withdrawUnattendedConsent = async agentId => {
+  await call(() => apiClient.delete(`${agentPath(agentId)}/unattended-consent`));
+};

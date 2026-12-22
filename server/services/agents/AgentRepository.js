@@ -39,9 +39,26 @@ import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { AGENT_ID_PREFIX, isAgentId } from '../../../shared/agentDefinition.js';
 import { shareTargetKey } from '../prompts/userPromptAccess.js';
+import { withoutLapsedConsent } from './consent.js';
 
 /** Namespace holding the agents. */
 export const AGENTS_NAMESPACE = RUNTIME_NAMESPACES.userAgents;
+
+/**
+ * The share keys that find the agent in `listSharedWith`: its shares, and for
+ * a provided agent with its own identity the people and groups that read its
+ * chats, so they find it on their Agents page. A marker grants nothing; access
+ * is decided on the stored agent.
+ *
+ * @param {Object|null} agent
+ * @returns {Set<string>}
+ */
+function markerKeysOf(agent) {
+  const keys = new Set((agent?.shares || []).map(shareTargetKey));
+  for (const id of agent?.chatAccess?.users || []) keys.add(shareTargetKey({ type: 'user', id }));
+  for (const id of agent?.chatAccess?.groups || []) keys.add(shareTargetKey({ type: 'group', id }));
+  return keys;
+}
 
 /** Namespace holding the versions. */
 export const AGENT_VERSIONS_NAMESPACE = RUNTIME_NAMESPACES.agentVersions;
@@ -54,6 +71,30 @@ export const AGENT_DOCUMENT_VERSION = 1;
 
 /** Code of the error a change throws when the agent moved on since the caller read it. */
 export const VERSION_CONFLICT = 'VERSION_CONFLICT';
+
+/**
+ * The owner a provided agent is filed under. A provided agent belongs to the
+ * installation, not to the person who published it: it stays when they are
+ * deleted, and every person in its access groups runs it as themselves.
+ * Never a user id: user ids are never wrapped in double underscores.
+ */
+export const PROVIDED_OWNER_ID = '__provided__';
+
+/** The owner record of a provided agent. */
+export const PROVIDED_OWNER = Object.freeze({ id: PROVIDED_OWNER_ID, name: 'Provided' });
+
+/** Who changed a provided agent, once that person's account was deleted. */
+export const ERASED_ACTOR = Object.freeze({ id: null, name: null });
+
+/**
+ * Whether an agent is a provided agent.
+ *
+ * @param {Object|null|undefined} agent
+ * @returns {boolean}
+ */
+export function isProvidedAgent(agent) {
+  return agent?.provided === true && agent.ownerId === PROVIDED_OWNER_ID;
+}
 
 /** Documents per `list` call while walking an index. */
 const PAGE_SIZE = 200;
@@ -191,21 +232,35 @@ export class AgentRepository {
    * @param {Object} options.content - Validated content (`agentContentSchema`).
    * @param {number} [options.maxVersions]
    * @param {string} [options.now] - ISO clock, for tests.
+   * @param {{id: string, name?: string}} [options.actor] - Who creates it; the owner when omitted.
+   *   A provided agent is owned by {@link PROVIDED_OWNER} and created by its publisher.
+   * @param {Object} [options.provided] - Makes it a provided agent: `{ userSettableFields }`.
    * @returns {Promise<Object|null>} The agent, or null when it cannot be stored.
    */
-  async create({ owner, content, maxVersions = 0, now = new Date().toISOString() } = {}) {
+  async create({
+    owner,
+    content,
+    maxVersions = 0,
+    now = new Date().toISOString(),
+    actor: creator,
+    provided
+  } = {}) {
     if (!this.isAvailable() || !owner?.id) return null;
     let id = this._mintId();
     for (let attempt = 0; attempt < 3; attempt += 1) {
       if (!(await this.documents.get(AGENTS_NAMESPACE, id))) break;
       id = this._mintId();
     }
-    const actor = actorOf(owner);
+    const ownerRecord = actorOf(owner);
+    const actor = actorOf(creator || owner);
     const agent = {
       schemaVersion: AGENT_DOCUMENT_VERSION,
       id,
-      ownerId: actor.id,
-      ownerName: actor.name,
+      ownerId: ownerRecord.id,
+      ownerName: ownerRecord.name,
+      ...(provided
+        ? { provided: true, userSettableFields: [...(provided.userSettableFields || [])] }
+        : {}),
       content: structuredClone(content),
       version: 1,
       createdAt: now,
@@ -239,6 +294,21 @@ export class AgentRepository {
     if (!this.isAvailable() || !ownerId) return [];
     const docs = await collect(this.documents, AGENTS_NAMESPACE, { ownerId: String(ownerId) });
     return docs.map(doc => doc.data);
+  }
+
+  /**
+   * Every personal agent whose owner turned learning on (feature
+   * `agentLearning`), for the nightly learning job. Reads the whole store
+   * once; provided agents are left out.
+   *
+   * @returns {Promise<Object[]>}
+   */
+  async listLearning() {
+    if (!this.isAvailable()) return [];
+    const docs = await collect(this.documents, AGENTS_NAMESPACE, {}, Infinity);
+    return docs
+      .map(doc => doc.data)
+      .filter(agent => agent?.content?.learning?.enabled === true && !isProvidedAgent(agent));
   }
 
   /**
@@ -299,10 +369,130 @@ export class AgentRepository {
       };
       if (restoredFrom !== null) updated.restoredFrom = restoredFrom;
       else delete updated.restoredFrom;
-      const stored = await this._write(updated, etag);
+      const stored = await this._write(withoutLapsedConsent(updated), etag);
       await this._writeVersion(stored, maxVersions);
       return stored;
     });
+  }
+
+  /**
+   * Replace the fields a provided agent leaves open to the people who use it.
+   * Not a change of the content, so no new version.
+   *
+   * @param {string} agentId
+   * @param {string[]} userSettableFields
+   * @param {Object} options
+   * @param {{id: string, name?: string}} options.actor
+   * @param {string} [options.now]
+   * @returns {Promise<Object|null>} The agent, or null when it is no provided agent.
+   */
+  async setUserSettableFields(agentId, userSettableFields, { actor, now } = {}) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    return this._withLock(agentId, async () => {
+      const { agent, etag } = await this._load(agentId);
+      if (!isProvidedAgent(agent)) return null;
+      const next = [...new Set(userSettableFields)].sort((a, b) => a.localeCompare(b));
+      const current = [...(agent.userSettableFields || [])].sort((a, b) => a.localeCompare(b));
+      if (JSON.stringify(next) === JSON.stringify(current)) return agent;
+      return this._write(
+        {
+          ...agent,
+          userSettableFields: next,
+          updatedAt: now || new Date().toISOString(),
+          updatedBy: actorOf(actor)
+        },
+        etag
+      );
+    });
+  }
+
+  /**
+   * Set or clear a provided agent's own identity and who may read its chats.
+   * Not a version: an admin's setting, like the access groups. `identity: null`
+   * clears both, since chat access exists only with an own identity.
+   *
+   * @param {string} agentId
+   * @param {{identity: Object|null, chatAccess?: {users: string[], groups: string[]}}} values
+   * @param {Object} [options]
+   * @param {Object} [options.actor]
+   * @param {string} [options.now]
+   * @returns {Promise<{agent: Object, before: Object}|null>} null for an agent that is not provided
+   */
+  async setIdentity(agentId, values, { actor, now } = {}) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    return this._withLock(agentId, async () => {
+      const { agent, etag } = await this._load(agentId);
+      if (!isProvidedAgent(agent)) return null;
+      const before = { identity: agent.identity || null, chatAccess: agent.chatAccess || null };
+      const next = { ...agent };
+      // A key left out keeps what is stored; `identity: null` clears both.
+      if (values.identity === null) {
+        delete next.identity;
+        delete next.chatAccess;
+      } else {
+        if (Object.hasOwn(values, 'identity')) next.identity = values.identity;
+        if (Object.hasOwn(values, 'chatAccess')) next.chatAccess = values.chatAccess;
+      }
+      const same =
+        JSON.stringify(next.identity || null) === JSON.stringify(before.identity) &&
+        JSON.stringify(next.chatAccess || null) === JSON.stringify(before.chatAccess);
+      if (same) return { agent, before };
+      next.updatedAt = now || new Date().toISOString();
+      next.updatedBy = actorOf(actor);
+      const stored = await this._write(withoutLapsedConsent(next), etag);
+      await this._syncMarkers(agentId, agent, stored);
+      return { agent: stored, before };
+    });
+  }
+
+  /**
+   * Give or withdraw the consent to run without approval. Not a version, and
+   * not part of the content: only the consent routes set it.
+   *
+   * @param {string} agentId
+   * @param {Object|null} consent - The record of `agents/consent.js`, or null to withdraw.
+   * @param {Object} [options]
+   * @param {(agent: Object) => Object|null} [options.build] - Builds the record from the
+   *   stored agent, under the lock, so the scope hash is taken of what is stored.
+   * @param {(agent: Object) => boolean} [options.authorize] - Checked on the stored agent.
+   * @returns {Promise<{agent: Object, before: Object|null}|null>} null when there is no agent
+   */
+  async setConsent(agentId, consent, { build, authorize } = {}) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    return this._withLock(agentId, async () => {
+      const { agent, etag } = await this._load(agentId);
+      if (!agent) return null;
+      if (authorize && !authorize(agent)) return null;
+      const before = agent.unattendedConsent || null;
+      const record = build ? build(agent) : consent;
+      if (!record && !before) return { agent, before };
+      const next = { ...agent };
+      if (record) next.unattendedConsent = record;
+      else delete next.unattendedConsent;
+      return { agent: await this._write(next, etag), before };
+    });
+  }
+
+  /**
+   * Remove a deleted user from the chat access of every provided agent.
+   *
+   * @param {string} userId
+   * @returns {Promise<number>} How many agents changed
+   */
+  async removeFromChatAccess(userId) {
+    if (!this.isAvailable()) return 0;
+    let changed = 0;
+    for (const agent of await this.listOwned(PROVIDED_OWNER_ID)) {
+      if (!(agent.chatAccess?.users || []).some(id => String(id) === String(userId))) continue;
+      const result = await this.setIdentity(agent.id, {
+        chatAccess: {
+          ...agent.chatAccess,
+          users: agent.chatAccess.users.filter(id => String(id) !== String(userId))
+        }
+      });
+      if (result) changed += 1;
+    }
+    return changed;
   }
 
   async _writeMarkers(agentId, targetKeys) {
@@ -314,6 +504,16 @@ export class AgentRepository {
         { ownerId: targetKey }
       );
     }
+  }
+
+  /** Write the markers of `after` and remove those only `before` had. */
+  async _syncMarkers(agentId, before, after) {
+    const keep = markerKeysOf(after);
+    await this._writeMarkers(agentId, [...keep]);
+    await this._removeMarkers(
+      agentId,
+      [...markerKeysOf(before)].filter(key => !keep.has(key))
+    );
   }
 
   async _removeMarkers(agentId, targetKeys) {
@@ -376,7 +576,9 @@ export class AgentRepository {
       // The markers of the new list first: a share whose marker failed would be
       // one nobody finds (the person's list, a user deletion). A marker left
       // by a commit that fails grants nothing; access goes by the list.
-      await this._writeMarkers(agentId, [...after]);
+      const keep = markerKeysOf(next);
+      const had = markerKeysOf(agent);
+      await this._writeMarkers(agentId, [...keep]);
       // Checked after the markers are down: a person deleted from here on finds
       // the marker in their cleanup, which waits for this lock and takes the
       // share off; a person deleted before is refused now.
@@ -384,12 +586,18 @@ export class AgentRepository {
         try {
           await confirmAdded(added);
         } catch (error) {
-          await this._removeMarkers(agentId, added);
+          await this._removeMarkers(
+            agentId,
+            added.filter(key => !had.has(key))
+          );
           throw error;
         }
       }
       const stored = await this._write(next, etag);
-      await this._removeMarkers(agentId, removed);
+      await this._removeMarkers(
+        agentId,
+        [...had].filter(key => !keep.has(key))
+      );
       return { agent: stored, added, removed };
     });
   }
@@ -532,6 +740,60 @@ export class AgentRepository {
   }
 
   /**
+   * Take a deleted person off the provided agents they published or changed:
+   * the actor records (`createdBy`, `updatedBy`, `sharesUpdatedBy`, a
+   * version's `savedBy`) that name them become {@link ERASED_ACTOR}. A
+   * provided agent outlives its publisher; a personal agent goes with its owner.
+   *
+   * @param {string} userId
+   * @returns {Promise<number>} How many documents changed.
+   */
+  async forgetActor(userId) {
+    if (!this.isAvailable() || !userId) return 0;
+    const id = String(userId);
+    const scrub = data => {
+      let changed = false;
+      const next = { ...data };
+      for (const [key, value] of Object.entries(data || {})) {
+        if (key.endsWith('By') && value && String(value.id ?? '') === id) {
+          next[key] = { ...ERASED_ACTOR };
+          changed = true;
+        }
+      }
+      // Who gave the consent to act without asking is kept inside it.
+      if (String(data?.unattendedConsent?.givenBy?.id ?? '') === id) {
+        next.unattendedConsent = { ...data.unattendedConsent, givenBy: { ...ERASED_ACTOR } };
+        changed = true;
+      }
+      return changed ? next : null;
+    };
+    let changed = 0;
+    for (const listed of await this.listOwned(PROVIDED_OWNER_ID)) {
+      const wrote = await this._withLock(listed.id, async () => {
+        const { agent, etag } = await this._load(listed.id);
+        const next = agent && scrub(agent);
+        if (!next) return false;
+        await this._write(next, etag);
+        return true;
+      });
+      if (wrote) changed += 1;
+      const versions = await collect(this.documents, AGENT_VERSIONS_NAMESPACE, {
+        ownerId: listed.id
+      });
+      for (const doc of versions) {
+        const next = scrub(doc.data);
+        if (!next) continue;
+        await this.documents.put(AGENT_VERSIONS_NAMESPACE, doc.key, next, {
+          ownerId: listed.id,
+          ...(doc.etag ? { etag: doc.etag } : {})
+        });
+        changed += 1;
+      }
+    }
+    return changed;
+  }
+
+  /**
    * The versions of an agent, newest first.
    *
    * @param {string} agentId
@@ -580,7 +842,7 @@ export class AgentRepository {
       }
       await this.documents.delete(AGENTS_NAMESPACE, agentId);
       // The agent is gone first, so a marker left by a failure grants nothing.
-      await this._removeMarkers(agentId, (agent.shares || []).map(shareTargetKey));
+      await this._removeMarkers(agentId, [...markerKeysOf(agent)]);
       return true;
     });
   }

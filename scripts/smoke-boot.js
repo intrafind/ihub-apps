@@ -171,8 +171,8 @@ async function verifyAgentFactoryRemoved(port, contentsPath, getOutput) {
   const failures = [];
   for (const path of [
     '/api/agents/runs',
-    '/api/agents/profiles/legacy-agent/runs',
-    '/api/admin/agents'
+    '/api/agents/profiles/legacy-agent/runs'
+    // `/api/admin/agents` is served again: Admin → Agents (provided agents).
   ]) {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, {
       signal: AbortSignal.timeout(5000)

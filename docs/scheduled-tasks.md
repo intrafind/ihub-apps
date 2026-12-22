@@ -465,6 +465,63 @@ next to **Agent**, then pick the agent.
   with the reason (`AGENTS_OFF`, `AGENT_NOT_AVAILABLE`); it never runs with
   its app instead. Deleting the agent detaches and pauses its tasks
   (`AGENT_DELETED`); the delete dialog says how many.
+- Once a run of the agent has read content from outside, it skips any step
+  that sends something out or deletes something, and **Always allow for this
+  task** does not change that. The agent's owner can let it act without
+  asking. A task without an agent keeps its **Always allow** list as before.
+  See [Agents → When the agent reads content from outside](agents.md#when-the-agent-reads-content-from-outside).
+
+### Start a run from another system
+
+An admin can let another system start a task that runs as a provided agent
+with its own identity, for example when a ticket comes in. Open the task and
+select **Add webhook** under **Schedule**. iHub shows the secret once; copy
+it to the other system. A task with a webhook usually has the schedule
+**By hand**, but it can have any schedule.
+
+- The run acts as the agent's identity, never as a person. That is why only
+  such a task can have a webhook (`TRIGGER_NEEDS_OWN_IDENTITY`), and only an
+  admin adds one or replaces its secret (`AGENT_IDENTITY_ADMIN_ONLY`). The
+  task's owner can always remove it.
+- What the call sends enters the run as data after the task's instruction,
+  never as an instruction. The run counts as having read content from outside
+  from its start: it skips any step that sends something out or deletes
+  something, unless an admin let the agent act without asking. The users named
+  in the agent's chat access read the run's chat.
+- A call is refused while a run of the task is in progress (`RUN_IN_PROGRESS`),
+  while the task is paused (`TASK_PAUSED`) or disabled. The other system may
+  send the same call again later.
+- Changing the agent the task runs as, or detaching it, removes the webhook.
+  **Replace secret** refuses calls signed with the old one from then on.
+- The run history shows **Webhook** as the trigger. A webhook run does not
+  count towards the runs of the schedule.
+
+#### How to call it
+
+`POST` the address shown on the task
+(`/api/schedules/{taskId}/webhooks/{webhookId}`) without signing in, with a
+body of at most 1 MB and three headers:
+
+| Header | Value |
+| --- | --- |
+| `X-iHub-Timestamp` | The time of the call in Unix seconds. iHub takes calls up to 5 minutes old and up to 30 seconds ahead of its clock. |
+| `X-iHub-Nonce` | 32 characters of `A`–`Z`, `a`–`z`, `0`–`9`, `_` and `-`, new for each call. |
+| `X-iHub-Signature` | `sha256=` and the hex HMAC-SHA256, with the secret, of `<timestamp>.<nonce>.<raw body>`. |
+
+```bash
+ts=$(date +%s); nonce=$(openssl rand -base64 24 | tr '+/' '-_')
+body='{"ticket":4711}'
+sig=$(printf '%s.%s.%s' "$ts" "$nonce" "$body" | openssl dgst -sha256 -hmac "$SECRET" -hex | sed 's/^.* //')
+curl -X POST "$ADDRESS" -H "X-iHub-Timestamp: $ts" -H "X-iHub-Nonce: $nonce" \
+  -H "X-iHub-Signature: sha256=$sig" -H 'Content-Type: application/json' --data "$body"
+```
+
+iHub returns `202` with the queued run. The same call sent again returns
+`202` with the same run until iHub took it, and `409 WEBHOOK_REPLAYED` after
+that; it never starts a second run. A missing or malformed header, a call
+outside the time window or a wrong signature returns `401
+WEBHOOK_SIGNATURE_INVALID`. A webhook takes at most 60 calls a minute
+(`429 RATE_LIMITED`), counted across the workers of a server.
 
 ## Memory and earlier runs
 
@@ -773,6 +830,10 @@ workflow cannot be attached (`AGENT_PROCEDURE_NOT_AVAILABLE`).
 | `POST /:taskId/runs/:runId/_cancel`            | Stop a queued, running or waiting run              |
 | `POST /:taskId/runs/:runId/approval`           | `{ decision: 'approve' \| 'reject', alwaysAllow }` |
 | `DELETE /:taskId/allowed-tools/:toolId`        | Revoke an *always allow*                           |
+| `POST /:taskId/webhooks`                       | Add the task's webhook (admins, a task that runs as an agent with its own identity): `201` with `{ webhook, secret }` |
+| `POST /:taskId/webhooks/:webhookId/_rotate-secret` | Replace its secret: `{ webhook, secret }`      |
+| `DELETE /:taskId/webhooks/:webhookId`          | Remove it (`204`)                                  |
+| `POST /:taskId/webhooks/:webhookId`            | A signed call, without signing in: `202` with the queued run, see [How to call it](#how-to-call-it) |
 | `GET /:taskId/memory`                          | The notes with `version`, `chars`, `updatedAt`, `updatedBy`, `maxChars` and `platformEnabled` |
 | `PUT /:taskId/memory`                          | `{ content, expectedVersion }`: replace the notes (`409 VERSION_CONFLICT`, `400 MEMORY_TOO_LONG`) |
 | `DELETE /:taskId/memory`                       | Clear the notes                                    |

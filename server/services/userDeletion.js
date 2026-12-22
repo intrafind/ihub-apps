@@ -833,7 +833,8 @@ export const USER_CLEANUP_STEPS = [
     // The user's agents go with the user, with every version of them, the
     // index of their chats and their memory. The chats themselves are the
     // user's and go with the user's other chats. Shares to the user and the
-    // memory they kept with other people's agents go too.
+    // memory they kept with other people's agents go too, and what they set
+    // on provided agents. Provided agents are the installation's and stay.
     name: 'agents',
     kind: 'content',
     run: async userId => {
@@ -869,7 +870,23 @@ export const USER_CLEANUP_STEPS = [
       }
       const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
       const memoriesRemoved = await getAgentMemoryStore().removeOfMember(String(userId));
-      return { removed, sharesDropped, memoriesRemoved, entriesRemoved };
+      // What the user set on provided agents for themselves.
+      const { getAgentUserSettingsStore } = await import('./agents/agentUserSettings.js');
+      const settingsRemoved = await getAgentUserSettingsStore().removeOfUser(String(userId));
+      // The user no longer reads the chats of any agent's own identity.
+      const chatAccessRemoved = await repository.removeFromChatAccess(String(userId));
+      // Provided agents outlive the person who published or changed them; the
+      // records of who did go.
+      const actorsForgotten = await repository.forgetActor(String(userId));
+      return {
+        removed,
+        sharesDropped,
+        memoriesRemoved,
+        entriesRemoved,
+        settingsRemoved,
+        chatAccessRemoved,
+        actorsForgotten
+      };
     }
   },
   {

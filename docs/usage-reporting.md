@@ -91,6 +91,13 @@ runs. That is why only `identified` mode keeps task and agent ids as they are. A
 groups the runs of one task in the reports, without naming the task. Fingerprints are one-way SHA-256 hashes with a server-side pepper
 (`contents/.usage-pepper`); a task or agent fingerprint has its own prefix, so it is never read as a
 user.
+
+A provided agent (**Admin → Agents**) runs as the person who uses it, so its calls count as that
+person's, like their own chats.
+An agent that runs its scheduled tasks as
+[its own identity](agents.md#let-a-provided-agent-run-as-its-own-identity) is listed under its
+own name, with the id `agent:` followed by the agent's id.
+
 "Active users" and the user breakdown count people in `anonymous` and `identified` mode, and
 conversations in `pseudonymous` mode.
 
