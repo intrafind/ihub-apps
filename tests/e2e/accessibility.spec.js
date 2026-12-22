@@ -455,7 +455,9 @@ test.describe('Accessibility — signed-in pages (WCAG 2.2 AA)', () => {
 
 // The Agents pages: agents ship switched off and a fresh contents/ has none, so
 // the test switches the feature on, creates one, scans the list, the form, the
-// agent's page on each tab and its chat page, and puts both back.
+// agent's page on each tab and its chat page, and puts both back. Admin → Agents
+// (provided agents) is scanned here too, not in CLEAN_PAGES: with the feature
+// off its route is not there.
 test.describe('Accessibility — the Agents pages', () => {
   test.beforeEach(async ({ page }) => {
     await signInAsAdmin(page);
@@ -469,6 +471,7 @@ test.describe('Accessibility — the Agents pages', () => {
     const wasOn = (await features.json()).features?.find(f => f.id === 'agents')?.enabled;
     await page.request.put('/api/admin/features', { data: { agents: true } });
     let agentId = null;
+    let providedId = null;
     try {
       await gotoSettled(page, '/agents');
       expect(new URL(page.url()).pathname).toBe('/agents');
@@ -478,6 +481,16 @@ test.describe('Accessibility — the Agents pages', () => {
       });
       expect(created.status(), await created.text()).toBe(201);
       agentId = (await created.json()).id;
+      const provided = await page.request.post('/api/admin/agents', {
+        data: {
+          name: 'Provided accessibility check',
+          goal: 'Answer briefly.',
+          access: { groups: ['admins'] },
+          userSettableFields: ['model']
+        }
+      });
+      expect(provided.status(), await provided.text()).toBe(201);
+      providedId = (await provided.json()).id;
       for (const [path, label] of [
         ['/agents', 'Agents page'],
         ['/agents/new', 'New agent form'],
@@ -485,7 +498,11 @@ test.describe('Accessibility — the Agents pages', () => {
         [`/agents/${agentId}?tab=chats`, 'Agent page, Chats'],
         [`/agents/${agentId}?tab=memory`, 'Agent page, Memory'],
         [`/agents/${agentId}/edit`, 'Agent form'],
-        [`/agents/${agentId}/chats/new`, 'Agent chat']
+        [`/agents/${agentId}/chats/new`, 'Agent chat'],
+        [`/agents/${providedId}`, 'Provided agent page'],
+        ['/admin/agents', 'Admin → Agents'],
+        ['/admin/agents/new', 'Admin → Agents, new provided agent'],
+        [`/admin/agents/${providedId}/edit`, 'Admin → Agents, provided agent form']
       ]) {
         await gotoSettled(page, path);
         expect(new URL(page.url()).pathname).toBe(path.split('?')[0]);
@@ -493,6 +510,7 @@ test.describe('Accessibility — the Agents pages', () => {
       }
     } finally {
       if (agentId) await page.request.delete(`/api/agents/${agentId}`);
+      if (providedId) await page.request.delete(`/api/admin/agents/${providedId}`);
       if (wasOn !== true) {
         await page.request.put('/api/admin/features', { data: { agents: false } });
       }
