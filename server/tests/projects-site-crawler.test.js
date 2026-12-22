@@ -674,6 +674,29 @@ describe('readSitemapPages', () => {
     );
   });
 
+  it('spends its bound on the pages in the scope, also for a folder without its slash', async () => {
+    const elsewhere = Array.from({ length: 20_500 }, (_, n) => `https://x.com/blog/${n}`);
+    const found = await read(
+      { origin: 'https://x.com', path: '/docs' },
+      { 'https://x.com/sitemap.xml': sitemap([...elsewhere, 'https://x.com/docs/a']) }
+    );
+    assert.deepEqual(found.urls, ['https://x.com/docs/a']);
+    assert.equal(found.more, 0, 'pages outside the scope are not counted');
+    assert.equal(found.complete, true);
+  });
+
+  it('is not complete when the number of sitemap files ended the reading', async () => {
+    const files = { 'https://x.com/sitemap.xml': '' };
+    const parts = Array.from({ length: 80 }, (_, n) => `https://x.com/part-${n}.xml`);
+    files['https://x.com/sitemap.xml'] = `<sitemapindex>${parts
+      .map(part => `<sitemap><loc>${part}</loc></sitemap>`)
+      .join('')}</sitemapindex>`;
+    for (const [n, part] of parts.entries()) files[part] = sitemap([`https://x.com/p${n}`]);
+    const found = await read({ origin: 'https://x.com', path: null }, files);
+    assert.ok(found.urls.length < 80);
+    assert.equal(found.complete, false);
+  });
+
   it('says when a file of the sitemap could not be read', async () => {
     const found = await read(
       { origin: 'https://x.com', path: null },

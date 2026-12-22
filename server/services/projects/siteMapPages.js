@@ -27,6 +27,12 @@ const MAX_SITEMAP_PAGES = 20_000;
 /** The places a sitemap is looked for when robots.txt names none; most sites lack one of them. */
 const USUAL_PLACES = /\/sitemap(_index)?\.xml$/;
 
+/** The folder of a scope's path with its slash, or '' for the whole site. */
+function folderOf(path) {
+  if (!path || path === '/') return '';
+  return path.endsWith('/') ? path : `${path}/`;
+}
+
 /**
  * The pages a site's sitemap names inside a crawl's scope.
  *
@@ -39,7 +45,7 @@ const USUAL_PLACES = /\/sitemap(_index)?\.xml$/;
  *   Promise<string|null>} [options.fetchText] - Test seam
  * @returns {Promise<{urls: string[], more: number, complete: boolean}|null>} `more`:
  *   pages past the {@link MAX_SITEMAP_PAGES} kept; `complete`: every sitemap file was
- *   read. Null when the site has no sitemap that names a page in the scope.
+ *   read to its end. Null when the site has no sitemap that names a page in the scope.
  */
 export async function readSitemapPages(
   scope,
@@ -51,9 +57,10 @@ export async function readSitemapPages(
   const siteKey = siteKeyOf(new URL(scope.origin));
   const found = await collectSiteUrls({
     siteUrl: scope.origin,
-    // A folder scope without its slash (`/docs`) also has a page of that address,
-    // so only the check below decides.
-    prefix: scope.path?.endsWith('/') && scope.path !== '/' ? scope.path : '',
+    // Applied before `maxUrls`, which must not be spent on pages outside the scope.
+    // A folder scope can come without its slash (`/docs`); the page of that address
+    // is the start page, which is listed already.
+    prefix: folderOf(scope.path),
     robotsText,
     maxUrls: MAX_SITEMAP_PAGES,
     fetchText: url =>
@@ -75,6 +82,7 @@ export async function readSitemapPages(
     more: found.skipped.overLimit,
     complete:
       !stop.aborted &&
+      !found.cutOff &&
       found.failed.every(url => found.usedFallback && USUAL_PLACES.test(new URL(url).pathname))
   };
 }
