@@ -11,6 +11,11 @@ import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
+// The "Uploaded files" card loads its own data; it has its own test.
+jest.mock('../../../client/src/features/admin/components/FileStorageCard', () => ({
+  __esModule: true,
+  default: () => null
+}));
 jest.mock('react-i18next', () => ({
   __esModule: true,
   useTranslation: () => ({

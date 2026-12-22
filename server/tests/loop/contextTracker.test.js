@@ -183,3 +183,16 @@ test('without provider usage replay estimates the starting prompt', () => {
   assert.ok(replay.inputTokens < estimateTranscriptTokens([{ content: page }]));
   assert.equal(createContextTracker(model).replay('x'), null);
 });
+
+test('another model taking over before a provider count drops the figures so far (#4516)', () => {
+  const tracker = createContextTracker({ contextWindow: 8000, maxOutputTokens: 1000 });
+  tracker.estimate([{ role: 'user', content: 'Hello there, how are you?' }]);
+  assert.ok(tracker.last(), 'a figure for the first model');
+  tracker.useModel({ contextWindow: 4000 });
+  assert.equal(tracker.last(), null, 'not carried over to the new window');
+  assert.equal(tracker.replay('An answer.'), null);
+  // A model without a known window has no figure either.
+  tracker.estimate([{ role: 'user', content: 'Hello again' }]);
+  tracker.useModel({});
+  assert.equal(tracker.last(), null);
+});

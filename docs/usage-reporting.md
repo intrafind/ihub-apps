@@ -100,7 +100,7 @@ call record, so both always agree (see [Usage Limits](usage-limits.md#storage-an
 
 ## The page
 
-All tabs except **Limits & quotas** share one time range: **Today**, **24 hours**, **7 days**,
+All tabs except **Limits & quotas** and **Storage** share one time range: **Today**, **24 hours**, **7 days**,
 **30 days**, **90 days**, **12 months** or a **Custom** span of days. Days are UTC days. The range,
 tab, breakdown dimension, sort and chart metric are part of the URL, so a view can be bookmarked and
 shared. **Today** and **24 hours** offer **Auto-refresh** (every 30 seconds).
@@ -165,6 +165,21 @@ The request log reaches back as far as the event files (`usageTracking.eventRete
 ### Limits & quotas
 
 Who is near a budget and who was refused: see [Usage Limits](usage-limits.md#what-administrators-see). The budgets themselves are set under **Admin → Platform → Limits & retention**.
+
+### Storage
+
+How much space the files uploaded to chats take, now. The figures are the ones the file storage
+limits count: each file with its extracted text and, where kept, its original.
+
+- **Total stored**, with a bar against the server limit when one is set, **Files**, **Users with
+  files** and **Average per user**.
+- **Storage by user**: everyone with files, largest first, with their files, their share of the
+  total and a bar against their own limit. Search by name, email or group.
+- Below the list: the files of guests, and files no current user is linked to (deleted users,
+  scheduled tasks).
+
+The admin start page shows the same total and the three largest users in its **Uploaded files**
+card. The API is `GET /api/admin/usage/storage` (`search`, `limit`, `cursor`).
 
 ## Storage and retention
 

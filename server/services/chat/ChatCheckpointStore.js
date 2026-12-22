@@ -40,6 +40,7 @@ import { walkDocuments } from '../../storage/walk.js';
 import { isValidId } from '../../utils/pathSecurity.js';
 import defaultLogger from '../../utils/logger.js';
 import { displayDigest, fallbackNote } from '../loop/findingsDigest.js';
+import { mergeMarks } from '../../../shared/guardrails/kinds.js';
 
 export const CHAT_CHECKPOINTS_NAMESPACE = RUNTIME_NAMESPACES.chatCheckpoints;
 export const CHAT_CHECKPOINT_RESULTS_NAMESPACE = BLOB_NAMESPACES.chatCheckpointResults;
@@ -98,7 +99,13 @@ export function boundedResult(result, ref, runId, max = MAX_RESULT_BYTES) {
   // A cut copy keeps only the fields the loop writes, each label bounded, so
   // no field of any length can keep it over the limit.
   const label = value => (value == null ? value : String(value).slice(0, MAX_LABEL_CHARS));
-  const fields = { name: label(result?.name), callId: label(result?.callId), args };
+  const fields = {
+    name: label(result?.name),
+    callId: label(result?.callId),
+    args,
+    // A result a guardrail masked is read back masked (#4434).
+    ...(Array.isArray(result?.guardrailMask) ? { guardrailMask: result.guardrailMask } : {})
+  };
   let budget = Math.floor(max / 2);
   for (;;) {
     const kept = Buffer.from(content, 'utf8').subarray(0, budget).toString('utf8');
@@ -350,6 +357,9 @@ export class ChatCheckpointStore {
    * @returns {Promise<{number: number, refs: string[], nextRef: number}|null>}
    */
   async append(chatId, { ownerId, runId, digest, results, signal = null }) {
+    // The guardrails that masked the condensed results (#4434): the digest is
+    // masked by them in a later turn too.
+    const marks = mergeMarks(...Object.values(results || {}).map(result => result?.guardrailMask));
     if (!this.isAvailable() || !isValidId(chatId) || !ownerId) return null;
     if (signal?.aborted) return null;
     const instance = await this._chatInstance(chatId);
@@ -444,7 +454,8 @@ export class ChatCheckpointStore {
             runId: String(runId || ''),
             createdAt: new Date().toISOString(),
             digest: cut(factsFirst(digest), MAX_DIGEST_CHARS),
-            refs
+            refs,
+            ...(marks.length ? { guardrailMask: marks } : {})
           }
         ];
         const dropped =
@@ -843,11 +854,20 @@ export function checkpointContext(
  * same for prompt caching). Marked `_checkpoint`: it is the platform's, not
  * the person's.
  *
+ * Digests of results that a guardrail masked carry its id (`guardrailMask`,
+ * #4434): the message is masked by those guardrails.
+ *
  * @param {string} text - from {@link checkpointContext}
- * @returns {{role: 'user', content: string, _checkpoint: true}}
+ * @param {string[]} [marks] - The `guardrailMask` of the checkpoints shown
+ * @returns {{role: 'user', content: string, _checkpoint: true, guardrailMask?: string[]}}
  */
-export function checkpointMessage(text) {
-  return { role: 'user', content: text, _checkpoint: true };
+export function checkpointMessage(text, marks = []) {
+  return {
+    role: 'user',
+    content: text,
+    _checkpoint: true,
+    ...(marks.length ? { guardrailMask: [...marks] } : {})
+  };
 }
 
 let cached = null;

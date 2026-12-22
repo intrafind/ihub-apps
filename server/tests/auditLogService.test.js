@@ -12,7 +12,12 @@
 import { promises as fsp } from 'fs';
 import { jest } from '@jest/globals';
 import configCache from '../configCache.js';
-import { logAudit, flushAuditLog, queryAuditLog } from '../services/AuditLogService.js';
+import {
+  logAudit,
+  logAuditDurably,
+  flushAuditLog,
+  queryAuditLog
+} from '../services/AuditLogService.js';
 
 describe('AuditLogService.logAudit', () => {
   let appendSpy;
@@ -167,6 +172,46 @@ describe('AuditLogService.logAudit', () => {
     // Queue is now empty — the re-buffered entry was not duplicated, so a
     // subsequent flush is a no-op.
     expect(await flushAuditLog()).toBe(0);
+  });
+
+  describe('logAuditDurably', () => {
+    let written;
+    let handle;
+    const record = resourceId =>
+      logAuditDurably({
+        req: { user: { id: 'u1', username: 'alice', authenticated: true } },
+        action: 'read',
+        resource: 'modelRouting',
+        resourceId
+      });
+
+    beforeEach(async () => {
+      await flushAuditLog().catch(() => {});
+      written = [];
+      handle = {
+        appendFile: jest.fn(async text => {
+          written.push(text);
+        }),
+        sync: jest.fn().mockResolvedValue(undefined),
+        close: jest.fn().mockResolvedValue(undefined)
+      };
+      // The day's file exists and is empty: no terminator check, no directory sync.
+      jest.spyOn(fsp, 'stat').mockResolvedValue({ size: 0 });
+      jest.spyOn(fsp, 'access').mockResolvedValue(undefined);
+      jest.spyOn(fsp, 'open').mockResolvedValue(handle);
+    });
+
+    test('resolves only once its entry is written and synced', async () => {
+      const entry = await record('r1');
+      expect(entry.resourceId).toBe('r1');
+      expect(written.join('')).toContain('"resourceId":"r1"');
+      expect(handle.sync).toHaveBeenCalled();
+    });
+
+    test('rejects when the entry cannot be written', async () => {
+      handle.appendFile.mockRejectedValueOnce(new Error('ENOSPC'));
+      await expect(record('r2')).rejects.toThrow('ENOSPC');
+    });
   });
 
   test('stores IP verbatim by default', () => {

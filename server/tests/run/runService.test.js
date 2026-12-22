@@ -21,6 +21,7 @@
  */
 import { after, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 // The environment first: it isolates the contents directory before the server loads.
 import { MODEL, startAppRunEnv, toolRuns, USAGE } from '../helpers/appRunEnv.js';
 import { turn } from '../helpers/scriptedModel.js';
@@ -51,6 +52,7 @@ import {
 } from '../../services/loop/nativeWebSearchFallback.js';
 import { APPROVAL_ERROR_CODES } from '../../../shared/toolApproval.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
+import { modelRoutingConfigSchema } from '../../validators/modelRoutingConfigSchema.js';
 
 let env;
 let service;
@@ -652,5 +654,26 @@ describe('a request run context', () => {
 
   it('a context of a principal without permissions cannot be built', () => {
     assert.throws(() => createRunContext({ principal: { id: 'bare' } }), /resolved permissions/);
+  });
+});
+
+describe('automatic model routing in enforce mode', () => {
+  it('a run outside the chat sends nothing to a model that is not cleared for it', async t => {
+    env.script(t, []);
+    const shipped = JSON.parse(
+      fs.readFileSync(new URL('../../defaults/config/modelRouting.json', import.meta.url), 'utf8')
+    );
+    const policy = modelRoutingConfigSchema.parse({ ...shipped, mode: 'enforce' });
+    const original = env.configCache.get.bind(env.configCache);
+    mock.method(env.configCache, 'get', key =>
+      key === 'config/modelRouting.json' ? { data: policy } : original(key)
+    );
+    t.after(() => mock.restoreAll());
+    const result = await run({
+      messages: [{ role: 'user', content: 'Pay DE02 1203 0000 0000 2020 51' }]
+    });
+    assert.equal(result.status, 'error');
+    assert.match(JSON.stringify(result.error), /not cleared/);
+    assert.equal(env.model.requests.length, 0, 'the model got no request');
   });
 });

@@ -72,7 +72,13 @@ function pendingCall(entry) {
     call,
     disposition: entry.disposition,
     args: argumentsOf(call),
-    ...(entry.disposition === 'result' ? { result: entry.result } : {})
+    ...(entry.disposition === 'result' ? { result: entry.result } : {}),
+    // A result a guardrail masked when the tool ran (#4434).
+    ...(entry.disposition === 'result' &&
+    Array.isArray(entry.guardrailMask) &&
+    entry.guardrailMask.length
+      ? { guardrailMask: entry.guardrailMask.filter(id => typeof id === 'string') }
+      : {})
   };
 }
 

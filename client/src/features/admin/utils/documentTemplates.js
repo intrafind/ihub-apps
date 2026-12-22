@@ -79,6 +79,32 @@ function compactText(object) {
   return out;
 }
 
+/**
+ * The notes on the layouts of the slide template as the server stores them:
+ * only layouts with a description or hidden from the model.
+ */
+function cleanLayoutNotes(notes) {
+  const out = {};
+  for (const [name, note] of Object.entries(notes || {})) {
+    const description = localized(note?.description);
+    const entry = {
+      ...(Object.keys(description).length ? { description } : {}),
+      ...(note?.hidden ? { hidden: true } : {})
+    };
+    if (Object.keys(entry).length) out[name] = entry;
+  }
+  return out;
+}
+
+/** The PowerPoint settings as the server stores them. */
+function cleanPptx(pptx) {
+  const layoutNotes = cleanLayoutNotes(pptx?.layoutNotes);
+  return {
+    ...compactText(pptx),
+    ...(Object.keys(layoutNotes).length ? { layoutNotes } : {})
+  };
+}
+
 /** Whether margins are four numbers: the only form the server stores. */
 export function isCompleteMargins(margins) {
   return Array.isArray(margins) && margins.length === 4 && margins.every(Number.isFinite);
@@ -117,7 +143,7 @@ export function cleanTemplate(draft) {
     brand: compactText(draft.brand),
     pdf,
     docx: compactText(draft.docx),
-    pptx: compactText(draft.pptx),
+    pptx: cleanPptx(draft.pptx),
     fields: Object.fromEntries(
       Object.entries(draft.fields || {}).map(([name, field]) => [name, cleanField(field)])
     )

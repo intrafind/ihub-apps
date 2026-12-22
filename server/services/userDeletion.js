@@ -883,6 +883,15 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // Approval requests of automatic model routing carry a copy of a chat.
+    name: 'routingReviews',
+    kind: 'content',
+    run: async userId => {
+      const { getRoutingReviewService } = await import('./routing/RoutingReviewService.js');
+      return { removed: await getRoutingReviewService().forgetUser(userId) };
+    }
+  },
+  {
     // The live counters of the usage limits, with the name and groups shown
     // beside them under Admin → Usage limits. Analytics keep their own rule.
     name: 'usageLimitCounters',

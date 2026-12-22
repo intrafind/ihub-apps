@@ -18,6 +18,7 @@
  */
 import { detectPatterns } from '../../../shared/guardrails/detect.js';
 import { findSecrets } from './runChain.js';
+import { placeholderToken, restorePlaceholders } from '../../../shared/guardrails/placeholders.js';
 
 /** The sentence the model gets when something was masked. */
 export const PLACEHOLDER_HINT =
@@ -77,6 +78,73 @@ const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A placeholder in the text, as written by us: never masked again. */
 const PLACEHOLDER = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
 
+/** A string as JSON writes it inside quotes: `a"b` → `a\\"b`. */
+const jsonEscaped = value => JSON.stringify(value).slice(1, -1);
+
+/** Escapes JSON allows but `JSON.stringify` never writes: `\/`, `\u0041`. */
+const NONCANONICAL_ESCAPE = /\\(?:\/|u[0-9a-fA-F]{4})/;
+
+/**
+ * A JSON text written with escapes `JSON.stringify` does not use, written
+ * again as `JSON.stringify` writes it; any other text as it is. A value is
+ * then found and replaced in one spelling only: the one `escapedStrings`
+ * decodes and `jsonEscaped` writes.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function canonicalJson(text) {
+  if (typeof text !== 'string' || !NONCANONICAL_ESCAPE.test(text)) return text;
+  const start = text.trimStart()[0];
+  if (start !== '{' && start !== '[' && start !== '"') return text;
+  try {
+    return JSON.stringify(JSON.parse(text));
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * The keys and string values of JSON text that JSON writes with escapes
+ * (quotes, backslashes, line breaks), decoded. A detector looks for a value
+ * as it is, so it finds these only here; the masking then replaces their
+ * escaped form too (#4434).
+ *
+ * @param {string} json
+ * @param {unknown} [value] - The same as a value; parsed from `json` if not given
+ * @returns {string[]}
+ */
+export function escapedStrings(json, value) {
+  let data = value;
+  if (data === undefined) {
+    if (typeof json !== 'string') return [];
+    const start = json.trimStart()[0];
+    if (start !== '{' && start !== '[' && start !== '"') return [];
+    try {
+      data = JSON.parse(json);
+    } catch {
+      return [];
+    }
+  }
+  // Every string, however deep: a skipped one would pass the check unread.
+  // No recursion (deep nesting) and no count limit: what is decoded is never
+  // longer than the JSON it comes from.
+  const decoded = [];
+  const stack = [data];
+  while (stack.length) {
+    const node = stack.pop();
+    if (typeof node === 'string') {
+      if (jsonEscaped(node) !== node) decoded.push(node);
+    } else if (Array.isArray(node)) {
+      for (let i = node.length - 1; i >= 0; i -= 1) stack.push(node[i]);
+    } else if (node && typeof node === 'object') {
+      const entries = Object.entries(node);
+      for (let i = entries.length - 1; i >= 0; i -= 1) stack.push(entries[i][1], entries[i][0]);
+    }
+  }
+  return decoded;
+}
+
 /**
  * The map of one call: values to placeholders and back.
  */
@@ -104,6 +172,8 @@ export class PlaceholderMap {
      */
     this.incomplete = null;
     this._literal = null;
+    /** @type {Map<string, string>|null} a value as JSON writes it → token */
+    this._escaped = null;
   }
 
   /** The key of a value: case-insensitive only for e-mail addresses and IBANs. */
@@ -113,7 +183,11 @@ export class PlaceholderMap {
 
   /** The placeholder token of a value found as plain text, or undefined. */
   tokenOfLiteral(match) {
-    return this.byValue.get(`=${match}`) ?? this.byValue.get(`~${match.toLowerCase()}`);
+    return (
+      this.byValue.get(`=${match}`) ??
+      this.byValue.get(`~${match.toLowerCase()}`) ??
+      this._escaped?.get(match)
+    );
   }
 
   get size() {
@@ -254,14 +328,27 @@ export class PlaceholderMap {
   /** One regex for every known value, longest first, as a whole word. */
   literalRegex() {
     if (this._literal !== null) return this._literal;
+    // A value also as JSON writes it (`\n`, `\"`): in a tool result that
+    // is JSON, that is how it stands. It was found inside a decoded string,
+    // maybe right beside letters, so it is replaced wherever it stands.
+    this._escaped = new Map();
+    for (const [token, value] of this.byToken) {
+      const escaped = jsonEscaped(value);
+      if (escaped !== value && !this._escaped.has(escaped)) this._escaped.set(escaped, token);
+    }
+    const escapedValues = [...this._escaped.keys()]
+      .sort((a, b) => b.length - a.length)
+      .map(escapeRegex);
     const values = [...this.byToken.values()]
       .filter(value => value.length >= MIN_LITERAL_LENGTH)
       .sort((a, b) => b.length - a.length)
       .map(escapeRegex);
-    this._literal =
-      values.length === 0
-        ? false
-        : new RegExp(`(?<![\\p{L}\\p{N}])(?:${values.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+    const words = values.length
+      ? `(?<![\\p{L}\\p{N}])(?:${values.join('|')})(?![\\p{L}\\p{N}])`
+      : null;
+    const anywhere = escapedValues.length ? `(?:${escapedValues.join('|')})` : null;
+    const parts = [anywhere, words].filter(Boolean);
+    this._literal = parts.length === 0 ? false : new RegExp(parts.join('|'), 'giu');
     return this._literal;
   }
 
@@ -495,6 +582,64 @@ function mapToolCalls(calls, fn, onCollision) {
 }
 
 /**
+ * `fn` for tool-call arguments: a number or boolean is looked at as text; when
+ * it is masked, the argument becomes a placeholder string with a token of its
+ * own, so a later call gets the number back, not a string.
+ */
+function scalarAware(map) {
+  return mask => (text, meta) => {
+    const out = mask(text);
+    if (!meta) return out;
+    if (out === text) return meta.scalar;
+    const whole = /^\[([A-Z][A-Z0-9_]*_\d+)\]$/.exec(out);
+    // Part of a number masked (`[ID_1]5678`): the whole number is masked
+    // instead, so the tool gets back a number and not a string.
+    const part = whole ? null : /\[([A-Z][A-Z0-9_]*)_\d+\]/.exec(out);
+    const scalar = whole ? map.scalarTokenFor(whole[1]) : map.scalarTokenOf(text, part[1]);
+    return scalar ? `[${scalar}]` : out;
+  };
+}
+
+/**
+ * Mask the arguments of one tool call before the tool gets them (#4434,
+ * stage `toolArguments`): string leaves, keys, and numbers or booleans the
+ * detectors find. A placeholder the arguments hold already keeps its number.
+ * When two keys would become the same, `map.incomplete` is set and the
+ * arguments are returned as they are: the caller refuses the call.
+ *
+ * @param {Object|string} args - The parsed arguments (or their JSON)
+ * @param {Object[]} guardrails - Compiled guardrails with action `mask`
+ * @param {Object} deps - `{ secrets, runRegex }`
+ * @returns {{args: Object|string, map: PlaceholderMap}}
+ */
+export function maskToolArguments(args, guardrails, deps) {
+  const map = new PlaceholderMap();
+  const collided = () => {
+    map.incomplete = 'limit';
+  };
+  mapArguments(
+    args,
+    textOnly(text => {
+      map.reserve(text);
+      return text;
+    })
+  );
+  const masked = mapArguments(
+    args,
+    scalarAware(map)(text => maskText(text, guardrails, map, deps)),
+    collided
+  );
+  if (map.size === 0 || map.incomplete) return { args: map.incomplete ? args : masked, map };
+  // A value the detectors found in one leaf is masked in every other.
+  const out = mapArguments(
+    masked,
+    scalarAware(map)(text => map.markSent(map.replaceKnown(text))),
+    collided
+  );
+  return { args: map.incomplete ? args : out, map };
+}
+
+/**
  * Mask the messages of a call: what the provider gets.
  *
  * Text of user, assistant and tool messages is always masked, so a value of
@@ -502,13 +647,22 @@ function mapToolCalls(calls, fn, onCollision) {
  * only when a guardrail reads it. `providerContent` (signed thinking, server
  * tool blocks), images and files are left as they are.
  *
+ * A message that a `toolResult` guardrail marked (`guardrailMask`: guardrail
+ * ids), a tool result or a text made from one, is also masked by those
+ * guardrails.
+ *
  * @param {Array<Object>} messages - Generic messages
  * @param {Object[]} guardrails - Compiled guardrails with action `mask`
  * @param {Object} deps - `{ secrets, runRegex }`
- * @returns {{messages: Array<Object>, map: PlaceholderMap, nonText: number}}
- *   `nonText`: image, audio and file parts sent as they are
+ * @param {Object} [options]
+ * @param {Object[]} [options.toolResultGuardrails] - Compiled guardrails that mask the tool
+ *   results that name them
+ * @returns {{messages: Array<Object>, map: PlaceholderMap, nonText: number,
+ *   nonTextGuardrailIds: string[]}} `nonText`: image, audio and file parts
+ *   sent as they are; `nonTextGuardrailIds`: the guardrails that read a
+ *   message with such parts (a `nonText: "block"` refuses only for those)
  */
-export function maskMessages(messages, guardrails, deps) {
+export function maskMessages(messages, guardrails, deps, { toolResultGuardrails = [] } = {}) {
   const map = new PlaceholderMap();
   const list = Array.isArray(messages) ? messages : [];
   // The system prompt is read only by the guardrails whose scope names it;
@@ -517,7 +671,17 @@ export function maskMessages(messages, guardrails, deps) {
   const systemGuardrails = guardrails.filter(guardrail =>
     guardrail.scope?.includes('systemPrompt')
   );
-  const forMessage = message => (message?.role === 'system' ? systemGuardrails : guardrails);
+  const toolResultById = new Map(toolResultGuardrails.map(guardrail => [guardrail.id, guardrail]));
+  const forMessage = message => {
+    if (message?.role === 'system') return systemGuardrails;
+    // A tool result, or a text made from one (a condensed digest, the
+    // summary call's input), carries the mark.
+    if (!Array.isArray(message?.guardrailMask)) return guardrails;
+    const marked = message.guardrailMask
+      .map(id => toolResultById.get(id))
+      .filter(guardrail => guardrail && !guardrails.includes(guardrail));
+    return marked.length ? [...guardrails, ...marked] : guardrails;
+  };
   const masks = message => message?.role !== 'system' || systemGuardrails.length > 0;
   // What the person typed, a tool returned, or a tool call's arguments may
   // hold a placeholder already: its number is not given out. The text of the
@@ -532,36 +696,35 @@ export function maskMessages(messages, guardrails, deps) {
     if (message?.role !== 'assistant') mapContent(message?.content, reserve);
     mapToolCalls(message?.tool_calls, textOnly(reserve));
   }
-  // A number or boolean of an earlier tool call is looked at as text; when it
-  // is masked, the argument becomes a placeholder string with a token of its
-  // own, so a later call gets the number back, not a string.
-  const maskArgument = mask => (text, meta) => {
-    const out = mask(text);
-    if (!meta) return out;
-    if (out === text) return meta.scalar;
-    const whole = /^\[([A-Z][A-Z0-9_]*_\d+)\]$/.exec(out);
-    // Part of a number masked (`[ID_1]5678`): the whole number is masked
-    // instead, so the tool gets back a number and not a string.
-    const part = whole ? null : /\[([A-Z][A-Z0-9_]*)_\d+\]/.exec(out);
-    const scalar = whole ? map.scalarTokenFor(whole[1]) : map.scalarTokenOf(text, part[1]);
-    return scalar ? `[${scalar}]` : out;
-  };
+  const maskArgument = scalarAware(map);
   // Two keys that would become the same cannot both be sent: refused.
   const collided = () => {
     map.incomplete = 'limit';
   };
   let nonText = 0;
+  const nonTextGuardrailIds = new Set();
   // First the detectors over every text, in order, so numbers follow the
   // first occurrence; then every known value again as plain text, so a
   // value the detectors missed in one place (split differently, in a tool
   // argument) is masked there too.
   const detected = list.map(message => {
     if (!message || !masks(message)) return message;
-    nonText += nonTextOf(message);
     const own = forMessage(message);
+    const parts = nonTextOf(message);
+    if (parts > 0) {
+      nonText += parts;
+      for (const guardrail of own) nonTextGuardrailIds.add(guardrail.id);
+    }
     const masked = {
       ...message,
-      content: mapContent(message.content, text => maskText(text, own, map, deps))
+      content: mapContent(message.content, raw => {
+        const text = canonicalJson(raw);
+        const out = maskText(text, own, map, deps);
+        // Values JSON escapes are found decoded; the step below replaces
+        // their escaped form in the text.
+        for (const decoded of escapedStrings(text)) maskText(decoded, own, map, deps);
+        return out;
+      })
     };
     // The arguments of earlier tool calls go to the model again: detected too.
     if (Array.isArray(message.tool_calls)) {
@@ -573,7 +736,9 @@ export function maskMessages(messages, guardrails, deps) {
     }
     return masked;
   });
-  if (map.size === 0) return { messages: list, map, nonText };
+  if (map.size === 0) {
+    return { messages: list, map, nonText, nonTextGuardrailIds: [...nonTextGuardrailIds] };
+  }
   const wire = detected.map(message => {
     if (!message || !masks(message)) return message;
     const next = {
@@ -593,7 +758,12 @@ export function maskMessages(messages, guardrails, deps) {
     }
     return next;
   });
-  return { messages: withHint(wire), map, nonText };
+  return {
+    messages: withHint(wire),
+    map,
+    nonText,
+    nonTextGuardrailIds: [...nonTextGuardrailIds]
+  };
 }
 
 /** Add the placeholder hint to the system prompt, or as one when there is none. */
@@ -611,13 +781,6 @@ function withHint(messages) {
 }
 
 /**
- * The ways a model writes a placeholder back: `[EMAIL_1]`, `[EMAIL 1]`,
- * `[Email_1]`, `[EMAIL\_1]`, `%5BEMAIL_1%5D`, and `EMAIL_1` as a whole word.
- */
-const WRITTEN =
-  /%5B([A-Za-z][A-Za-z0-9_\\]*?)(?:_|\\_| )(\d+)%5D|\[([A-Za-z][A-Za-z0-9_\\]*?)(?:_|\\_| )(\d+)\]|(?<![\p{L}\p{N}_])([A-Z][A-Z0-9_\\]*?)(?:_|\\_)(\d+)(?![\p{L}\p{N}_])/gu;
-
-/**
  * Put the values back into `text`. A placeholder the map does not know stays
  * as written.
  *
@@ -627,11 +790,7 @@ const WRITTEN =
  */
 export function unmaskText(text, map) {
   if (typeof text !== 'string' || !text || map.size === 0) return text;
-  return text.replace(WRITTEN, (match, k1, n1, k2, n2, k3, n3) => {
-    const kind = (k1 || k2 || k3).replace(/\\/g, '').toUpperCase();
-    const value = map.byToken.get(`${kind}_${n1 || n2 || n3}`);
-    return value ?? match;
-  });
+  return restorePlaceholders(text, token => map.byToken.get(token));
 }
 
 /**
@@ -673,13 +832,7 @@ export function unmaskToolCalls(calls, map) {
 }
 
 /** The token of `text` when it is one placeholder as the model writes it, or null. */
-function writtenToken(text) {
-  if (typeof text !== 'string') return null;
-  const matches = [...text.matchAll(WRITTEN)];
-  if (matches.length !== 1 || matches[0][0] !== text) return null;
-  const [, k1, n1, k2, n2, k3, n3] = matches[0];
-  return `${(k1 || k2 || k3).replace(/\\/g, '').toUpperCase()}_${n1 || n2 || n3}`;
-}
+const writtenToken = placeholderToken;
 
 /**
  * Where the released part of `text` would end in an unfinished placeholder,

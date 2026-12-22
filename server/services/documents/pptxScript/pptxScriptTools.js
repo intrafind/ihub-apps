@@ -10,6 +10,7 @@ import { holdGeneratedFile } from '../generatedFiles.js';
 import { assertWellFormed, openPackage } from '../ooxml/opcPackage.js';
 import { buildBaseTemplate } from '../pptx/baseTemplate.js';
 import { loadPresentationTemplate } from '../pptx/pptxTemplate.js';
+import { drawnSlideArea } from '../pptx/restylePptx.js';
 import { toneStyles } from '../pptx/pptxShapes.js';
 import { cleanHex } from '../pptx/pptxXml.js';
 import { renderInWorker } from '../renderService.js';
@@ -57,6 +58,8 @@ export async function scriptBrandFor(app, requested) {
     width: Number((loaded.slideSize.cx / EMU_PER_INCH).toFixed(3)),
     height: Number((loaded.slideSize.cy / EMU_PER_INCH).toFixed(3))
   };
+  const inches = emu => Number((emu / EMU_PER_INCH).toFixed(3));
+  const drawn = drawnSlideArea(loaded);
   return {
     brand: {
       colors,
@@ -70,7 +73,9 @@ export async function scriptBrandFor(app, requested) {
         accent: { fill: styles.accent.fill, text: styles.accent.text }
       },
       muted: styles.muted,
-      slide: size
+      slide: size,
+      // With onTemplate, each slide is scaled into this area of the template (title included).
+      area: { x: inches(drawn.x), y: inches(drawn.y), w: inches(drawn.cx), h: inches(drawn.cy) }
     },
     size,
     templateId: applied.templateId,

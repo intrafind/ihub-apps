@@ -15,6 +15,11 @@ const t = (key, fallback, options) => {
     name in vars ? String(vars[name]) : match
   );
 };
+// The "Uploaded files" card loads its own data; it has its own test.
+jest.mock('../../../client/src/features/admin/components/FileStorageCard', () => ({
+  __esModule: true,
+  default: () => null
+}));
 jest.mock('react-i18next', () => ({
   __esModule: true,
   useTranslation: () => ({ t, i18n: { language: 'en' } })

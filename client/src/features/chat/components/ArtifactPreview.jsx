@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import DOMPurify from 'dompurify';
 import { highlightCode, renderMarkdown } from '../../../config/marked.config';
@@ -20,6 +20,9 @@ import { libraryKitOf, withArtifactLibraries } from '../utils/artifactLibraryKit
 import { hasArtifactLibraryMarker } from '../../../../../shared/artifactLibraries.js';
 import ArtifactPromptRequest from './ArtifactPromptRequest';
 
+// iHub Slides (and the icons it draws with) load only when a presentation is opened.
+const SlidesPreview = lazy(() => import('../../slides/SlidesPreview'));
+
 // A preview that fills the full-screen pane scrolls behind the composer dock; the workspace sets
 // `--workspace-dock-clearance` (0 without a dock) so the last lines can still be scrolled clear.
 const DOCK_CLEARANCE_1REM = 'calc(1rem + var(--workspace-dock-clearance, 0px))';
@@ -36,6 +39,7 @@ const DOCK_CLEARANCE_2REM = 'calc(2rem + var(--workspace-dock-clearance, 0px))';
  */
 async function loadPreview(type, blob) {
   if (type === 'image' || type === 'pdf') return { url: URL.createObjectURL(blob) };
+  if (type === 'slides') return { blob };
   const truncated = blob.size > MAX_PREVIEW_BYTES;
   const text = await (truncated ? blob.slice(0, MAX_PREVIEW_BYTES) : blob).text();
   if (type === 'svg') {
@@ -346,6 +350,22 @@ export default function ArtifactPreview({
         alt={name}
         className="max-w-full h-auto rounded-md border border-gray-200 dark:border-gray-700"
       />
+    );
+  }
+
+  if (type === 'slides') {
+    return (
+      <Root {...rootProps}>
+        <Suspense
+          fallback={
+            <p className={`text-sm text-fg-muted ${fill ? 'p-4' : ''}`}>
+              {t('chatArtifacts.previewLoading', 'Loading preview…')}
+            </p>
+          }
+        >
+          <SlidesPreview blob={state.blob} fill={fill} />
+        </Suspense>
+      </Root>
     );
   }
 

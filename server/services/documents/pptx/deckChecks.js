@@ -83,7 +83,7 @@ export function deckWarnings(slides) {
 
   const unfinished = [];
   slides.forEach((slide, index) => {
-    const { notes: _notes, ...content } = slide;
+    const { notes: _notes, layoutName: _layoutName, ...content } = slide;
     const hit = stringsOf(content).map(placeholderIn).find(Boolean);
     if (hit) unfinished.push({ n: index + 1, text: hit });
   });
@@ -121,6 +121,19 @@ export function deckWarnings(slides) {
     else flush();
   });
   flush();
+  // Spread out, bullet slides still make a deck of bullets.
+  const bodies = slides.filter(slide => slide.kind === 'content' || slide.kind === 'twoColumn');
+  const plain = slides.map((slide, index) => (onlyText(slide) ? index + 1 : 0)).filter(Boolean);
+  if (
+    bodies.length >= 5 &&
+    plain.length >= 3 &&
+    plain.length * 5 > bodies.length * 2 &&
+    !warnings.some(w => w.includes('all bullet text'))
+  ) {
+    warnings.push(
+      `Slides ${list(plain)} are only bullet text: that is most of the deck. Give at least two of them a visual form (cards, steps, metrics, a callout beside the text, a chart, a table or a diagram).`
+    );
+  }
 
   return warnings;
 }

@@ -121,6 +121,10 @@ curl https://ihub.example.com/api/inference/v1/chat/completions \
   -d '{"model": "gpt-4", "messages": [{"role": "user", "content": "Hello"}]}'
 ```
 
+When automatic model routing runs in enforce mode, a call to a model that is not cleared for what
+it sends returns `403` with code `model_not_cleared` and the models you may use instead. See
+[Automatic Model Routing](model-routing.md#the-openai-compatible-api).
+
 The same key works against the MCP gateway, so an MCP client can be pointed at iHub with nothing
 but the endpoint and the key:
 

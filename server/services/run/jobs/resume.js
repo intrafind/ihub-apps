@@ -478,7 +478,15 @@ async function dispositionsOf(calls, journal, { toolOf, readSpill }) {
     const result = journal.results.get(id);
     const recorded = result ? await recordedResult(result, readSpill) : null;
     if (recorded !== null) {
-      pendingCalls.push({ call, disposition: 'result', result: recorded });
+      pendingCalls.push({
+        call,
+        disposition: 'result',
+        result: recorded,
+        // Masked on its way to the model, as when the tool ran (#4434).
+        ...(Array.isArray(result.guardrailMask) && result.guardrailMask.length
+          ? { guardrailMask: result.guardrailMask }
+          : {})
+      });
       continue;
     }
     // A result whose content cannot be handed back counts as none: the call
@@ -695,7 +703,11 @@ export async function planRunAgain({ events, files, toolOf, readSpill, callId, n
       pendingCalls.push({
         call,
         disposition: 'result',
-        result: await recordedResult(result, readSpill)
+        result: await recordedResult(result, readSpill),
+        // Masked on its way to the model, as when the tool ran (#4434).
+        ...(Array.isArray(result.guardrailMask) && result.guardrailMask.length
+          ? { guardrailMask: result.guardrailMask }
+          : {})
       });
       continue;
     }

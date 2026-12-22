@@ -288,3 +288,54 @@ test('runWithRetries: an abort during the backoff ends the wait at once', async 
     err => err.name === 'AbortError'
   );
 });
+
+test('runWithRetries — gives up on a wait the provider asked for beyond giveUpAfterMs', async () => {
+  // A Retry-After of 300 s is capped to 60 s for the sleep, but the provider's
+  // own wait is what is compared: 120 s is less than it asked for.
+  let calls = 0;
+  await assert.rejects(
+    runWithRetries(
+      async () => {
+        calls += 1;
+        throw Object.assign(new Error('busy'), { status: 429, retryAfterMs: 300_000 });
+      },
+      { maxRetries: 3, sleep: async () => {}, giveUpAfterMs: 120_000, giveUpOn: () => true }
+    ),
+    /busy/
+  );
+  assert.equal(calls, 1);
+});
+
+test('runWithRetries — keeps retrying errors no other model may take over, and short backoffs', async () => {
+  // A 500 is retried as before, even with a long Retry-After.
+  let calls = 0;
+  await assert.rejects(
+    runWithRetries(
+      async () => {
+        calls += 1;
+        throw Object.assign(new Error('boom'), { status: 500, retryAfterMs: 300_000 });
+      },
+      {
+        maxRetries: 2,
+        sleep: async () => {},
+        giveUpAfterMs: 1_000,
+        giveUpOn: err => err.status === 429
+      }
+    ),
+    /boom/
+  );
+  assert.equal(calls, 3);
+  // Without a Retry-After, the computed backoff never gives up early.
+  calls = 0;
+  await assert.rejects(
+    runWithRetries(
+      async () => {
+        calls += 1;
+        throw Object.assign(new Error('busy'), { status: 429 });
+      },
+      { maxRetries: 2, sleep: async () => {}, giveUpAfterMs: 0, giveUpOn: () => true }
+    ),
+    /busy/
+  );
+  assert.equal(calls, 3);
+});

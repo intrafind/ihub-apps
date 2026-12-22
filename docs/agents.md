@@ -75,6 +75,13 @@ is a preview.
 3. Optional: switch on **Ask me to approve each plan before it runs**.
 4. Select **Save**.
 
+To start with a planning agent that is already set up, select **New agent**, then **Use this
+template** next to **Planning assistant**. The form is filled with a goal, instructions, planned
+mode, web search and uploads. Change what you like, then select **Create agent**. The agent is yours
+like any other, and a later change of the template does not change it.
+
+![The form for a new agent offers the Planning assistant template](assets/screenshots/agents-template-offer.png)
+
 When you send a task, the agent first reads what it needs, with tools that change nothing. Then it
 writes its plan. The plan runs step by step, and a final check compares the result with what the
 plan says "done" means.
