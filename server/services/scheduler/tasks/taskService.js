@@ -617,7 +617,9 @@ export async function validateTaskFields(
   // Agent (feature `agents`): a task may run as one of the owner's agents or
   // one shared with them. The app stays stored, so detaching restores it. Only
   // a request that names a new agent is checked; an edit of other fields keeps
-  // the attachment as it is (a run checks it again).
+  // the attachment as it is (a run checks it again): such an edit returns no
+  // `agentId`, so the edit keeps what is stored when it is applied, not what was
+  // read before (a concurrent attach, or a detach by agent deletion, stays).
   if (has('agentId')) {
     const agentId = body.agentId === null ? null : trimmedString(body.agentId) || null;
     if (agentId && agentId !== previous?.agentId) {
@@ -628,8 +630,6 @@ export async function validateTaskFields(
     } else {
       out.agentId = agentId;
     }
-  } else if (previous) {
-    out.agentId = previous.agentId || null;
   }
 
   if (errors.length > 0) {

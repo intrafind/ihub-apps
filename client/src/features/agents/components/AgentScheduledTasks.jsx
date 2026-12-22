@@ -79,6 +79,12 @@ export default function AgentScheduledTasks({ agentId }) {
                   state: t(`agents.endState.${task.lastRun.agentEnd.endState}`)
                 })}
               </span>
+            ) : task.lastRun?.status ? (
+              <span>
+                {t('agents.scheduled.lastRun', {
+                  state: t(`scheduledTasks.runStatus.${task.lastRun.status}`, task.lastRun.status)
+                })}
+              </span>
             ) : (
               !task.lastRun && <span>{t('agents.scheduled.notRunYet')}</span>
             )}

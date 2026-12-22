@@ -321,6 +321,28 @@ describe('a scheduled task that runs as an agent', () => {
     await cleanup(owner);
   });
 
+  it('keeps an attachment saved while an edit without an agent was validated', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const task = await tasks.createTask(user, taskInput());
+    // The edit read the task before the agent was attached.
+    const fields = await tasks.validateTaskFields(
+      { name: 'Renamed' },
+      { user, settings: tasks.assertAvailable().settings, previous: task, now: Date.now() }
+    );
+    assert.equal('agentId' in fields, false, 'an edit without an agent carries none');
+    await tasks.updateTask(user, task.id, { agentId: agent.id });
+    const { task: saved } = await getScheduledTaskRepository().mutateTask(task.id, stored =>
+      tasks.applyTaskEdit(stored, fields, {
+        now: Date.now(),
+        settings: tasks.assertAvailable().settings
+      })
+    );
+    assert.equal(saved.name, 'Renamed');
+    assert.equal(saved.agentId, agent.id, 'the attachment saved in between stays');
+    await cleanup(user);
+  });
+
   it('pauses with the reason when agents are switched off, instead of using the app', async () => {
     const user = ada();
     const agent = await newAgent(user);
