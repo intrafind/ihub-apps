@@ -1691,9 +1691,10 @@ export class AgentLoop {
     args = info.args;
     const masked = info.argsMasked === true ? { argsMasked: true } : {};
     if (handled) {
+      const handledCallId = call.id || `${call.index}`;
       this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_CALL, {
         step: iteration,
-        callId: call.id || `${call.index}`,
+        callId: handledCallId,
         toolId,
         name,
         ...display,
@@ -1704,17 +1705,34 @@ export class AgentLoop {
         parallelGroup: groupIndex,
         ...(sideBySide ? { callIndex: position } : {})
       });
-      // A call a seam refused for good (a guardrail stopped it) did not run:
-      // its stand-in result goes into the log too, so a run resumed after a
-      // restart hands it back instead of asking whether the call ran.
-      if (handled.recordResult && typeof handled.message?.content === 'string') {
+      // A call a seam refused (a passthrough plan that is not valid) has a result
+      // the model reads; without it the call would stand open in the ledger.
+      if (handled.refusal) {
+        this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
+          step: iteration,
+          callId: handledCallId,
+          toolId,
+          name,
+          resultPreview: previewValue(handled.refusal.content),
+          resultBytes: handled.refusal.content.length,
+          error: {
+            message: 'The tool refused the call',
+            ...(handled.refusal.code ? { code: String(handled.refusal.code) } : {}),
+            rateLimited: false
+          },
+          durationMs: 0
+        });
+      } else if (handled.recordResult && typeof handled.message?.content === 'string') {
+        // A call a seam refused for good (a guardrail stopped it) did not run:
+        // its stand-in result goes into the log too, so a run resumed after a
+        // restart hands it back instead of asking whether the call ran.
         const content = handled.message.content;
         // A long one (an admin's message with quotes) is kept whole, as a
         // tool's own result is: a resume rejects a cut preview.
         const contentSpill = await this._spillToolContent(ctx, content, { call, iteration });
         this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
           step: iteration,
-          callId: call.id || `${call.index}`,
+          callId: handledCallId,
           toolId,
           name,
           resultPreview: previewValue(content),
