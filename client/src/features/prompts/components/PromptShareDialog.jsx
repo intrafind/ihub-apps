@@ -48,6 +48,10 @@ function TargetIcon({ type }) {
  * @param {Object} [props.extraProps] - The other props of `Extra`.
  * @param {boolean} [props.saveBlocked] - Holds **Save** back, for example while `Extra` loads
  *   what a save needs.
+ * @param {{user: boolean, group: boolean, everyone: boolean}} [props.initialAllowed] - The
+ *   audiences offered until the share targets arrive.
+ * @param {boolean} [props.useOnly] - Every share is *can use*: the role is shown as text, with no
+ *   choice (an agent is changed by its owner alone).
  * @param {{title?: string, private?: string, help?: string, canUse?: string, canEdit?: string,
  *   everyone?: string}} [props.labels] - Texts that name the kind of item and its roles; each
  *   defaults to the prompt text.
@@ -62,13 +66,15 @@ function PromptShareDialog({
   labels = {},
   Extra,
   extraProps,
-  saveBlocked = false
+  saveBlocked = false,
+  useOnly = false,
+  initialAllowed = { user: true, group: true, everyone: true }
 }) {
   const { t } = useTranslation();
   const [shares, setShares] = useState(() => (prompt.shares || []).map(share => ({ ...share })));
   const [query, setQuery] = useState('');
   const [targets, setTargets] = useState({
-    allowed: { user: true, group: true, everyone: true },
+    allowed: initialAllowed,
     users: [],
     groups: []
   });
@@ -270,19 +276,25 @@ function PromptShareDialog({
                     <span className="flex-1 min-w-0 text-sm text-gray-900 dark:text-gray-100 truncate">
                       {describe(share)}
                     </span>
-                    <select
-                      className="rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 text-sm px-2 py-1"
-                      value={share.permission}
-                      aria-label={t('prompts.share.permission', 'Permission')}
-                      onChange={e => setPermission(key, e.target.value)}
-                    >
-                      <option value="use">
+                    {useOnly ? (
+                      <span className="text-sm text-fg-muted shrink-0">
                         {labels.canUse || t('prompts.share.canUse', 'Can use')}
-                      </option>
-                      <option value="edit">
-                        {labels.canEdit || t('prompts.share.canEdit', 'Can edit')}
-                      </option>
-                    </select>
+                      </span>
+                    ) : (
+                      <select
+                        className="rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 text-sm px-2 py-1"
+                        value={share.permission}
+                        aria-label={t('prompts.share.permission', 'Permission')}
+                        onChange={e => setPermission(key, e.target.value)}
+                      >
+                        <option value="use">
+                          {labels.canUse || t('prompts.share.canUse', 'Can use')}
+                        </option>
+                        <option value="edit">
+                          {labels.canEdit || t('prompts.share.canEdit', 'Can edit')}
+                        </option>
+                      </select>
+                    )}
                     <button
                       type="button"
                       onClick={() => remove(key)}

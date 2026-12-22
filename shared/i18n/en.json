@@ -18024,6 +18024,7 @@
     "runsAsYou": "Runs as you",
     "list": {
       "title": "Agents",
+      "yourAgents": "Your agents",
       "subtitle": "Agents work on a goal you give them. Each one runs as you, with your rights and your connections.",
       "new": "New agent",
       "loading": "Loading…",
@@ -18169,6 +18170,22 @@
       "doneWhenPlaceholder": "Optional, for example: the report lists every supplier with a source",
       "marker": "Goal",
       "doneWhenMarker": "done when: {{condition}}"
+    },
+    "sharing": {
+      "share": "Share",
+      "title": "Share agent",
+      "private": "Only you — this agent is private",
+      "help": "People you share with chat with the agent as themselves, with their own chats and memory. They cannot change it. A tool or connected system works for them only if you can use it too.",
+      "fixedHint": "This agent follows one of your workflows: share that workflow with them too, or their chats cannot start.",
+      "saveFailed": "Sharing could not be saved.",
+      "sharedBy": "Shared by {{name}}",
+      "sharedWithCount_one": "Shared with {{count}}",
+      "sharedWithCount_other": "Shared with {{count}}",
+      "sharedWithYou": "Shared with you",
+      "sharedWithYouHint": "Agents colleagues shared with you. You chat with them as yourself; your chats and memory stay yours.",
+      "memberNote": "This agent was shared with you. You chat with it as yourself: your chats and your memory stay yours, and only the person who created it can change it.",
+      "suspended": "You cannot chat with this agent right now: the person who created it can no longer share it.",
+      "suspendedShort": "Paused"
     },
     "templates": {
       "title": "Start from a template",

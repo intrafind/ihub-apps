@@ -1100,7 +1100,8 @@ export certificates. You no longer need OpenSSL to convert it to PEM files first
 People can now create agents of their own under **Agents** in the sidebar. An agent has a name, a
 goal and instructions. Every chat with it starts from those and from what it remembers.
 
-- An agent runs as the person who created it, with their rights and connections. Nobody else sees it.
+- An agent runs as the person who created it, with their rights and connections. Nobody else sees it unless they share it.
+- **Share** on the agent's page gives people or groups **Can use**. They find it under **Shared with you** and chat with it as themselves, with their own chats and memory. Only the owner changes it. Admins choose who may share under **Admin → Groups** (**Share agents**).
 - Its page shows what each chat ended with (**Done**, **Nothing to do**, **Blocked**, **Needs attention**), what is still open, and the chats that wait for you.
 - Its **Memory** can be read and changed.
 - For a task of several steps, the agent keeps a to-do list. The answer's activity shows it as a checklist of what is done, in progress and open.

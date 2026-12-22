@@ -27,16 +27,19 @@ const call = request => handleApiResponse(request, null, null, false);
 const itemsOf = data => (Array.isArray(data?.items) ? data.items : []);
 
 /**
- * The caller's agents, newest change first, each with its `activity`
- * (`lastActivityAt`, `openItems`, `needsYou`), and the cap on their number.
+ * The caller's agents and those shared with them, newest change first, each
+ * with its `activity` (`lastActivityAt`, `openItems`, `needsYou`) and `access`
+ * (`owner` or `use`), the cap on their number, and whether the caller may
+ * share agents.
  *
- * @returns {Promise<{items: Array<Object>, limits: {maxAgentsPerUser: number}}>}
+ * @returns {Promise<{items: Array<Object>, limits: {maxAgentsPerUser: number}, canShare: boolean}>}
  */
 export const fetchAgents = async () => {
   const data = await call(() => apiClient.get(AGENTS_PATH));
   return {
     items: itemsOf(data),
-    limits: { maxAgentsPerUser: data?.limits?.maxAgentsPerUser || 0 }
+    limits: { maxAgentsPerUser: data?.limits?.maxAgentsPerUser || 0 },
+    canShare: data?.canShare === true
   };
 };
 
@@ -142,3 +145,27 @@ export const fetchAgentMemory = agentId =>
  */
 export const saveAgentMemory = (agentId, body, expectedVersion) =>
   call(() => apiClient.put(`${agentPath(agentId)}/memory`, { body, expectedVersion }));
+
+/**
+ * The users and groups the caller may share an agent with.
+ *
+ * @param {string} [q] - Filters by name; users from two characters on.
+ * @returns {Promise<{allowed: Object, users: Array<Object>, groups: Array<Object>}>}
+ */
+export const fetchAgentShareTargets = (q = '') =>
+  call(() => apiClient.get(`${AGENTS_PATH}/share-targets`, { params: q ? { q } : {} }));
+
+/**
+ * Replace who an agent is shared with. Only "use" exists: the people reached
+ * chat with it as themselves; only the owner changes it.
+ *
+ * @param {string} agentId
+ * @param {Array<{type: 'user'|'group', id: string}>} shares - The complete new list.
+ * @returns {Promise<Object>} The agent with its `shares`.
+ */
+export const updateAgentShares = (agentId, shares) =>
+  call(() =>
+    apiClient.put(`${agentPath(agentId)}/shares`, {
+      shares: shares.map(share => ({ type: share.type, id: share.id }))
+    })
+  );

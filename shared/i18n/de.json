@@ -18023,6 +18023,7 @@
     "runsAsYou": "Läuft als Sie",
     "list": {
       "title": "Agenten",
+      "yourAgents": "Ihre Agenten",
       "subtitle": "Agenten arbeiten an einem Ziel, das Sie ihnen geben. Jeder läuft als Sie, mit Ihren Rechten und Ihren Verbindungen.",
       "new": "Neuer Agent",
       "loading": "Wird geladen…",
@@ -18168,6 +18169,22 @@
       "doneWhenPlaceholder": "Optional, zum Beispiel: Der Bericht nennt jeden Lieferanten mit Quelle",
       "marker": "Ziel",
       "doneWhenMarker": "erledigt, wenn: {{condition}}"
+    },
+    "sharing": {
+      "share": "Teilen",
+      "title": "Agent teilen",
+      "private": "Nur Sie – dieser Agent ist privat",
+      "help": "Personen, mit denen Sie teilen, chatten mit dem Agenten als sie selbst, mit eigenen Chats und eigenem Gedächtnis. Sie können ihn nicht ändern. Ein Werkzeug oder angebundenes System funktioniert für sie nur, wenn Sie es auch nutzen dürfen.",
+      "fixedHint": "Dieser Agent folgt einem Ihrer Workflows: Teilen Sie auch diesen Workflow mit ihnen, sonst können ihre Chats nicht starten.",
+      "saveFailed": "Die Freigabe konnte nicht gespeichert werden.",
+      "sharedBy": "Geteilt von {{name}}",
+      "sharedWithCount_one": "Mit {{count}} geteilt",
+      "sharedWithCount_other": "Mit {{count}} geteilt",
+      "sharedWithYou": "Mit Ihnen geteilt",
+      "sharedWithYouHint": "Agenten, die Kolleginnen und Kollegen mit Ihnen geteilt haben. Sie chatten mit ihnen als Sie selbst; Ihre Chats und Ihr Gedächtnis bleiben Ihre.",
+      "memberNote": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats und Ihr Gedächtnis bleiben Ihre, und nur wer ihn angelegt hat, kann ihn ändern.",
+      "suspended": "Sie können gerade nicht mit diesem Agenten chatten: Wer ihn angelegt hat, kann ihn nicht mehr teilen.",
+      "suspendedShort": "Pausiert"
     },
     "templates": {
       "title": "Mit einer Vorlage beginnen",
