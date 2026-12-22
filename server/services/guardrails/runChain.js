@@ -15,6 +15,7 @@ import { performance } from 'node:perf_hooks';
 import { detectPatterns, countKinds } from '../../../shared/guardrails/detect.js';
 import { stricterVerdict } from '../../../shared/guardrails/kinds.js';
 import { runCustomRegex } from './detectors/customRegex.js';
+import { ENTITIES_PENDING } from './detectors/entities/entityLookup.js';
 
 /** Parts read whole, whatever the guardrail's input scope says. */
 const WHOLE_PARTS = new Set(['answer', 'toolArguments', 'toolResult']);
@@ -54,18 +55,33 @@ export function findSecrets(text, secrets) {
   return findings;
 }
 
+/** Same shape as the pseudonymizer's placeholders: `[KIND_1]`. */
+const PLACEHOLDER = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
+
+function placeholderRanges(text) {
+  return [...text.matchAll(PLACEHOLDER)].map(match => [match.index, match.index + match[0].length]);
+}
+
+function insidePlaceholder(finding, ranges) {
+  return ranges.some(([start, end]) => finding.start >= start && finding.end <= end);
+}
+
 /**
  * Run one guardrail over the parts it reads.
  *
  * @param {Object} guardrail - Compiled
  * @param {GuardrailPart[]} parts
- * @param {Object} deps
- * @returns {{findings: Array<Object>, failure: 'error'|'timeout'|null}}
+ * @param {Object} deps - `secrets`, `runRegex`, and `entities` (`EntityLookup#find`: what an
+ *   entity model found, read before the chain runs; without it an entity detector fails)
+ * @returns {{findings: Array<Object>, failure: 'error'|'timeout'|null, pending: boolean}}
  */
-export function runGuardrail(guardrail, parts, { secrets, runRegex }) {
+export function runGuardrail(guardrail, parts, { secrets, runRegex, entities }) {
   const findings = [];
   let failure = null;
+  let pending = false;
   const fail = error => {
+    // A text an entity model has not read yet: this round is run again.
+    if (error?.code === ENTITIES_PENDING) pending = true;
     // A timeout is reported as such unless another detector already failed.
     const kind = error?.code === 'GUARDRAIL_TIMEOUT' ? 'timeout' : 'error';
     if (failure !== 'error') failure = kind;
@@ -82,6 +98,7 @@ export function runGuardrail(guardrail, parts, { secrets, runRegex }) {
     }
   };
   const checksSecrets = guardrail.detectors.some(detector => detector.type === 'secrets');
+  const entityDetectors = guardrail.detectors.filter(detector => detector.type === 'entities');
   for (const { part, text } of parts) {
     if (typeof text !== 'string' || text.length === 0) continue;
     if (!readsPart(guardrail, part)) continue;
@@ -101,8 +118,22 @@ export function runGuardrail(guardrail, parts, { secrets, runRegex }) {
     } catch (error) {
       fail(error);
     }
+    // A placeholder such as [NAME_1] holds no personal data, but a model can
+    // read "Herr [NAME_1]" as a name: a find wholly inside one is dropped.
+    const placeholders = entityDetectors.length ? placeholderRanges(text) : [];
+    for (const detector of entityDetectors) {
+      try {
+        if (!entities) throw Object.assign(new Error('No entity lookup'), { code: 'NO_ENTITIES' });
+        for (const finding of entities(detector, text)) {
+          if (insidePlaceholder(finding, placeholders)) continue;
+          findings.push({ part, ...finding });
+        }
+      } catch (error) {
+        fail(error);
+      }
+    }
   }
-  return { findings, failure };
+  return { findings, failure, pending };
 }
 
 /**
@@ -115,19 +146,24 @@ export function runGuardrail(guardrail, parts, { secrets, runRegex }) {
  * @param {boolean} [options.exhaustive=false] - Run every guardrail, also after a block
  * @param {() => string[]} options.secrets - This installation's secrets
  * @param {Function} [options.runRegex] - For tests
+ * @param {Function|null} [options.entities] - `EntityLookup#find`
  * @returns {{verdict: string, results: Array<Object>}}
  */
 export function runChain(
   applicable,
   parts,
-  { unattended = false, exhaustive = false, secrets, runRegex = runCustomRegex }
+  { unattended = false, exhaustive = false, secrets, runRegex = runCustomRegex, entities = null }
 ) {
-  const runDeps = { secrets, runRegex };
+  const runDeps = { secrets, runRegex, entities };
   const results = [];
   let verdict = 'pass';
+  // While an entity model still has texts to read, the round is run again
+  // (`withEntities`): run every guardrail now, so it asks for all of them at once.
+  let pendingEntities = false;
   for (const guardrail of applicable) {
     const t0 = performance.now();
-    const { findings, failure } = runGuardrail(guardrail, parts, runDeps);
+    const { findings, failure, pending } = runGuardrail(guardrail, parts, runDeps);
+    if (pending) pendingEntities = true;
     let action = 'pass';
     let unconfirmed = false;
     if (findings.length > 0) action = guardrail.action;
@@ -150,7 +186,7 @@ export function runChain(
     verdict = stricterVerdict(verdict, action);
     // A streamed answer checks a piece whose findings at the end may still
     // change: every guardrail has to run there (`exhaustive`).
-    if (verdict === 'block' && !exhaustive) break;
+    if (verdict === 'block' && !exhaustive && !pendingEntities) break;
   }
   return { verdict, results };
 }

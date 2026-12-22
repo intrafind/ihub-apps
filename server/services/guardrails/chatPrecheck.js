@@ -34,6 +34,7 @@ import { recordGuardrailResults } from './guardrailEvents.js';
 import { getInstallationSecrets } from './detectors/secrets.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
 import { addRemoteFindings } from './remoteDetectors.js';
+import { withEntities } from './detectors/entities/entityDetection.js';
 import { guardrailMessage } from './contentGuardrails.js';
 import { issueConfirmation, verifyConfirmation } from './confirmationToken.js';
 import { logAudit } from '../AuditLogService.js';
@@ -126,7 +127,7 @@ async function runCheck(params, deps) {
   );
 }
 
-async function runLocalCheck({ guardrails, parts, user, appId, modelId }, deps) {
+async function runLocalCheck({ guardrails, parts, user, appId, modelId, signal }, deps) {
   const request = {
     stage: 'input',
     parts,
@@ -140,26 +141,31 @@ async function runLocalCheck({ guardrails, parts, user, appId, modelId }, deps) 
   const secrets = deps.secrets || getInstallationSecrets;
   const length = parts.reduce((sum, part) => sum + part.text.length, 0);
   const offThread = deps.offThread === undefined ? runChainOffThread : deps.offThread;
-  if (offThread && length >= OFF_THREAD_MIN_CHARS) {
-    try {
-      const needsSecrets = guardrails.some(guardrail =>
-        guardrail.detectors?.some(detector => detector.type === 'secrets')
-      );
-      return await offThread({
-        guardrails,
-        parts,
-        unattended: false,
-        exhaustive: true,
-        secrets: needsSecrets ? secrets() : []
-      });
-    } catch (error) {
-      logger.warn('Guardrail check thread failed; checking on the event loop', {
-        component: COMPONENT,
-        error: error?.code || error?.name
-      });
+  const run = async lookup => {
+    if (offThread && length >= OFF_THREAD_MIN_CHARS) {
+      try {
+        const needsSecrets = guardrails.some(guardrail =>
+          guardrail.detectors?.some(detector => detector.type === 'secrets')
+        );
+        return await offThread({
+          guardrails,
+          parts,
+          unattended: false,
+          exhaustive: true,
+          secrets: needsSecrets ? secrets() : [],
+          ...(lookup ? { entities: lookup.toJSON() } : {})
+        });
+      } catch (error) {
+        logger.warn('Guardrail check thread failed; checking on the event loop', {
+          component: COMPONENT,
+          error: error?.code || error?.name
+        });
+      }
     }
-  }
-  return checkText(request, { secrets });
+    return checkText(request, { secrets, entities: lookup?.find ?? null });
+  };
+  // An entity model reads the texts first, in its own thread (#4434).
+  return withEntities(guardrails, run, { signal });
 }
 
 /**

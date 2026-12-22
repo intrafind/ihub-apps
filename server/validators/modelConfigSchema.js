@@ -11,6 +11,11 @@ import {
 } from '../../shared/validationPatterns.js';
 import { TOOL_SUPPORT, TOOL_SUPPORT_VALUES } from '../../shared/modelCapabilities.js';
 import { usageLimitBucketSchema } from './common.js';
+import {
+  ENTITY_MODEL_ID,
+  ENTITY_PROVIDERS,
+  entityModelSettingsSchema
+} from './entityModelSettingsSchema.js';
 
 // Localized string schema - matches client pattern for language codes
 const localizedStringSchema = z.record(
@@ -301,11 +306,14 @@ const baseModelConfigSchema = z
         'google-live',
         // Google Gemini batch transcription (Files API + /v1beta/interactions),
         // e.g. gemini-3.5-transcribe. One request per recording.
-        'google-transcribe'
+        'google-transcribe',
+        // Entity models (guardrails, #4434). Only valid for modelType:
+        // 'entities': model files run in iHub, or an NER service.
+        ...ENTITY_PROVIDERS
       ],
       {
         error:
-          'Provider must be one of: openai, openai-responses, anthropic, google, mistral, local, iassistant-conversation, bedrock, vllm-realtime, google-live, google-transcribe'
+          'Provider must be one of: openai, openai-responses, anthropic, google, mistral, local, iassistant-conversation, bedrock, vllm-realtime, google-live, google-transcribe, onnx, ner-service'
       }
     ),
     // Provider entry (config/providers.json) the API key comes from, when it is
@@ -324,8 +332,9 @@ const baseModelConfigSchema = z
     // and the realtime WebSocket proxy) and text-to-speech models (routed
     // through the TTS provider registry in server/tts/ by /api/voice/speech).
     // Existing models default to 'chat', so no migration is needed for the
-    // field itself.
-    modelType: z.enum(['chat', 'transcription', 'tts']).optional().prefault('chat'),
+    // field itself. Entity models ('entities') find names and addresses for
+    // guardrails; nobody chats with them.
+    modelType: z.enum(['chat', 'transcription', 'tts', 'entities']).optional().prefault('chat'),
     // Total input+output tokens the model supports. Used for fitting documents
     // and showing remaining capacity to the user — NOT sent to the provider.
     contextWindow: z
@@ -429,6 +438,8 @@ const baseModelConfigSchema = z
     imageGeneration: imageGenerationSchema.optional(),
     // Text-to-speech settings (modelType: 'tts' only).
     tts: ttsSchema.optional(),
+    // Entity model settings (modelType: 'entities' only).
+    entities: entityModelSettingsSchema.optional(),
     config: z.record(z.any()).optional(), // Allow provider-specific configuration
 
     // Hint configuration - display important messages when model is selected
@@ -514,6 +525,52 @@ export const modelConfigSchema = baseModelConfigSchema.superRefine((data, ctx) =
       path: ['tts']
     });
   }
+  refineEntityModel(data, ctx);
 });
+
+/** An entity model needs an entity provider and its settings; no other model has either. */
+function refineEntityModel(data, ctx) {
+  const isEntities = data.modelType === 'entities';
+  if (ENTITY_PROVIDERS.includes(data.provider) !== isEntities) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: isEntities
+        ? `An entity model's provider is ${ENTITY_PROVIDERS.join(' or ')}`
+        : `Provider "${data.provider}" is only valid for modelType "entities"`,
+      path: ['provider']
+    });
+  }
+  if (!isEntities) {
+    if (data.entities !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'The "entities" settings are only valid for modelType "entities"',
+        path: ['entities']
+      });
+    }
+    return;
+  }
+  if (!data.entities) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'An entity model needs its "entities" settings',
+      path: ['entities']
+    });
+  }
+  if (!ENTITY_MODEL_ID.test(data.id)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'An entity model ID starts with a letter or digit and has at most 64 characters',
+      path: ['id']
+    });
+  }
+  if (data.provider === 'ner-service' && !data.url) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'An NER service needs its URL',
+      path: ['url']
+    });
+  }
+}
 
 export const knownModelKeys = Object.keys(baseModelConfigSchema.shape);
