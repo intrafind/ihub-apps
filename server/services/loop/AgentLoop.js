@@ -803,6 +803,21 @@ export class AgentLoop {
           // over while this one stood still) starts no further model call
           // (`run/jobs/fencing.js`): the check aborts it here.
           await checkHold('model');
+          // Automatic model routing in enforce mode, for a run outside a chat
+          // turn (a workflow step, an MCP or A2A caller): each call checks what
+          // it sends, tool results included, and goes only to a cleared model.
+          const notCleared =
+            typeof request.checkClearance === 'function'
+              ? request.checkClearance({ model, messages: ctx.messages })
+              : null;
+          if (notCleared) {
+            throw new LLMError(`Model ${model.id} is not cleared for this content`, {
+              code: LLM_ERROR_CODES.INVALID_REQUEST,
+              providerCode: 'MODEL_NOT_CLEARED',
+              modelId: model.id,
+              details: { level: notCleared.level, clearedModels: notCleared.clearedModels }
+            });
+          }
           callMessageCount = ctx.messages.length;
           const stream = await this.llmClient.execute({
             model,

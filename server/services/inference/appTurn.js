@@ -28,7 +28,9 @@ import { requestRunContext } from '../run/principalResolver.js';
 import { chatOnRunService, turnRunSpec } from '../run/RunService.js';
 import { recordStructuredOutputValidation } from '../../telemetry/metrics.js';
 import { isLLMError } from '../loop/contracts/errors.js';
-import { InferenceApiError, fromLLMError } from './errors.js';
+import { InferenceApiError, fromLLMError, modelNotClearedError } from './errors.js';
+import configCache from '../../configCache.js';
+import { checkCallClearance } from '../routing/apiClearance.js';
 import { appModelLabel } from './modelIdentifier.js';
 import {
   appOutputFormat,
@@ -186,6 +188,18 @@ export async function prepareAppTurn({
     );
   }
   const prep = result.data;
+  // Automatic model routing in enforce mode: the app's model must be cleared
+  // for what the caller sends; the API offers no way out and switches nothing.
+  const notCleared = checkCallClearance({
+    policy: configCache.getModelRouting?.() || null,
+    user,
+    app,
+    appId: app.id,
+    model: prep.model,
+    models: configCache.getModels()?.data || [],
+    messages
+  });
+  if (notCleared) throw modelNotClearedError(notCleared);
   const format = appOutputFormat(app);
   if (format?.compileError) {
     throw new InferenceApiError(

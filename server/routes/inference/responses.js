@@ -36,8 +36,11 @@ import { recordAppUsage, recordStructuredOutputValidation } from '../../telemetr
 import {
   InferenceApiError,
   fromLLMError,
+  modelNotClearedError,
   sendOpenAiError
 } from '../../services/inference/errors.js';
+import configCache from '../../configCache.js';
+import { checkCallClearance } from '../../services/routing/apiClearance.js';
 import { resolveInferenceTarget } from '../../services/inference/modelIdentifier.js';
 import {
   assertNoPromptForModel,
@@ -754,6 +757,18 @@ export default function registerResponsesRoutes(
       ...inputMessages.slice(0, -1).map(toModelMessage),
       renderedCurrent
     ];
+    // Automatic model routing in enforce mode: only to a model cleared for the
+    // conversation, including the level it already reached. Nothing switches.
+    const notCleared = checkCallClearance({
+      policy: configCache.getModelRouting?.() || null,
+      user,
+      model,
+      models: configCache.getModels()?.data || [],
+      messages,
+      storedLevel: chat?.sensitivity?.level ?? null,
+      dismissedRules: chat?.sensitivity?.dismissedRules || []
+    });
+    if (notCleared) throw modelNotClearedError(notCleared);
     const chatId = chat ? chat.id : `${APP_ID}:${user?.id || 'anonymous'}`;
 
     const upstream = new AbortController();
