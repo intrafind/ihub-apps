@@ -165,6 +165,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what a person did after the browser check: GUARDRAIL_BROWSER_EVENTS
   'guardrail.browser_event',
   'guardrail.webhook_outcome',
+  'guardrail.entity_outcome',
+  'guardrail.entity_priority',
   // how a guardrail evaluation run ended (#4433): GUARDRAIL_EVAL_OUTCOMES
   'guardrail_eval.outcome',
   // automatic model routing (#2900): ROUTING_METRIC_MODES / ROUTING_METRIC_OUTCOMES / the
@@ -310,6 +312,12 @@ let guardrailBrowserEventsCounter = null;
 // masking (#4434)
 let guardrailMaskedCounter = null;
 let guardrailWebhookCounter = null;
+let guardrailEntityDetectionsCounter = null;
+let guardrailEntityWaitHistogram = null;
+let guardrailEntityLoadHistogram = null;
+let guardrailEntityQueueGauge = null;
+let guardrailEntityInstallHistogram = null;
+let pendingEntityQueueProvider = null;
 // automatic model routing (#2900)
 let routingDecisionsCounter = null;
 let modelFailoversCounter = null;
@@ -1756,6 +1764,34 @@ function initializeOperationsInstruments(meter) {
       'Calls of a check service a guardrail asks, by outcome: allow, flag, error, timeout, or circuit_open when skipped after repeated failures',
     unit: '{call}'
   });
+  guardrailEntityDetectionsCounter = meter.createCounter('ihub.guardrail.entities.detections', {
+    description:
+      'Texts a guardrail had an entity model read, by outcome: ok, cached (answered from the cache), error, timeout or unavailable (no such model)',
+    unit: '{text}'
+  });
+  guardrailEntityWaitHistogram = meter.createHistogram('ihub.guardrail.entities.wait', {
+    description:
+      'Time a text waited for the entity model thread before it was read, by priority (interactive: chats and tools; batch: evaluation and warm-up)',
+    unit: 's',
+    advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
+  });
+  guardrailEntityLoadHistogram = meter.createHistogram('ihub.guardrail.entities.load', {
+    description:
+      'Time to load an entity model into the model thread, with error.type when it failed',
+    unit: 's',
+    advice: { explicitBucketBoundaries: WORK_DURATION_BUCKETS }
+  });
+  guardrailEntityQueueGauge = meter.createObservableGauge('ihub.guardrail.entities.queue', {
+    description: 'Texts waiting for the entity model thread (per process)',
+    unit: '{text}'
+  });
+  attachEntityQueueObserver();
+  guardrailEntityInstallHistogram = meter.createHistogram('ihub.guardrail.entities.install', {
+    description:
+      'Time to download and check an entity model from the catalogue, with error.type when it failed',
+    unit: 's',
+    advice: { explicitBucketBoundaries: WORK_DURATION_BUCKETS }
+  });
   routingDecisionsCounter = meter.createCounter('ihub.routing.decisions', {
     description:
       "Model routing decisions by rollout mode, outcome and the rank of the turn's sensitivity level (per process: sum across workers)",
@@ -3006,6 +3042,7 @@ export const GUARDRAIL_DETECTORS = Object.freeze([
   'wordlist',
   'secrets',
   'webhook',
+  'entities',
   'mixed',
   'none'
 ]);
@@ -3161,6 +3198,135 @@ export function recordGuardrailWebhook(outcome) {
       'guardrail.webhook_outcome': inSet(outcome, GUARDRAIL_WEBHOOK_OUTCOME_SET)
     })
   );
+}
+
+/** How reading a text with an entity model for a guardrail ended (#4434). */
+export const GUARDRAIL_ENTITY_OUTCOMES = Object.freeze([
+  'ok',
+  'cached',
+  'error',
+  'timeout',
+  'unavailable'
+]);
+const GUARDRAIL_ENTITY_OUTCOME_SET = new Set(GUARDRAIL_ENTITY_OUTCOMES);
+
+/** Who waits for the entity model thread: chats and tools first, then the rest. */
+export const GUARDRAIL_ENTITY_PRIORITIES = Object.freeze(['interactive', 'batch']);
+const GUARDRAIL_ENTITY_PRIORITY_SET = new Set(GUARDRAIL_ENTITY_PRIORITIES);
+
+/** Closed codes an entity model load fails with (`entityPool.js`). */
+const GUARDRAIL_ENTITY_LOAD_ERRORS = new Set([
+  'MODEL_INVALID',
+  'MODEL_CHANGED',
+  'DETECT_FAILED',
+  'THREAD_TIMEOUT',
+  'THREAD_ERROR',
+  'THREAD_EXIT'
+]);
+
+/**
+ * Record one text a guardrail had an entity model read
+ * (`ihub.guardrail.entities.detections`).
+ *
+ * @param {string} outcome - One of {@link GUARDRAIL_ENTITY_OUTCOMES}
+ *
+ * @example
+ * recordGuardrailEntityDetection('cached');
+ */
+export function recordGuardrailEntityDetection(outcome) {
+  if (!guardrailEntityDetectionsCounter) return;
+  safely('guardrail entity detection', () =>
+    guardrailEntityDetectionsCounter.add(1, {
+      'guardrail.entity_outcome': inSet(outcome, GUARDRAIL_ENTITY_OUTCOME_SET)
+    })
+  );
+}
+
+/**
+ * Record how long a text waited for the entity model thread
+ * (`ihub.guardrail.entities.wait`).
+ *
+ * @param {string} priority - One of {@link GUARDRAIL_ENTITY_PRIORITIES}
+ * @param {number} seconds
+ *
+ * @example
+ * recordGuardrailEntityWait('interactive', 0.004);
+ */
+export function recordGuardrailEntityWait(priority, seconds) {
+  if (!guardrailEntityWaitHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('guardrail entity wait', () =>
+    guardrailEntityWaitHistogram.record(seconds, {
+      'guardrail.entity_priority': inSet(priority, GUARDRAIL_ENTITY_PRIORITY_SET)
+    })
+  );
+}
+
+/**
+ * Record one load of an entity model (`ihub.guardrail.entities.load`).
+ *
+ * @param {number} seconds
+ * @param {string} [errorCode] - The pool's closed code when the load failed
+ *
+ * @example
+ * recordGuardrailEntityLoad(3.2);
+ */
+export function recordGuardrailEntityLoad(seconds, errorCode) {
+  if (!guardrailEntityLoadHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('guardrail entity load', () =>
+    guardrailEntityLoadHistogram.record(
+      seconds,
+      errorCode
+        ? { 'error.type': GUARDRAIL_ENTITY_LOAD_ERRORS.has(errorCode) ? errorCode : 'other' }
+        : {}
+    )
+  );
+}
+
+/** Closed codes an entity model install fails with (`entityModelStore.js`). */
+export const GUARDRAIL_ENTITY_INSTALL_ERRORS = Object.freeze([
+  'CHECKSUM_MISMATCH',
+  'SIZE_MISMATCH',
+  'DOWNLOAD_FAILED',
+  'WRITE_FAILED'
+]);
+const GUARDRAIL_ENTITY_INSTALL_ERROR_SET = new Set(GUARDRAIL_ENTITY_INSTALL_ERRORS);
+
+/**
+ * Record one install of an entity model from the catalogue
+ * (`ihub.guardrail.entities.install`).
+ *
+ * @param {number} seconds
+ * @param {string} [errorCode] - One of {@link GUARDRAIL_ENTITY_INSTALL_ERRORS} when it failed
+ *
+ * @example
+ * recordGuardrailEntityInstall(42.5);
+ */
+export function recordGuardrailEntityInstall(seconds, errorCode) {
+  if (!guardrailEntityInstallHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('guardrail entity install', () =>
+    guardrailEntityInstallHistogram.record(
+      seconds,
+      errorCode ? { 'error.type': inSet(errorCode, GUARDRAIL_ENTITY_INSTALL_ERROR_SET) } : {}
+    )
+  );
+}
+
+/**
+ * Register the provider of `ihub.guardrail.entities.queue`: a function that
+ * returns how many texts wait for the entity model thread.
+ *
+ * @param {() => number} provider
+ */
+export function registerEntityQueueObserver(provider) {
+  pendingEntityQueueProvider = provider;
+  attachEntityQueueObserver();
+}
+
+function attachEntityQueueObserver() {
+  const provider = pendingEntityQueueProvider;
+  if (!provider || !guardrailEntityQueueGauge) return;
+  pendingEntityQueueProvider = null;
+  guardrailEntityQueueGauge.addCallback(result => result.observe(provider()));
 }
 
 /** What the browser check reports (`POST /api/guardrails/browser-events`). */

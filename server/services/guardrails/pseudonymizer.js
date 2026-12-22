@@ -382,9 +382,10 @@ export class PlaceholderMap {
  * @param {Object} deps
  * @param {() => string[]} deps.secrets
  * @param {Function} deps.runRegex
+ * @param {Function|null} [deps.entities] - `EntityLookup#find`: what an entity model found
  * @returns {string} The text with placeholders
  */
-export function maskText(text, guardrails, map, { secrets, runRegex }) {
+export function maskText(text, guardrails, map, { secrets, runRegex, entities = null }) {
   if (typeof text !== 'string' || text.length === 0) return text;
   let current = text;
   for (let pass = 0; ; pass++) {
@@ -398,6 +399,13 @@ export function maskText(text, guardrails, map, { secrets, runRegex }) {
         try {
           if (detector.type === 'secrets') {
             findings.push(...findSecrets(current, secrets()));
+            continue;
+          }
+          if (detector.type === 'entities') {
+            // Read by the model before the masking ran (`withEntities`).
+            if (!entities)
+              throw Object.assign(new Error('No entity lookup'), { code: 'NO_ENTITIES' });
+            findings.push(...entities(detector, current));
             continue;
           }
           const found = detectPatterns(current, [detector], {

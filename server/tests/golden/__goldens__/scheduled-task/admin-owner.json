@@ -509,6 +509,7 @@
         "username": "golden-admin"
       },
       "ownerId": "golden-admin",
+      "projectIds": null,
       "retention": null,
       "runNumber": 1,
       "schedule": {

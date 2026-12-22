@@ -243,6 +243,8 @@ describe('a declined plan whose end cannot be stored at once', () => {
           await new Promise(resolve => setTimeout(resolve, 10));
           ended = await repository.read(started.executionId);
         }
+        // The retry still writes after the end is readable; the folder is removed next.
+        await engine.settled(started.executionId);
         assert.equal(left, 0, 'the first write failed');
         assert.equal(ended.status, WorkflowStatus.CANCELLED);
         assert.equal(ended.cancelReason, 'PLAN_NOT_APPROVED');

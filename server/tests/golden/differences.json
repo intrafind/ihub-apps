@@ -480,6 +480,24 @@
       "pr": "4500",
       "signedBy": null,
       "signedOn": null
+    },
+    {
+      "id": "scheduled-task-project-ids",
+      "title": "A scheduled task records the projects its runs work with",
+      "state": "proposed",
+      "decision": "Proposed: a task has the new field projectIds (null for a task without projects). The change is additive: what a run of a task without projects does, sends to the model and stores in its chat stays the same.",
+      "goldens": [
+        "scheduled-task/admin-owner.json",
+        "scheduled-task/approval-denied-headless.json",
+        "scheduled-task/memory-composer.json",
+        "scheduled-task/notes-injection.json",
+        "scheduled-task/plain.json",
+        "scheduled-task/tool.json"
+      ],
+      "parts": ["result"],
+      "pr": "4556",
+      "signedBy": null,
+      "signedOn": null
     }
   ]
 }

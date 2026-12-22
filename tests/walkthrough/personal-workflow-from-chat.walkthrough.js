@@ -10,12 +10,13 @@ import { defineWalkthrough } from './kit.js';
  * change a step by hand, ask for one more thing, and create the workflow.
  * The assistant is the e2e model stub, which builds Find documents, For each
  * result and Write a report from the sentence and adds one step for a
- * follow-up.
+ * follow-up. The saved workflow opens with the conversation again, for changes.
  */
 
 const ASK =
   'Find all documents about our supplier contracts, summarise each one and write me a report of the risks';
 const FOLLOW_UP = 'Also list the contract end dates';
+const LATER = 'Then name the contact person of each contract';
 
 /** Removes the personal workflows this journey made: their name starts with the ask. */
 async function removeOwn(request) {
@@ -120,7 +121,9 @@ defineWalkthrough({
     await d.step(4, 'Create the workflow');
     await d.click(page.getByRole('button', { name: t('workflows.personal.editor.create') }));
     await expect(page).toHaveURL(/\/workflows\/mine\/uwf_[0-9a-f]+$/);
-    await expect(conversation).toHaveCount(0);
+    await expect(
+      conversation.getByText(t('workflows.conversation.followUp'), { exact: true })
+    ).toBeVisible();
     const workflowId = page.url().split('/').pop();
     const saved = await (await request.get(`/api/user-workflows/${workflowId}`)).json();
     expect(saved.workflow.steps).toHaveLength(6);
@@ -130,9 +133,25 @@ defineWalkthrough({
         slug: '04-created',
         title: 'The workflow is saved',
         description:
-          'Create workflow saves the steps. The workflow opens in the step list, ready to run or to change.'
+          'Create workflow saves the steps. The workflow opens with the conversation again, which now asks what should change.'
       },
       { fullPage: true }
     );
+
+    // 5 · Change the saved workflow in the conversation.
+    await d.step(5, 'Change the saved workflow in the conversation');
+    await d.type(box, LATER);
+    await d.click(conversation.getByRole('button', { name: t('workflows.conversation.send') }));
+    await expect(conversation.getByText('I added a step for each document.')).toBeVisible();
+    await expect(added).toHaveCount(1);
+    await added.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await d.point(added);
+    await d.pause();
+    await d.shot({
+      slug: '05-changed-later',
+      title: 'A saved workflow, changed by a sentence',
+      description:
+        'The new step is marked and not saved yet. Undo last change takes it back; Save Changes keeps it.'
+    });
   }
 });

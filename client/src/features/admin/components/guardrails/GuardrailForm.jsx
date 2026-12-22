@@ -20,6 +20,7 @@ import { BUILTIN_EXAMPLES, overrideModeOf } from './guardrailUi';
 import GuardrailTryIt from './GuardrailTryIt';
 import GuardrailToolFields from './GuardrailToolFields';
 import GuardrailWebhookFields from './GuardrailWebhookFields';
+import GuardrailEntityFields from './GuardrailEntityFields';
 import {
   ACTIONS,
   BUILTIN_KINDS,
@@ -149,6 +150,9 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
   const webhookPossible = value.action !== 'mask' && !(value.stages || []).includes('output');
   const webhookCount = detectors.filter(detector => detector.type === 'webhook').length;
   const webhooksFull = webhookCount >= MAX_WEBHOOKS;
+  const hasEntities = detectors.some(detector => detector.type === 'entities');
+  // One entity model per guardrail; it reads messages and tools, not answers.
+  const entitiesPossible = !hasEntities && !(value.stages || []).includes('output');
   const checksInput = (value.stages || []).includes('input');
   const answersOnly = !checksInput;
 
@@ -327,11 +331,18 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                         'admin.guardrails.edit.stageWebhookHint',
                         'A check service checks what is sent, not answers while they stream.'
                       )
-                    : t(`admin.guardrails.edit.stageHint.${stage}`, '')
+                    : hasEntities && stage === 'output'
+                      ? t(
+                          'admin.guardrails.edit.stageEntitiesHint',
+                          'An entity model checks what is sent, not answers while they stream.'
+                        )
+                      : t(`admin.guardrails.edit.stageHint.${stage}`, '')
               }
               // Masking changes what is sent: an answer has been written already.
               // A check service cannot hold back an answer piece by piece.
-              disabled={(value.action === 'mask' || hasWebhook) && stage === 'output'}
+              disabled={
+                (value.action === 'mask' || hasWebhook || hasEntities) && stage === 'output'
+              }
             />
           ))}
         </fieldset>
@@ -493,6 +504,14 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
               onChange={changes => updateDetector(index, changes)}
               onRemove={() => removeDetector(index)}
             />
+          ) : detector.type === 'entities' ? (
+            <GuardrailEntityFields
+              // eslint-disable-next-line @eslint-react/no-array-index-key -- detectors have no id
+              key={index}
+              detector={detector}
+              onChange={changes => updateDetector(index, changes)}
+              onRemove={() => removeDetector(index)}
+            />
           ) : null
         )}
         <div className="flex flex-wrap gap-2">
@@ -535,7 +554,28 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
             <Icon name="plus" size="sm" />
             {t('admin.guardrails.edit.addWebhook', 'Add a check service')}
           </button>
+          <button
+            type="button"
+            className={SECONDARY_BUTTON_CLASS}
+            disabled={!entitiesPossible}
+            aria-describedby={
+              !entitiesPossible && !hasEntities ? `${formId}-entities-unavailable` : undefined
+            }
+            onClick={() => setDetectors([...detectors, { type: 'entities', model: '' }])}
+            data-testid="guardrail-add-entities"
+          >
+            <Icon name="plus" size="sm" />
+            {t('admin.guardrails.edit.addEntities', 'Add an entity model')}
+          </button>
         </div>
+        {!entitiesPossible && !hasEntities && (
+          <p id={`${formId}-entities-unavailable`} className={HELP_CLASS}>
+            {t(
+              'admin.guardrails.edit.entitiesUnavailable',
+              'An entity model checks messages and tools, not answers.'
+            )}
+          </p>
+        )}
         {webhookPossible && webhooksFull && (
           <p id={`${formId}-webhook-full`} className={HELP_CLASS}>
             {t('admin.guardrails.edit.webhookLimit', {

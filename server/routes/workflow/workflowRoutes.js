@@ -83,7 +83,9 @@ import configCache from '../../configCache.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import { requireFeature } from '../../featureRegistry.js';
 import { isUserWorkflowId } from '../../services/userWorkflows/UserWorkflowRepository.js';
-import { assertPersonalRestartAllowed } from '../userWorkflowRoutes.js';
+import { assertPersonalRestartAllowed, parseWorkflowDraftRequest } from '../userWorkflowRoutes.js';
+import { draftWorkflow } from '../../services/userWorkflows/workflowDrafter.js';
+import { appReviseLimiter } from '../../middleware/rateLimiting.js';
 import { removeMarketplaceInstallation } from '../../utils/installationCleanup.js';
 import {
   forgetWorkflowTriggers,
@@ -907,6 +909,57 @@ export default function registerWorkflowRoutes(app, deps = {}) {
   // ============================================================================
   // Workflow Execution Endpoints
   // ============================================================================
+
+  /**
+   * @swagger
+   * /api/workflows/_draft:
+   *   post:
+   *     summary: Revise a workflow of steps from a conversation with the caller
+   *     description: |
+   *       For content admins, from the admin workflow editor. Takes and returns what
+   *       `POST /api/user-workflows/_draft` does: `{ messages, workflow, language? }` in,
+   *       `{ name, description, steps, reply }` out. `steps` is the whole list in order, or
+   *       null when the answer keeps the steps. Nothing is stored. Counts against the
+   *       caller's budget of drafting turns.
+   *     tags: [Workflows]
+   *     responses:
+   *       200:
+   *         description: The draft (`name`, `description`, `steps`, `reply`)
+   *       400:
+   *         description: The conversation or the workflow is not valid
+   *       403:
+   *         description: Content admin access required
+   *       502:
+   *         description: The model's answer held neither steps nor a reply
+   */
+  app.post(
+    buildServerPath('/api/workflows/_draft'),
+    checkWorkflowsFeature,
+    contentAdminAuth,
+    aiAcknowledgementRequired,
+    // Checked before the limiter, so an invalid request uses up no turn.
+    (req, _res, next) => {
+      req.workflowDraft = parseWorkflowDraftRequest(req.body);
+      next();
+    },
+    appReviseLimiter(configCache.getPlatform() || {}),
+    async (req, res) => {
+      const { workflowId: _workflowId, ...request } = req.workflowDraft;
+      // A closed request stops the paid model call with it.
+      const controller = new AbortController();
+      res.on('close', () => {
+        if (!res.writableEnded) controller.abort();
+      });
+      const draft = await draftWorkflow({
+        ...request,
+        user: req.user,
+        signal: controller.signal,
+        ...(deps.llmClient ? { llmClient: deps.llmClient } : {})
+      });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(draft);
+    }
+  );
 
   /**
    * @swagger

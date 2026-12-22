@@ -16,6 +16,7 @@ import { projectErrorDetails } from '../../utils/projectErrors';
 import { uploadProjectFiles } from '../../utils/projectImport';
 import ProjectImportSummary from '../ProjectImportSummary';
 import { DisabledTabNotice, LinkKindPicker, TextPicker, UploadPicker } from './ItemPickers';
+import { itemDialogTexts } from './dialogTexts';
 import { INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './dialogStyles';
 
 /** A fresh draft: shared fields plus each picker's input. */
@@ -134,6 +135,9 @@ async function addAllUrls(api, projectId, pages, { pinned, onProgress, isStopped
  *   the dialog must not close.
  * @param {boolean} [props.hideItemOptions=false] - Leave out the name and the pinned
  *   flag (a smart collection from iFinder stores neither: it holds document ids).
+ * @param {'project'|'task'} [props.variant='project'] - See `AddProjectItemDialog`. A scheduled
+ *   task's sources are read again before every run unless the user says otherwise; an uploaded
+ *   file and a written text have nothing to read again, and a file keeps its own name.
  * @returns {JSX.Element}
  */
 function ItemFormBody({
@@ -148,10 +152,12 @@ function ItemFormBody({
   onClose,
   requestClose = onClose,
   onBusyChange,
-  hideItemOptions = false
+  hideItemOptions = false,
+  variant = 'project'
 }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState(EMPTY_DRAFT);
+  const forTask = variant === 'task';
+  const [draft, setDraft] = useState(() => ({ ...EMPTY_DRAFT, pinned: forTask }));
   const [files, setFiles] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
@@ -322,14 +328,17 @@ function ItemFormBody({
   };
 
   // Several files or pages are each named after themselves.
-  const showName = tab.enabled && !(tab.id === 'upload' && files.length > 1) && pickedUrls === 0;
+  const showName =
+    tab.enabled && !(tab.id === 'upload' && (forTask || files.length > 1)) && pickedUrls === 0;
+  const showOption = !forTask || (tab.id !== 'upload' && tab.id !== 'text');
+  const texts = itemDialogTexts(t, variant);
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col min-h-0">
       <div className="px-6 py-4 space-y-4 overflow-y-auto">
         {renderPicker()}
 
-        {tab.enabled && !hideItemOptions && (
+        {tab.enabled && !hideItemOptions && (showName || showOption) && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
             {showName ? (
               <div className="sm:col-span-2">
@@ -351,15 +360,17 @@ function ItemFormBody({
             ) : (
               <div className="sm:col-span-2" />
             )}
-            <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 pb-2">
-              <input
-                type="checkbox"
-                checked={draft.pinned}
-                onChange={e => update({ pinned: e.target.checked })}
-                className="h-4 w-4 text-indigo-600 border-gray-300 rounded-sm focus:ring-indigo-500"
-              />
-              {t('projects.addItem.pinned', 'Pinned (always in the prompt)')}
-            </label>
+            {showOption && (
+              <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 pb-2">
+                <input
+                  type="checkbox"
+                  checked={draft.pinned}
+                  onChange={e => update({ pinned: e.target.checked })}
+                  className="h-4 w-4 text-indigo-600 border-gray-300 rounded-sm focus:ring-indigo-500"
+                />
+                {texts.option}
+              </label>
+            )}
           </div>
         )}
 

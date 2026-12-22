@@ -82,8 +82,11 @@ export default function IFinderItemTab({
   const errorMessage = api.errorMessage;
   const admin = api.selectionScope === 'adminProject';
 
+  // A caller that is no project (a scheduled task) brings its own destination.
+  const ownDestination = api.iFinderDestination;
   const destination = useMemo(
     () =>
+      ownDestination ??
       buildProjectDestination({
         project: project ?? { id: projectId, items: [] },
         config,
@@ -96,6 +99,7 @@ export default function IFinderItemTab({
         language
       }),
     [
+      ownDestination,
       project,
       projectId,
       config,
@@ -143,7 +147,11 @@ export default function IFinderItemTab({
         key={userId}
         userId={userId}
         destination={destination}
-        renderUsage={project && (config?.limits || config?.ifinder) ? renderUsage : undefined}
+        renderUsage={
+          !ownDestination && project && (config?.limits || config?.ifinder)
+            ? renderUsage
+            : undefined
+        }
         start={start}
         onAdded={handleAdded}
         onSearchKept={handleSearchKept}

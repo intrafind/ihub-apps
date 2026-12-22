@@ -871,15 +871,18 @@ export function isPublishedProject(project) {
  * @param {Array<Object>} projects - `GET /api/projects` and catalog items; a
  *   project listed twice counts once.
  * @param {string} projectId - The project the links go into.
+ * @param {{shared?: boolean}} [options] - `shared: true` also offers the projects shared with
+ *   the viewer and those of their apps: a scheduled task reads them as the viewer, and nobody
+ *   else sees them through it.
  * @returns {Array<Object>} User projects first, then admin projects.
  */
-export function linkSourceProjects(projects, projectId) {
+export function linkSourceProjects(projects, projectId, { shared = false } = {}) {
   const seen = new Set();
   return (projects || [])
     .filter(project => {
       if (!project || project.id === projectId || seen.has(project.id)) return false;
       if (project.permissions?.canUse === false) return false;
-      if (!project.permissions?.isOwner && !isPublishedProject(project)) return false;
+      if (!shared && !project.permissions?.isOwner && !isPublishedProject(project)) return false;
       seen.add(project.id);
       return true;
     })

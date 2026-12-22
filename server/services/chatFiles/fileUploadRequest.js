@@ -14,6 +14,7 @@ import { ServiceError } from '../../utils/ServiceError.js';
 import { ChatFileQuotaError } from './ChatFileRepository.js';
 import { ChatFileError, ingestChatFile } from './ChatFileService.js';
 import { ingestFromSource } from './fileSources.js';
+import { WEB_SOURCE_KINDS } from './webSources.js';
 
 /**
  * Whether `req` is a `multipart/form-data` request.
@@ -69,6 +70,19 @@ export function parseChatFileMultipart(req, res, maxFileBytes) {
 }
 
 /**
+ * The name a request gives a file it names by its source: only for a website
+ * or an iHub page, whose address or title says little. A file from a connected
+ * system keeps its own name (its extension says what it is).
+ *
+ * @param {Object} body
+ * @returns {string|null}
+ */
+function requestedSourceName(body) {
+  if (!WEB_SOURCE_KINDS.includes(body.source.kind) || typeof body.name !== 'string') return null;
+  return body.name.trim().slice(0, 200) || null;
+}
+
+/**
  * Ingest the file a request carries: a multipart `file`, or a JSON body with
  * `data` (base64), `text` and/or `pageImages`.
  *
@@ -104,6 +118,7 @@ export async function ingestRequestFile({
     }
     return ingestFromSource({
       source: requestedSource,
+      name: requestedSourceName(req.body),
       user,
       scope,
       ownerId,

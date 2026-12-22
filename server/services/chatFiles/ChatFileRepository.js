@@ -554,21 +554,6 @@ export class ChatFileRepository {
       .update(rawOriginal || textBuf)
       .digest('hex');
 
-    // Write blobs first, metadata document last, cleaning up blobs if document write fails.
-    await this.blobs.put(CHAT_FILE_BLOBS_NAMESPACE, textBlobKey(key), textBuf, {
-      contentType: 'text/plain; charset=utf-8'
-    });
-    if (pagesBuf) {
-      await this.blobs.put(CHAT_FILE_BLOBS_NAMESPACE, pagesBlobKey(key), pagesBuf, {
-        contentType: 'application/json'
-      });
-    }
-    if (rawOriginal && rawOriginal.length > 0) {
-      await this.blobs.put(CHAT_FILE_BLOBS_NAMESPACE, originalBlobKey(key), rawOriginal, {
-        contentType: cleanMime
-      });
-    }
-
     const body = {
       version: CHAT_FILE_VERSION,
       scope: target,
@@ -597,7 +582,35 @@ export class ChatFileRepository {
       createdAt: createdAt || now || new Date().toISOString()
     };
 
+    // Replacing a file: its blobs are overwritten under the same keys, so the
+    // stored version is kept until the document is written.
+    const earlierBlobs = [
+      { blobKey: textBlobKey(key), contentType: 'text/plain; charset=utf-8' },
+      { blobKey: pagesBlobKey(key), contentType: 'application/json' },
+      { blobKey: originalBlobKey(key), contentType: previous?.mimeType }
+    ];
+    if (previous) {
+      for (const entry of earlierBlobs) {
+        entry.data = (await this.blobs.get(CHAT_FILE_BLOBS_NAMESPACE, entry.blobKey))?.data;
+      }
+    }
+
+    // Write blobs first, metadata document last. When a write fails, the blobs
+    // go back to what they were: the previous version, or nothing.
     try {
+      await this.blobs.put(CHAT_FILE_BLOBS_NAMESPACE, textBlobKey(key), textBuf, {
+        contentType: 'text/plain; charset=utf-8'
+      });
+      if (pagesBuf) {
+        await this.blobs.put(CHAT_FILE_BLOBS_NAMESPACE, pagesBlobKey(key), pagesBuf, {
+          contentType: 'application/json'
+        });
+      }
+      if (rawOriginal && rawOriginal.length > 0) {
+        await this.blobs.put(CHAT_FILE_BLOBS_NAMESPACE, originalBlobKey(key), rawOriginal, {
+          contentType: cleanMime
+        });
+      }
       await this.documents.put(
         CHAT_FILES_NAMESPACE,
         key,
@@ -605,13 +618,7 @@ export class ChatFileRepository {
         ownerId ? { ownerId: String(ownerId) } : {}
       );
     } catch (error) {
-      await this.blobs.delete(CHAT_FILE_BLOBS_NAMESPACE, textBlobKey(key)).catch(() => {});
-      if (pagesBuf) {
-        await this.blobs.delete(CHAT_FILE_BLOBS_NAMESPACE, pagesBlobKey(key)).catch(() => {});
-      }
-      if (rawOriginal) {
-        await this.blobs.delete(CHAT_FILE_BLOBS_NAMESPACE, originalBlobKey(key)).catch(() => {});
-      }
+      await this._restoreBlobs(earlierBlobs);
       throw error;
     }
 
@@ -627,6 +634,31 @@ export class ChatFileRepository {
 
     await this._adjustServerBytes(totalBytes - (replaces?.bytes || 0));
     return toFileDescriptor(id, body);
+  }
+
+  /**
+   * Put blobs back to an earlier state after a failed write: a key without an
+   * earlier blob is removed. Never throws, so the write's own error is reported.
+   *
+   * @private
+   * @param {Array<{blobKey: string, contentType?: string, data?: Buffer}>} earlierBlobs
+   */
+  async _restoreBlobs(earlierBlobs) {
+    for (const { blobKey, contentType, data } of earlierBlobs) {
+      try {
+        if (data) {
+          await this.blobs.put(CHAT_FILE_BLOBS_NAMESPACE, blobKey, data, { contentType });
+        } else {
+          await this.blobs.delete(CHAT_FILE_BLOBS_NAMESPACE, blobKey);
+        }
+      } catch (error) {
+        this.logger.error('Failed to restore a chat file blob after a failed write', {
+          component: COMPONENT,
+          blobKey,
+          error: error.message
+        });
+      }
+    }
   }
 
   /**

@@ -26,6 +26,7 @@ import useItemDialogTabLayout from '../hooks/useItemDialogTabLayout';
 import ItemFormBody from './item-dialog/ItemFormBody';
 import ProjectLinkTab from './item-dialog/ProjectLinkTab';
 import ProjectUsageBar from './ProjectUsageBar';
+import { itemDialogTexts } from './item-dialog/dialogTexts';
 
 // The cloud tab pulls in the cloud file browsers; load it only when a cloud
 // tab is opened (the admin editor never offers one).
@@ -105,6 +106,14 @@ function closeButtonClassName(compact, alone) {
  * @property {(projectId: string) => Promise<Object>} [fetchLinkSource] - One of
  *   them with its documents.
  * @property {(error: Error) => string} errorMessage
+ * @property {(projectId: string, item: Object, options: {pinned: boolean}) => Object} [linkedItemBody] -
+ *   The request that adds a document of a project; a link to it by default.
+ * @property {(item: Object) => boolean} [canLinkItem] - Whether a document of a project can be
+ *   added at all; the others are not listed.
+ * @property {Object} [wholeProject] - Offers whole projects in the project tab
+ *   (see `ProjectLinkTab`).
+ * @property {Object} [iFinderDestination] - Where the iFinder browser adds to; the project by
+ *   default.
  */
 
 /**
@@ -201,6 +210,11 @@ function closeButtonClassName(compact, alone) {
  *   "Edit search" of a saved iFinder search (S7): the dialog shows only the iFinder
  *   browser, opened with the search's profile, query, filters and order, and its search
  *   review saves into this item through `save` (the caller's `PATCH`).
+ * @param {'project'|'task'} [props.variant='project'] - What the dialog adds to: its texts and
+ *   its one option follow (`item-dialog/dialogTexts.js`). A scheduled task (`'task'`) has no usage
+ *   bar and keeps no saved searches; `project` then only holds the sources it has (`items`).
+ * @param {string[]|null} [props.allowedTabs] - Offer only the tabs with these ids (stable).
+ * @param {string[]|null} [props.hiddenTabs] - Leave out the tabs with these ids (stable).
  * @param {string|null} [props.initialTab=null] - Id of the tab to open on (e.g.
  *   `'url'`); that tab is selected and has focus. The choice is read once, at
  *   mount, and kept: when the kinds are still loading and the tab is not
@@ -225,23 +239,32 @@ function AddProjectItemDialog({
   allowedKinds = null,
   initialTab = null,
   onIFinderAdded,
-  editSearch = null
+  editSearch = null,
+  variant = 'project',
+  allowedTabs = null,
+  hiddenTabs = null
 }) {
   const { t, i18n } = useTranslation();
   const language = i18n?.language || 'en';
   // Editing a saved search offers the iFinder browser only.
   const onlyKinds = editSearch ? EDIT_SEARCH_KINDS : allowedKinds;
+  const forTask = variant === 'task';
+  const texts = itemDialogTexts(t, variant);
   const tabs = useMemo(() => {
-    const all = buildItemDialogTabs(kinds, config, { cloud, projectLinks });
+    const all = buildItemDialogTabs(kinds, config, { cloud, projectLinks }).filter(
+      candidate =>
+        (!allowedTabs || allowedTabs.includes(candidate.id)) && !hiddenTabs?.includes(candidate.id)
+    );
     if (onlyKinds) {
       return visibleItemDialogTabs(all).filter(candidate => onlyKinds.includes(candidate.kind));
     }
     const shown = hideUnavailable ? visibleItemDialogTabs(all) : all;
     return shown.length > 0 ? shown : all;
-  }, [kinds, config, cloud, projectLinks, hideUnavailable, onlyKinds]);
+  }, [kinds, config, cloud, projectLinks, hideUnavailable, onlyKinds, allowedTabs, hiddenTabs]);
   // "Keep this search" is offered where the project takes saved searches; a
   // smart collection holds documents only.
   const keepSearches =
+    !forTask &&
     !allowedKinds &&
     (kinds || []).some(kind => kind?.id === SAVED_SEARCH_KIND && kind.enabled !== false);
   const existingUrls = useMemo(() => projectUrls(project), [project]);
@@ -272,7 +295,9 @@ function AddProjectItemDialog({
 
   const layout = useItemDialogTabLayout(tab?.id);
   const showUsage =
-    Boolean(project && (config?.limits || allowedKinds)) && !itemDialogTabOwnsUsage(tab);
+    !forTask &&
+    Boolean(project && (config?.limits || allowedKinds)) &&
+    !itemDialogTabOwnsUsage(tab);
   // A disabled tab (its notice) and the "nothing to add" text hold nothing to
   // focus: the panel itself is then a Tab stop, so the text can be reached.
   const panelIsTabStop = !tab?.enabled;
@@ -309,6 +334,7 @@ function AddProjectItemDialog({
     if (candidate.id === 'upload') return t('projects.addItem.tabs.upload', 'Upload');
     if (candidate.id === 'text') return t('projects.addItem.tabs.text', 'Text');
     if (candidate.id === IFINDER_TAB_ID) return t('projects.addItem.tabs.ifinder', 'iFinder');
+    if (candidate.kind === PROJECT_ITEM_KIND && texts.projectTab) return texts.projectTab;
     const entry = (kinds || []).find(kind => kind.id === candidate.kind);
     return entry ? localizedText(entry.name, language) || candidate.id : candidate.id;
   };
@@ -354,6 +380,7 @@ function AddProjectItemDialog({
           api={api}
           onAdded={onAdded}
           onClose={onClose}
+          variant={variant}
           {...layoutProps}
         />
       );
@@ -370,6 +397,7 @@ function AddProjectItemDialog({
             config={config}
             onAdded={onAdded}
             onClose={onClose}
+            variant={variant}
             {...layoutProps}
           />
         </Suspense>
@@ -387,12 +415,13 @@ function AddProjectItemDialog({
         onAdded={onAdded}
         onClose={onClose}
         hideItemOptions={Boolean(allowedKinds)}
+        variant={variant}
         {...layoutProps}
       />
     );
   };
 
-  let dialogTitle = t('projects.addItem.title', 'Add item');
+  let dialogTitle = texts.title;
   if (isIFinderTab && editSearch) {
     // "Edit search in Contracts": the browser saves into the saved search.
     dialogTitle = (
@@ -405,7 +434,7 @@ function AddProjectItemDialog({
         </span>
       </>
     );
-  } else if (isIFinderTab) {
+  } else if (isIFinderTab && !forTask) {
     // "Add documents to Contracts" (FQ-5): the browser adds to this project only.
     dialogTitle = (
       <>

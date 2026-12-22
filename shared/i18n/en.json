@@ -1502,7 +1502,9 @@
         "openai-responses": "OpenAI Responses API",
         "anthropic": "Anthropic",
         "google": "Google Gemini",
-        "bedrock": "AWS Bedrock"
+        "bedrock": "AWS Bedrock",
+        "onnx": "Model files in iHub (ONNX)",
+        "ner-service": "NER service"
       },
       "linkedModels": {
         "title": "Linked models",
@@ -1877,7 +1879,7 @@
         "parallelToolCalls": "Only has an effect while the feature \"Read-only tool calls side by side\" is on (Admin → Features). Turn it off for a model whose tool calls should run one after the other.",
         "supportsImageGeneration": "Enable if this model can generate images (e.g., Gemini Image models)",
         "maxReferenceImages": "Maximum number of reference images (1-14)",
-        "modelType": "Chat models answer prompts. Transcription models convert audio to text via a realtime endpoint (e.g. Voxtral). Text-to-speech models read chat messages aloud (e.g. Voxtral TTS).",
+        "modelType": "Chat models answer prompts. Transcription models convert audio to text via a realtime endpoint (e.g. Voxtral). Text-to-speech models read chat messages aloud (e.g. Voxtral TTS). Entity models find names and addresses for guardrails.",
         "realtimeUrl": "Endpoint of the transcription service: a vLLM /v1/realtime WebSocket URL, an OpenAI-compatible /audio/transcriptions URL (Whisper with the OpenAI or Local provider), or the provider’s API. It stays server-side and never reaches the browser.",
         "nativeWebSearch": "Apps with web search use the provider's built-in search on this model. Turn it off for models or gateways that do not support it; they fall back to Brave Search.",
         "promptCachingOpenAI": "Sends a cache key so requests that start with the same prompt reuse OpenAI’s cache. On by default for api.openai.com; turn it off for OpenAI-compatible servers that reject unknown parameters.",
@@ -1903,7 +1905,10 @@
         "linkedProvider": "Uses the API key of the provider \"{{provider}}\" and its API type ({{apiType}}).",
         "markingDetectorUrl": "Optional. Leave empty to use the detection endpoint next to the model URL or, for a model whose chat goes through an iFinder Model Gateway, that gateway. The model's API key goes only to the model URL's own host.",
         "autoDiscovery": "Automatically detect the active model from the /v1/models endpoint. Useful for local LLM providers (vLLM, LM Studio, Jan.ai) where the model can change. Only available for OpenAI-compatible providers.",
-        "apiKeyLookupOrder": "Optional. When it is empty the server uses the first key it finds, in this order: this model’s key, the key of its provider, the environment variable {{modelEnv}}, the environment variable {{providerEnv}}. A local server (vLLM, LM Studio, Jan.ai, Ollama) needs no key. Keys are stored encrypted."
+        "apiKeyLookupOrder": "Optional. When it is empty the server uses the first key it finds, in this order: this model’s key, the key of its provider, the environment variable {{modelEnv}}, the environment variable {{providerEnv}}. A local server (vLLM, LM Studio, Jan.ai, Ollama) needs no key. Keys are stored encrypted.",
+        "nerServiceModel": "The model the NER service is asked for, as it serves it (for example Davlan/xlm-roberta-base-ner-hrl).",
+        "nerServiceUrl": "Address of the NER service (the /pooling endpoint of the vLLM NER plugin; /pooling is added when missing). Texts go there to be read.",
+        "nerServiceApiKey": "Optional. Sent to the NER service as a bearer token. When it is empty, the environment variable {{modelEnv}} is used if it is set. Keys are stored encrypted."
       },
       "placeholders": {
         "maxOutputTokens": "Default: {{value}}",
@@ -1933,7 +1938,8 @@
       "modelType": {
         "chat": "Chat",
         "transcription": "Transcription",
-        "tts": "Text-to-Speech"
+        "tts": "Text-to-Speech",
+        "entities": "Entity model (guardrails)"
       },
       "imageQuality": {
         "low": "Low (1K)",
@@ -2077,7 +2083,8 @@
       "types": {
         "chat": "Chat",
         "transcription": "Transcription",
-        "tts": "Text-to-speech"
+        "tts": "Text-to-speech",
+        "entities": "Entity models"
       },
       "providerOwnTimeouts": "This provider sets its own timeouts",
       "fromMarketplace": "Install from Marketplace",
@@ -2130,7 +2137,58 @@
       "defaultAssigned": "\"{{name}}\" is now the default model.",
       "madeDefault": "\"{{name}}\" is the default model now.",
       "makeDefault": "Make default",
-      "makeDefaultDisabled": "Enable the model first"
+      "makeDefaultDisabled": "Enable the model first",
+      "entities": {
+        "title": "Entity model",
+        "intro": "Finds names, addresses, organisations and dates of birth for guardrails. Nobody chats with it, and it is offered in no model list of the chat. A guardrail uses it with \"Add an entity model\".",
+        "catalogue": "Model from the catalogue",
+        "catalogueNone": "None: I place the files myself",
+        "catalogueChosen": "Licence {{licence}}, trained on {{count}} data sets that allow commercial use. iHub downloads the files only when you install them.",
+        "catalogueHelp": "iHub offers models whose licence and training data allow commercial use. The licence of a model you place yourself is your decision.",
+        "kinds": "Entity types",
+        "kindsHelp": "Which of the model’s entity types counts as which kind. Types not listed are ignored.",
+        "kindType": "Entity type of the model",
+        "kindKind": "Counts as",
+        "kindRemove": "Remove this entity type",
+        "kindAdd": "+ Add an entity type",
+        "minScore": "Minimum confidence",
+        "maxTokens": "Tokens per window",
+        "threads": "CPU cores",
+        "device": "Runs on",
+        "deviceCpu": "CPU",
+        "deviceGpu": "GPU (CUDA), when there is one",
+        "maxChars": "Characters per request",
+        "languages": "Languages (one code per line)",
+        "source": "Model page",
+        "licence": "Licence of the model",
+        "trainingData": "Training data (one per line)",
+        "filesAfterSave": "Save the model once to install its files or to see whether they are there.",
+        "files": "Model files",
+        "filesInstalled": "Installed ({{size}}).",
+        "filesInstalling": "Downloading and checking: {{percent}} %",
+        "progress": "Download",
+        "filesMissingCatalogue": "Not installed yet. Install downloads {{size}} from the model page and checks every file against the checksum iHub pins.",
+        "filesMissingPlace": "Not there yet. Place {{files}} in the folder contents/data/entity-models/{{id}}/ on the server.",
+        "saveFirst": "Save the model first: the install reads the saved model.",
+        "install": "Install files",
+        "retry": "Try again",
+        "installStarted": "Downloading the files. You can leave this page.",
+        "usedBy": "Used by guardrails: {{ids}}",
+        "installError": {
+          "CHECKSUM_MISMATCH": "A file differs from the one iHub expects, so nothing was installed. Try again later.",
+          "SIZE_MISMATCH": "A file has another size than iHub expects, so nothing was installed. Try again later.",
+          "DOWNLOAD_FAILED": "The download failed. Check the proxy settings and try again.",
+          "WRITE_FAILED": "The files could not be stored. Check the free disk space and try again."
+        },
+        "filesIncomplete": "The folder contents/data/entity-models/{{id}}/ lacks some of {{files}}. Add them, or delete the folder on the server to install the files again."
+      },
+      "entityFiles": {
+        "installingShort": "Installing files: {{percent}} %",
+        "failedShort": "Install of the files failed",
+        "missingShort": "Files not installed",
+        "deleteCatalogue": "Its model files are deleted from the server. You can install them again later.",
+        "deletePlaced": "Its model files are deleted from the server. iHub cannot restore them."
+      }
     },
     "auth": {
       "configuration": "Authentication Configuration",
@@ -7759,8 +7817,8 @@
         "removeHint": "Removing a user deletes their copy; the chats of its runs stay in their history.",
         "toolsHelp": "A run can use only what is on here. It starts with the app's defaults. Each user's runs use their own connections; a run that would write asks that user for approval.",
         "toolsFailed": "The app's tools could not be loaded. Try again before you save.",
-        "filesHelp": "Reference documents or templates every run can read. Every user's copy gets the same files; removing one removes it for all.",
-        "someFilesFailed": "The task was set up, but some files could not be attached:",
+        "filesHelp": "What every run can read: files, texts, websites, pages and projects. Every user’s copy gets the same sources, and each user needs access to the projects; removing a source removes it for all.",
+        "someFilesFailed": "The task was set up, but some sources could not be added:",
         "notify": "Tell the user",
         "memory": "Remember between runs (each user keeps their own notes)",
         "create_one": "Set up for {{count}} user",
@@ -7776,7 +7834,10 @@
           "APP_NOT_ACCESSIBLE": "Their groups do not give them this app",
           "MODEL_NOT_ACCESSIBLE": "Their groups do not give them this model",
           "TOOL_NOT_AVAILABLE": "The app does not offer them one of the tools",
-          "INTEGRATION_SCOPE_NOT_ALLOWED": "They cannot search where the task searches"
+          "INTEGRATION_SCOPE_NOT_ALLOWED": "They cannot search where the task searches",
+          "PAGE_NOT_ACCESSIBLE": "They may not open one of the iHub pages",
+          "PROJECT_NOT_AVAILABLE": "They may not use one of the projects",
+          "PROJECT_NOT_ALLOWED": "The app does not work with one of the projects"
         }
       }
     },
@@ -10933,7 +10994,8 @@
         "regex": "Own pattern",
         "wordlist": "Word list",
         "secrets": "Secrets",
-        "webhook": "Check service"
+        "webhook": "Check service",
+        "entities": "Entity model"
       },
       "applies": {
         "platform": "Platform",
@@ -11144,7 +11206,23 @@
         "webhookUnavailable": "A check service works with Observe, Warn or Block, on messages and tools, not on answers.",
         "webhookLimit": "A guardrail asks at most {{count}} check services.",
         "stageWebhookHint": "A check service checks what is sent, not answers while they stream.",
-        "maskWebhookHint": "Not with a check service: it says where it found something, not what to put there."
+        "maskWebhookHint": "Not with a check service: it says where it found something, not what to put there.",
+        "entities": "Entity model",
+        "entitiesHelp": "A model on this server finds names, addresses, organisations and dates of birth that no pattern describes. It reads each text in about 0.1 to 1 second.",
+        "removeEntities": "Remove the entity model",
+        "entitiesModel": "Model",
+        "entitiesChoose": "Choose a model",
+        "entitiesMissing": "This model is not ready: it is switched off, or its files are not there. Until it is ready, the guardrail fails as set under \"If the check fails or runs out of time\".",
+        "entitiesModelHelp": "Entity models on the Models page that are ready.",
+        "entitiesTimeout": "Wait at most (ms)",
+        "entitiesTimeoutHelp": "For each 20,000 characters: between 200 and 30,000 ms; 5,000 when empty. A late answer counts as a failed check.",
+        "entitiesKinds": "Find",
+        "entitiesMinScore": "Minimum confidence",
+        "entitiesMinScoreHelp": "From 0 to 1. Higher finds less, with fewer mistakes. Empty uses the model's own minimum. The evaluation shows the effect of each value.",
+        "addEntities": "Add an entity model",
+        "entitiesUnavailable": "An entity model checks messages and tools, not answers.",
+        "stageEntitiesHint": "An entity model checks what is sent, not answers while they stream.",
+        "entitiesLoadFailed": "The entity models could not be loaded."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -11398,6 +11476,10 @@
           "minimum": "Minimum confidence",
           "modelMinimum": "This model passes on only findings at or above {{minimum}}, so lower minimums were not measured."
         }
+      },
+      "entityModels": {
+        "title": "Entity models",
+        "manage": "Manage entity models"
       }
     },
     "agents": {
@@ -11466,7 +11548,9 @@
         "readerUsers": "People (user names or emails, separated by commas)",
         "readerUsersPlaceholder": "for example jane.doe, max.mustermann",
         "readerGroups": "Groups"
-      }
+      },
+      "addGroup": "Add group",
+      "searchGroups": "Search groups"
     },
     "modelRouting": {
       "saved": "Routing saved. It applies to the next message.",
@@ -13605,7 +13689,8 @@
         "create": "Create workflow",
         "created": "Workflow created",
         "saved": "Workflow saved",
-        "introConversation": "Tell the assistant what the workflow should do, or add the steps yourself. Nothing is saved until you create the workflow."
+        "introConversation": "Tell the assistant what the workflow should do, or add the steps yourself. Nothing is saved until you create the workflow.",
+        "introChange": "Tell the assistant what should change, or change the steps yourself. Nothing is saved until you select Save Changes."
       },
       "errors": {
         "conflict": "Someone else changed this workflow in the meantime. Open it again to see the latest version.",
@@ -13691,7 +13776,13 @@
       "addedBadge": "Added in the conversation",
       "changedBadge": "Changed in the conversation",
       "undo": "Undo last change",
-      "undone": "The last change is undone."
+      "undone": "The last change is undone.",
+      "headingChange": "Change it in a conversation",
+      "introChange": "Say what should be different. The assistant adds, changes or removes steps, and you can change them by hand at any time.",
+      "hintChange": "For example: \"Also list the contract end dates\" or \"Remove the summary\". Enter sends, Shift+Enter starts a new line.",
+      "open": "Build or change it in a conversation",
+      "close": "Close the conversation",
+      "closed": "The conversation is closed."
     },
     "run": {
       "startedAt": "Started {{time}}",
@@ -15350,7 +15441,7 @@
       "help": "Older runs and their chats are deleted automatically. Leave a field empty to use the default. Runs in progress are never deleted."
     },
     "files": {
-      "someFailed": "The task was saved, but some files could not be attached:",
+      "someFailed": "The task was saved, but some sources could not be added:",
       "errors": {
         "fileTooLarge": "The file is too large.",
         "taskQuota": "This task has reached its limit for attached files. Remove one first.",
@@ -15360,20 +15451,53 @@
         "rejected": "The file was rejected by the security scan.",
         "disabled": "File uploads are switched off.",
         "textOnly": "This installation stores only text: files are read in the browser first.",
-        "failed": "The file could not be attached."
+        "failed": "The file could not be attached.",
+        "pageNotAccessible": "Not every user of the task may open this iHub page.",
+        "sourceForbidden": "You have no access to this source, or your account is not connected to it.",
+        "sourceGone": "The source was not found.",
+        "sourceUnavailable": "This kind of source is not available right now.",
+        "sourceInvalid": "This source cannot be used here.",
+        "sourceFailed": "The source could not be read. Try again in a moment."
       },
       "deleteFailed": "The file could not be removed.",
       "original": "Original saved",
       "textOnly": "Text only",
       "template": "usable as a template",
-      "title": "Attached files",
-      "help": "Reference documents or templates every run can read, for example a style guide, a report template or a price list. They stay until you remove them or delete the task.",
-      "add": "Attach files",
-      "textOnlyMode": "This installation keeps only extracted text, so files cannot be attached to tasks here.",
       "loadFailed": "The attached files could not be loaded.",
-      "uploading": "Uploading {{name}}…",
-      "remove": "Remove {{name}}",
-      "stagedHint": "The files are attached when you save the task."
+      "remove": "Remove {{name}}"
+    },
+    "sources": {
+      "title": "Sources",
+      "help": "What every run can read: files, texts, websites, documents of connected systems, and projects. They stay until you remove them or delete the task.",
+      "add": "Add source",
+      "dialogTitle": "Add source",
+      "added": "{{name}} added",
+      "refresh": "Read again before every run",
+      "refreshed": "read again before every run",
+      "text": "Text",
+      "fromProject": "From a project",
+      "projectTab": "Project",
+      "projectHint": "Use a whole project or single documents of it. A run reads them with your access.",
+      "noProjects": "There is no project you can use.",
+      "noItems": "This project has no documents a task can read.",
+      "already": "Already added",
+      "submitDocumentsNone": "Add documents",
+      "submitDocuments_one": "Add {{count}} document",
+      "submitDocuments_other": "Add {{count}} documents",
+      "submitProject": "Add project",
+      "use": "What the task uses",
+      "wholeProject": "The whole project",
+      "wholeProjectHint": "Every run works with the documents the project holds then.",
+      "singleDocuments": "Single documents",
+      "projectAdded": "The task already uses this project.",
+      "projectNotAllowed": "The task's app does not work with this project.",
+      "tooManyProjects": "A task can use at most {{max}} projects.",
+      "projectDetail": "Whole project · every run reads the documents it holds then",
+      "projectUnavailable": "A project you cannot open",
+      "projectsHint": "Save the task to keep the changes to its projects.",
+      "stagedHint": "The sources are read and stored when you save the task.",
+      "cloudHint": "The files are read with your account, now and before every run if you keep the option on.",
+      "cloudAdd": "Add to task"
     },
     "tools": {
       "webSearch": "Web search",
@@ -16514,7 +16638,11 @@
       "secret": "a key or password of this installation",
       "word": "a listed word",
       "custom": "content that matches a rule",
-      "flagged": "content your organization's check service flagged"
+      "flagged": "content your organization's check service flagged",
+      "name": "a person's name",
+      "address": "an address",
+      "organisation": "the name of an organisation",
+      "dateOfBirth": "a date of birth"
     },
     "dialog": {
       "warningTitle": "Check your message before you send it",
@@ -16559,7 +16687,15 @@
       "custom_one": "{{count}} match of a rule",
       "custom_other": "{{count}} matches of a rule",
       "flagged_one": "{{count}} passage your check service flagged",
-      "flagged_other": "{{count}} passages your check service flagged"
+      "flagged_other": "{{count}} passages your check service flagged",
+      "name_one": "{{count}} name",
+      "name_other": "{{count}} names",
+      "address_one": "{{count}} address",
+      "address_other": "{{count}} addresses",
+      "organisation_one": "{{count}} organisation",
+      "organisation_other": "{{count}} organisations",
+      "dateOfBirth_one": "{{count}} date of birth",
+      "dateOfBirth_other": "{{count}} dates of birth"
     },
     "composer": {
       "found": "Looks like: {{found}}"
@@ -16575,7 +16711,11 @@
       "secret": "keys or passwords of this installation",
       "word": "listed words",
       "custom": "values that match a rule",
-      "flagged": "passages your check service flagged"
+      "flagged": "passages your check service flagged",
+      "name": "names of people",
+      "address": "addresses",
+      "organisation": "names of organisations",
+      "dateOfBirth": "dates of birth"
     }
   },
   "apiErrors": {
@@ -16630,6 +16770,10 @@
     "GUARDRAIL_WARNING": "This message may contain information a content rule of your organization asks you to check.",
     "GUARDRAIL_CONFIRMATION_INVALID": "Your confirmation has expired or does not match the message. Send the message again.",
     "GUARDRAIL_REASON_REQUIRED": "Say why you send this message anyway.",
+    "ENTITY_MODEL_NOT_INSTALLABLE": "Only an entity model from the catalogue can be installed. Place the files of other models by hand.",
+    "ENTITY_MODEL_EXISTS": "The files of this entity model are there already.",
+    "ENTITY_MODEL_INSTALLING": "This entity model is being installed. Wait until it is done.",
+    "ENTITY_MODEL_IN_USE": "Guardrails use this entity model. Change them first.",
     "CHAT_SHARING_UNAVAILABLE": "Chat sharing is not available right now.",
     "ARTIFACT_SHARING_DISABLED": "Sharing single artifacts is not allowed here.",
     "SHARE_MODE_DISABLED": "This kind of link is not allowed here.",
@@ -16834,6 +16978,7 @@
     "NO_TEXT": "The file contains no text.",
     "EXTRACTION_FAILED": "The text could not be extracted from the file.",
     "EXTRACTION_TIMEOUT": "Reading the file took too long and was stopped. Split it or remove what it does not need.",
+    "PAGE_NOT_ACCESSIBLE": "Not every user may open this iHub page.",
     "SOURCE_FORBIDDEN": "You may not attach files from this connected system.",
     "SOURCE_GONE": "The file no longer exists in the connected system.",
     "SOURCE_UNAVAILABLE": "The connected system is not available.",
@@ -17954,6 +18099,42 @@
         "save": "Use this search"
       }
     },
+    "task": {
+      "results": {
+        "noRoom": "No more documents can be added at once",
+        "notSelectable": "This document cannot be added to a task."
+      },
+      "selection": {
+        "review": "Review and add ({{count}})",
+        "addNow": "Add now",
+        "fastPathHint": "Ctrl+Enter adds 1–3 documents right away",
+        "pageCapped": "Selected {{selected}} of {{total}}; no more can be added at once.",
+        "announceFull": "No more documents can be added at once.",
+        "discardTitle": "Add documents",
+        "restoreNoRoom_one": "{{count}} document could not be added at once and was left out.",
+        "restoreNoRoom_other": "{{count}} documents could not be added at once and were left out."
+      },
+      "states": {
+        "noProfilesBody": "Ask your administrator for access to a search profile in iFinder. Until then you can upload files or use a project."
+      },
+      "review": {
+        "documentsHint": "Each document is read from iFinder with your rights, now and before every run.",
+        "over": "You can add {{room}} more at once. You selected {{count}}.",
+        "duplicates_one": "{{count}} is already added and is left out.",
+        "duplicates_other": "{{count}} are already added and are left out.",
+        "submitDocuments_one": "Add {{count}} document",
+        "submitDocuments_other": "Add {{count}} documents"
+      },
+      "outcome": {
+        "partial": "{{added}} of {{total}} added. {{failed}} could not be added.",
+        "added_one": "{{count}} document added.",
+        "added_other": "{{count}} documents added.",
+        "reason": {
+          "QUOTA": "This task has no room for more files.",
+          "other": "This document could not be added."
+        }
+      }
+    },
     "chatAttach": {
       "menu": "iFinder documents…",
       "title": "Attach from iFinder",
@@ -18239,7 +18420,8 @@
         "approvalCoversChanges": "My approval also covers changes the agent makes while the plan runs",
         "approvalCoversChangesHint": "The agent can change steps that have not started yet without asking you again.",
         "approvalFixedHint": "A plan runs as you approved it: the agent cannot change it while it runs.",
-        "approvalScheduledWarning": "Scheduled runs will wait for you each time."
+        "approvalScheduledWarning": "Scheduled runs will wait for you each time.",
+        "searchWorkflows": "Search workflows"
       },
       "sections": {
         "about": "About the agent"
@@ -18251,8 +18433,36 @@
         "projects": "Projects it answers from",
         "projectsHint": "At most {{max}}. The agent finds documents only in projects you may use.",
         "integrations": "Connected systems",
-        "integrationsHint": "At most {{max}}, each with at most {{maxActions}} actions. The agent gets only the actions you switch on."
-      }
+        "integrationsHint": "At most {{max}}, each with at most {{maxActions}} actions.",
+        "webSearchHint": "Finds and reads pages on the web.",
+        "uploadHint": "Reads the files you add to a chat.",
+        "skillsHint": "Uses the skills you may use when a task needs them.",
+        "addProject": "Add project",
+        "projectsFull": "An agent can use at most {{max}} projects.",
+        "projectsLoadFailed": "Your projects could not be loaded.",
+        "addSystem": "Add system",
+        "searchSystems": "Search systems",
+        "systemsFull": "An agent can use at most {{max}} connected systems.",
+        "integrationsLoadFailed": "The connected systems could not be loaded.",
+        "systemGone": "You can no longer use this system.",
+        "systemUnavailable": "This system is not available right now.",
+        "actionTotal_one": "{{count}} action",
+        "actionTotal_other": "{{count}} actions",
+        "actionsCount": "{{on}} of {{total}} actions on",
+        "chooseActions": "Actions",
+        "chooseActionsOf": "Choose the actions of {{name}}",
+        "actionsTitle": "Actions of {{name}}",
+        "actionsHint": "The agent can call only the actions you switch on, at most {{max}}.",
+        "searchActions": "Search actions",
+        "allOn": "Switch all on",
+        "allOff": "Switch all off",
+        "noActions": "Switch on at least one action, or remove the system.",
+        "apply": "Apply"
+      },
+      "defaultModelHint": "The model your administrator set as the default.",
+      "searchModels": "Search models",
+      "modelWithoutTools": "This model cannot call tools. While web search or a connected system is on, the agent answers with another model.",
+      "modelsLoadFailed": "The models could not be loaded."
     },
     "endState": {
       "done": "Done",
@@ -18579,5 +18789,11 @@
     "previous": "Previous slide",
     "endShow": "End (Esc)",
     "noPlan": "This presentation has no preview: it was not made from slides iHub wrote. Download it to open it."
+  },
+  "searchPicker": {
+    "search": "Search",
+    "noMatches": "Nothing matches.",
+    "empty": "There is nothing to choose.",
+    "remove": "Remove {{name}}"
   }
 }

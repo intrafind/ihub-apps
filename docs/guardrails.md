@@ -52,7 +52,7 @@ guardrail that was measured, and the confirmation of a switch to warn or block s
 | `enabled` | On or off |
 | `stages` | `input` (the request), `output` (the answer), `toolArguments` (what a tool receives) and `toolResult` (what a tool returns). See [Tool calls](#tool-calls) |
 | `scope` | What it reads of the request: `userMessage`, `attachments` (default both), `history`, `systemPrompt` |
-| `detectors` | What it looks for: `builtin` patterns, a `wordlist`, a `regex`, `secrets`, or a `webhook` (your check service, see [Ask your own check service](#ask-your-own-check-service)) |
+| `detectors` | What it looks for: `builtin` patterns, a `wordlist`, a `regex`, `secrets`, a `webhook` (your check service, see [Ask your own check service](#ask-your-own-check-service)), or `entities` (see [Find names and addresses with an entity model](#find-names-and-addresses-with-an-entity-model)) |
 | `action` | `observe`, `mask`, `warn` or `block` |
 | `restore` | Only for `mask`: put the real values back into the answer. Default `true` |
 | `nonText` | Only for `mask`: what happens to images and files that are sent as they are, which cannot be masked: `pass` (default) or `block` |
@@ -260,6 +260,103 @@ every refusal does the chat still ask the services, so the person sees everythin
 **Signals for operators.** `ihub.guardrail.webhook.calls` counts the calls by outcome (`allow`,
 `flag`, `error`, `timeout`, `circuit_open`), and `ihub.outbound.request.duration` with
 `ihub.dependency.kind` `guardrail` measures them. The text is never logged.
+
+## Find names and addresses with an entity model
+
+A guardrail can find names, addresses, organisations and dates of birth that no pattern describes.
+An entity model on this server reads the text and marks those passages.
+
+An entity model is a model of the type **Entity model (guardrails)** on **Admin → Models**, next
+to the chat models. Nobody chats with it: it appears in no model list of the chat, in no usage
+limit and in no routing. It is one of two kinds:
+
+- **Model files in iHub (ONNX)**: iHub runs the model on this server. Its files are in
+  `contents/data/entity-models/<model id>/`.
+- **NER service**: a service you run reads the text. Enter its address under **URL**, the model it
+  serves under **Model**, and an API key if it needs one. See
+  [Evaluate a Guardrail](guardrails-evaluation.md#measure-an-entity-model-or-an-ner-service).
+
+Under **Entity types**, you say which of the model's types counts as which kind, for example
+`PERSON` as a name. You also set its minimum confidence and record its licence. **Test** in the
+model list reads a made-up sentence with the model and shows what it found.
+
+**Add the model iHub offers.** Choose **Add New Model**, the type **Entity model (guardrails)** and,
+under **Model from the catalogue**, the offered model. Its settings and licence are filled in. Save
+it, then choose **Install files** on its page. iHub downloads the files from the model page, through
+the proxy of the platform settings, and checks the size and SHA-256 checksum of every file against
+the values iHub pins. A file that differs is refused, and nothing is kept. The Docker image holds no
+model.
+
+| Model | Size | Finds | Licence |
+| --- | --- | --- | --- |
+| PrivAiTe PII MiniLM (int8) | 135 MB | names, addresses, organisations, dates of birth | BSD-3-Clause; training data CC-BY-4.0, Apache-2.0, MIT, CC0 |
+
+Its folder keeps the `NOTICE` file, which names the training data sets as their licences ask.
+
+The download comes from `huggingface.co`, which forwards it to its download servers under `*.hf.co`
+(for example `cas-bridge.xethub.hf.co`). If your proxy or firewall allows only listed hosts, allow
+both.
+
+**Without internet access**, add the model from the catalogue as above, but place its files by hand
+instead of installing them. Download these files of revision
+`e5f6a01d465c9a2489a74a95ff1151359b759213` from
+[the model page](https://huggingface.co/crp4222/privaite-pii-minilm) and put them in
+`contents/data/entity-models/<model id>/`, for example
+`contents/data/entity-models/privaite-pii-minilm/`:
+
+| File on the model page | Name in the folder |
+| --- | --- |
+| `onnx/model_int8.onnx` | `model.onnx` |
+| `tokenizer.json` | `tokenizer.json` |
+| `tokenizer_config.json` | `tokenizer_config.json` |
+| `config.json` | `config.json` |
+| `NOTICE` | `NOTICE` |
+
+The model's page then says the files are installed. iHub does not check the checksums of files you
+place yourself: compare them with the `sha256` values in
+`server/services/guardrails/detectors/entities/catalogue.js`. A model that a guardrail uses cannot
+be deleted; deleting a model deletes its files too.
+
+**Use it in a guardrail.** Under **How to detect**, choose **Add an entity model**, pick the model
+and the kinds it should find. A guardrail has at most one entity model.
+
+| Field | Meaning |
+| --- | --- |
+| `model` | The id of an entity model on **Admin → Models** |
+| `kinds` | Some of `name`, `address`, `organisation`, `dateOfBirth`. All the model finds when left out |
+| `minScore` | From 0 to 1: passages the model is less sure of are left out. The model's own minimum when left out |
+| `timeoutMs` | How long iHub waits for each 20,000 characters of a text: 200 to 30,000 ms, 5,000 by default. Guardrails that read with the same model share the longest of their limits |
+
+```json
+{ "type": "entities", "model": "privaite-pii-minilm", "kinds": ["name", "address"] }
+```
+
+An entity model works on messages to the model and on tool calls, with every action including
+**mask**. It does not check answers while they stream. It runs on the server only, so a guardrail
+with only an entity model has no browser check.
+
+**German words that are also surnames.** Nouns such as Koch, Fischer or Wolf are often surnames
+too. A single such word counts as a name only after a title such as Herr, Frau or Dr.: in "Herr
+Koch hat das Rezept vom Koch" only the first Koch is a name. Academic titles count too, as in
+"Dr. med. Koch" or "Prof. Dr.-Ing. Wagner". Two-word names such as "Anna Koch" or "Koch, Anna"
+always count.
+
+**Speed.** The model runs in a thread of its own, one text at a time. Chats and tool calls go before
+evaluation runs. iHub keeps what it found for 30 minutes, so a long chat is not read again with
+each message, and it loads the model when the server starts or a guardrail starts using it. On
+2 CPU cores it reads 2,000 characters in about 90 ms with the native runtime, and in about 400 ms
+with the WebAssembly runtime. The Docker image has the native runtime.
+
+**When it fails.** A model that is switched off, whose files are not there, that fails or that runs out of time counts as a
+failed check: the guardrail's **If the check fails or runs out of time** (`onError`) decides. The
+texts of one message (its parts and attachments) are read one after another and share one time
+budget: the sum of their limits. A message hands the model at most 16 texts at a time, so one long
+chat does not hold up everyone else.
+
+**Signals for operators.** `ihub.guardrail.entities.detections` counts the texts read by outcome,
+`ihub.guardrail.entities.wait` and `ihub.guardrail.entities.queue` show whether the model keeps up,
+`ihub.guardrail.entities.load` and `ihub.guardrail.entities.install` time loading and installing.
+See [Telemetry](telemetry.md). No text or model output is logged.
 
 ## Check in the browser
 

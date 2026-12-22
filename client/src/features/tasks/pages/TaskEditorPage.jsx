@@ -20,7 +20,7 @@ import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import ScheduleBuilder from '../components/ScheduleBuilder';
 import TaskScopesSection from '../components/TaskScopesSection';
 import TaskToolsSection from '../components/TaskToolsSection';
-import TaskFilesSection, { taskFileErrorText } from '../components/TaskFilesSection';
+import TaskFilesSection from '../components/TaskFilesSection';
 import {
   RunVariablesHelp,
   TaskRunSettings,
@@ -31,6 +31,7 @@ import { uploadErrorCode } from '../../chat/utils/chatFileUpload';
 import useIntegrationScopes from '../../chat/hooks/useIntegrationScopes';
 import { useScheduledTaskLimits } from '../hooks/useScheduledTasksConfig';
 import { errorMessage, fieldErrors, formToSchedule, scheduleToForm } from '../utils/taskFormat';
+import { taskFileErrorText } from '../utils/taskSourceErrors';
 import { initialToolSelection, normalizeToolOptions, selectionToTask } from '../utils/taskTools';
 import { SCHEDULED_PATH, scheduledTaskEditPath, scheduledTaskPath } from '../routes';
 
@@ -52,6 +53,8 @@ function emptyDraft(defaultAppId) {
     variables: {},
     // `{ [integrationId]: scopeId }`: where the task's integrations search (#3057).
     integrationScopes: {},
+    // The projects every run reads.
+    projectIds: [],
     notify: 'always',
     memory: { enabled: false },
     retention: { maxRuns: '', maxAgeDays: '' },
@@ -84,14 +87,14 @@ export default function TaskEditorPage() {
     scheduleToForm(incoming.draft?.schedule || emptyDraft().schedule, browserTimezone())
   );
   const [loading, setLoading] = useState(editing);
-  // Files chosen while the task is created; they are attached once it exists.
-  const [stagedFiles, setStagedFiles] = useState([]);
+  // Sources picked while the task is created; they are attached once it exists.
+  const [stagedSources, setStagedSources] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(() =>
     incoming.fileErrors?.length
       ? `${t(
           'scheduledTasks.files.someFailed',
-          'The task was saved, but some files could not be attached:'
+          'The task was saved, but some sources could not be added:'
         )} ${incoming.fileErrors.join('; ')}`
       : null
   );
@@ -157,6 +160,7 @@ export default function TaskEditorPage() {
           modelId: task.modelId || '',
           variables: task.variables || {},
           integrationScopes: task.integrationScopes || {},
+          projectIds: task.projectIds || [],
           notify: task.notify || 'always',
           memory: { enabled: task.memory?.enabled === true },
           retention: {
@@ -308,6 +312,7 @@ export default function TaskEditorPage() {
       // Without a list (it could not be loaded) the scopes go as they are,
       // for the server to check, rather than being dropped.
       integrationScopes: scopeIntegrations.length > 0 ? pickedScopes : draft.integrationScopes,
+      projectIds: draft.projectIds?.length ? draft.projectIds : null,
       notify: draft.notify,
       memory: { enabled: memoryOn },
       retention: retentionToTask(draft.retention),
@@ -321,16 +326,16 @@ export default function TaskEditorPage() {
             ...(incoming.proposalId ? { proposalId: incoming.proposalId } : {}),
             ...(incoming.sourceChatId ? { sourceChatId: incoming.sourceChatId } : {})
           });
-      // The files chosen for a new task go up now that it has an id. A file the
-      // server refuses leaves the task saved: the editor opens on it so the
-      // file can be attached again (or dropped).
+      // The sources of a new task go up now that it has an id. One the server
+      // refuses leaves the task saved: the editor opens on it so the source can
+      // be added again (or dropped).
       const failed = [];
       if (!editing) {
-        for (const file of stagedFiles) {
+        for (const source of stagedSources) {
           try {
-            await uploadScheduledTaskFile(saved.id, file);
+            await uploadScheduledTaskFile(saved.id, source.payload);
           } catch (uploadError) {
-            failed.push(`${file.name}: ${taskFileErrorText(uploadErrorCode(uploadError), t)}`);
+            failed.push(`${source.name}: ${taskFileErrorText(uploadErrorCode(uploadError), t)}`);
           }
         }
       }
@@ -574,8 +579,12 @@ export default function TaskEditorPage() {
 
         <TaskFilesSection
           taskId={editing ? taskId : null}
-          staged={stagedFiles}
-          onStagedChange={setStagedFiles}
+          staged={stagedSources}
+          onStagedChange={setStagedSources}
+          projectIds={draft.projectIds}
+          onProjectIdsChange={projectIds => set({ projectIds })}
+          projectsError={errors.projectIds}
+          app={app}
           className={section}
         />
 

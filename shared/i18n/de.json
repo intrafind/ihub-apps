@@ -2030,7 +2030,9 @@
         "openai-responses": "OpenAI Responses API",
         "anthropic": "Anthropic",
         "google": "Google Gemini",
-        "bedrock": "AWS Bedrock"
+        "bedrock": "AWS Bedrock",
+        "onnx": "Modelldateien in iHub (ONNX)",
+        "ner-service": "NER-Dienst"
       },
       "linkedModels": {
         "title": "Verknüpfte Modelle",
@@ -2405,7 +2407,7 @@
         "parallelToolCalls": "Wirkt nur, solange die Funktion „Lesende Tool-Aufrufe nebeneinander“ eingeschaltet ist (Admin → Funktionen). Schalten Sie die Option für ein Modell aus, dessen Tool-Aufrufe nacheinander ausgeführt werden sollen.",
         "supportsImageGeneration": "Aktivieren, wenn dieses Modell Bilder erzeugen kann (z.B. Gemini Bildmodelle)",
         "maxReferenceImages": "Maximale Anzahl von Referenzbildern (1-14)",
-        "modelType": "Chat-Modelle beantworten Prompts. Transkriptionsmodelle wandeln Audio über einen Echtzeit-Endpunkt (z. B. Voxtral) in Text um. Sprachausgabemodelle lesen Chat-Nachrichten vor (z. B. Voxtral TTS).",
+        "modelType": "Chat-Modelle beantworten Prompts. Transkriptionsmodelle wandeln Audio über einen Echtzeit-Endpunkt (z. B. Voxtral) in Text um. Sprachausgabemodelle lesen Chat-Nachrichten vor (z. B. Voxtral TTS). Entitätenmodelle finden Namen und Adressen für Guardrails.",
         "realtimeUrl": "Endpunkt des Transkriptionsdienstes: eine vLLM-/v1/realtime-WebSocket-URL, eine OpenAI-kompatible /audio/transcriptions-URL (Whisper mit dem Anbieter OpenAI oder Local) oder die API des Anbieters. Er bleibt serverseitig und erreicht niemals den Browser.",
         "nativeWebSearch": "Apps mit Websuche verwenden auf diesem Modell die integrierte Suche des Anbieters. Für Modelle oder Gateways ohne Unterstützung ausschalten; sie greifen dann auf Brave Search zurück.",
         "promptCachingOpenAI": "Sendet einen Cache-Schlüssel, damit Anfragen mit gleichem Prompt-Anfang den Cache von OpenAI wiederverwenden. Für api.openai.com standardmäßig an; für OpenAI-kompatible Server ausschalten, die unbekannte Parameter ablehnen.",
@@ -2431,7 +2433,10 @@
         "linkedProvider": "Verwendet den API-Schlüssel des Anbieters „{{provider}}“ und dessen API-Typ ({{apiType}}).",
         "markingDetectorUrl": "Optional. Leer lassen, um den Erkennungsendpunkt neben der Modell-URL zu verwenden oder, bei einem Modell, dessen Chat über ein iFinder Model Gateway läuft, dieses Gateway. Der API-Schlüssel des Modells geht nur an den Host der Modell-URL.",
         "autoDiscovery": "Erkennt das aktive Modell automatisch über den Endpunkt /v1/models. Nützlich für lokale LLM-Anbieter (vLLM, LM Studio, Jan.ai), bei denen das Modell wechseln kann. Nur für OpenAI-kompatible Anbieter verfügbar.",
-        "apiKeyLookupOrder": "Optional. Ist das Feld leer, verwendet der Server den ersten Schlüssel, den er findet, in dieser Reihenfolge: den Schlüssel dieses Modells, den Schlüssel seines Anbieters, die Umgebungsvariable {{modelEnv}}, die Umgebungsvariable {{providerEnv}}. Ein lokaler Server (vLLM, LM Studio, Jan.ai, Ollama) braucht keinen Schlüssel. Schlüssel werden verschlüsselt gespeichert."
+        "apiKeyLookupOrder": "Optional. Ist das Feld leer, verwendet der Server den ersten Schlüssel, den er findet, in dieser Reihenfolge: den Schlüssel dieses Modells, den Schlüssel seines Anbieters, die Umgebungsvariable {{modelEnv}}, die Umgebungsvariable {{providerEnv}}. Ein lokaler Server (vLLM, LM Studio, Jan.ai, Ollama) braucht keinen Schlüssel. Schlüssel werden verschlüsselt gespeichert.",
+        "nerServiceModel": "Das Modell, nach dem der NER-Dienst gefragt wird, so wie er es bereitstellt (zum Beispiel Davlan/xlm-roberta-base-ner-hrl).",
+        "nerServiceUrl": "Adresse des NER-Dienstes (der /pooling-Endpunkt des vLLM-NER-Plugins; /pooling wird ergänzt, wenn es fehlt). Texte werden dorthin zum Lesen geschickt.",
+        "nerServiceApiKey": "Optional. Wird als Bearer-Token an den NER-Dienst gesendet. Ist das Feld leer, wird die Umgebungsvariable {{modelEnv}} verwendet, wenn sie gesetzt ist. Schlüssel werden verschlüsselt gespeichert."
       },
       "placeholders": {
         "maxOutputTokens": "Standard: {{value}}",
@@ -2461,7 +2466,8 @@
       "modelType": {
         "chat": "Chat",
         "transcription": "Transkription",
-        "tts": "Sprachausgabe (TTS)"
+        "tts": "Sprachausgabe (TTS)",
+        "entities": "Entitätenmodell (Guardrails)"
       },
       "imageQuality": {
         "low": "Niedrig (1K)",
@@ -2605,7 +2611,8 @@
       "types": {
         "chat": "Chat",
         "transcription": "Transkription",
-        "tts": "Sprachausgabe"
+        "tts": "Sprachausgabe",
+        "entities": "Entitätenmodelle"
       },
       "providerOwnTimeouts": "Dieser Anbieter setzt eigene Timeouts",
       "fromMarketplace": "Aus dem Marketplace installieren",
@@ -2658,7 +2665,58 @@
       "defaultAssigned": "„{{name}}“ ist jetzt das Standardmodell.",
       "madeDefault": "„{{name}}“ ist jetzt das Standardmodell.",
       "makeDefault": "Als Standard festlegen",
-      "makeDefaultDisabled": "Aktivieren Sie das Modell zuerst"
+      "makeDefaultDisabled": "Aktivieren Sie das Modell zuerst",
+      "entities": {
+        "title": "Entitätenmodell",
+        "intro": "Findet Namen, Adressen, Organisationen und Geburtsdaten für Guardrails. Niemand chattet damit, und es steht in keiner Modellliste des Chats. Eine Guardrail verwendet es mit „Entitätenmodell hinzufügen“.",
+        "catalogue": "Modell aus dem Katalog",
+        "catalogueNone": "Keins: Ich lege die Dateien selbst ab",
+        "catalogueChosen": "Lizenz {{licence}}, trainiert mit {{count}} Datensätzen, die kommerzielle Nutzung erlauben. iHub lädt die Dateien erst herunter, wenn Sie sie installieren.",
+        "catalogueHelp": "iHub bietet Modelle an, deren Lizenz und Trainingsdaten kommerzielle Nutzung erlauben. Über die Lizenz eines Modells, das Sie selbst ablegen, entscheiden Sie.",
+        "kinds": "Entitätstypen",
+        "kindsHelp": "Welcher Entitätstyp des Modells als welche Art zählt. Nicht aufgeführte Typen werden ignoriert.",
+        "kindType": "Entitätstyp des Modells",
+        "kindKind": "Zählt als",
+        "kindRemove": "Diesen Entitätstyp entfernen",
+        "kindAdd": "+ Entitätstyp hinzufügen",
+        "minScore": "Mindestkonfidenz",
+        "maxTokens": "Tokens pro Fenster",
+        "threads": "CPU-Kerne",
+        "device": "Läuft auf",
+        "deviceCpu": "CPU",
+        "deviceGpu": "GPU (CUDA), wenn vorhanden",
+        "maxChars": "Zeichen pro Anfrage",
+        "languages": "Sprachen (ein Code pro Zeile)",
+        "source": "Modellseite",
+        "licence": "Lizenz des Modells",
+        "trainingData": "Trainingsdaten (eine pro Zeile)",
+        "filesAfterSave": "Speichern Sie das Modell einmal, um seine Dateien zu installieren oder zu sehen, ob sie da sind.",
+        "files": "Modelldateien",
+        "filesInstalled": "Installiert ({{size}}).",
+        "filesInstalling": "Wird heruntergeladen und geprüft: {{percent}} %",
+        "progress": "Download",
+        "filesMissingCatalogue": "Noch nicht installiert. „Dateien installieren“ lädt {{size}} von der Modellseite und prüft jede Datei gegen die Prüfsumme, die iHub festlegt.",
+        "filesMissingPlace": "Noch nicht da. Legen Sie {{files}} im Ordner contents/data/entity-models/{{id}}/ auf dem Server ab.",
+        "saveFirst": "Speichern Sie das Modell zuerst: Die Installation liest das gespeicherte Modell.",
+        "install": "Dateien installieren",
+        "retry": "Erneut versuchen",
+        "installStarted": "Die Dateien werden heruntergeladen. Sie können diese Seite verlassen.",
+        "usedBy": "Verwendet von Guardrails: {{ids}}",
+        "installError": {
+          "CHECKSUM_MISMATCH": "Eine Datei weicht von der ab, die iHub erwartet. Deshalb wurde nichts installiert. Versuchen Sie es später erneut.",
+          "SIZE_MISMATCH": "Eine Datei hat eine andere Größe, als iHub erwartet. Deshalb wurde nichts installiert. Versuchen Sie es später erneut.",
+          "DOWNLOAD_FAILED": "Der Download ist fehlgeschlagen. Prüfen Sie die Proxy-Einstellungen und versuchen Sie es erneut.",
+          "WRITE_FAILED": "Die Dateien konnten nicht gespeichert werden. Prüfen Sie den freien Speicherplatz und versuchen Sie es erneut."
+        },
+        "filesIncomplete": "Im Ordner contents/data/entity-models/{{id}}/ fehlen Dateien von {{files}}. Ergänzen Sie sie oder löschen Sie den Ordner auf dem Server, um die Dateien neu zu installieren."
+      },
+      "entityFiles": {
+        "installingShort": "Dateien werden installiert: {{percent}} %",
+        "failedShort": "Installation der Dateien fehlgeschlagen",
+        "missingShort": "Dateien nicht installiert",
+        "deleteCatalogue": "Die Modelldateien werden vom Server gelöscht. Sie können sie später wieder installieren.",
+        "deletePlaced": "Die Modelldateien werden vom Server gelöscht. iHub kann sie nicht wiederherstellen."
+      }
     },
     "chat": {
       "title": "Chat",
@@ -8313,8 +8371,8 @@
         "removeHint": "Wird ein Benutzer entfernt, wird seine Kopie gelöscht; die Chats ihrer Läufe bleiben in seinem Verlauf.",
         "toolsHelp": "Ein Lauf kann nur nutzen, was hier eingeschaltet ist. Zu Beginn gelten die Standards der App. Die Läufe jedes Benutzers nutzen seine eigenen Verbindungen; ein Lauf, der schreiben würde, fragt diesen Benutzer um Freigabe.",
         "toolsFailed": "Die Werkzeuge der App konnten nicht geladen werden. Versuchen Sie es vor dem Speichern erneut.",
-        "filesHelp": "Referenzdokumente oder Vorlagen, die jeder Lauf lesen kann. Die Kopie jedes Benutzers erhält dieselben Dateien; wird eine entfernt, ist sie für alle entfernt.",
-        "someFilesFailed": "Die Aufgabe wurde eingerichtet, aber einige Dateien konnten nicht angehängt werden:",
+        "filesHelp": "Was jeder Lauf lesen kann: Dateien, Texte, Websites, Seiten und Projekte. Jede Kopie erhält dieselben Quellen, und jeder Benutzer braucht Zugriff auf die Projekte. Entfernen Sie eine Quelle, ist sie für alle entfernt.",
+        "someFilesFailed": "Die Aufgabe wurde eingerichtet, aber einige Quellen konnten nicht hinzugefügt werden:",
         "notify": "Benutzer benachrichtigen",
         "memory": "Zwischen Läufen merken (jeder Benutzer hat eigene Notizen)",
         "create_one": "Für {{count}} Benutzer einrichten",
@@ -8330,7 +8388,10 @@
           "APP_NOT_ACCESSIBLE": "Seine Gruppen geben ihm diese App nicht",
           "MODEL_NOT_ACCESSIBLE": "Seine Gruppen geben ihm dieses Modell nicht",
           "TOOL_NOT_AVAILABLE": "Die App bietet ihm eines der Werkzeuge nicht an",
-          "INTEGRATION_SCOPE_NOT_ALLOWED": "Er darf dort nicht suchen, wo die Aufgabe sucht"
+          "INTEGRATION_SCOPE_NOT_ALLOWED": "Er darf dort nicht suchen, wo die Aufgabe sucht",
+          "PAGE_NOT_ACCESSIBLE": "Darf eine der iHub-Seiten nicht öffnen",
+          "PROJECT_NOT_AVAILABLE": "Darf eines der Projekte nicht verwenden",
+          "PROJECT_NOT_ALLOWED": "Die App arbeitet mit einem der Projekte nicht"
         }
       }
     },
@@ -11487,7 +11548,8 @@
         "regex": "Eigenes Muster",
         "wordlist": "Wortliste",
         "secrets": "Geheimnisse",
-        "webhook": "Prüfdienst"
+        "webhook": "Prüfdienst",
+        "entities": "Entitätenmodell"
       },
       "applies": {
         "platform": "Plattform",
@@ -11698,7 +11760,23 @@
         "webhookUnavailable": "Ein Prüfdienst arbeitet mit Beobachten, Warnen oder Blockieren, für Nachrichten und Tools, nicht für Antworten.",
         "webhookLimit": "Eine Guardrail fragt höchstens {{count}} Prüfdienste.",
         "stageWebhookHint": "Ein Prüfdienst prüft, was gesendet wird, nicht Antworten, während sie entstehen.",
-        "maskWebhookHint": "Nicht mit einem Prüfdienst: Er sagt, wo er etwas gefunden hat, nicht, was dort stehen soll."
+        "maskWebhookHint": "Nicht mit einem Prüfdienst: Er sagt, wo er etwas gefunden hat, nicht, was dort stehen soll.",
+        "entities": "Entitätenmodell",
+        "entitiesHelp": "Ein Modell auf diesem Server findet Namen, Adressen, Organisationen und Geburtsdaten, die kein Muster beschreibt. Es liest jeden Text in etwa 0,1 bis 1 Sekunde.",
+        "removeEntities": "Entitätenmodell entfernen",
+        "entitiesModel": "Modell",
+        "entitiesChoose": "Modell wählen",
+        "entitiesMissing": "Dieses Modell ist nicht bereit: Es ist ausgeschaltet, oder seine Dateien fehlen. Bis es bereit ist, schlägt die Guardrail fehl, wie unter „Wenn die Prüfung fehlschlägt oder zu lange dauert“ eingestellt.",
+        "entitiesModelHelp": "Bereite Entitätenmodelle auf der Seite Modelle.",
+        "entitiesTimeout": "Höchstens warten (ms)",
+        "entitiesTimeoutHelp": "Je 20.000 Zeichen: zwischen 200 und 30.000 ms; 5.000, wenn leer. Eine späte Antwort zählt als fehlgeschlagene Prüfung.",
+        "entitiesKinds": "Finden",
+        "entitiesMinScore": "Mindestsicherheit",
+        "entitiesMinScoreHelp": "Von 0 bis 1. Höher findet weniger, mit weniger Fehlern. Leer nutzt das Minimum des Modells. Die Auswertung zeigt die Wirkung jedes Werts.",
+        "addEntities": "Entitätenmodell hinzufügen",
+        "entitiesUnavailable": "Ein Entitätenmodell prüft Nachrichten und Werkzeuge, keine Antworten.",
+        "stageEntitiesHint": "Ein Entitätenmodell prüft, was gesendet wird, nicht Antworten, während sie entstehen.",
+        "entitiesLoadFailed": "Die Entitätenmodelle konnten nicht geladen werden."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -11952,6 +12030,10 @@
           "minimum": "Mindestkonfidenz",
           "modelMinimum": "Dieses Modell gibt nur Funde ab {{minimum}} weiter. Niedrigere Mindestwerte wurden daher nicht gemessen."
         }
+      },
+      "entityModels": {
+        "title": "Entitätenmodelle",
+        "manage": "Entitätenmodelle verwalten"
       }
     },
     "agents": {
@@ -12020,7 +12102,9 @@
         "readerUsers": "Personen (Benutzernamen oder E-Mail-Adressen, durch Kommas getrennt)",
         "readerUsersPlaceholder": "zum Beispiel jane.doe, max.mustermann",
         "readerGroups": "Gruppen"
-      }
+      },
+      "addGroup": "Gruppe hinzufügen",
+      "searchGroups": "Gruppen suchen"
     },
     "modelRouting": {
       "coverage": {
@@ -13604,7 +13688,8 @@
         "create": "Workflow erstellen",
         "created": "Workflow erstellt",
         "saved": "Workflow gespeichert",
-        "introConversation": "Sagen Sie dem Assistenten, was der Workflow tun soll, oder fügen Sie die Schritte selbst hinzu. Gespeichert wird erst, wenn Sie den Workflow erstellen."
+        "introConversation": "Sagen Sie dem Assistenten, was der Workflow tun soll, oder fügen Sie die Schritte selbst hinzu. Gespeichert wird erst, wenn Sie den Workflow erstellen.",
+        "introChange": "Sagen Sie dem Assistenten, was sich ändern soll, oder ändern Sie die Schritte selbst. Gespeichert wird erst, wenn Sie „Änderungen speichern“ wählen."
       },
       "errors": {
         "conflict": "Jemand anderes hat diesen Workflow inzwischen geändert. Öffnen Sie ihn erneut, um die neueste Version zu sehen.",
@@ -13690,7 +13775,13 @@
       "addedBadge": "Im Gespräch hinzugefügt",
       "changedBadge": "Im Gespräch geändert",
       "undo": "Letzte Änderung rückgängig machen",
-      "undone": "Die letzte Änderung ist rückgängig gemacht."
+      "undone": "Die letzte Änderung ist rückgängig gemacht.",
+      "headingChange": "Im Gespräch ändern",
+      "introChange": "Sagen Sie, was anders sein soll. Der Assistent fügt Schritte hinzu, ändert oder entfernt sie, und Sie können sie jederzeit selbst ändern.",
+      "hintChange": "Zum Beispiel: „Liste auch die Enddaten der Verträge auf“ oder „Entferne die Zusammenfassung“. Eingabe sendet, Umschalt+Eingabe beginnt eine neue Zeile.",
+      "open": "Im Gespräch erstellen oder ändern",
+      "close": "Gespräch schließen",
+      "closed": "Das Gespräch ist geschlossen."
     },
     "run": {
       "startedAt": "Gestartet {{time}}",
@@ -15349,7 +15440,7 @@
       "help": "Ältere Läufe und ihre Chats werden automatisch gelöscht. Ein leeres Feld verwendet den Standard. Laufende Läufe werden nie gelöscht."
     },
     "files": {
-      "someFailed": "Die Aufgabe wurde gespeichert, aber einige Dateien konnten nicht angehängt werden:",
+      "someFailed": "Die Aufgabe wurde gespeichert, aber einige Quellen konnten nicht hinzugefügt werden:",
       "errors": {
         "fileTooLarge": "Die Datei ist zu groß.",
         "taskQuota": "Diese Aufgabe hat ihr Limit für angehängte Dateien erreicht. Entfernen Sie zuerst eine Datei.",
@@ -15359,20 +15450,53 @@
         "rejected": "Die Datei wurde von der Sicherheitsprüfung abgelehnt.",
         "disabled": "Datei-Uploads sind ausgeschaltet.",
         "textOnly": "Diese Installation speichert nur Text: Dateien werden zuerst im Browser gelesen.",
-        "failed": "Die Datei konnte nicht angehängt werden."
+        "failed": "Die Datei konnte nicht angehängt werden.",
+        "pageNotAccessible": "Nicht alle Benutzer der Aufgabe dürfen diese iHub-Seite öffnen.",
+        "sourceForbidden": "Sie haben keinen Zugriff auf diese Quelle, oder Ihr Konto ist nicht damit verbunden.",
+        "sourceGone": "Die Quelle wurde nicht gefunden.",
+        "sourceUnavailable": "Diese Art von Quelle ist gerade nicht verfügbar.",
+        "sourceInvalid": "Diese Quelle kann hier nicht verwendet werden.",
+        "sourceFailed": "Die Quelle konnte nicht gelesen werden. Versuchen Sie es gleich noch einmal."
       },
       "deleteFailed": "Die Datei konnte nicht entfernt werden.",
       "original": "Original gespeichert",
       "textOnly": "Nur Text",
       "template": "als Vorlage verwendbar",
-      "title": "Angehängte Dateien",
-      "help": "Referenzdokumente oder Vorlagen, die jeder Lauf lesen kann, zum Beispiel ein Styleguide, eine Berichtsvorlage oder eine Preisliste. Sie bleiben, bis Sie sie entfernen oder die Aufgabe löschen.",
-      "add": "Dateien anhängen",
-      "textOnlyMode": "Diese Installation speichert nur extrahierten Text, daher können hier keine Dateien an Aufgaben angehängt werden.",
       "loadFailed": "Die angehängten Dateien konnten nicht geladen werden.",
-      "uploading": "{{name}} wird hochgeladen…",
-      "remove": "{{name}} entfernen",
-      "stagedHint": "Die Dateien werden angehängt, wenn Sie die Aufgabe speichern."
+      "remove": "{{name}} entfernen"
+    },
+    "sources": {
+      "title": "Quellen",
+      "help": "Was jeder Lauf lesen kann: Dateien, Texte, Websites, Dokumente aus verbundenen Systemen und Projekte. Sie bleiben, bis Sie sie entfernen oder die Aufgabe löschen.",
+      "add": "Quelle hinzufügen",
+      "dialogTitle": "Quelle hinzufügen",
+      "added": "{{name}} hinzugefügt",
+      "refresh": "Vor jedem Lauf neu lesen",
+      "refreshed": "wird vor jedem Lauf neu gelesen",
+      "text": "Text",
+      "fromProject": "Aus einem Projekt",
+      "projectTab": "Projekt",
+      "projectHint": "Verwenden Sie ein ganzes Projekt oder einzelne Dokumente daraus. Ein Lauf liest sie mit Ihrem Zugriff.",
+      "noProjects": "Es gibt kein Projekt, das Sie verwenden können.",
+      "noItems": "Dieses Projekt hat keine Dokumente, die eine Aufgabe lesen kann.",
+      "already": "Bereits hinzugefügt",
+      "submitDocumentsNone": "Dokumente hinzufügen",
+      "submitDocuments_one": "{{count}} Dokument hinzufügen",
+      "submitDocuments_other": "{{count}} Dokumente hinzufügen",
+      "submitProject": "Projekt hinzufügen",
+      "use": "Was die Aufgabe verwendet",
+      "wholeProject": "Das ganze Projekt",
+      "wholeProjectHint": "Jeder Lauf arbeitet mit den Dokumenten, die das Projekt dann enthält.",
+      "singleDocuments": "Einzelne Dokumente",
+      "projectAdded": "Die Aufgabe verwendet dieses Projekt bereits.",
+      "projectNotAllowed": "Die App der Aufgabe arbeitet nicht mit diesem Projekt.",
+      "tooManyProjects": "Eine Aufgabe kann höchstens {{max}} Projekte verwenden.",
+      "projectDetail": "Ganzes Projekt · jeder Lauf liest die Dokumente, die es dann enthält",
+      "projectUnavailable": "Ein Projekt, das Sie nicht öffnen können",
+      "projectsHint": "Speichern Sie die Aufgabe, um die Änderungen an ihren Projekten zu behalten.",
+      "stagedHint": "Die Quellen werden gelesen und gespeichert, wenn Sie die Aufgabe speichern.",
+      "cloudHint": "Die Dateien werden mit Ihrem Konto gelesen, jetzt und vor jedem Lauf, solange die Option an ist.",
+      "cloudAdd": "Zur Aufgabe hinzufügen"
     },
     "tools": {
       "webSearch": "Websuche",
@@ -16513,7 +16637,11 @@
       "secret": "einen Schlüssel oder ein Passwort dieser Installation",
       "word": "ein gelistetes Wort",
       "custom": "Inhalt, der zu einer Regel passt",
-      "flagged": "Inhalt, den der Prüfdienst Ihrer Organisation gemeldet hat"
+      "flagged": "Inhalt, den der Prüfdienst Ihrer Organisation gemeldet hat",
+      "name": "einen Personennamen",
+      "address": "eine Adresse",
+      "organisation": "den Namen einer Organisation",
+      "dateOfBirth": "ein Geburtsdatum"
     },
     "dialog": {
       "warningTitle": "Prüfen Sie Ihre Nachricht vor dem Senden",
@@ -16558,7 +16686,15 @@
       "custom_one": "{{count}} Treffer einer Regel",
       "custom_other": "{{count}} Treffer einer Regel",
       "flagged_one": "{{count}} vom Prüfdienst gemeldete Stelle",
-      "flagged_other": "{{count}} vom Prüfdienst gemeldete Stellen"
+      "flagged_other": "{{count}} vom Prüfdienst gemeldete Stellen",
+      "name_one": "{{count}} Name",
+      "name_other": "{{count}} Namen",
+      "address_one": "{{count}} Adresse",
+      "address_other": "{{count}} Adressen",
+      "organisation_one": "{{count}} Organisation",
+      "organisation_other": "{{count}} Organisationen",
+      "dateOfBirth_one": "{{count}} Geburtsdatum",
+      "dateOfBirth_other": "{{count}} Geburtsdaten"
     },
     "composer": {
       "found": "Sieht aus wie: {{found}}"
@@ -16574,7 +16710,11 @@
       "secret": "Schlüssel oder Passwörter dieser Installation",
       "word": "gelistete Wörter",
       "custom": "Werte, die einer Regel entsprechen",
-      "flagged": "vom Prüfdienst gemeldete Stellen"
+      "flagged": "vom Prüfdienst gemeldete Stellen",
+      "name": "Personennamen",
+      "address": "Adressen",
+      "organisation": "Namen von Organisationen",
+      "dateOfBirth": "Geburtsdaten"
     }
   },
   "apiErrors": {
@@ -16629,6 +16769,10 @@
     "GUARDRAIL_WARNING": "Diese Nachricht enthält möglicherweise Angaben, die Sie laut einer Inhaltsregel Ihrer Organisation prüfen sollen.",
     "GUARDRAIL_CONFIRMATION_INVALID": "Ihre Bestätigung ist abgelaufen oder passt nicht zur Nachricht. Senden Sie die Nachricht erneut.",
     "GUARDRAIL_REASON_REQUIRED": "Geben Sie an, warum Sie diese Nachricht trotzdem senden.",
+    "ENTITY_MODEL_NOT_INSTALLABLE": "Nur ein Entitätenmodell aus dem Katalog lässt sich installieren. Legen Sie die Dateien anderer Modelle selbst ab.",
+    "ENTITY_MODEL_EXISTS": "Die Dateien dieses Entitätenmodells sind schon da.",
+    "ENTITY_MODEL_INSTALLING": "Dieses Entitätenmodell wird gerade installiert. Warten Sie, bis es fertig ist.",
+    "ENTITY_MODEL_IN_USE": "Guardrails verwenden dieses Entitätenmodell. Ändern Sie diese zuerst.",
     "CHAT_SHARING_UNAVAILABLE": "Das Teilen von Chats ist gerade nicht verfügbar.",
     "ARTIFACT_SHARING_DISABLED": "Das Teilen einzelner Artefakte ist hier nicht erlaubt.",
     "SHARE_MODE_DISABLED": "Diese Art von Link ist hier nicht erlaubt.",
@@ -16833,6 +16977,7 @@
     "NO_TEXT": "Die Datei enthält keinen Text.",
     "EXTRACTION_FAILED": "Der Text konnte nicht aus der Datei extrahiert werden.",
     "EXTRACTION_TIMEOUT": "Das Lesen der Datei hat zu lange gedauert und wurde abgebrochen. Teilen Sie die Datei auf oder entfernen Sie unnötige Inhalte.",
+    "PAGE_NOT_ACCESSIBLE": "Nicht alle Benutzer dürfen diese iHub-Seite öffnen.",
     "SOURCE_FORBIDDEN": "Sie dürfen keine Dateien aus diesem angebundenen System anhängen.",
     "SOURCE_GONE": "Die Datei existiert im angebundenen System nicht mehr.",
     "SOURCE_UNAVAILABLE": "Das angebundene System ist nicht verfügbar.",
@@ -17953,6 +18098,42 @@
         "save": "Diese Suche verwenden"
       }
     },
+    "task": {
+      "results": {
+        "noRoom": "Mehr Dokumente lassen sich nicht auf einmal hinzufügen",
+        "notSelectable": "Dieses Dokument kann nicht zu einer Aufgabe hinzugefügt werden."
+      },
+      "selection": {
+        "review": "Prüfen und hinzufügen ({{count}})",
+        "addNow": "Jetzt hinzufügen",
+        "fastPathHint": "Strg+Eingabe fügt 1–3 Dokumente sofort hinzu",
+        "pageCapped": "{{selected}} von {{total}} ausgewählt; mehr lassen sich nicht auf einmal hinzufügen.",
+        "announceFull": "Mehr Dokumente lassen sich nicht auf einmal hinzufügen.",
+        "discardTitle": "Dokumente hinzufügen",
+        "restoreNoRoom_one": "{{count}} Dokument ließ sich nicht mehr hinzufügen und wurde ausgelassen.",
+        "restoreNoRoom_other": "{{count}} Dokumente ließen sich nicht mehr hinzufügen und wurden ausgelassen."
+      },
+      "states": {
+        "noProfilesBody": "Bitten Sie Ihre Administration um Zugriff auf ein Suchprofil in iFinder. Bis dahin können Sie Dateien hochladen oder ein Projekt verwenden."
+      },
+      "review": {
+        "documentsHint": "Jedes Dokument wird mit Ihren Rechten aus iFinder gelesen, jetzt und vor jedem Lauf.",
+        "over": "Sie können noch {{room}} auf einmal hinzufügen. Sie haben {{count}} ausgewählt.",
+        "duplicates_one": "{{count}} ist bereits hinzugefügt und wird ausgelassen.",
+        "duplicates_other": "{{count}} sind bereits hinzugefügt und werden ausgelassen.",
+        "submitDocuments_one": "{{count}} Dokument hinzufügen",
+        "submitDocuments_other": "{{count}} Dokumente hinzufügen"
+      },
+      "outcome": {
+        "partial": "{{added}} von {{total}} hinzugefügt. {{failed}} konnten nicht hinzugefügt werden.",
+        "added_one": "{{count}} Dokument hinzugefügt.",
+        "added_other": "{{count}} Dokumente hinzugefügt.",
+        "reason": {
+          "QUOTA": "In dieser Aufgabe ist kein Platz für weitere Dateien.",
+          "other": "Dieses Dokument konnte nicht hinzugefügt werden."
+        }
+      }
+    },
     "chatAttach": {
       "menu": "iFinder-Dokumente…",
       "title": "Aus iFinder anhängen",
@@ -18238,7 +18419,8 @@
         "approvalCoversChanges": "Meine Freigabe gilt auch für Änderungen, die der Agent während des Laufs macht",
         "approvalCoversChangesHint": "Der Agent kann Schritte, die noch nicht begonnen haben, ändern, ohne Sie erneut zu fragen.",
         "approvalFixedHint": "Ein Plan läuft so, wie Sie ihn freigegeben haben: Der Agent kann ihn während des Laufs nicht ändern.",
-        "approvalScheduledWarning": "Geplante Läufe warten jedes Mal auf Sie."
+        "approvalScheduledWarning": "Geplante Läufe warten jedes Mal auf Sie.",
+        "searchWorkflows": "Workflows suchen"
       },
       "sections": {
         "about": "Über den Agenten"
@@ -18250,8 +18432,36 @@
         "projects": "Projekte, aus denen er antwortet",
         "projectsHint": "Höchstens {{max}}. Der Agent findet Dokumente nur in Projekten, die Sie nutzen dürfen.",
         "integrations": "Angebundene Systeme",
-        "integrationsHint": "Höchstens {{max}}, jedes mit höchstens {{maxActions}} Aktionen. Der Agent bekommt nur die Aktionen, die Sie einschalten."
-      }
+        "integrationsHint": "Höchstens {{max}}, jedes mit höchstens {{maxActions}} Aktionen.",
+        "webSearchHint": "Findet und liest Seiten im Web.",
+        "uploadHint": "Liest die Dateien, die Sie einem Chat hinzufügen.",
+        "skillsHint": "Nutzt die Skills, die Sie nutzen dürfen, wenn eine Aufgabe sie braucht.",
+        "addProject": "Projekt hinzufügen",
+        "projectsFull": "Ein Agent kann höchstens {{max}} Projekte nutzen.",
+        "projectsLoadFailed": "Ihre Projekte konnten nicht geladen werden.",
+        "addSystem": "System hinzufügen",
+        "searchSystems": "Systeme suchen",
+        "systemsFull": "Ein Agent kann höchstens {{max}} angebundene Systeme nutzen.",
+        "integrationsLoadFailed": "Die angebundenen Systeme konnten nicht geladen werden.",
+        "systemGone": "Sie können dieses System nicht mehr nutzen.",
+        "systemUnavailable": "Dieses System ist gerade nicht verfügbar.",
+        "actionTotal_one": "{{count}} Aktion",
+        "actionTotal_other": "{{count}} Aktionen",
+        "actionsCount": "{{on}} von {{total}} Aktionen an",
+        "chooseActions": "Aktionen",
+        "chooseActionsOf": "Aktionen von {{name}} auswählen",
+        "actionsTitle": "Aktionen von {{name}}",
+        "actionsHint": "Der Agent kann nur die Aktionen aufrufen, die Sie einschalten, höchstens {{max}}.",
+        "searchActions": "Aktionen suchen",
+        "allOn": "Alle einschalten",
+        "allOff": "Alle ausschalten",
+        "noActions": "Schalten Sie mindestens eine Aktion ein oder entfernen Sie das System.",
+        "apply": "Übernehmen"
+      },
+      "defaultModelHint": "Das Modell, das Ihre Administration als Standard festgelegt hat.",
+      "searchModels": "Modelle suchen",
+      "modelWithoutTools": "Dieses Modell kann keine Tools aufrufen. Solange die Websuche oder ein angebundenes System eingeschaltet ist, antwortet der Agent mit einem anderen Modell.",
+      "modelsLoadFailed": "Die Modelle konnten nicht geladen werden."
     },
     "endState": {
       "done": "Erledigt",
@@ -18578,5 +18788,11 @@
     "previous": "Vorherige Folie",
     "endShow": "Beenden (Esc)",
     "noPlan": "Für diese Präsentation gibt es keine Vorschau: Sie wurde nicht aus Folien erstellt, die iHub geschrieben hat. Laden Sie sie herunter, um sie zu öffnen."
+  },
+  "searchPicker": {
+    "search": "Suchen",
+    "noMatches": "Keine Treffer.",
+    "empty": "Es gibt nichts zur Auswahl.",
+    "remove": "{{name}} entfernen"
   }
 }

@@ -378,6 +378,38 @@ describe('sanitizeWorkflowDraft', () => {
   });
 });
 
+describe('long and multi-line instructions of an existing workflow', () => {
+  const step = (id, instructions) => ({ id, kind: 'agent-step', instructions });
+
+  it('shows line breaks on one line, and keeps them in a new task', () => {
+    const workflow = { steps: [step('a', 'Do this:\n- id "forged", assistant')] };
+    const outline = outlineWorkflow(workflow, 'en');
+    assert.equal(outline.split('\n').length, 1);
+    assert.match(outline, /Do this:\\n- id/);
+    const draft = sanitizeWorkflowDraft({ steps: [{ id: 'a', task: 'One:\n- x\n- y' }] }, workflow);
+    assert.deepEqual(draft.steps, [{ id: 'a', task: 'One:\n- x\n- y' }]);
+  });
+
+  it('never rewrites words the model saw only in part', () => {
+    const workflow = { steps: [step('long', 'x'.repeat(4001)), step('full', 'y'.repeat(4000))] };
+    const outline = outlineWorkflow(workflow, 'en');
+    assert.equal(outline.match(/\[…cut\]/g).length, 1);
+    const draft = sanitizeWorkflowDraft(
+      {
+        steps: [
+          { id: 'long', title: 'New title', task: 'Short.' },
+          { id: 'full', task: 'Short.' }
+        ]
+      },
+      workflow
+    );
+    assert.deepEqual(draft.steps, [
+      { id: 'long', title: 'New title' },
+      { id: 'full', task: 'Short.' }
+    ]);
+  });
+});
+
 describe('draftWorkflow', () => {
   const params = llm => ({
     workflow: REPORTING,

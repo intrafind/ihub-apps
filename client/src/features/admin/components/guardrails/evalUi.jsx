@@ -87,10 +87,10 @@ export function detectorLabel(detector, { guardrails = [], language, t }) {
   return detector?.key || '';
 }
 
-/** Detector types an evaluation can measure (the server's pattern types). */
-export const EVALUATED_TYPES = new Set(['builtin', 'regex', 'wordlist']);
+/** Detector types an evaluation can measure (the server's pattern types and entity models). */
+export const EVALUATED_TYPES = new Set(['builtin', 'regex', 'wordlist', 'entities']);
 
-/** Whether an evaluation can measure a guardrail: it has a pattern detector. */
+/** Whether an evaluation can measure a guardrail: it has a pattern detector or an entity model. */
 export const canEvaluate = guardrail =>
   (guardrail?.detectors || []).some(detector => EVALUATED_TYPES.has(detector?.type));
 
