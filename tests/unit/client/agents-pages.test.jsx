@@ -453,6 +453,31 @@ describe('AgentEditorPage', () => {
     expect(content.tools.skills).toEqual([{ id: 'usk_1' }]);
   });
 
+  it('offers no skill of a system taken out while the list loads again', async () => {
+    mockFlags.skills = true;
+    mockFetchUserIntegrations.mockResolvedValue([
+      { id: 'billing', name: 'Billing', actions: [{ name: 'x' }] }
+    ]);
+    const deploy = { id: 'billing:deploy', name: 'deploy', scope: 'server' };
+    mockFetchSkills.mockImplementation((_language, { integrationIds }) =>
+      integrationIds.includes('billing')
+        ? Promise.resolve([
+            { id: 'brand-voice', name: 'brand-voice', scope: 'global' },
+            { ...deploy, server: { id: 'billing', name: 'Billing' } }
+          ])
+        : new Promise(() => {})
+    );
+    mockApi.fetchAgent.mockResolvedValue({
+      ...AGENT,
+      tools: { ...AGENT.tools, integrations: [{ id: 'billing', actions: ['x'] }] }
+    });
+    await renderAt(`/agents/${AGENT.id}/edit`);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Billing' }));
+    const panel = openPicker('Add skill');
+    expect(within(panel).getAllByRole('option')).toHaveLength(1);
+    expect(within(panel).queryByRole('option', { name: /deploy/ })).not.toBeInTheDocument();
+  });
+
   it('hides the skill list while the agent uses all skills, and names one that is gone', async () => {
     mockFlags.skills = true;
     mockFetchSkills.mockImplementation(() => Promise.resolve([]));

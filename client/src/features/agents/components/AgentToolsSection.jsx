@@ -104,13 +104,16 @@ export default function AgentToolsSection({ form, set, provided = false }) {
     [boundIds]
   );
   const skills = useList(loadSkills, skillsOn);
-  const skillItems = useMemo(
-    () =>
-      provided
-        ? skills.items.filter(skill => ['global', 'server'].includes(pickerSkillScope(skill)))
-        : skills.items,
-    [skills.items, provided]
-  );
+  const skillItems = useMemo(() => {
+    // The list stays while it loads again: the skills of a system that was
+    // taken out must not be offered in between.
+    const bound = new Set(boundIds.split(','));
+    return skills.items.filter(skill => {
+      const scope = pickerSkillScope(skill);
+      if (scope === 'server') return bound.has(skill.server?.id);
+      return !provided || scope === 'global';
+    });
+  }, [skills.items, boundIds, provided]);
   const chosenSkillIds = useMemo(() => form.chosenSkills.map(link => link.id), [form.chosenSkills]);
   const setSystems = bindings => {
     set('integrations')(bindings);
