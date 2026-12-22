@@ -33,6 +33,7 @@ import { mayOverride, resolveApplicable } from './guardrailConfig.js';
 import { recordGuardrailResults } from './guardrailEvents.js';
 import { getInstallationSecrets } from './detectors/secrets.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
+import { addRemoteFindings } from './remoteDetectors.js';
 import { guardrailMessage } from './contentGuardrails.js';
 import { issueConfirmation, verifyConfirmation } from './confirmationToken.js';
 import { logAudit } from '../AuditLogService.js';
@@ -88,7 +89,25 @@ function sumKinds(results) {
  * a long text (a large attachment). A failed thread falls back to the event
  * loop, so a guardrail is never skipped.
  */
-async function runCheck({ guardrails, parts, user, appId, modelId }, deps) {
+async function runCheck(params, deps) {
+  const local = await runLocalCheck(params, deps);
+  // The guardrails' check services (#4434), with what the chain found. The
+  // model call asks again; the answer is kept a minute, so it is not sent twice.
+  return addRemoteFindings(
+    local,
+    {
+      guardrails: params.guardrails,
+      parts: params.parts,
+      stage: 'input',
+      unattended: false,
+      exhaustive: true,
+      context: { appId: params.appId, modelId: params.modelId, user: params.user }
+    },
+    { call: deps.callWebhook }
+  );
+}
+
+async function runLocalCheck({ guardrails, parts, user, appId, modelId }, deps) {
   const request = {
     stage: 'input',
     parts,

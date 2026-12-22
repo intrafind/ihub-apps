@@ -92,7 +92,8 @@ const KIND_NAMES = {
   privateKey: 'private keys',
   secret: 'keys or passwords of this installation',
   word: 'listed words',
-  custom: 'values that match a rule'
+  custom: 'values that match a rule',
+  flagged: 'passages your check service flagged'
 };
 
 /**

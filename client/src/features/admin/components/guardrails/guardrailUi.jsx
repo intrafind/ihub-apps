@@ -252,8 +252,20 @@ export function toSaveable(guardrail) {
   out.detectors = (guardrail.detectors || []).map(detector =>
     detector.type === 'wordlist'
       ? { ...detector, words: detector.words.map(word => word.trim()).filter(Boolean) }
-      : detector
+      : detector.type === 'webhook'
+        ? cleanWebhook(detector)
+        : detector
   );
+  return out;
+}
+
+/** A check service as the schema takes it: no empty fields. */
+function cleanWebhook(detector) {
+  const out = { type: 'webhook', url: String(detector.url || '').trim() };
+  if (detector.credentialRef) out.credentialRef = detector.credentialRef;
+  if (detector.signingCredentialRef) out.signingCredentialRef = detector.signingCredentialRef;
+  if (Number.isInteger(detector.timeoutMs)) out.timeoutMs = detector.timeoutMs;
+  if (detector.includeUser) out.includeUser = true;
   return out;
 }
 

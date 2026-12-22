@@ -43,9 +43,19 @@ import {
 } from '../../validators/guardrailsConfigSchema.js';
 import { compileGuardrail } from '../../services/guardrails/guardrailConfig.js';
 import { checkText } from '../../services/guardrails/GuardrailChain.js';
+import { addRemoteFindings } from '../../services/guardrails/remoteDetectors.js';
+import { TOOL_STAGES } from '../../../shared/guardrails/kinds.js';
 import { GUARDRAIL_TEMPLATES } from '../../services/guardrails/templates.js';
 
 const FILE = 'config/guardrails.json';
+
+/** The part a Try-it sample stands for, by the first stage the guardrail checks. */
+const PART_OF_STAGE = Object.freeze({
+  input: 'userMessage',
+  output: 'answer',
+  toolArguments: 'toolArguments',
+  toolResult: 'toolResult'
+});
 const RESOURCE = 'guardrails';
 /** Longest sample text `_test` checks. */
 export const MAX_TEST_TEXT_CHARS = 20000;
@@ -205,13 +215,22 @@ export default function registerAdminGuardrailRoutes(app) {
     const parsed = guardrailSchema.safeParse({ id: 'try-it', ...(guardrail || {}) });
     if (!parsed.success) throw validationError(parsed.error);
     const compiled = compileGuardrail({ ...parsed.data, enabled: true });
-    const stage = compiled.stages.includes('input') ? 'input' : 'output';
-    const { verdict, results, durationMs } = checkText({
+    const stage = ['input', 'output', ...TOOL_STAGES].find(each => compiled.stages.includes(each));
+    const parts = [{ part: PART_OF_STAGE[stage], text }];
+    // The sample stands for the person's own message, whatever the scope.
+    const guardrails = [{ ...compiled, scope: ['userMessage'] }];
+    const started = performance.now();
+    const local = checkText({ stage, parts, guardrails });
+    // A check service is asked too (#4434), with the address being edited.
+    const { verdict, results } = await addRemoteFindings(local, {
+      guardrails,
+      parts,
       stage,
-      parts: [{ part: stage === 'input' ? 'userMessage' : 'answer', text }],
-      // The sample stands for the person's own message, whatever the scope.
-      guardrails: [{ ...compiled, scope: ['userMessage'] }]
+      context: { requestId: 'try-it', appId: null, modelId: null, user: null },
+      // Never an answer kept from before: the admin may just have fixed the service.
+      fresh: true
     });
+    const durationMs = performance.now() - started;
     const result = results[0];
     res.json({
       findings: (result?.findings || []).map(({ kind, label, detector, start, end }) => ({
@@ -224,6 +243,8 @@ export default function registerAdminGuardrailRoutes(app) {
       kinds: result?.kinds || {},
       verdict,
       failure: result?.failure || null,
+      // Why a check service failed: a closed code such as WEBHOOK_TIMEOUT.
+      ...(result?.serviceErrors?.length ? { serviceError: result.serviceErrors[0] } : {}),
       durationMs: Math.round(durationMs * 100) / 100
     });
   });

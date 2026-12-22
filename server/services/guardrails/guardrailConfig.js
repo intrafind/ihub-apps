@@ -23,7 +23,7 @@ import {
 } from '../../validators/guardrailsConfigSchema.js';
 
 /** Order of detector types inside a guardrail: in process and cheapest first. */
-const DETECTOR_COST = Object.freeze({ secrets: 0, builtin: 1, wordlist: 2, regex: 3 });
+const DETECTOR_COST = Object.freeze({ secrets: 0, builtin: 1, wordlist: 2, regex: 3, webhook: 10 });
 
 /**
  * Fill in the defaults of one validated guardrail.

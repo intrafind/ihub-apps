@@ -70,7 +70,13 @@ jest.mock('../../../client/src/api/guardrailEvalAdminApi', () => ({
   fetchLastEvalResults: jest.fn(() => Promise.resolve({}))
 }));
 jest.mock('../../../client/src/api/adminApi', () => ({
-  getAdminApiErrorMessage: error => error?.message || 'error'
+  getAdminApiErrorMessage: error => error?.message || 'error',
+  listCredentials: jest.fn(() =>
+    Promise.resolve([
+      { id: 'dlp-bearer', type: 'bearer', name: 'DLP sign-in' },
+      { id: 'dlp-hmac', type: 'secret', name: 'DLP signing' }
+    ])
+  )
 }));
 jest.mock('../../../client/src/features/admin/components/usage/ChartSlot', () => ({
   __esModule: true,
@@ -516,6 +522,114 @@ describe('Usage Reports → Safety', () => {
     expect(state.update).toHaveBeenCalledWith(
       expect.objectContaining({ tab: 'requests', f_request: 'req-1' })
     );
+  });
+});
+
+describe('Check service (#4434 slice 3)', () => {
+  const choices = { apps: [], models: [], groups: {} };
+  const dlp = {
+    ...personal,
+    id: 'company-dlp',
+    action: 'block',
+    browser: undefined,
+    detectors: [{ type: 'webhook', url: 'https://dlp.example.internal/check' }]
+  };
+
+  test('a check service is sent without empty fields', () => {
+    const saved = toSaveable({
+      ...dlp,
+      detectors: [
+        {
+          type: 'webhook',
+          url: '  https://dlp.example.internal/check ',
+          credentialRef: '',
+          signingCredentialRef: 'dlp-hmac',
+          timeoutMs: undefined,
+          includeUser: false
+        }
+      ]
+    });
+    expect(saved.detectors).toEqual([
+      {
+        type: 'webhook',
+        url: 'https://dlp.example.internal/check',
+        signingCredentialRef: 'dlp-hmac'
+      }
+    ]);
+  });
+
+  test('adds a check service, and then offers neither answers nor masking', async () => {
+    const onChange = jest.fn();
+    const inRouter = value => (
+      <MemoryRouter>
+        <GuardrailForm value={value} onChange={onChange} isNew={false} choices={choices} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(inRouter(personal));
+    fireEvent.click(screen.getByText('Add a check service'));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        detectors: [
+          { type: 'builtin', patterns: ['iban'] },
+          { type: 'webhook', url: '' }
+        ]
+      })
+    );
+    rerender(inRouter(dlp));
+    await flush();
+    const detector = screen.getByTestId('guardrail-webhook-detector');
+    expect(within(detector).getByLabelText('Address')).toHaveValue(
+      'https://dlp.example.internal/check'
+    );
+    expect(within(detector).getByLabelText('Sign in with')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /^output/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /^mask/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /^block/ })).not.toBeDisabled();
+    fireEvent.change(within(detector).getByLabelText('Address'), {
+      target: { value: 'http://dlp.example.internal/check' }
+    });
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        detectors: [{ type: 'webhook', url: 'http://dlp.example.internal/check' }]
+      })
+    );
+  });
+
+  test('says when an address would send the text in clear text', async () => {
+    render(
+      <MemoryRouter>
+        <GuardrailForm
+          value={{
+            ...dlp,
+            detectors: [{ type: 'webhook', url: 'http://dlp.example.internal/check' }]
+          }}
+          onChange={() => {}}
+          isNew={false}
+          choices={choices}
+        />
+      </MemoryRouter>
+    );
+    await flush();
+    expect(
+      screen.getByText('Use an https address. Plain http works only for this machine (localhost).')
+    ).toBeInTheDocument();
+  });
+
+  test('is not offered for a guardrail that checks answers', () => {
+    render(
+      <GuardrailForm
+        value={{ ...personal, stages: ['input', 'output'] }}
+        onChange={() => {}}
+        isNew={false}
+        choices={choices}
+      />
+    );
+    expect(screen.getByText('Add a check service').closest('button')).toBeDisabled();
+    expect(
+      screen.getByText(
+        'A check service works with Observe, Warn or Block, on messages and tools, not on answers.'
+      )
+    ).toBeInTheDocument();
   });
 });
 

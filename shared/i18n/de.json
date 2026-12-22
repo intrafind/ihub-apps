@@ -11452,7 +11452,8 @@
         "builtin": "Muster",
         "regex": "Eigenes Muster",
         "wordlist": "Wortliste",
-        "secrets": "Geheimnisse"
+        "secrets": "Geheimnisse",
+        "webhook": "Prüfdienst"
       },
       "applies": {
         "platform": "Plattform",
@@ -11485,7 +11486,8 @@
         "dateOfBirth": "Geburtsdaten",
         "word": "Gelistete Wörter",
         "custom": "Eigene Muster",
-        "secret": "Schlüssel und Passwörter dieser Installation"
+        "secret": "Schlüssel und Passwörter dieser Installation",
+        "flagged": "Vom Prüfdienst gemeldet"
       },
       "scope": {
         "systemPrompt": "Systemprompt der App",
@@ -11641,7 +11643,27 @@
         "toolsTesterYes": "Ja, durch das Muster {{pattern}}.",
         "toolsTesterNo": "Nein: Keines der Muster passt.",
         "toolsTesterRestored": "Maskiert wird für ihn aber nichts, denn {{pattern}} nennt ihn unter den Tools, die weiterhin die echten Werte bekommen.",
-        "toolsTesterRestoredResults": "Seine Argumente behalten die echten Werte, denn {{pattern}} nennt ihn unter den Tools, die sie weiterhin bekommen. Geprüft werden nur seine Ergebnisse."
+        "toolsTesterRestoredResults": "Seine Argumente behalten die echten Werte, denn {{pattern}} nennt ihn unter den Tools, die sie weiterhin bekommen. Geprüft werden nur seine Ergebnisse.",
+        "webhook": "Prüfdienst",
+        "webhookHelp": "iHub sendet den Text an Ihren Dienst, zum Beispiel ein DLP-System, und der Dienst antwortet mit „erlauben“ oder „melden“. Eine Meldung zählt als Fund: Die Aktion unten entscheidet, was passiert.",
+        "removeWebhook": "Diesen Prüfdienst entfernen",
+        "webhookUrl": "Adresse",
+        "webhookUrlInvalid": "Verwenden Sie eine https-Adresse. Einfaches http geht nur für diesen Rechner (localhost).",
+        "webhookUrlHelp": "Ein selbst signiertes Zertifikat funktioniert, wenn der Host auf der SSL-Whitelist der Plattformeinstellungen steht.",
+        "webhookCredential": "Anmelden mit",
+        "webhookNoCredential": "Ohne Anmeldung",
+        "webhookCredentialHelp": "Wird als Authorization-Header gesendet oder als API-Schlüssel-Header der Zugangsdaten.",
+        "webhookSigning": "Anfragen signieren mit",
+        "webhookNoSigning": "Nicht signieren",
+        "webhookSigningHelp": "Fügt X-iHub-Signature hinzu (HMAC-SHA256 aus Zeitstempel und Inhalt), wie bei Tool-Hooks. So erkennt Ihr Dienst, dass die Anfrage von iHub kommt.",
+        "webhookTimeout": "Höchstens warten (ms)",
+        "webhookTimeoutHelp": "Zwischen 100 und 10.000 ms; leer bedeutet 2.000. Eine späte Antwort zählt als fehlgeschlagene Prüfung. Nach 5 Fehlern in einer Minute wird der Dienst 30 Sekunden lang übersprungen.",
+        "webhookIncludeUser": "Benutzer-ID der Person mitsenden",
+        "webhookIncludeUserHelp": "Aus: Der Dienst erhält den Text, die App, das Modell und das Tool, aber nicht, wer ihn gesendet hat.",
+        "addWebhook": "Prüfdienst hinzufügen",
+        "webhookUnavailable": "Ein Prüfdienst arbeitet mit Beobachten, Warnen oder Blockieren, für Nachrichten und Tools, nicht für Antworten.",
+        "stageWebhookHint": "Ein Prüfdienst prüft, was gesendet wird, nicht Antworten, während sie entstehen.",
+        "maskWebhookHint": "Nicht mit einem Prüfdienst: Er sagt, wo er etwas gefunden hat, nicht, was dort stehen soll."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -11657,7 +11679,8 @@
           "timeout": "Ein eigenes Muster hat zu lange gebraucht.",
           "error": "Eine Prüfung ist fehlgeschlagen."
         },
-        "duration": "{{ms}} ms"
+        "duration": "{{ms}} ms",
+        "serviceError": "Der Prüfdienst ist fehlgeschlagen ({{code}})."
       },
       "people_one": "{{count}} Person",
       "people_other": "{{count}} Personen",
@@ -16314,7 +16337,8 @@
       "privateKey": "einen privaten Schlüssel",
       "secret": "einen Schlüssel oder ein Passwort dieser Installation",
       "word": "ein gelistetes Wort",
-      "custom": "Inhalt, der zu einer Regel passt"
+      "custom": "Inhalt, der zu einer Regel passt",
+      "flagged": "Inhalt, den der Prüfdienst Ihrer Organisation gemeldet hat"
     },
     "dialog": {
       "warningTitle": "Prüfen Sie Ihre Nachricht vor dem Senden",
@@ -16357,7 +16381,9 @@
       "word_one": "{{count}} gelistetes Wort",
       "word_other": "{{count}} gelistete Wörter",
       "custom_one": "{{count}} Treffer einer Regel",
-      "custom_other": "{{count}} Treffer einer Regel"
+      "custom_other": "{{count}} Treffer einer Regel",
+      "flagged_one": "{{count}} vom Prüfdienst gemeldete Stelle",
+      "flagged_other": "{{count}} vom Prüfdienst gemeldete Stellen"
     },
     "composer": {
       "found": "Sieht aus wie: {{found}}"
@@ -16372,7 +16398,8 @@
       "privateKey": "private Schlüssel",
       "secret": "Schlüssel oder Passwörter dieser Installation",
       "word": "gelistete Wörter",
-      "custom": "Werte, die einer Regel entsprechen"
+      "custom": "Werte, die einer Regel entsprechen",
+      "flagged": "vom Prüfdienst gemeldete Stellen"
     }
   },
   "apiErrors": {

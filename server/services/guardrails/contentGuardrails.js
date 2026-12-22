@@ -28,6 +28,7 @@ import { cutAtWordStart, holdBackLength, needsWordBoundary } from './outputBuffe
 import { partsFromMessages, textOf } from './messageParts.js';
 import { STEER_MARKER } from '../../../shared/steerMarker.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
+import { addRemoteFindings, hasRemoteDetectors } from './remoteDetectors.js';
 import logger from '../../utils/logger.js';
 import { startSpan } from '../../telemetry/spans.js';
 import { recordGuardrailMasked } from '../../telemetry/metrics.js';
@@ -467,6 +468,32 @@ export function createContentGuardrails(deps = {}) {
         return outcome;
       };
       const settle = checked => conclude(recordOutcome(checked), guardrails, call);
+      // Guardrails that ask a check service (#4434) add its answer to what
+      // the chain found: then the check is a promise.
+      const remote = guardrails.some(hasRemoteDetectors);
+      const withRemote = checked =>
+        addRemoteFindings(
+          checked,
+          {
+            guardrails,
+            parts,
+            stage: 'input',
+            unattended: true,
+            exhaustive: confirmed.size > 0,
+            context: {
+              requestId: call.requestId || null,
+              appId,
+              modelId: model?.id || null,
+              user
+            },
+            signal: call.signal
+          },
+          { call: deps.callWebhook }
+        ).catch(error => {
+          span.abort();
+          span.end();
+          throw error;
+        });
       const runInline = () => {
         try {
           return checkText(request, { secrets });
@@ -509,7 +536,7 @@ export function createContentGuardrails(deps = {}) {
         const pending = span
           .run(() => offThread(payload, { signal: call.signal }))
           .then(
-            checked => recordOutcome(checked),
+            checked => checked,
             error => {
               // The caller gave up: nothing is checked, recorded or sent.
               if (call.signal?.aborted) {
@@ -521,9 +548,20 @@ export function createContentGuardrails(deps = {}) {
                 component: COMPONENT,
                 error: error?.code || error?.name
               });
-              return recordOutcome(runInline());
+              return runInline();
             }
           )
+          .then(checked => (remote ? withRemote(checked) : checked))
+          .then(checked => recordOutcome(checked))
+          .finally(() => {
+            if (key) inFlight.delete(key);
+          });
+        if (key) inFlight.set(key, pending);
+        return pending.then(outcome => conclude(outcome, guardrails, call));
+      }
+      if (remote) {
+        const pending = withRemote(runInline())
+          .then(checked => recordOutcome(checked))
           .finally(() => {
             if (key) inFlight.delete(key);
           });

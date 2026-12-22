@@ -52,7 +52,7 @@ guardrail that was measured, and the confirmation of a switch to warn or block s
 | `enabled` | On or off |
 | `stages` | `input` (the request), `output` (the answer), `toolArguments` (what a tool receives) and `toolResult` (what a tool returns). See [Tool calls](#tool-calls) |
 | `scope` | What it reads of the request: `userMessage`, `attachments` (default both), `history`, `systemPrompt` |
-| `detectors` | What it looks for: `builtin` patterns, a `wordlist`, a `regex`, or `secrets` |
+| `detectors` | What it looks for: `builtin` patterns, a `wordlist`, a `regex`, `secrets`, or a `webhook` (your check service, see [Ask your own check service](#ask-your-own-check-service)) |
 | `action` | `observe`, `mask`, `warn` or `block` |
 | `restore` | Only for `mask`: put the real values back into the answer. Default `true` |
 | `nonText` | Only for `mask`: what happens to images and files that are sent as they are, which cannot be masked: `pass` (default) or `block` |
@@ -169,6 +169,85 @@ Safety report with the stage and the tool's id.
 
 Tools that answer the person directly, such as workflow tools that stream their result into the
 chat, are not checked at **What tools return** yet.
+
+## Ask your own check service
+
+A guardrail can ask a service you run, such as a DLP system, whether a text may pass. Under
+**How to detect**, choose **Add a check service** and enter its address. iHub sends the service the
+text and the service answers **allow** or **flag**. A flag counts as a finding: the guardrail's
+action decides what happens, as for a pattern.
+
+A check service works on messages to the model and on tool calls (what tools receive and return).
+It works with observe, warn and block. It does not check answers while they stream, and it cannot
+mask yet.
+
+| Field | Meaning |
+| --- | --- |
+| `url` | The service's address. It must be https; plain http only for `localhost`. A self-signed certificate works when the host is on the SSL whitelist of the platform settings |
+| `credentialRef` | A credential under **Admin → Integrations → Credentials**, sent as the `Authorization` header (bearer, basic, secret) or as its API key header |
+| `signingCredentialRef` | A credential of type secret. iHub signs each request with it, as for tool hooks: `X-iHub-Timestamp` and `X-iHub-Signature: sha256=<HMAC-SHA256 of "<timestamp>.<body>">` |
+| `timeoutMs` | How long iHub waits: 100 to 10,000 ms, 2,000 by default |
+| `includeUser` | Send the person's user id with the text. Off by default |
+
+```json
+{
+  "type": "webhook",
+  "url": "https://dlp.example.internal/ihub/check",
+  "credentialRef": "dlp-bearer",
+  "signingCredentialRef": "dlp-hmac",
+  "timeoutMs": 2000
+}
+```
+
+iHub sends a `POST` with a JSON body:
+
+```json
+{
+  "version": 1,
+  "requestId": "req-6f1c…",
+  "stage": "toolResult",
+  "guardrailId": "company-dlp",
+  "toolId": "mcp:crm:get_customer",
+  "appId": "support",
+  "modelId": "gpt-cloud",
+  "texts": [{ "id": "t1", "part": "toolResult", "text": "…" }]
+}
+```
+
+`part` is `userMessage`, `attachments`, `history` or `systemPrompt` (as the guardrail's scope
+says), `toolArguments` or `toolResult`. `user` is added only with `includeUser`.
+
+The service answers with status 200 and one of these bodies:
+
+```json
+{ "verdict": "allow" }
+```
+
+```json
+{
+  "verdict": "flag",
+  "categories": ["customer_data"],
+  "spans": [{ "textId": "t1", "start": 10, "end": 24, "category": "customerNumber" }]
+}
+```
+
+`spans` are optional. Their `start` and `end` count Unicode code points, as Python strings do. With
+spans, **Try it** marks the passages; without them, it names the categories. `"block"` means the same as `"flag"`.
+
+**When the service fails.** A timeout, a redirect, an error status, an answer over 1 MB or an answer
+in another shape counts as a failed check. The guardrail's **If the check fails or runs out of
+time** (`onError`) decides: refuse the message or let it through. After 5 failures within a minute,
+iHub skips the service for 30 seconds and treats each check in that time as failed, so people do
+not each wait for the same timeout. **Try it** shows why the service failed, for example
+`WEBHOOK_TIMEOUT` or `WEBHOOK_HTTP_ERROR`.
+
+**How often it is asked.** The service is asked once per message and per tool call. The chat asks
+before the turn starts and the model call asks again: iHub keeps the answer for a minute, so the
+same text is not sent twice. A guardrail that already refused the message does not ask the service.
+
+**Signals for operators.** `ihub.guardrail.webhook.calls` counts the calls by outcome (`allow`,
+`flag`, `error`, `timeout`, `circuit_open`), and `ihub.outbound.request.duration` with
+`ihub.dependency.kind` `guardrail` measures them. The text is never logged.
 
 ## Check in the browser
 
