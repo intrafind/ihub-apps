@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { isFullAdmin } from '../utils/adminAccess';
 import { Outlet, useLocation } from 'react-router-dom';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -61,9 +62,8 @@ function AdminLayoutInner() {
 
   // Content admins may not call the full-admin endpoint behind the banner
   // (same test as the sidebar's content-admin filtering).
-  const isContentAdminOnly = Boolean(
-    user?.permissions?.contentAdmin && !user?.permissions?.adminAccess && !user?.isAdmin
-  );
+  // Nor may reviewers of approval requests (#4515): the banners are for full admins.
+  const isContentAdminOnly = !isFullAdmin(user);
 
   // Note: content-admin filtering is handled in AdminSidebar;
   // we just need to provide all section IDs to SidebarProvider

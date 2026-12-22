@@ -12,6 +12,7 @@ import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import ModelsTabsHeader from '../components/ModelsTabsHeader';
 import LinesTextarea from '../components/LinesTextarea';
+import RoutingReviewersEditor from '../components/RoutingReviewersEditor';
 import Switch from '../../../shared/components/Switch';
 import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import {
@@ -746,7 +747,7 @@ function AdminModelRoutingPage() {
             <p className={HELP_CLASS}>
               {t(
                 'admin.modelRouting.manual.reviewHelp',
-                'A blocked person can share the chat with administrators and ask them to approve the model for that chat. You find the requests under Approval requests.'
+                'A blocked person can share the chat and ask for the model to be approved for that chat. Administrators and the reviewer groups below decide. You find the requests under Approval requests.'
               )}
             </p>
             {draft.review?.enabled !== false && (
@@ -797,6 +798,18 @@ function AdminModelRoutingPage() {
                   />
                 </div>
               </div>
+            )}
+            {draft.review?.enabled !== false && (
+              <RoutingReviewersEditor
+                reviewers={draft.review?.reviewers || []}
+                levels={draft.levels || []}
+                levelName={levelName}
+                onChange={reviewers =>
+                  update(next => {
+                    next.review = { ...(next.review || {}), reviewers };
+                  })
+                }
+              />
             )}
           </Card>
 

@@ -69,7 +69,14 @@ const USERS = {
   alice: { id: 'alice', name: 'Alice', groups: ['users'] },
   bob: { id: 'bob', name: 'Bob', groups: ['users'] },
   admin: { id: 'admin', name: 'Admin', isAdmin: true, groups: ['admins'] },
-  admin2: { id: 'admin2', name: 'Admin Two', isAdmin: true, groups: ['admins'] }
+  admin2: { id: 'admin2', name: 'Admin Two', isAdmin: true, groups: ['admins'] },
+  // Business experts (#4515): legal reviews confidential chats of the desk
+  // app; hr reviews what people of the hr group ask.
+  lena: { id: 'lena', name: 'Lena', groups: ['users', 'legal'] },
+  hanna: { id: 'hanna', name: 'Hanna', groups: ['users', 'hr'] },
+  hrUser: { id: 'hr-user', name: 'Harald', groups: ['users', 'hr-staff'] },
+  // A personal API key of a legal reviewer: a delegated principal never reviews.
+  lenaKey: { id: 'lena', name: 'Lena', groups: ['users', 'legal'], authMode: 'oauth_personal_key' }
 };
 
 const saved = {
@@ -78,7 +85,8 @@ const saved = {
   getGroups: configCache.getGroups,
   getFeatures: configCache.getFeatures
 };
-configCache.getModelRouting = () => policy;
+let currentPolicy = policy;
+configCache.getModelRouting = () => currentPolicy;
 configCache.getModels = () => ({ data: MODELS });
 configCache.getFeatures = () => ({ notifications: true });
 configCache.getGroups = () => ({
@@ -101,6 +109,9 @@ app.use((req, _res, next) => {
 app.use('/api/routing-reviews', userRoutes);
 registerAdminRoutes(app);
 app.use(errorHandler);
+beforeEach(() => {
+  currentPolicy = policy;
+});
 const as = (user, method, url) => request(app)[method](url).set('x-test-user', user);
 
 let service;
@@ -562,5 +573,113 @@ describe('the routes', () => {
     const [rejected] = await itemsOf('bob');
     assert.equal(rejected.kind, 'review.rejected');
     assert.deepEqual((await notifications.list('admin')).items, []);
+  });
+});
+
+describe('reviewer groups (#4515)', () => {
+  const withReviewers = () => {
+    currentPolicy = modelRoutingConfigSchema.parse({
+      ...policy,
+      review: {
+        ...policy.review,
+        reviewers: [
+          { name: 'Legal', groups: ['legal'], levels: ['confidential'], apps: ['desk'] },
+          { name: 'HR', groups: ['hr'], requesterGroups: ['hr-staff'] }
+        ]
+      }
+    });
+  };
+
+  it('refuses unknown levels in a reviewer scope', () => {
+    const result = modelRoutingConfigSchema.safeParse({
+      ...policy,
+      review: { reviewers: [{ groups: ['legal'], levels: ['top-secret'] }] }
+    });
+    assert.equal(result.success, false);
+  });
+
+  it('shows a reviewer only the requests in their scope, and admins all', async () => {
+    withReviewers();
+    const inLegal = await file(USERS.alice, 'chat-1');
+    const fromHr = await file(USERS.hrUser, 'chat-2');
+    const otherApp = await service.create({
+      user: USERS.bob,
+      chatId: 'chat-3',
+      appId: 'other',
+      modelId: 'cloud',
+      level: 'confidential',
+      reason: 'Needs it',
+      content
+    });
+    const ids = async user =>
+      (await as(user, 'get', '/api/admin/routing-reviews')).body.items.map(item => item.id).sort();
+    assert.deepEqual(
+      await ids('lena'),
+      [inLegal.id, fromHr.id].sort(),
+      'legal: desk + confidential'
+    );
+    assert.deepEqual(await ids('hanna'), [fromHr.id], 'hr: requests of hr-staff');
+    assert.deepEqual(
+      await ids('admin'),
+      [inLegal.id, fromHr.id, otherApp.id].sort(),
+      'admins see every request'
+    );
+    const list = await as('hanna', 'get', '/api/admin/routing-reviews');
+    assert.equal(list.body.openCount, 1, 'the count is of the requests they see');
+    assert.deepEqual(
+      list.body.items[0].requester,
+      { id: 'hr-user', name: 'Harald' },
+      'the requester groups stay on the server'
+    );
+    assert.equal(
+      (await as('hanna', 'get', `/api/admin/routing-reviews/${inLegal.id}`)).status,
+      404,
+      'a request outside the scope does not exist for them'
+    );
+    assert.equal((await as('lena', 'get', `/api/admin/routing-reviews/${inLegal.id}`)).status, 200);
+  });
+
+  it('lets a reviewer decide only in their scope', async () => {
+    withReviewers();
+    const inLegal = await file(USERS.alice, 'chat-1');
+    const otherApp = await service.create({
+      user: USERS.bob,
+      chatId: 'chat-3',
+      appId: 'other',
+      modelId: 'cloud',
+      level: 'confidential',
+      reason: 'Needs it',
+      content
+    });
+    assert.equal(
+      (await as('lena', 'post', `/api/admin/routing-reviews/${otherApp.id}/_approve`)).status,
+      404
+    );
+    assert.equal((await service.get(otherApp.id)).status, 'open', 'nothing was decided');
+    const approved = await as('lena', 'post', `/api/admin/routing-reviews/${inLegal.id}/_approve`);
+    assert.equal(approved.status, 200);
+    assert.equal(approved.body.decidedBy.id, 'lena');
+    const own = await file(USERS.lena, 'chat-4');
+    assert.equal(
+      (await as('lena', 'post', `/api/admin/routing-reviews/${own.id}/_approve`)).status,
+      403,
+      'nobody decides their own request'
+    );
+  });
+
+  it('gives reviewer rights to no one else', async () => {
+    withReviewers();
+    assert.equal((await as('alice', 'get', '/api/admin/routing-reviews')).status, 403);
+    assert.equal((await as('lenaKey', 'get', '/api/admin/routing-reviews')).status, 403);
+    assert.equal((await request(app).get('/api/admin/routing-reviews')).status, 401);
+    currentPolicy = modelRoutingConfigSchema.parse({
+      ...currentPolicy,
+      review: { ...currentPolicy.review, enabled: false }
+    });
+    assert.equal(
+      (await as('lena', 'get', '/api/admin/routing-reviews')).status,
+      403,
+      'requests switched off: reviewers have nothing to review'
+    );
   });
 });

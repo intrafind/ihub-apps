@@ -2559,7 +2559,8 @@
         "review": {
           "approvalDays": "number",
           "enabled": "boolean",
-          "retentionDays": "number"
+          "retentionDays": "number",
+          "reviewers": []
         },
         "router": {
           "candidates": "array",
@@ -3421,6 +3422,24 @@
     "status": 200,
     "shape": {
       "items": [],
+      "levelNames": {
+        "confidential": {
+          "de": "string",
+          "en": "string"
+        },
+        "internal": {
+          "de": "string",
+          "en": "string"
+        },
+        "public": {
+          "de": "string",
+          "en": "string"
+        },
+        "strictly-confidential": {
+          "de": "string",
+          "en": "string"
+        }
+      },
       "nextCursor": "null",
       "openCount": "number"
     }
@@ -5266,6 +5285,7 @@
         "groups": ["string"],
         "id": "string",
         "isAdmin": "boolean",
+        "isRoutingReviewer": "boolean",
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",
@@ -5306,6 +5326,7 @@
         "groups": ["string"],
         "id": "string",
         "isAdmin": "boolean",
+        "isRoutingReviewer": "boolean",
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",

@@ -23,6 +23,7 @@ import {
 } from '../middleware/ntlmAuth.js';
 import { teamsTokenExchange, teamsClientConfig } from '../middleware/teamsAuth.js';
 import configCache from '../configCache.js';
+import { isRoutingReviewer } from '../services/routing/reviewers.js';
 import { isJiraConfigured } from '../services/integrations/jiraConfig.js';
 import { cloudStorageStatus } from '../services/integrations/cloudStorageConfig.js';
 import { isSearchUiOffered } from '../services/integrations/iFinderSearchUi.js';
@@ -684,6 +685,8 @@ export default function registerAuthRoutes(app) {
         groups: req.user.groups,
         permissions: req.user.permissions,
         isAdmin: req.user.isAdmin,
+        // Reviews approval requests of model routing without being an admin.
+        isRoutingReviewer: isRoutingReviewer(req.user, configCache.getModelRouting?.() || null),
         authenticated: req.user.authenticated,
         authMethod: req.user.authMethod
       }
@@ -954,6 +957,12 @@ export default function registerAuthRoutes(app) {
               // content-admin-only users (issue #1923). Mirrors /api/auth/user.
               permissions: req.user.permissions,
               isAdmin: req.user.isAdmin,
+              // Reviews approval requests of model routing (#4515): the admin
+              // area then shows them Approval requests and nothing else.
+              isRoutingReviewer: isRoutingReviewer(
+                req.user,
+                configCache.getModelRouting?.() || null
+              ),
               authMethod: req.user.authMethod,
               // Whether this user may change their own password (a local
               // session while `localAuth.allowPasswordChange` is on).

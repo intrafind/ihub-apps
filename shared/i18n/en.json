@@ -11510,9 +11510,21 @@
         "overrideHelp": "One group per line. Experts in these groups may send to a model that is not approved. Each time is stored with the message and in the audit log.",
         "reasonRequired": "Ask experts for a reason",
         "reviewEnabled": "People may ask for approval",
-        "reviewHelp": "A blocked person can share the chat with administrators and ask them to approve the model for that chat. You find the requests under Approval requests.",
+        "reviewHelp": "A blocked person can share the chat and ask for the model to be approved for that chat. Administrators and the reviewer groups below decide. You find the requests under Approval requests.",
         "approvalDays": "An approval lasts (days)",
         "retentionDays": "Keep the shared chat after the decision (days)"
+      },
+      "reviewers": {
+        "title": "Reviewer groups",
+        "help": "Business experts who review requests besides the administrators. They see only the requests that match their entry and get no other admin rights. Leave a field empty to match everything.",
+        "entry": "Reviewer group {{number}}",
+        "name": "Name",
+        "groups": "Groups that review",
+        "levels": "Levels",
+        "apps": "Apps (IDs)",
+        "requesterGroups": "Requests from these groups",
+        "remove": "Remove reviewer group",
+        "add": "Add a reviewer group"
       }
     },
     "routingReviews": {

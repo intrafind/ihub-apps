@@ -20,7 +20,7 @@
  *
  * ```
  * { id, chatId, appId, modelId, level, because, kinds, reason, status,
- *   requester: { id, name }, createdAt, updatedAt, decidedAt,
+ *   requester: { id, name, groups }, createdAt, updatedAt, decidedAt,
  *   decidedBy: { id, name } | null, note, rejectReason, approvedUntil,
  *   content: { messages: [{ role, content, files: [{ name, text, fileId? }] }] } | null,
  *   contentDeletedAt }
@@ -98,6 +98,11 @@ function cleanText(value, max) {
 
   const text = value.replace(/[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
   return text ? text.slice(0, max) : null;
+}
+
+function groupsOf(user) {
+  const groups = Array.isArray(user?.groups) ? user.groups : [];
+  return [...new Set(groups.filter(group => typeof group === 'string'))].slice(0, 100);
 }
 
 function nameOf(user) {
@@ -352,7 +357,8 @@ export class RoutingReviewService {
       kinds: Array.isArray(kinds) ? kinds.filter(kind => typeof kind === 'string') : [],
       reason: cleanText(reason, REVIEW_LIMITS.reason),
       status: REVIEW_STATUSES.OPEN,
-      requester: { id: userId, name: nameOf(user) },
+      // The requester's groups when they asked: reviewer scopes may match them.
+      requester: { id: userId, name: nameOf(user), groups: groupsOf(user) },
       createdAt: now,
       updatedAt: now,
       decidedAt: null,

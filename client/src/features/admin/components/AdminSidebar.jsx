@@ -14,7 +14,12 @@ import {
   ArrowLeftIcon
 } from '@heroicons/react/24/outline';
 import { useSidebar } from '../contexts/SidebarContext';
-import { contentAdminNavSections, getAdminNavSections } from './AdminSidebarNavData';
+import {
+  contentAdminNavSections,
+  getAdminNavSections,
+  withRoutingReviewsNav
+} from './AdminSidebarNavData';
+import { isFullAdmin, isRoutingReviewerOnly } from '../utils/adminAccess';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import { useAuth } from '../../../shared/contexts/AuthContext';
@@ -239,9 +244,11 @@ export default function AdminSidebar({ onMobileToggle }) {
   // Check if user is content-admin-only (has contentAdmin but not full adminAccess)
   const isContentAdminOnly =
     user?.permissions?.contentAdmin && !user?.permissions?.adminAccess && !user?.isAdmin;
+  // A reviewer of approval requests with no other admin rights (#4515).
+  const reviewerOnly = isRoutingReviewerOnly(user);
 
   // Open integration requests (#2926); only full admins can read the queue.
-  const openIntegrationRequests = useIntegrationRequestCount(Boolean(user) && !isContentAdminOnly);
+  const openIntegrationRequests = useIntegrationRequestCount(Boolean(user) && isFullAdmin(user));
 
   let sections = getAdminNavSections({
     t,
@@ -254,8 +261,11 @@ export default function AdminSidebar({ onMobileToggle }) {
   });
 
   // Filter sections for content-admin-only users
-  if (isContentAdminOnly) {
+  if (reviewerOnly) {
+    sections = withRoutingReviewsNav([], t);
+  } else if (isContentAdminOnly) {
     sections = contentAdminNavSections(sections);
+    if (user?.isRoutingReviewer) sections = withRoutingReviewsNav(sections, t);
   }
 
   // Trap focus in mobile drawer and close on Escape

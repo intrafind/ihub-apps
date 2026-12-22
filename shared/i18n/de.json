@@ -12064,9 +12064,21 @@
         "overrideHelp": "Eine Gruppe pro Zeile. Experten in diesen Gruppen dürfen an ein nicht freigegebenes Modell senden. Jedes Mal wird mit der Nachricht und im Audit-Log gespeichert.",
         "reasonRequired": "Experten nach einem Grund fragen",
         "reviewEnabled": "Personen dürfen eine Freigabe anfragen",
-        "reviewHelp": "Eine gesperrte Person kann den Chat mit Administratoren teilen und sie bitten, das Modell für diesen Chat freizugeben. Die Anfragen finden Sie unter Freigabeanfragen.",
+        "reviewHelp": "Eine gesperrte Person kann den Chat teilen und bitten, das Modell für diesen Chat freizugeben. Es entscheiden Administratoren und die Prüfergruppen unten. Die Anfragen finden Sie unter Freigabeanfragen.",
         "approvalDays": "Eine Freigabe gilt (Tage)",
         "retentionDays": "Geteilten Chat nach der Entscheidung aufbewahren (Tage)"
+      },
+      "reviewers": {
+        "title": "Prüfergruppen",
+        "help": "Fachexperten, die Anfragen zusätzlich zu den Administratoren prüfen. Sie sehen nur die Anfragen, die zu ihrem Eintrag passen, und erhalten keine weiteren Adminrechte. Lassen Sie ein Feld leer, damit es auf alles passt.",
+        "entry": "Prüfergruppe {{number}}",
+        "name": "Name",
+        "groups": "Gruppen, die prüfen",
+        "levels": "Stufen",
+        "apps": "Apps (IDs)",
+        "requesterGroups": "Anfragen aus diesen Gruppen",
+        "remove": "Prüfergruppe entfernen",
+        "add": "Prüfergruppe hinzufügen"
       }
     },
     "routingReviews": {

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { adminHomePath } from '../../admin/utils/adminAccess';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import MyUsagePanel from '../../../shared/components/MyUsagePanel';
 import { useTranslation } from 'react-i18next';
@@ -153,7 +154,8 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
   // must still reach the admin area to manage apps/prompts/projects (issue #1923).
   const isAdmin = user?.isAdmin === true;
   const isContentAdmin = user?.permissions?.contentAdmin === true;
-  const canAccessAdmin = isAdmin || isContentAdmin;
+  // Reviewers of approval requests (#4515) reach just their requests.
+  const canAccessAdmin = isAdmin || isContentAdmin || user?.isRoutingReviewer === true;
 
   // Help (`/help`): the user pages of the documentation, for every viewer while the feature is on.
   // Admins find every page under Admin → Documentation.
@@ -373,7 +375,7 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                 {/* Admin Panel */}
                 {canAccessAdmin && (
                   <Link
-                    to="/admin"
+                    to={adminHomePath(user)}
                     role="menuitem"
                     tabIndex={-1}
                     className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
