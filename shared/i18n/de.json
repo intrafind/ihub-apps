@@ -13698,7 +13698,8 @@
         "create": "Workflow erstellen",
         "created": "Workflow erstellt",
         "saved": "Workflow gespeichert",
-        "introConversation": "Sagen Sie dem Assistenten, was der Workflow tun soll, oder fügen Sie die Schritte selbst hinzu. Gespeichert wird erst, wenn Sie den Workflow erstellen."
+        "introConversation": "Sagen Sie dem Assistenten, was der Workflow tun soll, oder fügen Sie die Schritte selbst hinzu. Gespeichert wird erst, wenn Sie den Workflow erstellen.",
+        "introChange": "Sagen Sie dem Assistenten, was sich ändern soll, oder ändern Sie die Schritte selbst. Gespeichert wird erst, wenn Sie „Änderungen speichern“ wählen."
       },
       "errors": {
         "conflict": "Jemand anderes hat diesen Workflow inzwischen geändert. Öffnen Sie ihn erneut, um die neueste Version zu sehen.",
@@ -13784,7 +13785,13 @@
       "addedBadge": "Im Gespräch hinzugefügt",
       "changedBadge": "Im Gespräch geändert",
       "undo": "Letzte Änderung rückgängig machen",
-      "undone": "Die letzte Änderung ist rückgängig gemacht."
+      "undone": "Die letzte Änderung ist rückgängig gemacht.",
+      "headingChange": "Im Gespräch ändern",
+      "introChange": "Sagen Sie, was anders sein soll. Der Assistent fügt Schritte hinzu, ändert oder entfernt sie, und Sie können sie jederzeit selbst ändern.",
+      "hintChange": "Zum Beispiel: „Liste auch die Enddaten der Verträge auf“ oder „Entferne die Zusammenfassung“. Eingabe sendet, Umschalt+Eingabe beginnt eine neue Zeile.",
+      "open": "Im Gespräch erstellen oder ändern",
+      "close": "Gespräch schließen",
+      "closed": "Das Gespräch ist geschlossen."
     },
     "run": {
       "startedAt": "Gestartet {{time}}",

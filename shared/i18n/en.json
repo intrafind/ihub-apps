@@ -13699,7 +13699,8 @@
         "create": "Create workflow",
         "created": "Workflow created",
         "saved": "Workflow saved",
-        "introConversation": "Tell the assistant what the workflow should do, or add the steps yourself. Nothing is saved until you create the workflow."
+        "introConversation": "Tell the assistant what the workflow should do, or add the steps yourself. Nothing is saved until you create the workflow.",
+        "introChange": "Tell the assistant what should change, or change the steps yourself. Nothing is saved until you select Save Changes."
       },
       "errors": {
         "conflict": "Someone else changed this workflow in the meantime. Open it again to see the latest version.",
@@ -13785,7 +13786,13 @@
       "addedBadge": "Added in the conversation",
       "changedBadge": "Changed in the conversation",
       "undo": "Undo last change",
-      "undone": "The last change is undone."
+      "undone": "The last change is undone.",
+      "headingChange": "Change it in a conversation",
+      "introChange": "Say what should be different. The assistant adds, changes or removes steps, and you can change them by hand at any time.",
+      "hintChange": "For example: \"Also list the contract end dates\" or \"Remove the summary\". Enter sends, Shift+Enter starts a new line.",
+      "open": "Build or change it in a conversation",
+      "close": "Close the conversation",
+      "closed": "The conversation is closed."
     },
     "run": {
       "startedAt": "Started {{time}}",
