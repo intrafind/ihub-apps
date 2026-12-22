@@ -425,7 +425,14 @@ export default function TaskDetailPage() {
                 )}
               </p>
             )}
-            <TaskWebhookPanel task={task} onChanged={load} />
+            <TaskWebhookPanel
+              task={task}
+              onChanged={webhook => {
+                // Shown at once, so a failed reload keeps the right controls.
+                setTask(prev => (prev ? { ...prev, webhook: webhook || undefined } : prev));
+                load();
+              }}
+            />
           </section>
         </div>
 

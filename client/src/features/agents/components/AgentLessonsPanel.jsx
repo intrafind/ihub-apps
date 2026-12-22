@@ -48,6 +48,7 @@ function Proposal({ agentId, lesson, onDecided }) {
       onDecided(result);
     } catch (err) {
       setError(errorMessage(err, t('agents.lessons.decideFailed')));
+    } finally {
       setBusy(false);
     }
   }
@@ -208,6 +209,8 @@ export default function AgentLessonsPanel({ agent, onAgentChange }) {
       await load();
     } catch (err) {
       setError(errorMessage(err, t('agents.lessons.collectFailed')));
+      // The pass may have ended on the server after all.
+      load();
     } finally {
       setCollecting(false);
     }
@@ -335,8 +338,22 @@ export default function AgentLessonsPanel({ agent, onAgentChange }) {
                   key={lesson.id}
                   agentId={agent.id}
                   lesson={lesson}
-                  onDecided={() => {
+                  onDecided={result => {
                     setNotice(null);
+                    // The decision is saved: show it now, whether or not the reload works.
+                    const decided = result?.lesson;
+                    if (decided) {
+                      setData(prev =>
+                        prev
+                          ? {
+                              ...prev,
+                              items: (prev.items || []).map(item =>
+                                item.id === decided.id ? decided : item
+                              )
+                            }
+                          : prev
+                      );
+                    }
                     load();
                   }}
                 />

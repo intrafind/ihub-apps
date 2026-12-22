@@ -97,7 +97,7 @@ describe('TaskWebhookPanel', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Add webhook' }));
     });
     expect(createScheduledTaskWebhook).toHaveBeenCalledWith(TASK_ID);
-    expect(onChanged).toHaveBeenCalled();
+    expect(onChanged).toHaveBeenCalledWith(WEBHOOK);
     expect(screen.getByRole('dialog', { name: 'secret' })).toHaveTextContent('s3cr3t-value');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByText('s3cr3t-value')).not.toBeInTheDocument();
@@ -141,6 +141,17 @@ describe('TaskWebhookPanel', () => {
       fireEvent.click(question.querySelector('button'));
     });
     expect(deleteScheduledTaskWebhook).toHaveBeenCalledWith(TASK_ID, WEBHOOK.id);
-    expect(onChanged).toHaveBeenCalled();
+    expect(onChanged).toHaveBeenCalledWith(null);
+  });
+
+  it('closes a question once the task shows another webhook', () => {
+    const task = { id: TASK_ID, webhookAllowed: true, webhook: WEBHOOK };
+    const { rerender } = render(<TaskWebhookPanel task={task} onChanged={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove webhook' }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    const replacement = { ...WEBHOOK, id: 'wh-00000000-0000-0000-0000-000000000003' };
+    rerender(<TaskWebhookPanel task={{ ...task, webhook: replacement }} onChanged={() => {}} />);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(deleteScheduledTaskWebhook).not.toHaveBeenCalled();
   });
 });
