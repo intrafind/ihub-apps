@@ -47,7 +47,14 @@ describe('UnattendedConsentCard', () => {
       givenAt: '2026-12-21T08:00:00.000Z',
       current: true
     });
-    render(<UnattendedConsentCard agentId={AGENT_ID} consent={null} onChange={onChange} />);
+    render(
+      <UnattendedConsentCard
+        agentId={AGENT_ID}
+        consent={null}
+        updatedAt="2026-12-21T07:59:00.000Z"
+        onChange={onChange}
+      />
+    );
     expect(screen.getByText(t('agents.consent.offText'))).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: t('agents.consent.give') }));
     const dialog = await screen.findByRole('alertdialog');
@@ -60,7 +67,9 @@ describe('UnattendedConsentCard', () => {
     });
     expect(confirm).not.toHaveAttribute('aria-disabled', 'true');
     await act(async () => fireEvent.click(confirm));
-    expect(mockApi.giveUnattendedConsent).toHaveBeenCalledWith(AGENT_ID);
+    expect(mockApi.giveUnattendedConsent).toHaveBeenCalledWith(AGENT_ID, {
+      updatedAt: '2026-12-21T07:59:00.000Z'
+    });
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ current: true }));
   });
 

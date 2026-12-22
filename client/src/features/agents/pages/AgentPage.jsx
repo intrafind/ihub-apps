@@ -407,6 +407,7 @@ export default function AgentPage() {
                   <UnattendedConsentCard
                     agentId={agent.id}
                     consent={agent.unattendedConsent}
+                    updatedAt={agent.updatedAt || null}
                     onChange={consent =>
                       setLoaded(prev => ({
                         ...prev,
