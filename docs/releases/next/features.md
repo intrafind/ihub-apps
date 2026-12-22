@@ -1229,16 +1229,33 @@ the result with it.
 
 An agent can now propose lessons from its runs, so it does not repeat a mistake. Turn it on in the
 agent's **Lessons** tab. Once a day the agent reads its finished runs and proposes a rule for its
-instructions or a note for its memory when it saw the same thing in at least 3 runs within 30 days.
+instructions when it saw the same thing in at least 3 runs within 30 days. A lesson says how the
+agent works better, never a fact: facts are loaded fresh in each run.
 
 - You approve, edit or reject every lesson. Nothing changes the agent without you.
 - An approved rule is a new version of the agent, so the version history undoes it.
 - Something critical is proposed after one run.
 - Chats that read web pages, documents or other outside content are never used.
-- Provided agents learn too: their publishers decide under **Admin → Agents**. They learn only rules,
-  never from what people wrote.
+- Provided agents learn too: their publishers decide under **Admin → Agents**. They never learn
+  from what people wrote.
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-learn-from-its-runs)
+
+## Choose Whether an Agent Has One Memory per Person or One for Everyone
+
+**For:** users · admins · **Available:** on by default, for agents
+
+The owner of a shared agent, or the publisher of a provided agent, now chooses under **Memory** in
+the agent's form whose memory a chat starts from:
+
+- **One per person** (the default): each person who uses the agent keeps a memory of their own.
+  Nothing one person keeps reaches another.
+- **Shared by everyone**: everyone reads the same memory, and only the owner changes it. For a
+  provided agent, publishers change it under **Admin → Agents**.
+
+Use a shared memory for what everyone should know, never for one person's data.
+
+**Learn more:** [Agents → Memory](../../agents.md#memory)
 
 ## Long Chats Keep What Earlier Turns Found
 

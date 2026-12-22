@@ -33,6 +33,7 @@
 import { z } from 'zod';
 import {
   AGENT_DELEGATION_LEVELS,
+  AGENT_MEMORY_SCOPES,
   AGENT_LIMITS,
   AGENT_MODES,
   DEFAULT_PLAN_APPROVAL
@@ -132,7 +133,8 @@ export const AGENT_CONTENT_KEYS = Object.freeze([
   'procedure',
   'planApproval',
   'delegation',
-  'learning'
+  'learning',
+  'memoryScope'
 ]);
 
 const contentShape = {
@@ -149,7 +151,8 @@ const contentShape = {
   procedure: agentProcedureSchema.nullish().transform(value => value ?? null),
   planApproval: agentPlanApprovalSchema.nullish().transform(value => value ?? null),
   delegation: z.enum(AGENT_DELEGATION_LEVELS).prefault('normal'),
-  learning: agentLearningSchema.nullish().transform(value => value ?? null)
+  learning: agentLearningSchema.nullish().transform(value => value ?? null),
+  memoryScope: z.enum(AGENT_MEMORY_SCOPES).prefault('personal')
 };
 
 /**
@@ -182,6 +185,8 @@ export const agentContentSchema = z
     else out.planApproval = out.planApproval ?? { ...DEFAULT_PLAN_APPROVAL };
     // An agent that never turned learning on keeps no settings for it.
     if (!out.learning) delete out.learning;
+    // A memory of each person's own is the default, and is not stored.
+    if (out.memoryScope !== 'shared') delete out.memoryScope;
     return out;
   });
 

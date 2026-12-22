@@ -12124,7 +12124,11 @@
         "readerGroups": "Gruppen"
       },
       "addGroup": "Gruppe hinzufügen",
-      "searchGroups": "Gruppen suchen"
+      "searchGroups": "Gruppen suchen",
+      "memory": {
+        "title": "Gemeinsames Gedächtnis",
+        "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text, für alle, die ihn nutzen."
+      }
     },
     "modelRouting": {
       "coverage": {
@@ -18591,7 +18595,15 @@
       "defaultModelHint": "Das Modell, das Ihre Administration als Standard festgelegt hat.",
       "searchModels": "Modelle suchen",
       "modelWithoutTools": "Dieses Modell kann keine Tools aufrufen. Solange die Websuche oder ein angebundenes System eingeschaltet ist, antwortet der Agent mit einem anderen Modell.",
-      "modelsLoadFailed": "Die Modelle konnten nicht geladen werden."
+      "modelsLoadFailed": "Die Modelle konnten nicht geladen werden.",
+      "memoryScope": {
+        "label": "Gedächtnis",
+        "personal": "Eines pro Person",
+        "personalHint": "Jede Person, die den Agenten nutzt, hat ein eigenes Gedächtnis. Was eine Person ablegt, erreicht nie eine andere.",
+        "shared": "Für alle gemeinsam",
+        "sharedHint": "Alle, die den Agenten nutzen, lesen dasselbe Gedächtnis, und nur Sie ändern es. Nutzen Sie es für das, was alle wissen sollen, nie für Daten einer einzelnen Person.",
+        "sharedHintProvided": "Alle, die den Agenten nutzen, lesen dasselbe Gedächtnis, und nur Veröffentlichende ändern es, hier. Nutzen Sie es für das, was alle wissen sollen, nie für Daten einer einzelnen Person."
+      }
     },
     "endState": {
       "done": "Erledigt",
@@ -18638,14 +18650,16 @@
     },
     "memory": {
       "label": "Gedächtnis",
-      "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text. Der Agent ergänzt ihn bei der Arbeit; Sie können ihn hier ändern.",
+      "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text. Sie können ihn hier ändern.",
       "updated": "Zuletzt geändert {{when}}",
       "save": "Gedächtnis speichern",
       "discard": "Änderungen verwerfen",
       "saved": "Gedächtnis gespeichert",
       "conflict": "Das Gedächtnis wurde geändert, während Sie es bearbeitet haben. Die neuere Fassung ist geladen; Ihr Text steht noch im Feld. Speichern Sie erneut, um sie zu ersetzen.",
       "loadFailed": "Das Gedächtnis konnte nicht geladen werden.",
-      "saveFailed": "Das Gedächtnis konnte nicht gespeichert werden."
+      "saveFailed": "Das Gedächtnis konnte nicht gespeichert werden.",
+      "sharedReadOnly": "Alle, die diesen Agenten nutzen, lesen dieses Gedächtnis. Nur wer den Agenten verwaltet, ändert es.",
+      "sharedOwner": "Alle, die diesen Agenten nutzen, lesen dieses Gedächtnis. Halten Sie Daten einzelner Personen heraus."
     },
     "delete": {
       "title": "Agent „{{name}}“ löschen?",
@@ -18674,17 +18688,18 @@
       "share": "Teilen",
       "title": "Agent teilen",
       "private": "Nur Sie – dieser Agent ist privat",
-      "help": "Personen, mit denen Sie teilen, chatten mit dem Agenten als sie selbst, mit eigenen Chats und eigenem Gedächtnis. Sie können ihn nicht ändern. Ein Werkzeug oder angebundenes System funktioniert für sie nur, wenn Sie es auch nutzen dürfen.",
+      "help": "Personen, mit denen Sie teilen, chatten mit dem Agenten als sie selbst, mit eigenen Chats. Sie können ihn nicht ändern. Unter Gedächtnis im Formular des Agenten wählen Sie, ob jede Person ein eigenes Gedächtnis hat oder alle Ihres lesen. Ein Werkzeug oder verbundenes System funktioniert für sie nur, wenn Sie es auch nutzen können.",
       "fixedHint": "Dieser Agent folgt einem Ihrer Workflows: Teilen Sie auch diesen Workflow mit ihnen, sonst können ihre Chats nicht starten.",
       "saveFailed": "Die Freigabe konnte nicht gespeichert werden.",
       "sharedBy": "Geteilt von {{name}}",
       "sharedWithCount_one": "Mit {{count}} geteilt",
       "sharedWithCount_other": "Mit {{count}} geteilt",
       "sharedWithYou": "Mit Ihnen geteilt",
-      "sharedWithYouHint": "Agenten, die Kolleginnen und Kollegen mit Ihnen geteilt haben. Sie chatten mit ihnen als Sie selbst; Ihre Chats und Ihr Gedächtnis bleiben Ihre.",
+      "sharedWithYouHint": "Agenten, die Kolleginnen und Kollegen mit Ihnen geteilt haben. Sie chatten mit ihnen als Sie selbst, und Ihre Chats bleiben Ihre.",
       "memberNote": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats und Ihr Gedächtnis bleiben Ihre, und nur wer ihn angelegt hat, kann ihn ändern.",
       "suspended": "Sie können gerade nicht mit diesem Agenten chatten: Wer ihn angelegt hat, kann ihn nicht mehr teilen.",
-      "suspendedShort": "Pausiert"
+      "suspendedShort": "Pausiert",
+      "memberNoteShared": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats bleiben Ihre, Sie lesen sein gemeinsames Gedächtnis, und nur die Person, die ihn erstellt hat, kann ihn ändern."
     },
     "scheduled": {
       "howTo": "Um eine geplante Aufgabe als dieser Agent auszuführen, öffnen Sie die Aufgabe und wählen Sie Als Agent ausführen.",
@@ -18704,7 +18719,8 @@
       "save": "Meine Einstellungen speichern",
       "saved": "Ihre Einstellungen wurden gespeichert.",
       "saveFailed": "Ihre Einstellungen konnten nicht gespeichert werden.",
-      "loadFailed": "Ihre Einstellungen konnten nicht geladen werden."
+      "loadFailed": "Ihre Einstellungen konnten nicht geladen werden.",
+      "noteShared": "Ihre Organisation stellt diesen Agenten bereit. Er läuft als Sie, mit Ihren Rechten und Chats und mit einem Gedächtnis, das alle teilen, die ihn nutzen. Nur ein Admin kann ihn ändern."
     },
     "identity": {
       "runsAsItself": "Läuft als eigene Identität",
@@ -18753,7 +18769,7 @@
     },
     "lessons": {
       "title": "Lektionen aus Läufen",
-      "intro": "Einmal am Tag liest der Agent seine abgeschlossenen Läufe und schlägt Lektionen vor, die er in mindestens {{minRuns}} Läufen innerhalb von {{windowDays}} Tagen gesehen hat. Etwas Kritisches wird nach einem Lauf vorgeschlagen. Nichts ändert den Agenten, bevor Sie es übernehmen.",
+      "intro": "Einmal am Tag liest der Agent seine abgeschlossenen Läufe und schlägt Lektionen dazu vor, wie er arbeitet, die er in mindestens {{minRuns}} Läufen innerhalb von {{windowDays}} Tagen gesehen hat. Eine Lektion ist nie ein Fakt und enthält keine Daten. Etwas Kritisches wird nach einem Lauf vorgeschlagen. Nichts ändert den Agenten, bevor Sie es übernehmen.",
       "enabled": "Aus Läufen lernen",
       "minRuns": "Nötige Läufe",
       "windowDays": "Innerhalb von Tagen",

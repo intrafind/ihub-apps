@@ -48,6 +48,14 @@ export const AGENT_MODES = Object.freeze(['free', 'fixed', 'planned']);
  */
 export const DEFAULT_PLAN_APPROVAL = Object.freeze({ required: false, coversLaterChanges: true });
 
+/**
+ * Whose memory a chat with the agent starts from: `personal`, each person who
+ * uses the agent keeps a memory of their own; `shared`, everyone reads the
+ * agent's one memory, which only its owner (for a provided agent, its
+ * publishers) changes.
+ */
+export const AGENT_MEMORY_SCOPES = Object.freeze(['personal', 'shared']);
+
 /** How much of its work an agent may hand to sub-agents (`delegate`). */
 export const AGENT_DELEGATION_LEVELS = Object.freeze(['off', 'normal', 'extensive']);
 
