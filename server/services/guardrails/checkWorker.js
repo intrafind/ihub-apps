@@ -5,6 +5,7 @@ import { parentPort } from 'node:worker_threads';
 import { runChain } from './runChain.js';
 import { maskMessages } from './pseudonymizer.js';
 import { runCustomRegex } from './detectors/customRegex.js';
+import { EntityLookup } from './detectors/entities/entityLookup.js';
 
 /**
  * Worker thread entry of the guardrail check thread (`checkPool.js`).
@@ -19,6 +20,11 @@ import { runCustomRegex } from './detectors/customRegex.js';
 parentPort.on('message', ({ id, payload }) => {
   try {
     const { guardrails, parts, unattended, exhaustive, secrets } = payload;
+    // What entity models read before the job (#4434); texts they have not
+    // read yet go back as `entityMissing`, and the job comes again.
+    const lookup = payload.entities ? EntityLookup.fromJSON(payload.entities) : null;
+    const entities = lookup?.find ?? null;
+    const missing = () => (lookup?.missing.size ? { entityMissing: lookup.missingList() } : {});
     // Compiled word lists are built per thread; the sent `compiled` map is empty.
     const prepared = guardrails.map(guardrail => ({ ...guardrail, compiled: new Map() }));
     if (payload.kind === 'mask') {
@@ -29,7 +35,7 @@ parentPort.on('message', ({ id, payload }) => {
       const masked = maskMessages(
         payload.messages,
         prepared,
-        { secrets: () => secrets, runRegex: runCustomRegex },
+        { secrets: () => secrets, runRegex: runCustomRegex, entities },
         { toolResultGuardrails }
       );
       parentPort.postMessage({
@@ -39,7 +45,8 @@ parentPort.on('message', ({ id, payload }) => {
           messages: masked.messages,
           map: masked.map.toJSON(),
           nonText: masked.nonText,
-          nonTextGuardrailIds: masked.nonTextGuardrailIds
+          nonTextGuardrailIds: masked.nonTextGuardrailIds,
+          ...missing()
         }
       });
       return;
@@ -47,9 +54,10 @@ parentPort.on('message', ({ id, payload }) => {
     const result = runChain(prepared, parts, {
       unattended,
       exhaustive: exhaustive === true,
-      secrets: () => secrets
+      secrets: () => secrets,
+      entities
     });
-    parentPort.postMessage({ id, ok: true, result });
+    parentPort.postMessage({ id, ok: true, result: { ...result, ...missing() } });
   } catch (error) {
     parentPort.postMessage({ id, ok: false, error: { code: error?.code || error?.name } });
   }

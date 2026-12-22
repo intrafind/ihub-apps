@@ -660,7 +660,7 @@ iHub product counters & gauges:
 - `ihub.guardrail.checks` + `ihub.guardrail.duration` - counter and histogram (seconds) of the
   content guardrail checks (`contents/config/guardrails.json`), one per guardrail and request or answer, by
   `guardrail.stage` (`input`, `output`, `toolArguments`, `toolResult`), `guardrail.detector` (`builtin`, `regex`, `wordlist`,
-  `secrets`, `webhook`, `mixed` when several fired, `none` when nothing did), `guardrail.outcome` (`pass`,
+  `secrets`, `webhook`, `entities`, `mixed` when several fired, `none` when nothing did), `guardrail.outcome` (`pass`,
   `hit`, `error`, `timeout`) and `guardrail.action` (`pass`, `observe`, `mask`, `warn`, `block`). The
   histogram carries the stage and, for a failed check, `error.type`. The guardrail id is not a
   label: admins name guardrails. What was found is in the guardrail events
@@ -679,6 +679,26 @@ iHub product counters & gauges:
   CLIENT span `guardrail_webhook` with `ihub.guardrail.stage`, and an
   `ihub.outbound.request.duration` entry with `ihub.dependency.kind` `guardrail`. The text, the
   address and the guardrail id are on none of them
+- `ihub.guardrail.entities.detections` - counter of the texts a guardrail had an entity model
+  read (a detector of type `entities`), by `guardrail.entity_outcome`: `ok`, `cached` (read before,
+  answered from the 30-minute cache), `error`, `timeout` (longer than the detector's time limit)
+  or `unavailable` (the model is not installed). Each failure counts for the guardrail's
+  `onError`
+- `ihub.guardrail.entities.wait` - histogram (seconds) of the time a text waited for the entity
+  model thread, by `guardrail.entity_priority`: `interactive` (chats and tools) or `batch`
+  (evaluation runs and loading a model ahead of use). Chats and tools go first
+- `ihub.guardrail.entities.load` - histogram (seconds) of loading an entity model into the model
+  thread, with `error.type` (`MODEL_INVALID`, `MODEL_CHANGED`, `THREAD_TIMEOUT`, `THREAD_ERROR`,
+  `THREAD_EXIT`, `DETECT_FAILED`, `other`) when it failed
+- `ihub.guardrail.entities.queue` - gauge of the texts waiting for the entity model thread, per
+  process. It stays near 0; a rising value means the model is too slow for the traffic
+- `ihub.guardrail.entities.install` - histogram (seconds) of installing the files of an entity
+  model from the catalogue (**Admin → Models**, **Install files**), with `error.type` (`CHECKSUM_MISMATCH`,
+  `SIZE_MISMATCH`, `DOWNLOAD_FAILED`, `WRITE_FAILED`) when it failed. The download is an
+  `ihub.outbound.request.duration` entry with `ihub.dependency.kind` `guardrail`. The audit log
+  has who installed the files of a model (`entityModelFiles`, `create`); deleting the model is the
+  `model` entry of the Models page. No text, model
+  output or guardrail id is on any of these
 - `ihub.guardrail.thread.jobs` + `ihub.guardrail.thread.duration` - counter and histogram
   (seconds, from hand-over until it settled, waiting included) of the requests checked in the guardrail
   check thread, by `guardrail.thread_outcome`: `ok`, `error` (the check failed in the thread),

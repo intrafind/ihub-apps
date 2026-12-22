@@ -563,6 +563,8 @@ describe('project page rules', () => {
   test('links chats and starts project chats', () => {
     expect(chatPath({ id: 'c1', appId: 'chat' })).toBe('/apps/chat/c/c1');
     expect(chatPath({ id: 'c1' })).toBe('/chats');
+    const agentId = 'agt_' + 'a'.repeat(32);
+    expect(chatPath({ id: 'c1', appId: agentId })).toBe(`/agents/${agentId}/chats/c1`);
     expect(projectChatStartPath('chat', 'prj_a')).toBe('/apps/chat?project=prj_a');
     // Someone from the catalog starts a chat with the project attached.
     expect(projectChatStartPath('chat', 'prj_a', { attach: true })).toBe(

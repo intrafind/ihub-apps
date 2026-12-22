@@ -26,6 +26,7 @@ const { default: registerAgentRoutes } = await import('../routes/agents.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { flushAuditLog } = await import('../services/AuditLogService.js');
 const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
+const { agentLabelsFor } = await import('../services/agents/agentResolution.js');
 const { USER_CLEANUP_STEPS } = await import('../services/userDeletion.js');
 const { isAgentId } = await import('../../shared/agentDefinition.js');
 
@@ -199,6 +200,32 @@ describe('agents API: who may call it', () => {
         assert.equal(res.body.code, 'AGENTS_NOT_ALLOWED');
       }
     }
+  });
+});
+
+describe('agentLabelsFor: the agents of a chat list', () => {
+  it('names an agent for who may see it, and for nobody else', async () => {
+    const agent = (
+      await create(ADA, {
+        name: 'Weekly report',
+        goal: 'My week',
+        icon: 'calendar',
+        color: '#123456'
+      })
+    ).body;
+    const chats = [{ appId: agent.id }, { appId: agent.id }, { appId: 'chat' }, { appId: null }];
+    const withGroups = user => ({ ...user, permissions: { agents: true } });
+    assert.deepEqual(
+      [...(await agentLabelsFor(chats, withGroups(ADA)))],
+      [[agent.id, { name: 'Weekly report', icon: 'calendar', color: '#123456' }]]
+    );
+    assert.equal((await agentLabelsFor(chats, withGroups(GRACE))).size, 0);
+    assert.equal(
+      (await agentLabelsFor([{ appId: `agt_${'0'.repeat(32)}` }], withGroups(ADA))).size,
+      0
+    );
+    configCache.setCacheEntry('config/features.json', { agents: false });
+    assert.equal((await agentLabelsFor(chats, withGroups(ADA))).size, 0);
   });
 });
 

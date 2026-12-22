@@ -21,6 +21,7 @@
  */
 import { httpFetch } from '../../../../utils/httpConfig.js';
 import { joinSameKind, parseLabel } from '../../../../../shared/guardrails/entities/decode.js';
+import { dropCommonNouns } from '../../../../../shared/guardrails/entities/postprocess.js';
 
 const DEFAULT_MAX_CHARS = 2000;
 const TIMEOUT_MS = 30_000;
@@ -80,21 +81,26 @@ export function codePointOffsets(text) {
 const serviceError = code => Object.assign(new Error('NER service failed'), { code });
 
 /**
- * @param {Object} info - The model's `labels.json`, with `service`
+ * @param {Object} info - The model's settings (`entityModelInfo`), with `service`
  * @param {string} text
  * @param {Object} [options]
  * @param {AbortSignal} [options.signal]
+ * @param {string|null} [options.apiKey] - Sent as a bearer token when set
  * @returns {Promise<Array<{start: number, end: number, kind: string, score: number}>>}
  * @throws {Error} With `code` `SERVICE_HTTP_<status>`, `SERVICE_INVALID` or the fetch error's code
  */
-export async function detectWithService(info, text, { signal } = {}) {
+export async function detectWithService(info, text, { signal, apiKey = null } = {}) {
   const { url, model, maxChars = DEFAULT_MAX_CHARS } = info.service;
   const endpoint = poolingUrl(url);
   const spans = [];
   for (const piece of pieces(text, maxChars)) {
     const response = await httpFetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
+      },
       body: JSON.stringify({ model, data: { text: piece.text } }),
       dependency: 'other',
       timeout: TIMEOUT_MS,
@@ -125,5 +131,5 @@ export async function detectWithService(info, text, { signal } = {}) {
     }
   }
   spans.sort((a, b) => a.start - b.start || a.end - b.end);
-  return joinSameKind(spans, text);
+  return dropCommonNouns(text, joinSameKind(spans, text));
 }

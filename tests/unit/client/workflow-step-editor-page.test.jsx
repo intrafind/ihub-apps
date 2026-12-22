@@ -13,6 +13,10 @@ import { apiClient } from '../../../client/src/api/client';
  * unchanged, and shows the server's messages at the step they are about.
  */
 
+jest.mock('../../../client/src/features/workflows/editor/steps/useStepCatalog', () => ({
+  __esModule: true,
+  default: () => ({ models: null, tools: null })
+}));
 // "When it runs" has its own test (workflow-when-it-runs).
 jest.mock('../../../client/src/features/workflows/editor/triggers/WhenItRunsSection', () => ({
   __esModule: true,

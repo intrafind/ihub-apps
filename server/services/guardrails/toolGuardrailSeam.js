@@ -42,6 +42,8 @@ import { runCustomRegex } from './detectors/customRegex.js';
 import { guardrailMessage, kindOfToken } from './contentGuardrails.js';
 import { canonicalJson, escapedStrings, maskToolArguments } from './pseudonymizer.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
+import { withEntities } from './detectors/entities/entityDetection.js';
+import { usesEntities } from './detectors/entities/entityLookup.js';
 import { addRemoteFindings } from './remoteDetectors.js';
 import { FINDING_KINDS, mergeMarks } from '../../../shared/guardrails/kinds.js';
 import { resolveDataFlow, toolRuleIdOf } from '../../utils/toolApproval.js';
@@ -248,36 +250,50 @@ export function toolGuardrailSeam(deps = {}) {
     );
   };
 
-  const checkLocally = async (stage, part, text, guardrails, signal) => {
+  const checkLocally = (stage, part, text, guardrails, signal) => {
     const parts = [{ part, text }];
     const request = { stage, parts, guardrails, unattended: true };
-    if (offThread && text.length >= OFF_THREAD_MIN_CHARS) {
-      let threadSecrets = null;
-      try {
-        threadSecrets = guardrails.some(guardrail =>
-          guardrail.detectors?.some(detector => detector.type === 'secrets')
-        )
-          ? secrets()
-          : [];
-      } catch {
-        // Left to the event loop, where the guardrail's error policy applies.
-      }
-      if (threadSecrets) {
+    const run = async lookup => {
+      if (offThread && text.length >= OFF_THREAD_MIN_CHARS) {
+        let threadSecrets = null;
         try {
-          return await offThread(
-            { guardrails, parts, unattended: true, secrets: threadSecrets },
-            { signal }
-          );
-        } catch (error) {
-          if (signal?.aborted) throw error;
-          logger.warn('Guardrail check thread failed; checking on the event loop', {
-            component: COMPONENT,
-            error: error?.code || error?.name
-          });
+          threadSecrets = guardrails.some(guardrail =>
+            guardrail.detectors?.some(detector => detector.type === 'secrets')
+          )
+            ? secrets()
+            : [];
+        } catch {
+          // Left to the event loop, where the guardrail's error policy applies.
+        }
+        if (threadSecrets) {
+          try {
+            return await offThread(
+              {
+                guardrails,
+                parts,
+                unattended: true,
+                secrets: threadSecrets,
+                ...(lookup ? { entities: lookup.toJSON() } : {})
+              },
+              { signal }
+            );
+          } catch (error) {
+            if (signal?.aborted) throw error;
+            logger.warn('Guardrail check thread failed; checking on the event loop', {
+              component: COMPONENT,
+              error: error?.code || error?.name
+            });
+          }
         }
       }
-    }
-    return checkText(request, { secrets, runRegex: runCustomRegex });
+      return checkText(request, {
+        secrets,
+        runRegex: runCustomRegex,
+        entities: lookup?.find ?? null
+      });
+    };
+    // An entity model reads the text first, in its own thread (#4434).
+    return withEntities(guardrails, run, { signal });
   };
 
   return {
@@ -345,10 +361,15 @@ export function toolGuardrailSeam(deps = {}) {
         return null;
       }
       const masking = guardrails.filter(guardrail => maskingIds.has(guardrail.id));
-      const { args: masked, map } = maskToolArguments(info.args, masking, {
-        secrets,
-        runRegex: runCustomRegex
-      });
+      const maskWith = lookup =>
+        maskToolArguments(info.args, masking, {
+          secrets,
+          runRegex: runCustomRegex,
+          entities: lookup?.find ?? null
+        });
+      const { args: masked, map } = masking.some(guardrail => usesEntities(guardrail))
+        ? await withEntities(masking, maskWith, { signal: ctx?.signal })
+        : maskWith(null);
       // The check read the arguments as one text; the masking reads each key
       // and value. A finding that only the whole text holds is not masked:
       // check the masked arguments again, and stop the call when a masking

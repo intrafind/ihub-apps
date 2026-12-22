@@ -26,6 +26,7 @@ import { START_PAGE_PATH } from '../../utils/homePage';
 import { readChatId, resetChatId } from '../../utils/chatId';
 import { isAgentId } from '../../../../shared/agentDefinition.js';
 import { storedChatPath } from '../../features/agents/utils/chatPath.js';
+import { chatSource } from '../../features/agents/utils/chatSource.js';
 import useMediaQuery from '../hooks/useMediaQuery';
 import BrandTitle from './BrandTitle';
 import { isActivePath } from '../../utils/pathUtils';
@@ -464,12 +465,12 @@ export default function AppSidebar({
     if (!chatsEnabled) return [];
     const q = search.trim().toLowerCase();
     const decorated = chats.map(chat => {
-      const app = appsById.get(chat.appId);
+      const source = chatSource(chat, appsById.get(chat.appId), currentLanguage, t);
       return {
         ...chat,
-        appName: (app && getLocalizedContent(app.name, currentLanguage)) || chat.appId || '',
-        appColor: app?.color || '#4f46e5',
-        appIcon: app?.icon || 'chat'
+        appName: source.name,
+        appColor: source.color || '#4f46e5',
+        appIcon: source.icon || 'chat'
       };
     });
     const matched = q
@@ -478,7 +479,7 @@ export default function AppSidebar({
         )
       : decorated;
     return matched.slice(0, sidebarChatsCount);
-  }, [chatsEnabled, chats, appsById, currentLanguage, search, sidebarChatsCount]);
+  }, [chatsEnabled, chats, appsById, currentLanguage, t, search, sidebarChatsCount]);
 
   // Chats that finished a run while nobody was watching. Counted over the
   // loaded page, which is the newest one — a chat can only become unseen by

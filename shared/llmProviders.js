@@ -90,7 +90,10 @@ export const MODEL_API_TYPES = Object.freeze([
   'bedrock',
   'vllm-realtime',
   'google-live',
-  'google-transcribe'
+  'google-transcribe',
+  // Entity models for guardrails (modelType "entities").
+  'onnx',
+  'ner-service'
 ]);
 
 /**
@@ -221,6 +224,8 @@ const KEY_REQUIRED_HOSTS = Object.freeze(['api.openai.com']);
  */
 export function allowsMissingApiKey(model, providerEntry) {
   if (!model) return false;
+  // An entity model's files run in iHub; an NER service may want a key, or not.
+  if (model.modelType === 'entities') return true;
   if (isGatewayProvider(providerEntry)) return true;
   if (providerEntry?.requiresApiKey === false) return true;
   if (model.provider === 'local') return true;
