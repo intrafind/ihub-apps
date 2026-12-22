@@ -75,6 +75,10 @@ export default function TaskAgentField({
   const usable = (agents || []).filter(agent => !agent.suspended && agent.mode !== 'fixed');
   const current = (agents || []).find(agent => agent.id === task.agentId);
 
+  // The picker always has a usable agent chosen, also when the list arrives
+  // after it opened (a load done again after a failure).
+  const selected = usable.some(agent => agent.id === choice) ? choice : usable[0]?.id || '';
+
   async function save(agentId) {
     setBusy(true);
     setError(null);
@@ -142,7 +146,7 @@ export default function TaskAgentField({
           className="p-6 space-y-4"
           onSubmit={event => {
             event.preventDefault();
-            if (choice) void save(choice);
+            if (selected) void save(selected);
           }}
         >
           <h2 id={`${baseId}-title`} className="text-lg font-semibold text-fg">
@@ -156,7 +160,7 @@ export default function TaskAgentField({
               </label>
               <select
                 id={`${baseId}-agent`}
-                value={choice}
+                value={selected}
                 onChange={event => setChoice(event.target.value)}
                 className="mt-1 w-full rounded-lg border border-line-control bg-control text-fg px-3 py-2 text-sm"
               >
@@ -186,7 +190,7 @@ export default function TaskAgentField({
             </button>
             <button
               type="submit"
-              disabled={busy || !choice}
+              disabled={busy || !selected}
               className="px-3 py-2 rounded-lg text-sm font-medium text-on-primary bg-primary hover:bg-primary-hover disabled:opacity-50"
             >
               {t('scheduledTasks.agent.attachConfirm')}
