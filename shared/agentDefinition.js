@@ -59,10 +59,12 @@ export const AGENT_MEMORY_SCOPES = Object.freeze(['personal', 'shared']);
 /** How much of its work an agent may hand to sub-agents (`delegate`). */
 export const AGENT_DELEGATION_LEVELS = Object.freeze(['off', 'normal', 'extensive']);
 
-/** The longest texts of an agent definition, in characters. */
+/** The longest texts of an agent definition, in characters, and the longest lists. */
 export const AGENT_LIMITS = Object.freeze({
   name: 100,
   description: 500,
   goal: 4000,
-  instructions: 20000
+  instructions: 20000,
+  /** Skills an agent may name (`tools.skills`). */
+  skills: 20
 });

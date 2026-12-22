@@ -26,6 +26,10 @@
  * block, no skill tools and no active skills. An agent node (`_skillIds`)
  * lists its skills itself and is not affected.
  *
+ * An agent (`agt_…`) may name the skills it uses: its app then carries them as
+ * `skillSettings.selected`, and no other skill of any kind is usable in it
+ * ({@link isSelectedIn}).
+ *
  * Every path that loads a skill body or file asks this module: the
  * `activate_skill`, `read_skill_resource` and `find_skill` tools,
  * `requestedSkills` pre-activation, the skills kept active across a chat, the
@@ -75,6 +79,19 @@ export function skillsEnabledIn(app) {
 }
 
 /**
+ * Whether `app` leaves the skill in: every skill, unless the app names the ones
+ * it uses (`skillSettings.selected`, set for an agent with chosen skills).
+ *
+ * @param {Object} [app] - App config
+ * @param {string} id - Global skill name, `usk_…` id or `<installation>:<name>`
+ * @returns {boolean}
+ */
+export function isSelectedIn(app, id) {
+  const selected = app?.skillSettings?.selected;
+  return !Array.isArray(selected) || selected.includes(id);
+}
+
+/**
  * The skill ids assigned to the context a tool call runs in: an agent node's
  * own list (`_skillIds`, set by the prompt node executor), or the app's
  * `skills` plus, when the app turned skills on, the skills available in all
@@ -87,7 +104,9 @@ export function getAssignedSkillIds(appConfig) {
   if (Array.isArray(appConfig?._skillIds)) return appConfig._skillIds;
   const own = Array.isArray(appConfig?.skills) ? appConfig.skills : [];
   if (!skillsEnabledIn(appConfig)) return own;
-  const extra = getAllAppsSkillNames().filter(name => !isSkillAssigned(own, name));
+  const extra = getAllAppsSkillNames().filter(
+    name => !isSkillAssigned(own, name) && isSelectedIn(appConfig, name)
+  );
   return extra.length > 0 ? [...own, ...extra] : own;
 }
 
@@ -157,9 +176,9 @@ export async function getUsablePersonalSkills({ app, user }) {
   const shared = (await repo.listSharedWith(principalShareKeys(user, groups))).filter(
     skill => !ownedIds.has(skill.id) && sharePermissionFor(skill, user, groups)
   );
-  return [...owned, ...shared].sort((a, b) =>
-    String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
-  );
+  return [...owned, ...shared]
+    .filter(skill => isSelectedIn(app, skill.id))
+    .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
 }
 
 /**
@@ -175,6 +194,7 @@ export async function getUsablePersonalSkill(skillId, { app, user }) {
   if (
     !isUserSkillId(skillId) ||
     !skillsEnabledIn(app) ||
+    !isSelectedIn(app, skillId) ||
     !canHoldUserPrompts(user) ||
     !userSkillsAllowedIn(app)
   ) {
@@ -198,7 +218,7 @@ export async function getUsablePersonalSkill(skillId, { app, user }) {
 export async function getUsableServerSkills({ app, user }) {
   if (!isFeatureEnabled('skills', configCache.getFeatures()) || !skillsEnabledIn(app)) return [];
   try {
-    return await usableServerSkills({ app, user });
+    return (await usableServerSkills({ app, user })).filter(skill => isSelectedIn(app, skill.id));
   } catch (error) {
     // Server skills never cost a turn the skills it has otherwise.
     logger.warn('Server skills left out of the turn', {
@@ -281,6 +301,7 @@ export async function loadUsableSkill(skillName, { skillIds, user, app }) {
   }
   if (isServerSkillId(skillName)) {
     if (!isFeatureEnabled('skills', configCache.getFeatures())) return null;
+    if (!isSelectedIn(app, skillName)) return null;
     return loadServerSkill(skillName, { app, user });
   }
   if (!(await isSkillUsable(skillName, { skillIds, user, app }))) return null;

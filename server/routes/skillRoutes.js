@@ -12,8 +12,10 @@ import { buildServerPath } from '../utils/basePath.js';
 import { responseEtag } from '../utils/etag.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { getSkillContent, getSkillResource } from '../services/skillLoader.js';
-import { assertValidId } from '../utils/pathSecurity.js';
+import { SAFE_ID_PATTERN, assertValidId } from '../utils/pathSecurity.js';
 import { requireFeature } from '../featureRegistry.js';
+import { resolveAgentForChat } from '../services/agents/agentResolution.js';
+import { isAgentId } from '../../shared/agentDefinition.js';
 import { getUsablePersonalSkills, getUsableServerSkills } from '../services/skillAccess.js';
 
 /**
@@ -54,12 +56,47 @@ async function requireUsableSkill(req, name) {
   return skill;
 }
 
+/** Most installations one `integrationIds` query names. */
+const MAX_INTEGRATION_IDS = 50;
+
+/** The installation ids of a comma-separated query value; anything else in it is left out. */
+function integrationIdsOf(value) {
+  if (typeof value !== 'string') return [];
+  return value
+    .split(',')
+    .filter(id => SAFE_ID_PATTERN.test(id))
+    .slice(0, MAX_INTEGRATION_IDS);
+}
+
+/**
+ * The app whose server skills the request may list, or null. An agent's id
+ * gives the app its chat runs with, which carries the systems and the skills
+ * chosen for the agent. Any other id is the app this request may run (a content
+ * admin's unpublished test app too), only when the caller's groups grant it.
+ */
+async function appForSkills(appId, req) {
+  if (isAgentId(appId)) return (await resolveAgentForChat(appId, req.user, { req }))?.app || null;
+  const app = configCache.getAppForRequest(appId, req.user);
+  return app && canUserAccessResource(req.user, 'apps', app.id) ? app : null;
+}
+
+/** What names these installations as the source of server skills, or null for none. */
+function skillSourceOf(integrationIds) {
+  if (integrationIds.length === 0) return null;
+  return {
+    skillSettings: { enabled: true },
+    integrations: Object.fromEntries(integrationIds.map(id => [id, {}]))
+  };
+}
+
 export default function registerSkillRoutes(app) {
   /**
    * GET /api/skills - List available skills filtered by user permissions.
    * With `appId` (an app the caller may open), also the skills MCP servers the
    * app binds ship and an admin approved (`scope: 'server'`, `id`
-   * `<installation>:<name>`), for that app's `/` picker.
+   * `<installation>:<name>`), for that app's `/` picker. With `integrationIds`
+   * (comma-separated installations), those skills of the installations the
+   * caller may use, for choosing the skills of an agent.
    */
   app.get(
     buildServerPath('/api/skills'),
@@ -87,12 +124,10 @@ export default function registerSkillRoutes(app) {
 
       // The skills the MCP servers of the app ship, once approved.
       const appId = typeof req.query.appId === 'string' ? req.query.appId : '';
-      // The app this request may run (a content admin's unpublished test app
-      // too), and only when the caller's groups grant it.
-      const candidate = appId && req.user ? configCache.getAppForRequest(appId, req.user) : null;
-      const app =
-        candidate && canUserAccessResource(req.user, 'apps', candidate.id) ? candidate : null;
-      const server = app ? await getUsableServerSkills({ app, user: req.user }) : [];
+      const app = appId && req.user ? await appForSkills(appId, req) : null;
+      const integrationIds = integrationIdsOf(req.query.integrationIds);
+      const source = app || (req.user ? skillSourceOf(integrationIds) : null);
+      const server = source ? await getUsableServerSkills({ app: source, user: req.user }) : [];
       for (const skill of server) {
         safeSkills.push({
           id: skill.id,

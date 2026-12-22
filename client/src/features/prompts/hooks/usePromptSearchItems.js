@@ -38,6 +38,7 @@ const GROUP_ORDER = [
  * @param {string} [options.appId] - The current app, to rank its prompts first
  * @param {string[]} [options.appSkills=[]] - The app's global skills
  * @param {boolean} [options.allowPersonalSkills=true] - Whether the app offers personal skills
+ * @param {string[]|null} [options.selectedSkills=null] - The only skills the app uses, if it names them
  * @param {boolean} [options.skillsEnabled=true] - Whether skills are offered at all
  * @param {boolean} [options.promptsEnabled=true] - Whether prompts are offered
  * @returns {{
@@ -51,6 +52,7 @@ export function usePromptSearchItems({
   appId,
   appSkills = [],
   allowPersonalSkills = true,
+  selectedSkills = null,
   skillsEnabled = true,
   promptsEnabled = true
 }) {
@@ -61,6 +63,7 @@ export function usePromptSearchItems({
   // Compared by content: a new array each render must not refetch. Skill
   // names are slugs, so '|' cannot occur in one.
   const appSkillsKey = (Array.isArray(appSkills) ? appSkills : []).join('|');
+  const selectedSkillsKey = Array.isArray(selectedSkills) ? selectedSkills.join('|') : null;
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -90,7 +93,8 @@ export function usePromptSearchItems({
         setSkills(
           selectPickerSkills(rawSkills, {
             appSkills: appSkillsKey ? appSkillsKey.split('|') : [],
-            allowPersonal: allowPersonalSkills
+            allowPersonal: allowPersonalSkills,
+            selected: selectedSkillsKey === null ? null : selectedSkillsKey.split('|')
           })
         );
       } catch (err) {
@@ -107,6 +111,7 @@ export function usePromptSearchItems({
     skillsEnabled,
     allowPersonalSkills,
     appSkillsKey,
+    selectedSkillsKey,
     appId
   ]);
 

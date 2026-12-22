@@ -67,6 +67,12 @@ jest.mock('../../../client/src/api/endpoints/projects', () => ({
   fetchProjects: (...args) => mockFetchProjects(...args)
 }));
 
+const mockFetchSkills = jest.fn(() => Promise.resolve([]));
+jest.mock('../../../client/src/api/endpoints/skills', () => ({
+  __esModule: true,
+  fetchSkills: (...args) => mockFetchSkills(...args)
+}));
+
 const mockFetchUserWorkflows = jest.fn();
 jest.mock('../../../client/src/api/endpoints/userWorkflows', () => ({
   __esModule: true,
@@ -260,7 +266,7 @@ describe('AgentEditorPage', () => {
         name: 'Weekly report',
         goal: 'Summarise my week',
         model: null,
-        tools: { webSearch: true, upload: false, integrations: [], projects: [] },
+        tools: { webSearch: true, upload: false, integrations: [], projects: [], skills: [] },
         skills: false
       })
     );
@@ -360,7 +366,7 @@ describe('AgentEditorPage', () => {
     const projects = openPicker('Add project');
     fireEvent.click(within(projects).getByRole('option', { name: 'Handbook' }));
     fireEvent.keyDown(within(projects).getByRole('combobox'), { key: 'Escape' });
-    fireEvent.click(screen.getByRole('switch', { name: 'Skills' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'All skills' }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
     expect(mockApi.createAgent).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -440,6 +446,87 @@ describe('AgentEditorPage', () => {
     expect(screen.getByRole('button', { name: 'Add project' })).toHaveFocus();
     expect(screen.queryByRole('button', { name: 'Remove Two' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove Three' })).toBeInTheDocument();
+  });
+
+  it('picks skills from a searchable list, and drops those of a system that is taken out', async () => {
+    mockFlags.skills = true;
+    mockFetchUserIntegrations.mockResolvedValue([
+      { id: 'billing', name: 'Billing', actions: [{ name: 'x' }] }
+    ]);
+    const base = [
+      { id: 'brand-voice', name: 'brand-voice', description: 'Our tone', scope: 'global' },
+      { id: 'usk_1', name: 'weekly-report', description: 'My report', scope: 'mine' }
+    ];
+    const deploy = {
+      id: 'billing:deploy',
+      name: 'deploy',
+      scope: 'server',
+      server: { id: 'billing', name: 'Billing' }
+    };
+    mockFetchSkills.mockImplementation((_language, { integrationIds }) =>
+      Promise.resolve(integrationIds.includes('billing') ? [...base, deploy] : base)
+    );
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Writer' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Write' } });
+    const systems = openPicker('Add system');
+    await act(async () =>
+      fireEvent.click(within(systems).getByRole('option', { name: /Billing/ }))
+    );
+    fireEvent.keyDown(within(systems).getByRole('combobox'), { key: 'Escape' });
+    const panel = openPicker('Add skill');
+    expect(within(panel).getAllByRole('option')).toHaveLength(3);
+    fireEvent.click(within(panel).getByRole('option', { name: /deploy/ }));
+    fireEvent.change(within(panel).getByRole('combobox'), { target: { value: 'report' } });
+    expect(within(panel).getAllByRole('option')).toHaveLength(1);
+    fireEvent.click(within(panel).getByRole('option', { name: /weekly-report/ }));
+    fireEvent.keyDown(within(panel).getByRole('combobox'), { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Remove deploy' })).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Remove Billing' })));
+    expect(screen.queryByRole('button', { name: 'Remove deploy' })).not.toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    const content = mockApi.createAgent.mock.calls[0][0];
+    expect(content.skills).toBe(false);
+    expect(content.tools.skills).toEqual([{ id: 'usk_1' }]);
+  });
+
+  it('offers no skill of a system taken out while the list loads again', async () => {
+    mockFlags.skills = true;
+    mockFetchUserIntegrations.mockResolvedValue([
+      { id: 'billing', name: 'Billing', actions: [{ name: 'x' }] }
+    ]);
+    const deploy = { id: 'billing:deploy', name: 'deploy', scope: 'server' };
+    mockFetchSkills.mockImplementation((_language, { integrationIds }) =>
+      integrationIds.includes('billing')
+        ? Promise.resolve([
+            { id: 'brand-voice', name: 'brand-voice', scope: 'global' },
+            { ...deploy, server: { id: 'billing', name: 'Billing' } }
+          ])
+        : new Promise(() => {})
+    );
+    mockApi.fetchAgent.mockResolvedValue({
+      ...AGENT,
+      tools: { ...AGENT.tools, integrations: [{ id: 'billing', actions: ['x'] }] }
+    });
+    await renderAt(`/agents/${AGENT.id}/edit`);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Billing' }));
+    const panel = openPicker('Add skill');
+    expect(within(panel).getAllByRole('option')).toHaveLength(1);
+    expect(within(panel).queryByRole('option', { name: /deploy/ })).not.toBeInTheDocument();
+  });
+
+  it('hides the skill list while the agent uses all skills, and names one that is gone', async () => {
+    mockFlags.skills = true;
+    mockFetchSkills.mockImplementation(() => Promise.resolve([]));
+    mockApi.fetchAgent.mockResolvedValue({
+      ...AGENT,
+      tools: { ...AGENT.tools, skills: [{ id: 'usk_gone' }] }
+    });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    expect(screen.getByTestId('agent-skills')).toHaveTextContent('A skill you can no longer use');
+    fireEvent.click(screen.getByRole('switch', { name: 'All skills' }));
+    expect(screen.queryByTestId('agent-skills')).not.toBeInTheDocument();
   });
 
   it('chooses a model from a searchable list', async () => {
@@ -595,7 +682,7 @@ describe('AgentEditorPage', () => {
         instructions: expect.stringContaining('write a plan first'),
         mode: 'planned',
         planApproval: { required: false, coversLaterChanges: true },
-        tools: { webSearch: true, upload: true, integrations: [], projects: [] }
+        tools: { webSearch: true, upload: true, integrations: [], projects: [], skills: [] }
       })
     );
   });

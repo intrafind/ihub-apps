@@ -146,6 +146,17 @@ describe('a server skill an admin approved', () => {
     }
   });
 
+  test('is left out of an agent that names other skills', async () => {
+    const limited = selected => ({ ...app, skillSettings: { enabled: true, selected } });
+    const listed = options => skillAccess.listSkillsForPrompt({ user, ...options });
+    assert.equal((await listed({ app: limited(['billing:deploy']) })).length, 1);
+    assert.deepEqual(await listed({ app: limited(['alpha']) }), []);
+    assert.equal(
+      await skillAccess.loadUsableSkill('billing:deploy', { app: limited(['alpha']), user }),
+      null
+    );
+  });
+
   test('is started with /<installation>:<name>, or /<name> when nothing else has the name', async () => {
     assert.deepEqual(skillAccess.skillTokensIn('Run /billing:deploy now, then /deploy: done'), [
       'billing:deploy',
@@ -325,6 +336,13 @@ describe('the / picker', () => {
       assert.deepEqual((await list({})).body, []);
       assert.deepEqual((await list({ appId: 'secret' })).body, []);
       assert.deepEqual((await list({ appId: 'closed' })).body, []);
+      // For choosing an agent's skills: the installations are named instead of an app.
+      const named = await list({ integrationIds: 'billing,../x' });
+      assert.deepEqual(
+        named.body.map(skill => skill.id),
+        ['billing:deploy']
+      );
+      assert.deepEqual((await list({ integrationIds: 'other' })).body, []);
     } finally {
       configCache.getSkillsForUser = getSkillsForUser;
       configCache.getAppForRequest = getAppForRequest;

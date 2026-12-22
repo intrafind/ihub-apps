@@ -225,6 +225,20 @@ export function agentSystemPrompt({
 }
 
 /**
+ * The ids of the skills the agent is limited to, or null when it uses every
+ * skill the person may use (`skills: true`).
+ *
+ * @param {Object} content - The agent's content.
+ * @returns {string[]|null}
+ */
+export function chosenSkillIds(content) {
+  if (content?.skills === true) return null;
+  return (Array.isArray(content?.tools?.skills) ? content.tools.skills : [])
+    .map(link => link?.id)
+    .filter(id => typeof id === 'string' && id !== '');
+}
+
+/**
  * The stored agent in the shape of a personal app record, for the ceiling.
  * Only what the ceiling decides is copied: model and tools.
  *
@@ -242,7 +256,7 @@ export function agentAsPersonalRecord(agent) {
       capabilities: {
         upload: tools.upload === true,
         webSearch: tools.webSearch === true,
-        skills: content.skills === true,
+        skills: chosenSkillIds(content)?.length !== 0,
         integrations: Array.isArray(tools.integrations) ? tools.integrations : [],
         projects: Array.isArray(tools.projects) ? tools.projects : []
       }
@@ -305,6 +319,20 @@ function startWithGrantedTools(app) {
 }
 
 /**
+ * Limit the skills of the app to the ones the agent names. The ceiling granted
+ * every skill the person may use; `skillSettings.selected` keeps the rest out
+ * (`services/skillAccess.js`), also skills an admin made available in all apps.
+ *
+ * @param {Object} app - The app of the agent, changed in place.
+ * @param {string[]|null} ids - {@link chosenSkillIds}.
+ */
+function keepChosenSkills(app, ids) {
+  if (ids === null || app.skillSettings?.enabled !== true) return;
+  app.skillSettings = { ...app.skillSettings, selected: ids };
+  app.skills = (app.skills || []).filter(name => ids.includes(name));
+}
+
+/**
  * The app a chat of the agent runs with, for the person who chats with it.
  *
  * @param {Object} agent - The stored agent.
@@ -357,6 +385,7 @@ export function assembleAgentApp(
     if (decided.app[key] !== undefined) app[key] = decided.app[key];
   }
   startWithGrantedTools(app);
+  keepChosenSkills(app, chosenSkillIds(content));
   const member = Boolean(runner) && String(runner.id) !== String(agent.ownerId);
   // Someone the owner shared the agent with picks only among the models the
   // owner may use too: the owner's instructions go to the model either way.

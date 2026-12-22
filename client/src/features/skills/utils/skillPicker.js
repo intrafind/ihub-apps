@@ -60,6 +60,8 @@ export function pickerSkillToken(skill) {
  * @param {Object} [options]
  * @param {string[]} [options.appSkills=[]] - The app's `skills` list.
  * @param {boolean} [options.allowPersonal=true] - Whether the app offers personal skills.
+ * @param {string[]|null} [options.selected=null] - The only skills the app uses
+ *   (`skillSettings.selected`, an agent with chosen skills); null for no such limit.
  * @returns {Object[]}
  *
  * @example
@@ -68,7 +70,10 @@ export function pickerSkillToken(skill) {
  *   { appSkills: [], allowPersonal: true }
  * ); // → only the personal skill, in group 'skillMine'
  */
-export function selectPickerSkills(rawSkills, { appSkills = [], allowPersonal = true } = {}) {
+export function selectPickerSkills(
+  rawSkills,
+  { appSkills = [], allowPersonal = true, selected = null } = {}
+) {
   const result = [];
   for (const skill of Array.isArray(rawSkills) ? rawSkills : []) {
     if (!skill?.name) continue;
@@ -80,6 +85,7 @@ export function selectPickerSkills(rawSkills, { appSkills = [], allowPersonal = 
     ) {
       continue;
     }
+    if (Array.isArray(selected) && !selected.includes(skill.id || skill.name)) continue;
     if ((scope === 'mine' || scope === 'shared') && !allowPersonal) continue;
     result.push({
       ...skill,

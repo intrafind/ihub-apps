@@ -12097,7 +12097,7 @@
       "openFieldsHint": "Eine Änderung gilt nur für die Person, die sie macht.",
       "open": {
         "model": "Modell",
-        "skills": "Skills nutzen"
+        "skills": "Alle Skills nutzen"
       },
       "identity": {
         "title": "Läuft als",
@@ -18567,7 +18567,7 @@
         "integrationsHint": "Höchstens {{max}}, jedes mit höchstens {{maxActions}} Aktionen.",
         "webSearchHint": "Findet und liest Seiten im Web.",
         "uploadHint": "Liest die Dateien, die Sie einem Chat hinzufügen.",
-        "skillsHint": "Nutzt die Skills, die Sie nutzen dürfen, wenn eine Aufgabe sie braucht.",
+        "skillsHint": "Höchstens {{max}}. Der Agent nutzt einen Skill, wenn eine Aufgabe ihn braucht.",
         "earlierChats": "Frühere Chats",
         "earlierChatsHint": "Durchsucht und liest Ihre früheren Chats mit diesem Agenten, nie andere Chats. Ist das aus, sieht der Agent weiterhin, wie seine letzten Chats endeten und was offen blieb.",
         "addProject": "Projekt hinzufügen",
@@ -18590,7 +18590,22 @@
         "allOn": "Alle einschalten",
         "allOff": "Alle ausschalten",
         "noActions": "Schalten Sie mindestens eine Aktion ein oder entfernen Sie das System.",
-        "apply": "Übernehmen"
+        "apply": "Übernehmen",
+        "skill": "Skill",
+        "addSkill": "Skill hinzufügen",
+        "searchSkills": "Skills suchen",
+        "noSkills": "Es gibt keinen Skill zur Auswahl.",
+        "skillsFull": "Ein Agent kann höchstens {{max}} Skills nutzen.",
+        "skillsLoadFailed": "Die Skills konnten nicht geladen werden.",
+        "skillGone": "Ein Skill, den Sie nicht mehr nutzen können",
+        "skillSections": {
+          "mine": "Meine Skills",
+          "shared": "Mit mir geteilt",
+          "global": "Von den Administratoren",
+          "server": "Aus angebundenen Systemen"
+        },
+        "allSkills": "Alle Skills",
+        "allSkillsHint": "Der Agent darf jeden Skill nutzen, den Sie nutzen dürfen, auch später hinzugefügte."
       },
       "defaultModelHint": "Das Modell, das Ihre Administration als Standard festgelegt hat.",
       "searchModels": "Modelle suchen",
