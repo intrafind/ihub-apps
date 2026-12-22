@@ -43,6 +43,7 @@ import registerAdminSsrfRoutes from './admin/ssrf.js';
 import registerAdminArtifactRoutes from './admin/artifacts.js';
 import registerAdminProxyRoutes from './admin/proxy.js';
 import registerAdminFeaturesRoutes from './admin/features.js';
+import registerAdminAnnouncementRoutes from './admin/announcements.js';
 import registerAdminUsageRoutes from './admin/usage.js';
 import registerAdminUsageLimitRoutes from './admin/usageLimits.js';
 import registerAdminUpdateRoutes from './admin/update.js';
@@ -127,6 +128,7 @@ export default async function registerAdminRoutes(app) {
   registerAdminArtifactRoutes(app);
   registerAdminProxyRoutes(app);
   registerAdminFeaturesRoutes(app);
+  registerAdminAnnouncementRoutes(app);
   registerAdminUsageRoutes(app);
   registerAdminUsageLimitRoutes(app);
   registerAdminUpdateRoutes(app);

@@ -8,6 +8,21 @@ A presentation the assistant makes now opens in the file pane as slides, in your
 
 **Learn more:** [Artifacts → iHub Slides](../../artifacts.md#ihub-slides)
 
+## See What Happened While You Were Away (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Notifications** switched on
+
+A bell in the sidebar now tells you what finished, failed or was shared while you were elsewhere.
+
+- The bell counts what waits for you and shows a dot for unread notifications.
+- Its panel lists scheduled tasks and workflows that ended, chats that answered, shares and project changes. Each one opens what it is about.
+- Mark notifications read or unread, remove them, or mute a task, chat or project.
+- **Admin → Announcements** sends news or maintenance notices to everyone or some groups. Maintenance shows as a banner. iFinder's announcements can show too.
+
+![The notifications panel next to the sidebar](../../assets/screenshots/releases/notification-center.png)
+
+**Learn more:** [Notifications](../../notifications.md)
+
 ## Diagrams, Shapes and Icons in Generated Presentations
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill

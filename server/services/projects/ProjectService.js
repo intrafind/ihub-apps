@@ -67,6 +67,11 @@ import { BATCH_ITEM_KIND, findDocuments, parseBatch } from './batchAdd.js';
 import { IFINDER_NOT_GRANTED_MESSAGE, checkIFinderGrant } from '../integrations/ifinderGrant.js';
 import { isIFinderFailure, toServiceError } from '../integrations/ifinder/IFinderError.js';
 import { withBatchAddSpan } from '../../telemetry/traces.js';
+import {
+  notifyProjectDefaultAppChanged,
+  notifyProjectDocumentsChanged,
+  notifyProjectMembersAdded
+} from '../notifications/producers.js';
 
 const COMPONENT = 'ProjectService';
 
@@ -83,6 +88,29 @@ export const ACTIVITY_THROTTLE_MS = 5 * 60 * 1000;
 export const USE_THROTTLE_MS = 60 * 60 * 1000;
 
 export { ProjectError, STATUS_BY_CODE } from './projectErrors.js';
+
+/**
+ * Tell the people of a user project what changed in it (the notification
+ * center). Not awaited: a notification never fails the change.
+ */
+function tellMembers(project, send) {
+  if (!project?.id || !isUserProjectId(project.id)) return;
+  void send(project);
+}
+
+/** Tell the people a members write added, or gave another role, that they have the project. */
+function tellNewMembers(result, user) {
+  if (result?.project) {
+    const added = result.added || [];
+    const changed = result.changed || [];
+    if (added.length > 0 || changed.length > 0) {
+      tellMembers(result.project, project =>
+        notifyProjectMembersAdded(project, added, actorOf(user), { changedKeys: changed })
+      );
+    }
+  }
+  return result;
+}
 
 function actorOf(user) {
   return {
@@ -402,13 +430,16 @@ export class ProjectService {
           'refreshTtl',
           'refreshMode'
         ];
+    let defaultAppChanged = false;
     try {
-      return await this.repository.mutate(
+      const stored = await this.repository.mutate(
         projectId,
         project => {
           let changed = false;
+          defaultAppChanged = false;
           for (const key of allowed) {
             if (patch[key] === undefined) continue;
+            const was = JSON.stringify(project[key]);
             // A cleared optional field is absent from the stored document.
             if (patch[key] === null) {
               if (project[key] !== undefined) {
@@ -419,11 +450,18 @@ export class ProjectService {
               project[key] = patch[key];
               changed = true;
             }
+            if (key === 'defaultAppId' && JSON.stringify(project[key]) !== was) {
+              defaultAppChanged = true;
+            }
           }
           return changed ? project : null;
         },
         { actor: actorOf(actor), authorize, touchActivity: true }
       );
+      if (stored && defaultAppChanged) {
+        tellMembers(stored, project => notifyProjectDefaultAppChanged(project, actorOf(actor)));
+      }
+      return stored;
     } catch (error) {
       throw translateError(error);
     }
@@ -713,7 +751,7 @@ export class ProjectService {
     let storedItem = stored.items.find(entry => entry.id === item.id) || item;
     if (isText) {
       if (!this.ingest) {
-        await this.removeItem(projectId, item.id, { user, authorize }).catch(() => {
+        await this.removeItem(projectId, item.id, { user, authorize, quiet: true }).catch(() => {
           // The INGEST_UNAVAILABLE error below is what the caller needs to see.
         });
         throw new ProjectError(
@@ -752,7 +790,7 @@ export class ProjectService {
       if (result) {
         if (!result.item) {
           // An inline job failed: nothing to keep, the caller gets the error.
-          await this.removeItem(projectId, item.id, { user, authorize }).catch(() => {
+          await this.removeItem(projectId, item.id, { user, authorize, quiet: true }).catch(() => {
             // The failure the job recorded is what the caller gets.
           });
           throw new ProjectError(result.error.code, result.error.message);
@@ -760,6 +798,7 @@ export class ProjectService {
         storedItem = result.item;
       }
     }
+    tellMembers(stored, project => notifyProjectDocumentsChanged(project, actorOf(user)));
     return { project: stored, item: storedItem };
   }
 
@@ -863,6 +902,9 @@ export class ProjectService {
         'ihub.item.already_member': result.alreadyMember.length,
         'ihub.item.skipped': result.skipped.length
       });
+      if (result.added.length > 0) {
+        tellMembers(stored, project => notifyProjectDocumentsChanged(project, actorOf(user)));
+      }
       return result;
     });
   }
@@ -1300,11 +1342,12 @@ export class ProjectService {
    *
    * @param {string} projectId
    * @param {string} itemId
-   * @param {{user: Object, authorize?: Function, expectUpdatedAt?: string}} options
+   * @param {{user: Object, authorize?: Function, expectUpdatedAt?: string, quiet?: boolean}} options
+   *   `quiet`: the members are not told (an add that failed takes its item back)
    *   `expectUpdatedAt`: remove only an item still stamped so (`PROJECT_MISMATCH` otherwise).
    * @returns {Promise<Object|null>} The project after the removal, or null.
    */
-  async removeItem(projectId, itemId, { user, authorize, expectUpdatedAt }) {
+  async removeItem(projectId, itemId, { user, authorize, expectUpdatedAt, quiet = false }) {
     let stored = null;
     let found = false;
     let removed = null;
@@ -1342,6 +1385,8 @@ export class ProjectService {
         itemId
       });
     }
+    if (!quiet)
+      tellMembers(stored, project => notifyProjectDocumentsChanged(project, actorOf(user)));
     return stored;
   }
 
@@ -1646,6 +1691,7 @@ export class ProjectService {
         itemId: newId
       });
     }
+    tellMembers(stored, project => notifyProjectDocumentsChanged(project, actorOf(user)));
 
     if (mode === 'move') {
       let removed = null;
@@ -1656,11 +1702,11 @@ export class ProjectService {
           expectUpdatedAt: item.updatedAt
         });
       } catch (error) {
-        await this.removeItem(targetId, newId, { user }).catch(() => null);
+        await this.removeItem(targetId, newId, { user, quiet: true }).catch(() => null);
         throw translateError(error);
       }
       if (!removed) {
-        await this.removeItem(targetId, newId, { user }).catch(() => null);
+        await this.removeItem(targetId, newId, { user, quiet: true }).catch(() => null);
         throw new ProjectError('PROJECT_NOT_FOUND', 'Project not found');
       }
     }
@@ -1784,10 +1830,13 @@ export class ProjectService {
       throw new ProjectError('PERMISSION_DENIED', 'Admin projects have no members');
     }
     try {
-      return await this.repository.setMembers(projectId, members, {
-        actor: actorOf(user),
-        authorize
-      });
+      return tellNewMembers(
+        await this.repository.setMembers(projectId, members, {
+          actor: actorOf(user),
+          authorize
+        }),
+        user
+      );
     } catch (error) {
       throw translateError(error);
     }
@@ -1807,7 +1856,7 @@ export class ProjectService {
       throw new ProjectError('PERMISSION_DENIED', 'Admin projects have no members');
     }
     try {
-      return await this.repository.setMembers(
+      const result = await this.repository.setMembers(
         projectId,
         current => {
           const present = new Set(current.map(memberTargetKey));
@@ -1825,6 +1874,7 @@ export class ProjectService {
         },
         { actor: actorOf(user), authorize }
       );
+      return tellNewMembers(result, user);
     } catch (error) {
       throw translateError(error);
     }

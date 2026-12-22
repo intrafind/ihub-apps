@@ -80,6 +80,7 @@ import { isAdmin } from '../utils/authorization.js';
 import { sendCreated, segment } from '../utils/created.js';
 import { clientMessages } from '../services/loop/clientProjection.js';
 import { isDelegateChat } from '../services/chat/chatKinds.js';
+import { notifyShareReceived } from '../services/notifications/producers.js';
 
 const COMPONENT = 'ChatShareRoutes';
 
@@ -485,6 +486,8 @@ async function handleCreateShare(req, res, { artifactId = null } = {}) {
     ...(isArtifactShare ? { target: 'artifact', artifact, embeddable } : {})
   });
   if (!share) throw new ServiceError('CHAT_SHARING_UNAVAILABLE', 'Chat sharing is unavailable');
+  // The people it is shared with see it in their notifications; not awaited.
+  void notifyShareReceived(share, undefined, { actorId: req.user?.id });
 
   logAudit({
     req,
