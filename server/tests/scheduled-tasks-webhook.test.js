@@ -424,7 +424,13 @@ describe('task webhooks: who adds one', () => {
     await tasks.updateTask(admin, task.id, { agentId: other.id });
     assert.equal((await getScheduledTaskRepository().getTask(task.id)).webhook, undefined);
     const again = await tasks.createTaskWebhook(admin, task.id);
-    await tasks.deleteTaskWebhook(admin, task.id);
+    const stale = await refusal(tasks.deleteTaskWebhook(admin, task.id, 'wh-replaced-meanwhile'));
+    assert.equal(stale.code, 'WEBHOOK_NOT_FOUND', 'a stale removal leaves the new webhook');
+    assert.equal(
+      (await getScheduledTaskRepository().getTask(task.id)).webhook.id,
+      again.webhook.id
+    );
+    await tasks.deleteTaskWebhook(admin, task.id, again.webhook.id);
     assert.equal((await getScheduledTaskRepository().getTask(task.id)).webhook, undefined);
     assert.ok(again.webhook.id);
     await cleanup(admin);

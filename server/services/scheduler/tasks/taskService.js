@@ -2209,14 +2209,15 @@ export async function rotateTaskWebhookSecret(user, taskId, webhookId) {
  *
  * @param {Object} user
  * @param {string} taskId
+ * @param {string} webhookId - The webhook to remove; another one stays
  * @returns {Promise<void>}
  */
-export async function deleteTaskWebhook(user, taskId) {
+export async function deleteTaskWebhook(user, taskId, webhookId) {
   assertAvailable();
   const { ownerId } = await loadOwnedTask(user, taskId);
   const { task: saved } = await getScheduledTaskRepository().mutateTask(taskId, stored => {
     if (stored.ownerId !== ownerId) throw notFound();
-    if (!stored.webhook) throw webhookNotFound();
+    if (!stored.webhook || stored.webhook.id !== webhookId) throw webhookNotFound();
     delete stored.webhook;
     stored.updatedAt = new Date().toISOString();
     return stored;
