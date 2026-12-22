@@ -423,7 +423,12 @@ export default function AgentPage() {
               <AgentLessonsPanel
                 agent={agent}
                 onAgentChange={saved =>
-                  setLoaded(prev => ({ ...prev, agent: { ...prev.agent, ...saved } }))
+                  // A save that ends after the page moved to another agent changes nothing.
+                  setLoaded(prev =>
+                    prev.agent?.id === saved?.id
+                      ? { ...prev, agent: { ...prev.agent, ...saved } }
+                      : prev
+                  )
                 }
               />
             )}

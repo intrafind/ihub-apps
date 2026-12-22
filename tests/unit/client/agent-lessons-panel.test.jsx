@@ -157,6 +157,19 @@ describe('AgentLessonsPanel', () => {
     expect(approveAgentLesson).not.toHaveBeenCalled();
   });
 
+  it('shows a decision even when the list cannot be reloaded', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL]));
+    rejectAgentLesson.mockResolvedValue({ lesson: { ...PROPOSAL, status: 'rejected' } });
+    renderPanel();
+    await screen.findByText(PROPOSAL.text);
+    fetchAgentLessons.mockRejectedValue(new Error('offline'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    });
+    expect(await screen.findByText('1 decided lesson')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+  });
+
   it('looks for lessons on request and says what came of it', async () => {
     fetchAgentLessons.mockResolvedValue(lessonsWith([]));
     collectAgentLessons.mockResolvedValue({ outcome: 'no_runs', proposed: 0, found: 0, runs: 0 });

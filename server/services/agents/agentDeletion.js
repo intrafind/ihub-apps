@@ -18,7 +18,7 @@ import { getAgentChatIndex } from './agentChats.js';
 import { getAgentMemoryStore } from './agentMemory.js';
 import { getAgentChatTextIndex } from './chatSearch.js';
 import { getAgentUserSettingsStore } from './agentUserSettings.js';
-import { getAgentLessonStore } from './agentLessons.js';
+import { getAgentLessonStore, withAgentLearningLock } from './agentLessons.js';
 
 const COMPONENT = 'AgentDeletion';
 
@@ -141,6 +141,18 @@ export async function deleteAgentWithData(
       })
     );
   const deleted = await (repository || getAgentRepository()).delete(agent.id);
+  // A learning pass that was waiting for its model writes under this lease
+  // only while the agent exists: once the record is gone, this sweep removes
+  // what such a pass wrote before, and nothing comes back after it.
+  await withAgentLearningLock('lessons', agent.id, () =>
+    getAgentLessonStore().removeAgent(agent.id)
+  ).catch(error =>
+    logger.error('The lessons of a deleted agent were not removed', {
+      component: COMPONENT,
+      agentId: agent.id,
+      error: error.message
+    })
+  );
   return { deleted: Boolean(deleted), chats, tasks };
 
   async function deleteEntries(entries) {

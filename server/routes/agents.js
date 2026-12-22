@@ -618,12 +618,16 @@ export default function registerAgentRoutes(app) {
         });
       }
     }
-    const agent = await repo.create({
+    const created = await repo.create({
       owner: req.user,
       content,
       maxVersions: settings.maxVersions
     });
-    if (!agent) throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
+    if (!created) throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
+    // The nightly learning job runs as the owner from this snapshot.
+    const agent = created.content?.learning?.enabled
+      ? (await repo.refreshOwnerSnapshot(created.id, userAppOwnerSnapshot(req.user))) || created
+      : created;
     audit(req, 'create', agent);
     sendCreated(
       res,

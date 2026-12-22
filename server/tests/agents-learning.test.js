@@ -30,7 +30,8 @@ const { default: llmClient } = await import('../services/loop/LLMClient.js');
 const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
 const { getAgentChatIndex } = await import('../services/agents/agentChats.js');
 const { getAgentMemoryStore } = await import('../services/agents/agentMemory.js');
-const { getAgentLessonStore } = await import('../services/agents/agentLessons.js');
+const { getAgentLessonStore, withAgentLearningLock } =
+  await import('../services/agents/agentLessons.js');
 const { deleteAgentWithData } = await import('../services/agents/agentDeletion.js');
 const learning = await import('../services/agents/learningJob.js');
 const { settleAgentRun } = await import('../services/agents/agentRunEnd.js');
@@ -596,6 +597,43 @@ describe('agent learning: a pass', () => {
     assert.equal((await firstPass).outcome, 'nothing_found');
   });
 
+  it("refuses a pass while another worker holds the agent's pass", async () => {
+    const agent = await turnLearningOn(await newAgent());
+    const deps = { model: { id: 'house-model' }, ownerIds: [ADA.id], chats: fakeChats({}) };
+    let release;
+    const held = withAgentLearningLock(
+      'pass',
+      agent.id,
+      () => new Promise(resolve => (release = resolve))
+    );
+    await new Promise(resolve => setTimeout(resolve, 20));
+    await assert.rejects(runLearningPass(agent, { user: ADA, now: NOW }, deps), {
+      code: 'LEARNING_BUSY'
+    });
+    release();
+    await held;
+  });
+
+  it('writes nothing for an agent deleted while the model was asked', async () => {
+    const agent = await turnLearningOn(await newAgent());
+    await endedRun(agent.id, 'gone-1');
+    const llm = {
+      async complete() {
+        await deleteAgentWithData(agent, {});
+        return {
+          content: JSON.stringify({
+            lessons: [{ kind: 'instruction', text: 'Never mail.', runs: ['r1'], critical: true }]
+          })
+        };
+      }
+    };
+    const deps = { llm, model: { id: 'house-model' }, ownerIds: [ADA.id], chats: fakeChats({}) };
+    const result = await runLearningPass(agent, { user: ADA, now: NOW }, deps);
+    assert.equal(result.outcome, 'failed');
+    assert.deepEqual(await getAgentLessonStore().list(agent.id), []);
+    assert.equal((await getAgentLessonStore().getState(agent.id)).lastPassAt ?? null, null);
+  });
+
   it('nightly: only agents with learning on and an owner it can resolve', async () => {
     const on = await turnLearningOn(await newAgent(GRACE), GRACE);
     await newAgent(GRACE);
@@ -677,6 +715,38 @@ describe('agent learning: the owner decides', () => {
     assert.equal(again.body.code, 'LESSON_DECIDED');
   });
 
+  it('adds the text once when an approval is repeated after its decision was not stored', async () => {
+    const agent = await turnLearningOn(await newAgent(ADA, { instructions: 'Be brief.' }));
+    const lesson = await proposed(agent, 'instruction', 'Ask which quarter.');
+    const store = getAgentLessonStore();
+    const original = store.put;
+    let failed = false;
+    store.put = async function (doc) {
+      if (!failed && doc.status === 'approved') {
+        failed = true;
+        throw new Error('storage hiccup');
+      }
+      return original.call(this, doc);
+    };
+    try {
+      const first = await drive(route.approve, {
+        user: ADA,
+        params: { agentId: agent.id, lessonId: lesson.id }
+      });
+      assert.equal(first.statusCode, 500);
+      const retry = await drive(route.approve, {
+        user: ADA,
+        params: { agentId: agent.id, lessonId: lesson.id }
+      });
+      assert.equal(retry.statusCode, 200, JSON.stringify(retry.body));
+    } finally {
+      store.put = original;
+    }
+    const stored = await getAgentRepository().get(agent.id);
+    assert.equal(stored.content.instructions, 'Be brief.\n\nAsk which quarter.');
+    assert.equal((await store.get(agent.id, lesson.id)).status, 'approved');
+  });
+
   it('adds an approved memory entry to the owner memory', async () => {
     const agent = await turnLearningOn(await newAgent());
     await getAgentMemoryStore().put(agent.id, 'Prefers short reports', { actor: ADA });
@@ -746,6 +816,13 @@ describe('agent learning: the owner decides', () => {
     }
     const stored = await getAgentRepository().get(agent.id);
     assert.equal(stored.ownerPrincipal.userId, ADA.id, 'the nightly job can run as the owner');
+  });
+
+  it('stores the owner when an agent is created with learning on', async () => {
+    const agent = await newAgent(ADA, { learning: { enabled: true } });
+    const stored = await getAgentRepository().get(agent.id);
+    assert.equal(stored.content.learning?.enabled, true);
+    assert.equal(stored.ownerPrincipal?.userId, ADA.id, 'the nightly job can run as the owner');
   });
 
   it('deletes the lessons with the agent', async () => {

@@ -19,6 +19,7 @@ import { randomBytes } from 'node:crypto';
 import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
+import { ServiceError } from '../../utils/ServiceError.js';
 
 /** Namespace of the lessons. */
 export const AGENT_LESSONS_NAMESPACE = RUNTIME_NAMESPACES.agentLessons;
@@ -196,4 +197,42 @@ export function getAgentLessonStore() {
     cached = new AgentLessonStore({ documents: readFacet(provider, 'documents') });
   }
   return cached;
+}
+
+/** How long a decision or a pass's last step waits for the other to finish. */
+const LESSONS_LOCK = { ttlMs: 30_000, waitMs: 10_000 };
+
+/**
+ * Run `fn` holding one of the agent's learning leases, across the workers
+ * that share the storage. `lessons` covers every change of the agent's
+ * lessons: a pass's writes, an owner's decision and the deletion of the
+ * agent. `pass` covers a whole learning pass, so two passes of one agent never
+ * run at once. Without a lock facet (tests with a bare store) `fn` runs alone.
+ *
+ * @template T
+ * @param {'lessons'|'pass'} kind
+ * @param {string} agentId
+ * @param {() => Promise<T>} fn
+ * @param {Object} [options]
+ * @param {number} [options.waitMs] - How long to wait for the lease
+ * @returns {Promise<T>}
+ * @throws {ServiceError} `LEARNING_BUSY` when the lease stayed held
+ */
+export async function withAgentLearningLock(kind, agentId, fn, { waitMs } = {}) {
+  let locks = null;
+  try {
+    locks = readFacet(getStorage(), 'locks');
+  } catch {
+    locks = null;
+  }
+  if (!locks || typeof locks.withLock !== 'function') return fn();
+  try {
+    return await locks.withLock(`agent-learning-${kind}:${agentId}`, fn, {
+      ...LESSONS_LOCK,
+      ...(waitMs !== undefined ? { waitMs } : {})
+    });
+  } catch (error) {
+    if (error?.code !== 'LOCK_TIMEOUT') throw error;
+    throw new ServiceError('LEARNING_BUSY', 'The agent is looking for lessons already');
+  }
 }
