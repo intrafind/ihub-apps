@@ -65,6 +65,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'stream.outcome',
   'upload.outcome',
   'upload.kind',
+  // website searches of the project URL picker: SITE_CRAWL_OUTCOMES
+  'crawl.outcome',
+  'crawl.continued',
   'source.type',
   'config.file',
   'feedback.rating',
@@ -222,6 +225,7 @@ let authEventCounter = null;
 let rateLimitHitsCounter = null;
 let streamOutcomeCounter = null;
 let uploadCounter = null;
+let siteCrawlCounter = null;
 let uploadSizeHistogram = null;
 let configReloadCounter = null;
 let configReloadDurationHistogram = null;
@@ -462,6 +466,11 @@ export function initializeMetrics(meterSource) {
   uploadCounter = meter.createCounter('ihub.upload.requests', {
     description: 'File upload requests by kind and outcome',
     unit: '{upload}'
+  });
+
+  siteCrawlCounter = meter.createCounter('ihub.projects.site_crawls', {
+    description: 'Website searches of the project URL picker by outcome',
+    unit: '{crawl}'
   });
 
   uploadSizeHistogram = meter.createHistogram('ihub.upload.size', {
@@ -1098,6 +1107,38 @@ export function recordUpload(kind, outcome, sizeBytes) {
     }
   } catch (error) {
     logger.warn('Failed to record upload', { component: 'Telemetry', error: error.message });
+  }
+}
+
+/** How a website search of the project URL picker can end. */
+export const SITE_CRAWL_OUTCOMES = Object.freeze([
+  'complete',
+  'stopped_early',
+  'blocked',
+  'cancelled',
+  'expired',
+  'error'
+]);
+
+/**
+ * Record a website search of the project URL picker.
+ *
+ * @param {string} outcome - One of {@link SITE_CRAWL_OUTCOMES}; `stopped_early`:
+ *   the page or time limit ended it, and it can be continued
+ * @param {{continued?: boolean}} [options] - It continued an earlier search
+ */
+export function recordSiteCrawl(outcome, { continued = false } = {}) {
+  if (!siteCrawlCounter) return;
+  try {
+    siteCrawlCounter.add(
+      1,
+      filterMetricLabels({
+        'crawl.outcome': SITE_CRAWL_OUTCOMES.includes(outcome) ? outcome : 'error',
+        'crawl.continued': continued ? 'true' : 'false'
+      })
+    );
+  } catch (error) {
+    logger.warn('Failed to record a site crawl', { component: 'Telemetry', error: error.message });
   }
 }
 

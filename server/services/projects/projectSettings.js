@@ -55,6 +55,7 @@ import {
   MIN_EXTRACTION_MEMORY_MB,
   MIN_EXTRACTION_TIMEOUT_MS,
   MAX_CACHE_HEAP_SHARE,
+  MAX_CRAWL_PAGES_CEILING,
   MAX_FILES_CEILING,
   MAX_INDEX_CACHE_ENTRIES,
   MAX_MEMBERS,
@@ -76,7 +77,8 @@ export const DEFAULT_PROJECT_SETTINGS = Object.freeze({
     maxFiles: 100,
     maxFileBytes: 20 * 1024 * 1024,
     maxProjectBytes: 500 * 1024 * 1024,
-    maxProjectsPerUser: 20
+    maxProjectsPerUser: 20,
+    maxCrawlPages: 200
   }),
   sharing: Object.freeze({
     allowUsers: true,
@@ -147,7 +149,7 @@ function readOptionalPositive(value) {
  *
  * @param {Object} [platformConfig] - Platform configuration.
  * @returns {{tierPolicy: string, defaultAppId: string, limits: {maxFiles: number, maxFileBytes: number,
- *   maxProjectBytes: number, maxProjectsPerUser: number}, sharing: {allowUsers: boolean,
+ *   maxProjectBytes: number, maxProjectsPerUser: number, maxCrawlPages: number}, sharing: {allowUsers: boolean,
  *   allowGroups: boolean, allowEveryone: boolean, allowCatalog: boolean}, retentionDays: number,
  *   loadAllMaxTokens: number|null, knowledgeModes: string[], refreshTtl: number|'never',
  *   refreshMode: 'auto'|'onDemand', refreshIdleDays: number, kinds: Object<string, boolean>, encryption: {keyProvider: string},
@@ -179,6 +181,11 @@ export function projectSettings(platformConfig) {
       maxProjectsPerUser: Math.max(
         0,
         Math.floor(readNumber(limits.maxProjectsPerUser, defaults.limits.maxProjectsPerUser))
+      ),
+      // Pages one website search of the URL picker lists, "Find more" included.
+      maxCrawlPages: Math.min(
+        MAX_CRAWL_PAGES_CEILING,
+        readPositive(limits.maxCrawlPages, defaults.limits.maxCrawlPages)
       )
     },
     sharing: {

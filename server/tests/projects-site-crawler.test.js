@@ -23,6 +23,7 @@ import {
   readBoundedBytes,
   robotsAllows
 } from '../services/projects/siteCrawler.js';
+import { readSitemapPages } from '../services/projects/siteMapPages.js';
 import { dropRawTextElements } from '../services/pageReader/pageContent.js';
 import {
   configureExtractionPool,
@@ -540,5 +541,151 @@ describe('crawlSite', () => {
     assert.deepEqual(result.pages, [
       { url: 'https://x.com/file', title: 'file', depth: 0, type: 'document' }
     ]);
+  });
+});
+
+describe('continuing a crawl', () => {
+  /** A crawl continued until nothing is left, through JSON as the hand-over stores it. */
+  async function crawlAll(params, deps) {
+    const results = [];
+    let resume = null;
+    do {
+      const result = await crawlSite({ ...params, resume }, deps);
+      results.push(result);
+      resume = result.state ? JSON.parse(JSON.stringify(result.state)) : null;
+    } while (resume && results.length < 20);
+    return results;
+  }
+
+  const numbered = count => {
+    const links = Array.from({ length: count }, (_, index) => `p${index}`);
+    const pages = { 'https://x.com/': page('Home', links) };
+    for (const link of links) pages[`https://x.com/${link}`] = page(link, [`${link}/sub`]);
+    for (const link of links) pages[`https://x.com/${link}/sub`] = page(`${link} sub`, []);
+    return pages;
+  };
+
+  it('goes on after the page limit, reads nothing twice and finds what one crawl finds', async () => {
+    const { deps, fetched } = fakeSite(numbered(10));
+    const params = { url: 'https://x.com/', maxDepth: 2 };
+    const whole = await crawlSite({ ...params, maxPages: 50 }, fakeSite(numbered(10)).deps);
+    assert.equal(whole.state, undefined, 'a crawl that saw everything has nothing to continue');
+    const parts = await crawlAll({ ...params, maxPages: 4 }, deps);
+    assert.deepEqual(
+      parts.map(part => part.listed),
+      [4, 8, 12, 16, 20, 21]
+    );
+    assert.deepEqual(parts.flatMap(urlsOf), urlsOf(whole));
+    assert.equal(new Set(fetched).size, fetched.length, 'no page is fetched twice');
+  });
+
+  it('reads the pages again whose fetch the deadline cancelled', async () => {
+    const { deps } = fakeSite(numbered(3));
+    const hanging = (url, options) =>
+      url === 'https://x.com/p1'
+        ? new Promise((resolve, reject) => {
+            options.signal.addEventListener('abort', () => reject(new Error('aborted')));
+          })
+        : deps.fetchPage(url, options);
+    const first = await crawlSite(
+      { url: 'https://x.com/', maxDepth: 1 },
+      { ...deps, fetchPage: hanging, deadlineMs: 100 }
+    );
+    assert.deepEqual(urlsOf(first), ['https://x.com/', 'https://x.com/p0', 'https://x.com/p2']);
+    const second = await crawlSite({ url: 'https://x.com/', resume: first.state }, deps);
+    assert.deepEqual(urlsOf(second), ['https://x.com/p1']);
+    assert.equal(second.state, undefined);
+  });
+
+  it('counts the links seen when the site has no sitemap', async () => {
+    const { deps } = fakeSite(numbered(10));
+    const result = await crawlSite({ url: 'https://x.com/', maxPages: 3 }, deps);
+    // The start page, its 10 links, and the links of the two pages read.
+    assert.deepEqual(result.siteSize, { pages: 13, basis: 'links', atLeast: true });
+  });
+
+  it('takes the size from the sitemap and goes on to the pages only it names', async () => {
+    const pages = {
+      'https://x.com/': page('Home', ['a']),
+      'https://x.com/a': page('A', []),
+      'https://x.com/lost': page('Lost', []),
+      'https://x.com/deep/er': page('Deep', [])
+    };
+    const { deps } = fakeSite(pages, { robots: 'User-agent: *\nDisallow: /secret' });
+    const readSitemap = async () => ({
+      urls: [...Object.keys(pages), 'https://x.com/secret', 'https://x.com/gone'],
+      more: 0,
+      complete: true
+    });
+    const parts = await crawlAll({ url: 'https://x.com/', maxPages: 10 }, { ...deps, readSitemap });
+    assert.deepEqual(parts.map(urlsOf), [
+      ['https://x.com/', 'https://x.com/a'],
+      ['https://x.com/lost', 'https://x.com/deep/er']
+    ]);
+    assert.deepEqual(parts[0].siteSize, { pages: 5, basis: 'sitemap', atLeast: false });
+    assert.equal(parts[0].truncated, false, 'every link in reach was followed');
+    // The dead page is not asked for again.
+    assert.deepEqual(parts[1].siteSize, { pages: 4, basis: 'sitemap', atLeast: false });
+  });
+
+  it('lists the pages of a site whose sitemap cannot be read', async () => {
+    const { deps } = fakeSite(numbered(2));
+    const readSitemap = async () => {
+      throw new Error('broken');
+    };
+    const result = await crawlSite(
+      { url: 'https://x.com/', maxDepth: 1 },
+      { ...deps, readSitemap }
+    );
+    assert.equal(result.pages.length, 3);
+    assert.equal(result.siteSize, undefined);
+  });
+});
+
+describe('readSitemapPages', () => {
+  const sitemap = urls =>
+    `<urlset>${urls.map(url => `<url><loc>${url}</loc></url>`).join('')}</urlset>`;
+  const read = (scope, files, robots = null) =>
+    readSitemapPages(scope, robots, { fetchText: async url => files[url] ?? null });
+
+  it('names the pages in the scope, under the origin the crawl reads', async () => {
+    const found = await read(
+      { origin: 'https://www.x.com', path: '/docs/' },
+      {
+        'https://www.x.com/map.xml': sitemap([
+          'https://www.x.com/docs/a',
+          'http://x.com/docs/b',
+          'https://www.x.com/blog/c',
+          'https://other.com/docs/d'
+        ])
+      },
+      'Sitemap: https://www.x.com/map.xml'
+    );
+    assert.deepEqual(found.urls.sort(), ['https://www.x.com/docs/a', 'https://www.x.com/docs/b']);
+    assert.equal(found.complete, true);
+  });
+
+  it('is null without a sitemap, or when it names nothing in the scope', async () => {
+    const scope = { origin: 'https://x.com', path: '/docs/' };
+    assert.equal(await read(scope, {}), null);
+    assert.equal(
+      await read(scope, { 'https://x.com/sitemap.xml': sitemap(['https://x.com/blog']) }),
+      null
+    );
+  });
+
+  it('says when a file of the sitemap could not be read', async () => {
+    const found = await read(
+      { origin: 'https://x.com', path: null },
+      {
+        'https://x.com/index.xml':
+          '<sitemapindex><sitemap><loc>https://x.com/1.xml</loc></sitemap>' +
+          '<sitemap><loc>https://x.com/2.xml</loc></sitemap></sitemapindex>',
+        'https://x.com/1.xml': sitemap(['https://x.com/a'])
+      },
+      'Sitemap: https://x.com/index.xml'
+    );
+    assert.deepEqual(found.urls, ['https://x.com/a']);
+    assert.equal(found.complete, false);
   });
 });

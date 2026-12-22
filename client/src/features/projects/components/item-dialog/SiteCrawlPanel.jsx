@@ -1,18 +1,38 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
 import { comparableUrl } from '../../utils/projectItems';
 import CheckableList from './CheckableList';
 import { HINT_CLASS, INPUT_CLASS, LABEL_CLASS, SECONDARY_BUTTON } from './dialogStyles';
 
-/** Choices of the crawl options (the server's bounds: 200 pages, depth 3). */
+/** Choices of the crawl options; the admin's limit cuts the pages (depth 3 is the server's bound). */
 const DEPTH_CHOICES = [1, 2, 3];
-const PAGE_CHOICES = [25, 50, 100, 200];
+const PAGE_CHOICES = [25, 50, 100, 200, 500];
 const DEFAULT_DEPTH = 2;
 const DEFAULT_MAX_PAGES = 50;
+
+/** The server's default of `limits.maxCrawlPages`. */
+const DEFAULT_PAGE_LIMIT = 200;
+
+/** The choices of "At most": those below the admin's limit, and the limit itself. */
+function pageChoices(limit) {
+  return [...PAGE_CHOICES.filter(choice => choice < limit), limit];
+}
+
+/**
+ * The search with the pages of one more request. Each page names the crawl that
+ * read it (`crawlId`), which the server stores it from.
+ */
+function withFoundPages(found, outcome) {
+  const known = new Set((found.pages || []).map(page => page.url));
+  const fresh = (outcome.pages || [])
+    .filter(page => !known.has(page.url))
+    .map(page => (outcome.crawlId ? { ...page, crawlId: outcome.crawlId } : page));
+  return { ...found, ...outcome, pages: [...(found.pages || []), ...fresh] };
+}
 
 /** The part of a site a crawl searched, as an address: `https://x.com/docs/…`. */
 function scopeLabel(scope) {
@@ -25,7 +45,8 @@ function scopeLabel(scope) {
  * "Find more pages" in the URL tab, behind a disclosure so the one-page flow
  * stays short: follows the links of the page in the URL field that stay on
  * the same website, lists the pages found, and lets the user tick the ones
- * to add — each becomes its own URL item.
+ * to add — each becomes its own URL item. It says how large the website is, and
+ * "Find more" goes on where the search stopped, up to the admin's limit.
  *
  * The list belongs to the URL it was found for: a crawl that answers after
  * the URL was edited is dropped, and editing the URL clears the list (the
@@ -35,9 +56,12 @@ function scopeLabel(scope) {
  * @param {Object} props
  * @param {string} props.url - The URL in the field.
  * @param {(url: string, options: {maxPages: number, maxDepth: number, samePath: boolean,
- *   otherHostDocuments: boolean})
+ *   otherHostDocuments: boolean}|{maxPages: number, continueFrom: string},
+ *   request: {signal: AbortSignal})
  *   => Promise<{ok: boolean, pages?: Array<Object>, truncated?: boolean,
- *   robotsExcluded?: number, scope?: Object, error?: string}>} props.crawlUrl
+ *   robotsExcluded?: number, scope?: Object, more?: boolean, limitReached?: boolean,
+ *   siteSize?: {pages: number, basis: 'sitemap'|'links', atLeast: boolean},
+ *   crawlId?: string, error?: string, code?: string}>} props.crawlUrl
  * @param {(error: Error) => string} props.errorMessage
  * @param {Array<{url: string, title?: string, crawlId?: string}>} props.selected - The
  *   picked pages, each with the crawl that read it
@@ -46,6 +70,8 @@ function scopeLabel(scope) {
  * @param {Set<string>} [props.existingUrls] - `comparableUrl` forms of the
  *   URLs the project has already.
  * @param {number} [props.remaining=Infinity] - Items the project still takes.
+ * @param {number} [props.maxPagesLimit=200] - Most pages a search may list, "Find more"
+ *   included (`limits.maxCrawlPages`).
  * @param {boolean} [props.busy=false] - The picked pages are being added.
  * @returns {JSX.Element}
  */
@@ -58,6 +84,7 @@ function SiteCrawlPanel({
   onPreview,
   existingUrls,
   remaining = Infinity,
+  maxPagesLimit = DEFAULT_PAGE_LIMIT,
   busy = false
 }) {
   const { t, i18n } = useTranslation();
@@ -65,6 +92,9 @@ function SiteCrawlPanel({
   const [open, setOpen] = useState(selected.length > 0);
   const [depth, setDepth] = useState(DEFAULT_DEPTH);
   const [maxPages, setMaxPages] = useState(DEFAULT_MAX_PAGES);
+  const choices = pageChoices(maxPagesLimit);
+  // The limit may arrive after the default was taken.
+  const wanted = Math.min(maxPages, maxPagesLimit);
   const [samePath, setSamePath] = useState(true);
   const [otherHostDocuments, setOtherHostDocuments] = useState(false);
   const [crawl, setCrawl] = useState(null);
@@ -78,22 +108,67 @@ function SiteCrawlPanel({
     setFilter('');
   }
 
-  const run = async () => {
+  // Editing the address or closing the dialog ends the search that is running.
+  const controllerRef = useRef(null);
+  useEffect(() => () => controllerRef.current?.abort(), [url]);
+
+  /**
+   * Search for pages: from the start, or (`more`) on from where the last search
+   * stopped. One request reads for 25 seconds at most, so a search that has not
+   * found as many pages as asked for goes on with further requests, and the list
+   * grows with each.
+   */
+  const run = async ({ more = false } = {}) => {
     const start = url.trim();
     if (!start || crawl?.loading) return;
-    setCrawl({ loading: true, url: start });
-    let outcome;
-    try {
-      outcome = await crawlUrl(start, {
-        maxPages,
-        maxDepth: depth,
-        samePath,
-        otherHostDocuments
-      });
-    } catch (err) {
-      outcome = { ok: false, error: errorMessage(err) };
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    const { signal } = controller;
+    const publish = next =>
+      setCrawl(current => (current?.controller === controller ? { ...next, controller } : current));
+    let found = more ? { ...crawl, moreError: null } : { url: start };
+    setCrawl({ ...found, loading: true, controller });
+    let added = 0;
+    for (;;) {
+      let outcome;
+      try {
+        outcome = await crawlUrl(
+          start,
+          found.crawlId
+            ? { continueFrom: found.crawlId, maxPages: wanted - added }
+            : { maxPages: wanted, maxDepth: depth, samePath, otherHostDocuments },
+          { signal }
+        );
+      } catch (err) {
+        outcome = { ok: false, error: errorMessage(err) };
+      }
+      if (signal.aborted) break;
+      if (!outcome.ok) {
+        // What was found stays; a search that expired cannot be continued.
+        found = found.ok
+          ? {
+              ...found,
+              moreError: outcome.error,
+              more: outcome.code !== 'CRAWL_EXPIRED' && found.more
+            }
+          : { ...outcome, url: start, failed: true };
+        break;
+      }
+      found = withFoundPages(found, outcome);
+      const count = outcome.pages?.length || 0;
+      added += count;
+      // The first search ends with the links it followed; "Find more" also goes on
+      // to the pages only the website's sitemap names.
+      const goesOn = found.more && (more || outcome.truncated);
+      if (count === 0 || added >= wanted || !goesOn) break;
+      publish({ ...found, loading: true });
     }
-    setCrawl(current => (current?.url === start ? { ...outcome, url: start } : current));
+    publish({ ...found, loading: false });
+  };
+
+  const stop = () => {
+    controllerRef.current?.abort();
+    setCrawl(current => current && { ...current, loading: false });
   };
 
   const pages = useMemo(() => (crawl?.ok ? crawl.pages || [] : []), [crawl]);
@@ -117,7 +192,7 @@ function SiteCrawlPanel({
   const pickOf = page => ({
     url: page.url,
     title: page.title,
-    ...(crawl?.crawlId ? { crawlId: crawl.crawlId } : {})
+    ...(page.crawlId ? { crawlId: page.crawlId } : {})
   });
   const toggle = page => {
     onSelectedChange(
@@ -144,7 +219,15 @@ function SiteCrawlPanel({
   // changes, so the change is read out.
   let status = '';
   if (crawl?.loading) {
-    status = t('projects.addItem.crawling', 'Finding pages...');
+    status =
+      pages.length > 0
+        ? t('projects.addItem.crawlingFound', {
+            count: pages.length,
+            found: formatCount(pages.length),
+            defaultValue_one: 'Finding pages... {{found}} found so far',
+            defaultValue_other: 'Finding pages... {{found}} found so far'
+          })
+        : t('projects.addItem.crawling', 'Finding pages...');
   } else if (crawl?.ok) {
     status = t('projects.addItem.crawlSummary', '{{selected}} of {{total}} pages selected', {
       selected: formatCount(selected.length),
@@ -164,6 +247,23 @@ function SiteCrawlPanel({
         defaultValue_other: '{{count}} more fit into the project'
       })}`;
     }
+  }
+
+  // How large the searched part of the website is, while there is more of it.
+  const unfinished = crawl?.ok && (crawl.more || crawl.limitReached);
+  let sizeText = '';
+  if (unfinished && crawl.siteSize) {
+    const counts = {
+      found: formatCount(crawl.listed ?? pages.length),
+      total: formatCount(crawl.siteSize.pages)
+    };
+    sizeText = crawl.siteSize.atLeast
+      ? t(
+          'projects.addItem.crawlSizeAtLeast',
+          '{{found}} of at least {{total}} pages found.',
+          counts
+        )
+      : t('projects.addItem.crawlSize', '{{found}} of about {{total}} pages found.', counts);
   }
 
   return (
@@ -219,13 +319,17 @@ function SiteCrawlPanel({
             </label>
             <select
               id={`${panelId}-pages`}
-              value={maxPages}
+              value={wanted}
               onChange={e => setMaxPages(Number(e.target.value))}
               className={INPUT_CLASS}
             >
-              {PAGE_CHOICES.map(choice => (
+              {choices.map(choice => (
                 <option key={choice} value={choice}>
-                  {t('projects.addItem.crawlPagesOption', '{{count}} pages', { count: choice })}
+                  {t('projects.addItem.crawlPagesOption', {
+                    count: choice,
+                    defaultValue_one: '{{count}} page',
+                    defaultValue_other: '{{count}} pages'
+                  })}
                 </option>
               ))}
             </select>
@@ -261,14 +365,6 @@ function SiteCrawlPanel({
           </button>
         </div>
 
-        {crawl && !crawl.loading && !crawl.ok && (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-            {t('projects.addItem.crawlFailed', 'The website cannot be read: {{error}}', {
-              error: crawl.error || ''
-            })}
-          </p>
-        )}
-
         {crawl?.ok && (
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -296,6 +392,55 @@ function SiteCrawlPanel({
               {t('projects.addItem.crawlSelectNone', 'Select none')}
             </button>
           </div>
+        )}
+
+        {(crawl?.loading || unfinished) && (
+          <div className="flex flex-wrap items-center gap-3 rounded-md bg-surface-sunken px-3 py-2">
+            <p className="flex-1 min-w-[12rem] text-sm text-fg">
+              {sizeText && <span className="font-medium">{sizeText} </span>}
+              {!crawl.loading &&
+                crawl.limitReached &&
+                t(
+                  'projects.addItem.crawlLimit',
+                  'A search lists at most {{limit}} pages; an administrator can raise this. For the rest, start from a deeper address.',
+                  { limit: formatCount(maxPagesLimit) }
+                )}
+              {crawl.loading &&
+                !sizeText &&
+                t(
+                  'projects.addItem.crawlPatience',
+                  'Large websites take a while. You can stop at any time and keep what was found.'
+                )}
+            </p>
+            {crawl.loading ? (
+              <button type="button" onClick={stop} className={SECONDARY_BUTTON}>
+                {t('projects.addItem.crawlStop', 'Stop')}
+              </button>
+            ) : (
+              crawl.more && (
+                <button
+                  type="button"
+                  onClick={() => void run({ more: true })}
+                  disabled={busy}
+                  className={SECONDARY_BUTTON}
+                >
+                  {t('projects.addItem.crawlMore', 'Find more')}
+                </button>
+              )
+            )}
+          </div>
+        )}
+
+        {(crawl?.failed || crawl?.moreError) && (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {crawl.failed
+              ? t('projects.addItem.crawlFailed', 'The website cannot be read: {{error}}', {
+                  error: crawl.error || ''
+                })
+              : t('projects.addItem.crawlMoreFailed', 'The search could not go on: {{error}}', {
+                  error: crawl.moreError
+                })}
+          </p>
         )}
 
         <p
@@ -330,6 +475,8 @@ function SiteCrawlPanel({
                   )}`}
                 {crawl.truncated &&
                   !crawl.blocked &&
+                  !crawl.loading &&
+                  !unfinished &&
                   ` ${t(
                     'projects.addItem.crawlTruncated',
                     'The search stopped at its limit; raise it or start from a deeper address to find more.'

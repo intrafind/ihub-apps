@@ -25,7 +25,7 @@ import { authenticatedOnly } from '../middleware/authRequired.js';
 import { requireFeature } from '../featureRegistry.js';
 import { logAudit } from '../services/AuditLogService.js';
 import { auditItemName } from '../services/projects/projectAudit.js';
-import { recordUpload } from '../telemetry/metrics.js';
+import { recordSiteCrawl, recordUpload } from '../telemetry/metrics.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { assertValidId } from '../utils/pathSecurity.js';
@@ -565,7 +565,8 @@ export function registerProjectPickerRoutes(app) {
 
   // The pages of a site below a start URL, for picking several at once. One
   // crawl per user at a time (per server process), cancelled when the client
-  // goes away.
+  // goes away. `continueFrom` goes on where an earlier crawl of the caller
+  // stopped, up to the admin's `limits.maxCrawlPages` for all of them together.
   app.post(route('/url/_crawl'), ...gate, async (req, res) => {
     const parsed = urlCrawlSchema.safeParse(req.body || {});
     if (!parsed.success) throw new ServiceError('BAD_REQUEST', 'A http(s) URL is required');
@@ -579,23 +580,81 @@ export function registerProjectPickerRoutes(app) {
       });
     }
     crawlsRunning.add(userId);
+    const { continueFrom, maxPages, ...options } = parsed.data;
+    const { maxCrawlPages } = projectSettings(platformOf()).limits;
+    const continued = continueFrom !== undefined;
     const controller = new AbortController();
     res.on('close', () => {
       if (!res.writableEnded) controller.abort();
     });
     try {
-      const { crawlSite } = await import('../services/projects/siteCrawler.js');
-      const { keepCrawledPage, newCrawlId } = await import('../services/projects/crawlHandover.js');
+      const { CRAWL_DEFAULT_MAX_PAGES, CRAWL_STATE_VERSION, crawlSite, normalizeCrawlUrl } =
+        await import('../services/projects/siteCrawler.js');
+      const { readSitemapPages } = await import('../services/projects/siteMapPages.js');
+      const { keepCrawlState, keepCrawledPage, newCrawlId, readCrawlState } =
+        await import('../services/projects/crawlHandover.js');
+      let resume = null;
+      if (continued) {
+        resume = await readCrawlState({ ownerId: userId, crawlId: continueFrom });
+        const same =
+          resume?.version === CRAWL_STATE_VERSION &&
+          resume.start === normalizeCrawlUrl(options.url);
+        if (!same) {
+          recordSiteCrawl('expired', { continued });
+          // api-guidelines-ignore: a URL check, preview or crawl answers 200 with its outcome (`ok`): that it failed is the result
+          return res.status(200).json({
+            ok: false,
+            code: 'CRAWL_EXPIRED',
+            error: 'This search is no longer available. Start it again.'
+          });
+        }
+      }
+      const room = maxCrawlPages - (resume?.listed || 0);
+      if (room <= 0) {
+        // The admin's limit is reached (or was lowered): nothing more to list.
+        // api-guidelines-ignore: a URL check, preview or crawl answers 200 with its outcome (`ok`): that it failed is the result
+        return res.json({
+          ok: true,
+          pages: [],
+          truncated: true,
+          robotsExcluded: resume.robotsExcluded,
+          scope: resume.scope,
+          listed: resume.listed,
+          more: false,
+          limitReached: true
+        });
+      }
       // Every page the crawl reads is kept for the add step (#3622): a picked
       // page added with this `crawlId` is stored without another fetch.
       const crawlId = newCrawlId();
-      const result = await crawlSite(
-        { ...parsed.data, signal: controller.signal },
-        { keepPage: page => keepCrawledPage({ ownerId: userId, crawlId, ...page }) }
+      const { state, ...result } = await crawlSite(
+        {
+          ...options,
+          maxPages: Math.min(maxPages ?? CRAWL_DEFAULT_MAX_PAGES, room),
+          signal: controller.signal,
+          resume
+        },
+        {
+          keepPage: page => keepCrawledPage({ ownerId: userId, crawlId, ...page }),
+          readSitemap: readSitemapPages
+        }
       );
+      if (controller.signal.aborted) {
+        recordSiteCrawl('cancelled', { continued });
+        return;
+      }
+      const limitReached = Boolean(state) && result.listed >= maxCrawlPages;
+      const more =
+        Boolean(state) &&
+        !limitReached &&
+        (await keepCrawlState({ ownerId: userId, crawlId, state }));
+      recordSiteCrawl(result.blocked ? 'blocked' : state ? 'stopped_early' : 'complete', {
+        continued
+      });
       // api-guidelines-ignore: a URL check, preview or crawl answers 200 with its outcome (`ok`): that it failed is the result
-      if (!controller.signal.aborted) res.json({ ok: true, ...result, crawlId });
+      res.json({ ok: true, ...result, more, limitReached, crawlId });
     } catch (error) {
+      recordSiteCrawl(controller.signal.aborted ? 'cancelled' : 'error', { continued });
       if (!controller.signal.aborted) {
         // api-guidelines-ignore: a URL check, preview or crawl answers 200 with its outcome (`ok`): that it failed is the result
         res.status(200).json({

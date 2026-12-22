@@ -1143,8 +1143,8 @@ several pages of a website:
   `https://example.com/#top`). No more pages can be ticked than the project's item limit leaves
   room for; the list says how many more fit.
   - **Link depth** (1–3) is how many links away from the start page the search goes.
-  - **At most** caps the list (25–200 pages); when the cap or the 25-second time limit stops the
-    search, the list says so.
+  - **At most** is how many pages one search lists: from 25 up to the limit your administrator sets
+    (200 by default, see [Large websites](#large-websites)).
   - **Stay in this part of the website** keeps the search in the start page's folder. The start
     page counts as read after redirects, so `https://example.com` that answers from
     `https://www.example.com/` searches `www.example.com`. From a page such as
@@ -1171,12 +1171,33 @@ several pages of a website:
 
 ![Find more pages of this website: the pages found on the site, ticked to be added as separate items](assets/screenshots/project-add-web-crawl.png)
 
+#### Large websites
+
+While there is more to find, the list says how large the website is, for example "200 of about 1,340
+pages found".
+
+- The number comes from the website's sitemap, for the part of the website that is searched. A
+  website without a sitemap shows "at least", counted from the links seen so far.
+- **Find more** goes on where the search stopped. It lists as many pages again as **At most** says.
+  First it follows the links that are left; then it reads the pages that only the sitemap names,
+  whatever the link depth.
+- **Stop** ends a running search and keeps the pages found. You can go on with **Find more** within
+  an hour.
+- While pages are added, the dialog shows how far it is. **Stop adding** keeps the pages added so far
+  and leaves the rest ticked.
+
+An administrator raises the limits in **Admin → Projects → Project settings**: **Pages per website
+search** (`projects.limits.maxCrawlPages`) and **Items per project** (`projects.limits.maxFiles`),
+each up to 1,000. When a search reaches the limit, start another one from a deeper address, such as
+`https://example.com/docs/`.
+
 The search runs on the server with the same protections as the page reader: no private or internal
 addresses (unless the host is in `ssl.domainWhitelist` or `ssrf.allowedHosts`), every redirect checked, certificate checks
 skipped only for hosts in `ssl.domainWhitelist`, and at most 2 MB read per page. It reads on its own
 request queue (`project_crawl`, `requestConcurrency` slots), so a search does not hold up the page
 reads of chats. A user runs one search at a time, and a search stops when the browser stops
-waiting for it.
+waiting for it. One request reads for 25 seconds at most; the dialog sends further requests until the
+search has listed as many pages as asked for.
 
 ### Linking documents from other projects
 
@@ -1586,7 +1607,8 @@ would go past it.
       "maxFiles": 100,
       "maxFileBytes": 20971520,
       "maxProjectBytes": 524288000,
-      "maxProjectsPerUser": 20
+      "maxProjectsPerUser": 20,
+      "maxCrawlPages": 200
     },
     "sharing": {
       "allowUsers": true,
@@ -1610,10 +1632,11 @@ would go past it.
 
 | Key                         | Default             | Meaning                                                                                                  |
 | --------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------- |
-| `limits.maxFiles`           | `100`               | Items per project, every kind counted. A saved iFinder search counts as its results (`maxResults`, 10 when not set), every other item as one. At most 200 (the document cap of an iFinder smart collection). |
+| `limits.maxFiles`           | `100`               | Items per project, every kind counted. A saved iFinder search counts as its results (`maxResults`, 10 when not set), every other item as one. At most 1,000; iFinder documents and saved searches at most 200 of them, because they are read live for every reader. In a project with 1,000 items, adding an item takes longer than in one with 100 (about 0.15 instead of 0.04 seconds in our test). |
 | `limits.maxFileBytes`       | `20971520` (20 MB)  | Size of one uploaded or picked file.                                                                     |
 | `limits.maxProjectBytes`    | `524288000` (500 MB) | Sum of the original file sizes in one project.                                                          |
 | `limits.maxProjectsPerUser` | `20`                | User projects one person may own; 0 or less means no limit. Admin projects do not count.                 |
+| `limits.maxCrawlPages`      | `200`               | Pages one website search lists, continued searches included. At most 1,000.                              |
 | `sharing.allowUsers`        | `true`              | Users may share with individual users.                                                                   |
 | `sharing.allowGroups`       | `true`              | Users may share with groups.                                                                             |
 | `sharing.allowEveryone`     | `false`             | Users may share with everyone signed in.                                                                 |
@@ -1880,7 +1903,7 @@ Picker helpers, needing the `projects` flag and a signed-in user:
 | `GET`  | `/api/projects/pickers/pages`           | iHub pages you may read, with their languages.                  |
 | `POST` | `/api/projects/pickers/url/_check`       | Check a URL `{ url }` before adding it.                         |
 | `POST` | `/api/projects/pickers/url/_preview`    | The text a URL `{ url }` gives the model, before it is added.   |
-| `POST` | `/api/projects/pickers/url/_crawl`       | Pages of a site: `{ url, maxPages?, maxDepth?, samePath?, otherHostDocuments? }` (`otherHostDocuments`: also list documents on other hosts). |
+| `POST` | `/api/projects/pickers/url/_crawl`       | Pages of a site: `{ url, maxPages?, maxDepth?, samePath?, otherHostDocuments? }` (`otherHostDocuments`: also list documents on other hosts). The response has `pages`, `crawlId`, `listed` (pages listed so far), `siteSize` (`{ pages, basis: "sitemap" \| "links", atLeast }`), `more` and `limitReached`. While `more` is true, `{ url, continueFrom: crawlId, maxPages? }` goes on for an hour; later it returns `ok: false` with `code: "CRAWL_EXPIRED"`. |
 | `GET`  | `/api/projects/pickers/cloud`           | The enabled cloud storage providers.                            |
 
 ### Admin API

@@ -23,6 +23,7 @@ import {
   projectSettings,
   projectsClientConfig
 } from '../services/projects/projectSettings.js';
+import { MAX_CRAWL_PAGES_CEILING } from '../services/projects/projectConstants.js';
 import {
   enabledItemKinds,
   getItemKind,
@@ -200,9 +201,14 @@ describe('admin projects', () => {
 
 describe('settings', () => {
   it('clamps the files limit to the hard ceiling and applies defaults', () => {
-    const s = projectSettings({ projects: { limits: { maxFiles: 500, maxProjectsPerUser: -3 } } });
+    const s = projectSettings({ projects: { limits: { maxFiles: 5000, maxProjectsPerUser: -3 } } });
     assert.equal(s.limits.maxFiles, MAX_FILES_CEILING);
-    assert.equal(MAX_FILES_CEILING, 200, 'the document cap of a smart collection');
+    assert.equal(MAX_FILES_CEILING, 1000);
+    assert.equal(projectSettings({}).limits.maxCrawlPages, 200, 'the default page limit');
+    assert.equal(
+      projectSettings({ projects: { limits: { maxCrawlPages: 5000 } } }).limits.maxCrawlPages,
+      MAX_CRAWL_PAGES_CEILING
+    );
     assert.equal(
       projectSettings({ projects: { limits: { maxFiles: 150 } } }).limits.maxFiles,
       150,

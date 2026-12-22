@@ -187,7 +187,8 @@ describe('project sharing settings', () => {
       maxFiles: 10,
       maxFileBytes: 20 * 1024 * 1024,
       maxProjectBytes: 500 * 1024 * 1024,
-      maxProjectsPerUser: 20
+      maxProjectsPerUser: 20,
+      maxCrawlPages: 200
     });
     assert.equal(res.body.maxFilesCeiling, MAX_FILES_CEILING);
   });

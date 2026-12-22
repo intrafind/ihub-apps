@@ -939,6 +939,23 @@ example, **3 of 6 items · 212 B of 500 MB**. The bar fills up to whichever limi
 
 **Learn more:** [Projects → The Projects page](../../projects.md#the-projects-page)
 
+## Projects: add large websites, with up to 1,000 items per project
+
+**For:** users · admins · **Available:** on by default; admins raise the limits
+
+When you add pages of a website to a project, the list now says how large the website is, such as
+"100 of about 1,340 pages found". **Find more** goes on where the search stopped.
+
+![The website search lists 100 of about 1,340 pages and offers Find more](../../assets/screenshots/releases/projects-large-website.png)
+
+- **Stop** ends a search or the adding of pages, and keeps what is there.
+- The limits stay as they were: 100 items per project and 200 pages per search. Raise them in
+  **Admin → Projects → Project settings** (**Items per project**, **Pages per website search**),
+  each up to 1,000.
+- A project takes at most 200 documents from iFinder, whatever its item limit is.
+
+**Learn more:** [Projects → Large websites](../../projects.md#large-websites)
+
 ## Help for everyone who uses iHub, and a switch to turn it off
 
 **For:** admins · **Available:** on by default

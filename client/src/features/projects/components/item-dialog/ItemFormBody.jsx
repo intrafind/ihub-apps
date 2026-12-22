@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
 import { formatBytes } from '../../../admin/utils/systemResourcesFormat';
@@ -12,6 +12,7 @@ import {
   validateItemCount,
   validateUploads
 } from '../../utils/projectItems';
+import { projectErrorDetails } from '../../utils/projectErrors';
 import { uploadProjectFiles } from '../../utils/projectImport';
 import ProjectImportSummary from '../ProjectImportSummary';
 import { DisabledTabNotice, LinkKindPicker, TextPicker, UploadPicker } from './ItemPickers';
@@ -76,25 +77,38 @@ function validationMessage(t, code, config) {
   }
 }
 
+/** Most failed pages named after an add; a large website must not fill the dialog. */
+const MAX_FAILURES_SHOWN = 5;
+
 /**
  * Add the pages picked from a site crawl one by one; a failure does not stop
- * the others.
+ * the others, except that the project is full. `isStopped` ends it after the
+ * page being added.
  *
- * @returns {Promise<{added: Array<Object>, addedUrls: string[], failures: string[]}>}
+ * @returns {Promise<{added: Array<Object>, addedUrls: Set<string>, failures: string[],
+ *   stopped: boolean}>}
  */
-async function addAllUrls(api, projectId, pages, { pinned }) {
+async function addAllUrls(api, projectId, pages, { pinned, onProgress, isStopped }) {
   const added = [];
-  const addedUrls = [];
+  const addedUrls = new Set();
   const failures = [];
-  for (const body of buildUrlItemRequests(pages, { pinned })) {
+  const bodies = buildUrlItemRequests(pages, { pinned });
+  for (const [index, body] of bodies.entries()) {
+    if (isStopped()) return { added, addedUrls, failures, stopped: true };
+    onProgress({ done: index, total: bodies.length });
     try {
       added.push(await api.addItem(projectId, body));
-      addedUrls.push(body.ref.url);
+      addedUrls.add(body.ref.url);
     } catch (err) {
-      failures.push(`${body.name || body.ref.url}: ${api.errorMessage(err)}`);
+      const message = api.errorMessage(err);
+      if (projectErrorDetails(err).code === 'QUOTA_FILES') {
+        failures.push(message);
+        break;
+      }
+      failures.push(`${body.name || body.ref.url}: ${message}`);
     }
   }
-  return { added, addedUrls, failures };
+  return { added, addedUrls, failures, stopped: false };
 }
 
 /**
@@ -148,6 +162,9 @@ function ItemFormBody({
   const update = changes => setDraft(prev => ({ ...prev, ...changes }));
   // Pages picked from a site crawl: added instead of the URL in the field.
   const pickedUrls = tab.id === 'url' ? draft.selectedUrls.length : 0;
+  // The pages of a large website take minutes to add: how far it is, and a way to stop.
+  const [addProgress, setAddProgress] = useState(null);
+  const stopAddingRef = useRef(false);
   const markSubmitting = value => {
     setSubmitting(value);
     onBusyChange?.(value);
@@ -203,17 +220,43 @@ function ItemFormBody({
     const quotaError = validateItemCount(draft.selectedUrls.length, config, usage);
     if (quotaError) return setError(validationMessage(t, quotaError, config));
     markSubmitting(true);
-    const { added, addedUrls, failures } = await addAllUrls(api, projectId, draft.selectedUrls, {
-      pinned: draft.pinned
-    });
+    stopAddingRef.current = false;
+    const { added, addedUrls, failures, stopped } = await addAllUrls(
+      api,
+      projectId,
+      draft.selectedUrls,
+      {
+        pinned: draft.pinned,
+        onProgress: setAddProgress,
+        isStopped: () => stopAddingRef.current
+      }
+    );
+    setAddProgress(null);
     if (added.length > 0) onAdded(added.at(-1));
     // As with uploads: Add retries only the pages that failed.
     setDraft(prev => ({
       ...prev,
-      selectedUrls: prev.selectedUrls.filter(page => !addedUrls.includes(page.url))
+      selectedUrls: prev.selectedUrls.filter(page => !addedUrls.has(page.url))
     }));
     markSubmitting(false);
-    if (failures.length > 0) return setError(failures.join('\n'));
+    if (failures.length > 0) {
+      const hidden = failures.length - MAX_FAILURES_SHOWN;
+      return setError(
+        [
+          ...failures.slice(0, MAX_FAILURES_SHOWN),
+          ...(hidden > 0
+            ? [
+                t('projects.addItem.moreFailures', {
+                  count: hidden,
+                  defaultValue_one: 'and {{count}} more page',
+                  defaultValue_other: 'and {{count}} more pages'
+                })
+              ]
+            : [])
+        ].join('\n')
+      );
+    }
+    if (stopped) return undefined;
     return onClose();
   };
 
@@ -270,6 +313,7 @@ function ItemFormBody({
               crawlUrl: api.crawlUrl,
               existingUrls,
               remaining: remainingItemSlots(config, usage),
+              maxPagesLimit: config?.limits?.maxCrawlPages,
               busy: submitting
             }}
           />
@@ -340,16 +384,36 @@ function ItemFormBody({
         )}
       </div>
 
-      <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex justify-end gap-2">
+      <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex flex-wrap items-center justify-end gap-2">
+        {addProgress && (
+          <p className="mr-auto text-sm text-fg-muted" data-testid="add-pages-progress">
+            {t('projects.addItem.addingPages', 'Adding page {{number}} of {{total}}...', {
+              number: addProgress.done + 1,
+              total: addProgress.total
+            })}
+          </p>
+        )}
         {/* Closing while items are being added would leave them half added. */}
-        <button
-          type="button"
-          onClick={requestClose}
-          disabled={submitting}
-          className={SECONDARY_BUTTON}
-        >
-          {t('common.cancel', 'Cancel')}
-        </button>
+        {addProgress && addProgress.total > 1 ? (
+          <button
+            type="button"
+            onClick={() => {
+              stopAddingRef.current = true;
+            }}
+            className={SECONDARY_BUTTON}
+          >
+            {t('projects.addItem.stopAdding', 'Stop adding')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={requestClose}
+            disabled={submitting}
+            className={SECONDARY_BUTTON}
+          >
+            {t('common.cancel', 'Cancel')}
+          </button>
+        )}
         <button type="submit" disabled={!tab.enabled || submitting} className={PRIMARY_BUTTON}>
           {submitting && <Icon name="arrow-path" size="sm" className="animate-spin mr-2" />}
           {pickedUrls > 0

@@ -97,7 +97,7 @@ function closeButtonClassName(compact, alone) {
  * @property {(url: string) => Promise<{ok: boolean, error?: string}>} checkUrl
  * @property {(url: string) => Promise<Object>} [previewUrl] - The text a URL would
  *   give the model (`POST …/pickers/url/_preview`).
- * @property {(url: string, options: Object) => Promise<Object>} [crawlUrl] - The
+ * @property {(url: string, options: Object, request?: {signal?: AbortSignal}) => Promise<Object>} [crawlUrl] - The
  *   pages of a website below a URL (`POST …/pickers/url/_crawl`).
  * @property {() => Promise<Array<Object>>} [fetchCloudProviders] - Cloud connections.
  * @property {() => Promise<Array<Object>>} [fetchLinkSources] - Projects whose

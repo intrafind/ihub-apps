@@ -925,6 +925,47 @@ describe('Given iFinder items that are not ready, when a reader without the iFin
     }
   });
 
+  it('a warm search reads the link items only, not the stored texts beside them', async () => {
+    const provider = new LocalKnowledgeProvider();
+    const ctx = { user: ADA, chatId: 'c-mixed', language: 'en' };
+    const mixed = await repo.createUser({ owner: ADA, content: { name: 'Mixed' } });
+    const project = await repo.mutate(mixed.id, p => ({
+      ...p,
+      items: [
+        textItem('itm_mixed_contract', 'Lease.md', CONTRACT),
+        // No hash recorded: read for the key, like a link.
+        {
+          ...textItem('itm_mixed_unhashed', 'Policy.md', CONTRACT),
+          text: { ...textItem('itm_mixed_unhashed', 'Policy.md', CONTRACT).text, sha256: undefined }
+        }
+      ]
+    }));
+    const reads = [];
+    setTextReader(async (_project, item) => {
+      reads.push(item.id);
+      return CONTRACT;
+    });
+    try {
+      const cold = await provider.search(project, ctx, { query: 'deposit' });
+      assert.deepEqual([...new Set(reads)].sort(), ['itm_mixed_contract', 'itm_mixed_unhashed']);
+      evictItemText();
+      reads.length = 0;
+      const warm = await provider.search(project, ctx, { query: 'deposit' });
+      assert.deepEqual([...new Set(reads)], ['itm_mixed_unhashed']);
+      assert.deepEqual(
+        warm.hits.map(hit => hit.sectionId),
+        cold.hits.map(hit => hit.sectionId)
+      );
+    } finally {
+      evictProjectIndex(project.id);
+      setTextReader(async (_project, item) => {
+        const text = TEXTS[item.id];
+        if (text === undefined) throw new Error('no text');
+        return text;
+      });
+    }
+  });
+
   it('the control case: a granted reader is told their names', async () => {
     const provider = new LocalKnowledgeProvider();
     const ctx = { user: ADA, chatId: 'c-not-ready-ada', language: 'en' };

@@ -13,7 +13,8 @@
  * page reader's `fetchWebPage` (SSRF guard on every redirect hop, DNS pinned,
  * SSL whitelist) on its own throttle queue, the site's `robots.txt` is
  * honored, and the crawl is bounded in pages, depth, bytes per page and total
- * time, so a picker call can never turn into an open-ended crawl.
+ * time, so a picker call can never turn into an open-ended crawl. A crawl that
+ * stopped early returns its `state`, and a later call continues from it.
  *
  * @module services/projects/siteCrawler
  */
@@ -27,10 +28,15 @@ import { HTML_MIME, acceptedTypeOf } from './extractText.js';
 import { DOCUMENT_EXTENSIONS } from './webFileDownload.js';
 import { decodeHtml, extractPageLinks, normalizeCrawlUrl } from './crawledPage.js';
 import { ExtractionPoolError, parseCrawledPage } from './extractionPool.js';
+import { MAX_CRAWL_PAGES_CEILING } from './projectConstants.js';
 
-/** Defaults and upper bounds of a crawl request. */
+/**
+ * Defaults and upper bounds of a crawl request. How many pages one search may
+ * list, its continuations included, is the admin's (`projects.limits.maxCrawlPages`,
+ * applied by the route), never more than `CRAWL_MAX_PAGES`.
+ */
 export const CRAWL_DEFAULT_MAX_PAGES = 50;
-export const CRAWL_MAX_PAGES = 200;
+export const CRAWL_MAX_PAGES = MAX_CRAWL_PAGES_CEILING;
 export const CRAWL_DEFAULT_MAX_DEPTH = 2;
 export const CRAWL_MAX_DEPTH = 3;
 
@@ -61,7 +67,7 @@ const MAX_ROBOTS_RULE_CHARS = 512;
 /** Most variants of one path that differ only in their query (`?page=2`, `?sort=…`). */
 const MAX_QUERY_VARIANTS = 3;
 
-/** Most links queued for one level; the page limit is far below it. */
+/** Most links queued for one level; the page limit is below it. */
 const MAX_LEVEL_CANDIDATES = 5000;
 
 /**
@@ -448,6 +454,12 @@ function fileNameOf(url) {
   }
 }
 
+/** The outcome of a fetch the end of the crawl cancelled: the link is still to read. */
+const INTERRUPTED = Symbol('interrupted');
+
+/** The version of the `state` a crawl returns; another one is not continued. */
+export const CRAWL_STATE_VERSION = 1;
+
 /** An error the user reads when the crawl was stopped before the start page answered. */
 function stoppedError() {
   const error = new Error('The website took too long to answer');
@@ -470,6 +482,11 @@ function stoppedError() {
  * redirects: `https://example.com` answered from `https://www.example.com/`
  * crawls `www.example.com`.
  *
+ * A crawl with something left to read returns its `state`: plain JSON a later
+ * call takes as `resume` and goes on from, without reading a page twice. It
+ * first follows the links left over; once there are none, a continuation reads
+ * the pages only the sitemap names, which links may not reach at any depth.
+ *
  * @param {Object} params
  * @param {string} params.url - Start page (absolute http(s) URL)
  * @param {number} [params.maxPages=50] - Most pages listed, the start page included
@@ -479,6 +496,8 @@ function stoppedError() {
  *   other hosts that pages in scope link to (a CDN, an asset domain). Only
  *   listed, never fetched by the crawl; a page on another host never is
  * @param {AbortSignal} [params.signal] - Stops the crawl (the client went away)
+ * @param {Object|null} [params.resume] - The `state` of the crawl to continue; its
+ *   scope and options apply, `maxPages` counts the pages listed by this call
  * @param {Object} [deps]
  * @param {(url: string, options: {signal: AbortSignal}) => Promise<{finalUrl: string,
  *   contentType: string, html?: string|null, bytes?: Buffer}>} [deps.fetchPage] - Test
@@ -491,15 +510,25 @@ function stoppedError() {
  *   every HTML page read, under the address it is listed by, once it is parsed
  *   (`crawlHandover.js`); a failure only means the page is fetched
  *   again when it is added
+ * @param {(scope: {origin: string, path: string|null}, robotsText: string|null,
+ *   options: {signal: AbortSignal}) => Promise<{urls: string[], more: number,
+ *   complete: boolean}|null>} [deps.readSitemap] - The pages the site's sitemap
+ *   names in the scope (`siteMapPages.js`); without it the size of the site is
+ *   what the links showed
  * @param {() => number} [deps.now] - Test seam
  * @param {number} [deps.deadlineMs] - Test seam
  * @returns {Promise<{pages: Array<{url: string, title: string, depth: number,
  *   type: 'page'|'document'}>, truncated: boolean, robotsExcluded: number,
- *   scope: {origin: string, path: string|null}, blocked?: {host: string, vendor?: string}}>}
+ *   scope: {origin: string, path: string|null}, blocked?: {host: string, vendor?: string},
+ *   listed: number, siteSize?: {pages: number, basis: 'sitemap'|'links', atLeast: boolean},
+ *   state?: Object}>}
  *   `truncated`: the page limit or the time limit stopped the crawl before
  *   every link in scope was visited. `robotsExcluded`: links in scope that
  *   `robots.txt` disallows. `blocked`: a page answered as bot protection, so
- *   the crawl stopped there instead of failing page by page.
+ *   the crawl stopped there instead of failing page by page. `listed`: the pages
+ *   listed so far, those of the crawls this one continues included. `siteSize`:
+ *   how many pages the searched part has, by its sitemap or by the links seen
+ *   (then always `atLeast`). `state`: set while something is left to read.
  * @throws {Error} When the start page itself cannot be read (`code` `BOT_PROTECTION`
  *   when the site blocks automated access)
  */
@@ -510,12 +539,14 @@ export async function crawlSite(
     maxDepth = CRAWL_DEFAULT_MAX_DEPTH,
     samePath = true,
     otherHostDocuments = false,
-    signal: callerSignal
+    signal: callerSignal,
+    resume = null
   },
   {
     fetchPage = fetchHtml,
     fetchRobots = fetchRobotsTxt,
     keepPage = null,
+    readSitemap = null,
     now = Date.now,
     deadlineMs = CRAWL_DEADLINE_MS
   } = {}
@@ -523,7 +554,11 @@ export async function crawlSite(
   const start = normalizeCrawlUrl(url);
   if (!start) throw new Error('A http(s) URL is required');
   const pageLimit = Math.max(1, Math.min(CRAWL_MAX_PAGES, Math.floor(maxPages) || 1));
-  const depthLimit = Math.max(0, Math.min(CRAWL_MAX_DEPTH, Math.floor(maxDepth) || 0));
+  const depthLimit = Math.max(
+    0,
+    Math.min(CRAWL_MAX_DEPTH, Math.floor(resume ? resume.maxDepth : maxDepth) || 0)
+  );
+  const withOtherHosts = resume ? resume.otherHostDocuments === true : otherHostDocuments;
 
   // One signal for "stop now": the deadline (which also cancels the fetches
   // still running) or the caller giving up.
@@ -583,49 +618,85 @@ export async function crawlSite(
   };
 
   try {
-    // The start page answers for the crawl: if it cannot be read, nothing can.
-    let first;
-    try {
-      first = await fetchPage(start, { signal });
-    } catch (error) {
-      if (signal.aborted) throw stoppedError();
-      throw error;
-    }
-    const firstUrl = normalizeCrawlUrl(first.finalUrl) || start;
-    if (first.html === null) {
-      if (isDocumentResponse(first.contentType, firstUrl)) {
-        return {
-          pages: [{ url: firstUrl, title: fileNameOf(firstUrl), depth: 0, type: 'document' }],
-          truncated: false,
-          robotsExcluded: 0,
-          scope: crawlScope(firstUrl, { samePath })
-        };
-      }
-      throw new Error(`The page is not a web page (${first.contentType || 'unknown type'})`);
-    }
-    let firstPage;
-    try {
-      firstPage = await readPage(firstUrl, first);
-    } catch (error) {
-      if (signal.aborted || (error instanceof ExtractionPoolError && error.code === 'timeout')) {
-        throw stoppedError();
-      }
-      throw error;
-    }
-    const scope = crawlScope(firstUrl, { samePath, links: firstPage.links });
-    const listed = [{ url: firstUrl, title: firstPage.title, depth: 0, type: 'page' }];
-    if (depthLimit === 0) return { pages: listed, truncated: false, robotsExcluded: 0, scope };
-
-    const robotsRules = parseRobotsTxt(await fetchRobots(scope.origin, { signal }));
-
+    let scope;
+    let robotsRules;
+    // The pages of the sitemap in scope, once read: `{urls, more, complete}` or null.
+    let sitemap = null;
+    let sitemapRead = null;
     // Every URL queued, listed, or read from after a redirect: none is visited twice.
-    const seen = new Set([start, firstUrl]);
+    let seen;
     // The addresses of listed pages: a later redirect onto one lists nothing new.
-    const listedTargets = new Set([start, firstUrl]);
+    let listedTargets;
     // Variants with a query string per path, to stop `?page=N` from filling the list.
-    const queryVariants = new Map();
+    let queryVariants;
+    // What this call lists, and how many pages the crawls before it listed.
+    const listed = [];
+    let listedBefore = 0;
     let truncated = false;
     let robotsExcluded = 0;
+    // What is left to read of the level a continued crawl stopped in, and the
+    // links its pages added to the next one.
+    let level = [];
+    let nextLevel = [];
+    let startDepth = 1;
+    let firstLinks = [];
+
+    if (resume) {
+      ({ scope, robotsRules, sitemap, robotsExcluded, level, nextLevel } = resume);
+      startDepth = resume.depth;
+      listedBefore = resume.listed;
+      seen = new Set(resume.seen);
+      listedTargets = new Set(resume.listedTargets);
+      queryVariants = new Map(resume.queryVariants);
+    } else {
+      // The start page answers for the crawl: if it cannot be read, nothing can.
+      let first;
+      try {
+        first = await fetchPage(start, { signal });
+      } catch (error) {
+        if (signal.aborted) throw stoppedError();
+        throw error;
+      }
+      const firstUrl = normalizeCrawlUrl(first.finalUrl) || start;
+      if (first.html === null) {
+        if (isDocumentResponse(first.contentType, firstUrl)) {
+          return {
+            pages: [{ url: firstUrl, title: fileNameOf(firstUrl), depth: 0, type: 'document' }],
+            truncated: false,
+            robotsExcluded: 0,
+            scope: crawlScope(firstUrl, { samePath }),
+            listed: 1
+          };
+        }
+        throw new Error(`The page is not a web page (${first.contentType || 'unknown type'})`);
+      }
+      let firstPage;
+      try {
+        firstPage = await readPage(firstUrl, first);
+      } catch (error) {
+        if (signal.aborted || (error instanceof ExtractionPoolError && error.code === 'timeout')) {
+          throw stoppedError();
+        }
+        throw error;
+      }
+      scope = crawlScope(firstUrl, { samePath, links: firstPage.links });
+      listed.push({ url: firstUrl, title: firstPage.title, depth: 0, type: 'page' });
+      if (depthLimit === 0) {
+        return { pages: listed, truncated: false, robotsExcluded: 0, scope, listed: 1 };
+      }
+      const robotsText = await fetchRobots(scope.origin, { signal });
+      robotsRules = parseRobotsTxt(robotsText);
+      if (typeof readSitemap === 'function') {
+        // Read beside the crawl; a sitemap that fails only leaves the size unknown.
+        sitemapRead = Promise.resolve()
+          .then(() => readSitemap(scope, robotsText, { signal }))
+          .catch(() => null);
+      }
+      seen = new Set([start, firstUrl]);
+      listedTargets = new Set([start, firstUrl]);
+      queryVariants = new Map();
+      firstLinks = firstPage.links;
+    }
 
     /** The in-scope links of a page worth visiting, in document order. */
     const candidatesOf = (links, depth, into) => {
@@ -639,7 +710,7 @@ export async function crawlSite(
         // to read (the crawl fetches nothing there).
         const elsewhere =
           !inScope &&
-          otherHostDocuments &&
+          withOtherHosts &&
           type === 'document' &&
           !sameHostname(new URL(link).hostname, scope.origin);
         if (!inScope && !elsewhere) continue;
@@ -682,69 +753,166 @@ export async function crawlSite(
         }
         return { finalUrl, ...(await readPage(finalUrl, page)) };
       } catch (error) {
+        // Cancelled at the deadline, not dead: a continued crawl reads it.
+        if (signal.aborted) return INTERRUPTED;
         // Only the crawled site's own refusal ends the crawl: a link that
         // redirects to a third-party host behind a WAF is just a dead link.
         if (error?.code === BOT_PROTECTION_CODE && sameHostname(error.host, scope.origin)) {
           blocked ??= { host: error.host, ...(error.vendor ? { vendor: error.vendor } : {}) };
         }
-        // A dead or unreadable link (or one cancelled at the deadline) is left out.
+        // A dead or unreadable link is left out.
         return null;
       }
     };
 
-    let level = [];
-    candidatesOf(firstPage.links, 1, level);
-
-    for (let depth = 1; level.length > 0 && listed.length < pageLimit; depth += 1) {
-      // Candidates are taken in order while the page budget has room for them
-      // even if every fetch still running succeeds, so a dead link's slot goes
-      // to the next candidate, and the pages listed are the first ones that
-      // can be read whatever the fetch timing.
-      const results = new Array(level.length);
+    /**
+     * Read candidates in order while the page budget has room for them even if
+     * every fetch still running succeeds, so a dead link's slot goes to the
+     * next candidate, and the pages listed are the first ones that can be read
+     * whatever the fetch timing.
+     *
+     * @param {Array<{url: string, depth: number, type: string}>} entries
+     * @param {(result: Object, entry: Object) => void} onListed - Called in order
+     * @returns {Promise<Array>} The entries not read, in order.
+     */
+    const readEntries = async (entries, onListed) => {
+      const results = new Array(entries.length);
       let next = 0;
       let readable = 0;
       let running = 0;
       const room = () => pageLimit - listed.length - readable - running;
       const worker = async () => {
-        while (next < level.length && room() > 0) {
-          if (stopped()) {
-            truncated = true;
-            return;
-          }
+        while (next < entries.length && room() > 0) {
+          if (stopped()) return;
           const index = next;
           next += 1;
           running += 1;
-          const result = await visit(level[index]);
+          const result = await visit(entries[index]);
           running -= 1;
           results[index] = result;
-          if (result) readable += 1;
+          if (result && result !== INTERRUPTED) readable += 1;
         }
       };
-      await Promise.all(Array.from({ length: Math.min(CRAWL_CONCURRENCY, level.length) }, worker));
-      if (next < level.length) truncated = true;
-
-      // Merged in level order, so the outcome does not depend on fetch timing.
-      const nextLevel = [];
+      await Promise.all(
+        Array.from({ length: Math.min(CRAWL_CONCURRENCY, entries.length) }, worker)
+      );
+      // Merged in order, so the outcome does not depend on fetch timing.
+      const left = [];
       for (let index = 0; index < next; index += 1) {
-        const entry = level[index];
+        const entry = entries[index];
         const result = results[index];
-        if (!result || listedTargets.has(result.finalUrl) || listed.length >= pageLimit) continue;
+        if (result === INTERRUPTED) {
+          left.push(entry);
+          continue;
+        }
+        if (!result || listedTargets.has(result.finalUrl)) continue;
         listedTargets.add(entry.url);
         listedTargets.add(result.finalUrl);
         seen.add(result.finalUrl);
         listed.push({
           url: result.finalUrl,
           title: result.title,
-          depth,
+          depth: entry.depth,
           type: result.document ? 'document' : 'page'
         });
-        if (depth < depthLimit) candidatesOf(result.links, depth + 1, nextLevel);
+        onListed(result, entry);
       }
+      // Not `push(...rest)`: a level holds thousands of links.
+      return left.concat(entries.slice(next));
+    };
+
+    if (!resume) candidatesOf(firstLinks, 1, level);
+    const linksWereLeft = level.length > 0 || nextLevel.length > 0;
+
+    let depth = startDepth;
+    for (;;) {
+      level = await readEntries(level, (result, entry) => {
+        if (entry.depth < depthLimit) candidatesOf(result.links, entry.depth + 1, nextLevel);
+      });
+      if (level.length > 0 || nextLevel.length === 0) break;
       level = nextLevel;
+      nextLevel = [];
+      depth += 1;
     }
     if (level.length > 0) truncated = true;
 
-    return { pages: listed, truncated, robotsExcluded, scope, ...(blocked ? { blocked } : {}) };
+    if (sitemapRead) {
+      let onAbort = null;
+      const ended = new Promise(resolve => {
+        onAbort = () => resolve(null);
+        if (signal.aborted) resolve(null);
+        else signal.addEventListener('abort', onAbort, { once: true });
+      });
+      sitemap = await Promise.race([sitemapRead, ended]);
+      signal.removeEventListener('abort', onAbort);
+      if (sitemap) {
+        const urls = sitemap.urls.filter(
+          entry => inCrawlScope(entry, scope) && robotsAllows(entry, robotsRules)
+        );
+        sitemap = { urls, more: sitemap.more || 0, complete: sitemap.complete !== false };
+      }
+    }
+    const readAlready = entry => seen.has(entry) || listedTargets.has(entry);
+
+    // Only a continuation that starts with no links left goes on to the pages of
+    // the sitemap: they may be further away than the link depth asked for.
+    if (resume && !linksWereLeft && sitemap) {
+      const unread = sitemap.urls
+        .filter(entry => !readAlready(entry))
+        .map(entry => ({ url: entry, depth: depthLimit, type: 'page' }));
+      const left = await readEntries(unread, () => {});
+      const leftUrls = new Set(left.map(entry => entry.url));
+      for (const { url: read } of unread) if (!leftUrls.has(read)) seen.add(read);
+      if (left.length > 0) truncated = true;
+    }
+
+    const listedTotal = listedBefore + listed.length;
+    const queued = level.length + nextLevel.length;
+    let siteSize = null;
+    let unreadInSitemap = 0;
+    if (sitemap && (sitemap.urls.length > 0 || sitemap.more > 0)) {
+      unreadInSitemap = sitemap.urls.filter(entry => !readAlready(entry)).length;
+      // The links still queued count too, also those the sitemap names.
+      const pages = listedTotal + queued + unreadInSitemap + sitemap.more;
+      siteSize = {
+        pages,
+        basis: 'sitemap',
+        atLeast: !sitemap.complete
+      };
+    } else if (queued > 0) {
+      siteSize = { pages: listedTotal + queued, basis: 'links', atLeast: true };
+    }
+    const more = !blocked && (queued > 0 || unreadInSitemap > 0);
+    return {
+      pages: listed,
+      truncated,
+      robotsExcluded,
+      scope,
+      listed: listedTotal,
+      ...(blocked ? { blocked } : {}),
+      ...(siteSize ? { siteSize } : {}),
+      ...(more
+        ? {
+            state: {
+              version: CRAWL_STATE_VERSION,
+              start,
+              scope,
+              maxDepth: depthLimit,
+              otherHostDocuments: withOtherHosts,
+              robotsRules,
+              robotsExcluded,
+              sitemap,
+              listed: listedTotal,
+              depth,
+              level,
+              nextLevel,
+              seen: [...seen],
+              listedTargets: [...listedTargets],
+              queryVariants: [...queryVariants]
+            }
+          }
+        : {})
+    };
   } finally {
     clearTimeout(timer);
     callerSignal?.removeEventListener('abort', onCallerAbort);
