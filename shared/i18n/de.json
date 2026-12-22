@@ -13438,7 +13438,9 @@
         "item": "Dieses Für jeden",
         "steps": "Ergebnisse früherer Schritte",
         "stepOutput": "{{step}}: {{field}}",
-        "chat": "Der Chat, aus dem er startet"
+        "chat": "Der Chat, aus dem er startet",
+        "number": "Die Nummer des Eintrags",
+        "total": "Die Anzahl der Einträge"
       },
       "outputs": {
         "text": "Antwort",
@@ -13449,7 +13451,8 @@
         "value": "geprüftes Ergebnis",
         "answer": "Antwort",
         "result": "Ergebnis",
-        "artifact": "Datei"
+        "artifact": "Datei",
+        "data": "alle Felder"
       },
       "kindHelp": {
         "agentStep": "Ein Modell bearbeitet eine Aufgabe, mit den Werkzeugen, die Sie erlauben.",
@@ -13474,15 +13477,15 @@
         "model": "Modell",
         "tools": "Erlaubte Werkzeuge",
         "freshContext": "Eigenständig mit neuem Kontext ausführen",
-        "outputSchema": "Form der zurückgegebenen Daten (JSON-Schema)",
+        "outputSchema": "Felder, die er liefert",
         "source": "Wo gesucht wird",
         "queries": "Wonach gesucht wird",
         "limitDocuments": "Höchstens so viele Dokumente",
         "limitEntries": "Höchstens so viele Einträge",
         "content": "Was von jedem Dokument gelesen wird",
         "documents": "Zu lesende Dokumente",
-        "schema": "Form jedes Datensatzes (JSON-Schema)",
-        "quotes": "Wo die Zitate im Datensatz stehen",
+        "schema": "Felder je Dokument",
+        "quotes": "Feld mit Zitaten zum Prüfen",
         "maxChars": "Höchstens so viele Zeichen lesen",
         "onItemError": "Wenn ein Eintrag fehlschlägt",
         "retries": "Erneute Versuche",
@@ -13522,30 +13525,38 @@
         "choiceConfirm": "Diese Auswahl bestätigen lassen",
         "search": "In einer gewählten Suche",
         "project": "Das zu durchsuchende Projekt",
-        "approvers": "Wer antwortet"
+        "approvers": "Wer antwortet",
+        "inputDescription": "Hilfetext unter dem Feld",
+        "inputDefault": "Gilt, wenn das Feld leer bleibt",
+        "inputAccept": "Dateitypen; ohne Auswahl sind alle erlaubt",
+        "inputMaxFiles": "Höchstens so viele Dateien",
+        "inputMaxSize": "Größte Datei in MB",
+        "whenMode": "Die Bedingung ist erfüllt, wenn"
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
-        "schema": "Die Felder, die jedes Dokument liefert, etwa eine Zusammenfassung und ein Datum.",
-        "quotes": "Etwa quotes[].text. Jedes Zitat wird mit dem Dokument abgeglichen.",
+        "schema": "Was jedes Dokument liefert, zum Beispiel eine Zusammenfassung und ein Datum.",
+        "quotes": "Jedes Zitat in diesem Feld wird wörtlich im Dokument gesucht. Nicht gefundene werden gezählt.",
         "items": "Die Schritte darin laufen einmal für jeden Eintrag dieser Liste.",
-        "template": "Schreiben Sie den Text. Setzen Sie einen Wert in doppelte geschweifte Klammern, etwa {{example}}.",
-        "variables": "Jeder Wert bekommt einen Namen. Schreiben Sie den Namen in doppelten geschweiften Klammern in den Text, etwa {{example}}.",
-        "inputName": "Buchstaben und Ziffern. Schritte verwenden die Eingabe unter diesem Namen.",
-        "whenComplex": "Diese Bedingung verbindet mehrere Vergleiche und wird als JSON bearbeitet.",
+        "template": "Schreiben Sie den Text und fügen Sie die Ergebnisse früherer Schritte an der passenden Stelle ein.",
+        "inputName": "Der Name für Schritte, Webhooks und die API. Bei einer neuen Eingabe folgt er der Beschriftung.",
+        "whenComplex": "Diese Bedingung verschachtelt mehrere Vergleiche und wird als JSON bearbeitet.",
         "nameTaken": "Ein anderer Eintrag hat schon diesen Namen.",
         "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
         "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen.",
         "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich.",
         "project": "Eine Start-Eingabe vom Typ „Projekt“. Ohne Suchen darunter geht der Schritt jedes Dokument des Projekts durch.",
-        "approvers": "Stattdessen antworten Mitglieder der angekreuzten Gruppen. Die Frage wartet auf sie unter Aktivität → Wartet auf Ihre Antwort. Die Person, die den Lauf gestartet hat, antwortet nur als Mitglied einer dieser Gruppen."
+        "approvers": "Stattdessen antworten Mitglieder der angekreuzten Gruppen. Die Frage wartet auf sie unter Aktivität → Wartet auf Ihre Antwort. Die Person, die den Lauf gestartet hat, antwortet nur als Mitglied einer dieser Gruppen.",
+        "outputSchema": "Ohne Felder liefert der Schritt einen Text. Mit Feldern können spätere Schritte jedes einzeln verwenden.",
+        "noActions": "Ihr Administrator hat für persönliche Workflows keine Aktion erlaubt, oder Sie dürfen die verbundenen Systeme nicht verwenden.",
+        "with": "Jeder Wert geht an die Eingabe der Aktion mit diesem Namen."
       },
       "fieldNames": {
         "instructions": "Anweisungen",
         "source": "Quelle",
         "queries": "Suchen",
         "documents": "Dokumente",
-        "schema": "Form jedes Datensatzes",
+        "schema": "Felder je Dokument",
         "items": "Liste",
         "target": "Prüfgegenstand",
         "criteria": "Kriterien",
@@ -13554,7 +13565,8 @@
         "ifTrue": "auszuführende Schritte",
         "action": "Aktion",
         "name": "Dateiname",
-        "template": "Text"
+        "template": "Text",
+        "project": "Projekt"
       },
       "inputTypes": {
         "text": "Text",
@@ -13596,7 +13608,71 @@
         "normal": "Normal",
         "extensive": "Umfassend"
       },
-      "approversEmpty": "Die Person, für die der Workflow läuft, antwortet."
+      "approversEmpty": "Die Person, für die der Workflow läuft, antwortet.",
+      "insertValue": "Wert einfügen…",
+      "insertValueInto": "Wert in „{{field}}“ einfügen",
+      "missingValues": "Für {{names}} gibt es keinen Wert. Entfernen Sie den Platzhalter, oder nutzen Sie „Wert einfügen“.",
+      "readNotesSection": "Abschnitt",
+      "readNotesSectionHint": "Die Überschrift des Abschnitts. Leer: alle Notizen.",
+      "chooseValue": "Wert auswählen…",
+      "addCondition": "Weitere Bedingung hinzufügen",
+      "whenModes": {
+        "and": "alle davon zutreffen",
+        "or": "mindestens eine davon zutrifft"
+      },
+      "verdicts": {
+        "pass": "Bestanden",
+        "fail": "Nicht bestanden"
+      },
+      "noDefault": "Nichts",
+      "noQuotes": "Keine Zitate prüfen",
+      "noSearch": "Nein, nur die Suchen unten",
+      "fixedProject": "Das Projekt „{{name}}“",
+      "chooseProject": "Projekt-Eingabe auswählen…",
+      "noProjectInput": "Der Start-Schritt fragt noch nach keinem Projekt",
+      "sources": {
+        "project": "Ein Projekt"
+      },
+      "resultFields": {
+        "title": "Titel",
+        "url": "Link",
+        "text": "Text",
+        "snippet": "Ausschnitt",
+        "name": "Name",
+        "document": "Dokument",
+        "data": "Felder",
+        "documents": "Dokumente",
+        "records": "Datensätze",
+        "artifact": "Datei"
+      },
+      "actionInputs": {
+        "title": "Was die Aktion bekommt",
+        "none": "Diese Aktion braucht keine Eingabe.",
+        "notSet": "Nicht gesetzt",
+        "from": "Woher „{{name}}“ kommt",
+        "typed": "Hier eingegeben",
+        "onePerLine": "Ein Eintrag pro Zeile.",
+        "unknown": "Werte, die diese Aktion nicht kennt"
+      },
+      "schema": {
+        "name": "Feld {{number}}",
+        "type": "Typ von Feld {{number}}",
+        "description": "Was es enthält",
+        "required": "Immer vorhanden",
+        "inside": "Felder je „{{name}}“",
+        "add": "Feld hinzufügen",
+        "asJson": "Diese Struktur nutzt Teile von JSON Schema, die die Feldliste nicht zeigen kann. Sie wird daher als JSON bearbeitet.",
+        "types": {
+          "text": "Text",
+          "number": "Zahl",
+          "integer": "Ganze Zahl",
+          "boolean": "Ja oder nein",
+          "choice": "Eine von mehreren Möglichkeiten",
+          "texts": "Liste von Texten",
+          "records": "Liste von Einträgen mit Feldern",
+          "group": "Gruppe von Feldern"
+        }
+      }
     },
     "flowEditor": {
       "viewSwitch": "Schritte anzeigen als",

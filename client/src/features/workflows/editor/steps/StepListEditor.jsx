@@ -16,10 +16,11 @@ import {
   listOf,
   missingFieldsOf,
   moveStep,
-  referencesFor,
   removeStep,
   updateStep
 } from './stepListModel';
+import { missingActionInputs } from './stepCatalog';
+import { valueChoicesFor } from './stepValues';
 import { SMALL_BUTTON_CLASS, SelectField, TextField } from './stepFields';
 import {
   SIMPLE_BODY_CHOICES,
@@ -372,7 +373,10 @@ function StepListEditor({
     const index = list.indexOf(step);
     const first = index === 0 || list[index - 1]?.kind === 'start';
     const last = index === list.length - 1;
-    const missing = missingFieldsOf(step);
+    const missing = [
+      ...missingFieldsOf(step).map(field => t(`workflows.stepEditor.fieldNames.${field}`, field)),
+      ...missingActionInputs(step, catalog?.tools)
+    ];
     const own = problems[step.id] || [];
     const formId = `step-form-${step.id}`;
     const isStart = step.kind === 'start';
@@ -427,9 +431,7 @@ function StepListEditor({
             {missing.length > 0 && (
               <p className="text-xs text-warning">
                 {t('workflows.stepEditor.needs', 'Still needs: {{fields}}', {
-                  fields: missing
-                    .map(field => t(`workflows.stepEditor.fieldNames.${field}`, field))
-                    .join(', ')
+                  fields: missing.join(', ')
                 })}
               </p>
             )}
@@ -510,7 +512,7 @@ function StepListEditor({
             <StepForm
               step={step}
               workflow={workflow}
-              choices={referencesFor(workflow, step.id)}
+              choices={valueChoicesFor(workflow, step.id)}
               onChange={next => onChange(updateStep(workflow, step.id, next))}
               simple={simple}
               report={simple && isReportStep(workflow, step)}

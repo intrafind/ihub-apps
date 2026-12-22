@@ -548,8 +548,66 @@ export function duplicateStep(workflow, id, options = {}) {
   };
 }
 
+/** Fields that hold a plain reference; `variables` do so in Write result only. */
+const PLAIN_REFERENCE_FIELDS = Object.freeze([
+  'documents',
+  'content',
+  'items',
+  'collect',
+  'target'
+]);
+
+/** The one key that was renamed in its place between two objects, as `[from, to]`, or null. */
+function renamedKey(before, after) {
+  const old = Object.keys(before || {});
+  const now = Object.keys(after || {});
+  if (old.length !== now.length) return null;
+  const changed = old.flatMap((name, at) => (name === now[at] ? [] : [[name, now[at]]]));
+  return changed.length === 1 ? changed[0] : null;
+}
+
+/** The reference prefix a change of a step renames, as `[from, to]`, or null. */
+function renamedReference(before, after) {
+  if (before?.kind === 'start') {
+    const names = renamedKey(before.inputs, after.inputs);
+    return names && names.map(name => `input.${name}`);
+  }
+  if (before?.kind === 'agent-step') {
+    const names = renamedKey(before.outputSchema?.properties, after.outputSchema?.properties);
+    return names && names.map(name => `steps.${before.id}.output.data.${name}`);
+  }
+  return null;
+}
+
+/** A step that reads `to` wherever it read `from`. */
+function withRenamedReference(step, [from, to]) {
+  const swap = text =>
+    text === from || text.startsWith(`${from}.`) ? `${to}${text.slice(from.length)}` : text;
+  const walk = value => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        key === 'ref' && typeof entry === 'string' ? swap(entry) : walk(entry)
+      ])
+    );
+  };
+  const next = walk(step);
+  for (const field of PLAIN_REFERENCE_FIELDS) {
+    if (typeof next[field] === 'string') next[field] = swap(next[field]);
+  }
+  if (step.kind === 'write-result' && next.variables) {
+    next.variables = Object.fromEntries(
+      Object.entries(next.variables).map(([name, reference]) => [name, swap(reference)])
+    );
+  }
+  return next;
+}
+
 /**
- * Replaces one step's fields; the id stays.
+ * Replaces one step's fields; the id stays. When the change renames an input
+ * of Start or a field an Agent step returns, the steps that read it follow.
  *
  * @param {Object} workflow
  * @param {string} id
@@ -557,9 +615,17 @@ export function duplicateStep(workflow, id, options = {}) {
  * @returns {Object}
  */
 export function updateStep(workflow, id, next, options = {}) {
+  const steps = workflow.steps || [];
+  const renamed = renamedReference(
+    steps.find(step => step.id === id),
+    next
+  );
   return withSteps(
     workflow,
-    (workflow.steps || []).map(step => (step.id === id ? { ...next, id } : step)),
+    steps.map(step => {
+      const changed = step.id === id ? { ...next, id } : step;
+      return renamed ? withRenamedReference(changed, renamed) : changed;
+    }),
     options
   );
 }

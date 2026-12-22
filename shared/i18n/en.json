@@ -13439,7 +13439,9 @@
         "item": "This For each",
         "steps": "Results of earlier steps",
         "stepOutput": "{{step}}: {{field}}",
-        "chat": "The chat it starts from"
+        "chat": "The chat it starts from",
+        "number": "The number of the entry",
+        "total": "How many entries there are"
       },
       "outputs": {
         "text": "answer",
@@ -13450,7 +13452,8 @@
         "value": "checked result",
         "answer": "answer",
         "result": "result",
-        "artifact": "file"
+        "artifact": "file",
+        "data": "all fields"
       },
       "kindHelp": {
         "agentStep": "A model works on a task, with the tools you allow.",
@@ -13475,15 +13478,15 @@
         "model": "Model",
         "tools": "Tools it may use",
         "freshContext": "Run on its own, with a fresh context",
-        "outputSchema": "Shape of the data it returns (JSON schema)",
+        "outputSchema": "Fields it returns",
         "source": "Where to search",
         "queries": "What to search for",
         "limitDocuments": "At most this many documents",
         "limitEntries": "At most this many entries",
         "content": "What to read of each document",
         "documents": "Documents to read",
-        "schema": "Shape of each record (JSON schema)",
-        "quotes": "Where the quotes sit in a record",
+        "schema": "Fields of each document",
+        "quotes": "Field with quotes to check",
         "maxChars": "Read at most this many characters",
         "onItemError": "If one item fails",
         "retries": "Tries again",
@@ -13523,30 +13526,38 @@
         "choiceConfirm": "Ask the person to confirm this choice",
         "search": "Within a picked search",
         "project": "The project to search",
-        "approvers": "Who answers"
+        "approvers": "Who answers",
+        "inputDescription": "Help text below the field",
+        "inputDefault": "Used when left empty",
+        "inputAccept": "File types; none ticked means any",
+        "inputMaxFiles": "At most this many files",
+        "inputMaxSize": "Largest file, in MB",
+        "whenMode": "The condition holds when"
       },
       "hints": {
         "title": "Empty: the name of the kind.",
-        "schema": "The fields each document gives, such as a summary and a date.",
-        "quotes": "Such as quotes[].text. Each quote is checked against the document.",
+        "schema": "What each document gives, such as a summary and a date.",
+        "quotes": "Each quote in this field is looked up in the document, word for word. Those not found are counted.",
         "items": "The steps inside run once for each entry of this list.",
-        "template": "Write the text. Put a value in double braces, such as {{example}}.",
-        "variables": "Each value gets a name. Write the name in double braces in the text, such as {{example}}.",
-        "inputName": "Letters and digits. Steps use the input by this name.",
-        "whenComplex": "This condition combines several comparisons and is edited as JSON.",
+        "template": "Write the text, and insert the results of earlier steps where they belong.",
+        "inputName": "The name steps, webhooks and the API use. It follows the label of a new input.",
+        "whenComplex": "This condition nests several comparisons and is edited as JSON.",
         "nameTaken": "Another entry already has this name.",
         "armEmpty": "Add the steps this Branch chooses between below it first.",
         "delegation": "How much the Agent steps may hand to sub-agents.",
         "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.",
         "project": "A Start input of type “Project”. Without searches below, the step goes through every document of the project.",
-        "approvers": "Members of the ticked groups answer instead. The question waits for them under Activity → Waiting for your answer. The person who started the run answers only as a member of one of these groups."
+        "approvers": "Members of the ticked groups answer instead. The question waits for them under Activity → Waiting for your answer. The person who started the run answers only as a member of one of these groups.",
+        "outputSchema": "Without fields the step returns a text. With fields, later steps can use each one.",
+        "noActions": "Your administrator has not allowed any action for personal workflows, or you may not use the connected systems.",
+        "with": "Each value goes to the input of the action with this name."
       },
       "fieldNames": {
         "instructions": "instructions",
         "source": "source",
         "queries": "searches",
         "documents": "documents",
-        "schema": "shape of each record",
+        "schema": "fields of each document",
         "items": "list",
         "target": "what to check",
         "criteria": "criteria",
@@ -13555,7 +13566,8 @@
         "ifTrue": "steps to run",
         "action": "action",
         "name": "file name",
-        "template": "text"
+        "template": "text",
+        "project": "project"
       },
       "inputTypes": {
         "text": "Text",
@@ -13597,7 +13609,71 @@
         "normal": "Normal",
         "extensive": "Extensive"
       },
-      "approversEmpty": "The person the workflow runs for answers."
+      "approversEmpty": "The person the workflow runs for answers.",
+      "insertValue": "Insert a value…",
+      "insertValueInto": "Insert a value into “{{field}}”",
+      "missingValues": "Nothing fills {{names}}. Take it out, or use “Insert a value”.",
+      "readNotesSection": "Section",
+      "readNotesSectionHint": "The heading of the section to read. Empty: all notes.",
+      "chooseValue": "Choose a value…",
+      "addCondition": "Add another condition",
+      "whenModes": {
+        "and": "all of these hold",
+        "or": "at least one of these holds"
+      },
+      "verdicts": {
+        "pass": "Passed",
+        "fail": "Failed"
+      },
+      "noDefault": "Nothing",
+      "noQuotes": "Check no quotes",
+      "noSearch": "No, only the searches below",
+      "fixedProject": "The project “{{name}}”",
+      "chooseProject": "Choose a project input…",
+      "noProjectInput": "The Start step asks for no project yet",
+      "sources": {
+        "project": "A project"
+      },
+      "resultFields": {
+        "title": "title",
+        "url": "link",
+        "text": "text",
+        "snippet": "snippet",
+        "name": "name",
+        "document": "document",
+        "data": "fields",
+        "documents": "documents",
+        "records": "records",
+        "artifact": "file"
+      },
+      "actionInputs": {
+        "title": "What the action gets",
+        "none": "This action needs no input.",
+        "notSet": "Not set",
+        "from": "Where “{{name}}” comes from",
+        "typed": "Typed in here",
+        "onePerLine": "One entry per line.",
+        "unknown": "Values this action does not know"
+      },
+      "schema": {
+        "name": "Field {{number}}",
+        "type": "Type of field {{number}}",
+        "description": "What it holds",
+        "required": "Always there",
+        "inside": "Fields of each “{{name}}”",
+        "add": "Add a field",
+        "asJson": "This shape uses parts of JSON Schema the list of fields cannot show, so it is edited as JSON.",
+        "types": {
+          "text": "Text",
+          "number": "Number",
+          "integer": "Whole number",
+          "boolean": "Yes or no",
+          "choice": "One of several choices",
+          "texts": "List of texts",
+          "records": "List of entries with fields",
+          "group": "Group of fields"
+        }
+      }
     },
     "flowEditor": {
       "viewSwitch": "Show the steps as",

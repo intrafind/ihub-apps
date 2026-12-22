@@ -468,7 +468,8 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - The workflows they rebuild keep running unchanged next to them.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
-- Pick a step's model, tools and action from lists; nothing is typed as an ID.
+- Pick a step's model, tools and action from lists; an action then shows one field for each input it takes.
+- Insert earlier results into a text from a list, and build conditions and returned fields row by row. No IDs, braces or JSON.
 - Or say it: **Build or change it in a conversation** opens an assistant beside the list that adds, changes or removes steps.
 - Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
 

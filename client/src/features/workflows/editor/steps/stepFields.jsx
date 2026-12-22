@@ -20,16 +20,19 @@ export const SMALL_BUTTON_CLASS =
   'text-button-secondary-fg hover:bg-button-secondary-hover focus:outline-hidden ' +
   'focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 disabled:cursor-not-allowed';
 
-/** The label, the control and the hint of one field. */
-function Field({ label, hint, required, children }) {
+/** The label, the control and the hint of one field; `action` stands beside the label. */
+export function Field({ label, hint, required, action, children }) {
   const id = useId();
   const hintId = useId();
   return (
     <div>
-      <label htmlFor={id} className={FIELD_LABEL_CLASS}>
-        {label}
-        {required && <span aria-hidden="true"> *</span>}
-      </label>
+      <div className={action ? 'flex flex-wrap items-end justify-between gap-2' : undefined}>
+        <label htmlFor={id} className={FIELD_LABEL_CLASS}>
+          {label}
+          {required && <span aria-hidden="true"> *</span>}
+        </label>
+        {action}
+      </div>
       {children({ id, describedBy: hint ? hintId : undefined })}
       {hint && (
         <p id={hintId} className="mt-0.5 text-xs text-fg-muted">
@@ -51,14 +54,17 @@ export function TextField({
   rows,
   placeholder,
   mono,
-  invalid
+  invalid,
+  inputRef,
+  action
 }) {
   return (
-    <Field label={label} hint={hint} required={required}>
+    <Field label={label} hint={hint} required={required} action={action}>
       {({ id, describedBy }) =>
         rows ? (
           <textarea
             id={id}
+            ref={inputRef}
             rows={rows}
             value={value ?? ''}
             placeholder={placeholder}
@@ -88,18 +94,20 @@ export function TextField({
   );
 }
 
-/** A whole number; empty clears the field. */
-export function NumberField({ label, value, onChange, hint, min, max }) {
+/** A number, whole unless `step` says otherwise; empty clears the field. */
+export function NumberField({ label, value, onChange, hint, min, max, step, required }) {
   return (
-    <Field label={label} hint={hint}>
+    <Field label={label} hint={hint} required={required}>
       {({ id, describedBy }) => (
         <input
           id={id}
           type="number"
           min={min}
           max={max}
+          step={step}
           value={value ?? ''}
           aria-describedby={describedBy}
+          aria-required={required || undefined}
           onChange={event =>
             onChange(event.target.value === '' ? undefined : Number(event.target.value))
           }
@@ -217,7 +225,8 @@ export function JsonObjectField({ label, value, onChange, hint, required }) {
 
 /**
  * A list of rows with Add and Remove, such as the criteria of a Check. Each
- * row is rendered by `renderRow(entry, change, index)`.
+ * row is rendered by `renderRow(entry, change, index)`. Without `addLabel` rows
+ * can only be removed.
  */
 export function ListField({ label, items, onChange, renderRow, newItem, addLabel, hint }) {
   const { t } = useTranslation();
@@ -257,13 +266,15 @@ export function ListField({ label, items, onChange, renderRow, newItem, addLabel
           </button>
         </div>
       ))}
-      <button
-        type="button"
-        className={SMALL_BUTTON_CLASS}
-        onClick={() => onChange([...list, newItem()])}
-      >
-        {addLabel}
-      </button>
+      {addLabel && (
+        <button
+          type="button"
+          className={SMALL_BUTTON_CLASS}
+          onClick={() => onChange([...list, newItem()])}
+        >
+          {addLabel}
+        </button>
+      )}
     </fieldset>
   );
 }

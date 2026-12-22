@@ -103,11 +103,10 @@ test(
     await typeInto(page, panel.getByLabel(/^Text of the result/), 'one');
     await addStep(page, 'Write result');
     await typeInto(page, panel.getByLabel(/^Title/), 'Second');
-    await typeInto(page, panel.getByLabel(/^Text of the result/), 'two {{topic}}');
-    await press(panel.getByRole('button', { name: 'Add a value' }));
-    await typeInto(page, panel.getByLabel('Name 1'), 'topic');
-    await panel.getByLabel('Value 1').focus();
-    await panel.getByLabel('Value 1').selectOption('input.topic');
+    await typeInto(page, panel.getByLabel(/^Text of the result/), 'two ');
+    await panel.getByLabel(/^Insert a value into/).focus();
+    await panel.getByLabel(/^Insert a value into/).selectOption('input.topic');
+    await expect(panel.getByLabel(/^Text of the result/)).toHaveValue('two {{topic}}');
     const runsAfter = panel.getByTestId('flow-runs-after');
     await expect(runsAfter.getByRole('checkbox', { name: 'First' })).toBeChecked();
 
