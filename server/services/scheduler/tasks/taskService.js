@@ -2209,14 +2209,15 @@ export async function rotateTaskWebhookSecret(user, taskId, webhookId) {
  *
  * @param {Object} user
  * @param {string} taskId
+ * @param {string} webhookId - The webhook to remove; another one stays
  * @returns {Promise<void>}
  */
-export async function deleteTaskWebhook(user, taskId) {
+export async function deleteTaskWebhook(user, taskId, webhookId) {
   assertAvailable();
   const { ownerId } = await loadOwnedTask(user, taskId);
   const { task: saved } = await getScheduledTaskRepository().mutateTask(taskId, stored => {
     if (stored.ownerId !== ownerId) throw notFound();
-    if (!stored.webhook) throw webhookNotFound();
+    if (!stored.webhook || stored.webhook.id !== webhookId) throw webhookNotFound();
     delete stored.webhook;
     stored.updatedAt = new Date().toISOString();
     return stored;
@@ -2242,12 +2243,23 @@ function refusedCall(outcome, code, message) {
  * @param {string} runId - Derived from the call (`webhookRunId`).
  * @param {Object} input - From `webhookRunInput`.
  * @param {number} now
+ * @param {Object} verified - The task as the call was checked against: the run
+ *   is queued only while the task has the same webhook, secret and agent.
  * @returns {Promise<Object>} The run.
  */
-async function queueWebhookRun(taskId, runId, input, now) {
+async function queueWebhookRun(taskId, runId, input, now, verified) {
   const repository = getScheduledTaskRepository();
   const refusal = stored => {
     if (!stored) return refusedCall('not_found', 'WEBHOOK_NOT_FOUND', 'Webhook not found');
+    // Removed, replaced, its secret rotated, or the task moved to another
+    // agent since the call was checked: the call is not for this task now.
+    if (
+      stored.webhook?.id !== verified.webhook.id ||
+      stored.webhook?.secret !== verified.webhook.secret ||
+      (stored.agentId || null) !== (verified.agentId || null)
+    ) {
+      return refusedCall('not_found', 'WEBHOOK_NOT_FOUND', 'Webhook not found');
+    }
     if (stored.status === 'disabled') {
       return refusedCall(
         'inactive',
@@ -2267,7 +2279,9 @@ async function queueWebhookRun(taskId, runId, input, now) {
   // Started, or ended: an earlier delivery of the call got that far.
   if (stored && stored.status !== 'queued') return stored;
   const current = await repository.getTask(taskId);
-  if (stored && current?.activeRun?.id === runId) return stored;
+  // Queued and attached by an earlier delivery, whose admission may still be
+  // pending: this delivery is acknowledged only once the run is admitted.
+  if (stored && current?.activeRun?.id === runId) return admitWebhookRun(taskId, stored);
   if (!stored) {
     const early = refusal(current);
     if (early) throw early;
@@ -2288,23 +2302,40 @@ async function queueWebhookRun(taskId, runId, input, now) {
   try {
     await repository.mutateTask(taskId, task => {
       runNumber = null;
+      // Attached by another delivery first: its run, whatever the task's state now.
+      if (task?.activeRun?.id === runId) return null;
       const refused = refusal(task);
       if (refused) throw refused;
-      if (task.activeRun?.id === runId) return null;
       attachQueuedRun(task, stored);
       runNumber = task.runNumber;
       return task;
     });
   } catch (error) {
     // Not attached, so it never runs: the queued run goes, and the call may
-    // be delivered again.
-    await repository.deleteRun(taskId, runId).catch(() => {});
+    // be delivered again. A run another delivery attached meanwhile stays.
+    const latest = await repository.getTask(taskId).catch(() => null);
+    if (latest?.activeRun?.id !== runId) await repository.deleteRun(taskId, runId).catch(() => {});
     throw error;
   }
   let run = stored;
   if (runNumber !== null && runNumber !== stored.runNumber) {
     run = (await repository.mutateRun(taskId, runId, doc => ({ ...doc, runNumber }))) || stored;
   }
+  return admitWebhookRun(taskId, run);
+}
+
+/**
+ * Admit a queued webhook run to the executor. Every delivery of a call
+ * submits it: the executor admits a run id once, so a duplicate is
+ * acknowledged only when the run holds its place, and a refusal over the
+ * quota reaches every delivery waiting on it.
+ *
+ * @param {string} taskId
+ * @param {Object} run
+ * @returns {Promise<Object>} The run.
+ */
+async function admitWebhookRun(taskId, run) {
+  const repository = getScheduledTaskRepository();
   const executor = getRunExecutor();
   if (executor) {
     const task = await repository.getTask(taskId);
@@ -2427,7 +2458,8 @@ export async function acceptWebhookCall({
       taskId,
       nonce.runId || runId,
       webhookRunInput(rawBody, { contentType, now }),
-      now
+      now,
+      task
     );
   } catch (error) {
     // Nothing started: the sender may deliver the call again.

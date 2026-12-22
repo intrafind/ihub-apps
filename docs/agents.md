@@ -296,7 +296,8 @@ says why and links the runs it was seen in. Choose **Approve**, **Edit** and the
 - A rejected lesson comes back only if the agent sees it again in as many new runs.
 
 Something critical, such as a refused action, lost data or a permission error, is proposed after
-one run. A lesson the agent does not see again within the time window goes away.
+one run. A lesson that was not proposed yet goes away when the agent does not see it again within
+the time window. A proposed lesson waits for your decision.
 
 The agent never learns from a chat that read web pages, documents or other content from outside:
 such content cannot write its rules. From the runs of people you shared the agent with, it reads
