@@ -131,6 +131,9 @@ export class AgentChatIndex {
     this.documents = documents || null;
     // Agents whose per-person copy is being completed, and the promise of it.
     this.completing = new Map();
+    // Agents whose copy failed and whose note could not be reset either: not
+    // trusted by this process until the note is reset.
+    this.unmarked = new Set();
   }
 
   isAvailable() {
@@ -207,6 +210,17 @@ export class AgentChatIndex {
     return doc?.data || next;
   }
 
+  /** Reset the note that the copy is complete. */
+  async markIncomplete(agentId) {
+    await this.documents.put(
+      AGENT_CHATS_BY_PERSON_NAMESPACE,
+      personIndexReadyKey(agentId),
+      { ready: false, failedAt: new Date().toISOString() },
+      { ownerId: agentId }
+    );
+    this.unmarked.delete(agentId);
+  }
+
   /**
    * A copy keyed by person was not written or removed: the copy is no longer
    * complete, so lists read the index again and reconcile the copy.
@@ -215,6 +229,7 @@ export class AgentChatIndex {
    * @param {Error} error
    */
   async copyFailed(agentId, error) {
+    this.unmarked.add(agentId);
     logger.warn('The per-person copy of an agent chat entry was not updated', {
       component: COMPONENT,
       agentId,
@@ -223,12 +238,7 @@ export class AgentChatIndex {
     try {
       // Rewritten, not deleted: a completion running meanwhile then fails to
       // mark the copy complete (its marker write compares the etag it read).
-      await this.documents.put(
-        AGENT_CHATS_BY_PERSON_NAMESPACE,
-        personIndexReadyKey(agentId),
-        { ready: false, failedAt: new Date().toISOString() },
-        { ownerId: agentId }
-      );
+      await this.markIncomplete(agentId);
     } catch (markerError) {
       logger.error('The per-person copy of an agent was not marked incomplete', {
         component: COMPONENT,
@@ -352,6 +362,15 @@ export class AgentChatIndex {
    * @returns {Promise<boolean>}
    */
   async personIndexReady(agentId) {
+    if (this.unmarked.has(agentId)) {
+      // The note is reset first, so other processes stop trusting it too.
+      try {
+        await this.markIncomplete(agentId);
+      } catch {
+        // Still unreachable: this process keeps reading the index.
+      }
+      return false;
+    }
     const doc = await this.documents.get(
       AGENT_CHATS_BY_PERSON_NAMESPACE,
       personIndexReadyKey(agentId)
@@ -434,10 +453,16 @@ export class AgentChatIndex {
    * @returns {Promise<boolean>} Whether a copy was written.
    */
   async syncCopy(agentId, indexKey) {
-    const entry = (await this.documents.get(AGENT_CHATS_NAMESPACE, indexKey))?.data;
-    if (!entry?.ownerId || !entry.chatId) return false;
-    const key = personEntryKey(agentId, entry.ownerId, entry.chatId);
+    // Where the copy lives needs the owner; the copy is then read before the
+    // entry it is compared with. A write of the chat writes the entry before
+    // the copy, so one that lands after the entry was read changes the copy's
+    // etag, and the write below gives way to it.
+    const owner = (await this.documents.get(AGENT_CHATS_NAMESPACE, indexKey))?.data;
+    if (!owner?.ownerId || !owner.chatId) return false;
+    const key = personEntryKey(agentId, owner.ownerId, owner.chatId);
     const copy = await this.documents.get(AGENT_CHATS_BY_PERSON_NAMESPACE, key);
+    const entry = (await this.documents.get(AGENT_CHATS_NAMESPACE, indexKey))?.data;
+    if (!entry || String(entry.ownerId ?? '') !== String(owner.ownerId)) return false;
     if (copy && JSON.stringify(copy.data) === JSON.stringify(entry)) return false;
     try {
       await this.documents.put(AGENT_CHATS_BY_PERSON_NAMESPACE, key, entry, {

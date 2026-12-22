@@ -186,6 +186,66 @@ describe('agent chats keyed by person', () => {
     assert.equal(entry.title, 'New title');
   });
 
+  it('never writes an entry it read before a newer copy', async () => {
+    const index = getAgentChatIndex();
+    const agentId = newAgentId();
+    await index.upsert(agentId, 'chat-1', { ownerId: 'user-ada', title: 'Old title' });
+    const current = (await documents().get(AGENT_CHATS_NAMESPACE, entryKey(agentId, 'chat-1')))
+      .data;
+    await documents().put(
+      AGENT_CHATS_NAMESPACE,
+      entryKey(agentId, 'chat-1'),
+      { ...current, title: 'Stale title' },
+      { ownerId: agentId }
+    );
+    // A write of the chat lands after the completion read the entry and
+    // before it reads the copy.
+    const store = documents();
+    const get = store.get.bind(store);
+    let raced = false;
+    store.get = async (ns, key) => {
+      if (!raced && ns === AGENT_CHATS_BY_PERSON_NAMESPACE && !key.endsWith('__ready')) {
+        raced = true;
+        await index.upsert(agentId, 'chat-1', { title: 'New title' });
+      }
+      return get(ns, key);
+    };
+    try {
+      await index.completePersonIndex(agentId);
+    } finally {
+      store.get = get;
+    }
+    assert.ok(raced);
+    const [entry] = await index.listOfPersons(agentId, ['user-ada']);
+    assert.equal(entry.title, 'New title');
+  });
+
+  it('distrusts the copy when neither it nor the note could be written', async () => {
+    const index = getAgentChatIndex();
+    const agentId = newAgentId();
+    await index.upsert(agentId, 'chat-1', { ownerId: 'user-ada', title: 'Old title' });
+    await index.completePersonIndex(agentId);
+    const store = documents();
+    const put = store.put.bind(store);
+    store.put = async (ns, key, data, opts = {}) => {
+      if (ns === AGENT_CHATS_BY_PERSON_NAMESPACE) throw new Error('disk full');
+      return put(ns, key, data, opts);
+    };
+    try {
+      await index.upsert(agentId, 'chat-1', { title: 'New title' });
+      // Storage still fails: the index is read.
+      assert.equal(await index.personIndexReady(agentId), false);
+    } finally {
+      store.put = put;
+    }
+    // Storage is back: the note is reset, and the next list reconciles.
+    assert.equal(await index.personIndexReady(agentId), false);
+    const [entry] = await index.list(agentId, { ownerIds: ['user-ada'] });
+    assert.equal(entry.title, 'New title');
+    assert.equal(await index.personIndexReady(agentId), true);
+    assert.equal((await index.listOfPersons(agentId, ['user-ada']))[0].title, 'New title');
+  });
+
   it('does not bring back the copy of an entry removed while it is written', async () => {
     const index = getAgentChatIndex();
     const agentId = newAgentId();
