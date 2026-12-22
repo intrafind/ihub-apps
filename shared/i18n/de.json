@@ -13450,6 +13450,7 @@
       "needs": "Fehlt noch: {{fields}}",
       "options": "Optionen",
       "jsonInvalid": "Noch kein JSON-Objekt. Der letzte gültige Wert bleibt erhalten.",
+      "jsonValueInvalid": "Noch kein gültiges JSON. Der letzte gültige Wert bleibt erhalten. Ein Text braucht Anführungszeichen.",
       "addVariable": "Wert hinzufügen",
       "addInput": "Eingabe hinzufügen",
       "addQuery": "Suche hinzufügen",
@@ -13579,7 +13580,7 @@
         "template": "Schreiben Sie den Text und fügen Sie die Ergebnisse früherer Schritte an der passenden Stelle ein.",
         "inputName": "Der Name für Schritte, Webhooks und die API. Bei einer neuen Eingabe folgt er der Beschriftung.",
         "whenComplex": "Diese Bedingung verschachtelt mehrere Vergleiche und wird als JSON bearbeitet.",
-        "nameTaken": "Ein anderer Eintrag hat schon diesen Namen.",
+        "nameTaken": "Dieser Name wird schon verwendet.",
         "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
         "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen.",
         "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich.",
@@ -13590,6 +13591,7 @@
         "with": "Jeder Wert geht an die Eingabe der Aktion mit diesem Namen."
       },
       "fieldNames": {
+        "choices": "Auswahlmöglichkeiten",
         "instructions": "Anweisungen",
         "source": "Quelle",
         "queries": "Suchen",
@@ -13689,6 +13691,7 @@
         "notSet": "Nicht gesetzt",
         "from": "Woher „{{name}}“ kommt",
         "typed": "Hier eingegeben",
+        "asJson": "Ein fester Wert wird als JSON geschrieben.",
         "onePerLine": "Ein Eintrag pro Zeile.",
         "unknown": "Werte, die diese Aktion nicht kennt"
       },

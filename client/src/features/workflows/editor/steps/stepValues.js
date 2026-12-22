@@ -259,6 +259,9 @@ export function knownValuesOf(schema) {
   return null;
 }
 
+/** Names a template reads as its own words, so no value can have them. */
+export const TEMPLATE_WORDS = Object.freeze(['this', 'else']);
+
 /** `{{name}}` and `{{#each name}}` in a text: the first segment of each path. */
 const PLACEHOLDER = /(\{\{\s*(?:#(?:each|if|unless)\s+)?)([A-Za-z_][A-Za-z0-9_-]*)[^{}]*\}\}/g;
 
@@ -271,7 +274,9 @@ const PLACEHOLDER = /(\{\{\s*(?:#(?:each|if|unless)\s+)?)([A-Za-z_][A-Za-z0-9_-]
  */
 export function missingValuesOf(text, values = {}) {
   const names = [...String(text || '').matchAll(PLACEHOLDER)].map(match => match[2]);
-  return [...new Set(names)].filter(name => name !== 'this' && !Object.hasOwn(values, name));
+  return [...new Set(names)].filter(
+    name => !TEMPLATE_WORDS.includes(name) && !Object.hasOwn(values, name)
+  );
 }
 
 /** A text with every use of a value's name replaced by its new name. */

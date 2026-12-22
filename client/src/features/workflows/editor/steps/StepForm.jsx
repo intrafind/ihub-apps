@@ -22,6 +22,8 @@ import {
   isDocumentsChoice,
   isInputOfType,
   isListChoice,
+  TEMPLATE_WORDS,
+  missingValuesOf,
   renameInText,
   schemaOfReference
 } from './stepValues';
@@ -115,6 +117,10 @@ function VariablesField({
   const kept = all.filter(([name]) => hidden.includes(name));
   const entries = all.filter(([name]) => !hidden.includes(name));
   if (!entries.length && (textField || hidden.length)) return null;
+  // A name typed letter by letter must not pass through one the text uses for something else.
+  const reserved = textField
+    ? [...TEMPLATE_WORDS, ...missingValuesOf(step[textField], step[field])]
+    : [];
   const write = rows => {
     const next = Object.fromEntries([...kept, ...rows]);
     onChange(setField(step, field, Object.keys(next).length ? next : undefined));
@@ -157,7 +163,7 @@ function VariablesField({
                 number: index + 1
               })}
               name={name}
-              others={all.map(([other]) => other).filter(other => other !== name)}
+              others={[...all.map(([other]) => other), ...reserved].filter(other => other !== name)}
               onRename={next => rename(name, next)}
             />
             {showKind && (
@@ -1096,7 +1102,7 @@ function StepForm({
             {parameters ? (
               <>
                 <ActionInputs
-                  key={normalizeActionId(step.action)}
+                  key={`${step.id} ${normalizeActionId(step.action)}`}
                   parameters={parameters}
                   values={step.with}
                   onChange={v => set('with', v)}

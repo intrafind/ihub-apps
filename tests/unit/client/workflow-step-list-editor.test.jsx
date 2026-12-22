@@ -445,7 +445,7 @@ describe('the step list editor', () => {
     const second = screen.getByRole('textbox', { name: 'Name 2' });
     fireEvent.change(second, { target: { value: 'doc' } });
     expect(second).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Another entry already has this name.')).toBeInTheDocument();
+    expect(screen.getByText('This name is already in use.')).toBeInTheDocument();
     expect(latest).toBeUndefined();
     fireEvent.change(second, { target: { value: 'doc2' } });
     expect(Object.keys(latest.steps[0].inputs)).toEqual(['doc', 'doc2']);

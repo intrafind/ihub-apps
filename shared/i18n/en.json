@@ -13451,6 +13451,7 @@
       "needs": "Still needs: {{fields}}",
       "options": "Options",
       "jsonInvalid": "Not a JSON object yet. The last valid value is kept.",
+      "jsonValueInvalid": "Not valid JSON yet. The last valid value is kept. A text needs quotes.",
       "addVariable": "Add a value",
       "addInput": "Add an input",
       "addQuery": "Add a search",
@@ -13580,7 +13581,7 @@
         "template": "Write the text, and insert the results of earlier steps where they belong.",
         "inputName": "The name steps, webhooks and the API use. It follows the label of a new input.",
         "whenComplex": "This condition nests several comparisons and is edited as JSON.",
-        "nameTaken": "Another entry already has this name.",
+        "nameTaken": "This name is already in use.",
         "armEmpty": "Add the steps this Branch chooses between below it first.",
         "delegation": "How much the Agent steps may hand to sub-agents.",
         "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.",
@@ -13591,6 +13592,7 @@
         "with": "Each value goes to the input of the action with this name."
       },
       "fieldNames": {
+        "choices": "choices",
         "instructions": "instructions",
         "source": "source",
         "queries": "searches",
@@ -13690,6 +13692,7 @@
         "notSet": "Not set",
         "from": "Where “{{name}}” comes from",
         "typed": "Typed in here",
+        "asJson": "A fixed value is written as JSON.",
         "onePerLine": "One entry per line.",
         "unknown": "Values this action does not know"
       },

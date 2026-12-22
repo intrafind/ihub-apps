@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formFieldsFromSchema } from '../../../admin/components/integrations/actionTestForm';
 import { inputTitle } from './stepCatalog';
-import { NumberField, SelectField, TextField } from './stepFields';
+import { JsonObjectField, LinesField, NumberField, SelectField, TextField } from './stepFields';
 import { typeOfSchema } from './stepValues';
 
 /** Whether a stored value is the result of a step. */
@@ -17,14 +17,17 @@ function isLinesField(property) {
   return ['string', 'number', 'integer'].includes(typeOfSchema(property.items));
 }
 
-/** The lines of a list input, in the type its schema wants. */
-function linesOf(text, property) {
-  const lines = text.split('\n');
-  if (typeOfSchema(property.items) === 'string') return lines;
-  return lines.map(line => (line.trim() && Number.isFinite(Number(line)) ? Number(line) : line));
+/** A union with null, as many MCP servers write an optional input, as what it is besides null. */
+function withoutNull(property) {
+  const union = property?.anyOf ?? property?.oneOf;
+  if (!Array.isArray(union)) return property;
+  const left = union.filter(entry => entry?.type !== 'null');
+  if (left.length !== 1) return property;
+  const { anyOf: _anyOf, oneOf: _oneOf, ...rest } = property;
+  return { ...left[0], ...rest };
 }
 
-/** The control for a value typed in, or null when only a step's result fits. */
+/** The control for a value typed in. */
 function FixedValue({ field, property, label, hint, value, onChange }) {
   const { t } = useTranslation();
   const common = { label, hint, required: field.required };
@@ -88,13 +91,15 @@ function FixedValue({ field, property, label, hint, value, onChange }) {
         />
       );
     default:
-      return (
-        <TextField
+      return isLinesField(property) ? (
+        <LinesField
           {...common}
-          rows={3}
-          value={Array.isArray(value) ? value.join('\n') : shown}
-          onChange={text => onChange(text ? linesOf(text, property) : undefined)}
+          numeric={typeOfSchema(property.items) !== 'string'}
+          value={value}
+          onChange={entries => onChange(entries.length ? entries : undefined)}
         />
+      ) : (
+        <JsonObjectField {...common} anyValue value={value} onChange={onChange} />
       );
   }
 }
@@ -102,20 +107,23 @@ function FixedValue({ field, property, label, hint, value, onChange }) {
 /** One input of an action: typed in, or the result of an earlier step. */
 function ActionInput({ field, property, value, onChange, pick, hasChoices }) {
   const { t } = useTranslation();
-  const typable = field.kind !== 'json' || isLinesField(property);
-  const [fromStep, setFromStep] = useState(() => isRef(value) || !typable);
+  const lines = field.kind === 'json' && isLinesField(property);
+  const asJson = field.kind === 'json' && !lines;
+  // Only for an empty input: a value says itself where it comes from. What
+  // would have to be typed as JSON starts as the result of a step.
+  const [fromStep, setFromStep] = useState(() => isRef(value) || asJson);
   const label = property?.i18nKey
     ? t(property.i18nKey, inputTitle(field.name, property))
     : inputTitle(field.name, property);
   const description = property?.i18nHint ? t(property.i18nHint) : field.description;
-  const lines = typable && field.kind === 'json';
   const hint = [
     description,
-    lines && t('workflows.stepEditor.actionInputs.onePerLine', 'One entry per line.')
+    lines && t('workflows.stepEditor.actionInputs.onePerLine', 'One entry per line.'),
+    asJson && t('workflows.stepEditor.actionInputs.asJson', 'A fixed value is written as JSON.')
   ]
     .filter(Boolean)
     .join(' ');
-  const ref = isRef(value) || fromStep;
+  const ref = value === undefined ? fromStep : isRef(value);
   return (
     <div
       data-testid={`action-input-${field.name}`}
@@ -141,7 +149,7 @@ function ActionInput({ field, property, value, onChange, pick, hasChoices }) {
           onChange={onChange}
         />
       )}
-      {typable && (hasChoices || ref) && (
+      {(hasChoices || ref || asJson) && (
         <SelectField
           label={t('workflows.stepEditor.actionInputs.from', 'Where “{{name}}” comes from', {
             name: label
@@ -175,7 +183,10 @@ function ActionInput({ field, property, value, onChange, pick, hasChoices }) {
  */
 function ActionInputs({ parameters, values = {}, onChange, pick, hasChoices }) {
   const { t } = useTranslation();
-  const fields = formFieldsFromSchema(parameters);
+  const properties = Object.fromEntries(
+    Object.entries(parameters.properties || {}).map(([name, entry]) => [name, withoutNull(entry)])
+  );
+  const fields = formFieldsFromSchema({ ...parameters, properties });
   if (!fields.length) {
     return (
       <p className="text-xs text-fg-muted">
@@ -198,7 +209,7 @@ function ActionInputs({ parameters, values = {}, onChange, pick, hasChoices }) {
         <ActionInput
           key={field.name}
           field={field}
-          property={parameters.properties[field.name]}
+          property={properties[field.name]}
           value={values[field.name]}
           onChange={value => set(field.name, value)}
           pick={pick}

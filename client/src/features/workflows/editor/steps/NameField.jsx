@@ -26,9 +26,7 @@ function NameField({ label, hint, name, others, onRename }) {
     <TextField
       label={label}
       hint={
-        taken
-          ? t('workflows.stepEditor.hints.nameTaken', 'Another entry already has this name.')
-          : hint
+        taken ? t('workflows.stepEditor.hints.nameTaken', 'This name is already in use.') : hint
       }
       invalid={taken || !draft}
       value={draft}

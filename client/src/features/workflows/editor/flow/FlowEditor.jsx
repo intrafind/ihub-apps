@@ -179,6 +179,7 @@ function StepPanel({
         </fieldset>
       )}
       <StepForm
+        key={step.id}
         step={step}
         workflow={workflow}
         choices={valueChoicesFor(workflow, step.id)}

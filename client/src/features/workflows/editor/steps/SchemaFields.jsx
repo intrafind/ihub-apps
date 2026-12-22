@@ -3,7 +3,14 @@
 
 import { useTranslation } from 'react-i18next';
 import NameField from './NameField';
-import { CheckboxField, JsonObjectField, ListField, SelectField, TextField } from './stepFields';
+import {
+  CheckboxField,
+  JsonObjectField,
+  LinesField,
+  ListField,
+  SelectField,
+  TextField
+} from './stepFields';
 import {
   FIELD_TYPES,
   canShowSchema,
@@ -54,11 +61,10 @@ function FieldRow({ schema, name, onChange, number, prefix }) {
         }}
       />
       {type === 'choice' && (
-        <TextField
+        <LinesField
           label={t('workflows.stepEditor.fields.inputOptions', 'Choices, one per line')}
-          rows={3}
-          value={(field.enum || []).join('\n')}
-          onChange={text => write({ ...field, enum: text.split('\n') })}
+          value={field.enum}
+          onChange={entries => write({ ...field, enum: entries })}
         />
       )}
       <CheckboxField

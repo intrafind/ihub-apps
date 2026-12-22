@@ -25,6 +25,10 @@ function operatorsFor(schema) {
       return ['exists', 'equals', 'notEquals', 'greater', 'less'];
     case 'string':
       return ['exists', 'equals', 'notEquals', 'contains'];
+    case 'array':
+      return ['exists', 'contains'];
+    case 'object':
+      return ['exists'];
     default:
       return OPERATORS;
   }

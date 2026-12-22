@@ -8,7 +8,7 @@ import { typeOfSchema } from './stepValues';
  * fields. Whatever a field carries besides its type (`minItems`, `maximum`)
  * stays until its type changes.
  *
- * @module features/workflows/editor/steps/schemaFields
+ * @module features/workflows/editor/steps/fieldSchemas
  */
 
 /** The types a field can have. */
@@ -31,7 +31,7 @@ const TYPE_SCHEMAS = Object.freeze({
   number: { type: 'number' },
   integer: { type: 'integer' },
   boolean: { type: 'boolean' },
-  choice: { type: 'string', enum: [''] },
+  choice: { type: 'string', enum: [] },
   texts: { type: 'array', items: { type: 'string' } },
   records: { type: 'array', items: OBJECT },
   group: OBJECT
@@ -89,6 +89,15 @@ function isFieldList(schema) {
   const { properties = {} } = schema;
   if (!properties || typeof properties !== 'object') return false;
   return Object.values(properties).every(field => fieldTypeOf(field) !== null);
+}
+
+/** Whether a field that is a choice, at any depth, has nothing to choose from yet. */
+export function hasEmptyChoice(schema) {
+  if (!schema || typeof schema !== 'object') return false;
+  if (Array.isArray(schema.enum)) return schema.enum.every(entry => entry === '');
+  return (
+    hasEmptyChoice(schema.items) || Object.values(schema.properties || {}).some(hasEmptyChoice)
+  );
 }
 
 /** Whether the list can show a stored schema; nothing stored is an empty list. */

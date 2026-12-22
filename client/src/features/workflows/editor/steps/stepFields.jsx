@@ -118,6 +118,40 @@ export function NumberField({ label, value, onChange, hint, min, max, step, requ
   );
 }
 
+const sameEntries = (a, b) => a.length === b.length && a.every((entry, at) => entry === b[at]);
+
+/**
+ * A list typed one entry per line. Blank lines, and with `numeric` lines that
+ * are no number, stay in the box while the person types and are not written.
+ *
+ * @param {Object} props
+ * @param {Array|undefined} props.value
+ * @param {(entries: Array) => void} props.onChange
+ * @param {boolean} [props.numeric]
+ */
+export function LinesField({ value, onChange, numeric = false, rows = 3, ...props }) {
+  const entries = Array.isArray(value) ? value : [value].filter(Boolean);
+  const [draft, setDraft] = useState(() => entries.join('\n'));
+  const read = text => {
+    const lines = text.split('\n').filter(line => line.trim());
+    return numeric ? lines.map(Number).filter(Number.isFinite) : lines;
+  };
+  // The draft counts as long as it says what is stored; else the value changed elsewhere.
+  const shown = sameEntries(read(draft), entries) ? draft : entries.join('\n');
+  return (
+    <TextField
+      {...props}
+      rows={rows}
+      value={shown}
+      invalid={numeric && shown.split('\n').some(line => !Number.isFinite(Number(line)))}
+      onChange={text => {
+        setDraft(text);
+        onChange(read(text));
+      }}
+    />
+  );
+}
+
 /** One of a few values; `groups` (`[{ label, options }]`) follow the plain options. */
 export function SelectField({ label, value, onChange, options, groups = [], hint, required }) {
   const optionOf = ([optionValue, optionLabel]) => (
@@ -162,9 +196,10 @@ export function CheckboxField({ label, value, onChange }) {
  * A JSON object, such as the schema of Extract data. The text being typed is
  * kept until it parses; only a parsed object is written back.
  */
-export function JsonObjectField({ label, value, onChange, hint, required }) {
+export function JsonObjectField({ label, value, onChange, hint, required, anyValue = false }) {
   const { t } = useTranslation();
-  const serialize = entry => (entry ? JSON.stringify(entry, null, 2) : '');
+  const serialize = entry =>
+    entry === undefined || entry === null ? '' : JSON.stringify(entry, null, 2);
   const [text, setText] = useState(() => serialize(value));
   const [invalid, setInvalid] = useState(false);
   const emittedRef = useRef(serialize(value));
@@ -186,7 +221,8 @@ export function JsonObjectField({ label, value, onChange, hint, required }) {
     }
     try {
       const parsed = JSON.parse(next);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('object');
+      const isObject = Boolean(parsed) && typeof parsed === 'object' && !Array.isArray(parsed);
+      if (!isObject && !anyValue) throw new Error('object');
       emittedRef.current = serialize(parsed);
       setInvalid(false);
       onChange(parsed);
@@ -200,10 +236,15 @@ export function JsonObjectField({ label, value, onChange, hint, required }) {
       required={required}
       hint={
         invalid
-          ? t(
-              'workflows.stepEditor.jsonInvalid',
-              'Not a JSON object yet. The last valid value is kept.'
-            )
+          ? anyValue
+            ? t(
+                'workflows.stepEditor.jsonValueInvalid',
+                'Not valid JSON yet. The last valid value is kept. A text needs quotes.'
+              )
+            : t(
+                'workflows.stepEditor.jsonInvalid',
+                'Not a JSON object yet. The last valid value is kept.'
+              )
           : hint
       }
     >

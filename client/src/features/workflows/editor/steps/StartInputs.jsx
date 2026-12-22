@@ -7,6 +7,7 @@ import NameField from './NameField';
 import {
   CheckboxField,
   FIELD_LABEL_CLASS,
+  LinesField,
   ListField,
   NumberField,
   SelectField,
@@ -27,7 +28,7 @@ const TYPE_SETTINGS = ['options', 'default', 'accept', 'maxFiles', 'maxSizeMB'];
 function withType(input, type) {
   const next = { ...input, type };
   for (const setting of TYPE_SETTINGS) delete next[setting];
-  return type === 'select' ? { ...next, options: [''] } : next;
+  return type === 'select' ? { ...next, options: [] } : next;
 }
 
 /** The value an empty field gets, in a control of the input's type; none for files and searches. */
@@ -66,17 +67,15 @@ function DefaultField({ input, onChange }) {
         />
       );
     case 'text':
-    case 'lines': {
-      const { default: value } = input;
+      return <TextField label={label} value={input.default} onChange={onChange} />;
+    case 'lines':
       return (
-        <TextField
+        <LinesField
           label={label}
-          rows={input.type === 'lines' ? 3 : undefined}
-          value={Array.isArray(value) ? value.join('\n') : value}
-          onChange={text => onChange(input.type === 'lines' && text ? text.split('\n') : text)}
+          value={input.default}
+          onChange={lines => onChange(lines.length ? lines : undefined)}
         />
       );
-    }
     default:
       return null;
   }
@@ -193,11 +192,10 @@ function StartInputs({ step, onChange }) {
             />
             {input.type === 'select' && (
               <div className="sm:col-span-2">
-                <TextField
+                <LinesField
                   label={t('workflows.stepEditor.fields.inputOptions', 'Choices, one per line')}
-                  rows={3}
-                  value={(input.options || []).join('\n')}
-                  onChange={text => update({ ...input, options: text.split('\n') })}
+                  value={input.options}
+                  onChange={options => update({ ...input, options })}
                 />
               </div>
             )}

@@ -15,7 +15,10 @@ import {
   canShowSchema,
   quotePathsOf
 } from '../../../client/src/features/workflows/editor/steps/fieldSchemas';
-import { updateStep } from '../../../client/src/features/workflows/editor/steps/stepListModel';
+import {
+  missingFieldsOf,
+  updateStep
+} from '../../../client/src/features/workflows/editor/steps/stepListModel';
 import {
   missingValuesOf,
   nameFromText,
@@ -129,14 +132,70 @@ describe('the inputs of an action', () => {
     expect(latest.with).not.toHaveProperty('notify');
   });
 
-  it('can come from an earlier step, and must when a person cannot type them', () => {
+  it('can come from an earlier step, and do where a typed value would be JSON', () => {
     render(<Form step={step} above={[START]} />);
     choose(screen.getByLabelText('Where “Summary” comes from'), 'ref');
     choose(screen.getByLabelText(/^Summary/), 'input.topic');
     expect(latest.with).toEqual({ summary: { ref: 'input.topic' } });
-    expect(screen.queryByLabelText('Where “Fields” comes from')).not.toBeInTheDocument();
     choose(screen.getByLabelText('Fields'), 'input.topic');
     expect(latest.with.fields).toEqual({ ref: 'input.topic' });
+    choose(screen.getByLabelText('Where “Fields” comes from'), 'text');
+    choose(screen.getByLabelText('Fields'), '{"team": "a"}');
+    expect(latest.with.fields).toEqual({ team: 'a' });
+  });
+
+  it('show a stored object, and say themselves where a value comes from', () => {
+    const { rerender } = render(
+      <Form key="a" step={{ ...step, with: { fields: { team: 'a' } } }} above={[START]} />
+    );
+    expect(screen.getByLabelText('Fields')).toHaveValue('{\n  "team": "a"\n}');
+    rerender(
+      <Form key="b" step={{ ...step, with: { summary: { ref: 'input.topic' } } }} above={[START]} />
+    );
+    expect(screen.getByLabelText('Where “Summary” comes from')).toHaveValue('ref');
+    rerender(<Form key="c" step={{ ...step, with: { summary: 'Fixed' } }} above={[START]} />);
+    expect(screen.getByLabelText(/^Summary/)).toHaveValue('Fixed');
+  });
+
+  it('keep the typed value of a step when another step of the same action is shown', () => {
+    const Shown = ({ shown }) => (
+      <StepForm
+        catalog={CATALOG}
+        step={shown}
+        workflow={{ steps: [START, shown] }}
+        choices={valueChoicesFor({ steps: [START, shown] }, shown.id)}
+        onChange={() => {}}
+      />
+    );
+    const one = { ...step, id: 'one', with: { summary: { ref: 'input.topic' } } };
+    const two = { ...step, id: 'two', with: { summary: 'Fixed title' } };
+    const { rerender } = render(<Shown shown={one} />);
+    rerender(<Shown shown={two} />);
+    expect(screen.getByLabelText(/^Summary/)).toHaveValue('Fixed title');
+  });
+
+  it('are typed as what they are when they may also be null', () => {
+    const tools = [
+      {
+        ...CATALOG.tools[1],
+        parameters: {
+          type: 'object',
+          properties: { note: { anyOf: [{ type: 'string' }, { type: 'null' }] } }
+        }
+      }
+    ];
+    render(
+      <Form step={{ kind: 'action', action: 'jira:comment' }} catalog={{ models: [], tools }} />
+    );
+    choose(screen.getByLabelText('Note'), 'Hello');
+    expect(latest.with).toEqual({ note: 'Hello' });
+  });
+
+  it('leave out blank lines of a list, and keep them in the box', () => {
+    render(<Form step={step} />);
+    choose(screen.getByLabelText('Labels'), 'bug\n');
+    expect(latest.with.labels).toEqual(['bug']);
+    expect(screen.getByLabelText('Labels')).toHaveValue('bug\n');
   });
 
   it('keep what the next action also takes, and show values it does not know', () => {
@@ -205,6 +264,19 @@ describe('values in a text', () => {
       instructions: '{{subject}} and {{gone}}',
       variables: { subject: { ref: 'input.topic' } }
     });
+  });
+
+  it('never pass through a name the text uses for something else', () => {
+    const template = '{{#each items}}{{this.title}}{{/each}} {{d}}';
+    render(
+      <Form
+        step={{ kind: 'write-result', template, variables: { items: 'input.topic' } }}
+        above={[START]}
+      />
+    );
+    const name = () => screen.getByLabelText('Name 1');
+    for (const typed of ['t', 'this', 'thisWeek', 'd', 'do']) choose(name(), typed);
+    expect(latest.template).toBe('{{#each do}}{{this.title}}{{/each}} {{d}}');
   });
 
   it('write a list entry by entry into a template no model fills', () => {
@@ -344,6 +416,58 @@ describe('the fields of a result', () => {
     // Prose is never taken for a reference.
     expect(report.template).toBe('input.topic');
   });
+
+  it('are followed at any depth, through a For each, in the quotes and in the results', () => {
+    const object = properties => ({ type: 'object', properties });
+    const text = { type: 'string' };
+    const schemaWith = name =>
+      object({ findings: { type: 'array', items: object({ [name]: text }) }, amount: text });
+    const extract = {
+      id: 'extract',
+      kind: 'extract',
+      schema: schemaWith('quote'),
+      quotes: 'findings[].quote'
+    };
+    const workflow = {
+      steps: [
+        START,
+        extract,
+        { id: 'each', kind: 'for-each', items: 'steps.extract.output.records' },
+        {
+          id: 'note',
+          kind: 'agent-step',
+          parent: 'each',
+          variables: {
+            sum: { ref: 'item.data.amount' },
+            first: { ref: 'item.data.findings.0.quote' },
+            other: { ref: 'item.document.title' }
+          }
+        }
+      ],
+      results: { first: 'steps.extract.output.records.0.data.amount' }
+    };
+    const nested = updateStep(workflow, 'extract', { ...extract, schema: schemaWith('words') });
+    expect(nested.steps[1].quotes).toBe('findings[].words');
+    expect(nested.steps[3].variables).toEqual({
+      sum: { ref: 'item.data.amount' },
+      first: { ref: 'item.data.findings.0.words' },
+      other: { ref: 'item.document.title' }
+    });
+    const { amount, ...rest } = extract.schema.properties;
+    const top = updateStep(workflow, 'extract', {
+      ...extract,
+      schema: object({ ...rest, total: amount })
+    });
+    expect(top.steps[3].variables.sum).toEqual({ ref: 'item.data.total' });
+    expect(top.results).toEqual({ first: 'steps.extract.output.records.0.data.total' });
+  });
+
+  it('say so while a choice has nothing to choose from', () => {
+    const choice = { type: 'object', properties: { kind: { type: 'string', enum: [] } } };
+    expect(
+      missingFieldsOf({ kind: 'agent-step', instructions: 'x', outputSchema: choice })
+    ).toEqual(['choices']);
+  });
 });
 
 describe('the condition of a Branch', () => {
@@ -376,6 +500,21 @@ describe('the condition of a Branch', () => {
       'Passed',
       'Failed'
     ]);
+  });
+
+  it('offers no order for a list or an object', () => {
+    const find = { id: 'find', kind: 'find-documents' };
+    render(
+      <Form
+        step={{
+          kind: 'branch',
+          when: { exists: { ref: 'steps.find.output.documents' } },
+          ifTrue: []
+        }}
+        above={[START, find]}
+      />
+    );
+    expect(optionsOf(screen.getByLabelText(/^Holds when it/))).toEqual(['exists', 'contains']);
   });
 
   it('combines several comparisons without JSON', () => {
