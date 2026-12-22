@@ -761,13 +761,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     // only now, so the context is built again.
     // What the agent can reach in this run, as its consent must cover it: the
     // stored agent with the person's own settings, fixed for the whole run.
-    const runAgent = agent
-      ? {
-          id: run.agentId,
-          version: agent.version ?? null,
-          scopeHash: (await import('../../agents/consent.js')).consentScopeHash(agent.record)
-        }
-      : null;
+    const runAgent = agent ? (await import('../../agents/consent.js')).runAgentOf(agent) : null;
     // A run a webhook call started starts tainted: the call's body is data
     // from outside (`taskWebhooks.js`).
     const origin = run.trigger === 'webhook' ? 'webhook' : 'schedule';

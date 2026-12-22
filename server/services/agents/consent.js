@@ -85,6 +85,24 @@ export function consentScopeHash(agent) {
 }
 
 /**
+ * The agent of a run as its context carries it: id, version and the scope it
+ * was prepared with. The scope is that of the resolved agent, with the
+ * person's own settings, fixed for the whole run, so a consent given later
+ * for a narrower scope does not cover it.
+ *
+ * @param {{record: Object, version?: number|null}|null|undefined} resolved - from `resolveAgentForChat` or `resolveAgentAsIdentity`
+ * @returns {{id: string, version: number|null, scopeHash: string}|null}
+ */
+export function runAgentOf(resolved) {
+  if (!resolved?.record?.id) return null;
+  return {
+    id: resolved.record.id,
+    version: resolved.version ?? null,
+    scopeHash: consentScopeHash(resolved.record)
+  };
+}
+
+/**
  * The consent as stored on the agent.
  *
  * @param {Object} agent
