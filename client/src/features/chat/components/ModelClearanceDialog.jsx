@@ -34,7 +34,9 @@ const MAX_OFFERED_MODELS = 4;
  *   `{ choice: 'useModel', modelId }`, `{ choice: 'sendMasked' }` or
  *   `{ choice: 'override', kind: 'expert'|'dismiss'|'confirm', reason }`
  */
-export default function ModelClearanceDialog({ details, models = [], onAnswer }) {
+export default function ModelClearanceDialog({ details, models: givenModels, onAnswer }) {
+  // Some chat surfaces pass no model list: the dialog then names models by id.
+  const models = Array.isArray(givenModels) ? givenModels : [];
   const { t, i18n } = useTranslation();
   const language = i18n?.language;
   const titleId = useId();
@@ -202,7 +204,7 @@ export default function ModelClearanceDialog({ details, models = [], onAnswer })
               {t('modelRouting.clearance.sendAnyway', 'Send anyway')}
             </Button>
           )}
-          {!canOverride && canDismiss && (
+          {canDismiss && (
             <Button
               type="button"
               variant="secondary"

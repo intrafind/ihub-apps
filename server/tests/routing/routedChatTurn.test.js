@@ -51,6 +51,9 @@ const ONPREM = {
   dataHandling: { maxSensitivity: 'confidential' }
 };
 
+// A second public model: a failover offer between equals.
+const CLOUD_B = { ...CLOUD, id: 'cloud-model-b', modelId: 'gpt-cloud-b', default: false };
+
 const DESK = {
   id: 'desk',
   name: { en: 'Desk' },
@@ -81,7 +84,7 @@ before(async () => {
       globalPromptVariables: { context: '' },
       runs: { chatJobs: false }
     },
-    models: [CLOUD, ONPREM],
+    models: [CLOUD, ONPREM, CLOUD_B],
     apps: [DESK],
     groups: {
       groups: {
@@ -306,6 +309,20 @@ test('enforce with reroute answers with a cleared model and keeps the model pick
   const answer = messages.filter(message => message.role === 'assistant').at(-1);
   assert.equal(answer.model, ONPREM.id);
   assert.deepEqual(answer.routing.rerouted, { from: CLOUD.id });
+});
+
+test('enforce checks an accepted failover offer against the new message', async t => {
+  const model = script(t, []);
+  setEnforce();
+  const request = {
+    ...turnRequest(crypto.randomUUID(), `Pay ${VALID_IBAN}`, 'm1'),
+    modelId: CLOUD_B.id,
+    failoverFrom: CLOUD.id
+  };
+  const started = await startChatTurn(request, ctx());
+  assert.equal(started.refusal.status, 409);
+  assert.equal(started.refusal.code, 'FAILOVER_OFFER_UNAVAILABLE');
+  assert.equal(model.requests.length, 0);
 });
 
 test('enforce passes a cleared model and a harmless message untouched', async t => {

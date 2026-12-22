@@ -819,7 +819,8 @@ const CLEARANCE_OVERRIDE_KINDS = new Set(['expert', 'dismiss', 'confirm']);
 
 /**
  * A way out of a model that is not cleared, as a user message keeps it: the
- * kind, the chat's level, the model, the reason and the time. Null for
+ * kind, the chat's level, the model, the reason, the time and, for `dismiss`,
+ * the soft rules set aside. Null for
  * anything else.
  *
  * @param {unknown} value
@@ -838,6 +839,14 @@ export function storableClearanceOverride(value) {
   ]) {
     const kept = text(field, max);
     if (kept) out[field] = kept;
+  }
+  // The soft rules this message set aside: the chat adds them up, the message
+  // keeps which ones it was.
+  if (value.kind === 'dismiss' && Array.isArray(value.rules)) {
+    const rules = [
+      ...new Set(value.rules.filter(id => typeof id === 'string' && id && id.length <= 64))
+    ].slice(0, MAX_DISMISSED_RULES);
+    if (rules.length > 0) out.rules = rules;
   }
   return out;
 }

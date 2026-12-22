@@ -97,6 +97,23 @@ describe('ModelClearanceDialog', () => {
     });
   });
 
+  it('offers an expert both Send anyway and The classification is wrong', () => {
+    render(
+      <ModelClearanceDialog
+        details={details({ canOverride: true, canDismiss: true })}
+        models={MODELS}
+        onAnswer={jest.fn()}
+      />
+    );
+    expect(screen.getByTestId('model-clearance-send-anyway')).toBeInTheDocument();
+    expect(screen.getByTestId('model-clearance-dismiss')).toBeInTheDocument();
+  });
+
+  it('names models by id when the chat passes no model list', () => {
+    render(<ModelClearanceDialog details={details()} models={null} onAnswer={jest.fn()} />);
+    expect(screen.getByRole('button', { name: 'onprem' })).toBeInTheDocument();
+  });
+
   it('offers "The classification is wrong", "Mask and edit" and a confirmation where allowed', () => {
     const onAnswer = jest.fn();
     render(

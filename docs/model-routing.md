@@ -247,11 +247,16 @@ The ways out of a block, as the dialog offers them:
 - **Send anyway**: members of an `override.groups` group are experts and may send to the picked
   model, with a reason when `reasonRequired` is on. It holds for the rest of the chat with that
   model, until the chat becomes more sensitive than it was. Then the user is asked again.
-- **The classification is wrong**: a rule with `"dismiss": "soft"` may be set aside by anyone, with
-  a reason. The chat then does not rise because of that rule for the rest of the chat. Rules are
-  `hard` unless you say so;
-  the shipped `many-emails` rule is soft. Minimum levels and the chat's earlier level are never set
+- **The classification is wrong**: a rule with `"dismiss": "soft"` may be set aside by anyone,
+  experts included, with a reason. The chat then does not rise because of that rule for the rest of
+  the chat, also when the user switches to **Automatic**. Rules are `hard` unless you say so; the
+  shipped `many-emails` rule is soft. Minimum levels and the chat's earlier level are never set
   aside this way.
+
+The check reads everything the message sends: the text, attached files and the email, meeting or
+page an add-in sends along. A conversation longer than about 256,000 characters is checked at its
+start and its end; the part in between counts as unsure (`unsure.detectorError`). When a user
+accepts another model because theirs is busy, that model must be cleared for the new message too.
 
 Each **Send anyway**, confirmation and dismissed rule is stored with the user's message and written
 to the audit log (resource `modelRouting`), with the level and whether a reason was given. The

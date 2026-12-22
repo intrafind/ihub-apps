@@ -211,3 +211,79 @@ test('the policy refuses an unknown warn level and accepts the enforce keys', ()
   assert.equal(policy.levelRules.find(rule => rule.id === 'many-emails').dismiss, 'soft');
   assert.equal(policy.levelRules.find(rule => rule.id === 'iban').dismiss, 'hard');
 });
+
+test('replacement models must take the pictures and audio of the message', () => {
+  const blind = { id: 'onprem-text', dataHandling: { maxSensitivity: 'confidential' } };
+  const seeing = {
+    id: 'onprem-vision',
+    supportsImages: true,
+    routing: { autoSelectable: false },
+    dataHandling: { maxSensitivity: 'confidential' }
+  };
+  const result = enforceManualPick({
+    policy: policyOf(),
+    user: { id: 'u1', groups: [] },
+    app: null,
+    appId: 'desk',
+    models: [CLOUD, blind, seeing],
+    modelId: CLOUD.id,
+    messages: [
+      {
+        role: 'user',
+        content: `Pay ${VALID_IBAN}`,
+        imageData: [{ base64: 'x', fileType: 'image/png' }]
+      }
+    ]
+  });
+  // A model Automatic leaves out may still be picked by hand.
+  assert.deepEqual(result.refusal.details.clearedModels, [seeing.id]);
+});
+
+test('masking takes the soft rules set aside into account', () => {
+  const result = enforceManualPick({
+    policy: policyOf(),
+    user: { id: 'u1', groups: [] },
+    app: null,
+    appId: 'desk',
+    models: MODELS,
+    modelId: CLOUD.id,
+    messages: [
+      { role: 'user', content: `Mail ${EMAILS.join(', ')}` },
+      { role: 'assistant', content: 'Done.' },
+      { role: 'user', content: `Pay ${VALID_IBAN}` }
+    ],
+    storedLevel: 'public',
+    dismissedRules: ['many-emails']
+  });
+  assert.equal(result.outcome, 'blocked');
+  assert.deepEqual(result.refusal.details.maskKinds, ['iban']);
+});
+
+test('the host context a message carries is scanned too', () => {
+  const result = enforceManualPick({
+    policy: policyOf(),
+    user: { id: 'u1', groups: [] },
+    app: null,
+    appId: 'desk',
+    models: MODELS,
+    modelId: CLOUD.id,
+    messages: [
+      {
+        role: 'user',
+        content: 'Summarize this email',
+        hostContext: { currentEmail: { subject: 'Invoice', body: `Pay ${VALID_IBAN}` } }
+      }
+    ]
+  });
+  assert.equal(result.outcome, 'blocked');
+  assert.equal(result.refusal.details.level, 'confidential');
+});
+
+test('a message too long to scan whole is not taken as harmless', () => {
+  const filler = 'lorem ipsum '.repeat(12000);
+  const result = pick({ text: `${filler}${filler}Pay ${VALID_IBAN} ${filler}${filler}` });
+  assert.equal(result.outcome, 'blocked');
+  assert.equal(result.refusal.details.because !== null, true);
+  const short = pick({ text: 'Hello there' });
+  assert.equal(short.outcome, 'passed', 'a fully scanned message is unchanged');
+});
