@@ -8,6 +8,14 @@ A presentation the assistant makes now opens in the file pane as slides, in your
 
 **Learn more:** [Artifacts → iHub Slides](../../artifacts.md#ihub-slides)
 
+## Presentations Use All the Layouts of Your Slide Template
+
+**For:** admins · **Available:** on by default, with a PowerPoint template
+
+The assistant can now build a slide on any layout of your PowerPoint template, such as **Agenda**, **Quote** or **Picture right**, not only on the six standard slide types. It knows each layout's fields and sees the sample slides in your file as examples. In **Admin → Customization → Document templates**, open **Layouts the model can choose** to say what a layout is for, or to hide one.
+
+**Learn more:** [Document templates → PowerPoint](../../document-templates.md#powerpoint)
+
 ## See What Happened While You Were Away (Preview)
 
 **For:** users · admins · **Available:** with **Admin → Features → Notifications** switched on
