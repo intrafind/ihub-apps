@@ -126,24 +126,22 @@ export function escapedStrings(json, value) {
       return [];
     }
   }
+  // Every string, however deep: a skipped one would pass the check unread.
+  // No recursion (deep nesting) and no count limit: what is decoded is never
+  // longer than the JSON it comes from.
   const decoded = [];
-  const visit = (node, depth) => {
-    if (depth > 64 || decoded.length > 10_000) return;
+  const stack = [data];
+  while (stack.length) {
+    const node = stack.pop();
     if (typeof node === 'string') {
       if (jsonEscaped(node) !== node) decoded.push(node);
-      return;
+    } else if (Array.isArray(node)) {
+      for (let i = node.length - 1; i >= 0; i -= 1) stack.push(node[i]);
+    } else if (node && typeof node === 'object') {
+      const entries = Object.entries(node);
+      for (let i = entries.length - 1; i >= 0; i -= 1) stack.push(entries[i][1], entries[i][0]);
     }
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) {
-      for (const item of node) visit(item, depth + 1);
-      return;
-    }
-    for (const [key, item] of Object.entries(node)) {
-      visit(key, depth + 1);
-      visit(item, depth + 1);
-    }
-  };
-  visit(data, 0);
+  }
   return decoded;
 }
 

@@ -497,6 +497,23 @@ describe('a masked tool result on the wire', () => {
     assert.equal(JSON.parse(sent).site, 'a/b');
   });
 
+  it('checks a backslash secret however deep a tool nests it', async () => {
+    const secret = 'ab\\cd-secret-1234';
+    const marking = resultGuardrailCompiled({ detectors: [{ type: 'secrets' }] });
+    const seam = toolGuardrailSeam({
+      resolve: (stage, call) => resolveApplicable({ stage, guardrails: [marking], ...call }),
+      record: async ({ results }) => results.length,
+      secrets: () => [secret],
+      offThread: null
+    });
+    let nested = secret;
+    for (let i = 0; i < 200; i += 1) nested = [nested];
+    const call = info(CRM_MAIL, {});
+    const { ctx } = context();
+    await seam.filterResult(ctx, call, { rawResult: JSON.stringify(nested) });
+    assert.deepEqual(call.guardrailMask, ['result-mask']);
+  });
+
   it('masks an escaped value right beside letters in a marked result', async () => {
     const content = createContentGuardrails({
       resolve: () => [],
@@ -715,7 +732,7 @@ describe('a masked tool result after the live transcript (#4434 review)', () => 
 });
 
 describe('a cut never splits a secret (#4434 review)', () => {
-  const secret = 'zq9X-secret-7Lk2-wP4r';
+  const secret = 'zq9X-secret-7Lk2-wP4r'; // gitleaks:allow (made up for the test)
 
   it('moves the cut to before a secret it would split, also in its JSON form', () => {
     const text = `start ${secret} end`;
