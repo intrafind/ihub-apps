@@ -223,7 +223,7 @@ export default function AdminGuardrailsPage() {
             <Icon name="beaker" size="sm" />
             {t('admin.guardrails.evaluation.title', 'Evaluation')}
           </Link>
-          <Link to="/admin/guardrails/entity-models" className={SECONDARY_BUTTON_CLASS}>
+          <Link to="/admin/models?type=entities" className={SECONDARY_BUTTON_CLASS}>
             <Icon name="cpu-chip" size="sm" />
             {t('admin.guardrails.entityModels.title', 'Entity models')}
           </Link>

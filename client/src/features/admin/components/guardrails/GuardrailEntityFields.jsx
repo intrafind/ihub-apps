@@ -6,7 +6,12 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import Icon from '../../../../shared/components/Icon';
 import { ENTITY_KINDS } from '../../../../../../shared/guardrails/kinds.js';
-import { fetchEntityModels } from '../../../../api/guardrailsAdminApi';
+import {
+  entityModelKinds,
+  fetchEntityModels,
+  isEntityModelReady
+} from '../../../../api/entityModelsAdminApi';
+import { getLocalizedContent } from '../../../../utils/localizeContent';
 import {
   CHECKBOX_CLASS,
   HELP_CLASS,
@@ -28,7 +33,7 @@ export const ENTITY_TIMEOUT = Object.freeze({ default: 5000, min: 200, max: 3000
  * @param {() => void} props.onRemove
  */
 export default function GuardrailEntityFields({ detector, onChange, onRemove }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const id = useId();
   // null while loading, and when the list could not be loaded.
   const [models, setModels] = useState(null);
@@ -49,14 +54,15 @@ export default function GuardrailEntityFields({ detector, onChange, onRemove }) 
     };
   }, []);
 
-  const installed = (models || []).filter(model => model.state === 'installed');
+  const installed = (models || []).filter(isEntityModelReady);
   const chosen = (models || []).find(model => model.id === detector.model) || null;
-  const missing = models !== null && detector.model && chosen?.state !== 'installed';
+  const missing = models !== null && detector.model && !isEntityModelReady(chosen);
+  const chosenKinds = entityModelKinds(chosen);
   // Without the list, the chosen model stays selectable as it is.
   const unknown = models === null && Boolean(detector.model);
   const kinds = Array.isArray(detector.kinds) ? detector.kinds : [];
-  const offered = chosen?.kinds?.length
-    ? ENTITY_KINDS.filter(kind => chosen.kinds.includes(kind))
+  const offered = chosenKinds.length
+    ? ENTITY_KINDS.filter(kind => chosenKinds.includes(kind))
     : ENTITY_KINDS;
 
   // No kinds set means every kind the model finds.
@@ -109,7 +115,7 @@ export default function GuardrailEntityFields({ detector, onChange, onRemove }) 
             <option value="">{t('admin.guardrails.edit.entitiesChoose', 'Choose a model')}</option>
             {installed.map(model => (
               <option key={model.id} value={model.id}>
-                {model.name}
+                {getLocalizedContent(model.name, i18n.language) || model.id}
               </option>
             ))}
             {(missing || unknown) && <option value={detector.model}>{detector.model}</option>}
@@ -123,10 +129,13 @@ export default function GuardrailEntityFields({ detector, onChange, onRemove }) 
               : missing
                 ? t(
                     'admin.guardrails.edit.entitiesMissing',
-                    'This model is not installed. Until it is, the guardrail fails as set under "If the check fails or runs out of time".'
+                    'This model is not ready: it is switched off, or its files are not there. Until it is ready, the guardrail fails as set under "If the check fails or runs out of time".'
                   )
-                : t('admin.guardrails.edit.entitiesModelHelp', 'Models you installed.')}{' '}
-            <Link to="/admin/guardrails/entity-models" className="text-link hover:underline">
+                : t(
+                    'admin.guardrails.edit.entitiesModelHelp',
+                    'Entity models on the Models page that are ready.'
+                  )}{' '}
+            <Link to="/admin/models?type=entities" className="text-link hover:underline">
               {t('admin.guardrails.entityModels.manage', 'Manage entity models')}
             </Link>
           </p>

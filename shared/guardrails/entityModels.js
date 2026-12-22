@@ -1,0 +1,23 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * What the server and the admin page share about entity models
+ * (`modelType: "entities"`, #4434).
+ *
+ * @module shared/guardrails/entityModels
+ */
+
+/** The providers of an entity model: model files run in iHub, or an NER service. */
+export const ENTITY_PROVIDERS = Object.freeze(['onnx', 'ner-service']);
+
+/** An entity model's id: also the name of its folder, so no leading dot and at most 64 characters. */
+export const ENTITY_MODEL_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
+
+/** The files an `onnx` entity model needs in its folder. */
+export const ENTITY_MODEL_FILES = Object.freeze([
+  'config.json',
+  'tokenizer.json',
+  'tokenizer_config.json',
+  'model.onnx'
+]);

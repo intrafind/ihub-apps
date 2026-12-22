@@ -266,11 +266,26 @@ every refusal does the chat still ask the services, so the person sees everythin
 A guardrail can find names, addresses, organisations and dates of birth that no pattern describes.
 An entity model on this server reads the text and marks those passages.
 
-**Install a model.** Open **Admin → Platform → Guardrails → Entity models** and choose **Install**
-next to the offered model. iHub downloads it from its model page, through the proxy of the platform
-settings, and checks the size and SHA-256 checksum of every file against the values iHub pins. A
-file that differs is refused, and nothing is kept. The page shows the licence of the model and of
-its training data. The Docker image holds no model.
+An entity model is a model of the type **Entity model (guardrails)** on **Admin → Models**, next
+to the chat models. Nobody chats with it: it appears in no model list of the chat, in no usage
+limit and in no routing. It is one of two kinds:
+
+- **Model files in iHub (ONNX)**: iHub runs the model on this server. Its files are in
+  `contents/data/entity-models/<model id>/`.
+- **NER service**: a service you run reads the text. Enter its address under **URL**, the model it
+  serves under **Model**, and an API key if it needs one. See
+  [Evaluate a Guardrail](guardrails-evaluation.md#measure-an-entity-model-or-an-ner-service).
+
+Under **Entity types**, you say which of the model's types counts as which kind, for example
+`PERSON` as a name. You also set its minimum confidence and record its licence. **Test** in the
+model list reads a made-up sentence with the model and shows what it found.
+
+**Add the model iHub offers.** Choose **Add New Model**, the type **Entity model (guardrails)** and,
+under **Model from the catalogue**, the offered model. Its settings and licence are filled in. Save
+it, then choose **Install files** on its page. iHub downloads the files from the model page, through
+the proxy of the platform settings, and checks the size and SHA-256 checksum of every file against
+the values iHub pins. A file that differs is refused, and nothing is kept. The Docker image holds no
+model.
 
 | Model | Size | Finds | Licence |
 | --- | --- | --- | --- |
@@ -282,9 +297,11 @@ The download comes from `huggingface.co`, which forwards it to its download serv
 (for example `cas-bridge.xethub.hf.co`). If your proxy or firewall allows only listed hosts, allow
 both.
 
-**Without internet access**, place the model by hand. Download these files of revision
+**Without internet access**, add the model from the catalogue as above, but place its files by hand
+instead of installing them. Download these files of revision
 `e5f6a01d465c9a2489a74a95ff1151359b759213` from
 [the model page](https://huggingface.co/crp4222/privaite-pii-minilm) and put them in
+`contents/data/entity-models/<model id>/`, for example
 `contents/data/entity-models/privaite-pii-minilm/`:
 
 | File on the model page | Name in the folder |
@@ -295,20 +312,17 @@ both.
 | `config.json` | `config.json` |
 | `NOTICE` | `NOTICE` |
 
-Then add `labels.json` with the content that `labels` holds for this model in
-`server/services/guardrails/detectors/entities/catalogue.js`. The page then shows the model as
-installed. iHub does not check the checksums of files you place yourself: compare them with the
-`sha256` values in the same file.
-You can also place another model or name an NER service you run: see
-[Evaluate a Guardrail](guardrails-evaluation.md#measure-an-entity-model-or-an-ner-service). A model that a guardrail uses
-cannot be removed.
+The model's page then says the files are installed. iHub does not check the checksums of files you
+place yourself: compare them with the `sha256` values in
+`server/services/guardrails/detectors/entities/catalogue.js`. A model that a guardrail uses cannot
+be deleted; deleting a model deletes its files too.
 
 **Use it in a guardrail.** Under **How to detect**, choose **Add an entity model**, pick the model
 and the kinds it should find. A guardrail has at most one entity model.
 
 | Field | Meaning |
 | --- | --- |
-| `model` | The id of an installed model, its folder under `contents/data/entity-models/` |
+| `model` | The id of an entity model on **Admin → Models** |
 | `kinds` | Some of `name`, `address`, `organisation`, `dateOfBirth`. All the model finds when left out |
 | `minScore` | From 0 to 1: passages the model is less sure of are left out. The model's own minimum when left out |
 | `timeoutMs` | How long iHub waits for each 20,000 characters of a text: 200 to 30,000 ms, 5,000 by default. Guardrails that read with the same model share the longest of their limits |
@@ -332,7 +346,7 @@ each message, and it loads the model when the server starts or a guardrail start
 2 CPU cores it reads 2,000 characters in about 90 ms with the native runtime, and in about 400 ms
 with the WebAssembly runtime. The Docker image has the native runtime.
 
-**When it fails.** A model that is not installed, that fails or that runs out of time counts as a
+**When it fails.** A model that is switched off, whose files are not there, that fails or that runs out of time counts as a
 failed check: the guardrail's **If the check fails or runs out of time** (`onError`) decides. The
 texts of one message (its parts and attachments) are read one after another and share one time
 budget: the sum of their limits. A message hands the model at most 16 texts at a time, so one long

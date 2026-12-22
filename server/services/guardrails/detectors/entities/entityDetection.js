@@ -5,12 +5,12 @@
  * Entity models in the guardrail chain (#4434 slice 4): reads texts with an
  * installed model, keeps what it found, and runs a synchronous check with it.
  *
- * - A model is named by its directory under `contents/data/entity-models/`.
+ * - A model is named by its id on Admin → Models (`modelType: "entities"`).
  *   It is a model file (read in the entity model thread, `entityPool.js`) or
  *   an NER service the installation runs (`nerService.js`).
  * - What a model found in a text is kept for 30 minutes, by a hash of the
- *   text and the model's files: the history of a chat is read once, not
- *   with every message. Only offsets, kinds and scores are kept, never a text.
+ *   text, the model's settings and its files: the history of a chat is read
+ *   once, not with every message. Only offsets, kinds and scores are kept, never a text.
  * - A long text is read in pieces of at most {@link MAX_PIECE_CHARS}.
  * - The detector's time limit (`timeoutMs`) holds for each piece of a text;
  *   the texts of one check share the sum of their limits. A text that runs
@@ -27,7 +27,8 @@ import crypto from 'node:crypto';
 import logger from '../../../../utils/logger.js';
 import { recordGuardrailEntityDetection } from '../../../../telemetry/metrics.js';
 import { detectEntities, warmUpEntityModel } from './entityPool.js';
-import { MODEL_ID, listEntityModels, modelVersion } from './modelInfo.js';
+import { MODEL_ID, modelVersion } from './modelInfo.js';
+import { entityModelsTag, listEntityModels, serviceApiKey } from './entityModels.js';
 import { detectWithService, pieces } from './nerService.js';
 import { ENTITIES_PENDING, EntityLookup, entityKey, usesEntities } from './entityLookup.js';
 
@@ -66,8 +67,11 @@ export function forgetEntityModels() {
 }
 
 async function installedModels(now = Date.now()) {
-  if (!models || models.until <= now) {
-    models = { until: now + MODELS_TTL_MS, list: listEntityModels() };
+  // A model changed on the Models page is read again at once; files placed
+  // by hand within the next seconds.
+  const tag = entityModelsTag();
+  if (!models || models.until <= now || models.tag !== tag) {
+    models = { until: now + MODELS_TTL_MS, tag, list: listEntityModels() };
   }
   try {
     return await models.list;
@@ -77,20 +81,26 @@ async function installedModels(now = Date.now()) {
   }
 }
 
+const settingsHash = info =>
+  crypto.createHash('sha256').update(JSON.stringify(info)).digest('hex').slice(0, 32);
+
 /**
- * The installed model with this id and the version of its files, or null.
+ * The model with this id that can read a text now, or null. `version` names
+ * its settings and files (what a text found is kept under); `fileVersion`
+ * pins its files in the model thread.
  *
  * @param {string} id
- * @returns {Promise<{id: string, dir: string, info: Object, version: string}|null>}
+ * @returns {Promise<{id: string, dir: string|null, info: Object, config: Object, version: string, fileVersion: string|null}|null>}
  */
 export async function resolveEntityModel(id) {
   if (typeof id !== 'string' || !MODEL_ID.test(id)) return null;
   const model = (await installedModels()).find(candidate => candidate.id === id);
   if (!model) return null;
+  const fileVersion = model.info.service ? null : await modelVersion(model.dir);
   const version = model.info.service
-    ? `service:${crypto.createHash('sha256').update(JSON.stringify(model.info)).digest('hex')}`
-    : await modelVersion(model.dir);
-  return { ...model, version };
+    ? `service:${settingsHash(model.info)}`
+    : `${settingsHash(model.info)}:${fileVersion}`;
+  return { ...model, version, fileVersion };
 }
 
 function remember(key, spans, now = Date.now()) {
@@ -110,11 +120,13 @@ function kept(key, now = Date.now()) {
 }
 
 async function read(model, text, { signal, priority }) {
-  if (model.info.service) return detectWithService(model.info, text, { signal });
+  if (model.info.service) {
+    return detectWithService(model.info, text, { signal, apiKey: serviceApiKey(model) });
+  }
   const spans = [];
   for (const piece of pieces(text, MAX_PIECE_CHARS)) {
-    const { found: inPiece } = await detectEntities(model.dir, piece.text, {
-      version: model.version,
+    const { found: inPiece } = await detectEntities(model, piece.text, {
+      version: model.fileVersion,
       priority,
       signal
     });
@@ -357,7 +369,7 @@ export async function warmUpEntityModels(guardrails) {
   for (const id of ids) {
     try {
       const model = await resolveEntityModel(id);
-      if (model && !model.info.service) await warmUpEntityModel(model.dir);
+      if (model && !model.info.service) await warmUpEntityModel(model);
     } catch (error) {
       // The first text reports it again, as the guardrail's failure.
       logger.warn('Entity model could not be loaded ahead of use', {

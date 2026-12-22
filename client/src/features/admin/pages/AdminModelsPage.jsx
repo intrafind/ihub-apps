@@ -40,7 +40,26 @@ import { buildBulkToggleConfirm } from '../utils/bulkToggleConfirm';
 import { deleteConfirmText } from '../utils/confirmText';
 import { copyId } from '../utils/copyId';
 
-function ModelNameCell({ model, currentLanguage }) {
+/** What an entity model's files lack, or null when it can read a text. */
+function entityFilesNote(model, t) {
+  if (model.modelType !== 'entities') return null;
+  const files = model.entityFiles;
+  if (!files || files.state === 'installed' || files.state === 'service') return null;
+  if (files.state === 'installing') {
+    const { bytes = 0, totalBytes = 0 } = files.progress || {};
+    const percent = totalBytes > 0 ? Math.floor((bytes / totalBytes) * 100) : 0;
+    return t('admin.models.entityFiles.installingShort', 'Installing files: {{percent}} %', {
+      percent
+    });
+  }
+  if (files.state === 'failed') {
+    return t('admin.models.entityFiles.failedShort', 'Install of the files failed');
+  }
+  return t('admin.models.entityFiles.missingShort', 'Files not installed');
+}
+
+function ModelNameCell({ model, currentLanguage, t }) {
+  const note = entityFilesNote(model, t);
   return (
     <div className="flex items-center">
       <div className="shrink-0 h-8 w-8">
@@ -53,6 +72,11 @@ function ModelNameCell({ model, currentLanguage }) {
           {getLocalizedContent(model.name, currentLanguage)}
         </div>
         <div className="text-xs text-gray-500 dark:text-gray-400 truncate">{model.id}</div>
+        {note && (
+          <div className="text-xs text-warning truncate" data-testid="model-entity-files-note">
+            {note}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -478,7 +502,7 @@ function AdminModelsPage() {
       header: t('admin.models.name', 'Name'),
       sortable: true,
       sortAccessor: m => getLocalizedContent(m.name, currentLanguage),
-      render: m => <ModelNameCell model={m} currentLanguage={currentLanguage} />
+      render: m => <ModelNameCell model={m} currentLanguage={currentLanguage} t={t} />
     },
     {
       key: 'provider',
@@ -500,7 +524,9 @@ function AdminModelsPage() {
       header: t('admin.models.table.marking', 'Output marking'),
       hideBelow: 'lg',
       render: m =>
-        m.modelType === 'transcription' || m.modelType === 'tts' ? null : (
+        m.modelType === 'transcription' ||
+        m.modelType === 'tts' ||
+        m.modelType === 'entities' ? null : (
           <MarkingBadge marking={m.contentMarking?.text} t={t} />
         )
     },
@@ -696,7 +722,8 @@ function AdminModelsPage() {
                   value: 'transcription',
                   label: t('admin.models.types.transcription', 'Transcription')
                 },
-                { value: 'tts', label: t('admin.models.types.tts', 'Text-to-speech') }
+                { value: 'tts', label: t('admin.models.types.tts', 'Text-to-speech') },
+                { value: 'entities', label: t('admin.models.types.entities', 'Entity models') }
               ]}
             />
             <FilterSelect

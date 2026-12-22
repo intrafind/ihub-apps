@@ -88,9 +88,9 @@ export const GUARDRAIL_ERROR_CODES = Object.freeze({
   GUARDRAIL_CONFIRMATION_INVALID: 400,
   /** "Send anyway" without the reason the guardrail asks for. */
   GUARDRAIL_REASON_REQUIRED: 400,
-  /** No entity model with this id: not in the catalogue, or not installed. */
-  ENTITY_MODEL_NOT_FOUND: 404,
-  /** The entity model is installed already. */
+  /** The model is not an entity model whose files the catalogue has. */
+  ENTITY_MODEL_NOT_INSTALLABLE: 400,
+  /** The files of the entity model are there already. */
   ENTITY_MODEL_EXISTS: 409,
   /** The entity model is being installed now. */
   ENTITY_MODEL_INSTALLING: 409,

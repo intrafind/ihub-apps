@@ -36,7 +36,7 @@ disableRuntimeTelemetry();
 /** The GPU provider of the native runtime per system: DirectML, CoreML, CUDA. */
 const GPU_PROVIDERS = { win32: 'dml', darwin: 'coreml', linux: 'cuda' };
 
-/** Threads a model uses on the CPU when `labels.json` sets none. */
+/** Threads a model uses on the CPU when its settings set none. */
 export const DEFAULT_THREADS = 2;
 
 let nativeModule;

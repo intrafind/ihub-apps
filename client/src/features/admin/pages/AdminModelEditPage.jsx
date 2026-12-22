@@ -302,6 +302,8 @@ function AdminModelEditPage() {
   // A failed load leaves `data` null; the shell then shows the load error instead
   // of the form. The blank form only keeps the header expressions from crashing.
   const formData = loadedData ?? DEFAULT_MODEL_DATA;
+  // An entity model reads texts for guardrails: no usage, no apps, no access.
+  const isEntityModel = formData?.modelType === 'entities';
   // A deleted model's page offers to restore it from its change history.
   const { restorable } = useDeletedResourceRestore({
     resource: 'model',
@@ -657,45 +659,47 @@ function AdminModelEditPage() {
             title={isNewModel ? t('admin.models.edit.titleNew') : t('admin.models.edit.title')}
           />
 
-          {/* Usage limits (per user) */}
-          <div className="bg-white dark:bg-gray-800 shadow-sm rounded-lg">
-            <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
-              <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">
-                {t('admin.usageLimits.modelTitle', 'Usage limits (per user)')}
-              </h3>
-              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                {t(
-                  'admin.usageLimits.modelIntro',
-                  'The most a single user may use of this model in each window. Groups and users can only set lower limits. Resets follow the schedule under Usage → Limits & quotas.'
-                )}
-              </p>
+          {/* Usage limits (per user): nobody chats with an entity model. */}
+          {!isEntityModel && (
+            <div className="bg-white dark:bg-gray-800 shadow-sm rounded-lg">
+              <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+                <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">
+                  {t('admin.usageLimits.modelTitle', 'Usage limits (per user)')}
+                </h3>
+                <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                  {t(
+                    'admin.usageLimits.modelIntro',
+                    'The most a single user may use of this model in each window. Groups and users can only set lower limits. Resets follow the schedule under Usage → Limits & quotas.'
+                  )}
+                </p>
+              </div>
+              <div className="px-6 py-4">
+                <UsageLimitBucketFields
+                  idPrefix="model-usage-limits"
+                  value={formData.usageLimits}
+                  allowUnlimited={false}
+                  onChange={bucket =>
+                    setFormData(prev => {
+                      const next = { ...prev };
+                      const clean = normalizeLimitBucket(bucket);
+                      if (clean) next.usageLimits = clean;
+                      else delete next.usageLimits;
+                      return next;
+                    })
+                  }
+                />
+                <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+                  {t(
+                    'admin.usageLimits.modelEmptyHint',
+                    'Empty means unlimited. 0 blocks the model for everyone.'
+                  )}
+                </p>
+              </div>
             </div>
-            <div className="px-6 py-4">
-              <UsageLimitBucketFields
-                idPrefix="model-usage-limits"
-                value={formData.usageLimits}
-                allowUnlimited={false}
-                onChange={bucket =>
-                  setFormData(prev => {
-                    const next = { ...prev };
-                    const clean = normalizeLimitBucket(bucket);
-                    if (clean) next.usageLimits = clean;
-                    else delete next.usageLimits;
-                    return next;
-                  })
-                }
-              />
-              <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
-                {t(
-                  'admin.usageLimits.modelEmptyHint',
-                  'Empty means unlimited. 0 blocks the model for everyone.'
-                )}
-              </p>
-            </div>
-          </div>
+          )}
 
           {/* Usage Stats and Apps List - integrated as sections */}
-          {!isNewModel && (
+          {!isNewModel && !isEntityModel && (
             <div className="space-y-8">
               {/* Who can use this model: groups, wildcards, restrict, access check */}
               <ItemAccessCard

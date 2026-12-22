@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The entity models an admin can install from Admin → Guardrails → Entity
- * models (#4434 slices 4 and 5).
+ * The entity models an admin can add on Admin → Models (#4434 slices 4 and
+ * 5): a new model of type "Entity model" can start from an entry, and its
+ * files are then installed from it.
  *
  * The Docker image holds no model. An entry names a model at a fixed
  * revision, with the size and SHA-256 of every file: the install job checks
  * each file before the model is used, so a changed file on the model's page
- * is refused instead of run. `labels` is written as the model's `labels.json`.
+ * is refused instead of run. `settings` become the new model's `entities`
+ * settings (`validators/entityModelSettingsSchema.js`).
  *
  * Only models whose licence and training data allow commercial use are
  * listed (decided on #4433). Measured numbers: `docs/guardrails-evaluation.md`.
@@ -29,12 +31,13 @@ const PRIVAITE_BASE = `https://huggingface.co/crp4222/privaite-pii-minilm/resolv
 
 /**
  * @typedef {Object} CatalogueEntry
- * @property {string} id - The model folder's name, and the id guardrails use
+ * @property {string} id - The catalogue entry's id, and the model id it suggests
  * @property {string} name
+ * @property {Object<string, string>} description - Per language
  * @property {string} source - The model's page
  * @property {string} revision
  * @property {CatalogueFile[]} files
- * @property {Object} labels - Written as `labels.json` (`modelInfo.js`)
+ * @property {Object} settings - The new model's `entities` settings
  */
 
 /** @type {ReadonlyArray<CatalogueEntry>} */
@@ -42,6 +45,10 @@ export const ENTITY_MODEL_CATALOGUE = Object.freeze([
   Object.freeze({
     id: 'privaite-pii-minilm',
     name: 'PrivAiTe PII MiniLM (int8)',
+    description: Object.freeze({
+      en: 'Finds names, addresses, organisations and dates of birth in German and English text. Runs in iHub.',
+      de: 'Findet Namen, Adressen, Organisationen und Geburtsdaten in deutschem und englischem Text. Läuft in iHub.'
+    }),
     source: 'https://huggingface.co/crp4222/privaite-pii-minilm',
     revision: PRIVAITE_REVISION,
     files: Object.freeze([
@@ -77,8 +84,7 @@ export const ENTITY_MODEL_CATALOGUE = Object.freeze([
         sha256: '94f6170f733153a39e2838408db106ac97f9f4d19fee226894b8d9dd475d4893'
       }
     ]),
-    labels: Object.freeze({
-      name: 'PrivAiTe PII MiniLM (int8)',
+    settings: Object.freeze({
       source: 'https://huggingface.co/crp4222/privaite-pii-minilm',
       // Measured on German and English (docs/guardrails-evaluation.md).
       languages: ['de', 'en'],
@@ -120,7 +126,26 @@ export const ENTITY_MODEL_CATALOGUE = Object.freeze([
 ]);
 
 /**
- * The catalogue entry of a model id.
+ * A new model's config from a catalogue entry, as Admin → Models offers it.
+ *
+ * @param {CatalogueEntry} entry
+ * @returns {Object}
+ */
+export function catalogueModel(entry) {
+  return {
+    id: entry.id,
+    modelId: entry.id,
+    modelType: 'entities',
+    provider: 'onnx',
+    name: { en: entry.name, de: entry.name },
+    description: { ...entry.description },
+    enabled: true,
+    entities: { ...structuredClone(entry.settings), catalogueId: entry.id }
+  };
+}
+
+/**
+ * The catalogue entry of an id.
  *
  * @param {string} id
  * @returns {CatalogueEntry|null}

@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Install and remove entity models (#4434 slice 4): Admin → Guardrails →
- * Entity models.
+ * The files of entity models (#4434 slice 4): install them from the
+ * catalogue, say whether they are there, and remove them with their model.
  *
- * An install downloads the files of a catalogue entry (`catalogue.js`) into a
- * folder of its own under `contents/data/entity-models/.installing/`, checks
- * the size and SHA-256 of each file, writes `labels.json`, and then renames
- * the folder to the model's id in one step. A model folder is therefore
- * either complete and checked, or not there. A model an admin placed by hand
- * is listed as well; it can be removed, not installed.
+ * An install downloads the files of the model's catalogue entry
+ * (`catalogue.js`, `entities.catalogueId` of the model) into a folder of its
+ * own under `contents/data/entity-models/.installing/`, checks the size and
+ * SHA-256 of each file, and then renames the folder to the model's id in one
+ * step. A model folder is therefore either complete and checked, or not
+ * there. Files placed by hand are used as they are.
  *
  * The state of a running install is kept in a small file next to the
  * download, so every worker of the installation shows the same state.
@@ -29,7 +29,8 @@ import { httpFetch } from '../../../../utils/httpConfig.js';
 import { recordGuardrailEntityInstall } from '../../../../telemetry/metrics.js';
 import { ServiceError } from '../../../../utils/ServiceError.js';
 import { ENTITY_MODEL_CATALOGUE } from './catalogue.js';
-import { MODEL_ID, entityModelsDir, listEntityModels, modelKinds } from './modelInfo.js';
+import { MODEL_ID, entityModelsDir } from './modelInfo.js';
+import { modelFiles } from './entityModels.js';
 import { forgetEntityModels } from './entityDetection.js';
 
 const COMPONENT = 'EntityModelStore';
@@ -154,18 +155,19 @@ async function downloadFile(file, dir, { signal, onBytes }) {
 /**
  * Run one install to its end. Never rejects: the outcome is in the status file.
  *
+ * @param {string} id - The model's id: its folder
  * @param {import('./catalogue.js').CatalogueEntry} entry
  * @param {string} root
  * @param {AbortSignal} signal
  */
-async function runInstall(entry, root, signal) {
+async function runInstall(id, entry, root, signal) {
   const started = performance.now();
   const total = entry.files.reduce((sum, file) => sum + file.size, 0);
-  const work = path.join(root, INSTALLING, `${entry.id}-${crypto.randomUUID()}`);
+  const work = path.join(root, INSTALLING, `${id}-${crypto.randomUUID()}`);
   let done = 0;
   let lastWrite = 0;
   const status = (state, extra = {}) =>
-    writeStatus(root, entry.id, {
+    writeStatus(root, id, {
       state,
       bytes: done,
       totalBytes: total,
@@ -177,7 +179,7 @@ async function runInstall(entry, root, signal) {
     status('installing').catch(() => {});
     // Keeps the claim fresh, so no other worker takes it over.
     const now = new Date();
-    fs.utimes(lockDir(root, entry.id), now, now).catch(() => {});
+    fs.utimes(lockDir(root, id), now, now).catch(() => {});
   }, HEARTBEAT_MS);
   heartbeat.unref?.();
   try {
@@ -195,8 +197,7 @@ async function runInstall(entry, root, signal) {
         }
       });
     }
-    await fs.writeFile(path.join(work, 'labels.json'), JSON.stringify(entry.labels, null, 2));
-    const target = path.join(root, entry.id);
+    const target = path.join(root, id);
     // A model placed meanwhile by hand is kept: the install is refused.
     try {
       await fs.rename(work, target);
@@ -204,211 +205,180 @@ async function runInstall(entry, root, signal) {
       throw fail('WRITE_FAILED', 'The model folder exists already');
     }
     clearInterval(heartbeat);
-    await fs.rm(statusFile(root, entry.id), { force: true });
+    await fs.rm(statusFile(root, id), { force: true });
     forgetEntityModels();
     recordGuardrailEntityInstall((performance.now() - started) / 1000);
-    logger.info('Entity model installed', { component: COMPONENT, model: entry.id });
+    logger.info('Entity model installed', { component: COMPONENT, model: id });
   } catch (error) {
     clearInterval(heartbeat);
     const code = signal.aborted ? 'CANCELLED' : error?.code || 'DOWNLOAD_FAILED';
     await fs.rm(work, { recursive: true, force: true }).catch(() => {});
     if (signal.aborted) {
-      await fs.rm(statusFile(root, entry.id), { force: true }).catch(() => {});
+      await fs.rm(statusFile(root, id), { force: true }).catch(() => {});
     } else {
       await status('failed', { error: code }).catch(() => {});
       recordGuardrailEntityInstall((performance.now() - started) / 1000, code);
     }
     logger.warn('Entity model install failed', {
       component: COMPONENT,
-      model: entry.id,
+      model: id,
       error: code
     });
   } finally {
-    running.delete(entry.id);
-    await fs.rm(lockDir(root, entry.id), { recursive: true, force: true }).catch(() => {});
+    running.delete(id);
+    await fs.rm(lockDir(root, id), { recursive: true, force: true }).catch(() => {});
   }
 }
 
 /**
- * Which guardrails read with each model id.
+ * The guardrails that read with a model.
  *
  * @param {Object[]} guardrails - Compiled guardrails, enabled or not
- * @returns {Map<string, string[]>}
+ * @param {string} id
+ * @returns {string[]}
  */
-function usersOf(guardrails) {
-  const users = new Map();
+export function guardrailsUsing(guardrails, id) {
+  const ids = [];
   for (const guardrail of guardrails || []) {
-    for (const detector of guardrail.detectors || []) {
-      if (detector.type !== 'entities') continue;
-      if (!users.has(detector.model)) users.set(detector.model, []);
-      users.get(detector.model).push(guardrail.id);
+    if ((guardrail.detectors || []).some(d => d.type === 'entities' && d.model === id)) {
+      ids.push(guardrail.id);
     }
   }
-  return users;
+  return ids;
+}
+
+/** The catalogue entry a model's files come from, or null. */
+function entryOf(model, catalogue) {
+  const id = model?.entities?.catalogueId;
+  return (id && catalogue.find(entry => entry.id === id)) || null;
 }
 
 /**
- * The catalogue's models and the ones placed by hand, with their state.
+ * Where a model's files stand.
  *
- * @param {Object[]} guardrails - Compiled guardrails, to say which use a model
+ * - `service`: an NER service; there are no files.
+ * - `installed`: all files are there (`bytes`: the model file's size).
+ * - `installing`: an install runs (`progress`).
+ * - `failed`: the last install failed (`error`: its code).
+ * - `missing`: the files are not there; `installable` says whether the
+ *   catalogue has them.
+ *
+ * @param {Object} model - Model config of `modelType: "entities"`
  * @param {{root?: string, catalogue?: Object[]}} [options] - Other than the defaults in tests
- * @returns {Promise<Object[]>}
+ * @returns {Promise<Object>}
  */
-export async function listModelStates(
-  guardrails,
+export async function modelFileState(
+  model,
   { root = entityModelsDir(), catalogue = ENTITY_MODEL_CATALOGUE } = {}
 ) {
-  const installed = new Map((await listEntityModels(root)).map(model => [model.id, model]));
-  const users = usersOf(guardrails);
-  const items = [];
-  const describe = (id, info) => ({
-    id,
-    name: info.name,
-    ...(info.source ? { source: info.source } : {}),
-    languages: info.languages || [],
-    kinds: modelKinds(info),
-    licence: info.licence || null,
-    usedBy: users.get(id) || []
-  });
-  for (const entry of catalogue) {
-    const model = installed.get(entry.id);
-    const status = model ? null : await readStatus(root, entry.id);
-    const state = model
-      ? 'installed'
-      : isRunning(status)
-        ? 'installing'
-        : status?.state === 'failed'
-          ? 'failed'
-          : 'available';
-    items.push({
-      ...describe(entry.id, model?.info || entry.labels),
-      origin: 'catalogue',
-      state,
-      bytes: model?.bytes ?? entry.files.reduce((sum, file) => sum + file.size, 0),
-      ...(state === 'installing'
-        ? { progress: { bytes: status.bytes || 0, totalBytes: status.totalBytes || 0 } }
-        : {}),
-      ...(state === 'failed' ? { error: status.error || 'DOWNLOAD_FAILED' } : {})
-    });
+  if (model.provider === 'ner-service') return { state: 'service' };
+  const entry = entryOf(model, catalogue);
+  const installable = Boolean(entry);
+  const totalBytes = entry ? entry.files.reduce((sum, file) => sum + file.size, 0) : null;
+  const files = MODEL_ID.test(model.id) ? await modelFiles(model.id, root) : null;
+  if (files) return { state: 'installed', bytes: files.bytes, installable };
+  const status = MODEL_ID.test(model.id) ? await readStatus(root, model.id) : null;
+  if (isRunning(status)) {
+    return {
+      state: 'installing',
+      installable,
+      progress: { bytes: status.bytes || 0, totalBytes: status.totalBytes || 0 }
+    };
   }
-  for (const model of installed.values()) {
-    if (catalogue.some(entry => entry.id === model.id)) continue;
-    items.push({
-      ...describe(model.id, model.info),
-      origin: model.info.service ? 'service' : 'placed',
-      state: 'installed',
-      bytes: model.bytes
-    });
+  if (status?.state === 'failed') {
+    return { state: 'failed', installable, error: status.error || 'DOWNLOAD_FAILED', totalBytes };
   }
-  // A model a guardrail names that is not there: the admin sees why it fails.
-  for (const [id, ids] of users) {
-    if (items.some(item => item.id === id)) continue;
-    items.push({
-      id,
-      name: id,
-      languages: [],
-      kinds: [],
-      licence: null,
-      usedBy: ids,
-      origin: 'missing',
-      state: 'missing',
-      bytes: null
-    });
-  }
-  return items;
+  return { state: 'missing', installable, totalBytes };
 }
 
 /**
- * Start installing a catalogue model. Answers once the install has started;
- * `finished` settles when it ended (it never rejects).
+ * Start installing a model's files from its catalogue entry. Answers once
+ * the install has started; `finished` settles when it ended (it never rejects).
  *
- * @param {string} id
+ * @param {Object} model - Model config of `modelType: "entities"`
  * @param {{root?: string, catalogue?: Object[]}} [options] - Other than the defaults in tests
  * @returns {Promise<{finished: Promise<void>}>}
- * @throws {ServiceError} `ENTITY_MODEL_NOT_FOUND`, `ENTITY_MODEL_EXISTS`, `ENTITY_MODEL_INSTALLING`
+ * @throws {ServiceError} `ENTITY_MODEL_NOT_INSTALLABLE`, `ENTITY_MODEL_EXISTS`, `ENTITY_MODEL_INSTALLING`
  */
 export async function startInstall(
-  id,
+  model,
   { root = entityModelsDir(), catalogue = ENTITY_MODEL_CATALOGUE } = {}
 ) {
   const entry =
-    typeof id === 'string' && MODEL_ID.test(id)
-      ? catalogue.find(candidate => candidate.id === id) || null
+    model?.modelType === 'entities' &&
+    model.provider === 'onnx' &&
+    typeof model.id === 'string' &&
+    MODEL_ID.test(model.id)
+      ? entryOf(model, catalogue)
       : null;
   if (!entry) {
-    throw new ServiceError('ENTITY_MODEL_NOT_FOUND', 'No catalogue model with this id', {
-      details: { id: typeof id === 'string' ? id.slice(0, 64) : null }
-    });
+    throw new ServiceError(
+      'ENTITY_MODEL_NOT_INSTALLABLE',
+      'Only an entity model from the catalogue can be installed'
+    );
   }
+  const { id } = model;
   const exists = await fs
-    .access(path.join(root, entry.id))
+    .access(path.join(root, id))
     .then(() => true)
     .catch(() => false);
   if (exists) {
-    throw new ServiceError('ENTITY_MODEL_EXISTS', 'This model is installed already', {
-      details: { id: entry.id }
+    throw new ServiceError('ENTITY_MODEL_EXISTS', 'The files of this model are there already', {
+      details: { id }
     });
   }
-  if (
-    running.has(entry.id) ||
-    isRunning(await readStatus(root, entry.id)) ||
-    !(await claim(root, entry.id))
-  ) {
+  if (running.has(id) || isRunning(await readStatus(root, id)) || !(await claim(root, id))) {
     throw new ServiceError('ENTITY_MODEL_INSTALLING', 'This model is being installed', {
-      details: { id: entry.id }
+      details: { id }
     });
   }
   const controller = new AbortController();
-  running.set(entry.id, controller);
-  await writeStatus(root, entry.id, {
+  running.set(id, controller);
+  await writeStatus(root, id, {
     state: 'installing',
     bytes: 0,
     totalBytes: entry.files.reduce((sum, file) => sum + file.size, 0),
     startedAt: Date.now(),
     updatedAt: Date.now()
   });
-  // Not awaited by the route: the admin follows the state on the models page.
-  return { finished: runInstall(entry, root, controller.signal) };
+  // Not awaited by the route: the admin follows the state on the model's page.
+  return { finished: runInstall(id, entry, root, controller.signal) };
 }
 
 /**
- * Remove an installed model, or forget a failed install.
+ * Remove a model's files, or a failed install's state: with the model.
  *
  * @param {string} id
- * @param {Object[]} guardrails - Compiled guardrails: a model one of them reads with stays
  * @param {{root?: string}} [options]
  * @returns {Promise<void>}
- * @throws {ServiceError} `ENTITY_MODEL_NOT_FOUND`, `ENTITY_MODEL_IN_USE`, `ENTITY_MODEL_INSTALLING`
+ * @throws {ServiceError} `ENTITY_MODEL_INSTALLING`
  */
-export async function removeModel(id, guardrails, { root = entityModelsDir() } = {}) {
-  if (typeof id !== 'string' || !MODEL_ID.test(id)) {
-    throw new ServiceError('ENTITY_MODEL_NOT_FOUND', 'No entity model with this id');
+export async function removeModelFiles(id, { root = entityModelsDir() } = {}) {
+  if (typeof id !== 'string' || !MODEL_ID.test(id)) return;
+  if (running.has(id) || isRunning(await readStatus(root, id))) {
+    throw new ServiceError('ENTITY_MODEL_INSTALLING', 'This model is being installed', {
+      details: { id }
+    });
   }
-  const usedBy = usersOf(guardrails).get(id) || [];
+  await fs.rm(path.join(root, id), { recursive: true, force: true });
+  await fs.rm(statusFile(root, id), { force: true });
+  forgetEntityModels();
+}
+
+/**
+ * Refuse to remove a model guardrails read with.
+ *
+ * @param {string} id
+ * @param {Object[]} guardrails - Compiled guardrails, enabled or not
+ * @throws {ServiceError} `ENTITY_MODEL_IN_USE`
+ */
+export function assertModelUnused(id, guardrails) {
+  const usedBy = guardrailsUsing(guardrails, id);
   if (usedBy.length > 0) {
     throw new ServiceError('ENTITY_MODEL_IN_USE', 'Guardrails read with this model', {
       details: { guardrailIds: usedBy }
     });
   }
-  const status = await readStatus(root, id);
-  if (running.has(id) || isRunning(status)) {
-    throw new ServiceError('ENTITY_MODEL_INSTALLING', 'This model is being installed', {
-      details: { id }
-    });
-  }
-  const dir = path.join(root, id);
-  const exists = await fs
-    .access(dir)
-    .then(() => true)
-    .catch(() => false);
-  if (!exists && !status) {
-    throw new ServiceError('ENTITY_MODEL_NOT_FOUND', 'No entity model with this id', {
-      details: { id }
-    });
-  }
-  await fs.rm(dir, { recursive: true, force: true });
-  await fs.rm(statusFile(root, id), { force: true });
-  forgetEntityModels();
 }
 
 /** For tests: stop the installs of this process. */

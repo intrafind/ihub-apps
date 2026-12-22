@@ -1494,6 +1494,25 @@
       "hostThemeFonts": []
     }
   },
+  "GET /api/admin/entity-model-catalogue": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "bytes": "number",
+          "description": "object",
+          "id": "string",
+          "kinds": "array",
+          "languages": "array",
+          "licence": "object",
+          "model": "object",
+          "name": "string",
+          "source": "string"
+        }
+      ],
+      "nextCursor": "null"
+    }
+  },
   "GET /api/admin/eu-ai-act/acknowledgements/_export": {
     "status": 200,
     "type": "text/csv"
@@ -1757,45 +1776,6 @@
           "name": "object"
         }
       ]
-    }
-  },
-  "GET /api/admin/guardrail-entity-models": {
-    "status": 200,
-    "shape": {
-      "items": [
-        {
-          "bytes": "number",
-          "id": "string",
-          "kinds": "array",
-          "languages": "array",
-          "licence": "object",
-          "name": "string",
-          "origin": "string",
-          "source": "string",
-          "state": "string",
-          "usedBy": []
-        }
-      ],
-      "nextCursor": "null"
-    }
-  },
-  "GET /api/admin/guardrail-entity-models/:id": {
-    "status": 200,
-    "shape": {
-      "bytes": "number",
-      "id": "string",
-      "kinds": ["string"],
-      "languages": ["string"],
-      "licence": {
-        "model": "string",
-        "note": "string",
-        "trainingData": ["string"]
-      },
-      "name": "string",
-      "origin": "string",
-      "source": "string",
-      "state": "string",
-      "usedBy": []
     }
   },
   "GET /api/admin/guardrail-eval/detectors": {
@@ -2693,6 +2673,17 @@
       "isDefault": "boolean",
       "nextDefaultModelId": "string",
       "workflows": []
+    }
+  },
+  "GET /api/admin/models/:modelId/files": {
+    "status": 404,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
     }
   },
   "GET /api/admin/models/:modelId/tts/voices": {

@@ -64,51 +64,60 @@ Some things to know when you read the numbers:
 Patterns cannot find names and addresses. An entity model can. Before a guardrail uses one, measure
 it here on the same sample texts.
 
-The Docker image holds no entity model. Install the model iHub offers under **Admin → Platform →
-Guardrails → Entity models** (see [Content Guardrails](guardrails.md#find-names-and-addresses-with-an-entity-model)),
-or place another one yourself; its licence is then your decision. Put it on the server in its own
-folder under `contents/data/entity-models/`, for example `contents/data/entity-models/eu-pii/`. The folder name is the model's id: lowercase letters,
-digits, dots, hyphens and underscores.
+Add the model on **Admin → Models** with the type **Entity model (guardrails)** (see
+[Content Guardrails](guardrails.md#find-names-and-addresses-with-an-entity-model)). The Docker image
+holds no entity model. iHub offers one in its catalogue; you can also add another one, and its
+licence is then your decision.
 
-**A model file.** The folder holds the model in ONNX format and its tokenizer:
+**A model file.** Choose **Model files in iHub (ONNX)** and put the model on the server in the
+folder named after the model's id, for example `contents/data/entity-models/eu-pii/`:
 
 | File | What it is |
 | --- | --- |
 | `model.onnx` | A token classifier in ONNX format. An int8 file is smaller and faster. |
 | `tokenizer.json`, `tokenizer_config.json` | The model's tokenizer, as on the model's page. |
 | `config.json` | The model's configuration with `id2label`. |
-| `labels.json` | Which of the model's entity types is which kind in iHub, and its licence. |
 
-**An NER service.** If you already run an NER model as a service, put only `labels.json` in the
-folder and name the service in it. iHub speaks the `/pooling` contract of the vLLM NER plugin, the
+**An NER service.** If you already run an NER model as a service, choose **NER service** and enter
+its address and the model it serves. iHub speaks the `/pooling` contract of the vLLM NER plugin, the
 same one the iFinder NER client uses. The service gets the text in pieces of at most 2,000
-characters. The SSL whitelist and the proxy of **Admin → Platform** apply to the call.
+characters (**Characters per request**). The SSL whitelist and the proxy of **Admin → Platform**
+apply to the call; an API key is sent as a bearer token.
+
+Under **Entity types**, write each of the model's types without `B-` or `I-` and the kind it counts
+as: `name`, `address`, `organisation` or `dateOfBirth`. A type that is not listed is ignored.
+**Minimum confidence** drops passages the model is unsure of. In the model's file
+(`contents/models/<id>.json`) the settings are under `entities`:
 
 ```json
 {
-  "name": "EU PII, multilingual",
-  "kinds": {
-    "PERSON_NAME": "name",
-    "POSTAL_ADDRESS": "address",
-    "ORGANIZATION_NAME": "organisation",
-    "DATE_OF_BIRTH": "dateOfBirth"
-  },
-  "licence": {
-    "model": "Apache-2.0",
-    "trainingData": ["ai4privacy openpii-1m (CC-BY-4.0)", "nvidia/Nemotron-PII (CC-BY-4.0)"]
-  },
-  "service": { "url": "http://ner:8000", "model": "bardsai/eu-pii-anonimization-multilang" }
+  "id": "eu-pii",
+  "modelId": "bardsai/eu-pii-anonimization-multilang",
+  "modelType": "entities",
+  "provider": "ner-service",
+  "url": "http://ner:8000",
+  "name": { "en": "EU PII, multilingual" },
+  "description": { "en": "Finds personal data in EU languages" },
+  "entities": {
+    "kinds": {
+      "PERSON_NAME": "name",
+      "POSTAL_ADDRESS": "address",
+      "ORGANIZATION_NAME": "organisation",
+      "DATE_OF_BIRTH": "dateOfBirth"
+    },
+    "minScore": 0.5,
+    "licence": {
+      "model": "Apache-2.0",
+      "trainingData": ["ai4privacy openpii-1m (CC-BY-4.0)", "nvidia/Nemotron-PII (CC-BY-4.0)"]
+    }
+  }
 }
 ```
-
-Leave out `service` for a model file. Under `kinds`, write the model's entity type without `B-`
-or `I-`. A type that is not listed is ignored. The kinds are `name`, `address`, `organisation` and
-`dateOfBirth`. Optional: `minScore` (0 to 1) drops passages the model is unsure of.
 
 **Where a model file runs.** iHub runs it on the native runtime when the server can load it, and
 on WebAssembly otherwise. The native runtime is about five times faster. It needs a Linux with glibc
 (such as Debian or Ubuntu), Windows or macOS. The iHub Docker image is built on Debian, so the
-model runs on the native runtime there too. Optional in `labels.json`:
+model runs on the native runtime there too. **Runs on** and **CPU threads** set `entities.runtime`:
 
 ```json
 "runtime": { "engine": "auto", "device": "gpu", "threads": 2 }
@@ -135,7 +144,7 @@ A model or NER service gives each find a confidence between 0 and 1. Its result 
 0.8 or 0.9 counted. A higher minimum usually invents less and misses more. Patterns and word lists
 have no confidence, so they get no such table.
 
-The model passes on only finds at or above its own minimum, `minScore` in its `labels.json`. Lower
+The model passes on only finds at or above its own minimum, its **Minimum confidence** on the Models page. Lower
 minimums are left out of the table, because they were not measured. To try a lower one, lower
 `minScore` and evaluate again. To use a minimum you chose, set it as `minScore`.
 

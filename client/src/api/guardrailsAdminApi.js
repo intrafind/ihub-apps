@@ -76,26 +76,3 @@ export async function testGuardrail(guardrail, text) {
   });
   return response.data;
 }
-
-const MODELS = '/admin/guardrail-entity-models';
-
-/**
- * The entity models of the catalogue and of this installation, with their
- * state (`available`, `installing`, `installed`, `failed`, `missing`).
- *
- * @returns {Promise<Object[]>}
- */
-export async function fetchEntityModels() {
-  const response = await makeAdminApiCall(MODELS);
-  return Array.isArray(response.data?.items) ? response.data.items : [];
-}
-
-/** Start downloading a catalogue model; follow its state with {@link fetchEntityModels}. */
-export async function installEntityModel(id) {
-  await makeAdminApiCall(`${MODELS}/${enc(id)}/_install`, { method: 'POST' });
-}
-
-/** Remove an installed model, or forget a failed install. */
-export async function removeEntityModel(id) {
-  await makeAdminApiCall(`${MODELS}/${enc(id)}`, { method: 'DELETE' });
-}

@@ -142,13 +142,19 @@ function next() {
   thread.ref();
   running = job;
   watch();
-  thread.postMessage({ id: job.id, dir: job.dir, text: job.text, version: job.version });
+  thread.postMessage({
+    id: job.id,
+    dir: job.dir,
+    info: job.info,
+    text: job.text,
+    version: job.version
+  });
 }
 
 /**
- * Find entities in a text with the model in `dir`.
+ * Find entities in a text with a model.
  *
- * @param {string} dir - Absolute path of a model directory
+ * @param {{dir: string, info: Object}} model - Its directory and settings (`entityModels.js`)
  * @param {string} text
  * @param {Object} [options]
  * @param {string} [options.version] - From `modelVersion`: pins the model's files; the job fails
@@ -162,7 +168,7 @@ function next() {
  *   `THREAD_ERROR`, `THREAD_EXIT`, `THREAD_STOPPED` or `QUEUE_FULL`; the caller's abort reason
  *   when it gave up while the text waited
  */
-export function detectEntities(dir, text, { version, priority = 'batch', signal } = {}) {
+export function detectEntities(model, text, { version, priority = 'batch', signal } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason ?? poolError('ABORTED'));
@@ -175,7 +181,8 @@ export function detectEntities(dir, text, { version, priority = 'batch', signal 
     const level = priority === 'interactive' ? 'interactive' : 'batch';
     const job = {
       id: ++nextId,
-      dir,
+      dir: model.dir,
+      info: model.info,
       text,
       version,
       priority: level,
@@ -203,12 +210,12 @@ export function detectEntities(dir, text, { version, priority = 'batch', signal 
  * Load a model before its first text, so a person's first message does not
  * wait for it. Runs behind every other text; a failure is only logged.
  *
- * @param {string} dir
+ * @param {{dir: string, info: Object}} model
  * @returns {Promise<boolean>} Whether the model loaded
  */
-export async function warmUpEntityModel(dir) {
+export async function warmUpEntityModel(model) {
   try {
-    await detectEntities(dir, '', { priority: 'batch' });
+    await detectEntities(model, '', { priority: 'batch' });
     return true;
   } catch (error) {
     logger.warn('Entity model could not be loaded in advance', {

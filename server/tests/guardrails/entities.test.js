@@ -5,7 +5,8 @@
  * Entity models in guardrails (#4434 slices 4 and 5): the lookup the
  * synchronous chain reads, the rounds that have the model read what the chain
  * asked for, the chain and the masking with an entity detector, the schema's
- * limits, the German surname rule, and installing a model from the catalogue
+ * limits, the German surname rule, entity models on the Models page, and
+ * installing a model's files from the catalogue
  * with its checksums.
  */
 import { after, afterEach, before, describe, it } from 'node:test';
@@ -37,11 +38,22 @@ import {
 } from '../../services/guardrails/evaluation/adapters.js';
 import { _setEntityModelsDirForTests } from '../../services/guardrails/detectors/entities/modelInfo.js';
 import {
-  listModelStates,
-  removeModel,
+  _setEntityModelConfigsForTests,
+  entityModelInfo,
+  listEntityModels
+} from '../../services/guardrails/detectors/entities/entityModels.js';
+import {
+  assertModelUnused,
+  guardrailsUsing,
+  modelFileState,
+  removeModelFiles,
   startInstall
 } from '../../services/guardrails/detectors/entities/entityModelStore.js';
-import { ENTITY_MODEL_CATALOGUE } from '../../services/guardrails/detectors/entities/catalogue.js';
+import {
+  ENTITY_MODEL_CATALOGUE,
+  catalogueModel
+} from '../../services/guardrails/detectors/entities/catalogue.js';
+import { modelConfigSchema } from '../../validators/modelConfigSchema.js';
 import { dropCommonNouns } from '../../../shared/guardrails/entities/postprocess.js';
 
 const noSecrets = { secrets: () => [], runRegex: undefined };
@@ -187,16 +199,19 @@ describe('a guardrail with an entity model', () => {
     });
     await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entities-'));
-    await fs.mkdir(path.join(root, 'stub'));
-    await fs.writeFile(
-      path.join(root, 'stub', 'labels.json'),
-      JSON.stringify({
-        name: 'Stub',
-        kinds: { PER: 'name' },
-        service: { url: `http://127.0.0.1:${service.address().port}`, model: 'stub' }
-      })
-    );
     _setEntityModelsDirForTests(root);
+    _setEntityModelConfigsForTests([
+      {
+        id: 'stub',
+        modelId: 'stub',
+        modelType: 'entities',
+        provider: 'ner-service',
+        url: `http://127.0.0.1:${service.address().port}`,
+        name: { en: 'Stub' },
+        description: { en: 'Stub' },
+        entities: { kinds: { PER: 'name' } }
+      }
+    ]);
   });
 
   afterEach(() => {
@@ -206,6 +221,7 @@ describe('a guardrail with an entity model', () => {
 
   after(async () => {
     _setEntityModelsDirForTests(null);
+    _setEntityModelConfigsForTests(null);
     resetEntityDetection();
     service.close();
     await fs.rm(root, { recursive: true, force: true });
@@ -333,7 +349,95 @@ describe('evaluating a guardrail with an entity model', () => {
   });
 });
 
-describe('installing an entity model', () => {
+describe('entity models on the Models page', () => {
+  const base = {
+    id: 'people-ner',
+    modelId: 'people-ner',
+    name: { en: 'People' },
+    description: { en: 'Finds people' },
+    modelType: 'entities',
+    provider: 'onnx',
+    entities: { kinds: { PER: 'name' } }
+  };
+
+  it('accepts an entity model with its settings', () => {
+    assert.ok(modelConfigSchema.safeParse(base).success);
+    assert.ok(
+      modelConfigSchema.safeParse({
+        ...base,
+        provider: 'ner-service',
+        url: 'http://ner:8000',
+        modelId: 'Davlan/xlm-roberta-base-ner-hrl'
+      }).success
+    );
+  });
+
+  it('ties the entity providers and settings to the type', () => {
+    const fails = (model, field) => {
+      const result = modelConfigSchema.safeParse(model);
+      assert.equal(result.success, false);
+      assert.ok(
+        result.error.issues.some(issue => issue.path[0] === field),
+        JSON.stringify(result.error.issues)
+      );
+    };
+    fails({ ...base, provider: 'openai' }, 'provider');
+    fails({ ...base, modelType: 'chat' }, 'provider');
+    fails({ ...base, provider: 'ner-service' }, 'url');
+    fails({ ...base, entities: undefined }, 'entities');
+    fails({ ...base, entities: { kinds: {} } }, 'entities');
+    fails({ ...base, entities: { kinds: { PER: 'shoeSize' } } }, 'entities');
+    fails({ ...base, id: '.hidden' }, 'id');
+    const chat = { ...base, modelType: 'chat', provider: 'openai', url: 'https://x.test' };
+    fails(chat, 'entities');
+  });
+
+  it('lists the enabled models that can read a text', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-models-'));
+    try {
+      await fs.mkdir(path.join(root, 'people-ner'));
+      for (const name of ['model.onnx', 'tokenizer.json', 'config.json']) {
+        await fs.writeFile(path.join(root, 'people-ner', name), 'x');
+      }
+      _setEntityModelConfigsForTests([
+        base,
+        { ...base, id: 'no-files', modelId: 'no-files' },
+        { ...base, id: 'off', modelId: 'off', enabled: false },
+        {
+          ...base,
+          id: 'service',
+          provider: 'ner-service',
+          url: 'http://ner:8000',
+          modelId: 'ner'
+        },
+        { ...base, id: 'chat-model', modelType: 'chat', provider: 'openai' }
+      ]);
+      const models = await listEntityModels({ root });
+      assert.deepEqual(
+        models.map(model => model.id),
+        ['people-ner', 'service']
+      );
+      assert.deepEqual(models[1].info.service, { url: 'http://ner:8000', model: 'ner' });
+      assert.equal(models[0].bytes, 1);
+    } finally {
+      _setEntityModelConfigsForTests(null);
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the settings of a model, not a file', () => {
+    const info = entityModelInfo({
+      ...base,
+      entities: { kinds: { PER: 'name' }, minScore: 0.7, licence: { model: 'MIT' } }
+    });
+    assert.equal(info.name, 'People');
+    assert.equal(info.minScore, 0.7);
+    assert.equal(info.licence.model, 'MIT');
+    assert.equal(info.service, undefined);
+  });
+});
+
+describe('installing the files of an entity model', () => {
   let server;
   let root;
   const files = { 'model.bin': Buffer.from('model bytes'), 'tok.json': Buffer.from('{"a":1}') };
@@ -342,6 +446,7 @@ describe('installing an entity model', () => {
   const entry = (overrides = {}) => ({
     id: 'tiny',
     name: 'Tiny',
+    description: { en: 'Tiny' },
     source: 'https://example.com/tiny',
     revision: 'r1',
     files: [
@@ -364,9 +469,17 @@ describe('installing an entity model', () => {
         sha256: sha(files['tok.json'])
       }
     ],
-    labels: { name: 'Tiny', kinds: { PER: 'name' } },
+    settings: { kinds: { PER: 'name' } },
     ...overrides
   });
+
+  // The model on the Models page; its folder is its id, not the catalogue's.
+  const model = {
+    id: 'my-tiny',
+    modelType: 'entities',
+    provider: 'onnx',
+    entities: { kinds: { PER: 'name' }, catalogueId: 'tiny' }
+  };
 
   before(async () => {
     server = http.createServer((req, res) => {
@@ -388,22 +501,27 @@ describe('installing an entity model', () => {
 
   after(() => server.close());
 
-  it('downloads, checks and lists a catalogue model', async () => {
+  it('downloads and checks the files of a catalogue model', async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
     const catalogue = [entry()];
-    const before = await listModelStates([], { root, catalogue });
-    assert.equal(before[0].state, 'available');
-    const { finished } = await startInstall('tiny', { root, catalogue });
-    await assert.rejects(startInstall('tiny', { root, catalogue }), {
+    const before = await modelFileState(model, { root, catalogue });
+    assert.equal(before.state, 'missing');
+    assert.equal(before.installable, true);
+    const { finished } = await startInstall(model, { root, catalogue });
+    await assert.rejects(startInstall(model, { root, catalogue }), {
       code: 'ENTITY_MODEL_INSTALLING'
     });
     await finished;
-    const [model] = await listModelStates([], { root, catalogue });
-    assert.equal(model.state, 'installed');
-    assert.deepEqual(model.kinds, ['name']);
-    const labels = JSON.parse(await fs.readFile(path.join(root, 'tiny', 'labels.json'), 'utf8'));
-    assert.equal(labels.name, 'Tiny');
-    await assert.rejects(startInstall('tiny', { root, catalogue }), {
+    const after = await modelFileState(model, { root, catalogue });
+    assert.equal(after.state, 'installed');
+    assert.equal(after.bytes, files['model.bin'].length);
+    // The settings live with the model, not in its folder.
+    assert.deepEqual((await fs.readdir(path.join(root, 'my-tiny'))).sort(), [
+      'config.json',
+      'model.onnx',
+      'tokenizer.json'
+    ]);
+    await assert.rejects(startInstall(model, { root, catalogue }), {
       code: 'ENTITY_MODEL_EXISTS'
     });
   });
@@ -412,54 +530,57 @@ describe('installing an entity model', () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
     const bad = entry();
     bad.files[0] = { ...bad.files[0], sha256: '0'.repeat(64) };
-    const { finished } = await startInstall('tiny', { root, catalogue: [bad] });
+    const { finished } = await startInstall(model, { root, catalogue: [bad] });
     await finished;
-    const [model] = await listModelStates([], { root, catalogue: [bad] });
-    assert.equal(model.state, 'failed');
-    assert.equal(model.error, 'CHECKSUM_MISMATCH');
-    await assert.rejects(fs.access(path.join(root, 'tiny')));
-    // Forgetting the failed install offers it again.
-    await removeModel('tiny', [], { root });
-    const [again] = await listModelStates([], { root, catalogue: [bad] });
-    assert.equal(again.state, 'available');
+    const state = await modelFileState(model, { root, catalogue: [bad] });
+    assert.equal(state.state, 'failed');
+    assert.equal(state.error, 'CHECKSUM_MISMATCH');
+    await assert.rejects(fs.access(path.join(root, 'my-tiny')));
+    // Removing the files forgets the failed install.
+    await removeModelFiles('my-tiny', { root });
+    const again = await modelFileState(model, { root, catalogue: [bad] });
+    assert.equal(again.state, 'missing');
   });
 
   it('refuses a file of another size', async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
     const bad = entry();
     bad.files[0] = { ...bad.files[0], size: 3 };
-    const { finished } = await startInstall('tiny', { root, catalogue: [bad] });
+    const { finished } = await startInstall(model, { root, catalogue: [bad] });
     await finished;
-    const [model] = await listModelStates([], { root, catalogue: [bad] });
-    assert.equal(model.error, 'SIZE_MISMATCH');
+    const state = await modelFileState(model, { root, catalogue: [bad] });
+    assert.equal(state.error, 'SIZE_MISMATCH');
   });
 
-  it('keeps a model a guardrail reads with', async () => {
-    root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
-    const catalogue = [entry()];
-    await (
-      await startInstall('tiny', { root, catalogue })
-    ).finished;
+  it('keeps a model a guardrail reads with', () => {
     const users = [
-      guardrail({ id: 'uses-tiny', detectors: [{ type: 'entities', model: 'tiny' }] })
+      guardrail({ id: 'uses-tiny', detectors: [{ type: 'entities', model: 'my-tiny' }] })
     ];
-    await assert.rejects(removeModel('tiny', users, { root }), {
+    assert.deepEqual(guardrailsUsing(users, 'my-tiny'), ['uses-tiny']);
+    assert.throws(() => assertModelUnused('my-tiny', users), {
       code: 'ENTITY_MODEL_IN_USE',
       details: { guardrailIds: ['uses-tiny'] }
     });
-    const states = await listModelStates(users, { root, catalogue });
-    assert.deepEqual(states[0].usedBy, ['uses-tiny']);
-    await removeModel('tiny', [], { root });
-    await assert.rejects(fs.access(path.join(root, 'tiny')));
+    assert.doesNotThrow(() => assertModelUnused('other', users));
   });
 
-  it('lists a model a guardrail names that is not there', async () => {
+  it('uses files placed by hand as they are', async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
-    const users = [guardrail({ detectors: [{ type: 'entities', model: 'gone' }] })];
-    const states = await listModelStates(users, { root, catalogue: [] });
-    assert.deepEqual(
-      states.map(state => [state.id, state.state]),
-      [['gone', 'missing']]
+    const placed = { id: 'placed', modelType: 'entities', provider: 'onnx', entities: {} };
+    assert.deepEqual(await modelFileState(placed, { root, catalogue: [] }), {
+      state: 'missing',
+      installable: false,
+      totalBytes: null
+    });
+    await fs.mkdir(path.join(root, 'placed'));
+    for (const name of ['model.onnx', 'tokenizer.json', 'config.json']) {
+      await fs.writeFile(path.join(root, 'placed', name), 'x');
+    }
+    const state = await modelFileState(placed, { root, catalogue: [] });
+    assert.equal(state.state, 'installed');
+    assert.equal(
+      (await modelFileState({ ...placed, provider: 'ner-service' }, { root })).state,
+      'service'
     );
   });
 
@@ -467,25 +588,41 @@ describe('installing an entity model', () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
     const catalogue = [entry()];
     // A claim of another worker, fresh: this one refuses.
-    await fs.mkdir(path.join(root, '.installing', 'tiny.lock'), { recursive: true });
-    await assert.rejects(startInstall('tiny', { root, catalogue }), {
+    await fs.mkdir(path.join(root, '.installing', 'my-tiny.lock'), { recursive: true });
+    await assert.rejects(startInstall(model, { root, catalogue }), {
       code: 'ENTITY_MODEL_INSTALLING'
     });
     // A claim left by a worker that died long ago is taken over.
     const old = new Date(Date.now() - 10 * 60_000);
-    await fs.utimes(path.join(root, '.installing', 'tiny.lock'), old, old);
+    await fs.utimes(path.join(root, '.installing', 'my-tiny.lock'), old, old);
     await (
-      await startInstall('tiny', { root, catalogue })
+      await startInstall(model, { root, catalogue })
     ).finished;
-    const [model] = await listModelStates([], { root, catalogue });
-    assert.equal(model.state, 'installed');
-    await assert.rejects(fs.access(path.join(root, '.installing', 'tiny.lock')));
+    assert.equal((await modelFileState(model, { root, catalogue })).state, 'installed');
+    await assert.rejects(fs.access(path.join(root, '.installing', 'my-tiny.lock')));
   });
 
-  it('refuses an id that is not in the catalogue', async () => {
+  it('installs only a model whose files the catalogue has', async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
-    await assert.rejects(startInstall('../etc', { root }), { code: 'ENTITY_MODEL_NOT_FOUND' });
-    await assert.rejects(startInstall('other', { root }), { code: 'ENTITY_MODEL_NOT_FOUND' });
+    const catalogue = [entry()];
+    const refused = { code: 'ENTITY_MODEL_NOT_INSTALLABLE' };
+    await assert.rejects(startInstall({ ...model, id: '../etc' }, { root, catalogue }), refused);
+    await assert.rejects(
+      startInstall({ ...model, entities: { kinds: {} } }, { root, catalogue }),
+      refused
+    );
+    await assert.rejects(
+      startInstall(
+        { ...model, entities: { kinds: {}, catalogueId: 'other' } },
+        { root, catalogue }
+      ),
+      refused
+    );
+    await assert.rejects(
+      startInstall({ ...model, provider: 'ner-service' }, { root, catalogue }),
+      refused
+    );
+    await assert.rejects(startInstall(null, { root, catalogue }), refused);
   });
 });
 
@@ -504,6 +641,11 @@ describe('the shipped catalogue', () => {
         'tokenizer.json',
         'tokenizer_config.json'
       ]);
+      // A new model from the entry is a valid entity model.
+      const config = catalogueModel(model);
+      const parsed = modelConfigSchema.safeParse(config);
+      assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
+      assert.equal(config.entities.catalogueId, model.id);
     }
   });
 });
