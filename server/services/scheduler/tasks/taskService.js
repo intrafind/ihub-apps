@@ -2251,8 +2251,8 @@ async function queueWebhookRun(taskId, runId, input, now, verified) {
   // Deliveries of one call run one after another, across workers: attaching
   // the run, admitting it and taking it back again never interleave, so no
   // delivery acknowledges a run another one withdraws.
-  return withWebhookRunLock(runId, () =>
-    queueWebhookRunLocked(taskId, runId, input, now, verified)
+  return withWebhookRunLock(runId, lease =>
+    queueWebhookRunLocked(taskId, runId, input, now, verified, lease)
   );
 }
 
@@ -2267,7 +2267,7 @@ async function withWebhookRunLock(runId, fn) {
   } catch {
     locks = null;
   }
-  if (!locks || typeof locks.withLock !== 'function') return fn();
+  if (!locks || typeof locks.withLock !== 'function') return fn(null);
   try {
     return await locks.withLock(`webhook-run:${runId}`, fn, WEBHOOK_RUN_LOCK);
   } catch (error) {
@@ -2276,7 +2276,22 @@ async function withWebhookRunLock(runId, fn) {
   }
 }
 
-async function queueWebhookRunLocked(taskId, runId, input, now, verified) {
+/**
+ * Whether this delivery still holds the call's lock. A delivery that stalled
+ * past it takes nothing back: the delivery that took the lock over may have
+ * attached or admitted the run meanwhile, and a queued run left over is
+ * handed over by the scheduler.
+ */
+async function stillHolds(lease) {
+  if (!lease || typeof lease.isCurrent !== 'function') return true;
+  try {
+    return (await lease.isCurrent()) === true;
+  } catch {
+    return false;
+  }
+}
+
+async function queueWebhookRunLocked(taskId, runId, input, now, verified, lease = null) {
   const repository = getScheduledTaskRepository();
   const refusal = stored => {
     if (!stored) return refusedCall('not_found', 'WEBHOOK_NOT_FOUND', 'Webhook not found');
@@ -2310,7 +2325,7 @@ async function queueWebhookRunLocked(taskId, runId, input, now, verified) {
   const current = await repository.getTask(taskId);
   // Queued and attached by an earlier delivery, whose admission may still be
   // pending: this delivery is acknowledged only once the run is admitted.
-  if (stored && current?.activeRun?.id === runId) return admitWebhookRun(taskId, stored);
+  if (stored && current?.activeRun?.id === runId) return admitWebhookRun(taskId, stored, lease);
   if (!stored) {
     const early = refusal(current);
     if (early) throw early;
@@ -2348,7 +2363,7 @@ async function queueWebhookRunLocked(taskId, runId, input, now, verified) {
       task => ({ task }),
       () => null
     );
-    if (latest && latest.task?.activeRun?.id !== runId) {
+    if (latest && latest.task?.activeRun?.id !== runId && (await stillHolds(lease))) {
       await repository.deleteRun(taskId, runId).catch(() => {});
     }
     throw error;
@@ -2357,7 +2372,7 @@ async function queueWebhookRunLocked(taskId, runId, input, now, verified) {
   if (runNumber !== null && runNumber !== stored.runNumber) {
     run = (await repository.mutateRun(taskId, runId, doc => ({ ...doc, runNumber }))) || stored;
   }
-  return admitWebhookRun(taskId, run);
+  return admitWebhookRun(taskId, run, lease);
 }
 
 /**
@@ -2368,9 +2383,11 @@ async function queueWebhookRunLocked(taskId, runId, input, now, verified) {
  *
  * @param {string} taskId
  * @param {Object} run
+ * @param {Object|null} [lease] - The call's lock: a delivery that lost it
+ *   withdraws nothing.
  * @returns {Promise<Object>} The run.
  */
-async function admitWebhookRun(taskId, run) {
+async function admitWebhookRun(taskId, run, lease = null) {
   const repository = getScheduledTaskRepository();
   const executor = getRunExecutor();
   if (executor) {
@@ -2379,7 +2396,7 @@ async function admitWebhookRun(taskId, run) {
       await executor.submit(scheduledRunSpec(task || { id: taskId, ownerId: run.ownerId }, run));
     } catch (error) {
       if (error?.code === 'RUN_QUEUE_FULL') {
-        await withdrawQueuedRun(taskId, run.id);
+        if (await stillHolds(lease)) await withdrawQueuedRun(taskId, run.id);
         throw refusedCall('busy', 'RUN_QUEUE_FULL', error.message || 'Too many runs are waiting');
       }
       // Shutting down, or the job exists already (an earlier delivery

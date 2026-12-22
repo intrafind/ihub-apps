@@ -665,20 +665,25 @@ async function pass(agent, { user, trigger, now }, deps) {
     if (!(await leaseHolds(deps.passLease)) || !(await leaseHolds(lease))) return false;
     const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();
     if (!(await repo.get(agent.id))) return false;
-    const decidedMeanwhile = async (id, before) => {
-      const stored = await store.get(agent.id, id);
+    const decidedMeanwhile = (stored, before) => {
       // An approval that stopped after its change keeps its receipt too.
       if (stored?.applying && !before?.applying) return true;
       return DECIDED.has(stored?.status) && stored.status !== before?.status;
     };
+    // Each write is conditional on the version just read: if this pass stalls
+    // after the lease check and a decision lands meanwhile, the storage
+    // refuses the write instead of replacing the decision.
     const before = new Map(lessons.map(lesson => [lesson.id, lesson]));
     for (const id of merged.removed) {
-      if (!(await decidedMeanwhile(id, before.get(id)))) await store.remove(agent.id, id);
+      const { lesson: stored, etag } = await store.getVersioned(agent.id, id);
+      if (!stored || decidedMeanwhile(stored, before.get(id))) continue;
+      await store.removeIfUnchanged(agent.id, id, etag);
     }
     for (const lesson of merged.lessons) {
       if (!merged.changed.has(lesson.id)) continue;
-      if (await decidedMeanwhile(lesson.id, before.get(lesson.id))) continue;
-      await store.put(lesson);
+      const { lesson: stored, etag } = await store.getVersioned(agent.id, lesson.id);
+      if (decidedMeanwhile(stored, before.get(lesson.id))) continue;
+      await store.putIfUnchanged(lesson, stored ? etag : null);
     }
     await store.putState(agent.id, {
       lastPassAt: new Date(now).toISOString(),
@@ -911,6 +916,7 @@ export async function runNightlyLearning(deps = {}) {
   } catch (error) {
     logger.error('The nightly learning job failed', { component: COMPONENT, code: error?.code });
   }
+  await sweepDeletedAgents(deps);
   return { agents: agents.length, passes };
 }
 
@@ -940,6 +946,36 @@ export async function learnerOf(agent, { resolveOwner, resolveIdentity }) {
     if (!mayPublishAgents(principal.user)) return null;
   }
   return principal.user;
+}
+
+/**
+ * Remove the lessons of agents that no longer exist: what a deletion could not
+ * remove (its last sweep failed, or a stalled pass wrote after it) goes at the
+ * next night.
+ *
+ * @param {Object} [deps] - `repo`, `store` (tests).
+ * @returns {Promise<number>} How many agents' lessons were removed.
+ */
+export async function sweepDeletedAgents(deps = {}) {
+  let removed = 0;
+  try {
+    const store = deps.store || getAgentLessonStore();
+    const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();
+    for (const agentId of await store.listAgentIds()) {
+      if (await repo.get(agentId)) continue;
+      await withAgentLearningLock('lessons', agentId, async () => {
+        if (await repo.get(agentId)) return;
+        await store.removeAgent(agentId);
+        removed += 1;
+      });
+    }
+  } catch (error) {
+    logger.warn('The lessons of deleted agents were not swept', {
+      component: COMPONENT,
+      code: error?.code
+    });
+  }
+  return removed;
 }
 
 let timer = null;
