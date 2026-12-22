@@ -514,7 +514,7 @@ function AdminRoutingReviewsPage() {
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
       {reviewerOnly ? (
         <div className="mb-6">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">
+          <h1 className="text-2xl font-semibold text-fg">
             {t('admin.routingReviews.title', 'Approval requests')}
           </h1>
         </div>
