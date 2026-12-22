@@ -160,7 +160,11 @@ describe('the agent chat of a handoff', () => {
   });
 
   it('shows no note in a chat that was not handed over', () => {
-    render(<AgentChatLine app={app} />);
+    render(
+      <MemoryRouter>
+        <AgentChatLine app={app} />
+      </MemoryRouter>
+    );
     expect(screen.queryByTestId('handoff-note')).not.toBeInTheDocument();
     expect(screen.getByTestId('agent-chat-line')).toHaveTextContent(
       t('agents.chat.kind.conversation')
