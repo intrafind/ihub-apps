@@ -496,7 +496,9 @@ class RequestBuilder {
     offersFollowUps = false,
     offersNotify = false,
     routing = null,
-    acceptedFailover = null
+    acceptedFailover = null,
+    failoverAuto = false,
+    failoverLevel = null
   }) {
     try {
       const { data: apps } = configCache.getApps();
@@ -1019,6 +1021,10 @@ class RequestBuilder {
           routing: routing || null,
           // An accepted failover offer: which model this one replaces (#4516).
           failover: acceptedFailover || null,
+          // The person chose "every time in this chat" on an earlier offer.
+          failoverAuto: failoverAuto === true,
+          // Enforce mode: the chat's level, which a model taking over must be cleared for.
+          failoverLevel: typeof failoverLevel === 'string' ? failoverLevel : null,
           llmMessages,
           tools,
           toolSearch,
