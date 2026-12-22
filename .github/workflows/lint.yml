@@ -1,7 +1,8 @@
 # Lint & Format
 #
 # Fails a pull request whose code does not pass ESLint (errors only; warnings are
-# reported, not fatal) or is not formatted with Prettier. It changes nothing on the
+# reported, not fatal), is not formatted with Prettier, or whose lockfiles do not match
+# package.json (`npm run lint:lockfiles`). It changes nothing on the
 # branch: fix it locally with `npm run lint-format:fix`. The husky pre-commit hook
 # already runs `eslint --fix` and `prettier --write` on the staged files.
 #
@@ -53,3 +54,7 @@ jobs:
             echo "::error::Some files are not formatted. Run 'npm run format:fix' and commit the result."
             exit 1
           fi
+
+      - name: Lockfiles
+        if: ${{ !cancelled() }}
+        run: npm run lint:lockfiles

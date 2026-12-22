@@ -14,7 +14,7 @@ changelog.
 
 When creating a GitHub release, the system automatically:
 
-1. **Syncs version numbers** between the release tag and all `package.json` files
+1. **Syncs version numbers** between the release tag and all `package.json` and `package-lock.json` files
 2. **Publishes the release notes** written in `docs/releases/next/` under the release's version
 3. **Builds binaries** for Linux, macOS, and Windows
 4. **Builds Docker images** and publishes them to GitHub Container Registry
@@ -37,6 +37,7 @@ The system automatically updates:
 - **Root package.json**: `3.3.0` → `3.4.0`
 - **client/package.json**: Updates to match release version
 - **server/package.json**: Updates to match release version
+- **package-lock.json** of the root, client and server: Updates to match release version
 - **Documentation**: Updates version display in README.md and HTML metadata
 
 ### 3. Release Notes
@@ -84,8 +85,8 @@ When a release is created, the `commit-version` job checks out the **default bra
 two commits to it. It runs next to the binary builds and does not wait for them, so a failed build
 still publishes the version and the release notes:
 
-- `chore: update version to 3.4.0 for release v3.4.0` — the `package.json` and documentation
-  version bump
+- `chore: update version to 3.4.0 for release v3.4.0` — the `package.json`, lockfile and
+  documentation version bump
 - `docs(releases): publish release notes for v3.4.0` — `docs/releases/next/` →
   `docs/releases/3.4.0/`
 
@@ -123,7 +124,8 @@ node scripts/finalize-release-notes.js v3.4.0 --from-ref v3.4.0 --commit
 This script handles:
 
 - **Version Extraction**: Removes 'v' prefix from release tags
-- **Package.json Updates**: Updates root, client, and server package.json files
+- **Package.json Updates**: Updates root, client, and server package.json files and their
+  lockfiles
 - **Documentation Updates**: Calls `npm run docs:update-version` to update docs
 - **Git Commits**: Optional automatic commit with `--commit` flag
 
