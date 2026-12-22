@@ -33,6 +33,7 @@ import { walkDocuments } from '../../../storage/walk.js';
 import { EtagMismatchError } from '../../../storage/errors.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import logger from '../../../utils/logger.js';
+import { notifyNewTaskRuns } from '../../notifications/producers.js';
 
 const COMPONENT = 'ScheduledTaskRepository';
 
@@ -226,6 +227,9 @@ export class ScheduledTaskRepository {
               ownerId: doc.ownerId || next.ownerId,
               etag: doc.etag
             });
+            // Every run end reaches the task through here, so this is where
+            // its owner is told: once the write is stored, never failing it.
+            void notifyNewTaskRuns(doc.data, stored.data);
             return { task: stored.data, changed: true };
           } catch (error) {
             if (!(error instanceof EtagMismatchError) || attempt >= MAX_CAS_ATTEMPTS) throw error;
