@@ -329,7 +329,7 @@ async function fill(table, missing, { signal, limits }) {
  * @returns {Promise<T>}
  */
 export async function withEntities(guardrails, run, { signal } = {}) {
-  if (!guardrails?.some(usesEntities)) return run(null);
+  if (!guardrails?.some(guardrail => usesEntities(guardrail))) return run(null);
   const table = new Map();
   const limits = limitsByModel(guardrails);
   for (let round = 0; ; round++) {

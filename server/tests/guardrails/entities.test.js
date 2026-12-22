@@ -190,8 +190,13 @@ describe('a guardrail with an entity model', () => {
         const { data } = JSON.parse(body);
         requests.push(data.text);
         const entities = [];
-        for (const match of data.text.matchAll(/Anna Berg/g)) {
-          entities.push({ entity: 'PER', score: 0.97, start: match.index, end: match.index + 9 });
+        for (const match of data.text.matchAll(/Anna Berg|NAME_1/g)) {
+          entities.push({
+            entity: 'PER',
+            score: 0.97,
+            start: match.index,
+            end: match.index + match[0].length
+          });
         }
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ data: { entities } }));
@@ -280,6 +285,11 @@ describe('a guardrail with an entity model', () => {
       'Anna Berg'
     );
     assert.equal(open.verdict, 'pass');
+  });
+
+  it('ignores what the model finds inside a placeholder', async () => {
+    const { verdict } = await check([guardrail()], 'Bitte schreib an Herrn [NAME_1].');
+    assert.equal(verdict, 'pass');
   });
 
   it('fails the detector, not the call, without a lookup', () => {
@@ -540,6 +550,30 @@ describe('installing the files of an entity model', () => {
     await removeModelFiles('my-tiny', { root });
     const again = await modelFileState(model, { root, catalogue: [bad] });
     assert.equal(again.state, 'missing');
+  });
+
+  it('removes the download folders an interrupted install left', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
+    const leftover = path.join(root, '.installing', `my-tiny-${crypto.randomUUID()}`);
+    const other = path.join(root, '.installing', `my-tiny-two-${crypto.randomUUID()}`);
+    await fs.mkdir(leftover, { recursive: true });
+    await fs.mkdir(other, { recursive: true });
+    const { finished } = await startInstall(model, { root, catalogue: [entry()] });
+    await finished;
+    await assert.rejects(fs.access(leftover));
+    // The folders of another model whose id starts the same stay.
+    await fs.access(other);
+  });
+
+  it('can start the install again when its first state write fails', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
+    // A file where the install folder belongs makes every state write fail.
+    await fs.writeFile(path.join(root, '.installing'), 'x');
+    await assert.rejects(startInstall(model, { root, catalogue: [entry()] }));
+    await fs.rm(path.join(root, '.installing'));
+    const { finished } = await startInstall(model, { root, catalogue: [entry()] });
+    await finished;
+    assert.equal((await modelFileState(model, { root, catalogue: [entry()] })).state, 'installed');
   });
 
   it('refuses a file of another size', async () => {

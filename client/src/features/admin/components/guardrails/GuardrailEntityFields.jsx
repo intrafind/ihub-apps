@@ -73,6 +73,13 @@ export default function GuardrailEntityFields({ detector, onChange, onRemove }) 
       : effective.filter(each => each !== kind);
     onChange({ kinds: next.length === offered.length ? undefined : next });
   };
+  // Kinds the next model does not find would make the guardrail pass every text.
+  const changeModel = id => {
+    const nextKinds = entityModelKinds((models || []).find(model => model.id === id) || null);
+    const kept = nextKinds.length ? kinds.filter(kind => nextKinds.includes(kind)) : kinds;
+    const full = nextKinds.length > 0 && kept.length === nextKinds.length;
+    onChange({ model: id, kinds: kept.length === 0 || full ? undefined : kept });
+  };
 
   return (
     <div
@@ -110,7 +117,7 @@ export default function GuardrailEntityFields({ detector, onChange, onRemove }) 
             required
             aria-invalid={missing ? 'true' : undefined}
             aria-describedby={`${id}-model-help`}
-            onChange={event => onChange({ model: event.target.value })}
+            onChange={event => changeModel(event.target.value)}
           >
             <option value="">{t('admin.guardrails.edit.entitiesChoose', 'Choose a model')}</option>
             {installed.map(model => (

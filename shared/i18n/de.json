@@ -2711,7 +2711,9 @@
       "entityFiles": {
         "installingShort": "Dateien werden installiert: {{percent}} %",
         "failedShort": "Installation der Dateien fehlgeschlagen",
-        "missingShort": "Dateien nicht installiert"
+        "missingShort": "Dateien nicht installiert",
+        "deleteCatalogue": "Die Modelldateien werden vom Server gelöscht. Sie können sie später wieder installieren.",
+        "deletePlaced": "Die Modelldateien werden vom Server gelöscht. iHub kann sie nicht wiederherstellen."
       }
     },
     "chat": {

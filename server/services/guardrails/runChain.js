@@ -55,6 +55,17 @@ export function findSecrets(text, secrets) {
   return findings;
 }
 
+/** Same shape as the pseudonymizer's placeholders: `[KIND_1]`. */
+const PLACEHOLDER = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
+
+function placeholderRanges(text) {
+  return [...text.matchAll(PLACEHOLDER)].map(match => [match.index, match.index + match[0].length]);
+}
+
+function insidePlaceholder(finding, ranges) {
+  return ranges.some(([start, end]) => finding.start >= start && finding.end <= end);
+}
+
 /**
  * Run one guardrail over the parts it reads.
  *
@@ -107,10 +118,16 @@ export function runGuardrail(guardrail, parts, { secrets, runRegex, entities }) 
     } catch (error) {
       fail(error);
     }
+    // A placeholder such as [NAME_1] holds no personal data, but a model can
+    // read "Herr [NAME_1]" as a name: a find wholly inside one is dropped.
+    const placeholders = entityDetectors.length ? placeholderRanges(text) : [];
     for (const detector of entityDetectors) {
       try {
         if (!entities) throw Object.assign(new Error('No entity lookup'), { code: 'NO_ENTITIES' });
-        for (const finding of entities(detector, text)) findings.push({ part, ...finding });
+        for (const finding of entities(detector, text)) {
+          if (insidePlaceholder(finding, placeholders)) continue;
+          findings.push({ part, ...finding });
+        }
       } catch (error) {
         fail(error);
       }

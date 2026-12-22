@@ -107,7 +107,7 @@ function EntityModelFiles({ modelId, catalogueId }) {
     <div className="space-y-2" data-testid="entity-model-files">
       <p className={LABEL_CLASS}>{t('admin.models.entities.files', 'Model files')}</p>
       {files?.state === 'installed' && (
-        <p className="text-sm text-gray-700 dark:text-gray-300">
+        <p className="text-sm text-fg-secondary">
           {t('admin.models.entities.filesInstalled', 'Installed ({{size}}).', {
             size: megabytes(files.bytes, i18n.language)
           })}
@@ -115,7 +115,7 @@ function EntityModelFiles({ modelId, catalogueId }) {
       )}
       {installing && (
         <div className="space-y-1">
-          <p className="text-sm text-gray-700 dark:text-gray-300">
+          <p className="text-sm text-fg-secondary">
             {t('admin.models.entities.filesInstalling', 'Downloading and checking: {{percent}} %', {
               percent
             })}
@@ -137,7 +137,7 @@ function EntityModelFiles({ modelId, catalogueId }) {
         </p>
       )}
       {files?.state === 'missing' && (
-        <p className="text-sm text-gray-700 dark:text-gray-300">
+        <p className="text-sm text-fg-secondary">
           {files.installable
             ? t(
                 'admin.models.entities.filesMissingCatalogue',
@@ -272,7 +272,7 @@ export default function EntityModelSettings({ model, onChange, isNewModel }) {
 
   return (
     <fieldset className="space-y-5" data-testid="entity-model-settings">
-      <legend className="text-base font-medium text-gray-900 dark:text-gray-100">
+      <legend className="text-base font-medium text-fg">
         {t('admin.models.entities.title', 'Entity model')}
       </legend>
       <p className={HELP_CLASS}>
@@ -380,7 +380,7 @@ export default function EntityModelSettings({ model, onChange, isNewModel }) {
           ))}
           <button
             type="button"
-            className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline"
+            className="text-sm text-primary-fg hover:underline"
             onClick={() =>
               setRows([
                 ...rows,

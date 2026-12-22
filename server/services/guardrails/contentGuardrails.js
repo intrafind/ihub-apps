@@ -503,7 +503,7 @@ export function createContentGuardrails(deps = {}) {
           });
       // Guardrails that read with an entity model (#4434) have it read the
       // texts first, in its own thread: then the check is a promise too.
-      const reads = guardrails.some(usesEntities);
+      const reads = guardrails.some(guardrail => usesEntities(guardrail));
       const failSpan = error => {
         if (call.signal?.aborted) span.abort();
         else span.fail(error);
@@ -574,7 +574,9 @@ export function createContentGuardrails(deps = {}) {
             );
         const pending = (
           reads
-            ? span.run(() => withEntities(guardrails, inThread, { signal: call.signal }))
+            ? span
+                .run(() => withEntities(guardrails, inThread, { signal: call.signal }))
+                .catch(failSpan)
             : inThread(null)
         )
           .then(checked => (remote ? withRemote(checked) : checked))
@@ -700,7 +702,7 @@ export function createContentGuardrails(deps = {}) {
         );
       };
       // An entity model reads the texts first, in its own thread (#4434).
-      const masked = masking.some(usesEntities)
+      const masked = masking.some(guardrail => usesEntities(guardrail))
         ? await withEntities(masking, mask, { signal: call.signal })
         : await mask(null);
       // Sending a request with only some values masked would leak the rest:

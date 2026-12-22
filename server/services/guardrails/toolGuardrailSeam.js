@@ -367,7 +367,7 @@ export function toolGuardrailSeam(deps = {}) {
           runRegex: runCustomRegex,
           entities: lookup?.find ?? null
         });
-      const { args: masked, map } = masking.some(usesEntities)
+      const { args: masked, map } = masking.some(guardrail => usesEntities(guardrail))
         ? await withEntities(masking, maskWith, { signal: ctx?.signal })
         : maskWith(null);
       // The check read the arguments as one text; the masking reads each key

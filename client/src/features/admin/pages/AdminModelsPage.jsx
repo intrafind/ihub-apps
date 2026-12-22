@@ -172,6 +172,25 @@ function ProviderCell({ model, providers, language, t }) {
   );
 }
 
+/**
+ * Deleting an entity model deletes its files on the server. Files an admin
+ * placed by hand cannot be installed again from iHub.
+ */
+function entityFilesConsequence(model, t) {
+  if (model?.modelType !== 'entities' || model.entityFiles?.state !== 'installed') return [];
+  return [
+    model.entityFiles.installable
+      ? t(
+          'admin.models.entityFiles.deleteCatalogue',
+          'Its model files are deleted from the server. You can install them again later.'
+        )
+      : t(
+          'admin.models.entityFiles.deletePlaced',
+          'Its model files are deleted from the server. iHub cannot restore them.'
+        )
+  ];
+}
+
 function AdminModelsPage() {
   const { t, i18n } = useTranslation();
   const currentLanguage = i18n.language;
@@ -385,11 +404,14 @@ function AdminModelsPage() {
         t,
         message: deleteWithHistoryMessage({ type: 'model', path: `/admin/models/${model.id}`, t })
       }),
-      consequences: modelDeleteConsequences(dependants, {
-        t,
-        language: currentLanguage,
-        modelName: modelNameById
-      }),
+      consequences: [
+        ...modelDeleteConsequences(dependants, {
+          t,
+          language: currentLanguage,
+          modelName: modelNameById
+        }),
+        ...entityFilesConsequence(model, t)
+      ],
       action: async () => {
         const response = await makeAdminApiCall(`/admin/models/${model.id}`, { method: 'DELETE' });
         const assigned = assignedDefaultModelId(response);

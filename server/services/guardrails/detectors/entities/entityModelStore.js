@@ -44,7 +44,20 @@ const FILE_TIMEOUT_MS = 30 * 60_000;
 /** Installs this process runs: id → AbortController. */
 const running = new Map();
 
-const statusFile = (root, id) => path.join(root, INSTALLING, `${id}.json`);
+/**
+ * A path under the models folder. The id is checked against MODEL_ID before
+ * it gets here; this also refuses anything that would leave the folder.
+ */
+function under(root, ...parts) {
+  const base = path.resolve(root);
+  const target = path.resolve(base, ...parts);
+  if (!target.startsWith(base + path.sep)) {
+    throw fail('WRITE_FAILED', 'Path outside the entity models folder');
+  }
+  return target;
+}
+
+const statusFile = (root, id) => under(root, INSTALLING, `${id}.json`);
 
 async function readStatus(root, id) {
   try {
@@ -56,7 +69,7 @@ async function readStatus(root, id) {
 
 async function writeStatus(root, id, status) {
   const file = statusFile(root, id);
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(tmp, JSON.stringify(status));
   await fs.rename(tmp, file);
@@ -67,7 +80,7 @@ function isRunning(status, now = Date.now()) {
   return status?.state === 'installing' && now - (status.updatedAt || 0) < STALE_MS;
 }
 
-const lockDir = (root, id) => path.join(root, INSTALLING, `${id}.lock`);
+const lockDir = (root, id) => under(root, INSTALLING, `${id}.lock`);
 
 /**
  * Claim the install of a model for this process. Creating a folder is atomic,
@@ -163,18 +176,26 @@ async function downloadFile(file, dir, { signal, onBytes }) {
 async function runInstall(id, entry, root, signal) {
   const started = performance.now();
   const total = entry.files.reduce((sum, file) => sum + file.size, 0);
-  const work = path.join(root, INSTALLING, `${id}-${crypto.randomUUID()}`);
+  const work = under(root, INSTALLING, `${id}-${crypto.randomUUID()}`);
   let done = 0;
   let lastWrite = 0;
-  const status = (state, extra = {}) =>
-    writeStatus(root, id, {
-      state,
-      bytes: done,
-      totalBytes: total,
-      startedAt: Date.now() - Math.round(performance.now() - started),
-      updatedAt: Date.now(),
-      ...extra
-    });
+  // State writes run one after the other, so a late progress write can never
+  // overwrite the final state.
+  let writes = Promise.resolve();
+  const status = (state, extra = {}) => {
+    const next = writes.then(() =>
+      writeStatus(root, id, {
+        state,
+        bytes: done,
+        totalBytes: total,
+        startedAt: Date.now() - Math.round(performance.now() - started),
+        updatedAt: Date.now(),
+        ...extra
+      })
+    );
+    writes = next.catch(() => {});
+    return next;
+  };
   const heartbeat = setInterval(() => {
     status('installing').catch(() => {});
     // Keeps the claim fresh, so no other worker takes it over.
@@ -197,7 +218,7 @@ async function runInstall(id, entry, root, signal) {
         }
       });
     }
-    const target = path.join(root, id);
+    const target = under(root, id);
     // A model placed meanwhile by hand is kept: the install is refused.
     try {
       await fs.rename(work, target);
@@ -205,6 +226,7 @@ async function runInstall(id, entry, root, signal) {
       throw fail('WRITE_FAILED', 'The model folder exists already');
     }
     clearInterval(heartbeat);
+    await writes;
     await fs.rm(statusFile(root, id), { force: true });
     forgetEntityModels();
     recordGuardrailEntityInstall((performance.now() - started) / 1000);
@@ -214,6 +236,7 @@ async function runInstall(id, entry, root, signal) {
     const code = signal.aborted ? 'CANCELLED' : error?.code || 'DOWNLOAD_FAILED';
     await fs.rm(work, { recursive: true, force: true }).catch(() => {});
     if (signal.aborted) {
+      await writes;
       await fs.rm(statusFile(root, id), { force: true }).catch(() => {});
     } else {
       await status('failed', { error: code }).catch(() => {});
@@ -319,7 +342,7 @@ export async function startInstall(
   }
   const { id } = model;
   const exists = await fs
-    .access(path.join(root, id))
+    .access(under(root, id))
     .then(() => true)
     .catch(() => false);
   if (exists) {
@@ -332,17 +355,49 @@ export async function startInstall(
       details: { id }
     });
   }
+  await removeLeftovers(root, id);
   const controller = new AbortController();
   running.set(id, controller);
-  await writeStatus(root, id, {
-    state: 'installing',
-    bytes: 0,
-    totalBytes: entry.files.reduce((sum, file) => sum + file.size, 0),
-    startedAt: Date.now(),
-    updatedAt: Date.now()
-  });
+  try {
+    await writeStatus(root, id, {
+      state: 'installing',
+      bytes: 0,
+      totalBytes: entry.files.reduce((sum, file) => sum + file.size, 0),
+      startedAt: Date.now(),
+      updatedAt: Date.now()
+    });
+  } catch (error) {
+    running.delete(id);
+    await fs.rm(lockDir(root, id), { recursive: true, force: true }).catch(() => {});
+    logger.warn('Entity model install could not start', {
+      component: COMPONENT,
+      model: id,
+      error: error?.code || error?.name
+    });
+    throw new ServiceError('INTERNAL_ERROR', 'The models folder cannot be written');
+  }
   // Not awaited by the route: the admin follows the state on the model's page.
   return { finished: runInstall(id, entry, root, controller.signal) };
+}
+
+/**
+ * Remove the download folders of installs of a model that a stop or crash
+ * interrupted. Only called while this process holds the model's claim or no
+ * install runs.
+ */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+/** `<id>-<uuid>`, so the folders of a model `foo-bar` are not those of `foo`. */
+const isLeftoverOf = (id, name) =>
+  name.startsWith(`${id}-`) && UUID.test(name.slice(id.length + 1));
+
+async function removeLeftovers(root, id) {
+  const dir = under(root, INSTALLING);
+  const names = await fs.readdir(dir).catch(() => []);
+  await Promise.all(
+    names
+      .filter(name => isLeftoverOf(id, name))
+      .map(name => fs.rm(under(dir, name), { recursive: true, force: true }).catch(() => {}))
+  );
 }
 
 /**
@@ -360,8 +415,9 @@ export async function removeModelFiles(id, { root = entityModelsDir() } = {}) {
       details: { id }
     });
   }
-  await fs.rm(path.join(root, id), { recursive: true, force: true });
+  await fs.rm(under(root, id), { recursive: true, force: true });
   await fs.rm(statusFile(root, id), { force: true });
+  await removeLeftovers(root, id);
   forgetEntityModels();
 }
 

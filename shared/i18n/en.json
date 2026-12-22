@@ -2184,7 +2184,9 @@
       "entityFiles": {
         "installingShort": "Installing files: {{percent}} %",
         "failedShort": "Install of the files failed",
-        "missingShort": "Files not installed"
+        "missingShort": "Files not installed",
+        "deleteCatalogue": "Its model files are deleted from the server. You can install them again later.",
+        "deletePlaced": "Its model files are deleted from the server. iHub cannot restore them."
       }
     },
     "auth": {
