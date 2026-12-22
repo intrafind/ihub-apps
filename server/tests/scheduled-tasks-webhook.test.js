@@ -564,7 +564,7 @@ describe('task webhooks: a call', () => {
     await cleanup(admin);
   });
 
-  it('acknowledges a second delivery only once the run is admitted', async () => {
+  it('acknowledges a second delivery only for a run that stays admitted', async () => {
     const { admin, task, webhook, secret } = await webhookTask();
     const body = '{"ticket":11}';
     const headers = signed(secret, body);
@@ -576,30 +576,35 @@ describe('task webhooks: a call', () => {
     const gate = new Promise(resolve => {
       release = resolve;
     });
-    const full = () =>
-      Object.assign(new Error('Too many runs are waiting'), { code: 'RUN_QUEUE_FULL' });
     let submits = 0;
+    // The first admission is refused once the second delivery waits; then a
+    // place is free.
     setRunExecutorForTests({
       async submit() {
         submits += 1;
         if (submits === 1) {
           entered();
           await gate;
+          throw Object.assign(new Error('Too many runs are waiting'), { code: 'RUN_QUEUE_FULL' });
         }
-        throw full();
+        return { created: true };
       }
     });
     try {
       const first = refusal(call(task, webhook, headers, body));
       await firstSubmit;
-      const second = await refusal(call(task, webhook, headers, body));
-      assert.equal(second.code, 'RUN_QUEUE_FULL', 'the duplicate is not acknowledged');
+      const second = call(task, webhook, headers, body);
+      await new Promise(resolve => setTimeout(resolve, 50));
       release();
       assert.equal((await first).code, 'RUN_QUEUE_FULL');
+      const accepted = await second;
+      const runs = await runsOf(task);
+      assert.equal(runs.length, 1, 'the run the second delivery acknowledged exists');
+      assert.equal(runs[0].id, accepted.run.id);
+      assert.equal((await getScheduledTaskRepository().getTask(task.id)).activeRun?.id, runs[0].id);
     } finally {
       setRunExecutorForTests(null);
     }
-    assert.equal((await runsOf(task)).length, 0);
     await cleanup(admin);
   });
 
