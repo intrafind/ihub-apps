@@ -111,3 +111,19 @@ test('an image in the answer never loads with the value', () => {
   expect(shown).toContain('?e=IBAN_1');
   expect(shown).toContain(`for ${IBAN}.`);
 });
+
+test('a comparison keeps its own values: they show in its answers, never in the chat', () => {
+  // The comparison's composer masks under the comparison's scope.
+  const CARD = '4111 1111 1111 1111';
+  maskForChat(
+    `Card ${CARD}`,
+    [{ kind: 'creditCard', start: 5, end: 5 + CARD.length }],
+    'compare-1'
+  );
+  const answer = { id: 'a2', role: 'assistant', content: 'Card [CARD_1].' };
+  const { unmount } = show(answer, 'compare-1');
+  expect(screen.getByTestId('content')).toHaveTextContent(`Card ${CARD}.`);
+  unmount();
+  show(answer, 'chat-1');
+  expect(screen.getByTestId('content')).toHaveTextContent('Card [CARD_1].');
+});

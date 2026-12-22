@@ -524,9 +524,13 @@ function AppChat({
   // compare panels. Entering or leaving compare mode starts the panels afresh,
   // and with them the form and the composer's size.
   const [compareSent, setCompareSent] = useState(false);
+  // The values "Send masked" keeps for a comparison (#4434 Q5): its own, shared
+  // by the composer and both panels, never the regular chat's.
+  const [compareMaskScope, setCompareMaskScope] = useState(() => `compare-${uuidv4()}`);
   const changeCompareMode = useCallback(active => {
     setCompareModeActive(active);
     setCompareSent(false);
+    setCompareMaskScope(`compare-${uuidv4()}`);
   }, []);
   // Imperative handle exposed by CompareModeView for sendMessage / clearAll / cancelAll.
   const compareViewRef = useRef(null);
@@ -2510,6 +2514,7 @@ function AppChat({
         // Clear every compare panel (regenerates their chatIds internally)
         compareViewRef.current?.clearAll();
         setCompareSent(false);
+        setCompareMaskScope(`compare-${uuidv4()}`);
       } else {
         // Clear regular chat
         clearMessages();
@@ -3716,7 +3721,10 @@ function AppChat({
             draft, menus and an attachment still being processed survive voice
             mode. `contents` adds no box while it shows. */}
         <div className="contents" hidden={voiceMode.active} inert={voiceMode.active}>
-          {renderComposer()}
+          {/* In a comparison, "Send masked" keeps its values for the comparison. */}
+          <BrowserMaskScopeContext value={compareModeActive ? compareMaskScope : chatId || null}>
+            {renderComposer()}
+          </BrowserMaskScopeContext>
         </div>
         {showDock && (
           // The dock types into the composer's draft: what is typed stays when
@@ -3969,6 +3977,7 @@ function AppChat({
                       <div className="flex-1 min-h-0 overflow-hidden">
                         <CompareModeView
                           ref={compareViewRef}
+                          maskScope={compareMaskScope}
                           app={app}
                           appId={appId}
                           models={chatModels}

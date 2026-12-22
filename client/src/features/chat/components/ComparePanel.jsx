@@ -50,6 +50,7 @@ const ComparePanel = forwardRef(function ComparePanel(
     onSendRefused,
     onOpenSourceInApp,
     linkPath,
+    maskScope = null,
     hideTranscript = false
   },
   ref
@@ -168,8 +169,9 @@ const ComparePanel = forwardRef(function ComparePanel(
   };
 
   return (
-    // A comparison is a chat of its own: it never shows another chat's values (#4434 Q5).
-    <BrowserMaskScopeContext value={chatId}>
+    // A comparison keeps its own values, shared with its composer, never the
+    // regular chat's (#4434 Q5).
+    <BrowserMaskScopeContext value={maskScope || chatId}>
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <div
           className={`shrink-0 pb-3 ${hideTranscript ? '' : 'mb-3 border-b border-gray-200 dark:border-gray-700'}`}
