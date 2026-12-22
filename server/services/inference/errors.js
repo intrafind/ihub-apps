@@ -165,3 +165,22 @@ export function fromLLMError(err) {
     }
   );
 }
+
+/**
+ * The refusal of a call to a model that is not cleared for what the messages
+ * hold (automatic model routing in enforce mode, `routing/apiClearance.js`).
+ *
+ * @param {{modelId: string, level: string|null, clearedModels: string[]}} found
+ * @returns {InferenceApiError}
+ */
+export function modelNotClearedError(found) {
+  const others = found.clearedModels.length
+    ? `Models cleared for it: ${found.clearedModels.join(', ')}.`
+    : 'No model you may use is cleared for it.';
+  return new InferenceApiError(
+    403,
+    'model_not_cleared',
+    `Model ${found.modelId} is not cleared for this content${found.level ? ` (level ${found.level})` : ''}. ${others}`,
+    { param: 'model', details: { level: found.level, clearedModels: found.clearedModels } }
+  );
+}

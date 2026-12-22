@@ -23,7 +23,9 @@ const KIND_LOOKS = {
   'share.received': { icon: 'share', tone: 'accent' },
   'project.added': { icon: 'folder', tone: 'neutral' },
   'project.documents_changed': { icon: 'folder', tone: 'neutral' },
-  'project.default_app_changed': { icon: 'folder', tone: 'neutral' }
+  'project.default_app_changed': { icon: 'folder', tone: 'neutral' },
+  'review.approved': { icon: 'shield-check', tone: 'success' },
+  'review.rejected': { icon: 'shield-exclamation', tone: 'neutral' }
 };
 
 /** Kinds that report a failure (the "Failures" filter). */

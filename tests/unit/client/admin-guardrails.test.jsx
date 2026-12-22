@@ -19,6 +19,7 @@ import SafetyPanel from '../../../client/src/features/admin/components/usage/Saf
 import RequestLog from '../../../client/src/features/admin/components/usage/RequestLog';
 import GuardrailForm from '../../../client/src/features/admin/components/guardrails/GuardrailForm';
 import { segmentsOf } from '../../../client/src/features/admin/components/guardrails/GuardrailTryIt';
+import { foundCounts } from '../../../client/src/features/chat/utils/guardrailText';
 import {
   modeSwitchText,
   overrideModeOf,
@@ -70,7 +71,13 @@ jest.mock('../../../client/src/api/guardrailEvalAdminApi', () => ({
   fetchLastEvalResults: jest.fn(() => Promise.resolve({}))
 }));
 jest.mock('../../../client/src/api/adminApi', () => ({
-  getAdminApiErrorMessage: error => error?.message || 'error'
+  getAdminApiErrorMessage: error => error?.message || 'error',
+  listCredentials: jest.fn(() =>
+    Promise.resolve([
+      { id: 'dlp-bearer', type: 'bearer', name: 'DLP sign-in' },
+      { id: 'dlp-hmac', type: 'secret', name: 'DLP signing' }
+    ])
+  )
 }));
 jest.mock('../../../client/src/features/admin/components/usage/ChartSlot', () => ({
   __esModule: true,
@@ -242,6 +249,98 @@ describe('guardrail form helpers', () => {
     expect(saved.override).toEqual({ allowed: false });
     expect(saved.appliesTo).toEqual({ apps: ['chat'] });
     expect(saved.detectors[0].words).toEqual(['a', 'b']);
+  });
+
+  test('a guardrail on tool calls keeps its tools and, when it masks arguments, restoreFor', () => {
+    const saved = toSaveable({
+      ...personal,
+      action: 'mask',
+      stages: ['toolArguments', 'output'],
+      restoreFor: [' mcp:crm:* ', ''],
+      appliesTo: { platform: true, tools: ['mcp:**', ' '] }
+    });
+    expect(saved.stages).toEqual(['toolArguments']);
+    expect(saved.restoreFor).toEqual(['mcp:crm:*']);
+    expect(saved.appliesTo).toEqual({ platform: true, tools: ['mcp:**'] });
+    // Without a tool stage, tools and restoreFor go.
+    const plain = toSaveable({
+      ...personal,
+      action: 'block',
+      stages: ['input'],
+      restoreFor: ['mcp:crm:*'],
+      appliesTo: { platform: true, tools: ['mcp:**'] }
+    });
+    expect(plain).not.toHaveProperty('restoreFor');
+    expect(plain.appliesTo).toEqual({ platform: true });
+  });
+
+  test('a guardrail without the stage input is saved with the browser check off', () => {
+    const saved = toSaveable({
+      ...personal,
+      action: 'observe',
+      stages: ['output'],
+      browser: { enabled: true, mode: 'active' }
+    });
+    expect(saved.browser.enabled).toBe(false);
+  });
+
+  test('the tool fields show for a tool stage and test a tool id', () => {
+    const onChange = jest.fn();
+    render(
+      <GuardrailForm
+        value={{
+          ...personal,
+          action: 'mask',
+          stages: ['toolArguments'],
+          appliesTo: { platform: true, tools: ['mcp:crm:*'] }
+        }}
+        onChange={onChange}
+        isNew={false}
+        choices={{ apps: [], models: [], groups: {} }}
+      />
+    );
+    const fields = screen.getByTestId('guardrail-tool-fields');
+    fireEvent.change(within(fields).getByPlaceholderText('mcp:crm:send_mail'), {
+      target: { value: 'mcp:crm:send_mail' }
+    });
+    expect(screen.getByTestId('guardrail-tools-tester-result')).toHaveTextContent(
+      'Yes, by the pattern mcp:crm:*.'
+    );
+    fireEvent.change(within(fields).getByPlaceholderText('mcp:crm:send_mail'), {
+      target: { value: 'tool:webSearch' }
+    });
+    expect(screen.getByTestId('guardrail-tools-tester-result')).toHaveTextContent(
+      'No: none of the patterns matches.'
+    );
+    // A guardrail that masks arguments names the outside tools that keep the real values.
+    expect(
+      within(fields).getByText('Tools outside iHub that still get the real values')
+    ).toBeInTheDocument();
+  });
+
+  test('the tester says when a tool keeps its real values, and a bad pattern is explained', () => {
+    render(
+      <GuardrailForm
+        value={{
+          ...personal,
+          action: 'mask',
+          stages: ['toolArguments'],
+          appliesTo: { platform: true, tools: ['mcp:crm:*', 'crm:*'] },
+          restoreFor: ['mcp:crm:*']
+        }}
+        onChange={jest.fn()}
+        isNew={false}
+        choices={{ apps: [], models: [], groups: {} }}
+      />
+    );
+    const fields = screen.getByTestId('guardrail-tool-fields');
+    fireEvent.change(within(fields).getByPlaceholderText('mcp:crm:send_mail'), {
+      target: { value: 'mcp:crm:send_mail' }
+    });
+    expect(screen.getByTestId('guardrail-tools-tester-result')).toHaveTextContent(
+      'But nothing is masked for it, because mcp:crm:* names it'
+    );
+    expect(within(fields).getByText(/"crm:\*" must start with one of/)).toBeInTheDocument();
   });
 
   test('a masking guardrail checks only what is sent and has no Send anyway', () => {
@@ -427,6 +526,164 @@ describe('Usage Reports → Safety', () => {
   });
 });
 
+describe('Check service (#4434 slice 3)', () => {
+  const choices = { apps: [], models: [], groups: {} };
+  const dlp = {
+    ...personal,
+    id: 'company-dlp',
+    action: 'block',
+    browser: undefined,
+    detectors: [{ type: 'webhook', url: 'https://dlp.example.internal/check' }]
+  };
+
+  test('a check service is sent without empty fields', () => {
+    const saved = toSaveable({
+      ...dlp,
+      detectors: [
+        {
+          type: 'webhook',
+          url: '  https://dlp.example.internal/check ',
+          credentialRef: '',
+          signingCredentialRef: 'dlp-hmac',
+          timeoutMs: undefined,
+          includeUser: false
+        }
+      ]
+    });
+    expect(saved.detectors).toEqual([
+      {
+        type: 'webhook',
+        url: 'https://dlp.example.internal/check',
+        signingCredentialRef: 'dlp-hmac'
+      }
+    ]);
+  });
+
+  test('adds a check service, and then offers neither answers nor masking', async () => {
+    const onChange = jest.fn();
+    const inRouter = value => (
+      <MemoryRouter>
+        <GuardrailForm value={value} onChange={onChange} isNew={false} choices={choices} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(inRouter(personal));
+    fireEvent.click(screen.getByText('Add a check service'));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        detectors: [
+          { type: 'builtin', patterns: ['iban'] },
+          { type: 'webhook', url: '' }
+        ]
+      })
+    );
+    rerender(inRouter(dlp));
+    await flush();
+    const detector = screen.getByTestId('guardrail-webhook-detector');
+    expect(within(detector).getByLabelText('Address')).toHaveValue(
+      'https://dlp.example.internal/check'
+    );
+    expect(within(detector).getByLabelText('Sign in with')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /^output/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /^mask/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /^block/ })).not.toBeDisabled();
+    fireEvent.change(within(detector).getByLabelText('Address'), {
+      target: { value: 'http://dlp.example.internal/check' }
+    });
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        detectors: [{ type: 'webhook', url: 'http://dlp.example.internal/check' }]
+      })
+    );
+  });
+
+  test('says when an address would send the text in clear text', async () => {
+    render(
+      <MemoryRouter>
+        <GuardrailForm
+          value={{
+            ...dlp,
+            detectors: [{ type: 'webhook', url: 'http://dlp.example.internal/check' }]
+          }}
+          onChange={() => {}}
+          isNew={false}
+          choices={choices}
+        />
+      </MemoryRouter>
+    );
+    await flush();
+    expect(
+      screen.getByText('Use an https address. Plain http works only for this machine (localhost).')
+    ).toBeInTheDocument();
+  });
+
+  test('switches the browser check off when only server detectors are left', async () => {
+    const onChange = jest.fn();
+    render(
+      <MemoryRouter>
+        <GuardrailForm
+          value={{
+            ...personal,
+            detectors: [
+              { type: 'builtin', patterns: ['iban'] },
+              { type: 'webhook', url: 'https://dlp.example.internal/check' }
+            ]
+          }}
+          onChange={onChange}
+          isNew={false}
+          choices={choices}
+        />
+      </MemoryRouter>
+    );
+    await flush();
+    fireEvent.click(screen.getByRole('checkbox', { name: /^iban/ }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        detectors: [{ type: 'webhook', url: 'https://dlp.example.internal/check' }],
+        browser: { enabled: false, mode: 'test' }
+      })
+    );
+  });
+
+  test('offers no fourth check service', async () => {
+    render(
+      <MemoryRouter>
+        <GuardrailForm
+          value={{
+            ...dlp,
+            detectors: ['one', 'two', 'three'].map(name => ({
+              type: 'webhook',
+              url: `https://${name}.example.internal/check`
+            }))
+          }}
+          onChange={() => {}}
+          isNew={false}
+          choices={choices}
+        />
+      </MemoryRouter>
+    );
+    await flush();
+    expect(screen.getByText('Add a check service').closest('button')).toBeDisabled();
+    expect(screen.getByText('A guardrail asks at most 3 check services.')).toBeInTheDocument();
+  });
+
+  test('is not offered for a guardrail that checks answers', () => {
+    render(
+      <GuardrailForm
+        value={{ ...personal, stages: ['input', 'output'] }}
+        onChange={() => {}}
+        isNew={false}
+        choices={choices}
+      />
+    );
+    expect(screen.getByText('Add a check service').closest('button')).toBeDisabled();
+    expect(
+      screen.getByText(
+        'A check service works with Observe, Warn or Block, on messages and tools, not on answers.'
+      )
+    ).toBeInTheDocument();
+  });
+});
+
 describe('Check in the browser', () => {
   const choices = { apps: [], models: [], groups: {} };
 
@@ -537,5 +794,15 @@ describe('Request log', () => {
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({ tab: 'safety', f_request: 'req-9' })
     );
+  });
+});
+
+describe('What a guardrail found, in the chat', () => {
+  test('names the passages a check service flagged', () => {
+    const t = (key, options) => `${key}:${options.count}`;
+    expect(foundCounts(t, 'en', { flagged: 2, made_up: 1 })).toContain(
+      'guardrails.kindCounts.flagged:2'
+    );
+    expect(foundCounts(t, 'en', { made_up: 1 })).toContain('guardrails.kindCounts.custom:1');
   });
 });

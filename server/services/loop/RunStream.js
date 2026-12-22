@@ -695,6 +695,10 @@ export function projectLedgerEvent(ev) {
           ...(Array.isArray(d.answerBasis) ? { answerBasis: d.answerBasis } : {}),
           ...(d.limitReachedIn ? { limitReachedIn: d.limitReachedIn } : {}),
           ...(d.provenance ? { provenance: d.provenance } : {}),
+          // Another model answered: a replay names it and why.
+          ...(typeof d.model === 'string' && d.failover
+            ? { model: d.model, failover: d.failover }
+            : {}),
           // Who stopped an aborted run, so a replay says what the live stream said.
           ...(d.cause ? { cause: d.cause } : {}),
           ...(d.error ? { error: d.error } : {})

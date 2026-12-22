@@ -14,7 +14,9 @@ const GuardrailPromptContext = createContext(null);
  * shows the dialog and resolves to `{ choice: 'edit' }`,
  * `{ choice: 'sendAnyway', reason }` or, for the browser check,
  * `{ choice: 'sendMasked' }`; `preApprove` keeps a "Send anyway" given to the
- * browser check for the server's question about the same message (`text`). `null` outside the provider (the
+ * browser check for the server's question about the same message (`text`);
+ * `askClearance({ details, models })` asks what to do with a model that is not
+ * approved for the chat (`ModelClearanceDialog`). `null` outside the provider (the
  * refusal is then shown as an error).
  */
 export function useGuardrailPrompt() {

@@ -223,7 +223,9 @@ export const pendingCallSchema = z.object({
   }),
   disposition: z.enum(RESUME_DISPOSITIONS),
   /** The call's result (disposition `result`): a string, or a value serialised as JSON. */
-  result: z.any().optional()
+  result: z.any().optional(),
+  /** The guardrails that mask the result on its way to the model (#4434). */
+  guardrailMask: z.array(z.string()).optional()
 });
 
 /**

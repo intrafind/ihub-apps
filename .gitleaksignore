@@ -58,3 +58,8 @@ d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/chain.test.js:g
 d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/chain.test.js:generic-api-key:208
 d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/chain.test.js:generic-api-key:59
 d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/patterns.test.js:aws-access-token:87
+
+# A test fixture, not a secret: a made-up installation secret in
+# toolGuardrails.test.js of a commit already pushed. The line now carries
+# `gitleaks:allow`.
+59a20f79b3c97702421f98623b629e5a2e2f1318:server/tests/guardrails/toolGuardrails.test.js:generic-api-key:718

@@ -50,15 +50,16 @@ guardrail that was measured, and the confirmation of a switch to warn or block s
 | --- | --- |
 | `id`, `name`, `message` | The id, the name, and the text people see when it acts, per language (`en` is required) |
 | `enabled` | On or off |
-| `stages` | `input` (the request) and `output` (the answer) |
+| `stages` | `input` (the request), `output` (the answer), `toolArguments` (what a tool receives) and `toolResult` (what a tool returns). See [Tool calls](#tool-calls) |
 | `scope` | What it reads of the request: `userMessage`, `attachments` (default both), `history`, `systemPrompt` |
-| `detectors` | What it looks for: `builtin` patterns, a `wordlist`, a `regex`, or `secrets` |
+| `detectors` | What it looks for: `builtin` patterns, a `wordlist`, a `regex`, `secrets`, or a `webhook` (your check service, see [Ask your own check service](#ask-your-own-check-service)) |
 | `action` | `observe`, `mask`, `warn` or `block` |
 | `restore` | Only for `mask`: put the real values back into the answer. Default `true` |
 | `nonText` | Only for `mask`: what happens to images and files that are sent as they are, which cannot be masked: `pass` (default) or `block` |
+| `restoreFor` | Only for `mask` on `toolArguments`: tool patterns of tools outside iHub that still get the real values |
 | `unattended` | What `warn` does where nobody can answer: `observe` (default) or `block` |
 | `onError` | What happens when a check fails: `closed` refuses, `open` lets it through. Default `closed` for `block` |
-| `appliesTo` | `platform: true`, or lists of `models`, `apps` and `groups` |
+| `appliesTo` | `platform: true`, or lists of `models`, `apps` and `groups`; `tools` narrows the tool stages to some tools |
 
 ## What people see
 
@@ -111,7 +112,8 @@ person still sees and keeps the real values:
   link with `%5BEMAIL_1%5D`. Clear **Show people the real values in the answer** (`restore`)
   to show the placeholders instead; tools still get the real values.
 - Tool calls run with the real values, and what a tool returns is masked again before the model
-  reads it.
+  reads it. To give tools outside iHub placeholders too, tick **What tools receive**: see
+  [Tool calls](#tool-calls).
 - The chat, its history, exports and the run records keep the real values. iHub keeps the list of
   placeholders only for the one call and never stores it.
 - Above the answer, a **Protected** chip says how many values were masked, by kind, never the
@@ -127,6 +129,138 @@ custom pattern that ran out of time while **When the check fails** says to refus
 refused instead of being sent partly masked. Masking does not hide a value that no detector finds, so
 measure the guardrail first under **Evaluation**.
 
+## Tool calls
+
+A guardrail can check tool calls too. Tick under **What to check**:
+
+- **What tools receive** (`toolArguments`): the arguments, before the tool runs.
+- **What tools return** (`toolResult`): the result, before the model reads it.
+
+Under **Tools** (`appliesTo.tools`), name the tools with the patterns of the tool rules, one per
+line, for example `mcp:crm:*` or `integration:*:send_*`. Leave it empty to check every tool. A
+guardrail that names only tools checks their calls on the whole platform. **Does it check this
+tool?** tests a tool id against the patterns.
+
+What the actions do at these stages:
+
+| Action | What tools receive | What tools return |
+| --- | --- | --- |
+| Block | The tool does not run. The model is told that a safety check stopped the call, with your message | The model gets a note that the result was withheld, with your message, instead of the result |
+| Mask | A tool outside iHub gets placeholders such as `[EMAIL_1]`; a tool inside iHub gets the real values | The model gets the result with placeholders; the chat and the run keep the result as it was |
+| Warn | Nobody can answer a warning during a run: it acts as **Where nobody can answer a warning** says | The same |
+| Observe | Only recorded | Only recorded |
+
+A tool is outside iHub when its data leaves iHub: a remote MCP server, an A2A agent, or a tool or
+integration action marked as external. Tools outside iHub that must still get the real values,
+for example your own CRM, go under **Tools outside iHub that still get the real values**
+(`restoreFor`). When iHub cannot mask all the values a tool would get, the call is stopped instead.
+
+A masked result stays masked for the rest of the turn, also when the turn waits for an approval or
+condenses earlier results. The answer shows the real values, though, and the next message sends that
+answer to the model again. To keep the values from the model in later turns too, also tick
+**Messages to the model** (`input`) on the same guardrail, or clear **Show people the real values in the
+answer** (`restore`).
+
+In the chat, a line under the answer says when a tool did not run or a result was kept from the
+model, and which guardrail found what, never the text. The **Protected** chip counts the values
+sent to tools as placeholders apart from those sent to the model. The run records keep the
+arguments the tool got, with placeholders, and mark them. Each finding writes an event to the
+Safety report with the stage and the tool's id.
+
+Tools that answer the person directly, such as workflow tools that stream their result into the
+chat, are not checked at **What tools return** yet.
+
+## Ask your own check service
+
+A guardrail can ask a service you run, such as a DLP system, whether a text may pass. Under
+**How to detect**, choose **Add a check service** and enter its address. iHub sends the service the
+text and the service answers **allow** or **flag**. A flag counts as a finding: the guardrail's
+action decides what happens, as for a pattern.
+
+A check service works on messages to the model and on tool calls (what tools receive and return).
+It works with observe, warn and block. It does not check answers while they stream, and it cannot
+mask yet.
+
+| Field | Meaning |
+| --- | --- |
+| `url` | The service's address. It must be https; plain http only for `localhost`. A self-signed certificate works when the host is on the SSL whitelist of the platform settings |
+| `credentialRef` | A credential under **Admin → Integrations → Credentials**, sent as the `Authorization` header (bearer, basic, secret) or as its API key header |
+| `signingCredentialRef` | A credential of type secret. iHub signs each request with it, as for tool hooks: `X-iHub-Timestamp` and `X-iHub-Signature: sha256=<HMAC-SHA256 of "<timestamp>.<body>">` |
+| `timeoutMs` | How long iHub waits: 100 to 10,000 ms, 2,000 by default |
+| `includeUser` | Send the person's user id with the text. Off by default |
+
+```json
+{
+  "type": "webhook",
+  "url": "https://dlp.example.internal/ihub/check",
+  "credentialRef": "dlp-bearer",
+  "signingCredentialRef": "dlp-hmac",
+  "timeoutMs": 2000
+}
+```
+
+iHub sends a `POST` with a JSON body:
+
+```json
+{
+  "version": 1,
+  "requestId": "req-6f1c…",
+  "stage": "toolResult",
+  "guardrailId": "company-dlp",
+  "toolId": "mcp:crm:get_customer",
+  "appId": "support",
+  "modelId": "gpt-cloud",
+  "texts": [{ "id": "t1", "part": "toolResult", "text": "…" }]
+}
+```
+
+`part` is `userMessage`, `attachments`, `history` or `systemPrompt` (as the guardrail's scope
+says), `toolArguments` or `toolResult`. `user` is added only with `includeUser`.
+
+The service answers with status 200 and one of these bodies:
+
+```json
+{ "verdict": "allow" }
+```
+
+```json
+{
+  "verdict": "flag",
+  "categories": ["customer_data"],
+  "spans": [{ "textId": "t1", "start": 10, "end": 24, "category": "customerNumber" }]
+}
+```
+
+`spans` are optional. Their `start` and `end` count Unicode code points, as Python strings do. With
+spans, **Try it** marks the passages; without them, it names the categories. `"block"` means the same as `"flag"`.
+
+**When the service fails.** A timeout, a redirect, an error status, an answer over 1 MB or an answer
+in another shape counts as a failed check. The guardrail's **If the check fails or runs out of
+time** (`onError`) decides: refuse the message or let it through.
+
+If the service cannot be reached, runs out of time or answers with a 5xx or 429 status 5 times
+within a minute, iHub skips it for 30 seconds. Each check in that time counts as failed, so people
+do not each wait for the same timeout. A missing credential, a redirect, another 4xx status or an
+answer iHub cannot read does not count toward this: one message must not switch the check off for
+everybody. iHub counts each address with its credentials on its own. **Try it** always asks the
+service, never counts toward the 30 seconds, and shows why the service failed, for example
+`WEBHOOK_TIMEOUT` or `WEBHOOK_HTTP_ERROR`. When Try it sends a credential, the audit log records
+who sent which credential to which host, never the sample.
+
+**How often it is asked.** The service is asked once per message and per tool call. When a
+guardrail has several services, iHub asks them at the same time. The chat asks before the turn
+starts, and the model call asks again. iHub keeps an answer for a minute, by the text, app, model,
+stage and tool, so the same question is not sent twice. The model call reads the message as the app
+built it, so a message with spaces at its end or an app that wraps the message in a template is
+asked twice.
+
+A message that a guardrail refuses is not sent to any service. Only when the person may overrule
+every refusal does the chat still ask the services, so the person sees everything at once.
+
+**Signals for operators.** `ihub.guardrail.webhook.calls` counts the calls by outcome (`allow`,
+`flag`, `error`, `timeout`, `circuit_open`), and `ihub.outbound.request.duration` with
+`ihub.dependency.kind` `guardrail` measures them. The text is never logged.
+
 ## Check in the browser
 
 A guardrail can also check a message while it is typed, before anything leaves the browser. Set it
@@ -141,7 +275,9 @@ under **Check in the browser** on the guardrail's edit page (`browser` in the fi
 The dialog offers **Edit message**, **Send anyway** where people may overrule the guardrail, and,
 for a warning, **Send masked**. **Send masked** replaces what was found with placeholders such as
 `[IBAN_1]`: the model and the chat history get the placeholders, and the values never leave the
-browser. Turn it off by leaving **Send masked** out of the guardrail's choices (`warnChoices`). The
+browser. The answer shows the real values again, as long as the browser tab stays open: the tab
+keeps them for that chat, and the same value gets the same placeholder in later messages. In
+another tab, or after the tab was closed, the answer shows the placeholders. Only the screen, **Copy** and **Insert into document** get the real values. Feedback, read aloud, Canvas and **Use in app** get the placeholders, and so do links and images in the answer. Turn it off by leaving **Send masked** out of the guardrail's choices (`warnChoices`). The
 dialog leaves **Send masked** out when the message holds more findings than the browser can list
 (50 per pattern) or is longer than 100,000 characters.
 

@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { fetchAdminUsageMeta, updateAdminUsageTrackingMode } from '../../../api/adminApi';
 import Icon from '../../../shared/components/Icon';
 import UsageQuotasPanel from '../components/UsageQuotasPanel';
+import StorageOverviewPanel from '../components/StorageOverviewPanel';
 import RangeControl from '../components/usage/RangeControl';
 import UsageOverview from '../components/usage/UsageOverview';
 import BreakdownTable from '../components/usage/BreakdownTable';
@@ -120,9 +121,11 @@ function AdminUsageReports() {
     ['reliability', t('admin.usage.tabs.reliability', 'Reliability'), 'exclamation-triangle'],
     ['safety', t('admin.usage.tabs.safety', 'Safety'), 'shield-check'],
     ['requests', t('admin.usage.tabs.requests', 'Requests'), 'list'],
-    ['limits', t('admin.usage.tabs.limits', 'Limits & quotas'), 'chart-bar']
+    ['limits', t('admin.usage.tabs.limits', 'Limits & quotas'), 'chart-bar'],
+    ['storage', t('admin.usage.tabs.storage', 'Storage'), 'database']
   ];
-  const showRange = state.tab !== 'limits';
+  // Limits and storage show the current state, not a time range.
+  const showRange = state.tab !== 'limits' && state.tab !== 'storage';
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900" data-testid="admin-usage-reports">
@@ -182,6 +185,7 @@ function AdminUsageReports() {
         {state.tab === 'safety' && <SafetyPanel state={state} />}
         {state.tab === 'requests' && <RequestLog state={state} />}
         {state.tab === 'limits' && <UsageQuotasPanel />}
+        {state.tab === 'storage' && <StorageOverviewPanel />}
       </div>
     </div>
   );

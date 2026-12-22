@@ -18,11 +18,16 @@ import {
 } from '../formStyles';
 import { BUILTIN_EXAMPLES, overrideModeOf } from './guardrailUi';
 import GuardrailTryIt from './GuardrailTryIt';
+import GuardrailToolFields from './GuardrailToolFields';
+import GuardrailWebhookFields from './GuardrailWebhookFields';
 import {
   ACTIONS,
   BUILTIN_KINDS,
+  MAX_WEBHOOKS,
   SCOPES,
+  SERVER_ONLY_DETECTORS,
   STAGES,
+  TOOL_STAGES,
   WARN_CHOICES
 } from '../../../../../../shared/guardrails/kinds.js';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
@@ -103,6 +108,12 @@ function Radio({ name, value, current, onChange, label, hint, disabled }) {
   );
 }
 
+/** The stages a guardrail that masks keeps: all but the answer, at least the request. */
+const maskableStages = stages => {
+  const kept = (stages || []).filter(stage => stage !== 'output');
+  return kept.length ? kept : ['input'];
+};
+
 const toggle = (list, value, on) =>
   on ? [...new Set([...(list || []), value])] : (list || []).filter(item => item !== value);
 
@@ -133,15 +144,22 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
     )
   ];
   const hasSecrets = detectors.some(detector => detector.type === 'secrets');
+  const hasWebhook = detectors.some(detector => detector.type === 'webhook');
+  // A check service checks messages and tools, and does not mask (yet).
+  const webhookPossible = value.action !== 'mask' && !(value.stages || []).includes('output');
+  const webhookCount = detectors.filter(detector => detector.type === 'webhook').length;
+  const webhooksFull = webhookCount >= MAX_WEBHOOKS;
   const checksInput = (value.stages || []).includes('input');
   const answersOnly = !checksInput;
 
-  // Secrets of the installation never go to a browser: a guardrail left with
-  // only that detector loses its browser check, which the schema refuses.
+  // Secrets of the installation and check services never run in a browser: a
+  // guardrail left with only those loses its browser check, which the schema
+  // refuses.
   const setDetectors = next => {
-    const onlySecrets = next.length > 0 && next.every(detector => detector.type === 'secrets');
+    const serverOnly =
+      next.length > 0 && next.every(detector => SERVER_ONLY_DETECTORS.includes(detector.type));
     set(
-      onlySecrets && value.browser?.enabled
+      serverOnly && value.browser?.enabled
         ? { detectors: next, browser: { ...value.browser, enabled: false } }
         : { detectors: next }
     );
@@ -299,18 +317,27 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
               onChange={on => set({ stages: toggle(value.stages, stage, on) })}
               label={t(`admin.guardrails.edit.stageLabel.${stage}`, stage)}
               hint={
-                value.action === 'mask' && stage !== 'input'
+                value.action === 'mask' && stage === 'output'
                   ? t(
                       'admin.guardrails.edit.stageMaskHint',
-                      'A guardrail that masks checks requests only.'
+                      'A guardrail that masks checks what is sent, not answers.'
                     )
-                  : t(`admin.guardrails.edit.stageHint.${stage}`, '')
+                  : hasWebhook && stage === 'output'
+                    ? t(
+                        'admin.guardrails.edit.stageWebhookHint',
+                        'A check service checks what is sent, not answers while they stream.'
+                      )
+                    : t(`admin.guardrails.edit.stageHint.${stage}`, '')
               }
-              // A guardrail that masks always checks the request, and only it.
-              disabled={value.action === 'mask'}
+              // Masking changes what is sent: an answer has been written already.
+              // A check service cannot hold back an answer piece by piece.
+              disabled={(value.action === 'mask' || hasWebhook) && stage === 'output'}
             />
           ))}
         </fieldset>
+        {(value.stages || []).some(stage => TOOL_STAGES.includes(stage)) && (
+          <GuardrailToolFields value={value} set={set} />
+        )}
         {checksInput && (
           <fieldset className="space-y-2">
             <legend className={LABEL_CLASS}>
@@ -458,6 +485,14 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                 <Icon name="trash" size="sm" />
               </button>
             </div>
+          ) : detector.type === 'webhook' ? (
+            <GuardrailWebhookFields
+              // eslint-disable-next-line @eslint-react/no-array-index-key -- detectors have no id
+              key={index}
+              detector={detector}
+              onChange={changes => updateDetector(index, changes)}
+              onRemove={() => removeDetector(index)}
+            />
           ) : null
         )}
         <div className="flex flex-wrap gap-2">
@@ -484,7 +519,39 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
             <Icon name="plus" size="sm" />
             {t('admin.guardrails.edit.addWords', 'Add a word list')}
           </button>
+          <button
+            type="button"
+            className={SECONDARY_BUTTON_CLASS}
+            disabled={!webhookPossible || webhooksFull}
+            aria-describedby={
+              !webhookPossible
+                ? `${formId}-webhook-unavailable`
+                : webhooksFull
+                  ? `${formId}-webhook-full`
+                  : undefined
+            }
+            onClick={() => setDetectors([...detectors, { type: 'webhook', url: '' }])}
+          >
+            <Icon name="plus" size="sm" />
+            {t('admin.guardrails.edit.addWebhook', 'Add a check service')}
+          </button>
         </div>
+        {webhookPossible && webhooksFull && (
+          <p id={`${formId}-webhook-full`} className={HELP_CLASS}>
+            {t('admin.guardrails.edit.webhookLimit', {
+              count: MAX_WEBHOOKS,
+              defaultValue: 'A guardrail asks at most {{count}} check services.'
+            })}
+          </p>
+        )}
+        {!webhookPossible && (
+          <p id={`${formId}-webhook-unavailable`} className={HELP_CLASS}>
+            {t(
+              'admin.guardrails.edit.webhookUnavailable',
+              'A check service works with Observe, Warn or Block, on messages and tools, not on answers.'
+            )}
+          </p>
+        )}
         {(value.stages || []).includes('output') &&
           detectors.some(detector => detector.type === 'regex') && (
             <p className={HELP_CLASS}>
@@ -514,14 +581,22 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                   next === 'mask'
                     ? {
                         action: next,
-                        stages: ['input'],
+                        stages: maskableStages(value.stages),
                         browser: { ...value.browser, enabled: false }
                       }
                     : { action: next }
                 )
               }
               label={t(`admin.guardrails.action.${action}`, action)}
-              hint={t(`admin.guardrails.actionHint.${action}`, '')}
+              hint={
+                action === 'mask' && hasWebhook
+                  ? t(
+                      'admin.guardrails.edit.maskWebhookHint',
+                      'Not with a check service: it says where it found something, not what to put there.'
+                    )
+                  : t(`admin.guardrails.actionHint.${action}`, '')
+              }
+              disabled={action === 'mask' && hasWebhook}
             />
           ))}
         </fieldset>

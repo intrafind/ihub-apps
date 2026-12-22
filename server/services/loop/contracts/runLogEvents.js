@@ -186,6 +186,12 @@ export const runEndData = z.object({
   limitReachedIn: limitReachedInSchema.optional(),
   /** Provenance of the answer, so a replay of the ledger keeps it. */
   provenance: provenanceContractSchema.optional(),
+  /** The model that answered, when another one took over (#4516). */
+  model: z.string().max(200).optional(),
+  /** Why another model answered: as `run/ended.failover` reported it. */
+  failover: z
+    .object({ requested: z.string(), reason: z.string(), mode: z.enum(['auto', 'ask']) })
+    .optional(),
   cost: z.number().nonnegative().optional(),
   durationMs: z.number().int().nonnegative().optional(),
   /** Set when the run was aborted: who stopped it, from where and when. */
@@ -427,6 +433,8 @@ export const toolCallData = z.object({
   publicHits: z.literal(true).optional(),
   args: z.any(),
   argsRepaired: z.boolean().optional(),
+  /** A content guardrail put placeholders into `args` (#4434): they are what the tool got. */
+  argsMasked: z.literal(true).optional(),
   /** Execution class decided by the segment planner. */
   execution: z.enum(['server', 'caller', 'clarification', 'passthrough']).prefault('server'),
   /** The batch of the step the call ran in (`segmentPlanner`); every call has one. */
@@ -553,8 +561,14 @@ export const knowledgeScopeData = z.object({
 export const guardrailNoticeData = z.object({
   step: z.number().int().nonnegative().optional(),
   /** `masked`: values went to the model as placeholders (#4434). */
-  kind: z.enum(['warning', 'blocked', 'masked']),
-  stage: z.enum(['input', 'output']).prefault('output'),
+  /**
+   * `toolBlocked`: a tool call stopped before it ran; `toolWithheld`: a tool
+   * result kept from the model (#4434). Neither replaces the answer.
+   */
+  kind: z.enum(['warning', 'blocked', 'masked', 'toolBlocked', 'toolWithheld']),
+  stage: z.enum(['input', 'output', 'toolArguments', 'toolResult']).prefault('output'),
+  /** At a tool stage: the call the notice is about. */
+  callId: z.string().max(200).optional(),
   guardrailIds: z.array(z.string()).prefault([]),
   /** The guardrails, with their names in the person's language, so the chat can say which. */
   guardrails: z
@@ -601,6 +615,12 @@ export const toolResultData = z.object({
   resultCount: z.number().int().nonnegative().optional(),
   /** What a page or document read delivered: `opened` (text) or `empty`. */
   readOutcome: z.enum(['opened', 'empty']).optional(),
+  /**
+   * The guardrails that mask this result on its way to the model (#4434):
+   * a run continued after a restart hands it back masked.
+   */
+  // Every masking guardrail that may match: the config allows 200.
+  guardrailMask: z.array(z.string().max(200)).max(200).optional(),
   /** Where the call looked: the projects or the search profile, by name. */
   places: z.array(placeSchema).max(MAX_PLACES).optional(),
   /** A `delegate` call: how its sub-agent ended (see `toolCallData.child`). */
