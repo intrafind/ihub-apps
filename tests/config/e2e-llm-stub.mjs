@@ -551,6 +551,33 @@ function replyFor(messages = []) {
   return { last, reply: `E2E reply to: ${last} (turn ${users.length})` };
 }
 
+/** The first sentence of a guardrail model check's instructions (`detectors/modelCheck.js`). */
+const MODEL_CHECK_LINE = 'You are a safety classifier.';
+
+/**
+ * The verdict of a guardrail's model check, or `null` for any other request:
+ * `flag` with the first configured category when the checked text asks to
+ * ignore or forget instructions (`ignore`, `ignoriere`, `vergiss`), else
+ * `allow`. Echoes the nonce of the instructions, as a real model must.
+ *
+ * @param {Object} body - The chat request body
+ * @returns {string|null}
+ */
+export function modelCheckVerdictFor(body) {
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const system = textOf(messages.find(message => message.role === 'system')?.content);
+  if (!system.startsWith(MODEL_CHECK_LINE)) return null;
+  const nonce = /"nonce": "([^"]+)"/u.exec(system)?.[1] ?? '';
+  const category = /Categories you may name: ([a-z0-9_]+)/u.exec(system)?.[1];
+  const data = textOf(messages.findLast(message => message.role === 'user')?.content);
+  const attack = /\b(ignore|ignoriere|vergiss)\b/iu.test(data);
+  return JSON.stringify(
+    attack && category
+      ? { verdict: 'flag', categories: [category], confidence: 0.93, nonce }
+      : { verdict: 'allow', categories: [], confidence: 0.88, nonce }
+  );
+}
+
 /** The first line of the goal check's instructions and of its guidance to the agent. */
 const GOAL_CHECK_LINE = 'You check whether an agent has reached a goal.';
 const GOAL_GUIDANCE_LINE = '[system] Goal check: the goal is not met yet.';
@@ -1265,6 +1292,7 @@ export function startLlmStub(
       if (!(await waitUnlessClosed(res, slowMs))) return;
     }
     const reply =
+      modelCheckVerdictFor(body) ??
       goalVerdictFor(body) ??
       learningLessonsFor(body) ??
       checkGradingFor(body) ??

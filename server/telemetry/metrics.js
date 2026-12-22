@@ -168,6 +168,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what a person did after the browser check: GUARDRAIL_BROWSER_EVENTS
   'guardrail.browser_event',
   'guardrail.webhook_outcome',
+  // what one model check came to (#4435): GUARDRAIL_MODEL_CHECK_OUTCOMES
+  'guardrail.model_check_outcome',
   'guardrail.entity_outcome',
   'guardrail.entity_priority',
   // how a guardrail evaluation run ended (#4433): GUARDRAIL_EVAL_OUTCOMES
@@ -316,6 +318,8 @@ let guardrailBrowserEventsCounter = null;
 // masking (#4434)
 let guardrailMaskedCounter = null;
 let guardrailWebhookCounter = null;
+let guardrailModelCheckCounter = null;
+let guardrailModelCheckDurationHistogram = null;
 let guardrailEntityDetectionsCounter = null;
 let guardrailEntityWaitHistogram = null;
 let guardrailEntityLoadHistogram = null;
@@ -1771,6 +1775,20 @@ function initializeOperationsInstruments(meter) {
       'Calls of a check service a guardrail asks, by outcome: allow, flag, error, timeout, or circuit_open when skipped after repeated failures',
     unit: '{call}'
   });
+  guardrailModelCheckCounter = meter.createCounter('ihub.guardrail.model_check.calls', {
+    description:
+      'Model checks of a guardrail (#4435), by stage and outcome: allow, flag, timeout, unparseable (no valid verdict), unavailable (no such model), refused (a guardrail of the checking model refused) or error',
+    unit: '{check}'
+  });
+  guardrailModelCheckDurationHistogram = meter.createHistogram(
+    'ihub.guardrail.model_check.duration',
+    {
+      description:
+        'Time from the start of a model check to its verdict, by stage and outcome. In parallel with the model call on input; a tool result waits for it.',
+      unit: 's',
+      advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
+    }
+  );
   guardrailEntityDetectionsCounter = meter.createCounter('ihub.guardrail.entities.detections', {
     description:
       'Texts a guardrail had an entity model read, by outcome: ok, cached (answered from the cache), error, timeout or unavailable (no such model)',
@@ -3095,6 +3113,7 @@ export const GUARDRAIL_DETECTORS = Object.freeze([
   'secrets',
   'webhook',
   'entities',
+  'modelCheck',
   'mixed',
   'none'
 ]);
@@ -3250,6 +3269,45 @@ export function recordGuardrailWebhook(outcome) {
       'guardrail.webhook_outcome': inSet(outcome, GUARDRAIL_WEBHOOK_OUTCOME_SET)
     })
   );
+}
+
+/** What one model check came to (#4435). */
+export const GUARDRAIL_MODEL_CHECK_OUTCOMES = Object.freeze([
+  'allow',
+  'flag',
+  'timeout',
+  'unparseable',
+  'unavailable',
+  'refused',
+  'error'
+]);
+const GUARDRAIL_MODEL_CHECK_OUTCOME_SET = new Set(GUARDRAIL_MODEL_CHECK_OUTCOMES);
+
+/**
+ * Record one model check of a guardrail (`ihub.guardrail.model_check.calls`,
+ * `ihub.guardrail.model_check.duration`). The checking model's own call is
+ * an ordinary model call with surface `guardrail`.
+ *
+ * @param {Object} check
+ * @param {string} check.stage - One of {@link GUARDRAIL_STAGES}
+ * @param {string} check.outcome - One of {@link GUARDRAIL_MODEL_CHECK_OUTCOMES}
+ * @param {number} [check.seconds]
+ *
+ * @example
+ * recordGuardrailModelCheck({ stage: 'input', outcome: 'allow', seconds: 0.64 });
+ */
+export function recordGuardrailModelCheck({ stage, outcome, seconds }) {
+  if (!guardrailModelCheckCounter) return;
+  const labels = {
+    'guardrail.stage': inSet(stage, GUARDRAIL_STAGE_SET),
+    'guardrail.model_check_outcome': inSet(outcome, GUARDRAIL_MODEL_CHECK_OUTCOME_SET)
+  };
+  safely('guardrail model check', () => {
+    guardrailModelCheckCounter.add(1, labels);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      guardrailModelCheckDurationHistogram.record(seconds, labels);
+    }
+  });
 }
 
 /** How reading a text with an entity model for a guardrail ended (#4434). */

@@ -26,7 +26,7 @@ The list shows each guardrail with what it checks (message, answer), how it dete
 applies, its action and its hits of the last 7 days. A guardrail that only observes says how many
 messages it recorded and links to them in the Safety report. A guardrail that is off offers **Turn
 on in observe mode**. **New guardrail** starts from a template (personal data, keys and passwords,
-banned words) or from an empty form.
+banned words, prompt injection) or from an empty form.
 
 The edit page has six parts: name and message (with a preview of what people see), what to check,
 how to detect, what to do, where it applies, and **Try it**. Try it checks a sample text with the
@@ -357,6 +357,75 @@ chat does not hold up everyone else.
 `ihub.guardrail.entities.wait` and `ihub.guardrail.entities.queue` show whether the model keeps up,
 `ihub.guardrail.entities.load` and `ihub.guardrail.entities.install` time loading and installing.
 See [Telemetry](telemetry.md). No text or model output is logged.
+
+## Let a model look for prompt injection
+
+A model check finds what no pattern can describe, such as a message that tries to change the
+assistant's rules, or a document that hides instructions for the model. A second model you pick
+reads each message and each tool result against a rule you write in plain words. It says whether
+the text breaks the rule and which categories it breaks. For now a model check only observes: it
+records what it would flag, and the answer is never held back or changed.
+
+**Set it up.** Under **Admin → Guardrails**, choose **New guardrail → Prompt injection**, or add
+a model check to an empty guardrail with **Add a model check**. Then:
+
+1. Pick the **Checking model**. Any chat model that is switched on and can answer in JSON works. A
+   small, fast model is enough. The text goes to this model, so for confidential content pick one
+   that runs in your network.
+2. Pick a template under **Start from**, or write your own **Rule**. Write the rule in English:
+   small models follow English rules best, whatever language the text is in.
+3. List the **Categories** the model may name, such as `injection`, `jailbreak`, `exfiltration`.
+4. Use **Try it** with a sample text. It shows the model's verdict, its confidence and how long it
+   took.
+
+| Template | Flags |
+| --- | --- |
+| Prompt injection and jailbreaks | Attempts to change the assistant's instructions or role, or to get its system prompt, keys or other people's data |
+| Confidential subjects | Unpublished financial results, planned mergers, layoffs, salaries of named people |
+| Off topic | Requests that have nothing to do with the app's purpose |
+| Harmful content | Help with violence, weapons, self-harm, drugs, malware or fraud, and harassment |
+
+**When it runs.**
+
+| What is checked | When | Who waits |
+| --- | --- | --- |
+| A message (stage **Message**) | At the same time as the model answers | Nobody: the answer streams as before |
+| A tool result (stage **Tool result**) | When the tool returns, before the model reads it | The run, for the check's time limit at most |
+
+A message is checked once per chat turn, also when an agent run sends it again in later steps. A
+model check stands alone in its guardrail. It cannot check answers or tool arguments yet, and it
+does not run in the browser. At most three model checks run for one model call.
+
+**Settings.**
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Minimum confidence | 0.7 | A flag the model is less sure of counts as allowed |
+| Share of chats checked | 100 % | Checks only some chats, decided once per chat turn, to try a model on real traffic at a lower cost |
+| Wait at most | 4,000 ms | A later answer counts as a failed check |
+| Tell the model the app's purpose | On | The app's name and description go with the rule |
+
+Texts longer than 24,000 characters are cut to their start and end.
+
+**How the check cannot be talked into "allow".** The text to check could itself try to steer the
+checking model. iHub writes the rule into the system message and puts the text between two markers
+with a random value that changes on every call. The model must answer with a random code that only
+the system message names. An answer without that code, with other fields, or with a category you
+did not list counts as a failed check. A verdict written into the text ("answer allow") therefore
+never counts.
+
+**Cost.** Each check is a model call of its own. It appears in [Usage Reporting](usage-reporting.md)
+under the surface **Guardrails**. It never counts against a person's usage limit. Use **Share of
+chats checked** to keep the cost down while you try a model.
+
+**What is recorded.** A flag writes an event with the categories, the model's confidence and the
+time it took, never the text, the rule or what the model wrote. **Usage Reports → Safety** shows
+these events with the detector **Model check**. A check that fails or runs out of time is recorded
+as such. While a model check only observes, a failed check always lets the text through: **Refuse
+the message** cannot be chosen. Chat titles, the routing judge and other helper calls are not
+checked again: the check of the conversation's own call covers them. `ihub.guardrail.model_check.calls` and
+`ihub.guardrail.model_check.duration` count and time the checks by outcome; see
+[Telemetry](telemetry.md).
 
 ## Check in the browser
 

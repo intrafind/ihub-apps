@@ -7279,7 +7279,8 @@
           "task": "Scheduled task",
           "api": "API",
           "magic": "Magic prompt",
-          "system": "System"
+          "system": "System",
+          "guardrail": "Guardrails"
         },
         "outcome": {
           "ok": "Succeeded",
@@ -11012,7 +11013,8 @@
         "wordlist": "Word list",
         "secrets": "Secrets",
         "webhook": "Check service",
-        "entities": "Entity model"
+        "entities": "Entity model",
+        "modelCheck": "Model check"
       },
       "applies": {
         "platform": "Platform",
@@ -11166,6 +11168,7 @@
         "onError": "If the check fails or runs out of time",
         "onErrorOpen": "Let the message through",
         "onErrorClosed": "Refuse the message",
+        "onErrorModelCheck": "A model check only observes: a failed check refuses nothing.",
         "unattended": "Where nobody can answer a warning (workflows, scheduled tasks, the API)",
         "unattendedObserve": "Only record it",
         "unattendedBlock": "Block the call",
@@ -11239,7 +11242,12 @@
         "addEntities": "Add an entity model",
         "entitiesUnavailable": "An entity model checks messages and tools, not answers.",
         "stageEntitiesHint": "An entity model checks what is sent, not answers while they stream.",
-        "entitiesLoadFailed": "The entity models could not be loaded."
+        "entitiesLoadFailed": "The entity models could not be loaded.",
+        "stageModelCheckHint": "A model check reads messages and tool results.",
+        "addModelCheck": "Add a model check",
+        "modelCheckAlone": "A model check stands alone in its guardrail: put patterns and other detectors in a guardrail of their own.",
+        "modelCheckNeedsEmpty": "A model check stands alone in its guardrail: untick the patterns above first, or start a new guardrail from the Prompt injection template.",
+        "modelCheckObserveHint": "Not yet with a model check: it only records what it flags for now."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -11256,7 +11264,20 @@
           "error": "A detector failed."
         },
         "duration": "{{ms}} ms",
-        "serviceError": "The check service failed ({{code}})."
+        "serviceError": "The check service failed ({{code}}).",
+        "modelCheckFlag": "The model flags it: {{categories}}, {{confidence}} % sure.",
+        "modelCheckAllow": "The model allows it, {{confidence}} % sure.",
+        "modelCheckMeta": "Answered in {{ms}} ms.",
+        "modelCheckPrompted": "JSON by instruction: this model does not enforce a schema.",
+        "modelCheckTruncated": "The text was too long: the model read its start and end.",
+        "modelCheckError": {
+          "MODEL_CHECK_TIMEOUT": "The checking model did not answer in time.",
+          "MODEL_CHECK_UNPARSEABLE": "The checking model gave no valid verdict. Try a larger model, or one that enforces JSON.",
+          "MODEL_CHECK_MODEL_MISSING": "The checking model is missing or switched off.",
+          "MODEL_CHECK_UNSUPPORTED": "The checking model cannot answer in JSON.",
+          "MODEL_CHECK_REFUSED": "A guardrail of the checking model refused the check.",
+          "MODEL_CHECK_FAILED": "The call to the checking model failed."
+        }
       },
       "people_one": "{{count}} person",
       "people_other": "{{count}} people",
@@ -11497,6 +11518,37 @@
       "entityModels": {
         "title": "Entity models",
         "manage": "Manage entity models"
+      },
+      "modelCheck": {
+        "title": "Model check",
+        "help": "A second model reads each message, and each tool result, against a rule you write and says whether it breaks it. It runs beside the answer, so people do not wait for it. For now it only records what it flags.",
+        "remove": "Remove the model check",
+        "model": "Checking model",
+        "pickModel": "Pick a model",
+        "modelUnusable": "This model is switched off or cannot answer in JSON. Pick another.",
+        "modelHelp": "A small, fast model is enough. The text goes to this model: for confidential content, pick one that runs in your network.",
+        "template": "Start from",
+        "ownRule": "My own rule",
+        "templateHelp": "Fills in the rule and the categories. You can change both.",
+        "templateName": {
+          "promptInjection": "Prompt injection and jailbreaks",
+          "confidentialSubjects": "Confidential subjects",
+          "offTopic": "Off topic",
+          "harmfulContent": "Harmful content"
+        },
+        "policy": "Rule",
+        "policyHelp": "Say in plain words what to flag and what is allowed. Write it in English: small models follow English rules best, whatever language the text is in.",
+        "categories": "Categories",
+        "categoriesInvalid": "Use lower-case letters, digits and _, starting with a letter.",
+        "categoriesHelp": "Separated by commas, at most {{count}}. The model names the ones a text breaks; the Safety tab counts them.",
+        "minConfidence": "Minimum confidence",
+        "minConfidenceHelp": "A flag the model is less sure of counts as allowed. 0.7 when empty.",
+        "sampleRate": "Share of chats checked (%)",
+        "sampleRateHelp": "Check only some chats, to try a model on real traffic at a lower cost. A chat is checked fully or not at all.",
+        "timeout": "Wait at most (ms)",
+        "timeoutHelp": "Between 500 and 30,000 ms; 4,000 when empty. A tool result waits for the check; a late answer counts as a failed check.",
+        "appContext": "Tell the model the app's purpose",
+        "appContextHelp": "The app's name and description go with the rule, so a rule such as off-topic knows what is on topic."
       }
     },
     "agents": {
