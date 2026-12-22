@@ -9241,7 +9241,7 @@
         "word": "Word-Vorlage",
         "wordHelp": "Laden Sie Ihre Word-Vorlage hoch (.dotx oder .docx). Ihre Formatvorlagen, Kopf- und Fußzeilen (Logo, Briefpapier, Seitenzahlen), Seiteneinrichtung und ihr Design werden verwendet. Schreiben Sie {{placeholders}} hinein, wo Text eingesetzt werden soll.",
         "powerpoint": "PowerPoint-Vorlage",
-        "powerpointHelp": "Laden Sie Ihre Folienvorlage hoch (.potx oder .pptx). Folien verwenden ihre Layouts, daher kommen Titel, Texte, Schriften, Farben, Logos, Fußzeilen und Foliennummern aus ihr; Beispielfolien der Datei werden nicht übernommen. Ohne Vorlage entstehen Folien in den Markenfarben.",
+        "powerpointHelp": "Laden Sie Ihre Folienvorlage hoch (.potx oder .pptx). Folien verwenden ihre Layouts, daher kommen Titel, Texte, Schriften, Farben, Logos, Fußzeilen und Foliennummern aus ihr; Beispielfolien der Datei werden nicht übernommen, dienen dem Modell aber als Beispiele. Ohne Vorlage entstehen Folien in den Markenfarben.",
         "preview": "Vorschau",
         "previewHelp": "Beispieldokumente mit der gespeicherten Vorlage. Offene Änderungen werden vorher gespeichert.",
         "marginsOwn": "Hier festgelegt.",
@@ -9287,7 +9287,12 @@
           "blank": "Leer"
         },
         "found": "{{count}} Layouts, Folienformat {{size}}. $t(product.nameShort) wählt das Layout jeder Folienart selbst:",
-        "slotsFound": "Textplatzhalter, die am Namen erkannt wurden und die eine Folie neben Titel und Inhalt füllen kann: {{list}}."
+        "slotsFound": "Textplatzhalter, die am Namen erkannt wurden und die eine Folie neben Titel und Inhalt füllen kann: {{list}}.",
+        "layoutsTitle": "Layouts, die das Modell wählen kann ({{count}})",
+        "layoutsHelp": "Das Modell erfährt Name und Felder jedes Layouts und wie die Folien in der Datei es füllen. Geben Sie an, wofür ein Layout gedacht ist, damit das Modell das passende wählt, oder blenden Sie ein Layout aus, das es nicht verwenden soll.",
+        "layoutHidden": "Nicht verwenden",
+        "layoutExample": "Beispiel in der Datei: {{text}}",
+        "layoutDescription": "Verwenden für"
       },
       "preview": {
         "show": "PDF-Seite anzeigen",

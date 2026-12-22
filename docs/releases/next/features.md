@@ -1,5 +1,13 @@
 # Features — Unreleased
 
+
+## Presentations Use All the Layouts of Your Slide Template
+
+**For:** admins · **Available:** on by default, with a PowerPoint template
+
+The assistant can now build a slide on any layout of your PowerPoint template, such as **Agenda**, **Quote** or **Picture right**, not only on the six standard slide types. It knows each layout's fields and sees the sample slides in your file as examples. In **Admin → Customization → Document templates**, open **Layouts the model can choose** to say what a layout is for, or to hide one.
+
+**Learn more:** [Document templates → PowerPoint](../../document-templates.md#powerpoint)
 ## Diagrams, Shapes and Icons in Generated Presentations
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill

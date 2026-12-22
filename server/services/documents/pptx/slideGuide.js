@@ -56,7 +56,21 @@ const TEXT = {
         : 'footer strip text (slide field "footer")',
     decimal: '.',
     others: 'Other templates can differ.',
-    where: { 'above-title': 'above the title', 'below-title': 'below the title' }
+    where: { 'above-title': 'above the title', 'below-title': 'below the title' },
+    named:
+      'The template\'s own layouts: "layout" can also be one of these names. Pick the one whose purpose and fields fit the slide; a slide that names one is built on it as the slide type in brackets:',
+    picture: 'picture placeholder (the slide\'s "image" goes there)',
+    headings: n => `${n} column headings`,
+    mixedAreas: sizes => `content areas of ${sizes}`,
+    pictures: n => `${n} picture placeholders`,
+    example: 'Example in the template',
+    exampleRole: {
+      title: 'title',
+      subtitle: 'subtitle',
+      heading: 'column heading',
+      content: 'text',
+      slot: id => `slot "${id}"`
+    }
   },
   de: {
     intro:
@@ -90,7 +104,21 @@ const TEXT = {
         : 'Text im Fußzeilenstreifen (Folienfeld "footer")',
     decimal: ',',
     others: 'Andere Vorlagen können abweichen.',
-    where: { 'above-title': 'über dem Titel', 'below-title': 'unter dem Titel' }
+    where: { 'above-title': 'über dem Titel', 'below-title': 'unter dem Titel' },
+    named:
+      'Die eigenen Layouts der Vorlage: "layout" kann auch einer dieser Namen sein. Das Layout wählen, dessen Zweck und Felder zur Folie passen; eine Folie, die eines nennt, wird darauf als der Folientyp in Klammern gebaut:',
+    picture: 'Bildplatzhalter (dorthin kommt "image" der Folie)',
+    headings: n => `${n} Spaltenüberschriften`,
+    mixedAreas: sizes => `Inhaltsbereiche von ${sizes}`,
+    pictures: n => `${n} Bildplatzhalter`,
+    example: 'Beispiel in der Vorlage',
+    exampleRole: {
+      title: 'Titel',
+      subtitle: 'Untertitel',
+      heading: 'Spaltenüberschrift',
+      content: 'Text',
+      slot: id => `Feld "${id}"`
+    }
   }
 };
 
@@ -184,6 +212,91 @@ function kindLine(kind, analysis, t) {
   return parts.length ? `- ${KIND_LAYOUT_VALUE[kind]}: ${parts.join('; ')}` : null;
 }
 
+/** How many named layouts the guide lists. */
+const MAX_NAMED_LAYOUTS = 30;
+/** How much text of an example the guide quotes per placeholder. */
+const MAX_EXAMPLE_QUOTE = 90;
+
+/** What a layout has, in a few words: title, subtitle, text and picture areas, slots. */
+function layoutFields(layout, t) {
+  const parts = [];
+  const { elements } = layout;
+  const headline = layout.kind === 'title' || layout.kind === 'section';
+  if (elements.some(e => e.role === 'title')) parts.push(t.title);
+  // Several strips under the title head columns; one is the subtitle.
+  const strips = elements.filter(e => e.role === 'subtitle');
+  if (
+    strips.some(e => e.type === 'subTitle') ||
+    strips.length === 1 ||
+    (headline && elements.some(e => e.role === 'content'))
+  ) {
+    parts.push(t.subtitle);
+  } else if (strips.length > 1) {
+    parts.push(t.headings(strips.length));
+  }
+  if (!headline) {
+    const areas = elements.filter(e => e.role === 'content' && e.type !== 'pic');
+    const sizes = areas.map(area => sizeInches(area, t).join(' × '));
+    if (areas.length === 1) parts.push(t.area(...sizeInches(areas[0], t)));
+    else if (areas.length > 1 && new Set(sizes).size === 1) {
+      parts.push(t.areas(areas.length, ...sizeInches(areas[0], t)));
+    } else if (areas.length > 1)
+      parts.push(t.mixedAreas(sizes.map(size => `${size} in`).join(', ')));
+  }
+  const pictures = elements.filter(e => e.role === 'content' && e.type === 'pic');
+  if (pictures.length === 1) parts.push(t.picture);
+  else if (pictures.length > 1) parts.push(t.pictures(pictures.length));
+  for (const id of new Set(elements.filter(e => e.role === 'slot').map(e => e.slot))) {
+    const element = elements.find(e => e.slot === id);
+    parts.push(t.slot(id, whereOf(element.position, t)));
+  }
+  return parts;
+}
+
+/** The first example slide of a layout, quoted briefly. */
+function exampleOf(name, examples, t) {
+  const example = (examples || []).find(e => e.layout === name);
+  if (!example) return '';
+  const quote = text =>
+    text.length > MAX_EXAMPLE_QUOTE ? `${text.slice(0, MAX_EXAMPLE_QUOTE).trimEnd()}…` : text;
+  const parts = example.texts.slice(0, 4).map(entry => {
+    const role = entry.role === 'slot' ? t.exampleRole.slot(entry.slot) : t.exampleRole[entry.role];
+    return `${role} "${quote(entry.text)}"`;
+  });
+  return parts.length ? `${t.example}: ${parts.join(', ')}.` : '';
+}
+
+/**
+ * The template's own layouts by name, with what each has, what it is for (the
+ * admin's description) and how the template itself fills it. Hidden layouts
+ * and layouts without a title or any area are left out.
+ */
+function namedLayoutLines(analysis, t, lang, layoutNotes) {
+  const lines = [];
+  // A template with only the layouts its slide types use needs no list of names.
+  const mapped = new Set(Object.values(analysis.mapping || {}));
+  if (analysis.layouts.every(layout => mapped.has(layout.name))) return lines;
+  const seen = new Set();
+  for (const layout of analysis.layouts) {
+    if (lines.length >= MAX_NAMED_LAYOUTS) break;
+    const name = String(layout.name || '').trim();
+    if (!name || seen.has(name.toLowerCase())) continue;
+    const note = layoutNotes?.[name] || {};
+    if (note.hidden || (layout.namedKind || layout.kind) === 'blank') continue;
+    seen.add(name.toLowerCase());
+    const fields = layoutFields(layout, t);
+    if (!fields.length) continue;
+    const description = (getLocalizedString(note.description, lang) || '').trim();
+    const kind = KIND_LAYOUT_VALUE[layout.namedKind || layout.kind];
+    const parts = [`- "${name}" (${kind}): ${fields.join('; ')}.`];
+    if (description) parts.push(/[.!?]$/.test(description) ? description : `${description}.`);
+    const example = exampleOf(layout.name, analysis.examples, t);
+    if (example) parts.push(example);
+    lines.push(parts.join(' '));
+  }
+  return lines;
+}
+
 /**
  * The text that tells the model what the slide template offers.
  *
@@ -191,11 +304,12 @@ function kindLine(kind, analysis, t) {
  * @param {Object} [options]
  * @param {string} [options.language]
  * @param {boolean} [options.others] - Other templates can be chosen: say they can differ.
+ * @param {Object} [options.layoutNotes] - The admin's notes by layout name: `description`, `hidden`.
  * @returns {string} Empty when there is nothing to tell.
  */
 export function buildSlideGuide(
   analysis,
-  { language = 'en', others = false, templateName = '', userUploads = false } = {}
+  { language = 'en', others = false, templateName = '', userUploads = false, layoutNotes = {} } = {}
 ) {
   if (!analysis?.layouts?.length) return '';
   // One language key for the fixed texts and the admin's descriptions: "de-DE" is "de".
@@ -215,6 +329,9 @@ export function buildSlideGuide(
   if (kinds.length) {
     lines.push(t.kinds, ...kinds);
   }
+  // The template's named layouts, when it has more than the six slide types.
+  const named = namedLayoutLines(analysis, t, lang, layoutNotes);
+  if (named.length) lines.push(t.named, ...named);
   if (!lines.length) return '';
   if (others && !(slots.length && templateName)) lines.push(t.others);
   if (userUploads) lines.push(t.upload);

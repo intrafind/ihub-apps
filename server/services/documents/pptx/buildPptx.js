@@ -37,6 +37,7 @@ import {
   contentPlaceholders,
   layoutSlotIds,
   loadPresentationTemplate,
+  namedLayoutKind,
   slotPlaceholder,
   subtitleLine,
   subtitleStrip,
@@ -459,12 +460,25 @@ export function sanitizeSlides(slides, ctx) {
     const left = sanitizeBlock(source.left, ctx, number, 'left');
     const right = sanitizeBlock(source.right, ctx, number, 'right');
     const requested = LAYOUT_ALIASES[String(source.layout || '').toLowerCase()];
-    if (source.layout && !requested) {
+    // A layout of the template by its name: the slide is built on it, as the kind it serves.
+    const named =
+      !requested && source.layout ? templateLayoutNamed(ctx.layouts, source.layout) : null;
+    if (source.layout && !requested && !named) {
+      const names = (ctx.layouts || []).map(l => l.name).filter(Boolean);
       ctx.warnings.push(
-        `Slide ${number}: "${String(source.layout).slice(0, 40)}" is not a layout; the slide was built as ${left || right ? 'two-column' : 'content'}. Layouts: title, section, content, two-column, title-only, blank.`
+        `Slide ${number}: "${String(source.layout).slice(0, 40)}" is not a layout; the slide was built as ${left || right ? 'two-column' : 'content'}. Layouts: title, section, content, two-column, title-only, blank${
+          names.length
+            ? `, or one of the template's: ${names
+                .slice(0, 30)
+                .map(n => `"${n}"`)
+                .join(', ')}`
+            : ''
+        }.`
       );
     }
-    const kind = requested || defaultKind(content, left || right, index);
+    const kind = named
+      ? slideKindOnLayout(named, left || right)
+      : requested || defaultKind(content, left || right, index);
     if (showsOnlyTitle(kind, content, left, right)) {
       ctx.warnings.push(
         `Slide ${number}: the slide shows nothing but its title. Give it content (text, cards, steps, callout, split, metrics, table, chart, image, a diagram or shapes), or use layout "title-only" or "section".`
@@ -472,6 +486,7 @@ export function sanitizeSlides(slides, ctx) {
     }
     const sanitized = {
       kind,
+      ...(named ? { layoutName: named.name } : {}),
       title: text(source.title, DECK_LIMITS.maxTitleChars),
       slots: sanitizeSlots(source.slots),
       footer: text(source.footer, 200),
@@ -485,6 +500,30 @@ export function sanitizeSlides(slides, ctx) {
     previous = sanitized;
     return sanitized;
   });
+}
+
+/** A layout of the template by its name, ignoring case and spaces at the ends; null if none. */
+function templateLayoutNamed(layouts, name) {
+  const wanted = String(name).trim().toLowerCase();
+  if (!wanted || !Array.isArray(layouts)) return null;
+  return (
+    layouts.find(
+      layout =>
+        String(layout.name || '')
+          .trim()
+          .toLowerCase() === wanted
+    ) || null
+  );
+}
+
+/**
+ * The kind a slide on a named layout is built as: the kind the layout serves.
+ * A two-column layout without columns in the slide is filled as one content area.
+ */
+function slideKindOnLayout(layout, hasColumns) {
+  const kind = namedLayoutKind(layout);
+  if (kind === 'twoColumn' && !hasColumns) return 'content';
+  return kind;
 }
 
 /** The kind of a slide that names no layout: two-column with columns, a title slide first. */
@@ -541,7 +580,10 @@ function splitHorizontally(rect, share, gap) {
 
 /** The content area of a layout, falling back to the content layout's. */
 export function contentArea(layout, chosen, slideSize) {
-  const own = contentPlaceholders(layout)[0]?.rect;
+  // A picture placeholder is the area only when the layout has no other.
+  const own = (
+    contentPlaceholders(layout).find(ph => ph.type !== 'pic') || contentPlaceholders(layout)[0]
+  )?.rect;
   if (own) return own;
   const fallback = contentPlaceholders(chosen.content)[0]?.rect;
   if (fallback) return fallback;
@@ -1186,6 +1228,10 @@ function plainParagraphs(value) {
  * text slots — the template's layout of that kind that has most of them.
  */
 function layoutFor(slide, ctx) {
+  if (slide.layoutName) {
+    const named = templateLayoutNamed(ctx.allLayouts, slide.layoutName);
+    if (named) return named;
+  }
   const base = ctx.layouts[slide.kind] || ctx.layouts.content;
   return chooseLayoutForSlots(ctx.allLayouts, slide.kind, base, Object.keys(slide.slots));
 }
@@ -1374,8 +1420,13 @@ function buildSlide(source, number, ctx, spec) {
   } else if (slide.kind !== 'blank' || hasContent(slide) || slide.source) {
     const area = contentArea(layout, ctx.layouts, ctx.slideSize);
     const ph = textPlaceholders.find(p => p.rect === area) || null;
+    // A layout with a picture placeholder besides its text area (such as "Picture with
+    // Caption") shows the slide's picture there, and the rest of the slide in the text area.
+    const picture = slide.image && contentPlaceholders(layout).find(p => p.type === 'pic');
+    if (picture && picture.rect !== area) builder.picture(slide.image, picture.rect);
+    const rest = picture && picture.rect !== area ? { ...slide, image: null } : slide;
     const withKicker = kicker && builder.roomForKicker(kicker, [area]);
-    builder.block(slide, withKicker ? builder.kickerLine(kicker, area) : area, { ph });
+    builder.block(rest, withKicker ? builder.kickerLine(kicker, area) : area, { ph });
   }
 
   if (slide.kind === 'title') builder.titleStrip(slide.footer);
@@ -1512,8 +1563,12 @@ export async function buildPptx(
   { template: templateBuffer, keepTemplateSlides = false } = {}
 ) {
   const warnings = [];
-  const slides = sanitizeSlides(spec.slides, { warnings, imageBytes: 0 });
   const template = await loadPresentationTemplate(templateBuffer);
+  const slides = sanitizeSlides(spec.slides, {
+    warnings,
+    imageBytes: 0,
+    layouts: template.layouts
+  });
   const { zip } = template;
   const types = await ContentTypes.read(zip);
   types.setOverride(PRESENTATION, PRESENTATION_TYPE);

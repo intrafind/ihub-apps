@@ -357,4 +357,14 @@ describe('what is saved', () => {
     );
     expect(body.docx).toEqual({ template: 'word-template.dotx' });
   });
+  it('keeps a layout the admin hid from the model, by its name', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByLabelText(en.admin.documentTemplates.pptx.layoutHidden));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(mockSave).toHaveBeenCalled());
+    expect(mockSave.mock.calls[0][1].pptx).toEqual({
+      template: 'powerpoint-template.potx',
+      layoutNotes: { 'Title and Content': { hidden: true } }
+    });
+  });
 });

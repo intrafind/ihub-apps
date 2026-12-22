@@ -282,6 +282,97 @@ function WordFindings({ info }) {
   );
 }
 
+/**
+ * The template's own layouts, which the model can pick by name: what each is
+ * for (told to the model) and whether the model may use it at all. A layout's
+ * first example slide in the file is shown, since the model sees it too.
+ */
+function LayoutNotes({ info, notes, onChange }) {
+  const { t, i18n } = useTranslation();
+  // An empty purpose shows one field in the admin's language, not a language picker.
+  const primaryLanguage = (i18n?.language || 'en').split('-')[0];
+  const layouts = (info.layouts || []).filter(
+    layout => layout.name && (layout.namedKind || layout.kind) !== 'blank'
+  );
+  if (!layouts.length) return null;
+  const set = (name, change) => {
+    const next = { ...notes, [name]: { ...notes?.[name], ...change } };
+    onChange(next);
+  };
+  return (
+    <details className="rounded-md border border-gray-200 dark:border-gray-700 p-3">
+      <summary className="cursor-pointer text-sm font-medium text-gray-900 dark:text-gray-100">
+        {t(
+          'admin.documentTemplates.pptx.layoutsTitle',
+          'Layouts the model can choose ({{count}})',
+          {
+            count: layouts.length
+          }
+        )}
+      </summary>
+      <p className={`${HELP_CLASS} mt-2`}>
+        {t(
+          'admin.documentTemplates.pptx.layoutsHelp',
+          'The model is told the name and fields of each layout, and how the slides in the file fill it. Say what a layout is for, so the model picks the right one, or hide a layout it should not use.'
+        )}
+      </p>
+      <ul className="mt-3 divide-y divide-gray-200 dark:divide-gray-700">
+        {layouts.map(layout => {
+          const note = notes?.[layout.name] || {};
+          const example = (info.examples || []).find(e => e.layout === layout.name);
+          return (
+            <li key={layout.name} className="py-3 space-y-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                  {layout.name}
+                  <span className="ml-2 font-normal text-gray-500 dark:text-gray-400">
+                    {t(
+                      `admin.documentTemplates.pptx.kinds.${layout.namedKind || layout.kind}`,
+                      layout.namedKind || layout.kind || ''
+                    )}
+                  </span>
+                </span>
+                <label className="inline-flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
+                  <input
+                    type="checkbox"
+                    className={CHECKBOX_CLASS}
+                    checked={Boolean(note.hidden)}
+                    onChange={event => set(layout.name, { hidden: event.target.checked })}
+                  />
+                  {t('admin.documentTemplates.pptx.layoutHidden', 'Do not use')}
+                </label>
+              </div>
+              {example && (
+                <p className={HELP_CLASS}>
+                  {t(
+                    'admin.documentTemplates.pptx.layoutExample',
+                    'Example in the file: {{text}}',
+                    {
+                      text: example.texts
+                        .map(entry => entry.text)
+                        .join(' · ')
+                        .slice(0, 160)
+                    }
+                  )}
+                </p>
+              )}
+              {!note.hidden && (
+                <DynamicLanguageEditor
+                  label={t('admin.documentTemplates.pptx.layoutDescription', 'Use it for')}
+                  value={note.description || {}}
+                  onChange={value => set(layout.name, { description: value })}
+                  primaryLanguage={primaryLanguage}
+                  maxLength={500}
+                />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
+}
+
 /** What was found in the PowerPoint template: slide size, the layout of each kind of slide, theme fonts. */
 function PowerpointFindings({ info }) {
   const { t } = useTranslation();
@@ -706,7 +797,7 @@ export default function AdminDocumentTemplateEditPage() {
                 title={t('admin.documentTemplates.edit.powerpoint', 'PowerPoint template')}
                 description={t(
                   'admin.documentTemplates.edit.powerpointHelp',
-                  'Upload your slide template (.potx or .pptx). Slides use its layouts, so titles, text, fonts, colours, logos, footers and slide numbers come from it; sample slides in the file are not copied. Without a template, slides are made in the brand colours.'
+                  'Upload your slide template (.potx or .pptx). Slides use its layouts, so titles, text, fonts, colours, logos, footers and slide numbers come from it; sample slides in the file are not copied, but the model sees them as examples. Without a template, slides are made in the brand colours.'
                 )}
               >
                 <TemplateFileSlot
@@ -722,6 +813,13 @@ export default function AdminDocumentTemplateEditPage() {
                   )}
                 </TemplateFileSlot>
                 {pptxInfo && <PowerpointFindings info={pptxInfo} />}
+                {pptxInfo?.layouts && (
+                  <LayoutNotes
+                    info={pptxInfo}
+                    notes={draft.pptx.layoutNotes}
+                    onChange={notes => update('pptx', 'layoutNotes', notes)}
+                  />
+                )}
               </Section>
 
               <Section

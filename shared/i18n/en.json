@@ -8701,7 +8701,7 @@
         "word": "Word template",
         "wordHelp": "Upload your Word template (.dotx or .docx). Its styles, headers, footers (logo, letterhead, page numbers), page setup and theme are used. Type {{placeholders}} in it where text is filled in.",
         "powerpoint": "PowerPoint template",
-        "powerpointHelp": "Upload your slide template (.potx or .pptx). Slides use its layouts, so titles, text, fonts, colours, logos, footers and slide numbers come from it; sample slides in the file are not copied. Without a template, slides are made in the brand colours.",
+        "powerpointHelp": "Upload your slide template (.potx or .pptx). Slides use its layouts, so titles, text, fonts, colours, logos, footers and slide numbers come from it; sample slides in the file are not copied, but the model sees them as examples. Without a template, slides are made in the brand colours.",
         "preview": "Preview",
         "previewHelp": "Sample documents with the saved template. Pending changes are saved first.",
         "marginsOwn": "Set on this page.",
@@ -8747,7 +8747,12 @@
           "blank": "Blank"
         },
         "found": "{{count}} layouts, slide format {{size}}. $t(product.nameShort) picks the layout of each kind of slide by itself:",
-        "slotsFound": "Text placeholders found by name, which a slide can fill besides its title and content: {{list}}."
+        "slotsFound": "Text placeholders found by name, which a slide can fill besides its title and content: {{list}}.",
+        "layoutsTitle": "Layouts the model can choose ({{count}})",
+        "layoutsHelp": "The model is told the name and fields of each layout, and how the slides in the file fill it. Say what a layout is for, so the model picks the right one, or hide a layout it should not use.",
+        "layoutHidden": "Do not use",
+        "layoutExample": "Example in the file: {{text}}",
+        "layoutDescription": "Use it for"
       },
       "preview": {
         "show": "Show PDF page",
