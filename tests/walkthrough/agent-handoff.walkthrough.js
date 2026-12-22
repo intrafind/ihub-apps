@@ -7,8 +7,9 @@ import { defineWalkthrough } from './kit.js';
 /**
  * Hand a chat over to an agent: in a chat with an app the person opens
  * **More chat actions → Hand over to an agent**, chooses the agent and says
- * what it should do. The agent's new chat opens, says it was handed over and
- * from where, and the task is sent as its first message.
+ * what it should do. The agent's new chat opens, says it was handed over,
+ * from where and with how many files, and the task is sent as its first
+ * message.
  *
  * The journey switches the feature `agents` on and creates the agent through
  * the API; the cleanup deletes the agent with its chats, the chat it started
@@ -20,13 +21,17 @@ const TEXTS = {
     name: 'Trip planner',
     goal: 'Plan business trips: flights, hotel and the schedule.',
     question: 'Which flights go to Lisbon in the second week of May?',
-    task: 'Book the cheapest direct flight and a hotel near the office.'
+    task: 'Book the cheapest direct flight and a hotel near the office.',
+    file: 'travel-policy.txt',
+    fileText: 'Economy class for flights under six hours. Hotels up to 150 EUR a night.'
   },
   de: {
     name: 'Reiseplaner',
     goal: 'Dienstreisen planen: Flüge, Hotel und Ablauf.',
     question: 'Welche Flüge gehen in der zweiten Maiwoche nach Lissabon?',
-    task: 'Buche den günstigsten Direktflug und ein Hotel nahe beim Büro.'
+    task: 'Buche den günstigsten Direktflug und ein Hotel nahe beim Büro.',
+    file: 'reiserichtlinie.txt',
+    fileText: 'Economy für Flüge unter sechs Stunden. Hotels bis 150 EUR pro Nacht.'
   }
 };
 
@@ -92,7 +97,15 @@ defineWalkthrough({
     }).toPass({ timeout: 20_000 });
     await expect(shown(page, `E2E reply to: ${text.question}`)).toBeVisible({ timeout: 30_000 });
     await expect(page).toHaveURL(/\/apps\/chat\/c\/[^/]+$/, { timeout: 30_000 });
-    createdChats.push(decodeURIComponent(page.url().split('/c/')[1]));
+    const chatId = decodeURIComponent(page.url().split('/c/')[1]);
+    createdChats.push(chatId);
+    // A file of the chat, which goes with it.
+    const uploaded = await page.request.post(`/api/chats/${encodeURIComponent(chatId)}/files`, {
+      multipart: {
+        file: { name: text.file, mimeType: 'text/plain', buffer: Buffer.from(text.fileText) }
+      }
+    });
+    expect(uploaded.status()).toBe(201);
 
     await d.step(1, 'In a chat, open the menu and choose Hand over to an agent');
     await d.click(page.getByTestId('chat-header-more'));
@@ -120,7 +133,7 @@ defineWalkthrough({
       slug: '02-dialog',
       title: 'Choose the agent',
       description:
-        'The dialog says that the agent gets a copy of the conversation as it is now, without files, and reads it as information. The task is the first message of the agent’s chat.'
+        'The dialog says that the agent gets a copy of the conversation as it is now, with its files but without pictures, and reads it as information. The task is the first message of the agent’s chat.'
     });
 
     // 3 · The agent's chat: handed over, from where, and the task sent.
@@ -131,6 +144,7 @@ defineWalkthrough({
     });
     const note = page.getByTestId('handoff-note');
     await expect(note).toBeVisible();
+    await expect(note).toContainText(t('agents.handoff.noteFiles_one', { count: 1 }));
     await expect(page.getByTestId('agent-chat-line')).toContainText(t('agents.chat.kind.handoff'));
     await expect(shown(page, text.task)).toBeVisible({ timeout: 30_000 });
     await expect(shown(page, `E2E reply to: ${text.task}`)).toBeVisible({ timeout: 30_000 });
@@ -140,7 +154,7 @@ defineWalkthrough({
       slug: '03-agent-chat',
       title: 'Handed over',
       description:
-        'The agent’s new chat says Handed over and links to the chat it came from. The task was sent, and the agent answers. The first chat stays as it was.'
+        'The agent’s new chat says Handed over, links to the chat it came from and says that its file was copied with it. The task was sent, and the agent answers. The first chat stays as it was.'
     });
   }
 });

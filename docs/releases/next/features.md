@@ -1159,7 +1159,7 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - An admin can let a provided agent run its scheduled tasks as its own identity, with groups and token limits of its own instead of the rights of a person. The admin names who may read its chats and answer its questions.
 - Once a scheduled run of an agent has read content from outside, it skips any step that sends something out or deletes something. The owner can let the agent act without asking; that stops counting when its tools change. Tasks without an agent work as before.
 - An admin can add a **Webhook** to a scheduled task that runs as such an agent. Another system then starts a run with a signed call; what it sends is data for the agent, never an instruction. Each call starts at most one run.
-- **Hand over to an agent** in a chat's menu gives the chat to one of your agents. The agent gets a copy of the conversation, reads it as information, and goes on with your task in a chat of its own. You can also type `@` and the agent's name in the message box.
+- **Hand over to an agent** in a chat's menu gives the chat to one of your agents. The agent gets a copy of the conversation and its files, reads them as information, and goes on with your task in a chat of its own. You can also type `@` and the agent's name in the message box.
 
 To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
 only that group **Use agents** under **Admin → Groups**.
