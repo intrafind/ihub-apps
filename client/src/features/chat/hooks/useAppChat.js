@@ -768,6 +768,8 @@ function useAppChat({
             onSendRefusedRef.current?.(
               masked ? maskedSendArgs(own.args, clearanceDetails?.maskKinds) : own.args
             );
+          } else if (pendingSend.clarificationRetry) {
+            reopenClarification(pendingSend.clarificationRetry);
           } else {
             const placeholder = messagesRef.current.find(m => m.id === placeholderId);
             if (placeholder)

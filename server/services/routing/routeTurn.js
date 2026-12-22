@@ -27,9 +27,9 @@ import {
 } from '../../../shared/routing/levels.js';
 import { recordRoutingAssessment, recordRoutingRoute } from '../../telemetry/metrics.js';
 import { decideRoute, isRoutable, levelReason, ROUTING_REFUSALS } from './decide.js';
-import { candidateModels, cappedText, conversationPieces } from './observeTurn.js';
+import { assessTurn } from './assessTurn.js';
+import { candidateModels } from './observeTurn.js';
 import { routingModeFor } from './routingPolicy.js';
-import { assessLevel } from './sensitivity.js';
 import { askJudge, chooseRoute, matchPatternRoute } from './routes.js';
 import { modelSupportsTools, TOOL_SUPPORT } from '../../../shared/modelCapabilities.js';
 
@@ -148,6 +148,7 @@ export async function judgeChatTurn({ policy, models, messages, history, ...rest
  * @param {Array<Object>} input.models - All configured models
  * @param {Array<Object>} input.messages - The conversation that will be sent
  * @param {string|null} [input.storedLevel] - The level the chat reached before
+ * @param {string[]} [input.dismissedRules] - Soft rules set aside earlier in this chat
  * @param {string|null} [input.lastModelId] - The model of the chat's last routed answer
  * @param {{routeId: string|null, status: string}|null} [input.judge] - The judge's verdict
  *   ({@link judgeChatTurn}), null when it was not asked
@@ -161,14 +162,18 @@ export function routeChatTurn({
   models,
   messages,
   storedLevel = null,
+  dismissedRules = [],
   lastModelId = null,
   judge = null
 }) {
   const started = process.hrtime.bigint();
-  const assessed = assessLevel(policy, {
-    text: cappedText(conversationPieces(messages)),
+  // Soft rules the person set aside with a model picked by hand stay aside
+  // when the chat switches to Automatic.
+  const assessed = assessTurn(policy, {
+    messages,
     appId,
-    groups: Array.isArray(user?.groups) ? user.groups : []
+    groups: Array.isArray(user?.groups) ? user.groups : [],
+    dismissedRules
   });
   const stored = levelRank(policy.levels, storedLevel) === -1 ? null : storedLevel;
   const level = highestLevel(policy.levels, [assessed.level, stored]);

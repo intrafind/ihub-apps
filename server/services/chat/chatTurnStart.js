@@ -1377,16 +1377,18 @@ async function requestReview(draft, { appId, review, refusal, override }) {
  * the person confirms. A way out the person chose (`clearanceOverride`) is
  * checked here again, stored with the message and audited.
  *
- * A routed turn, an accepted failover offer (checked above), a woken turn and
- * a resume after a connect are not checked again. A turn rebuilt from its job
- * is, with the way out it was posted with, and is not audited a second time.
+ * A routed turn, a woken turn and a resume after a connect are not checked
+ * again. An accepted failover offer is: the offer was checked against the
+ * chat's stored level, the new message may raise it, and the model taking
+ * over must be cleared for that too. A turn rebuilt from its job is checked,
+ * with the way out it was posted with, and is not audited a second time.
  *
  * @param {Object} draft
  * @returns {Promise<{refusal: TurnRefusal}|null>}
  */
 async function enforceModelClearance(draft) {
   const { request, settings } = draft;
-  if (draft.routing || draft.failover || request.wake || draft.connectResume?.record) return null;
+  if (draft.routing || request.wake || draft.connectResume?.record) return null;
   const policy = configCache.getModelRouting?.() || null;
   const appId = draft.chatApp?.id || request.appId;
   if (routingModeFor(policy, appId) !== 'enforce') return null;
@@ -1418,6 +1420,12 @@ async function enforceModelClearance(draft) {
     seconds: Number(process.hrtime.bigint() - started) / 1e9
   });
   const levels = policy.levels.map(level => level.id);
+  if (draft.failover && !(result.pass && !result.pass.override)) {
+    // The model the person accepted is not cleared for this message: the
+    // offer is gone, as when the model became unavailable.
+    const message = await draft.getLocalizedError('failoverOfferUnavailable', {}, draft.language);
+    return refused(409, message, { code: 'FAILOVER_OFFER_UNAVAILABLE' });
+  }
   if (result.refusal && override?.kind === 'review') {
     return requestReview(draft, { appId, review, refusal: result.refusal, override });
   }
@@ -1516,10 +1524,16 @@ async function routeModel(draft) {
   const policy = configCache.getModelRouting();
   const models = configCache.getModels()?.data || [];
   const appId = draft.chatApp?.id || request.appId;
-  if (!routerAvailability(policy, models, appId).available) {
+  // A rebuilt turn that enforce mode moved off a model picked by hand never
+  // asked for Automatic: its stored model is checked below, not the router.
+  const reroutedManualPick = Boolean(request.storedRouting?.rerouted);
+  if (!reroutedManualPick && !routerAvailability(policy, models, appId).available) {
     const message = await draft.getLocalizedError('routingUnavailable', {}, draft.language);
     return refused(409, message, { code: 'ROUTING_UNAVAILABLE' });
   }
+  const chatSensitivity = request.storedRouting
+    ? null
+    : (await draft.repository.getChat(request.chatId))?.sensitivity;
   const result = request.storedRouting
     ? checkStoredRoute({
         policy,
@@ -1536,7 +1550,8 @@ async function routeModel(draft) {
         appId,
         models,
         messages: draft.conversation,
-        storedLevel: (await draft.repository.getChat(request.chatId))?.sensitivity?.level ?? null,
+        storedLevel: chatSensitivity?.level ?? null,
+        dismissedRules: chatSensitivity?.dismissedRules || [],
         lastModelId: lastRoutedModelOf(draft.history),
         // The judge, when it is on and no route pattern decides (once per turn: a
         // rebuilt turn keeps its stored decision above).

@@ -193,7 +193,9 @@ const CLEARANCE_KINDS = new Set(['expert', 'dismiss', 'confirm', 'review']);
 function clearanceSnapshotOf(override) {
   if (!override || !CLEARANCE_KINDS.has(override.kind)) return undefined;
   const reason = typeof override.reason === 'string' ? override.reason.slice(0, 500) : undefined;
-  return compact({ kind: override.kind, reason });
+  // The chat's level the way out was given for: a rebuild at a higher level
+  // asks the person again.
+  return compact({ kind: override.kind, reason, level: nameOf(override.level, 64) });
 }
 
 const ROUTE_SOURCES = new Set(['pattern', 'judge', 'default']);

@@ -2013,7 +2013,8 @@ export class ChatHost {
         appId: turn.app?.id,
         language: turn.language,
         firstAnswerOnly: true,
-        contentLevel: turn.routing?.level ?? null
+        // The level the turn was cleared for, routed or picked by hand.
+        contentLevel: turn.routing?.level ?? turn.clearanceLevel ?? null
       });
     }
     // A leftover the caller starts as the next turn (`chatTurnStart.js`).

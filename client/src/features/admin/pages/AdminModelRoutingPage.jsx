@@ -11,6 +11,7 @@ import AdminSaveBar from '../components/AdminSaveBar';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import ModelsTabsHeader from '../components/ModelsTabsHeader';
+import LinesTextarea from '../components/LinesTextarea';
 import Switch from '../../../shared/components/Switch';
 import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import {
@@ -22,14 +23,7 @@ import {
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS
 } from '../components/formStyles';
-import {
-  emptyRoute,
-  linesOf,
-  routeIdFrom,
-  setLocalized,
-  textOfLines,
-  toggleIn
-} from '../utils/modelRoutingForm';
+import { emptyRoute, routeIdFrom, setLocalized, toggleIn } from '../utils/modelRoutingForm';
 
 const CARD = 'rounded-lg border border-border bg-surface p-5 shadow-xs';
 const CARD_TITLE = 'text-base font-semibold text-fg';
@@ -489,14 +483,14 @@ function AdminModelRoutingPage() {
                     <label className={LABEL_CLASS} htmlFor={`route-patterns-${index}`}>
                       {t('admin.modelRouting.routes.patterns', 'Patterns, one per line')}
                     </label>
-                    <textarea
+                    <LinesTextarea
                       id={`route-patterns-${index}`}
                       rows={3}
                       className={MONO_INPUT_CLASS}
-                      value={textOfLines(route.patterns)}
-                      onChange={event =>
+                      lines={route.patterns}
+                      onLines={lines =>
                         update(next => {
-                          next.router.routes[index].patterns = linesOf(event.target.value);
+                          next.router.routes[index].patterns = lines;
                         })
                       }
                     />
@@ -511,14 +505,14 @@ function AdminModelRoutingPage() {
                     <label className={LABEL_CLASS} htmlFor={`route-examples-${index}`}>
                       {t('admin.modelRouting.routes.examples', 'Example messages, one per line')}
                     </label>
-                    <textarea
+                    <LinesTextarea
                       id={`route-examples-${index}`}
                       rows={3}
                       className={INPUT_CLASS}
-                      value={textOfLines(route.examples)}
-                      onChange={event =>
+                      lines={route.examples}
+                      onLines={lines =>
                         update(next => {
-                          next.router.routes[index].examples = linesOf(event.target.value);
+                          next.router.routes[index].examples = lines;
                         })
                       }
                     />
@@ -713,17 +707,14 @@ function AdminModelRoutingPage() {
               <label className={LABEL_CLASS} htmlFor="routing-override-groups">
                 {t('admin.modelRouting.manual.overrideGroups', 'Groups that may send anyway')}
               </label>
-              <textarea
+              <LinesTextarea
                 id="routing-override-groups"
                 rows={2}
                 className={MONO_INPUT_CLASS}
-                value={textOfLines(draft.override?.groups)}
-                onChange={event =>
+                lines={draft.override?.groups}
+                onLines={groups =>
                   update(next => {
-                    next.override = {
-                      ...(next.override || {}),
-                      groups: linesOf(event.target.value)
-                    };
+                    next.override = { ...(next.override || {}), groups };
                   })
                 }
               />

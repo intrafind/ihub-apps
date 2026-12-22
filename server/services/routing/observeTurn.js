@@ -34,8 +34,10 @@ const SEPARATOR = '\n\n';
 
 /**
  * The texts of a conversation that would be sent and are scanned: the text of
- * user and assistant messages and the text of their files. Cheap: it only
- * collects the strings, nothing is copied.
+ * user and assistant messages, the text of their files and the host context
+ * a message carries (the email, meeting or page an add-in sends along, which
+ * the prompt renders next to the typed text). Cheap: it only collects the
+ * strings, nothing is copied.
  *
  * @param {Array<Object>} messages
  * @returns {string[]}
@@ -49,8 +51,42 @@ export function conversationPieces(messages) {
     for (const file of [message.fileData].flat()) {
       if (file && typeof file.content === 'string' && file.content) pieces.push(file.content);
     }
+    if (message.hostContext) stringsOf(message.hostContext, pieces, 0);
   }
   return pieces;
+}
+
+/** How deep the strings of a host context are collected. */
+const MAX_CONTEXT_DEPTH = 6;
+
+/** Collect the non-empty strings of a value into `into`. */
+function stringsOf(value, into, depth) {
+  if (typeof value === 'string') {
+    if (value) into.push(value);
+    return;
+  }
+  if (!value || typeof value !== 'object' || depth >= MAX_CONTEXT_DEPTH) return;
+  for (const entry of Array.isArray(value) ? value : Object.values(value)) {
+    stringsOf(entry, into, depth + 1);
+  }
+}
+
+/** The length of the pieces joined. */
+function joinedLength(pieces) {
+  return (
+    pieces.reduce((sum, piece) => sum + piece.length, 0) +
+    SEPARATOR.length * Math.max(0, pieces.length - 1)
+  );
+}
+
+/**
+ * Whether {@link cappedText} leaves out the middle of the pieces.
+ *
+ * @param {string[]} pieces - From {@link conversationPieces}
+ * @returns {boolean}
+ */
+export function isCapped(pieces) {
+  return joinedLength(pieces) > MAX_OBSERVED_CHARS;
 }
 
 /** The first `chars` characters of the joined pieces, joining only what is needed. */
@@ -85,10 +121,7 @@ function joinedTail(pieces, chars) {
  * @returns {string}
  */
 export function cappedText(pieces) {
-  const total =
-    pieces.reduce((sum, piece) => sum + piece.length, 0) +
-    SEPARATOR.length * Math.max(0, pieces.length - 1);
-  if (total <= MAX_OBSERVED_CHARS) return pieces.join(SEPARATOR);
+  if (!isCapped(pieces)) return pieces.join(SEPARATOR);
   const half = MAX_OBSERVED_CHARS / 2;
   return `${joinedHead(pieces, half)}${SEPARATOR}${joinedTail(pieces, half)}`;
 }

@@ -146,8 +146,9 @@ In enforce mode, a model your users pick by hand must be cleared for the chat's 
 
 - answer with an approved model, in one click;
 - mask the values that raised the level and send the message again;
-- **Send anyway**, for members of the groups you name, with a reason;
-- **The classification is wrong**, for rules you mark as soft.
+- **Send anyway**, for members of the groups you name, with a reason if you ask for one;
+- **The classification is wrong**, for soft rules such as the shipped `many-emails` rule. It stays
+  set aside for the rest of the chat.
 
 Instead of blocking, a cleared model can answer, or users can confirm up to a level you choose.
 Each send-anyway is stored with the message and in the audit log.

@@ -40,9 +40,9 @@ import {
   levelRank
 } from '../../../shared/routing/levels.js';
 import { decideRoute, levelReason, ROUTING_REFUSALS } from './decide.js';
-import { candidateModels, cappedText, conversationPieces } from './observeTurn.js';
+import { assessTurn, softRuleIds } from './assessTurn.js';
+import { candidateModels } from './observeTurn.js';
 import { routerCandidates, turnNeeds } from './routeTurn.js';
-import { assessLevel } from './sensitivity.js';
 
 /** The refusal of a model picked by hand that is not cleared for the chat. */
 export const CLEARANCE_REFUSAL = 'ROUTING_MODEL_NOT_CLEARED';
@@ -86,6 +86,13 @@ function resolvePicked(modelId, candidates, app) {
   );
 }
 
+/** Whether a message of the conversation carries audio. */
+function carriesAudio(messages) {
+  return messages.some(message =>
+    [message?.audioData].flat().some(audio => audio && typeof audio === 'object')
+  );
+}
+
 /** The text of the person's new message: the last user message of the conversation. */
 function lastUserIndex(messages) {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -119,7 +126,7 @@ function kindsAbove(policy, clearance) {
  *
  * @returns {string[]|null}
  */
-function maskableKinds({ policy, model, messages, storedLevel, appId, groups }) {
+function maskableKinds({ policy, model, messages, storedLevel, appId, groups, dismissedRules }) {
   const index = lastUserIndex(messages);
   const content = messages[index]?.content;
   if (index === -1 || typeof content !== 'string' || !content) return null;
@@ -131,11 +138,7 @@ function maskableKinds({ policy, model, messages, storedLevel, appId, groups }) 
   const replaced = messages.map((message, i) =>
     i === index ? { ...message, content: masked } : message
   );
-  const after = assessLevel(policy, {
-    text: cappedText(conversationPieces(replaced)),
-    appId,
-    groups
-  });
+  const after = assessTurn(policy, { messages: replaced, appId, groups, dismissedRules });
   const level = highestLevel(policy.levels, [after.level, storedLevel]);
   if (!isClearedFor(policy.levels, model, level)) return null;
   return [...new Set(findings.map(finding => finding.kind))];
@@ -181,24 +184,12 @@ export function enforceManualPick({
   const groups = Array.isArray(user?.groups) ? user.groups : [];
   const candidates = candidateModels(models, app, user).filter(model => !isRouterId(model.id));
   const model = resolvePicked(modelId, candidates, app);
-  const assessed = assessLevel(policy, {
-    text: cappedText(conversationPieces(list)),
-    appId,
-    groups
-  });
-  const soft = new Set(
-    (policy.levelRules || []).filter(rule => rule.dismiss === 'soft').map(rule => rule.id)
-  );
+  // A soft rule set aside earlier in this chat stays aside.
+  const assessed = assessTurn(policy, { messages: list, appId, groups, dismissedRules });
+  const soft = softRuleIds(policy);
   const isSoft = source => source.source === 'rule' && soft.has(source.id);
-  // A soft rule set aside earlier in this chat stays aside: the text that
-  // raised it is still in the conversation and would raise it again.
-  const setAside = new Set(Array.isArray(dismissedRules) ? dismissedRules : []);
-  const isSetAside = source => isSoft(source) && setAside.has(source.id);
-  const kept = assessed.levelSources.filter(source => !isSetAside(source));
-  const assessedLevel =
-    kept.length === assessed.levelSources.length
-      ? assessed.level
-      : highestLevel(levels, [policy.unsure?.startLevel, ...kept.map(source => source.level)]);
+  const kept = assessed.levelSources;
+  const assessedLevel = assessed.level;
   const stored = levelRank(levels, storedLevel) === -1 ? null : storedLevel;
   const level = highestLevel(levels, [assessedLevel, stored]);
   const base = {
@@ -315,12 +306,18 @@ export function enforceManualPick({
   }
 
   const { because, kinds } = levelReason({ levels, level, levelSources, rules: policy.levelRules });
+  // Models the person could pick instead: cleared for the chat and able to
+  // take the pictures and audio the conversation carries. A model Automatic
+  // leaves out may still be picked by hand.
+  const needs = { ...turnNeeds(list), audio: carriesAudio(list) };
   const cleared = candidates
     .filter(
       candidate =>
         candidate.enabled !== false &&
         (candidate.modelType || 'chat') === 'chat' &&
-        isClearedFor(levels, candidate, level)
+        isClearedFor(levels, candidate, level) &&
+        (!needs.vision || candidate.supportsImages || candidate.supportsVision) &&
+        (!needs.audio || candidate.supportsAudio === true)
     )
     .map(candidate => candidate.id);
   return {
@@ -345,7 +342,8 @@ export function enforceManualPick({
           messages: list,
           storedLevel: stored,
           appId,
-          groups
+          groups,
+          dismissedRules
         })
       }
     }
