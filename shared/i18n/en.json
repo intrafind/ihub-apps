@@ -11109,6 +11109,7 @@
         "webhookIncludeUserHelp": "Off: the service gets the text, the app, the model and the tool, but not who sent it.",
         "addWebhook": "Add a check service",
         "webhookUnavailable": "A check service works with Observe, Warn or Block, on messages and tools, not on answers.",
+        "webhookLimit": "A guardrail asks at most {{count}} check services.",
         "stageWebhookHint": "A check service checks what is sent, not answers while they stream.",
         "maskWebhookHint": "Not with a check service: it says where it found something, not what to put there."
       },

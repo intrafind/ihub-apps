@@ -113,6 +113,15 @@ async function update(req, mutate) {
   return data;
 }
 
+/** The host of an address, for the audit log: no path, no query. */
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return null;
+  }
+}
+
 /** Audit a change, and a switch between observing and acting on its own. */
 function auditChange(req, { action, before, after, id }) {
   logAudit({
@@ -221,11 +230,37 @@ export default function registerAdminGuardrailRoutes(app) {
     const guardrails = [{ ...compiled, scope: ['userMessage'] }];
     const started = performance.now();
     const local = checkText({ stage, parts, guardrails });
-    // A check service is asked too (#4434), with the address being edited.
+    // A check service is asked too (#4434), with the address being edited,
+    // even when a pattern of the draft already refuses the sample: the admin
+    // tests the service with realistic text.
+    const services = compiled.detectors.filter(detector => detector.type === 'webhook');
+    const credentialRefs = [
+      ...new Set(
+        services.flatMap(detector =>
+          [detector.credentialRef, detector.signingCredentialRef].filter(Boolean)
+        )
+      )
+    ];
+    if (credentialRefs.length > 0) {
+      // A credential sent to an address being edited: who, which and where to,
+      // never the sample.
+      logAudit({
+        req,
+        action: 'execute',
+        resource: 'guardrail',
+        resourceId: typeof guardrail?.id === 'string' ? guardrail.id.slice(0, 64) : 'try-it',
+        summary: 'Guardrail Try it sent credentials to a check service',
+        details: {
+          credentialRefs,
+          hosts: [...new Set(services.map(detector => hostOf(detector.url)))]
+        }
+      });
+    }
     const { verdict, results } = await addRemoteFindings(local, {
       guardrails,
       parts,
       stage,
+      exhaustive: true,
       context: { requestId: 'try-it', appId: null, modelId: null, user: null },
       // Never an answer kept from before: the admin may just have fixed the service.
       fresh: true

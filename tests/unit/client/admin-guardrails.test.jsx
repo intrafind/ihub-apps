@@ -19,6 +19,7 @@ import SafetyPanel from '../../../client/src/features/admin/components/usage/Saf
 import RequestLog from '../../../client/src/features/admin/components/usage/RequestLog';
 import GuardrailForm from '../../../client/src/features/admin/components/guardrails/GuardrailForm';
 import { segmentsOf } from '../../../client/src/features/admin/components/guardrails/GuardrailTryIt';
+import { foundCounts } from '../../../client/src/features/chat/utils/guardrailText';
 import {
   modeSwitchText,
   overrideModeOf,
@@ -615,6 +616,56 @@ describe('Check service (#4434 slice 3)', () => {
     ).toBeInTheDocument();
   });
 
+  test('switches the browser check off when only server detectors are left', async () => {
+    const onChange = jest.fn();
+    render(
+      <MemoryRouter>
+        <GuardrailForm
+          value={{
+            ...personal,
+            detectors: [
+              { type: 'builtin', patterns: ['iban'] },
+              { type: 'webhook', url: 'https://dlp.example.internal/check' }
+            ]
+          }}
+          onChange={onChange}
+          isNew={false}
+          choices={choices}
+        />
+      </MemoryRouter>
+    );
+    await flush();
+    fireEvent.click(screen.getByRole('checkbox', { name: /^iban/ }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        detectors: [{ type: 'webhook', url: 'https://dlp.example.internal/check' }],
+        browser: { enabled: false, mode: 'test' }
+      })
+    );
+  });
+
+  test('offers no fourth check service', async () => {
+    render(
+      <MemoryRouter>
+        <GuardrailForm
+          value={{
+            ...dlp,
+            detectors: ['one', 'two', 'three'].map(name => ({
+              type: 'webhook',
+              url: `https://${name}.example.internal/check`
+            }))
+          }}
+          onChange={() => {}}
+          isNew={false}
+          choices={choices}
+        />
+      </MemoryRouter>
+    );
+    await flush();
+    expect(screen.getByText('Add a check service').closest('button')).toBeDisabled();
+    expect(screen.getByText('A guardrail asks at most 3 check services.')).toBeInTheDocument();
+  });
+
   test('is not offered for a guardrail that checks answers', () => {
     render(
       <GuardrailForm
@@ -743,5 +794,15 @@ describe('Request log', () => {
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({ tab: 'safety', f_request: 'req-9' })
     );
+  });
+});
+
+describe('What a guardrail found, in the chat', () => {
+  test('names the passages a check service flagged', () => {
+    const t = (key, options) => `${key}:${options.count}`;
+    expect(foundCounts(t, 'en', { flagged: 2, made_up: 1 })).toContain(
+      'guardrails.kindCounts.flagged:2'
+    );
+    expect(foundCounts(t, 'en', { made_up: 1 })).toContain('guardrails.kindCounts.custom:1');
   });
 });

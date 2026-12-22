@@ -29,7 +29,8 @@
  *
  * A timeout, a redirect, an error status, an answer over 1 MB or one that is
  * not as above is a failure, which the guardrail's `onError` decides. After
- * {@link CIRCUIT.failures} failures within {@link CIRCUIT.windowMs}, the
+ * {@link CIRCUIT.failures} outages ({@link isOutage}) of a service (its
+ * address with its credentials) within {@link CIRCUIT.windowMs}, the
  * service is not called for {@link CIRCUIT.cooldownMs}: every check in that
  * time fails at once instead of waiting for the same timeout. The count is
  * per server process.
@@ -85,25 +86,53 @@ export class WebhookError extends Error {
   }
 }
 
-/** Recent failures and open breaks, by service address. */
+/**
+ * Recent failures and open breaks, by service: its address with the
+ * credentials it is asked with, so two guardrails that reach one address with
+ * different credentials do not break each other.
+ */
 const circuits = new Map();
+
+/** The failures that say a service is down, not that one request was wrong. */
+const OUTAGE_CODES = new Set(['WEBHOOK_UNREACHABLE', 'WEBHOOK_TIMEOUT', 'WEBHOOK_FAILED']);
+
+/**
+ * Whether a failure counts toward the break: the service could not be
+ * reached, did not answer in time, or answered 5xx or 429. A missing
+ * credential, an insecure address, a redirect, a 4xx (a text too large) or an
+ * answer the server could not use is about this request or the configuration:
+ * one person's message must not switch the check off for everybody.
+ */
+export function isOutage(error) {
+  if (OUTAGE_CODES.has(error?.code)) return true;
+  return error?.code === 'WEBHOOK_HTTP_ERROR' && (error.status >= 500 || error.status === 429);
+}
+
+/** The key of a service's break. */
+export function circuitKeyOf(detector) {
+  return JSON.stringify([
+    detector.url,
+    detector.credentialRef || '',
+    detector.signingCredentialRef || ''
+  ]);
+}
 
 /** Forget every break (tests). */
 export function resetWebhookCircuits() {
   circuits.clear();
 }
 
-function circuitOf(url) {
-  let circuit = circuits.get(url);
+function circuitOf(key) {
+  let circuit = circuits.get(key);
   if (!circuit) {
     circuit = { failures: [], openUntil: 0 };
-    circuits.set(url, circuit);
+    circuits.set(key, circuit);
   }
   return circuit;
 }
 
-function noteFailure(url, now) {
-  const circuit = circuitOf(url);
+function noteFailure(key, now) {
+  const circuit = circuitOf(key);
   circuit.failures = circuit.failures.filter(at => now - at < CIRCUIT.windowMs);
   circuit.failures.push(now);
   if (circuit.failures.length >= CIRCUIT.failures) {
@@ -199,14 +228,48 @@ export function findingsOf(answer, texts) {
   }));
 }
 
-async function readAnswer(response) {
+const tooLarge = () => new WebhookError('WEBHOOK_TOO_LARGE', 'The check service answered too much');
+
+/**
+ * The body of an answer, read no further than the limit: an answer without a
+ * length (chunked) is counted as it arrives, so a service that sends without
+ * end costs at most the limit, not the memory of the process.
+ */
+export async function readLimited(response, limit = MAX_WEBHOOK_RESPONSE_BYTES) {
   const declared = Number(response.headers?.get?.('content-length'));
-  if (Number.isFinite(declared) && declared > MAX_WEBHOOK_RESPONSE_BYTES) {
-    throw new WebhookError('WEBHOOK_TOO_LARGE', 'The check service answered too much');
+  if (Number.isFinite(declared) && declared > limit) throw tooLarge();
+  const body = response.body;
+  if (!body || typeof body[Symbol.asyncIterator] !== 'function') {
+    const text = await response.text();
+    if (Buffer.byteLength(text, 'utf8') > limit) throw tooLarge();
+    return text;
   }
-  const text = await response.text();
-  if (Buffer.byteLength(text, 'utf8') > MAX_WEBHOOK_RESPONSE_BYTES) {
-    throw new WebhookError('WEBHOOK_TOO_LARGE', 'The check service answered too much');
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of body) {
+    const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk);
+    size += bytes.length;
+    if (size > limit) {
+      body.destroy?.();
+      throw tooLarge();
+    }
+    chunks.push(bytes);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function readAnswer(response, signal) {
+  let text;
+  try {
+    text = await readLimited(response);
+  } catch (error) {
+    if (error instanceof WebhookError || signal?.aborted) throw error;
+    // The deadline of the call also covers the body: a service that sends its
+    // headers and then stalls did not answer in time.
+    if (error?.name === 'AbortError' || error?.name === 'TimeoutError') {
+      throw new WebhookError('WEBHOOK_TIMEOUT', 'The check service did not answer in time');
+    }
+    throw new WebhookError('WEBHOOK_UNREACHABLE', 'The check service stopped answering');
   }
   let parsed;
   try {
@@ -234,13 +297,16 @@ async function readAnswer(response) {
  * @param {AbortSignal} [options.signal]
  * @param {Function} [options.fetch] - `httpFetch` (tests)
  * @param {() => number} [options.now] - Milliseconds (tests)
+ * @param {boolean} [options.circuit=true] - Honour and feed the break; the
+ *   admin's Try it does neither, so it can show a fixed service at once and
+ *   its failures do not switch the check off for everybody
  * @returns {Promise<Array<Object>>} Findings of kind `flagged`
  * @throws {WebhookError} On any failure; a stop of the caller rethrows its abort
  */
 export async function callWebhook(
   detector,
   { parts, stage, guardrailId, context = {} },
-  { signal, fetch = httpFetch, now = Date.now } = {}
+  { signal, fetch = httpFetch, now = Date.now, circuit: useCircuit = true } = {}
 ) {
   const texts = parts
     .filter(part => typeof part.text === 'string' && part.text.length > 0)
@@ -252,9 +318,10 @@ export async function callWebhook(
     attributes: { 'ihub.guardrail.stage': stage }
   });
   const url = detector.url;
+  const circuitKey = circuitKeyOf(detector);
   try {
-    const circuit = circuitOf(url);
-    if (circuit.openUntil > now()) {
+    const circuit = useCircuit ? circuitOf(circuitKey) : null;
+    if (circuit && circuit.openUntil > now()) {
       throw new WebhookError('WEBHOOK_CIRCUIT_OPEN', 'The check service failed repeatedly');
     }
     // A detector saved before addresses had to be secure is not called in clear text.
@@ -269,7 +336,9 @@ export async function callWebhook(
     }
     let signingSecret = null;
     if (detector.signingCredentialRef) {
-      signingSecret = credentialService.tryResolveSecret(detector.signingCredentialRef);
+      // Only a secret signs: a sign-in profile would sign with its password.
+      const signing = credentialService.tryResolve(detector.signingCredentialRef);
+      signingSecret = signing?.type === 'secret' ? signing.value : null;
       if (!signingSecret) {
         throw new WebhookError('WEBHOOK_CREDENTIAL', 'The signing credential is missing');
       }
@@ -323,9 +392,9 @@ export async function callWebhook(
         }
       );
     }
-    const answer = await readAnswer(response);
+    const answer = await readAnswer(response, signal);
     const findings = findingsOf(answer, texts);
-    circuit.failures = [];
+    if (circuit) circuit.failures = [];
     const outcome = findings.length > 0 ? 'flag' : 'allow';
     span.setAttributes({ 'ihub.guardrail.outcome': outcome });
     recordGuardrailWebhook(outcome);
@@ -339,7 +408,7 @@ export async function callWebhook(
       error instanceof WebhookError
         ? error
         : new WebhookError('WEBHOOK_FAILED', 'The check failed');
-    if (failure.code !== 'WEBHOOK_CIRCUIT_OPEN') noteFailure(url, now());
+    if (useCircuit && isOutage(failure)) noteFailure(circuitKey, now());
     span.fail(failure);
     recordGuardrailWebhook(
       failure.code === 'WEBHOOK_TIMEOUT'

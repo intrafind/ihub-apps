@@ -17,11 +17,15 @@ import { compileGuardrail } from '../../services/guardrails/guardrailConfig.js';
 import { checkText } from '../../services/guardrails/GuardrailChain.js';
 import {
   CIRCUIT,
+  MAX_WEBHOOK_RESPONSE_BYTES,
   callWebhook,
   findingsOf,
+  isOutage,
   labelOf,
+  readLimited,
   resetWebhookCircuits
 } from '../../services/guardrails/detectors/webhook.js';
+import { precheckChatMessage } from '../../services/guardrails/chatPrecheck.js';
 import {
   addRemoteFindings,
   resetRemoteAnswers
@@ -635,5 +639,276 @@ describe('webhook detector: where guardrails check', () => {
     const handled = await seam.preTool(seamCtx(notices), callInfo({ customer: 'K-4711' }));
     assert.equal(handled?.handled, true);
     assert.equal(notices[0].kind, 'toolBlocked');
+  });
+});
+
+describe('webhook detector: the break and the answer', () => {
+  let service;
+  const credentials = {
+    'dlp-a': { type: 'bearer', token: 'token-a-for-tests' },
+    'dlp-basic': { type: 'basic', username: 'u', password: 'p-for-tests' },
+    _dlp: { type: 'secret', value: 'underscore-secret' }
+  };
+  const ask = (detector, options = {}) =>
+    callWebhook(
+      { url: service.url, ...detector },
+      {
+        parts: [{ part: 'userMessage', text: 'Hallo' }],
+        stage: 'input',
+        guardrailId: 'company-dlp',
+        context: {}
+      },
+      options
+    );
+
+  before(async () => {
+    service = await startService();
+    configCache.setCacheEntry('config/credentials.json', { credentials });
+  });
+  after(async () => {
+    await service.close();
+    configCache.setCacheEntry('config/credentials.json', { credentials: {} });
+  });
+  beforeEach(() => {
+    service.calls.length = 0;
+    service.answer(() => ({ status: 200, body: { verdict: 'allow' } }));
+    resetWebhookCircuits();
+  });
+
+  it('counts only outages toward the break', () => {
+    assert.equal(isOutage({ code: 'WEBHOOK_TIMEOUT' }), true);
+    assert.equal(isOutage({ code: 'WEBHOOK_UNREACHABLE' }), true);
+    assert.equal(isOutage({ code: 'WEBHOOK_HTTP_ERROR', status: 503 }), true);
+    assert.equal(isOutage({ code: 'WEBHOOK_HTTP_ERROR', status: 429 }), true);
+    assert.equal(isOutage({ code: 'WEBHOOK_HTTP_ERROR', status: 413 }), false);
+    for (const code of [
+      'WEBHOOK_CREDENTIAL',
+      'WEBHOOK_INSECURE_URL',
+      'WEBHOOK_REDIRECT',
+      'WEBHOOK_INVALID',
+      'WEBHOOK_TOO_LARGE'
+    ]) {
+      assert.equal(isOutage({ code }), false, code);
+    }
+  });
+
+  it('one message the service refuses does not switch the check off for everybody', async () => {
+    service.answer(() => ({ status: 413, body: {} }));
+    for (let index = 0; index <= CIRCUIT.failures; index++) {
+      await assert.rejects(ask({}), { code: 'WEBHOOK_HTTP_ERROR' });
+    }
+    assert.equal(service.calls.length, CIRCUIT.failures + 1);
+  });
+
+  it('keeps one break per address and credentials', async () => {
+    service.answer(() => ({ status: 503, body: {} }));
+    for (let index = 0; index < CIRCUIT.failures; index++) {
+      await assert.rejects(ask({ credentialRef: 'dlp-a' }), { code: 'WEBHOOK_HTTP_ERROR' });
+    }
+    await assert.rejects(ask({ credentialRef: 'dlp-a' }), { code: 'WEBHOOK_CIRCUIT_OPEN' });
+    service.answer(() => ({ status: 200, body: { verdict: 'allow' } }));
+    assert.deepEqual(await ask({}), []);
+  });
+
+  it('a call without the break neither waits for it nor feeds it', async () => {
+    service.answer(() => ({ status: 503, body: {} }));
+    for (let index = 0; index < CIRCUIT.failures; index++) {
+      await assert.rejects(ask({}, { circuit: false }), { code: 'WEBHOOK_HTTP_ERROR' });
+    }
+    service.answer(() => ({ status: 200, body: { verdict: 'allow' } }));
+    assert.deepEqual(await ask({}), []);
+    for (let index = 0; index < CIRCUIT.failures; index++) {
+      service.answer(() => ({ status: 503, body: {} }));
+      await assert.rejects(ask({}), { code: 'WEBHOOK_HTTP_ERROR' });
+    }
+    await assert.rejects(ask({}), { code: 'WEBHOOK_CIRCUIT_OPEN' });
+    service.answer(() => ({ status: 200, body: { verdict: 'allow' } }));
+    // Try it reaches a fixed service while the break is open.
+    assert.deepEqual(await ask({}, { circuit: false }), []);
+  });
+
+  it('signs only with a secret, and takes ids that start with an underscore', async () => {
+    await assert.rejects(ask({ signingCredentialRef: 'dlp-basic' }), {
+      code: 'WEBHOOK_CREDENTIAL'
+    });
+    assert.equal(service.calls.length, 0);
+    assert.deepEqual(await ask({ signingCredentialRef: '_dlp' }), []);
+    assert.match(service.calls[0].headers['x-ihub-signature'], /^sha256=[0-9a-f]{64}$/u);
+    const parsed = guardrailSchema.safeParse({
+      ...BASE,
+      detectors: [{ type: 'webhook', url: 'https://dlp.example/check', credentialRef: '_dlp' }]
+    });
+    assert.equal(parsed.success, true);
+  });
+
+  it('stops reading an answer without a length at the limit', async () => {
+    let read = 0;
+    const chunk = Buffer.alloc(64 * 1024, 120);
+    const endless = {
+      headers: { get: () => null },
+      body: {
+        async *[Symbol.asyncIterator]() {
+          for (;;) {
+            read++;
+            yield chunk;
+          }
+        }
+      }
+    };
+    await assert.rejects(readLimited(endless), { code: 'WEBHOOK_TOO_LARGE' });
+    assert.ok(read <= Math.ceil(MAX_WEBHOOK_RESPONSE_BYTES / chunk.length) + 1);
+  });
+
+  it('a service that stalls after its headers runs out of time', async () => {
+    const stalling = http.createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.write('{"verdict":');
+      });
+    });
+    await new Promise(resolve => stalling.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = stalling.address();
+      await assert.rejects(
+        callWebhook(
+          { url: `http://127.0.0.1:${port}/check`, timeoutMs: 150 },
+          {
+            parts: [{ part: 'userMessage', text: 'Hallo' }],
+            stage: 'input',
+            guardrailId: 'company-dlp'
+          }
+        ),
+        { code: 'WEBHOOK_TIMEOUT' }
+      );
+    } finally {
+      stalling.closeAllConnections();
+      await new Promise(resolve => stalling.close(resolve));
+    }
+  });
+});
+
+describe('webhook detector: when it is asked', () => {
+  const parts = [{ part: 'userMessage', text: 'Bitte an K-4711 schicken' }];
+  beforeEach(() => resetRemoteAnswers());
+
+  it('asks again for another app or model', async () => {
+    const guardrail = webhookGuardrail({ url: 'https://dlp.example/check' });
+    let asked = 0;
+    const counting = async () => {
+      asked++;
+      return [];
+    };
+    const run = context =>
+      addRemoteFindings(
+        checkText({ stage: 'input', parts, guardrails: [guardrail], unattended: true }),
+        { guardrails: [guardrail], parts, stage: 'input', unattended: true, context },
+        { call: counting }
+      );
+    await run({ appId: 'a', modelId: 'internal' });
+    await run({ appId: 'a', modelId: 'internal' });
+    assert.equal(asked, 1);
+    await run({ appId: 'a', modelId: 'gpt-cloud' });
+    await run({ appId: 'b', modelId: 'internal' });
+    assert.equal(asked, 3);
+  });
+
+  it('asks the services of one guardrail at the same time', async () => {
+    const guardrail = compileGuardrail(
+      guardrailSchema.parse({
+        ...BASE,
+        detectors: [
+          { type: 'webhook', url: 'https://one.example/check' },
+          { type: 'webhook', url: 'https://two.example/check' },
+          { type: 'webhook', url: 'https://three.example/check' }
+        ]
+      })
+    );
+    let running = 0;
+    let most = 0;
+    const slow = async () => {
+      running++;
+      most = Math.max(most, running);
+      await new Promise(resolve => setTimeout(resolve, 20));
+      running--;
+      return [];
+    };
+    await addRemoteFindings(
+      checkText({ stage: 'input', parts, guardrails: [guardrail], unattended: true }),
+      { guardrails: [guardrail], parts, stage: 'input', unattended: true },
+      { call: slow }
+    );
+    assert.equal(most, 3);
+  });
+
+  it('a fresh question leaves the break alone', async () => {
+    const guardrail = webhookGuardrail({ url: 'https://dlp.example/check' });
+    const options = [];
+    const call = async (detector, request, option) => {
+      options.push(option);
+      return [];
+    };
+    const run = fresh =>
+      addRemoteFindings(
+        checkText({ stage: 'input', parts, guardrails: [guardrail], unattended: true }),
+        { guardrails: [guardrail], parts, stage: 'input', unattended: true, fresh },
+        { call }
+      );
+    await run(true);
+    resetRemoteAnswers();
+    await run(false);
+    assert.equal(options[0].circuit, false);
+    assert.equal(options[1].circuit, undefined);
+  });
+});
+
+describe('webhook detector: the chat before a turn', () => {
+  const emails = compileGuardrail(
+    guardrailSchema.parse({
+      ...BASE,
+      id: 'emails',
+      detectors: [{ type: 'builtin', patterns: ['email'] }]
+    })
+  );
+  const service = webhookGuardrail({ url: 'https://dlp.example/check' }, { id: 'company-dlp' });
+  const precheck = (content, guardrails, asked) =>
+    precheckChatMessage(
+      {
+        user: { id: 'u-1', groups: ['users'] },
+        ownerId: 'u-1',
+        chatId: 'chat-1',
+        appId: 'support',
+        modelId: 'gpt-cloud',
+        content,
+        requestId: 'msg-1'
+      },
+      {
+        resolve: () => guardrails,
+        secrets: () => [],
+        record: async () => 0,
+        offThread: null,
+        callWebhook: async (detector, request) => {
+          asked.push(request);
+          return [];
+        }
+      }
+    );
+  beforeEach(() => resetRemoteAnswers());
+
+  it('sends nothing to a service when another guardrail refuses the message for good', async () => {
+    const asked = [];
+    const outcome = await precheck('Write to anna@example.com', [emails, service], asked);
+    assert.equal(outcome.refusal?.code, 'GUARDRAIL_BLOCKED');
+    assert.equal(asked.length, 0);
+  });
+
+  it('asks the service with the app, model and message id', async () => {
+    const asked = [];
+    const outcome = await precheck('Kunde K-4711', [emails, service], asked);
+    assert.equal(outcome.refusal, undefined);
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0].context.appId, 'support');
+    assert.equal(asked[0].context.modelId, 'gpt-cloud');
+    assert.equal(asked[0].context.requestId, 'msg-1');
   });
 });

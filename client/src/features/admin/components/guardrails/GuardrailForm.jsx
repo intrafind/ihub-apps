@@ -23,7 +23,9 @@ import GuardrailWebhookFields from './GuardrailWebhookFields';
 import {
   ACTIONS,
   BUILTIN_KINDS,
+  MAX_WEBHOOKS,
   SCOPES,
+  SERVER_ONLY_DETECTORS,
   STAGES,
   TOOL_STAGES,
   WARN_CHOICES
@@ -145,15 +147,19 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
   const hasWebhook = detectors.some(detector => detector.type === 'webhook');
   // A check service checks messages and tools, and does not mask (yet).
   const webhookPossible = value.action !== 'mask' && !(value.stages || []).includes('output');
+  const webhookCount = detectors.filter(detector => detector.type === 'webhook').length;
+  const webhooksFull = webhookCount >= MAX_WEBHOOKS;
   const checksInput = (value.stages || []).includes('input');
   const answersOnly = !checksInput;
 
-  // Secrets of the installation never go to a browser: a guardrail left with
-  // only that detector loses its browser check, which the schema refuses.
+  // Secrets of the installation and check services never run in a browser: a
+  // guardrail left with only those loses its browser check, which the schema
+  // refuses.
   const setDetectors = next => {
-    const onlySecrets = next.length > 0 && next.every(detector => detector.type === 'secrets');
+    const serverOnly =
+      next.length > 0 && next.every(detector => SERVER_ONLY_DETECTORS.includes(detector.type));
     set(
-      onlySecrets && value.browser?.enabled
+      serverOnly && value.browser?.enabled
         ? { detectors: next, browser: { ...value.browser, enabled: false } }
         : { detectors: next }
     );
@@ -516,14 +522,28 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
           <button
             type="button"
             className={SECONDARY_BUTTON_CLASS}
-            disabled={!webhookPossible}
-            aria-describedby={webhookPossible ? undefined : `${formId}-webhook-unavailable`}
+            disabled={!webhookPossible || webhooksFull}
+            aria-describedby={
+              !webhookPossible
+                ? `${formId}-webhook-unavailable`
+                : webhooksFull
+                  ? `${formId}-webhook-full`
+                  : undefined
+            }
             onClick={() => setDetectors([...detectors, { type: 'webhook', url: '' }])}
           >
             <Icon name="plus" size="sm" />
             {t('admin.guardrails.edit.addWebhook', 'Add a check service')}
           </button>
         </div>
+        {webhookPossible && webhooksFull && (
+          <p id={`${formId}-webhook-full`} className={HELP_CLASS}>
+            {t('admin.guardrails.edit.webhookLimit', {
+              count: MAX_WEBHOOKS,
+              defaultValue: 'A guardrail asks at most {{count}} check services.'
+            })}
+          </p>
+        )}
         {!webhookPossible && (
           <p id={`${formId}-webhook-unavailable`} className={HELP_CLASS}>
             {t(

@@ -471,29 +471,34 @@ export function createContentGuardrails(deps = {}) {
       // Guardrails that ask a check service (#4434) add its answer to what
       // the chain found: then the check is a promise.
       const remote = guardrails.some(hasRemoteDetectors);
+      // In the input span's context, so each service's span is its child.
       const withRemote = checked =>
-        addRemoteFindings(
-          checked,
-          {
-            guardrails,
-            parts,
-            stage: 'input',
-            unattended: true,
-            exhaustive: confirmed.size > 0,
-            context: {
-              requestId: call.requestId || null,
-              appId,
-              modelId: model?.id || null,
-              user
-            },
-            signal: call.signal
-          },
-          { call: deps.callWebhook }
-        ).catch(error => {
-          span.abort();
-          span.end();
-          throw error;
-        });
+        span
+          .run(() =>
+            addRemoteFindings(
+              checked,
+              {
+                guardrails,
+                parts,
+                stage: 'input',
+                unattended: true,
+                exhaustive: confirmed.size > 0,
+                context: {
+                  requestId: call.requestId || null,
+                  appId,
+                  modelId: model?.id || null,
+                  user
+                },
+                signal: call.signal
+              },
+              { call: deps.callWebhook }
+            )
+          )
+          .catch(error => {
+            span.abort();
+            span.end();
+            throw error;
+          });
       const runInline = () => {
         try {
           return checkText(request, { secrets });

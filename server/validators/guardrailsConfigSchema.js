@@ -20,6 +20,7 @@ import {
   BROWSER_MODES,
   BUILTIN_KINDS,
   NON_TEXT_POLICIES,
+  MAX_WEBHOOKS,
   ON_ERROR,
   SCOPES,
   SERVER_ONLY_DETECTORS,
@@ -29,6 +30,7 @@ import {
   WARN_CHOICES
 } from '../../shared/guardrails/kinds.js';
 import { validateRegexPattern } from '../utils/safeRegex.js';
+import { zSafeId } from './common.js';
 import {
   isSecureHookUrl,
   toolConfigProblemText,
@@ -48,7 +50,7 @@ export const GUARDRAIL_LIMITS = Object.freeze({
   tools: 200,
   guardrails: 200,
   groups: 100,
-  webhooks: 3
+  webhooks: MAX_WEBHOOKS
 });
 
 /** How long a check service may take by default, and at most (ms). */
@@ -137,10 +139,7 @@ const wordlistDetector = z
 const secretsDetector = z.object({ type: z.literal('secrets') }).strict();
 
 /** A credential profile id (Admin → Credentials). */
-const credentialRef = z
-  .string()
-  .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/u)
-  .optional();
+const credentialRef = zSafeId.min(1).max(64).optional();
 
 /**
  * A check service the installation runs (#4434 slice 3): iHub sends it the

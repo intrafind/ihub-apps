@@ -10,7 +10,8 @@
  * - They run only when the chain did not refuse already: a refused request is
  *   not sent anywhere else. Where every guardrail has to run (`exhaustive`,
  *   when a person overruled one), they run anyway.
- * - The check services of all guardrails are asked at the same time.
+ * - The check services of all guardrails, and of each guardrail, are asked at
+ *   the same time: a turn waits for the slowest, not for their sum.
  * - A failure counts like a failing pattern: the guardrail's `onError`.
  * - The result is the chain's, with each guardrail's action and the verdict
  *   worked out again by the chain's rules.
@@ -26,6 +27,22 @@ import logger from '../../utils/logger.js';
 
 const COMPONENT = 'GuardrailRemoteDetectors';
 
+/** One warning per guardrail and failure code a minute: an open break fails every message. */
+const WARN_EVERY_MS = 60_000;
+const warned = new Map();
+
+function warnOnce(guardrailId, code, now = Date.now()) {
+  const key = `${guardrailId}\u0000${code}`;
+  if ((warned.get(key) || 0) > now) return;
+  if (warned.size > MAX_ANSWERS) warned.clear();
+  warned.set(key, now + WARN_EVERY_MS);
+  logger.warn('A guardrail check service failed', {
+    component: COMPONENT,
+    guardrailId,
+    code
+  });
+}
+
 /**
  * Answers kept for a short while, by a hash of what was asked: the chat's
  * check before a turn and the model call's check send the same message, and
@@ -39,6 +56,7 @@ const answers = new Map();
 /** Forget the kept answers (tests). */
 export function resetRemoteAnswers() {
   answers.clear();
+  warned.clear();
 }
 
 function answerKey(detector, request) {
@@ -51,7 +69,11 @@ function answerKey(detector, request) {
       detector.includeUser ? String(request.context?.user?.id ?? '') : '',
       request.stage,
       request.guardrailId,
-      request.context?.toolId || ''
+      request.context?.toolId || '',
+      // The service is told both and may decide by them (allow for an
+      // internal model, flag for a cloud one).
+      request.context?.appId || '',
+      request.context?.modelId || ''
     ])
   );
   for (const part of request.parts) {
@@ -113,7 +135,8 @@ function actionOf(guardrail, findings, failure, unattended) {
  * @param {boolean} [request.exhaustive=false]
  * @param {Object} [request.context] - `requestId`, `toolId`, `appId`, `modelId`, `user`
  * @param {AbortSignal} [request.signal]
- * @param {boolean} [request.fresh=false] - Ask even when an answer to the same question is kept
+ * @param {boolean} [request.fresh=false] - Ask even when an answer to the same question is
+ *   kept, and leave the break of a failing service alone (the admin's Try it)
  * @param {Object} [deps] - `call` (tests)
  * @returns {Promise<{verdict: string, results: Array<Object>}>} `checked` itself when nothing was asked
  */
@@ -146,29 +169,30 @@ export async function addRemoteFindings(checked, request, deps = {}) {
       const findings = [];
       const codes = [];
       let failure = null;
-      for (const detector of guardrail.detectors) {
-        if (detector.type !== 'webhook') continue;
-        try {
-          findings.push(
-            ...(await ask(
+      const settled = await Promise.allSettled(
+        guardrail.detectors
+          .filter(detector => detector.type === 'webhook')
+          .map(detector =>
+            ask(
               call,
               detector,
               { parts: read, stage, guardrailId: guardrail.id, context },
-              { signal },
+              fresh ? { signal, circuit: false } : { signal },
               fresh
-            ))
-          );
-        } catch (error) {
-          if (signal?.aborted) throw error;
-          const kind = error?.code === 'WEBHOOK_TIMEOUT' ? 'timeout' : 'error';
-          if (failure !== 'error') failure = kind;
-          codes.push(typeof error?.code === 'string' ? error.code : 'WEBHOOK_FAILED');
-          logger.warn('A guardrail check service failed', {
-            component: COMPONENT,
-            guardrailId: guardrail.id,
-            code: error?.code || error?.name
-          });
+            )
+          )
+      );
+      for (const outcome of settled) {
+        if (outcome.status === 'fulfilled') {
+          findings.push(...outcome.value);
+          continue;
         }
+        const error = outcome.reason;
+        if (signal?.aborted) throw error;
+        const kind = error?.code === 'WEBHOOK_TIMEOUT' ? 'timeout' : 'error';
+        if (failure !== 'error') failure = kind;
+        codes.push(typeof error?.code === 'string' ? error.code : 'WEBHOOK_FAILED');
+        warnOnce(guardrail.id, error?.code || error?.name);
       }
       return { guardrail, findings, failure, codes, ms: performance.now() - started };
     })

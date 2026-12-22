@@ -11662,6 +11662,7 @@
         "webhookIncludeUserHelp": "Aus: Der Dienst erhält den Text, die App, das Modell und das Tool, aber nicht, wer ihn gesendet hat.",
         "addWebhook": "Prüfdienst hinzufügen",
         "webhookUnavailable": "Ein Prüfdienst arbeitet mit Beobachten, Warnen oder Blockieren, für Nachrichten und Tools, nicht für Antworten.",
+        "webhookLimit": "Eine Guardrail fragt höchstens {{count}} Prüfdienste.",
         "stageWebhookHint": "Ein Prüfdienst prüft, was gesendet wird, nicht Antworten, während sie entstehen.",
         "maskWebhookHint": "Nicht mit einem Prüfdienst: Er sagt, wo er etwas gefunden hat, nicht, was dort stehen soll."
       },

@@ -1184,7 +1184,10 @@ async function checkGuardrails(draft) {
     content,
     attachments: attachmentTextOf(draft.promptMessage),
     language: draft.language,
-    confirmation: request.guardrailConfirmation
+    confirmation: request.guardrailConfirmation,
+    // Ties a check service's log line to this message. A turn being prepared
+    // has no stop of its own yet: the services' own timeouts bound the wait.
+    requestId: request.messageId ?? null
   });
   if (outcome.refusal) {
     const { status, message, code, details } = outcome.refusal;

@@ -65,6 +65,9 @@ export const DETECTOR_TYPES = Object.freeze(['builtin', 'regex', 'wordlist', 'se
 /** Detector types that only run on the server. Never sent to a browser. */
 export const SERVER_ONLY_DETECTORS = Object.freeze(['secrets', 'webhook']);
 
+/** Most check services (`webhook` detectors) one guardrail asks. */
+export const MAX_WEBHOOKS = 3;
+
 /**
  * Where a guardrail runs: before the model call, on the answer, on the
  * arguments a tool gets, or on what a tool returns (#4434).

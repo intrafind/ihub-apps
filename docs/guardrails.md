@@ -236,14 +236,26 @@ spans, **Try it** marks the passages; without them, it names the categories. `"b
 
 **When the service fails.** A timeout, a redirect, an error status, an answer over 1 MB or an answer
 in another shape counts as a failed check. The guardrail's **If the check fails or runs out of
-time** (`onError`) decides: refuse the message or let it through. After 5 failures within a minute,
-iHub skips the service for 30 seconds and treats each check in that time as failed, so people do
-not each wait for the same timeout. **Try it** shows why the service failed, for example
-`WEBHOOK_TIMEOUT` or `WEBHOOK_HTTP_ERROR`.
+time** (`onError`) decides: refuse the message or let it through.
 
-**How often it is asked.** The service is asked once per message and per tool call. The chat asks
-before the turn starts and the model call asks again: iHub keeps the answer for a minute, so the
-same text is not sent twice. A guardrail that already refused the message does not ask the service.
+If the service cannot be reached, runs out of time or answers with a 5xx or 429 status 5 times
+within a minute, iHub skips it for 30 seconds. Each check in that time counts as failed, so people
+do not each wait for the same timeout. A missing credential, a redirect, another 4xx status or an
+answer iHub cannot read does not count toward this: one message must not switch the check off for
+everybody. iHub counts each address with its credentials on its own. **Try it** always asks the
+service, never counts toward the 30 seconds, and shows why the service failed, for example
+`WEBHOOK_TIMEOUT` or `WEBHOOK_HTTP_ERROR`. When Try it sends a credential, the audit log records
+who sent which credential to which host, never the sample.
+
+**How often it is asked.** The service is asked once per message and per tool call. When a
+guardrail has several services, iHub asks them at the same time. The chat asks before the turn
+starts, and the model call asks again. iHub keeps an answer for a minute, by the text, app, model,
+stage and tool, so the same question is not sent twice. The model call reads the message as the app
+built it, so a message with spaces at its end or an app that wraps the message in a template is
+asked twice.
+
+A message that a guardrail refuses is not sent to any service. Only when the person may overrule
+every refusal does the chat still ask the services, so the person sees everything at once.
 
 **Signals for operators.** `ihub.guardrail.webhook.calls` counts the calls by outcome (`allow`,
 `flag`, `error`, `timeout`, `circuit_open`), and `ihub.outbound.request.duration` with
