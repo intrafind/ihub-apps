@@ -1358,9 +1358,9 @@ export const FIXED_IDS = {
  */
 export const EXEMPT_ROUTES = {
   'POST /api/schedules/:taskId/webhooks/:webhookId/_rotate-secret':
-    'Needs a webhook, which only an admin adds to a task of a provided agent with its own identity; the owner and admin checks are in server/tests/scheduled-tasks-webhook.test.js',
+    'Needs a webhook, which only an admin adds to a task of a provided agent with its own identity; another person and an owner who is no admin are refused in server/tests/scheduled-tasks-webhook.test.js',
   'DELETE /api/schedules/:taskId/webhooks/:webhookId':
-    'Needs a webhook, which only an admin adds to a task of a provided agent with its own identity; the owner check is in server/tests/scheduled-tasks-webhook.test.js',
+    'Needs a webhook, which only an admin adds to a task of a provided agent with its own identity; another person is refused and an owner who is no admin may remove it in server/tests/scheduled-tasks-webhook.test.js',
   'POST /api/schedules/:taskId/webhooks/:webhookId':
     'Public by design: no session, the HMAC signature of the webhook secret is the credential; signature, replay and unknown-webhook refusals are in server/tests/scheduled-tasks-webhook.test.js',
   'POST /api/agents/:agentId/lessons/:lessonId/_approve':

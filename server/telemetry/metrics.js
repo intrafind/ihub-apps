@@ -1862,7 +1862,8 @@ function initializeOperationsInstruments(meter) {
   });
   agentLearningDurationHistogram = meter.createHistogram('ihub.agent.learning.duration', {
     description: 'How long one pass of the learning job of an agent took, by outcome and trigger',
-    unit: 's'
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });
 }
 

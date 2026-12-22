@@ -374,12 +374,14 @@ export function publicWebhook(webhook) {
  * @returns {{body: string, contentType: string|null, bytes: number, receivedAt: string}}
  */
 export function webhookRunInput(rawBody, { contentType, now }) {
+  // Only the raw bytes count; anything else (a parsed body) is no body.
+  const bytes = !Array.isArray(rawBody) && Buffer.isBuffer(rawBody) ? rawBody : Buffer.alloc(0);
   const type =
     typeof contentType === 'string' ? contentType.split(';')[0].trim().slice(0, 100) : '';
   return {
-    body: rawBody.toString('utf8'),
+    body: bytes.toString('utf8'),
     contentType: type || null,
-    bytes: rawBody.length,
+    bytes: bytes.length,
     receivedAt: new Date(now).toISOString()
   };
 }
