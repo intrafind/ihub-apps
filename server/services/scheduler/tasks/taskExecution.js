@@ -132,17 +132,18 @@ class RunFailure extends Error {
  * `scheduledRun`, as before.
  *
  * @param {Object} owner - the owner's resolved principal
- * @param {{taskId: string, runId: string}} schedule
+ * @param {{taskId: string, runId: string, agent?: Object|null}} schedule - `agent`: the agent
+ *   the task runs as (`{ id, version }`), once it is known
  * @returns {{user: Object, context: Readonly<Object>|null}}
  * @throws {RunFailure} when no context can be built for the owner
  */
-function runPrincipalOf(owner, { taskId, runId }) {
+function runPrincipalOf(owner, { taskId, runId, agent = null }) {
   if (!chatOnRunService()) {
     // Only this run's own task may be changed from inside it; see the tools.
     owner.scheduledRun = { taskId, runId };
     return { user: owner, context: null };
   }
-  const scheduled = scheduledRunContext(owner, { taskId, runId });
+  const scheduled = scheduledRunContext(owner, { taskId, runId, agent });
   if (!scheduled.ok) throw new RunFailure('failed', scheduled.code, scheduled.message);
   return { user: scheduled.context.principal, context: scheduled.context };
 }
@@ -754,9 +755,17 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     // Who the run's chat belongs to: the owner, or the agent's own identity,
     // whose chats the users named in its chat access read.
     let chatOwner = { ownerId: task.ownerId, identityMode: task.owner?.identityMode || 'default' };
+    // The context names the agent the run belongs to: only then does the taint
+    // gate hold its external writes after outside content. The agent is known
+    // only now, so the context is built again.
+    // What the agent can reach in this run, as its consent must cover it: the
+    // stored agent with the person's own settings, fixed for the whole run.
+    const runAgent = agent ? (await import('../../agents/consent.js')).runAgentOf(agent) : null;
     if (identity) {
-      ({ user, context } = runPrincipalOf(identity, { taskId, runId }));
+      ({ user, context } = runPrincipalOf(identity, { taskId, runId, agent: runAgent }));
       chatOwner = await identityChatOwner(identity);
+    } else if (runAgent && context) {
+      ({ user, context } = runPrincipalOf(owner.user, { taskId, runId, agent: runAgent }));
     }
 
     // Messages: the instructions (first turn), or the stored conversation plus

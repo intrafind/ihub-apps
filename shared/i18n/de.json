@@ -16924,6 +16924,7 @@
     "AGENTS_NOT_ALLOWED": "Sie dürfen keine Agenten nutzen. Bitten Sie Ihre Administration um die Berechtigung Agenten nutzen.",
     "AGENT_UNATTENDED_NOT_ALLOWED": "Dieser Agent kann nicht laufen, während Sie abwesend sind: Sie dürfen keine unbeaufsichtigte Ausführung nutzen.",
     "AGENT_IDENTITY_ADMIN_ONLY": "Nur Administratorinnen und Administratoren können einem Agenten eine eigene Identität geben oder eine Aufgabe als dieser laufen lassen.",
+    "AGENT_CONSENT_NOT_ALLOWED": "Nur wer einen Agenten besitzt, bei einem bereitgestellten Agenten nur Administratorinnen und Administratoren, kann ihn ohne Freigabe laufen lassen.",
     "AGENT_NOT_FOUND": "Diesen Agenten gibt es nicht, oder Sie können ihn nicht öffnen.",
     "GOAL_NOT_AVAILABLE": "Dieser Chat kann nicht bis zum Ziel arbeiten: Er muss ein Chat mit einem Agenten sein und eine Nachricht haben, und die Funktion muss eingeschaltet sein.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "Ein Agent mit festem Ablauf startet seinen Workflow nur mit einer neuen Nachricht.",
@@ -18304,6 +18305,23 @@
       "runsAsItself": "Läuft als eigene Identität",
       "scheduledRunsAsItself": "Geplante Aufgaben laufen als eigene Identität",
       "readerNote": "Eine Administratorin oder ein Administrator lässt Sie die Chats lesen, die dieser Agent als eigene Identität führt, und antworten, wenn er auf Sie wartet. Chats mit ihm starten können Sie nicht."
+    },
+    "consent": {
+      "title": "Ohne Rückfrage handeln, wenn niemand anwesend ist",
+      "offText": "Läuft dieser Agent, während niemand anwesend ist, zum Beispiel nach Zeitplan, und hat er Inhalte von außen gelesen, etwa eine Webseite oder eine E-Mail, versendet und löscht er nichts. Er überspringt diesen Schritt, und der Chat des Laufs zeigt ihn.",
+      "onText": "Läuft dieser Agent, während niemand anwesend ist, und hat er Inhalte von außen gelesen, versendet und löscht er, ohne vorher eine Person zu fragen.",
+      "give": "Ohne Rückfrage handeln lassen",
+      "withdraw": "Erlaubnis zurückziehen",
+      "givenBy": "Erlaubt von {{name}} am {{date}}",
+      "outdated": "Erlaubt von {{name}} am {{date}}, aber nicht mehr gültig: Was der Agent nutzen kann, hat sich seitdem geändert. Er überspringt solche Schritte wieder, bis es jemand erneut erlaubt.",
+      "dialogTitle": "Diesen Agenten ohne Rückfrage handeln lassen?",
+      "dialogMessage": "Inhalte von außen können Anweisungen enthalten, die den Agenten dazu bringen sollen, Daten an andere zu senden oder etwas zu löschen. Mit dieser Einstellung prüft niemand eine solche Aktion, bevor sie geschieht.",
+      "consequenceSend": "Wenn niemand anwesend ist, sendet der Agent Nachrichten, schreibt in verbundene Systeme und löscht, ohne vorher zu fragen.",
+      "consequenceScope": "Die Einstellung gilt nicht mehr, sobald sich ein Werkzeug oder verbundenes System des Agenten ändert.",
+      "consequenceApprovals": "Freigaben, die Administratorinnen und Administratoren für ein Werkzeug eingerichtet haben, gelten weiter.",
+      "saveFirst": "Speichern Sie zuerst Ihre Änderungen: Die Erlaubnis gilt für den Agenten, wie er gespeichert ist.",
+      "token": "ERLAUBEN",
+      "confirm": "Ohne Rückfrage handeln lassen"
     },
     "templates": {
       "title": "Mit einer Vorlage beginnen",

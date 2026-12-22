@@ -107,11 +107,12 @@ const TABLE = {
 };
 
 /** The gate and the approval seam of a run, in the order the profile builds them. */
-function seamsOf({ run, mode, kind, granted, approvedCall = null }) {
+function seamsOf({ run, mode, kind, granted, approvedCall = null, hasConsent }) {
   const raised = [];
   const gate = taintGate({
     run,
     approvedCall,
+    ...(hasConsent ? { hasConsent } : {}),
     resolveTrust: async () => KINDS[kind],
     raise: async (info, ctx, policy) => {
       raised.push({ by: 'gate', policy });
@@ -205,6 +206,68 @@ describe('which runs the gate holds', () => {
       const { seams } = seamsOf({ run, mode: 'never', kind: EXTERNAL_WRITE, granted: false });
       assert.equal(await decide(seams, infoOf()), null);
     }
+  });
+
+  /** A tainted scheduled run, of an agent or of a plain task. */
+  const scheduledOf = agentId => {
+    const run = withToolGrant(
+      createRunContext({
+        principal,
+        origin: 'schedule',
+        schedule: { taskId: 't', runId: 'r' },
+        agentId
+      }),
+      ['tool'],
+      { runId: `chat-gate-schedule-${agentId || 'plain'}` }
+    );
+    markRunTainted(run);
+    return run;
+  };
+
+  it("a scheduled run of an agent: parked, unless the agent's consent covers it", async () => {
+    const run = scheduledOf('agt_reporter');
+    assert.equal(isGatedRun(run), true);
+    const asked = [];
+    const parked = seamsOf({
+      run,
+      mode: 'never',
+      kind: EXTERNAL_WRITE,
+      granted: true,
+      hasConsent: async r => {
+        asked.push(r.agentId);
+        return false;
+      }
+    });
+    await decide(parked.seams, infoOf());
+    assert.equal(parked.raised[0]?.by, 'gate', "a task's always-allow does not pass it");
+    assert.deepEqual(asked, ['agt_reporter'], 'the consent is read at the call');
+
+    const consented = seamsOf({
+      run,
+      mode: 'never',
+      kind: EXTERNAL_WRITE,
+      granted: true,
+      hasConsent: async () => true
+    });
+    assert.equal(await decide(consented.seams, infoOf()), null);
+    assert.deepEqual(consented.raised, []);
+    // The tool runner lets exactly that call through, once.
+    const trust = KINDS[EXTERNAL_WRITE];
+    assert.equal(parkingDecision({ run, tool: trust, toolDef: { id: 'tool' } }), 'park');
+  });
+
+  it('the consent never lowers the approval an admin configured', async () => {
+    const run = scheduledOf('agt_reporter');
+    const { seams, raised } = seamsOf({
+      run,
+      mode: 'always',
+      kind: EXTERNAL_WRITE,
+      granted: false,
+      hasConsent: async () => true
+    });
+    const out = await decide(seams, infoOf());
+    assert.equal(out.terminate.finishReason, 'approval');
+    assert.equal(raised[0].by, 'approval');
   });
 
   it('a run tainted mid-run is held from then on', async () => {

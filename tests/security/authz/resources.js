@@ -702,7 +702,9 @@ export const RESOURCES = [
       { route: 'GET /api/agents/:agentId/feed' },
       { route: 'GET /api/agents/:agentId/memory' },
       { route: 'PUT /api/agents/:agentId/memory', data: { body: 'pwned memory' } },
-      { route: 'PUT /api/agents/:agentId/shares', data: { shares: [] } }
+      { route: 'PUT /api/agents/:agentId/shares', data: { shares: [] } },
+      { route: 'PUT /api/agents/:agentId/unattended-consent', data: {} },
+      { route: 'DELETE /api/agents/:agentId/unattended-consent' }
     ]
   },
   {

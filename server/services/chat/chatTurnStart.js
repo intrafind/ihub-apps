@@ -104,6 +104,7 @@ import { chatOnRunService, turnRunSpec } from '../run/RunService.js';
 import { isVoiceTurn, VOICE_INPUT_MODE } from './voiceMode.js';
 import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
 import { afterAttentionOf } from '../run/needsAttention.js';
+import { runAgentOf } from '../agents/consent.js';
 import { goalOf, goalSeam, runGoalCheck } from '../agents/goalCheck.js';
 import { continuationDecider } from '../agents/goalContinuation.js';
 import { todoSeam } from '../agents/todoList.js';
@@ -554,6 +555,8 @@ async function scopeProjects(draft) {
     ? {
         id: appForChat.agent.record.id,
         version: appForChat.agent.version,
+        // The scope the run is prepared with; a consent must cover it (`taintGate`).
+        scopeHash: runAgentOf(appForChat.agent).scopeHash,
         // A fixed agent follows the workflow its owner pinned (`handOffToWorkflow`).
         procedure: procedureOf(appForChat.agent.record)
       }

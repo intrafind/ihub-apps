@@ -266,3 +266,29 @@ export const fetchIdentityGroups = async () => {
   const body = await call(() => apiClient.get(`${PROVIDED_PATH}/identity-groups`));
   return { groups: itemsOf(body), usageLimitDefaults: body?.usageLimitDefaults || {} };
 };
+
+/**
+ * Let an agent run without approval when nobody is present: an unattended run
+ * that read content from outside then performs calls that send data out
+ * without waiting for a person. The owner of a personal agent, an admin for a
+ * provided one.
+ *
+ * @param {string} agentId
+ * @param {{updatedAt?: string}} [seen] - the agent as the person reviewed it; a later
+ *   change refuses the consent (409 `VERSION_CONFLICT`)
+ * @returns {Promise<{givenBy: {id: string, name: string|null}, givenAt: string, current: boolean}>}
+ */
+export const giveUnattendedConsent = (agentId, { updatedAt } = {}) =>
+  call(() =>
+    apiClient.put(`${agentPath(agentId)}/unattended-consent`, updatedAt ? { updatedAt } : {})
+  );
+
+/**
+ * Withdraw the consent: the next such call waits for a person again.
+ *
+ * @param {string} agentId
+ * @returns {Promise<void>}
+ */
+export const withdrawUnattendedConsent = async agentId => {
+  await call(() => apiClient.delete(`${agentPath(agentId)}/unattended-consent`));
+};
