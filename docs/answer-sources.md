@@ -32,7 +32,7 @@ Design and background: `concepts/unified-sources/2026-09-30 Answer Sources.md`, 
 - **The basis chip** is one outlined button with a chevron, in two segments. The first says
   **AI-generated** on every answer (**AI** on a narrow pane); the second reads **Based on** and
   names the **kinds** of source the answer used, decided by the server (`run/ended.answerBasis`): **Project**, **Web**,
-  **iFinder**, **iAssistant**, **Documents** (sources an admin configured), **File**, **Email**,
+  **iFinder**, **iAssistant**, **Documents** (sources an admin configured), **Earlier chats** (of an agent), **File**, **Email**,
   **Recording**, or an integration, MCP server or remote agent under its own name (**Jira**). It
   names at most two kinds, then **+N**; a workflow answer reads **AI-generated · Workflow**. An answer that used
   nothing reads **AI-generated · Based on Model knowledge**, never "no sources". It carries no names or
@@ -76,7 +76,8 @@ Design and background: `concepts/unified-sources/2026-09-30 Answer Sources.md`, 
   Unnumbered, because no badge in the text points at them. A list with nothing in it is never
   shown; with nothing cited or read, the panel has one list, **Considered**.
 - Each citation in the text is a numbered badge. This covers links to a source (`[n](url)`, a
-  document's deep link) and iAssistant's `<cite>` markers alike. Hover or focus highlights the
+  document's deep link), links to an earlier chat of the agent (`/agents/{agentId}/chats/{chatId}`)
+  and iAssistant's `<cite>` markers alike. Hover or focus highlights the
   paragraph and its card. A click opens the panel on that card.
 - Each card offers the actions its data allows. A click on the title opens the link.
 - A document found in an integration scope names it on its card: the iFinder search profile it
@@ -147,6 +148,7 @@ A source (`shared/sources/source.js`):
 | `ref` | `{ id, scope? }`: the handle the provider's content actions use (iFinder: document id and search profile) |
 | `scopeName` | display name of `ref.scope` where users pick it ("Contracts" for an iFinder search profile), set by the producer, falling back to the id; kept only beside a `ref.scope`, and always names that scope |
 | `read` | `{ ok, words?, truncated? }`: a read of the page or document |
+| `chat` | `{ agentId, chatId }`: an earlier chat of the agent; the title opens that chat in iHub. Only the agent's own chat tools (`search_chats`, `read_chat`) can set it |
 | `cited` | the provider reports that the answer relies on it |
 | `markers[]` | provider inline markers pointing at it (iAssistant `r:3`; passages carry `s:7`) |
 | `origin` | `{ kind, label? }`: the system it was found in, in the footer's vocabulary (`web`, `project`, `ifinder`, `integration` with the integration's `label`), decided by the server from the call that found it, never from `provider`; the first sighting wins |

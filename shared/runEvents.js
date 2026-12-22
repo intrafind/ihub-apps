@@ -57,6 +57,7 @@ export const ANSWER_BASIS_KINDS = Object.freeze([
   'ifinder',
   'iassistant',
   'documents',
+  'chats',
   'integration',
   'email',
   'file',
@@ -75,6 +76,7 @@ export const ACTIVITY_ORIGINS = Object.freeze([
   'ifinder',
   'iassistant',
   'documents',
+  'chats',
   'integration'
 ]);
 
