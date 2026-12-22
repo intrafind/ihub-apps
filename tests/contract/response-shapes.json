@@ -49,6 +49,9 @@
   "GET /api/admin/agents/:agentId/lessons": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/admin/agents/:agentId/memory": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/admin/agents/:agentId/versions": {
     "skipped": "its parent list has no entry in the seed"
   },
