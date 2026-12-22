@@ -204,6 +204,7 @@ export function messageTurnRequestOf(req) {
     clientTimezone: body.clientTimezone || null,
     toolApprovalCapable: body.toolApprovalCapable,
     guardrailConfirmation: body.guardrailConfirmation,
+    failoverFrom: body.failoverFrom,
     origin: 'person',
     bypassAppPrompts: body.bypassAppPrompts,
     requestedSkills: body.requestedSkills,

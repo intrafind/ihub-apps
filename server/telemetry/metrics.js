@@ -162,7 +162,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'routing.mode',
   'routing.outcome',
   'routing.level_rank',
-  'routing.stage'
+  'routing.stage',
+  'failover.reason',
+  'failover.outcome'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -293,6 +295,10 @@ let guardrailBrowserEventsCounter = null;
 let guardrailMaskedCounter = null;
 // automatic model routing (#2900)
 let routingDecisionsCounter = null;
+let modelFailoversCounter = null;
+let modelCircuitOpenGauge = null;
+/** The models whose circuit is open now (`services/routing/modelCircuit.js`). */
+let circuitOpenSource = () => [];
 let routingDurationHistogram = null;
 let routingDetectorErrorsCounter = null;
 // guardrail evaluation (#4433)
@@ -1693,6 +1699,23 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
   });
+  modelFailoversCounter = meter.createCounter('ihub.model.failovers', {
+    description:
+      'Model calls that failed for load or an outage and what came of it: switched to another model, offered to the person, or no model could take over (per process: sum across workers)',
+    unit: '{failover}'
+  });
+  modelCircuitOpenGauge = meter.createObservableGauge('ihub.model.circuit_open', {
+    description:
+      'Models that failed several times within the window and are skipped for a short while (1 while skipped; every worker reports the same state: max across workers per model)',
+    unit: '{model}'
+  });
+  modelCircuitOpenGauge.addCallback(observableResult => {
+    safely('model circuit gauge', () => {
+      for (const modelId of circuitOpenSource()) {
+        observableResult.observe(1, { 'gen_ai.request.model': String(modelId) });
+      }
+    });
+  });
   routingDetectorErrorsCounter = meter.createCounter('ihub.routing.detector_errors', {
     description:
       "Turns whose sensitivity check failed and were treated as the policy's detector-error level",
@@ -2997,6 +3020,52 @@ export function recordGuardrailCheck({ stage, detector, outcome, action, seconds
         : {})
     });
   });
+}
+
+/** Why a model call failed over (`ihub.model.failovers`). */
+export const FAILOVER_METRIC_REASONS = Object.freeze([
+  'rate_limit',
+  'overloaded',
+  'unavailable',
+  'timeout',
+  'circuit'
+]);
+const FAILOVER_REASON_SET = new Set(FAILOVER_METRIC_REASONS);
+
+/** What came of a failover (`ihub.model.failovers`). */
+export const FAILOVER_METRIC_OUTCOMES = Object.freeze(['switched', 'offered', 'no_candidate']);
+const FAILOVER_OUTCOME_SET = new Set(FAILOVER_METRIC_OUTCOMES);
+
+/**
+ * Record one failover of a model call (`ihub.model.failovers`). The model is
+ * the one that failed: a configured model id, so the label set stays closed.
+ *
+ * @param {Object} input
+ * @param {string} input.modelId - The model that failed
+ * @param {string} input.reason - One of {@link FAILOVER_METRIC_REASONS}
+ * @param {string} input.outcome - One of {@link FAILOVER_METRIC_OUTCOMES}
+ * @example
+ * recordModelFailover({ modelId: 'eu-gpt', reason: 'overloaded', outcome: 'switched' });
+ */
+export function recordModelFailover({ modelId, reason, outcome }) {
+  if (!modelFailoversCounter) return;
+  safely('model failover', () => {
+    modelFailoversCounter.add(1, {
+      'gen_ai.request.model': String(modelId || 'unknown'),
+      'failover.reason': inSet(reason, FAILOVER_REASON_SET),
+      'failover.outcome': inSet(outcome, FAILOVER_OUTCOME_SET)
+    });
+  });
+}
+
+/**
+ * Tell the `ihub.model.circuit_open` gauge where to read the models that are
+ * skipped now.
+ *
+ * @param {() => string[]} source
+ */
+export function setCircuitOpenSource(source) {
+  circuitOpenSource = typeof source === 'function' ? source : () => [];
 }
 
 /** The rollout modes of `ihub.routing.*`; `enforce` follows later. */

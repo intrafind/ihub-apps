@@ -212,3 +212,35 @@ test('a chat no model is cleared for is refused with 409', async t => {
   assert.equal(started.refusal.code, 'ROUTING_NO_ELIGIBLE_MODEL');
   assert.equal(model.requests.length, 0);
 });
+
+test('an accepted failover offer runs on the model offered and says which one it replaced', async t => {
+  const model = script(t, [turn.text('Answered by the backup.')]);
+  const chatId = crypto.randomUUID();
+  const request = {
+    ...turnRequest(chatId, 'Hello', 'm1'),
+    modelId: ONPREM.id,
+    failoverFrom: CLOUD.id
+  };
+  const started = await startChatTurn(request, ctx());
+  await started.done;
+  await env.settle();
+  assert.equal(model.requests[0].body.model, ONPREM.modelId);
+  const { messages } = await getChatRepository().getMessages(chatId);
+  const answer = messages.filter(message => message.role === 'assistant').at(-1);
+  assert.equal(answer.model, ONPREM.id);
+  assert.deepEqual(answer.failover, { requested: CLOUD.id, reason: 'unavailable', mode: 'ask' });
+});
+
+test('an offer whose model may no longer take over is refused, never sent elsewhere', async t => {
+  const model = script(t, []);
+  // The cloud model is cleared lower than the on-premises model it would replace.
+  const request = {
+    ...turnRequest(crypto.randomUUID(), 'Hello', 'm1'),
+    modelId: CLOUD.id,
+    failoverFrom: ONPREM.id
+  };
+  const started = await startChatTurn(request, ctx());
+  assert.equal(started.refusal.status, 409);
+  assert.equal(started.refusal.code, 'FAILOVER_OFFER_UNAVAILABLE');
+  assert.equal(model.requests.length, 0);
+});

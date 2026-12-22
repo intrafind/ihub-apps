@@ -285,6 +285,8 @@ class ChatService {
       provenance,
       attention,
       answer,
+      model,
+      failover,
       startedAt
     }
   ) {
@@ -299,6 +301,8 @@ class ChatService {
         ...(Array.isArray(answerBasis) ? { answerBasis } : {}),
         ...(limitReached ? { limitReachedIn: limitReached } : {}),
         ...(provenance ? { provenance } : {}),
+        // Another model answered (#4516): the model and why.
+        ...(typeof model === 'string' && failover ? { model, failover } : {}),
         // Why an aborted turn was stopped (`services/chat/abortCause.js`).
         ...(cause ? { cause } : {}),
         // What the run needs from its owner (a call whose outcome is unknown).

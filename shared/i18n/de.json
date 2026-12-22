@@ -1036,6 +1036,12 @@
     "showThoughts": "Denkprozess anzeigen"
   },
   "chatMessage": {
+    "failover": {
+      "offer": "{{requested}} ist gerade ausgelastet oder nicht erreichbar. {{offered}} kann stattdessen antworten.",
+      "offerUnnamed": "Das Modell ist gerade ausgelastet oder nicht erreichbar. {{offered}} kann stattdessen antworten.",
+      "accept": "Mit {{offered}} antworten",
+      "retry": "Erneut versuchen"
+    },
     "user": "Sie",
     "assistant": "Assistent",
     "system": "System",
@@ -1085,6 +1091,8 @@
       "aiShort": "KI",
       "model": "Modell",
       "modelSentence": "Geschrieben von {{model}}.",
+      "failoverBusy": "{{model}} hat geantwortet, weil {{requested}} ausgelastet war.",
+      "failoverDown": "{{model}} hat geantwortet, weil {{requested}} nicht erreichbar war.",
       "sentence": "Diese Antwort wurde von einer KI erstellt, auf Grundlage von {{what}}.",
       "sentenceModel": "Diese Antwort wurde von einer KI erstellt, auf Grundlage des Wissens des Modells.",
       "sentenceWorkflow": "Diese Antwort wurde von einer KI in einem Workflow erstellt.",
@@ -1144,7 +1152,8 @@
         "audio": "Audioaufnahme"
       },
       "outdated_one": "{{count}} veraltetes Dokument wird aktualisiert; diese Antwort hat seinen gespeicherten Text verwendet",
-      "outdated_other": "{{count}} veraltete Dokumente werden aktualisiert; diese Antwort hat ihren gespeicherten Text verwendet"
+      "outdated_other": "{{count}} veraltete Dokumente werden aktualisiert; diese Antwort hat ihren gespeicherten Text verwendet",
+      "failoverChosen": "Sie haben {{model}} gewählt, weil {{requested}} nicht antworten konnte."
     },
     "provenance": {
       "model": "Modell",
@@ -1346,6 +1355,7 @@
     "noModelsForUser": "Sie haben keine Berechtigung, auf KI-Modelle zuzugreifen. Bitte wenden Sie sich an Ihren Administrator, um Zugriff anzufordern.",
     "routingUnavailable": "Die automatische Modellwahl ist hier nicht verfügbar. Wählen Sie ein Modell und senden Sie die Nachricht erneut.",
     "routingNoEligibleModel": "Kein freigegebenes Modell kann diese Nachricht verarbeiten. Es wurde nichts gesendet. Entfernen Sie die vertraulichen Inhalte, beginnen Sie einen neuen Chat oder fragen Sie Ihren Administrator, welches Modell dafür freigegeben ist.",
+    "failoverOfferUnavailable": "Das angebotene Modell kann diese Nachricht nicht mehr verarbeiten. Es wurde nichts gesendet. Wählen Sie ein Modell und senden Sie die Nachricht erneut.",
     "malformedModelResponse": "Das KI-Modell hat eine unvollständige Antwort zurückgegeben und es konnte keine Antwort generiert werden. Dies kann gelegentlich auftreten – bitte senden Sie Ihre Nachricht erneut.",
     "outputValidationFailed": "Die Antwort des KI-Modells entsprach nicht dem geforderten Ausgabeformat.",
     "apiKeyUnreadable": "Der für das Modell {modelId} gespeicherte API-Schlüssel kann nicht entschlüsselt werden. Der Verschlüsselungsschlüssel des Servers ist nicht der, mit dem er gespeichert wurde. Ein Administrator muss den Schlüssel erneut eingeben (Admin › Modelle) oder als Umgebungsvariable bereitstellen.",
@@ -16583,7 +16593,8 @@
     "GUARDRAIL_EVAL_SET_IN_USE": "Eine Auswertung wartet auf diese Beispieltexte oder misst sie gerade. Warten Sie, bis sie endet, oder brechen Sie sie ab.",
     "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Geben Sie die Version der Beispieltexte an, die Sie geändert haben (If-Match).",
     "ROUTING_UNAVAILABLE": "Die automatische Modellwahl ist hier nicht verfügbar. Wählen Sie ein Modell.",
-    "ROUTING_NO_ELIGIBLE_MODEL": "Kein Modell, das Sie nutzen dürfen, ist dafür freigegeben, wie vertraulich dieser Chat ist. Wenden Sie sich an Ihren Administrator."
+    "ROUTING_NO_ELIGIBLE_MODEL": "Kein Modell, das Sie nutzen dürfen, ist dafür freigegeben, wie vertraulich dieser Chat ist. Wenden Sie sich an Ihren Administrator.",
+    "FAILOVER_OFFER_UNAVAILABLE": "Das angebotene Modell kann diese Nachricht nicht mehr verarbeiten. Wählen Sie ein Modell."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",

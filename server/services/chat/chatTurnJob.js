@@ -212,6 +212,8 @@ export function turnSnapshotOf(turn, { appPromptTemplate = false, messageVariabl
     // rebuild checks again and never makes a second time.
     modelId: turn.routing ? ROUTER_ID : nameOf(options.modelId),
     routing: routingSnapshotOf(turn.routing),
+    // An accepted failover offer: a rebuild checks it again.
+    failoverFrom: turn.failover?.mode === 'ask' ? nameOf(turn.failover.requested) : undefined,
     style: nameOf(options.style),
     outputFormat: nameOf(options.outputFormat, 40),
     language: nameOf(turn.language, 40),
@@ -293,6 +295,7 @@ export function turnRequestOfStored({ recipe, question, chat, user, client, app 
     ...(snapshot.routing && typeof snapshot.routing === 'object'
       ? { storedRouting: snapshot.routing }
       : {}),
+    ...(typeof snapshot.failoverFrom === 'string' ? { failoverFrom: snapshot.failoverFrom } : {}),
     style: snapshot.style,
     outputFormat: snapshot.outputFormat,
     language: snapshot.language,

@@ -123,7 +123,9 @@ export const ROUTING_ERROR_CODES = Object.freeze({
   /** The router was asked for, but routing is not in route mode for the app (or a model took its id). */
   ROUTING_UNAVAILABLE: 409,
   /** No model the person may use is cleared for how sensitive the chat is. Nothing was sent. */
-  ROUTING_NO_ELIGIBLE_MODEL: 409
+  ROUTING_NO_ELIGIBLE_MODEL: 409,
+  /** An accepted failover offer whose model may no longer take over. Nothing was sent. */
+  FAILOVER_OFFER_UNAVAILABLE: 409
 });
 
 /**

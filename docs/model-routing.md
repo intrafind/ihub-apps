@@ -146,6 +146,57 @@ your model keeps working as before. Rename the model to use Automatic.
 model's limit, goal checks and the tool approval review go only to models cleared for the chat's
 level. If the title model is not cleared, the chat gets no generated title.
 
+## When a model is busy or down
+
+When a model is overloaded, rate limited or cannot be reached, another model can answer instead.
+You decide which models may take over, and whether iHub asks the user first.
+
+On a model, list the models that may take over, in order:
+
+```json
+"failover": { "models": ["eu-gpt-backup", "local-mistral"] }
+```
+
+In `contents/config/modelRouting.json`, choose how it happens:
+
+```json
+"failover": {
+  "mode": "ask",
+  "appModes": { "hr-assistant": "off" },
+  "maxWaitSeconds": 20,
+  "circuit": { "failures": 3, "windowSeconds": 60, "cooldownSeconds": 60 }
+}
+```
+
+- `ask` (the default): the failed answer shows **Answer with …**. One click sends the message again
+  to that model and selects it in the picker. iHub checks the offer again when the message is
+  sent: if that model may no longer take over, nothing is sent. **Try again** stays on the user's
+  model.
+- `auto`: iHub switches on its own. **About this answer** says which model answered and why.
+- `off`: nothing changes; the error shows as before.
+- `appModes`: a different mode for one app.
+- `maxWaitSeconds`: when the provider asks iHub to wait longer than this, iHub moves on to the
+  next model instead of waiting.
+- `circuit`: a model that failed 3 times within 60 seconds is skipped for 60 seconds. Answers in
+  between do not reset the count, and failures on every server process count together.
+
+A model only takes over when all of these hold:
+
+- It is cleared for at least the same level as the user's model (`dataHandling.maxSensitivity`).
+- When the user's model has `"dataHandling": { "hosting": "internal" }`, it is internal too. An
+  internal model never fails over to an external one.
+- The user may use it in the app, and it can do what the message needs: tools, pictures and the
+  length of the conversation.
+
+When the user chose **Automatic**, iHub always switches on its own, with no list needed. It picks
+among the listed models and the models Automatic may pick (`router.candidates`), never another one.
+iHub fails over only before the first words of the answer appear, also when a tool ran before. An
+answer that breaks off in the middle is not sent to another model.
+
+The telemetry metric `ihub.model.failovers` counts each failover by reason and outcome, and
+`ihub.model.circuit_open` shows how many models are skipped right now (see
+[Telemetry](telemetry.md)).
+
 ## What you see
 
 Observe mode counts in the telemetry metrics `ihub.routing.decisions` and
