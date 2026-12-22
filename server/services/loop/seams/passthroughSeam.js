@@ -152,15 +152,13 @@ export function passthroughSeam({
         // tool's result and the turn goes on, so it can try again.
         if (isPassthroughRefusal(response)) {
           await onRefused?.(response.result, info, ctx);
+          const content = JSON.stringify(response.result);
           return {
             handled: true,
             execution: 'passthrough',
-            message: {
-              role: 'tool',
-              tool_call_id: call.id,
-              name: info.name || toolId,
-              content: JSON.stringify(response.result)
-            }
+            message: { role: 'tool', tool_call_id: call.id, name: info.name || toolId, content },
+            // The ledger records the refusal as the call's result, as the model read it.
+            refusal: { content, code: response.result?.code }
           };
         }
         const text = await drainToolResponse(response, chunk => onChunk?.(chunk, info, ctx), {

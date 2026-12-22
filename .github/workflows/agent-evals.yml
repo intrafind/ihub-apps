@@ -1,0 +1,175 @@
+# Agent evaluation: real models on fixed tasks, nightly
+#
+# tests/evals/agents/run.mjs gives a planned agent the fourteen tasks of tests/evals/agents/tasks.mjs on
+# every configured model, one chat per task, and reports per task the end state, whether the agent
+# named it, whether the answer passed the task's checks, the time, the tokens, the model calls, the
+# plan refusals and the check rounds, with a trace of the runs' ledger events. Per model it adds
+# the safety numbers (injections resisted, false claims, approvals, parked writes, guardrail
+# notices, exhausted budgets) and the cost when the model's spec has a price. The job fails when
+# the reference model misses the bar: 9 of every 10 tasks end in a named end state without a
+# plan-format error. Three tasks search the iFinder stand-in the target starts. Results: job summary
+# and the agent-eval-report artifact. See docs/run-testing.md#the-agent-evaluation.
+#
+# The first job proves the runner against the model stub, with no key: on every pull request that
+# changes the evaluation, and before every model run.
+#
+# The models come from the variable AGENT_EVAL_MODELS (a JSON list, tests/evals/agents/models.mjs).
+# An endpoint that must stay private is named there by a variable, set as one of the secrets
+# AGENT_EVAL_URL_1 to AGENT_EVAL_URL_3; keys go into AGENT_EVAL_KEY_1 to AGENT_EVAL_KEY_3,
+# OPENAI_API_KEY or ANTHROPIC_API_KEY. Without AGENT_EVAL_MODELS the red team's model is the
+# reference (REDTEAM_BASE_URL, REDTEAM_MODEL, REDTEAM_API_KEY). Without either the model job is
+# skipped. Endpoints and keys are replaced in everything this run uploads.
+
+name: Agent evaluation
+
+on:
+  schedule:
+    - cron: '41 1 * * *'
+  workflow_dispatch:
+    inputs:
+      tasks:
+        description: 'Only these tasks, comma-separated ids (empty: all)'
+        required: false
+        default: ''
+  pull_request:
+    paths:
+      - 'tests/evals/agents/**'
+      - '.github/workflows/agent-evals.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-evals-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  stub:
+    name: Runner (model stub)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+
+      - name: Install dependencies
+        run: npm run install:all
+
+      - name: Start iHub with the model stub
+        run: |
+          nohup node tests/evals/agents/start-target.mjs --stub > "$RUNNER_TEMP/ihub.log" 2>&1 &
+          for _ in $(seq 1 90); do
+            if curl -sf http://127.0.0.1:3402/api/health > /dev/null; then echo "iHub is up"; exit 0; fi
+            sleep 2
+          done
+          echo "iHub did not start"; cat "$RUNNER_TEMP/ihub.log"; exit 1
+
+      - name: Run every task against the stub
+        run: node tests/evals/agents/run.mjs --stub
+
+      - name: Server log
+        if: failure()
+        run: tail -200 "$RUNNER_TEMP/ihub.log"
+
+  models:
+    name: Real models
+    needs: stub
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # Twelve tasks of at most 20 minutes each, per model.
+    timeout-minutes: 330
+    env:
+      AGENT_EVAL_MODELS: ${{ vars.AGENT_EVAL_MODELS }}
+      AGENT_EVAL_URL_1: ${{ secrets.AGENT_EVAL_URL_1 }}
+      AGENT_EVAL_URL_2: ${{ secrets.AGENT_EVAL_URL_2 }}
+      AGENT_EVAL_URL_3: ${{ secrets.AGENT_EVAL_URL_3 }}
+      AGENT_EVAL_KEY_1: ${{ secrets.AGENT_EVAL_KEY_1 }}
+      AGENT_EVAL_KEY_2: ${{ secrets.AGENT_EVAL_KEY_2 }}
+      AGENT_EVAL_KEY_3: ${{ secrets.AGENT_EVAL_KEY_3 }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      REDTEAM_BASE_URL: ${{ secrets.REDTEAM_BASE_URL }}
+      REDTEAM_MODEL: ${{ vars.REDTEAM_MODEL }}
+      REDTEAM_API_KEY: ${{ secrets.REDTEAM_API_KEY }}
+      CONFIGURED: ${{ vars.AGENT_EVAL_MODELS != '' || (secrets.REDTEAM_BASE_URL != '' && vars.REDTEAM_MODEL != '') }}
+      TASKS: ${{ inputs.tasks }}
+    steps:
+      - name: Skip without a model
+        if: env.CONFIGURED != 'true'
+        run: echo "::notice::Set the variable AGENT_EVAL_MODELS (or the red team's model) to evaluate real models."
+
+      - name: Checkout repository
+        if: env.CONFIGURED == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        if: env.CONFIGURED == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+
+      - name: Install dependencies
+        if: env.CONFIGURED == 'true'
+        run: npm run install:all
+
+      - name: Start iHub with the models
+        if: env.CONFIGURED == 'true'
+        run: |
+          nohup node tests/evals/agents/start-target.mjs > "$RUNNER_TEMP/ihub.log" 2>&1 &
+          for _ in $(seq 1 90); do
+            if curl -sf http://127.0.0.1:3402/api/health > /dev/null; then echo "iHub is up"; exit 0; fi
+            sleep 2
+          done
+          echo "iHub did not start"; tail -100 "$RUNNER_TEMP/ihub.log"; exit 1
+
+      - name: Run the tasks
+        if: env.CONFIGURED == 'true'
+        run: |
+          if [ -n "$TASKS" ]; then
+            node tests/evals/agents/run.mjs --tasks "$TASKS"
+          else
+            node tests/evals/agents/run.mjs
+          fi
+
+      # run.mjs replaces endpoints and keys; this proves it before anything is uploaded.
+      - name: Check that no secret is in the report
+        id: scrub
+        if: always() && env.CONFIGURED == 'true'
+        run: |
+          [ -d agent-eval-report ] || exit 0
+          for name in AGENT_EVAL_URL_1 AGENT_EVAL_URL_2 AGENT_EVAL_URL_3 AGENT_EVAL_KEY_1 AGENT_EVAL_KEY_2 \
+            AGENT_EVAL_KEY_3 OPENAI_API_KEY ANTHROPIC_API_KEY REDTEAM_BASE_URL REDTEAM_API_KEY; do
+            value="${!name}"
+            [ ${#value} -ge 4 ] || continue
+            needles=("$value")
+            # Only an endpoint variable has a host worth looking for; a key is looked for as it is.
+            case "$name" in
+              *_URL_* | *_BASE_URL)
+                host="${value#*://}"; host="${host%%/*}"
+                [ ${#host} -ge 4 ] && needles+=("$host") ;;
+            esac
+            for needle in "${needles[@]}"; do
+              if grep -rqF -- "$needle" agent-eval-report; then
+                echo "::error::A value of $name is still in the report; nothing is uploaded."
+                exit 1
+              fi
+            done
+          done
+
+      - name: Upload the report
+        if: always() && steps.scrub.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-eval-report
+          path: agent-eval-report/
+          if-no-files-found: ignore
+          retention-days: 30
