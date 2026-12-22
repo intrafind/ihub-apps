@@ -10,7 +10,8 @@ An agent works on a goal you give it, such as a weekly report or a research topi
 once. Every chat with it starts from its goal, its instructions and what it remembers, so you do
 not explain the work again.
 
-An agent runs as you. It has your rights and your connections, and nobody else sees it.
+An agent runs as you. It has your rights and your connections, and nobody else sees it unless you
+share it.
 
 Agents are a preview. You find **Agents** in the sidebar once your administrator switched them on
 and gave you the permission.
@@ -251,9 +252,63 @@ Memory belongs to an agent. A scheduled task keeps **Notes** instead; the two ar
   meantime, saving tells you so; reload the page and make your change again.
 - **Delete** removes the agent with its chats, its memory and all its versions. The dialog lists
   what goes, and you type the agent's name to confirm. This cannot be undone.
+  Scheduled tasks that run as the agent are not deleted: they are paused and use their app
+  again once you resume them.
 
 There is a limit to how many agents you can have (20 unless your administrator set another
 number). The **Agents** page says when you reached it.
+
+## Run an agent on a schedule
+
+A scheduled task can run as an agent: each run is a new chat of the agent with its instructions,
+tools and memory, and it knows how the last run ended.
+
+1. Open the task under **Scheduled**.
+2. Next to **Agent**, select **Run as an agent** and pick the agent.
+
+The agent's **Scheduled** tab lists your tasks that run as it, with how their last run ended. To
+stop, select **Detach** on the task; its next runs use its app again. See
+[Scheduled](scheduled-tasks.md#run-a-task-as-an-agent).
+
+![A scheduled task that runs as an agent](assets/screenshots/agents-scheduled-task.png)
+
+## Share an agent
+
+You can share an agent with colleagues, so that they use it too. You need the permission to share
+agents; if you do not see **Share**, ask your administrator.
+
+1. Open the agent and select **Share**.
+2. Search for a person or a group and select them. Each one gets **Can use**.
+3. Select **Save**. The agent page says how many people and groups it is shared with.
+
+![Sharing an agent with a colleague](assets/screenshots/agents-share-dialog.png)
+
+The people you share with find the agent on their **Agents** page under **Shared with you**. They
+chat with it as themselves:
+
+- It runs with their rights and their connections, not yours.
+- Their chats and their memory stay their own. They do not see your chats or your memory, and you
+  do not see theirs.
+- A tool or connected system works for them only when you may use it too.
+- They cannot change, share or delete the agent. When you change it, they use the new version.
+
+To stop sharing, open **Share** again, remove the person or group, and select **Save**.
+
+An agent is paused for the others when you lose the permission to use or share agents, or when your
+account is removed. They still see it, but cannot chat with it.
+
+## Use an agent your organization provides
+
+Your administrator can provide agents to your group. You find them on your **Agents** page under
+**Provided for you**, labelled **Provided**.
+
+- A provided agent runs as you, with your rights and connections.
+- Your chats and memory with it are your own. Nobody else sees them.
+- Only an administrator changes it.
+- Under **Your settings** you may change the fields the administrator left open, such as the
+  model. A change applies only to your own chats.
+
+![A provided agent with your own settings](assets/screenshots/agents-provided-settings.png)
 
 ## For administrators
 
@@ -283,6 +338,30 @@ Agents. Each check is one extra model call on the chat's model, charged to the p
 When you switch the preview off again, agents keep the setting and their owners can still edit
 it, but their chats run without a plan, as agents that decide their own steps, until you switch it
 on again.
+
+### Provide an agent to groups
+
+You can provide an agent to whole groups, so that everyone in them gets a ready-made agent. You
+need **Publish agents** under **Admin → Groups**; admin access includes it. For now, the
+**Admin → Agents** page also needs admin access: a group with only **Publish agents** cannot open
+the admin area and provides agents through the API (`/api/admin/agents`).
+
+1. Open **Admin → Agents** and select **Provide an agent**.
+2. Fill in the agent as you would your own: name, goal, instructions, model and what it can use.
+3. Under **Who can use it**, select the groups that get it.
+4. Under **What people may change for themselves**, switch on **Model** or **Use skills** if people
+   may change them for their own chats.
+5. Select **Create agent**.
+
+![Groups and open fields of a provided agent](assets/screenshots/agents-provide-form.png)
+
+A provided agent runs as the person who uses it: with their rights, their connections and their
+own chats and memory. Their usage counts as theirs in the usage reports. A provided agent cannot
+follow a fixed workflow, because a workflow belongs to one person.
+
+A provided agent belongs to your installation, not to you: it stays when the person who provided it
+is deleted. When you delete it, the chats people had with it stay in their chat history. Their
+memory and settings of it are deleted, and scheduled tasks that ran as it are paused.
 
 How many agents a person may have, and how many earlier versions of an agent are kept, is set in
 the [platform configuration](platform.md#agents).

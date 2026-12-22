@@ -555,6 +555,34 @@ describe('webhook detector: where guardrails check', () => {
     assert.equal(asked[0].context.modelId, 'gpt-cloud');
   });
 
+  it('asks no service for a check that records nothing (a failover candidate vetted)', async () => {
+    const guardrail = webhookGuardrail({ url: 'https://dlp.example/check' });
+    const asked = [];
+    const guardrails = createContentGuardrails({
+      resolve: stage => (stage === 'input' ? [guardrail] : []),
+      secrets: () => [],
+      record: async () => 0,
+      offThread: null,
+      configIdentity: () => 'one',
+      callWebhook: async (detector, request) => {
+        asked.push(request);
+        return [{ part: 'userMessage', kind: 'flagged', detector: 'webhook', start: 0, end: 5 }];
+      }
+    });
+    const call = {
+      messages: [{ role: 'user', content: 'Kunde K-4711' }],
+      model: { id: 'gpt-cloud' },
+      language: 'en'
+    };
+    assert.deepEqual(await guardrails.checkInput({ ...call, record: false }), { verdict: 'pass' });
+    assert.equal(asked.length, 0, 'nothing leaves iHub for a vetting check');
+    // The message really sent is checked by the service, with no kept answer.
+    await assert.rejects(Promise.resolve(guardrails.checkInput(call)), {
+      code: 'GUARDRAIL_BLOCKED'
+    });
+    assert.equal(asked.length, 1);
+  });
+
   it('lets the model call through when the service allows it', async () => {
     const guardrail = webhookGuardrail({ url: 'https://dlp.example/check' });
     const guardrails = createContentGuardrails({

@@ -496,7 +496,9 @@ class RequestBuilder {
     offersFollowUps = false,
     offersNotify = false,
     routing = null,
-    acceptedFailover = null
+    acceptedFailover = null,
+    failoverAuto = false,
+    failoverLevel = null
   }) {
     try {
       const { data: apps } = configCache.getApps();
@@ -510,9 +512,10 @@ class RequestBuilder {
       // (`configCache.getAppForRequest`). Only the interactive chat route
       // passes it, built from the signed-in user and never from the request
       // body: that is how a content admin tries an unpublished app. Every
-      // other caller (scheduled tasks, MCP, A2A, the inference API) leaves it out and gets the lookup in the published apps above,
-      // where an unpublished app does not exist. An app with another id is
-      // not used.
+      // other caller (MCP, A2A, the inference API, a scheduled task of an app) leaves it out and gets the lookup in the published apps above,
+      // where an unpublished app does not exist. A workflow step and a
+      // scheduled task that runs as an agent hand in the app they built
+      // themselves on the server. An app with another id is not used.
       const configuredApp =
         resolvedApp && sameAppId(resolvedApp.id, appId)
           ? resolvedApp
@@ -1018,6 +1021,10 @@ class RequestBuilder {
           routing: routing || null,
           // An accepted failover offer: which model this one replaces (#4516).
           failover: acceptedFailover || null,
+          // The person chose "every time in this chat" on an earlier offer.
+          failoverAuto: failoverAuto === true,
+          // Enforce mode: the chat's level, which a model taking over must be cleared for.
+          failoverLevel: typeof failoverLevel === 'string' ? failoverLevel : null,
           llmMessages,
           tools,
           toolSearch,

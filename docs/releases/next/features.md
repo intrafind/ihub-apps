@@ -141,6 +141,9 @@ again. Set the mode to `auto`, and iHub switches on its own and says so in **Abo
 
 - Only models cleared for the same level take over, and an internal model never fails over to an
   external one.
+- A model is offered only when the user's usage limit and the guardrails for it let the message
+  through.
+- Users can tick **Every time in this chat**, and later failovers in that chat happen on their own.
 - Models that keep failing are skipped for a minute.
 
 **Automatic** switches among the models it may pick, with no list. For a model picked by hand,
@@ -1115,12 +1118,15 @@ export certificates. You no longer need OpenSSL to convert it to PEM files first
 People can now create agents of their own under **Agents** in the sidebar. An agent has a name, a
 goal and instructions. Every chat with it starts from those and from what it remembers.
 
-- An agent runs as the person who created it, with their rights and connections. Nobody else sees it.
+- An agent runs as the person who created it, with their rights and connections. Nobody else sees it unless they share it.
+- **Share** on the agent's page gives people or groups **Can use**. They find it under **Shared with you** and chat with it as themselves, with their own chats and memory. Only the owner changes it. Admins choose who may share under **Admin → Groups** (**Share agents**).
 - Its page shows what each chat ended with (**Done**, **Nothing to do**, **Blocked**, **Needs attention**), what is still open, and the chats that wait for you.
 - Its **Memory** can be read and changed.
 - For a task of several steps, the agent keeps a to-do list. The answer's activity shows it as a checklist of what is done, in progress and open.
 - An agent can follow a fixed procedure: one of your workflows, at the version you chose. Every message starts the workflow.
 - Under **What it can use**, an agent gets web search, files, projects, skills and connected systems, with only the actions you switch on.
+- Admins can provide agents to groups under **Admin → Agents** (permission **Publish agents**; the page itself needs admin access for now). People in those groups find them under **Provided for you**, run them as themselves, and may change the model or skills for their own chats if the admin allows it.
+- A scheduled task can run as an agent: **Run as an agent** on the task. Each run is a new chat of the agent that knows how the last run ended, and the agent's **Scheduled** tab lists the tasks. **Detach** goes back to the app.
 
 To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
 only that group **Use agents** under **Admin → Groups**.

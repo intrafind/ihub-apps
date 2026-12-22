@@ -9,6 +9,8 @@
  * converts between the form's flat state and the schedule object, and formats
  * times for display.
  */
+import { isAgentId } from '../../../../../shared/agentDefinition.js';
+import { agentChatPath } from '../../agents/utils/agentRoutes';
 import { abortCauseText } from '../../../shared/utils/abortCause';
 
 export const SCHEDULE_TYPES = [
@@ -328,7 +330,10 @@ export function attentionRunIdOf(run) {
 }
 
 export function runChatLink(appId, chatId) {
-  return appId && chatId ? `/apps/${appId}/c/${chatId}` : null;
+  if (!appId || !chatId) return null;
+  // A run as an agent (`agt_…`) opened in the agent's chat.
+  if (isAgentId(appId)) return agentChatPath(appId, chatId);
+  return `/apps/${appId}/c/${chatId}`;
 }
 
 /** The API error's message, or a fallback. */

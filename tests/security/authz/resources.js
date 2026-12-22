@@ -1352,6 +1352,10 @@ export const FIXED_IDS = {
  * its parameter, or exercising it needs an external system.
  */
 export const EXEMPT_ROUTES = {
+  'GET /api/agents/:agentId/settings':
+    'Exists only on provided agents, which belong to nobody: 404 for every caller of a personal agent, owner too; server/tests/agents-provided.test.js covers who reaches them',
+  'PUT /api/agents/:agentId/settings':
+    'Exists only on provided agents, which belong to nobody: 404 for every caller of a personal agent, owner too; server/tests/agents-provided.test.js covers who reaches them',
   'GET /api/routing-reviews/:reviewId':
     "An approval request exists only in enforce mode, which this server does not run; someone else's request reads as 404 in server/tests/routing/reviews.test.js",
   'POST /api/routing-reviews/:reviewId/_withdraw':

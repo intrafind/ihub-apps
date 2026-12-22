@@ -393,7 +393,8 @@ describe('the scan after a user deletion', () => {
         'agent-memory',
         'agent-chat-text',
         'agent-member-memory',
-        'agent-shares'
+        'agent-shares',
+        'agent-user-settings'
       ],
       async owner => {
         const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
@@ -433,6 +434,17 @@ describe('the scan after a user deletion', () => {
           actor: person(owner),
           memberId: owner
         });
+        // A provided agent the user published and set a model of their own on.
+        const { PROVIDED_OWNER } = await import('../services/agents/AgentRepository.js');
+        const { getAgentUserSettingsStore } =
+          await import('../services/agents/agentUserSettings.js');
+        const provided = await agents.create({
+          owner: PROVIDED_OWNER,
+          actor: person(owner),
+          content,
+          provided: { userSettableFields: ['model'] }
+        });
+        await getAgentUserSettingsStore().put(provided.id, owner, { model: 'house-model' });
       }
     );
     defineSeed('workflow-triggers', async owner => {

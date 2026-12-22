@@ -128,6 +128,28 @@ describe('checkInput with a long request', () => {
     assert.ok(ticks >= 3, `the event loop ran ${ticks} times during the check`);
   });
 
+  it('records nothing for a check with record: false, and a later call still records', () => {
+    const recorded = [];
+    const guardrails = make({
+      record: async ({ results }) => {
+        recorded.push(results.length);
+        return results.length;
+      }
+    });
+    const blocked = { ...call(`key ${SECRET}`), runId: 'run-1' };
+    assert.throws(
+      () => guardrails.checkInput({ ...blocked, record: false }),
+      error => error.code === 'GUARDRAIL_BLOCKED'
+    );
+    assert.deepEqual(recorded, [], 'a vetting check is not recorded');
+    // Not remembered either: the call that is really sent is checked and recorded.
+    assert.throws(
+      () => guardrails.checkInput(blocked),
+      error => error.code === 'GUARDRAIL_BLOCKED'
+    );
+    assert.equal(recorded.length, 1);
+  });
+
   it('refuses a long request that a blocking guardrail finds something in', async () => {
     await assert.rejects(
       make().checkInput(call(longText(OFF_THREAD_MIN_CHARS + 10, SECRET))),

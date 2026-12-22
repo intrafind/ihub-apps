@@ -687,7 +687,13 @@ export function chatFailoverPlan(turn) {
       tools: Array.isArray(turn.loopTools) && turn.loopTools.length > 0
     }),
     // An offer the person accepted never moves on to a third model by itself.
+    // "Every time in this chat" starts with the next turn: the retry the person
+    // accepted stays on the model they named.
     askOnly: turn.failover?.mode === 'ask' && !turn.routing,
+    // Enforce mode: an approval or a way out never extends to a backup.
+    level: turn.failoverLevel || null,
+    // "Every time in this chat": the person's choice on an earlier offer.
+    autoForChat: turn.failoverAuto === true,
     // Called once the model that took over answers, not when it is picked.
     onSwitch: ({ to, reason, mode }) => {
       turn.failover = {
@@ -1117,7 +1123,9 @@ export class ChatHost {
       integrationSearches = {},
       toolSelection = null,
       routing = null,
-      failover = null
+      failover = null,
+      failoverAuto = false,
+      failoverLevel = null
     } = prep;
     const persist = persistence?.repository ? persistence : null;
     // The run limits of the turn: whether a person waits for it, and what
@@ -1131,6 +1139,10 @@ export class ChatHost {
       routing: publicRouting(routing),
       // An accepted failover offer: the answer says which model it replaced.
       ...(failover?.model ? { failover } : {}),
+      // "Every time in this chat": failovers of this chat switch on their own.
+      ...(failoverAuto === true ? { failoverAuto: true } : {}),
+      // Enforce mode: a model taking over is cleared for the chat's level.
+      ...(typeof failoverLevel === 'string' ? { failoverLevel } : {}),
       chatId,
       messageId,
       activatedSkills,

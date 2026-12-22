@@ -27,11 +27,18 @@
  * | `GET /api/agents/{agentId}/feed` | `{ items, nextCursor }`: what the agent's runs ended with |
  * | `GET /api/agents/{agentId}/memory` | the agent's memory |
  * | `PUT /api/agents/{agentId}/memory` | the memory after the change |
+ * | `GET /api/agents/{agentId}/settings` | the caller's own settings of a provided agent |
+ * | `PUT /api/agents/{agentId}/settings` | the settings after the change |
  * | `GET /api/agents/share-targets` | `{ allowed, users, groups }` the caller may share an agent with |
  * | `PUT /api/agents/{agentId}/shares` | the agent with its new `shares` |
  *
  * Chats, feed and memory are the caller's own: the owner's for the owner, and
  * their own for someone the agent is shared with.
+ *
+ * A provided agent (published under `/api/admin/agents`) is listed for the
+ * people in its access groups with `access: 'provided'`; each runs it as
+ * themselves, with their own chats, memory and settings, and nobody changes
+ * it here.
  *
  * A message to an agent chat goes through `POST /api/chats/{chatId}/messages`
  * with the agent's id as `appId`, like any chat.
@@ -80,6 +87,7 @@ import { getWorkflowStateRepository } from '../services/workflow/WorkflowStateRe
 import { getAgentChatIndex } from '../services/agents/agentChats.js';
 import { getAgentMemoryStore, MAX_MEMORY_CHARS } from '../services/agents/agentMemory.js';
 import { deleteAgentWithData } from '../services/agents/agentDeletion.js';
+import { getAgentUserSettingsStore } from '../services/agents/agentUserSettings.js';
 import { stripHiddenCharacters } from '../validators/userAppSchema.js';
 import {
   AGENT_SHARE_TARGETS,
@@ -167,6 +175,10 @@ function viewFor(agent, permissions) {
   };
   if (permissions.isOwner) body.shares = sharesView(agent);
   else body.runsAs = 'user';
+  if (permissions.access === 'provided') {
+    body.provided = true;
+    body.userSettableFields = [...(agent.userSettableFields || [])];
+  }
   return body;
 }
 
@@ -315,6 +327,25 @@ function contentKeysOf(body) {
   return Object.fromEntries(
     AGENT_CONTENT_KEYS.filter(key => body[key] !== undefined).map(key => [key, body[key]])
   );
+}
+
+/** The body of `PUT /api/agents/{agentId}/settings`. */
+const userSettingsSchema = z
+  .object({
+    model: z.string().min(1).max(200).nullable().optional(),
+    skills: z.boolean().optional()
+  })
+  .strict();
+
+/** The caller's own settings of a provided agent, with the fields left open to them. */
+function userSettingsView(agent, values) {
+  const open = [...(agent.userSettableFields || [])];
+  return {
+    userSettableFields: open,
+    values: Object.fromEntries(
+      open.filter(field => values?.[field] !== undefined).map(field => [field, values[field]])
+    )
+  };
 }
 
 /** The body of `POST /api/agents/{agentId}/chats`. */
@@ -822,6 +853,69 @@ export default function registerAgentRoutes(app) {
       summary: `update ${permissions.isOwner ? 'memory' : 'own memory'} of agent ${agent.id} (version ${memory.version})`
     });
     res.json(memoryView(memory));
+  });
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/settings:
+   *   get:
+   *     summary: The caller's own settings of a provided agent
+   *     description: >-
+   *       Answers `{ userSettableFields, values }`: the fields the publisher left open (`model`, `skills`) and the caller's own values for them (`null` or missing: the agent's own). 404 `NOT_FOUND` for an agent that is not provided.
+   *     tags:
+   *       - Agents
+   *   put:
+   *     summary: Replace the caller's own settings of a provided agent
+   *     description: >-
+   *       Body: `model` (a model id the caller may use, or `null` for the agent's own) and `skills` (boolean), each only when the publisher left it open; anything else is 400 `VALIDATION_FAILED`. Answers like `GET`.
+   *     tags:
+   *       - Agents
+   */
+  app.get(buildServerPath(`${base}/:agentId/settings`), ...idGate, async (req, res) => {
+    const { repo } = requireAgents(req);
+    const { agent, permissions } = await loadVisible(req, repo);
+    if (permissions.access !== 'provided') {
+      throw new ServiceError('NOT_FOUND', 'This agent has no settings of your own');
+    }
+    const values = await getAgentUserSettingsStore().get(agent.id, String(req.user.id));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(userSettingsView(agent, values));
+  });
+
+  app.put(buildServerPath(`${base}/:agentId/settings`), ...idGate, async (req, res) => {
+    const { repo } = requireAgents(req);
+    const { agent, permissions } = await loadVisible(req, repo);
+    if (permissions.access !== 'provided') {
+      throw new ServiceError('NOT_FOUND', 'This agent has no settings of your own');
+    }
+    const body = userSettingsSchema.parse(req.body || {});
+    const open = new Set(agent.userSettableFields || []);
+    const closed = Object.keys(body).filter(field => !open.has(field));
+    if (closed.length > 0) {
+      throw new ServiceError('VALIDATION_FAILED', 'This field is not yours to change', {
+        details: closed.map(path => ({
+          path,
+          code: 'NOT_ALLOWED',
+          message: 'This field is not yours to change'
+        }))
+      });
+    }
+    if (body.model) assertUsable({ model: body.model }, req.user);
+    const store = getAgentUserSettingsStore();
+    if (!store.isAvailable())
+      throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
+    const values = await store.put(agent.id, String(req.user.id), {
+      ...(body.model !== undefined && body.model !== null ? { model: body.model } : {}),
+      ...(body.skills !== undefined ? { skills: body.skills } : {})
+    });
+    logAudit({
+      req,
+      action: 'update',
+      resource: 'agent',
+      resourceId: agent.id,
+      summary: `update own settings of provided agent ${agent.id}`
+    });
+    res.json(userSettingsView(agent, values));
   });
 
   /**

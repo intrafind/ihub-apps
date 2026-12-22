@@ -197,7 +197,7 @@ export default function registerScheduledTaskRoutes(app) {
    *     parameters:
    *       - in: query
    *         name: agentId
-   *         description: Only schedules that run as this agent (reserved; no schedule has one yet)
+   *         description: Only schedules that run as this agent
    *         schema:
    *           type: string
    *     responses:
@@ -227,6 +227,10 @@ export default function registerScheduledTaskRoutes(app) {
    *               instructions: { type: string }
    *               appId: { type: string }
    *               modelId: { type: string, nullable: true }
+   *               agentId:
+   *                 type: string
+   *                 nullable: true
+   *                 description: The agent the task runs as (one you own or that is shared with you); null detaches it, and the app is used again
    *               variables: { type: object }
    *               enabledTools: { type: array, items: { type: string }, nullable: true }
    *               websearchEnabled: { type: boolean, nullable: true }
@@ -371,6 +375,10 @@ export default function registerScheduledTaskRoutes(app) {
     res.json(task);
   });
 
+  const agentChangeNote = (before, after) => {
+    if ((before.agentId || null) === (after.agentId || null)) return '';
+    return after.agentId ? `; runs as agent ${after.agentId}` : '; no longer runs as an agent';
+  };
   const update = async (req, res) => {
     assertValidId(req.params.taskId, 'task');
     const before = await tasks.getTask(req.user, req.params.taskId, {
@@ -384,7 +392,7 @@ export default function registerScheduledTaskRoutes(app) {
       req,
       'update',
       task.id,
-      `Updated scheduled task "${task.name}"${tasks.toolChangeNote(before, task)}`
+      `Updated scheduled task "${task.name}"${tasks.toolChangeNote(before, task)}${agentChangeNote(before, task)}`
     );
     res.json(tasks.toPublicTask(task, { language: requestLanguage(req) }));
   };
