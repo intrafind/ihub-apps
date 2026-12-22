@@ -24,6 +24,7 @@ const KIND_LOOKS = {
   'project.added': { icon: 'folder', tone: 'neutral' },
   'project.documents_changed': { icon: 'folder', tone: 'neutral' },
   'project.default_app_changed': { icon: 'folder', tone: 'neutral' },
+  'review.requested': { icon: 'clipboard', tone: 'neutral' },
   'review.approved': { icon: 'shield-check', tone: 'success' },
   'review.rejected': { icon: 'shield-exclamation', tone: 'neutral' }
 };

@@ -12214,7 +12214,7 @@
         },
         "warnUpTo": "Bis zu dieser Stufe fragen, darüber sperren",
         "overrideGroups": "Gruppen, die trotzdem senden dürfen",
-        "overrideHelp": "Eine Gruppe pro Zeile. Experten in diesen Gruppen dürfen an ein nicht freigegebenes Modell senden. Jedes Mal wird mit der Nachricht und im Audit-Log gespeichert.",
+        "overrideHelp": "Experten in diesen Gruppen dürfen an ein nicht freigegebenes Modell senden. Jedes Mal wird mit der Nachricht und im Audit-Log gespeichert.",
         "reasonRequired": "Experten nach einem Grund fragen",
         "reviewEnabled": "Personen dürfen eine Freigabe anfragen",
         "reviewHelp": "Eine gesperrte Person kann den Chat teilen und bitten, das Modell für diesen Chat freizugeben. Es entscheiden Administratoren und die Prüfergruppen unten. Die Anfragen finden Sie unter Freigabeanfragen.",
@@ -12228,7 +12228,7 @@
         "name": "Name",
         "groups": "Gruppen, die prüfen",
         "groupsMissing": "Nennen Sie mindestens eine Gruppe oder entfernen Sie diese Prüfergruppe, um zu speichern.",
-        "groupsHelp": "Gruppen-IDs, eine pro Zeile. Es zählen nur direkte Mitglieder, nicht Mitglieder von Gruppen, die von ihr erben.",
+        "groupsHelp": "Wählen Sie Gruppen aus der Liste. Mitglieder von Gruppen, die von einer Gruppe erben, zählen mit.",
         "unknownLevel": "{{id}} (Stufe gibt es nicht)",
         "levels": "Stufen",
         "apps": "Apps (IDs)",
@@ -18341,6 +18341,7 @@
       "roleChanged": "Ihr Zugriff auf „{{projectName}}“ hat sich geändert"
     },
     "review": {
+      "requested": "Jemand bittet um die Freigabe von {{modelName}} für einen Chat",
       "approved": "{{modelName}} wurde für Ihren Chat freigegeben",
       "rejected": "{{modelName}} wurde für Ihren Chat nicht freigegeben"
     }

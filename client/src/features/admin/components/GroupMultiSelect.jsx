@@ -33,6 +33,8 @@ import Icon from '../../../shared/components/Icon';
  * @param {boolean} [props.commitOnBlur=false] - Add what is typed when the field loses focus,
  *   split at commas (`a,b` adds `a` and `b`), so a name typed without Enter or a comma is
  *   not lost when the admin clicks Save next
+ * @param {boolean} [props.invalid=false] - Mark the search field invalid (`aria-invalid`)
+ * @param {string} [props.describedBy] - Id of a hint or error that describes the field
  */
 function GroupMultiSelect({
   label,
@@ -47,7 +49,9 @@ function GroupMultiSelect({
   warnOnCustom = true,
   multiple = true,
   disabled = false,
-  commitOnBlur = false
+  commitOnBlur = false,
+  invalid = false,
+  describedBy
 }) {
   const { t } = useTranslation();
   const inputRef = useRef(null);
@@ -324,6 +328,8 @@ function GroupMultiSelect({
               showDropdown && activeIndex >= 0 ? `${id}-opt-${activeIndex}` : undefined
             }
             aria-autocomplete="list"
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedBy}
             autoComplete="off"
             disabled={disabled}
             value={searchTerm}

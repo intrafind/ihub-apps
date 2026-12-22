@@ -11660,7 +11660,7 @@
         },
         "warnUpTo": "Ask up to this level, block above",
         "overrideGroups": "Groups that may send anyway",
-        "overrideHelp": "One group per line. Experts in these groups may send to a model that is not approved. Each time is stored with the message and in the audit log.",
+        "overrideHelp": "Experts in these groups may send to a model that is not approved. Each time is stored with the message and in the audit log.",
         "reasonRequired": "Ask experts for a reason",
         "reviewEnabled": "People may ask for approval",
         "reviewHelp": "A blocked person can share the chat and ask for the model to be approved for that chat. Administrators and the reviewer groups below decide. You find the requests under Approval requests.",
@@ -11674,7 +11674,7 @@
         "name": "Name",
         "groups": "Groups that review",
         "groupsMissing": "Name at least one group, or remove this reviewer group, to save.",
-        "groupsHelp": "Group IDs, one per line. Only direct members count, not members of groups that inherit from it.",
+        "groupsHelp": "Pick groups from the list. Members of groups that inherit from a group count too.",
         "unknownLevel": "{{id}} (no such level)",
         "levels": "Levels",
         "apps": "Apps (IDs)",
@@ -18342,6 +18342,7 @@
       "roleChanged": "Your access to \"{{projectName}}\" changed"
     },
     "review": {
+      "requested": "Someone asked for {{modelName}} to be approved for a chat",
       "approved": "{{modelName}} was approved for your chat",
       "rejected": "{{modelName}} was not approved for your chat"
     }
