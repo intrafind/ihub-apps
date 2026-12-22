@@ -178,8 +178,7 @@ test('the router picks the cleared model for an IBAN and stays there', async t =
     level: 'confidential',
     because: 'rule',
     kinds: ['iban'],
-    sticky: false,
-    route: { id: null, source: 'default' }
+    sticky: false
   });
   const { messages } = await getChatRepository().getMessages(chatId);
   const answer = messages.filter(message => message.role === 'assistant').at(-1);

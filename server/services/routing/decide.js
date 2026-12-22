@@ -105,7 +105,7 @@ export function isRoutable(levels, model, level, needs = {}) {
  * @param {string|null} [input.preferredModel] - The app's preferred model
  * @param {{source: string, models: string[]}|null} [input.route] - The turn's route
  *   (`routes.js` `chooseRoute`); none is the default route without models
- * @returns {{modelId: string, sticky: boolean, eligible: string[]}|{refusal: string, eligible: []}}
+ * @returns {{modelId: string, sticky: boolean, fromRoute?: boolean, eligible: string[]}|{refusal: string, eligible: []}}
  */
 export function decideRoute({
   levels,
@@ -128,9 +128,14 @@ export function decideRoute({
   const listed = routeModels.find(has);
   // A route without an eligible model of its own does not move the chat either.
   if (has(lastModelId) && (!moves || !listed || routeModels.includes(lastModelId))) {
-    return { modelId: lastModelId, sticky: true, eligible: ids };
+    return {
+      modelId: lastModelId,
+      sticky: true,
+      fromRoute: routeModels.includes(lastModelId),
+      eligible: ids
+    };
   }
-  if (listed) return { modelId: listed, sticky: false, eligible: ids };
+  if (listed) return { modelId: listed, sticky: false, fromRoute: true, eligible: ids };
   const levelDefault = levelDefaults?.[level];
   if (has(levelDefault)) return { modelId: levelDefault, sticky: false, eligible: ids };
   const tierOf = model => TIER_ORDER[model.routing?.tier || 'standard'] ?? TIER_ORDER.standard;

@@ -130,6 +130,8 @@ export function lastRouteOf(history) {
  */
 export async function judgeChatTurn({ policy, models, messages, history, ...rest }) {
   if (!policy?.router?.judge?.enabled) return null;
+  // Without routes there is nothing to judge: not a missing judge model.
+  if ((policy.router.routes || []).length === 0) return null;
   if (matchPatternRoute(policy, messages)) return null;
   return askJudge({ policy, models, messages, currentRouteId: lastRouteOf(history), ...rest });
 }
@@ -212,8 +214,10 @@ export function routeChatTurn({
       kinds,
       sticky: decided.sticky,
       // The kind of request: the route's id (null for the default route) and
-      // where it came from; the judge's result when it was asked.
-      route: { id: route.id, source: route.source },
+      // where it came from, only when the model came from the route's list;
+      // About this answer must not name a route that did not pick the model.
+      // The judge's result when it was asked.
+      ...(decided.fromRoute ? { route: { id: route.id, source: route.source } } : {}),
       ...(judge ? { judge: judge.status } : {})
     }
   };
