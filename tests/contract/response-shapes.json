@@ -7406,6 +7406,9 @@
   "GET /api/runs/:runId/plan/revisions/:revision": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/runs/:runId/plan/steps/:stepId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/schedules": {
     "status": 200,
     "shape": {
