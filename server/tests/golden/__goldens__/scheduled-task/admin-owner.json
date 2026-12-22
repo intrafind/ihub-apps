@@ -566,7 +566,22 @@
       "settings": null,
       "status": "active",
       "title": "Release watch · <when>",
-      "titleSetByUser": false
+      "titleSetByUser": false,
+      "tokenUsage": {
+        "answers": {
+          "inputTokens": 50,
+          "outputTokens": 6
+        },
+        "helpers": {
+          "inputTokens": 0,
+          "outputTokens": 0
+        },
+        "subAgents": {
+          "count": 0,
+          "inputTokens": 0,
+          "outputTokens": 0
+        }
+      }
     },
     "messages": [
       {

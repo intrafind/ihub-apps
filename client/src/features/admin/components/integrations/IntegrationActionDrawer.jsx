@@ -48,6 +48,9 @@ const LINK_CLASS =
 const TEXT_BUTTON_CLASS =
   'rounded-sm px-1 text-xs font-medium text-indigo-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 dark:text-indigo-300';
 
+/** Where an integration's action can look: everywhere but the agent's own earlier chats. */
+const DECLARABLE_ORIGINS = ACTIVITY_ORIGINS.filter(origin => origin !== 'chats');
+
 /**
  * Where a value came from, as the admin reads it.
  * @param {Function} t
@@ -761,7 +764,7 @@ function IntegrationActionDrawer({
                     'The place the answer’s footer names. Only a web search is shown as a search of the web, so leave a directory or ticket system as a connected system.'
                   )}
                   value={detail.activity.origin || 'integration'}
-                  options={ACTIVITY_ORIGINS}
+                  options={DECLARABLE_ORIGINS}
                   optionLabel={activityOriginLabel}
                   disabled={busy}
                   onChange={value => saveActivity({ origin: value })}
