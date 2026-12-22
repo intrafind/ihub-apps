@@ -16251,7 +16251,8 @@
     "integrationOn": "Integration · on in this chat",
     "integrationOff": "Integration · switch on for this chat",
     "myWorkflow": "My workflows",
-    "sharedWorkflow": "Shared with you"
+    "sharedWorkflow": "Shared with you",
+    "agent": "Agent · hand this chat over"
   },
   "chatArtifacts": {
     "title": "Artifacts",

@@ -16250,7 +16250,8 @@
     "integrationOn": "Integration · in diesem Chat an",
     "integrationOff": "Integration · für diesen Chat einschalten",
     "myWorkflow": "Meine Workflows",
-    "sharedWorkflow": "Mit Ihnen geteilt"
+    "sharedWorkflow": "Mit Ihnen geteilt",
+    "agent": "Agent · diesen Chat übergeben"
   },
   "chatArtifacts": {
     "title": "Artefakte",

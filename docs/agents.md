@@ -170,6 +170,10 @@ work in a chat of its own.
 
 ![Handing a chat over to an agent](assets/screenshots/agent-handoff-dialog.png)
 
+You can also start from the message box. Write what the agent should do, then type `@` and the
+start of the agent's name. Select the agent in the list. The same dialog opens, with the agent
+chosen and your text as the task.
+
 The agent gets a copy of the conversation as it was when you handed it over. Files and pictures
 are not copied. The line above the agent's chat says **Handed over** and links to the chat it came
 from. Your chat stays as it is, and you can go on with it.

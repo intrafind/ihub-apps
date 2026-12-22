@@ -36,9 +36,11 @@ export function handoffTargets(agents) {
  *
  * @param {Object} props
  * @param {string} props.chatId - The chat to hand over.
+ * @param {string} [props.initialAgentId] - The agent chosen already (`@agent` in the input).
+ * @param {string} [props.initialTask] - What was typed after it, as the task.
  * @param {() => void} props.onClose
  */
-export default function HandoffDialog({ chatId, onClose }) {
+export default function HandoffDialog({ chatId, initialAgentId, initialTask, onClose }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const announce = useAnnounce();
@@ -47,7 +49,7 @@ export default function HandoffDialog({ chatId, onClose }) {
   const errorId = useId();
   const [agents, setAgents] = useState(null);
   const [selected, setSelected] = useState('');
-  const [task, setTask] = useState(() => t('agents.handoff.defaultTask'));
+  const [task, setTask] = useState(() => initialTask?.trim() || t('agents.handoff.defaultTask'));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -58,7 +60,9 @@ export default function HandoffDialog({ chatId, onClose }) {
         if (!alive) return;
         const targets = handoffTargets(items);
         setAgents(targets);
-        if (targets.length === 1) setSelected(targets[0].id);
+        if (initialAgentId && targets.some(agent => agent.id === initialAgentId)) {
+          setSelected(initialAgentId);
+        } else if (targets.length === 1) setSelected(targets[0].id);
       })
       .catch(err => {
         if (!alive) return;
@@ -70,7 +74,7 @@ export default function HandoffDialog({ chatId, onClose }) {
     return () => {
       alive = false;
     };
-  }, [t, announce]);
+  }, [t, announce, initialAgentId]);
 
   const submit = async event => {
     event.preventDefault();
