@@ -117,7 +117,7 @@ export default function AgentNotesPanel({ agentId, memory, onChange, api = {} })
 
   function saveNotes(event) {
     event.preventDefault();
-    run(
+    void run(
       () => save(agentId, draft, notes.version),
       t('agents.notes.saved'),
       t('agents.notes.saveFailed')
@@ -125,7 +125,7 @@ export default function AgentNotesPanel({ agentId, memory, onChange, api = {} })
   }
 
   function approveProposal(proposal, body) {
-    run(
+    void run(
       () => approve(agentId, proposal.id, body),
       t('agents.notes.approved'),
       t('agents.notes.decideFailed')
@@ -133,7 +133,7 @@ export default function AgentNotesPanel({ agentId, memory, onChange, api = {} })
   }
 
   function rejectProposal(proposal) {
-    run(
+    void run(
       async () => {
         await reject(agentId, proposal.id);
         return { ...memory, proposals: proposals.filter(item => item.id !== proposal.id) };
