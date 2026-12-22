@@ -200,6 +200,8 @@ found, such as an IBAN. You find it under **Admin → Models → Approval reques
 - **Approve for this chat** lets the chat use the model for 7 days. The user sends again.
 - **Reject** with a reason from a list, and a note if you like.
 
+When notifications are on, the user is told about the decision in the bell.
+
 Another administrator decides your own requests. Every view and decision is in the audit log. The
 copy is deleted 30 days after the decision, or sooner when the user withdraws or deletes the chat.
 

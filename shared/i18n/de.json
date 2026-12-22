@@ -17939,6 +17939,10 @@
       "defaultAppChanged": "Die Standard-App von „{{projectName}}“ hat sich geändert",
       "added": "Sie können jetzt „{{projectName}}“ nutzen",
       "roleChanged": "Ihr Zugriff auf „{{projectName}}“ hat sich geändert"
+    },
+    "review": {
+      "approved": "{{modelName}} wurde für Ihren Chat freigegeben",
+      "rejected": "{{modelName}} wurde für Ihren Chat nicht freigegeben"
     }
   },
   "agents": {
