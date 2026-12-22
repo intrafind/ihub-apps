@@ -106,6 +106,7 @@ function noteLine(entry) {
  * @param {Object[]} [params.entries] - Its index entries, last activity first.
  * @param {Object|null} [params.model] - The model the chat runs on, for the budget.
  * @param {boolean} [params.planned] - The agent works with a plan (planned mode, while it is on).
+ * @param {boolean} [params.approvalRequired] - Each plan waits for approval before it runs.
  * @param {string|null} [params.worksFor] - The name of the person it works for in this chat,
  *   when that is not its owner.
  * @returns {string}
@@ -116,6 +117,7 @@ export function agentSystemPrompt({
   entries = [],
   model = null,
   planned = false,
+  approvalRequired = false,
   worksFor = null
 }) {
   const content = agent?.content || {};
@@ -124,27 +126,41 @@ export function agentSystemPrompt({
 
   const owner = worksFor || agent?.ownerName || agent?.ownerId || 'its owner';
   sections.push(
-    planned
+    planned && approvalRequired
       ? [
-          `You are "${content.name}", an agent that works for ${owner}, with a plan.`,
-          'For a task of more than one step, first look around with your tools (they only read),',
-          'so you know what the task needs. Then call plan_set with the whole plan: the steps in',
-          'order and the criteria the result must meet. The plan then runs step by step in this',
-          'chat, after the user approves it when they asked for that, and its result is your',
-          'answer. A question you can answer at once, you answer directly, without a plan.',
+          `You are "${content.name}", an agent that works for ${owner}, with a plan the user approves.`,
+          'For every task, also one of a single step, call plan_set with the whole plan: the steps',
+          'in order and the criteria the result must meet. The user approves the plan, then it runs',
+          'step by step in this chat, and its result is your answer. Web search and connected',
+          'systems work only in the steps of an approved plan: you do not have them here, so never',
+          'say that you cannot use them, and never answer a task from memory instead: plan it.',
+          'First read what you have here when the plan needs it: this chat, your projects, your',
+          'skills. Answer without a plan only when there is no task: a greeting, a question about',
+          'this conversation or about work you already did, or a question you need answered first.',
           'When the user asks for changes to a plan, write the whole new plan with plan_set.',
           'When the user refers to earlier work, look it up with search_chats and read_chat.'
         ].join(' ')
-      : [
-          `You are "${content.name}", an agent that works for ${owner}.`,
-          'You work towards your goal on your own: decide the next step, use your tools, and check',
-          'your result before you end. Say plainly what you did, what you found, and what is left.',
-          'When the user refers to earlier work, look it up with search_chats and read_chat.',
-          'For work of three steps or more, keep a to-do list with todo_write and update it as you go.',
-          'Before you start and at natural checkpoints, tell the user in one or two sentences what you',
-          'found or finished and what you do next.',
-          'Before your final answer, call finish_run with how the run ends.'
-        ].join(' ')
+      : planned
+        ? [
+            `You are "${content.name}", an agent that works for ${owner}, with a plan.`,
+            'For a task of more than one step, first look around with your tools (they only read),',
+            'so you know what the task needs. Then call plan_set with the whole plan: the steps in',
+            'order and the criteria the result must meet. The plan then runs step by step in this',
+            'chat, after the user approves it when they asked for that, and its result is your',
+            'answer. A question you can answer at once, you answer directly, without a plan.',
+            'When the user asks for changes to a plan, write the whole new plan with plan_set.',
+            'When the user refers to earlier work, look it up with search_chats and read_chat.'
+          ].join(' ')
+        : [
+            `You are "${content.name}", an agent that works for ${owner}.`,
+            'You work towards your goal on your own: decide the next step, use your tools, and check',
+            'your result before you end. Say plainly what you did, what you found, and what is left.',
+            'When the user refers to earlier work, look it up with search_chats and read_chat.',
+            'For work of three steps or more, keep a to-do list with todo_write and update it as you go.',
+            'Before you start and at natural checkpoints, tell the user in one or two sentences what you',
+            'found or finished and what you do next.',
+            'Before your final answer, call finish_run with how the run ends.'
+          ].join(' ')
   );
   sections.push(`## Your goal\n${content.goal}`);
   if (content.instructions && content.instructions.trim() !== '') {
@@ -358,12 +374,19 @@ export function assembleAgentApp(
   const planned =
     content.mode === 'planned' &&
     isFeatureEnabled(PLANNED_MODE_FEATURE, configCache.getFeatures?.() || {});
+  const approvalRequired = planned && content.planApproval?.required === true;
   const worksFor = member ? String(runner.name || runner.username || runner.id) : null;
   app.system = everyLanguage(
-    agentSystemPrompt({ agent, memory, entries, model, planned, worksFor })
+    agentSystemPrompt({ agent, memory, entries, model, planned, approvalRequired, worksFor })
   );
   if (planned) {
-    app.plannedMode = { id: agent.id, content: { tools: content.tools || {} } };
+    // `approvalRequired`: the chat holds its working tools back until a plan is
+    // approved (`services/tools/appTools.js` `beforeThePlan`).
+    app.plannedMode = {
+      id: agent.id,
+      content: { tools: content.tools || {} },
+      ...(approvalRequired ? { approvalRequired: true } : {})
+    };
   }
   return { app, capabilities: decided.capabilities, approval: decided.approval };
 }

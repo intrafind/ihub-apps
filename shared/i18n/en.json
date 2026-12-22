@@ -18325,6 +18325,7 @@
         "planned": "With a plan",
         "plannedHint": "The agent looks around first, writes a plan of steps with the criteria the result must meet, and then works through it.",
         "approvalRequired": "Ask me to approve each plan before it runs",
+        "approvalRequiredHint": "The agent searches the web and uses connected systems only after you approve its plan.",
         "approvalCoversChanges": "My approval also covers changes the agent makes while the plan runs",
         "approvalCoversChangesHint": "The agent can change steps that have not started yet without asking you again.",
         "approvalFixedHint": "A plan runs as you approved it: the agent cannot change it while it runs.",
