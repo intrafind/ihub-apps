@@ -28,11 +28,12 @@
  * @module services/run/assemble/fromAgent
  */
 
-import { personalAppBase } from '../../../../shared/userAppContent.js';
+import { NO_MODEL_AVAILABLE_ID, personalAppBase } from '../../../../shared/userAppContent.js';
 import configCache from '../../../configCache.js';
 import { isFeatureEnabled } from '../../../featureRegistry.js';
 import { PLANNED_MODE_FEATURE } from '../../agents/planToolIds.js';
 import { effectiveUserApp } from '../../userApps/ceiling.js';
+import { canUserAccessResource } from '../../../utils/authorization.js';
 
 /** Characters per token for the budget. */
 export const CHARS_PER_TOKEN = 4;
@@ -295,6 +296,24 @@ export function assembleAgentApp(
   ]) {
     if (decided.app[key] !== undefined) app[key] = decided.app[key];
   }
+  const member = Boolean(runner) && String(runner.id) !== String(agent.ownerId);
+  // Someone the owner shared the agent with picks only among the models the
+  // owner may use too: the owner's instructions go to the model either way.
+  // The ceiling already cut a list the agent names; without one, the chat
+  // would offer every model the member may use.
+  if (member && !(Array.isArray(app.allowedModels) && app.allowedModels.length > 0)) {
+    const both = (catalog?.models || [])
+      .filter(
+        entry =>
+          entry?.id &&
+          entry.enabled !== false &&
+          (entry.modelType || 'chat') === 'chat' &&
+          canUserAccessResource(owner, 'models', entry.id) &&
+          canUserAccessResource(runner, 'models', entry.id)
+      )
+      .map(entry => entry.id);
+    app.allowedModels = both.length > 0 ? both : [NO_MODEL_AVAILABLE_ID];
+  }
   app.inputMode = { ...app.inputMode, type: 'multiline' };
   app.allowEmptyContent = false;
   app.name = everyLanguage(content.name);
@@ -313,10 +332,7 @@ export function assembleAgentApp(
   const planned =
     content.mode === 'planned' &&
     isFeatureEnabled(PLANNED_MODE_FEATURE, configCache.getFeatures?.() || {});
-  const worksFor =
-    runner && String(runner.id) !== String(agent.ownerId)
-      ? String(runner.name || runner.username || runner.id)
-      : null;
+  const worksFor = member ? String(runner.name || runner.username || runner.id) : null;
   app.system = everyLanguage(
     agentSystemPrompt({ agent, memory, entries, model, planned, worksFor })
   );
