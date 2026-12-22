@@ -70,7 +70,11 @@ export function routingWarnings(policy, models) {
   for (const conflict of crossCheckExamples(policy)) {
     warnings.push({ code: 'EXAMPLE_MATCHES_OTHER_ROUTE', ...conflict });
   }
-  if (policy?.mode === 'route') {
+  // A level without a model refuses messages wherever routing is on: the
+  // global mode, or one app switched to it while the rest only observes.
+  const routes =
+    policy?.mode === 'route' || Object.values(policy?.appModes || {}).includes('route');
+  if (routes) {
     for (const row of routingCoverage(policy, models)) {
       if (row.models.length === 0) warnings.push({ code: 'LEVEL_WITHOUT_MODEL', level: row.level });
     }
@@ -88,7 +92,18 @@ export function routingWarnings(policy, models) {
   for (const route of policy?.router?.routes || [])
     unknown(`router.routes.${route.id}`, route.models);
   const judgeId = policy?.router?.judge?.enabled ? policy.router.judge.modelId : null;
-  if (judgeId) unknown('router.judge', [judgeId]);
+  if (judgeId) {
+    unknown('router.judge', [judgeId]);
+    // The judge reads a message before its level counts, so it must be
+    // cleared for the highest level; otherwise it is never asked.
+    const judge = chatModels(models).find(
+      model => model.id.toLowerCase() === String(judgeId).toLowerCase()
+    );
+    const top = policy.levels?.at(-1)?.id;
+    if (judge && top && !isClearedFor(policy.levels, judge, top)) {
+      warnings.push({ code: 'JUDGE_NOT_CLEARED', modelId: judge.id, level: top });
+    }
+  }
   return warnings;
 }
 

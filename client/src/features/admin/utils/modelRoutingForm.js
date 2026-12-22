@@ -28,8 +28,9 @@ export function toggleIn(list, item) {
 }
 
 /**
- * A localized text with the text of one language replaced. English is filled
- * in too while it is empty, because it is the language every text falls back to.
+ * A localized text with the text of one language replaced. English follows
+ * along while it is empty or still the same as this language's text, because
+ * it is the language every text falls back to and the one the judge reads.
  *
  * @param {Object|string|undefined} value - `{ lang: text }`
  * @param {string} lang
@@ -38,8 +39,9 @@ export function toggleIn(list, item) {
  */
 export function setLocalized(value, lang, text) {
   const base = value && typeof value === 'object' ? { ...value } : {};
+  const mirrors = lang !== 'en' && (!base.en || base.en === base[lang]);
   base[lang] = text;
-  if (lang !== 'en' && !base.en) base.en = text;
+  if (mirrors) base.en = text;
   return base;
 }
 

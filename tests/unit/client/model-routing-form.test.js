@@ -29,6 +29,15 @@ describe('Admin → Models → Routing form helpers', () => {
     });
   });
 
+  it('keeps English in step while another language is typed, until it differs', () => {
+    let text = setLocalized(undefined, 'de', 'N');
+    for (const typed of ['Ne', 'Neu', 'Neue Art']) text = setLocalized(text, 'de', typed);
+    expect(text).toEqual({ de: 'Neue Art', en: 'Neue Art' });
+    text = setLocalized(text, 'en', 'New kind');
+    text = setLocalized(text, 'de', 'Neue Art von Anfrage');
+    expect(text).toEqual({ de: 'Neue Art von Anfrage', en: 'New kind' });
+  });
+
   it('makes a free id that is never the default route', () => {
     expect(routeIdFrom('Neue Ärt', [])).toBe('neue-art');
     expect(routeIdFrom('Other', [])).toBe('other-2');
