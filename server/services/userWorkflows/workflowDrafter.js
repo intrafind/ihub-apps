@@ -225,7 +225,8 @@ export async function draftSteps({
 }
 
 // ---------------------------------------------------------------------------
-// A whole workflow from a conversation (`POST /api/user-workflows/_draft`)
+// A whole workflow from a conversation (`POST /api/user-workflows/_draft`,
+// and `POST /api/workflows/_draft` for the workflows admins edit)
 // ---------------------------------------------------------------------------
 
 /** The line that tells a model, and the e2e model stub, to answer with a whole workflow. */
@@ -238,8 +239,16 @@ export const WORKFLOW_STEPS_MAX = 20;
 const NAME_MAX = 80;
 const DESCRIPTION_MAX = 300;
 const REPLY_MAX = 600;
-/** How much of a step's own words the model sees. */
-const SHOWN_TEXT_MAX = 300;
+/**
+ * How much of a step's own words the model sees: all it may write itself, so
+ * that a change of a long instruction starts from the whole of it. Past the
+ * budget of the outline the rest of the steps are shown short.
+ */
+const SHOWN_TEXT_MAX = TASK_MAX;
+const SHOWN_TEXT_SHORT = 300;
+const OUTLINE_BUDGET = 40_000;
+/** Ends the words of a step that the model sees only in part. */
+const CUT_MARK = ' […cut]';
 
 /** The instructions of the model for a whole workflow. Fixed; the person's words come as messages. */
 function workflowSystemPrompt(language) {
@@ -255,22 +264,56 @@ function workflowSystemPrompt(language) {
     `Write the name, description, titles, tasks and your reply in the language with the code "${language}".`,
     'You get the workflow as it stands now. The person may have changed it by hand since your last answer: keep their changes.',
     'Answer with the whole list of steps, in order. A step that exists already is written as {"id": "<its id>"} and stays as it is; add "title", "task" or "lookFor" only to change them. For an existing For each, add "inside" only to change the steps in it, again by id. A new step has "kind" and no "id". A step you leave out is removed.',
+    'A workflow can hold steps of other kinds too. You cannot add one or change its settings, but keep it by its id unless the person asks to remove it.',
+    `A text that ends in "${CUT_MARK.trim()}" is shown only in part: never write a new "task" or "lookFor" for that step, and say in "reply" that the person must change it by hand.`,
     `Add at most ${WORKFLOW_STEPS_MAX} new steps in one answer.`,
     'If the person has not said enough to build a step, ask one short question in "reply" and leave "steps" out.',
     'If something cannot be done with these steps (sending email, changing files, calling other systems), leave it out and say so in "reply".',
     '"reply" is one to three short sentences to the person: what you built or changed, or your question.',
-    'Answer with one JSON object and nothing else: {"name": "...", "description": "...", "steps": [...], "reply": "..."}. "name" and "description" may be left out to keep them.',
+    'Answer with one JSON object and nothing else: {"name": "...", "description": "...", "steps": [...], "reply": "..."}. "name" and "description" are for a workflow without steps, or when the person asks to change them; else leave them out to keep them.',
     WORKFLOW_DRAFT_FORMAT_LINE
   ].join('\n');
 }
 
-/** A step's own words, as the model sees them: its search words or its instruction. */
+/** An instruction of at most {@link TASK_MAX} characters, its line breaks kept, or ''. */
+function cleanTask(value) {
+  if (typeof value !== 'string') return '';
+  return stripHiddenCharacters(value.replace(/\r\n?/g, '\n')).trim().slice(0, TASK_MAX);
+}
+
+/** A step's own words in full: its search words or its instruction. */
 function wordsOf(step) {
   if (step.kind === 'find-documents') {
     const queries = Array.isArray(step.queries) ? step.queries : [];
-    return clean(queries.filter(query => typeof query === 'string').join('; '), SHOWN_TEXT_MAX);
+    return clean(queries.filter(query => typeof query === 'string').join('; '), Infinity);
   }
-  return clean(step.instructions, SHOWN_TEXT_MAX);
+  if (typeof step.instructions !== 'string') return '';
+  return stripHiddenCharacters(step.instructions.replace(/\r\n?/g, '\n')).trim();
+}
+
+/**
+ * The words of each step as the model sees them, by step id, and the ids of
+ * the steps whose words are cut. One line each: words with line breaks are
+ * written as a JSON text, so no line of them can pass for a step.
+ *
+ * @param {Object[]} steps
+ * @returns {{shown: Map<string, string>, cut: Set<string>}}
+ */
+function shownWords(steps) {
+  const shown = new Map();
+  const cut = new Set();
+  let budget = OUTLINE_BUDGET;
+  for (const step of steps) {
+    if (!step || step.kind === 'start') continue;
+    const words = wordsOf(step);
+    const max = words.length <= budget ? SHOWN_TEXT_MAX : SHOWN_TEXT_SHORT;
+    const isCut = words.length > max;
+    if (isCut) cut.add(step.id);
+    const text = isCut ? words.slice(0, max) + CUT_MARK : words;
+    budget -= Math.min(text.length, budget);
+    shown.set(step.id, text.includes('\n') ? JSON.stringify(text) : text);
+  }
+  return { shown, cut };
 }
 
 /** The simple name of a step's kind for the model, or its engine kind for the others. */
@@ -308,6 +351,7 @@ function reportIds(workflow) {
 export function outlineWorkflow(workflow, language) {
   const steps = Array.isArray(workflow?.steps) ? workflow.steps : [];
   const reports = reportIds(workflow);
+  const { shown } = shownWords(steps);
   const lines = [];
   const name = clean(localText(workflow?.name, language), NAME_MAX);
   if (name) lines.push(`Name: ${name}`);
@@ -317,7 +361,7 @@ export function outlineWorkflow(workflow, language) {
   }
   const line = (step, indent) => {
     const title = clean(localText(step.title, language), TITLE_MAX);
-    const words = wordsOf(step);
+    const words = shown.get(step.id);
     const label = step.kind === 'find-documents' ? 'looks for' : 'task';
     const named = title ? `: ${title}` : '';
     const said = words ? ` (${label}: ${words})` : '';
@@ -333,21 +377,29 @@ export function outlineWorkflow(workflow, language) {
   return lines.length ? lines.join('\n') : '(no steps yet)';
 }
 
-/** A kept step of an answer: its id, with the title and words the answer changes. */
-function keptStep(item, step) {
+/**
+ * A kept step of an answer: its id, with the title and words the answer
+ * changes. Words the model saw only in part stay (`cut`).
+ */
+function keptStep(item, step, cut) {
   const kept = { id: step.id };
   const title = clean(item.title, TITLE_MAX);
   if (title) kept.title = title;
   const field = { 'find-documents': 'lookFor', 'agent-step': 'task' }[step.kind];
-  const words = field ? clean(item[field], TASK_MAX) : '';
+  const words = field && !cut.has(step.id) ? cleanWords(item, field) : '';
   if (words) kept[field] = words;
   return kept;
+}
+
+/** The search words (one line) or the instruction of an answer's entry. */
+function cleanWords(item, field) {
+  return field === 'task' ? cleanTask(item.task) : clean(item[field], TASK_MAX);
 }
 
 /** A new Find documents or Ask the assistant / report step of an answer, or null without words. */
 function newSimpleStep(item, title) {
   const field = item.kind === 'find' ? 'lookFor' : 'task';
-  const words = clean(item[field], TASK_MAX);
+  const words = cleanWords(item, field);
   return words ? { kind: item.kind, title, [field]: words } : null;
 }
 
@@ -370,6 +422,7 @@ export function sanitizeWorkflowDraft(answer, workflow) {
     step => step && typeof step === 'object' && typeof step.id === 'string'
   );
   const byId = new Map(all.map(step => [step.id, step]));
+  const { cut } = shownWords(all);
   const used = new Set();
   let budget = WORKFLOW_STEPS_MAX;
   const one = (item, parent) => {
@@ -378,7 +431,7 @@ export function sanitizeWorkflowDraft(answer, workflow) {
     const here = (existing?.parent ?? null) === parent;
     if (existing && existing.kind !== 'start' && here && !used.has(existing.id)) {
       used.add(existing.id);
-      const kept = keptStep(item, existing);
+      const kept = keptStep(item, existing, cut);
       if (existing.kind === 'for-each' && Array.isArray(item.inside)) {
         kept.inside = item.inside.map(inner => one(inner, existing.id)).filter(Boolean);
       }

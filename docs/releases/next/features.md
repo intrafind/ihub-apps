@@ -484,6 +484,7 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
 - Pick a step's model, tools and action from lists; nothing is typed as an ID.
+- Or say it: **Build or change it in a conversation** opens an assistant beside the list that adds, changes or removes steps.
 - Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
 
 **Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)
@@ -546,7 +547,7 @@ You can now write down the steps of a task you repeat, such as "find the documen
 one, write a report", and run it whenever you need it.
 
 - **Workflows → My workflows** lists your workflows and the ones shared with you.
-- **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps; ask for changes, or change the steps yourself. Each step is written in your own words; the steps pass their results down by themselves.
+- **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps; ask for changes, or change the steps yourself. A saved workflow opens with the same conversation, so you can change it later in a sentence. Each step is written in your own words; the steps pass their results down by themselves.
 - **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
 - A workflow runs with the rights of the person who starts it.
 - Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.
@@ -1141,7 +1142,7 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - Its **Memory** can be read and changed.
 - For a task of several steps, the agent keeps a to-do list. The answer's activity shows it as a checklist of what is done, in progress and open.
 - An agent can follow a fixed procedure: one of your workflows, at the version you chose. Every message starts the workflow.
-- Under **What it can use**, an agent gets web search, files, projects, skills and connected systems, with only the actions you switch on.
+- Under **What it can use**, an agent gets web search, files, projects, skills and connected systems, with only the actions you switch on. You search projects, systems and models in a list, and the form shows only what you picked.
 - Admins can provide agents to groups under **Admin → Agents** (permission **Publish agents**; the page itself needs admin access for now). People in those groups find them under **Provided for you**, run them as themselves, and may change the model or skills for their own chats if the admin allows it.
 - A scheduled task can run as an agent: **Run as an agent** on the task. Each run is a new chat of the agent that knows how the last run ended, and the agent's **Scheduled** tab lists the tasks. **Detach** goes back to the app.
 - An admin can let a provided agent run its scheduled tasks as its own identity, with groups and token limits of its own instead of the rights of a person. The admin names who may read its chats and answer its questions.

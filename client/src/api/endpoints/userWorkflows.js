@@ -145,6 +145,13 @@ export const draftUserWorkflowSteps = async ({
     })
   );
 
+/** What a draft request sends: the conversation and the parts of the workflow the drafter reads. */
+const draftBody = ({ messages, workflow, language }) => ({
+  messages,
+  workflow: { name: workflow?.name, steps: workflow?.steps || [], results: workflow?.results },
+  language
+});
+
 /**
  * Revises a whole workflow from a conversation: the messages so far (the last
  * one the caller's) and the workflow as it stands in the editor, with the
@@ -157,16 +164,20 @@ export const draftUserWorkflowSteps = async ({
 export const draftUserWorkflow = async ({ messages, workflow, workflowId = null, language }) =>
   call(() =>
     apiClient.post('/user-workflows/_draft', {
-      messages,
-      workflow: {
-        name: workflow?.name,
-        steps: workflow?.steps || [],
-        results: workflow?.results
-      },
-      workflowId,
-      language
+      ...draftBody({ messages, workflow, language }),
+      workflowId
     })
   );
+
+/**
+ * The same for a workflow of the admin editor. Content admins only.
+ *
+ * @param {{messages: Array<{role: 'user'|'assistant', text: string}>, workflow: Object,
+ *   language: string}} request
+ * @returns {Promise<{steps: Object[]|null, name: string, description: string, reply: string}>}
+ */
+export const draftAdminWorkflow = async request =>
+  call(() => apiClient.post('/workflows/_draft', draftBody(request)));
 
 /**
  * When a personal workflow runs by itself: its schedules and webhooks, with

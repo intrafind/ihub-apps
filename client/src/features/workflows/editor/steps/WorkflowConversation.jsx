@@ -14,24 +14,27 @@ const KEPT_MESSAGES = 20;
  * workflow should do, the assistant builds or changes the steps beside it
  * and answers in a line, or asks a question back. The person may change the
  * steps by hand between messages; the next message starts from their
- * changes. Nothing is saved until the page's "Create workflow".
+ * changes. Nothing is saved until the page's "Create workflow" or "Save".
  *
  * @param {Object} props
  * @param {(messages: Array<{role: string, text: string}>) =>
  *   Promise<{reply: string, added: number, changed: number, removed: number}>} props.onSend -
  *   Drafts from the conversation and applies the answer to the step list.
  * @param {(error: Error) => string} props.errorMessage - The message of a failed draft.
- * @param {() => void} [props.onSkip] - "Start with an empty list": hides the conversation.
+ * @param {() => void} [props.onClose] - Hides the conversation: "Start with an empty list" for a
+ *   new workflow before its first message, else "Close the conversation". Its messages are gone.
+ * @param {boolean} [props.editing=false] - The workflow exists: the texts ask what should change.
  * @param {(busy: boolean) => void} [props.onBusyChange] - Told when a message is sent and
  *   when its answer is in, so that the page can hold Create meanwhile.
  * @param {boolean} [props.disabled=false] - No message can be sent, for example while saving.
  * @param {() => void} [props.onUndo] - "Undo last change": puts the steps back as they were
- *   before the last answer; without it there is nothing to undo.
+ *   before the last answer; without it there is nothing to undo. The conversation announces it.
  */
 function WorkflowConversation({
   onSend,
   errorMessage,
-  onSkip = null,
+  onClose = null,
+  editing = false,
   onUndo = null,
   onBusyChange = null,
   disabled = false
@@ -126,6 +129,25 @@ function WorkflowConversation({
     }
   };
 
+  const undo = () => {
+    onUndo();
+    announce(t('workflows.conversation.undone', 'The last change is undone.'));
+  };
+
+  // Before the first message of a new workflow, closing means building it by hand.
+  const skips = !editing && messages.length === 0;
+  const close = () => {
+    onClose();
+    announce(
+      skips
+        ? t(
+            'workflows.conversation.skipped',
+            'The conversation is closed. Add the steps with Add step.'
+          )
+        : t('workflows.conversation.closed', 'The conversation is closed.')
+    );
+  };
+
   return (
     <section
       aria-labelledby={`${id}-heading`}
@@ -133,13 +155,20 @@ function WorkflowConversation({
       data-testid="workflow-conversation"
     >
       <h2 id={`${id}-heading`} className="text-base font-semibold text-fg">
-        {t('workflows.conversation.heading', 'Build it in a conversation')}
+        {editing
+          ? t('workflows.conversation.headingChange', 'Change it in a conversation')
+          : t('workflows.conversation.heading', 'Build it in a conversation')}
       </h2>
       <p className="text-sm text-fg-muted">
-        {t(
-          'workflows.conversation.intro',
-          'Say what the workflow should do. The assistant builds the steps, and you can change them by hand at any time.'
-        )}
+        {editing
+          ? t(
+              'workflows.conversation.introChange',
+              'Say what should be different. The assistant adds, changes or removes steps, and you can change them by hand at any time.'
+            )
+          : t(
+              'workflows.conversation.intro',
+              'Say what the workflow should do. The assistant builds the steps, and you can change them by hand at any time.'
+            )}
       </p>
       {messages.length > 0 && (
         <ol
@@ -178,15 +207,20 @@ function WorkflowConversation({
       )}
       <form onSubmit={submit} className="mt-3">
         <label htmlFor={`${id}-text`} className="block text-sm font-medium text-fg">
-          {messages.length
+          {editing || messages.length
             ? t('workflows.conversation.followUp', 'What should change?')
             : t('workflows.conversation.question', 'What should the workflow do?')}
         </label>
         <p id={`${id}-hint`} className="text-xs text-fg-muted">
-          {t(
-            'workflows.conversation.hint',
-            'For example: "Find all documents about our supplier contracts, summarise each one and write me a report of the risks." Enter sends, Shift+Enter starts a new line.'
-          )}
+          {editing
+            ? t(
+                'workflows.conversation.hintChange',
+                'For example: "Also list the contract end dates" or "Remove the summary". Enter sends, Shift+Enter starts a new line.'
+              )
+            : t(
+                'workflows.conversation.hint',
+                'For example: "Find all documents about our supplier contracts, summarise each one and write me a report of the risks." Enter sends, Shift+Enter starts a new line.'
+              )}
         </p>
         <textarea
           id={`${id}-text`}
@@ -222,24 +256,42 @@ function WorkflowConversation({
             <button
               type="button"
               className={SMALL_BUTTON_CLASS}
-              onClick={onUndo}
+              onClick={undo}
               data-testid="workflow-conversation-undo"
             >
               {t('workflows.conversation.undo', 'Undo last change')}
             </button>
           )}
-          {onSkip && messages.length === 0 && (
+          {onClose && !busy && (
             <button
               type="button"
-              onClick={onSkip}
+              onClick={close}
+              data-testid="workflow-conversation-close"
               className="text-sm text-link hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
             >
-              {t('workflows.conversation.skip', 'Start with an empty list')}
+              {skips
+                ? t('workflows.conversation.skip', 'Start with an empty list')
+                : t('workflows.conversation.close', 'Close the conversation')}
             </button>
           )}
         </div>
       </form>
     </section>
+  );
+}
+
+/** Opens the conversation of a workflow again, or for the first time in the admin editor. */
+export function OpenConversationButton({ onClick, className = '' }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`${SMALL_BUTTON_CLASS} ${className}`}
+      data-testid="open-workflow-conversation"
+    >
+      {t('workflows.conversation.open', 'Build or change it in a conversation')}
+    </button>
   );
 }
 

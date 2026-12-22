@@ -12148,7 +12148,9 @@
         "readerUsers": "Personen (Benutzernamen oder E-Mail-Adressen, durch Kommas getrennt)",
         "readerUsersPlaceholder": "zum Beispiel jane.doe, max.mustermann",
         "readerGroups": "Gruppen"
-      }
+      },
+      "addGroup": "Gruppe hinzufügen",
+      "searchGroups": "Gruppen suchen"
     },
     "modelRouting": {
       "coverage": {
@@ -13732,7 +13734,8 @@
         "create": "Workflow erstellen",
         "created": "Workflow erstellt",
         "saved": "Workflow gespeichert",
-        "introConversation": "Sagen Sie dem Assistenten, was der Workflow tun soll, oder fügen Sie die Schritte selbst hinzu. Gespeichert wird erst, wenn Sie den Workflow erstellen."
+        "introConversation": "Sagen Sie dem Assistenten, was der Workflow tun soll, oder fügen Sie die Schritte selbst hinzu. Gespeichert wird erst, wenn Sie den Workflow erstellen.",
+        "introChange": "Sagen Sie dem Assistenten, was sich ändern soll, oder ändern Sie die Schritte selbst. Gespeichert wird erst, wenn Sie „Änderungen speichern“ wählen."
       },
       "errors": {
         "conflict": "Jemand anderes hat diesen Workflow inzwischen geändert. Öffnen Sie ihn erneut, um die neueste Version zu sehen.",
@@ -13818,7 +13821,13 @@
       "addedBadge": "Im Gespräch hinzugefügt",
       "changedBadge": "Im Gespräch geändert",
       "undo": "Letzte Änderung rückgängig machen",
-      "undone": "Die letzte Änderung ist rückgängig gemacht."
+      "undone": "Die letzte Änderung ist rückgängig gemacht.",
+      "headingChange": "Im Gespräch ändern",
+      "introChange": "Sagen Sie, was anders sein soll. Der Assistent fügt Schritte hinzu, ändert oder entfernt sie, und Sie können sie jederzeit selbst ändern.",
+      "hintChange": "Zum Beispiel: „Liste auch die Enddaten der Verträge auf“ oder „Entferne die Zusammenfassung“. Eingabe sendet, Umschalt+Eingabe beginnt eine neue Zeile.",
+      "open": "Im Gespräch erstellen oder ändern",
+      "close": "Gespräch schließen",
+      "closed": "Das Gespräch ist geschlossen."
     },
     "run": {
       "startedAt": "Gestartet {{time}}",
@@ -18371,7 +18380,8 @@
         "approvalCoversChanges": "Meine Freigabe gilt auch für Änderungen, die der Agent während des Laufs macht",
         "approvalCoversChangesHint": "Der Agent kann Schritte, die noch nicht begonnen haben, ändern, ohne Sie erneut zu fragen.",
         "approvalFixedHint": "Ein Plan läuft so, wie Sie ihn freigegeben haben: Der Agent kann ihn während des Laufs nicht ändern.",
-        "approvalScheduledWarning": "Geplante Läufe warten jedes Mal auf Sie."
+        "approvalScheduledWarning": "Geplante Läufe warten jedes Mal auf Sie.",
+        "searchWorkflows": "Workflows suchen"
       },
       "sections": {
         "about": "Über den Agenten"
@@ -18383,8 +18393,36 @@
         "projects": "Projekte, aus denen er antwortet",
         "projectsHint": "Höchstens {{max}}. Der Agent findet Dokumente nur in Projekten, die Sie nutzen dürfen.",
         "integrations": "Angebundene Systeme",
-        "integrationsHint": "Höchstens {{max}}, jedes mit höchstens {{maxActions}} Aktionen. Der Agent bekommt nur die Aktionen, die Sie einschalten."
-      }
+        "integrationsHint": "Höchstens {{max}}, jedes mit höchstens {{maxActions}} Aktionen.",
+        "webSearchHint": "Findet und liest Seiten im Web.",
+        "uploadHint": "Liest die Dateien, die Sie einem Chat hinzufügen.",
+        "skillsHint": "Nutzt die Skills, die Sie nutzen dürfen, wenn eine Aufgabe sie braucht.",
+        "addProject": "Projekt hinzufügen",
+        "projectsFull": "Ein Agent kann höchstens {{max}} Projekte nutzen.",
+        "projectsLoadFailed": "Ihre Projekte konnten nicht geladen werden.",
+        "addSystem": "System hinzufügen",
+        "searchSystems": "Systeme suchen",
+        "systemsFull": "Ein Agent kann höchstens {{max}} angebundene Systeme nutzen.",
+        "integrationsLoadFailed": "Die angebundenen Systeme konnten nicht geladen werden.",
+        "systemGone": "Sie können dieses System nicht mehr nutzen.",
+        "systemUnavailable": "Dieses System ist gerade nicht verfügbar.",
+        "actionTotal_one": "{{count}} Aktion",
+        "actionTotal_other": "{{count}} Aktionen",
+        "actionsCount": "{{on}} von {{total}} Aktionen an",
+        "chooseActions": "Aktionen",
+        "chooseActionsOf": "Aktionen von {{name}} auswählen",
+        "actionsTitle": "Aktionen von {{name}}",
+        "actionsHint": "Der Agent kann nur die Aktionen aufrufen, die Sie einschalten, höchstens {{max}}.",
+        "searchActions": "Aktionen suchen",
+        "allOn": "Alle einschalten",
+        "allOff": "Alle ausschalten",
+        "noActions": "Schalten Sie mindestens eine Aktion ein oder entfernen Sie das System.",
+        "apply": "Übernehmen"
+      },
+      "defaultModelHint": "Das Modell, das Ihre Administration als Standard festgelegt hat.",
+      "searchModels": "Modelle suchen",
+      "modelWithoutTools": "Dieses Modell kann keine Tools aufrufen. Solange die Websuche oder ein angebundenes System eingeschaltet ist, antwortet der Agent mit einem anderen Modell.",
+      "modelsLoadFailed": "Die Modelle konnten nicht geladen werden."
     },
     "endState": {
       "done": "Erledigt",
@@ -18711,5 +18749,11 @@
     "previous": "Vorherige Folie",
     "endShow": "Beenden (Esc)",
     "noPlan": "Für diese Präsentation gibt es keine Vorschau: Sie wurde nicht aus Folien erstellt, die iHub geschrieben hat. Laden Sie sie herunter, um sie zu öffnen."
+  },
+  "searchPicker": {
+    "search": "Suchen",
+    "noMatches": "Keine Treffer.",
+    "empty": "Es gibt nichts zur Auswahl.",
+    "remove": "{{name}} entfernen"
   }
 }

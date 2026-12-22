@@ -690,6 +690,9 @@ async function openChatAttach(page, d, labels = CHAT_ENGLISH) {
   await expect(async () => {
     if (!(await row.isVisible())) await d.click(trigger);
     await expect(row).toBeVisible({ timeout: 2000 });
+    // The page can also close a menu that just opened, when its loading ends.
+    await page.waitForTimeout(400);
+    expect(await row.isVisible()).toBe(true);
   }).toPass({ timeout: 15_000 });
   return { row, dialog: page.getByRole('dialog', { name: labels.title }) };
 }

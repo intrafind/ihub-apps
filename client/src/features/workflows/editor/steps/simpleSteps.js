@@ -423,8 +423,9 @@ function withDraftChanges(old, item, language) {
     const titles = old.title && typeof old.title === 'object' ? old.title : {};
     step = { ...step, title: { ...titles, [language]: item.title } };
   }
+  // The model sees several searches as one text: that text back changes nothing.
   const queries = Array.isArray(old.queries) ? old.queries : [];
-  const sameQuery = queries.length === 1 && queries[0] === item.lookFor;
+  const sameQuery = queries.join('; ') === item.lookFor;
   if (item.lookFor && old.kind === 'find-documents' && !sameQuery) {
     step = { ...step, queries: [item.lookFor] };
   }
@@ -466,6 +467,49 @@ function stepsToKeep(all, byId, placed, mustKeep, sentSteps) {
   return all.filter(step => keepIds.has(step.id)).map(step => step.id);
 }
 
+/** The fields that hold what a simple step reads and collects. */
+const WIRED_FIELDS = Object.freeze(['variables', 'items', 'collect']);
+
+/**
+ * The steps whose connections someone chose: the editor's own wiring would
+ * change them. A workflow of the full editor connects each step by hand.
+ */
+function handWiredSteps(workflow) {
+  const wired = new Map((wireSimpleSteps(workflow).steps || []).map(step => [step.id, step]));
+  return new Map(
+    (workflow?.steps || []).filter(step => wired.get(step.id) !== step).map(step => [step.id, step])
+  );
+}
+
+/** The workflow with the connections of `handWired` steps as they were. */
+function withHandWiring(workflow, handWired) {
+  if (!handWired.size) return workflow;
+  const steps = (workflow.steps || []).map(step => {
+    const original = handWired.get(step.id);
+    if (!original) return step;
+    return WIRED_FIELDS.reduce((next, field) => withField(next, field, original[field]), step);
+  });
+  return { ...workflow, steps };
+}
+
+/** The Branch steps without the names of steps that are gone from their arms. */
+function withoutLostArms(steps) {
+  const ids = new Set(steps.map(step => step.id));
+  const present = arm => arm.filter(id => ids.has(id));
+  return steps.map(step => {
+    if (step.kind !== 'branch') return step;
+    const next = { ...step, ifTrue: present(step.ifTrue || []) };
+    if (step.ifFalse) next.ifFalse = present(step.ifFalse);
+    return next;
+  });
+}
+
+/** A localized text with one language set: the others kept, or dropped with `alone`. */
+function localizedWith(value, language, text, alone) {
+  const others = !alone && value && typeof value === 'object' ? value : {};
+  return { ...others, [language]: text };
+}
+
 /**
  * Applies a whole-workflow draft (`POST /api/user-workflows/_draft`) to the
  * workflow as the person has it now. The draft lists every step in order: an
@@ -486,15 +530,30 @@ function stepsToKeep(all, byId, placed, mustKeep, sentSteps) {
  * @param {Object[]} [sentSteps] - The steps sent with the request; all steps of the workflow
  *   when not given. A step with an id that was not sent, or that now names a step of another
  *   kind, is one the model never saw.
+ * @param {Object} [options]
+ * @param {boolean} [options.keepHandWiring=false] - Keep the connections of the steps the editor
+ *   would wire in another way: for a workflow of the full editor, where a person chose them.
+ * @param {boolean} [options.keepLanguages=false] - Keep the name and the description in the
+ *   other languages: for a saved workflow, not for the placeholder name of a new one.
  * @returns {{workflow: Object, added: string[], changed: string[], removed: number}}
  */
-export function applyWorkflowDraft(workflow, draft, language = 'en', sentSteps = null) {
+export function applyWorkflowDraft(
+  workflow,
+  draft,
+  language = 'en',
+  sentSteps = null,
+  { keepHandWiring = false, keepLanguages = false } = {}
+) {
   let next = workflow;
-  if (draft?.name) next = { ...next, name: { [language]: draft.name } };
-  if (draft?.description) next = { ...next, description: { [language]: draft.description } };
+  for (const field of ['name', 'description']) {
+    if (!draft?.[field]) continue;
+    const text = localizedWith(next[field], language, draft[field], !keepLanguages);
+    next = { ...next, [field]: text };
+  }
   if (!Array.isArray(draft?.steps)) return { workflow: next, added: [], changed: [], removed: 0 };
 
-  const base = unwireSimpleSteps(next);
+  const handWired = keepHandWiring ? handWiredSteps(next) : new Map();
+  const base = withHandWiring(unwireSimpleSteps(next), handWired);
   const all = base.steps || [];
   const byId = new Map(all.map(step => [step.id, step]));
   const out = all.filter(step => step.kind === 'start');
@@ -555,8 +614,9 @@ export function applyWorkflowDraft(workflow, draft, language = 'en', sentSteps =
   }
   const removed = all.filter(step => !placed.has(step.id)).length;
   const normalized = normalizeStepWorkflow(
-    { ...base, steps: out, results },
+    { ...base, steps: withoutLostArms(out), results },
     { keepAfter: false, chain: true }
   );
-  return { workflow: wireSimpleSteps(normalized), added, changed, removed };
+  const wired = withHandWiring(wireSimpleSteps(normalized), handWired);
+  return { workflow: wired, added, changed, removed };
 }
