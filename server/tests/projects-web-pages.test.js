@@ -1876,6 +1876,7 @@ describe('the site search of the URL picker', () => {
     assert.equal(second.listed, 8);
     assert.equal(second.more, false);
     assert.equal(second.limitReached, true);
+    assert.equal(second.limit, 8);
 
     // Lowered since: the search that went further lists nothing more.
     setPageLimit(5);

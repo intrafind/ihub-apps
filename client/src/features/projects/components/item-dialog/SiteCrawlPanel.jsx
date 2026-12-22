@@ -59,7 +59,7 @@ function scopeLabel(scope) {
  *   otherHostDocuments: boolean}|{maxPages: number, continueFrom: string},
  *   request: {signal: AbortSignal})
  *   => Promise<{ok: boolean, pages?: Array<Object>, truncated?: boolean,
- *   robotsExcluded?: number, scope?: Object, more?: boolean, limitReached?: boolean,
+ *   robotsExcluded?: number, scope?: Object, more?: boolean, limitReached?: boolean, limit?: number,
  *   siteSize?: {pages: number, basis: 'sitemap'|'links', atLeast: boolean},
  *   crawlId?: string, error?: string, code?: string}>} props.crawlUrl
  * @param {(error: Error) => string} props.errorMessage
@@ -395,7 +395,7 @@ function SiteCrawlPanel({
         )}
 
         {(crawl?.loading || unfinished) && (
-          <div className="flex flex-wrap items-center gap-3 rounded-md bg-surface-sunken px-3 py-2">
+          <div className="flex flex-wrap items-center gap-3 rounded-md bg-subtle px-3 py-2">
             <p className="flex-1 min-w-[12rem] text-sm text-fg">
               {sizeText && <span className="font-medium">{sizeText} </span>}
               {!crawl.loading &&
@@ -403,7 +403,7 @@ function SiteCrawlPanel({
                 t(
                   'projects.addItem.crawlLimit',
                   'A search lists at most {{limit}} pages; an administrator can raise this. For the rest, start from a deeper address.',
-                  { limit: formatCount(maxPagesLimit) }
+                  { limit: formatCount(crawl.limit ?? maxPagesLimit) }
                 )}
               {crawl.loading &&
                 !sizeText &&

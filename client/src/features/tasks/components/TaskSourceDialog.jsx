@@ -131,7 +131,7 @@ export default function TaskSourceDialog({
       },
       checkUrl: url => checkPickerUrl(url),
       previewUrl: url => previewPickerUrl(url),
-      crawlUrl: (url, options) => crawlPickerUrl(url, options),
+      crawlUrl: crawlPickerUrl,
       fetchCloudProviders: () => fetchPickerCloudProviders(),
       fetchLinkSources: async () => {
         const [projects, catalog] = await Promise.all([

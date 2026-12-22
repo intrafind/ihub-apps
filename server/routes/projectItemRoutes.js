@@ -621,7 +621,8 @@ export function registerProjectPickerRoutes(app) {
           scope: resume.scope,
           listed: resume.listed,
           more: false,
-          limitReached: true
+          limitReached: true,
+          limit: maxCrawlPages
         });
       }
       // Every page the crawl reads is kept for the add step (#3622): a picked
@@ -652,7 +653,7 @@ export function registerProjectPickerRoutes(app) {
         continued
       });
       // api-guidelines-ignore: a URL check, preview or crawl answers 200 with its outcome (`ok`): that it failed is the result
-      res.json({ ok: true, ...result, more, limitReached, crawlId });
+      res.json({ ok: true, ...result, more, limitReached, limit: maxCrawlPages, crawlId });
     } catch (error) {
       recordSiteCrawl(controller.signal.aborted ? 'cancelled' : 'error', { continued });
       if (!controller.signal.aborted) {

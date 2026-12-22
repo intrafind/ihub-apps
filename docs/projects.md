@@ -1903,7 +1903,7 @@ Picker helpers, needing the `projects` flag and a signed-in user:
 | `GET`  | `/api/projects/pickers/pages`           | iHub pages you may read, with their languages.                  |
 | `POST` | `/api/projects/pickers/url/_check`       | Check a URL `{ url }` before adding it.                         |
 | `POST` | `/api/projects/pickers/url/_preview`    | The text a URL `{ url }` gives the model, before it is added.   |
-| `POST` | `/api/projects/pickers/url/_crawl`       | Pages of a site: `{ url, maxPages?, maxDepth?, samePath?, otherHostDocuments? }` (`otherHostDocuments`: also list documents on other hosts). The response has `pages`, `crawlId`, `listed` (pages listed so far), `siteSize` (`{ pages, basis: "sitemap" \| "links", atLeast }`), `more` and `limitReached`. While `more` is true, `{ url, continueFrom: crawlId, maxPages? }` goes on for an hour; later it returns `ok: false` with `code: "CRAWL_EXPIRED"`. |
+| `POST` | `/api/projects/pickers/url/_crawl`       | Pages of a site: `{ url, maxPages?, maxDepth?, samePath?, otherHostDocuments? }` (`otherHostDocuments`: also list documents on other hosts). The response has `pages`, `crawlId`, `listed` (pages listed so far), `siteSize` (`{ pages, basis: "sitemap" \| "links", atLeast }`), `more`, `limitReached` and `limit` (the admin's page limit). While `more` is true, `{ url, continueFrom: crawlId, maxPages? }` goes on for an hour; later it returns `ok: false` with `code: "CRAWL_EXPIRED"`. |
 | `GET`  | `/api/projects/pickers/cloud`           | The enabled cloud storage providers.                            |
 
 ### Admin API
