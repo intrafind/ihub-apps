@@ -65,3 +65,26 @@ who.
 
 With iFinder connected, **Show iFinder's announcements in iHub** shows the announcements iFinder
 admins write. Reading one in iHub reads it in iFinder too.
+
+## Where notifications are kept (for admins)
+
+Under **Admin → OpenSearch**, choose where iHub keeps notifications:
+
+- **In iHub** is the default. Notifications stay in iHub's own storage.
+- **In iFinder's notification center (OpenSearch)** is a preview. iHub writes its notifications
+  into iFinder's notification indexes, so people also see them in the iFinder search bar.
+- **Through the iFinder API** is not available yet. It needs an iFinder release that can send
+  notifications to single people.
+
+For OpenSearch, first enter the connection on the same page: the URL of the cluster, and a user
+and password or an API key. **Test connection** shows the cluster's version and whether iFinder's
+two notification indexes are there. iFinder creates them when its notification center starts.
+The password and API key are stored encrypted and never shown again.
+
+A change applies right away, without a restart. Notifications stored before stay where they are
+and are not moved.
+
+Operators can set the same with environment variables, which win over the page:
+`NOTIFICATIONS_STORAGE` (`local` or `opensearch`), `IHUB_OPENSEARCH_URL`,
+`IHUB_OPENSEARCH_USERNAME`, `IHUB_OPENSEARCH_PASSWORD` and `IHUB_OPENSEARCH_API_KEY`. The page
+then marks the setting as **Set by the server**.

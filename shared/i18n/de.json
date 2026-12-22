@@ -3947,7 +3947,8 @@
       "artifacts": "Artefakte",
       "limits": "Limits & Aufbewahrung",
       "announcements": "Ankündigungen",
-      "guardrails": "Guardrails"
+      "guardrails": "Guardrails",
+      "opensearch": "OpenSearch"
     },
     "mcp": {
       "common": {
@@ -11854,6 +11855,59 @@
           "modelMinimum": "Dieses Modell gibt nur Funde ab {{minimum}} weiter. Niedrigere Mindestwerte wurden daher nicht gemessen."
         }
       }
+    },
+    "opensearch": {
+      "apiKey": "API-Schlüssel",
+      "auth": {
+        "apiKey": "API-Schlüssel",
+        "basic": "Benutzer und Passwort",
+        "none": "Keine"
+      },
+      "authentication": "Anmeldung",
+      "connection": "Verbindung",
+      "connectionHelp": "Eine Verbindung für alle Funktionen, die OpenSearch nutzen. Passwort und API-Schlüssel werden verschlüsselt gespeichert.",
+      "description": "Verbinden Sie iHub mit einem OpenSearch-Cluster, zum Beispiel dem Ihres iFinder, und wählen Sie, was iHub dort ablegt.",
+      "envForced": "Vom Server festgelegt",
+      "indexNames": "Indexnamen",
+      "indexNamesHelp": "Leer lassen für die Namen von iFinder. Ändern Sie sie nur, wenn Ihr iFinder andere verwendet.",
+      "notAvailable": "Noch nicht verfügbar",
+      "notifications": "Wo Benachrichtigungen gespeichert werden",
+      "notificationsHelp": "Gilt sofort, ohne Neustart. Bereits gespeicherte Benachrichtigungen bleiben, wo sie sind, und werden nicht verschoben.",
+      "notificationsIndex": "Benachrichtigungen",
+      "notificationsOff": "Die Benachrichtigungszentrale ist ausgeschaltet. Schalten Sie sie ein unter",
+      "password": "Passwort",
+      "saved": "Gespeichert. Gilt sofort, ohne Neustart.",
+      "secretSaved": "Gespeichert – zum Ersetzen eingeben",
+      "statesIndex": "Status gelesen und entfernt",
+      "storage": {
+        "ifinder": "Über die iFinder-API",
+        "ifinderHelp": "Braucht eine iFinder-Version, die Benachrichtigungen über ihre API an einzelne Personen senden kann.",
+        "local": "In iHub",
+        "localHelp": "Standard. Benachrichtigungen bleiben im eigenen Speicher von iHub.",
+        "opensearch": "In der Benachrichtigungszentrale von iFinder (OpenSearch)",
+        "opensearchHelp": "iHub schreibt seine Benachrichtigungen mit der Verbindung oben in die Benachrichtigungsindizes von iFinder. So sehen Personen sie auch in der iFinder-Suchleiste."
+      },
+      "test": {
+        "button": "Verbindung testen",
+        "certificate": "Dem Serverzertifikat wird nicht vertraut. Fügen Sie den Host unter Sicherheit zur SSL-Whitelist hinzu oder installieren Sie das CA-Zertifikat.",
+        "connected": "Verbunden mit {{name}} ({{distribution}} {{version}}) in {{ms}} ms.",
+        "error": "Die Verbindung ist fehlgeschlagen. Details stehen im Server-Log.",
+        "forbidden": "Die Zugangsdaten sind gültig, aber dieser Benutzer darf den Cluster nicht lesen. Geben Sie ihm Lese- und Schreibrechte auf die Benachrichtigungsindizes.",
+        "indexMissing": "nicht gefunden. iFinder legt ihn an, wenn seine Benachrichtigungszentrale startet.",
+        "indexOk": "gefunden, Datenversion {{version}}",
+        "indexUnreadable": "konnte mit diesen Zugangsdaten nicht gelesen werden",
+        "indexVersion": "gefunden, aber Datenversion {{version}} statt {{expected}}",
+        "indexes": "Benachrichtigungsindizes von iFinder:",
+        "notOpenSearch": "Unter dieser Adresse antwortet etwas, aber es ist kein OpenSearch.",
+        "timeout": "OpenSearch hat nicht innerhalb von 10 Sekunden geantwortet.",
+        "unauthorized": "OpenSearch hat die Zugangsdaten abgelehnt. Prüfen Sie Benutzer und Passwort oder den API-Schlüssel.",
+        "unreachable": "iHub erreicht diese Adresse nicht. Prüfen Sie URL, Port und Firewall.",
+        "connectedShort": "Die Verbindung funktioniert."
+      },
+      "testing": "Wird getestet…",
+      "title": "OpenSearch",
+      "url": "URL",
+      "username": "Benutzer"
     }
   },
   "cloudStorage": {
