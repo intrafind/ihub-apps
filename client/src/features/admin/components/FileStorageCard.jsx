@@ -31,16 +31,14 @@ export default function FileStorageCard() {
   const number = n => (Number(n) || 0).toLocaleString(i18n.language);
   return (
     <div
-      className="rounded-lg border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-800"
+      className="rounded-lg border border-line bg-surface p-5"
       data-testid="admin-file-storage-card"
     >
-      <h2 className="mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">
+      <h2 className="mb-3 text-sm font-semibold text-fg">
         {t('admin.overview.fileStorage.title', 'Uploaded files')}
       </h2>
-      <p className="text-2xl font-bold tabular-nums text-gray-900 dark:text-gray-100">
-        {formatBytes(data.totalBytes)}
-      </p>
-      <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+      <p className="text-2xl font-bold tabular-nums text-fg">{formatBytes(data.totalBytes)}</p>
+      <p className="mt-0.5 text-xs text-fg-muted">
         {t('admin.overview.fileStorage.summary', '{{files}} files · {{users}} users', {
           files: number(data.fileCount),
           users: number(data.userCount)
@@ -60,8 +58,8 @@ export default function FileStorageCard() {
         <ul className="mt-3 space-y-1 text-sm">
           {data.items.map(user => (
             <li key={user.userKey} className="flex justify-between gap-3">
-              <span className="truncate text-gray-700 dark:text-gray-300">{user.name}</span>
-              <span className="shrink-0 tabular-nums text-gray-500 dark:text-gray-400">
+              <span className="truncate text-fg-secondary">{user.name}</span>
+              <span className="shrink-0 tabular-nums text-fg-muted">
                 {formatBytes(user.usedBytes)}
               </span>
             </li>
@@ -70,7 +68,7 @@ export default function FileStorageCard() {
       )}
       <Link
         to="/admin/usage?tab=storage"
-        className="mt-3 inline-block text-xs text-indigo-600 hover:underline dark:text-indigo-400"
+        className="mt-3 inline-block text-xs text-primary-fg hover:underline"
       >
         {t('admin.overview.fileStorage.viewAll', 'Storage by user')} →
       </Link>

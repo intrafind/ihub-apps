@@ -4641,6 +4641,21 @@
       "to": "string"
     }
   },
+  "GET /api/admin/usage/storage": {
+    "status": 200,
+    "shape": {
+      "available": "boolean",
+      "fileCount": "number",
+      "guests": "null",
+      "items": [],
+      "nextCursor": "null",
+      "other": "null",
+      "serverLimit": "number",
+      "total": "number",
+      "totalBytes": "number",
+      "userCount": "number"
+    }
+  },
   "GET /api/admin/usage/summary": {
     "status": 200,
     "shape": {
