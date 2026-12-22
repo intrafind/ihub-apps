@@ -10,9 +10,9 @@ import { defineWalkthrough } from './kit.js';
 /**
  * When a model is busy or down (#4516, concept `concepts/auto-model-routing-2026-12/`,
  * "When a model is busy or down"): the chat offers the model the admin set up to take
- * over, and answers with it on a click (`ask`, the default). With failover set to
- * `auto`, iHub switches on its own, and About this answer says why another model
- * answered.
+ * over, and answers with it on a click (`ask`, the default). The person ticks "Every
+ * time in this chat", so the next failover of the chat switches on its own, and About
+ * this answer says why another model answered.
  *
  * Set up the way an admin does it: the stub model gets a failover list, and
  * `modelRouting.json` a failover mode; both are put back afterwards. The stub
@@ -121,11 +121,13 @@ defineWalkthrough({
     await d.shot({
       slug: '01-offer',
       title: 'The model is busy',
-      description: `Under the failed answer: ${busyName} is busy, ${toolsName} can answer instead, with "Answer with …" and "Try again".`
+      description: `Under the failed answer: ${busyName} is busy, ${toolsName} can answer instead, with "Answer with …", "Try again" and "Every time in this chat".`
     });
 
-    // 2 · Answer with the other model: the question goes out again, to it.
-    await d.step(2, 'Answer with the other model');
+    // 2 · Every time in this chat, and answer with the other model.
+    await d.step(2, 'Answer with the other model, every time in this chat');
+    await d.click(offer.getByTestId('failover-always'));
+    await expect(offer.getByTestId('failover-always')).toBeChecked();
     await d.click(offer.getByTestId('failover-accept'));
     await expect(offer).toHaveCount(0, { timeout: 30_000 });
     const chips = page.getByTestId('answer-basis-chip').filter({ visible: true });
@@ -136,12 +138,11 @@ defineWalkthrough({
     await d.shot({
       slug: '02-answered',
       title: 'The other model answers',
-      description: `The question was sent again and ${toolsName} answered; the model picker now shows it.`
+      description: `The question was sent again and ${toolsName} answered; the model picker now shows it. Later failovers in this chat happen on their own.`
     });
 
-    // 3 · With failover on "auto", iHub switches on its own and says why.
-    await d.step(3, 'Switched on its own, and About this answer says why');
-    await setMode(page.request, 'auto');
+    // 3 · The admin's mode is still "ask": the chat's choice switches on its own.
+    await d.step(3, 'Switched on its own in this chat, and About this answer says why');
     const picker = page
       .getByTitle(t('appConfig.selectModel'), { exact: true })
       .filter({ visible: true })
@@ -159,6 +160,7 @@ defineWalkthrough({
     await d.type(input, MESSAGES[look.language].second);
     await d.click(page.getByRole('button', { name: t('common.send'), exact: true }));
     await expect(chips).toHaveCount(2, { timeout: 30_000 });
+    await expect(offer).toHaveCount(0);
     await d.click(chips.last());
     const reason = page.getByTestId('answer-basis-failover').filter({ visible: true });
     await expect(reason).toBeVisible();
@@ -168,7 +170,7 @@ defineWalkthrough({
     await d.shot({
       slug: '03-reason',
       title: 'Why another model answered',
-      description: `About this answer: ${toolsName} answered because ${busyName} was busy.`
+      description: `No offer this time: as chosen for this chat, ${toolsName} answered on its own. About this answer: ${toolsName} answered because ${busyName} was busy.`
     });
   }
 });
