@@ -23,6 +23,7 @@ import {
   gatesOf,
   grantedStepTools,
   modelPlanOf,
+  narrowPlanGrant,
   PLAN_APPROVAL_STEP_ID,
   PLAN_CHECK_STEP_ID,
   PLAN_REAPPROVAL_PREFIX,
@@ -120,6 +121,38 @@ describe('the tools a step may name', () => {
     assert.equal(readBack.steps[0].tools.length, 30);
     // What a step reads back passes again, as plan_close_step sends it.
     assert.equal(checkModelPlan(readBack, { grant: wide }).ok, true);
+  });
+});
+
+describe('the tools a plan may use in a chat', () => {
+  const grant = planToolGrantOf({
+    webSearch: true,
+    integrations: [
+      { id: 'jira', actions: ['search', 'create'] },
+      { id: 'mail', actions: ['send'] }
+    ]
+  });
+
+  it('keeps only what the chat itself may use', () => {
+    const app = {
+      websearch: { enabled: false },
+      integrations: { jira: { actions: ['search'] } }
+    };
+    assert.deepEqual(narrowPlanGrant(grant, app), {
+      webSearch: false,
+      actions: { jira: ['search'] }
+    });
+  });
+
+  it('leaves the grant as it is without a chat app, and the context takes the narrowed one', () => {
+    assert.deepEqual(narrowPlanGrant(grant, null), grant);
+    const narrowed = narrowPlanGrant(grant, { websearch: { enabled: true }, integrations: {} });
+    const context = planContextOf({
+      agent: { id: 'agt_x', content: { tools: { webSearch: true } } },
+      plan: { doneCriteria: [], steps: [] },
+      grant: narrowed
+    });
+    assert.deepEqual(context.grant, { webSearch: true, actions: {} });
   });
 });
 

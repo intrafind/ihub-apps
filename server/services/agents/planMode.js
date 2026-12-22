@@ -262,6 +262,29 @@ export function planToolGrantOf(tools = {}) {
 }
 
 /**
+ * The grant cut to what the chat's app may use: the tools the ceiling let
+ * through for the person the agent runs as (`fromAgent.js`). For someone the
+ * owner shared the agent with that is what both of them may use, so a plan
+ * never reaches a tool the chat itself could not.
+ *
+ * @param {ReturnType<typeof planToolGrantOf>} grant
+ * @param {Object|null|undefined} app - The chat's app config; none leaves the grant as it is.
+ * @returns {ReturnType<typeof planToolGrantOf>}
+ */
+export function narrowPlanGrant(grant, app) {
+  if (!app || typeof app !== 'object') return grant;
+  const integrations =
+    app.integrations && typeof app.integrations === 'object' ? app.integrations : {};
+  const actions = {};
+  for (const [id, wanted] of Object.entries(grant?.actions || {})) {
+    const allowed = Array.isArray(integrations[id]?.actions) ? integrations[id].actions : [];
+    const kept = wanted.filter(action => allowed.includes(action));
+    if (kept.length > 0) actions[id] = kept;
+  }
+  return { webSearch: grant?.webSearch === true && app.websearch?.enabled === true, actions };
+}
+
+/**
  * Every tool entry a grant allows, in the form a step names it.
  *
  * @param {ReturnType<typeof planToolGrantOf>} grant
@@ -854,7 +877,7 @@ export function planStepSystemOf(agent) {
  * @param {string} [params.language] - The language of the approval.
  * @returns {Object}
  */
-export function planContextOf({ agent, plan, modelId = null, language = 'en' }) {
+export function planContextOf({ agent, plan, modelId = null, language = 'en', grant = null }) {
   const approval = {
     required: agent?.content?.planApproval?.required === true,
     coversLaterChanges: agent?.content?.planApproval?.coversLaterChanges !== false
@@ -863,7 +886,7 @@ export function planContextOf({ agent, plan, modelId = null, language = 'en' }) 
     v: 1,
     agentId: String(agent?.id || ''),
     approval,
-    grant: planToolGrantOf(agent?.content?.tools),
+    grant: grant || planToolGrantOf(agent?.content?.tools),
     modelId: typeof modelId === 'string' && modelId ? modelId : null,
     system: planStepSystemOf(agent),
     approvalStep: approval.required ? approvalStepOf(plan, { language }) : null
