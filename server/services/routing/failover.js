@@ -291,6 +291,11 @@ export function buildFailoverPlan({
       plan.current = to;
       pending = { from, to, reason };
     },
+    /** Go back to `to`, the model the call left, with no switch recorded. */
+    returnTo(to) {
+      plan.current = to;
+      pending = null;
+    },
     /** The model the turn runs on now answered: a switch to it is recorded. */
     confirm() {
       if (!pending) return;

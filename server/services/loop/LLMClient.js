@@ -789,17 +789,22 @@ export class LLMClient {
     const tried = new Set();
     let firstError = null;
     let firstReason = null;
+    // The model passed over because its circuit was open: if every backup
+    // then refuses the call, the turn goes back to it rather than failing.
+    let skippedFrom = null;
+    let bypassCircuit = false;
     const circuit = () => plan?.circuit ?? this._circuit();
     for (;;) {
       if (model?.id) tried.add(model.id);
       // A model in its break is skipped when another can take over.
       const skipTo =
-        plan?.mode === 'auto' && model?.id && isCircuitOpen(model.id)
+        !bypassCircuit && plan?.mode === 'auto' && model?.id && isCircuitOpen(model.id)
           ? await this._nextCandidate(plan, model, tried, params)
           : null;
       if (skipTo) {
         recordModelFailover({ modelId: model.id, reason: 'circuit', outcome: 'switched' });
         plan.switchTo(skipTo, { from: model, reason: 'circuit' });
+        skippedFrom = skippedFrom || model;
         model = skipTo;
         continue;
       }
@@ -815,9 +820,25 @@ export class LLMClient {
         // A candidate that cannot take the turn (its own guardrail, the
         // person's usage limit for it) is passed over; the first failure stays
         // what the person is told.
-        const candidateRefused = firstError && !reason;
+        const candidateRefused = (firstError || skippedFrom) && !reason;
         if (!plan || plan.answerStarted || (!reason && !candidateRefused)) {
           throw firstError || err;
+        }
+        if (!firstError && !reason) {
+          // A backup taken over a model in its break refused the call at
+          // send time (a check service, say): try the next one, else go back
+          // to the model in its break, as a call without a plan would.
+          const after = await this._nextCandidate(plan, model, tried, params);
+          if (after) {
+            plan.switchTo(after, { from: skippedFrom, reason: 'circuit' });
+            model = after;
+          } else {
+            plan.returnTo(skippedFrom);
+            model = skippedFrom;
+            skippedFrom = null;
+            bypassCircuit = true;
+          }
+          continue;
         }
         if (!firstError) {
           firstError = err;

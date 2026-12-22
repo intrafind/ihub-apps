@@ -503,6 +503,44 @@ describe('failover: LLMClient.execute', () => {
     assert.deepEqual(calls, ['eu-gpt', 'cloud-same', 'onprem']);
   });
 
+  it('passes over a backup refused at send time after skipping a model in its break', async () => {
+    const auto = modelRoutingConfigSchema.parse({
+      levels: POLICY.levels,
+      failover: { mode: 'auto' }
+    });
+    for (let i = 0; i < 3; i += 1) recordModelFailure('eu-gpt');
+    assert.equal(isCircuitOpen('eu-gpt'), true);
+    const plan = buildFailoverPlan({ policy: auto, models: MODELS, model: EU_GPT });
+    const { client, calls } = scriptedClient({
+      'cloud-same': new LLMError('flagged', { code: LLM_ERROR_CODES.GUARDRAIL_BLOCKED })
+    });
+    const stream = await client.execute({ model: EU_GPT, messages, failover: plan });
+    assert.equal(stream.answeredBy, 'onprem');
+    assert.deepEqual(calls, ['cloud-same', 'onprem']);
+  });
+
+  it('goes back to the model in its break when every backup refuses at send time', async () => {
+    const auto = modelRoutingConfigSchema.parse({
+      levels: POLICY.levels,
+      failover: { mode: 'auto' }
+    });
+    for (let i = 0; i < 3; i += 1) recordModelFailure('eu-gpt');
+    const switched = [];
+    const plan = buildFailoverPlan({
+      policy: auto,
+      models: MODELS,
+      model: { ...EU_GPT, failover: { models: ['cloud-same'] } },
+      onSwitch: info => switched.push(info)
+    });
+    const blocked = () => new LLMError('flagged', { code: LLM_ERROR_CODES.GUARDRAIL_BLOCKED });
+    const { client, calls } = scriptedClient({ 'cloud-same': blocked() });
+    const stream = await client.execute({ model: EU_GPT, messages, failover: plan });
+    assert.equal(stream.answeredBy, 'eu-gpt');
+    assert.deepEqual(calls, ['cloud-same', 'eu-gpt']);
+    plan.confirm();
+    assert.equal(switched.length, 0, 'going back records no switch');
+  });
+
   it('never offers or switches to a candidate the usage limit or a guardrail refuses', async () => {
     const vetted = [];
     const guardrails = {
