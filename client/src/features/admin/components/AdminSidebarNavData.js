@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import {
+  MegaphoneIcon,
   CalendarDaysIcon,
   QueueListIcon,
   HomeIcon,
@@ -345,6 +346,13 @@ export function getAdminNavSections({ t, showAdminPage, featureFlags, badges = {
           href: '/admin/features',
           icon: FlagIcon,
           visible: showAdminPage('features')
+        },
+        {
+          key: 'announcements',
+          label: t('admin.nav.announcements', 'Announcements'),
+          href: '/admin/announcements',
+          icon: MegaphoneIcon,
+          visible: showAdminPage('announcements') && ff('notifications', false)
         },
         {
           key: 'voice-input',

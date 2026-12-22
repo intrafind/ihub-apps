@@ -44,6 +44,7 @@
  */
 import { authenticatedOnly, authRequired } from '../middleware/authRequired.js';
 import { buildServerPath } from '../utils/basePath.js';
+import { markSourceSeen } from '../services/notifications/notify.js';
 import { assertValidId } from '../utils/pathSecurity.js';
 import { buildContentDisposition } from '../utils/safeContentDisposition.js';
 import configCache from '../configCache.js';
@@ -660,10 +661,21 @@ export default function registerChatRoutes(app, deps = {}) {
     // clears nothing: the owner has not seen the answer, and another's read
     // should not tell them they have.
     const seen = chat.hasUnseenActivity && !nonOwner ? await repository.clearUnseen(chatId) : null;
+    // Its notifications too (an answer, a follow-up, a notice); not awaited.
+    if (!nonOwner) void markSourceSeen(req.user?.id, { type: 'chat', id: chatId });
     // A scheduled run's chat, opened by its owner, is also the end of that
     // run's notification on the Tasks page.
     if (!nonOwner && chat.origin?.createdVia === SCHEDULED_TASK_ORIGIN) {
       markRunChatSeen(chat);
+      // That run's notification in the notification center, not the task's others.
+      if (typeof chat.origin.taskId === 'string') {
+        void markSourceSeen(
+          req.user?.id,
+          { type: 'task', id: chat.origin.taskId },
+          {},
+          { chatId: String(chatId) }
+        );
+      }
     }
     // `messages` is the array, not the stored envelope — a hydrating client
     // should not have to reach through `messages.messages`. The document's
