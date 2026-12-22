@@ -18319,6 +18319,7 @@
       "consequenceSend": "Wenn niemand anwesend ist, sendet der Agent Nachrichten, schreibt in verbundene Systeme und löscht, ohne vorher zu fragen.",
       "consequenceScope": "Die Einstellung gilt nicht mehr, sobald sich ein Werkzeug oder verbundenes System des Agenten ändert.",
       "consequenceApprovals": "Freigaben, die Administratorinnen und Administratoren für ein Werkzeug eingerichtet haben, gelten weiter.",
+      "saveFirst": "Speichern Sie zuerst Ihre Änderungen: Die Erlaubnis gilt für den Agenten, wie er gespeichert ist.",
       "token": "ERLAUBEN",
       "confirm": "Ohne Rückfrage handeln lassen"
     },

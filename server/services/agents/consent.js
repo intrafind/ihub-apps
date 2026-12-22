@@ -42,6 +42,27 @@ function canonical(value) {
 }
 
 /**
+ * The tools with every list of plain values sorted: the lists are sets
+ * (integrations by id, their actions, projects), so their order does not change
+ * what the agent can reach.
+ */
+function asSets(value) {
+  if (Array.isArray(value)) {
+    const items = value.map(asSets);
+    const plain = items.every(item => item === null || typeof item !== 'object');
+    const keyed = items.every(item => typeof item?.id === 'string');
+    if (plain) return [...items].sort((x, y) => byCodeUnit(JSON.stringify(x), JSON.stringify(y)));
+    // Bindings of one integration each, such as the integrations with their actions.
+    if (keyed) return [...items].sort((x, y) => byCodeUnit(x.id, y.id));
+    return items;
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, asSets(item)]));
+  }
+  return value;
+}
+
+/**
  * What the consent covers: what the agent can reach and as whom it runs.
  *
  * @param {Object} agent - The stored agent (its `content` and `identity`).
@@ -54,7 +75,7 @@ export function consentScopeHash(agent) {
       : { mode: 'user' };
   const content = agent?.content || {};
   const scope = {
-    tools: content.tools || {},
+    tools: asSets(content.tools || {}),
     skills: content.skills === true,
     mode: content.mode || 'free',
     procedure: content.mode === 'fixed' ? content.procedure || null : null,

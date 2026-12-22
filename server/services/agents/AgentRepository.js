@@ -744,6 +744,11 @@ export class AgentRepository {
           changed = true;
         }
       }
+      // Who gave the consent to act without asking is kept inside it.
+      if (String(data?.unattendedConsent?.givenBy?.id ?? '') === id) {
+        next.unattendedConsent = { ...data.unattendedConsent, givenBy: { ...ERASED_ACTOR } };
+        changed = true;
+      }
       return changed ? next : null;
     };
     let changed = 0;

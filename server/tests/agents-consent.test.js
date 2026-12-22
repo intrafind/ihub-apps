@@ -296,6 +296,24 @@ describe('the consent: what it covers', () => {
     assert.equal(await has(9999), false, 'a version that cannot be read');
   });
 
+  it('the order of integrations and their actions does not change the scope', () => {
+    const scope = integrations => consentScopeHash({ content: { tools: { integrations } } });
+    assert.equal(
+      scope([
+        { id: 'mail', actions: ['read', 'send'] },
+        { id: 'jira', actions: ['search'] }
+      ]),
+      scope([
+        { id: 'jira', actions: ['search'] },
+        { id: 'mail', actions: ['send', 'read'] }
+      ])
+    );
+    assert.notEqual(
+      scope([{ id: 'mail', actions: ['read'] }]),
+      scope([{ id: 'mail', actions: ['read', 'send'] }])
+    );
+  });
+
   it('an identity changes the scope', () => {
     const base = { content: { tools: {}, mode: 'free' } };
     const own = { ...base, identity: { mode: 'own', groups: ['robots'] } };
@@ -306,6 +324,28 @@ describe('the consent: what it covers', () => {
       'the order of the groups does not matter'
     );
     assert.equal(hasValidConsent(base), false);
+  });
+});
+
+describe('the consent: erasure', () => {
+  it('forgets the administrator who gave it on a provided agent, and keeps the consent', async () => {
+    const made = await drive(admin.create, {
+      user: PUBLISHER,
+      body: {
+        name: 'Erasure digest',
+        goal: 'Sum up the offers',
+        access: { groups: ['publishers'] }
+      }
+    });
+    assert.equal(made.statusCode, 201, JSON.stringify(made.body));
+    await drive(route.give, { user: ADMIN, params: { agentId: made.body.id } });
+    const before = (await getAgentRepository().get(made.body.id)).unattendedConsent;
+    assert.equal(before.givenBy.id, ADMIN.id);
+    await getAgentRepository().forgetActor(ADMIN.id);
+    const after = (await getAgentRepository().get(made.body.id)).unattendedConsent;
+    assert.notEqual(after.givenBy.id, ADMIN.id);
+    assert.notEqual(after.givenBy.name, ADMIN.name);
+    assert.equal(after.scopeHash, before.scopeHash);
   });
 });
 

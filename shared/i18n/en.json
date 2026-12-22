@@ -18320,6 +18320,7 @@
       "consequenceSend": "When nobody is present, the agent sends messages, writes to connected systems and deletes things without asking first.",
       "consequenceScope": "The setting stops counting when a tool or connected system of the agent changes.",
       "consequenceApprovals": "Approvals that an administrator set up for a tool still apply.",
+      "saveFirst": "Save your changes first: the permission covers the agent as it is saved.",
       "token": "ALLOW",
       "confirm": "Let it act without asking"
     },
