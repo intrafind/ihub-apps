@@ -56,7 +56,7 @@ const STYLE = (ln, fill) =>
 const THEMED = `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="40" name="Rule"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr>${xfrm(500000, 1300000, 9000000, 0)}<a:prstGeom prst="line"/></p:spPr>${STYLE(1, 0)}</p:cxnSp><p:sp><p:nvSpPr><p:cNvPr id="41" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(0, 0, 200000, 200000)}<a:prstGeom prst="rect"/></p:spPr>${STYLE(0, 1)}</p:sp>`;
 const CONTENT_LAYOUT = `<p:sldLayout ${NS}><p:cSld name="Title and Content"><p:spTree>${THEMED}${ph('title', 0)}${ph('body', 1)}${ph('ftr', 11, xfrm(500000, 4500000, 4000000, 300000))}${ph('sldNum', 12, xfrm(8500000, 4500000, 1000000, 300000))}</p:spTree></p:cSld></p:sldLayout>`;
 // The title layout hides the master's graphics and has a picture background of its own.
-const TITLE_LAYOUT = `<p:sldLayout ${NS} showMasterSp="0"><p:cSld name="Title Slide"><p:bg><p:bgPr><a:blipFill><a:blip r:embed="rId2"/></a:blipFill></p:bgPr></p:bg><p:spTree>${ph('ctrTitle', 0, xfrm(1000000, 1000000, 8000000, 1500000), ' anchor="b"')}${ph('subTitle', 1, xfrm(1000000, 2600000, 8000000, 800000))}</p:spTree></p:cSld></p:sldLayout>`;
+const TITLE_LAYOUT = `<p:sldLayout ${NS} showMasterSp="0"><p:cSld name="Title Slide"><p:bg><p:bgPr><a:blipFill><a:blip r:embed="rId2"/></a:blipFill></p:bgPr></p:bg><p:spTree>${ph('ctrTitle', 0, xfrm(1000000, 1000000, 8000000, 1500000), ' anchor="b"')}${ph('subTitle', 1, xfrm(1000000, 2600000, 8000000, 800000))}<p:sp><p:nvSpPr><p:cNvPr id="50" name="Light mark"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(0, 0, 500000, 500000)}<a:prstGeom prst="rect"/><a:solidFill><a:schemeClr val="tx1"/></a:solidFill></p:spPr></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:overrideClrMapping bg1="dk1" tx1="lt1" bg2="dk2" tx2="lt2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:clrMapOvr></p:sldLayout>`;
 
 const slideXml = title =>
   `<p:sld ${NS}><p:cSld><p:spTree>${ph(title, 0)}</p:spTree></p:cSld></p:sld>`;
@@ -143,7 +143,9 @@ describe('the template look of a deck', () => {
 
     // The title layout: its own picture background, no master graphics, its own boxes.
     expect(cover.background.image).toMatch(/^data:image\/png;base64,/);
-    expect(cover.decorations).toEqual([]);
+    // Only its own mark, coloured with the layout's colour map (tx1 is light there).
+    expect(cover.decorations).toHaveLength(1);
+    expect(cover.decorations[0].fill.color).toBe('#FFFFFF');
     expect(cover.title).toEqual({
       box: { left: 10, top: 20, width: 80, height: 30 },
       anchor: 'b'
@@ -187,7 +189,14 @@ describe('the template look of a deck', () => {
       'src',
       expect.stringMatching(/^data:image\/png/)
     );
-    // A flat rule is a border, not a degenerate SVG.
+    // Body text on the slide takes the template's text colour, not the theme's dark one.
+    expect(screen.getByText('Up').closest('[style*="color"]')).toHaveStyle({
+      color: 'rgb(51, 51, 51)'
+    });
+    // A flat rule is a border scaled with the slide, not a degenerate SVG.
+    expect(layer.querySelector('div[style*="border-top"]').getAttribute('style')).toContain(
+      'calc(var(--pt)'
+    );
     expect(layer.querySelector('svg')).toBeNull();
     expect(layer.querySelector('div[style*="border-top"]')).not.toBeNull();
     expect(container.firstChild.firstChild).toHaveStyle({ aspectRatio: `${W} / ${H}` });

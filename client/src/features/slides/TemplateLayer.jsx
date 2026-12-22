@@ -53,7 +53,7 @@ function Decoration({ item, ink }) {
   if (item.kind === 'line') {
     const { width, height } = item.box;
     const color = item.stroke.color;
-    const weight = `${item.strokeWidth}px`;
+    const weight = pt(item.strokeWidth);
     // A flat box is a straight rule: a border, which every browser draws at any size.
     if (!height || !width) {
       return (
@@ -84,7 +84,7 @@ function Decoration({ item, ink }) {
           y2="100"
           stroke={color}
           strokeOpacity={item.stroke.alpha}
-          strokeWidth={item.strokeWidth}
+          style={{ strokeWidth: pt(item.strokeWidth) }}
           vectorEffect="non-scaling-stroke"
         />
       </svg>
@@ -100,7 +100,7 @@ function Decoration({ item, ink }) {
         backgroundSize: item.fill?.image ? '100% 100%' : undefined,
         opacity: item.fill?.alpha ?? 1,
         borderRadius: item.radius || undefined,
-        border: item.stroke ? `${item.strokeWidth}px solid ${item.stroke.color}` : undefined,
+        border: item.stroke ? `${pt(item.strokeWidth)} solid ${item.stroke.color}` : undefined,
         justifyContent: JUSTIFY[item.anchor] || 'flex-start',
         textAlign: ALIGN[item.align] || 'left',
         color: item.textColor || ink,

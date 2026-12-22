@@ -196,8 +196,8 @@ function colorOf(holder, palette) {
 }
 
 /** The scheme colours of a master: `bg1`, `tx1`, … mapped onto the theme's. */
-function paletteOf(masterDoc, colors) {
-  const map = descendant(masterDoc, 'p', 'clrMap');
+function paletteOf(masterDoc, colors, override = null) {
+  const map = override || descendant(masterDoc, 'p', 'clrMap');
   const mapped = name =>
     map?.getAttribute(name) || { bg1: 'lt1', tx1: 'dk1', bg2: 'lt2', tx2: 'dk2' }[name];
   return {
@@ -534,14 +534,21 @@ export async function readTemplateLook(zip, count, colors) {
 /** The look of one layout, as the slides on it show it. */
 function lookOf({ layout, master, size, colors }) {
   const palette = paletteOf(master.doc, colors);
+  // A layout can map the colours its own graphics use differently (a dark title layout).
+  const override = descendant(
+    path(layout.doc.documentElement, 'p:clrMapOvr'),
+    'a',
+    'overrideClrMapping'
+  );
+  const layoutPalette = override ? paletteOf(master.doc, colors, override) : palette;
   const masterPhs = placeholdersOf(master.doc);
   const layoutPhs = placeholdersOf(layout.doc).map(ph => inherit(ph, masterPhs));
   const showMaster = layout.doc.documentElement.getAttribute('showMasterSp') !== '0';
   const decorations = [
     ...(showMaster ? decorationsOf(master.doc, { palette, images: master.images, size }) : []),
-    ...decorationsOf(layout.doc, { palette, images: layout.images, size })
+    ...decorationsOf(layout.doc, { palette: layoutPalette, images: layout.images, size })
   ];
-  const background = backgroundOf(layout.doc, palette, layout.images) ||
+  const background = backgroundOf(layout.doc, layoutPalette, layout.images) ||
     backgroundOf(master.doc, palette, master.images) || { color: colors.lt1 };
 
   const title = layoutPhs.find(ph => TITLE_TYPES.has(ph.type) && ph.rect);

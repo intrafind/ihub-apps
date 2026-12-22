@@ -13,6 +13,7 @@
 
 import { readTemplateLook } from './readTemplateLook';
 
+const MAX_SLIDES = 60;
 const SOURCE_PART = 'customXml/ihubSource.xml';
 const DECK_TOOL = 'create_pptx';
 
@@ -145,7 +146,9 @@ export async function readDeck(file) {
       text: async part => (await zip.file(part)?.async('string')) ?? null,
       base64: async part => (await zip.file(part)?.async('base64')) ?? null
     };
-    const look = await readTemplateLook(parts, deck.slides.length, deck.theme.colors);
+    // The PowerPoint builder keeps at most this many slides (`DECK_LIMITS.maxSlides`).
+    const count = Math.min(deck.slides.length, MAX_SLIDES);
+    const look = await readTemplateLook(parts, count, deck.theme.colors);
     if (look) {
       deck.look = look;
       // The file's slide size wins over the plan's `aspectRatio`, which a template overrides.

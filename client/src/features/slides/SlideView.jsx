@@ -34,6 +34,14 @@ import TemplateLayer, { JUSTIFY, backgroundStyle, boxStyle } from './TemplateLay
 
 const SIZES = { title: 30, section: 40, cover: 40, subtitle: 18, body: 16, small: 11 };
 
+/**
+ * The colours of text that sits directly on the slide: the template's text and
+ * heading colours when the slide has its look (a dark template has light text),
+ * else the theme's dark ones. Text on a fill of its own keeps `dk1`.
+ */
+const inkOf = colors => colors.ink || colors.dk1;
+const headingOf = colors => colors.heading || colors.dk2;
+
 function Runs({ text }) {
   return inlineRuns(text).map((run, i) =>
     run.bold ? (
@@ -226,7 +234,7 @@ function Table({ table, colors }) {
     padding: `${pt(4)} ${pt(8)}`
   });
   return (
-    <table className="w-full border-collapse" style={{ fontSize: pt(12), color: colors.dk1 }}>
+    <table className="w-full border-collapse" style={{ fontSize: pt(12), color: inkOf(colors) }}>
       {header.length > 0 && (
         <thead>
           <tr style={{ background: colors.accent1, color: textOn(colors.accent1, colors) }}>
@@ -244,6 +252,7 @@ function Table({ table, colors }) {
             key={r}
             style={{
               background: r % 2 ? colors.lt2 : 'transparent',
+              color: r % 2 ? colors.dk1 : undefined,
               borderBottom: `1px solid ${colors.lt2}`
             }}
           >
@@ -264,7 +273,7 @@ function Matrix({ matrix, colors, fonts }) {
   return (
     <div
       className="flex h-full min-h-0 gap-[0.4em]"
-      style={{ fontSize: pt(11), color: colors.dk1 }}
+      style={{ fontSize: pt(11), color: inkOf(colors) }}
     >
       {matrix?.yAxis && (
         <div
@@ -290,14 +299,14 @@ function Matrix({ matrix, colors, fonts }) {
 
 function Timeline({ items, colors, fonts }) {
   return (
-    <div className="relative flex" style={{ gap: pt(8), paddingTop: pt(26), color: colors.dk1 }}>
+    <div className="relative flex" style={{ gap: pt(8), paddingTop: pt(26), color: inkOf(colors) }}>
       <div
         className="absolute left-0 right-0"
         style={{ top: pt(32), height: pt(2), background: colors.lt2 }}
       />
       {items.map((item, i) => {
         const current = item?.current || item?.highlight;
-        const dot = current ? colors.accent1 : colors.dk2;
+        const dot = current ? colors.accent1 : headingOf(colors);
         return (
           <div key={i} className="relative min-w-0 flex-1" style={{ fontSize: pt(12) }}>
             <div
@@ -316,7 +325,7 @@ function Timeline({ items, colors, fonts }) {
                 position: 'absolute',
                 top: pt(-24),
                 fontWeight: 700,
-                color: current ? colors.accent1 : colors.dk2
+                color: current ? colors.accent1 : headingOf(colors)
               }}
             >
               {String(item?.date ?? '')}
@@ -327,7 +336,7 @@ function Timeline({ items, colors, fonts }) {
                 <Runs text={textOf(item)} />
               </div>
               {item?.text && item?.title && (
-                <Text text={item.text} size={11} color={colors.dk1} accent={colors.accent1} />
+                <Text text={item.text} size={11} color={inkOf(colors)} accent={colors.accent1} />
               )}
             </div>
           </div>
@@ -371,7 +380,7 @@ function Funnel({ items, colors, fonts }) {
 
 function Agenda({ items, colors, fonts }) {
   return (
-    <ol className="flex flex-col" style={{ gap: pt(6), color: colors.dk1 }}>
+    <ol className="flex flex-col" style={{ gap: pt(6), color: inkOf(colors) }}>
       {items.map((item, i) => {
         const current = item?.current || item?.highlight;
         return (
@@ -412,7 +421,7 @@ function Quote({ quote, colors, fonts }) {
     <figure
       className="flex h-full flex-col justify-center"
       style={{
-        color: colors.dk1,
+        color: inkOf(colors),
         paddingLeft: pt(16),
         borderLeft: `${pt(4)} solid ${colors.accent1}`
       }}
@@ -442,7 +451,7 @@ function Picture({ image, colors }) {
       />
       {image?.caption && (
         <figcaption
-          style={{ fontSize: pt(10), color: colors.dk1, opacity: 0.75, marginTop: pt(4) }}
+          style={{ fontSize: pt(10), color: inkOf(colors), opacity: 0.75, marginTop: pt(4) }}
         >
           {image.caption}
         </figcaption>
@@ -519,7 +528,7 @@ function Shapes({ shapes, colors, fonts, area }) {
         const fill = paint(shape.fill, colors) || (isText ? null : toneStyle('accent', colors));
         const line = paint(shape.line, colors);
         const color =
-          paint(shape.color, colors)?.fill || (fill && !fill.none ? fill.text : colors.dk1);
+          paint(shape.color, colors)?.fill || (fill && !fill.none ? fill.text : inkOf(colors));
         const align = {
           l: 'left',
           left: 'left',
@@ -578,11 +587,11 @@ function Shapes({ shapes, colors, fonts, area }) {
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M0,0 L10,5 L0,10 z" fill={colors.dk2} />
+              <path d="M0,0 L10,5 L0,10 z" fill={headingOf(colors)} />
             </marker>
           </defs>
           {lines.map((l, i) => {
-            const stroke = paint(l.line || l.color || l.fill, colors)?.fill || colors.dk2;
+            const stroke = paint(l.line || l.color || l.fill, colors)?.fill || headingOf(colors);
             return (
               <line
                 key={i}
@@ -646,7 +655,7 @@ function Block({ block, colors, fonts, compact = false }) {
           style={{
             fontSize: pt(18),
             fontWeight: 700,
-            color: colors.dk2,
+            color: headingOf(colors),
             fontFamily: fonts.heading
           }}
         >
@@ -672,7 +681,7 @@ function Block({ block, colors, fonts, compact = false }) {
         <div className="flex min-h-0 flex-1" style={{ gap: pt(16) }}>
           {text && (
             <div className="min-w-0 flex-1">
-              <Text text={text} size={bodySize} color={colors.dk1} accent={colors.accent1} />
+              <Text text={text} size={bodySize} color={inkOf(colors)} accent={colors.accent1} />
             </div>
           )}
           {visual && <div className="min-h-0 min-w-0 flex-1">{visual}</div>}
@@ -705,7 +714,7 @@ function Block({ block, colors, fonts, compact = false }) {
       {block.source && (
         <div
           className="mt-auto"
-          style={{ fontSize: pt(SIZES.small), color: colors.dk1, opacity: 0.65 }}
+          style={{ fontSize: pt(SIZES.small), color: inkOf(colors), opacity: 0.65 }}
         >
           {String(block.source)}
         </div>
@@ -798,7 +807,6 @@ export default function SlideView({ slide, deck, number }) {
   const ratio =
     look && size ? `${size.cx} / ${size.cy}` : deck.aspectRatio === '4:3' ? '4 / 3' : '16 / 9';
   const shapes = listOf(slide.shapes);
-  const props = { colors, fonts };
   const lead = typeof slide?.slots?.lead === 'string' ? slide.slots.lead : '';
   const dark = kind === 'section' && !look;
   const background = look
@@ -809,6 +817,9 @@ export default function SlideView({ slide, deck, number }) {
   const ink =
     look?.textColor || (dark ? textOn(colors.accent1, colors) : textOn(background, colors));
   const heading = look?.titleColor || (dark ? ink : look ? textOn(background, colors) : colors.dk2);
+  // Text on the slide's own background takes the template's colours; filled parts keep theirs.
+  const surface = look ? { ...colors, ink, heading } : colors;
+  const props = { colors: surface, fonts };
   // Where the title, the subtitle and the content go: the layout's boxes, else iHub's own.
   const titleBox = look?.title
     ? { ...boxStyle(look.title.box), justifyContent: JUSTIFY[look.title.anchor] }
@@ -967,7 +978,7 @@ export default function SlideView({ slide, deck, number }) {
         )}
         <div className="absolute" style={contentBox}>
           {content}
-          <Shapes shapes={shapes} colors={colors} fonts={fonts} area="content" />
+          <Shapes shapes={shapes} colors={surface} fonts={fonts} area="content" />
         </div>
       </>
     );
@@ -1028,7 +1039,7 @@ export default function SlideView({ slide, deck, number }) {
       >
         {look && <TemplateLayer decorations={look.decorations} ink={ink} />}
         {body}
-        <Shapes shapes={shapes} colors={colors} fonts={fonts} area="slide" />
+        <Shapes shapes={shapes} colors={surface} fonts={fonts} area="slide" />
         {footer}
       </div>
     </div>
