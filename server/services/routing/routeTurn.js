@@ -32,6 +32,7 @@ import { candidateModels } from './observeTurn.js';
 import { routingModeFor } from './routingPolicy.js';
 import { askJudge, chooseRoute, matchPatternRoute } from './routes.js';
 import { modelSupportsTools, TOOL_SUPPORT } from '../../../shared/modelCapabilities.js';
+import { normalizeFiles } from '../../../shared/promptContext.js';
 
 /** Why the router cannot be used: routing is not in route mode, or a model took its id. */
 export const ROUTER_UNAVAILABLE = 'ROUTING_UNAVAILABLE';
@@ -81,8 +82,14 @@ export function routerCandidates(policy, models, app, user) {
  */
 export function turnNeeds(messages) {
   const list = Array.isArray(messages) ? messages : [];
-  const vision = list.some(message =>
-    [message?.imageData].flat().some(image => image && typeof image === 'object')
+  // A scanned PDF has no text and travels as its rendered pages, which
+  // RequestBuilder adds to imageData later; it needs vision just as an image does.
+  const vision = list.some(
+    message =>
+      [message?.imageData].flat().some(image => image && typeof image === 'object') ||
+      normalizeFiles(message?.fileData).some(
+        file => !file.content && Array.isArray(file.pageImages) && file.pageImages.length > 0
+      )
   );
   return { vision };
 }
