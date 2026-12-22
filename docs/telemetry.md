@@ -470,11 +470,10 @@ Workflows:
   the daily job. No agent, person or lesson text is a label or attribute.
 - `ihub.agent.chat_index.completions` - completions of the per-person copy of an agent's chat
   list, by `ihub.agent_chat_index.outcome` (`completed`, `incomplete`: a document was unreadable
-  or a copy failed meanwhile, so lists keep reading the whole index; `failed`, `other`) and
-  `ihub.agent_chat_index.mode` (`inline`: a list waited for it; `background`, `other`);
-  `ihub.agent.chat_index.duration` (seconds) with the same labels. Each completion has the span
-  `agent_chats.complete_person_index`, a root span when it runs in the background. No agent,
-  person or chat is a label or attribute.
+  or a copy failed meanwhile, so lists keep reading the whole index; `failed`, `other`);
+  `ihub.agent.chat_index.duration` (seconds) with the same label. Each completion runs in the
+  background and has the root span `agent_chats.complete_person_index`. No agent, person or
+  chat is a label or attribute.
 - `ihub.hitl.wait.duration` - how long a workflow waited for a human decision before it resumed
   (measured by the process that paused it; a restart in between loses the measurement)
 

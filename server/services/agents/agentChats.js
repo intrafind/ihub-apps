@@ -59,8 +59,6 @@ const PAGE_SIZE = 200;
 const MAX_SCANNED = 5000;
 // Reading one person's entries of an agent many people use.
 const MAX_SCANNED_FOR_ONE = 100000;
-// Entries of an agent whose per-person copy is completed while a list waits.
-const INLINE_COMPLETION = 1000;
 
 /** The key of one entry. */
 export function entryKey(agentId, chatId) {
@@ -131,9 +129,21 @@ export class AgentChatIndex {
     this.documents = documents || null;
     // Agents whose per-person copy is being completed, and the promise of it.
     this.completing = new Map();
-    // Agents whose copy failed and whose note could not be reset either: not
-    // trusted by this process until the note is reset.
-    this.unmarked = new Set();
+  }
+
+  /**
+   * Agents whose copy failed and whose note could not be reset either: not
+   * trusted by this process until the note is reset. Kept per store, so every
+   * index on the same store (the chat repository builds its own) shares it.
+   */
+  get unmarked() {
+    if (!this.documents) return new Set();
+    let set = UNMARKED.get(this.documents);
+    if (!set) {
+      set = new Set();
+      UNMARKED.set(this.documents, set);
+    }
+    return set;
   }
 
   isAvailable() {
@@ -306,13 +316,9 @@ export class AgentChatIndex {
       cursor = page.nextCursor;
     } while (cursor && found.length < foundCap && scanned < scanCap);
     // Until the copy is complete, the whole index is read, and the copy is
-    // completed: right away for a small index, in the background otherwise.
-    // The list is read already: a failed completion does not fail it.
-    if (completeCopy) {
-      if (!cursor && scanned <= INLINE_COMPLETION) {
-        await this.runCompletion(agentId, 'inline').catch(() => {});
-      } else this.completePersonIndexInBackground(agentId);
-    }
+    // completed in the background, once at a time per agent: the list never
+    // waits for it.
+    if (completeCopy) this.completePersonIndexInBackground(agentId);
     found.sort((a, b) => String(b.activityAt).localeCompare(String(a.activityAt)));
     return complete ? found : found.slice(0, MAX_SCANNED);
   }
@@ -398,18 +404,19 @@ export class AgentChatIndex {
     if (!this.isAvailable() || !isAgentId(agentId)) return result;
     const markerKey = personIndexReadyKey(agentId);
     const marker = await this.documents.get(AGENT_CHATS_BY_PERSON_NAMESPACE, markerKey);
-    const entries = await this.readAll(AGENT_CHATS_NAMESPACE, agentId);
-    for (const entry of entries.items) {
-      if (entry.data?.ownerId && (await this.syncCopy(agentId, entry.key))) {
-        result.written += 1;
+    // Page by page: one page of documents is held at a time.
+    const entriesSkipped = await this.forEachPage(AGENT_CHATS_NAMESPACE, agentId, async entry => {
+      if (entry.data?.ownerId && (await this.syncCopy(agentId, entry.key))) result.written += 1;
+    });
+    const copiesSkipped = await this.forEachPage(
+      AGENT_CHATS_BY_PERSON_NAMESPACE,
+      agentId,
+      async copy => {
+        if (copy.key === markerKey) return;
+        if (await this.removeStaleCopy(agentId, copy)) result.removed += 1;
       }
-    }
-    const copies = await this.readAll(AGENT_CHATS_BY_PERSON_NAMESPACE, agentId);
-    for (const copy of copies.items) {
-      if (copy.key === markerKey) continue;
-      if (await this.removeStaleCopy(agentId, copy)) result.removed += 1;
-    }
-    result.complete = entries.skipped === 0 && copies.skipped === 0;
+    );
+    result.complete = entriesSkipped === 0 && copiesSkipped === 0;
     if (result.complete) {
       try {
         await this.documents.put(
@@ -427,9 +434,12 @@ export class AgentChatIndex {
     return result;
   }
 
-  /** Every document of the agent in one namespace, and how many were unreadable. */
-  async readAll(namespace, agentId) {
-    const items = [];
+  /**
+   * Visit every document of the agent in one namespace, a page at a time.
+   *
+   * @returns {Promise<number>} How many documents were unreadable.
+   */
+  async forEachPage(namespace, agentId, visit) {
     let skipped = 0;
     let cursor = null;
     do {
@@ -439,11 +449,11 @@ export class AgentChatIndex {
         includeData: true,
         ...(cursor ? { cursor } : {})
       });
-      items.push(...page.items.filter(Boolean));
+      for (const doc of page.items) if (doc) await visit(doc);
       skipped += page.skipped || 0;
       cursor = page.nextCursor;
     } while (cursor);
-    return { items, skipped };
+    return skipped;
   }
 
   /**
@@ -530,22 +540,17 @@ export class AgentChatIndex {
    * Rejects when it fails.
    *
    * @param {string} agentId
-   * @param {'inline'|'background'} mode
    */
-  async runCompletion(agentId, mode) {
+  async runCompletion(agentId) {
     const started = Date.now();
     let outcome = 'failed';
     try {
-      return await withSpan(
-        'agent_chats.complete_person_index',
-        { root: mode === 'background', attributes: { 'ihub.agent_chat_index.mode': mode } },
-        async span => {
-          const result = await this.completePersonIndex(agentId);
-          outcome = result.complete ? 'completed' : 'incomplete';
-          span.setAttributes({ 'ihub.agent_chat_index.outcome': outcome });
-          return result;
-        }
-      );
+      return await withSpan('agent_chats.complete_person_index', { root: true }, async span => {
+        const result = await this.completePersonIndex(agentId);
+        outcome = result.complete ? 'completed' : 'incomplete';
+        span.setAttributes({ 'ihub.agent_chat_index.outcome': outcome });
+        return result;
+      });
     } catch (error) {
       logger.warn('The per-person index of an agent was not completed', {
         component: COMPONENT,
@@ -554,14 +559,14 @@ export class AgentChatIndex {
       });
       throw error;
     } finally {
-      recordAgentChatIndexCompletion(outcome, mode, (Date.now() - started) / 1000);
+      recordAgentChatIndexCompletion(outcome, (Date.now() - started) / 1000);
     }
   }
 
   /** {@link completePersonIndex}, once at a time per agent, without waiting for it. */
   completePersonIndexInBackground(agentId) {
     if (this.completing.has(agentId)) return;
-    const done = this.runCompletion(agentId, 'background')
+    const done = this.runCompletion(agentId)
       .catch(() => {})
       .finally(() => this.completing.delete(agentId));
     this.completing.set(agentId, done);
@@ -647,6 +652,8 @@ export class AgentChatIndex {
     return removed;
   }
 }
+
+const UNMARKED = new WeakMap();
 
 let cached = null;
 let cachedProvider = null;

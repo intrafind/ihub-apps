@@ -27,13 +27,19 @@ const {
   AGENT_CHATS_NAMESPACE,
   AGENT_CHATS_BY_PERSON_NAMESPACE,
   personPrefix,
-  entryKey
+  entryKey,
+  AgentChatIndex
 } = await import('../services/agents/agentChats.js');
 
 let counter = 0;
 function newAgentId() {
   counter += 1;
   return `agt_${String(counter).padStart(32, '0')}`;
+}
+
+/** Wait for the completion a list started in the background, if any. */
+async function settled(index, agentId) {
+  await index.completing.get(agentId);
 }
 
 function documents() {
@@ -112,7 +118,8 @@ describe('agent chats keyed by person', () => {
       first.map(entry => entry.chatId),
       ['old-chat']
     );
-    // A small index is completed while the list waits.
+    // The list does not wait: the copy is completed in the background.
+    await settled(index, agentId);
     assert.equal(await index.personIndexReady(agentId), true);
     const second = await index.list(agentId, { ownerIds: ['user-ada'] });
     assert.deepEqual(
@@ -242,6 +249,7 @@ describe('agent chats keyed by person', () => {
     assert.equal(await index.personIndexReady(agentId), false);
     const [entry] = await index.list(agentId, { ownerIds: ['user-ada'] });
     assert.equal(entry.title, 'New title');
+    await settled(index, agentId);
     assert.equal(await index.personIndexReady(agentId), true);
     assert.equal((await index.listOfPersons(agentId, ['user-ada']))[0].title, 'New title');
   });
@@ -345,6 +353,7 @@ describe('agent chats keyed by person', () => {
     }
     assert.equal(await index.personIndexReady(agentId), false);
     assert.deepEqual(await index.list(agentId, { ownerIds: ['user-ada'] }), []);
+    await settled(index, agentId);
     const left = await documents().list(AGENT_CHATS_BY_PERSON_NAMESPACE, {
       prefix: personPrefix(agentId, 'user-ada')
     });
@@ -371,7 +380,8 @@ describe('agent chats keyed by person', () => {
     assert.equal(await index.personIndexReady(agentId), false);
     const [entry] = await index.list(agentId, { ownerIds: ['user-ada'] });
     assert.equal(entry.title, 'New title');
-    // The list reconciled the copy on its way.
+    // The list started the reconciliation of the copy.
+    await settled(index, agentId);
     assert.equal(await index.personIndexReady(agentId), true);
     assert.equal((await index.listOfPersons(agentId, ['user-ada']))[0].title, 'New title');
   });
@@ -395,6 +405,7 @@ describe('agent chats keyed by person', () => {
     assert.equal(await index.get(agentId, 'chat-1'), null);
     assert.equal(await index.personIndexReady(agentId), false);
     assert.deepEqual(await index.list(agentId, { ownerIds: ['user-ada'] }), []);
+    await settled(index, agentId);
     const left = await documents().list(AGENT_CHATS_BY_PERSON_NAMESPACE, {
       prefix: personPrefix(agentId, 'user-ada')
     });
@@ -431,32 +442,65 @@ describe('agent chats keyed by person', () => {
     assert.equal(await index.personIndexReady(agentId), true);
   });
 
-  it('returns the list when the completion it waits for fails', async () => {
+  it('never waits for the completion, and runs one at a time per agent', async () => {
     const index = getAgentChatIndex();
     const agentId = newAgentId();
     await index.upsert(agentId, 'chat-1', { ownerId: 'user-ada' });
     const complete = index.completePersonIndex;
-    index.completePersonIndex = async () => {
-      throw new Error('disk full');
+    let started = 0;
+    let fail;
+    index.completePersonIndex = () => {
+      started += 1;
+      return new Promise((resolve, reject) => {
+        fail = () => reject(new Error('disk full'));
+      });
     };
     try {
-      const mine = await index.list(agentId, { ownerIds: ['user-ada'] });
+      // Two lists at once: both return while the completion still runs.
+      const [first, second] = await Promise.all([
+        index.list(agentId, { ownerIds: ['user-ada'] }),
+        index.list(agentId, { ownerIds: ['user-ada'] })
+      ]);
       assert.deepEqual(
-        mine.map(entry => entry.chatId),
+        first.map(entry => entry.chatId),
         ['chat-1']
       );
+      assert.deepEqual(second, first);
+      assert.equal(started, 1);
+      // A failed completion fails nothing.
+      fail();
+      await settled(index, agentId);
+      assert.equal(index.completing.has(agentId), false);
     } finally {
       index.completePersonIndex = complete;
     }
   });
 
-  it('labels a completion by outcome and mode only, from closed sets', async () => {
-    const { METRIC_LABEL_KEYS, AGENT_CHAT_INDEX_OUTCOMES, AGENT_CHAT_INDEX_MODES } =
+  it('distrusts the copy on every index of the store after a failure on one of them', async () => {
+    const index = getAgentChatIndex();
+    const agentId = newAgentId();
+    await index.upsert(agentId, 'chat-1', { ownerId: 'user-ada' });
+    await index.completePersonIndex(agentId);
+    const store = documents();
+    const put = store.put.bind(store);
+    store.put = async (ns, key, data, opts = {}) => {
+      if (ns === AGENT_CHATS_BY_PERSON_NAMESPACE) throw new Error('disk full');
+      return put(ns, key, data, opts);
+    };
+    try {
+      // The chat repository builds an index of its own on the same store.
+      await new AgentChatIndex({ documents: store }).copyFailed(agentId, new Error('disk full'));
+      assert.equal(await index.personIndexReady(agentId), false);
+    } finally {
+      store.put = put;
+    }
+  });
+
+  it('labels a completion by its outcome only, from a closed set', async () => {
+    const { METRIC_LABEL_KEYS, AGENT_CHAT_INDEX_OUTCOMES } =
       await import('../telemetry/metrics.js');
     assert.ok(METRIC_LABEL_KEYS.includes('ihub.agent_chat_index.outcome'));
-    assert.ok(METRIC_LABEL_KEYS.includes('ihub.agent_chat_index.mode'));
     assert.deepEqual(AGENT_CHAT_INDEX_OUTCOMES, ['completed', 'incomplete', 'failed', 'other']);
-    assert.deepEqual(AGENT_CHAT_INDEX_MODES, ['inline', 'background', 'other']);
   });
 
   it('moves the copy when the owner of a chat changes, and drops it with the chat', async () => {

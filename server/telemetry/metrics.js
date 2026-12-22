@@ -137,10 +137,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   // see AGENT_LEARNING_OUTCOMES / AGENT_LEARNING_TRIGGERS
   'ihub.agent_learning.outcome',
   'ihub.agent_learning.trigger',
-  // what a completion of an agent's per-person chat index came to, and whether a list
-  // waited for it: closed sets, see AGENT_CHAT_INDEX_OUTCOMES / AGENT_CHAT_INDEX_MODES
+  // what a completion of an agent's per-person chat index came to: closed set, see
+  // AGENT_CHAT_INDEX_OUTCOMES
   'ihub.agent_chat_index.outcome',
-  'ihub.agent_chat_index.mode',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
   'ui.theme_source',
@@ -1873,7 +1872,7 @@ function initializeOperationsInstruments(meter) {
   });
   agentChatIndexCompletionsCounter = meter.createCounter('ihub.agent.chat_index.completions', {
     description:
-      'Completions of the per-person copy of an agent chat index, by outcome and mode (per process: sum across workers)',
+      'Completions of the per-person copy of an agent chat index, by outcome (per process: sum across workers)',
     unit: '{completion}'
   });
   agentChatIndexDurationHistogram = meter.createHistogram('ihub.agent.chat_index.duration', {
@@ -2983,23 +2982,17 @@ export const AGENT_CHAT_INDEX_OUTCOMES = Object.freeze([
 ]);
 const AGENT_CHAT_INDEX_OUTCOME_SET = new Set(AGENT_CHAT_INDEX_OUTCOMES);
 
-/** Whether a list waited for the completion (`ihub.agent_chat_index.mode`). */
-export const AGENT_CHAT_INDEX_MODES = Object.freeze(['inline', 'background', 'other']);
-const AGENT_CHAT_INDEX_MODE_SET = new Set(AGENT_CHAT_INDEX_MODES);
-
 /**
  * One completion of an agent's per-person chat index
  * (`ihub.agent.chat_index.completions`, `ihub.agent.chat_index.duration`).
- * Outcome and mode only: no agent, person or chat.
+ * The outcome only: no agent, person or chat.
  *
  * @param {string} outcome - One of {@link AGENT_CHAT_INDEX_OUTCOMES}.
- * @param {string} mode - One of {@link AGENT_CHAT_INDEX_MODES}.
  * @param {number} seconds
  */
-export function recordAgentChatIndexCompletion(outcome, mode, seconds) {
+export function recordAgentChatIndexCompletion(outcome, seconds) {
   const labels = {
-    'ihub.agent_chat_index.outcome': inSet(outcome, AGENT_CHAT_INDEX_OUTCOME_SET),
-    'ihub.agent_chat_index.mode': inSet(mode, AGENT_CHAT_INDEX_MODE_SET)
+    'ihub.agent_chat_index.outcome': inSet(outcome, AGENT_CHAT_INDEX_OUTCOME_SET)
   };
   if (agentChatIndexCompletionsCounter) {
     safely('agent chat index completion', () => agentChatIndexCompletionsCounter.add(1, labels));
