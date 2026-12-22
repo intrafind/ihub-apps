@@ -713,6 +713,24 @@ describe('agent learning: a pass', () => {
     assert.ok((await store.list(agent.id)).length <= 1, 'no write after the lease was lost');
     assert.equal((await store.getState(agent.id)).lastPassAt ?? null, null);
 
+    // Lost while a lesson is read: the write after that read does not happen.
+    let current = true;
+    const getVersioned = store.getVersioned;
+    store.getVersioned = async function (...args) {
+      const read = await getVersioned.apply(this, args);
+      current = false;
+      return read;
+    };
+    const duringRead = { ...base, passLease: { isCurrent: async () => current } };
+    try {
+      const before = (await store.list(agent.id)).length;
+      await runLearningPass(agent, { user: ADA, now: NOW }, duringRead);
+      assert.equal((await store.list(agent.id)).length, before, 'no write after the read');
+    } finally {
+      store.getVersioned = getVersioned;
+    }
+    assert.equal((await store.getState(agent.id)).lastPassAt ?? null, null);
+
     // A newer pass finished while this one asked its model.
     const later = new Date(NOW + DAY).toISOString();
     const complete = llm.complete;
