@@ -695,6 +695,54 @@ describe('agent learning: a pass', () => {
     assert.deepEqual(await getAgentLessonStore().list(agent.id), []);
   });
 
+  it('stops writing once the lease is lost midway, and never moves the watermark back', async () => {
+    const agent = await turnLearningOn(await newAgent());
+    await endedRun(agent.id, 'midway-1');
+    const store = getAgentLessonStore();
+    let checks = 0;
+    const llm = fakeLlm(() => ({
+      lessons: [
+        { kind: 'instruction', text: 'Never mail.', runs: ['r1'], critical: true },
+        { kind: 'memory', text: 'Ask first.', runs: ['r1'], critical: true }
+      ]
+    }));
+    const base = { llm, model: { id: 'house-model' }, ownerIds: [ADA.id], chats: fakeChats({}) };
+    // Current for the checks before the first write, lost before the second.
+    const lost = { ...base, passLease: { isCurrent: async () => (checks += 1) <= 2 } };
+    assert.equal((await runLearningPass(agent, { user: ADA, now: NOW }, lost)).outcome, 'failed');
+    assert.ok((await store.list(agent.id)).length <= 1, 'no write after the lease was lost');
+    assert.equal((await store.getState(agent.id)).lastPassAt ?? null, null);
+
+    // Lost while a lesson is read: the write after that read does not happen.
+    let current = true;
+    const getVersioned = store.getVersioned;
+    store.getVersioned = async function (...args) {
+      const read = await getVersioned.apply(this, args);
+      current = false;
+      return read;
+    };
+    const duringRead = { ...base, passLease: { isCurrent: async () => current } };
+    try {
+      const before = (await store.list(agent.id)).length;
+      await runLearningPass(agent, { user: ADA, now: NOW }, duringRead);
+      assert.equal((await store.list(agent.id)).length, before, 'no write after the read');
+    } finally {
+      store.getVersioned = getVersioned;
+    }
+    assert.equal((await store.getState(agent.id)).lastPassAt ?? null, null);
+
+    // A newer pass finished while this one asked its model.
+    const later = new Date(NOW + DAY).toISOString();
+    const complete = llm.complete;
+    llm.complete = async params => {
+      await store.putState(agent.id, { lastPassAt: later });
+      return complete(params);
+    };
+    await runLearningPass(agent, { user: ADA, now: NOW }, base);
+    assert.equal((await store.getState(agent.id)).lastPassAt, later);
+    await deleteAgentWithData(agent, {});
+  });
+
   it('writes nothing for an agent deleted while the model was asked', async () => {
     const agent = await turnLearningOn(await newAgent());
     await endedRun(agent.id, 'gone-1');
@@ -996,7 +1044,14 @@ describe('agent learning: the owner decides', () => {
     await proposed(gone, 'memory', 'Left behind.');
     const kept = await turnLearningOn(await newAgent());
     await proposed(kept, 'memory', 'Still here.');
-    assert.equal(await learning.sweepDeletedAgents(), 1);
+    // The nightly job sweeps also while learning is turned off.
+    const features = configCache.getFeatures;
+    configCache.getFeatures = () => ({ ...features.call(configCache), agentLearning: false });
+    try {
+      assert.deepEqual(await runNightlyLearning(), { agents: 0, passes: 0 });
+    } finally {
+      configCache.getFeatures = features;
+    }
     assert.deepEqual(await getAgentLessonStore().list(gone.id), []);
     assert.equal((await getAgentLessonStore().list(kept.id)).length, 1);
     await deleteAgentWithData(kept, {});
