@@ -75,10 +75,16 @@ import {
   identityUsageLimits
 } from '../../services/agents/agentIdentity.js';
 import { consentView } from '../../services/agents/consent.js';
+import {
+  getAgentMemoryStore,
+  isMemoryShared,
+  MAX_MEMORY_CHARS
+} from '../../services/agents/agentMemory.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import { resolveChatOwner } from '../../services/chat/chatOwner.js';
 import runLog from '../../services/loop/RunLog.js';
 import { AGENT_CONTENT_KEYS, agentContentSchema } from '../../validators/agentDefinitionSchema.js';
+import { stripHiddenCharacters } from '../../validators/userAppSchema.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { findUserByIdentifier, loadUsers } from '../../utils/userManager.js';
 import { AGENT_LEARNING_FEATURE, learningOf } from '../../../shared/agentLearning.js';
@@ -480,6 +486,29 @@ function actorOf(user) {
 /**
  * @param {import('express').Express} app
  */
+/** The body of `PUT /api/admin/agents/{agentId}/memory`. */
+const providedMemorySchema = z
+  .object({
+    body: z
+      .string()
+      .transform(stripHiddenCharacters)
+      .pipe(z.string().max(MAX_MEMORY_CHARS, `At most ${MAX_MEMORY_CHARS} characters`)),
+    expectedVersion: z.number().int().min(0).optional()
+  })
+  .strict();
+
+/** The shared memory of a provided agent, as its publishers see it. */
+function sharedMemoryView(agent, memory) {
+  return {
+    body: memory?.body || '',
+    version: memory?.version || 0,
+    updatedAt: memory?.updatedAt ?? null,
+    updatedBy: memory?.updatedBy ?? null,
+    scope: isMemoryShared(agent) ? 'shared' : 'personal',
+    editable: true
+  };
+}
+
 export default function registerAdminAgentDefinitionRoutes(app) {
   const gate = [requireFeature(AGENTS_FEATURE)];
   const base = '/api/admin/agents';
@@ -679,6 +708,71 @@ export default function registerAdminAgentDefinitionRoutes(app) {
     audit(req, 'delete', agent);
     res.status(204).end();
   });
+
+  /**
+   * @swagger
+   * /api/admin/agents/{agentId}/memory:
+   *   get:
+   *     summary: The shared memory of a provided agent
+   *     description: >-
+   *       Answers `{ body, version, updatedAt, updatedBy, scope, editable }`. With `memoryScope`
+   *       `shared`, every chat with the agent starts from this memory; otherwise each person keeps
+   *       their own, and this one is not read.
+   *     tags:
+   *       - Admin - Agents
+   *   put:
+   *     summary: Replace the shared memory of a provided agent
+   *     description: |
+   *       Body: `body` (at most 20,000 characters) and `expectedVersion`, the version the change
+   *       was made against. `VERSION_CONFLICT` (409) when the memory moved on.
+   *     tags:
+   *       - Admin - Agents
+   */
+  app.get(
+    buildServerPath(`${base}/:agentId/memory`),
+    ...gate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const agent = await loadProvided(req, repo);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(sharedMemoryView(agent, await getAgentMemoryStore().get(agent.id)));
+    }
+  );
+
+  app.put(
+    buildServerPath(`${base}/:agentId/memory`),
+    ...gate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const agent = await loadProvided(req, repo);
+      const body = providedMemorySchema.parse(req.body || {});
+      const store = getAgentMemoryStore();
+      if (!store.isAvailable())
+        throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
+      let memory;
+      try {
+        memory = await store.put(agent.id, body.body, {
+          actor: req.user,
+          expectedVersion: body.expectedVersion
+        });
+      } catch (error) {
+        if (error?.code === 'VERSION_CONFLICT' || error?.code === 'ETAG_MISMATCH') {
+          throw new ServiceError('VERSION_CONFLICT', 'The memory was changed in the meantime');
+        }
+        throw error;
+      }
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'agent',
+        resourceId: agent.id,
+        summary: `update shared memory of provided agent ${agent.id} (version ${memory.version})`
+      });
+      res.json(sharedMemoryView(agent, memory));
+    }
+  );
 
   /**
    * @swagger

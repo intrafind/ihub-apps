@@ -556,6 +556,62 @@ describe('agent sharing: what a member sees and may do', () => {
   });
 });
 
+describe('agent sharing: a memory shared by everyone', () => {
+  it("gives every member the owner's one memory, read-only, and keeps their own for later", async () => {
+    const agent = await newAgent();
+    await share(agent, [{ type: 'user', id: GRACE.id }]);
+    await drive(route.putMemory, {
+      user: GRACE,
+      params: { agentId: agent.id },
+      body: { body: 'Grace wants bullet points.' }
+    });
+    await drive(route.putMemory, {
+      user: ADA,
+      params: { agentId: agent.id },
+      body: { body: 'Reports use the house template.' }
+    });
+    const turnedOn = await drive(route.update, {
+      user: ADA,
+      params: { agentId: agent.id },
+      body: { memoryScope: 'shared' }
+    });
+    assert.equal(turnedOn.statusCode, 200, JSON.stringify(turnedOn.body));
+    assert.equal(turnedOn.body.memoryScope, 'shared');
+
+    const seen = await drive(route.memory, { user: GRACE, params: { agentId: agent.id } });
+    assert.equal(seen.body.body, 'Reports use the house template.');
+    assert.equal(seen.body.scope, 'shared');
+    assert.equal(seen.body.editable, false);
+    assert.equal(seen.body.updatedBy, null, 'who changed it is for the owner');
+    const refused = await drive(route.putMemory, {
+      user: GRACE,
+      params: { agentId: agent.id },
+      body: { body: 'Grace was here.' }
+    });
+    assert.equal(refused.statusCode, 403);
+    assert.equal(refused.body.code, 'AGENT_READ_ONLY');
+    const own = await drive(route.memory, { user: ADA, params: { agentId: agent.id } });
+    assert.equal(own.body.editable, true);
+    assert.equal(own.body.scope, 'shared');
+
+    const app = await resolveAppForChat(agent.id, principal(GRACE));
+    assert.match(app.app.system.en, /Reports use the house template\./);
+    assert.doesNotMatch(app.app.system.en, /Grace wants bullet points/);
+
+    // Back to one memory per person: Grace's own comes back.
+    await drive(route.update, {
+      user: ADA,
+      params: { agentId: agent.id },
+      body: { memoryScope: 'personal' }
+    });
+    const back = await drive(route.memory, { user: GRACE, params: { agentId: agent.id } });
+    assert.equal(back.body.body, 'Grace wants bullet points.');
+    assert.equal(back.body.scope, 'personal');
+    assert.equal(back.body.editable, true);
+    assert.equal((await getAgentRepository().get(agent.id)).content.memoryScope, undefined);
+  });
+});
+
 describe('agent sharing: taking it away', () => {
   it('a revoke takes the agent away at once', async () => {
     const agent = await newAgent();

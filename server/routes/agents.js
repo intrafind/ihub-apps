@@ -103,7 +103,12 @@ import {
 } from '../services/agents/agentHandoff.js';
 import { authorizeChat } from '../services/chat/chatAccess.js';
 import { DELEGATE_CHAT_KIND } from '../services/chat/chatKinds.js';
-import { getAgentMemoryStore, MAX_MEMORY_CHARS } from '../services/agents/agentMemory.js';
+import {
+  getAgentMemoryStore,
+  isMemoryShared,
+  MAX_MEMORY_CHARS,
+  memoryPlaceFor
+} from '../services/agents/agentMemory.js';
 import { deleteAgentChat, deleteAgentWithData } from '../services/agents/agentDeletion.js';
 import { getAgentUserSettingsStore } from '../services/agents/agentUserSettings.js';
 import { stripHiddenCharacters } from '../validators/userAppSchema.js';
@@ -225,8 +230,8 @@ function unshareableAgentGroups() {
 }
 
 /** The caller's own memory of the agent: the owner's, or their own as someone it is shared with. */
-function memoryPlaceOf(req, permissions) {
-  return permissions.isOwner ? {} : { memberId: String(req.user.id) };
+function memoryPlaceOf(req, agent, permissions) {
+  return memoryPlaceFor(agent, { isOwner: permissions.isOwner, userId: req.user.id });
 }
 
 /** The index entries of the caller's own chats of the agent. */
@@ -503,13 +508,22 @@ function activityOf(entries) {
 }
 
 /** The memory as the routes answer it. */
-function memoryView(memory) {
+function memoryView(memory, { scope = 'personal', editable = true } = {}) {
   return {
     body: memory.body || '',
     version: memory.version || 0,
     updatedAt: memory.updatedAt ?? null,
-    updatedBy: memory.updatedBy ?? null
+    // Who changed a shared memory is for those who change it.
+    updatedBy: editable ? (memory.updatedBy ?? null) : null,
+    scope,
+    editable
   };
+}
+
+/** How the caller sees the agent's memory: whose it is, and whether they may change it. */
+function memoryAccessOf(agent, permissions) {
+  const shared = isMemoryShared(agent);
+  return { scope: shared ? 'shared' : 'personal', editable: permissions.isOwner || !shared };
 }
 
 /** The chat store, or 503 when chats cannot be stored. */
@@ -935,14 +949,15 @@ export default function registerAgentRoutes(app) {
    * /api/agents/{agentId}/memory:
    *   get:
    *     summary: The memory of an agent
-   *     description: Answers `{ body, version, updatedAt, updatedBy }`; version 0 and an empty body when nothing was written. Every chat of the agent starts from it.
+   *     description: Answers `{ body, version, updatedAt, updatedBy, scope, editable }`; version 0 and an empty body when nothing was written. Every chat of the agent starts from it. `scope` is `personal` (the caller's own memory) or `shared` (the agent's one memory for everyone); `editable` is false for a shared memory of an agent the caller does not own.
    *     tags:
    *       - Agents
    *   put:
    *     summary: Replace the memory of an agent
    *     description: |
    *       Body: `body` (at most 20,000 characters) and `expectedVersion`, the version the change
-   *       was made against. `VERSION_CONFLICT` (409) when the memory moved on.
+   *       was made against. `VERSION_CONFLICT` (409) when the memory moved on; `AGENT_READ_ONLY`
+   *       (403) for a shared memory of an agent the caller does not own.
    *     tags:
    *       - Agents
    */
@@ -951,7 +966,10 @@ export default function registerAgentRoutes(app) {
     const { agent, permissions } = await loadVisible(req, repo);
     res.setHeader('Cache-Control', 'private, no-store');
     res.json(
-      memoryView(await getAgentMemoryStore().get(agent.id, memoryPlaceOf(req, permissions)))
+      memoryView(
+        await getAgentMemoryStore().get(agent.id, memoryPlaceOf(req, agent, permissions)),
+        memoryAccessOf(agent, permissions)
+      )
     );
   });
 
@@ -959,6 +977,11 @@ export default function registerAgentRoutes(app) {
     const { repo } = requireAgents(req);
     const { agent, permissions } = await loadVisible(req, repo);
     const body = memorySchema.parse(req.body || {});
+    const access = memoryAccessOf(agent, permissions);
+    // A shared memory reaches everyone who uses the agent: only its owner changes it.
+    if (!access.editable) {
+      throw new ServiceError('AGENT_READ_ONLY', 'Only the owner changes a shared memory');
+    }
     const store = getAgentMemoryStore();
     if (!store.isAvailable())
       throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
@@ -967,7 +990,7 @@ export default function registerAgentRoutes(app) {
       memory = await store.put(agent.id, body.body, {
         actor: req.user,
         expectedVersion: body.expectedVersion,
-        ...memoryPlaceOf(req, permissions)
+        ...memoryPlaceOf(req, agent, permissions)
       });
     } catch (error) {
       // Two saves at once both pass the version check; the store's etag then
@@ -984,7 +1007,7 @@ export default function registerAgentRoutes(app) {
       resourceId: agent.id,
       summary: `update ${permissions.isOwner ? 'memory' : 'own memory'} of agent ${agent.id} (version ${memory.version})`
     });
-    res.json(memoryView(memory));
+    res.json(memoryView(memory, access));
   });
 
   /**

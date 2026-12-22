@@ -137,7 +137,7 @@ export const handOverChat = (agentId, chatId) =>
   call(() => apiClient.post(`${agentPath(agentId)}/chats`, { handoff: { chatId } }));
 
 /**
- * The memory of an agent: `{ body, version, updatedAt, updatedBy }`.
+ * The memory of an agent: `{ body, version, updatedAt, updatedBy, scope, editable }`.
  *
  * @param {string} agentId
  * @returns {Promise<Object>}
@@ -307,6 +307,28 @@ export const updateProvidedAgent = (agentId, changes, expectedVersion) =>
       ...(Number.isInteger(expectedVersion) ? { expectedVersion } : {})
     })
   );
+
+/**
+ * The shared memory of a provided agent (needs `publishAgents`):
+ * `{ body, version, updatedAt, updatedBy, scope, editable }`.
+ *
+ * @param {string} agentId
+ * @returns {Promise<Object>}
+ */
+export const fetchProvidedAgentMemory = agentId =>
+  call(() => apiClient.get(`${providedPath(agentId)}/memory`));
+
+/**
+ * Replace the shared memory of a provided agent. `expectedVersion` makes a
+ * change against an old version fail with `VERSION_CONFLICT`.
+ *
+ * @param {string} agentId
+ * @param {string} body
+ * @param {number} expectedVersion
+ * @returns {Promise<Object>} The memory after the change.
+ */
+export const saveProvidedAgentMemory = (agentId, body, expectedVersion) =>
+  call(() => apiClient.put(`${providedPath(agentId)}/memory`, { body, expectedVersion }));
 
 /**
  * The lessons of a provided agent (needs `publishAgents`, feature `agentLearning`):

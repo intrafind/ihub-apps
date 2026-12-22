@@ -406,7 +406,14 @@ describe('agent chats: the routes', () => {
   it('keeps the memory with a version and refuses a change against an old one', async () => {
     const agent = await newAgent();
     const empty = await drive(route.memory, { user: ADA, params: { agentId: agent.id } });
-    assert.deepEqual(empty.body, { body: '', version: 0, updatedAt: null, updatedBy: null });
+    assert.deepEqual(empty.body, {
+      body: '',
+      version: 0,
+      updatedAt: null,
+      updatedBy: null,
+      scope: 'personal',
+      editable: true
+    });
     const first = await drive(route.putMemory, {
       user: ADA,
       params: { agentId: agent.id },

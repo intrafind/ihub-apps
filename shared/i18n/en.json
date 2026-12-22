@@ -11543,6 +11543,10 @@
         "readerUsers": "People (user names or emails, separated by commas)",
         "readerUsersPlaceholder": "for example jane.doe, max.mustermann",
         "readerGroups": "Groups"
+      },
+      "memory": {
+        "title": "Shared memory",
+        "hint": "Every chat with the agent starts from this text, for everyone who uses it."
       }
     },
     "modelRouting": {
@@ -18334,6 +18338,14 @@
         "projectsHint": "At most {{max}}. The agent finds documents only in projects you may use.",
         "integrations": "Connected systems",
         "integrationsHint": "At most {{max}}, each with at most {{maxActions}} actions. The agent gets only the actions you switch on."
+      },
+      "memoryScope": {
+        "label": "Memory",
+        "personal": "One per person",
+        "personalHint": "Each person who uses the agent keeps a memory of their own. What one person keeps never reaches another.",
+        "shared": "Shared by everyone",
+        "sharedHint": "Everyone who uses the agent reads the same memory, and only you change it. Use it for what all of them should know, never for one person’s data.",
+        "sharedHintProvided": "Everyone who uses the agent reads the same memory, and only publishers change it, here. Use it for what all of them should know, never for one person’s data."
       }
     },
     "endState": {
@@ -18381,14 +18393,16 @@
     },
     "memory": {
       "label": "Memory",
-      "hint": "Every chat with the agent starts from this text. The agent adds to it as it works; you can change it here.",
+      "hint": "Every chat with the agent starts from this text. You can change it here.",
       "updated": "Last changed {{when}}",
       "save": "Save memory",
       "discard": "Discard changes",
       "saved": "Memory saved",
       "conflict": "The memory changed while you edited it. The newer version is loaded; your text is still in the box. Save again to replace it.",
       "loadFailed": "The memory could not be loaded.",
-      "saveFailed": "The memory could not be saved."
+      "saveFailed": "The memory could not be saved.",
+      "sharedReadOnly": "Everyone who uses this agent reads this memory. Only its owner changes it.",
+      "sharedOwner": "Everyone who uses this agent reads this memory. Keep one person’s data out of it."
     },
     "delete": {
       "title": "Delete agent \"{{name}}\"?",
@@ -18417,7 +18431,7 @@
       "share": "Share",
       "title": "Share agent",
       "private": "Only you — this agent is private",
-      "help": "People you share with chat with the agent as themselves, with their own chats and memory. They cannot change it. A tool or connected system works for them only if you can use it too.",
+      "help": "People you share with chat with the agent as themselves, with their own chats. They cannot change it. Under Memory in the agent’s form you choose whether each keeps their own memory or all read yours. A tool or connected system works for them only if you can use it too.",
       "fixedHint": "This agent follows one of your workflows: share that workflow with them too, or their chats cannot start.",
       "saveFailed": "Sharing could not be saved.",
       "sharedBy": "Shared by {{name}}",
@@ -18427,7 +18441,8 @@
       "sharedWithYouHint": "Agents colleagues shared with you. You chat with them as yourself; your chats and memory stay yours.",
       "memberNote": "This agent was shared with you. You chat with it as yourself: your chats and your memory stay yours, and only the person who created it can change it.",
       "suspended": "You cannot chat with this agent right now: the person who created it can no longer share it.",
-      "suspendedShort": "Paused"
+      "suspendedShort": "Paused",
+      "memberNoteShared": "This agent was shared with you. You chat with it as yourself: your chats stay yours, you read its shared memory, and only the person who created it can change it."
     },
     "scheduled": {
       "howTo": "To run a scheduled task as this agent, open the task and choose Run as an agent.",
@@ -18447,7 +18462,8 @@
       "save": "Save my settings",
       "saved": "Your settings were saved.",
       "saveFailed": "Your settings could not be saved.",
-      "loadFailed": "Your settings could not be loaded."
+      "loadFailed": "Your settings could not be loaded.",
+      "noteShared": "Your organization provides this agent. It runs as you, with your rights and chats, and with a memory shared by everyone who uses it. Only an admin can change it."
     },
     "identity": {
       "runsAsItself": "Runs as its own identity",
@@ -18492,7 +18508,7 @@
     },
     "lessons": {
       "title": "Lessons from runs",
-      "intro": "Once a day the agent reads its finished runs and proposes lessons it saw in at least {{minRuns}} runs within {{windowDays}} days. Something critical is proposed after one run. Nothing changes the agent until you approve it.",
+      "intro": "Once a day the agent reads its finished runs and proposes lessons about how it works, seen in at least {{minRuns}} runs within {{windowDays}} days. A lesson is never a fact or data. Something critical is proposed after one run. Nothing changes the agent until you approve it.",
       "enabled": "Learn from runs",
       "minRuns": "Runs needed",
       "windowDays": "Within days",

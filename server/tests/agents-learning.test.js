@@ -531,6 +531,33 @@ describe('agent learning: a pass', () => {
     assert.equal((await store.getState(agent.id)).lastPassAt, new Date(NOW).toISOString());
   });
 
+  it('learns how to work, never a fact: a memory note from the model is dropped', async () => {
+    const agent = await turnLearningOn(await newAgent());
+    const llm = fakeLlm(() => ({
+      lessons: [
+        { kind: 'instruction', text: 'Ask before you send.', runs: ['r1'], critical: true },
+        { kind: 'memory', text: 'Reports go to finance.', runs: ['r1'], critical: true }
+      ]
+    }));
+    const deps = { llm, model: { id: 'house-model' }, ownerIds: [ADA.id], chats: fakeChats({}) };
+    await endedRun(agent.id, 'fact-1');
+    const result = await runLearningPass(agent, { user: ADA, now: NOW }, deps);
+    assert.equal(result.outcome, 'proposed');
+    const lessons = await getAgentLessonStore().list(agent.id);
+    assert.deepEqual(
+      lessons.map(lesson => [lesson.kind, lesson.text]),
+      [['instruction', 'Ask before you send.']]
+    );
+    const system = llm.calls[0].messages[0].content;
+    assert.match(system, /never a fact/);
+    assert.ok(!/Kind "memory"/.test(system), 'the model is not offered memory notes');
+    assert.deepEqual(
+      llm.calls[0].options.responseSchema.properties.lessons.items.properties.kind.enum,
+      ['instruction']
+    );
+    await deleteAgentWithData(agent, {});
+  });
+
   it('keeps a lesson the owner decided while the model was answering', async () => {
     const agent = await turnLearningOn(await newAgent());
     const store = getAgentLessonStore();

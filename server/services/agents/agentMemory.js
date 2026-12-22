@@ -19,7 +19,10 @@
  *
  * filed under the person, so it goes when they are deleted, and removed by
  * key prefix when the agent goes. Every method takes the person as
- * `memberId`; without it, it is the owner's memory.
+ * `memberId`; without it, it is the owner's memory. An agent whose memory is
+ * shared (`memoryScope: 'shared'`) gives everyone the owner's memory instead
+ * ({@link memoryPlaceFor}); the memories of their own stay and come back when
+ * it is no longer shared.
  *
  * @module services/agents/agentMemory
  */
@@ -57,6 +60,26 @@ function placeOf(agentId, memberId) {
     key: memberMemoryKey(agentId, memberId),
     ownerId: String(memberId)
   };
+}
+
+/** Whether everyone who uses the agent reads its one memory (`memoryScope: 'shared'`). */
+export function isMemoryShared(agent) {
+  return agent?.content?.memoryScope === 'shared';
+}
+
+/**
+ * Which memory a person reads and writes with an agent: with a shared memory
+ * the agent's one memory for everyone; otherwise the owner's for its owner and
+ * a memory of their own for anyone else (someone it is shared with, a person
+ * using a provided agent, the agent's own identity).
+ *
+ * @param {Object} agent - The stored agent.
+ * @param {{isOwner: boolean, userId: string}} who
+ * @returns {{memberId?: string}} The options of {@link AgentMemoryStore#get} and `put`.
+ */
+export function memoryPlaceFor(agent, { isOwner, userId }) {
+  if (isOwner || isMemoryShared(agent)) return {};
+  return { memberId: String(userId) };
 }
 
 /** The longest memory, in characters. */

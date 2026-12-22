@@ -305,10 +305,18 @@ export default function AgentPage() {
             {readsOnly
               ? t('agents.identity.readerNote')
               : isProvided
-                ? t('agents.provided.note')
+                ? t(
+                    agent.memoryScope === 'shared'
+                      ? 'agents.provided.noteShared'
+                      : 'agents.provided.note'
+                  )
                 : agent.suspended
                   ? t('agents.sharing.suspended')
-                  : t('agents.sharing.memberNote')}
+                  : t(
+                      agent.memoryScope === 'shared'
+                        ? 'agents.sharing.memberNoteShared'
+                        : 'agents.sharing.memberNote'
+                    )}
           </p>
         )}
         {isProvided && agent.userSettableFields?.length > 0 && <AgentUserSettings agent={agent} />}

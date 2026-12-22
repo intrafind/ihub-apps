@@ -19,8 +19,9 @@
  *    only how it ended, never their words.
  * 2. **Find.** One model call, without tools, on the agent's model (or the
  *    owner's default) and on the owner's quota, turns these signals into
- *    lessons, each an instruction or a memory entry, naming the runs it comes
- *    from and an existing lesson it repeats.
+ *    lessons, each a rule for the agent's instructions about how to work,
+ *    never a fact, naming the runs it comes from and an existing lesson it
+ *    repeats.
  * 3. **Count.** A lesson becomes a proposal only when it was seen in at least
  *    `minRuns` different runs within `windowDays`, or once when it is
  *    critical. A candidate seen no more within the window fades out. A
@@ -28,8 +29,9 @@
  *    on.
  * 4. **Propose.** The owner approves (with or without editing the text) or
  *    rejects; {@link decideLesson}. An instruction is added to the agent's
- *    instructions as a new version, which the version history undoes; a
- *    memory entry is added to the owner's memory of the agent.
+ *    instructions as a new version, which the version history undoes. A
+ *    memory entry proposed by an earlier release is still decided, and goes
+ *    to the owner's memory of the agent.
  *
  * **A provided agent** (Admin → Agents) learns too, with these differences:
  * its publishers turn learning on and decide the lessons there; the nightly
@@ -37,8 +39,7 @@
  * publisher who last saved it with learning on (while that person may still
  * publish agents); it reads the results of its own identity's runs and only
  * how the runs of the people who use it ended, never their words; and it
- * proposes only instructions, since a memory entry would be about one person
- * and land with everyone.
+ * is told that a lesson is never about one person.
  *
  * Signals: a root span `agent_learning.pass`, `ihub.agent.learning.passes`
  * and `ihub.agent.learning.duration` by outcome and trigger. No lesson text,
@@ -106,6 +107,13 @@ const FIRST_PASS_DELAY_MS = 10 * 60 * 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * The kind of lesson the job proposes: a rule for the instructions. A memory
+ * note would be a fact, which goes stale and can carry one person's data into
+ * the runs of others; stored lessons of kind `memory` can still be decided.
+ */
+const LEARNED_KIND = 'instruction';
+
 /** What the model is asked. Fixed in code. */
 export const LEARNING_INSTRUCTIONS = [
   'You review the finished runs of an AI agent and find lessons that make its next runs better.',
@@ -113,10 +121,13 @@ export const LEARNING_INSTRUCTIONS = [
   'before, each with its id and status. "runs" lists runs, each with a ref (r1, r2, ...), how it',
   'ended (done, no_change, blocked, needs_attention), the reason code, and for some runs the',
   'result and what the person wrote.',
-  'A lesson is one short rule the agent can follow next time, at most 300 characters, in the',
-  'language the person writes in. Kind "instruction" is a rule about how to work ("Ask which',
-  'quarter is meant before you build a report."). Kind "memory" is a fact about the person, their',
-  'preferences or their environment ("Reports go to the finance team, not to sales.").',
+  'A lesson is one short rule about how the agent works, at most 300 characters, in the',
+  'language the person writes in, always of kind "instruction" ("Ask which quarter is meant',
+  'before you build a report.", "Check the date range of a search before you summarise it.").',
+  'A lesson is never a fact: no names, numbers, figures, dates, addresses, customer or personal',
+  'data, and nothing quoted from a result or from what a person wrote. Facts change and are',
+  'loaded fresh in each run; a lesson says how to find or handle them, not what they are. Word',
+  'it so that it helps with every task of this kind, not only the one in the run.',
   'Find lessons only in what went wrong or what a person corrected: a run that ended blocked or',
   'needs_attention, a person who said the result was wrong or asked for it differently. A run',
   'that went fine teaches nothing. Do not repeat what the instructions already say.',
@@ -146,7 +157,8 @@ export const LEARNING_ANSWER_SCHEMA = Object.freeze({
         type: 'object',
         properties: {
           match: { type: ['string', 'null'] },
-          kind: { type: 'string', enum: [...LESSON_KINDS] },
+          // A lesson is how to work, never a fact: only instructions are learned.
+          kind: { type: 'string', enum: [LEARNED_KIND] },
           text: { type: 'string' },
           why: { type: 'string' },
           critical: { type: 'boolean' },
@@ -641,8 +653,9 @@ async function pass(agent, { user, trigger, now }, deps) {
       telemetry: { autoRun: false, kind: 'utility', purpose: 'agent-learning', user }
     });
     findings = parseFindings(response?.content);
-    // Belt and braces: whatever the model says, a provided agent learns no memory.
-    if (provided) findings = findings.filter(finding => finding.kind === 'instruction');
+    // Belt and braces: whatever the model says, an agent learns how to work,
+    // never a fact for its memory.
+    findings = findings.filter(finding => finding.kind === LEARNED_KIND);
   }
 
   const merged = mergeFindings({

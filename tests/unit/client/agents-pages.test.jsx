@@ -268,6 +268,33 @@ describe('AgentEditorPage', () => {
     expect(content.tools.integrations).toEqual([{ id: 'jira' }]);
   });
 
+  it('keeps one memory per person unless the owner shares it with everyone', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+    mockApi.updateAgent.mockResolvedValue({ ...AGENT, version: 4, memoryScope: 'shared' });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    const group = screen.getByRole('group', { name: 'Memory' });
+    expect(within(group).getByRole('radio', { name: 'One per person' })).toBeChecked();
+    fireEvent.click(within(group).getByRole('radio', { name: 'Shared by everyone' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+    expect(mockApi.updateAgent.mock.calls[0][1].memoryScope).toBe('shared');
+  });
+
+  it("shows a shared memory of someone else's agent to read, not to change", async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+    mockApi.fetchAgentMemory.mockResolvedValue({
+      body: 'Reports use the house template.',
+      version: 2,
+      scope: 'shared',
+      editable: false
+    });
+    await renderAt(`/agents/${AGENT_ID}?tab=memory`);
+    const shared = screen.getByTestId('agent-memory-shared');
+    expect(shared).toHaveTextContent('Reports use the house template.');
+    expect(shared).toHaveTextContent('Only its owner changes it.');
+    expect(screen.queryByRole('textbox', { name: 'Memory' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save memory' })).toBeNull();
+  });
+
   it('binds a connected system with the actions switched on, and links a project', async () => {
     mockFetchUserIntegrations.mockResolvedValue([
       {

@@ -11,13 +11,22 @@ const MAX_MEMORY_CHARS = 20000;
 
 /**
  * The memory of an agent: what every chat of the agent starts from. The
- * person reads and changes it here; the agent changes it in its chats. A
- * change made against an older memory is refused, and the newer one shown.
+ * person reads and changes it here. A change made against an older memory is
+ * refused, and the newer one shown. A memory shared by everyone who uses the
+ * agent is read-only for all but its owner.
  *
  * @param {Object} props
  * @param {string} props.agentId
+ * @param {Function} [props.load] - Reads the memory (a provided agent's under Admin → Agents).
+ * @param {Function} [props.store] - Saves it.
+ * @param {string} [props.hint] - The text under the label.
  */
-export default function AgentMemoryPanel({ agentId }) {
+export default function AgentMemoryPanel({
+  agentId,
+  load: loadMemory = fetchAgentMemory,
+  store: storeMemory = saveAgentMemory,
+  hint = null
+}) {
   const { t, i18n } = useTranslation();
   const announce = useAnnounce();
   const id = useId();
@@ -33,14 +42,14 @@ export default function AgentMemoryPanel({ agentId }) {
 
   const load = useCallback(async () => {
     try {
-      const found = await fetchAgentMemory(agentId);
+      const found = await loadMemory(agentId);
       setMemory(found);
       setDraft(found.body || '');
       setError(null);
     } catch (err) {
       setError(errorMessage(err, t('agents.memory.loadFailed')));
     }
-  }, [agentId, t]);
+  }, [agentId, t, loadMemory]);
 
   useEffect(() => {
     load();
@@ -51,14 +60,14 @@ export default function AgentMemoryPanel({ agentId }) {
     setSaving(true);
     setError(null);
     try {
-      const saved = await saveAgentMemory(agentId, draft, memory?.version || 0);
+      const saved = await storeMemory(agentId, draft, memory?.version || 0);
       setMemory(saved);
       setDraft(saved.body || '');
       announce(t('agents.memory.saved'));
     } catch (err) {
       if (err?.code === 'VERSION_CONFLICT') {
         setError(t('agents.memory.conflict'));
-        const found = await fetchAgentMemory(agentId).catch(() => null);
+        const found = await loadMemory(agentId).catch(() => null);
         if (found) setMemory(found);
       } else {
         setError(errorMessage(err, t('agents.memory.saveFailed')));
@@ -74,6 +83,31 @@ export default function AgentMemoryPanel({ agentId }) {
 
   const changed = draft !== (memory?.body || '');
 
+  // A shared memory of someone else's agent: read, not changed.
+  if (memory && memory.editable === false) {
+    return (
+      <div className="space-y-3" data-testid="agent-memory-shared">
+        <h3 className="text-sm font-medium text-fg">{t('agents.memory.label')}</h3>
+        <p className="text-sm text-fg-muted">{t('agents.memory.sharedReadOnly')}</p>
+        {memory.body ? (
+          <div className="whitespace-pre-wrap rounded-lg border border-line bg-surface-muted px-3 py-2 text-sm font-mono text-fg">
+            {memory.body}
+          </div>
+        ) : null}
+        {memory.updatedAt && (
+          <p className="text-xs text-fg-tertiary">
+            {t('agents.memory.updated', { when: formatDateTime(memory.updatedAt, i18n.language) })}
+          </p>
+        )}
+        {error && (
+          <div className="rounded-lg border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-strong">
+            {error}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={save} className="space-y-3">
       <div>
@@ -81,7 +115,8 @@ export default function AgentMemoryPanel({ agentId }) {
           {t('agents.memory.label')}
         </label>
         <p id={`${id}-hint`} className="mt-0.5 text-xs text-fg-tertiary">
-          {t('agents.memory.hint')}
+          {hint || t('agents.memory.hint')}
+          {!hint && memory?.scope === 'shared' && <> {t('agents.memory.sharedOwner')}</>}
         </p>
         <textarea
           id={`${id}-memory`}
