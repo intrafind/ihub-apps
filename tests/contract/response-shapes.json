@@ -3606,6 +3606,7 @@
           "notify": "string",
           "owner": "object",
           "ownerId": "string",
+          "projectIds": "null",
           "retention": "null",
           "runNumber": "number",
           "schedule": "object",
@@ -3699,6 +3700,7 @@
         "username": "string"
       },
       "ownerId": "string",
+      "projectIds": "null",
       "retention": "null",
       "runNumber": "number",
       "schedule": {
@@ -7390,6 +7392,7 @@
           "notify": "string",
           "owner": "object",
           "ownerId": "string",
+          "projectIds": "null",
           "retention": "null",
           "runNumber": "number",
           "schedule": "object",
@@ -7455,6 +7458,7 @@
         "username": "string"
       },
       "ownerId": "string",
+      "projectIds": "null",
       "retention": "null",
       "runNumber": "number",
       "schedule": {

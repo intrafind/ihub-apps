@@ -8371,8 +8371,8 @@
         "removeHint": "Wird ein Benutzer entfernt, wird seine Kopie gelöscht; die Chats ihrer Läufe bleiben in seinem Verlauf.",
         "toolsHelp": "Ein Lauf kann nur nutzen, was hier eingeschaltet ist. Zu Beginn gelten die Standards der App. Die Läufe jedes Benutzers nutzen seine eigenen Verbindungen; ein Lauf, der schreiben würde, fragt diesen Benutzer um Freigabe.",
         "toolsFailed": "Die Werkzeuge der App konnten nicht geladen werden. Versuchen Sie es vor dem Speichern erneut.",
-        "filesHelp": "Referenzdokumente oder Vorlagen, die jeder Lauf lesen kann. Die Kopie jedes Benutzers erhält dieselben Dateien; wird eine entfernt, ist sie für alle entfernt.",
-        "someFilesFailed": "Die Aufgabe wurde eingerichtet, aber einige Dateien konnten nicht angehängt werden:",
+        "filesHelp": "Was jeder Lauf lesen kann: Dateien, Texte, Websites, Seiten und Projekte. Jede Kopie erhält dieselben Quellen, und jeder Benutzer braucht Zugriff auf die Projekte. Entfernen Sie eine Quelle, ist sie für alle entfernt.",
+        "someFilesFailed": "Die Aufgabe wurde eingerichtet, aber einige Quellen konnten nicht hinzugefügt werden:",
         "notify": "Benutzer benachrichtigen",
         "memory": "Zwischen Läufen merken (jeder Benutzer hat eigene Notizen)",
         "create_one": "Für {{count}} Benutzer einrichten",
@@ -8388,7 +8388,10 @@
           "APP_NOT_ACCESSIBLE": "Seine Gruppen geben ihm diese App nicht",
           "MODEL_NOT_ACCESSIBLE": "Seine Gruppen geben ihm dieses Modell nicht",
           "TOOL_NOT_AVAILABLE": "Die App bietet ihm eines der Werkzeuge nicht an",
-          "INTEGRATION_SCOPE_NOT_ALLOWED": "Er darf dort nicht suchen, wo die Aufgabe sucht"
+          "INTEGRATION_SCOPE_NOT_ALLOWED": "Er darf dort nicht suchen, wo die Aufgabe sucht",
+          "PAGE_NOT_ACCESSIBLE": "Darf eine der iHub-Seiten nicht öffnen",
+          "PROJECT_NOT_AVAILABLE": "Darf eines der Projekte nicht verwenden",
+          "PROJECT_NOT_ALLOWED": "Die App arbeitet mit einem der Projekte nicht"
         }
       }
     },
@@ -15435,7 +15438,7 @@
       "help": "Ältere Läufe und ihre Chats werden automatisch gelöscht. Ein leeres Feld verwendet den Standard. Laufende Läufe werden nie gelöscht."
     },
     "files": {
-      "someFailed": "Die Aufgabe wurde gespeichert, aber einige Dateien konnten nicht angehängt werden:",
+      "someFailed": "Die Aufgabe wurde gespeichert, aber einige Quellen konnten nicht hinzugefügt werden:",
       "errors": {
         "fileTooLarge": "Die Datei ist zu groß.",
         "taskQuota": "Diese Aufgabe hat ihr Limit für angehängte Dateien erreicht. Entfernen Sie zuerst eine Datei.",
@@ -15445,20 +15448,53 @@
         "rejected": "Die Datei wurde von der Sicherheitsprüfung abgelehnt.",
         "disabled": "Datei-Uploads sind ausgeschaltet.",
         "textOnly": "Diese Installation speichert nur Text: Dateien werden zuerst im Browser gelesen.",
-        "failed": "Die Datei konnte nicht angehängt werden."
+        "failed": "Die Datei konnte nicht angehängt werden.",
+        "pageNotAccessible": "Nicht alle Benutzer der Aufgabe dürfen diese iHub-Seite öffnen.",
+        "sourceForbidden": "Sie haben keinen Zugriff auf diese Quelle, oder Ihr Konto ist nicht damit verbunden.",
+        "sourceGone": "Die Quelle wurde nicht gefunden.",
+        "sourceUnavailable": "Diese Art von Quelle ist gerade nicht verfügbar.",
+        "sourceInvalid": "Diese Quelle kann hier nicht verwendet werden.",
+        "sourceFailed": "Die Quelle konnte nicht gelesen werden. Versuchen Sie es gleich noch einmal."
       },
       "deleteFailed": "Die Datei konnte nicht entfernt werden.",
       "original": "Original gespeichert",
       "textOnly": "Nur Text",
       "template": "als Vorlage verwendbar",
-      "title": "Angehängte Dateien",
-      "help": "Referenzdokumente oder Vorlagen, die jeder Lauf lesen kann, zum Beispiel ein Styleguide, eine Berichtsvorlage oder eine Preisliste. Sie bleiben, bis Sie sie entfernen oder die Aufgabe löschen.",
-      "add": "Dateien anhängen",
-      "textOnlyMode": "Diese Installation speichert nur extrahierten Text, daher können hier keine Dateien an Aufgaben angehängt werden.",
       "loadFailed": "Die angehängten Dateien konnten nicht geladen werden.",
-      "uploading": "{{name}} wird hochgeladen…",
-      "remove": "{{name}} entfernen",
-      "stagedHint": "Die Dateien werden angehängt, wenn Sie die Aufgabe speichern."
+      "remove": "{{name}} entfernen"
+    },
+    "sources": {
+      "title": "Quellen",
+      "help": "Was jeder Lauf lesen kann: Dateien, Texte, Websites, Dokumente aus verbundenen Systemen und Projekte. Sie bleiben, bis Sie sie entfernen oder die Aufgabe löschen.",
+      "add": "Quelle hinzufügen",
+      "dialogTitle": "Quelle hinzufügen",
+      "added": "{{name}} hinzugefügt",
+      "refresh": "Vor jedem Lauf neu lesen",
+      "refreshed": "wird vor jedem Lauf neu gelesen",
+      "text": "Text",
+      "fromProject": "Aus einem Projekt",
+      "projectTab": "Projekt",
+      "projectHint": "Verwenden Sie ein ganzes Projekt oder einzelne Dokumente daraus. Ein Lauf liest sie mit Ihrem Zugriff.",
+      "noProjects": "Es gibt kein Projekt, das Sie verwenden können.",
+      "noItems": "Dieses Projekt hat keine Dokumente, die eine Aufgabe lesen kann.",
+      "already": "Bereits hinzugefügt",
+      "submitDocumentsNone": "Dokumente hinzufügen",
+      "submitDocuments_one": "{{count}} Dokument hinzufügen",
+      "submitDocuments_other": "{{count}} Dokumente hinzufügen",
+      "submitProject": "Projekt hinzufügen",
+      "use": "Was die Aufgabe verwendet",
+      "wholeProject": "Das ganze Projekt",
+      "wholeProjectHint": "Jeder Lauf arbeitet mit den Dokumenten, die das Projekt dann enthält.",
+      "singleDocuments": "Einzelne Dokumente",
+      "projectAdded": "Die Aufgabe verwendet dieses Projekt bereits.",
+      "projectNotAllowed": "Die App der Aufgabe arbeitet nicht mit diesem Projekt.",
+      "tooManyProjects": "Eine Aufgabe kann höchstens {{max}} Projekte verwenden.",
+      "projectDetail": "Ganzes Projekt · jeder Lauf liest die Dokumente, die es dann enthält",
+      "projectUnavailable": "Ein Projekt, das Sie nicht öffnen können",
+      "projectsHint": "Speichern Sie die Aufgabe, um die Änderungen an ihren Projekten zu behalten.",
+      "stagedHint": "Die Quellen werden gelesen und gespeichert, wenn Sie die Aufgabe speichern.",
+      "cloudHint": "Die Dateien werden mit Ihrem Konto gelesen, jetzt und vor jedem Lauf, solange die Option an ist.",
+      "cloudAdd": "Zur Aufgabe hinzufügen"
     },
     "tools": {
       "webSearch": "Websuche",
@@ -16924,6 +16960,7 @@
     "NO_TEXT": "Die Datei enthält keinen Text.",
     "EXTRACTION_FAILED": "Der Text konnte nicht aus der Datei extrahiert werden.",
     "EXTRACTION_TIMEOUT": "Das Lesen der Datei hat zu lange gedauert und wurde abgebrochen. Teilen Sie die Datei auf oder entfernen Sie unnötige Inhalte.",
+    "PAGE_NOT_ACCESSIBLE": "Nicht alle Benutzer dürfen diese iHub-Seite öffnen.",
     "SOURCE_FORBIDDEN": "Sie dürfen keine Dateien aus diesem angebundenen System anhängen.",
     "SOURCE_GONE": "Die Datei existiert im angebundenen System nicht mehr.",
     "SOURCE_UNAVAILABLE": "Das angebundene System ist nicht verfügbar.",
@@ -18042,6 +18079,42 @@
       },
       "editSearch": {
         "save": "Diese Suche verwenden"
+      }
+    },
+    "task": {
+      "results": {
+        "noRoom": "Mehr Dokumente lassen sich nicht auf einmal hinzufügen",
+        "notSelectable": "Dieses Dokument kann nicht zu einer Aufgabe hinzugefügt werden."
+      },
+      "selection": {
+        "review": "Prüfen und hinzufügen ({{count}})",
+        "addNow": "Jetzt hinzufügen",
+        "fastPathHint": "Strg+Eingabe fügt 1–3 Dokumente sofort hinzu",
+        "pageCapped": "{{selected}} von {{total}} ausgewählt; mehr lassen sich nicht auf einmal hinzufügen.",
+        "announceFull": "Mehr Dokumente lassen sich nicht auf einmal hinzufügen.",
+        "discardTitle": "Dokumente hinzufügen",
+        "restoreNoRoom_one": "{{count}} Dokument ließ sich nicht mehr hinzufügen und wurde ausgelassen.",
+        "restoreNoRoom_other": "{{count}} Dokumente ließen sich nicht mehr hinzufügen und wurden ausgelassen."
+      },
+      "states": {
+        "noProfilesBody": "Bitten Sie Ihre Administration um Zugriff auf ein Suchprofil in iFinder. Bis dahin können Sie Dateien hochladen oder ein Projekt verwenden."
+      },
+      "review": {
+        "documentsHint": "Jedes Dokument wird mit Ihren Rechten aus iFinder gelesen, jetzt und vor jedem Lauf.",
+        "over": "Sie können noch {{room}} auf einmal hinzufügen. Sie haben {{count}} ausgewählt.",
+        "duplicates_one": "{{count}} ist bereits hinzugefügt und wird ausgelassen.",
+        "duplicates_other": "{{count}} sind bereits hinzugefügt und werden ausgelassen.",
+        "submitDocuments_one": "{{count}} Dokument hinzufügen",
+        "submitDocuments_other": "{{count}} Dokumente hinzufügen"
+      },
+      "outcome": {
+        "partial": "{{added}} von {{total}} hinzugefügt. {{failed}} konnten nicht hinzugefügt werden.",
+        "added_one": "{{count}} Dokument hinzugefügt.",
+        "added_other": "{{count}} Dokumente hinzugefügt.",
+        "reason": {
+          "QUOTA": "In dieser Aufgabe ist kein Platz für weitere Dateien.",
+          "other": "Dieses Dokument konnte nicht hinzugefügt werden."
+        }
       }
     },
     "chatAttach": {

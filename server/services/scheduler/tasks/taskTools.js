@@ -57,7 +57,7 @@ export function isWebSearchTool(tool) {
  * @param {Object} user
  * @returns {Promise<Object>}
  */
-async function scheduledRunPrincipalOf(user) {
+export async function scheduledRunPrincipalOf(user) {
   const { chatOnRunService } = await import('../../run/RunService.js');
   return chatOnRunService() && user ? withoutAdminRights(user) : user;
 }

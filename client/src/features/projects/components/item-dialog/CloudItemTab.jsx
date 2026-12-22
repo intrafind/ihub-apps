@@ -12,6 +12,7 @@ import {
   cloudProvidersForKind,
   projectFileSupported
 } from '../../utils/projectItems';
+import { itemDialogTexts } from './dialogTexts';
 import { INPUT_CLASS, LABEL_CLASS } from './dialogStyles';
 
 /** The cloud file browser of each cloud kind (the ones the chat upload uses). */
@@ -63,6 +64,8 @@ async function addAll(api, projectId, picks) {
  * @param {() => void} [props.requestClose] - What the file browser's Cancel calls:
  *   closes the dialog through its dirty guard (`ItemDialogTabLayoutProps`);
  *   defaults to `onClose`.
+ * @param {(busy: boolean) => void} [props.onBusyChange] - `true` while files are added.
+ * @param {'project'|'task'} [props.variant='project'] - See `AddProjectItemDialog`.
  * @returns {JSX.Element}
  */
 function CloudItemTab({
@@ -73,12 +76,15 @@ function CloudItemTab({
   config = null,
   onAdded,
   onClose,
-  requestClose = onClose
+  requestClose = onClose,
+  onBusyChange,
+  variant = 'project'
 }) {
   const { t } = useTranslation();
+  const texts = itemDialogTexts(t, variant);
   const [providers, setProviders] = useState(null);
   const [providerId, setProviderId] = useState('');
-  const [pinned, setPinned] = useState(false);
+  const [pinned, setPinned] = useState(variant === 'task');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -120,13 +126,19 @@ function CloudItemTab({
       .filter(pick => pick.body);
     if (picks.length === 0) return [];
     setBusy(true);
+    onBusyChange?.(true);
     setError(null);
-    const { added, takenFiles, failures } = await addAll(api, projectId, picks);
-    added.forEach(item => onAdded(item));
-    setBusy(false);
-    if (failures.length > 0) setError(failures.join('\n'));
+    let result;
+    try {
+      result = await addAll(api, projectId, picks);
+      result.added.forEach(item => onAdded(item));
+    } finally {
+      setBusy(false);
+      onBusyChange?.(false);
+    }
+    if (result.failures.length > 0) setError(result.failures.join('\n'));
     else onClose();
-    return takenFiles;
+    return result.takenFiles;
   };
 
   if (providers === null) {
@@ -174,15 +186,10 @@ function CloudItemTab({
                 disabled={busy}
                 className="h-4 w-4 text-indigo-600 border-gray-300 rounded-sm focus:ring-indigo-500"
               />
-              {t('projects.addItem.pinned', 'Pinned (always in the prompt)')}
+              {texts.option}
             </label>
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            {t(
-              'projects.addItem.cloudHint',
-              'The text of each picked file is taken now, with your account. Refresh an item later to take it again.'
-            )}
-          </p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">{texts.cloudHint}</p>
           {provider && Browser && (
             // The browser disables its own selection and confirm button while
             // the pick runs; the styling only greys out the rest.
@@ -194,7 +201,7 @@ function CloudItemTab({
                 isFileSupported={isFileSupported || undefined}
                 onClose={requestClose}
                 onPick={handlePick}
-                pickLabel={t('projects.addItem.cloudAdd', 'Add to project')}
+                pickLabel={texts.cloudAdd}
               />
             </div>
           )}

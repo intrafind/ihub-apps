@@ -119,6 +119,7 @@ export default function registerAdminScheduleAssignmentRoutes(app) {
    *               enabledTools: { type: array, items: { type: string }, nullable: true }
    *               websearchEnabled: { type: boolean, nullable: true }
    *               integrationScopes: { type: object, nullable: true, description: "`{ [integrationId]: scopeId }`, checked as each user" }
+   *               projectIds: { type: array, items: { type: string }, nullable: true, description: "Projects every run works with, checked as each user" }
    *               memory: { type: object }
    *               retention: { type: object, properties: { maxRuns: { type: integer, nullable: true }, maxAgeDays: { type: integer, nullable: true } } }
    *               notify: { type: string, enum: [always, failure, never, changes] }
@@ -330,7 +331,8 @@ export default function registerAdminScheduleAssignmentRoutes(app) {
    *   post:
    *     summary: Attach a file to every user's task of an assigned schedule
    *     description: >
-   *       Multipart `file`, or JSON `{ name, mimeType, text }`. The file is stored in each
+   *       Multipart `file`, or JSON `{ name, mimeType, text }` or `{ name, source: { kind, ref,
+   *       refreshOnRun } }` (as on `/api/schedules/{taskId}/files`). The file is stored in each
    *       user's task under the same id; when it cannot be stored for one user (a quota),
    *       it is stored for none.
    *     tags:

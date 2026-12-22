@@ -81,7 +81,7 @@ defineWalkthrough({
     });
 
     // 3 · The same choices as the user's own editor: tools and integrations,
-    // starting from the app's defaults, files, notes and how long runs stay.
+    // starting from the app's defaults, sources, notes and how long runs stay.
     const tools = page.getByRole('region', { name: t('scheduledTasks.fields.tools') });
     await expect(
       tools.getByRole('button', { name: t('scheduledTasks.tools.reset.toApp') })
@@ -95,19 +95,23 @@ defineWalkthrough({
         "The admin picks what the runs may use, as a user does for their own task. It starts with the app's defaults; each user's runs use their own connections."
     });
     const files = page.getByTestId('task-files-section');
-    await page.getByTestId('task-files-input').setInputFiles({
+    await d.click(files.getByRole('button', { name: t('scheduledTasks.sources.add') }));
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('#project-item-file').setInputFiles({
       name: 'style-guide.md',
       mimeType: 'text/markdown',
       buffer: Buffer.from('# Style guide\n\nShort bullet points, newest first.')
     });
+    await d.click(dialog.getByRole('button', { name: t('projects.addItem.submit'), exact: true }));
+    await expect(dialog).toBeHidden();
     await expect(files.getByText('style-guide.md')).toBeVisible();
     await files.scrollIntoViewIfNeeded();
     await d.pause();
     await d.shot({
       slug: '03-files-and-runs',
-      title: 'Attached files',
+      title: 'Sources',
       description:
-        'The admin attaches reference files once; every user’s copy gets them when the task is set up.'
+        'The admin adds sources once; every user’s copy gets them when the task is set up.'
     });
     await d.click(page.getByRole('button', { name: /Set up for 2|Für 2 Benutzer einrichten/ }));
 
