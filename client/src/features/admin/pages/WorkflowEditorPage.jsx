@@ -14,6 +14,12 @@ import {
 } from '../../workflows/editor/workflowEditorUtils';
 import useStepCatalog from '../../workflows/editor/steps/useStepCatalog';
 import StepListEditor from '../../workflows/editor/steps/StepListEditor';
+import WorkflowConversation, {
+  OpenConversationButton
+} from '../../workflows/editor/steps/WorkflowConversation';
+import useWorkflowConversation from '../../workflows/editor/steps/useWorkflowConversation';
+import { userWorkflowErrorMessage } from '../../workflows/utils/userWorkflowErrors';
+import { draftAdminWorkflow } from '../../../api/endpoints/userWorkflows';
 import FlowEditor from '../../workflows/editor/flow/FlowEditor';
 import {
   createStepWorkflowStarter,
@@ -181,9 +187,24 @@ function WorkflowEditorPage() {
     [workflow]
   );
 
+  // The conversation beside the list changes the steps like a change by hand
+  // does: unsaved. It keeps the connections an admin set.
+  const [conversing, setConversing] = useState(false);
+  const conversation = useWorkflowConversation({
+    workflow: editedShape,
+    onChange: setStepsDraft,
+    draft: draftAdminWorkflow,
+    language: i18n.language,
+    keepHandWiring: true,
+    keepLanguages: !isNew
+  });
+  const { changeByHand, drafting, reset: resetConversation } = conversation;
+  // The flow view has no list to put it beside, but keeps it for the way back.
+  const showConversation = conversing && stepView === 'list';
+
   const handleTriggersChange = useCallback(
-    triggers => setStepsDraft({ ...editedShape, triggers }),
-    [editedShape]
+    triggers => changeByHand({ ...editedShape, triggers }),
+    [editedShape, changeByHand]
   );
 
   const handleNewSecret = useCallback(
@@ -320,12 +341,14 @@ function WorkflowEditorPage() {
 
   /** The bar's Save: saves the canvas as the editor last reported it. */
   const handleBarSave = useCallback(() => {
+    if (drafting) return;
     if (isSteps) void handleSave(null, null, editedShape);
     else if (flow) void handleSave(flow.nodes, flow.edges);
-  }, [isSteps, editedShape, flow, handleSave]);
+  }, [drafting, isSteps, editedShape, flow, handleSave]);
 
   /** The bar's Discard: back to the saved workflow, canvas included. */
   const handleDiscard = useCallback(() => {
+    resetConversation();
     setFlow(null);
     setStepsDraft(null);
     setStepProblems({});
@@ -334,7 +357,7 @@ function WorkflowEditorPage() {
     // A discarded conversion leaves the empty workflow, without its report.
     setConvertReport(null);
     setEditorKey(key => key + 1);
-  }, []);
+  }, [resetConversation]);
 
   /** Confirms the new-workflow ID dialog and saves. */
   const handleIdConfirm = useCallback(async () => {
@@ -372,6 +395,8 @@ function WorkflowEditorPage() {
     );
   }
 
+  let stepListWidth = showConversation ? 'max-w-6xl' : 'max-w-4xl';
+  if (stepView === 'flow') stepListWidth = 'max-w-7xl';
   const { nodes: initialNodes, edges: initialEdges } = initialFlow || {};
 
   return (
@@ -419,7 +444,7 @@ function WorkflowEditorPage() {
 
       <div className={`flex-1 relative min-h-0 ${isSteps ? 'overflow-y-auto bg-bg' : ''}`}>
         {isSteps ? (
-          <div className={`mx-auto p-4 pb-24 ${stepView === 'flow' ? 'max-w-7xl' : 'max-w-4xl'}`}>
+          <div className={`mx-auto p-4 pb-24 ${stepListWidth}`}>
             <fieldset
               className="mb-4 inline-flex rounded-control border border-line-control bg-control p-0.5"
               data-testid="step-view-switch"
@@ -435,8 +460,10 @@ function WorkflowEditorPage() {
                   key={view}
                   type="button"
                   aria-pressed={stepView === view}
+                  // An answer on its way changes the list: the view stays until it is in.
+                  disabled={drafting}
                   onClick={() => setStepView(view)}
-                  className={`rounded-control px-3 py-1 text-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${
+                  className={`rounded-control px-3 py-1 text-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 ${
                     stepView === view
                       ? 'bg-surface font-medium text-fg shadow-sm'
                       : 'text-fg-secondary hover:text-fg'
@@ -446,26 +473,53 @@ function WorkflowEditorPage() {
                 </button>
               ))}
             </fieldset>
+            {!conversing && stepView === 'list' && (
+              <OpenConversationButton className="ml-3" onClick={() => setConversing(true)} />
+            )}
             {convertReport && <ConvertReport source={convertFrom} report={convertReport} />}
             {stepView === 'flow' ? (
               <FlowEditor
                 key={editorKey}
                 workflow={editedShape}
-                onChange={setStepsDraft}
+                onChange={changeByHand}
                 problems={stepProblems}
                 approverGroups={approverGroups}
                 catalog={stepCatalog}
               />
-            ) : (
-              <StepListEditor
-                key={editorKey}
-                workflow={editedShape}
-                onChange={setStepsDraft}
-                problems={stepProblems}
-                approverGroups={approverGroups}
-                catalog={stepCatalog}
-              />
-            )}
+            ) : null}
+            <div
+              className={
+                showConversation
+                  ? 'grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start'
+                  : undefined
+              }
+            >
+              {conversing && (
+                <div className="lg:sticky lg:top-0" hidden={!showConversation}>
+                  <WorkflowConversation
+                    key={editorKey}
+                    editing={!isNew}
+                    onSend={conversation.send}
+                    errorMessage={err => userWorkflowErrorMessage(err, t)}
+                    onUndo={conversation.canUndo ? conversation.undo : null}
+                    onBusyChange={conversation.setDrafting}
+                    disabled={saving}
+                    onClose={() => setConversing(false)}
+                  />
+                </div>
+              )}
+              {stepView === 'list' && (
+                <StepListEditor
+                  key={editorKey}
+                  workflow={editedShape}
+                  onChange={changeByHand}
+                  problems={stepProblems}
+                  approverGroups={approverGroups}
+                  catalog={stepCatalog}
+                  marks={conversation.marks}
+                />
+              )}
+            </div>
             <div className="mt-8 border-t border-line pt-6">
               <WhenItRunsSection
                 triggers={editedShape?.triggers || []}
@@ -550,6 +604,7 @@ function WorkflowEditorPage() {
       <AdminSaveBar
         dirty={isDirty}
         saving={saving}
+        saveDisabled={drafting}
         saveLabel={isNew ? t('admin.ui.saveBar.create', 'Create') : undefined}
         message={saveError || undefined}
         onSave={handleBarSave}

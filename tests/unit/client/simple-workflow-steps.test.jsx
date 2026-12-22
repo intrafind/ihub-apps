@@ -362,6 +362,61 @@ describe('a whole workflow drafted in a conversation', () => {
     expect(byId(workflow, 'agent_step')).toMatchObject({ parent: 'for_each' });
   });
 
+  it('keeps the connections an admin set by hand, and wires only the new step', () => {
+    const admin = {
+      id: 'digest',
+      name: { en: 'Digest', de: 'Überblick' },
+      description: { en: 'A digest' },
+      version: '1.0.0',
+      schemaVersion: 2,
+      steps: [
+        { id: 'start', kind: 'start', inputs: { topic: { type: 'text' }, tone: { type: 'text' } } },
+        { id: 'find', kind: 'find-documents', source: 'ifinder', queries: ['a', 'b'] },
+        // Reads one of the two inputs, and no documents: the simple wiring would give it all.
+        {
+          id: 'sum',
+          kind: 'agent-step',
+          instructions: 'Summarise.',
+          variables: { topic: { ref: 'input.topic' } }
+        },
+        { id: 'route', kind: 'branch', when: { exists: { ref: 'input.tone' } }, ifTrue: ['tone'] },
+        { id: 'tone', kind: 'agent-step', instructions: 'Change the tone.' }
+      ]
+    };
+    const { workflow, added, changed, removed } = applyWorkflowDraft(
+      admin,
+      {
+        name: 'Übersicht',
+        steps: [
+          { id: 'find', lookFor: 'a; b' },
+          { id: 'sum', task: 'Summarise in one line.' },
+          { id: 'route' },
+          { kind: 'assistant', title: 'Dates', task: 'List the dates.' }
+        ]
+      },
+      'de',
+      null,
+      { keepHandWiring: true, keepLanguages: true }
+    );
+    expect({ added, changed, removed }).toEqual({
+      added: ['agent_step'],
+      changed: ['sum'],
+      removed: 1
+    });
+    expect(workflow.name).toEqual({ en: 'Digest', de: 'Übersicht' });
+    expect(byId(workflow, 'find').queries).toEqual(['a', 'b']);
+    expect(byId(workflow, 'sum')).toMatchObject({
+      instructions: 'Summarise in one line.',
+      variables: { topic: { ref: 'input.topic' } }
+    });
+    expect(Object.keys(byId(workflow, 'sum').variables)).toEqual(['topic']);
+    // The Branch no longer names the step that is gone.
+    expect(byId(workflow, 'route').ifTrue).toEqual([]);
+    expect(Object.keys(byId(workflow, 'agent_step').variables)).toEqual(
+      expect.arrayContaining(['find', 'topic', 'tone'])
+    );
+  });
+
   it('changes nothing but the name when the answer has no steps', () => {
     const built = applyWorkflowDraft(starter(), firstAnswer, 'en').workflow;
     const result = applyWorkflowDraft(built, { steps: null, reply: 'Which ones?' }, 'en');

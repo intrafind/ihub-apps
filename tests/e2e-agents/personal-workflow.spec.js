@@ -188,9 +188,19 @@ test(
         'our supplier contracts'
       ]);
       expect(Object.values(saved.workflow.results)).toContain('steps.agent_step_2.output.text');
-      // A saved workflow opens with its steps and without the conversation.
+      // A saved workflow opens with its steps and a conversation that asks what should change.
       await expect(page.getByTestId('step-list')).toBeVisible();
-      await expect(page.getByTestId('workflow-conversation')).toHaveCount(0);
+      await expect(conversation.getByText('What should change?')).toBeVisible();
+      expect(await blockingViolations(page)).toEqual([]);
+      await box.fill('then check the names');
+      await box.press('Enter');
+      await expect(conversation.getByText('I added a step for each document.')).toBeVisible();
+      await expect(page.getByTestId('conversation-step')).toHaveCount(1);
+      // Unsaved: the stored workflow keeps its steps until Save.
+      const stored = await (await page.request.get(`/api/user-workflows/${createdId}`)).json();
+      expect(stored.workflow.steps).toHaveLength(6);
+      await conversation.getByRole('button', { name: 'Undo last change' }).click();
+      await expect(list.getByRole('button', { name: /Also do this$/ })).toHaveCount(1);
     } finally {
       await page.request.delete(`/api/user-workflows/${createdId}`);
     }
