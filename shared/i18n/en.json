@@ -7087,7 +7087,8 @@
         "breakdown": "Breakdown",
         "reliability": "Reliability",
         "requests": "Requests",
-        "safety": "Safety"
+        "safety": "Safety",
+        "storage": "Storage"
       },
       "reports": {
         "dim": {
@@ -7340,6 +7341,28 @@
           "masked": "Chose Send masked",
           "edited": "Chose Edit message after a warning"
         }
+      },
+      "storage": {
+        "loadFailed": "Could not load storage",
+        "unavailable": "File storage is not available on this server, so no uploads are stored.",
+        "total": "Total stored",
+        "serverLimit": "Server limit",
+        "noServerLimit": "No server limit",
+        "files": "Files",
+        "users": "Users with files",
+        "average": "Average per user",
+        "byUser": "Storage by user",
+        "description": "Files uploaded to chats, with their extracted text and kept originals. This is what the file storage limits count.",
+        "search": "Search",
+        "searchPlaceholder": "Name, email or group",
+        "used": "Storage used",
+        "share": "Share of total",
+        "personalLimit": "Of their limit",
+        "noMatch": "No user with files matches the search.",
+        "empty": "No user has uploaded files yet.",
+        "guests": "Guests: {{bytes}} in {{count}} files",
+        "other": "Not linked to a current user (deleted users, scheduled tasks): {{bytes}} in {{count}} files",
+        "page": "Page {{page}} · {{total}} users"
       }
     },
     "localization": {
@@ -8004,7 +8027,12 @@
       "contentSubtitle": "Manage apps, prompts, and projects",
       "quickActions": "Quick actions",
       "subtitle": "Platform overview and quick actions",
-      "oauthLabel": "OAuth"
+      "oauthLabel": "OAuth",
+      "fileStorage": {
+        "title": "Uploaded files",
+        "summary": "{{files}} files · {{users}} users",
+        "viewAll": "Storage by user"
+      }
     },
     "copilotAgent": {
       "copied": "Copied",

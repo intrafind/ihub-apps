@@ -1476,6 +1476,34 @@ export class ChatFileRepository {
     };
   }
 
+  /**
+   * Bytes and files of the whole server, and per owner, from one listing of
+   * every chat file. Files without an owner (scheduled-task files) are under
+   * the key `null`.
+   * ponytail: one full listing per call; keep a per-owner counter like the
+   * server counter if the admin page gets slow on very large installations.
+   *
+   * @returns {Promise<{totalBytes: number, fileCount: number,
+   *   owners: Map<string|null, {usedBytes: number, fileCount: number}>}>}
+   */
+  async getUsageByOwner() {
+    const owners = new Map();
+    let totalBytes = 0;
+    let fileCount = 0;
+    if (!this.isAvailable()) return { totalBytes, fileCount, owners };
+    for (const doc of await this._listAllDocs()) {
+      const bytes = Number(doc.data?.bytes) || 0;
+      const owner = doc.ownerId ? String(doc.ownerId) : null;
+      const entry = owners.get(owner) || { usedBytes: 0, fileCount: 0 };
+      entry.usedBytes += bytes;
+      entry.fileCount += 1;
+      owners.set(owner, entry);
+      totalBytes += bytes;
+      fileCount += 1;
+    }
+    return { totalBytes, fileCount, owners };
+  }
+
   async _listOwnerDocs(ownerId) {
     const docs = [];
     try {

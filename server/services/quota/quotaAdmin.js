@@ -21,6 +21,7 @@ import {
   getDefaultAnonymousGroups
 } from '../../utils/authorization.js';
 import { getChatFileRepository } from '../chatFiles/ChatFileRepository.js';
+import { chatFileSettings } from '../chatFiles/chatFilePolicy.js';
 import { GUEST_OWNER_PREFIX, resolveChatOwner } from '../chat/chatOwner.js';
 import runLog from '../loop/RunLog.js';
 import { WINDOWS } from './resetSchedule.js';
@@ -104,6 +105,102 @@ async function fileUsageFor(user) {
     logger.warn('Could not read file usage', { component: COMPONENT, error: error.message });
     return null;
   }
+}
+
+async function ownerIdOf(principal) {
+  try {
+    return (await resolveChatOwner(principal, { mode: runLog.identityMode() }))?.id || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Uploaded file storage of the whole server and per user, heaviest first.
+ * Guests are one row; files of owners no known user maps to (deleted users,
+ * scheduled tasks) are summed in `other`.
+ *
+ * @param {Object} [query]
+ * @param {string} [query.search]
+ * @param {number} [query.limit] - page size, at most 200
+ * @param {string} [query.cursor] - the `nextCursor` of the previous page
+ */
+export async function getStorageOverview({ search = '', limit = 25, cursor = null } = {}) {
+  const repository = getChatFileRepository();
+  const { quotas } = chatFileSettings(platform());
+  const serverLimit = quotas.maxServerBytes > 0 ? quotas.maxServerBytes : null;
+  if (!repository.isAvailable()) {
+    return {
+      available: false,
+      totalBytes: 0,
+      fileCount: 0,
+      userCount: 0,
+      serverLimit,
+      items: [],
+      nextCursor: null,
+      total: 0
+    };
+  }
+  const usage = await repository.getUsageByOwner();
+  const rest = new Map(usage.owners);
+  const guests = { usedBytes: 0, fileCount: 0 };
+  for (const [ownerId, entry] of rest) {
+    if (ownerId?.startsWith(GUEST_OWNER_PREFIX)) {
+      guests.usedBytes += entry.usedBytes;
+      guests.fileCount += entry.fileCount;
+      rest.delete(ownerId);
+    }
+  }
+
+  const rows = (await collectUsers()).filter(row => !isGuestKey(row.userKey));
+  const owners = await Promise.all(rows.map(row => ownerIdOf(row.principal)));
+  let items = [];
+  rows.forEach((row, i) => {
+    const files = owners[i] ? rest.get(owners[i]) : null;
+    if (!files) return;
+    rest.delete(owners[i]);
+    const { fileLimit, groups } = summarize(row);
+    items.push({
+      userKey: row.userKey,
+      ...displayOf(row.userKey, row.record, row.entry),
+      groups,
+      usedBytes: files.usedBytes,
+      fileCount: files.fileCount,
+      limit: fileLimit
+    });
+  });
+  const userCount = items.length;
+  const other = { usedBytes: 0, fileCount: 0 };
+  for (const entry of rest.values()) {
+    other.usedBytes += entry.usedBytes;
+    other.fileCount += entry.fileCount;
+  }
+
+  const needle = String(search || '')
+    .trim()
+    .toLowerCase();
+  if (needle) {
+    items = items.filter(item =>
+      [item.userKey, item.name, item.username, item.email, ...item.groups]
+        .filter(Boolean)
+        .some(v => String(v).toLowerCase().includes(needle))
+    );
+  }
+  items.sort((a, b) => b.usedBytes - a.usedBytes || a.name.localeCompare(b.name));
+  const size = limitFrom(limit, { fallback: 25, max: 200 });
+  const offset = offsetFromCursor(cursor);
+  return {
+    available: true,
+    totalBytes: usage.totalBytes,
+    fileCount: usage.fileCount,
+    userCount,
+    serverLimit,
+    guests: guests.fileCount ? guests : null,
+    other: other.fileCount ? other : null,
+    items: items.slice(offset, offset + size),
+    nextCursor: nextOffsetCursor({ offset, limit: size, total: items.length }),
+    total: items.length
+  };
 }
 
 function worstOf(buckets) {

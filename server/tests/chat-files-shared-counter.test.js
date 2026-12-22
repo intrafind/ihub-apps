@@ -97,6 +97,32 @@ describe('shared server-wide quota counter', () => {
     assert.equal((await counter()).serverBytes, 0);
   });
 
+  it('getUsageByOwner sums bytes and files per owner, unowned under null, without the counter', async () => {
+    await put(a, 1, 'a'.repeat(100), 1_000_000);
+    await a.put(
+      { type: 'chat', id: 'chat-cnt-1b' },
+      {
+        ownerId: 'u1',
+        name: 'g.txt',
+        mimeType: 'text/plain',
+        text: 'b'.repeat(50),
+        policy: policy(1_000_000)
+      }
+    );
+    await put(b, 2, 'c'.repeat(30), 1_000_000);
+    await a.put(
+      { type: 'chat', id: 'chat-cnt-x' },
+      { name: 'n.txt', mimeType: 'text/plain', text: 'n'.repeat(7), policy: policy(1_000_000) }
+    );
+    const usage = await b.getUsageByOwner();
+    assert.equal(usage.totalBytes, 187);
+    assert.equal(usage.fileCount, 4);
+    assert.deepEqual(usage.owners.get('u1'), { usedBytes: 150, fileCount: 2 });
+    assert.deepEqual(usage.owners.get('u2'), { usedBytes: 30, fileCount: 1 });
+    assert.deepEqual(usage.owners.get(null), { usedBytes: 7, fileCount: 1 });
+    assert.equal(usage.totalBytes, (await counter()).serverBytes);
+  });
+
   it('concurrent writers lose no update (compare-and-set with retry)', async () => {
     await put(a, 0, 'seed', 1_000_000);
     await Promise.all(
