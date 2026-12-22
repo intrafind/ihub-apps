@@ -23,8 +23,10 @@ You find it under **Admin → Platform → Guardrails → Evaluation** (`/admin/
 
 ![New evaluation: the German and English sample texts on the left, the guardrails to measure on the right](assets/screenshots/guardrails-evaluation-new.png)
 
-Only the word lists, built-in patterns and your own patterns of a guardrail are measured. Keys and
-passwords of this installation are never measured: a sample text cannot hold them.
+The word lists, built-in patterns, your own patterns and the entity model of a guardrail are
+measured, with the kinds and minimum confidence the guardrail sets. Check services are not
+measured. Keys and passwords of this installation are never measured: a sample text cannot hold
+them.
 
 An evaluation is not a real check. It writes nothing to the **Safety** report and never counts as
 a hit of the guardrail.

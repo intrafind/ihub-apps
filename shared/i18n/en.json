@@ -11151,13 +11151,14 @@
         "entitiesMissing": "This model is not installed. Until it is, the guardrail fails as set under \"If the check fails or runs out of time\".",
         "entitiesModelHelp": "Models you installed.",
         "entitiesTimeout": "Wait at most (ms)",
-        "entitiesTimeoutHelp": "Between 200 and 30,000 ms; 5,000 when empty. A late answer counts as a failed check.",
+        "entitiesTimeoutHelp": "For each 20,000 characters: between 200 and 30,000 ms; 5,000 when empty. A late answer counts as a failed check.",
         "entitiesKinds": "Find",
         "entitiesMinScore": "Minimum confidence",
         "entitiesMinScoreHelp": "From 0 to 1. Higher finds less, with fewer mistakes. Empty uses the model's own minimum. The evaluation shows the effect of each value.",
         "addEntities": "Add an entity model",
         "entitiesUnavailable": "An entity model checks messages and tools, not answers.",
-        "stageEntitiesHint": "An entity model checks what is sent, not answers while they stream."
+        "stageEntitiesHint": "An entity model checks what is sent, not answers while they stream.",
+        "entitiesLoadFailed": "The installed models could not be loaded."
       },
       "tryIt": {
         "sample": "Sample text",

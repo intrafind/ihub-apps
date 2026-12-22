@@ -277,6 +277,28 @@ its training data. The Docker image holds no model.
 | PrivAiTe PII MiniLM (int8) | 135 MB | names, addresses, organisations, dates of birth | BSD-3-Clause; training data CC-BY-4.0, Apache-2.0, MIT, CC0 |
 
 Its folder keeps the `NOTICE` file, which names the training data sets as their licences ask.
+
+The download comes from `huggingface.co`, which forwards it to its download servers under `*.hf.co`
+(for example `cas-bridge.xethub.hf.co`). If your proxy or firewall allows only listed hosts, allow
+both.
+
+**Without internet access**, place the model by hand. Download these files of revision
+`e5f6a01d465c9a2489a74a95ff1151359b759213` from
+[the model page](https://huggingface.co/crp4222/privaite-pii-minilm) and put them in
+`contents/data/entity-models/privaite-pii-minilm/`:
+
+| File on the model page | Name in the folder |
+| --- | --- |
+| `onnx/model_int8.onnx` | `model.onnx` |
+| `tokenizer.json` | `tokenizer.json` |
+| `tokenizer_config.json` | `tokenizer_config.json` |
+| `config.json` | `config.json` |
+| `NOTICE` | `NOTICE` |
+
+Then add `labels.json` with the content that `labels` holds for this model in
+`server/services/guardrails/detectors/entities/catalogue.js`. The page then shows the model as
+installed. iHub does not check the checksums of files you place yourself: compare them with the
+`sha256` values in the same file.
 You can also place another model or name an NER service you run: see
 [Evaluate a Guardrail](guardrails-evaluation.md#measure-an-entity-model-or-an-ner-service). A model that a guardrail uses
 cannot be removed.
@@ -289,7 +311,7 @@ and the kinds it should find. A guardrail has at most one entity model.
 | `model` | The id of an installed model, its folder under `contents/data/entity-models/` |
 | `kinds` | Some of `name`, `address`, `organisation`, `dateOfBirth`. All the model finds when left out |
 | `minScore` | From 0 to 1: passages the model is less sure of are left out. The model's own minimum when left out |
-| `timeoutMs` | How long iHub waits for one text: 200 to 30,000 ms, 5,000 by default |
+| `timeoutMs` | How long iHub waits for each 20,000 characters of a text: 200 to 30,000 ms, 5,000 by default. Guardrails that read with the same model share the longest of their limits |
 
 ```json
 { "type": "entities", "model": "privaite-pii-minilm", "kinds": ["name", "address"] }
@@ -311,7 +333,10 @@ each message, and it loads the model when the server starts or a guardrail start
 with the WebAssembly runtime. The Docker image has the native runtime.
 
 **When it fails.** A model that is not installed, that fails or that runs out of time counts as a
-failed check: the guardrail's **If the check fails or runs out of time** (`onError`) decides.
+failed check: the guardrail's **If the check fails or runs out of time** (`onError`) decides. The
+texts of one message (its parts and attachments) are read one after another and share one time
+budget: the sum of their limits. A message hands the model at most 16 texts at a time, so one long
+chat does not hold up everyone else.
 
 **Signals for operators.** `ihub.guardrail.entities.detections` counts the texts read by outcome,
 `ihub.guardrail.entities.wait` and `ihub.guardrail.entities.queue` show whether the model keeps up,

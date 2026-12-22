@@ -12,8 +12,9 @@
  *   text and the model's files: the history of a chat is read once, not
  *   with every message. Only offsets, kinds and scores are kept, never a text.
  * - A long text is read in pieces of at most {@link MAX_PIECE_CHARS}.
- * - Each text has the detector's time limit (`timeoutMs`); one that runs out
- *   counts as the detector timing out, which the guardrail's `onError`
+ * - The detector's time limit (`timeoutMs`) holds for each piece of a text;
+ *   the texts of one check share the sum of their limits. A text that runs
+ *   out counts as the detector timing out, which the guardrail's `onError`
  *   decides.
  *
  * {@link withEntities} runs a synchronous check (the chain, the masking) with
@@ -125,13 +126,31 @@ async function read(model, text, { signal, priority }) {
 }
 
 /**
+ * The time a text may take: the detector's limit for each piece of
+ * {@link MAX_PIECE_CHARS} characters, so a long attachment is not cut off by
+ * the limit a chat message needs.
+ *
+ * @param {number} timeoutMs - The detector's limit
+ * @param {number} length - Characters of the text
+ * @returns {number}
+ */
+export function timeLimitFor(timeoutMs, length) {
+  const each = Math.min(
+    Math.max(Number(timeoutMs) || ENTITY_TIMEOUT_MS.default, ENTITY_TIMEOUT_MS.min),
+    ENTITY_TIMEOUT_MS.max
+  );
+  return each * Math.max(1, Math.ceil(length / MAX_PIECE_CHARS));
+}
+
+/**
  * What a model finds in a text: offsets, kinds and scores.
  *
  * @param {string} modelId
  * @param {string} text
  * @param {Object} [options]
  * @param {AbortSignal} [options.signal]
- * @param {number} [options.timeoutMs]
+ * @param {number|null} [options.timeoutMs] - The limit per piece ({@link timeLimitFor});
+ *   null: no limit of its own (the caller's signal ends the wait)
  * @param {'interactive'|'batch'} [options.priority='interactive']
  * @returns {Promise<Array<{start: number, end: number, kind: string, score: number}>>}
  * @throws {Error} `code` `ENTITY_MODEL_UNAVAILABLE` (no such model), `GUARDRAIL_TIMEOUT`, a code
@@ -157,81 +176,108 @@ export async function findEntities(
   let pending = reading.get(key);
   if (!pending) {
     // The read goes on for the others when this caller gives up: only the
-    // wait below ends with the caller's signal or time limit.
+    // wait below ends with the caller's signal or time limit. What it finds
+    // is kept for the next check.
     pending = read(model, text, { priority })
       .then(spans => {
         remember(key, spans);
-        recordGuardrailEntityDetection('ok');
         return spans;
       })
       .finally(() => reading.delete(key));
     reading.set(key, pending);
   }
-  return waitFor(pending, { signal, timeoutMs });
+  const limitMs = timeoutMs == null ? null : timeLimitFor(timeoutMs, text.length);
+  return waitFor(pending, { signal, limitMs });
 }
 
-function waitFor(pending, { signal, timeoutMs }) {
-  const limit = Math.min(
-    Math.max(Number(timeoutMs) || ENTITY_TIMEOUT_MS.default, ENTITY_TIMEOUT_MS.min),
-    ENTITY_TIMEOUT_MS.max
-  );
+/**
+ * Wait for a read. Each wait is counted once in `ihub.guardrail.entities.detections`
+ * by how it ended for this caller, so a read that outlived a timeout is not
+ * counted again as `ok`.
+ */
+function waitFor(pending, { signal, limitMs }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason ?? failure('ABORTED'));
       return;
     }
+    let timer = null;
     const done = () => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
     };
     const onAbort = () => {
       done();
+      if (signal.reason?.code === 'GUARDRAIL_TIMEOUT') recordGuardrailEntityDetection('timeout');
       reject(signal.reason ?? failure('ABORTED'));
     };
-    const timer = setTimeout(() => {
-      done();
-      recordGuardrailEntityDetection('timeout');
-      reject(failure('GUARDRAIL_TIMEOUT'));
-    }, limit);
+    if (limitMs != null) {
+      timer = setTimeout(() => {
+        done();
+        recordGuardrailEntityDetection('timeout');
+        reject(failure('GUARDRAIL_TIMEOUT'));
+      }, limitMs);
+    }
     signal?.addEventListener('abort', onAbort, { once: true });
     pending.then(
       spans => {
         done();
+        recordGuardrailEntityDetection('ok');
         resolve(spans);
       },
       error => {
         done();
-        if (error?.code !== 'GUARDRAIL_TIMEOUT') recordGuardrailEntityDetection('error');
+        recordGuardrailEntityDetection(error?.code === 'GUARDRAIL_TIMEOUT' ? 'timeout' : 'error');
         reject(error);
       }
     );
   });
 }
 
-/** The longest time limit of the entity detectors of these guardrails. */
-function timeLimitOf(guardrails) {
-  let limit = 0;
+/** The time limit of each model: the longest of the detectors that read with it. */
+function limitsByModel(guardrails) {
+  const limits = new Map();
   for (const guardrail of guardrails) {
     for (const detector of guardrail.detectors || []) {
       if (detector.type !== 'entities') continue;
-      limit = Math.max(limit, detector.timeoutMs ?? ENTITY_TIMEOUT_MS.default);
+      const limit = detector.timeoutMs ?? ENTITY_TIMEOUT_MS.default;
+      limits.set(detector.model, Math.max(limits.get(detector.model) || 0, limit));
     }
   }
-  return limit || ENTITY_TIMEOUT_MS.default;
+  return limits;
 }
 
+/** How many texts of one check wait for the model thread at once. */
+export const FILL_CONCURRENCY = 16;
+
 /**
- * Have the model read the texts a check asked for, into the lookup's table.
- * A text the model cannot read is put there with its failure.
+ * Have the models read the texts a check asked for, into the lookup's table.
+ * A text a model cannot read is put there with its failure.
+ *
+ * The thread reads one text after another, so the texts of one check share
+ * one deadline: the sum of their limits ({@link timeLimitFor}). A check hands
+ * the thread at most {@link FILL_CONCURRENCY} texts at a time, so one long
+ * chat does not fill the queue for everyone.
  */
-async function fill(table, missing, { signal, timeoutMs }) {
-  // Grouped by model: each text keyed as the lookup keys it.
-  await Promise.all(
-    missing.map(async ({ model, text }) => {
+async function fill(table, missing, { signal, limits }) {
+  const todo = missing.filter(({ model, text }) => !table.has(entityKey(model, text)));
+  if (todo.length === 0) return;
+  const budget = todo.reduce(
+    (sum, { model, text }) =>
+      sum + timeLimitFor(limits.get(model) ?? ENTITY_TIMEOUT_MS.default, text.length),
+    0
+  );
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(failure('GUARDRAIL_TIMEOUT')), budget);
+  const both = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+  let next = 0;
+  const worker = async () => {
+    while (next < todo.length) {
+      const { model, text } = todo[next++];
       const key = entityKey(model, text);
-      if (table.has(key)) return;
+      if (table.has(key)) continue;
       try {
-        const spans = await findEntities(model, text, { signal, timeoutMs });
+        const spans = await findEntities(model, text, { signal: both, timeoutMs: null });
         table.set(key, { spans });
       } catch (error) {
         if (signal?.aborted) throw error;
@@ -244,8 +290,15 @@ async function fill(table, missing, { signal, timeoutMs }) {
         }
         table.set(key, { error: code });
       }
-    })
-  );
+    }
+  };
+  try {
+    await Promise.all(
+      Array.from({ length: Math.min(FILL_CONCURRENCY, todo.length) }, () => worker())
+    );
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -266,7 +319,7 @@ async function fill(table, missing, { signal, timeoutMs }) {
 export async function withEntities(guardrails, run, { signal } = {}) {
   if (!guardrails?.some(usesEntities)) return run(null);
   const table = new Map();
-  const timeoutMs = timeLimitOf(guardrails);
+  const limits = limitsByModel(guardrails);
   for (let round = 0; ; round++) {
     const lookup = new EntityLookup(table);
     const result = await run(lookup);
@@ -282,7 +335,7 @@ export async function withEntities(guardrails, run, { signal } = {}) {
       }
       return run(new EntityLookup(table));
     }
-    await fill(table, missing, { signal, timeoutMs });
+    await fill(table, missing, { signal, limits });
   }
 }
 

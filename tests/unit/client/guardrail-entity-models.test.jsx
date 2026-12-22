@@ -149,6 +149,23 @@ describe('Entity model of a guardrail', () => {
     expect(screen.getByText(/This model is not installed/)).toBeInTheDocument();
   });
 
+  it('keeps the chosen model when the list cannot be loaded', async () => {
+    fetchEntityModels.mockRejectedValue(new Error('offline'));
+    render(
+      <MemoryRouter>
+        <GuardrailEntityFields
+          detector={{ type: 'entities', model: 'privaite-pii-minilm' }}
+          onChange={() => {}}
+          onRemove={() => {}}
+        />
+      </MemoryRouter>
+    );
+    await flush();
+    expect(screen.getByLabelText('Model')).toHaveValue('privaite-pii-minilm');
+    expect(screen.getByLabelText('Model')).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByText(/could not be loaded/)).toBeInTheDocument();
+  });
+
   it('turns all kinds into a list when one is unticked, and keeps the last one', async () => {
     fetchEntityModels.mockResolvedValue([{ ...catalogueModel, state: 'installed' }]);
     const onChange = jest.fn();

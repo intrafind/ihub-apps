@@ -26,9 +26,15 @@ import {
   findingsOfSpans
 } from '../../services/guardrails/detectors/entities/entityLookup.js';
 import {
+  MAX_PIECE_CHARS,
   resetEntityDetection,
+  timeLimitFor,
   withEntities
 } from '../../services/guardrails/detectors/entities/entityDetection.js';
+import {
+  guardrailConfigHash,
+  resolveEvalDetector
+} from '../../services/guardrails/evaluation/adapters.js';
 import { _setEntityModelsDirForTests } from '../../services/guardrails/detectors/entities/modelInfo.js';
 import {
   listModelStates,
@@ -268,6 +274,29 @@ describe('a guardrail with an entity model', () => {
     assert.equal(results[0].failure, 'error');
   });
 
+  it('gives a long text its limit for every piece', () => {
+    assert.equal(timeLimitFor(1000, 10), 1000);
+    assert.equal(timeLimitFor(1000, MAX_PIECE_CHARS * 3 + 1), 4000);
+    assert.equal(timeLimitFor(50, 10), 200);
+  });
+
+  it('reads many texts of one check within one budget', async () => {
+    const guardrails = [guardrail({ scope: ['userMessage', 'history'] })];
+    const parts = Array.from({ length: 40 }, (_, index) => ({
+      part: index === 39 ? 'userMessage' : 'history',
+      text: `Nachricht ${index} an Anna Berg`
+    }));
+    const { verdict, results } = await withEntities(guardrails, lookup =>
+      checkText(
+        { stage: 'input', parts, guardrails },
+        { ...noSecrets, entities: lookup?.find ?? null }
+      )
+    );
+    assert.equal(verdict, 'block');
+    assert.equal(results[0].failure, null);
+    assert.equal(requests.length, 40);
+  });
+
   it('masks a name in tool arguments', async () => {
     const masking = [guardrail({ action: 'mask', stages: ['toolArguments'] })];
     const args = { to: 'Anna Berg', subject: 'Hallo Anna Berg' };
@@ -277,6 +306,30 @@ describe('a guardrail with an entity model', () => {
     assert.equal(map.incomplete, null);
     assert.equal(masked.to, '[NAME_1]');
     assert.equal(masked.subject, 'Hallo [NAME_1]');
+  });
+});
+
+describe('evaluating a guardrail with an entity model', () => {
+  it('keeps the hash of a guardrail without one, and changes it with minScore', () => {
+    const patterns = { detectors: [{ type: 'builtin', patterns: ['email'] }] };
+    const withModel = {
+      detectors: [...patterns.detectors, { type: 'entities', model: 'm', minScore: 0.5 }]
+    };
+    const stricter = {
+      detectors: [...patterns.detectors, { type: 'entities', model: 'm', minScore: 0.8 }]
+    };
+    assert.notEqual(guardrailConfigHash(withModel), guardrailConfigHash(patterns));
+    assert.notEqual(guardrailConfigHash(withModel), guardrailConfigHash(stricter));
+    assert.equal(
+      guardrailConfigHash(patterns),
+      guardrailConfigHash({ detectors: [...patterns.detectors, { type: 'secrets' }] })
+    );
+  });
+
+  it('refuses a guardrail that does not exist', async () => {
+    await assert.rejects(resolveEvalDetector({ kind: 'guardrail', guardrailId: 'nope' }), {
+      code: 'GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE'
+    });
   });
 });
 
@@ -408,6 +461,25 @@ describe('installing an entity model', () => {
       states.map(state => [state.id, state.state]),
       [['gone', 'missing']]
     );
+  });
+
+  it('lets only one of two installs started at once run', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
+    const catalogue = [entry()];
+    // A claim of another worker, fresh: this one refuses.
+    await fs.mkdir(path.join(root, '.installing', 'tiny.lock'), { recursive: true });
+    await assert.rejects(startInstall('tiny', { root, catalogue }), {
+      code: 'ENTITY_MODEL_INSTALLING'
+    });
+    // A claim left by a worker that died long ago is taken over.
+    const old = new Date(Date.now() - 10 * 60_000);
+    await fs.utimes(path.join(root, '.installing', 'tiny.lock'), old, old);
+    await (
+      await startInstall('tiny', { root, catalogue })
+    ).finished;
+    const [model] = await listModelStates([], { root, catalogue });
+    assert.equal(model.state, 'installed');
+    await assert.rejects(fs.access(path.join(root, '.installing', 'tiny.lock')));
   });
 
   it('refuses an id that is not in the catalogue', async () => {

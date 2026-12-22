@@ -26,6 +26,9 @@ import { ServiceError } from '../../../utils/ServiceError.js';
 import { detectorSchema } from '../../../validators/guardrailsConfigSchema.js';
 import { runCustomRegex } from '../detectors/customRegex.js';
 import { getCompiledGuardrails } from '../guardrailConfig.js';
+import { findEntities, resolveEntityModel } from '../detectors/entities/entityDetection.js';
+import { findingsOfSpans } from '../detectors/entities/entityLookup.js';
+import { modelKinds } from '../detectors/entities/modelInfo.js';
 
 /** Detector types a guardrail is measured on. */
 const PATTERN_TYPES = new Set(['builtin', 'regex', 'wordlist']);
@@ -138,59 +141,107 @@ for (const type of PATTERN_TYPES) {
  * @returns {string}
  */
 export function guardrailConfigHash(guardrail) {
-  return hashOf(
-    (guardrail?.detectors || [])
-      .filter(detector => PATTERN_TYPES.has(detector.type))
-      .map(({ type, patterns, label, words, wholeWord, pattern, flags }) => ({
-        type,
-        patterns,
-        label,
-        words,
-        wholeWord,
-        pattern,
-        flags
-      }))
-  );
+  const detectors = guardrail?.detectors || [];
+  const patterns = detectors
+    .filter(detector => PATTERN_TYPES.has(detector.type))
+    .map(({ type, patterns, label, words, wholeWord, pattern, flags }) => ({
+      type,
+      patterns,
+      label,
+      words,
+      wholeWord,
+      pattern,
+      flags
+    }));
+  const entities = detectors
+    .filter(detector => detector.type === 'entities')
+    .map(({ model, kinds, minScore }) => ({ type: 'entities', model, kinds, minScore }));
+  // A guardrail without an entity model keeps the hash it had before they existed.
+  return hashOf(entities.length ? [...patterns, ...entities] : patterns);
 }
+
+/** Detectors of a guardrail the evaluation measures: patterns and entity models. */
+const measuredOf = guardrail =>
+  guardrail.detectors.filter(
+    detector => PATTERN_TYPES.has(detector.type) || detector.type === 'entities'
+  );
 
 function findGuardrail(guardrailId) {
   return getCompiledGuardrails().find(guardrail => guardrail.id === guardrailId) || null;
 }
 
 registerEvalDetector('guardrail', {
-  resolve(spec) {
+  async resolve(spec) {
     const guardrail =
       typeof spec?.guardrailId === 'string' ? findGuardrail(spec.guardrailId) : null;
     if (!guardrail) {
       throw unavailable('No guardrail with this id', { guardrailId: spec?.guardrailId ?? null });
     }
-    const detectors = guardrail.detectors.filter(detector => PATTERN_TYPES.has(detector.type));
-    if (detectors.length === 0) {
+    const measured = measuredOf(guardrail);
+    if (measured.length === 0) {
       throw unavailable('This guardrail has no detector that can be evaluated', {
         guardrailId: guardrail.id
       });
     }
+    const patterns = measured.filter(detector => PATTERN_TYPES.has(detector.type));
+    const entityDetectors = measured.filter(detector => detector.type === 'entities');
+    // The kinds an entity model finds for this guardrail: its own list, or all
+    // the installed model maps. A model that is not installed fails each text.
+    const kinds = new Set(kindsOf(patterns));
+    for (const detector of entityDetectors) {
+      const model = await resolveEntityModel(detector.model);
+      const found = detector.kinds?.length ? detector.kinds : model ? modelKinds(model.info) : [];
+      for (const kind of found) kinds.add(kind);
+    }
+    const findPatterns = patternDetect(patterns);
     return {
       key: `guardrail:${guardrail.id}`,
       type: 'guardrail',
-      kinds: kindsOf(detectors),
+      kinds: [...kinds].sort((a, b) => a.localeCompare(b)),
       snapshot: {
         type: 'guardrail',
         guardrailId: guardrail.id,
-        detectorTypes: [...new Set(detectors.map(detector => detector.type))]
+        detectorTypes: [...new Set(measured.map(detector => detector.type))]
       },
       configHash: guardrailConfigHash(guardrail),
-      detect: patternDetect(detectors)
+      detect: entityDetectors.length
+        ? async text => {
+            const found = findPatterns(text);
+            for (const detector of entityDetectors) {
+              // Behind chats and tool calls, as the entity model evaluation reads.
+              const spans = await findEntities(detector.model, text, {
+                timeoutMs: detector.timeoutMs,
+                priority: 'batch'
+              });
+              for (const finding of findingsOfSpans(detector, spans)) {
+                found.push({
+                  start: finding.start,
+                  end: finding.end,
+                  kind: finding.kind,
+                  ...(typeof finding.score === 'number' ? { score: finding.score } : {})
+                });
+              }
+            }
+            return found;
+          }
+        : findPatterns
     };
   },
   list() {
     return getCompiledGuardrails()
-      .filter(guardrail => guardrail.detectors.some(detector => PATTERN_TYPES.has(detector.type)))
+      .filter(guardrail => measuredOf(guardrail).length > 0)
       .map(guardrail => ({
         kind: 'guardrail',
         guardrailId: guardrail.id,
         name: guardrail.name,
-        kinds: kindsOf(guardrail.detectors.filter(detector => PATTERN_TYPES.has(detector.type)))
+        kinds: [
+          ...new Set([
+            ...kindsOf(guardrail.detectors.filter(detector => PATTERN_TYPES.has(detector.type))),
+            ...guardrail.detectors
+              .filter(detector => detector.type === 'entities')
+              .flatMap(detector => detector.kinds || [])
+          ])
+        ].sort((a, b) => a.localeCompare(b))
       }));
   }
 });

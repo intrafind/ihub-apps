@@ -11704,13 +11704,14 @@
         "entitiesMissing": "Dieses Modell ist nicht installiert. Bis dahin schlägt die Guardrail fehl, wie unter „Wenn die Prüfung fehlschlägt oder zu lange dauert“ eingestellt.",
         "entitiesModelHelp": "Modelle, die Sie installiert haben.",
         "entitiesTimeout": "Höchstens warten (ms)",
-        "entitiesTimeoutHelp": "Zwischen 200 und 30.000 ms; 5.000, wenn leer. Eine späte Antwort zählt als fehlgeschlagene Prüfung.",
+        "entitiesTimeoutHelp": "Je 20.000 Zeichen: zwischen 200 und 30.000 ms; 5.000, wenn leer. Eine späte Antwort zählt als fehlgeschlagene Prüfung.",
         "entitiesKinds": "Finden",
         "entitiesMinScore": "Mindestsicherheit",
         "entitiesMinScoreHelp": "Von 0 bis 1. Höher findet weniger, mit weniger Fehlern. Leer nutzt das Minimum des Modells. Die Auswertung zeigt die Wirkung jedes Werts.",
         "addEntities": "Entitätenmodell hinzufügen",
         "entitiesUnavailable": "Ein Entitätenmodell prüft Nachrichten und Werkzeuge, keine Antworten.",
-        "stageEntitiesHint": "Ein Entitätenmodell prüft, was gesendet wird, nicht Antworten, während sie entstehen."
+        "stageEntitiesHint": "Ein Entitätenmodell prüft, was gesendet wird, nicht Antworten, während sie entstehen.",
+        "entitiesLoadFailed": "Die installierten Modelle konnten nicht geladen werden."
       },
       "tryIt": {
         "sample": "Beispieltext",

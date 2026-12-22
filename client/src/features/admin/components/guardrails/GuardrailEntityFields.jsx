@@ -30,8 +30,10 @@ export const ENTITY_TIMEOUT = Object.freeze({ default: 5000, min: 200, max: 3000
 export default function GuardrailEntityFields({ detector, onChange, onRemove }) {
   const { t } = useTranslation();
   const id = useId();
-  // null while loading; a failed load leaves the id field as it is.
+  // null while loading, and when the list could not be loaded.
   const [models, setModels] = useState(null);
+  // A list that could not be loaded says nothing about the chosen model.
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,7 +42,7 @@ export default function GuardrailEntityFields({ detector, onChange, onRemove }) 
         if (!cancelled) setModels(items);
       })
       .catch(() => {
-        if (!cancelled) setModels([]);
+        if (!cancelled) setLoadFailed(true);
       });
     return () => {
       cancelled = true;
@@ -50,6 +52,8 @@ export default function GuardrailEntityFields({ detector, onChange, onRemove }) 
   const installed = (models || []).filter(model => model.state === 'installed');
   const chosen = (models || []).find(model => model.id === detector.model) || null;
   const missing = models !== null && detector.model && chosen?.state !== 'installed';
+  // Without the list, the chosen model stays selectable as it is.
+  const unknown = models === null && Boolean(detector.model);
   const kinds = Array.isArray(detector.kinds) ? detector.kinds : [];
   const offered = chosen?.kinds?.length
     ? ENTITY_KINDS.filter(kind => chosen.kinds.includes(kind))
@@ -108,15 +112,20 @@ export default function GuardrailEntityFields({ detector, onChange, onRemove }) 
                 {model.name}
               </option>
             ))}
-            {missing && <option value={detector.model}>{detector.model}</option>}
+            {(missing || unknown) && <option value={detector.model}>{detector.model}</option>}
           </select>
           <p id={`${id}-model-help`} className={missing ? 'mt-1 text-xs text-danger' : HELP_CLASS}>
-            {missing
+            {loadFailed
               ? t(
-                  'admin.guardrails.edit.entitiesMissing',
-                  'This model is not installed. Until it is, the guardrail fails as set under "If the check fails or runs out of time".'
+                  'admin.guardrails.edit.entitiesLoadFailed',
+                  'The installed models could not be loaded.'
                 )
-              : t('admin.guardrails.edit.entitiesModelHelp', 'Models you installed.')}{' '}
+              : missing
+                ? t(
+                    'admin.guardrails.edit.entitiesMissing',
+                    'This model is not installed. Until it is, the guardrail fails as set under "If the check fails or runs out of time".'
+                  )
+                : t('admin.guardrails.edit.entitiesModelHelp', 'Models you installed.')}{' '}
             <Link to="/admin/guardrails/entity-models" className="text-link hover:underline">
               {t('admin.guardrails.entityModels.manage', 'Manage entity models')}
             </Link>
@@ -144,7 +153,7 @@ export default function GuardrailEntityFields({ detector, onChange, onRemove }) 
           <p id={`${id}-timeout-help`} className={HELP_CLASS}>
             {t(
               'admin.guardrails.edit.entitiesTimeoutHelp',
-              'Between 200 and 30,000 ms; 5,000 when empty. A late answer counts as a failed check.'
+              'For each 20,000 characters: between 200 and 30,000 ms; 5,000 when empty. A late answer counts as a failed check.'
             )}
           </p>
         </div>

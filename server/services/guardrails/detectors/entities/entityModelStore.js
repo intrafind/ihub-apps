@@ -66,6 +66,35 @@ function isRunning(status, now = Date.now()) {
   return status?.state === 'installing' && now - (status.updatedAt || 0) < STALE_MS;
 }
 
+const lockDir = (root, id) => path.join(root, INSTALLING, `${id}.lock`);
+
+/**
+ * Claim the install of a model for this process. Creating a folder is atomic,
+ * so two workers that start the same install at once cannot both win. A
+ * claim older than {@link STALE_MS} without a running install is taken over.
+ *
+ * @returns {Promise<boolean>}
+ */
+async function claim(root, id) {
+  const lock = lockDir(root, id);
+  await fs.mkdir(path.dirname(lock), { recursive: true });
+  try {
+    await fs.mkdir(lock);
+    return true;
+  } catch (error) {
+    if (error?.code !== 'EEXIST') throw error;
+  }
+  const stat = await fs.stat(lock).catch(() => null);
+  if (stat && Date.now() - stat.mtimeMs < STALE_MS) return false;
+  await fs.rm(lock, { recursive: true, force: true });
+  try {
+    await fs.mkdir(lock);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const fail = (code, message) => Object.assign(new Error(message), { code });
 
 /**
@@ -146,6 +175,9 @@ async function runInstall(entry, root, signal) {
     });
   const heartbeat = setInterval(() => {
     status('installing').catch(() => {});
+    // Keeps the claim fresh, so no other worker takes it over.
+    const now = new Date();
+    fs.utimes(lockDir(root, entry.id), now, now).catch(() => {});
   }, HEARTBEAT_MS);
   heartbeat.unref?.();
   try {
@@ -193,6 +225,7 @@ async function runInstall(entry, root, signal) {
     });
   } finally {
     running.delete(entry.id);
+    await fs.rm(lockDir(root, entry.id), { recursive: true, force: true }).catch(() => {});
   }
 }
 
@@ -316,7 +349,11 @@ export async function startInstall(
       details: { id: entry.id }
     });
   }
-  if (running.has(entry.id) || isRunning(await readStatus(root, entry.id))) {
+  if (
+    running.has(entry.id) ||
+    isRunning(await readStatus(root, entry.id)) ||
+    !(await claim(root, entry.id))
+  ) {
     throw new ServiceError('ENTITY_MODEL_INSTALLING', 'This model is being installed', {
       details: { id: entry.id }
     });
