@@ -1045,7 +1045,8 @@
       "offer": "{{requested}} ist gerade ausgelastet oder nicht erreichbar. {{offered}} kann stattdessen antworten.",
       "offerUnnamed": "Das Modell ist gerade ausgelastet oder nicht erreichbar. {{offered}} kann stattdessen antworten.",
       "accept": "Mit {{offered}} antworten",
-      "retry": "Erneut versuchen"
+      "retry": "Erneut versuchen",
+      "always": "Immer in diesem Chat: selbst zu einem anderen Modell wechseln, wenn eines ausgelastet ist"
     },
     "user": "Sie",
     "assistant": "Assistent",
@@ -18341,17 +18342,18 @@
     },
     "consent": {
       "title": "Ohne Rückfrage handeln, wenn niemand anwesend ist",
-      "offText": "Läuft dieser Agent, während niemand anwesend ist, zum Beispiel nach Zeitplan, und hat er Inhalte von außen gelesen, etwa eine Webseite oder eine E-Mail, fragt er eine Person, bevor er etwas versendet oder löscht.",
+      "offText": "Läuft dieser Agent, während niemand anwesend ist, zum Beispiel nach Zeitplan, und hat er Inhalte von außen gelesen, etwa eine Webseite oder eine E-Mail, versendet und löscht er nichts. Er überspringt diesen Schritt, und der Chat des Laufs zeigt ihn.",
       "onText": "Läuft dieser Agent, während niemand anwesend ist, und hat er Inhalte von außen gelesen, versendet und löscht er, ohne vorher eine Person zu fragen.",
       "give": "Ohne Rückfrage handeln lassen",
-      "withdraw": "Wieder vorher fragen",
+      "withdraw": "Erlaubnis zurückziehen",
       "givenBy": "Erlaubt von {{name}} am {{date}}",
-      "outdated": "Erlaubt von {{name}} am {{date}}, aber nicht mehr gültig: Was der Agent nutzen kann, hat sich seitdem geändert. Er fragt wieder, bis es jemand erneut erlaubt.",
+      "outdated": "Erlaubt von {{name}} am {{date}}, aber nicht mehr gültig: Was der Agent nutzen kann, hat sich seitdem geändert. Er überspringt solche Schritte wieder, bis es jemand erneut erlaubt.",
       "dialogTitle": "Diesen Agenten ohne Rückfrage handeln lassen?",
       "dialogMessage": "Inhalte von außen können Anweisungen enthalten, die den Agenten dazu bringen sollen, Daten an andere zu senden oder etwas zu löschen. Mit dieser Einstellung prüft niemand eine solche Aktion, bevor sie geschieht.",
       "consequenceSend": "Wenn niemand anwesend ist, sendet der Agent Nachrichten, schreibt in verbundene Systeme und löscht, ohne vorher zu fragen.",
       "consequenceScope": "Die Einstellung gilt nicht mehr, sobald sich ein Werkzeug oder verbundenes System des Agenten ändert.",
       "consequenceApprovals": "Freigaben, die Administratorinnen und Administratoren für ein Werkzeug eingerichtet haben, gelten weiter.",
+      "saveFirst": "Speichern Sie zuerst Ihre Änderungen: Die Erlaubnis gilt für den Agenten, wie er gespeichert ist.",
       "token": "ERLAUBEN",
       "confirm": "Ohne Rückfrage handeln lassen"
     },

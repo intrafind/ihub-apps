@@ -235,6 +235,35 @@ test('an accepted failover offer runs on the model offered and says which one it
   assert.deepEqual(answer.failover, { requested: CLOUD.id, reason: 'unavailable', mode: 'ask' });
 });
 
+test('"every time in this chat" on an accepted offer is kept with the chat', async t => {
+  script(t, [turn.text('Answered by the backup.')]);
+  const chatId = crypto.randomUUID();
+  const started = await startChatTurn(
+    {
+      ...turnRequest(chatId, 'Hello', 'm1'),
+      modelId: ONPREM.id,
+      failoverFrom: CLOUD.id,
+      failoverAlways: true
+    },
+    ctx()
+  );
+  await started.done;
+  await env.settle();
+  assert.deepEqual((await getChatRepository().getChat(chatId)).failover, { auto: true });
+  // A later turn of the chat on the person's own model reads the choice.
+  const { prepareTurn } = await import('../../services/chat/chatTurnStart.js');
+  const later = await prepareTurn(
+    { ...turnRequest(chatId, 'And now?', 'm2'), modelId: ONPREM.id },
+    ctx()
+  );
+  assert.equal(later.turn.failoverAuto, true);
+  const other = await prepareTurn(
+    { ...turnRequest(crypto.randomUUID(), 'Elsewhere', 'm3'), modelId: ONPREM.id },
+    ctx()
+  );
+  assert.equal(other.turn.failoverAuto, undefined, 'only that chat');
+});
+
 test('an offer whose model may no longer take over is refused, never sent elsewhere', async t => {
   const model = script(t, []);
   // The cloud model is cleared lower than the on-premises model it would replace.

@@ -1371,9 +1371,10 @@ function ChatMessage({
             requestedModelId={message.modelId || message.model || null}
             offeredModelId={offeredModelId}
             models={models}
-            onAccept={() =>
+            onAccept={({ always = false } = {}) =>
               onResendWithModel(message.id, offeredModelId, {
-                failoverFrom: message.modelId || message.model || null
+                failoverFrom: message.modelId || message.model || null,
+                failoverAlways: always
               })
             }
             // "Try again" asks the model that failed again, whatever the picker shows now.

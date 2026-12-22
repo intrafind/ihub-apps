@@ -204,6 +204,8 @@ export const chatPostSchema = {
      * from this one; otherwise it is refused, never sent to another model.
      */
     failoverFrom: z.string().min(1).max(200).optional(),
+    /** With `failoverFrom`: later failovers of this chat switch on their own. */
+    failoverAlways: z.boolean().optional(),
     // Enforce mode of model routing: the way out of a model that is not cleared
     // for the chat (an expert sends anyway, soft rules set aside, confirmed), or
     // `review`: nothing is sent, an admin is asked to approve the model for the chat.

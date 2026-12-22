@@ -393,6 +393,8 @@ describe('security events from audit entries', () => {
     [{ action: 'update', resource: 'platform', result: 'success' }, 'admin_config_change'],
     [{ action: 'update', resource: 'telemetryContentCapture' }, 'content_capture_change'],
     [{ action: 'update', resource: 'group' }, 'permission_change'],
+    [{ action: 'update', resource: 'agentConsent' }, 'permission_change'],
+    [{ action: 'delete', resource: 'agentConsent' }, 'permission_change'],
     [{ action: 'create', resource: 'personalApiKey' }, 'api_key_change'],
     [{ action: 'create', resource: 'oauthConnection' }, 'oauth_grant'],
     [{ action: 'create', resource: 'oauthToken' }, 'api_key_change'],
