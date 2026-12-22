@@ -1,5 +1,20 @@
 # Breaking Changes — Unreleased
 
+## The Docker Tag `latest` Is the Newest Stable Release
+
+**For:** operators · **Action:** check, only if you pull `ghcr.io/intrafind/ihub-apps:latest`
+
+**Affects you if:** you install or update iHub with the `latest` tag. Until now `latest` moved
+whenever someone started an image build on the main branch, so it could hold code that was not
+released yet, and a release did not move it.
+
+**What to do:** nothing if you want the newest stable release. To follow the main branch, use the
+`main` tag. For production, pin a version tag such as `5.8.0`.
+
+**If you do nothing:** your next pull of `latest` gets the newest stable release. A pre-release
+never moves `latest`.
+**Learn more:** [Installation](../../INSTALLATION.md)
+
 ## iHub Does Not Start Without a Master Key It Can Keep
 
 **For:** operators · **Action:** required before upgrading, only if one of the two cases below
