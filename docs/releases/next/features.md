@@ -1112,6 +1112,7 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - Under **What it can use**, an agent gets web search, files, projects, skills and connected systems, with only the actions you switch on.
 - Admins can provide agents to groups under **Admin → Agents** (permission **Publish agents**; the page itself needs admin access for now). People in those groups find them under **Provided for you**, run them as themselves, and may change the model or skills for their own chats if the admin allows it.
 - A scheduled task can run as an agent: **Run as an agent** on the task. Each run is a new chat of the agent that knows how the last run ended, and the agent's **Scheduled** tab lists the tasks. **Detach** goes back to the app.
+- An admin can let a provided agent run its scheduled tasks as its own identity, with groups and token limits of its own instead of the rights of a person. The admin names who may read its chats and answer its questions.
 
 To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
 only that group **Use agents** under **Admin → Groups**.

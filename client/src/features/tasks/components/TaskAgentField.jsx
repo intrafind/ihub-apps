@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import Icon from '../../../shared/components/Icon';
 import Modal from '../../../shared/components/Modal';
-import { fetchAgents, updateScheduledTask } from '../../../api';
+import { fetchAgents, fetchProvidedAgents, updateScheduledTask } from '../../../api';
+import { useAuth } from '../../../shared/contexts/AuthContext';
 import { agentPath } from '../../agents/utils/agentRoutes';
 import { errorMessage } from '../utils/taskFormat';
 
@@ -53,15 +54,28 @@ export default function TaskAgentField({
     if (picking && loadFailed) announce(t('scheduledTasks.agent.loadFailed'));
   }, [picking, loadFailed, announce, t]);
 
+  const { user } = useAuth();
+  // An admin may also let the task run as a provided agent with its own identity.
+  const isAdmin = user?.isAdmin === true || user?.permissions?.adminAccess === true;
+
   // A failed load is not an empty list: the picker says so and loads again
   // when it is opened again.
   const [loadAttempt, setLoadAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    fetchAgents()
-      .then(result => {
+    const ownIdentity = isAdmin
+      ? fetchProvidedAgents()
+          .then(list => (list || []).filter(agent => agent.runsAs === 'agent'))
+          .catch(() => [])
+      : Promise.resolve([]);
+    Promise.all([fetchAgents().then(result => result.items), ownIdentity])
+      .then(([mine, ofIdentity]) => {
         if (cancelled) return;
-        setAgents(result.items);
+        const identityIds = new Set(ofIdentity.map(agent => agent.id));
+        setAgents([
+          ...mine.filter(agent => !identityIds.has(agent.id)),
+          ...ofIdentity.map(agent => ({ ...agent, ownIdentity: true }))
+        ]);
         setLoadFailed(false);
       })
       .catch(() => {
@@ -72,7 +86,7 @@ export default function TaskAgentField({
     return () => {
       cancelled = true;
     };
-  }, [loadAttempt]);
+  }, [isAdmin, loadAttempt]);
 
   // A fixed agent's run is its workflow, which a scheduled run does not start.
   const usable = (agents || []).filter(agent => !agent.suspended && agent.mode !== 'fixed');
@@ -169,12 +183,14 @@ export default function TaskAgentField({
               >
                 {usable.map(agent => (
                   <option key={agent.id} value={agent.id}>
-                    {agent.access === 'use'
-                      ? t('scheduledTasks.agent.sharedOption', {
-                          name: agent.name,
-                          owner: agent.owner?.name || ''
-                        })
-                      : agent.name}
+                    {agent.ownIdentity
+                      ? t('scheduledTasks.agent.ownIdentityOption', { name: agent.name })
+                      : agent.access === 'use'
+                        ? t('scheduledTasks.agent.sharedOption', {
+                            name: agent.name,
+                            owner: agent.owner?.name || ''
+                          })
+                        : agent.name}
                   </option>
                 ))}
               </select>

@@ -583,6 +583,14 @@ owner's groups taken when they last shared or opened the agent; otherwise the ag
 suspended to its members. Sharing reaches users and groups, never everyone, and never through a
 personal API key or a delegated token.
 
+A provided agent with its own identity (`identity.mode: "own"`, set by an admin only) runs its
+scheduled tasks as a service principal `agent:<agentId>` (`server/services/agents/agentIdentity.js`).
+It holds only the groups the admin chose; groups with `adminAccess` or `contentAdmin`, own or
+inherited, are refused on save and dropped at run time, and it never publishes agents. Its token
+use counts against limits of its own (`agents.identityUsageLimits` in `platform.json` by default).
+The people and groups in `chatAccess` read its chats and runs, and may stop a run and answer its
+questions; an admin outside that list may read and cancel, but not answer.
+
 ### Content Admins and Group Access
 
 A group with `permissions.contentAdmin: true` may use the admin area for apps,

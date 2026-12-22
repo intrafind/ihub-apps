@@ -46,6 +46,10 @@ jest.mock('../../../client/src/shared/components/Modal', () => ({
   default: ({ isOpen, children }) => (isOpen ? <div role="dialog">{children}</div> : null)
 }));
 
+let mockUser = { id: 'u1', isAdmin: false };
+jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: mockUser })
+}));
 jest.mock('../../../client/src/api', () => ({
   fetchAgents: jest.fn(),
   fetchScheduledTasksOfAgent: jest.fn(),

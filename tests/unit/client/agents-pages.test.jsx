@@ -31,6 +31,10 @@ const mockApi = {
   fetchAgentShareTargets: jest.fn(),
   updateAgentShares: jest.fn()
 };
+let mockUser = { id: 'u1', isAdmin: false };
+jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: mockUser })
+}));
 jest.mock('../../../client/src/api', () => {
   const api = {};
   for (const name of [

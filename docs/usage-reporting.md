@@ -94,6 +94,9 @@ user.
 
 A provided agent (**Admin → Agents**) runs as the person who uses it, so its calls count as that
 person's, like their own chats.
+An agent that runs its scheduled tasks as
+[its own identity](agents.md#let-a-provided-agent-run-as-its-own-identity) is listed under its
+own name, with the id `agent:` followed by the agent's id.
 
 "Active users" and the user breakdown count people in `anonymous` and `identified` mode, and
 conversations in `pseudonymous` mode.

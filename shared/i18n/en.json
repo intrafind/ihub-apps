@@ -11423,7 +11423,9 @@
         "tasks_one": "{{count}} scheduled task that runs as this agent is paused.",
         "tasks_other": "{{count}} scheduled tasks that run as this agent are paused.",
         "confirm": "Delete agent"
-      }
+      },
+      "ownIdentity_one": "Runs as its own identity · 1 reader",
+      "ownIdentity_other": "Runs as its own identity · {{count}} readers"
     },
     "agentEditor": {
       "newTitle": "Provide an agent",
@@ -11438,6 +11440,30 @@
       "open": {
         "model": "Model",
         "skills": "Use skills"
+      },
+      "identity": {
+        "title": "Runs as",
+        "runsAsLabel": "Whose rights its scheduled tasks use",
+        "asUser": "The person whose task it is",
+        "asUserHint": "A scheduled task runs with the rights, connections and usage of its owner. This is how chats with the agent always run.",
+        "asItself": "Its own identity",
+        "asItselfHint": "A scheduled task runs as the agent, with the groups below and its own usage limits, never with a person's rights or connections. Only administrators can let a task run as it. Scheduled tasks of other people that already run as this agent pause.",
+        "groups": "Groups of its identity",
+        "groupsHint": "What the agent may use when it runs as itself. Groups that give admin rights are not offered.",
+        "groupsRequired": "Choose at least one group.",
+        "limits": "Usage limits of its identity",
+        "limitsHint": "Tokens across all models. Leave a field empty to use the default of this installation; -1 means no limit.",
+        "perDay": "Tokens per day",
+        "perMonth": "Tokens per month",
+        "unlimited": "No limit",
+        "defaultLimit_one": "Default: {{amount}} token",
+        "defaultLimit_other": "Default: {{amount}} tokens",
+        "limitInvalid": "Enter a whole number, or -1 for no limit.",
+        "readers": "Who reads its chats",
+        "readersHint": "These people see the chats of its scheduled tasks on the agent's page, and answer when a task waits for an approval or an answer. Administrators can read the chats and stop a task, but not answer.",
+        "readerUsers": "People (user names or emails, separated by commas)",
+        "readerUsersPlaceholder": "for example jane.doe, max.mustermann",
+        "readerGroups": "Groups"
       }
     },
     "modelRouting": {
@@ -15444,7 +15470,8 @@
       "detachConfirm": "Detach",
       "saveFailed": "The task could not be changed.",
       "loadFailed": "Your agents could not be loaded. Close this and open it again to retry.",
-      "agentTools": "The agent's own tools, as set on the agent"
+      "agentTools": "The agent's own tools, as set on the agent",
+      "ownIdentityOption": "{{name}} (runs as its own identity)"
     }
   },
   "memoryEditor": {
@@ -16897,6 +16924,7 @@
     "WORKFLOW_TRIGGER_PAUSED": "This webhook is paused.",
     "AGENTS_NOT_ALLOWED": "You may not use agents. Ask your administrator for the permission Use agents.",
     "AGENT_UNATTENDED_NOT_ALLOWED": "This agent cannot run while you are away: you may not use unattended work.",
+    "AGENT_IDENTITY_ADMIN_ONLY": "Only an administrator can give an agent its own identity or let a task run as it.",
     "AGENT_NOT_FOUND": "This agent does not exist, or you cannot open it.",
     "GOAL_NOT_AVAILABLE": "This chat cannot work until done: it must be a chat with an agent, have a message, and the feature must be on.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "An agent with a fixed procedure starts its workflow only from a new message.",
@@ -18272,6 +18300,11 @@
       "saved": "Your settings were saved.",
       "saveFailed": "Your settings could not be saved.",
       "loadFailed": "Your settings could not be loaded."
+    },
+    "identity": {
+      "runsAsItself": "Runs as its own identity",
+      "scheduledRunsAsItself": "Scheduled tasks run as its own identity",
+      "readerNote": "An administrator lets you read the chats this agent has when it runs as its own identity, and answer when it waits for you. You cannot start chats with it."
     },
     "templates": {
       "title": "Start from a template",

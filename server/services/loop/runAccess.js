@@ -16,6 +16,10 @@
  * | `delete`    | yes   | yes (`viaAdmin`, audited)       | no                     |
  * | `feedback`  | yes   | no                              | no                     |
  * | `answer`    | yes   | only for a run of no person     | no                     |
+ *
+ * `read`, `stop` and `answer` also let through a user named in the chat access
+ * of an agent's own identity, for a run of that identity (`viaAgentAccess`,
+ * below).
  * | `steer`     | yes   | no                              | no                     |
  * | `rerun`     | yes   | no                              | no                     |
  *
@@ -54,6 +58,18 @@
  * identity's rights, not with a user's. An admin answers those, as before; the
  * person who triggered an agent run does too.
  *
+ * **A run of an agent's own identity.** A provided agent an admin gave its own
+ * identity (`agents/agentIdentity.js`) runs scheduled work as `agent:<agentId>`,
+ * in a chat that identity owns. The users the admin named in the agent's chat
+ * access (directly or through a group, as it reads at the time of the call)
+ * read the run, stop it and answer its questions; the answer is theirs in the
+ * audit and the run goes on with the identity's rights. Nobody else does: no
+ * admin outside the grant (an admin still reads, stops through the admin route
+ * and cancels an interaction), not the admin who made the agent, not a holder
+ * of the run id. The grant is decided through the run's chat
+ * (`authorizeChat`, `viaAgentAccess`), and only where the run's principal is
+ * that chat's owner.
+ *
  * Workflow executions and agent runs the ledger does not know (persistence
  * off, or a run restored from a checkpoint before it was re-registered) are
  * authorized against their execution record: the launching principal or, for
@@ -82,6 +98,7 @@ import { isAdmin } from '../../utils/authorization.js';
 import { getExecutionRegistry } from '../workflow/ExecutionRegistry.js';
 import { getRunSummaryRepository } from '../runtime/RunSummaryRepository.js';
 import { authorizeChat } from '../chat/chatAccess.js';
+import { isAgentId } from '../../../shared/agentDefinition.js';
 
 /** The principal of a workflow run a trigger started (`TriggerManager`). */
 const SYSTEM_PRINCIPAL_ID = 'system';
@@ -99,27 +116,37 @@ const AGENT_PRINCIPAL_PREFIX = 'agent:';
  * @param {boolean} [allow.idHolder] - whoever holds the id of an anonymous run passes
  * @param {boolean} [allow.triggeredBy] - the human who triggered an agent run counts as its owner
  * @param {boolean} [allow.chatWrite] - the owner also needs the write right on the run's chat
+ * @param {boolean} [allow.agentChatAccess] - a user granted the chat access of the agent
+ *   identity the run acts as passes (marked `viaAgentAccess`)
  * @returns {Readonly<{admin: boolean, adminOfNoPerson: boolean, idHolder: boolean,
- *   triggeredBy: boolean, chatWrite: boolean}>}
+ *   triggeredBy: boolean, chatWrite: boolean, agentChatAccess: boolean}>}
  */
 function intentRule({
   admin = false,
   adminOfNoPerson = false,
   idHolder = false,
   triggeredBy = false,
-  chatWrite = false
+  chatWrite = false,
+  agentChatAccess = false
 } = {}) {
-  return Object.freeze({ admin, adminOfNoPerson, idHolder, triggeredBy, chatWrite });
+  return Object.freeze({
+    admin,
+    adminOfNoPerson,
+    idHolder,
+    triggeredBy,
+    chatWrite,
+    agentChatAccess
+  });
 }
 
 const RUN_INTENT_RULES = Object.freeze({
-  read: intentRule({ admin: true, idHolder: true, triggeredBy: true }),
-  stop: intentRule({ triggeredBy: true }),
+  read: intentRule({ admin: true, idHolder: true, triggeredBy: true, agentChatAccess: true }),
+  stop: intentRule({ triggeredBy: true, agentChatAccess: true }),
   // Only `POST /api/admin/runs/{runId}/_cancel` asks this, behind `adminAuth`.
   adminStop: intentRule({ admin: true, triggeredBy: true }),
   delete: intentRule({ admin: true, triggeredBy: true }),
   feedback: intentRule({ triggeredBy: true }),
-  answer: intentRule({ adminOfNoPerson: true, triggeredBy: true }),
+  answer: intentRule({ adminOfNoPerson: true, triggeredBy: true, agentChatAccess: true }),
   steer: intentRule({ chatWrite: true }),
   rerun: intentRule({ chatWrite: true })
 });
@@ -214,6 +241,36 @@ async function isPrincipalOfNoPerson(principalId, { identityMode, profileId } = 
     if ((await resolvePrincipal(candidate, { mode })).id === principalId) return true;
   }
   return false;
+}
+
+/**
+ * Whether `user` is granted the run through the chat access of the agent
+ * identity it acts as: the run's chat is that identity's, the user is named in
+ * the agent's chat access, and the run's principal is the chat's owner.
+ *
+ * @param {Object} meta - the run's record
+ * @param {Object} user - req.user
+ * @returns {Promise<boolean>}
+ */
+async function isGrantedAgentRun(meta, user) {
+  const chatId =
+    typeof meta.refs?.chatId === 'string' && meta.refs.chatId ? meta.refs.chatId : null;
+  if (!chatId || meta.anonymous || isAnonymousUser(user)) return false;
+  try {
+    const access = await authorizeChat(chatId, user, { intent: 'read' });
+    return (
+      access.ok === true &&
+      access.viaAgentAccess === true &&
+      access.chat?.ownerId === meta.principalId
+    );
+  } catch (error) {
+    logger.warn('The chat access of an agent could not be read; the run action is refused', {
+      component: 'RunAccess',
+      chatId,
+      error: error.message
+    });
+    return false;
+  }
 }
 
 /**
@@ -338,7 +395,13 @@ export async function authorizeExecution(executionId, user, { intent } = {}) {
   if (!execution) return null;
   const userId = String(user.id);
   const { ownerId } = execution;
-  const isAgentRun = typeof ownerId === 'string' && ownerId.startsWith(AGENT_PRINCIPAL_PREFIX);
+  // The own identity of an agent of today (`agent:agt_…`) is answered by the
+  // users of its chat access, never by an admin: only the profile agents of
+  // before count here.
+  const isAgentRun =
+    typeof ownerId === 'string' &&
+    ownerId.startsWith(AGENT_PRINCIPAL_PREFIX) &&
+    !isAgentId(ownerId.slice(AGENT_PRINCIPAL_PREFIX.length));
   let owner =
     ownerId === userId ||
     (rule.triggeredBy &&
@@ -435,6 +498,9 @@ async function decideLedgerRun(runId, user, rule) {
   ) {
     return { ok: true, meta, viaAdmin: true };
   }
+  if (rule.agentChatAccess && (await isGrantedAgentRun(meta, user))) {
+    return { ok: true, meta, viaAgentAccess: true };
+  }
   // Reading an anonymous run stays possible for whoever holds its random id.
   if (rule.idHolder && anonymous) return { ok: true, meta };
   return { ok: false, status: 403, final: ownership.final };
@@ -499,7 +565,9 @@ export async function authorizeRun(runId, user, { intent, executionId } = {}) {
  *   run with the owner's rights, so an admin does not give it. For an
  *   anonymous run the owner is the guest who owns the run's chat. A run of no
  *   person (an agent's own identity, a triggered workflow's system principal)
- *   is the exception: an admin answers its interactions.
+ *   is the exception: an admin answers its interactions. A run of an agent's
+ *   own identity is answered by the users named in the agent's chat access,
+ *   and by no admin outside it.
  * - `cancel`: the owner, and an admin. No route cancels in an admin's name
  *   yet; a chat message that supersedes a question or an approval is its
  *   owner's own and takes `answer`.

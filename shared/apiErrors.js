@@ -712,6 +712,11 @@ export const AGENT_ERROR_CODES = Object.freeze({
   AGENTS_NOT_ALLOWED: 403,
   /** The run would start with nobody present, and the agent's user may not run unattended work. */
   AGENT_UNATTENDED_NOT_ALLOWED: 403,
+  /**
+   * Only an admin (`adminAccess`) gives a provided agent its own identity, names who reads
+   * its chats, or attaches a scheduled task to an agent with its own identity.
+   */
+  AGENT_IDENTITY_ADMIN_ONLY: 403,
   /** No agent of this id that the caller may see. */
   AGENT_NOT_FOUND: 404,
   /** The caller has as many agents as `platform.agents.maxAgentsPerUser` allows (`details.limit`). */
