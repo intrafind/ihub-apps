@@ -22,6 +22,7 @@ import {
 import CustomResponseRenderer from '../../../shared/components/CustomResponseRenderer';
 import ClarificationCard from './ClarificationCard';
 import ApprovalCard from './ApprovalCard';
+import PlanApprovalCard from './plan/PlanApprovalCard';
 import McpElicitationCard from './McpElicitationCard';
 import InteractionStack from './InteractionStack';
 import GeneratedImage from './GeneratedImage';
@@ -1439,8 +1440,13 @@ function ChatMessage({
         )}
 
         {/* Tool approval (#2945): the call waits for the user's decision. */}
-        {!isUser && message.toolApproval && (
+        {!isUser && message.toolApproval && !message.toolApproval.plan && (
           <ApprovalCard approval={message.toolApproval} onDecide={onToolApproval} editable />
+        )}
+
+        {/* An agent's plan waits: the person approves it, changes it or sends it back. */}
+        {!isUser && message.toolApproval?.plan && (
+          <PlanApprovalCard approval={message.toolApproval} onDecide={onToolApproval} />
         )}
 
         {/* What the finished turn searched for and found. Rendered here rather

@@ -915,6 +915,10 @@ export function chatApprovalOptions({
         displayData.grants = [];
         displayData.reason = { ...parkedReason };
       }
+      // What a caller shows instead of the plain call: an agent's plan
+      // (`agents/planApproval.js`).
+      const card = policy?.card || null;
+      if (card) Object.assign(displayData, card.displayData);
       let interaction;
       try {
         interaction = await interactionService.raise({
@@ -924,12 +928,14 @@ export function chatApprovalOptions({
           kind: 'approval',
           origin: 'tool',
           prompt: {
-            title: `Run ${displayData.toolName}?`,
-            message: parked
-              ? `${parkedReason.text} The assistant wants to run "${displayData.toolName}". ` +
-                'Nothing is sent until you choose.'
-              : `The assistant wants to run "${displayData.toolName}". ` +
-                'Nothing is sent until you choose.',
+            title: card?.title || `Run ${displayData.toolName}?`,
+            message: card
+              ? card.message
+              : parked
+                ? `${parkedReason.text} The assistant wants to run "${displayData.toolName}". ` +
+                  'Nothing is sent until you choose.'
+                : `The assistant wants to run "${displayData.toolName}". ` +
+                  'Nothing is sent until you choose.',
             inputType: 'confirm',
             displayData
           },
@@ -1066,6 +1072,8 @@ export function chatPassthroughOptions({
           principal: user,
           chatId,
           passthrough: true,
+          // Set by the plan approval seam for the plan the person approved.
+          ...(info.planApproved === true ? { planApproved: true } : {}),
           appConfig: app,
           integrationScopes,
           fileData: userFileData,

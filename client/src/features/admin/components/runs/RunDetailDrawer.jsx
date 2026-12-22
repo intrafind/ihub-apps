@@ -144,14 +144,19 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
                 label={t('admin.runs.details.workflow', 'Workflow')}
                 testId="run-detail-workflow"
               >
-                <Link
-                  to={`/admin/workflows/${encodeURIComponent(run.workflowId)}`}
-                  className={
-                    'text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
-                  }
-                >
-                  {getLocalizedContent(run.workflowName, language) || run.workflowId}
-                </Link>
+                {run.planned ? (
+                  // An agent wrote these steps as its plan: there is no workflow to open.
+                  getLocalizedContent(run.workflowName, language) || run.workflowId
+                ) : (
+                  <Link
+                    to={`/admin/workflows/${encodeURIComponent(run.workflowId)}`}
+                    className={
+                      'text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+                    }
+                  >
+                    {getLocalizedContent(run.workflowName, language) || run.workflowId}
+                  </Link>
+                )}
               </Field>
             )}
             <Field label={t('admin.runs.details.runsAs', 'Runs as')} testId="run-detail-runs-as">

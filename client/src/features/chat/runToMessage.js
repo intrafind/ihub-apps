@@ -55,7 +55,7 @@ function editedArgsOf(interaction) {
  *
  * @param {Object} interaction - interaction of kind `approval` raised by a chat turn
  * @returns {Object} `{ interactionId, status, toolId, toolName, integration, sideEffect,
- *   dataFlow, args, justification, expiresAt }`, plus `grants` when the event carries it
+ *   dataFlow, args, justification, expiresAt }`, plus `grants` and `plan` when the event carries them
  */
 export function buildToolApproval(interaction) {
   const display = interaction.prompt?.displayData || {};
@@ -76,7 +76,9 @@ export function buildToolApproval(interaction) {
     justification: typeof display.justification === 'string' ? display.justification : '',
     expiresAt: interaction.policy?.expiresAt || null,
     // Sent only when the server limits "allow for this chat"; an empty list means no such button.
-    ...(Array.isArray(display.grants) ? { grants: display.grants } : {})
+    ...(Array.isArray(display.grants) ? { grants: display.grants } : {}),
+    // An agent's plan (`args`): shown and edited on a card of its own (`PlanApprovalCard`).
+    ...(display.plan && typeof display.plan === 'object' ? { plan: display.plan } : {})
   };
 }
 

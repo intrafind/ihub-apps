@@ -173,6 +173,24 @@ const APPROVAL_FINAL_CODES = new Set(['APPROVAL_ALREADY_ANSWERED', 'APPROVAL_NOT
  */
 const NEXT_TURN_GRACE_MS = 500;
 
+/** What the person's decision on an approval card reads as in the chat. */
+function decisionText(t, outcome, toolName, approval, approvalResponse) {
+  if (approval.plan) {
+    if (outcome === 'rejected') return t('plan.approval.cancelledMessage', 'Plan cancelled');
+    return approvalResponse.args
+      ? t('plan.approval.approvedEditedMessage', 'Plan approved with my changes')
+      : t('plan.approval.approvedMessage', 'Plan approved');
+  }
+  if (outcome === 'rejected') {
+    return t('chat.toolApproval.rejectedMessage', 'Rejected: {{tool}}', { tool: toolName });
+  }
+  return outcome === 'approvedForChat'
+    ? t('chat.toolApproval.approvedForChatMessage', 'Approved for this chat: {{tool}}', {
+        tool: toolName
+      })
+    : t('chat.toolApproval.approvedMessage', 'Approved: {{tool}}', { tool: toolName });
+}
+
 /** Refusals of a continuation after a connect (#3752): the Connect card says what happened. */
 const CONNECT_RESUME_CODES = new Set([
   'CONNECT_RESUME_NOT_PENDING',
@@ -2313,7 +2331,8 @@ function useAppChat({
    *
    * @param {Object} answer
    * @param {string} answer.interactionId - The approval's interaction id
-   * @param {'approve'|'reject'} answer.decision
+   * @param {'approve'|'reject'|'changes'} answer.decision - `changes`: an agent's plan goes back
+   *   to it with `answer.feedback`, which is the text of the message
    * @param {'chat'|null} [answer.grant] - `'chat'`: allow this tool for the rest of the chat
    * @param {Object} [params] - Parameters for the continuation request (model, style, …)
    */
@@ -2321,7 +2340,7 @@ function useAppChat({
     (answer, params = {}) => {
       const decided = toolApprovalAnswer(answer);
       if (!decided) return;
-      const { outcome, approvalResponse } = decided;
+      const { outcome, approvalResponse, feedback } = decided;
       const { interactionId } = approvalResponse;
       const owner = messagesRef.current.find(m => m.toolApproval?.interactionId === interactionId);
       if (!owner || owner.toolApproval.decision) return;
@@ -2341,13 +2360,7 @@ function useAppChat({
       });
 
       const displayText =
-        outcome === 'rejected'
-          ? t('chat.toolApproval.rejectedMessage', 'Rejected: {{tool}}', { tool: toolName })
-          : outcome === 'approvedForChat'
-            ? t('chat.toolApproval.approvedForChatMessage', 'Approved for this chat: {{tool}}', {
-                tool: toolName
-              })
-            : t('chat.toolApproval.approvedMessage', 'Approved: {{tool}}', { tool: toolName });
+        feedback || decisionText(t, outcome, toolName, owner.toolApproval, approvalResponse);
       try {
         isCancellingRef.current = false;
         detachEventSource();

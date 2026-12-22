@@ -462,6 +462,7 @@ async function startRun(req, deps, record, owner, initialData) {
     workflowId: workflow.id,
     workflowName: workflow.name,
     status: state.status,
+    engine: state.engine,
     startedAt: state.createdAt,
     models: modelsOf(workflow)
   });

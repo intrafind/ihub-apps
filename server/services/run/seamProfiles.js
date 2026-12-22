@@ -37,13 +37,19 @@
  * (`person`), or the one the run brings (`bindings.taintRaise`); where nobody
  * can be asked the call is refused and never runs.
  *
- * Order: taint gate, approval, the host's projection seams, question,
+ * The plan approval (`agents/planApproval.js`) follows it in the chat of an
+ * agent whose plans need approval: the plan is checked and shown on a card of
+ * its own, before the approval seam would ask about `plan_set` as a tool.
+ *
+ * Order: taint gate, plan approval, approval, the host's projection seams, question,
  * passthrough, image lift, the output contract (if any), the host's seams.
  *
  * @module services/run/seamProfiles
  */
 
 import { approvalSeam, imageLiftSeam, passthroughSeam, questionSeam } from '../loop/seams/index.js';
+import { oneShotGrant } from '../loop/seams/approvalSeam.js';
+import { planApprovalSeam } from '../agents/planApproval.js';
 import { taintGate } from './seams/taintGate.js';
 import {
   chatApprovalOptions,
@@ -53,6 +59,53 @@ import {
 
 /** Who can answer the interactions of a run. */
 export const INTERACTIONS = Object.freeze(['none', 'person', 'owner', 'parent']);
+
+/**
+ * The seam that holds an agent's plan for the person in the chat
+ * (`agents/planApproval.js`): only for an agent whose plans need approval, and
+ * only where the person can answer in the chat. Anywhere else the plan's run
+ * asks by itself.
+ *
+ * @param {Object} params
+ * @param {string} params.chatId
+ * @param {Object} params.app
+ * @param {Object} params.user
+ * @param {string} [params.language]
+ * @param {Object} params.approval - The chat's approval state (`bindings.approval`).
+ * @param {Function} params.buildLogData
+ * @param {Function} params.logInteraction
+ * @returns {Object|null}
+ */
+export function planApprovalFor({
+  chatId,
+  app,
+  user,
+  language,
+  approval,
+  buildLogData,
+  logInteraction
+}) {
+  if (app?.plannedMode?.approvalRequired !== true || approval?.headless === true) return null;
+  const { headless: _headless, ...extra } = approval || {};
+  const { raise } = chatApprovalOptions({
+    chatId,
+    app,
+    headless: false,
+    buildLogData,
+    logInteraction,
+    ...extra
+  });
+  const { onRefused } = chatPassthroughOptions({ chatId, user, app, buildLogData, logInteraction });
+  return planApprovalSeam({
+    chatId,
+    app,
+    user,
+    language,
+    raise,
+    isApproved: oneShotGrant(approval?.approvedCall ?? null),
+    onRefused
+  });
+}
 
 /** The approval seam the interactions of the run call for. */
 function approvalFor(interactions, bindings) {
@@ -150,7 +203,7 @@ function taintGateFor(interactions, bindings) {
  * @param {Object} [params.bindings.question] - `getCount`, `incrementCount`,
  *   `interactionService` of the chat's clarification counter
  * @param {{chatStored?: boolean, streaming?: boolean}} [params.bindings.passthrough]
- * @returns {Array<Object>} the seams, taint gate and approval first
+ * @returns {Array<Object>} the seams, taint gate and approvals first
  */
 export function build({ interactions, structuredOutput = null, host, bindings }) {
   if (!INTERACTIONS.includes(interactions)) {
@@ -181,6 +234,19 @@ export function build({ interactions, structuredOutput = null, host, bindings })
     typeof host?.projectionSeams === 'function' ? listOf(host.projectionSeams(hostBindings)) : [];
   const seams = [
     taintGateFor(interactions, bindings),
+    ...(interactions === 'person'
+      ? listOf([
+          planApprovalFor({
+            chatId,
+            app,
+            user: principal,
+            language,
+            approval: bindings.approval,
+            buildLogData,
+            logInteraction
+          })
+        ])
+      : []),
     approvalFor(interactions, bindings),
     ...projection,
     interactions === 'parent'
