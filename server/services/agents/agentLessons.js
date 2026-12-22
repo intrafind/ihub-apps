@@ -20,6 +20,7 @@ import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { ServiceError } from '../../utils/ServiceError.js';
+import { EtagMismatchError } from '../../storage/errors.js';
 
 /** Namespace of the lessons. */
 export const AGENT_LESSONS_NAMESPACE = RUNTIME_NAMESPACES.agentLessons;
@@ -45,6 +46,16 @@ export function newLessonId() {
 /**
  * The lesson store on a document store.
  */
+async function ifUnchanged(write) {
+  try {
+    await write();
+    return true;
+  } catch (error) {
+    if (error instanceof EtagMismatchError || error?.name === 'EtagMismatchError') return false;
+    throw error;
+  }
+}
+
 export class AgentLessonStore {
   constructor({ documents = null } = {}) {
     this.documents = documents || null;
@@ -89,6 +100,56 @@ export class AgentLessonStore {
   async get(agentId, lessonId) {
     if (!this.isAvailable() || !isAgentId(agentId) || !isLessonId(lessonId)) return null;
     return (await this.documents.get(AGENT_LESSONS_NAMESPACE, `${agentId}__${lessonId}`))?.data;
+  }
+
+  /**
+   * One lesson with the version it was read at, for a write that must not
+   * replace a change made after the read.
+   *
+   * @param {string} agentId
+   * @param {string} lessonId
+   * @returns {Promise<{lesson: Object|null, etag: string|null}>} `etag` null when absent
+   */
+  async getVersioned(agentId, lessonId) {
+    if (!this.isAvailable() || !isAgentId(agentId) || !isLessonId(lessonId)) {
+      return { lesson: null, etag: null };
+    }
+    const doc = await this.documents.get(AGENT_LESSONS_NAMESPACE, `${agentId}__${lessonId}`);
+    return { lesson: doc?.data || null, etag: doc?.etag || null };
+  }
+
+  /**
+   * Write one lesson only if it is still at the version read with
+   * `getVersioned` (`etag` null: only if it does not exist yet). The storage
+   * checks and writes under one lock of the document.
+   *
+   * @param {Object} lesson
+   * @param {string|null} etag
+   * @returns {Promise<boolean>} false when the lesson changed meanwhile
+   */
+  async putIfUnchanged(lesson, etag) {
+    if (!this.isAvailable() || !isAgentId(lesson?.agentId) || !isLessonId(lesson?.id)) return false;
+    return ifUnchanged(() =>
+      this.documents.put(AGENT_LESSONS_NAMESPACE, `${lesson.agentId}__${lesson.id}`, lesson, {
+        ownerId: lesson.agentId,
+        etag
+      })
+    );
+  }
+
+  /**
+   * Remove one lesson only if it is still at the version read.
+   *
+   * @param {string} agentId
+   * @param {string} lessonId
+   * @param {string} etag
+   * @returns {Promise<boolean>} false when the lesson changed meanwhile
+   */
+  async removeIfUnchanged(agentId, lessonId, etag) {
+    if (!this.isAvailable() || !isAgentId(agentId) || !isLessonId(lessonId)) return false;
+    return ifUnchanged(() =>
+      this.documents.delete(AGENT_LESSONS_NAMESPACE, `${agentId}__${lessonId}`, { etag })
+    );
   }
 
   /**
