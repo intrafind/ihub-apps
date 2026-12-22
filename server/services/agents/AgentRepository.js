@@ -39,6 +39,7 @@ import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { AGENT_ID_PREFIX, isAgentId } from '../../../shared/agentDefinition.js';
 import { shareTargetKey } from '../prompts/userPromptAccess.js';
+import { withoutLapsedConsent } from './consent.js';
 
 /** Namespace holding the agents. */
 export const AGENTS_NAMESPACE = RUNTIME_NAMESPACES.userAgents;
@@ -366,7 +367,7 @@ export class AgentRepository {
       };
       if (restoredFrom !== null) updated.restoredFrom = restoredFrom;
       else delete updated.restoredFrom;
-      const stored = await this._write(updated, etag);
+      const stored = await this._write(withoutLapsedConsent(updated), etag);
       await this._writeVersion(stored, maxVersions);
       return stored;
     });
@@ -436,7 +437,7 @@ export class AgentRepository {
       if (same) return { agent, before };
       next.updatedAt = now || new Date().toISOString();
       next.updatedBy = actorOf(actor);
-      const stored = await this._write(next, etag);
+      const stored = await this._write(withoutLapsedConsent(next), etag);
       await this._syncMarkers(agentId, agent, stored);
       return { agent: stored, before };
     });
