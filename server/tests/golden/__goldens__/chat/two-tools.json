@@ -1421,7 +1421,22 @@
       "status": "active",
       "taintedAt": "<ts>",
       "title": "Look up records A-1 and B-2.",
-      "titleSetByUser": false
+      "titleSetByUser": false,
+      "tokenUsage": {
+        "answers": {
+          "inputTokens": 134,
+          "outputTokens": 23
+        },
+        "helpers": {
+          "inputTokens": 0,
+          "outputTokens": 0
+        },
+        "subAgents": {
+          "count": 0,
+          "inputTokens": 0,
+          "outputTokens": 0
+        }
+      }
     },
     "messages": [
       {

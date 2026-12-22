@@ -54,6 +54,12 @@ export const CUT_MARK = '\n[… shortened]';
 /** The languages every text of the app object is written in. */
 const LANGUAGES = Object.freeze(['en', 'de']);
 
+/** How the agent uses its earlier chats, while it may look into them. */
+const EARLIER_CHATS_GUIDANCE =
+  'When the user refers to earlier work, look it up with search_chats and read_chat. Right after ' +
+  'each statement that relies on an earlier chat, cite that chat as a Markdown link whose text is ' +
+  'a number and whose address is the link the tool returned, for example [1](link).';
+
 /** One text for every language: the agent's texts are not translated. */
 function everyLanguage(text) {
   return Object.fromEntries(LANGUAGES.map(language => [language, text]));
@@ -98,6 +104,18 @@ function noteLine(entry) {
 }
 
 /**
+ * Whether the agent may search and read its earlier chats: on unless its
+ * `tools.earlierChats` says no. The recent work and open items in its prompt
+ * stay either way.
+ *
+ * @param {Object} agent
+ * @returns {boolean}
+ */
+function mayUseEarlierChats(agent) {
+  return agent?.content?.tools?.earlierChats !== false;
+}
+
+/**
  * The system prompt of an agent chat.
  *
  * @param {Object} params
@@ -124,6 +142,7 @@ export function agentSystemPrompt({
   const budget = inputBudgetChars(model);
   const sections = [];
 
+  const earlierChats = mayUseEarlierChats(agent);
   const owner = worksFor || agent?.ownerName || agent?.ownerId || 'its owner';
   sections.push(
     planned && approvalRequired
@@ -138,7 +157,7 @@ export function agentSystemPrompt({
           'skills. Answer without a plan only when there is no task: a greeting, a question about',
           'this conversation or about work you already did, or a question you need answered first.',
           'When the user asks for changes to a plan, write the whole new plan with plan_set.',
-          'When the user refers to earlier work, look it up with search_chats and read_chat.'
+          ...(earlierChats ? [EARLIER_CHATS_GUIDANCE] : [])
         ].join(' ')
       : planned
         ? [
@@ -149,13 +168,13 @@ export function agentSystemPrompt({
             'chat, after the user approves it when they asked for that, and its result is your',
             'answer. A question you can answer at once, you answer directly, without a plan.',
             'When the user asks for changes to a plan, write the whole new plan with plan_set.',
-            'When the user refers to earlier work, look it up with search_chats and read_chat.'
+            ...(earlierChats ? [EARLIER_CHATS_GUIDANCE] : [])
           ].join(' ')
         : [
             `You are "${content.name}", an agent that works for ${owner}.`,
             'You work towards your goal on your own: decide the next step, use your tools, and check',
             'your result before you end. Say plainly what you did, what you found, and what is left.',
-            'When the user refers to earlier work, look it up with search_chats and read_chat.',
+            ...(earlierChats ? [EARLIER_CHATS_GUIDANCE] : []),
             'For work of three steps or more, keep a to-do list with todo_write and update it as you go.',
             'Before you start and at natural checkpoints, tell the user in one or two sentences what you',
             'found or finished and what you do next.',
@@ -379,6 +398,7 @@ export function assembleAgentApp(
   app.system = everyLanguage(
     agentSystemPrompt({ agent, memory, entries, model, planned, approvalRequired, worksFor })
   );
+  if (!mayUseEarlierChats(agent)) app.earlierChats = false;
   if (planned) {
     // `approvalRequired`: the chat holds its working tools back until a plan is
     // approved (`services/tools/appTools.js` `beforeThePlan`).

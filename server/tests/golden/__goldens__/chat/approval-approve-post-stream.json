@@ -1647,6 +1647,21 @@
       "taintedAt": "<ts>",
       "title": "Close record A-1.",
       "titleSetByUser": false,
+      "tokenUsage": {
+        "answers": {
+          "inputTokens": 104,
+          "outputTokens": 13
+        },
+        "helpers": {
+          "inputTokens": 0,
+          "outputTokens": 0
+        },
+        "subAgents": {
+          "count": 0,
+          "inputTokens": 0,
+          "outputTokens": 0
+        }
+      },
       "toolApproval": {
         "grants": [],
         "pending": null
