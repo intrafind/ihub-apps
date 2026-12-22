@@ -19,6 +19,7 @@ import {
   toneStyle
 } from './slideStyle';
 import SlideChart from './SlideChart';
+import TemplateLayer, { JUSTIFY, backgroundStyle, boxStyle } from './TemplateLayer';
 
 /**
  * One slide of a slide plan, drawn in HTML: the same fields `create_pptx`
@@ -791,28 +792,84 @@ function Kicker({ slide, colors }) {
 export default function SlideView({ slide, deck, number }) {
   const { colors, fonts } = deck.theme;
   const kind = slideKind(slide, number - 1);
-  const ratio = deck.aspectRatio === '4:3' ? '4 / 3' : '16 / 9';
+  // The template's look for this slide, when the file has it: background, graphics, boxes.
+  const look = deck.look?.slides?.[number - 1] || null;
+  const size = deck.look?.size;
+  const ratio =
+    look && size ? `${size.cx} / ${size.cy}` : deck.aspectRatio === '4:3' ? '4 / 3' : '16 / 9';
   const shapes = listOf(slide.shapes);
   const props = { colors, fonts };
   const lead = typeof slide?.slots?.lead === 'string' ? slide.slots.lead : '';
-  const dark = kind === 'section';
-  const background = dark ? colors.accent1 : colors.lt1;
-  const ink = dark ? textOn(colors.accent1, colors) : colors.dk1;
+  const dark = kind === 'section' && !look;
+  const background = look
+    ? look.background?.color || colors.lt1
+    : dark
+      ? colors.accent1
+      : colors.lt1;
+  const ink =
+    look?.textColor || (dark ? textOn(colors.accent1, colors) : textOn(background, colors));
+  const heading = look?.titleColor || (dark ? ink : look ? textOn(background, colors) : colors.dk2);
+  // Where the title, the subtitle and the content go: the layout's boxes, else iHub's own.
+  const titleBox = look?.title
+    ? { ...boxStyle(look.title.box), justifyContent: JUSTIFY[look.title.anchor] }
+    : null;
+  const subtitleBox = look?.subtitle
+    ? { ...boxStyle(look.subtitle.box), justifyContent: JUSTIFY[look.subtitle.anchor] }
+    : null;
+
+  const subtitle = slide.subtitle && (
+    <p
+      style={{
+        fontSize: pt(SIZES.subtitle),
+        color: subtitleBox ? ink : undefined,
+        marginTop: subtitleBox ? 0 : pt(12),
+        opacity: 0.85
+      }}
+    >
+      <Runs text={slide.subtitle} />
+    </p>
+  );
 
   let body;
-  if (kind === 'title') {
+  if ((kind === 'title' || kind === 'section') && titleBox) {
+    body = (
+      <>
+        <div className="absolute flex flex-col" style={{ ...titleBox, color: heading }}>
+          <Kicker slide={slide} colors={{ ...colors, accent1: heading }} />
+          <h2
+            style={{
+              fontSize: pt(kind === 'title' ? SIZES.cover : SIZES.section),
+              fontWeight: 700,
+              fontFamily: fonts.heading,
+              lineHeight: 1.1
+            }}
+          >
+            <Runs text={kind === 'title' ? slide.title || deck.title : slide.title} />
+          </h2>
+          {!subtitleBox && subtitle}
+        </div>
+        {subtitleBox && subtitle && (
+          <div className="absolute flex flex-col" style={subtitleBox}>
+            {subtitle}
+          </div>
+        )}
+      </>
+    );
+  } else if (kind === 'title') {
     body = (
       <div className="absolute inset-0 flex flex-col justify-center" style={{ padding: '0 8%' }}>
-        <div
-          className="absolute left-0 top-0 h-full"
-          style={{ width: '2.2%', background: colors.accent1 }}
-        />
+        {!look && (
+          <div
+            className="absolute left-0 top-0 h-full"
+            style={{ width: '2.2%', background: colors.accent1 }}
+          />
+        )}
         <Kicker slide={slide} colors={colors} />
         <h2
           style={{
             fontSize: pt(SIZES.cover),
             fontWeight: 700,
-            color: colors.dk2,
+            color: heading,
             fontFamily: fonts.heading,
             lineHeight: 1.1
           }}
@@ -823,20 +880,12 @@ export default function SlideView({ slide, deck, number }) {
           <p
             style={{
               fontSize: pt(SIZES.subtitle),
-              color: colors.dk1,
+              color: ink,
               marginTop: pt(14),
               opacity: 0.85
             }}
           >
             <Runs text={slide.subtitle} />
-          </p>
-        )}
-        {slide.footer && (
-          <p
-            className="absolute"
-            style={{ bottom: '6%', fontSize: pt(SIZES.small), color: colors.dk1, opacity: 0.7 }}
-          >
-            {slide.footer}
           </p>
         )}
       </div>
@@ -853,16 +902,13 @@ export default function SlideView({ slide, deck, number }) {
             fontSize: pt(SIZES.section),
             fontWeight: 700,
             fontFamily: fonts.heading,
-            lineHeight: 1.1
+            lineHeight: 1.1,
+            color: heading
           }}
         >
           <Runs text={slide.title} />
         </h2>
-        {slide.subtitle && (
-          <p style={{ fontSize: pt(SIZES.subtitle), marginTop: pt(12), opacity: 0.85 }}>
-            <Runs text={slide.subtitle} />
-          </p>
-        )}
+        {subtitle}
       </div>
     );
   } else {
@@ -878,7 +924,7 @@ export default function SlideView({ slide, deck, number }) {
               {column && typeof column === 'object' ? (
                 <Block block={column} {...props} compact />
               ) : (
-                <Text text={textOf(column)} color={colors.dk1} accent={colors.accent1} />
+                <Text text={textOf(column)} color={ink} accent={colors.accent1} />
               )}
             </div>
           ))}
@@ -886,16 +932,28 @@ export default function SlideView({ slide, deck, number }) {
       ) : (
         <Block block={slide} {...props} />
       );
+    const contentBox =
+      look?.body && kind !== 'blank'
+        ? boxStyle(look.body.box)
+        : {
+            left: '5%',
+            right: '5%',
+            top: kind === 'blank' ? '6%' : lead ? '27%' : '22%',
+            bottom: '10%'
+          };
     body = (
       <>
         {kind !== 'blank' && (
-          <div className="absolute" style={{ left: '5%', right: '5%', top: '5.5%' }}>
+          <div
+            className="absolute flex flex-col"
+            style={titleBox || { left: '5%', right: '5%', top: '5.5%' }}
+          >
             <Kicker slide={slide} colors={colors} />
             <h2
               style={{
                 fontSize: pt(SIZES.title),
                 fontWeight: 700,
-                color: colors.dk2,
+                color: heading,
                 fontFamily: fonts.heading,
                 lineHeight: 1.15
               }}
@@ -903,25 +961,52 @@ export default function SlideView({ slide, deck, number }) {
               <Runs text={slide.title} />
             </h2>
             {lead && (
-              <p style={{ fontSize: pt(14), color: colors.dk1, marginTop: pt(4), opacity: 0.8 }}>
-                {lead}
-              </p>
+              <p style={{ fontSize: pt(14), color: ink, marginTop: pt(4), opacity: 0.8 }}>{lead}</p>
             )}
           </div>
         )}
-        <div
-          className="absolute"
-          style={{
-            left: '5%',
-            right: '5%',
-            top: kind === 'blank' ? '6%' : lead ? '27%' : '22%',
-            bottom: '10%'
-          }}
-        >
+        <div className="absolute" style={contentBox}>
           {content}
           <Shapes shapes={shapes} colors={colors} fonts={fonts} area="content" />
         </div>
       </>
+    );
+  }
+
+  const footerText = slide.footer || (kind !== 'title' ? deck.footer : '');
+  const showNumber = deck.slideNumbers && kind !== 'title';
+  const smallStyle = { fontSize: pt(9), color: ink, opacity: 0.6 };
+  let footer = null;
+  if (look?.footer || look?.number) {
+    footer = (
+      <>
+        {footerText && look.footer && (
+          <div
+            className="absolute flex items-center"
+            style={{ ...boxStyle(look.footer.box), ...smallStyle }}
+          >
+            {footerText}
+          </div>
+        )}
+        {showNumber && look.number && (
+          <div
+            className="absolute flex items-center justify-end"
+            style={{ ...boxStyle(look.number.box), ...smallStyle }}
+          >
+            {number}
+          </div>
+        )}
+      </>
+    );
+  } else if (footerText || showNumber) {
+    footer = (
+      <div
+        className="absolute flex justify-between"
+        style={{ left: '5%', right: '5%', bottom: kind === 'title' ? '6%' : '3.5%', ...smallStyle }}
+      >
+        <span>{footerText}</span>
+        {showNumber && <span>{number}</span>}
+      </div>
     );
   }
 
@@ -934,31 +1019,17 @@ export default function SlideView({ slide, deck, number }) {
         style={{
           aspectRatio: ratio,
           '--pt': `calc(100cqw / ${slideWidthPt(deck.aspectRatio)})`,
-          background,
+          ...backgroundStyle(look?.background, background),
           color: ink,
           textAlign: 'left',
           fontFamily: `"${fonts.body}", system-ui, sans-serif`
         }}
         lang={deck.language}
       >
+        {look && <TemplateLayer decorations={look.decorations} ink={ink} />}
         {body}
         <Shapes shapes={shapes} colors={colors} fonts={fonts} area="slide" />
-        {kind !== 'title' && (deck.footer || deck.slideNumbers) && (
-          <div
-            className="absolute flex justify-between"
-            style={{
-              left: '5%',
-              right: '5%',
-              bottom: '3.5%',
-              fontSize: pt(9),
-              color: ink,
-              opacity: 0.6
-            }}
-          >
-            <span>{deck.footer}</span>
-            {deck.slideNumbers && <span>{number}</span>}
-          </div>
-        )}
+        {footer}
       </div>
     </div>
   );
