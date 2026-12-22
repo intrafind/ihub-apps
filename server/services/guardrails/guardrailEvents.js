@@ -124,6 +124,8 @@ export function buildGuardrailEvent(result, context, identity, mode) {
     app: context.appId || null,
     model: context.modelId || null,
     stage: context.stage,
+    // At a tool stage: the tool's rule id (`mcp:crm:get_customer`), never its arguments.
+    ...(context.toolId ? { tool: String(context.toolId).slice(0, 200) } : {}),
     parts,
     src: context.source || 'server',
     gid: result.guardrailId,
@@ -162,7 +164,8 @@ function auditSecretHit(result, context) {
       action: result.action,
       kinds,
       ...(context.appId ? { appId: context.appId } : {}),
-      ...(context.modelId ? { modelId: context.modelId } : {})
+      ...(context.modelId ? { modelId: context.modelId } : {}),
+      ...(context.toolId ? { toolId: context.toolId } : {})
     }
   });
 }
@@ -174,7 +177,8 @@ function auditSecretHit(result, context) {
  * @param {Object} params
  * @param {Array<Object>} params.results - `checkText().results`
  * @param {Object} params.context
- * @param {'input'|'output'} params.context.stage
+ * @param {'input'|'output'|'toolArguments'|'toolResult'} params.context.stage
+ * @param {string|null} [params.context.toolId] - The tool's rule id, at a tool stage
  * @param {Object|null} [params.context.user]
  * @param {string|null} [params.context.chatId]
  * @param {string|null} [params.context.appId]

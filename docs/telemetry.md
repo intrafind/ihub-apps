@@ -491,7 +491,8 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
 - `ihub.notifications` - counter of the notifications of the notification center, by
   `ihub.notification.kind` (`run.finished`, `run.failed`, `workflow.finished`, `workflow.failed`,
   `subagent.reported`, `followup.woke`, `notice`, `chat.answered`, `share.received`,
-  `project.added`, `project.documents_changed`, `project.default_app_changed`) and
+  `project.added`, `project.documents_changed`, `project.default_app_changed`, `review.approved`,
+  `review.rejected`) and
   `ihub.notification.outcome`: `created`, `duplicate` (another worker already told the person about
   the same event), `muted` (the person muted the task, chat or project), `disabled` (the feature is
   off), `invalid` (a producer sent a malformed notification: a bug) and `error` (storage failed; the
@@ -539,7 +540,7 @@ Capacity and dependencies:
 - `ihub.outbound.request.duration` - histogram (seconds, until the response headers) of every
   outbound request through `httpFetch`, by `ihub.dependency.kind` (`llm`, `ifinder`, `iassistant`,
   `idp`, `search`, `web`, `integration`, `watermark` (text watermark detection at the model image
-  or a Model Gateway), `tool_hook` (an admin's tool hook), …, `other`) and `error.type` (`http_<status>`, `tls`,
+  or a Model Gateway), `tool_hook` (an admin's tool hook), `guardrail` (a guardrail's check service), …, `other`) and `error.type` (`http_<status>`, `tls`,
   `connection_refused`, `dns`, `timeout`, `network`). Requests to the S3 blob storage are kind
   `storage`. For an object read the measurement ends at the response headers: a body that stalls
   or breaks after them fails the blob call, not this measurement. A listing includes its XML body. Their `error.type` is the lower-case operator code of
@@ -651,8 +652,8 @@ iHub product counters & gauges:
   unknown kind. A saved search that finds nothing is not unreadable
 - `ihub.guardrail.checks` + `ihub.guardrail.duration` - counter and histogram (seconds) of the
   content guardrail checks (`contents/config/guardrails.json`), one per guardrail and request or answer, by
-  `guardrail.stage` (`input`, `output`), `guardrail.detector` (`builtin`, `regex`, `wordlist`,
-  `secrets`, `mixed` when several fired, `none` when nothing did), `guardrail.outcome` (`pass`,
+  `guardrail.stage` (`input`, `output`, `toolArguments`, `toolResult`), `guardrail.detector` (`builtin`, `regex`, `wordlist`,
+  `secrets`, `webhook`, `mixed` when several fired, `none` when nothing did), `guardrail.outcome` (`pass`,
   `hit`, `error`, `timeout`) and `guardrail.action` (`pass`, `observe`, `mask`, `warn`, `block`). The
   histogram carries the stage and, for a failed check, `error.type`. The guardrail id is not a
   label: admins name guardrails. What was found is in the guardrail events
@@ -661,9 +662,16 @@ iHub product counters & gauges:
   `ihub.guardrail.thread: true` and a child span `guardrail check_thread`, and a failed thread logs
   a warning and is checked on the event loop
 - `ihub.guardrail.masked` - counter of the values that a guardrail with the action `mask`
-  replaced by placeholders in a model call that was sent (the provider answered), by `guardrail.stage` (`input`). A value counts once
+  replaced by placeholders in a model call that was sent (the provider answered), by `guardrail.stage` (`input`), or in the
+  arguments of a call to a tool outside iHub (`toolArguments`, counted when the call is masked). A value counts once
   per call however often it occurs. The metric carries neither values nor placeholders. The chat
   and, with run-log recording on, the run log keep the original messages, masked values included
+- `ihub.guardrail.webhook.calls` - counter of the calls of a guardrail's check service (a
+  detector of type `webhook`), by `guardrail.webhook_outcome`: `allow`, `flag`, `error`, `timeout`,
+  or `circuit_open` when the service was skipped after 5 failures within a minute. Each call is a
+  CLIENT span `guardrail_webhook` with `ihub.guardrail.stage`, and an
+  `ihub.outbound.request.duration` entry with `ihub.dependency.kind` `guardrail`. The text, the
+  address and the guardrail id are on none of them
 - `ihub.guardrail.thread.jobs` + `ihub.guardrail.thread.duration` - counter and histogram
   (seconds, from hand-over until it settled, waiting included) of the requests checked in the guardrail
   check thread, by `guardrail.thread_outcome`: `ok`, `error` (the check failed in the thread),
@@ -697,15 +705,45 @@ iHub product counters & gauges:
   (the level's position in the policy, `0` = lowest; never the admin's level name). In route mode
   each message sent with "Automatisch" is counted once with `routing.mode` `route` and
   `routing.outcome` `routed` (a model was picked), `kept` (the chat stayed on its model) or
-  `refused` (no model is cleared; the message was refused). The histogram
-  carries `routing.stage` (`sensitivity`). Each check has a span `assess_sensitivity` with
+  `refused` (no model is cleared; the message was refused). In enforce mode a message sent with a
+  model picked by hand is counted with `routing.mode` `enforce` and `routing.outcome` `passed` (the
+  model is cleared), `overridden` (an expert sent it anyway), `dismissed` (soft rules were set
+  aside), `confirmed` (the person confirmed under `warn`), `rerouted` (a cleared model answered),
+  `blocked` (the message was refused with its ways out), `approved` (an administrator approved the
+  model for the chat) or `refused` (`reroute` found no cleared model). Each `overridden`,
+  `dismissed` and `confirmed` message also writes an audit entry (resource `modelRouting`). The histogram
+  carries `routing.stage` (`sensitivity`, or `judge` for the time the routing judge took). Each check has a span `assess_sensitivity` with
   `ihub.routing.outcome`, `ihub.routing.level_rank`, `ihub.routing.rules` (the ids of the rules that
   matched), `ihub.routing.eligible_count`, `ihub.routing.dropped_clearance`,
   `ihub.routing.detector_error` and `ihub.routing.truncated`. No text, value or person is a label
   or an attribute
+- `ihub.routing.routes` - counter of the messages sent with "Automatisch" that got a model, by
+  `routing.route_source`: `pattern` (a route's pattern matched), `judge` (the judge named a route)
+  or `default` (the default route). The route's id is the admin's and never a label
+- `ihub.routing.judge.calls` - counter of the calls of the routing judge, by
+  `routing.judge_status`: `ok` (it named a route), `other` (no route fits), `timeout`, `error`, or
+  `skipped` (the judge is on but its model is missing, switched off or not cleared for the highest
+  level). Alert on a rising share of `timeout` and `error`: those messages take the default route.
+  The call itself is a model call with purpose `routing-judge` and its own span
+- `ihub.routing.reviews` - counter of the approval requests of enforce mode, by
+  `routing.review_outcome`: `requested`, `approved`, `rejected` or `withdrawn`. A growing gap
+  between `requested` and the decisions means requests wait; many `approved` for one model suggest
+  clearing it higher. Each step is also an audit entry (resource `modelRouting`), as is each time
+  an administrator opens the shared chat
 - `ihub.routing.detector_errors` - counter of the turns whose sensitivity check failed; such a turn
   counts at least at the policy's `unsure.detectorError` level (an app or group minimum can raise
   it further). A rising count means the checks are broken
+- `ihub.model.failovers` - counter of model calls that failed for load or an outage before
+  anything was written (#4516), by `gen_ai.request.model` (the model that failed),
+  `failover.reason` (`rate_limit`, `overloaded`, `unavailable`, `timeout`, `circuit`) and
+  `failover.outcome` (`switched`: another model took over on its own; `offered`: the chat offered
+  another model; `no_candidate`: no model may take over). Alert when one model fails over more than
+  a few times an hour
+- `ihub.model.circuit_open` - gauge, `1` per `gen_ai.request.model` while the model is skipped
+  after failing `failover.circuit.failures` times within `failover.circuit.windowSeconds`. The
+  worker processes share every failure over the cluster bus and so skip the same models: aggregate
+  with max across workers per model, not sum. Alert rule `IHubModelFailingOver` and the panels
+  beside the model metrics in `ihub-llm.json` show both signals
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,

@@ -8,7 +8,8 @@ import { defineWalkthrough } from './kit.js';
  * The browser check of the content guardrails (#4432, level 1): an admin turns
  * on the check in the browser for a guardrail that warns about IBANs; a person
  * types an IBAN and sees "Looks like: 1 IBAN" under the field; on Send the
- * dialog offers "Send masked", and the model gets `[IBAN_1]` instead.
+ * dialog offers "Send masked", and the model gets `[IBAN_1]` instead, while
+ * the answer shows the IBAN again (#4434 Q5).
  *
  * The guardrail is created through the admin API. The model is the stub of
  * the test stack, which answers `E2E reply to: <message> (turn N)`, so its
@@ -125,22 +126,33 @@ defineWalkthrough({
         'The dialog names the content rule and what it found, and offers Send masked, Send anyway and Edit message. It says that Send masked replaces what was found with placeholders such as [IBAN_1].'
     });
 
-    // 4 · The model gets the placeholder, never the IBAN.
+    // 4 · The model gets the placeholder, never the IBAN; the answer shows
+    // the IBAN again, from this browser tab (#4434 Q5).
+    const sent = [];
+    page.on('request', request => {
+      if (request.method() === 'POST') sent.push(request.postData() || '');
+    });
     await d.step(4, 'Send it masked');
     await d.click(masked);
-    const answer = page
-      .getByText(/E2E reply to: .*\[IBAN_1\]/)
+    const sentQuestion = page
+      .getByText(/\[IBAN_1\]/)
       .filter({ visible: true })
       .first();
+    await expect(sentQuestion).toBeVisible();
+    const answer = page
+      .getByText(/E2E reply to: /)
+      .filter({ hasText: IBAN, visible: true })
+      .first();
     await expect(answer).toBeVisible();
-    await expect(page.getByText('3704 0044')).toHaveCount(0);
+    expect(sent.some(body => body.includes('[IBAN_1]'))).toBe(true);
+    expect(sent.some(body => body.includes('3704 0044'))).toBe(false);
     await d.point(answer);
     await d.pause();
     await d.shot({
       slug: '04-sent-masked',
-      title: 'Sent masked',
+      title: 'Sent masked, answered with the real value',
       description:
-        'The message went out with [IBAN_1] in place of the IBAN; the answer of the test model repeats what it got. The IBAN never left the browser.'
+        'The message went out with [IBAN_1] in place of the IBAN, and the question in the chat shows what was sent. The test model repeats what it got; the answer shows the IBAN again, because this browser tab kept it. The IBAN never left the browser.'
     });
   }
 });

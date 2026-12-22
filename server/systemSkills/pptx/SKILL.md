@@ -3,7 +3,7 @@ name: pptx
 description: Create PowerPoint presentations (.pptx) on demand — pitch decks, status updates, board and project reviews, trainings, workshop agendas, results summaries — on the company's slide template, with cards, process steps, callouts, KPI metrics, tables, native editable charts, diagrams (matrix, timeline, funnel, agenda, quote), icons, freely placed shapes and arrows, pictures, section slides and speaker notes. Use whenever the user asks for slides, a deck, a presentation or a PowerPoint file, also to recreate a deck from an uploaded PDF or presentation in the company design. Also use it to change a deck this chat already made. Do not activate only to summarize or answer questions about an uploaded .pptx (its extracted text is already in the conversation).
 metadata:
   author: IntraFind
-  version: '1.8'
+  version: '1.9'
 allowed-tools: create_pptx restyle_pptx edit_pptx view_pdf_pages
 ---
 
@@ -25,11 +25,108 @@ Other formats: `create_pdf` for print-ready reports, `create_docx` for editable 
 
 With a document template the design is applied for you: do not set fonts, describe the design, or put the company name or a confidentiality note on slides (the footer has it). If `create_pptx` offers `template`, use `default` unless the user asks for another.
 
+## What a good slide looks like
+
+Decks people keep look designed: each slide makes one point, fills the page and shows it in a form, with real detail in it. A title over five bullets looks like a draft. Build most content slides from these parts, top to bottom:
+
+1. **Kicker** (`"slots": {"kicker": "…"}`): a label of 1–3 words above the heading, the chapter or topic: "MARKT", "SCHWERPUNKT 02", "LATENCY".
+2. **Title**: the takeaway as a short sentence, at most about 10 words: "Hybrid search with reranking reaches 86 % correctness", not "Quality".
+3. **Lead** (`text`, one sentence): the context or the so-what. With cards, steps or a split it stands above them.
+4. **The main form**: 3–4 `cards`, `steps`, `metrics` with a `chart`, a `table`, a diagram or `shapes`.
+5. **Conclusion** (optional, `callout` with `"tone": "dark"`): one sentence that says what follows. With a lead and cards it becomes a banner below the cards.
+
+Give the parts substance, **from the user's facts only**: never invent numbers, names, dates, certifications, customers or plans to fill a box. Where the sources say little, write fewer and shorter boxes, or ask; say in your answer what the user should add.
+
+Give the parts substance:
+
+- **A card** has a `label` (1–3 words), a `title` (up to 8 words) and a `text` of one or two full sentences (10–30 words). A card with only a heading looks empty. Add an `icon` when one fits.
+- **A step** holds less than a card: a title of 2–4 words and a text of about 8 words when there are 5–6 steps (up to 20 with 3–4).
+- **Mark the one thing that matters** with `"tone": "accent"`: the recommended option, the current step, the biggest lever. One per slide.
+- **Numbers**: 2–4 `metrics` with a `label` and a `note` (the comparison: "was 1.9 s", "plan 10.2 M€"). A chart gets a lead or a callout that says what to see in it.
+- **Vary the forms** from slide to slide. Plain bullets on at most every third slide.
+
+This slide follows the pattern:
+
+```json
+{
+  "slots": { "kicker": "MARKET" },
+  "title": "The market moves to the context layer",
+  "text": "Search vendors and AI platforms are converging on the same place: the knowledge agents work with.",
+  "cards": [
+    {
+      "label": "SEARCH VENDORS",
+      "title": "Glean sells search as the context layer",
+      "text": "Company knowledge served over MCP, APIs and a gateway to every AI tool and agent.",
+      "icon": "magnifying-glass"
+    },
+    {
+      "label": "AI PLATFORMS",
+      "title": "Agent platforms build their own search",
+      "text": "Langdock and Copilot add chat, agents and workflows on top of enterprise search.",
+      "icon": "cpu-chip"
+    },
+    {
+      "label": "OUR ANSWER",
+      "title": "We are the search agents plug into",
+      "text": "Permission-aware, traceable, on-prem: the quality agents need and cannot build.",
+      "icon": "shield-check",
+      "tone": "accent"
+    }
+  ],
+  "callout": [
+    {
+      "title": "Whoever only delivers search becomes an ingredient in someone else's platform.",
+      "tone": "dark"
+    }
+  ]
+}
+```
+
+### Forms by what the slide says
+
+| The slide says                     | Use                                                                                      |
+| ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| Where we stand, three to six facts | `metrics` (2–4) with a `callout` banner, or `cards`                                      |
+| Parallel ideas, options, pillars   | `cards` (numbered `"01"`–`"04"` for priorities)                                          |
+| A process, plan or rollout         | `steps` with a lead, or a `timeline` (dates)                                             |
+| A trend or comparison of numbers   | `chart` with a lead or `text` beside it (one colour per series; the highlight in `text`) |
+| A ranking or prioritisation        | `matrix` (top right = the quick win), or a `table`                                       |
+| Architecture, data flow, a hub     | `shapes` on `title-only`: boxes, arrows, labels                                          |
+| Trade-offs, before and after       | `two-column` with `cards` or `callout` in each column, or a `table`                      |
+| A decision or the asks             | numbered `cards`, the recommended one `accent`, a dark `callout` banner with the ask     |
+| A customer voice                   | `quote`                                                                                  |
+| A chapter, or one big statement    | `section` (between parts of a longer deck; in a keynote also a one-line statement)       |
+
+### Style by audience
+
+- **Keynote, product launch, marketing**: one idea per slide, few words, big numbers. `metrics` alone on a slide (1–2) are drawn large; a `quote`; a `section` slide for a big statement; cards with one short sentence of 5–12 words. Here this wins over the card length above.
+- **Engineering**: the architecture as `shapes`, latency or cost as a bar `chart`, trade-offs as a `table` or `two-column`, numbers with units.
+- **Sales**: the customer's problem in their numbers (`metrics`), the solution as `steps`, proof (`metrics` and a `quote`), the business case, the plan, and a last slide with one clear next step as an `accent` callout.
+- **Executive review, strategy**: the verdict in every title, numbers against plan, the decision slide last.
+
+## Workflow
+
+1. **Plan the storyline**: the audience, the one message, 5–15 slides that build it up; `section` slides between parts of a longer deck. Open with a `title` slide, end with a summary or next steps.
+2. **Pick the form for each slide** from what it says (see the table above), and fill the parts: kicker, takeaway title, lead, the form, a conclusion where it helps.
+3. **Write the slides** as a JSON array and call `create_pptx` with `filename`, `title`, `language` (`en-US`, `de-DE`, …) and `slides`.
+4. **Read the `warnings`** and fix every one with `edit_pptx`: text that does not fit, a field that was left out, unfinished text, slides with the same title, a long run of bullet slides.
+5. **Answer briefly**: the file name, the number of slides, the storyline in a sentence. No link: the chat shows a download card.
+
+## Changing a deck: `edit_pptx`
+
+Give the `filename` and any of:
+
+- `changes`, applied in order: `{"op":"update","slide":3,"set":{"title":"…"}}` (named fields only; `null` removes one), `{"op":"replace","slide":3,"with":{…}}`, `{"op":"insert","after":4,"slide":{…}}` (`after: 0` = first), `{"op":"delete","slide":5}`, `{"op":"move","slide":6,"to":2}`. Numbers count from 1, as the deck stands after the operations before.
+- `edits`: exact text replacements; each `oldText` occurs once in the deck.
+- `set`: `title`, `footer`, `slideNumbers`, `aspectRatio`.
+
+All apply or none. Without the slides at hand, read them with `chat_artifacts_read`. A deck made before edits existed, or one the user uploaded, cannot be edited: create it again.
+
 ## Recreating a designed deck (from a PDF or a deck)
 
 When the user wants a deck that exists as a **PDF** (or a deck to be rebuilt, not moved) in the company design, the new deck must keep the **structure** of the original. Its extracted text alone does not show it: three cards side by side, four numbered tiles, a highlighted step, a dark quote box.
 
-These rules come before the Workflow and Design rules. Do not plan a new storyline, add section slides, split a page, rewrite titles as takeaways or cut texts down to keywords: the original already made those choices.
+These rules come before "What a good slide looks like", the Workflow and the Design rules. Do not plan a new storyline, add section slides, split a page, rewrite titles as takeaways or cut texts down to keywords: the original already made those choices.
 
 1. **Look at the pages first.** If `view_pdf_pages` is offered and the PDF's `<content>` tag has `can_use_as_template="true"`, call it with the tag's `id` before you write a slide: `pages: "1-4"`, then `"5-8"` and so on, until you have seen every page. Without the tool (or for a `.pptx`), work from the text and its order.
 2. **Exactly one slide per page, in the same order**: 9 pages give 9 slides. Never spread a page over several slides, and never add a slide the original does not have (no section slides of your own). A cover page is the `title` slide, with its heading as one `title` (do not split it at a colon); a first page with content is a `content` or `two-column` slide like the others.
@@ -56,35 +153,17 @@ These rules come before the Workflow and Design rules. Do not plan a new storyli
    One slide holds several of these at once: `steps` or `split` above `cards`, `text` with up to two `callout` boxes beside it, `cards` with a `callout` banner below them. Combine them on the page's slide; do not split the page.
 
 4. **Do not copy the original's colours**: the company template gives them. Say with `tone` what stands out (`accent`), what is a strong box (`dark`) and what is a plain one (`light`).
-5. A **small label above a heading** ("SCHWERPUNKT 01", "Ausgangslage") goes into `"slots": {"kicker": "…"}` of that page's slide, on every template: without a placeholder for it, it becomes a small label at the top of the content area. It is never a slide of its own and never the slide's title. On the title slide, put it into the `subtitle` or `footer`.
-
-## Workflow
-
-1. **Plan the storyline**: the audience, the one message, 5–15 slides that build it up; `section` slides between parts of a longer deck. Open with a `title` slide, end with a summary or next steps.
-2. **Pick the form for each slide** from its content, and vary it: a list of parallel ideas is `cards`, a sequence is `steps` or a `timeline`, a comparison is `two-column` or a `matrix`, numbers are `metrics`, a `chart` or a `table`, a conversion is a `funnel`, a relationship or architecture is `shapes` with arrows. Plain bullets on at most every third slide.
-3. **Write the slides** as a JSON array and call `create_pptx` with `filename`, `title`, `language` (`en-US`, `de-DE`, …) and `slides`.
-4. **Read the `warnings`** and fix every one with `edit_pptx`: text that does not fit, a field that was left out, unfinished text, slides with the same title, a long run of bullet slides.
-5. **Answer briefly**: the file name, the number of slides, the storyline in a sentence. No link: the chat shows a download card.
-
-## Changing a deck: `edit_pptx`
-
-Give the `filename` and any of:
-
-- `changes`, applied in order: `{"op":"update","slide":3,"set":{"title":"…"}}` (named fields only; `null` removes one), `{"op":"replace","slide":3,"with":{…}}`, `{"op":"insert","after":4,"slide":{…}}` (`after: 0` = first), `{"op":"delete","slide":5}`, `{"op":"move","slide":6,"to":2}`. Numbers count from 1, as the deck stands after the operations before.
-- `edits`: exact text replacements; each `oldText` occurs once in the deck.
-- `set`: `title`, `footer`, `slideNumbers`, `aspectRatio`.
-
-All apply or none. Without the slides at hand, read them with `chat_artifacts_read`. A deck made before edits existed, or one the user uploaded, cannot be edited: create it again.
+5. A **small label above a heading** ("SCHWERPUNKT 01", "Ausgangslage") goes into `"slots": {"kicker": "…"}` of that page's slide, on every template: without a placeholder for it, it becomes a small label at the top of the content area. It is never a slide of its own and never the slide's title. Title and section slides have no place for it: put it into the `subtitle` there, or leave it out.
 
 ## Slides
 
-`slides` is JSON text: an array of slide objects.
+`slides` is an array of slide objects (JSON text of that array works too).
 
 | Field           | Use                                                                                                                                                                                                                          |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `layout`        | `title`, `section`, `content` (default), `two-column`, `title-only`, `blank`                                                                                                                                                 |
-| `title`         | The takeaway, at most about 8 words                                                                                                                                                                                          |
-| `subtitle`      | Title and section slides (date, presenter)                                                                                                                                                                                   |
+| `title`         | The takeaway, at most about 10 words                                                                                                                                                                                         |
+| `subtitle`      | Title slides (date, presenter); section slides only where the slide guide shows a subtitle for the section layout, else it is left out with a warning                                                                        |
 | `slots`         | Text slots of the template, by the ids the tool description lists; `{"kicker": "VISION 2027"}` (a label above the heading) works on every template                                                                           |
 | `footer`        | Title slide: the footer strip text                                                                                                                                                                                           |
 | `text`          | Markdown: `- ` bullets, `1. ` steps, `**bold**`; a line break is a line break                                                                                                                                                |

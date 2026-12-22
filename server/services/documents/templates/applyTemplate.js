@@ -157,7 +157,11 @@ export function applyTemplateToPptxSpec(spec, bundle) {
         textColor: brand.textColor,
         headingFont: officeFontName(brand.headingFont || brand.bodyFont, undefined),
         bodyFont: officeFontName(brand.bodyFont, undefined)
-      }
+      },
+      // Layouts the admin hid from the model: a slide cannot name them.
+      hiddenLayouts: Object.entries(template.pptx?.layoutNotes || {})
+        .filter(([, note]) => note?.hidden === true)
+        .map(([name]) => name)
     },
     assets: { powerpointTemplate: assets.powerpointTemplate?.data }
   };

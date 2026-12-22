@@ -14,11 +14,16 @@
  */
 import configCache from '../../configCache.js';
 import { expandUserGroups } from '../../utils/groupInheritance.js';
-import { DEFAULT_SCOPE } from '../../../shared/guardrails/kinds.js';
-import { effectiveOnError, effectiveOverride } from '../../validators/guardrailsConfigSchema.js';
+import { DEFAULT_SCOPE, TOOL_STAGES } from '../../../shared/guardrails/kinds.js';
+import { toolPatternMatches } from '../../../shared/toolRules.js';
+import {
+  appliesBeyondTools,
+  effectiveOnError,
+  effectiveOverride
+} from '../../validators/guardrailsConfigSchema.js';
 
 /** Order of detector types inside a guardrail: in process and cheapest first. */
-const DETECTOR_COST = Object.freeze({ secrets: 0, builtin: 1, wordlist: 2, regex: 3 });
+const DETECTOR_COST = Object.freeze({ secrets: 0, builtin: 1, wordlist: 2, regex: 3, webhook: 10 });
 
 /**
  * Fill in the defaults of one validated guardrail.
@@ -41,7 +46,11 @@ export function compileGuardrail(guardrail) {
     unattended: guardrail.unattended || 'observe',
     browser: { enabled: false, mode: 'test', ...(guardrail.browser || {}) },
     ...(guardrail.action === 'mask'
-      ? { restore: guardrail.restore !== false, nonText: guardrail.nonText || 'pass' }
+      ? {
+          restore: guardrail.restore !== false,
+          nonText: guardrail.nonText || 'pass',
+          restoreFor: [...(guardrail.restoreFor || [])]
+        }
       : {}),
     // Compiled word lists, filled on first use by `shared/guardrails/detect.js`.
     compiled: new Map()
@@ -78,15 +87,31 @@ function matchesId(list, id) {
  * inherit from (`expandUserGroups`); a call without a user matches only
  * platform, model and app.
  *
+ * A tool call (`toolId`, the tool's rule id) is also narrowed by `tools`: it
+ * must match one of them when the guardrail names tools, and a guardrail that
+ * names only tools applies to their calls everywhere. Requests and answers
+ * (no `toolId`) ignore `tools`.
+ *
  * @param {Object} guardrail - Compiled
  * @param {Object} call
  * @param {string[]} [call.groups]
  * @param {string|null} [call.appId]
  * @param {string|null} [call.modelId]
+ * @param {string|null} [call.toolId] - `utils/toolApproval.js#toolRuleIdOf`
  * @returns {boolean}
  */
-export function appliesTo(guardrail, { groups = [], appId = null, modelId = null } = {}) {
+export function appliesTo(
+  guardrail,
+  { groups = [], appId = null, modelId = null, toolId = null } = {}
+) {
   const target = guardrail.appliesTo || {};
+  if (toolId !== null) {
+    const tools = Array.isArray(target.tools) ? target.tools : [];
+    if (tools.length > 0 && !tools.some(pattern => toolPatternMatches(pattern, toolId))) {
+      return false;
+    }
+    if (!appliesBeyondTools(target)) return tools.length > 0;
+  }
   if (target.platform === true) return true;
   if (matchesId(target.models, modelId)) return true;
   if (matchesId(target.apps, appId)) return true;
@@ -101,10 +126,11 @@ export function appliesTo(guardrail, { groups = [], appId = null, modelId = null
  * The enabled guardrails that apply to a call at one stage.
  *
  * @param {Object} call
- * @param {'input'|'output'} call.stage
+ * @param {'input'|'output'|'toolArguments'|'toolResult'} call.stage
  * @param {Object|null} [call.user] - `req.user`; its `groups` are used
  * @param {string|null} [call.appId]
  * @param {string|null} [call.modelId]
+ * @param {string|null} [call.toolId] - The tool's rule id, at a tool stage
  * @param {Object[]} [call.guardrails] - Defaults to {@link getCompiledGuardrails}
  * @returns {Object[]}
  */
@@ -113,14 +139,16 @@ export function resolveApplicable({
   user = null,
   appId = null,
   modelId = null,
+  toolId = null,
   guardrails = getCompiledGuardrails()
 }) {
   const groups = [...expandUserGroups(user?.groups)];
+  const tool = TOOL_STAGES.includes(stage) ? String(toolId ?? '') : null;
   return guardrails.filter(
     guardrail =>
       guardrail.enabled &&
       guardrail.stages.includes(stage) &&
-      appliesTo(guardrail, { groups, appId, modelId })
+      appliesTo(guardrail, { groups, appId, modelId, toolId: tool })
   );
 }
 

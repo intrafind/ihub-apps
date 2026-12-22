@@ -21,6 +21,11 @@ import {
   maskText
 } from '../../../client/src/features/chat/utils/composerGuardrails';
 import { GuardrailPromptProvider } from '../../../client/src/shared/contexts/GuardrailPromptContext';
+import {
+  BrowserMaskScopeContext,
+  restoreForChat,
+  resetBrowserMasks
+} from '../../../client/src/features/chat/utils/browserMasks';
 import { useGuardrailPrompt } from '../../../client/src/shared/contexts/guardrailPromptContextValue';
 
 const mockConfig = { guardrails: [] };
@@ -187,12 +192,14 @@ function ServerQuestion() {
   return null;
 }
 
-function renderComposer(props) {
+function renderComposer({ chatId = null, ...props }) {
   return render(
-    <GuardrailPromptProvider>
-      <Composer {...props} />
-      <ServerQuestion />
-    </GuardrailPromptProvider>
+    <BrowserMaskScopeContext value={chatId}>
+      <GuardrailPromptProvider>
+        <Composer {...props} />
+        <ServerQuestion />
+      </GuardrailPromptProvider>
+    </BrowserMaskScopeContext>
   );
 }
 
@@ -250,6 +257,34 @@ test('Send masked sends placeholders and reports kinds only', async () => {
     }
   ]);
   expect(JSON.stringify(mockReports)).not.toContain('3704');
+});
+
+test('Send masked in a chat keeps the values in this tab, so the answer shows them (#4434 Q5)', async () => {
+  window.sessionStorage.clear();
+  resetBrowserMasks();
+  const onSubmit = jest.fn();
+  const OTHER = 'GB33 BUKB 2020 1555 5555 55';
+  const { unmount } = renderComposer({ onSubmit, chatId: 'chat-1', initial: `Pay ${IBAN} please` });
+  await findingsShown();
+  send();
+  fireEvent.click(await screen.findByTestId('guardrail-send-masked'));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('Pay [IBAN_1] please'));
+  unmount();
+  // The next message of the chat numbers on, and the same value keeps its placeholder.
+  renderComposer({ onSubmit, chatId: 'chat-1', initial: `${OTHER} and ${IBAN}` });
+  await findingsShown();
+  send();
+  fireEvent.click(await screen.findByTestId('guardrail-send-masked'));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('[IBAN_2] and [IBAN_1]'));
+  expect(restoreForChat('Paid [IBAN_1]; [IBAN 2] next.', 'chat-1')).toBe(
+    `Paid ${IBAN}; ${OTHER} next.`
+  );
+  // Another chat knows none of them; the server never got them.
+  expect(restoreForChat('Paid [IBAN_1]', 'chat-2')).toBe('Paid [IBAN_1]');
+  expect(JSON.stringify(onSubmit.mock.calls)).not.toContain('3704');
+  // A reload of the tab reads them back.
+  resetBrowserMasks();
+  expect(restoreForChat('[IBAN_1]', 'chat-1')).toBe(IBAN);
 });
 
 test('Edit keeps the text and sends nothing', async () => {

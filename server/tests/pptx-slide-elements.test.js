@@ -520,13 +520,19 @@ describe('cards', () => {
     assert.deepEqual(textsOf(slideXml[0]).slice(1, 4), ['SEARCH', 'Glean', 'Context layer.']);
   });
 
-  it('are only as tall as their text, and five go into two rows', async () => {
+  it('fill the free height up to a cap, and five go into two rows', async () => {
     const five = Array.from({ length: 5 }, (_, i) => ({ title: `Card ${i + 1}`, text: 'Short.' }));
     const { slideXml } = await render([{ title: 'Five', cards: five }]);
     const cards = boxes(slideXml[0], 'Card');
     assert.equal(cards.length, 5);
     assert.equal(new Set(cards.map(c => c.y)).size, 2);
-    assert.ok(cards[0].cy < 2.5 * INCH);
+    // Two rows share the content area instead of ending halfway down the slide.
+    assert.ok(cards[0].cy > 1.5 * INCH && cards[0].cy <= 3.4 * INCH);
+    const one = boxes(
+      (await render([{ title: 'One row', cards: five.slice(0, 3) }])).slideXml[0],
+      'Card'
+    );
+    assert.ok(one[0].cy <= 3.4 * INCH + 1);
   });
 
   it('stack in a column of a two-column slide', async () => {

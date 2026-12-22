@@ -636,6 +636,20 @@ div .markdown-content .code-block-toolbar > div,
     z-index: revert-layer;
   }
 
+  /*
+   * A form that is the whole page (the agent editor) is not a chat input:
+   * stuck to the bottom it is laid over the page's title and what comes before.
+   */
+  form.page-form {
+    position: static;
+    background: transparent;
+    z-index: auto;
+  }
+
+  [data-theme='dark'] form.page-form {
+    background: transparent;
+  }
+
   /* Ensure that the chat container doesn't grow beyond viewport */
   .flex-1.overflow-y-auto {
     flex: 1 1 0%;

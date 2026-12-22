@@ -419,6 +419,26 @@ export function layoutKind(layout) {
   return kindFromPlaceholders(layout) || kindFromName(layout);
 }
 
+/**
+ * The kind a slide is built as when the model names this layout: the kind the
+ * layout serves, except that what it holds wins over a type that says less
+ * (a "title only" copy with text areas added), and a picture placeholder
+ * beside one text area makes a content slide (its picture goes there).
+ *
+ * @param {Object} layout - From {@link loadPresentationTemplate}.
+ * @returns {string}
+ */
+export function namedLayoutKind(layout) {
+  const kind = layoutKind(layout) || 'content';
+  const contents = contentPlaceholders(layout);
+  const texts = contents.filter(ph => ph.type !== 'pic');
+  if (texts.length === 1 && contents.length > 1) return 'content';
+  if ((kind === 'titleOnly' || kind === 'blank') && contents.length) {
+    return texts.length >= 2 ? 'twoColumn' : 'content';
+  }
+  return kind;
+}
+
 /** The layouts that can serve a kind of slide: by type, else by placeholders, else by name. */
 function layoutsOfKind(layouts, kind) {
   return [
@@ -566,6 +586,75 @@ function summarizeSlots(layouts) {
   }));
 }
 
+/** How many of a template's own slides are read as examples. */
+const MAX_EXAMPLE_SLIDES = 20;
+/** How much text of one placeholder of an example slide is kept. */
+const MAX_EXAMPLE_TEXT = 160;
+
+/** The text of a shape's text body: paragraphs joined by " / ". */
+function shapeText(sp) {
+  return descendants(firstChild(sp, 'txBody'), 'p')
+    .map(p =>
+      descendants(p, 't')
+        .map(t => t.textContent)
+        .join('')
+        .trim()
+    )
+    .filter(Boolean)
+    .join(' / ');
+}
+
+/**
+ * The slides a template file holds, as examples of how its layouts are filled:
+ * the layout each slide uses and the text of its placeholders by role (title,
+ * subtitle, content, a slot). Footers and slide numbers are left out.
+ *
+ * @param {Object} template - From {@link loadPresentationTemplate}.
+ * @returns {Promise<Array<{ layout: string, texts: Array<{ role: string, slot?: string, text: string }> }>>}
+ */
+export async function readExampleSlides(template) {
+  const { zip, presentation, presRels } = template;
+  const list = firstChild(presentation.documentElement, 'sldIdLst');
+  const out = [];
+  for (const slideId of childElements(list, 'sldId').slice(0, MAX_EXAMPLE_SLIDES)) {
+    const relId = slideId.getAttributeNS(NS_R, 'id') || slideId.getAttribute('r:id');
+    const rel = presRels.find(r => r.id === relId && r.type === REL_TYPES.slide);
+    if (!rel) continue;
+    const path = resolveTarget(PRESENTATION, rel.target);
+    const doc = await readXmlPart(zip, path);
+    if (!doc) continue;
+    const layoutRel = (await readRels(zip, path)).find(r => r.type === REL_TYPES.slideLayout);
+    const layoutPath = layoutRel ? resolveTarget(path, layoutRel.target) : null;
+    const layout = template.layouts.find(l => l.path === layoutPath);
+    if (!layout) continue;
+    const texts = [];
+    const tree = firstChild(firstChild(doc.documentElement, 'cSld'), 'spTree');
+    for (const sp of descendants(tree, 'sp')) {
+      const ph = descendants(firstChild(sp, 'nvSpPr'), 'ph')[0];
+      if (!ph) continue;
+      const type = attr(ph, 'type') || 'obj';
+      if (FOOTER_ROLES[type]) continue;
+      const text = shapeText(sp).slice(0, MAX_EXAMPLE_TEXT);
+      if (!text) continue;
+      // The layout's placeholder of the same index (or type) tells what it is.
+      const idx = attr(ph, 'idx');
+      const own =
+        layout.placeholders.find(p => idx !== undefined && p.idx === idx) ||
+        layout.placeholders.find(p => p.type === type);
+      let role = 'content';
+      if (type === 'title' || type === 'ctrTitle') role = 'title';
+      else if (type === 'subTitle') role = 'subtitle';
+      else if (own?.strip) {
+        // Several strips under the title head columns; one is the subtitle.
+        role = layout.placeholders.filter(p => p.strip).length > 1 ? 'heading' : 'subtitle';
+      } else if (own?.slot) role = 'slot';
+      texts.push({ role, ...(own?.slot ? { slot: own.slot } : {}), text });
+    }
+    if (texts.length) out.push({ layout: layout.name, texts });
+  }
+  return out;
+}
+
 /**
  * What a PowerPoint template offers, for the admin page and for the model:
  * its layouts, the one chosen for each kind of slide, and its text slots.
@@ -582,6 +671,7 @@ export async function analyzePowerpointTemplate(buffer) {
     name: layout.name,
     type: layout.type,
     kind: layoutKind(layout),
+    namedKind: namedLayoutKind(layout),
     placeholders: layout.placeholders.map(ph => ph.type),
     elements: describeLayout(layout, template)
   }));
@@ -603,6 +693,7 @@ export async function analyzePowerpointTemplate(buffer) {
     ),
     slots: slotSummary,
     theme: { colors: theme.colors, fonts: theme.fonts },
-    hasNotesMaster: Boolean(template.notesMaster)
+    hasNotesMaster: Boolean(template.notesMaster),
+    examples: await readExampleSlides(template).catch(() => [])
   };
 }

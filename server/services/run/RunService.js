@@ -55,6 +55,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { startControllerRun } from './controllerRun.js';
 import configCache from '../../configCache.js';
+import { checkCallClearance } from '../routing/apiClearance.js';
 import logger from '../../utils/logger.js';
 import { userLogFields } from '../../telemetry/identity.js';
 import { canUserAccessResource } from '../../utils/authorization.js';
@@ -290,6 +291,36 @@ registerRunObservers({ getActiveRuns: activeRunCounts });
  * @param {Object} params
  * @returns {Object}
  */
+/**
+ * Whether a run is a sub-agent of a chat turn: the turn checked the model for
+ * the chat, and the level it holds (`routing/chatLevels.js`) covers the
+ * sub-agent's calls, an expert's override included. A sub-agent of a workflow
+ * or of an agent run has no such turn.
+ */
+function insideChatTurn(caller, chatId) {
+  return caller === 'subagent' && typeof chatId === 'string' && !/^(workflow|agent):/.test(chatId);
+}
+
+/**
+ * The clearance check of a run outside a chat turn (automatic model routing in
+ * enforce mode): the policy and the models as configured when the call is made.
+ *
+ * @param {{principal: Object|null, app: Object}} params
+ * @returns {function({model: Object, messages: Array}): (null|Object)}
+ */
+function clearanceCheckOf({ principal, app }) {
+  return ({ model, messages }) =>
+    checkCallClearance({
+      policy: configCache.getModelRouting?.() || null,
+      user: principal,
+      app,
+      appId: app?.id || null,
+      model,
+      models: configCache.getModels()?.data || [],
+      messages
+    });
+}
+
 function runScopeOf({ runId, kind, context, chatId, model }) {
   return {
     runId,
@@ -800,6 +831,12 @@ export class RunService {
           signal: spec.signal,
           timeoutMs: budget.timeoutMs || DEFAULT_MODEL_TIMEOUT_MS,
           refs: { chatId, appId: app.id, userId: principal?.id, executionId: parentRunId },
+          // Automatic model routing in enforce mode: each model call of a run
+          // outside the chat checks what it sends. A sub-agent runs inside its
+          // parent's chat turn, which that turn's check and level cover.
+          ...(insideChatTurn(spec.caller, chatId)
+            ? {}
+            : { checkClearance: clearanceCheckOf({ principal, app }) }),
           // Seams read the run's context here; it is frozen.
           meta: { run },
           seams,
@@ -1321,7 +1358,8 @@ export class RunService {
    * @param {Readonly<Object>} spec - {@link turnLoopSpec}
    * @param {Object} host - the turn: `interactions`, `principal`, `buildLogData`,
    *   `interactionBindings`, `structuredOutput`, `projectionSeams`, `seams`, `meta`,
-   *   `channel`, `toolContext(info)`, `completed`, `failed`
+   *   `channel`, `failover` (the failover plan, or null), `toolContext(info)`,
+   *   `completed`, `failed`
    * @returns {Promise<Object>}
    */
   async _runTurn(spec, host) {
@@ -1427,6 +1465,8 @@ export class RunService {
             signal: turn.signal,
             timeoutMs: turn.timeoutMs,
             refs: turn.refs,
+            // When the model is busy or down: which model may take over (#4516).
+            ...(host.failover ? { failover: host.failover } : {}),
             // Seams read the run's context here; it is frozen.
             meta: { ...host.meta, run },
             seams,

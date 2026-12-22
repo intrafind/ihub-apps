@@ -1,5 +1,33 @@
 # Features — Unreleased
 
+## Presentations: slides that look designed, not like a draft
+
+**For:** users · **Available:** on by default, in apps with the `pptx` skill
+
+Generated presentations now look more like decks people design by hand. Each slide states its
+point in the title, adds a short lead sentence and shows one form: cards with real sentences,
+steps, big numbers or a one-colour chart. Content fills the slide instead of its top half, key
+numbers are drawn large, and the model uses only the facts you gave it.
+
+On templates whose slide titles did not appear (some company masters), every slide now shows its
+title.
+
+## Look Through and Present Generated Presentations in the Browser
+
+**For:** users · **Available:** on by default, in apps with the `pptx` skill
+
+A presentation the assistant makes now opens in the file pane as slides, in the look of your template: its colours, fonts, background, logo and layouts. Select **Present** to show it on the whole screen and step through it with the arrow keys; **Speaker notes** shows the notes under each slide. Download the PowerPoint file as before to edit it or send it on.
+
+**Learn more:** [Artifacts → iHub Slides](../../artifacts.md#ihub-slides)
+
+## Presentations Use All the Layouts of Your Slide Template
+
+**For:** admins · **Available:** on by default, with a PowerPoint template
+
+The assistant can now build a slide on any layout of your PowerPoint template, such as **Agenda**, **Quote** or **Picture right**, not only on the six standard slide types. It knows each layout's fields and sees the sample slides in your file as examples. In **Admin → Customization → Document templates**, open **Layouts the model can choose** to say what a layout is for, or to hide one.
+
+**Learn more:** [Document templates → PowerPoint](../../document-templates.md#powerpoint)
+
 ## See What Happened While You Were Away (Preview)
 
 **For:** users · admins · **Available:** with **Admin → Features → Notifications** switched on
@@ -41,6 +69,9 @@ PptxGenJS script that places every shape itself, in your template's colours and 
 The script runs on the iHub server in its own Node.js process, without file writes, programs or
 network, for at most 60 seconds. This is no full sandbox: use it only with models and users you trust.
 
+For decks in the company design, the model moves the slides onto your template: the first slide
+becomes the template's cover, and the others fill the room between its frame, logo and footer.
+
 **Learn more:** [Document Templates → Presentations from scripts](../../document-templates.md#presentations-from-scripts-preview)
 
 ## Print Your Company's PDF Template Under Every PDF Page
@@ -69,7 +100,7 @@ later, this is where you see its choice. Answers written before this update show
 
 ## See how sensitive chats are before automatic model routing
 
-**For:** admins · **Available:** off by default; switch it on in a file
+**For:** admins · **Available:** off by default; switch it on under **Admin → Models → Routing**
 
 Automatic model routing will send each chat turn only to models you cleared for how sensitive it
 is. Its first part, **observe mode**, counts how many turns contain bank details, tax ids, secrets
@@ -79,13 +110,13 @@ their models.
 - Clear a model with `dataHandling.maxSensitivity` in its configuration.
 - The counts are in the telemetry metric `ihub.routing.decisions`, without text or names.
 
-Switch it on in `contents/config/modelRouting.json` (`mode: "observe"`).
+Switch it on under **Admin → Models → Routing** (mode **Observe**).
 
 **Learn more:** [Automatic Model Routing](../../model-routing.md)
 
 ## Let iHub pick a cleared model for each message
 
-**For:** admins · **Available:** off by default; switch it on in a file
+**For:** admins · **Available:** off by default; switch it on under **Admin → Models → Routing**
 
 Your users can choose **Automatic** (Automatisch) in the model picker. iHub then runs each message
 on a model you cleared for how sensitive the chat is. A chat never goes down a level, and a message
@@ -95,9 +126,102 @@ with no cleared model is refused instead of sent elsewhere.
 - A chat above the lowest level shows a lock with the level's name in its header.
 - Chat titles and summaries also go only to cleared models.
 
-Switch it on in `contents/config/modelRouting.json` (`mode: "route"`, or one app in `appModes`).
+Switch it on under **Admin → Models → Routing** (mode **Route**), or for one app in `appModes`.
 
 **Learn more:** [Automatic Model Routing](../../model-routing.md)
+
+## Another model answers when one is busy or down
+
+**For:** admins · **Available:** on for **Automatic**; for a model picked by hand, once you list
+the models that may take over
+
+When a model is overloaded, rate limited or cannot be reached, your users no longer only see an
+error. The failed answer offers **Answer with …** another model, and one click sends the message
+again. Set the mode to `auto`, and iHub switches on its own and says so in **About this answer**.
+
+- Only models cleared for the same level take over, and an internal model never fails over to an
+  external one.
+- Models that keep failing are skipped for a minute.
+
+**Automatic** switches among the models it may pick, with no list. For a model picked by hand,
+list the models that may take over on each model (`failover.models`). Set the mode in
+`contents/config/modelRouting.json` (`failover.mode`); `off` there, or for an app in
+`failover.appModes`, turns failover off.
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md#when-a-model-is-busy-or-down)
+
+## Automatic picks the right model for code, contracts and other kinds of requests
+
+**For:** admins · **Available:** off until you add routes
+
+You can now tell **Automatic** which models suit which kind of request. A route has a name, a
+description, examples, optional patterns and a list of models. A message that matches a pattern
+goes to the route's first cleared model. Optionally, a small local model, the judge, picks the route
+when no pattern matches.
+
+- Routes only choose among the models cleared for the chat's level.
+- **About this answer** names the route, for example "Programming".
+- A chat stays on its model unless a route moves it.
+
+Add routes under **Admin → Models → Routing**, in **Kinds of request**.
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md#routes-the-right-model-for-the-kind-of-request)
+
+## Set up automatic model choice on its own admin page
+
+**For:** admins · **Available:** under **Admin → Models → Routing**
+
+You no longer edit a file to set up **Automatic**. The new **Routing** tab shows which models
+Automatic may pick at each level, and warns about a level with no model or a route that names an
+unknown model.
+
+- Switch between **Off**, **Observe** and **Route**.
+- Add kinds of request with their examples, patterns and models, and set up the judge and failover.
+- **Try a message** shows the level, the route and the model Automatic would pick, before you save.
+
+You still clear a model for a level in its configuration (`dataHandling.maxSensitivity`).
+
+**Learn more:** [Set up routing in the admin UI](../../model-routing.md#set-up-routing-in-the-admin-ui)
+
+## Check models picked by hand against how sensitive the chat is
+
+**For:** admins · **Available:** off by default; choose **Enforce** under **Admin → Models → Routing**
+
+In enforce mode, a model your users pick by hand must be cleared for the chat's level, as with
+**Automatic**. If it is not, nothing is sent, and the chat shows why and what the user can do:
+
+- answer with an approved model, in one click;
+- mask the values that raised the level and send the message again;
+- **Send anyway**, for members of the groups you name, with a reason if you ask for one;
+- **The classification is wrong**, for soft rules such as the shipped `many-emails` rule. It stays
+  set aside for the rest of the chat.
+
+Instead of blocking, a cleared model can answer, or users can confirm up to a level you choose.
+Each send-anyway is stored with the message and in the audit log. Calls to the OpenAI-compatible API
+are checked too: a model that is not cleared returns `403` (`model_not_cleared`) with the models
+the caller may use instead. Workflow steps and apps that MCP or A2A clients call fail instead of
+sending to a model that is not cleared.
+
+**Learn more:** [Check models picked by hand](../../model-routing.md#check-models-picked-by-hand-enforce)
+
+## Let Users Ask for a Model to Be Approved for a Chat
+
+**For:** admins · **Available:** on in enforce mode; switch it off under **Admin → Models → Routing**
+
+When enforce mode blocks a model, the user can ask an administrator to approve it for that chat,
+with a reason. The request carries a copy of the chat and the text of its files, and marks what was
+found, such as an IBAN. You can download the original of each attached file. You find it under
+**Admin → Models → Approval requests**.
+
+- **Approve for this chat** lets the chat use the model for 7 days. The user sends again.
+- **Reject** with a reason from a list, and a note if you like.
+
+When notifications are on, the user is told about the decision in the bell.
+
+Another administrator decides your own requests. Every view and decision is in the audit log. The
+copy is deleted 30 days after the decision, or sooner when the user withdraws or deletes the chat.
+
+**Learn more:** [Approval requests](../../model-routing.md#approval-requests)
 
 ## Let a Review Model Decide Which Tool Calls Need a Person
 
@@ -220,7 +344,9 @@ You can now stop content from reaching a model or an answer, or only watch for i
 - Manage them under **Admin → Platform → Guardrails**: start from a template, try a sample, see the hits of the last 7 days before you switch to warn or block.
 - In a chat, a guardrail that warns or blocks shows a dialog: it names the guardrail and what it found, and keeps your text so you can edit it. Where you allow it, people can **Send anyway**, with a reason if you ask for one. The chat marks such a message.
 - A guardrail can also **mask** what it finds: the model gets placeholders such as `[IBAN_1]`, and the answer shows the real values again. A **Protected** chip above the answer says what was masked.
-- A guardrail can also check a message while it is typed. People then see what it found and can send the message with placeholders instead. Start it in test mode, which only counts.
+- A guardrail can also check tool calls: what a tool receives and what it returns, for all tools or the ones you name. It stops a call, keeps a result from the model, or gives tools outside iHub placeholders instead of the real values. Tools inside iHub keep the real values.
+- A guardrail can also ask your own check service, such as a DLP system, about messages and tool calls. iHub sends it the text over https and stops, warns or records what it flags.
+- A guardrail can also check a message while it is typed. People then see what it found and can send the message with placeholders instead; the answer shows them the real values again. Start it in test mode, which only counts.
 - **Usage Reports → Safety** shows what the guardrails did and where. Matched text is never stored.
 - The guardrail **Secrets of this installation** blocks a message or an answer that contains a key or password of this iHub. It is on in new installations. An update adds it switched off, and guardrails you already have stay as they are: turn it on under **Admin → Platform → Guardrails**.
 
@@ -822,6 +948,19 @@ then disappears, and the Help page shows "not found".
 
 **Learn more:** [UI configuration](../../ui.md#help)
 
+## Admin: see how much file storage each user takes, and the total
+
+**For:** admins · **Available:** on by default
+
+You can now see how much space uploaded files take on the whole server and per user. The new
+**Storage** tab under **Admin → Usage Reports** shows the total against the server limit, the number
+of files and users, and every user with files, largest first, with their share and their own
+limit. Before, you saw storage only one user at a time in the **Limits & quotas** list.
+
+The admin start page shows the total and the three largest users in a new **Uploaded files** card.
+
+**Learn more:** [Usage Reporting](../../usage-reporting.md#storage)
+
 ## Embed: iHub inside iFinder follows iFinder's colours and keeps its chat panel
 
 **For:** admins · **Available:** on by default, with iFinder 6.10 or later
@@ -1010,7 +1149,10 @@ the result with it.
 - While a plan runs, the agent can change the steps that have not started. Your approval covers these changes unless you switch that off; then the chat asks you again.
 - Scheduled runs of an agent that asks for approval wait for you each time.
 - The answer shows the plan in one card: each step with its status, and a history of what the agent changed and why. A reopened chat shows the same while the run is still kept.
+- To start quickly, select **New agent** and use the **Planning assistant** template. It fills the form with a planning agent that you can change before you save it.
 - When a plan has finished, **Save as workflow** on its card keeps it as one of your own workflows and opens it in the step editor (with **Admin → Features → Personal workflows** switched on).
+
+![The form for a new agent offers the Planning assistant template](../../assets/screenshots/releases/agents-planning-assistant-template.png)
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-plan-its-work)
 

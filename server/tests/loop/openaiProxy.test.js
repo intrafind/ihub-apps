@@ -13,7 +13,9 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import express from 'express';
 import request from 'supertest';
+import fs from 'node:fs';
 import configCache from '../../configCache.js';
+import { modelRoutingConfigSchema } from '../../validators/modelRoutingConfigSchema.js';
 import registerOpenAIProxyRoutes, { inferenceErrorStatus } from '../../routes/openaiProxy.js';
 import { LLMError, LLM_ERROR_CODES } from '../../services/loop/contracts/errors.js';
 import ErrorHandler from '../../utils/ErrorHandler.js';
@@ -854,4 +856,35 @@ test('model path — a withdrawn structured answer is neither validated nor retr
     .send(body({ ...format, stream: true }));
   assert.ok(!/output_validation_failed/.test(streamed.text), streamed.text);
   assert.ok(streamed.text.includes('content_filter'));
+});
+
+test('enforce mode: a model not cleared for the messages is refused before any call', async () => {
+  const { client, calls } = makeClient({ transport: async () => sseResponse([]) });
+  const app = buildApp(client);
+  const saved = configCache.cache.get('config/modelRouting.json');
+  const shipped = JSON.parse(
+    fs.readFileSync(new URL('../../defaults/config/modelRouting.json', import.meta.url), 'utf8')
+  );
+  configCache.cache.set('config/modelRouting.json', {
+    data: modelRoutingConfigSchema.parse({ ...shipped, mode: 'enforce' })
+  });
+  try {
+    let res = await request(app)
+      .post(CHAT)
+      .send(body({ messages: [{ role: 'user', content: 'Pay DE02 1203 0000 0000 2020 51' }] }));
+    assert.equal(res.status, 403);
+    assert.equal(res.body.code, 'model_not_cleared');
+    assert.equal(res.body.param, 'model');
+    assert.equal(res.body.details.level, 'confidential');
+    assert.deepEqual(res.body.details.clearedModels, []);
+    assert.equal(calls.length, 0, 'nothing is sent to a model that is not cleared');
+
+    res = await request(app)
+      .post(CHAT)
+      .send(body({ messages: [{ role: 'user', content: 'Hello' }] }));
+    assert.notEqual(res.status, 403, 'harmless text still goes');
+  } finally {
+    if (saved) configCache.cache.set('config/modelRouting.json', saved);
+    else configCache.cache.delete('config/modelRouting.json');
+  }
 });

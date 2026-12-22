@@ -486,9 +486,36 @@ One header for every kind of item:
 Pictures, Markdown (rendered and sanitized), JSON (pretty-printed) and every other `code`
 artifact as highlighted text. PDFs open in an embedded viewer. HTML runs in a sandboxed frame,
 SVG is sanitized and drawn, CSV/TSV is a table (first 200 rows) and a notebook shows its
-cells. Word, PowerPoint, Excel and archives have no preview: download them. A text preview
+cells. A PowerPoint file iHub made opens as [iHub Slides](#ihub-slides). Word, Excel, other
+PowerPoint files and archives have no preview: download them. A text preview
 reads at most 512 KB. The HTML preview never touches the server's `text/plain` serving
 described under [Kinds](#kinds): the browser gets the text through the API client.
+
+### iHub Slides
+
+A presentation the assistant made with `create_pptx` opens in the pane as slides drawn in the
+browser. **Present** shows one slide at a time on the whole screen: the arrow keys, Page
+Up/Down, the space bar or a click step through it, Home and End jump to the first and last
+slide, N shows the speaker notes and Esc ends. **Speaker notes** shows each slide's notes
+below it in the pane. The PowerPoint file stays what is downloaded and shared.
+
+The slides come from the slide plan the file carries (`customXml/ihubSource.xml`, see
+`server/services/documents/editableSource.js`) and the colours and fonts of its theme, so they
+need no server call and follow every `edit_pptx`. They show the same fields as the
+PowerPoint file (cards, steps, callouts, metrics, split bars, tables, charts as SVG, the
+diagrams, pictures, free shapes, two columns), in the template's colours and fonts. Each
+slide also has its template's look: the background, the logo, pictures and shapes of its
+slide master and layout, and the layout's boxes for the title, the subtitle, the content,
+the footer and the slide number, read from the file. Template pictures in PNG, JPEG, GIF,
+WebP or SVG are drawn (up to 4 MB each); other formats, such as EMF, and freely drawn shapes
+are left out. A template that cannot be read leaves iHub's own layout. The model's text is only ever
+shown as text, and pictures only as the inline `data:image/…` URIs the PowerPoint builder
+takes. A file without a slide plan (uploaded, made from a script, or made before the plan was
+kept) says that it can only be downloaded.
+
+Code: `client/src/features/slides/` (`readDeck.js` reads the plan and the theme,
+`readTemplateLook.js` the template's look, `TemplateLayer.jsx` draws it, `SlideView.jsx` a slide, `SlideChart.jsx` its chart, `SlideDeck.jsx` the list and the
+presenter), loaded on demand from `ArtifactPreview.jsx`.
 
 ### Keep chatting
 
@@ -537,7 +564,7 @@ requested on the viewer's container, never inside the frame, so the frame has no
 ### Not included yet
 
 Versions of an artifact, revising it in place, a diff between versions, share links pinned to
-a version, Office previews and an admin setting to turn the pane or its auto-open off. These
+a version, Word and Excel previews, editing slides in the browser, and an admin setting to turn the pane or its auto-open off. These
 are Phase 2 of the concept.
 
 Code: `client/src/features/workspace/` (pane, divider, header, selection chip, composer dock,
