@@ -557,7 +557,8 @@ export default function registerAgentRoutes(app) {
    *     description: |
    *       Body: the agent's content. `name` and `goal` are required; `description`,
    *       `instructions`, `icon`, `color`, `model`, `tools` (`webSearch`, `upload`,
-   *       `integrations`, `projects`), `skills`, `mode` (`free`, `fixed`) and `delegation`
+   *       `integrations`, `projects`, `earlierChats`: `false` keeps the agent from searching and
+   *       reading its earlier chats with the person), `skills`, `mode` (`free`, `fixed`) and `delegation`
    *       (`off`, `normal`, `extensive`) have defaults. Mode `fixed` needs `procedure`
    *       (`{ workflowId, revision }`): a personal workflow the caller may run, at a kept
    *       revision; every run of the agent follows that revision. Answers 201 with the agent

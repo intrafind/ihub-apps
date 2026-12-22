@@ -12160,6 +12160,7 @@
         "ifinder": "iFinder",
         "iassistant": "iAssistant",
         "documents": "Documents",
+        "chats": "Earlier chats",
         "integration": "Integration",
         "email": "Email",
         "file": "File",
@@ -12173,6 +12174,7 @@
         "ifinder": "iFinder",
         "iassistant": "iAssistant",
         "documents": "documents",
+        "chats": "earlier chats",
         "integration": "a connected system",
         "email": "the email",
         "file": "the uploaded file",
@@ -12186,6 +12188,7 @@
         "ifinder": "iFinder documents",
         "iassistant": "iAssistant knowledge base",
         "documents": "Configured document sources",
+        "chats": "Earlier chats with this agent",
         "integration": "Connected system",
         "integrationNamed": "Connected system: {{name}}",
         "email": "Email content",
@@ -14560,6 +14563,16 @@
         "rowOpening": "Opening document",
         "rowOpened": "Opened document",
         "rowOpenedEmpty": "Document returned no text"
+      },
+      "chats": {
+        "searchingFor": "Searching earlier chats for “{{query}}”",
+        "searching": "Searching earlier chats…",
+        "rowSearching": "Searching earlier chats for",
+        "rowSearched": "Searched earlier chats for",
+        "opening": "Reading the chat “{{title}}”",
+        "rowOpening": "Reading earlier chat",
+        "rowOpened": "Read earlier chat",
+        "rowOpenedEmpty": "Earlier chat has no messages"
       }
     },
     "announce": {
@@ -14568,7 +14581,8 @@
         "project": "The project search returned no results",
         "ifinder": "The iFinder search returned no results",
         "iassistant": "The iAssistant search returned no results",
-        "documents": "The document sources returned no results"
+        "documents": "The document sources returned no results",
+        "chats": "The search in earlier chats returned no results"
       },
       "batch": {
         "searches": "{{count}} searches running",
@@ -18436,6 +18450,8 @@
         "webSearchHint": "Finds and reads pages on the web.",
         "uploadHint": "Reads the files you add to a chat.",
         "skillsHint": "Uses the skills you may use when a task needs them.",
+        "earlierChats": "Earlier chats",
+        "earlierChatsHint": "Searches and reads your earlier chats with this agent, never other chats. When this is off, the agent still sees how its recent chats ended and what they left open.",
         "addProject": "Add project",
         "projectsFull": "An agent can use at most {{max}} projects.",
         "projectsLoadFailed": "Your projects could not be loaded.",

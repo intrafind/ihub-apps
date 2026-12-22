@@ -3,6 +3,8 @@
 
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import ChatSourceLink from './ChatSourceLink';
+import { sourceTitleOf } from '../sources/sourcesView';
 import Icon from '../../../shared/components/Icon';
 import { hostnameOf } from '../../../../../shared/run/groundingSources.js';
 import { foldSkillItems } from '../../../../../shared/run/toolActivity.js';
@@ -836,7 +838,14 @@ function FetchRow({ item, details }) {
         <span className={`max-w-full ${item.status === 'running' ? ACTIVE_LABEL : ''}`}>
           {openRowPhrase(t, item)}
         </span>
-        {url ? (
+        {page?.chat ? (
+          <ChatSourceLink
+            source={page}
+            className="inline-flex min-h-6 min-w-0 max-w-full items-center rounded-sm text-indigo-600 hover:underline break-words dark:text-indigo-400 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            {sourceTitleOf(t, page)}
+          </ChatSourceLink>
+        ) : url ? (
           <a
             href={url}
             target="_blank"
@@ -1109,10 +1118,18 @@ function ItemError({ item }) {
  * host, never clipped. No "read" marker: what was opened is a row of its own.
  */
 function SourceRow({ source }) {
+  const { t } = useTranslation();
   const host = source.url ? hostnameOf(source.url) : null;
   return (
     <li className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-      {source.url ? (
+      {source.chat ? (
+        <ChatSourceLink
+          source={source}
+          className="inline-flex min-h-6 min-w-0 max-w-full items-center rounded-sm text-indigo-600 hover:underline dark:text-indigo-400 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          <span className="line-clamp-2 break-words">{sourceTitleOf(t, source)}</span>
+        </ChatSourceLink>
+      ) : source.url ? (
         <a
           href={source.url}
           target="_blank"

@@ -767,6 +767,40 @@ describe('the phone sheet gives the focus back to the control that opened a dial
   });
 });
 
+describe('an earlier chat of the agent as a source', () => {
+  const agentId = `agt_${'a'.repeat(32)}`;
+  const path = `/agents/${agentId}/chats/chat-1`;
+  const chat = {
+    id: 'agent-chat:chat-1',
+    provider: 'agent-chat',
+    kind: 'item',
+    title: 'Budget 2027',
+    origin: { kind: 'chats' },
+    chat: { agentId, chatId: 'chat-1' },
+    private: true
+  };
+  const set = { items: [chat], queries: [] };
+
+  test('the cited list opens the chat in iHub, in the same tab', () => {
+    const { cited } = resolveCitations(`It is ZEBRA-42 [1](${path}).`, set);
+    render(<CitedSources messageKey="m" sources={cited} />);
+    const link = screen.getByRole('link', { name: 'Budget 2027' });
+    expect(link).toHaveAttribute('href', path);
+    expect(link).not.toHaveAttribute('target');
+  });
+
+  test('the badge in the text leads to the chat', () => {
+    const view = resolveCitations(`It is ZEBRA-42 [1](${path}).`, set);
+    const html = transformSourceCitations(`<p>It is ZEBRA-42 <a href="${path}">1</a>.</p>`, {
+      ...view,
+      byNumber: new Map(view.cited.map(source => [source.n, source]))
+    });
+    const badge = new DOMParser().parseFromString(html, 'text/html').querySelector('a');
+    expect(badge.className).toBe('source-citation');
+    expect(badge.getAttribute('href')).toBe(path);
+  });
+});
+
 describe('an answer that cites none of its sources', () => {
   // A web search that read two of its results; the model wrote no links.
   const weather = {

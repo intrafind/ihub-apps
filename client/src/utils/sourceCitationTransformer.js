@@ -9,7 +9,7 @@
  * provider marker such as iAssistant's `<cite type="r">2</cite>`. After the
  * Markdown is rendered, each one becomes the same numbered superscript badge —
  * the number is the source's position in the answer's "Cited" list, whatever
- * the text wrote. A link whose text is only a marker (`1`, `[1]`, the site's
+ * the text wrote. An earlier chat of the agent is cited by its path. A link whose text is only a marker (`1`, `[1]`, the site's
  * host, the URL) is replaced by the badge; a link with its own wording
  * (`[the release notes](…)`) stays and gets the badge after it. Links to
  * anything the answer's sources do not include are left alone.
@@ -20,7 +20,8 @@
  *
  * @module utils/sourceCitationTransformer
  */
-import { citeMarker, hostOf, urlKey } from '../../../shared/sources/index.js';
+import { agentChatLink, citeMarker, hostOf, urlKey } from '../../../shared/sources/index.js';
+import { buildAppHref } from './runtimeBasePath';
 import { markRenderedByIhub } from './untrustedHtml';
 
 /** Block elements a citation's passage is highlighted by. */
@@ -153,10 +154,15 @@ export function transformSourceCitations(html, citations) {
   let changed = false;
   for (const anchor of Array.from(template.content.querySelectorAll('a[href]'))) {
     if (anchor.closest('pre, code')) continue;
-    const href = anchor.getAttribute('href');
-    const n = citations.numberOfUrl(href);
+    const written = anchor.getAttribute('href');
+    const n = citations.numberOfUrl(written);
     if (!n) continue;
     const source = citations.byNumber.get(n);
+    // An earlier chat is cited by its path; the link opens it where iHub is installed.
+    const href = source?.chat
+      ? buildAppHref(agentChatLink(source.chat.agentId, source.chat.chatId))
+      : written;
+    if (href !== written) anchor.setAttribute('href', href);
     const badge = createBadge(doc, n, href, source);
     if (isMarkerLabel(anchor.textContent, href, source)) anchor.replaceWith(badge);
     else anchor.after(badge);
