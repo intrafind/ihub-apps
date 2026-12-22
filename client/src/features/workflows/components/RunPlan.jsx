@@ -278,7 +278,8 @@ function RunPlan({ runId, version, folded = false, showValues = false, onPlan })
                             <StepRunValues
                               runId={runId}
                               stepId={child.id}
-                              version={`${step.status}:${progress}`}
+                              // A step inside an item ends without moving the count of items.
+                              version={`${step.status}:${progress}:${running ? tick : ''}`}
                             />
                           </div>
                         )}

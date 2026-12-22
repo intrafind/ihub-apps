@@ -352,14 +352,9 @@ function WorkflowTestPanel({
           onAgain={() => setTest(null)}
         />
       ) : (
-        <form
-          noValidate
-          className="flex-1 min-h-0 overflow-y-auto p-4"
-          onSubmit={event => {
-            event.preventDefault();
-            void start();
-          }}
-        >
+        // No <form>: the file and search pickers of the fields open inside this
+        // element, and a button of theirs would submit it and start a test.
+        <div className="flex-1 min-h-0 overflow-y-auto p-4">
           <EffectsNotice workflow={workflow} />
           {fields.length === 0 && (
             <p className="mb-4 text-sm text-fg-muted">
@@ -390,11 +385,11 @@ function WorkflowTestPanel({
               {error}
             </p>
           )}
-          <Button type="submit" loading={starting} disabled={disabled}>
+          <Button type="button" loading={starting} disabled={disabled} onClick={() => void start()}>
             <Icon name="play" className="h-4 w-4" aria-hidden="true" />
             {t('workflows.test.start', 'Start test')}
           </Button>
-        </form>
+        </div>
       )}
     </aside>
   );

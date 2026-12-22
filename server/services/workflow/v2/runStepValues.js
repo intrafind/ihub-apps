@@ -261,7 +261,10 @@ export function runStepValuesOf(
   if (!entries) {
     return {
       ...outcomeOf(step, null, language),
-      status: loopEntry?.status || STEP_STATUS.PENDING,
+      // Without items the step ran for none, whatever became of the For each.
+      status: [STEP_STATUS.COMPLETED, STEP_STATUS.SKIPPED].includes(loopEntry?.status)
+        ? loopEntry.status
+        : STEP_STATUS.PENDING,
       inputs: [],
       loop: {
         title: stepTitleOf(loopStep, language),

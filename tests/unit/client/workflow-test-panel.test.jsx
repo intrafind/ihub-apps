@@ -170,6 +170,12 @@ describe('testing a workflow from its editor', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('This field is required');
   });
 
+  it('is no form, so a button of a file picker inside it starts nothing', () => {
+    renderPanel();
+    expect(screen.getByTestId('workflow-test-panel').querySelector('form')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Start test' })).toHaveAttribute('type', 'button');
+  });
+
   it('runs the workflow as it stands and shows what each step read and returned', async () => {
     const { props, rerender } = renderPanel();
     fireEvent.change(screen.getByLabelText(/Topic/), { target: { value: 'Rivers' } });
@@ -270,5 +276,30 @@ describe('the values of a step on the page of a run', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next item' }));
     await waitFor(() => expect(screen.getByText('Item 2 of 2')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Next item' })).toBeDisabled();
+  });
+
+  it.each([
+    ['pending', 'This step has not started.'],
+    ['skipped', 'This step was skipped.']
+  ])('say that a %s step did not run for an item', async (status, text) => {
+    const plan = {
+      ...PLAN,
+      steps: [
+        { id: 'each', kind: 'for-each', title: 'Every file', status: 'running' },
+        { id: 'read', kind: 'extract', title: 'Read it', parent: 'each' }
+      ]
+    };
+    const loop = { title: 'Every file', itemsKept: true, item: 1, total: 2, label: null };
+    apiClient.get.mockImplementation(async url => ({
+      data: url.endsWith('/plan')
+        ? plan
+        : { ...VALUES.write, id: 'read', status, inputs: [], output: null, loop }
+    }));
+    render(<RunPlan runId="wf-exec-1" />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Read it/ }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByText('Item 1 of 2')).toBeInTheDocument();
+    expect(screen.queryByText('This step reads no values.')).not.toBeInTheDocument();
+    expect(screen.queryByText('No output yet')).not.toBeInTheDocument();
   });
 });

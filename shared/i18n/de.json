@@ -13038,6 +13038,7 @@
       "loading": "Werte werden geladen…",
       "unavailable": "Die Werte dieses Schritts können nicht angezeigt werden.",
       "notStarted": "Dieser Schritt hat noch nicht begonnen.",
+      "skipped": "Dieser Schritt wurde übersprungen.",
       "itemsNotKept": "Die Werte einzelner Einträge bleiben erhalten, solange der Lauf läuft, und nach einem Test. Öffnen Sie das Ergebnis von „{{title}}“, um zu sehen, was alle Einträge zurückgegeben haben.",
       "item": "Eintrag {{number}} von {{total}}",
       "itemNamed": "Eintrag {{number}} von {{total}}: {{label}}",

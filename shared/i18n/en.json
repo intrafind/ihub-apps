@@ -13039,6 +13039,7 @@
       "loading": "Loading the values…",
       "unavailable": "The values of this step cannot be shown.",
       "notStarted": "This step has not started.",
+      "skipped": "This step was skipped.",
       "itemsNotKept": "The values of single items are kept while the run is running, and after a test. Open the result of “{{title}}” to see what all items returned.",
       "item": "Item {{number}} of {{total}}",
       "itemNamed": "Item {{number}} of {{total}}: {{label}}",

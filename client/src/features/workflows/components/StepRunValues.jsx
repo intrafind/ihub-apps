@@ -259,21 +259,32 @@ function StepRunValues({ runId, stepId, version }) {
   if (loop && !loop.itemsKept) {
     return (
       <p className="text-xs text-fg-muted">
-        {values.status === 'pending'
-          ? t('workflows.stepValues.notStarted', 'This step has not started.')
-          : t(
-              'workflows.stepValues.itemsNotKept',
-              'The values of single items are kept while the run is running, and after a test. Open the result of “{{title}}” to see what all items returned.',
-              { title: loop.title }
-            )}
+        {t(
+          'workflows.stepValues.itemsNotKept',
+          'The values of single items are kept while the run is running, and after a test. Open the result of “{{title}}” to see what all items returned.',
+          { title: loop.title }
+        )}
       </p>
+    );
+  }
+  const items = loop && loop.total > 0 && <ItemPicker loop={loop} onPick={setItem} />;
+  if (values.status === 'pending' || values.status === 'skipped') {
+    return (
+      <div className="space-y-3" data-testid={`step-values-${stepId}`}>
+        {items}
+        <p className="text-xs text-fg-muted">
+          {values.status === 'skipped'
+            ? t('workflows.stepValues.skipped', 'This step was skipped.')
+            : t('workflows.stepValues.notStarted', 'This step has not started.')}
+        </p>
+      </div>
     );
   }
 
   const start = values.kind === 'start';
   return (
     <div className="space-y-3" data-testid={`step-values-${stepId}`}>
-      {loop && loop.total > 0 && <ItemPicker loop={loop} onPick={setItem} />}
+      {items}
       <section>
         <h4 className="mb-1 text-xs font-semibold text-fg-secondary">
           {t('workflows.stepValues.input', 'Input')}
