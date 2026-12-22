@@ -14,6 +14,7 @@ import { errorMessage } from '../../tasks/utils/taskFormat';
 import AgentAvatar from '../components/AgentAvatar';
 import AgentChatEntry from '../components/AgentChatEntry';
 import AgentMemoryPanel from '../components/AgentMemoryPanel';
+import AgentScheduledTasks from '../components/AgentScheduledTasks';
 import AgentShareDialog from '../components/AgentShareDialog';
 import AgentLoadError from '../components/AgentLoadError';
 import {
@@ -191,6 +192,8 @@ export default function AgentPage() {
       ? [t('agents.delete.scheduledRuns', { count: counts.scheduledRuns })]
       : []),
     ...(counts.memory ? [t('agents.delete.memory')] : []),
+    // Tasks are not deleted: they are paused and no longer run as the agent.
+    ...(counts.tasks ? [t('agents.delete.tasks', { count: counts.tasks })] : []),
     t('agents.delete.versions')
   ];
 
@@ -357,9 +360,7 @@ export default function AgentPage() {
             {tab === 'chats' && (
               <ChatList agentId={agent.id} load={loadChats} empty={t('agents.page.chatsEmpty')} />
             )}
-            {tab === 'scheduled' && (
-              <p className="text-sm text-fg-tertiary">{t('agents.page.scheduledEmpty')}</p>
-            )}
+            {tab === 'scheduled' && <AgentScheduledTasks agentId={agent.id} />}
             {tab === 'memory' && <AgentMemoryPanel agentId={agent.id} />}
           </div>
         </div>

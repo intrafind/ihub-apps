@@ -15381,6 +15381,26 @@
     "managed": {
       "badge": "Set up by an administrator",
       "notice": "{{name}} set up this task for you. It runs as you, with your permissions, and its results are yours. You can run, pause or delete it; only an administrator can change it."
+    },
+    "agent": {
+      "label": "Agent",
+      "none": "None",
+      "noneHint": "The task runs with the app {{app}}.",
+      "attachedHint": "Each run is a new chat of this agent, with its instructions, tools and memory. It knows how the last run ended.",
+      "unknown": "An agent you can no longer see",
+      "attach": "Run as an agent",
+      "attachTitle": "Run this task as an agent",
+      "attachText": "Each run starts a new chat of the agent. The agent's instructions, model, tools and memory replace the app's. The task's instruction is what the agent works on.",
+      "attachConfirm": "Run as this agent",
+      "sharedOption": "{{name}} (shared by {{owner}})",
+      "noAgents": "You have no agent to run this task. Create one under Agents first.",
+      "detach": "Detach",
+      "detachTitle": "Stop running as the agent?",
+      "detachText": "The next runs use the app {{app}} again. Earlier run chats stay with the agent.",
+      "detachConfirm": "Detach",
+      "saveFailed": "The task could not be changed.",
+      "loadFailed": "Your agents could not be loaded. Close this and open it again to retry.",
+      "agentTools": "The agent's own tools, as set on the agent"
     }
   },
   "memoryEditor": {
@@ -18161,7 +18181,9 @@
       "versions": "All its versions",
       "typeName": "Type the agent's name to confirm",
       "confirm": "Delete agent",
-      "failed": "The agent could not be deleted."
+      "failed": "The agent could not be deleted.",
+      "tasks_one": "{{count}} scheduled task is paused and no longer runs as this agent",
+      "tasks_other": "{{count}} scheduled tasks are paused and no longer run as this agent"
     },
     "goal": {
       "toggle": "Work until done",
@@ -18186,6 +18208,13 @@
       "memberNote": "This agent was shared with you. You chat with it as yourself: your chats and your memory stay yours, and only the person who created it can change it.",
       "suspended": "You cannot chat with this agent right now: the person who created it can no longer share it.",
       "suspendedShort": "Paused"
+    },
+    "scheduled": {
+      "howTo": "To run a scheduled task as this agent, open the task and choose Run as an agent.",
+      "openScheduled": "Open Scheduled",
+      "lastRun": "Last run: {{state}}",
+      "notRunYet": "Not run yet",
+      "loadFailed": "The scheduled tasks could not be loaded."
     },
     "templates": {
       "title": "Start from a template",

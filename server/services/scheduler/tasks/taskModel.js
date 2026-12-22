@@ -124,6 +124,8 @@ export function newTaskDocument(
     instructions: fields.instructions,
     appId: fields.appId,
     modelId: fields.modelId || null,
+    // The agent the task runs as (feature `agents`); none when missing.
+    ...(fields.agentId ? { agentId: fields.agentId } : {}),
     variables: fields.variables || null,
     enabledTools: Array.isArray(fields.enabledTools) ? fields.enabledTools : null,
     // Where its integrations search and whom they ask, fixed when the task is
@@ -210,6 +212,7 @@ export function newRunDocument(
     chatId: executes ? randomUUID() : null,
     appId: task.appId,
     modelId: task.modelId || null,
+    ...(task.agentId ? { agentId: task.agentId } : {}),
     reason,
     usage: null,
     approval: null,
@@ -242,7 +245,10 @@ export function lastRunOf(run) {
     finishedAt: run.finishedAt || null,
     durationMs: Number.isFinite(run.durationMs) ? run.durationMs : null,
     chatId: run.chatId || null,
-    reason: run.reason || null
+    reason: run.reason || null,
+    // A run as an agent: how the agent said it ended.
+    ...(run.agentId ? { agentId: run.agentId } : {}),
+    ...(run.agentEnd?.endState ? { agentEnd: { endState: run.agentEnd.endState } } : {})
   };
 }
 
@@ -469,7 +475,9 @@ export function addUnseenRun(task, run) {
     id: run.id,
     chatId: run.chatId || null,
     status: run.status,
-    finishedAt: run.finishedAt || new Date().toISOString()
+    finishedAt: run.finishedAt || new Date().toISOString(),
+    // A run as an agent: its chat is the agent's.
+    ...(run.agentId ? { agentId: run.agentId } : {})
   });
   task.unseenRuns = list.slice(0, MAX_UNSEEN_RUNS);
 }

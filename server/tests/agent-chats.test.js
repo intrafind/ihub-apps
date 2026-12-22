@@ -446,7 +446,7 @@ describe('agent chats: the routes', () => {
     const created = await drive(route.newChat, { user: ADA, params: { agentId: agent.id } });
     await getAgentMemoryStore().put(agent.id, 'Notes', { actor: ADA });
     const shown = await drive(route.get, { user: ADA, params: { agentId: agent.id } });
-    assert.deepEqual(shown.body.counts, { chats: 1, scheduledRuns: 0, memory: 1 });
+    assert.deepEqual(shown.body.counts, { chats: 1, scheduledRuns: 0, memory: 1, tasks: 0 });
 
     const removed = await drive(route.remove, { user: ADA, params: { agentId: agent.id } });
     assert.equal(removed.statusCode, 204);

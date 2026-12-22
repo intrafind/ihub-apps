@@ -27,22 +27,27 @@ const COMPONENT = 'AgentDeletion';
  * @param {Object} [stores]
  * @param {string|string[]|null} [stores.chatOwnerId] - Count only the chats of this chat owner: those
  *   that go with the agent. Chats of the people it is shared with stay theirs.
- * @returns {Promise<{chats: number, scheduledRuns: number, memory: number}>}
+ * @returns {Promise<{chats: number, scheduledRuns: number, memory: number, tasks: number}>}
  */
 export async function countAgentData(agent, { index, memoryStore, chatOwnerId } = {}) {
   const ownerIds =
     chatOwnerId === undefined
       ? undefined
       : (Array.isArray(chatOwnerId) ? chatOwnerId : [chatOwnerId]).map(id => String(id ?? ''));
-  const [all, memory] = await Promise.all([
+  const [all, memory, tasks] = await Promise.all([
     (index || getAgentChatIndex()).list(agent.id, ownerIds ? { ownerIds } : {}).catch(() => []),
-    (memoryStore || getAgentMemoryStore()).get(agent.id).catch(() => null)
+    (memoryStore || getAgentMemoryStore()).get(agent.id).catch(() => null),
+    import('../scheduler/tasks/taskService.js')
+      .then(service => service.countTasksOfAgent(agent.id))
+      .catch(() => 0)
   ]);
   const entries = chatOwnerId === undefined ? all : all.filter(ownerMatcher(chatOwnerId));
   return {
     chats: entries.filter(entry => entry.kind !== 'scheduled').length,
     scheduledRuns: entries.filter(entry => entry.kind === 'scheduled').length,
-    memory: memory?.body ? 1 : 0
+    memory: memory?.body ? 1 : 0,
+    // Scheduled tasks that run as the agent: detached and paused with it.
+    tasks
   };
 }
 
@@ -84,6 +89,12 @@ export async function deleteAgentWithData(
   const ownChat = chatOwnerId === undefined ? () => true : ownerMatcher(chatOwnerId);
   const chatIndex = index || getAgentChatIndex();
   let chats = 0;
+  // Tasks that ran as the agent are detached and paused first, so none goes on
+  // silently with its app. A failure stops the deletion while the agent still
+  // exists, so deleting it again finishes the cleanup.
+  const tasks = await import('../scheduler/tasks/taskService.js').then(service =>
+    service.detachAgentFromTasks(agent.id)
+  );
   // A list stops at its scan limit; it is read again until no entry is left,
   // so no chat of the agent is orphaned.
   for (let entries = await chatIndex.list(agent.id); entries.length > 0;) {
@@ -93,7 +104,7 @@ export async function deleteAgentWithData(
   await (textIndex || getAgentChatTextIndex()).removeAgent(agent.id);
   await (memoryStore || getAgentMemoryStore()).remove(agent.id);
   const deleted = await (repository || getAgentRepository()).delete(agent.id);
-  return { deleted: Boolean(deleted), chats };
+  return { deleted: Boolean(deleted), chats, tasks };
 
   async function deleteEntries(entries) {
     let removed = 0;

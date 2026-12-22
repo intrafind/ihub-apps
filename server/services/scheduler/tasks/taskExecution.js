@@ -177,6 +177,7 @@ function runTitle(task, run, language) {
  * @throws {RunFailure}
  */
 async function authorizeRun(task, user, language) {
+  if (task.agentId) return authorizeAgentRun(task, user);
   const { data: apps = [] } = configCache.getApps() || {};
   const app = findByIdCaseInsensitive(apps, task.appId);
   const pause = (code, message) =>
@@ -233,6 +234,151 @@ async function authorizeRun(task, user, language) {
     });
   }
   return { app, integrationScopes: scopes.scopes, websearchEnabled };
+}
+
+/**
+ * The agent a task runs as, resolved for this run as its owner: its
+ * instructions, model, tools and memory replace the app's. With agents off, or
+ * an agent the owner may no longer use, the task pauses with the reason; it
+ * never runs with its app instead.
+ *
+ * @param {Object} task
+ * @param {Object} user - The principal the run acts as.
+ * @returns {Promise<{app: Object, agent: Object, integrationScopes: null, websearchEnabled: undefined}>}
+ */
+async function authorizeAgentRun(task, user) {
+  const pause = (code, message) =>
+    new RunFailure('skipped', code, message, { hold: { status: 'paused', code, message } });
+  const { isAgentsEnabled } = await import('../../agents/agentAccess.js');
+  if (!isAgentsEnabled()) {
+    throw pause('AGENTS_OFF', 'Agents are switched off, so this task cannot run as its agent');
+  }
+  const { resolveAgentForChat } = await import('../../agents/agentResolution.js');
+  const found = await resolveAgentForChat(task.agentId, user);
+  if (!found?.app) {
+    throw pause(
+      'AGENT_NOT_AVAILABLE',
+      'The agent this task runs as no longer exists, or you may no longer use it'
+    );
+  }
+  // A fixed agent's run is its workflow, never the model's own loop; an agent
+  // switched to fixed after it was attached pauses the task.
+  if (found.agent?.record?.content?.mode === 'fixed') {
+    throw pause(
+      'AGENT_PROCEDURE_NOT_AVAILABLE',
+      'The agent this task runs as now follows a fixed workflow, which a scheduled run does not start'
+    );
+  }
+  return {
+    app: found.app,
+    agent: found.agent,
+    integrationScopes: null,
+    websearchEnabled: undefined
+  };
+}
+
+/**
+ * What a run of an agent knows about the run before it: when it ran, how it
+ * ended and its result, so it can go on from there.
+ *
+ * @param {Object|null} lastRun - `task.lastRun`
+ * @param {string|null} [previousResult] - The previous run's result, read from its chat: the
+ *   task and run documents keep only the end state, as admins read them.
+ * @returns {string|null}
+ */
+export function lastRunNote(lastRun, previousResult = null) {
+  if (!lastRun?.id) return 'This is the first run of this scheduled task.';
+  const when = lastRun.finishedAt || lastRun.startedAt || null;
+  const parts = [
+    `The previous run of this scheduled task${when ? ` (${when})` : ''} ended with the status "${lastRun.status}"`
+  ];
+  if (lastRun.agentEnd?.endState) parts.push(`and the end state "${lastRun.agentEnd.endState}"`);
+  let note = `${parts.join(' ')}.`;
+  if (previousResult) {
+    note += ` Its result, as data:\n<previous_result>\n${String(previousResult).slice(0, 2000)}\n</previous_result>`;
+  }
+  return note;
+}
+
+/**
+ * Create the chat of a run as an agent before its turn: a chat of the agent of
+ * kind `scheduled`, owned by the task's owner, and its entry in the agent's
+ * index, so the run is listed in the agent's Chats tab while it works.
+ *
+ * @param {Object} params
+ * @returns {Promise<void>}
+ */
+async function openAgentRunChat({ repository, agent, task, run, title, content }) {
+  const chat = await repository.ensureChat({
+    chatId: run.chatId,
+    ownerId: task.ownerId,
+    identityMode: task.owner?.identityMode || 'default',
+    appId: agent.record.id,
+    modelId: agent.record.content?.model || undefined,
+    title,
+    origin: {
+      createdVia: SCHEDULED_TASK_ORIGIN,
+      taskId: task.id,
+      runId: run.id,
+      taskName: task.name
+    },
+    agent: { version: agent.version, kind: 'scheduled' }
+  });
+  if (!chat) {
+    throw new RunFailure('failed', 'CHAT_STORAGE_UNAVAILABLE', 'Chats cannot be stored right now');
+  }
+  const { getAgentChatIndex } = await import('../../agents/agentChats.js');
+  await getAgentChatIndex()
+    .upsert(agent.record.id, chat.id, {
+      ownerId: chat.ownerId,
+      kind: 'scheduled',
+      title: chat.title || title || String(content || '').slice(0, 80),
+      agentVersion: agent.version,
+      activityAt: chat.createdAt || new Date().toISOString()
+    })
+    .catch(error =>
+      logger.warn('A scheduled run of an agent is not in its index', {
+        component: COMPONENT,
+        taskId: task.id,
+        error: error.message
+      })
+    );
+}
+
+/**
+ * How a run of an agent ended, from the answer it stored (`agentRun`), as the
+ * task's last run keeps it.
+ *
+ * @param {Object} repository - The chat store.
+ * @param {string} chatId
+ * @returns {Promise<{endState: string, result: string|null}|null>}
+ */
+async function agentEndOf(repository, chatId) {
+  try {
+    const stored = await repository.getMessages(chatId);
+    const messages = Array.isArray(stored?.messages) ? stored.messages : [];
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const message = messages[i];
+      if (message?.role !== 'assistant') continue;
+      // The end the agent reported, or the one its index records without one.
+      const { fallbackEnd } = await import('../../agents/agentRunEnd.js');
+      const end =
+        message.agentRun ||
+        fallbackEnd({ status: 'success', content: String(message.content || '') });
+      if (!end?.endState) return null;
+      return {
+        endState: end.endState,
+        result: typeof end.result === 'string' ? end.result.slice(0, 2000) : null
+      };
+    }
+  } catch (error) {
+    logger.warn('How a scheduled run of an agent ended could not be read', {
+      component: COMPONENT,
+      chatId,
+      error: error.message
+    });
+  }
+  return null;
 }
 
 /**
@@ -349,6 +495,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       chatId: task.activeRun.chatId,
       appId: task.appId,
       modelId: task.modelId || null,
+      ...(task.agentId ? { agentId: task.agentId } : {}),
       reason: null,
       usage: null,
       approval: null
@@ -524,7 +671,13 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
         'Chats cannot be stored right now'
       );
     }
-    const { app, integrationScopes, websearchEnabled } = await authorizeRun(task, user, language);
+    // App or agent as the run was queued: a run that waited for an approval
+    // keeps its target when the owner attached or detached an agent since.
+    const { app, agent, integrationScopes, websearchEnabled } = await authorizeRun(
+      { ...task, agentId: run.agentId || null },
+      user,
+      language
+    );
 
     // Messages: the instructions (first turn), or the stored conversation plus
     // the approval note (continuation).
@@ -558,19 +711,34 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     const staleTaskFiles = refreshed.filter(result => result.status === 'failed');
     messages = withTaskFiles(messages, await loadTaskPromptFiles(task.id));
 
+    // A run as an agent: a chat of that agent of kind `scheduled`, in its
+    // Chats tab, with the agent's own tools; the task's tool list is the app's.
+    if (agent && !continuation) {
+      await openAgentRunChat({
+        repository: chatRepository,
+        agent,
+        task,
+        run,
+        title: runTitle(task, run, language),
+        content
+      });
+    }
     const prep = await assembleTurn({
       chatService: service,
       principal: user,
-      request: {
-        appId: app.id,
-        modelId: task.modelId || undefined,
-        messages,
-        language,
-        chatId: run.chatId,
-        ...(Array.isArray(task.enabledTools) ? { enabledTools: task.enabledTools } : {}),
-        ...(typeof websearchEnabled === 'boolean' ? { websearchEnabled } : {}),
-        ...(integrationScopes ? { integrationScopes } : {})
-      }
+      request: agent
+        ? // The agent's app as resolved for the owner; the published apps do not hold it.
+          { appId: app.id, resolvedApp: app, messages, language, chatId: run.chatId }
+        : {
+            appId: app.id,
+            modelId: task.modelId || undefined,
+            messages,
+            language,
+            chatId: run.chatId,
+            ...(Array.isArray(task.enabledTools) ? { enabledTools: task.enabledTools } : {}),
+            ...(typeof websearchEnabled === 'boolean' ? { websearchEnabled } : {}),
+            ...(integrationScopes ? { integrationScopes } : {})
+          }
     });
     if (!prep.success) {
       const code = String(prep.error?.code || 'REQUEST_PREPARATION_FAILED');
@@ -593,6 +761,12 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       );
     }
     appendSystemNote(prepared.llmMessages, UNATTENDED_NOTE);
+    if (agent && !continuation) {
+      const previous = task.lastRun?.chatId
+        ? await agentEndOf(chatRepository, task.lastRun.chatId)
+        : null;
+      appendSystemNote(prepared.llmMessages, lastRunNote(task.lastRun, previous?.result || null));
+    }
     if (staleTaskFiles.length > 0) {
       appendSystemNote(
         prepared.llmMessages,
@@ -938,7 +1112,11 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
           );
       }
     }
+    // Only the end state: the answer stays in the owner's chat, out of the
+    // task and run documents that admins read.
+    const agentEnd = agent ? await agentEndOf(chatRepository, run.chatId) : null;
     return finish('succeeded', null, {
+      ...(agentEnd ? { agentEnd: { endState: agentEnd.endState } } : {}),
       ledgerRunIds,
       usage: sumUsage(addUsage(run.usage), composedUsage),
       watched

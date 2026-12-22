@@ -252,9 +252,25 @@ Memory belongs to an agent. A scheduled task keeps **Notes** instead; the two ar
   meantime, saving tells you so; reload the page and make your change again.
 - **Delete** removes the agent with its chats, its memory and all its versions. The dialog lists
   what goes, and you type the agent's name to confirm. This cannot be undone.
+  Scheduled tasks that run as the agent are not deleted: they are paused and use their app
+  again once you resume them.
 
 There is a limit to how many agents you can have (20 unless your administrator set another
 number). The **Agents** page says when you reached it.
+
+## Run an agent on a schedule
+
+A scheduled task can run as an agent: each run is a new chat of the agent with its instructions,
+tools and memory, and it knows how the last run ended.
+
+1. Open the task under **Scheduled**.
+2. Next to **Agent**, select **Run as an agent** and pick the agent.
+
+The agent's **Scheduled** tab lists your tasks that run as it, with how their last run ended. To
+stop, select **Detach** on the task; its next runs use its app again. See
+[Scheduled](scheduled-tasks.md#run-a-task-as-an-agent).
+
+![A scheduled task that runs as an agent](assets/screenshots/agents-scheduled-task.png)
 
 ## Share an agent
 
