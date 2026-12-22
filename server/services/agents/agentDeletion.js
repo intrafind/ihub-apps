@@ -126,6 +126,11 @@ export async function deleteAgentWithData(
     if ((await deleteEntries(entries)) === 0) break;
     entries = await chatIndex.list(agent.id);
   }
+  // What is left of the index under the agent: entries of other people's chats
+  // that stay in their history, copies keyed by person without an entry, and
+  // the note that the copy is complete. A failure stops the deletion while the
+  // agent still exists, so deleting it again finishes the cleanup.
+  if (typeof chatIndex.removeAgent === 'function') await chatIndex.removeAgent(agent.id);
   await (textIndex || getAgentChatTextIndex()).removeAgent(agent.id);
   await (memoryStore || getAgentMemoryStore()).remove(agent.id);
   // What the learning job found goes with the agent.

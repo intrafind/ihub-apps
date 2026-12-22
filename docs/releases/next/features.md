@@ -221,6 +221,9 @@ found, such as an IBAN. You can download the original of each attached file. You
 
 When notifications are on, the user is told about the decision in the bell.
 
+Business experts can review too: add reviewer groups and choose which requests each sees, by
+level, app or the user's group. Reviewers get no other admin rights.
+
 Another administrator decides your own requests. Every view and decision is in the audit log. The
 copy is deleted 30 days after the decision, or sooner when the user withdraws or deletes the chat.
 
@@ -1198,7 +1201,7 @@ An agent can now work **With a plan**. It first reads what it needs with tools t
 then writes its steps and what "done" means. The plan runs step by step, and a final check compares
 the result with it.
 
-- If you choose **Ask me to approve each plan before it runs**, the chat shows the plan with a cost estimate, and you choose **Approve**, **Request changes** or **Cancel**.
+- If you choose **Ask me to approve each plan before it runs**, the chat shows the plan with a cost estimate, and you choose **Approve**, **Request changes** or **Cancel**. The agent searches the web and uses connected systems only after you approve.
 - A plan can repeat steps for each item it found, ask you to choose between two ways, and call a tool directly. A loop that calls a tool needing approval asks you once, with every item listed.
 - While a plan runs, the agent can change the steps that have not started. Your approval covers these changes unless you switch that off; then the chat asks you again.
 - Scheduled runs of an agent that asks for approval wait for you each time.
@@ -1222,6 +1225,8 @@ instructions or a note for its memory when it saw the same thing in at least 3 r
 - An approved rule is a new version of the agent, so the version history undoes it.
 - Something critical is proposed after one run.
 - Chats that read web pages, documents or other outside content are never used.
+- Provided agents learn too: their publishers decide under **Admin → Agents**. They learn only rules,
+  never from what people wrote.
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-learn-from-its-runs)
 

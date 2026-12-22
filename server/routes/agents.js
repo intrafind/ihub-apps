@@ -84,6 +84,7 @@ import { isAgentId } from '../../shared/agentDefinition.js';
 import { AGENT_LEARNING_FEATURE, learningOf } from '../../shared/agentLearning.js';
 import { getAgentLessonStore, isLessonId } from '../services/agents/agentLessons.js';
 import { decideLesson, runLearningPass } from '../services/agents/learningJob.js';
+import { LESSON_ORDER, lessonApprovalSchema, lessonView } from '../services/agents/lessonView.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import runLog from '../services/loop/RunLog.js';
@@ -529,44 +530,6 @@ function audit(req, action, agent) {
     summary: `${action} agent ${agent.id} (version ${agent.version})`
   });
 }
-
-/** The body of approving a lesson: the text as the owner edited it, if they did. */
-const lessonApprovalSchema = z
-  .object({ text: z.string().max(2000).transform(stripHiddenCharacters).optional() })
-  .strict();
-
-/**
- * A lesson as its owner sees it: how often it was seen within the window, and
- * links only to the owner's own runs; the runs of others as a count.
- */
-function lessonView(lesson, learning, now = Date.now()) {
-  const from = now - learning.windowDays * 24 * 60 * 60 * 1000;
-  const recent = (lesson.evidence || []).filter(entry => Date.parse(entry.endedAt) >= from);
-  return {
-    id: lesson.id,
-    kind: lesson.kind,
-    text: lesson.text,
-    why: lesson.why || '',
-    critical: lesson.critical === true,
-    status: lesson.status,
-    seenInRuns: recent.length,
-    runsNeeded: learning.minRuns,
-    ownRuns: recent
-      .filter(entry => entry.own)
-      .slice(0, 10)
-      .map(entry => ({ chatId: entry.chatId, endedAt: entry.endedAt })),
-    othersRuns: recent.filter(entry => !entry.own).length,
-    firstSeenAt: lesson.firstSeenAt || null,
-    lastSeenAt: lesson.lastSeenAt || null,
-    proposedAt: lesson.proposedAt || null,
-    decidedAt: lesson.decidedAt || null,
-    ...(lesson.editedText ? { editedText: true } : {}),
-    ...(lesson.appliedVersion ? { appliedVersion: lesson.appliedVersion } : {})
-  };
-}
-
-/** Proposals first, then candidates, then decided lessons; newest first within each. */
-const LESSON_ORDER = { proposed: 0, candidate: 1, approved: 2, rejected: 3 };
 
 /**
  * @param {import('express').Express} app

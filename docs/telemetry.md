@@ -468,6 +468,12 @@ Workflows:
   `ihub.agent_learning.trigger` (`schedule`, `owner`, `other`); `ihub.agent.learning.duration`
   (seconds) with the same labels. Each pass has the span `agent_learning.pass`, a root span for
   the daily job. No agent, person or lesson text is a label or attribute.
+- `ihub.agent.chat_index.completions` - completions of the per-person copy of an agent's chat
+  list, by `ihub.agent_chat_index.outcome` (`completed`, `incomplete`: a document was unreadable
+  or a copy failed meanwhile, so lists keep reading the whole index; `failed`, `other`);
+  `ihub.agent.chat_index.duration` (seconds) with the same label. Each completion runs in the
+  background and has the root span `agent_chats.complete_person_index`. No agent, person or
+  chat is a label or attribute.
 - `ihub.hitl.wait.duration` - how long a workflow waited for a human decision before it resumed
   (measured by the process that paused it; a restart in between loses the measurement)
 
@@ -747,10 +753,11 @@ iHub product counters & gauges:
   level). Alert on a rising share of `timeout` and `error`: those messages take the default route.
   The call itself is a model call with purpose `routing-judge` and its own span
 - `ihub.routing.reviews` - counter of the approval requests of enforce mode, by
-  `routing.review_outcome`: `requested`, `approved`, `rejected` or `withdrawn`. A growing gap
+  `routing.review_outcome`: `requested`, `approved`, `rejected` or `withdrawn`; decisions also carry
+  `routing.decided_as`: `admin`, or `reviewer` for a member of a reviewer group. A growing gap
   between `requested` and the decisions means requests wait; many `approved` for one model suggest
   clearing it higher. Each step is also an audit entry (resource `modelRouting`), as is each time
-  an administrator opens the shared chat
+  someone opens the shared chat or downloads a file; reads and decisions record `actingAs` (`admin` or `reviewer`)
 - `ihub.routing.detector_errors` - counter of the turns whose sensitivity check failed; such a turn
   counts at least at the policy's `unsure.detectorError` level (an app or group minimum can raise
   it further). A rising count means the checks are broken

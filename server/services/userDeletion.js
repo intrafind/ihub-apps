@@ -867,6 +867,8 @@ export const USER_CLEANUP_STEPS = [
           await getAgentChatTextIndex().remove(agentId, chatId);
           if (await getAgentChatIndex().remove(agentId, chatId)) entriesRemoved += 1;
         }
+        // Copies keyed by the user whose entry is already gone.
+        await getAgentChatIndex().removeOfPersons(agentId, ownerIds);
       }
       const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
       const memoriesRemoved = await getAgentMemoryStore().removeOfMember(String(userId));
@@ -878,6 +880,16 @@ export const USER_CLEANUP_STEPS = [
       // Provided agents outlive the person who published or changed them; the
       // records of who did go.
       const actorsForgotten = await repository.forgetActor(String(userId));
+      // And of who decided the lessons of a provided agent.
+      const { getAgentLessonStore } = await import('./agents/agentLessons.js');
+      const { PROVIDED_OWNER_ID } = await import('./agents/AgentRepository.js');
+      let lessonDecidersForgotten = 0;
+      for (const agent of await repository.listOwned(PROVIDED_OWNER_ID)) {
+        lessonDecidersForgotten += await getAgentLessonStore().forgetDecider(
+          agent.id,
+          String(userId)
+        );
+      }
       return {
         removed,
         sharesDropped,
@@ -885,7 +897,8 @@ export const USER_CLEANUP_STEPS = [
         entriesRemoved,
         settingsRemoved,
         chatAccessRemoved,
-        actorsForgotten
+        actorsForgotten,
+        lessonDecidersForgotten
       };
     }
   },

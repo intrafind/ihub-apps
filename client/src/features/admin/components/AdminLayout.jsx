@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { isFullAdmin, isRoutingReviewerOnly } from '../utils/adminAccess';
 import { Outlet, useLocation } from 'react-router-dom';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -53,7 +54,11 @@ function AdminLayoutInner() {
   const location = useLocation();
   const { user } = useAuth();
   const mainRef = useRef(null);
-  const { showCheatsheet, setShowCheatsheet } = useAdminKeyboardShortcuts();
+  // A reviewer only opens Approval requests: no page search, no g + letter jumps.
+  const reviewerOnly = isRoutingReviewerOnly(user);
+  const { showCheatsheet, setShowCheatsheet } = useAdminKeyboardShortcuts({
+    navigation: !reviewerOnly
+  });
 
   const adminPages = platformConfig?.admin?.pages || {};
   const showAdminPage = key => adminPages[key] !== false;
@@ -61,9 +66,8 @@ function AdminLayoutInner() {
 
   // Content admins may not call the full-admin endpoint behind the banner
   // (same test as the sidebar's content-admin filtering).
-  const isContentAdminOnly = Boolean(
-    user?.permissions?.contentAdmin && !user?.permissions?.adminAccess && !user?.isAdmin
-  );
+  // Nor may reviewers of approval requests (#4515): the banners are for full admins.
+  const fullAdmin = isFullAdmin(user);
 
   // Note: content-admin filtering is handled in AdminSidebar;
   // we just need to provide all section IDs to SidebarProvider
@@ -91,19 +95,22 @@ function AdminLayoutInner() {
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <AdminSidebar />
 
+        {/* `relative`: an absolutely positioned descendant (an `sr-only` label far down
+            a long form) scrolls with this pane. Without it, the label stretches the
+            shell, and `scrollIntoView` then scrolls the whole shell away. */}
         <main
           ref={mainRef}
           id="admin-main-content"
-          className="flex-1 overflow-y-auto bg-gray-50 dark:bg-gray-950 focus:outline-hidden"
+          className="relative flex-1 overflow-y-auto bg-gray-50 dark:bg-gray-950 focus:outline-hidden"
           tabIndex={-1}
         >
           <AdminStorageAlert
-            enabled={!isContentAdminOnly}
+            enabled={fullAdmin}
             linkVisible={showAdminPage('system')}
             hidden={location.pathname.endsWith('/admin/system-resources')}
           />
           <AdminDemoAccountsAlert
-            enabled={!isContentAdminOnly}
+            enabled={fullAdmin}
             authLinkVisible={showAdminPage('auth')}
             usersLinkVisible={showAdminPage('users')}
           />
@@ -111,7 +118,7 @@ function AdminLayoutInner() {
         </main>
       </div>
 
-      <AdminCommandPalette />
+      {!reviewerOnly && <AdminCommandPalette entitySearch={fullAdmin} />}
       <AdminSecretRevealHost />
       <AdminShortcutsModal isOpen={showCheatsheet} onClose={() => setShowCheatsheet(false)} />
       <AdminConfigConflictNotice />

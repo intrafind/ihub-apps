@@ -638,7 +638,14 @@ describe('agent sharing: erasure reads the whole chat index', () => {
       docs.push({ data: { agentId, chatId: `c${i}`, ownerId: `other-${i}`, activityAt: '1' } });
     }
     docs.push({ data: { agentId, chatId: 'mine', ownerId: 'me', activityAt: '2' } });
+    // A store whose per-person copy is never complete: the index is scanned.
     const documents = {
+      async get() {
+        return null;
+      },
+      async put(_ns, _key, data) {
+        return { data };
+      },
       async list(_ns, { cursor, limit }) {
         const start = Number(cursor || 0);
         const end = start + limit;

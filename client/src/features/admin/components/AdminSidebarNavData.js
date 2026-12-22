@@ -481,3 +481,38 @@ export function contentAdminNavSections(sections) {
         : s
     );
 }
+
+/**
+ * The sidebar of a reviewer of approval requests (#4515): the requests and
+ * nothing else, under the AI workspace. A content admin who also reviews gets
+ * the entry next to their content pages.
+ *
+ * @param {Array<object>} sections - The sections the person sees otherwise ([] for a reviewer only)
+ * @param {Function} t - i18next t
+ * @returns {Array<object>}
+ */
+export function withRoutingReviewsNav(sections, t) {
+  const item = {
+    key: 'routingReviews',
+    label: t('admin.models.tabs.reviews', 'Approval requests'),
+    href: '/admin/routing-reviews',
+    activeFor: ['/admin/routing-reviews'],
+    icon: ClipboardDocumentCheckIcon,
+    visible: true
+  };
+  const workspace = sections.find(section => section.id === 'aiWorkspace');
+  if (workspace) {
+    return sections.map(section =>
+      section === workspace ? { ...section, items: [...section.items, item] } : section
+    );
+  }
+  return [
+    ...sections,
+    {
+      id: 'aiWorkspace',
+      label: t('admin.sidebar.sections.aiWorkspace', 'AI Workspace'),
+      icon: CpuChipIcon,
+      items: [item]
+    }
+  ];
+}

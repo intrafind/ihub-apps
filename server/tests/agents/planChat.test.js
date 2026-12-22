@@ -162,6 +162,60 @@ describe('the chat of an agent in planned mode', () => {
     assert.equal(beforeThePlan({}, tools).length, 2, 'an agent that decides its own steps');
   });
 
+  it('holds back what does the work while the plan needs approval', async () => {
+    const tools = [
+      'plan_set',
+      'finish_run',
+      'search_chats',
+      'read_chat',
+      'chat_files_read',
+      'knowledge_search',
+      'activate_skill',
+      'web-search',
+      'brave_search',
+      'read_url',
+      'crm:list',
+      'delegate',
+      'workflow:report'
+    ].map(id => ({ id, sideEffect: 'read' }));
+    tools.push({ id: 'ask_user', sideEffect: 'read', requiresUserInput: true });
+    const kept = beforeThePlan({ plannedMode: { id: 'agt', approvalRequired: true } }, tools);
+    assert.deepEqual(
+      kept.map(tool => tool.id),
+      [
+        'plan_set',
+        'finish_run',
+        'search_chats',
+        'read_chat',
+        'chat_files_read',
+        'knowledge_search',
+        'activate_skill',
+        'ask_user'
+      ]
+    );
+    assert.equal(
+      beforeThePlan({ plannedMode: { id: 'agt' } }, tools).length,
+      tools.length,
+      'without approval the agent looks around with every tool that reads'
+    );
+  });
+
+  it('marks the chat of an agent whose plans need approval, and says so in its prompt', async () => {
+    const assembled = async (planApproval, mode) =>
+      assembleAgentApp(await newAgent({ mode, planApproval }), {
+        owner: principal(ADA),
+        catalog: { integrations: [] }
+      }).app;
+    const asks = await assembled({ required: true, coversLaterChanges: true });
+    assert.equal(asks.plannedMode.approvalRequired, true);
+    assert.match(asks.system.en, /For every task, also one of a single step, call plan_set/);
+    assert.doesNotMatch(asks.system.en, /A question you can answer at once/);
+
+    const runs = await assembled({ required: false, coversLaterChanges: true });
+    assert.equal(runs.plannedMode.approvalRequired, undefined);
+    assert.match(runs.system.en, /A question you can answer at once/);
+  });
+
   it('is told to plan in its prompt while the feature is on', async () => {
     const agent = await newAgent();
     const assembled = () =>

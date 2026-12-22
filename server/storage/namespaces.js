@@ -219,6 +219,14 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   agentChats: 'agent-chats',
   /**
+   * The same entries as `agent-chats`, keyed
+   * `<agentId>__<digest of the chat owner>__<chatId>` and filed under the
+   * agent id, so one person's entries of an agent many people use are read
+   * without reading everyone's. `<agentId>__ready` notes that every entry of
+   * the agent has its copy.
+   */
+  agentChatsByPerson: 'agent-chats-by-person',
+  /**
    * The memory of an agent: what it keeps from one chat to the next, loaded
    * into every run. One document per agent, keyed and filed under its id.
    */
@@ -710,7 +718,9 @@ export const KEY_PREFIX_SEGMENTS = Object.freeze({
   /** `<runId>__<epoch>` and `<runId>__stop`: the claims of one job. */
   'run-claims': 1,
   /** `<scope>__<seq>` (scope `q_<hash>`): the versions of one principal's quota record. */
-  'run-admission': 1
+  'run-admission': 1,
+  /** `<agentId>__<digest of the person>__<chatId>`: one person's chats of one agent. */
+  'agent-chats-by-person': 2
 });
 
 /**
