@@ -5,6 +5,15 @@
  * The chats of an agent: an index beside the chat store.
  *
  *   `agent-chats/<agentId>__<chatId>`   title, kind, last end state, open items
+ *   `agent-chats-by-person/<agentId>__<digest of the chat owner>__<chatId>`
+ *                                       the same entry, listed per person
+ *
+ * An agent many people use (a provided or widely shared one) has many
+ * entries, and each person's feed lists only theirs. The second copy, keyed
+ * by the person, lets that list read one person's entries instead of all of
+ * the agent's. Entries written before the copy existed are copied once per
+ * agent in the background; until then the feed reads the whole index as
+ * before.
  *
  * An entry is written when the chat is created and again when one of its runs
  * ends, and removed with the chat. The agent's feed and the open items a run
@@ -17,15 +26,20 @@
  *
  * @module services/agents/agentChats
  */
+import { createHash } from 'node:crypto';
 import logger from '../../utils/logger.js';
 import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
+import { EtagMismatchError } from '../../storage/errors.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 
 const COMPONENT = 'AgentChats';
 
 /** Namespace of the index. */
 export const AGENT_CHATS_NAMESPACE = RUNTIME_NAMESPACES.agentChats;
+
+/** Namespace of the copy of the index keyed by the chat owner. */
+export const AGENT_CHATS_BY_PERSON_NAMESPACE = RUNTIME_NAMESPACES.agentChatsByPerson;
 
 /** The kinds of an agent chat. */
 export const AGENT_CHAT_KINDS = Object.freeze(['conversation', 'scheduled', 'handoff']);
@@ -43,10 +57,38 @@ const PAGE_SIZE = 200;
 const MAX_SCANNED = 5000;
 // Reading one person's entries of an agent many people use.
 const MAX_SCANNED_FOR_ONE = 100000;
+// Entries of an agent whose per-person copy is completed while a list waits.
+const INLINE_COMPLETION = 1000;
 
 /** The key of one entry. */
 export function entryKey(agentId, chatId) {
   return `${agentId}__${chatId}`;
+}
+
+/** The key prefix of one person's entries of one agent in the copy keyed by person. */
+export function personPrefix(agentId, ownerId) {
+  return `${agentId}__${shortDigest(ownerId)}__`;
+}
+
+/** 16 hex characters of a SHA-256: keys stay under the store's 100 characters. */
+function shortDigest(value) {
+  return createHash('sha256').update(String(value)).digest('hex').slice(0, 16);
+}
+
+// The longest chat id a key holds as it is; a longer one is held as a digest
+// (the entry itself names the chat).
+const CHAT_ID_IN_KEY = 40;
+
+/** The key of one entry in the copy keyed by person. */
+export function personEntryKey(agentId, ownerId, chatId) {
+  const chatPart =
+    String(chatId).length <= CHAT_ID_IN_KEY ? String(chatId) : `h${shortDigest(chatId)}`;
+  return `${personPrefix(agentId, ownerId)}${chatPart}`;
+}
+
+/** The key of the note that every entry of an agent has its copy. */
+function personIndexReadyKey(agentId) {
+  return `${agentId}__ready`;
 }
 
 /** Open items as stored: short texts, at most {@link MAX_OPEN_ITEMS}. */
@@ -85,6 +127,8 @@ export class AgentChatIndex {
    */
   constructor({ documents = null } = {}) {
     this.documents = documents || null;
+    // Agents whose per-person copy is being completed, and the promise of it.
+    this.completing = new Map();
   }
 
   isAvailable() {
@@ -136,6 +180,22 @@ export class AgentChatIndex {
     };
     if (next.result === undefined) delete next.result;
     const doc = await this.documents.put(AGENT_CHATS_NAMESPACE, key, next, { ownerId: agentId });
+    // The copy follows the entry: written after it, so a reader of the copy
+    // never sees a chat the index does not have yet.
+    if (current.ownerId && current.ownerId !== next.ownerId) {
+      await this.documents.delete(
+        AGENT_CHATS_BY_PERSON_NAMESPACE,
+        personEntryKey(agentId, current.ownerId, chatId)
+      );
+    }
+    if (next.ownerId) {
+      await this.documents.put(
+        AGENT_CHATS_BY_PERSON_NAMESPACE,
+        personEntryKey(agentId, next.ownerId, chatId),
+        next,
+        { ownerId: agentId }
+      );
+    }
     return doc?.data || next;
   }
 
@@ -172,6 +232,8 @@ export class AgentChatIndex {
     if (!this.isAvailable() || !isAgentId(agentId)) return [];
     const only = Array.isArray(ownerIds) ? new Set(ownerIds.map(String)) : null;
     if (only && only.size === 0) return [];
+    const completeCopy = Boolean(only && !complete && !(await this.personIndexReady(agentId)));
+    if (only && !complete && !completeCopy) return this.listOfPersons(agentId, [...only]);
     const found = [];
     // Without a cap for erasure; otherwise at most so many entries, read or kept.
     const foundCap = complete ? Infinity : MAX_SCANNED;
@@ -193,11 +255,117 @@ export class AgentChatIndex {
       }
       cursor = page.nextCursor;
     } while (cursor && found.length < foundCap && scanned < scanCap);
+    // Until the copy is complete, the whole index is read, and the copy is
+    // completed: right away for a small index, in the background otherwise.
+    if (completeCopy) {
+      if (!cursor && scanned <= INLINE_COMPLETION) await this.completePersonIndex(agentId);
+      else this.completePersonIndexInBackground(agentId);
+    }
     return found.sort((a, b) => String(b.activityAt).localeCompare(String(a.activityAt)));
   }
 
   /**
-   * Remove the entry of one chat.
+   * The entries of the given chat owners, from the copy keyed by person: only
+   * their entries are read, however many people use the agent.
+   *
+   * @param {string} agentId
+   * @param {string[]} ownerIds
+   * @returns {Promise<Object[]>}
+   */
+  async listOfPersons(agentId, ownerIds) {
+    const found = [];
+    for (const ownerId of ownerIds) {
+      let cursor = null;
+      do {
+        // By prefix alone: the store reads the one person's partition. With
+        // an owner filter it would read every entry of the agent.
+        const page = await this.documents.list(AGENT_CHATS_BY_PERSON_NAMESPACE, {
+          prefix: personPrefix(agentId, ownerId),
+          limit: PAGE_SIZE,
+          includeData: true,
+          ...(cursor ? { cursor } : {})
+        });
+        for (const doc of page.items) {
+          // The digest is not the authority: the entry names its agent and owner.
+          const data = doc?.data;
+          if (data && data.agentId === agentId && String(data.ownerId ?? '') === ownerId) {
+            found.push(data);
+          }
+        }
+        cursor = page.nextCursor;
+      } while (cursor && found.length < MAX_SCANNED);
+    }
+    return found
+      .sort((a, b) => String(b.activityAt).localeCompare(String(a.activityAt)))
+      .slice(0, MAX_SCANNED);
+  }
+
+  /**
+   * Whether every entry of the agent has its copy keyed by person.
+   *
+   * @param {string} agentId
+   * @returns {Promise<boolean>}
+   */
+  async personIndexReady(agentId) {
+    const doc = await this.documents.get(
+      AGENT_CHATS_BY_PERSON_NAMESPACE,
+      personIndexReadyKey(agentId)
+    );
+    return doc?.data?.ready === true;
+  }
+
+  /**
+   * Copy every entry of the agent that has an owner into the copy keyed by
+   * person, then note that the copy is complete. An entry written meanwhile
+   * writes its own copy; this one only creates a copy that is missing, so it
+   * never replaces a newer one with what it read before.
+   *
+   * @param {string} agentId
+   * @returns {Promise<number>} The copies created.
+   */
+  async completePersonIndex(agentId) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return 0;
+    let created = 0;
+    for (const entry of await this.list(agentId, { complete: true })) {
+      if (!entry.ownerId) continue;
+      try {
+        await this.documents.put(
+          AGENT_CHATS_BY_PERSON_NAMESPACE,
+          personEntryKey(agentId, entry.ownerId, entry.chatId),
+          entry,
+          { ownerId: agentId, etag: null }
+        );
+        created += 1;
+      } catch (error) {
+        if (!(error instanceof EtagMismatchError)) throw error;
+      }
+    }
+    await this.documents.put(
+      AGENT_CHATS_BY_PERSON_NAMESPACE,
+      personIndexReadyKey(agentId),
+      { ready: true, completedAt: new Date().toISOString() },
+      { ownerId: agentId }
+    );
+    return created;
+  }
+
+  /** {@link completePersonIndex}, once at a time per agent, without waiting for it. */
+  completePersonIndexInBackground(agentId) {
+    if (this.completing.has(agentId)) return;
+    const done = this.completePersonIndex(agentId)
+      .catch(error => {
+        logger.warn('The per-person index of an agent was not completed', {
+          component: COMPONENT,
+          agentId,
+          error: error.message
+        });
+      })
+      .finally(() => this.completing.delete(agentId));
+    this.completing.set(agentId, done);
+  }
+
+  /**
+   * Remove the entry of one chat, and its copy.
    *
    * @param {string} agentId
    * @param {string} chatId
@@ -205,11 +373,40 @@ export class AgentChatIndex {
    */
   async remove(agentId, chatId) {
     if (!this.isAvailable() || !isAgentId(agentId) || !chatId) return false;
-    return Boolean(await this.documents.delete(AGENT_CHATS_NAMESPACE, entryKey(agentId, chatId)));
+    const key = entryKey(agentId, chatId);
+    const ownerId = (await this.documents.get(AGENT_CHATS_NAMESPACE, key))?.data?.ownerId;
+    // The copy goes first: it never names a chat the index has lost.
+    if (ownerId) {
+      await this.documents.delete(
+        AGENT_CHATS_BY_PERSON_NAMESPACE,
+        personEntryKey(agentId, ownerId, chatId)
+      );
+    }
+    return Boolean(await this.documents.delete(AGENT_CHATS_NAMESPACE, key));
   }
 
   /**
-   * Remove every entry of one agent.
+   * Remove what is left of one person's copies of an agent's entries, also
+   * one whose entry is gone already: for erasure.
+   *
+   * @param {string} agentId
+   * @param {string[]} ownerIds
+   * @returns {Promise<number>}
+   */
+  async removeOfPersons(agentId, ownerIds) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return 0;
+    let removed = 0;
+    for (const ownerId of new Set((ownerIds || []).filter(Boolean).map(String))) {
+      removed += await this.documents.deletePrefix(
+        AGENT_CHATS_BY_PERSON_NAMESPACE,
+        personPrefix(agentId, ownerId)
+      );
+    }
+    return removed;
+  }
+
+  /**
+   * Remove every entry of one agent, and every copy.
    *
    * @param {string} agentId
    * @returns {Promise<number>}
@@ -218,6 +415,23 @@ export class AgentChatIndex {
     let removed = 0;
     for (const entry of await this.list(agentId, { complete: true })) {
       if (await this.remove(agentId, entry.chatId)) removed += 1;
+    }
+    // Copies left without an entry, and the note that the copy is complete:
+    // all filed under the agent.
+    if (this.isAvailable() && isAgentId(agentId)) {
+      let cursor = null;
+      const keys = [];
+      do {
+        const page = await this.documents.list(AGENT_CHATS_BY_PERSON_NAMESPACE, {
+          ownerId: agentId,
+          limit: PAGE_SIZE,
+          includeData: false,
+          ...(cursor ? { cursor } : {})
+        });
+        keys.push(...page.items.map(doc => doc.key));
+        cursor = page.nextCursor;
+      } while (cursor);
+      for (const key of keys) await this.documents.delete(AGENT_CHATS_BY_PERSON_NAMESPACE, key);
     }
     return removed;
   }
