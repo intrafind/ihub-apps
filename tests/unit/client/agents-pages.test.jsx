@@ -90,6 +90,13 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   default: () => null
 }));
 
+const mockAnnounce = jest.fn();
+jest.mock('../../../client/src/shared/announce/AnnouncerProvider', () => ({
+  __esModule: true,
+  AnnouncerProvider: ({ children }) => children,
+  useAnnounce: () => mockAnnounce
+}));
+
 jest.mock('react-i18next', () => {
   const { enT } = require('./helpers/i18nMock');
   return { useTranslation: () => ({ t: enT, i18n: { language: 'en' } }) };
@@ -420,6 +427,26 @@ describe('AgentEditorPage', () => {
     expect(within(panel).getByRole('option', { name: 'House model' })).toBeInTheDocument();
   });
 
+  it('tells a screen reader about every failed try, not only the first', async () => {
+    const said = text => mockAnnounce.mock.calls.filter(([value]) => value === text).length;
+    mockAnnounce.mockClear();
+    mockApi.fetchModels.mockRejectedValueOnce(new Error('down'));
+    mockApi.fetchModels.mockRejectedValueOnce(new Error('down'));
+    await renderAt('/agents/new');
+    expect(said('The models could not be loaded.')).toBe(1);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+    expect(said('The models could not be loaded.')).toBe(2);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+
+    mockFetchProjects.mockRejectedValueOnce(new Error('down'));
+    mockFetchProjects.mockRejectedValueOnce(new Error('down'));
+    cleanup();
+    await renderAt('/agents/new');
+    expect(said('Your projects could not be loaded.')).toBe(1);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+    expect(said('Your projects could not be loaded.')).toBe(2);
+  });
+
   it('says when the projects could not be loaded, and loads them again', async () => {
     mockFetchProjects.mockRejectedValueOnce(new Error('down'));
     await renderAt('/agents/new');
@@ -558,6 +585,18 @@ describe('AgentEditorPage', () => {
       workflowId: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa',
       revision: 4
     });
+  });
+
+  it('keeps the pinned version when the same workflow is picked again', async () => {
+    mockApi.fetchAgent.mockResolvedValue({
+      ...AGENT,
+      mode: 'fixed',
+      procedure: { workflowId: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa', revision: 2 }
+    });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    const panel = openPicker(/^Workflow/);
+    fireEvent.click(within(panel).getByRole('option', { name: 'Ticket digest' }));
+    expect(screen.getByText(/Uses version 2/)).toBeInTheDocument();
   });
 
   it('says so when the agent was changed elsewhere', async () => {

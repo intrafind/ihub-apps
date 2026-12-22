@@ -46,7 +46,8 @@ export function SelectPickerField({
       <SearchPicker
         sectionsOf={sectionsOf}
         selectedIds={chosen ? [chosen.id] : []}
-        onPick={onChange}
+        // Picking what is already chosen changes nothing.
+        onPick={picked => picked !== value && onChange(picked)}
         label={label}
         texts={texts}
         renderTrigger={({ triggerProps }) => (

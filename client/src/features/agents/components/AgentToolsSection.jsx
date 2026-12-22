@@ -41,9 +41,9 @@ export function agentSystemsOf(integrations) {
     .map(entry => ({ id: entry.id, label: entry.name || entry.id, actions: entry.actions }));
 }
 
-/** Loads a list once; `failed` says that it could not be loaded, `retry` loads it again. */
+/** Loads a list once; `failures` says how often in a row it could not be loaded, `retry` loads it again. */
 function useList(load, enabled = true) {
-  const [state, setState] = useState({ items: [], loaded: false, failed: false });
+  const [state, setState] = useState({ items: [], loaded: false, failures: 0 });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return undefined;
@@ -51,10 +51,12 @@ function useList(load, enabled = true) {
     load()
       .then(
         list =>
-          active &&
-          setState({ items: Array.isArray(list) ? list : [], loaded: true, failed: false })
+          active && setState({ items: Array.isArray(list) ? list : [], loaded: true, failures: 0 })
       )
-      .catch(() => active && setState({ items: [], loaded: false, failed: true }));
+      .catch(
+        () =>
+          active && setState(prev => ({ items: [], loaded: false, failures: prev.failures + 1 }))
+      );
     return () => {
       active = false;
     };
@@ -94,8 +96,9 @@ export default function AgentToolsSection({ form, set }) {
   );
   const projectsFull = linkedIds.length >= USER_APP_LIMITS.projects;
   const showProjects =
-    projectsOn && (projects.items.length > 0 || projects.failed || linkedIds.length > 0);
-  const showSystems = systems.length > 0 || integrations.failed || form.integrations.length > 0;
+    projectsOn && (projects.items.length > 0 || projects.failures > 0 || linkedIds.length > 0);
+  const showSystems =
+    systems.length > 0 || integrations.failures > 0 || form.integrations.length > 0;
 
   const switches = [
     { key: 'webSearch', label: t('agents.editor.webSearch') },
@@ -144,9 +147,10 @@ export default function AgentToolsSection({ form, set }) {
               />
             )}
           />
-          {projects.failed && (
+          {projects.failures > 0 && (
             <LoadFailed
               text={t('agents.editor.tools.projectsLoadFailed')}
+              failures={projects.failures}
               onRetry={projects.retry}
             />
           )}
@@ -163,9 +167,10 @@ export default function AgentToolsSection({ form, set }) {
             max={USER_APP_LIMITS.integrations}
             maxActions={USER_APP_LIMITS.integrationActions}
           />
-          {integrations.failed && (
+          {integrations.failures > 0 && (
             <LoadFailed
               text={t('agents.editor.tools.integrationsLoadFailed')}
+              failures={integrations.failures}
               onRetry={integrations.retry}
             />
           )}

@@ -449,7 +449,7 @@ export default function AgentEditorPage({ provided = false }) {
       (!editing && templates.some(entry => entry.id === searchParams.get(TEMPLATE_PARAM))) || false
   );
   const [models, setModels] = useState([]);
-  const [modelsFailed, setModelsFailed] = useState(false);
+  const [modelsFailures, setModelsFailures] = useState(0);
   const [modelsAttempt, setModelsAttempt] = useState(0);
   const [workflows, setWorkflows] = useState([]);
   const [groups, setGroups] = useState([]);
@@ -500,9 +500,9 @@ export default function AgentEditorPage({ provided = false }) {
       .then(list => {
         if (cancelled) return;
         setModels(Array.isArray(list) ? list : []);
-        setModelsFailed(false);
+        setModelsFailures(0);
       })
-      .catch(() => !cancelled && setModelsFailed(true));
+      .catch(() => !cancelled && setModelsFailures(count => count + 1));
     return () => {
       cancelled = true;
     };
@@ -832,9 +832,10 @@ export default function AgentEditorPage({ provided = false }) {
                       {t('agents.editor.modelWithoutTools')}
                     </p>
                   )}
-                  {modelsFailed && (
+                  {modelsFailures > 0 && (
                     <LoadFailed
                       text={t('agents.editor.modelsLoadFailed')}
+                      failures={modelsFailures}
                       onRetry={() => setModelsAttempt(value => value + 1)}
                     />
                   )}

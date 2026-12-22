@@ -11,15 +11,16 @@ import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
  *
  * @param {Object} props
  * @param {string} props.text
+ * @param {number} props.failures - How often it failed in a row: each time is said.
  * @param {() => void} props.onRetry
  */
-export default function LoadFailed({ text, onRetry }) {
+export default function LoadFailed({ text, failures, onRetry }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
   // Said through the page's one live region.
   useEffect(() => {
     announce(text);
-  }, [text, announce]);
+  }, [text, failures, announce]);
   return (
     <p className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-danger">
       {text}
