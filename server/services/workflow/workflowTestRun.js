@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { getExecutionRegistry } from './ExecutionRegistry.js';
 import { assertProjectInputs } from './projectNodes.js';
-import { startWorkflow } from './startWorkflow.js';
+import { startUnsavedWorkflow } from './startWorkflow.js';
 import { TEST_RUN_SOURCE } from './testRunSource.js';
 import { withRunLanguage } from './v2/runLanguage.js';
 
@@ -79,7 +79,7 @@ export function stepModelsOf(workflow) {
  */
 export async function startTestRun({ workflow, initialData = {}, language, user, engines = {} }) {
   await assertUsableProjectInputs(workflow, initialData, user);
-  const state = await startWorkflow(
+  const state = await startUnsavedWorkflow(
     workflow,
     withRunLanguage(workflow, initialData, language),
     { user, test: true },

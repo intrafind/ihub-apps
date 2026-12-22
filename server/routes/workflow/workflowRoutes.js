@@ -1003,12 +1003,6 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       if (stored) assertMayManageContent(req.user, 'workflows', id);
       const validation = validateWorkflow({ ...draft, id: stored ? id : UNSAVED_WORKFLOW_ID });
       if (!validation.success) throw invalidWorkflowError(validation);
-      if (engineKindOf(validation.data) !== 'v2') {
-        throw new ServiceError(
-          'WORKFLOW_FORMAT_UNSUPPORTED',
-          'Only a workflow of steps (schemaVersion 2) can be tested'
-        );
-      }
       const run = await startTestRun({
         workflow: validation.data,
         initialData: body.initialData,
