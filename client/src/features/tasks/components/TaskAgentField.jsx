@@ -50,6 +50,9 @@ export default function TaskAgentField({
   useEffect(() => {
     if (error) announce(error);
   }, [error, announce]);
+  useEffect(() => {
+    if (picking && loadFailed) announce(t('scheduledTasks.agent.loadFailed'));
+  }, [picking, loadFailed, announce, t]);
 
   const { user } = useAuth();
   // An admin may also let the task run as a provided agent with its own identity.
@@ -193,9 +196,7 @@ export default function TaskAgentField({
               </select>
             </div>
           ) : loadFailed ? (
-            <p role="alert" className="text-sm text-danger">
-              {t('scheduledTasks.agent.loadFailed')}
-            </p>
+            <p className="text-sm text-danger">{t('scheduledTasks.agent.loadFailed')}</p>
           ) : (
             <p className="text-sm text-fg-secondary">{t('scheduledTasks.agent.noAgents')}</p>
           )}
