@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -43,7 +43,7 @@ const ASSIGNED_TABS = Object.freeze(['upload', 'text', 'url', 'page', PROJECT_IT
  * forms of its own. React passes their submit on to the editor's all the same,
  * so it stops here.
  *
- * Mount it only while it is open, with stable `onAdd` and `onAddProject`.
+ * Mount it only while it is open.
  *
  * @param {Object} props
  * @param {string|null} props.taskId - The saved task, or null while it is created.
@@ -110,14 +110,20 @@ export default function TaskSourceDialog({
   // for another one), so it knows the task as it was when the dialog opened. A
   // whole project closes the dialog; the iFinder browser tracks its own adds.
   const [opened] = useState({ sources, projectIds });
+  // The callbacks change with every render of the editor, which a staged source
+  // causes while the dialog is open.
+  const callbacksRef = useRef(null);
+  callbacksRef.current = { onAdd, onAddProject };
 
   const api = useMemo(() => {
     let pageTitles = new Map();
     const addItem = body =>
-      onAdd(requestEntry(body, { language, displayName: pageTitles.get(body.ref?.pageId) }));
+      callbacksRef.current.onAdd(
+        requestEntry(body, { language, displayName: pageTitles.get(body.ref?.pageId) })
+      );
     return {
       addItem: (_projectId, body) => addItem(body),
-      uploadItem: (_projectId, { file }) => onAdd(fileEntry(file)),
+      uploadItem: (_projectId, { file }) => callbacksRef.current.onAdd(fileEntry(file)),
       fetchPages: async () => {
         const pages = await fetchPickerPages();
         pageTitles = new Map(pages.map(page => [page.id, localizedText(page.title, language)]));
@@ -140,7 +146,7 @@ export default function TaskSourceDialog({
       hasLinkedItem: hasProjectDocument,
       wholeProject: {
         only: projectsOnly,
-        add: onAddProject,
+        add: project => callbacksRef.current.onAddProject(project),
         blockedBy: project => {
           if (opened.projectIds.includes(project.id)) {
             return t('scheduledTasks.sources.projectAdded', 'The task already uses this project.');
@@ -171,7 +177,7 @@ export default function TaskSourceDialog({
       }),
       errorMessage: error => sourceErrorMessage(error, t)
     };
-  }, [taskId, onAdd, onAddProject, opened, projectsOnly, app, language, t]);
+  }, [taskId, opened, projectsOnly, app, language, t]);
 
   return createPortal(
     <div onSubmit={event => event.stopPropagation()}>

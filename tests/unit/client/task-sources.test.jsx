@@ -119,7 +119,7 @@ function Editor({ onChange, ...props }) {
       staged={staged}
       onStagedChange={setStaged}
       projectIds={projectIds}
-      onProjectIdsChange={setProjectIds}
+      onProjectIdsChange={ids => setProjectIds(ids)}
     />
   );
 }
@@ -337,6 +337,18 @@ describe('a task that does not exist yet', () => {
     expect(mockFiles.upload).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Remove Tone of voice' }));
     expect(state.staged).toEqual([]);
+  });
+});
+
+describe('the dialog while its editor renders again', () => {
+  it('keeps what it loaded', async () => {
+    const { rerender } = render(<Editor taskId={null} />);
+    const dialog = await openDialog();
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'Project' }));
+    await within(dialog).findByRole('option', { name: /Tender/ });
+    rerender(<Editor taskId={null} />);
+    await within(dialog).findByRole('option', { name: /Tender/ });
+    expect(mockApi.fetchProjects).toHaveBeenCalledTimes(1);
   });
 });
 
