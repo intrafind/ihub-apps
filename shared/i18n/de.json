@@ -3969,6 +3969,7 @@
       "limits": "Limits & Aufbewahrung",
       "announcements": "Ankündigungen",
       "guardrails": "Guardrails",
+      "agents": "Agenten",
       "opensearch": "OpenSearch"
     },
     "mcp": {
@@ -11951,6 +11952,48 @@
         }
       }
     },
+    "agents": {
+      "title": "Agenten",
+      "subtitle": "Agenten, die Sie Gruppen bereitstellen. Wer einen nutzt, führt ihn als sich selbst aus, mit eigenen Rechten, Chats und Gedächtnis.",
+      "new": "Agenten bereitstellen",
+      "loading": "Agenten werden geladen…",
+      "loadError": "Die Agenten konnten nicht geladen werden.",
+      "emptyTitle": "Noch keine bereitgestellten Agenten",
+      "emptyText": "Ein bereitgestellter Agent erscheint auf der Agenten-Seite aller Personen in den gewählten Gruppen. Sie nutzen ihn als sie selbst.",
+      "groups": "Für: {{groups}}",
+      "noGroups": "Noch keiner Gruppe gegeben",
+      "openFields": "Änderbar für Nutzer: {{fields}}",
+      "noOpenFields": "Nutzer können nichts ändern",
+      "edit": "Bearbeiten",
+      "editNamed": "{{name}} bearbeiten",
+      "deleteAction": "Löschen",
+      "deleteNamed": "{{name}} löschen",
+      "delete": {
+        "title": "Den Agenten „{{name}}“ löschen?",
+        "text": "Niemand kann den Agenten mehr nutzen.",
+        "memory": "Was Personen in seinem Gedächtnis haben und ihre eigenen Einstellungen werden gelöscht.",
+        "chats_one": "Die Chats von {{count}} Person bleiben in ihrem Chatverlauf.",
+        "chats_other": "Die Chats von {{count}} Personen bleiben in ihrem Chatverlauf.",
+        "tasks_one": "{{count}} geplante Aufgabe, die als dieser Agent läuft, wird pausiert.",
+        "tasks_other": "{{count}} geplante Aufgaben, die als dieser Agent laufen, werden pausiert.",
+        "confirm": "Agenten löschen"
+      }
+    },
+    "agentEditor": {
+      "newTitle": "Agenten bereitstellen",
+      "editTitle": "Bereitgestellten Agenten bearbeiten",
+      "backToList": "Zurück zu den bereitgestellten Agenten",
+      "runsAs": "Läuft als die Person, die ihn nutzt, mit ihren Rechten und Verbindungen",
+      "publishing": "Wer ihn nutzen kann",
+      "groups": "Gruppen",
+      "groupsHint": "Personen in diesen Gruppen finden den Agenten auf ihrer Agenten-Seite.",
+      "openFields": "Was Personen für sich ändern dürfen",
+      "openFieldsHint": "Eine Änderung gilt nur für die Person, die sie macht.",
+      "open": {
+        "model": "Modell",
+        "skills": "Skills nutzen"
+      }
+    },
     "modelRouting": {
       "coverage": {
         "description": "Die Modelle, die Automatisch auf jeder Stufe wählen darf, wie zuletzt gespeichert. Ein Modell geben Sie auf seiner eigenen Seite für eine Stufe frei.",
@@ -18227,6 +18270,19 @@
       "lastRun": "Letzter Lauf: {{state}}",
       "notRunYet": "Noch nicht gelaufen",
       "loadFailed": "Die geplanten Aufgaben konnten nicht geladen werden."
+    },
+    "provided": {
+      "label": "Bereitgestellt",
+      "heading": "Für Sie bereitgestellt",
+      "hint": "Agenten, die Ihre Organisation bereitstellt. Sie laufen als Sie, mit Ihren Rechten.",
+      "note": "Ihre Organisation stellt diesen Agenten bereit. Er läuft als Sie, mit Ihren Rechten, Chats und Ihrem Gedächtnis. Nur ein Admin kann ihn ändern.",
+      "settingsTitle": "Ihre Einstellungen",
+      "settingsHint": "Sie gelten nur für Ihre eigenen Chats mit diesem Agenten.",
+      "agentModel": "Modell des Agenten ({{name}})",
+      "save": "Meine Einstellungen speichern",
+      "saved": "Ihre Einstellungen wurden gespeichert.",
+      "saveFailed": "Ihre Einstellungen konnten nicht gespeichert werden.",
+      "loadFailed": "Ihre Einstellungen konnten nicht geladen werden."
     },
     "templates": {
       "title": "Mit einer Vorlage beginnen",

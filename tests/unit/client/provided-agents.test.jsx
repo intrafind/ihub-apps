@@ -1,0 +1,295 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Provided agents: people find them apart on the Agents page, labelled
+ * "Provided", and open them read-only with their own settings; Admin → Agents
+ * lists them with their groups, provides one through the agent form (groups,
+ * what people may change, no fixed workflow) and deletes one after saying
+ * what it touches.
+ */
+
+import '@testing-library/jest-dom';
+import { render, screen, act, fireEvent, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+
+const AGENT_ID = 'agt_' + 'c'.repeat(32);
+
+const API_NAMES = [
+  'fetchAgents',
+  'fetchAgent',
+  'createAgent',
+  'updateAgent',
+  'deleteAgent',
+  'fetchAgentChats',
+  'fetchAgentFeed',
+  'fetchAgentMemory',
+  'saveAgentMemory',
+  'fetchModels',
+  'fetchAgentShareTargets',
+  'updateAgentShares',
+  'fetchAgentSettings',
+  'saveAgentSettings',
+  'fetchProvidedAgents',
+  'fetchProvidedAgent',
+  'fetchProvidedAgentGroups',
+  'createProvidedAgent',
+  'updateProvidedAgent',
+  'deleteProvidedAgent',
+  'fetchScheduledTasksOfAgent'
+];
+const mockApi = Object.fromEntries(API_NAMES.map(name => [name, jest.fn()]));
+jest.mock('../../../client/src/api', () => {
+  const api = {};
+  for (const name of API_NAMES) api[name] = (...args) => mockApi[name](...args);
+  return { __esModule: true, ...api };
+});
+
+jest.mock('../../../client/src/api/userIntegrationsApi', () => ({
+  __esModule: true,
+  fetchUserIntegrations: () => Promise.resolve([])
+}));
+jest.mock('../../../client/src/api/endpoints/projects', () => ({
+  __esModule: true,
+  fetchProjects: () => Promise.resolve([])
+}));
+const mockFetchUserWorkflows = jest.fn(() => Promise.resolve({ items: [], nextCursor: null }));
+jest.mock('../../../client/src/api/endpoints/userWorkflows', () => ({
+  __esModule: true,
+  fetchUserWorkflows: (...args) => mockFetchUserWorkflows(...args)
+}));
+jest.mock('../../../client/src/api/endpoints/scheduledTasks', () => ({
+  __esModule: true,
+  fetchScheduledTasksOfAgent: () => Promise.resolve([])
+}));
+jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
+  __esModule: true,
+  default: () => ({ isEnabled: (key, fallback) => fallback })
+}));
+jest.mock('../../../client/src/pages/error/NotFound', () => ({
+  __esModule: true,
+  default: () => <div data-testid="not-found" />
+}));
+jest.mock('../../../client/src/shared/components/Icon', () => ({
+  __esModule: true,
+  default: () => null
+}));
+jest.mock('react-i18next', () => {
+  const { enT } = require('./helpers/i18nMock');
+  return { useTranslation: () => ({ t: enT, i18n: { language: 'en' } }) };
+});
+
+const AgentsPage = require('../../../client/src/features/agents/pages/AgentsPage').default;
+const AgentPage = require('../../../client/src/features/agents/pages/AgentPage').default;
+const AdminAgentsPage = require('../../../client/src/features/admin/pages/AdminAgentsPage').default;
+const AdminAgentEditorPage =
+  require('../../../client/src/features/admin/pages/AdminAgentEditorPage').default;
+
+function Where() {
+  const location = useLocation();
+  return <div data-testid="where">{location.pathname}</div>;
+}
+
+async function renderAt(path) {
+  await act(async () => {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/agents" element={<AgentsPage />} />
+          <Route path="/agents/:agentId" element={<AgentPage />} />
+          <Route path="/admin/agents" element={<AdminAgentsPage />} />
+          <Route path="/admin/agents/new" element={<AdminAgentEditorPage />} />
+          <Route path="/admin/agents/:agentId/edit" element={<AdminAgentEditorPage />} />
+          <Route path="*" element={<div />} />
+        </Routes>
+        <Where />
+      </MemoryRouter>
+    );
+  });
+}
+
+const PROVIDED = {
+  id: AGENT_ID,
+  name: 'Sales helper',
+  goal: 'Answer questions about our offers',
+  description: '',
+  instructions: '',
+  model: 'house-model',
+  tools: {},
+  skills: false,
+  version: 2,
+  access: 'provided',
+  provided: true,
+  runsAs: 'user',
+  canEdit: false,
+  canShare: false,
+  userSettableFields: ['model'],
+  owner: { id: '__provided__', name: 'Provided' },
+  activity: { lastActivityAt: null, openItems: 0, needsYou: 0 }
+};
+
+beforeEach(() => {
+  for (const fn of Object.values(mockApi)) fn.mockReset();
+  mockFetchUserWorkflows.mockClear();
+  mockApi.fetchModels.mockResolvedValue([
+    { id: 'house-model', name: 'House model' },
+    { id: 'fast-model', name: 'Fast model' }
+  ]);
+  mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
+  mockApi.fetchAgentChats.mockResolvedValue({ items: [], nextCursor: null });
+  mockApi.fetchAgentSettings.mockResolvedValue({ userSettableFields: ['model'], values: {} });
+  mockApi.fetchProvidedAgentGroups.mockResolvedValue([
+    { id: 'sales', name: 'Sales' },
+    { id: 'users', name: 'Users' }
+  ]);
+});
+
+describe('a provided agent for the people who use it', () => {
+  it('is listed apart as "Provided" and runs as the person', async () => {
+    mockApi.fetchAgents.mockResolvedValue({ items: [PROVIDED], limits: { maxAgentsPerUser: 0 } });
+    await renderAt('/agents');
+    const region = screen.getByRole('region', { name: 'Provided for you' });
+    const card = within(region).getByRole('listitem');
+    expect(card).toHaveTextContent('Provided');
+    expect(card).toHaveTextContent('Runs as you');
+    expect(screen.queryByTestId('agents-list')).not.toBeInTheDocument();
+  });
+
+  it("opens read-only and saves the person's own model", async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...PROVIDED });
+    mockApi.saveAgentSettings.mockResolvedValue({
+      userSettableFields: ['model'],
+      values: { model: 'fast-model' }
+    });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.getByTestId('agent-provided')).toHaveTextContent('Provided');
+    expect(screen.getByTestId('agent-member-note')).toHaveTextContent(
+      'Only an admin can change it'
+    );
+    expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+
+    const settings = screen.getByTestId('agent-user-settings');
+    const select = within(settings).getByLabelText('Model');
+    expect(
+      within(select).getByRole('option', { name: "The agent's model (House model)" })
+    ).toBeInTheDocument();
+    await act(async () => fireEvent.change(select, { target: { value: 'fast-model' } }));
+    await act(async () =>
+      fireEvent.click(within(settings).getByRole('button', { name: 'Save my settings' }))
+    );
+    expect(mockApi.saveAgentSettings).toHaveBeenCalledWith(AGENT_ID, { model: 'fast-model' });
+  });
+
+  it('leaves skills to the agent unless the person changed them', async () => {
+    const agent = { ...PROVIDED, userSettableFields: ['model', 'skills'] };
+    mockApi.fetchAgent.mockResolvedValue(agent);
+    mockApi.fetchAgentSettings.mockResolvedValue({
+      userSettableFields: ['model', 'skills'],
+      values: {}
+    });
+    mockApi.saveAgentSettings.mockResolvedValue({ userSettableFields: [], values: {} });
+    await renderAt(`/agents/${AGENT_ID}`);
+    const settings = screen.getByTestId('agent-user-settings');
+    await act(async () =>
+      fireEvent.change(within(settings).getByLabelText('Model'), {
+        target: { value: 'fast-model' }
+      })
+    );
+    await act(async () =>
+      fireEvent.click(within(settings).getByRole('button', { name: 'Save my settings' }))
+    );
+    expect(mockApi.saveAgentSettings).toHaveBeenLastCalledWith(AGENT_ID, { model: 'fast-model' });
+    await act(async () => fireEvent.click(within(settings).getByRole('switch')));
+    await act(async () =>
+      fireEvent.click(within(settings).getByRole('button', { name: 'Save my settings' }))
+    );
+    expect(mockApi.saveAgentSettings).toHaveBeenLastCalledWith(AGENT_ID, {
+      model: 'fast-model',
+      skills: true
+    });
+  });
+
+  it('shows no settings when the publisher left nothing open', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...PROVIDED, userSettableFields: [] });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.queryByTestId('agent-user-settings')).not.toBeInTheDocument();
+  });
+});
+
+describe('Admin → Agents', () => {
+  it('lists provided agents with their groups and what people may change', async () => {
+    mockApi.fetchProvidedAgents.mockResolvedValue([
+      { ...PROVIDED, access: { groups: [{ id: 'sales', name: 'Sales' }] } }
+    ]);
+    await renderAt('/admin/agents');
+    const row = screen.getByTestId('provided-agent-row');
+    expect(row).toHaveTextContent('Sales helper');
+    expect(row).toHaveTextContent('For: Sales');
+    expect(row).toHaveTextContent('People may change: Model');
+    expect(within(row).getByRole('link', { name: 'Edit Sales helper' })).toHaveAttribute(
+      'href',
+      `/admin/agents/${AGENT_ID}/edit`
+    );
+  });
+
+  it('invites to provide the first agent', async () => {
+    mockApi.fetchProvidedAgents.mockResolvedValue([]);
+    await renderAt('/admin/agents');
+    expect(screen.getByText('No provided agents yet')).toBeInTheDocument();
+  });
+
+  it('says what a delete touches before it deletes', async () => {
+    mockApi.fetchProvidedAgents.mockResolvedValue([
+      { ...PROVIDED, access: { groups: [{ id: 'sales', name: 'Sales' }] } }
+    ]);
+    mockApi.fetchProvidedAgent.mockResolvedValue({
+      ...PROVIDED,
+      counts: { people: 3, chats: 5, tasks: 1 }
+    });
+    mockApi.deleteProvidedAgent.mockResolvedValue();
+    await renderAt('/admin/agents');
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Sales helper' }))
+    );
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('The chats of 3 people stay in their chat history.');
+    expect(dialog).toHaveTextContent('1 scheduled task that runs as this agent is paused.');
+    await act(async () =>
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete agent' }))
+    );
+    expect(mockApi.deleteProvidedAgent).toHaveBeenCalledWith(AGENT_ID);
+    expect(screen.queryByTestId('provided-agent-row')).not.toBeInTheDocument();
+  });
+
+  it('provides an agent to groups with the fields people may change, and offers no workflow', async () => {
+    mockApi.createProvidedAgent.mockResolvedValue({ ...PROVIDED });
+    mockApi.fetchProvidedAgents.mockResolvedValue([]);
+    await renderAt('/admin/agents/new');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Provide an agent');
+    expect(screen.getByText(/Runs as the person who uses it/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Follow a workflow')).not.toBeInTheDocument();
+    expect(mockFetchUserWorkflows).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Sales helper' } });
+      fireEvent.change(screen.getByLabelText(/^Goal/), {
+        target: { value: 'Answer questions about our offers' }
+      });
+    });
+    const groups = screen.getByTestId('provided-agent-groups');
+    await act(async () => fireEvent.click(within(groups).getByLabelText('Sales')));
+    const open = screen.getByTestId('provided-agent-open-fields');
+    await act(async () => fireEvent.click(within(open).getByRole('switch', { name: 'Model' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createProvidedAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Sales helper',
+        access: { groups: ['sales'] },
+        userSettableFields: ['model']
+      })
+    );
+    expect(mockApi.createAgent).not.toHaveBeenCalled();
+    expect(screen.getByTestId('where')).toHaveTextContent('/admin/agents');
+  });
+});

@@ -18,10 +18,12 @@
  * @module services/agents/agentResolution
  */
 import configCache from '../../configCache.js';
+import { canUserAccessResource } from '../../utils/authorization.js';
 import logger from '../../utils/logger.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { mayUseAgents } from './agentAccess.js';
-import { getAgentRepository } from './AgentRepository.js';
+import { getAgentRepository, isProvidedAgent } from './AgentRepository.js';
+import { applyUserSettings, getAgentUserSettingsStore } from './agentUserSettings.js';
 import { getAgentMemoryStore } from './agentMemory.js';
 import { getAgentChatIndex } from './agentChats.js';
 import { assembleAgentApp } from '../run/assemble/fromAgent.js';
@@ -118,6 +120,11 @@ export function agentAccessFor(agent, user, { lookupOwner = lookupAgentOwner } =
   if (isAgentOwner(agent, user)) {
     return { permissions: agentPermissions(agent, user), owner: user };
   }
+  if (isProvidedAgent(agent)) {
+    // A provided agent runs as the person who uses it, with their rights.
+    const permissions = agentPermissions(agent, user, { groups: effectiveGroups(user) });
+    return { permissions, owner: permissions.canUse ? user : null };
+  }
   const info = lookupOwner(agent);
   const permissions = agentPermissions(agent, user, {
     groups: effectiveGroups(user),
@@ -126,7 +133,11 @@ export function agentAccessFor(agent, user, { lookupOwner = lookupAgentOwner } =
   return { permissions, owner: info.principal || null };
 }
 
-async function resolve(agentId, user, { repository, memoryStore, index, lookupOwner }) {
+async function resolve(
+  agentId,
+  user,
+  { repository, memoryStore, index, lookupOwner, settingsStore }
+) {
   if (!isAgentId(agentId) || !mayUseAgents(user)) return null;
   const repo = repository || getAgentRepository();
   if (!repo.isAvailable()) return null;
@@ -141,6 +152,8 @@ async function resolve(agentId, user, { repository, memoryStore, index, lookupOw
   const { permissions, owner } = agentAccessFor(agent, user, { lookupOwner });
   if (!permissions.canUse || !owner) return null;
   const member = !permissions.isOwner;
+  const provided = isProvidedAgent(agent);
+  if (provided) agent = await withUserSettings(agent, user, settingsStore);
 
   const chatOwnerIds = await chatOwnerIdsOf(user);
   const [memory, entries, chatOwnerId, catalog] = await Promise.all([
@@ -151,7 +164,7 @@ async function resolve(agentId, user, { repository, memoryStore, index, lookupOw
     (index || getAgentChatIndex()).list(agentId, { ownerIds: chatOwnerIds }).catch(() => []),
     chatOwnerIdOf(user),
     userAppCatalog({
-      owner: member ? owner : user,
+      owner: member && !provided ? owner : user,
       runner: user,
       content: { capabilities: { projects: agent.content?.tools?.projects || [] } }
     })
@@ -166,7 +179,8 @@ async function resolve(agentId, user, { repository, memoryStore, index, lookupOw
     );
   }
   const { app, capabilities, approval } = assembleAgentApp(agent, {
-    owner: member ? owner : user,
+    // A provided agent's owner is the person who runs it.
+    owner: member && !provided ? owner : user,
     ...(member ? { runner: user } : {}),
     catalog,
     memory,
@@ -185,6 +199,22 @@ async function resolve(agentId, user, { repository, memoryStore, index, lookupOw
       access: permissions.access
     }
   };
+}
+
+/**
+ * A provided agent with the person's own values for the fields its publisher
+ * left open: a model only while the person may still use it.
+ */
+async function withUserSettings(agent, user, settingsStore) {
+  const open = agent.userSettableFields || [];
+  if (open.length === 0) return agent;
+  const settings = await (settingsStore || getAgentUserSettingsStore())
+    .get(agent.id, String(user.id))
+    .catch(() => null);
+  if (!settings) return agent;
+  const usable = { ...settings };
+  if (usable.model && !canUserAccessResource(user, 'models', usable.model)) delete usable.model;
+  return { ...agent, content: applyUserSettings(agent.content, open, usable) };
 }
 
 /**

@@ -32,6 +32,34 @@
   "GET /api/admin/access/:type/:id/verdict": {
     "skipped": "its parent path is not a readable list"
   },
+  "GET /api/admin/agents": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/admin/agents/:agentId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/agents/:agentId/versions": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/agents/access-groups": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/admin/announcements": {
     "status": 403,
     "shape": {
@@ -5006,6 +5034,9 @@
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/agents/:agentId/memory": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/agents/:agentId/settings": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/agents/:agentId/versions": {

@@ -126,6 +126,10 @@ const AdminPromptEditPage = lazyWithRetry(
 );
 const AdminSkillsPage = lazyWithRetry(() => import('./features/admin/pages/AdminSkillsPage'));
 const AdminSkillEditPage = lazyWithRetry(() => import('./features/admin/pages/AdminSkillEditPage'));
+const AdminAgentsPage = lazyWithRetry(() => import('./features/admin/pages/AdminAgentsPage'));
+const AdminAgentEditorPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminAgentEditorPage')
+);
 const AdminWorkflowsPage = lazyWithRetry(() => import('./features/admin/pages/AdminWorkflowsPage'));
 const AdminWorkflowEditPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminWorkflowEditPage')
@@ -832,6 +836,21 @@ function App({ router = 'browser' } = {}) {
               <Route
                 path="skills/:skillName"
                 element={<LazyAdminRoute component={AdminSkillEditPage} />}
+              />
+            )}
+            {showAdminPage('agents') && (
+              <Route path="agents" element={<LazyAdminRoute component={AdminAgentsPage} />} />
+            )}
+            {showAdminPage('agents') && (
+              <Route
+                path="agents/new"
+                element={<LazyAdminRoute component={AdminAgentEditorPage} />}
+              />
+            )}
+            {showAdminPage('agents') && (
+              <Route
+                path="agents/:agentId/edit"
+                element={<LazyAdminRoute component={AdminAgentEditorPage} />}
               />
             )}
             {showAdminPage('projects') && (

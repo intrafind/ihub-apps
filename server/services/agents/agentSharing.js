@@ -18,6 +18,10 @@
  * - A member must also be allowed to use agents at all.
  * - Anonymous callers, OAuth clients, agents and third-party apps never hold
  *   or reach an agent; a personal API key reaches only its user's own agents.
+ * - A **provided agent** (published under Admin → Agents) reaches the people
+ *   in its access groups, stored as group shares. It belongs to nobody, so no
+ *   owner lookup suspends it: each person runs it as themselves. Nobody
+ *   changes it here; the admin routes do (`routes/admin/agentDefinitions.js`).
  *
  * Pure, except {@link lookupAgentOwner}, which reads `users.json` and the
  * group configuration through `resolveOwnerPrincipal`.
@@ -27,6 +31,7 @@
 import { canHoldAgents, isAgentsEnabled } from './agentAccess.js';
 import { sharePermissionFor } from '../prompts/userPromptAccess.js';
 import { resolveOwnerPrincipal } from '../scheduler/tasks/ownerPrincipal.js';
+import { isProvidedAgent } from './AgentRepository.js';
 import { isOwnerSnapshotStale } from '../userApps/userAppAccess.js';
 import { userAppSettings } from '../userApps/userAppSettings.js';
 import configCache from '../../configCache.js';
@@ -145,7 +150,7 @@ export function lookupAgentOwner(
  * @param {ReturnType<typeof lookupAgentOwner>} [context.owner] - The owner lookup; without it
  *   no share grants anything.
  * @returns {{canView: boolean, canUse: boolean, canEdit: boolean, canShare: boolean,
- *   canDelete: boolean, isOwner: boolean, access: 'owner'|'use'|null,
+ *   canDelete: boolean, isOwner: boolean, access: 'owner'|'use'|'provided'|null,
  *   suspended: null|'ownerInactive'|'ownerMayNotShare'}}
  *
  * @example
@@ -154,6 +159,7 @@ export function lookupAgentOwner(
  */
 export function agentPermissions(agent, user, { groups = [], owner = UNKNOWN_AGENT_OWNER } = {}) {
   if (!agent || !holdsAgents(user)) return NO_AGENT_ACCESS;
+  if (isProvidedAgent(agent)) return providedPermissions(agent, user, groups);
   const isOwner = String(agent.ownerId ?? '') === String(user.id);
   if (isOwner) {
     return {
@@ -184,5 +190,21 @@ export function agentPermissions(agent, user, { groups = [], owner = UNKNOWN_AGE
     isOwner: false,
     access: 'use',
     suspended
+  };
+}
+
+/** What the caller may do with a provided agent: use it while one of its access groups is theirs. */
+function providedPermissions(agent, user, groups) {
+  const shares = (agent.shares || []).filter(share => share?.type === 'group');
+  if (!sharePermissionFor({ shares }, user, groups)) return NO_AGENT_ACCESS;
+  return {
+    canView: true,
+    canUse: true,
+    canEdit: false,
+    canShare: false,
+    canDelete: false,
+    isOwner: false,
+    access: 'provided',
+    suspended: null
   };
 }
