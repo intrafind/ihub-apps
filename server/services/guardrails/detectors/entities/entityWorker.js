@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { parentPort } from 'node:worker_threads';
+import { performance } from 'node:perf_hooks';
 import { loadEntityModel } from './runner.js';
 import { modelVersion } from './modelInfo.js';
 
@@ -59,7 +60,15 @@ async function acquire(dir, expected) {
     models.delete(key);
     models.set(key, entry);
   } else {
-    entry = { loading: loadEntityModel(dir), users: 0, evicted: false, released: false };
+    entry = {
+      loading: loadEntityModel(dir),
+      users: 0,
+      evicted: false,
+      released: false,
+      // The job that loads the model reports how long the load took.
+      startedAt: performance.now(),
+      timed: false
+    };
     entry.loading.catch(() => {
       if (models.get(key) === entry) models.delete(key);
     });
@@ -70,21 +79,34 @@ async function acquire(dir, expected) {
   return entry;
 }
 
+/** How long the load took, once, for the job that started it. */
+function loadTime(entry) {
+  if (!entry || entry.timed) return undefined;
+  entry.timed = true;
+  return performance.now() - entry.startedAt;
+}
+
 parentPort.on('message', async ({ id, dir, text, version }) => {
   let entry = null;
+  let loadMs;
   try {
     entry = await acquire(dir, version);
-    const model = await entry.loading;
+    let model;
+    try {
+      model = await entry.loading;
+    } finally {
+      loadMs = loadTime(entry);
+    }
     // The files may have changed while the model loaded.
     if (version && (await modelVersion(dir)) !== version) {
       evict(`${dir}\n${version}`);
       throw Object.assign(new Error('The model files changed'), { code: 'MODEL_CHANGED' });
     }
     const found = await model.detect(text);
-    parentPort.postMessage({ id, ok: true, found, backend: model.backend });
+    parentPort.postMessage({ id, ok: true, found, backend: model.backend, loadMs });
   } catch (error) {
     const code = error?.name === 'ZodError' ? 'MODEL_INVALID' : error?.code || 'DETECT_FAILED';
-    parentPort.postMessage({ id, ok: false, error: { code } });
+    parentPort.postMessage({ id, ok: false, error: { code }, loadMs });
   } finally {
     if (entry) {
       entry.users -= 1;

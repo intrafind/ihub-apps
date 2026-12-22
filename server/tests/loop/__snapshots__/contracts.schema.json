@@ -3321,7 +3321,11 @@
                     "secret",
                     "word",
                     "custom",
-                    "flagged"
+                    "flagged",
+                    "name",
+                    "address",
+                    "organisation",
+                    "dateOfBirth"
                   ]
                 }
               },
@@ -3340,7 +3344,11 @@
                     "secret",
                     "word",
                     "custom",
-                    "flagged"
+                    "flagged",
+                    "name",
+                    "address",
+                    "organisation",
+                    "dateOfBirth"
                   ]
                 },
                 "additionalProperties": {
@@ -7387,7 +7395,11 @@
                     "secret",
                     "word",
                     "custom",
-                    "flagged"
+                    "flagged",
+                    "name",
+                    "address",
+                    "organisation",
+                    "dateOfBirth"
                   ]
                 }
               },
@@ -7406,7 +7418,11 @@
                     "secret",
                     "word",
                     "custom",
-                    "flagged"
+                    "flagged",
+                    "name",
+                    "address",
+                    "organisation",
+                    "dateOfBirth"
                   ]
                 },
                 "additionalProperties": {

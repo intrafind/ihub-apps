@@ -10930,7 +10930,8 @@
         "regex": "Own pattern",
         "wordlist": "Word list",
         "secrets": "Secrets",
-        "webhook": "Check service"
+        "webhook": "Check service",
+        "entities": "Entity model"
       },
       "applies": {
         "platform": "Platform",
@@ -11141,7 +11142,22 @@
         "webhookUnavailable": "A check service works with Observe, Warn or Block, on messages and tools, not on answers.",
         "webhookLimit": "A guardrail asks at most {{count}} check services.",
         "stageWebhookHint": "A check service checks what is sent, not answers while they stream.",
-        "maskWebhookHint": "Not with a check service: it says where it found something, not what to put there."
+        "maskWebhookHint": "Not with a check service: it says where it found something, not what to put there.",
+        "entities": "Entity model",
+        "entitiesHelp": "A model on this server finds names, addresses, organisations and dates of birth that no pattern describes. It reads each text in about 0.1 to 1 second.",
+        "removeEntities": "Remove the entity model",
+        "entitiesModel": "Model",
+        "entitiesChoose": "Choose a model",
+        "entitiesMissing": "This model is not installed. Until it is, the guardrail fails as set under \"If the check fails or runs out of time\".",
+        "entitiesModelHelp": "Models you installed.",
+        "entitiesTimeout": "Wait at most (ms)",
+        "entitiesTimeoutHelp": "Between 200 and 30,000 ms; 5,000 when empty. A late answer counts as a failed check.",
+        "entitiesKinds": "Find",
+        "entitiesMinScore": "Minimum confidence",
+        "entitiesMinScoreHelp": "From 0 to 1. Higher finds less, with fewer mistakes. Empty uses the model's own minimum. The evaluation shows the effect of each value.",
+        "addEntities": "Add an entity model",
+        "entitiesUnavailable": "An entity model checks messages and tools, not answers.",
+        "stageEntitiesHint": "An entity model checks what is sent, not answers while they stream."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -11394,6 +11410,49 @@
           "hint": "The model gives each finding a confidence between 0 and 1. If only findings at or above a minimum count, fewer are invented and more are missed.",
           "minimum": "Minimum confidence",
           "modelMinimum": "This model passes on only findings at or above {{minimum}}, so lower minimums were not measured."
+        }
+      },
+      "entityModels": {
+        "title": "Entity models",
+        "manage": "Manage entity models",
+        "subtitle": "Models that find names, addresses, organisations and dates of birth in text, on this server. A guardrail uses one with \"Add an entity model\". iHub downloads a model only when you install it, and checks every file against a pinned checksum.",
+        "loadError": "The models could not be loaded",
+        "installStarted": "Downloading {{name}}. You can leave this page.",
+        "removed": "{{name}} was removed.",
+        "licence": "Licence: {{licence}}",
+        "source": "Model page",
+        "trainingData_one": "Trained on {{count}} data set",
+        "trainingData_other": "Trained on {{count}} data sets",
+        "usedBy_one": "Used by {{count}} guardrail",
+        "usedBy_other": "Used by {{count}} guardrails",
+        "missingHelp": "A guardrail names this model, but it is not installed. The guardrail fails as set under \"If the check fails or runs out of time\".",
+        "progress": "Download",
+        "install": "Install",
+        "retry": "Try again",
+        "remove": "Remove",
+        "dismiss": "Dismiss",
+        "inUse": "Guardrails use this model. Change them first.",
+        "placeHelp": "Another model, or an NER service you run: place its folder under contents/data/entity-models/. The evaluation measures any model before you use it.",
+        "removeTitle": "Remove this model?",
+        "removeMessage": "The files of {{name}} are deleted. You can install it again later.",
+        "state": {
+          "available": "Not installed",
+          "installing": "Installing",
+          "installed": "Installed",
+          "failed": "Install failed",
+          "missing": "Missing"
+        },
+        "origin": {
+          "catalogue": "Offered by iHub",
+          "placed": "Placed by hand",
+          "service": "NER service",
+          "missing": "Not found"
+        },
+        "error": {
+          "CHECKSUM_MISMATCH": "A file differs from the one iHub expects, so nothing was installed. Try again later.",
+          "SIZE_MISMATCH": "A file has another size than iHub expects, so nothing was installed. Try again later.",
+          "DOWNLOAD_FAILED": "The download failed. Check the proxy settings and try again.",
+          "WRITE_FAILED": "The files could not be stored. Check the free disk space and try again."
         }
       }
     },
@@ -16372,7 +16431,11 @@
       "secret": "a key or password of this installation",
       "word": "a listed word",
       "custom": "content that matches a rule",
-      "flagged": "content your organization's check service flagged"
+      "flagged": "content your organization's check service flagged",
+      "name": "a person's name",
+      "address": "an address",
+      "organisation": "the name of an organisation",
+      "dateOfBirth": "a date of birth"
     },
     "dialog": {
       "warningTitle": "Check your message before you send it",
@@ -16417,7 +16480,15 @@
       "custom_one": "{{count}} match of a rule",
       "custom_other": "{{count}} matches of a rule",
       "flagged_one": "{{count}} passage your check service flagged",
-      "flagged_other": "{{count}} passages your check service flagged"
+      "flagged_other": "{{count}} passages your check service flagged",
+      "name_one": "{{count}} name",
+      "name_other": "{{count}} names",
+      "address_one": "{{count}} address",
+      "address_other": "{{count}} addresses",
+      "organisation_one": "{{count}} organisation",
+      "organisation_other": "{{count}} organisations",
+      "dateOfBirth_one": "{{count}} date of birth",
+      "dateOfBirth_other": "{{count}} dates of birth"
     },
     "composer": {
       "found": "Looks like: {{found}}"
@@ -16433,7 +16504,11 @@
       "secret": "keys or passwords of this installation",
       "word": "listed words",
       "custom": "values that match a rule",
-      "flagged": "passages your check service flagged"
+      "flagged": "passages your check service flagged",
+      "name": "names of people",
+      "address": "addresses",
+      "organisation": "names of organisations",
+      "dateOfBirth": "dates of birth"
     }
   },
   "apiErrors": {
@@ -16488,6 +16563,10 @@
     "GUARDRAIL_WARNING": "This message may contain information a content rule of your organization asks you to check.",
     "GUARDRAIL_CONFIRMATION_INVALID": "Your confirmation has expired or does not match the message. Send the message again.",
     "GUARDRAIL_REASON_REQUIRED": "Say why you send this message anyway.",
+    "ENTITY_MODEL_NOT_FOUND": "There is no entity model with this name.",
+    "ENTITY_MODEL_EXISTS": "This entity model is installed already.",
+    "ENTITY_MODEL_INSTALLING": "This entity model is being installed. Wait until it is done.",
+    "ENTITY_MODEL_IN_USE": "Guardrails use this entity model. Change them first.",
     "CHAT_SHARING_UNAVAILABLE": "Chat sharing is not available right now.",
     "ARTIFACT_SHARING_DISABLED": "Sharing single artifacts is not allowed here.",
     "SHARE_MODE_DISABLED": "This kind of link is not allowed here.",

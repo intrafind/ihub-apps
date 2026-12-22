@@ -129,7 +129,7 @@ describe('webhook detector: configuration', () => {
   it('never turns on the browser check for a guardrail with only server detectors', () => {
     const result = parse({}, { browser: { enabled: true, mode: 'test' } });
     assert.equal(result.success, false);
-    assert.match(result.error.issues[0].message, /asked by the server only/);
+    assert.match(result.error.issues[0].message, /run on the server only/);
   });
 
   it('allows at most three check services', () => {

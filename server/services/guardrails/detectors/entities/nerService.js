@@ -21,6 +21,7 @@
  */
 import { httpFetch } from '../../../../utils/httpConfig.js';
 import { joinSameKind, parseLabel } from '../../../../../shared/guardrails/entities/decode.js';
+import { dropCommonNouns } from '../../../../../shared/guardrails/entities/postprocess.js';
 
 const DEFAULT_MAX_CHARS = 2000;
 const TIMEOUT_MS = 30_000;
@@ -125,5 +126,5 @@ export async function detectWithService(info, text, { signal } = {}) {
     }
   }
   spans.sort((a, b) => a.start - b.start || a.end - b.end);
-  return joinSameKind(spans, text);
+  return dropCommonNouns(text, joinSameKind(spans, text));
 }

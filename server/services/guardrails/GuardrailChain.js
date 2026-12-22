@@ -26,6 +26,7 @@ import { getInstallationSecrets } from './detectors/secrets.js';
 import { runChain } from './runChain.js';
 import { runCustomRegex } from './detectors/customRegex.js';
 import { resolveApplicable } from './guardrailConfig.js';
+import { withEntities } from './detectors/entities/entityDetection.js';
 
 /**
  * @typedef {Object} GuardrailPart
@@ -58,7 +59,7 @@ import { resolveApplicable } from './guardrailConfig.js';
  * @param {boolean} [params.unattended=false] - Nobody can answer a warning
  * @param {Object[]} [params.guardrails] - Applicable guardrails; resolved when omitted
  * @param {boolean} [params.exhaustive=false] - Run every guardrail, also after a block
- * @param {Object} [deps] - For tests: `secrets()`, `runRegex()`
+ * @param {Object} [deps] - `entities` (`EntityLookup#find`); for tests `secrets()`, `runRegex()`
  * @returns {{verdict: string, results: GuardrailResult[], durationMs: number}}
  */
 export function checkText(
@@ -80,7 +81,28 @@ export function checkText(
     unattended,
     exhaustive,
     secrets: deps.secrets ?? getInstallationSecrets,
-    runRegex: deps.runRegex ?? runCustomRegex
+    runRegex: deps.runRegex ?? runCustomRegex,
+    entities: deps.entities ?? null
   });
   return { verdict, results, durationMs: performance.now() - started };
+}
+
+/**
+ * {@link checkText} with what entity models find (#4434): the models read the
+ * texts first, then the chain runs. Without a guardrail that reads with an
+ * entity model it is {@link checkText} in a promise.
+ *
+ * @param {Object} params - As {@link checkText}
+ * @param {Object} [deps] - As {@link checkText}
+ * @param {{signal?: AbortSignal}} [options]
+ * @returns {Promise<{verdict: string, results: GuardrailResult[], durationMs: number}>}
+ */
+export function checkTextWithEntities(params, deps = {}, { signal } = {}) {
+  const { stage, user = null, appId = null, modelId = null } = params;
+  const guardrails = params.guardrails ?? resolveApplicable({ stage, user, appId, modelId });
+  return withEntities(
+    guardrails,
+    lookup => checkText({ ...params, guardrails }, { ...deps, entities: lookup?.find ?? null }),
+    { signal }
+  );
 }

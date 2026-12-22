@@ -62,9 +62,10 @@ Some things to know when you read the numbers:
 Patterns cannot find names and addresses. An entity model can. Before a guardrail uses one, measure
 it here on the same sample texts.
 
-iHub ships no entity model and downloads none. You choose the model, and its licence is your
-decision. Put it on the server in its own folder under `contents/data/entity-models/`, for example
-`contents/data/entity-models/eu-pii/`. The folder name is the model's id: lowercase letters,
+The Docker image holds no entity model. Install the model iHub offers under **Admin → Platform →
+Guardrails → Entity models** (see [Content Guardrails](guardrails.md#find-names-and-addresses-with-an-entity-model)),
+or place another one yourself; its licence is then your decision. Put it on the server in its own
+folder under `contents/data/entity-models/`, for example `contents/data/entity-models/eu-pii/`. The folder name is the model's id: lowercase letters,
 digits, dots, hyphens and underscores.
 
 **A model file.** The folder holds the model in ONNX format and its tokenizer:
@@ -169,9 +170,14 @@ characters, on the same CPU:
 
 **Result:** PrivAiTe PII MiniLM meets every bar except speed. With the native runtime it comes
 close (90 ms on 2 threads of this slow CPU); a current server CPU or a GPU should reach 50 ms. If
-you use it, name the training data sets as their licences ask (CC-BY-4.0 needs attribution). The
-Davlan models find no addresses, and their training data allows research use only. iHub ships none
-of these models.
+you use it, name the training data sets as their licences ask (CC-BY-4.0 needs attribution); its
+`NOTICE` file does. It is the model iHub offers to install. The Davlan models find no addresses, and
+their training data allows research use only.
+
+iHub drops a single German noun that is also a common surname, such as Koch or Fischer, as a name
+unless a title such as Herr or Frau comes before it. Evaluations and guardrails both apply this
+rule. The numbers above were measured before it; no name in the shipped sample texts is such a
+single word, so the rule can only raise precision there.
 
 ## Act on a result
 

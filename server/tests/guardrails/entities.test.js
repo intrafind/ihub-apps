@@ -1,0 +1,437 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Entity models in guardrails (#4434 slices 4 and 5): the lookup the
+ * synchronous chain reads, the rounds that have the model read what the chain
+ * asked for, the chain and the masking with an entity detector, the schema's
+ * limits, the German surname rule, and installing a model from the catalogue
+ * with its checksums.
+ */
+import { after, afterEach, before, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { checkText } from '../../services/guardrails/GuardrailChain.js';
+import { compileGuardrail } from '../../services/guardrails/guardrailConfig.js';
+import { guardrailSchema } from '../../validators/guardrailsConfigSchema.js';
+import { maskToolArguments } from '../../services/guardrails/pseudonymizer.js';
+import {
+  ENTITIES_PENDING,
+  EntityLookup,
+  entityKey,
+  findingsOfSpans
+} from '../../services/guardrails/detectors/entities/entityLookup.js';
+import {
+  resetEntityDetection,
+  withEntities
+} from '../../services/guardrails/detectors/entities/entityDetection.js';
+import { _setEntityModelsDirForTests } from '../../services/guardrails/detectors/entities/modelInfo.js';
+import {
+  listModelStates,
+  removeModel,
+  startInstall
+} from '../../services/guardrails/detectors/entities/entityModelStore.js';
+import { ENTITY_MODEL_CATALOGUE } from '../../services/guardrails/detectors/entities/catalogue.js';
+import { dropCommonNouns } from '../../../shared/guardrails/entities/postprocess.js';
+
+const noSecrets = { secrets: () => [], runRegex: undefined };
+
+function guardrail(overrides = {}) {
+  return compileGuardrail(
+    guardrailSchema.parse({
+      id: 'people',
+      name: { en: 'People' },
+      stages: ['input'],
+      detectors: [{ type: 'entities', model: 'stub' }],
+      action: 'block',
+      message: { en: 'Names are not sent.' },
+      appliesTo: { platform: true },
+      ...overrides
+    })
+  );
+}
+
+describe('EntityLookup', () => {
+  const detector = { type: 'entities', model: 'm' };
+
+  it('notes a text it has not read and asks for another round', () => {
+    const lookup = new EntityLookup();
+    assert.throws(() => lookup.find(detector, 'Anna'), { code: ENTITIES_PENDING });
+    assert.deepEqual(lookup.missingList(), [{ model: 'm', text: 'Anna' }]);
+    assert.deepEqual(lookup.find(detector, ''), []);
+  });
+
+  it("reports the model's failure as the detector's", () => {
+    const table = new Map([[entityKey('m', 'x'), { error: 'GUARDRAIL_TIMEOUT' }]]);
+    assert.throws(() => new EntityLookup(table).find(detector, 'x'), { code: 'GUARDRAIL_TIMEOUT' });
+  });
+
+  it('keeps only the kinds and confidence the detector asks for', () => {
+    const spans = [
+      { start: 0, end: 4, kind: 'name', score: 0.9 },
+      { start: 5, end: 9, kind: 'name', score: 0.4 },
+      { start: 10, end: 14, kind: 'address', score: 0.99 }
+    ];
+    const found = findingsOfSpans({ kinds: ['name'], minScore: 0.5 }, spans);
+    assert.deepEqual(found, [{ kind: 'name', detector: 'entities', start: 0, end: 4, score: 0.9 }]);
+  });
+
+  it('travels to the check thread as plain data', () => {
+    const table = new Map([
+      [entityKey('m', 'Anna'), { spans: [{ start: 0, end: 4, kind: 'name' }] }]
+    ]);
+    const copy = EntityLookup.fromJSON(JSON.parse(JSON.stringify(new EntityLookup(table))));
+    assert.equal(copy.find(detector, 'Anna').length, 1);
+  });
+});
+
+describe('German nouns that are also surnames', () => {
+  it('keeps "Herr Koch" and drops "vom Koch"', () => {
+    const text = 'Herr Koch hat das Rezept vom Koch.';
+    const second = text.lastIndexOf('Koch');
+    const spans = [
+      { start: 5, end: 9, kind: 'name', score: 0.9 },
+      { start: second, end: second + 4, kind: 'name', score: 0.8 }
+    ];
+    assert.deepEqual(
+      dropCommonNouns(text, spans).map(span => span.start),
+      [5]
+    );
+  });
+
+  it('keeps a two-word name and other kinds', () => {
+    const text = 'Anna Koch wohnt in der Bäckerstraße.';
+    const spans = [
+      { start: 0, end: 9, kind: 'name' },
+      { start: 23, end: 35, kind: 'address' }
+    ];
+    assert.equal(dropCommonNouns(text, spans).length, 2);
+  });
+});
+
+describe('the schema of an entity detector', () => {
+  const parse = overrides =>
+    guardrailSchema.safeParse({
+      id: 'people',
+      name: { en: 'People' },
+      stages: ['input'],
+      detectors: [{ type: 'entities', model: 'stub' }],
+      action: 'block',
+      message: { en: 'No.' },
+      appliesTo: { platform: true },
+      ...overrides
+    });
+
+  it('accepts kinds, a minimum and a time limit', () => {
+    const result = parse({
+      detectors: [
+        { type: 'entities', model: 'stub', kinds: ['name'], minScore: 0.6, timeoutMs: 1000 }
+      ]
+    });
+    assert.equal(result.success, true);
+  });
+
+  it('refuses answers, two models, unknown kinds and the browser', () => {
+    assert.equal(parse({ stages: ['output'] }).success, false);
+    assert.equal(
+      parse({
+        detectors: [
+          { type: 'entities', model: 'a' },
+          { type: 'entities', model: 'b' }
+        ]
+      }).success,
+      false
+    );
+    assert.equal(
+      parse({ detectors: [{ type: 'entities', model: 'a', kinds: ['email'] }] }).success,
+      false
+    );
+    assert.equal(parse({ detectors: [{ type: 'entities', model: '../x' }] }).success, false);
+    assert.equal(parse({ browser: { enabled: true, mode: 'test' } }).success, false);
+  });
+
+  it('may mask', () => {
+    assert.equal(parse({ action: 'mask', stages: ['input'] }).success, true);
+  });
+});
+
+describe('a guardrail with an entity model', () => {
+  let service;
+  let root;
+  const requests = [];
+
+  before(async () => {
+    service = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', chunk => (body += chunk));
+      req.on('end', () => {
+        const { data } = JSON.parse(body);
+        requests.push(data.text);
+        const entities = [];
+        for (const match of data.text.matchAll(/Anna Berg/g)) {
+          entities.push({ entity: 'PER', score: 0.97, start: match.index, end: match.index + 9 });
+        }
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ data: { entities } }));
+      });
+    });
+    await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entities-'));
+    await fs.mkdir(path.join(root, 'stub'));
+    await fs.writeFile(
+      path.join(root, 'stub', 'labels.json'),
+      JSON.stringify({
+        name: 'Stub',
+        kinds: { PER: 'name' },
+        service: { url: `http://127.0.0.1:${service.address().port}`, model: 'stub' }
+      })
+    );
+    _setEntityModelsDirForTests(root);
+  });
+
+  afterEach(() => {
+    requests.length = 0;
+    resetEntityDetection();
+  });
+
+  after(async () => {
+    _setEntityModelsDirForTests(null);
+    resetEntityDetection();
+    service.close();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  const check = (guardrails, text) =>
+    withEntities(guardrails, lookup =>
+      checkText(
+        { stage: 'input', parts: [{ part: 'userMessage', text }], guardrails },
+        { ...noSecrets, entities: lookup?.find ?? null }
+      )
+    );
+
+  it('blocks a message with a name the model finds', async () => {
+    const { verdict, results } = await check([guardrail()], 'Bitte schreib an Anna Berg.');
+    assert.equal(verdict, 'block');
+    assert.deepEqual(results[0].kinds, { name: 1 });
+    assert.equal(results[0].failure, null);
+  });
+
+  it('passes a message without one', async () => {
+    const { verdict } = await check([guardrail()], 'Wie spät ist es?');
+    assert.equal(verdict, 'pass');
+  });
+
+  it('reads a text once for every guardrail that asks, in one round', async () => {
+    let rounds = 0;
+    const guardrails = [guardrail({ id: 'first' }), guardrail({ id: 'second' })];
+    const result = await withEntities(guardrails, lookup => {
+      rounds += 1;
+      return checkText(
+        { stage: 'input', parts: [{ part: 'userMessage', text: 'Anna Berg' }], guardrails },
+        { ...noSecrets, entities: lookup?.find ?? null }
+      );
+    });
+    assert.equal(rounds, 2);
+    assert.equal(requests.length, 1);
+    assert.equal(result.verdict, 'block');
+  });
+
+  it('answers the same text from the cache', async () => {
+    await check([guardrail()], 'Anna Berg');
+    await check([guardrail()], 'Anna Berg');
+    assert.equal(requests.length, 1);
+  });
+
+  it("follows the guardrail's onError when the model is not there", async () => {
+    const closed = await check(
+      [guardrail({ detectors: [{ type: 'entities', model: 'absent' }], onError: 'closed' })],
+      'Anna Berg'
+    );
+    assert.equal(closed.verdict, 'block');
+    assert.equal(closed.results[0].failure, 'error');
+    const open = await check(
+      [guardrail({ detectors: [{ type: 'entities', model: 'absent' }], onError: 'open' })],
+      'Anna Berg'
+    );
+    assert.equal(open.verdict, 'pass');
+  });
+
+  it('fails the detector, not the call, without a lookup', () => {
+    const { results } = checkText(
+      { stage: 'input', parts: [{ part: 'userMessage', text: 'x' }], guardrails: [guardrail()] },
+      noSecrets
+    );
+    assert.equal(results[0].failure, 'error');
+  });
+
+  it('masks a name in tool arguments', async () => {
+    const masking = [guardrail({ action: 'mask', stages: ['toolArguments'] })];
+    const args = { to: 'Anna Berg', subject: 'Hallo Anna Berg' };
+    const { args: masked, map } = await withEntities(masking, lookup =>
+      maskToolArguments(args, masking, { ...noSecrets, entities: lookup?.find ?? null })
+    );
+    assert.equal(map.incomplete, null);
+    assert.equal(masked.to, '[NAME_1]');
+    assert.equal(masked.subject, 'Hallo [NAME_1]');
+  });
+});
+
+describe('installing an entity model', () => {
+  let server;
+  let root;
+  const files = { 'model.bin': Buffer.from('model bytes'), 'tok.json': Buffer.from('{"a":1}') };
+  const sha = buffer => crypto.createHash('sha256').update(buffer).digest('hex');
+
+  const entry = (overrides = {}) => ({
+    id: 'tiny',
+    name: 'Tiny',
+    source: 'https://example.com/tiny',
+    revision: 'r1',
+    files: [
+      {
+        url: `http://127.0.0.1:${server.address().port}/model.bin`,
+        as: 'model.onnx',
+        size: files['model.bin'].length,
+        sha256: sha(files['model.bin'])
+      },
+      {
+        url: `http://127.0.0.1:${server.address().port}/tok.json`,
+        as: 'tokenizer.json',
+        size: files['tok.json'].length,
+        sha256: sha(files['tok.json'])
+      },
+      {
+        url: `http://127.0.0.1:${server.address().port}/tok.json`,
+        as: 'config.json',
+        size: files['tok.json'].length,
+        sha256: sha(files['tok.json'])
+      }
+    ],
+    labels: { name: 'Tiny', kinds: { PER: 'name' } },
+    ...overrides
+  });
+
+  before(async () => {
+    server = http.createServer((req, res) => {
+      const body = files[req.url.slice(1)];
+      if (!body) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      res.end(body);
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  });
+
+  afterEach(async () => {
+    if (root) await fs.rm(root, { recursive: true, force: true });
+    root = null;
+  });
+
+  after(() => server.close());
+
+  it('downloads, checks and lists a catalogue model', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
+    const catalogue = [entry()];
+    const before = await listModelStates([], { root, catalogue });
+    assert.equal(before[0].state, 'available');
+    const { finished } = await startInstall('tiny', { root, catalogue });
+    await assert.rejects(startInstall('tiny', { root, catalogue }), {
+      code: 'ENTITY_MODEL_INSTALLING'
+    });
+    await finished;
+    const [model] = await listModelStates([], { root, catalogue });
+    assert.equal(model.state, 'installed');
+    assert.deepEqual(model.kinds, ['name']);
+    const labels = JSON.parse(await fs.readFile(path.join(root, 'tiny', 'labels.json'), 'utf8'));
+    assert.equal(labels.name, 'Tiny');
+    await assert.rejects(startInstall('tiny', { root, catalogue }), {
+      code: 'ENTITY_MODEL_EXISTS'
+    });
+  });
+
+  it('refuses a file whose checksum differs and keeps nothing', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
+    const bad = entry();
+    bad.files[0] = { ...bad.files[0], sha256: '0'.repeat(64) };
+    const { finished } = await startInstall('tiny', { root, catalogue: [bad] });
+    await finished;
+    const [model] = await listModelStates([], { root, catalogue: [bad] });
+    assert.equal(model.state, 'failed');
+    assert.equal(model.error, 'CHECKSUM_MISMATCH');
+    await assert.rejects(fs.access(path.join(root, 'tiny')));
+    // Forgetting the failed install offers it again.
+    await removeModel('tiny', [], { root });
+    const [again] = await listModelStates([], { root, catalogue: [bad] });
+    assert.equal(again.state, 'available');
+  });
+
+  it('refuses a file of another size', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
+    const bad = entry();
+    bad.files[0] = { ...bad.files[0], size: 3 };
+    const { finished } = await startInstall('tiny', { root, catalogue: [bad] });
+    await finished;
+    const [model] = await listModelStates([], { root, catalogue: [bad] });
+    assert.equal(model.error, 'SIZE_MISMATCH');
+  });
+
+  it('keeps a model a guardrail reads with', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
+    const catalogue = [entry()];
+    await (
+      await startInstall('tiny', { root, catalogue })
+    ).finished;
+    const users = [
+      guardrail({ id: 'uses-tiny', detectors: [{ type: 'entities', model: 'tiny' }] })
+    ];
+    await assert.rejects(removeModel('tiny', users, { root }), {
+      code: 'ENTITY_MODEL_IN_USE',
+      details: { guardrailIds: ['uses-tiny'] }
+    });
+    const states = await listModelStates(users, { root, catalogue });
+    assert.deepEqual(states[0].usedBy, ['uses-tiny']);
+    await removeModel('tiny', [], { root });
+    await assert.rejects(fs.access(path.join(root, 'tiny')));
+  });
+
+  it('lists a model a guardrail names that is not there', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
+    const users = [guardrail({ detectors: [{ type: 'entities', model: 'gone' }] })];
+    const states = await listModelStates(users, { root, catalogue: [] });
+    assert.deepEqual(
+      states.map(state => [state.id, state.state]),
+      [['gone', 'missing']]
+    );
+  });
+
+  it('refuses an id that is not in the catalogue', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-entity-store-'));
+    await assert.rejects(startInstall('../etc', { root }), { code: 'ENTITY_MODEL_NOT_FOUND' });
+    await assert.rejects(startInstall('other', { root }), { code: 'ENTITY_MODEL_NOT_FOUND' });
+  });
+});
+
+describe('the shipped catalogue', () => {
+  it('pins every file to a revision with its size and checksum', () => {
+    for (const model of ENTITY_MODEL_CATALOGUE) {
+      for (const file of model.files) {
+        assert.match(file.url, new RegExp(`/resolve/${model.revision}/`));
+        assert.match(file.sha256, /^[0-9a-f]{64}$/);
+        assert.ok(file.size > 0);
+      }
+      assert.deepEqual([...new Set(model.files.map(file => file.as))].sort(), [
+        'NOTICE',
+        'config.json',
+        'model.onnx',
+        'tokenizer.json',
+        'tokenizer_config.json'
+      ]);
+    }
+  });
+});

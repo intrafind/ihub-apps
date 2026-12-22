@@ -353,6 +353,21 @@ You can now stop content from reaching a model or an answer, or only watch for i
 **Learn more:** [Content Guardrails](../../guardrails.md)
 
 
+## Find Names and Addresses with an Entity Model
+
+**For:** admins · **Available:** after you install a model under **Admin → Platform → Guardrails → Entity models**
+
+A guardrail can now find names, addresses, organisations and dates of birth that no pattern describes.
+
+- Install the offered model with one click. iHub downloads it from its model page and checks every file against a pinned checksum. The Docker image holds no model.
+- In a guardrail, choose **Add an entity model** and pick the kinds it finds. It observes, warns, blocks or masks messages and tool calls, not answers.
+- The offered model, PrivAiTe PII MiniLM (BSD-3-Clause, training data cleared for commercial use), found 100 % of the names and addresses in the German samples and 98 % and 100 % in the English ones. Precision was 91 % and 96 %.
+- It reads 2,000 characters in about 90 ms on 2 CPU cores, and about 400 ms where the fast runtime is missing.
+- You can also place another model or connect an NER service you run.
+
+**Learn more:** [Content Guardrails](../../guardrails.md#find-names-and-addresses-with-an-entity-model)
+
+
 ## Measure a Guardrail Before It Warns or Blocks
 
 **For:** admins · **Available:** under **Admin → Platform → Guardrails → Evaluation**

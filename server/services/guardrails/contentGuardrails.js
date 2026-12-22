@@ -29,6 +29,8 @@ import { partsFromMessages, textOf } from './messageParts.js';
 import { STEER_MARKER } from '../../../shared/steerMarker.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
 import { addRemoteFindings, hasRemoteDetectors } from './remoteDetectors.js';
+import { withEntities } from './detectors/entities/entityDetection.js';
+import { usesEntities } from './detectors/entities/entityLookup.js';
 import logger from '../../utils/logger.js';
 import { startSpan } from '../../telemetry/spans.js';
 import { recordGuardrailMasked } from '../../telemetry/metrics.js';
@@ -499,9 +501,18 @@ export function createContentGuardrails(deps = {}) {
             span.end();
             throw error;
           });
-      const runInline = () => {
+      // Guardrails that read with an entity model (#4434) have it read the
+      // texts first, in its own thread: then the check is a promise too.
+      const reads = guardrails.some(usesEntities);
+      const failSpan = error => {
+        if (call.signal?.aborted) span.abort();
+        else span.fail(error);
+        span.end();
+        throw error;
+      };
+      const runInline = lookup => {
         try {
-          return checkText(request, { secrets });
+          return checkText(request, { secrets, entities: lookup?.find ?? null });
         } catch (error) {
           span.fail(error);
           span.end();
@@ -538,24 +549,34 @@ export function createContentGuardrails(deps = {}) {
           secrets: threadSecrets
         };
         // In the input span's context, so the thread's span is its child.
-        const pending = span
-          .run(() => offThread(payload, { signal: call.signal }))
-          .then(
-            checked => checked,
-            error => {
-              // The caller gave up: nothing is checked, recorded or sent.
-              if (call.signal?.aborted) {
-                span.abort();
-                span.end();
-                throw error;
+        const inThread = lookup =>
+          span
+            .run(() =>
+              offThread(lookup ? { ...payload, entities: lookup.toJSON() } : payload, {
+                signal: call.signal
+              })
+            )
+            .then(
+              checked => checked,
+              error => {
+                // The caller gave up: nothing is checked, recorded or sent.
+                if (call.signal?.aborted) {
+                  span.abort();
+                  span.end();
+                  throw error;
+                }
+                logger.warn('Guardrail check thread failed; checking on the event loop', {
+                  component: COMPONENT,
+                  error: error?.code || error?.name
+                });
+                return runInline(lookup);
               }
-              logger.warn('Guardrail check thread failed; checking on the event loop', {
-                component: COMPONENT,
-                error: error?.code || error?.name
-              });
-              return runInline();
-            }
-          )
+            );
+        const pending = (
+          reads
+            ? span.run(() => withEntities(guardrails, inThread, { signal: call.signal }))
+            : inThread(null)
+        )
           .then(checked => (remote ? withRemote(checked) : checked))
           .then(checked => recordOutcome(checked))
           .finally(() => {
@@ -564,8 +585,14 @@ export function createContentGuardrails(deps = {}) {
         if (key) inFlight.set(key, pending);
         return pending.then(outcome => conclude(outcome, guardrails, call));
       }
-      if (remote) {
-        const pending = withRemote(runInline())
+      if (remote || reads) {
+        const local = reads
+          ? span
+              .run(() => withEntities(guardrails, runInline, { signal: call.signal }))
+              .catch(failSpan)
+          : Promise.resolve(runInline());
+        const pending = local
+          .then(checked => (remote ? withRemote(checked) : checked))
           .then(checked => recordOutcome(checked))
           .finally(() => {
             if (key) inFlight.delete(key);
@@ -633,43 +660,49 @@ export function createContentGuardrails(deps = {}) {
         : [];
       if (guardrails.length === 0 && toolResultGuardrails.length === 0) return null;
       const masking = [...guardrails, ...toolResultGuardrails];
-      let masked = null;
-      if (offThread && transcriptLength(messages) >= OFF_THREAD_MIN_CHARS) {
-        let threadSecrets = null;
-        try {
-          threadSecrets = masking.some(guardrail =>
-            guardrail.detectors?.some(detector => detector.type === 'secrets')
-          )
-            ? secrets()
-            : [];
-        } catch {
-          // Left to the event loop, where the guardrail's error policy applies.
-        }
-        if (threadSecrets) {
+      const mask = async lookup => {
+        if (offThread && transcriptLength(messages) >= OFF_THREAD_MIN_CHARS) {
+          let threadSecrets = null;
           try {
-            const result = await offThread(
-              {
-                kind: 'mask',
-                guardrails,
-                toolResultGuardrails,
-                messages,
-                secrets: threadSecrets,
-                parts: []
-              },
-              { signal: call.signal }
-            );
-            masked = { ...result, map: PlaceholderMap.fromJSON(result.map) };
-          } catch (error) {
-            if (call.signal?.aborted) throw error;
+            threadSecrets = masking.some(guardrail =>
+              guardrail.detectors?.some(detector => detector.type === 'secrets')
+            )
+              ? secrets()
+              : [];
+          } catch {
+            // Left to the event loop, where the guardrail's error policy applies.
+          }
+          if (threadSecrets) {
+            try {
+              const result = await offThread(
+                {
+                  kind: 'mask',
+                  guardrails,
+                  toolResultGuardrails,
+                  messages,
+                  secrets: threadSecrets,
+                  parts: [],
+                  ...(lookup ? { entities: lookup.toJSON() } : {})
+                },
+                { signal: call.signal }
+              );
+              return { ...result, map: PlaceholderMap.fromJSON(result.map) };
+            } catch (error) {
+              if (call.signal?.aborted) throw error;
+            }
           }
         }
-      }
-      masked ??= maskMessages(
-        messages,
-        guardrails,
-        { secrets, runRegex: runCustomRegex },
-        { toolResultGuardrails }
-      );
+        return maskMessages(
+          messages,
+          guardrails,
+          { secrets, runRegex: runCustomRegex, entities: lookup?.find ?? null },
+          { toolResultGuardrails }
+        );
+      };
+      // An entity model reads the texts first, in its own thread (#4434).
+      const masked = masking.some(usesEntities)
+        ? await withEntities(masking, mask, { signal: call.signal })
+        : await mask(null);
       // Sending a request with only some values masked would leak the rest:
       // too many values, or a detector failed with `onError: "closed"`.
       // Images and files refuse only for a guardrail that reads their

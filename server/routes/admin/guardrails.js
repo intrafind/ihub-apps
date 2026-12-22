@@ -42,7 +42,7 @@ import {
   guardrailsConfigSchema
 } from '../../validators/guardrailsConfigSchema.js';
 import { compileGuardrail } from '../../services/guardrails/guardrailConfig.js';
-import { checkText } from '../../services/guardrails/GuardrailChain.js';
+import { checkTextWithEntities } from '../../services/guardrails/GuardrailChain.js';
 import { addRemoteFindings } from '../../services/guardrails/remoteDetectors.js';
 import { TOOL_STAGES } from '../../../shared/guardrails/kinds.js';
 import { GUARDRAIL_TEMPLATES } from '../../services/guardrails/templates.js';
@@ -229,7 +229,9 @@ export default function registerAdminGuardrailRoutes(app) {
     // The sample stands for the person's own message, whatever the scope.
     const guardrails = [{ ...compiled, scope: ['userMessage'] }];
     const started = performance.now();
-    const local = checkText({ stage, parts, guardrails });
+    // An entity model reads the sample first (#4434): a model that is not
+    // installed or too slow shows as the guardrail's failure.
+    const local = await checkTextWithEntities({ stage, parts, guardrails });
     // A check service is asked too (#4434), with the address being edited,
     // even when a pattern of the draft already refuses the sample: the admin
     // tests the service with realistic text.

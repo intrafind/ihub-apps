@@ -11483,7 +11483,8 @@
         "regex": "Eigenes Muster",
         "wordlist": "Wortliste",
         "secrets": "Geheimnisse",
-        "webhook": "Prüfdienst"
+        "webhook": "Prüfdienst",
+        "entities": "Entitätenmodell"
       },
       "applies": {
         "platform": "Plattform",
@@ -11694,7 +11695,22 @@
         "webhookUnavailable": "Ein Prüfdienst arbeitet mit Beobachten, Warnen oder Blockieren, für Nachrichten und Tools, nicht für Antworten.",
         "webhookLimit": "Eine Guardrail fragt höchstens {{count}} Prüfdienste.",
         "stageWebhookHint": "Ein Prüfdienst prüft, was gesendet wird, nicht Antworten, während sie entstehen.",
-        "maskWebhookHint": "Nicht mit einem Prüfdienst: Er sagt, wo er etwas gefunden hat, nicht, was dort stehen soll."
+        "maskWebhookHint": "Nicht mit einem Prüfdienst: Er sagt, wo er etwas gefunden hat, nicht, was dort stehen soll.",
+        "entities": "Entitätenmodell",
+        "entitiesHelp": "Ein Modell auf diesem Server findet Namen, Adressen, Organisationen und Geburtsdaten, die kein Muster beschreibt. Es liest jeden Text in etwa 0,1 bis 1 Sekunde.",
+        "removeEntities": "Entitätenmodell entfernen",
+        "entitiesModel": "Modell",
+        "entitiesChoose": "Modell wählen",
+        "entitiesMissing": "Dieses Modell ist nicht installiert. Bis dahin schlägt die Guardrail fehl, wie unter „Wenn die Prüfung fehlschlägt oder zu lange dauert“ eingestellt.",
+        "entitiesModelHelp": "Modelle, die Sie installiert haben.",
+        "entitiesTimeout": "Höchstens warten (ms)",
+        "entitiesTimeoutHelp": "Zwischen 200 und 30.000 ms; 5.000, wenn leer. Eine späte Antwort zählt als fehlgeschlagene Prüfung.",
+        "entitiesKinds": "Finden",
+        "entitiesMinScore": "Mindestsicherheit",
+        "entitiesMinScoreHelp": "Von 0 bis 1. Höher findet weniger, mit weniger Fehlern. Leer nutzt das Minimum des Modells. Die Auswertung zeigt die Wirkung jedes Werts.",
+        "addEntities": "Entitätenmodell hinzufügen",
+        "entitiesUnavailable": "Ein Entitätenmodell prüft Nachrichten und Werkzeuge, keine Antworten.",
+        "stageEntitiesHint": "Ein Entitätenmodell prüft, was gesendet wird, nicht Antworten, während sie entstehen."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -11947,6 +11963,49 @@
           "hint": "Das Modell gibt jedem Fund eine Konfidenz zwischen 0 und 1. Zählen nur Funde ab einem Mindestwert, werden weniger erfunden und mehr übersehen.",
           "minimum": "Mindestkonfidenz",
           "modelMinimum": "Dieses Modell gibt nur Funde ab {{minimum}} weiter. Niedrigere Mindestwerte wurden daher nicht gemessen."
+        }
+      },
+      "entityModels": {
+        "title": "Entitätenmodelle",
+        "manage": "Entitätenmodelle verwalten",
+        "subtitle": "Modelle, die Namen, Adressen, Organisationen und Geburtsdaten in Texten finden, auf diesem Server. Eine Guardrail nutzt eines mit „Entitätenmodell hinzufügen“. iHub lädt ein Modell nur herunter, wenn Sie es installieren, und prüft jede Datei gegen eine feste Prüfsumme.",
+        "loadError": "Die Modelle konnten nicht geladen werden",
+        "installStarted": "{{name}} wird heruntergeladen. Sie können diese Seite verlassen.",
+        "removed": "{{name}} wurde entfernt.",
+        "licence": "Lizenz: {{licence}}",
+        "source": "Modellseite",
+        "trainingData_one": "Trainiert mit {{count}} Datensatz",
+        "trainingData_other": "Trainiert mit {{count}} Datensätzen",
+        "usedBy_one": "Genutzt von {{count}} Guardrail",
+        "usedBy_other": "Genutzt von {{count}} Guardrails",
+        "missingHelp": "Eine Guardrail nennt dieses Modell, es ist aber nicht installiert. Die Guardrail schlägt fehl, wie unter „Wenn die Prüfung fehlschlägt oder zu lange dauert“ eingestellt.",
+        "progress": "Download",
+        "install": "Installieren",
+        "retry": "Erneut versuchen",
+        "remove": "Entfernen",
+        "dismiss": "Verwerfen",
+        "inUse": "Guardrails nutzen dieses Modell. Ändern Sie diese zuerst.",
+        "placeHelp": "Ein anderes Modell oder ein NER-Dienst, den Sie betreiben: Legen Sie seinen Ordner unter contents/data/entity-models/ ab. Die Auswertung misst jedes Modell, bevor Sie es nutzen.",
+        "removeTitle": "Dieses Modell entfernen?",
+        "removeMessage": "Die Dateien von {{name}} werden gelöscht. Sie können es später wieder installieren.",
+        "state": {
+          "available": "Nicht installiert",
+          "installing": "Wird installiert",
+          "installed": "Installiert",
+          "failed": "Installation fehlgeschlagen",
+          "missing": "Fehlt"
+        },
+        "origin": {
+          "catalogue": "Von iHub angeboten",
+          "placed": "Von Hand abgelegt",
+          "service": "NER-Dienst",
+          "missing": "Nicht gefunden"
+        },
+        "error": {
+          "CHECKSUM_MISMATCH": "Eine Datei weicht von der erwarteten ab, daher wurde nichts installiert. Versuchen Sie es später erneut.",
+          "SIZE_MISMATCH": "Eine Datei hat eine andere Größe als erwartet, daher wurde nichts installiert. Versuchen Sie es später erneut.",
+          "DOWNLOAD_FAILED": "Der Download ist fehlgeschlagen. Prüfen Sie die Proxy-Einstellungen und versuchen Sie es erneut.",
+          "WRITE_FAILED": "Die Dateien konnten nicht gespeichert werden. Prüfen Sie den freien Speicherplatz und versuchen Sie es erneut."
         }
       }
     },
@@ -16371,7 +16430,11 @@
       "secret": "einen Schlüssel oder ein Passwort dieser Installation",
       "word": "ein gelistetes Wort",
       "custom": "Inhalt, der zu einer Regel passt",
-      "flagged": "Inhalt, den der Prüfdienst Ihrer Organisation gemeldet hat"
+      "flagged": "Inhalt, den der Prüfdienst Ihrer Organisation gemeldet hat",
+      "name": "einen Personennamen",
+      "address": "eine Adresse",
+      "organisation": "den Namen einer Organisation",
+      "dateOfBirth": "ein Geburtsdatum"
     },
     "dialog": {
       "warningTitle": "Prüfen Sie Ihre Nachricht vor dem Senden",
@@ -16416,7 +16479,15 @@
       "custom_one": "{{count}} Treffer einer Regel",
       "custom_other": "{{count}} Treffer einer Regel",
       "flagged_one": "{{count}} vom Prüfdienst gemeldete Stelle",
-      "flagged_other": "{{count}} vom Prüfdienst gemeldete Stellen"
+      "flagged_other": "{{count}} vom Prüfdienst gemeldete Stellen",
+      "name_one": "{{count}} Name",
+      "name_other": "{{count}} Namen",
+      "address_one": "{{count}} Adresse",
+      "address_other": "{{count}} Adressen",
+      "organisation_one": "{{count}} Organisation",
+      "organisation_other": "{{count}} Organisationen",
+      "dateOfBirth_one": "{{count}} Geburtsdatum",
+      "dateOfBirth_other": "{{count}} Geburtsdaten"
     },
     "composer": {
       "found": "Sieht aus wie: {{found}}"
@@ -16432,7 +16503,11 @@
       "secret": "Schlüssel oder Passwörter dieser Installation",
       "word": "gelistete Wörter",
       "custom": "Werte, die einer Regel entsprechen",
-      "flagged": "vom Prüfdienst gemeldete Stellen"
+      "flagged": "vom Prüfdienst gemeldete Stellen",
+      "name": "Personennamen",
+      "address": "Adressen",
+      "organisation": "Namen von Organisationen",
+      "dateOfBirth": "Geburtsdaten"
     }
   },
   "apiErrors": {
@@ -16487,6 +16562,10 @@
     "GUARDRAIL_WARNING": "Diese Nachricht enthält möglicherweise Angaben, die Sie laut einer Inhaltsregel Ihrer Organisation prüfen sollen.",
     "GUARDRAIL_CONFIRMATION_INVALID": "Ihre Bestätigung ist abgelaufen oder passt nicht zur Nachricht. Senden Sie die Nachricht erneut.",
     "GUARDRAIL_REASON_REQUIRED": "Geben Sie an, warum Sie diese Nachricht trotzdem senden.",
+    "ENTITY_MODEL_NOT_FOUND": "Es gibt kein Entitätenmodell mit diesem Namen.",
+    "ENTITY_MODEL_EXISTS": "Dieses Entitätenmodell ist schon installiert.",
+    "ENTITY_MODEL_INSTALLING": "Dieses Entitätenmodell wird gerade installiert. Warten Sie, bis es fertig ist.",
+    "ENTITY_MODEL_IN_USE": "Guardrails verwenden dieses Entitätenmodell. Ändern Sie diese zuerst.",
     "CHAT_SHARING_UNAVAILABLE": "Das Teilen von Chats ist gerade nicht verfügbar.",
     "ARTIFACT_SHARING_DISABLED": "Das Teilen einzelner Artefakte ist hier nicht erlaubt.",
     "SHARE_MODE_DISABLED": "Diese Art von Link ist hier nicht erlaubt.",

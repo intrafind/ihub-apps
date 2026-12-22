@@ -13,6 +13,7 @@
  * @module services/guardrails/guardrailConfig
  */
 import configCache from '../../configCache.js';
+import { warmUpEntityModels } from './detectors/entities/entityDetection.js';
 import { expandUserGroups } from '../../utils/groupInheritance.js';
 import { DEFAULT_SCOPE, TOOL_STAGES } from '../../../shared/guardrails/kinds.js';
 import { toolPatternMatches } from '../../../shared/toolRules.js';
@@ -23,7 +24,14 @@ import {
 } from '../../validators/guardrailsConfigSchema.js';
 
 /** Order of detector types inside a guardrail: in process and cheapest first. */
-const DETECTOR_COST = Object.freeze({ secrets: 0, builtin: 1, wordlist: 2, regex: 3, webhook: 10 });
+const DETECTOR_COST = Object.freeze({
+  secrets: 0,
+  builtin: 1,
+  wordlist: 2,
+  regex: 3,
+  entities: 8,
+  webhook: 10
+});
 
 /**
  * Fill in the defaults of one validated guardrail.
@@ -71,6 +79,12 @@ export function getCompiledGuardrails(config = configCache.getGuardrails()) {
   if (!compiled) {
     compiled = (config.guardrails || []).map(compileGuardrail);
     compiledByConfig.set(config, compiled);
+    // A guardrails.json read for the first time (at the start, after a change
+    // on any worker): load the entity models it reads with, behind every
+    // waiting text, so the next message does not wait for a model to load.
+    if (config === configCache.getGuardrails()) {
+      warmUpEntityModels(compiled.filter(guardrail => guardrail.enabled)).catch(() => {});
+    }
   }
   return compiled;
 }

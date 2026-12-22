@@ -19,6 +19,7 @@ import {
   ACTIONS,
   BROWSER_MODES,
   BUILTIN_KINDS,
+  ENTITY_KINDS,
   NON_TEXT_POLICIES,
   MAX_WEBHOOKS,
   ON_ERROR,
@@ -161,12 +162,40 @@ const webhookDetector = z
   })
   .strict();
 
+/** How long an entity model may take for one text by default, and at most (ms). */
+export const ENTITY_DETECTOR_TIMEOUT_MS = Object.freeze({ default: 5000, min: 200, max: 30000 });
+
+/** A model id: a folder under `contents/data/entity-models/`. */
+const ENTITY_MODEL_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
+
+/**
+ * An entity model on the server (#4434 slice 4): it finds names, addresses,
+ * organisations and dates of birth that no pattern can describe.
+ */
+const entitiesDetector = z
+  .object({
+    type: z.literal('entities'),
+    model: z.string().regex(ENTITY_MODEL_ID, 'Use the id of an installed entity model'),
+    // Only these kinds; all the model finds when left out.
+    kinds: z.array(z.enum(ENTITY_KINDS)).min(1).max(ENTITY_KINDS.length).optional(),
+    // Spans the model is less sure of are left out.
+    minScore: z.number().min(0).max(1).optional(),
+    timeoutMs: z
+      .number()
+      .int()
+      .min(ENTITY_DETECTOR_TIMEOUT_MS.min)
+      .max(ENTITY_DETECTOR_TIMEOUT_MS.max)
+      .optional()
+  })
+  .strict();
+
 export const detectorSchema = z.discriminatedUnion('type', [
   builtinDetector,
   regexDetector,
   wordlistDetector,
   secretsDetector,
-  webhookDetector
+  webhookDetector,
+  entitiesDetector
 ]);
 
 /**
@@ -366,7 +395,25 @@ export const guardrailSchema = z
         code: 'custom',
         path: ['browser', 'enabled'],
         message:
-          'A check service is asked by the server only: add patterns or word lists for the browser'
+          'Check services and entity models run on the server only: add patterns or word lists for the browser'
+      });
+    }
+    const entityModels = guardrail.detectors.filter(detector => detector.type === 'entities');
+    if (entityModels.length > 1) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['detectors'],
+        message: 'At most one entity model per guardrail'
+      });
+    }
+    // A model needs whole sentences and takes a moment: an answer streams
+    // piece by piece and cannot wait for it.
+    if (entityModels.length > 0 && guardrail.stages.includes('output')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['stages'],
+        message:
+          'An entity model checks messages, tool arguments and tool results: not answers while they stream'
       });
     }
     const webhooks = guardrail.detectors.filter(detector => detector.type === 'webhook');

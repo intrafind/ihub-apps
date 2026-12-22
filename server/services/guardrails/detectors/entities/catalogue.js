@@ -1,0 +1,130 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The entity models an admin can install from Admin → Guardrails → Entity
+ * models (#4434 slices 4 and 5).
+ *
+ * The Docker image holds no model. An entry names a model at a fixed
+ * revision, with the size and SHA-256 of every file: the install job checks
+ * each file before the model is used, so a changed file on the model's page
+ * is refused instead of run. `labels` is written as the model's `labels.json`.
+ *
+ * Only models whose licence and training data allow commercial use are
+ * listed (decided on #4433). Measured numbers: `docs/guardrails-evaluation.md`.
+ *
+ * @module services/guardrails/detectors/entities/catalogue
+ */
+
+const PRIVAITE_REVISION = 'e5f6a01d465c9a2489a74a95ff1151359b759213';
+const PRIVAITE_BASE = `https://huggingface.co/crp4222/privaite-pii-minilm/resolve/${PRIVAITE_REVISION}`;
+
+/**
+ * @typedef {Object} CatalogueFile
+ * @property {string} url - Pinned to a revision
+ * @property {string} as - The file name in the model folder
+ * @property {number} size - Bytes
+ * @property {string} sha256 - Hex
+ */
+
+/**
+ * @typedef {Object} CatalogueEntry
+ * @property {string} id - The model folder's name, and the id guardrails use
+ * @property {string} name
+ * @property {string} source - The model's page
+ * @property {string} revision
+ * @property {CatalogueFile[]} files
+ * @property {Object} labels - Written as `labels.json` (`modelInfo.js`)
+ */
+
+/** @type {ReadonlyArray<CatalogueEntry>} */
+export const ENTITY_MODEL_CATALOGUE = Object.freeze([
+  Object.freeze({
+    id: 'privaite-pii-minilm',
+    name: 'PrivAiTe PII MiniLM (int8)',
+    source: 'https://huggingface.co/crp4222/privaite-pii-minilm',
+    revision: PRIVAITE_REVISION,
+    files: Object.freeze([
+      {
+        url: `${PRIVAITE_BASE}/onnx/model_int8.onnx`,
+        as: 'model.onnx',
+        size: 118087010,
+        sha256: '35cb6a950f5b278e7e1b351a7a8b2c5abd568748b85cfdf86765bff4b5a81fe8'
+      },
+      {
+        url: `${PRIVAITE_BASE}/tokenizer.json`,
+        as: 'tokenizer.json',
+        size: 17098185,
+        sha256: '6a6f2c02b4616015a30796de35f617d6a0edfb7d7ab666732f31492c2ebcaebd'
+      },
+      {
+        url: `${PRIVAITE_BASE}/config.json`,
+        as: 'config.json',
+        size: 2144,
+        sha256: '21cd11839c2ce490d941cb954c797ea757fafd98fa053bdf04d38f57ec33fc3d'
+      },
+      {
+        url: `${PRIVAITE_BASE}/tokenizer_config.json`,
+        as: 'tokenizer_config.json',
+        size: 362,
+        sha256: '24e680fed330a04c25f7c4573ca12cb1cf8cafc1e60c56db4fec6c731f191b0a'
+      },
+      {
+        // The attribution the training data's licences ask for.
+        url: `${PRIVAITE_BASE}/NOTICE`,
+        as: 'NOTICE',
+        size: 4192,
+        sha256: '94f6170f733153a39e2838408db106ac97f9f4d19fee226894b8d9dd475d4893'
+      }
+    ]),
+    labels: Object.freeze({
+      name: 'PrivAiTe PII MiniLM (int8)',
+      source: 'https://huggingface.co/crp4222/privaite-pii-minilm',
+      // Measured on German and English (docs/guardrails-evaluation.md).
+      languages: ['de', 'en'],
+      kinds: {
+        PERSON: 'name',
+        ADDRESS: 'address',
+        // Streets and towns written without a house number.
+        LOCATION: 'address',
+        ORGANIZATION: 'organisation',
+        DATE_OF_BIRTH: 'dateOfBirth'
+      },
+      minScore: 0.5,
+      maxTokens: 256,
+      runtime: { engine: 'auto', device: 'cpu', threads: 2 },
+      licence: {
+        model: 'BSD-3-Clause',
+        trainingData: [
+          'nvidia/Nemotron-PII (CC-BY-4.0)',
+          'ai4privacy/pii-masking-openpii-1m (CC-BY-4.0)',
+          'gretelai/gretel-pii-masking-en-v1 (Apache-2.0)',
+          'gretelai/synthetic_pii_finance_multilingual (Apache-2.0)',
+          'joelniklaus/mapa (CC-BY-4.0)',
+          'MultiCoNER v2 (CC-BY-4.0)',
+          'NewsEye subset of HIPE-2022 (CC-BY-4.0)',
+          'Europeana Newspapers NER (CC0)',
+          'LeNER-Br (MIT)',
+          'SmartData (CC-BY-4.0)',
+          'MEDDOCAN (CC-BY-4.0)',
+          'NERDE (CC-BY-4.0)',
+          'SEI (CC-BY-4.0)',
+          'InLegalNER (MIT)',
+          'Broad Twitter Corpus (CC-BY-4.0)',
+          'WNUT-17 Emerging Entities (CC-BY-4.0)'
+        ],
+        note: 'Base model: Microsoft Multilingual-MiniLM (MIT). The CC-BY-4.0 data sets ask for attribution: the NOTICE file in the model folder gives it.'
+      }
+    })
+  })
+]);
+
+/**
+ * The catalogue entry of a model id.
+ *
+ * @param {string} id
+ * @returns {CatalogueEntry|null}
+ */
+export function catalogueEntry(id) {
+  return ENTITY_MODEL_CATALOGUE.find(entry => entry.id === id) || null;
+}

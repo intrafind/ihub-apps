@@ -37,6 +37,7 @@ import registerAdminLlmTimeoutRoutes from './admin/llmTimeouts.js';
 import registerAdminRunLimitRoutes from './admin/runLimits.js';
 import registerAdminGuardrailRoutes from './admin/guardrails.js';
 import registerAdminGuardrailEvalRoutes from './admin/guardrailEval.js';
+import registerAdminGuardrailEntityModelRoutes from './admin/guardrailEntityModels.js';
 import registerAdminModelRoutingRoutes from './admin/modelRouting.js';
 import registerAdminRoutingReviewRoutes from './admin/routingReviews.js';
 import registerAdminLimitRoutes from './admin/limits.js';
@@ -125,6 +126,7 @@ export default async function registerAdminRoutes(app) {
   registerAdminRunLimitRoutes(app);
   registerAdminGuardrailRoutes(app);
   registerAdminGuardrailEvalRoutes(app);
+  registerAdminGuardrailEntityModelRoutes(app);
   registerAdminModelRoutingRoutes(app);
   registerAdminRoutingReviewRoutes(app);
   registerAdminLimitRoutes(app);

@@ -30,6 +30,7 @@ import {
   markerStyle
 } from '../../../../../shared/guardrails/entities/align.js';
 import { bestLabel, decodeEntities } from '../../../../../shared/guardrails/entities/decode.js';
+import { dropCommonNouns } from '../../../../../shared/guardrails/entities/postprocess.js';
 import { readModelInfo } from './modelInfo.js';
 import { createSession } from './runtime.js';
 
@@ -149,7 +150,11 @@ export async function loadEntityModel(dir, overrides = {}) {
         continuation: continues[k]
       });
     }
-    return decodeEntities(labelled, info.kinds, { minScore: info.minScore ?? 0, text });
+    // Common German words that are also surnames count only after a title.
+    return dropCommonNouns(
+      text,
+      decodeEntities(labelled, info.kinds, { minScore: info.minScore ?? 0, text })
+    );
   }
 
   /** Free the session's memory; the model cannot be used afterwards. */

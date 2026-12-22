@@ -4,9 +4,10 @@
 /**
  * The entity models an installation has (#4433 slice 3).
  *
- * iHub ships and downloads no entity model: an admin places a model directory
- * under `contents/data/entity-models/<id>/`, and the licence of that model is
- * the installation's decision. A directory can also name an NER service the
+ * The Docker image holds no entity model. An admin installs one from the
+ * catalogue (`catalogue.js`, Admin → Guardrails → Entity models), or places a
+ * model directory under `contents/data/entity-models/<id>/` by hand; the
+ * licence of a model placed by hand is the installation's decision. A directory can also name an NER service the
  * installation runs (`service` in `labels.json`, the `/pooling` contract of
  * the vLLM NER plugin) instead of holding a model file. Each directory needs iHub's `labels.json`
  * next to the model files; it says which of the model's entity types are
