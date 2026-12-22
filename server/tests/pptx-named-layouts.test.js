@@ -79,6 +79,29 @@ describe('a slide on a layout named by the model', () => {
   });
 });
 
+describe('a layout the admin hid ("Do not use")', () => {
+  it('cannot be named by a slide, and is not offered in the warning', async () => {
+    const { layoutOf, warnings } = await render(
+      [{ layout: 'Agenda', title: 'Agenda', text: 'a' }],
+      template.buffer,
+      { hiddenLayouts: [' agenda'] }
+    );
+    assert.notEqual(layoutOf[0], template.parts[0]);
+    const warning = warnings.find(w => w.startsWith('Slide 1: "Agenda" is not a layout'));
+    assert.ok(warning);
+    assert.doesNotMatch(warning, /"Agenda"[,.]/);
+    assert.match(warning, /"Picture right"/);
+  });
+
+  it('stays in use when a standard slide type is built on it', async () => {
+    const plain = await render([{ title: 'A', text: 'b' }], template.buffer);
+    const hidden = await render([{ title: 'A', text: 'b' }], template.buffer, {
+      hiddenLayouts: ['Title and Content']
+    });
+    assert.equal(hidden.layoutOf[0], plain.layoutOf[0]);
+  });
+});
+
 describe('what the model is told about the named layouts', () => {
   it('lists each layout with its fields, the admin note and an example of the template file', async () => {
     // The deck built on the template holds slides on its layouts: as a template, its examples.
@@ -108,6 +131,26 @@ describe('what the model is told about the named layouts', () => {
     assert.match(line('Picture right'), /\(content\): title; .*picture placeholder/);
     assert.equal(line('Two Content'), undefined, 'a hidden layout is not offered');
     assert.equal(line('Blank'), undefined, 'nor a blank one');
+  });
+
+  it('describes a layout by the kind its slides are built as', async () => {
+    // A section header with a picture: one text area and a picture, so built as content.
+    const withPicture = await templateWith([
+      'Section Header',
+      'Section with picture',
+      shape(11, 'Picture Placeholder 4', 'type="pic" idx="12"', [
+        7 * INCH,
+        1 * INCH,
+        5 * INCH,
+        5 * INCH
+      ])
+    ]);
+    const analysis = await analyzePowerpointTemplate(withPicture.buffer);
+    const line = buildSlideGuide(analysis)
+      .split('\n')
+      .find(l => l.startsWith('- "Section with picture"'));
+    assert.match(line, /\(content\): title; .*area.*picture placeholder/);
+    assert.doesNotMatch(line, /subtitle/);
   });
 
   it('says nothing about names for a template with only the layouts of its slide types', async () => {

@@ -502,6 +502,26 @@ export function sanitizeSlides(slides, ctx) {
   });
 }
 
+/**
+ * The layouts a slide may be built on: all but those the template's admin
+ * hid from the model ("Do not use"). A layout a slide type is built on stays,
+ * so a hidden name never changes the standard slides.
+ *
+ * @param {Array} layouts - From `loadPresentationTemplate`.
+ * @param {Object} chosen - From `chooseLayouts`.
+ * @param {string[]} [hidden] - Names of hidden layouts.
+ */
+export function usableLayouts(layouts, chosen, hidden) {
+  if (!Array.isArray(hidden) || !hidden.length) return layouts;
+  const key = name =>
+    String(name || '')
+      .trim()
+      .toLowerCase();
+  const names = new Set(hidden.map(key));
+  const kept = new Set(Object.values(chosen));
+  return layouts.filter(layout => kept.has(layout) || !names.has(key(layout.name)));
+}
+
 /** A layout of the template by its name, ignoring case and spaces at the ends; null if none. */
 function templateLayoutNamed(layouts, name) {
   const wanted = String(name).trim().toLowerCase();
@@ -1564,10 +1584,12 @@ export async function buildPptx(
 ) {
   const warnings = [];
   const template = await loadPresentationTemplate(templateBuffer);
+  const chosen = chooseLayouts(template.layouts);
+  const usable = usableLayouts(template.layouts, chosen, spec.hiddenLayouts);
   const slides = sanitizeSlides(spec.slides, {
     warnings,
     imageBytes: 0,
-    layouts: template.layouts
+    layouts: usable
   });
   const { zip } = template;
   const types = await ContentTypes.read(zip);
@@ -1593,8 +1615,8 @@ export async function buildPptx(
     accent: theme.colors.accent1 || '1E3A8A',
     themeColors: theme.colors,
     styles: toneStyles(theme.colors),
-    layouts: chooseLayouts(template.layouts),
-    allLayouts: template.layouts,
+    layouts: chosen,
+    allLayouts: usable,
     ...slotRulesOf(template.layouts),
     bodySizes: ph => {
       const sizes = master?.bodySizes || [2000, 1800, 1600];

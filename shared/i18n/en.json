@@ -8756,6 +8756,7 @@
         "layoutsTitle": "Layouts the model can choose ({{count}})",
         "layoutsHelp": "The model is told the name and fields of each layout, and how the slides in the file fill it. Say what a layout is for, so the model picks the right one, or hide a layout it should not use.",
         "layoutHidden": "Do not use",
+        "layoutUsedFor": "Used for: {{kinds}}",
         "layoutExample": "Example in the file: {{text}}",
         "layoutDescription": "Use it for"
       },

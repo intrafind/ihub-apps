@@ -291,17 +291,29 @@ function LayoutNotes({ info, notes, onChange }) {
   const { t, i18n } = useTranslation();
   // An empty purpose shows one field in the admin's language, not a language picker.
   const primaryLanguage = (i18n?.language || 'en').split('-')[0];
-  const layouts = (info.layouts || []).filter(
-    layout => layout.name && (layout.namedKind || layout.kind) !== 'blank'
-  );
+  // A template with several masters repeats names; the model sees each name once.
+  const seen = new Set();
+  const layouts = (info.layouts || []).filter(layout => {
+    const key = String(layout.name || '')
+      .trim()
+      .toLowerCase();
+    if (!key || seen.has(key) || (layout.namedKind || layout.kind) === 'blank') return false;
+    seen.add(key);
+    return true;
+  });
+  // The slide types each layout is built for: those stay in use, so they cannot be hidden.
+  const usedFor = name =>
+    Object.entries(info.mapping || {})
+      .filter(([, mapped]) => mapped === name)
+      .map(([kind]) => kind);
   if (!layouts.length) return null;
   const set = (name, change) => {
     const next = { ...notes, [name]: { ...notes?.[name], ...change } };
     onChange(next);
   };
   return (
-    <details className="rounded-md border border-gray-200 dark:border-gray-700 p-3">
-      <summary className="cursor-pointer text-sm font-medium text-gray-900 dark:text-gray-100">
+    <details className="rounded-md border border-line p-3">
+      <summary className="cursor-pointer text-sm font-medium text-admin-fg dark:text-admin-fg-dark">
         {t(
           'admin.documentTemplates.pptx.layoutsTitle',
           'Layouts the model can choose ({{count}})',
@@ -316,31 +328,41 @@ function LayoutNotes({ info, notes, onChange }) {
           'The model is told the name and fields of each layout, and how the slides in the file fill it. Say what a layout is for, so the model picks the right one, or hide a layout it should not use.'
         )}
       </p>
-      <ul className="mt-3 divide-y divide-gray-200 dark:divide-gray-700">
+      <ul className="mt-3 divide-y divide-admin-divider dark:divide-admin-divider-dark">
         {layouts.map(layout => {
           const note = notes?.[layout.name] || {};
           const example = (info.examples || []).find(e => e.layout === layout.name);
           return (
             <li key={layout.name} className="py-3 space-y-2">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                <span className="text-sm font-medium text-admin-fg dark:text-admin-fg-dark">
                   {layout.name}
-                  <span className="ml-2 font-normal text-gray-500 dark:text-gray-400">
+                  <span className="ml-2 font-normal text-admin-fg-muted dark:text-admin-fg-muted-dark">
                     {t(
                       `admin.documentTemplates.pptx.kinds.${layout.namedKind || layout.kind}`,
                       layout.namedKind || layout.kind || ''
                     )}
                   </span>
                 </span>
-                <label className="inline-flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
-                  <input
-                    type="checkbox"
-                    className={CHECKBOX_CLASS}
-                    checked={Boolean(note.hidden)}
-                    onChange={event => set(layout.name, { hidden: event.target.checked })}
-                  />
-                  {t('admin.documentTemplates.pptx.layoutHidden', 'Do not use')}
-                </label>
+                {usedFor(layout.name).length ? (
+                  <span className={HELP_CLASS}>
+                    {t('admin.documentTemplates.pptx.layoutUsedFor', 'Used for: {{kinds}}', {
+                      kinds: usedFor(layout.name)
+                        .map(kind => t(`admin.documentTemplates.pptx.kinds.${kind}`, kind))
+                        .join(', ')
+                    })}
+                  </span>
+                ) : (
+                  <label className="inline-flex items-center gap-2 text-sm text-admin-fg-body dark:text-admin-fg-body-dark">
+                    <input
+                      type="checkbox"
+                      className={CHECKBOX_CLASS}
+                      checked={Boolean(note.hidden)}
+                      onChange={event => set(layout.name, { hidden: event.target.checked })}
+                    />
+                    {t('admin.documentTemplates.pptx.layoutHidden', 'Do not use')}
+                  </label>
+                )}
               </div>
               {example && (
                 <p className={HELP_CLASS}>

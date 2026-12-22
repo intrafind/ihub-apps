@@ -117,13 +117,13 @@ defineWalkthrough({
         'Every layout shows its kind and how a sample slide in the file fills it, as the model sees it.'
     });
 
-    // 3 · Say what "Agenda" is for and hide "Two Content".
+    // 3 · Say what "Agenda" is for and hide "Picture right".
     await d.step(3, 'Say what a layout is for');
     const purpose = agenda.getByRole('textbox').first();
     await d.type(purpose, 'The agenda at the start of the deck');
-    const twoContent = page.locator('li', { hasText: /^Two Content/ }).first();
+    const pictureRight = page.locator('li', { hasText: /^Picture right/ }).first();
     await d.click(
-      twoContent.getByRole('checkbox', { name: t('admin.documentTemplates.pptx.layoutHidden') })
+      pictureRight.getByRole('checkbox', { name: t('admin.documentTemplates.pptx.layoutHidden') })
     );
     await d.click(page.getByRole('button', { name: t('admin.ui.save') }));
     await expect(page.getByText(t('admin.documentTemplates.edit.saved'))).toBeVisible();
@@ -131,9 +131,9 @@ defineWalkthrough({
     await d.pause();
     await d.shot({
       slug: '03-purpose-saved',
-      title: 'A purpose for "Agenda", "Two Content" hidden',
+      title: 'A purpose for "Agenda", "Picture right" hidden',
       description:
-        'The model is told to use "Agenda" for the agenda at the start, and no longer offered "Two Content".'
+        'The model is told to use "Agenda" for the agenda at the start, and no longer offered "Picture right".'
     });
   }
 });

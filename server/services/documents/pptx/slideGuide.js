@@ -221,7 +221,9 @@ const MAX_EXAMPLE_QUOTE = 90;
 function layoutFields(layout, t) {
   const parts = [];
   const { elements } = layout;
-  const headline = layout.kind === 'title' || layout.kind === 'section';
+  // The kind the slide is built as on this layout, which can differ from what its type says.
+  const kind = layout.namedKind || layout.kind;
+  const headline = kind === 'title' || kind === 'section';
   if (elements.some(e => e.role === 'title')) parts.push(t.title);
   // Several strips under the title head columns; one is the subtitle.
   const strips = elements.filter(e => e.role === 'subtitle');

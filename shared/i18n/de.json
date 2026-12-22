@@ -9296,6 +9296,7 @@
         "layoutsTitle": "Layouts, die das Modell wählen kann ({{count}})",
         "layoutsHelp": "Das Modell erfährt Name und Felder jedes Layouts und wie die Folien in der Datei es füllen. Geben Sie an, wofür ein Layout gedacht ist, damit das Modell das passende wählt, oder blenden Sie ein Layout aus, das es nicht verwenden soll.",
         "layoutHidden": "Nicht verwenden",
+        "layoutUsedFor": "Verwendet für: {{kinds}}",
         "layoutExample": "Beispiel in der Datei: {{text}}",
         "layoutDescription": "Verwenden für"
       },

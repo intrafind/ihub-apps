@@ -36,7 +36,7 @@ const FILES = {
     styles: { headings: true }
   },
   powerpointTemplate: {
-    layouts: [{ name: 'Title and Content' }],
+    layouts: [{ name: 'Title and Content' }, { name: 'Agenda' }, { name: 'agenda ' }],
     mapping: { title: 'Title Slide', content: 'Title and Content' },
     slideSize: { aspectRatio: '16:9' },
     slots: [{ id: 'kicker', layouts: [] }]
@@ -364,7 +364,15 @@ describe('what is saved', () => {
     await waitFor(() => expect(mockSave).toHaveBeenCalled());
     expect(mockSave.mock.calls[0][1].pptx).toEqual({
       template: 'powerpoint-template.potx',
-      layoutNotes: { 'Title and Content': { hidden: true } }
+      layoutNotes: { Agenda: { hidden: true } }
     });
+  });
+
+  it('lists a layout name once, and shows what a standard slide type uses instead of hiding it', async () => {
+    renderPage();
+    expect(
+      await screen.findAllByLabelText(en.admin.documentTemplates.pptx.layoutHidden)
+    ).toHaveLength(1);
+    expect(screen.getByText('Used for: Content')).toBeInTheDocument();
   });
 });
