@@ -78,7 +78,8 @@ export function routingWarnings(policy, models) {
   // A level without a model refuses messages wherever routing is on: the
   // global mode, or one app switched to it while the rest only observes.
   const routes =
-    offersRouter(policy?.mode) || Object.values(policy?.appModes || {}).some(offersRouter);
+    offersRouter(policy?.mode) ||
+    Object.values(policy?.appModes || {}).some(mode => offersRouter(mode));
   if (routes) {
     for (const row of routingCoverage(policy, models)) {
       if (row.models.length === 0) warnings.push({ code: 'LEVEL_WITHOUT_MODEL', level: row.level });
