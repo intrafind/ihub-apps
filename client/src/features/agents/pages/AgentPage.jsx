@@ -8,6 +8,7 @@ import Icon from '../../../shared/components/Icon';
 import Tabs from '../../../shared/components/Tabs';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import AgentUserSettings from '../components/AgentUserSettings';
 import NotFound from '../../../pages/error/NotFound';
 import { deleteAgent, fetchAgent, fetchAgentChats, fetchAgentFeed } from '../../../api';
 import { errorMessage } from '../../tasks/utils/taskFormat';
@@ -184,7 +185,9 @@ export default function AgentPage() {
     }
   }
 
-  const isMember = agent.access === 'use';
+  const isProvided = agent.access === 'provided';
+  // Someone the agent is shared with, or a person a provided agent is for: neither changes it.
+  const isMember = agent.access === 'use' || isProvided;
   const counts = agent.counts || {};
   const consequences = [
     t('agents.delete.chats', { count: counts.chats || 0 }),
@@ -222,7 +225,13 @@ export default function AgentPage() {
                 <Icon name="user" size="xs" />
                 {t('agents.runsAsYou')}
               </span>
-              {isMember && (
+              {isProvided && (
+                <span className="inline-flex items-center gap-1" data-testid="agent-provided">
+                  <Icon name="shield-check" size="xs" />
+                  {t('agents.provided.label')}
+                </span>
+              )}
+              {agent.access === 'use' && (
                 <span className="inline-flex items-center gap-1" data-testid="agent-shared-by">
                   <Icon name="user-group" size="xs" />
                   {t('agents.sharing.sharedBy', { name: agent.owner?.name })}
@@ -272,9 +281,14 @@ export default function AgentPage() {
             className="mt-4 rounded-xl border border-line bg-surface-muted px-4 py-3 text-sm text-fg-secondary"
             data-testid="agent-member-note"
           >
-            {agent.suspended ? t('agents.sharing.suspended') : t('agents.sharing.memberNote')}
+            {isProvided
+              ? t('agents.provided.note')
+              : agent.suspended
+                ? t('agents.sharing.suspended')
+                : t('agents.sharing.memberNote')}
           </p>
         )}
+        {isProvided && agent.userSettableFields?.length > 0 && <AgentUserSettings agent={agent} />}
 
         <section className="mt-4 rounded-xl bg-surface-muted p-4">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-fg-tertiary">

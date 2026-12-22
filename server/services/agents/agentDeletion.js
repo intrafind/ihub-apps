@@ -17,6 +17,7 @@ import { getAgentRepository } from './AgentRepository.js';
 import { getAgentChatIndex } from './agentChats.js';
 import { getAgentMemoryStore } from './agentMemory.js';
 import { getAgentChatTextIndex } from './chatSearch.js';
+import { getAgentUserSettingsStore } from './agentUserSettings.js';
 
 const COMPONENT = 'AgentDeletion';
 
@@ -103,6 +104,16 @@ export async function deleteAgentWithData(
   }
   await (textIndex || getAgentChatTextIndex()).removeAgent(agent.id);
   await (memoryStore || getAgentMemoryStore()).remove(agent.id);
+  // What people set on a provided agent for themselves goes with it.
+  await getAgentUserSettingsStore()
+    .removeAgent(agent.id)
+    .catch(error =>
+      logger.error('The settings of a deleted agent were not removed', {
+        component: COMPONENT,
+        agentId: agent.id,
+        error: error.message
+      })
+    );
   const deleted = await (repository || getAgentRepository()).delete(agent.id);
   return { deleted: Boolean(deleted), chats, tasks };
 

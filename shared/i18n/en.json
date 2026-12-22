@@ -3415,6 +3415,7 @@
       "limits": "Limits & retention",
       "announcements": "Announcements",
       "guardrails": "Guardrails",
+      "agents": "Agents",
       "opensearch": "OpenSearch"
     },
     "mcp": {
@@ -11399,6 +11400,48 @@
         }
       }
     },
+    "agents": {
+      "title": "Agents",
+      "subtitle": "Agents you provide to groups. Each person who uses one runs it as themselves, with their own rights, chats and memory.",
+      "new": "Provide an agent",
+      "loading": "Loading agents…",
+      "loadError": "The agents could not be loaded.",
+      "emptyTitle": "No provided agents yet",
+      "emptyText": "A provided agent shows up on the Agents page of everyone in the groups you choose. They run it as themselves.",
+      "groups": "For: {{groups}}",
+      "noGroups": "Not given to any group yet",
+      "openFields": "People may change: {{fields}}",
+      "noOpenFields": "People cannot change anything",
+      "edit": "Edit",
+      "editNamed": "Edit {{name}}",
+      "deleteAction": "Delete",
+      "deleteNamed": "Delete {{name}}",
+      "delete": {
+        "title": "Delete the agent \"{{name}}\"?",
+        "text": "Nobody can use the agent any more.",
+        "memory": "What people kept in its memory and their own settings of it are deleted.",
+        "chats_one": "The chats of {{count}} person stay in their chat history.",
+        "chats_other": "The chats of {{count}} people stay in their chat history.",
+        "tasks_one": "{{count}} scheduled task that runs as this agent is paused.",
+        "tasks_other": "{{count}} scheduled tasks that run as this agent are paused.",
+        "confirm": "Delete agent"
+      }
+    },
+    "agentEditor": {
+      "newTitle": "Provide an agent",
+      "editTitle": "Edit provided agent",
+      "backToList": "Back to provided agents",
+      "runsAs": "Runs as the person who uses it, with their rights and connections",
+      "publishing": "Who can use it",
+      "groups": "Groups",
+      "groupsHint": "People in these groups find the agent on their Agents page.",
+      "openFields": "What people may change for themselves",
+      "openFieldsHint": "A change applies only to the person who makes it.",
+      "open": {
+        "model": "Model",
+        "skills": "Use skills"
+      }
+    },
     "modelRouting": {
       "saved": "Routing saved. It applies to the next message.",
       "saveFailed": "The routing could not be saved.",
@@ -18286,6 +18329,19 @@
       "lastRun": "Last run: {{state}}",
       "notRunYet": "Not run yet",
       "loadFailed": "The scheduled tasks could not be loaded."
+    },
+    "provided": {
+      "label": "Provided",
+      "heading": "Provided for you",
+      "hint": "Agents your organization provides. They run as you, with your rights.",
+      "note": "Your organization provides this agent. It runs as you, with your rights, chats and memory. Only an admin can change it.",
+      "settingsTitle": "Your settings",
+      "settingsHint": "These apply only to your own chats with this agent.",
+      "agentModel": "The agent's model ({{name}})",
+      "save": "Save my settings",
+      "saved": "Your settings were saved.",
+      "saveFailed": "Your settings could not be saved.",
+      "loadFailed": "Your settings could not be loaded."
     },
     "templates": {
       "title": "Start from a template",
