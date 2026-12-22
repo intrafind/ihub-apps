@@ -617,6 +617,35 @@ describe('task webhooks: a call', () => {
     await cleanup(admin);
   });
 
+  it('queues nothing when the webhook changes after the call was checked', async () => {
+    const changes = [
+      ({ admin, task, webhook }) => tasks.rotateTaskWebhookSecret(admin, task.id, webhook.id),
+      async ({ admin, task }) =>
+        tasks.updateTask(admin, task.id, { agentId: (await identityAgent()).id })
+    ];
+    const nonces = getWebhookNonceStore();
+    const claim = nonces.claim;
+    for (const change of changes) {
+      const setup = await webhookTask();
+      const body = '{"ticket":13}';
+      // Between the check of the call and its queueing.
+      nonces.claim = async function (...args) {
+        await change(setup);
+        return claim.apply(this, args);
+      };
+      try {
+        const error = await refusal(
+          call(setup.task, setup.webhook, signed(setup.secret, body), body)
+        );
+        assert.equal(error.code, 'WEBHOOK_NOT_FOUND');
+      } finally {
+        nonces.claim = claim;
+      }
+      assert.equal((await runsOf(setup.task)).length, 0, 'no run for a changed task');
+      await cleanup(setup.admin);
+    }
+  });
+
   it('refuses the old secret once it was replaced', async () => {
     const { admin, task, webhook, secret } = await webhookTask();
     const rotated = await tasks.rotateTaskWebhookSecret(admin, task.id, webhook.id);

@@ -81,6 +81,7 @@ import { offeredToolsOf, webSearchToolIds } from './taskTools.js';
 import { isMemoryOn } from './taskMemory.js';
 import { prepareRunMemory, settleMemoryMarker } from './runMemory.js';
 import { composeTaskMemory, ownerMessagesAfterPreviousRun, sumUsage } from './memoryComposer.js';
+import { chatIsTainted } from '../../run/chatTaint.js';
 import { announceTaskChanged } from './taskEvents.js';
 import { loadTaskPromptFiles, withTaskFiles } from '../../chatFiles/taskFiles.js';
 import { refreshTaskFiles } from '../../chatFiles/fileSources.js';
@@ -427,6 +428,24 @@ async function openAgentRunChat({ repository, agent, task, run, title, content, 
  * @param {string} chatId
  * @returns {Promise<{endState: string, result: string|null}|null>}
  */
+/**
+ * Whether the previous run's result may enter the next run's prompt: not from
+ * a webhook run, and not from a chat a tainted run wrote into.
+ *
+ * @param {Object} repository - The chat repository
+ * @param {Object} lastRun - `task.lastRun`
+ * @returns {Promise<boolean>}
+ */
+export async function previousResultMayCarry(repository, lastRun) {
+  if (!lastRun?.chatId || lastRun.trigger === 'webhook') return false;
+  try {
+    const chat = await repository.getChat(lastRun.chatId);
+    return !chatIsTainted(chat);
+  } catch {
+    return false;
+  }
+}
+
 async function agentEndOf(repository, chatId) {
   try {
     const stored = await repository.getMessages(chatId);
@@ -875,9 +894,13 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       insertAfterInstructions(prepared.llmMessages, webhookCallMessages(run, context));
     }
     if (agent && !continuation) {
-      const previous = task.lastRun?.chatId
-        ? await agentEndOf(chatRepository, task.lastRun.chatId)
-        : null;
+      // The previous result is carried over only from a run that read nothing
+      // from outside: a webhook run's answer, or one a tainted run wrote, would
+      // reach this run untainted. Its status is still noted.
+      const carry = task.lastRun?.chatId
+        ? await previousResultMayCarry(chatRepository, task.lastRun)
+        : false;
+      const previous = carry ? await agentEndOf(chatRepository, task.lastRun.chatId) : null;
       appendSystemNote(prepared.llmMessages, lastRunNote(task.lastRun, previous?.result || null));
     }
     if (staleTaskFiles.length > 0) {

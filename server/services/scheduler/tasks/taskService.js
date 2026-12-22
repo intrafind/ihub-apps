@@ -2243,12 +2243,23 @@ function refusedCall(outcome, code, message) {
  * @param {string} runId - Derived from the call (`webhookRunId`).
  * @param {Object} input - From `webhookRunInput`.
  * @param {number} now
+ * @param {Object} verified - The task as the call was checked against: the run
+ *   is queued only while the task has the same webhook, secret and agent.
  * @returns {Promise<Object>} The run.
  */
-async function queueWebhookRun(taskId, runId, input, now) {
+async function queueWebhookRun(taskId, runId, input, now, verified) {
   const repository = getScheduledTaskRepository();
   const refusal = stored => {
     if (!stored) return refusedCall('not_found', 'WEBHOOK_NOT_FOUND', 'Webhook not found');
+    // Removed, replaced, its secret rotated, or the task moved to another
+    // agent since the call was checked: the call is not for this task now.
+    if (
+      stored.webhook?.id !== verified.webhook.id ||
+      stored.webhook?.secret !== verified.webhook.secret ||
+      (stored.agentId || null) !== (verified.agentId || null)
+    ) {
+      return refusedCall('not_found', 'WEBHOOK_NOT_FOUND', 'Webhook not found');
+    }
     if (stored.status === 'disabled') {
       return refusedCall(
         'inactive',
@@ -2447,7 +2458,8 @@ export async function acceptWebhookCall({
       taskId,
       nonce.runId || runId,
       webhookRunInput(rawBody, { contentType, now }),
-      now
+      now,
+      task
     );
   } catch (error) {
     // Nothing started: the sender may deliver the call again.
