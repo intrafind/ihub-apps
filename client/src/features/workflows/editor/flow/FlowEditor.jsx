@@ -28,10 +28,11 @@ import {
   duplicateStep,
   listOf,
   missingFieldsOf,
-  referencesFor,
   removeStep,
   updateStep
 } from '../steps/stepListModel';
+import { missingActionInputs } from '../steps/stepCatalog';
+import { valueChoicesFor } from '../steps/stepValues';
 import {
   NODE_HEIGHT,
   NODE_WIDTH,
@@ -53,10 +54,10 @@ const AS_DRAWN = { chain: false };
 /** A step on the canvas: its title, its kind, and what is still missing. */
 const StepNode = memo(function StepNode({ data, selected }) {
   const { t, i18n } = useTranslation();
-  const { step, problems = 0 } = data;
+  const { step, problems = 0, unfilled = 0 } = data;
   const title = stepTitle(t, step, i18n.language);
   const kind = stepKindLabel(t, step.kind);
-  const missing = missingFieldsOf(step).length + problems;
+  const missing = missingFieldsOf(step).length + problems + unfilled;
   return (
     <div
       className={`rounded-control border bg-surface px-3 py-2 text-left shadow-sm ${
@@ -178,9 +179,10 @@ function StepPanel({
         </fieldset>
       )}
       <StepForm
+        key={step.id}
         step={step}
         workflow={workflow}
-        choices={referencesFor(workflow, step.id)}
+        choices={valueChoicesFor(workflow, step.id)}
         onChange={next => onChange(updateStep(workflow, step.id, next, AS_DRAWN))}
         approverGroups={approverGroups}
         catalog={catalog}
@@ -256,6 +258,7 @@ function FlowEditorInner({
     [t, i18n.language]
   );
   const flow = useMemo(() => flowOf(workflow), [workflow]);
+  const tools = catalog?.tools ?? null;
   const [nodes, setNodes] = useState([]);
   const [edges, setEdges] = useState([]);
   // React Flow keeps selection, drags and measured sizes in its nodes; the
@@ -266,15 +269,20 @@ function FlowEditorInner({
     !shown ||
     shown.flow !== flow ||
     shown.problems !== problems ||
+    shown.tools !== tools ||
     shown.selectedId !== selectedId
   ) {
-    setShown({ flow, problems, selectedId });
+    setShown({ flow, problems, tools, selectedId });
     setNodes(previous => {
       const kept = new Map(previous.map(node => [node.id, node]));
       return flow.nodes.map(node => ({
         ...node,
         ariaLabel: nameOf(node.data.step),
-        data: { ...node.data, problems: (problems[node.id] || []).length },
+        data: {
+          ...node.data,
+          problems: (problems[node.id] || []).length,
+          unfilled: missingActionInputs(node.data.step, tools).length
+        },
         selected: node.id === selectedId,
         ...(kept.get(node.id)?.measured ? { measured: kept.get(node.id).measured } : {})
       }));

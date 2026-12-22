@@ -751,10 +751,14 @@ export const mergeAdminProjects = async ({ sourceIds, targetId, deleteSources = 
   return response.data;
 };
 
+/** Most items one `_copy` or `_move` request takes (`MAX_BATCH_ITEMS` of the server). */
+const TRANSFER_BATCH = 200;
+
 /**
  * Copy or move items of a project into another admin project. Items that
  * cannot go (still being processed, over the target's quota) come back in
- * `failed`; the others went.
+ * `failed`; the others went. More than {@link TRANSFER_BATCH} items go in
+ * several requests.
  *
  * @param {string} projectId - The project the items are in.
  * @param {{itemIds: string[], targetProjectId: string, mode?: 'copy'|'move'}} transfer
@@ -766,11 +770,31 @@ export const transferAdminProjectItems = async (
   projectId,
   { itemIds, targetProjectId, mode = 'move' }
 ) => {
-  const response = await makeAdminApiCall(
-    `${ADMIN_PROJECTS_PATH}/${mode === 'copy' ? '_copy' : '_move'}`,
-    { method: 'POST', body: { sourceId: projectId, targetId: targetProjectId, itemIds } }
-  );
-  return response.data;
+  const transferred = [];
+  const failed = [];
+  let answer = null;
+  for (let at = 0; at < itemIds.length; at += TRANSFER_BATCH) {
+    const batch = itemIds.slice(at, at + TRANSFER_BATCH);
+    try {
+      const response = await makeAdminApiCall(
+        `${ADMIN_PROJECTS_PATH}/${mode === 'copy' ? '_copy' : '_move'}`,
+        {
+          method: 'POST',
+          body: { sourceId: projectId, targetId: targetProjectId, itemIds: batch }
+        }
+      );
+      answer = response.data;
+    } catch (error) {
+      // Earlier batches went: report them, and the rest as failed.
+      if (!answer) throw error;
+      const message = getAdminApiErrorMessage(error);
+      for (const itemId of itemIds.slice(at)) failed.push({ itemId, code: 'FAILED', message });
+      break;
+    }
+    transferred.push(...answer.transferred);
+    failed.push(...answer.failed);
+  }
+  return { ...answer, transferred, failed };
 };
 
 /**
@@ -1037,15 +1061,18 @@ export const previewProjectPickerUrl = async url => {
  * The pages of a website below a start URL, found by following its links.
  *
  * @param {string} url
- * @param {{maxPages?: number, maxDepth?: number, samePath?: boolean}} [options]
+ * @param {{maxPages?: number, maxDepth?: number, samePath?: boolean,
+ *   continueFrom?: string}} [options] - As `crawlPickerUrl` of the user API.
+ * @param {{signal?: AbortSignal}} [request]
  * @returns {Promise<{ok: boolean, pages?: Array<Object>, truncated?: boolean, error?: string}>}
  */
-export const crawlProjectPickerUrl = async (url, options = {}) => {
+export const crawlProjectPickerUrl = async (url, options = {}, { signal } = {}) => {
   const response = await makeAdminApiCall('/projects/pickers/url/_crawl', {
     method: 'POST',
     body: { url, ...options },
     // Past the server's crawl deadline; see `CRAWL_REQUEST_TIMEOUT_MS`.
-    timeout: CRAWL_REQUEST_TIMEOUT_MS
+    timeout: CRAWL_REQUEST_TIMEOUT_MS,
+    signal
   });
   return response.data || { ok: false };
 };

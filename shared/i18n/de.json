@@ -9202,13 +9202,15 @@
       "limits": {
         "legend": "Grenzen von Benutzerprojekten",
         "maxFiles": "Elemente pro Projekt",
-        "maxFilesHelp": "Jede Art von Element zählt. Höchstens {{max}}.",
+        "maxFilesHelp": "Jede Art von Element zählt. Höchstens {{max}}; davon höchstens 200 Dokumente aus iFinder.",
         "maxFileBytes": "Größe einer Datei (MB)",
         "maxFileBytesHelp": "Eine hochgeladene oder ausgewählte Datei, die größer ist, wird abgelehnt.",
         "maxProjectBytes": "Größe eines Projekts (MB)",
         "maxProjectBytesHelp": "Die ursprünglichen Größen der Dateien eines Projekts, zusammengezählt.",
         "maxProjectsPerUser": "Projekte pro Benutzer",
         "maxProjectsPerUserHelp": "Projekte, die eine Person besitzen darf; 0 bedeutet keine Grenze. Admin-Projekte zählen nicht.",
+        "maxCrawlPages": "Seiten pro Website-Suche",
+        "maxCrawlPagesHelp": "So viele Seiten listet „Weitere Seiten dieser Website finden“ höchstens auf, fortgesetzte Suchen eingeschlossen. Höchstens {{max}}.",
         "applyHint": "Änderungen gelten sofort. Eine niedrigere Grenze entfernt nichts; sie lehnt nur ab, was darüber hinausginge.",
         "invalid": "Geben Sie eine Zahl im erlaubten Bereich ein."
       },
@@ -12238,7 +12240,7 @@
         },
         "warnUpTo": "Bis zu dieser Stufe fragen, darüber sperren",
         "overrideGroups": "Gruppen, die trotzdem senden dürfen",
-        "overrideHelp": "Eine Gruppe pro Zeile. Experten in diesen Gruppen dürfen an ein nicht freigegebenes Modell senden. Jedes Mal wird mit der Nachricht und im Audit-Log gespeichert.",
+        "overrideHelp": "Experten in diesen Gruppen dürfen an ein nicht freigegebenes Modell senden. Jedes Mal wird mit der Nachricht und im Audit-Log gespeichert.",
         "reasonRequired": "Experten nach einem Grund fragen",
         "reviewEnabled": "Personen dürfen eine Freigabe anfragen",
         "reviewHelp": "Eine gesperrte Person kann den Chat teilen und bitten, das Modell für diesen Chat freizugeben. Es entscheiden Administratoren und die Prüfergruppen unten. Die Anfragen finden Sie unter Freigabeanfragen.",
@@ -12252,7 +12254,7 @@
         "name": "Name",
         "groups": "Gruppen, die prüfen",
         "groupsMissing": "Nennen Sie mindestens eine Gruppe oder entfernen Sie diese Prüfergruppe, um zu speichern.",
-        "groupsHelp": "Gruppen-IDs, eine pro Zeile. Es zählen nur direkte Mitglieder, nicht Mitglieder von Gruppen, die von ihr erben.",
+        "groupsHelp": "Wählen Sie Gruppen aus der Liste. Mitglieder von Gruppen, die von einer Gruppe erben, zählen mit.",
         "unknownLevel": "{{id}} (Stufe gibt es nicht)",
         "levels": "Stufen",
         "apps": "Apps (IDs)",
@@ -13454,6 +13456,7 @@
       "needs": "Fehlt noch: {{fields}}",
       "options": "Optionen",
       "jsonInvalid": "Noch kein JSON-Objekt. Der letzte gültige Wert bleibt erhalten.",
+      "jsonValueInvalid": "Noch kein gültiges JSON. Der letzte gültige Wert bleibt erhalten. Ein Text braucht Anführungszeichen.",
       "addVariable": "Wert hinzufügen",
       "addInput": "Eingabe hinzufügen",
       "addQuery": "Suche hinzufügen",
@@ -13480,7 +13483,9 @@
         "item": "Dieses Für jeden",
         "steps": "Ergebnisse früherer Schritte",
         "stepOutput": "{{step}}: {{field}}",
-        "chat": "Der Chat, aus dem er startet"
+        "chat": "Der Chat, aus dem er startet",
+        "number": "Die Nummer des Eintrags",
+        "total": "Die Anzahl der Einträge"
       },
       "outputs": {
         "text": "Antwort",
@@ -13491,7 +13496,8 @@
         "value": "geprüftes Ergebnis",
         "answer": "Antwort",
         "result": "Ergebnis",
-        "artifact": "Datei"
+        "artifact": "Datei",
+        "data": "alle Felder"
       },
       "kindHelp": {
         "agentStep": "Ein Modell bearbeitet eine Aufgabe, mit den Werkzeugen, die Sie erlauben.",
@@ -13516,15 +13522,15 @@
         "model": "Modell",
         "tools": "Erlaubte Werkzeuge",
         "freshContext": "Eigenständig mit neuem Kontext ausführen",
-        "outputSchema": "Form der zurückgegebenen Daten (JSON-Schema)",
+        "outputSchema": "Felder, die er liefert",
         "source": "Wo gesucht wird",
         "queries": "Wonach gesucht wird",
         "limitDocuments": "Höchstens so viele Dokumente",
         "limitEntries": "Höchstens so viele Einträge",
         "content": "Was von jedem Dokument gelesen wird",
         "documents": "Zu lesende Dokumente",
-        "schema": "Form jedes Datensatzes (JSON-Schema)",
-        "quotes": "Wo die Zitate im Datensatz stehen",
+        "schema": "Felder je Dokument",
+        "quotes": "Feld mit Zitaten zum Prüfen",
         "maxChars": "Höchstens so viele Zeichen lesen",
         "onItemError": "Wenn ein Eintrag fehlschlägt",
         "retries": "Erneute Versuche",
@@ -13564,30 +13570,39 @@
         "choiceConfirm": "Diese Auswahl bestätigen lassen",
         "search": "In einer gewählten Suche",
         "project": "Das zu durchsuchende Projekt",
-        "approvers": "Wer antwortet"
+        "approvers": "Wer antwortet",
+        "inputDescription": "Hilfetext unter dem Feld",
+        "inputDefault": "Gilt, wenn das Feld leer bleibt",
+        "inputAccept": "Dateitypen; ohne Auswahl sind alle erlaubt",
+        "inputMaxFiles": "Höchstens so viele Dateien",
+        "inputMaxSize": "Größte Datei in MB",
+        "whenMode": "Die Bedingung ist erfüllt, wenn"
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
-        "schema": "Die Felder, die jedes Dokument liefert, etwa eine Zusammenfassung und ein Datum.",
-        "quotes": "Etwa quotes[].text. Jedes Zitat wird mit dem Dokument abgeglichen.",
+        "schema": "Was jedes Dokument liefert, zum Beispiel eine Zusammenfassung und ein Datum.",
+        "quotes": "Jedes Zitat in diesem Feld wird wörtlich im Dokument gesucht. Nicht gefundene werden gezählt.",
         "items": "Die Schritte darin laufen einmal für jeden Eintrag dieser Liste.",
-        "template": "Schreiben Sie den Text. Setzen Sie einen Wert in doppelte geschweifte Klammern, etwa {{example}}.",
-        "variables": "Jeder Wert bekommt einen Namen. Schreiben Sie den Namen in doppelten geschweiften Klammern in den Text, etwa {{example}}.",
-        "inputName": "Buchstaben und Ziffern. Schritte verwenden die Eingabe unter diesem Namen.",
-        "whenComplex": "Diese Bedingung verbindet mehrere Vergleiche und wird als JSON bearbeitet.",
-        "nameTaken": "Ein anderer Eintrag hat schon diesen Namen.",
+        "template": "Schreiben Sie den Text und fügen Sie die Ergebnisse früherer Schritte an der passenden Stelle ein.",
+        "inputName": "Der Name für Schritte, Webhooks und die API. Bei einer neuen Eingabe folgt er der Beschriftung.",
+        "whenComplex": "Diese Bedingung verschachtelt mehrere Vergleiche und wird als JSON bearbeitet.",
+        "nameTaken": "Dieser Name wird schon verwendet.",
         "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
         "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen.",
         "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich.",
         "project": "Eine Start-Eingabe vom Typ „Projekt“. Ohne Suchen darunter geht der Schritt jedes Dokument des Projekts durch.",
-        "approvers": "Stattdessen antworten Mitglieder der angekreuzten Gruppen. Die Frage wartet auf sie unter Aktivität → Wartet auf Ihre Antwort. Die Person, die den Lauf gestartet hat, antwortet nur als Mitglied einer dieser Gruppen."
+        "approvers": "Stattdessen antworten Mitglieder der angekreuzten Gruppen. Die Frage wartet auf sie unter Aktivität → Wartet auf Ihre Antwort. Die Person, die den Lauf gestartet hat, antwortet nur als Mitglied einer dieser Gruppen.",
+        "outputSchema": "Ohne Felder liefert der Schritt einen Text. Mit Feldern können spätere Schritte jedes einzeln verwenden.",
+        "noActions": "Ihr Administrator hat für persönliche Workflows keine Aktion erlaubt, oder Sie dürfen die verbundenen Systeme nicht verwenden.",
+        "with": "Jeder Wert geht an die Eingabe der Aktion mit diesem Namen."
       },
       "fieldNames": {
+        "choices": "Auswahlmöglichkeiten",
         "instructions": "Anweisungen",
         "source": "Quelle",
         "queries": "Suchen",
         "documents": "Dokumente",
-        "schema": "Form jedes Datensatzes",
+        "schema": "Felder je Dokument",
         "items": "Liste",
         "target": "Prüfgegenstand",
         "criteria": "Kriterien",
@@ -13596,7 +13611,8 @@
         "ifTrue": "auszuführende Schritte",
         "action": "Aktion",
         "name": "Dateiname",
-        "template": "Text"
+        "template": "Text",
+        "project": "Projekt"
       },
       "inputTypes": {
         "text": "Text",
@@ -13638,7 +13654,72 @@
         "normal": "Normal",
         "extensive": "Umfassend"
       },
-      "approversEmpty": "Die Person, für die der Workflow läuft, antwortet."
+      "approversEmpty": "Die Person, für die der Workflow läuft, antwortet.",
+      "insertValue": "Wert einfügen…",
+      "insertValueInto": "Wert in „{{field}}“ einfügen",
+      "missingValues": "Für {{names}} gibt es keinen Wert. Entfernen Sie den Platzhalter, oder nutzen Sie „Wert einfügen“.",
+      "readNotesSection": "Abschnitt",
+      "readNotesSectionHint": "Die Überschrift des Abschnitts. Leer: alle Notizen.",
+      "chooseValue": "Wert auswählen…",
+      "addCondition": "Weitere Bedingung hinzufügen",
+      "whenModes": {
+        "and": "alle davon zutreffen",
+        "or": "mindestens eine davon zutrifft"
+      },
+      "verdicts": {
+        "pass": "Bestanden",
+        "fail": "Nicht bestanden"
+      },
+      "noDefault": "Nichts",
+      "noQuotes": "Keine Zitate prüfen",
+      "noSearch": "Nein, nur die Suchen unten",
+      "fixedProject": "Das Projekt „{{name}}“",
+      "chooseProject": "Projekt-Eingabe auswählen…",
+      "noProjectInput": "Der Start-Schritt fragt noch nach keinem Projekt",
+      "sources": {
+        "project": "Ein Projekt"
+      },
+      "resultFields": {
+        "title": "Titel",
+        "url": "Link",
+        "text": "Text",
+        "snippet": "Ausschnitt",
+        "name": "Name",
+        "document": "Dokument",
+        "data": "Felder",
+        "documents": "Dokumente",
+        "records": "Datensätze",
+        "artifact": "Datei"
+      },
+      "actionInputs": {
+        "title": "Was die Aktion bekommt",
+        "none": "Diese Aktion braucht keine Eingabe.",
+        "notSet": "Nicht gesetzt",
+        "from": "Woher „{{name}}“ kommt",
+        "typed": "Hier eingegeben",
+        "asJson": "Ein fester Wert wird als JSON geschrieben.",
+        "onePerLine": "Ein Eintrag pro Zeile.",
+        "unknown": "Werte, die diese Aktion nicht kennt"
+      },
+      "schema": {
+        "name": "Feld {{number}}",
+        "type": "Typ von Feld {{number}}",
+        "description": "Was es enthält",
+        "required": "Immer vorhanden",
+        "inside": "Felder je „{{name}}“",
+        "add": "Feld hinzufügen",
+        "asJson": "Diese Struktur nutzt Teile von JSON Schema, die die Feldliste nicht zeigen kann. Sie wird daher als JSON bearbeitet.",
+        "types": {
+          "text": "Text",
+          "number": "Zahl",
+          "integer": "Ganze Zahl",
+          "boolean": "Ja oder nein",
+          "choice": "Eine von mehreren Möglichkeiten",
+          "texts": "Liste von Texten",
+          "records": "Liste von Einträgen mit Feldern",
+          "group": "Gruppe von Feldern"
+        }
+      }
     },
     "flowEditor": {
       "viewSwitch": "Schritte anzeigen als",
@@ -15809,7 +15890,8 @@
       "crawlHint": "Folgt den Links der obigen Seite, die auf derselben Website bleiben, und listet die gefundenen Seiten auf. Wählen Sie die Seiten aus, die hinzugefügt werden sollen: Jede wird ein eigenes Element. Seiten, die die Website in ihrer robots.txt ausschließt, werden ausgelassen.",
       "crawlDepth": "Linktiefe",
       "crawlMaxPages": "Höchstens",
-      "crawlPagesOption": "{{count}} Seiten",
+      "crawlPagesOption_one": "{{count}} Seite",
+      "crawlPagesOption_other": "{{count}} Seiten",
       "crawlSamePath": "In diesem Bereich der Website bleiben",
       "crawl": "Seiten finden",
       "crawling": "Seiten werden gesucht...",
@@ -15833,6 +15915,19 @@
       "crawlTruncated": "Die Suche hat an ihrer Grenze aufgehört; erhöhen Sie sie oder beginnen Sie bei einer tieferen Adresse, um mehr zu finden.",
       "crawlNoPages": "Keine Seiten gefunden.",
       "crawlAlready": "Bereits hinzugefügt",
+      "crawlingFound_one": "Seiten werden gesucht... bisher {{found}} gefunden",
+      "crawlingFound_other": "Seiten werden gesucht... bisher {{found}} gefunden",
+      "crawlSize": "{{found}} von etwa {{total}} Seiten gefunden.",
+      "crawlSizeAtLeast": "{{found}} von mindestens {{total}} Seiten gefunden.",
+      "crawlLimit": "Eine Suche listet höchstens {{limit}} Seiten auf; ein Administrator kann das erhöhen. Beginnen Sie für den Rest bei einer tieferen Adresse.",
+      "crawlPatience": "Große Websites brauchen etwas Zeit. Sie können jederzeit stoppen und behalten, was gefunden wurde.",
+      "crawlStop": "Stoppen",
+      "crawlMore": "Weitere finden",
+      "crawlMoreFailed": "Die Suche konnte nicht fortgesetzt werden: {{error}}",
+      "addingPages": "Seite {{number}} von {{total}} wird hinzugefügt...",
+      "stopAdding": "Hinzufügen stoppen",
+      "moreFailures_one": "und {{count}} weitere Seite",
+      "moreFailures_other": "und {{count}} weitere Seiten",
       "submitPages_one": "{{count}} Seite hinzufügen",
       "submitPages_other": "{{count}} Seiten hinzufügen",
       "linkChangeProject": "Ändern",
@@ -15901,6 +15996,7 @@
       "permissionDenied": "Das dürfen Sie nicht.",
       "quotaFileBytes": "Eine Datei darf höchstens {{limit}} groß sein.",
       "quotaFiles": "Dieses Projekt enthält bereits {{limit}} Elemente, so viele wie erlaubt.",
+      "quotaIFinder": "Dieses Projekt enthält bereits {{used}} Dokumente aus iFinder. Es darf höchstens {{limit}} enthalten, unabhängig von seiner Elementgrenze.",
       "quotaProjectBytes": "Dieses Projekt darf höchstens {{limit}} enthalten; {{used}} sind belegt.",
       "quotaProjects": "Der Besitzer hat bereits {{limit}} Projekte, so viele wie eine Person besitzen darf.",
       "shareTargetInvalid": "Eine der Personen oder Gruppen kann nicht hinzugefügt werden: {{message}}",
@@ -18377,6 +18473,7 @@
       "roleChanged": "Ihr Zugriff auf „{{projectName}}“ hat sich geändert"
     },
     "review": {
+      "requested": "Jemand bittet um die Freigabe von {{modelName}} für einen Chat",
       "approved": "{{modelName}} wurde für Ihren Chat freigegeben",
       "rejected": "{{modelName}} wurde für Ihren Chat nicht freigegeben"
     }

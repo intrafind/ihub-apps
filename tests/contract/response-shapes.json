@@ -3135,6 +3135,7 @@
     "status": 200,
     "shape": {
       "limits": {
+        "maxCrawlPages": "number",
         "maxFileBytes": "number",
         "maxFiles": "number",
         "maxProjectBytes": "number",
@@ -3191,6 +3192,7 @@
       },
       "knowledgeModes": ["string"],
       "limits": {
+        "maxCrawlPages": "number",
         "maxFileBytes": "number",
         "maxFiles": "number",
         "maxProjectBytes": "number",
@@ -3227,6 +3229,7 @@
         "total": "number"
       },
       "limits": {
+        "maxCrawlPages": "number",
         "maxFileBytes": "number",
         "maxFiles": "number",
         "maxProjectBytes": "number",
@@ -5917,6 +5920,7 @@
         "enabled": "boolean",
         "knowledgeModes": ["string"],
         "limits": {
+          "maxCrawlPages": "number",
           "maxFileBytes": "number",
           "maxFiles": "number",
           "maxProjectBytes": "number",
@@ -7137,6 +7141,7 @@
       ],
       "knowledgeModes": ["string"],
       "limits": {
+        "maxCrawlPages": "number",
         "maxFileBytes": "number",
         "maxFiles": "number",
         "maxProjectBytes": "number",
@@ -7932,6 +7937,17 @@
   },
   "GET /api/user-workflows/:workflowId/versions": {
     "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/user-workflows/actions": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
   },
   "GET /api/user-workflows/settings": {
     "status": 403,

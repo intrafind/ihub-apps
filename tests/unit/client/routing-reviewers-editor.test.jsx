@@ -18,6 +18,8 @@ jest.mock('react-i18next', () => ({
   })
 }));
 
+jest.mock('../../../client/src/shared/components/Icon', () => () => null);
+
 const levels = [{ id: 'internal' }, { id: 'confidential' }];
 const levelName = id => id;
 
@@ -64,6 +66,24 @@ test('a level that no longer exists can be unticked', () => {
   );
   fireEvent.click(screen.getByLabelText('top-secret (no such level)'));
   expect(onChange).toHaveBeenCalledWith([{ groups: ['legal'], levels: ['internal'] }]);
+});
+
+test('picks a reviewing group from the groups of the installation', () => {
+  const onChange = jest.fn();
+  render(
+    <RoutingReviewersEditor
+      reviewers={[{ groups: [] }]}
+      levels={levels}
+      levelName={levelName}
+      availableGroups={[{ id: 'legal', name: 'Legal' }]}
+      onChange={onChange}
+    />
+  );
+  const field = screen.getByLabelText('Groups that review');
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: 'leg' } });
+  fireEvent.click(screen.getByRole('option', { name: /Legal/ }));
+  expect(onChange).toHaveBeenCalledWith([{ groups: ['legal'] }]);
 });
 
 test('removing an entry keeps the others', () => {

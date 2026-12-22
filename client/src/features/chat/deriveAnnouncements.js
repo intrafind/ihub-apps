@@ -161,7 +161,14 @@ function announceEndedCall(collector, item, { t }) {
   }
 }
 
-const ANNOUNCED_EMPTY_ORIGINS = new Set(['web', 'project', 'ifinder', 'iassistant', 'documents']);
+const ANNOUNCED_EMPTY_ORIGINS = new Set([
+  'web',
+  'project',
+  'ifinder',
+  'iassistant',
+  'documents',
+  'chats'
+]);
 
 /**
  * Calls the server ran side by side (`item.batch`) start with one sentence for

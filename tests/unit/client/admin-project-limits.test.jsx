@@ -16,7 +16,8 @@ const STORED = {
   maxFiles: 25,
   maxFileBytes: 20 * MB,
   maxProjectBytes: 209715201,
-  maxProjectsPerUser: 20
+  maxProjectsPerUser: 20,
+  maxCrawlPages: 200
 };
 
 describe('project limits', () => {
@@ -29,7 +30,8 @@ describe('project limits', () => {
       maxFiles: '25',
       maxFileBytes: '20',
       maxProjectBytes: '200',
-      maxProjectsPerUser: '20'
+      maxProjectsPerUser: '20',
+      maxCrawlPages: '200'
     });
   });
 
@@ -41,7 +43,13 @@ describe('project limits', () => {
 
   test('turns MB into bytes and accepts 0 projects per user as no cap', () => {
     const { values, invalid } = parseLimits(
-      { maxFiles: '200', maxFileBytes: '2.5', maxProjectBytes: '1024', maxProjectsPerUser: '0' },
+      {
+        ...limitInputsOf(STORED),
+        maxFiles: '200',
+        maxFileBytes: '2.5',
+        maxProjectBytes: '1024',
+        maxProjectsPerUser: '0'
+      },
       STORED,
       200
     );
@@ -50,17 +58,30 @@ describe('project limits', () => {
       maxFiles: 200,
       maxFileBytes: Math.round(2.5 * MB),
       maxProjectBytes: 1024 * MB,
-      maxProjectsPerUser: 0
+      maxProjectsPerUser: 0,
+      maxCrawlPages: 200
     });
   });
 
   test('flags what the server would refuse', () => {
     const { invalid } = parseLimits(
-      { maxFiles: '201', maxFileBytes: '0', maxProjectBytes: '', maxProjectsPerUser: '1.5' },
+      {
+        maxFiles: '201',
+        maxFileBytes: '0',
+        maxProjectBytes: '',
+        maxProjectsPerUser: '1.5',
+        maxCrawlPages: '1001'
+      },
       STORED,
       200
     );
-    expect(invalid).toEqual(['maxFiles', 'maxFileBytes', 'maxProjectBytes', 'maxProjectsPerUser']);
+    expect(invalid).toEqual([
+      'maxFiles',
+      'maxFileBytes',
+      'maxProjectBytes',
+      'maxProjectsPerUser',
+      'maxCrawlPages'
+    ]);
     expect(parseLimits({ ...limitInputsOf(STORED), maxFiles: '0' }, STORED, 200).invalid).toEqual([
       'maxFiles'
     ]);

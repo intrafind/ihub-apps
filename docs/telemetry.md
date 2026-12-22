@@ -497,7 +497,7 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
 - `ihub.notifications` - counter of the notifications of the notification center, by
   `ihub.notification.kind` (`run.finished`, `run.failed`, `workflow.finished`, `workflow.failed`,
   `subagent.reported`, `followup.woke`, `notice`, `chat.answered`, `share.received`,
-  `project.added`, `project.documents_changed`, `project.default_app_changed`, `review.approved`,
+  `project.added`, `project.documents_changed`, `project.default_app_changed`, `review.requested`, `review.approved`,
   `review.rejected`) and
   `ihub.notification.outcome`: `created`, `duplicate` (another worker already told the person about
   the same event), `muted` (the person muted the task, chat or project), `disabled` (the feature is
@@ -859,6 +859,10 @@ iHub product counters & gauges:
   `rejected_size`, `rejected_link`, `rejected_empty`, `rejected_quota`, `rejected_other`);
   `upload.kind: diagram_edit` counts the diagrams saved from **Edit in draw.io** (same outcomes,
   without `rejected_link`)
+- `ihub.projects.site_crawls` - website searches of the project **Web page (URL)** tab, labelled by
+  `crawl.outcome` (`complete`, `stopped_early`, `blocked`, `cancelled`, `expired`, `error`) and
+  `crawl.continued` (`true` for **Find more**). Many `stopped_early` mean the sites are larger than
+  one search reads; many `blocked` mean they refuse automated access
 - `ihub.config.reload` + `ihub.config.reload.duration` - configuration cache
   reload counter and duration histogram, labelled by `config.file`
 - `ihub.magicprompt.usage` - magic-prompt invocation counter
@@ -884,7 +888,7 @@ iHub product counters & gauges:
   `tool_hook preTool` / `tool_hook postTool` and an `ihub.outbound.request.duration` entry with
   `ihub.dependency.kind` `tool_hook`. Which tool, user and hook is in the audit log, never here
 - `ihub.tool.calls` - search and fetch calls, labelled by `tool.origin` (`web`, `project`,
-  `ifinder`, `iassistant`, `documents`, `integration`, or `none` for a call the server could
+  `ifinder`, `iassistant`, `documents`, `chats`, `integration`, or `none` for a call the server could
   not place) and `tool.outcome` (`results`, `empty`, `error`, `unknown`). `none` on a built-in
   tool is a classifier gap. `empty` needs the server to have declared a count of zero (or a
   page read that delivered no text); a result that does not say is `unknown`, never `empty`.

@@ -222,9 +222,10 @@ found, such as an IBAN. You can download the original of each attached file. You
 When notifications are on, the user is told about the decision in the bell.
 
 Business experts can review too: add reviewer groups and choose which requests each sees, by
-level, app or the user's group. Reviewers get no other admin rights.
+level, app or the user's group. Reviewers get no other admin rights, and the bell tells them when
+a new request comes in.
 
-Another administrator decides your own requests. Every view and decision is in the audit log. The
+Someone else decides your own requests. Every view and decision is in the audit log. The
 copy is deleted 30 days after the decision, or sooner when the user withdraws or deletes the chat.
 
 **Learn more:** [Approval requests](../../model-routing.md#approval-requests)
@@ -478,7 +479,8 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - The workflows they rebuild keep running unchanged next to them.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
-- Pick a step's model, tools and action from lists; nothing is typed as an ID.
+- Pick a step's model, tools and action from lists; an action then shows one field for each input it takes.
+- Insert earlier results into a text from a list, and build conditions and returned fields row by row. No IDs, braces or JSON.
 - Or say it: **Build or change it in a conversation** opens an assistant beside the list that adds, changes or removes steps.
 - Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
 
@@ -980,6 +982,23 @@ example, **3 of 6 items · 212 B of 500 MB**. The bar fills up to whichever limi
 - Screen readers hear the amounts and the state as one sentence.
 
 **Learn more:** [Projects → The Projects page](../../projects.md#the-projects-page)
+
+## Projects: add large websites, with up to 1,000 items per project
+
+**For:** users · admins · **Available:** on by default; admins raise the limits
+
+When you add pages of a website to a project, the list now says how large the website is, such as
+"100 of about 1,340 pages found". **Find more** goes on where the search stopped.
+
+![The website search lists 100 of about 1,340 pages and offers Find more](../../assets/screenshots/releases/projects-large-website.png)
+
+- **Stop** ends a search or the adding of pages, and keeps what is there.
+- The limits stay as they were: 100 items per project and 200 pages per search. Raise them in
+  **Admin → Projects → Project settings** (**Items per project**, **Pages per website search**),
+  each up to 1,000.
+- A project takes at most 200 documents from iFinder, whatever its item limit is.
+
+**Learn more:** [Projects → Large websites](../../projects.md#large-websites)
 
 ## Help for everyone who uses iHub, and a switch to turn it off
 

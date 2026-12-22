@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { stepTitle } from '../../steps/stepLabels';
 import { listOf } from './stepListModel';
@@ -16,14 +15,31 @@ import {
   READ_NOTES_ACTION,
   integrationsOfCatalog,
   modelOptions,
-  normalizeActionId
+  normalizeActionId,
+  parametersOfAction
 } from './stepCatalog';
+import {
+  isDocumentsChoice,
+  isInputOfType,
+  isListChoice,
+  TEMPLATE_WORDS,
+  missingValuesOf,
+  renameInText,
+  schemaOfReference
+} from './stepValues';
+import { freeName, localText, setField, withLocalText } from './stepText';
+import { quotePathsOf } from './fieldSchemas';
+import ActionInputs from './ActionInputs';
+import NameField from './NameField';
+import SchemaFields from './SchemaFields';
+import StartInputs from './StartInputs';
+import StepCondition from './StepCondition';
 import StepResultPicker from './StepResultPicker';
+import StepTextWithValues from './StepTextWithValues';
 import StepToolsPicker from './StepToolsPicker';
 import {
   CheckboxField,
   FIELD_LABEL_CLASS,
-  JsonObjectField,
   ListField,
   NumberField,
   SelectField,
@@ -48,76 +64,6 @@ function startInputsOfType(workflow, type) {
 /** The value of "Where should it look?" that names a project input. */
 const PROJECT_CHOICE = 'project:';
 
-/** The text of a title in the reader's language; a plain string as it is. */
-function localText(value, language) {
-  if (typeof value === 'string') return value;
-  if (value && typeof value === 'object') return value[language] ?? value.en ?? '';
-  return '';
-}
-
-/**
- * A title written back in the shape it had: a string, or one text per
- * language. A language whose text was cleared is left out, as the schema
- * refuses an empty text.
- */
-export function withLocalText(old, text, language) {
-  if (old && typeof old === 'object') {
-    const key = language in old ? language : 'en';
-    const next = { ...old };
-    if (text) next[key] = text;
-    else delete next[key];
-    return Object.values(next).some(Boolean) ? next : undefined;
-  }
-  return text || undefined;
-}
-
-/** The first name `prefix1`, `prefix2`, … that no row has yet. */
-export function freeName(prefix, taken) {
-  const used = new Set(taken);
-  for (let n = 1; ; n += 1) {
-    if (!used.has(`${prefix}${n}`)) return `${prefix}${n}`;
-  }
-}
-
-/**
- * The name of a row of a named list (inputs, values). It is typed into a
- * draft: a name another row already has is shown as such and not written, so
- * two rows never merge and none is lost while the person types.
- */
-function NameField({ label, hint, name, others, onRename }) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = useState(name);
-  useEffect(() => setDraft(name), [name]);
-  const taken = draft !== name && others.includes(draft);
-  return (
-    <TextField
-      label={label}
-      hint={
-        taken
-          ? t('workflows.stepEditor.hints.nameTaken', 'Another entry already has this name.')
-          : hint
-      }
-      invalid={taken || !draft}
-      value={draft}
-      onChange={text => {
-        const clean = text.replace(/[^A-Za-z0-9_-]/g, '');
-        setDraft(clean);
-        if (clean && !others.includes(clean)) onRename(clean);
-      }}
-      onBlur={() => setDraft(name)}
-    />
-  );
-}
-
-/** Sets a field; undefined, '' and an empty list remove it. */
-function setField(step, field, value) {
-  const next = { ...step };
-  if (value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) {
-    delete next[field];
-  } else next[field] = value;
-  return next;
-}
-
 /** Whether a stored value is a reference: `{ ref }`, or a plain string where only references are stored. */
 function isRefValue(value, plain) {
   return plain ? typeof value === 'string' : !!value && typeof value === 'object' && 'ref' in value;
@@ -138,53 +84,89 @@ function fixedFromText(text, old) {
 }
 
 /**
- * Named values a prompt or a template sees: the result of a step, or a fixed
- * value. Write result stores a plain reference, the other kinds `{ ref }` or
- * the fixed value itself. A row the person does not touch is written back
- * exactly as it was.
+ * Named values a step uses: the result of a step, or a fixed value. Write
+ * result stores a plain reference, the other kinds `{ ref }` or the fixed
+ * value itself. A row the person does not touch is written back exactly as it
+ * was.
+ *
+ * @param {Object} props
+ * @param {Object} props.step
+ * @param {(step: Object) => void} props.onChange
+ * @param {Function} props.pick - Renders a result picker.
+ * @param {string} [props.field='variables']
+ * @param {boolean} [props.plain=false]
+ * @param {string} [props.textField] - The text that uses the values: a new name is written there
+ *   too, and values are added with "Insert a value" at the text, not here.
+ * @param {string[]} [props.hidden] - Names shown elsewhere in the form.
+ * @param {string} [props.label]
+ * @param {string} [props.hint]
  */
-function VariablesField({ step, onChange, field = 'variables', pick, plain = false }) {
+function VariablesField({
+  step,
+  onChange,
+  field = 'variables',
+  pick,
+  plain = false,
+  textField,
+  hidden = [],
+  label,
+  hint
+}) {
   const { t } = useTranslation();
-  const entries = Object.entries(step[field] || {});
+  const all = Object.entries(step[field] || {});
+  const kept = all.filter(([name]) => hidden.includes(name));
+  const entries = all.filter(([name]) => !hidden.includes(name));
+  if (!entries.length && (textField || hidden.length)) return null;
+  // A name typed letter by letter must not pass through one the text uses for something else.
+  const reserved = textField
+    ? [...TEMPLATE_WORDS, ...missingValuesOf(step[textField], step[field])]
+    : [];
   const write = rows => {
-    const next = {};
-    for (const [name, value] of rows) next[name] = value;
+    const next = Object.fromEntries([...kept, ...rows]);
     onChange(setField(step, field, Object.keys(next).length ? next : undefined));
+  };
+  const rename = (from, to) => {
+    const values = Object.fromEntries(
+      all.map(([name, value]) => [name === from ? to : name, value])
+    );
+    onChange({
+      ...step,
+      [field]: values,
+      ...(textField ? { [textField]: renameInText(step[textField], from, to) } : {})
+    });
   };
   return (
     <ListField
-      label={t('workflows.stepEditor.fields.variables', 'Values it uses')}
-      hint={t(
-        'workflows.stepEditor.hints.variables',
-        'Each value gets a name. Write the name in double braces in the text, such as {{example}}.',
-        { example: '{{topic}}' }
-      )}
+      label={label ?? t('workflows.stepEditor.fields.variables', 'Values it uses')}
+      hint={hint}
       items={entries}
       onChange={write}
       newItem={() => [
         freeName(
           'value',
-          entries.map(([name]) => name)
+          all.map(([name]) => name)
         ),
         plain ? '' : { ref: '' }
       ]}
-      addLabel={t('workflows.stepEditor.addVariable', 'Add a value')}
+      addLabel={textField ? null : t('workflows.stepEditor.addVariable', 'Add a value')}
       renderRow={([name, value], change, index) => {
         const isRef = isRefValue(value, plain);
         const refOf = plain ? value : value?.ref;
+        // A result is what most values are: only a fixed value shows how it is given.
+        const showKind = !plain && !(textField && isRef);
         return (
           <div
-            className={`grid grid-cols-1 gap-2 ${plain ? 'sm:grid-cols-2' : 'sm:grid-cols-[1fr_10rem_1fr]'}`}
+            className={`grid grid-cols-1 gap-2 ${showKind ? 'sm:grid-cols-[1fr_10rem_1fr]' : 'sm:grid-cols-2'}`}
           >
             <NameField
               label={t('workflows.stepEditor.fields.variableName', 'Name {{number}}', {
                 number: index + 1
               })}
               name={name}
-              others={entries.map(([other]) => other).filter(other => other !== name)}
-              onRename={next => change([next, value])}
+              others={[...all.map(([other]) => other), ...reserved].filter(other => other !== name)}
+              onRename={next => rename(name, next)}
             />
-            {!plain && (
+            {showKind && (
               <SelectField
                 label={t('workflows.stepEditor.fields.valueKind', 'Entry {{number}}', {
                   number: index + 1
@@ -217,90 +199,6 @@ function VariablesField({ step, onChange, field = 'variables', pick, plain = fal
           </div>
         );
       }}
-    />
-  );
-}
-
-/** The inputs a person fills in when the workflow starts. */
-function StartInputsField({ step, onChange }) {
-  const { t, i18n } = useTranslation();
-  const entries = Object.entries(step.inputs || {});
-  const write = rows =>
-    onChange(setField(step, 'inputs', rows.length ? Object.fromEntries(rows) : undefined));
-  const types = ['text', 'lines', 'number', 'boolean', 'select', 'files', 'search', 'project'].map(
-    type => [type, t(`workflows.stepEditor.inputTypes.${type}`, type)]
-  );
-  return (
-    <ListField
-      label={t('workflows.stepEditor.fields.inputs', 'What the person starting it fills in')}
-      items={entries}
-      onChange={write}
-      newItem={() => [
-        freeName(
-          'input',
-          entries.map(([name]) => name)
-        ),
-        { type: 'text' }
-      ]}
-      addLabel={t('workflows.stepEditor.addInput', 'Add an input')}
-      renderRow={([name, input], change, index) => (
-        <div className="grid grid-cols-1 gap-2 rounded-control border border-line p-2 sm:grid-cols-2">
-          <NameField
-            label={t('workflows.stepEditor.fields.inputName', 'Name {{number}}', {
-              number: index + 1
-            })}
-            hint={t(
-              'workflows.stepEditor.hints.inputName',
-              'Letters and digits. Steps use the input by this name.'
-            )}
-            name={name}
-            others={entries.map(([other]) => other).filter(other => other !== name)}
-            onRename={next => change([next, input])}
-          />
-          <TextField
-            label={t('workflows.stepEditor.fields.inputLabel', 'Label')}
-            value={localText(input.label, i18n.language)}
-            onChange={text =>
-              change([
-                name,
-                setField(input, 'label', withLocalText(input.label, text, i18n.language))
-              ])
-            }
-          />
-          <SelectField
-            label={t('workflows.stepEditor.fields.inputType', 'Type')}
-            value={input.type}
-            options={types}
-            onChange={type =>
-              change([
-                name,
-                type === 'select'
-                  ? { ...input, type, options: input.options || [''] }
-                  : setField({ ...input, type }, 'options', undefined)
-              ])
-            }
-          />
-          <div className="flex items-end pb-1.5">
-            <CheckboxField
-              label={t('workflows.stepEditor.fields.inputRequired', 'Required')}
-              value={input.required}
-              onChange={required =>
-                change([name, setField(input, 'required', required || undefined)])
-              }
-            />
-          </div>
-          {input.type === 'select' && (
-            <div className="sm:col-span-2">
-              <TextField
-                label={t('workflows.stepEditor.fields.inputOptions', 'Choices, one per line')}
-                rows={3}
-                value={(input.options || []).join('\n')}
-                onChange={text => change([name, { ...input, options: text.split('\n') }])}
-              />
-            </div>
-          )}
-        </div>
-      )}
     />
   );
 }
@@ -348,149 +246,6 @@ function ValueListField({ label, items, onChange, pick, addLabel }) {
   );
 }
 
-const OPERATORS = ['exists', 'equals', 'notEquals', 'contains', 'greater', 'less'];
-
-/** A Branch condition: one comparison of a step result with a value. */
-function ConditionField({ value, onChange, pick }) {
-  const { t } = useTranslation();
-  const operator = value && typeof value === 'object' ? Object.keys(value)[0] : undefined;
-  const operands = operator === 'exists' ? [value.exists] : value?.[operator];
-  const simple =
-    OPERATORS.includes(operator) &&
-    (operator === 'exists' || Array.isArray(operands)) &&
-    operands[0] &&
-    typeof operands[0] === 'object' &&
-    typeof operands[0].ref === 'string' &&
-    (operator === 'exists' || typeof operands[1] !== 'object' || operands[1] === null);
-  if (!simple) {
-    return (
-      <JsonObjectField
-        label={t('workflows.stepEditor.fields.when', 'Condition')}
-        hint={t(
-          'workflows.stepEditor.hints.whenComplex',
-          'This condition combines several comparisons and is edited as JSON.'
-        )}
-        value={value}
-        onChange={onChange}
-        required
-      />
-    );
-  }
-  const ref = operands[0].ref;
-  const compared = operator === 'exists' ? undefined : operands[1];
-  const numeric = op => op === 'greater' || op === 'less';
-  // The compared value keeps its type when only the result or the operator
-  // changes; a comparison by size needs a number.
-  const build = (nextOperator, nextRef, nextValue) => {
-    if (nextOperator === 'exists') return { exists: { ref: nextRef } };
-    let typed = nextValue === undefined ? '' : nextValue;
-    if (numeric(nextOperator) && typeof typed !== 'number') {
-      const parsed = Number(typed);
-      typed = typed !== '' && Number.isFinite(parsed) ? parsed : 0;
-    }
-    return { [nextOperator]: [{ ref: nextRef }, typed] };
-  };
-  return (
-    <fieldset className="space-y-2">
-      <legend className={FIELD_LABEL_CLASS}>
-        {t('workflows.stepEditor.fields.when', 'Condition')}
-      </legend>
-      {pick(t('workflows.stepEditor.fields.whenValue', 'This result'), ref, next =>
-        onChange(build(operator, next, compared))
-      )}
-      <SelectField
-        label={t('workflows.stepEditor.fields.whenOperator', 'Holds when it')}
-        value={operator}
-        options={OPERATORS.map(entry => [
-          entry,
-          t(`workflows.stepEditor.operators.${entry}`, entry)
-        ])}
-        onChange={next => onChange(build(next || 'exists', ref, compared))}
-      />
-      {operator !== 'exists' && (
-        <ComparedValueField
-          value={compared}
-          numeric={numeric(operator)}
-          onChange={next => onChange({ [operator]: [{ ref }, next] })}
-        />
-      )}
-    </fieldset>
-  );
-}
-
-/** The type a compared value is written in. */
-function typeOfCompared(value) {
-  if (typeof value === 'number') return 'number';
-  if (typeof value === 'boolean') return 'boolean';
-  return 'text';
-}
-
-/**
- * The value a Branch compares with: a text, a number or yes/no. A number is
- * typed into a draft and written once it reads as one, so `0.8` or `-1` can
- * be typed.
- */
-function ComparedValueField({ value, numeric, onChange }) {
-  const { t } = useTranslation();
-  const type = numeric ? 'number' : typeOfCompared(value);
-  const [draft, setDraft] = useState(value === undefined || value === null ? '' : String(value));
-  useEffect(() => {
-    setDraft(current =>
-      type === 'number' && Number(current) === value
-        ? current
-        : value === undefined || value === null
-          ? ''
-          : String(value)
-    );
-  }, [value, type]);
-  const label = t('workflows.stepEditor.fields.whenCompared', 'Value to compare with');
-  return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[10rem_1fr]">
-      {numeric ? (
-        <div />
-      ) : (
-        <SelectField
-          label={t('workflows.stepEditor.fields.whenType', 'Compare as')}
-          value={type}
-          options={[
-            ['text', t('workflows.stepEditor.comparedTypes.text', 'Text')],
-            ['number', t('workflows.stepEditor.comparedTypes.number', 'Number')],
-            ['boolean', t('workflows.stepEditor.comparedTypes.boolean', 'Yes or no')]
-          ]}
-          onChange={next => {
-            if (next === 'boolean') onChange(true);
-            else if (next === 'number')
-              onChange(Number.isFinite(Number(draft)) ? Number(draft) : 0);
-            else onChange(draft);
-          }}
-        />
-      )}
-      {type === 'boolean' ? (
-        <SelectField
-          label={label}
-          value={value ? 'true' : 'false'}
-          options={[
-            ['true', t('workflows.stepEditor.comparedTypes.yes', 'Yes')],
-            ['false', t('workflows.stepEditor.comparedTypes.no', 'No')]
-          ]}
-          onChange={next => onChange(next === 'true')}
-        />
-      ) : (
-        <TextField
-          label={label}
-          value={draft}
-          invalid={type === 'number' && !Number.isFinite(Number(draft))}
-          onChange={text => {
-            setDraft(text);
-            if (type !== 'number') onChange(text);
-            else if (text.trim() !== '' && Number.isFinite(Number(text))) onChange(Number(text));
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
 /** The steps a Branch arm runs: a choice among the steps below the Branch in its list. */
 function ArmField({ label, step, field, workflow, onChange }) {
   const { t, i18n } = useTranslation();
@@ -499,6 +254,8 @@ function ArmField({ label, step, field, workflow, onChange }) {
   const other = field === 'ifTrue' ? 'ifFalse' : 'ifTrue';
   const chosen = new Set(step[field] || []);
   if (!below.length) {
+    // Said once, not under each of the two arms.
+    if (field === 'ifFalse') return null;
     return (
       <p className="text-xs text-fg-muted">
         {t(
@@ -571,8 +328,11 @@ function ModelField({ label, value, onChange, models }) {
   );
 }
 
-/** The action an Action step calls, grouped by integration. */
-function ActionField({ label, value, onChange, tools }) {
+/**
+ * The action an Action step calls, grouped by integration. A personal
+ * workflow cannot read the person's notes, and says when no action is allowed.
+ */
+function ActionField({ label, value, onChange, tools, personal = false }) {
   const { t, i18n } = useTranslation();
   const integrations = integrationsOfCatalog(tools, i18n.language);
   const readNotes = [
@@ -603,8 +363,17 @@ function ActionField({ label, value, onChange, tools }) {
       options={[
         ['', t('workflows.stepEditor.chooseAction', 'Choose an action…')],
         ...unlisted,
-        readNotes
+        ...(personal && picked !== READ_NOTES_ACTION ? [] : [readNotes])
       ]}
+      hint={
+        personal && tools !== null && !integrations.length
+          ? t(
+              'workflows.stepEditor.hints.noActions',
+              'Your administrator has not allowed any action for personal workflows, or you may not use the connected systems.'
+            )
+          : integrations.flatMap(entry => entry.actions).find(entry => entry.value === picked)
+              ?.description || undefined
+      }
       groups={integrations.map(entry => ({
         id: entry.id,
         label: entry.name,
@@ -616,6 +385,19 @@ function ActionField({ label, value, onChange, tools }) {
       }))}
     />
   );
+}
+
+/**
+ * An Action step with another action. Values for inputs the new action also
+ * has stay; the others belonged to the old one.
+ */
+function withAction(step, action, tools) {
+  const next = setField(step, 'action', action);
+  const parameters = parametersOfAction(tools, action);
+  if (!parameters || !step.with) return next;
+  const known = parameters.properties || {};
+  const kept = Object.entries(step.with).filter(([name]) => Object.hasOwn(known, name));
+  return setField(next, 'with', kept.length ? Object.fromEntries(kept) : undefined);
 }
 
 /** The collapsed section with the fields most steps leave as they are. */
@@ -685,16 +467,18 @@ function ApproversField({ value, onChange, groups }) {
  * @param {Object} props
  * @param {Object} props.step
  * @param {Object} props.workflow - The whole workflow, for what the step can use.
- * @param {Array<Object>} props.choices - From `referencesFor(workflow, step.id)`.
+ * @param {Array<Object>} props.choices - From `valueChoicesFor(workflow, step.id)`.
  * @param {(step: Object) => void} props.onChange - Receives the whole step.
  * @param {boolean} [props.simple=false] - A personal workflow's simple view: Find documents, For
  *   each and the Agent steps in words, their references written by the editor.
  * @param {boolean} [props.report=false] - The step is a Write a report step (simple view only).
  * @param {Array<{id: string, name?: string}>|null} [props.approverGroups] - The groups an Ask a
  *   person step may name as who answers; null leaves the field out (a personal workflow).
- * @param {{models: Object[]|null, tools: Object[]|null, modelChoice?: boolean}} [props.catalog] -
+ * @param {{models: Object[]|null, tools: Object[]|null, modelChoice?: boolean,
+ *   personal?: boolean}} [props.catalog] -
  *   The models and tools to pick from (`useStepCatalog`). `modelChoice: false`: this person may
- *   not choose a model, so the field shows only where a step already names one.
+ *   not choose a model, so the field shows only where a step already names one. `personal: true`:
+ *   the tools are the actions this person may use in a personal workflow.
  */
 function StepForm({
   step,
@@ -712,12 +496,13 @@ function StepForm({
   const set = (field, value) => onChange(setField(step, field, value));
   const label = (key, fallback) => t(`workflows.stepEditor.fields.${key}`, fallback);
   const hint = (key, fallback) => t(`workflows.stepEditor.hints.${key}`, fallback);
-  const pick = (pickLabel, value, change, extra = {}) => (
+  // `only` leaves out the choices that cannot fit the field.
+  const pick = (pickLabel, value, change, { only, ...extra } = {}) => (
     <StepResultPicker
       label={pickLabel}
       value={value}
       onChange={change}
-      choices={choices}
+      choices={only ? choices.filter(choice => only(choice)) : choices}
       stepsById={stepsById}
       {...extra}
     />
@@ -759,7 +544,24 @@ function StepForm({
       models={catalog.models}
     />
   );
-  const variables = <VariablesField step={step} onChange={onChange} pick={pick} />;
+  /** A text with "Insert a value", and below it the values it uses. */
+  const textWithValues = (field, fallback, { labelKey = field, plain = false, ...extra } = {}) => (
+    <>
+      <StepTextWithValues
+        step={step}
+        field={field}
+        label={label(labelKey, fallback)}
+        onChange={onChange}
+        choices={choices}
+        stepsById={stepsById}
+        plain={plain}
+        {...extra}
+      />
+      <VariablesField step={step} onChange={onChange} pick={pick} plain={plain} textField={field} />
+    </>
+  );
+  const isProject = choice => isInputOfType(workflow, choice, 'project');
+  const isSearch = choice => isInputOfType(workflow, choice, 'search');
 
   /** What a simple step reads, in words. */
   const readsLine = () => {
@@ -919,7 +721,6 @@ function StepForm({
             )}
             <Options>
               {number('limit', 'At most this many documents', 1, 10000, 'limitDocuments')}
-              {text('source', 'Where to search')}
             </Options>
           </>
         );
@@ -948,6 +749,8 @@ function StepForm({
     }
   };
 
+  const parameters = step.kind === 'action' ? parametersOfAction(catalog.tools, step.action) : null;
+
   const fields = () => {
     if (simple) {
       const shown = simpleFields();
@@ -955,16 +758,11 @@ function StepForm({
     }
     switch (step.kind) {
       case 'start':
-        return <StartInputsField step={step} onChange={onChange} />;
+        return <StartInputs step={step} onChange={onChange} />;
       case 'agent-step':
         return (
           <>
-            {text('instructions', 'What the step does', {
-              rows: 6,
-              required: true,
-              labelKey: 'task'
-            })}
-            {variables}
+            {textWithValues('instructions', 'What the step does', { labelKey: 'task' })}
             <Options>
               {text('system', 'Role of the model', { rows: 3 })}
               {model}
@@ -979,8 +777,12 @@ function StepForm({
                 value={step.freshContext}
                 onChange={v => set('freshContext', v || undefined)}
               />
-              <JsonObjectField
-                label={label('outputSchema', 'Shape of the data it returns (JSON schema)')}
+              <SchemaFields
+                label={label('outputSchema', 'Fields it returns')}
+                hint={hint(
+                  'outputSchema',
+                  'Without fields the step returns a text. With fields, later steps can use each one.'
+                )}
                 value={step.outputSchema}
                 onChange={v => set('outputSchema', v)}
               />
@@ -990,31 +792,79 @@ function StepForm({
       case 'find-documents':
         return (
           <>
-            {text('source', 'Where to search', { required: true })}
+            <SelectField
+              label={label('source', 'Where to search')}
+              required
+              value={step.source}
+              options={[
+                ['ifinder', 'iFinder'],
+                ['project', t('workflows.stepEditor.sources.project', 'A project')],
+                ...(step.source && !['ifinder', 'project'].includes(step.source)
+                  ? [
+                      [
+                        step.source,
+                        t('workflows.stepEditor.notAvailable', '{{name}} (not available)', {
+                          name: step.source
+                        })
+                      ]
+                    ]
+                  : [])
+              ]}
+              onChange={v =>
+                // Each source has its own field: a picked search is one of iFinder.
+                onChange(
+                  setField(
+                    setField(step, 'source', v),
+                    v === 'project' ? 'search' : 'project',
+                    undefined
+                  )
+                )
+              }
+            />
             {step.source === 'project' &&
               pick(
                 label('project', 'The project to search'),
                 typeof step.project?.ref === 'string' ? step.project.ref : '',
                 v => set('project', v ? { ref: v } : undefined),
                 {
+                  only: isProject,
+                  // A project named in the file: kept until another one is picked.
+                  empty:
+                    typeof step.project === 'string' && step.project
+                      ? t('workflows.stepEditor.fixedProject', 'The project “{{name}}”', {
+                          name: step.project
+                        })
+                      : choices.some(isProject)
+                        ? t('workflows.stepEditor.chooseProject', 'Choose a project input…')
+                        : t(
+                            'workflows.stepEditor.noProjectInput',
+                            'The Start step asks for no project yet'
+                          ),
                   hint: hint(
                     'project',
                     'A Start input of type “Project”. Without searches below, the step goes through every document of the project.'
                   )
                 }
               )}
-            {pick(
-              label('search', 'Within a picked search'),
-              // A reference is `{ ref }` here: a plain string would be a fixed query.
-              typeof step.search?.ref === 'string' ? step.search.ref : '',
-              v => set('search', v ? { ref: v } : undefined),
-              {
-                hint: hint(
-                  'search',
-                  'A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.'
-                )
-              }
-            )}
+            {step.source !== 'project' &&
+              (choices.some(isSearch) || step.search) &&
+              pick(
+                label('search', 'Within a picked search'),
+                // A reference is `{ ref }` here: a plain string would be a fixed query.
+                typeof step.search?.ref === 'string' ? step.search.ref : '',
+                v => set('search', v ? { ref: v } : undefined),
+                {
+                  only: isSearch,
+                  empty:
+                    typeof step.search === 'string' && step.search
+                      ? step.search
+                      : t('workflows.stepEditor.noSearch', 'No, only the searches below'),
+                  hint: hint(
+                    'search',
+                    'A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.'
+                  )
+                }
+              )}
             <ValueListField
               label={label('queries', 'What to search for')}
               items={step.queries || []}
@@ -1049,30 +899,40 @@ function StepForm({
               step.documents,
               v => set('documents', v),
               {
-                required: true
+                required: true,
+                only: isDocumentsChoice
               }
             )}
-            {text('instructions', 'What to take out of each document', {
-              rows: 6,
-              required: true,
+            {textWithValues('instructions', 'What to take out of each document', {
               labelKey: 'extractInstructions'
             })}
-            <JsonObjectField
-              label={label('schema', 'Shape of each record (JSON schema)')}
-              hint={hint('schema', 'The fields each document gives, such as a summary and a date.')}
+            <SchemaFields
+              label={label('schema', 'Fields of each document')}
+              hint={hint('schema', 'What each document gives, such as a summary and a date.')}
               value={step.schema}
               onChange={v => set('schema', v)}
               required
             />
-            {variables}
             <Options>
               {text('system', 'Role of the model', { rows: 3 })}
-              {text('quotes', 'Where the quotes sit in a record', {
-                hint: hint(
+              <SelectField
+                label={label('quotes', 'Field with quotes to check')}
+                hint={hint(
                   'quotes',
-                  'Such as quotes[].text. Each quote is checked against the document.'
-                )
-              })}
+                  'Each quote in this field is looked up in the document, word for word. Those not found are counted.'
+                )}
+                value={step.quotes}
+                options={[
+                  ['', t('workflows.stepEditor.noQuotes', 'Check no quotes')],
+                  ...[
+                    ...new Set([
+                      ...(step.quotes ? [step.quotes] : []),
+                      ...quotePathsOf(step.schema)
+                    ])
+                  ].map(path => [path, path.replaceAll('[]', '').replaceAll('.', ' → ')])
+                ]}
+                onChange={v => set('quotes', v)}
+              />
               {number('maxChars', 'Read at most this many characters', 1, 10000000)}
               {number('limit', 'At most this many documents', 1, 1000, 'limitDocuments')}
               {onItemError}
@@ -1086,6 +946,7 @@ function StepForm({
           <>
             {pick(label('items', 'Go through'), step.items, v => set('items', v), {
               required: true,
+              only: isListChoice,
               hint: hint('items', 'The steps inside run once for each entry of this list.')
             })}
             <Options>
@@ -1139,7 +1000,7 @@ function StepForm({
       case 'ask-person':
         return (
           <>
-            {text('question', 'Question', { rows: 3, required: true })}
+            {textWithValues('question', 'Question', { rows: 3, template: true })}
             {!simple && Array.isArray(approverGroups) && (
               <ApproversField
                 value={step.approvers}
@@ -1201,13 +1062,17 @@ function StepForm({
                 )}
               />
             )}
-            {variables}
           </>
         );
       case 'branch':
         return (
           <>
-            <ConditionField value={step.when} onChange={v => set('when', v)} pick={pick} />
+            <StepCondition
+              value={step.when}
+              onChange={v => set('when', v)}
+              pick={pick}
+              schemaOf={reference => schemaOfReference(workflow, reference, step)}
+            />
             <ArmField
               label={label('ifTrue', 'If it holds, run')}
               step={step}
@@ -1230,10 +1095,43 @@ function StepForm({
             <ActionField
               label={label('action', 'Action')}
               value={step.action}
-              onChange={v => set('action', v)}
+              onChange={v => onChange(withAction(step, v, catalog.tools))}
               tools={catalog.tools}
+              personal={catalog.personal}
             />
-            <VariablesField step={step} onChange={onChange} pick={pick} field="with" />
+            {parameters ? (
+              <>
+                <ActionInputs
+                  key={`${step.id} ${normalizeActionId(step.action)}`}
+                  parameters={parameters}
+                  values={step.with}
+                  onChange={v => set('with', v)}
+                  pick={pick}
+                  hasChoices={choices.length > 0}
+                />
+                <VariablesField
+                  step={step}
+                  onChange={onChange}
+                  pick={pick}
+                  field="with"
+                  hidden={Object.keys(parameters.properties || {})}
+                  label={t(
+                    'workflows.stepEditor.actionInputs.unknown',
+                    'Values this action does not know'
+                  )}
+                />
+              </>
+            ) : (
+              step.action && (
+                <VariablesField
+                  step={step}
+                  onChange={onChange}
+                  pick={pick}
+                  field="with"
+                  hint={hint('with', 'Each value goes to the input of the action with this name.')}
+                />
+              )
+            )}
             <Options>
               <SelectField
                 label={label('onError', 'If it fails')}
@@ -1251,16 +1149,16 @@ function StepForm({
         return (
           <>
             {text('name', 'File name', { required: true })}
-            {text('template', 'Text of the result', {
+            {textWithValues('template', 'Text of the result', {
               rows: 8,
-              required: true,
               mono: true,
+              plain: true,
+              template: true,
               hint: hint(
                 'template',
-                'Write the text. Put a value in double braces, such as {{example}}.'
+                'Write the text, and insert the results of earlier steps where they belong.'
               )
             })}
-            <VariablesField step={step} onChange={onChange} pick={pick} plain />
             <Options>
               <SelectField
                 label={label('format', 'Format')}

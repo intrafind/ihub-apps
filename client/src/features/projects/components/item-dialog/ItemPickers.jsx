@@ -163,6 +163,7 @@ export function TextPicker({ draft, update }) {
  * @param {Set<string>} [props.existingUrls] - `comparableUrl` forms of the URLs
  *   the project has already.
  * @param {number} [props.remaining] - Items the project still takes.
+ * @param {number} [props.maxPagesLimit] - Most pages a site search may list.
  * @param {boolean} [props.busy] - The picked pages are being added.
  * @param {(error: Error) => string} props.errorMessage
  * @returns {JSX.Element}
@@ -175,6 +176,7 @@ export function UrlPicker({
   crawlUrl,
   existingUrls,
   remaining,
+  maxPagesLimit,
   busy,
   errorMessage
 }) {
@@ -289,6 +291,7 @@ export function UrlPicker({
           onPreview={previewUrl ? runPreview : undefined}
           existingUrls={existingUrls}
           remaining={remaining}
+          maxPagesLimit={maxPagesLimit}
           busy={busy}
         />
       )}

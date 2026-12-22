@@ -8,7 +8,7 @@ import { defineWalkthrough } from './kit.js';
  * An admin builds a workflow from steps in the step list, saves it and runs
  * it: Start asks for topics, a For each writes a note for each topic, and a
  * Write result collects the notes into one file. Every field that uses an
- * earlier result is picked from a list; nothing is typed as a reference. The
+ * earlier result is picked from a list; no name in braces is typed. The
  * workflow calls no model, so it runs on the e2e server as it is.
  */
 
@@ -45,6 +45,8 @@ defineWalkthrough({
     await request.delete(`/api/workflows/${WORKFLOW_ID}`);
     const kind = key => t(`workflows.steps.kinds.${key}`);
     const field = key => t(`workflows.stepEditor.fields.${key}`);
+    const insertInto = form =>
+      form.getByLabel(t('workflows.stepEditor.insertValueInto', { field: field('template') }));
     const addStep = async (button, kindKey) => {
       await d.click(button);
       await d.click(page.getByRole('button', { name: new RegExp(`^${kind(kindKey)}`) }));
@@ -86,12 +88,8 @@ defineWalkthrough({
     );
     const note = page.locator('#step-form-write_result');
     await fill(d, note, field('title'), 'Write a note');
-    await fill(d, note, new RegExp(`^${field('template')}`), 'Note on {{topic}}');
-    await d.click(note.getByRole('button', { name: t('workflows.stepEditor.addVariable') }));
-    await fill(d, note, t('workflows.stepEditor.fields.variableName', { number: 1 }), 'topic');
-    await note
-      .getByLabel(t('workflows.stepEditor.fields.variableValue', { number: 1 }))
-      .selectOption('item');
+    await fill(d, note, new RegExp(`^${field('template')}`), 'Note on ');
+    await insertInto(note).selectOption('item');
 
     await addStep(
       page.getByRole('button', { name: t('workflows.stepEditor.addStep') }),
@@ -100,17 +98,8 @@ defineWalkthrough({
     const summary = page.locator('#step-form-write_result_2');
     await fill(d, summary, field('title'), 'Collect the notes');
     await fill(d, summary, new RegExp(`^${field('name')}`), 'notes.md');
-    await fill(
-      d,
-      summary,
-      new RegExp(`^${field('template')}`),
-      '{{#each notes}}- {{this.artifact.text}}\n{{/each}}'
-    );
-    await d.click(summary.getByRole('button', { name: t('workflows.stepEditor.addVariable') }));
-    await fill(d, summary, t('workflows.stepEditor.fields.variableName', { number: 1 }), 'notes');
-    await summary
-      .getByLabel(t('workflows.stepEditor.fields.variableValue', { number: 1 }))
-      .selectOption('steps.for_each.output.items');
+    // A list is written entry by entry.
+    await insertInto(summary).selectOption('steps.for_each.output.items');
     // Close the forms to see the whole list.
     for (const name of [
       /Start$/,
@@ -170,7 +159,7 @@ defineWalkthrough({
     const executionId = page.url().split('/').pop();
     const run = await (await request.get(`/api/workflows/executions/${executionId}`)).json();
     expect(run.results.write_result_2.text).toBe(
-      '- Note on Rivers\n- Note on Mountains\n- Note on Lakes\n'
+      'Note on Rivers\n\nNote on Mountains\n\nNote on Lakes\n\n'
     );
     const output = page.getByTestId('run-result');
     await expect(output).toBeVisible();

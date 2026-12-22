@@ -356,8 +356,9 @@ of 100 items, a search for 20 results leaves room for 80 more items.
   leaves. The API reports this as `usage.weight`; `usage.items` stays the number of items.
 
 **What to do:** check the projects that hold saved iFinder searches. If they need room, raise
-**Items per project** in **Admin → Projects → Project settings** (`projects.limits.maxFiles`,
-at most 200), or lower the number of results of their searches.
+**Items per project** in **Admin → Projects → Project settings** (`projects.limits.maxFiles`),
+or lower the number of results of their searches. Saved searches and iFinder documents may take 200
+items of a project at most.
 
 **If you do nothing:** users of a full project cannot add items until they remove some.
 **Learn more:** [Projects → Platform settings](../../projects.md#platform-settings)

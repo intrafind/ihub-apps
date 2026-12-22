@@ -60,7 +60,8 @@ import {
   SMART_COLLECTION_SOURCE,
   isCollectionStub,
   itemQuotaWeight,
-  quotaWeightOf
+  itemRoomMessage,
+  itemRoomRefusal
 } from './projectConstants.js';
 import { memberTargetKey } from './projectAccess.js';
 import { BATCH_ITEM_KIND, findDocuments, parseBatch } from './batchAdd.js';
@@ -336,10 +337,16 @@ export class ProjectService {
   async createAdminProject(project, { actor }) {
     const { limits } = this.settings();
     // A saved search counts as its hits (D-4), whatever kind check follows.
-    if (quotaWeightOf(project.items) > limits.maxFiles) {
-      throw new ProjectError('QUOTA_FILES', `A project holds at most ${limits.maxFiles} items`, {
-        limit: limits.maxFiles
-      });
+    const held = [];
+    for (const item of project.items || []) {
+      const refusal = itemRoomRefusal(held, item, limits.maxFiles);
+      if (refusal) {
+        throw new ProjectError('QUOTA_FILES', itemRoomMessage(refusal), {
+          limit: refusal.limit,
+          ...(refusal.source ? { source: refusal.source } : {})
+        });
+      }
+      held.push(item);
     }
     // A new project is made of new items, built here exactly as the item
     // endpoints build them: the request names the kind, the reference, a
@@ -601,27 +608,21 @@ export class ProjectService {
   }
 
   /**
-   * Refuse an item the project has no room for: its {@link itemQuotaWeight}
-   * on top of what the project's items weigh exceeds `limits.maxFiles` (D-4:
+   * Refuse an item the project has no room for: {@link itemRoomRefusal} (D-4:
    * a saved search counts as its hits), or its bytes exceed the file or
    * project limit.
    *
    * @param {Object} project - The project as it is stored now (under its lock
    *   for the binding check).
-   * @param {{bytes?: number, weight?: number}} [options] - `weight`: the item's
-   *   {@link itemQuotaWeight}, 1 for anything but a saved search.
-   * @throws {ProjectError} `QUOTA_FILES` (`details: { limit, used }`),
+   * @param {{bytes?: number, item?: Object}} [options] - `item`: the item to add
+   *   (`{ kind, ref }`); without one, it counts as an upload.
+   * @throws {ProjectError} `QUOTA_FILES` (`details: { limit, used, source? }`),
    *   `QUOTA_FILE_BYTES`, `QUOTA_PROJECT_BYTES`
    */
-  _checkItemQuota(project, { bytes = 0, weight = 1 } = {}) {
+  _checkItemQuota(project, { bytes = 0, item = null } = {}) {
     const { limits } = this.settings();
-    const weighed = quotaWeightOf(project.items);
-    if (weighed + weight > limits.maxFiles) {
-      throw new ProjectError('QUOTA_FILES', `A project holds at most ${limits.maxFiles} items`, {
-        limit: limits.maxFiles,
-        used: weighed
-      });
-    }
+    const refusal = itemRoomRefusal(project.items, item, limits.maxFiles);
+    if (refusal) throw new ProjectError('QUOTA_FILES', itemRoomMessage(refusal), refusal);
     if (bytes > limits.maxFileBytes) {
       throw new ProjectError(
         'QUOTA_FILE_BYTES',
@@ -738,7 +739,7 @@ export class ProjectService {
       stored = await this.repository.mutate(
         projectId,
         project => {
-          this._checkItemQuota(project, { bytes: declaredBytes, weight: itemQuotaWeight(item) });
+          this._checkItemQuota(project, { bytes: declaredBytes, item });
           project.items = [...(project.items || []), item];
           return project;
         },
@@ -1224,11 +1225,11 @@ export class ProjectService {
             // A saved search pointed at more hits takes more of the limit
             // (D-4): checked when it grows only, so a project over the limit
             // since the rule came in can still edit what it holds.
-            const weight = itemQuotaWeight({ kind: item.kind, ref: checkedRef.ref });
-            if (weight > itemQuotaWeight(item)) {
+            const repointed = { kind: item.kind, ref: checkedRef.ref };
+            if (itemQuotaWeight(repointed) > itemQuotaWeight(item)) {
               this._checkItemQuota(
                 { items: project.items.filter(entry => entry.id !== item.id) },
-                { weight }
+                { item: repointed }
               );
             }
             // A name the old page's title gave follows the new page's title.
@@ -1577,7 +1578,7 @@ export class ProjectService {
     // The binding check runs again under the target's lock below.
     this._checkItemQuota(target, {
       bytes: Number(item.text?.original?.bytes) || 0,
-      weight: itemQuotaWeight(item)
+      item
     });
     const now = nowIso();
 
@@ -1669,7 +1670,7 @@ export class ProjectService {
           }
           this._checkItemQuota(project, {
             bytes: Number(item.text?.original?.bytes) || 0,
-            weight: itemQuotaWeight(item)
+            item
           });
           project.items = [...(project.items || []), copy];
           return project;
@@ -2192,7 +2193,7 @@ async function findBatchDocuments({ kind, byProfile, skipped, user, projectId, s
 /**
  * Step 6 of {@link ProjectService#addItems}, inside the project's write: what
  * the project holds already is `alreadyMember`, what is new is added while the
- * project has room by {@link itemQuotaWeight}, the rest is skipped with
+ * project has room by {@link itemRoomRefusal}, the rest is skipped with
  * `QUOTA_FILES`. Starts from scratch on every call (storage may retry it) and
  * updates `skipped` to match.
  *
@@ -2204,7 +2205,7 @@ function planBatchWrite(project, { kind, wanted, found, skipped, user, maxFiles 
     if (code === 'QUOTA_FILES') skipped.delete(documentId);
   }
   const members = documentIdsIn(project);
-  let weighed = quotaWeightOf(project.items);
+  let refused = null;
   const plan = { fresh: [], added: [], alreadyMember: [] };
   for (const documentId of wanted.keys()) {
     if (members.has(documentId)) {
@@ -2224,20 +2225,17 @@ function planBatchWrite(project, { kind, wanted, found, skipped, user, maxFiles 
         prepared: document.title ? { info: { title: document.title } } : null
       }
     );
-    const weight = itemQuotaWeight(item);
-    if (weighed + weight > maxFiles) {
+    const refusal = itemRoomRefusal([...(project.items || []), ...plan.fresh], item, maxFiles);
+    if (refusal) {
+      refused ??= refusal;
       skipped.set(documentId, 'QUOTA_FILES');
       continue;
     }
-    weighed += weight;
     plan.fresh.push(item);
     plan.added.push(documentId);
   }
-  if (plan.fresh.length === 0 && [...skipped.values()].includes('QUOTA_FILES')) {
-    throw new ProjectError('QUOTA_FILES', `A project holds at most ${maxFiles} items`, {
-      limit: maxFiles,
-      used: quotaWeightOf(project.items)
-    });
+  if (plan.fresh.length === 0 && refused) {
+    throw new ProjectError('QUOTA_FILES', itemRoomMessage(refused), refused);
   }
   return plan;
 }

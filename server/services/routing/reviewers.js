@@ -17,6 +17,7 @@
  * @module services/routing/reviewers
  */
 import { isAdmin, isAdminEligiblePrincipal } from '../../utils/authorization.js';
+import { routingGroupsOf } from './routingGroups.js';
 
 /** Every request: what an admin sees. */
 export const ALL_REQUESTS = 'all';
@@ -39,7 +40,7 @@ export function reviewerScopesOf(user, policy) {
   if (isAdmin(user)) return ALL_REQUESTS;
   if (!isAdminEligiblePrincipal(user)) return null;
   if (policy?.review?.enabled === false) return null;
-  const groups = new Set(listOf(user.groups));
+  const groups = new Set(routingGroupsOf(user));
   if (groups.size === 0) return null;
   const scopes = (policy?.review?.reviewers || [])
     .filter(entry => listOf(entry?.groups).some(group => groups.has(group)))

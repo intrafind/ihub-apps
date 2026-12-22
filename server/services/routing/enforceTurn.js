@@ -43,6 +43,7 @@ import { decideRoute, levelReason, ROUTING_REFUSALS } from './decide.js';
 import { assessTurn, softRuleIds } from './assessTurn.js';
 import { candidateModels } from './observeTurn.js';
 import { routerCandidates, turnNeeds } from './routeTurn.js';
+import { routingGroupsOf } from './routingGroups.js';
 
 /** The refusal of a model picked by hand that is not cleared for the chat. */
 export const CLEARANCE_REFUSAL = 'ROUTING_MODEL_NOT_CLEARED';
@@ -181,7 +182,7 @@ export function enforceManualPick({
 }) {
   const levels = policy.levels;
   const list = Array.isArray(messages) ? messages : [];
-  const groups = Array.isArray(user?.groups) ? user.groups : [];
+  const groups = routingGroupsOf(user);
   const candidates = candidateModels(models, app, user).filter(model => !isRouterId(model.id));
   const model = resolvePicked(modelId, candidates, app);
   // A soft rule set aside earlier in this chat stays aside.

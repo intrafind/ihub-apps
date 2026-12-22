@@ -87,6 +87,7 @@ jest.unstable_mockModule('../../services/tools/catalog.js', () => ({
     {
       id: 'legacyLookup',
       name: 'Legacy: lookup',
+      parameters: { type: 'object', properties: { q: { type: 'string' } }, required: ['q'] },
       _integration: { instanceId: 'legacy', instanceLabel: 'Legacy', action: 'lookup' }
     }
   ]
@@ -127,8 +128,9 @@ void registry;
 
 const { default: installedIntegrationService } =
   await import('../../services/integrations/InstalledIntegrationService.js');
-const { default: registerAdminIntegrationBuilderRoutes, toolCatalogEntry } =
+const { default: registerAdminIntegrationBuilderRoutes } =
   await import('../../routes/admin/integrationBuilder.js');
+const { toolCatalogEntry } = await import('../../services/tools/toolCatalogEntry.js');
 const { exportPackage, nextVersion, draftToPackage } =
   await import('../../services/integrations/builder/builderPackage.js');
 const { listOpenApiOperations } =
@@ -696,6 +698,18 @@ describe('tool catalog', () => {
         integration: { instanceId: 'legacy', label: 'Legacy', action: 'lookup' }
       }
     ]);
+  });
+
+  it('adds what each tool takes on request', async () => {
+    const res = await admin(
+      request(app).get('/api/admin/integrations/tools?include=parameters')
+    ).expect(200);
+    expect(res.body.items[0]).not.toHaveProperty('parameters');
+    expect(res.body.items[1].parameters).toEqual({
+      type: 'object',
+      properties: { q: { type: 'string' } },
+      required: ['q']
+    });
   });
 
   it('marks a tool that asks the person', () => {

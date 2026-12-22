@@ -10,15 +10,16 @@ import { ADMIN, USER, defineWalkthrough, signInByApi } from './kit.js';
 
 /**
  * Reviewer groups (#4515): business experts review approval requests besides
- * the administrators. The admin adds the group "Legal" for the File Analyzer
- * on the Routing tab; the demo user is blocked and asks for approval; a member
- * of the legal group opens the admin link of their user menu, sees only the
- * Approval requests, and approves.
+ * the administrators. The admin picks the group "Legal" for the File Analyzer
+ * on the Routing tab; the demo user is blocked and asks for approval; the bell
+ * tells a reviewer, who is in "Legal leads" (a group that inherits from
+ * "Legal"); the notification opens the request in an admin area that shows
+ * Approval requests only, and the reviewer approves.
  *
  * Routing is switched on the way an admin does it: `modelRouting.json` in
  * enforce mode and a clearance on the stub model with tools, then a cache
- * refresh. The reviewer's group and account are created through the admin API.
- * All are put back afterwards.
+ * refresh. The groups, the reviewer's account and the notifications switch go
+ * through the admin API. All are put back afterwards.
  */
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -28,6 +29,8 @@ const DEFAULT_ROUTING = path.join(ROOT, 'server', 'defaults', 'config', 'modelRo
 const CLEARED_MODEL = path.join(CONTENTS, 'models', 'e2e-stub-tools.json');
 
 const GROUP = 'walkthrough-legal';
+// The reviewer's own group: it inherits from Legal, so its members review too.
+const LEADS = 'walkthrough-legal-leads';
 const REVIEWER = Object.freeze({
   username: 'walkthrough-lena',
   // A throwaway account of this run: a new password each time.
@@ -88,16 +91,22 @@ async function switchOn(request) {
     data: { id: GROUP, name: 'Legal', permissions: {}, inherits: ['users'] }
   });
   if (!group.ok()) throw new Error(`Creating the legal group failed: HTTP ${group.status()}`);
+  const leads = await request.post('/api/admin/groups', {
+    data: { id: LEADS, name: 'Legal leads', permissions: {}, inherits: [GROUP] }
+  });
+  if (!leads.ok()) throw new Error(`Creating the leads group failed: HTTP ${leads.status()}`);
   const user = await request.post('/api/admin/auth/users', {
     data: {
       username: REVIEWER.username,
       password: REVIEWER.password,
       name: REVIEWER.name,
-      internalGroups: ['users', GROUP]
+      internalGroups: ['users', LEADS]
     }
   });
   if (!user.ok()) throw new Error(`Creating the reviewer failed: HTTP ${user.status()}`);
   await refresh(request);
+  const on = await request.put('/api/admin/features', { data: { notifications: true } });
+  if (!on.ok()) throw new Error(`Switching notifications on failed: HTTP ${on.status()}`);
 }
 
 async function switchOff(request) {
@@ -108,8 +117,10 @@ async function switchOff(request) {
   savedRouting = null;
   const id = await reviewerId(request);
   if (id) await request.delete(`/api/admin/auth/users/${id}`);
+  await request.delete(`/api/admin/groups/${LEADS}`);
   await request.delete(`/api/admin/groups/${GROUP}`);
   await refresh(request);
+  await request.put('/api/admin/features', { data: { notifications: false } });
 }
 
 defineWalkthrough({
@@ -135,7 +146,7 @@ defineWalkthrough({
     await acceptDisclaimer(context);
     const text = MESSAGES[look.language];
 
-    // 1 · The admin adds a reviewer group for the File Analyzer.
+    // 1 · The admin adds a reviewer group for the File Analyzer, picking the group.
     await d.step(1, 'Add a reviewer group');
     await page.goto('/admin/model-routing');
     await expect(page.getByTestId('model-routing-coverage')).toBeVisible({ timeout: 20_000 });
@@ -145,7 +156,10 @@ defineWalkthrough({
     const entry = page.getByTestId('routing-reviewer-0');
     await expect(entry).toBeVisible();
     await d.type(entry.getByLabel(t('admin.modelRouting.reviewers.name')), text.name);
-    await d.type(entry.getByLabel(t('admin.modelRouting.reviewers.groups')), GROUP);
+    const groups = entry.getByLabel(t('admin.modelRouting.reviewers.groups'));
+    await d.type(groups, GROUP);
+    await groups.press('Enter');
+    await expect(entry.getByText('Legal', { exact: true }).last()).toBeVisible();
     await d.type(entry.getByLabel(t('admin.modelRouting.reviewers.apps')), APP);
     await entry.scrollIntoViewIfNeeded();
     await d.pause();
@@ -153,7 +167,7 @@ defineWalkthrough({
       slug: '01-reviewer-group',
       title: 'A reviewer group',
       description:
-        'On the Routing tab, under Models picked by hand: the group Legal reviews the requests from the File Analyzer. Empty fields match every request.'
+        'On the Routing tab, under Models picked by hand: the group Legal, picked from the list, reviews the requests from the File Analyzer. Empty fields match every request.'
     });
     const save = page.getByRole('button', { name: t('admin.ui.save', 'Save Changes') });
     await d.click(save);
@@ -184,44 +198,38 @@ defineWalkthrough({
       timeout: 30_000
     });
 
-    // 3 · The reviewer opens the admin link: only Approval requests.
-    await d.step(3, 'The reviewer opens their requests');
+    // 3 · The bell tells the reviewer; the notification opens the request.
+    await d.step(3, 'The reviewer is told');
     await context.request.post('/api/auth/logout').catch(() => {});
     await signInByApi(context, REVIEWER);
     await acceptDisclaimer(context);
     await page.goto('/apps');
-    let menuScope = page;
-    if (look.isMobile) {
-      await d.click(page.getByRole('button', { name: t('sidebar.openMenu') }));
-      menuScope = page.getByRole('dialog', { name: t('sidebar.navigation') });
-      await expect(menuScope).toBeVisible();
-    }
-    const account = menuScope
-      .getByRole('button', { name: new RegExp(`^${t('auth.userMenu')}`) })
-      .filter({ visible: true })
-      .first();
-    await d.click(account);
-    const menu = page.getByRole('menu', { name: t('auth.userMenu') });
-    const adminLink = menu.getByRole('menuitem', { name: t('auth.menu.adminPanel') });
-    await expect(adminLink).toBeVisible();
-    await d.click(adminLink);
-    await expect(page).toHaveURL(/\/admin\/routing-reviews$/);
-    const row = page.getByTestId('routing-review-row').first();
-    await expect(row).toBeVisible({ timeout: 30_000 });
-    await d.point(row);
+    const bell = page.getByTestId('notification-bell').filter({ visible: true }).first();
+    await expect(bell.getByTestId('notification-bell-dot')).toBeVisible({ timeout: 30_000 });
+    await d.click(bell);
+    const note = page.getByTestId('notification-panel').getByTestId('notification-row').first();
+    await expect(note).toBeVisible();
     await d.pause();
     await d.shot({
-      slug: '02-reviewer-inbox',
-      title: 'The reviewer sees their requests',
+      slug: '02-reviewer-notified',
+      title: 'The reviewer is told',
       description:
-        'A member of Legal has no other admin rights: the admin area shows Approval requests and only the requests from the File Analyzer.'
+        'The reviewer is in Legal leads, which inherits from Legal. The bell says that someone asked for a model; it names only the model.'
+    });
+    await d.click(note.getByRole('link').first());
+    await expect(page).toHaveURL(/\/admin\/routing-reviews\/[^/]+$/);
+    const detail = page.getByTestId('routing-review-detail');
+    await expect(detail.getByTestId('routing-review-transcript')).toBeVisible({ timeout: 30_000 });
+    await d.pause();
+    await d.shot({
+      slug: '03-reviewer-request',
+      title: 'The request opens',
+      description:
+        'The reviewer has no other admin rights: the admin area shows Approval requests only, here the chat the user shared.'
     });
 
     // 4 · The reviewer reads the shared chat and approves.
     await d.step(4, 'The reviewer approves');
-    await d.click(row);
-    const detail = page.getByTestId('routing-review-detail');
-    await expect(detail.getByTestId('routing-review-transcript')).toBeVisible({ timeout: 30_000 });
     const approve = detail.getByTestId('routing-review-approve');
     await approve.scrollIntoViewIfNeeded();
     await d.click(approve);
@@ -229,7 +237,7 @@ defineWalkthrough({
     await detail.getByTestId('routing-review-outcome').scrollIntoViewIfNeeded();
     await d.pause();
     await d.shot({
-      slug: '03-approved',
+      slug: '04-approved',
       title: 'Approved by a reviewer',
       description:
         'The reviewer read the chat the user shared and approved the model for that chat. The decision is in the audit log like an administrator’s.'

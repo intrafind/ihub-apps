@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { STEP_KINDS } from '../../steps/stepLabels';
+import { hasEmptyChoice } from './fieldSchemas';
+import { followQuotes, followRename, followResults, renameOf } from './stepRenames';
 
 /**
  * The step list of a version 2 workflow as the list editor sees it (#3774).
@@ -549,7 +551,8 @@ export function duplicateStep(workflow, id, options = {}) {
 }
 
 /**
- * Replaces one step's fields; the id stays.
+ * Replaces one step's fields; the id stays. When the change renames an input
+ * of Start or a field a step returns, the steps and results that read it follow.
  *
  * @param {Object} workflow
  * @param {string} id
@@ -557,9 +560,18 @@ export function duplicateStep(workflow, id, options = {}) {
  * @returns {Object}
  */
 export function updateStep(workflow, id, next, options = {}) {
+  const steps = workflow.steps || [];
+  const before = steps.find(step => step.id === id);
+  const renamed = renameOf(before, next);
+  const changed = { ...(renamed ? followQuotes(before, next) : next), id };
   return withSteps(
-    workflow,
-    (workflow.steps || []).map(step => (step.id === id ? { ...next, id } : step)),
+    renamed && workflow.results
+      ? { ...workflow, results: followResults(workflow, renamed) }
+      : workflow,
+    steps.map(step => {
+      const current = step.id === id ? changed : step;
+      return renamed ? followRename(workflow, current, renamed) : current;
+    }),
     options
   );
 }
@@ -639,7 +651,7 @@ function isEmptyValue(value) {
 export function missingFieldsOf(step) {
   const inProject = step?.kind === 'find-documents' && step.source === 'project';
   const fields = [...(REQUIRED_FIELDS[step?.kind] || []), ...(inProject ? ['project'] : [])];
-  return fields.filter(
+  const missing = fields.filter(
     field =>
       isEmptyValue(step[field]) &&
       // A Find documents step in a picked search, or in a project, needs no
@@ -650,6 +662,13 @@ export function missingFieldsOf(step) {
         (!isEmptyValue(step.search) || inProject)
       )
   );
+  const choices =
+    [step?.schema, step?.outputSchema].some(schema => hasEmptyChoice(schema)) ||
+    (step?.kind === 'start' &&
+      Object.values(step.inputs || {}).some(
+        input => input?.type === 'select' && isEmptyValue(input.options)
+      ));
+  return choices ? [...missing, 'choices'] : missing;
 }
 
 /**

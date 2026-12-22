@@ -18,7 +18,8 @@
  * page, so nobody else's add can take it. A page is taken once. Pages nobody
  * adds are swept with the orphan blobs an hour after the crawl started: the
  * key ends in the crawl id, a time-ordered version id the sweep reads the age
- * from (`ProjectIngestService._sweepOrphans`).
+ * from (`ProjectIngestService._sweepOrphans`). The state a crawl stopped in, which
+ * "Find more" continues from, is kept the same way.
  *
  * @module services/projects/crawlHandover
  */
@@ -92,16 +93,18 @@ export async function keepCrawledPage(
 ) {
   const address = addressOf({ ownerId, crawlId, url });
   if (!address || typeof html !== 'string' || !repository.hasBlobs()) return false;
-  const payload = Buffer.from(
-    JSON.stringify({
-      url: normalized(url),
-      contentType: contentType || 'text/html',
-      etag: etag || null,
-      lastModified: lastModified || null,
-      html
-    }),
-    'utf8'
-  );
+  await putSealed(repository, address, {
+    url: normalized(url),
+    contentType: contentType || 'text/html',
+    etag: etag || null,
+    lastModified: lastModified || null,
+    html
+  });
+  return true;
+}
+
+/** Store a JSON value encrypted with its own data key, wrapped by the key provider. */
+async function putSealed(repository, address, value) {
   const dataKey = newDataKey();
   const provider = keyProvider();
   const { keyId, wrapped } = await provider.wrap(dataKey, address.aad);
@@ -111,7 +114,7 @@ export async function keepCrawledPage(
   );
   const length = Buffer.alloc(4);
   length.writeUInt32BE(header.length);
-  const ciphertext = encrypt(payload, dataKey, address.aad, {
+  const ciphertext = encrypt(Buffer.from(JSON.stringify(value), 'utf8'), dataKey, address.aad, {
     segmentBytes: DEFAULT_SEGMENT_BYTES
   });
   await repository.blobs.put(
@@ -119,7 +122,81 @@ export async function keepCrawledPage(
     address.key,
     Buffer.concat([length, header, ciphertext])
   );
-  return true;
+}
+
+/** The JSON value {@link putSealed} stored. */
+async function openSealed(data, address) {
+  const headerLength = data.readUInt32BE(0);
+  const header = JSON.parse(data.subarray(4, 4 + headerLength).toString('utf8'));
+  const dataKey = await getKeyProvider(header.provider).unwrap(
+    Buffer.from(header.wrapped, 'base64'),
+    header.keyId,
+    address.aad
+  );
+  return JSON.parse(
+    decrypt(data.subarray(4 + headerLength), dataKey, address.aad, {
+      segmentBytes: DEFAULT_SEGMENT_BYTES
+    }).toString('utf8')
+  );
+}
+
+/** What a crawl's own state is addressed by, where a page has its URL. */
+const STATE_ADDRESS = 'crawl:state';
+
+/**
+ * Keep where a crawl stopped, so its user can continue it for an hour. Stored
+ * like a page it read: a continuation may reach another worker.
+ *
+ * @param {{ownerId: string, crawlId: string, state: Object}} crawl - `state` as
+ *   `crawlSite` returned it.
+ * @param {Object} [options]
+ * @param {Object} [options.repository]
+ * @returns {Promise<boolean>} Whether it was kept.
+ */
+export async function keepCrawlState(
+  { ownerId, crawlId, state },
+  { repository = getProjectRepository() } = {}
+) {
+  const address = addressOf({ ownerId, crawlId, url: STATE_ADDRESS });
+  if (!address || !state || !repository.hasBlobs()) return false;
+  try {
+    await putSealed(repository, address, state);
+    return true;
+  } catch (error) {
+    // The pages found still reach the user; only "Find more" is not offered.
+    logger.warn('Could not keep the state of a crawl', {
+      component: COMPONENT,
+      error: error.message
+    });
+    return false;
+  }
+}
+
+/**
+ * Where the caller's crawl stopped. It stays stored until the sweep: a
+ * continuation that was cancelled can be asked for again.
+ *
+ * @param {{ownerId: string, crawlId: string}} request
+ * @param {Object} [options]
+ * @param {Object} [options.repository]
+ * @returns {Promise<Object|null>} Null for another user's crawl or an expired one.
+ */
+export async function readCrawlState(
+  { ownerId, crawlId },
+  { repository = getProjectRepository() } = {}
+) {
+  const address = addressOf({ ownerId, crawlId, url: STATE_ADDRESS });
+  if (!address || !repository.hasBlobs()) return null;
+  try {
+    const blob = await repository.blobs.get(PROJECT_FILES_NAMESPACE, address.key);
+    return blob?.data ? await openSealed(blob.data, address) : null;
+  } catch (error) {
+    logger.warn('Could not read the state of a crawl', {
+      component: COMPONENT,
+      error: error.message
+    });
+    return null;
+  }
 }
 
 /**
@@ -146,19 +223,7 @@ export async function takeCrawledPage(
     // same page at once store it once, the other fetches it.
     const claimed = await repository.blobs.delete(PROJECT_FILES_NAMESPACE, address.key);
     if (claimed !== true) return null;
-    const data = blob.data;
-    const headerLength = data.readUInt32BE(0);
-    const header = JSON.parse(data.subarray(4, 4 + headerLength).toString('utf8'));
-    const dataKey = await getKeyProvider(header.provider).unwrap(
-      Buffer.from(header.wrapped, 'base64'),
-      header.keyId,
-      address.aad
-    );
-    const payload = JSON.parse(
-      decrypt(data.subarray(4 + headerLength), dataKey, address.aad, {
-        segmentBytes: DEFAULT_SEGMENT_BYTES
-      }).toString('utf8')
-    );
+    const payload = await openSealed(blob.data, address);
     if (typeof payload?.html !== 'string') return null;
     return {
       notModified: false,

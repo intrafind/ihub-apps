@@ -284,3 +284,27 @@ export function userWorkflowCatalog() {
     }))
   };
 }
+
+/**
+ * The actions a person may name in an Action step of a personal workflow:
+ * those of enabled installations that this installation allows for personal
+ * workflows and the person's groups grant.
+ *
+ * @param {Object[]} tools - From `loadTools`.
+ * @param {Object} params
+ * @param {Object} params.user
+ * @param {ReturnType<typeof import('./userWorkflowSettings.js').userWorkflowSettings>} params.settings
+ * @param {ReturnType<typeof userWorkflowCatalog>} params.catalog
+ * @returns {Object[]} The tools of those actions.
+ */
+export function actionToolsFor(tools, { user, settings, catalog }) {
+  return (tools || []).filter(tool => {
+    const { instanceId: installation, action } = tool?._integration || {};
+    if (!isIntegrationAction(`${installation}:${action}`, catalog)) return false;
+    const sides = sidesOf(
+      { kind: 'integration', installation, action },
+      { owner: user, runner: user, settings, catalog }
+    );
+    return sides.installation && sides.runner;
+  });
+}

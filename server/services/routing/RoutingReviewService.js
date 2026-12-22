@@ -37,6 +37,7 @@ import crypto from 'node:crypto';
 import { requireStorage } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { ServiceError } from '../../utils/ServiceError.js';
+import { routingGroupsOf } from './routingGroups.js';
 
 export const REVIEWS_NAMESPACE = RUNTIME_NAMESPACES.routingReviews;
 
@@ -100,9 +101,12 @@ function cleanText(value, max) {
   return text ? text.slice(0, max) : null;
 }
 
+/** The requester's groups, inherited ones included, as reviewer scopes match them. */
 function groupsOf(user) {
-  const groups = Array.isArray(user?.groups) ? user.groups : [];
-  return [...new Set(groups.filter(group => typeof group === 'string'))].slice(0, 100);
+  return [...new Set(routingGroupsOf(user).filter(group => typeof group === 'string'))].slice(
+    0,
+    100
+  );
 }
 
 function nameOf(user) {

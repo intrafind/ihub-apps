@@ -761,7 +761,9 @@ function ProjectSharingSettingsForm({ initial }) {
                         {t('admin.projects.limits.invalid', 'Enter a number in the allowed range.')}
                       </span>
                     )}
-                    {t(`admin.projects.limits.${key}Help`, LIMIT_LABELS[key][1], { max: ceiling })}
+                    {t(`admin.projects.limits.${key}Help`, LIMIT_LABELS[key][1], {
+                      max: key === 'maxFiles' ? ceiling : max
+                    })}
                   </p>
                 </div>
               );

@@ -104,8 +104,9 @@ export function sitemapsFromRobots(robotsText) {
  * @returns {Promise<{
  *   urls: string[], sitemapsRead: string[], failed: string[],
  *   skipped: {offSite: number, outsideScope: number, notPages: number, overLimit: number},
- *   usedFallback: boolean
- * }>}
+ *   usedFallback: boolean, cutOff: boolean
+ * }>} `cutOff`: a bound on files, text or addresses ended the reading, so the site
+ *   names more pages than were seen
  */
 export async function collectSiteUrls({
   siteUrl,
@@ -123,6 +124,7 @@ export async function collectSiteUrls({
   const failed = [];
   const found = [];
   let totalChars = 0;
+  let cutOff = false;
 
   const enqueue = url => {
     const normalized = normalizeCrawlUrl(url, site);
@@ -158,7 +160,10 @@ export async function collectSiteUrls({
       const { kind, locs } = parseSitemap(text, {
         limit: Math.max(MAX_INDEX_LOCS, MAX_RAW_LOCS - found.length)
       });
-      if (kind === 'index' && locs.length > MAX_INDEX_LOCS) locs.length = MAX_INDEX_LOCS;
+      if (kind === 'index' && locs.length > MAX_INDEX_LOCS) {
+        locs.length = MAX_INDEX_LOCS;
+        cutOff = true;
+      }
       if (kind === 'index') locs.forEach(enqueue);
       else {
         // A loop, not push(...locs): a few hundred thousand arguments overflow the stack.
@@ -171,6 +176,8 @@ export async function collectSiteUrls({
   };
 
   await drain();
+  // Files left in the queue once something was found are never read.
+  if (found.length > 0 && (queue.length > 0 || found.length >= MAX_RAW_LOCS)) cutOff = true;
   let usedFallback = false;
   if (found.length === 0 && !explicit) {
     // robots.txt named none, or they failed: the usual places.
@@ -179,6 +186,7 @@ export async function collectSiteUrls({
     if (prefix) places.push(`${prefix}sitemap.xml`);
     for (const place of places) enqueue(new URL(place, site).href);
     await drain();
+    if (queue.length > 0 || found.length >= MAX_RAW_LOCS) cutOff = true;
   }
 
   const skipped = { offSite: 0, outsideScope: 0, notPages: 0, overLimit: 0 };
@@ -196,5 +204,5 @@ export async function collectSiteUrls({
     else if (urls.length >= maxUrls) skipped.overLimit += 1;
     else urls.push(url);
   }
-  return { urls, sitemapsRead, failed, skipped, usedFallback };
+  return { urls, sitemapsRead, failed, skipped, usedFallback, cutOff };
 }

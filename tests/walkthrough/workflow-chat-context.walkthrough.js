@@ -147,15 +147,18 @@ defineWalkthrough({
     );
     const form = page.locator('#step-form-write_result');
     await expect(form).toBeVisible();
-    await d.click(form.getByRole('button', { name: t('workflows.stepEditor.addVariable') }));
-    const name = form.getByLabel(t('workflows.stepEditor.fields.variableName', { number: 1 }));
-    await d.type(name, 'conversation');
+    await form
+      .getByLabel(
+        t('workflows.stepEditor.insertValueInto', {
+          field: t('workflows.stepEditor.fields.template')
+        })
+      )
+      .selectOption('chat.messages');
     const value = form.getByLabel(t('workflows.stepEditor.fields.variableValue', { number: 1 }));
     const chatGroup = value.locator('optgroup', {
       has: page.locator('option[value="chat.messages"]')
     });
     await expect(chatGroup).toHaveAttribute('label', t('workflows.stepEditor.picker.chat'));
-    await value.selectOption('chat.messages');
     await expect(value.locator('option:checked')).toHaveText(
       t('workflows.steps.ref.chatPart', { part: t('workflows.steps.ref.chat.messages') })
     );
@@ -165,7 +168,7 @@ defineWalkthrough({
       slug: '03-pick-chat',
       title: 'Name a part of the chat',
       description:
-        'In the step editor, "Use result of step…" has a group "The chat it starts from": its messages, its sources and its files. A step that names one gets only what it names.'
+        'In the step editor, "Insert a value" has a group "The chat it starts from": its messages, its sources and its files. A step that names one gets only what it names.'
     });
   }
 });
