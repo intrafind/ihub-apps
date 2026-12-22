@@ -562,7 +562,8 @@ function AppChat({
   const [chatOrigin, setChatOrigin] = useState(null);
   // Where a chat handed over to an agent came from (the chat's `handoff`).
   const [chatHandoff, setChatHandoff] = useState(null);
-  const [showHandoff, setShowHandoff] = useState(false);
+  // The handoff dialog when open: `{ agentId, task }` from `@agent`, or `{}` from the menu.
+  const [handoffStart, setHandoffStart] = useState(null);
   // The stored chat's title (`title` on the stored chat), as its document had it.
   const [hydratedChatTitle, setHydratedChatTitle] = useState(null);
   // The project the open chat runs in (`projectId` on the stored chat), or
@@ -1387,6 +1388,15 @@ function AppChat({
   // that another tab removed). Only a chat that is not stored yet carries its
   // picks on the message.
   const chatStoredServerSide = Boolean(routeChatId) || chatStarted;
+  // Hand the chat over to an agent (menu or `@agent`): a stored chat with something in it.
+  const canHandOff = Boolean(
+    agentsAvailable &&
+    !embedded &&
+    chatPersistence &&
+    chatStoredServerSide &&
+    chatId &&
+    messages.some(message => !message.isGreeting)
+  );
   // The open chat's stored title for the header: the history list (the sidebar's
   // Recents) has renames and generated titles first, the chat's document the rest.
   const { chats: storedChats } = useChats();
@@ -3697,6 +3707,10 @@ function AppChat({
         <AiAcknowledgementNote />
         <ChatInput
           {...commonProps}
+          // `@agent`: hand the chat over to the agent, with what was typed as its task.
+          onHandOffToAgent={
+            canHandOff ? (agentId, task) => setHandoffStart({ agentId, task }) : undefined
+          }
           models={models}
           selectedModel={selectedModel}
           onModelChange={setSelectedModel}
@@ -3907,16 +3921,7 @@ function AppChat({
               chatStored={chatStoredServerSide && !embedded}
               onChatDeleted={leaveDeletedChat}
               // Hand the chat over to an agent: a stored chat with something in it.
-              onHandOff={
-                agentsAvailable &&
-                !embedded &&
-                chatPersistence &&
-                chatStoredServerSide &&
-                chatId &&
-                messages.some(message => !message.isGreeting)
-                  ? () => setShowHandoff(true)
-                  : undefined
-              }
+              onHandOff={canHandOff ? () => setHandoffStart({}) : undefined}
               showSourcesButton={filesDrawerAvailable}
               sourcesOpen={workspaceOpen}
               onToggleSources={() => workspaceRef.current?.toggleFiles('sources')}
@@ -4341,8 +4346,13 @@ function AppChat({
                 artifact={{ id: sharingArtifact.id, name: sharingArtifact.name }}
               />
             )}
-            {showHandoff && chatId && (
-              <HandoffDialog chatId={chatId} onClose={() => setShowHandoff(false)} />
+            {handoffStart && chatId && (
+              <HandoffDialog
+                chatId={chatId}
+                initialAgentId={handoffStart.agentId}
+                initialTask={handoffStart.task}
+                onClose={() => setHandoffStart(null)}
+              />
             )}
             {showShare && (
               <ShareDialog
