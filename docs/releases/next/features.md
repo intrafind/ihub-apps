@@ -1222,7 +1222,7 @@ agent works better, never a fact: facts are loaded fresh in each run.
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-learn-from-its-runs)
 
-## Choose Whether an Agent Has One Memory per Person or One for Everyone
+## Choose whether an agent has one memory per person or one for everyone
 
 **For:** users · admins · **Available:** on by default, for agents
 
