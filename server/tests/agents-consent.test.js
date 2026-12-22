@@ -29,8 +29,9 @@ const { default: registerAdminAgentRoutes } = await import('../routes/admin/agen
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { flushAuditLog } = await import('../services/AuditLogService.js');
 const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
-const { agentHasConsent, consentScopeHash, hasValidConsent } =
+const { agentHasConsent, consentScopeHash, hasValidConsent, runAgentOf } =
   await import('../services/agents/consent.js');
+const { wokenRunContext } = await import('../services/run/principalResolver.js');
 const { taintGate, _resetParkedApprovals } = await import('../services/run/seams/taintGate.js');
 const { createRunContext, markRunTainted, withToolGrant } =
   await import('../services/run/RunContext.js');
@@ -485,5 +486,50 @@ describe('the consent at the call', () => {
     const out = await gate.preTool({}, info('call-2'));
     assert.equal(out.terminate.finishReason, 'approval', 'without it the call waits');
     assert.equal(raised.length, 1);
+  });
+
+  it('a woken run keeps the scope it was prepared with: consent for a narrower one does not pass its call', async () => {
+    const made = await drive(admin.create, {
+      user: PUBLISHER,
+      body: { name: 'Woken digest', goal: 'Sum up the offers', access: { groups: ['publishers'] } }
+    });
+    assert.equal(made.statusCode, 201, JSON.stringify(made.body));
+    await getAgentRepository().setUserSettableFields(made.body.id, ['skills'], { actor: ADMIN });
+    const stored = await getAgentRepository().get(made.body.id);
+    // The run was woken while the person had skills on.
+    const agent = runAgentOf({
+      record: { ...stored, content: { ...stored.content, skills: true } },
+      version: stored.version
+    });
+    const woken = wokenRunContext(
+      { id: MEMBER.id, groups: ['authenticated', 'publishers'], permissions: { tools: ['*'] } },
+      { origin: 'followup', generation: 1, taint: true, agent }
+    );
+    assert.equal(woken.ok, true, JSON.stringify(woken));
+    const run = withToolGrant(woken.context, ['mail_send'], { runId: 'woken-consent-run' });
+    assert.equal(run.agentScopeHash, agent.scopeHash);
+    // Then they turned skills off, and an administrator gave the consent.
+    await drive(route.give, { user: ADMIN, params: { agentId: made.body.id } });
+    const raised = [];
+    const gate = taintGate({
+      run,
+      resolveTrust: async () => ({ sideEffect: 'write', dataFlow: 'external' }),
+      raise: async () => {
+        raised.push(1);
+        return { id: `i-${raised.length}` };
+      },
+      onParked: () => {}
+    });
+    const out = await gate.preTool(
+      {},
+      {
+        toolId: 'mail_send',
+        name: 'mail_send',
+        toolDef: { id: 'mail_send' },
+        call: { id: 'woken-call-1' },
+        args: { to: 'a@example.com' }
+      }
+    );
+    assert.ok(out?.terminate, 'the call is held, not run');
   });
 });
