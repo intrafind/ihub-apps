@@ -448,6 +448,7 @@ export function notifyProjectMembersAdded(
  * @param {Object} review - as `RoutingReviewService#decide` stored it
  * @param {Object} [options]
  * @param {string|Object} [options.modelName] - The model's name (may be localized)
+ *   A review without an app (never written by a chat turn) gets no link.
  * @param {Object} [deps]
  */
 export function notifyRoutingReviewDecided(review, { modelName } = {}, deps) {
@@ -456,7 +457,9 @@ export function notifyRoutingReviewDecided(review, { modelName } = {}, deps) {
     return Promise.resolve({ created: false, reason: 'ignored' });
   }
   const approved = status === 'approved';
-  const model = short(nameOf(modelName)) || short(review.modelId);
+  // English, like the fallback text; a name without an English entry falls back to the id.
+  const english = typeof modelName === 'string' ? modelName : modelName?.en;
+  const model = short(english) || short(review.modelId);
   return notify(
     {
       ownerId: String(review.requester.id),

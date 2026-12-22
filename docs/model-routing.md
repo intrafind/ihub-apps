@@ -327,8 +327,7 @@ The record of the request and the audit entries stay.
 ```
 
 Turn requests off with `"enabled": false`, or under **Admin → Models → Routing**, card **Models
-picked by hand**. The user is not notified when you decide yet: they see the outcome when they
-send again.
+picked by hand**. While notifications are off, the user sees the outcome when they send again.
 
 ## When a model is busy or down
 

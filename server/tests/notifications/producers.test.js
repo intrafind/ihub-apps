@@ -392,6 +392,12 @@ describe('approval requests of model routing', () => {
     const record = await recordOf(await notifyRoutingReviewDecided(rejected, {}, deps));
     assert.equal(record.kind, 'review.rejected');
     assert.equal(record.fallback, 'gpt-x was not approved for your chat');
+    const germanOnly = await notifyRoutingReviewDecided(
+      { ...rejected, decidedAt: '2026-12-22T11:00:00.000Z' },
+      { modelName: { de: 'Nur Deutsch' } },
+      deps
+    );
+    assert.deepEqual((await recordOf(germanOnly)).params, { modelName: 'gpt-x' });
     const again = await notifyRoutingReviewDecided(rejected, {}, deps);
     assert.equal(again.created, false);
   });
