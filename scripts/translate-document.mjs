@@ -19,7 +19,7 @@
  * The calls are recorded in the usage reports without a user, so no personal
  * limit applies. The script sends no traces or metrics.
  */
-import { open, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
+import { open, readFile, realpath, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
   formatNumber,
@@ -92,12 +92,11 @@ async function loadInstallation() {
 const isSameFile = async (a, b) =>
   (await realpath(a)) === (await realpath(b).catch(() => path.resolve(b)));
 
-/** Write the whole file or nothing. Who may read the original may read it, nobody else. */
-async function writeWhole(file, data, original) {
-  const { mode } = await stat(original);
+/** Write the whole file or nothing. Only the person who runs this may read it. */
+async function writeWhole(file, data) {
   const partial = `${file}.${process.pid}.part`;
   // `wx`: never write through a link that somebody put there.
-  const handle = await open(partial, 'wx', mode & 0o666);
+  const handle = await open(partial, 'wx', 0o600);
   try {
     await handle.writeFile(data).finally(() => handle.close());
     await rename(partial, file);
@@ -169,7 +168,7 @@ async function main() {
     onProgress: ({ done, total }) => console.error(`  ${done} of ${total} texts`)
   }).finally(saveUsage);
   const built = await adapter.build(bytes, translations, { language: flags.to });
-  await writeWhole(out, built.buffer, file);
+  await writeWhole(out, built.buffer);
 
   const found = [...findings, ...built.findings].sort((a, b) => a.part - b.part || a.id - b.id);
   const all = found.filter(({ code }) => code !== 'textSmaller');
