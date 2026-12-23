@@ -163,6 +163,24 @@ function RedactionConfigSection({ app, onChange, availableModels = [], t }) {
               ))}
             </div>
           </fieldset>
+          <div>
+            <div className="flex items-center gap-2">
+              <input
+                id="app-redaction-ocr"
+                type="checkbox"
+                checked={config.ocr !== false}
+                onChange={event => set({ ocr: event.target.checked })}
+                className={CHECKBOX_CLASS}
+              />
+              <label
+                htmlFor="app-redaction-ocr"
+                className="text-sm text-admin-fg dark:text-admin-fg-dark"
+              >
+                {t('admin.apps.edit.redaction.ocr')}
+              </label>
+            </div>
+            <p className={HELP_CLASS}>{t('admin.apps.edit.redaction.ocrHelp')}</p>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             {number('maxFileSizeMB', 1, 200)}
             {number('maxPages', 1, 500)}

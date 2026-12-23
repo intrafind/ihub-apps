@@ -432,6 +432,8 @@ export const redactionConfigSchema = z
       .prefault(['blackOut', 'labels']),
     searchableText: z.boolean().prefault(false),
     pdfDpi: z.number().int().min(100).max(300).prefault(150),
+    // Read pages without text (scans) with text recognition (tesseract.js).
+    ocr: z.boolean().prefault(true),
     maxFileSizeMB: z.number().int().min(1).max(200).prefault(50),
     maxPages: z.number().int().min(1).max(500).prefault(200),
     maxFiles: z.number().int().min(1).max(20).prefault(10),

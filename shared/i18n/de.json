@@ -5134,7 +5134,9 @@
           "llmModel": "Modell der KI-Suche",
           "pickModel": "Modell wählen",
           "llmModelHelp": "Nutzer sehen den Namen dieses Modells, bevor sie eine Datei hochladen. Die Guardrails dieses Modells beobachten nur: Sie maskieren und blockieren nie, denn die Suche ist für personenbezogene Daten da.",
-          "cloudWarning": "{{model}} läuft möglicherweise außerhalb Ihrer Organisation. Der ganze Text jedes Dokuments, das Nutzer schwärzen, wird daran gesendet. Wählen Sie ein Modell auf Ihren eigenen Servern, oder setzen Sie unter Admin → Modelle sein Hosting auf intern (`dataHandling.hosting`), wenn es dort läuft."
+          "cloudWarning": "{{model}} läuft möglicherweise außerhalb Ihrer Organisation. Der ganze Text jedes Dokuments, das Nutzer schwärzen, wird daran gesendet. Wählen Sie ein Modell auf Ihren eigenen Servern, oder setzen Sie unter Admin → Modelle sein Hosting auf intern (`dataHandling.hosting`), wenn es dort läuft.",
+          "ocr": "Gescannte Seiten mit Texterkennung lesen",
+          "ocrHelp": "Seiten ohne Text werden auf diesem Server gelesen, auf Englisch und Deutsch. Das dauert einige Sekunden pro Seite, und der Benutzer sollte diese Seiten genau prüfen."
         }
       },
       "reorder": "Reihenfolge",
@@ -19354,7 +19356,9 @@
       "scannedPages_other": "Die Seiten {{pages}} haben keinen lesbaren Text und wurden daher nicht durchsucht. Vermutlich sind sie gescannt: Zeichnen Sie Bereiche über alles, was verborgen werden muss.",
       "signatureRemoved": "Das Dokument ist digital signiert. Die geschwärzte Kopie hat keine Signatur, weil jede Änderung sie ungültig macht.",
       "trackedChangesAccepted": "Das Dokument hatte nachverfolgte Änderungen. Sie wurden angenommen, gelöschter Text ist also nicht in der geschwärzten Kopie.",
-      "embeddedRemoved": "Das Dokument enthielt eingebettete Objekte, etwa eine Tabelle. Sie wurden entfernt, weil sie nicht geprüft werden können."
+      "embeddedRemoved": "Das Dokument enthielt eingebettete Objekte, etwa eine Tabelle. Sie wurden entfernt, weil sie nicht geprüft werden können.",
+      "ocrPages_one": "Seite {{pages}} ist gescannt. Ihr Text wurde mit Texterkennung gelesen, die Buchstaben falsch lesen kann: Prüfen Sie diese Seite genau und zeichnen Sie Bereiche über alles, was übersehen wurde.",
+      "ocrPages_other": "Die Seiten {{pages}} sind gescannt. Ihr Text wurde mit Texterkennung gelesen, die Buchstaben falsch lesen kann: Prüfen Sie diese Seiten genau und zeichnen Sie Bereiche über alles, was übersehen wurde."
     },
     "outputHintsPdf": {
       "blackOut": "Jede Stelle wird ein schwarzer Balken. Jede Seite wird ein Bild, sodass kein verborgener Text zurückbleibt.",
@@ -19367,6 +19371,7 @@
     },
     "modelNote": "Die KI-Suche liest Ihre Datei mit dem Modell {{model}}.",
     "modelProgress": "Die KI-Suche ({{model}}) hat {{done}} von {{total}} Teilen gelesen.",
-    "engineUsed": "{{engine}} hat das Modell {{model}} verwendet."
+    "engineUsed": "{{engine}} hat das Modell {{model}} verwendet.",
+    "ocrProgress": "Gescannte Seite {{done}} von {{total}} wird gelesen …"
   }
 }

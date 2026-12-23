@@ -374,5 +374,7 @@ export const PDF_CALLS = Object.freeze({
   info: bytes => readPdfInfo(bytes),
   layout: (bytes, request) => readPdfLayout(bytes, request),
   draw: (bytes, request) => drawRedactedPage(bytes, request),
-  preview: (bytes, request) => renderPreviewPage(bytes, request)
+  preview: (bytes, request) => renderPreviewPage(bytes, request),
+  // Text recognition of a scanned page (slice 5): loaded only when a scan comes.
+  ocr: async (bytes, request) => (await import('./ocrPages.js')).recognisePdfPage(bytes, request)
 });

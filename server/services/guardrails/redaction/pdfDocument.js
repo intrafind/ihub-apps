@@ -37,6 +37,11 @@ const NO_BOX = 0xffff;
 /** A page with fewer characters than this has no text layer worth reading (a scan). */
 const SCANNED_BELOW = 3;
 
+/** Whether a page has (almost) no text of its own: probably a scan. */
+export function isScannedPage(page) {
+  return page.text.replace(/\s/gu, '').length < SCANNED_BELOW;
+}
+
 /**
  * Join the pages of a layout into one text.
  *
@@ -50,13 +55,13 @@ export function joinLayout(layout) {
   let length = 0;
   for (const [index, page] of layout.pages.entries()) {
     if (index > 0) length += 1;
-    const visible = page.text.replace(/\s/gu, '').length;
     pages.push({
       width: page.width,
       height: page.height,
       start: length,
       end: length + page.text.length,
-      scanned: visible < SCANNED_BELOW
+      scanned: isScannedPage(page),
+      ...(page.ocr ? { ocr: true } : {})
     });
     parts.push(page.text);
     length += page.text.length;
