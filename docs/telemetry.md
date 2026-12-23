@@ -478,6 +478,10 @@ Workflows:
   (`within`, `overdue` = longer than `agents.attention.waitingHours`). Reported every 10 minutes by
   the one process that holds the scheduler lock: use the maximum across workers. The check that
   counts them has the root span `agent_health.check`.
+- `ihub.agent.changes.cleanup.duration` - how long one daily cleanup of that record took (seconds),
+  by `ihub.agent_change.cleanup_outcome` (`ok`, `failed`, `other`). Alert on `failed`: entries stay
+  longer than `agents.changeRetentionDays` then. Each cleanup has the root span
+  `agent_changes.cleanup`.
 - `ihub.agent.chat_index.completions` - completions of the per-person copy of an agent's chat
   list, by `ihub.agent_chat_index.outcome` (`completed`, `incomplete`: a document was unreadable
   or a copy failed meanwhile, so lists keep reading the whole index; `failed`, `other`);
@@ -632,8 +636,8 @@ iHub product counters & gauges:
   mode both are the **union** over the workers (a project used on three workers is
   one project), refreshed about every 10 seconds
 - `ihub.retention.deleted` - counter of what the retention sweeps deleted, by
-  `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`) and `ihub.retention.rule` (`age`, `count`,
-  `temporary`). A chat counts once with everything it takes along; an original file counts
+  `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`, `agent_change`:
+  a day of an agent's change record) and `ihub.retention.rule` (`age`, `count`, `temporary`). A chat counts once with everything it takes along; an original file counts
   when its original is discarded and its text kept. Per process: sum across workers
 - `ihub.agents.goal.checks` - counter of the goal checks of agent runs that work until done
   (**Admin → Features → Work Until Done**, `goalRuns`), by `ihub.goal.verdict` (`not_met`, `met`,

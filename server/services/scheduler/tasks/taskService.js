@@ -146,7 +146,7 @@ import {
 } from './taskWebhooks.js';
 import { getRunExecutor, SHUTTING_DOWN } from '../../run/jobs/RunExecutor.js';
 import { scheduledActsAs } from '../../agents/runAgent.js';
-import { pauseRefusalOf } from '../../agents/agentPause.js';
+import { AGENT_PAUSED, pauseRefusalOf } from '../../agents/agentPause.js';
 import { scheduledRunSpec } from '../../run/jobs/recipes.js';
 import { refreshTaskOwners } from '../../run/principalRefresh.js';
 import { isParkedApproval } from '../../run/seams/taintGate.js';
@@ -2525,6 +2525,10 @@ export async function acceptWebhookCall({
     );
   }
   const paused = await pauseRefusalOf(task.agentId);
+  if (paused && paused.code !== AGENT_PAUSED) {
+    // The agent could not be read: an outage here, not a webhook that is switched off.
+    throw new ServiceError(paused.code, 'Webhook calls cannot be taken now');
+  }
   if (paused) {
     // Before the nonce is taken, so the sender may deliver the call again later. The
     // reason stays inside: the sender is another system.

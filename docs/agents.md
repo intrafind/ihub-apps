@@ -640,7 +640,8 @@ When an agent does something wrong, you can pause it without switching off all a
 1. Open the agent under **Admin → Agents** and select **Pause agent**.
 2. Enter the reason. Everyone who uses the agent reads it.
 3. To stop what the agent is doing now, select **Also stop what it is doing now**. Without it, work
-   that has started goes on to its end. Only administrators have this choice.
+   that has started goes on to its end, unless a server restart interrupts it: it does not start
+   again while the agent is paused. Only administrators have this choice.
 
 ![An agent paused by an administrator](assets/screenshots/agents-paused.png)
 
@@ -704,6 +705,9 @@ The record also exists for personal agents and for deleted ones, through the API
 | --- | --- |
 | `GET /api/admin/agents/{agentId}/changes` | A page of entries, newest first. Filters: `from`, `to`, `integration`, `result` |
 | `GET /api/admin/agents/{agentId}/changes/_export` | The same entries as CSV, at most 100,000 |
+
+`from` and `to` take a day in UTC (`2026-12-01`) or a time with its zone
+(`2026-12-01T00:00:00+01:00`). The page uses the days of your own time zone.
 
 ### Let a provided agent run as its own identity
 
