@@ -69,7 +69,7 @@ import { recordToolCall, registerRunObservers } from '../../telemetry/metrics.js
 import { withRunScope } from '../../utils/runScope.js';
 import { usageAttributionOfRun, withUsageAttribution } from '../usage/usageAttribution.js';
 import { markInteractiveTools } from '../loop/seams/index.js';
-import { newRunId, isValidRunId } from '../loop/RunLog.js';
+import defaultRunLog, { newRunId, isValidRunId } from '../loop/RunLog.js';
 import { createPageReadGate, resolveMaxPageReads } from '../chat/pageReadLimit.js';
 import { createTurnSkillLog } from '../chat/turnSkillLog.js';
 import { recordTextOutput } from '../provenance/turnProvenance.js';
@@ -93,7 +93,11 @@ import {
   stepApp
 } from './assemble/fromStep.js';
 import { needsApproval, stricterMode } from '../../../shared/toolApproval.js';
-import { toolDisplayOf } from '../../utils/toolDisplay.js';
+import { startedDisplayOf, toolDisplayOf } from '../../utils/toolDisplay.js';
+import { extractToolOutcome, extractToolSources } from '../sources/index.js';
+import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
+import { withSegment } from '../loop/segmentScope.js';
+import { recordStepCall } from './stepCall.js';
 import { StepHost } from './hosts/StepHost.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
 import { auditRefusal } from './runAudit.js';
@@ -513,9 +517,11 @@ export class RunService {
    * @param {Function} [options.toolsForApp] - `getToolsForApp(app, language, context)`
    *   (default: `services/tools/appTools.js`)
    */
-  constructor({ chatService, toolsForApp } = {}) {
+  constructor({ chatService, toolsForApp, runLog = defaultRunLog } = {}) {
     this._chatService = chatService || null;
     this._toolsForApp = toolsForApp || null;
+    // Where the steps of a workflow run record what they do.
+    this._runLog = runLog;
   }
 
   /**
@@ -1040,16 +1046,36 @@ export class RunService {
     if (!assembled.ok) return host.failed({ runId, error: assembled.error });
     // The frames of the step's messages use the delimiter they were framed with.
     frameDelimiterOf(context, () => delimiter);
-    const result = await this.run(
-      Object.freeze({
-        ...spec,
-        context,
-        assembled,
-        language,
-        signal,
-        ...(fresh ? {} : { segment: segment || `step:${stepId}` })
-      }),
-      host
+    const segmentId = segment || `step:${stepId}`;
+    if (fresh) {
+      // The step works in a run of its own: the controlling run says which.
+      try {
+        this._runLog.append(controllerRunId, RUN_LOG_EVENTS.SEGMENT_START, {
+          segment: segmentId,
+          stepId,
+          purpose: 'workflow-step',
+          childRunId: runId
+        });
+      } catch (error) {
+        logger.warn('The run of a step was not recorded', {
+          component: COMPONENT,
+          runId,
+          error: error?.name || 'Error'
+        });
+      }
+    }
+    const result = await withSegment({ runId: controllerRunId, segment: segmentId, stepId }, () =>
+      this.run(
+        Object.freeze({
+          ...spec,
+          context,
+          assembled,
+          language,
+          signal,
+          ...(fresh ? {} : { segment: segmentId })
+        }),
+        host
+      )
     );
     // Whether the segment read content from outside: the plan tools of a
     // later step read it (`agents/planTools.js`).
@@ -1207,6 +1233,12 @@ export class RunService {
     // duration and the tool call counter, with the origin `integration`.
     const span = startToolSpan({ toolDef: tool, toolId: tool.id, origin: 'integration' });
     let failed = true;
+    // The run shows the call as a chat does.
+    const endCall = recordStepCall(
+      controllerRunId,
+      { stepId, toolId: tool.id, display: startedDisplayOf(tool), args },
+      this._runLog
+    );
     try {
       const result = await toolRunner.execute(null, {
         toolId: tool.id,
@@ -1225,7 +1257,17 @@ export class RunService {
         }
       });
       failed = Boolean(result && typeof result === 'object' && result.error === true);
+      const found = { toolId: tool.id, toolDef: tool, args, result, failed };
+      endCall({
+        result,
+        ...(failed ? { error: { message: String(result.message || 'The action failed') } } : {}),
+        ...extractToolOutcome(found),
+        sources: extractToolSources(found)?.items
+      });
       return { status: 'ok', result, title };
+    } catch (error) {
+      endCall({ error });
+      throw error;
     } finally {
       const outcome = failed ? 'error' : 'results';
       endToolSpan(span, { origin: 'integration', outcome, failed });

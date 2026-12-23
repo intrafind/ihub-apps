@@ -18969,6 +18969,9 @@
     "changedTimes_one": "Changed once",
     "changedTimes_other": "Changed {{count}} times",
     "unavailable": "The plan of this answer cannot be shown. It may no longer be kept.",
+    "activityOlderItems": "Only the newest items are shown, not the earlier ones.",
+    "activityMore_one": "Only the newest are shown. One more came before.",
+    "activityMore_other": "Only the newest are shown. {{count}} more came before.",
     "status": {
       "pending": "Not started",
       "running": "Running",

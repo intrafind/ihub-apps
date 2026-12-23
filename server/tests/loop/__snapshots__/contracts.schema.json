@@ -654,6 +654,12 @@
               "segment": {
                 "type": "string"
               },
+              "stepId": {
+                "type": "string"
+              },
+              "childRunId": {
+                "type": "string"
+              },
               "purpose": {
                 "type": "string"
               },
@@ -1073,6 +1079,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -1237,6 +1249,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -1353,6 +1371,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -2541,6 +2565,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -2976,6 +3006,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -3451,6 +3487,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -7114,6 +7156,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,

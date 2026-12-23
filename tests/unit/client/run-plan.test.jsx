@@ -71,4 +71,48 @@ describe('the steps of a workflow run', () => {
     render(<RunPlan runId="wf-exec-1" />);
     expect(await screen.findByText('Ergebnis unbekannt')).toBeInTheDocument();
   });
+
+  it('shows what a running step does, and one line for a finished one', async () => {
+    await mockI18n.changeLanguage('en');
+    const search = id => ({
+      id,
+      kind: 'tool',
+      label: 'List tickets',
+      toolId: 'crm__list',
+      status: 'completed'
+    });
+    apiClient.get.mockResolvedValue({
+      data: {
+        ...PLAN,
+        status: 'running',
+        steps: [
+          {
+            id: 'read',
+            title: 'Read',
+            status: 'completed',
+            activity: { items: [search('a')], moreRuns: 4 }
+          },
+          {
+            id: 'write',
+            title: 'Write',
+            status: 'running',
+            activity: { items: [search('b')], more: 3, waitingMs: 65_000 }
+          },
+          { id: 'send', title: 'Send', status: 'pending' }
+        ]
+      }
+    });
+    render(<RunPlan runId="wf-exec-1" />);
+    const done = await screen.findByTestId('step-activity-read');
+    expect(within(done).getByRole('button')).toHaveAttribute('aria-expanded', 'false');
+    // Earlier items of a For each were not read: how many rows they had is unknown.
+    expect(done).toHaveTextContent('Only the newest items are shown');
+    const active = screen.getByTestId('step-activity-write');
+    expect(within(active).getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+    expect(active).toHaveTextContent('Waiting for the model');
+    expect(active).toHaveTextContent('1:05');
+    expect(active).toHaveTextContent('3 more came before');
+    expect(active).not.toHaveTextContent('Only the newest items');
+    expect(screen.queryByTestId('step-activity-send')).toBeNull();
+  });
 });
