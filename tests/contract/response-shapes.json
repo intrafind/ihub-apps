@@ -5916,6 +5916,9 @@
           "text": "string"
         }
       },
+      "pdfPreview": {
+        "enabled": "boolean"
+      },
       "projects": {
         "defaultAppId": "string",
         "enabled": "boolean",
