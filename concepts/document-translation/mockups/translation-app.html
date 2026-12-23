@@ -319,9 +319,10 @@ V['admin-renderer']=()=>`<div class="adm"><p class="sm mut">Admin / ${L('Platfor
  <div>${btn('test',t('rTest'),'','refresh')}</div>${S.bad?note('e','xcircle',`<p>${t('rFail')}</p><button class="link" type="button">${t('rSsl')}</button>`,'role="alert"'):note('k','check',t('rOk'),'role="status"')}</div></section>
  <section class="card admc"><div><h2>${t('rFonts')}</h2><p class="sm mut">${t('rFontsD')}</p></div><div class="stack2" style="gap:10px"><table class="grid"><tbody><tr><td class="b">Lato</td><td><span class="row c-ok">${I('check','s')}${t('rHave')}</span></td><td>${t('rFiles',{n:41})}</td></tr><tr><td class="b">Hausschrift Sans</td><td><span class="row c-warn">${I('warn','s')}${t('rRepl',{f:'Lato'})}</span></td><td>${t('rFiles',{n:17})}</td></tr></tbody></table><div><button type="button" class="link">${t('rHow')}</button></div></div></section></div></div>`;
 
-function render(focus){document.documentElement.lang=S.lang;document.documentElement.dataset.theme=S.theme;const adm=S.screen.startsWith('admin'),rail=['review','norenderer'].includes(S.screen);
+function render(focus){if(!Object.hasOwn(V,S.screen))S.screen='start';const view=V[S.screen];const html=typeof view==='function'?view():'';
+ document.documentElement.lang=S.lang;document.documentElement.dataset.theme=S.theme;const adm=S.screen.startsWith('admin'),rail=['review','norenderer'].includes(S.screen);
  const y=$('.items')?.scrollTop,st=$('.strip')?.scrollTop;
- $('#app').innerHTML=(adm?aside(S.screen==='admin-app'?'Apps':'Document renderer'):side(rail))+`<main>${topbar()}${V[S.screen]()}</main>`;
+ $('#app').innerHTML=(adm?aside(S.screen==='admin-app'?'Apps':'Document renderer'):side(rail))+`<main>${topbar()}${html}</main>`;
  if(y&&$('.items'))$('.items').scrollTop=y;if(st&&$('.strip'))$('.strip').scrollTop=st;
  if(focus)($(`[data-f="${focus}"]`)||$('h1'))?.focus();$('#ms').value=S.screen+(S.screen==='review'?':'+S.doc:'')}
 const cur=()=>DECK[S.slide].b.find(b=>b[0]===S.sel);
