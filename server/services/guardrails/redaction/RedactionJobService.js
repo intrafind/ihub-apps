@@ -132,6 +132,24 @@ async function inTurn(work) {
   }
 }
 
+/**
+ * Give the slot of a job in turn back while `work` waits on something
+ * outside this process, such as the AI search waiting for a model for
+ * minutes, and take a slot again afterwards. Other jobs go on meanwhile.
+ */
+async function outOfTurn(work) {
+  running -= 1;
+  waiting.shift()?.();
+  try {
+    return await work();
+  } finally {
+    if (running >= MAX_RUNNING_PER_PROCESS) {
+      await new Promise(resolve => waiting.push(resolve));
+    }
+    running += 1;
+  }
+}
+
 // ---------------------------------------------------------------- helpers
 
 function notFound() {
@@ -534,7 +552,7 @@ export async function analyseJob(jobId, app, deps = {}) {
             });
           }
         } else if (engine === 'llm') {
-          const entry = await searchWithModel(job, app, text, deps);
+          const entry = await outOfTurn(() => searchWithModel(job, app, text, deps));
           if (entry.stopped) return;
           raw.push(...entry.found);
           engines.push(entry.engine);

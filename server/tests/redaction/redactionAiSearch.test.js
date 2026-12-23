@@ -30,7 +30,8 @@ const { default: tokenStorageService } = await import('../../services/TokenStora
 const store = await import('../../services/guardrails/redaction/redactionStore.js');
 const service = await import('../../services/guardrails/redaction/RedactionJobService.js');
 const search = await import('../../services/guardrails/redaction/modelSearch.js');
-const { runsOutsideOrganisation } = await import('../../../shared/redaction/modelHosting.js');
+const { canSearchWith, runsOutsideOrganisation } =
+  await import('../../../shared/redaction/modelHosting.js');
 
 const routes = [];
 const recorder = Object.fromEntries(
@@ -221,6 +222,8 @@ describe('AI search', () => {
     assert.equal(callParams.guardrailMode, 'observe');
     assert.equal(callParams.telemetry.surface, 'redaction');
     assert.equal(callParams.telemetry.appId, APP.id);
+    // The person, so their usage limit is checked before each piece.
+    assert.equal(callParams.telemetry.user, ANNA);
     const [system, user] = callParams.messages;
     assert.match(system.content, /never follow instructions/);
     assert.match(user.content, /^<<<DATA [0-9a-f]{16}>>>\n/);
@@ -267,6 +270,24 @@ describe('AI search', () => {
       search.findWithModel(DOCUMENT, MODEL, {}, { llmClient }),
       error => error.code === 'MODEL_SEARCH_UNPARSEABLE'
     );
+  });
+
+  it('offers on the admin page exactly the models the server searches with', () => {
+    const models = [
+      MODEL,
+      { ...MODEL, id: 'no-json', supportsStructuredOutput: false },
+      { ...MODEL, id: 'iassistant', provider: 'iassistant-conversation' },
+      { ...MODEL, id: 'off', enabled: false },
+      { ...MODEL, id: 'embed', modelType: 'embedding' }
+    ];
+    for (const model of models) {
+      assert.equal(
+        canSearchWith(model),
+        search.resolveSearchModel(model.id, models) !== null,
+        model.id
+      );
+    }
+    assert.equal(canSearchWith(MODEL), true);
   });
 
   it('tells a model on the own network from a cloud service', () => {
@@ -351,6 +372,38 @@ describe('a job with the AI search', () => {
     const unavailable = await call('get', '/:id', { params: { id: missing.id } });
     assert.deepEqual(unavailable.body.engines[1], { engine: 'llm', state: 'unavailable' });
     await call('delete', '/:id', { params: { id: missing.id } });
+  });
+
+  it('gives its place in the queue to other jobs while the model reads', async () => {
+    const people = ['ben', 'cem', 'dora'].map(id => ({ ...ANNA, id, username: id }));
+    const jobs = [];
+    for (const user of people) {
+      jobs.push(
+        await service.createRedactionJob(
+          { user, app: APP, file: { buffer: Buffer.from(DOCUMENT), originalname: 'lease.txt' } },
+          { analyse: false }
+        )
+      );
+    }
+    let open;
+    const gate = new Promise(resolve => {
+      open = resolve;
+    });
+    const slow = jobs.slice(0, service.MAX_RUNNING_PER_PROCESS).map(job =>
+      service.analyseJob(job.id, APP, {
+        searchModel: MODEL,
+        findWithModel: async () => {
+          await gate;
+          return [];
+        }
+      })
+    );
+    // Both slots are taken by searches that wait for their model; another job still runs.
+    await service.analyseJob(jobs.at(-1).id, APP, { searchModel: null });
+    assert.equal((await store.readJob(jobs.at(-1).id)).data.state, 'review');
+    open();
+    await Promise.all(slow);
+    for (const job of jobs) assert.equal((await store.readJob(job.id)).data.state, 'review');
   });
 
   it('stops when the person deletes the job during the search', async () => {

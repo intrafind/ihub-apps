@@ -84,7 +84,7 @@ This is a preview feature. It is off until you switch it on. It takes PDF files,
 
 - You pick the model under **Admin → Apps → Redact a document → Redaction**: tick **AI search**
   and choose **Model of the AI search** (`redactionConfig.engines` with `llm`,
-  `redactionConfig.llmModel`). Any chat model works.
+  `redactionConfig.llmModel`). Any chat model works that can answer in a fixed JSON form; the list offers only those.
 - **Cloud models:** the card warns when the model may run outside your organisation, because the
   whole text of every document is sent to it. A model counts as your own when its address is on
   this server or in a private network, or when you set its hosting to internal
