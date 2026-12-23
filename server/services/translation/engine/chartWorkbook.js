@@ -91,7 +91,8 @@ function addTable(cells, doc) {
     const cell = cells.find(
       ({ column, row }) => row === Number(first[2]) && column === columnNumber(first[1]) + index
     );
-    if (cell) Object.assign(cell, { name, names });
+    // As it was in the original: another chart can have changed the column since.
+    if (cell) Object.assign(cell, { name, names, nameText: name.getAttribute('name') });
   });
 }
 
@@ -180,7 +181,7 @@ async function readWorkbook(bytes) {
     sheets.set(sheet.getAttribute('name'), read.cells);
   }
 
-  /** The cells of a range that hold this text; empty when it is not there or cannot be changed. */
+  /** The cells of a range that hold this text in the original; empty when it is not there or cannot be changed. */
   function find(text, formula) {
     const range = parseRange(formula);
     const found = ((range && sheets.get(range.sheet)) || []).filter(
@@ -191,7 +192,7 @@ async function readWorkbook(bytes) {
         cell.row >= range.top &&
         cell.row <= range.bottom
     );
-    return found.some(({ name }) => name && name.getAttribute('name') !== text) ? [] : found;
+    return found.some(({ name, nameText }) => name && nameText !== text) ? [] : found;
   }
 
   async function save() {
