@@ -147,15 +147,30 @@ describe('PDF conversion convert', () => {
 
   it('never sends the credential over plain http, except on the same machine', async () => {
     const authorization = 'Bearer jwt';
-    const clear = connectorWith({}, { authorization, baseUrl: 'http://10.1.2.3:9611/access-api' });
-    await assert.rejects(
-      convertDocx(clear.connector),
-      error => error.status === 400 && /https/.test(error.message) && !/jwt/.test(error.message)
-    );
-    assert.equal(clear.requests.length, 0);
+    const refused = async baseUrl => {
+      const clear = connectorWith({}, { authorization, baseUrl });
+      await assert.rejects(
+        convertDocx(clear.connector),
+        error => error.status === 400 && /https/.test(error.message) && !/jwt/.test(error.message)
+      );
+      assert.equal(clear.requests.length, 0);
+    };
+    await refused('http://10.1.2.3:9611/access-api');
+    await refused('http://127.example.com/access-api');
     const local = connectorWith({}, { authorization, baseUrl: 'http://127.0.0.1:9611/access-api' });
     await convertDocx(local.connector);
     assert.equal(local.requests[0].options.headers.Authorization, authorization);
+
+    // A proxy takes the request off the machine.
+    const getPlatform = configCache.getPlatform;
+    configCache.getPlatform = () => ({
+      proxy: { enabled: true, http: 'http://proxy:3128', noProxy: ['other.example.org'] }
+    });
+    try {
+      await refused('http://127.0.0.1:9611/access-api');
+    } finally {
+      configCache.getPlatform = getPlatform;
+    }
   });
 
   it('refuses a type it does not convert, without calling the service', async () => {

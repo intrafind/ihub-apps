@@ -13,8 +13,9 @@
  *
  * @module services/integrations/protocols/native/connectors/support/fileService
  */
+import net from 'node:net';
 import credentialService from '../../../../../CredentialService.js';
-import { isSsrfTrustedHost } from '../../../../../../utils/httpConfig.js';
+import { describeProxyRouting, isSsrfTrustedHost } from '../../../../../../utils/httpConfig.js';
 import { assertPublicTarget, createPinnedLookup } from '../../../../../../utils/ssrfGuard.js';
 import logger from '../../../../../../utils/logger.js';
 
@@ -163,11 +164,22 @@ export async function assertFileServiceAnswer(response, name) {
   }
 }
 
-/** Whether a credential travels in clear text: plain http to a host that is not loopback. */
+/**
+ * Whether a credential would leave this machine in clear text: plain http, unless it goes
+ * straight to a loopback address. A name such as `127.example.com` is no loopback address, and
+ * a request a proxy handles leaves the machine whatever its host is.
+ *
+ * @param {string} baseUrl
+ * @returns {boolean}
+ */
 export function sendsCredentialInClear(baseUrl) {
   const { protocol, hostname } = new URL(baseUrl);
   if (protocol !== 'http:') return false;
-  return !(hostname === 'localhost' || hostname === '[::1]' || /^127\./.test(hostname));
+  const loopback =
+    hostname === 'localhost' ||
+    hostname === '[::1]' ||
+    (net.isIPv4(hostname) && hostname.startsWith('127.'));
+  return !loopback || describeProxyRouting(baseUrl).decision === 'proxied';
 }
 
 /**
