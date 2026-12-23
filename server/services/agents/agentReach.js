@@ -86,7 +86,7 @@ export function createReachResolver({
   }
 
   const bindingOf = binding => {
-    const key = `${binding.id}\n${[...binding.actions].sort().join('\n')}`;
+    const key = `${binding.id}\n${[...binding.actions].sort((a, b) => a.localeCompare(b)).join('\n')}`;
     if (!bindings.has(key)) bindings.set(key, systemOf(binding));
     return bindings.get(key);
   };

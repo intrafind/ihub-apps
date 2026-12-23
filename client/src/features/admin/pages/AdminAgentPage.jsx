@@ -315,7 +315,7 @@ export default function AdminAgentPage() {
             </Row>
           </dl>
           <h3 className="mt-4 text-sm font-semibold text-fg">{t('admin.agents.page.versions')}</h3>
-          <ul className="mt-2 max-h-56 divide-y divide-line overflow-y-auto" tabIndex={0}>
+          <ul className="mt-2 divide-y divide-line">
             {agent.versions.map(version => (
               <li key={version.version} className="flex flex-wrap gap-x-4 py-2 text-sm">
                 <span className="font-medium text-fg">

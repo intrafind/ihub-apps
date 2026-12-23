@@ -12093,7 +12093,7 @@
     },
     "agentChanges": {
       "open": "What it changed",
-      "openNamed": "What {{name}} changed",
+      "openNamed": "What it changed: {{name}}",
       "title": "What {{name}} changed",
       "titleUnnamed": "What this agent changed",
       "intro": "Every action of this agent that may have changed something, newest first. The record says what happened, never what was written or sent. It stays when the chat or the agent is deleted.",
