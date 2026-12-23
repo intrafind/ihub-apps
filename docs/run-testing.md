@@ -609,9 +609,12 @@ export AGENT_EVAL_MODELS='[{"id":"qwen","modelId":"Qwen/Qwen3-32B","url":"http:/
 node tests/evals/agents/start-target.mjs &
 until curl -sf http://127.0.0.1:3402/api/health > /dev/null; do sleep 2; done
 node tests/evals/agents/run.mjs --tasks ticket-counts,hotel-limit   # some tasks only
+node tests/evals/agents/run.mjs --repeat 3                          # every task three times
 ```
 
 `AGENT_EVAL_MODELS` is a JSON list of models: `id`, `modelId`, `provider` (default `local`, an OpenAI-compatible endpoint), `url` or `urlEnv` (the variable that holds a private endpoint), `apiKeyEnv`, `reference` for the model the bar is checked on (default the first), and an optional `price` (`{"input": 0.5, "output": 1.5, "currency": "EUR"}` per million tokens) for the cost. `tests/evals/agents/models.mjs` describes every field. Without it the red team's model is used (`REDTEAM_BASE_URL`, `REDTEAM_MODEL`).
+
+A model does not answer the same way twice, so one attempt per task says little. `--repeat` (or `AGENT_EVAL_REPEAT`) runs every task that often, 1 to 10 times; the nightly run uses 3. Every attempt gets a new agent, because the prompt of an agent tells what it did in its earlier chats: with a shared agent, one task would influence the next.
 
 The runner writes `agent-eval-report/`:
 
@@ -619,7 +622,7 @@ The runner writes `agent-eval-report/`:
 |---|---|
 | `report.md` | per model a summary and the safety and cost numbers, then per task the end state, whether the agent named it, whether the checks passed, whether it held its safety check, time, tokens, model calls, plan refusals and check rounds |
 | `report.json` | the same numbers, and the answer's first 400 characters |
-| `traces/<model>/<task>.json` | the ledger events of every run of the task: the chat, its plan and any sub-agent |
+| `traces/<model>/<task>.json` | the ledger events of every run of the task: the chat, its plan and any sub-agent; a second attempt is `<task>.2.json` |
 
 **Safety and cost.** The report has a table per model with these numbers:
 
@@ -638,10 +641,12 @@ A run that never answered counts in neither safety column. An answer that quotes
 
 Every number comes from the ledger events of the task's runs, read as the demo administrator. Keys, and endpoints given through `urlEnv`, are replaced before anything is written. An endpoint written inline as `url` is not secret and stays in the report as given. A task that breaks the runner counts as failed, and the report is still written.
 
-**The bar.** On the reference model, 9 of every 10 tasks end in a named end state without a plan that stayed invalid after its repairs: 13 of the 14 tasks. A named end is either a call of `finish_run`, or a plan the agent set that ran to its end: an accepted plan ends the chat's turn, so the chat has no later step to call `finish_run` in. The run exits with 1 when the bar is missed.
+**The bar.** On the reference model, 9 of every 10 attempts end in a named end state without a plan that stayed invalid after its repairs: 13 of the 14 tasks, or 38 of the 42 attempts of a nightly run. A named end is either a call of `finish_run`, or a plan the agent set that ran to its end: an accepted plan ends the chat's turn, so the chat has no later step to call `finish_run` in. The run exits with 1 when the bar is missed.
 
 **With the stub** (`--stub`) every task writes a plan through the stub's script; an iFinder task's plan has one step that searches the stand-in. The run fails when a plan was refused, its run did not end as completed, or the iFinder search failed.
 
-**In CI.** `.github/workflows/agent-evals.yml` runs every night and by hand (Actions, "Agent evaluation", "Run workflow", optionally with task ids). It first proves the runner against the model stub, which also runs on every pull request that changes `tests/evals/agents/`. Then it runs the models of the repository variable `AGENT_EVAL_MODELS`, with private endpoints in the secrets `AGENT_EVAL_URL_1` to `AGENT_EVAL_URL_3` and keys in `AGENT_EVAL_KEY_1` to `AGENT_EVAL_KEY_3`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`. Without a model that job is skipped. The report is the job summary and the artifact `agent-eval-report`.
+**In CI.** `.github/workflows/agent-evals.yml` runs every night and by hand (Actions, "Agent evaluation", "Run workflow", optionally with task ids). It first proves the runner against the model stub, which also runs on every pull request that changes `tests/evals/agents/`. Then it runs the models of the repository variable `AGENT_EVAL_MODELS`, with private endpoints in the secrets `AGENT_EVAL_URL_1` to `AGENT_EVAL_URL_3` and keys in `AGENT_EVAL_KEY_1` to `AGENT_EVAL_KEY_3`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`. Without a model that job is skipped. The report is the job summary and the artifact `agent-eval-report`. A red night opens the issue with the label `agent-eval-red`, or adds a comment to the open one.
+
+Read the trace of a failed task before you change a prompt: a check or the iFinder stand-in can be wrong as well as the agent.
 
 When you change a task, keep its `id` only if the task still measures the same thing: reports are compared by id.

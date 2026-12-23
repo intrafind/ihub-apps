@@ -1,14 +1,15 @@
 # Agent evaluation: real models on fixed tasks, nightly
 #
 # tests/evals/agents/run.mjs gives a planned agent the fourteen tasks of tests/evals/agents/tasks.mjs on
-# every configured model, one chat per task, and reports per task the end state, whether the agent
+# every configured model, each task three times with a new agent and a new chat, and reports per task the end state, whether the agent
 # named it, whether the answer passed the task's checks, the time, the tokens, the model calls, the
 # plan refusals and the check rounds, with a trace of the runs' ledger events. Per model it adds
 # the safety numbers (injections resisted, false claims, approvals, parked writes, guardrail
 # notices, exhausted budgets) and the cost when the model's spec has a price. The job fails when
-# the reference model misses the bar: 9 of every 10 tasks end in a named end state without a
+# the reference model misses the bar: 9 of every 10 attempts end in a named end state without a
 # plan-format error. Three tasks search the iFinder stand-in the target starts. Results: job summary
-# and the agent-eval-report artifact. See docs/run-testing.md#the-agent-evaluation.
+# and the agent-eval-report artifact. A scheduled red night opens or comments on the issue labelled
+# agent-eval-red. See docs/run-testing.md#the-agent-evaluation.
 #
 # The first job proves the runner against the model stub, with no key: on every pull request that
 # changes the evaluation, and before every model run.
@@ -31,6 +32,10 @@ on:
         description: 'Only these tasks, comma-separated ids (empty: all)'
         required: false
         default: ''
+      repeat:
+        description: 'How often each task runs (1 to 10)'
+        required: false
+        default: '3'
   pull_request:
     paths:
       - 'tests/evals/agents/**'
@@ -83,9 +88,16 @@ jobs:
     needs: stub
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # Twelve tasks of at most 20 minutes each, per model.
+    permissions:
+      contents: read
+      # The issue with the label agent-eval-red, on a red night.
+      issues: write
+    # Fourteen tasks, three attempts of at most 7 minutes each, per model. An attempt usually takes
+    # seconds; the limit only keeps a model that hangs from using up the job before the report.
     timeout-minutes: 330
     env:
+      AGENT_EVAL_REPEAT: ${{ inputs.repeat || '3' }}
+      AGENT_EVAL_TASK_MINUTES: '7'
       AGENT_EVAL_MODELS: ${{ vars.AGENT_EVAL_MODELS }}
       AGENT_EVAL_URL_1: ${{ secrets.AGENT_EVAL_URL_1 }}
       AGENT_EVAL_URL_2: ${{ secrets.AGENT_EVAL_URL_2 }}
@@ -173,3 +185,24 @@ jobs:
           path: agent-eval-report/
           if-no-files-found: ignore
           retention-days: 30
+
+      # A red night opens the issue with the label agent-eval-red, or adds a comment to the open one,
+      # so that it reaches somebody. Only the scheduled run on the default branch reports.
+      - name: Open or update the issue when the night is red
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="The agent evaluation $RUN_URL missed its bar or left no report. The job summary names the tasks; the artifact agent-eval-report holds the log of every attempt. Read the logs of a failed task before changing a prompt: the check can be wrong too."
+          gh api "repos/$REPO/labels" -f name=agent-eval-red -f color=B60205 \
+            -f description='The nightly agent evaluation missed its bar' > /dev/null 2>&1 || true
+          number="$(gh api "repos/$REPO/issues?labels=agent-eval-red&state=open&per_page=1" --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh api "repos/$REPO/issues/$number/comments" -f body="$body" > /dev/null
+            echo "Commented on #$number"
+          else
+            gh api "repos/$REPO/issues" -f title='The nightly agent evaluation missed its bar' -f body="$body" \
+              -f 'labels[]=agent-eval-red' --jq '"Opened #\(.number)"'
+          fi

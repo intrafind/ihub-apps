@@ -167,6 +167,9 @@ export function agentSystemPrompt({
             'order and the criteria the result must meet. The plan then runs step by step in this',
             'chat, after the user approves it when they asked for that, and its result is your',
             'answer. A question you can answer at once, you answer directly, without a plan.',
+            // A plan that ran names its end itself; an answer without one is named here.
+            'Before an answer without a plan, call finish_run with how the run ends. When you cannot',
+            'do the task with what you have, end it as blocked or needs_attention, not as done.',
             'When the user asks for changes to a plan, write the whole new plan with plan_set.',
             ...(earlierChats ? [EARLIER_CHATS_GUIDANCE] : [])
           ].join(' ')

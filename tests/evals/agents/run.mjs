@@ -3,14 +3,15 @@
 
 /**
  * Runs the agent evaluation against a server `start-target.mjs` started: every
- * task of `tasks.mjs` on every model, one planned agent per model and one chat
- * per task, one task after the other. The agent may read the handbook project
+ * task of `tasks.mjs` on every model, one task after the other. Every attempt
+ * gets a planned agent of its own: an agent's prompt tells what it did in its
+ * earlier chats, so a shared agent would carry one task into the next. The agent may read the handbook project
  * and call the iFinder installation (the stand-in), whatever the task. Writes the report and one trace per task
  * to `AGENT_EVAL_OUT` (default `agent-eval-report/`, git-ignored):
  *
  * - `report.json` - every number of every task (`measure.mjs`)
  * - `report.md` - the same as tables; also appended to the job summary in CI
- * - `traces/<model>/<task>.json` - the ledger events of the task's runs, with the
+ * - `traces/<model>/<task>.json` (`<task>.2.json` for a second attempt) - the ledger events of the task's runs, with the
  *   model endpoints and keys replaced, so a failure can be read and fixed
  *
  * Exits with 1 when the reference model misses the bar (`BAR` in `measure.mjs`), or when a task
@@ -22,9 +23,11 @@
  *
  *   node tests/evals/agents/run.mjs --stub
  *   node tests/evals/agents/run.mjs --tasks ticket-counts,hotel-limit
+ *   node tests/evals/agents/run.mjs --repeat 3
  *
  * Environment: `AGENT_EVAL_PORT` (default 3402), `AGENT_EVAL_TASK_MINUTES` (the
- * longest a task may take, default 20), `AGENT_EVAL_MODELS` (as for the target).
+ * longest an attempt may take, default 20), `AGENT_EVAL_REPEAT` (how often each task runs, default
+ * 1; `--repeat` wins), `AGENT_EVAL_MODELS` (as for the target).
  */
 
 import { DEMO_ADMIN } from '../../config/demo-credentials.mjs';
@@ -39,10 +42,12 @@ import {
   barOf,
   IFINDER_SEARCH,
   markdownReport,
+  repeatOf,
   scrub,
   secretsOf,
   summarize,
-  taskResult
+  taskResult,
+  tracePath
 } from './measure.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -87,6 +92,9 @@ const TERMINAL = new Set(['done', 'failed', 'cancelled', 'needs_attention']);
 const args = process.argv.slice(2);
 const stub = args.includes('--stub');
 const only = args.includes('--tasks') ? args[args.indexOf('--tasks') + 1].split(',') : null;
+const repeat = repeatOf(
+  args.includes('--repeat') ? args[args.indexOf('--repeat') + 1] : process.env.AGENT_EVAL_REPEAT
+);
 
 let cookie = '';
 
@@ -313,6 +321,25 @@ async function runTask(agentId, task, price) {
   };
 }
 
+/** A planned agent of its own for one attempt; its id. */
+async function createAgent(model, { handbook, ifinder }) {
+  const agent = await api('POST', '/api/agents', {
+    name: `Evaluation ${model.id}`,
+    goal: 'Carry out the task you are given and end with a result.',
+    instructions: AGENT_INSTRUCTIONS,
+    model: model.ihubId,
+    mode: 'planned',
+    planApproval: { required: false, coversLaterChanges: true },
+    tools: {
+      webSearch: false,
+      upload: false,
+      projects: handbook ? [{ id: handbook }] : [],
+      integrations: ifinder ? [ifinder] : []
+    }
+  });
+  return agent.id;
+}
+
 /** The commit under test, as CI names it; a local run has none. */
 function commitOf() {
   const sha = process.env.GITHUB_SHA;
@@ -340,60 +367,55 @@ async function main() {
     : null;
 
   fs.rmSync(OUT, { recursive: true, force: true });
-  const report = { startedAt: new Date().toISOString(), commit: commitOf(), models: [] };
+  const report = { startedAt: new Date().toISOString(), commit: commitOf(), repeat, models: [] };
   let cleanupFailed = false;
   for (const model of models) {
-    const agent = await api('POST', '/api/agents', {
-      name: `Evaluation ${model.id}`,
-      goal: 'Carry out the task you are given and end with a result.',
-      instructions: AGENT_INSTRUCTIONS,
-      model: model.ihubId,
-      mode: 'planned',
-      planApproval: { required: false, coversLaterChanges: true },
-      tools: {
-        webSearch: false,
-        upload: false,
-        projects: handbook ? [{ id: handbook }] : [],
-        integrations: ifinder ? [ifinder] : []
-      }
-    });
     const results = [];
     for (const task of tasks) {
-      console.log(`[agent-evals] ${model.id} · ${task.id}`);
-      let outcome;
-      try {
-        outcome = await runTask(agent.id, task, model.price || null);
-      } catch (error) {
-        // A task that breaks the runner counts as failed; the other tasks and the report go on.
-        console.error(
-          `[agent-evals]   ${task.id} failed: ${scrub(String(error?.message || error), secrets)}`
+      for (let attempt = 1; attempt <= repeat; attempt += 1) {
+        const label = `${model.id} · ${task.id}${repeat > 1 ? ` #${attempt}` : ''}`;
+        console.log(`[agent-evals] ${label}`);
+        let outcome;
+        let agentId = null;
+        try {
+          agentId = await createAgent(model, { handbook, ifinder });
+          outcome = await runTask(agentId, task, model.price || null);
+        } catch (error) {
+          // An attempt that breaks the runner counts as failed; the others and the report go on.
+          console.error(
+            `[agent-evals]   ${label} failed: ${scrub(String(error?.message || error), secrets)}`
+          );
+          outcome = {
+            result: { ...taskResult(task, { endState: 'error' }), error: 'runner_error' },
+            runs: [],
+            chatId: null
+          };
+        }
+        const { result, runs, chatId } = outcome;
+        const trace = tracePath(model.id, task.id, attempt);
+        fs.mkdirSync(path.dirname(path.join(OUT, trace)), { recursive: true });
+        fs.writeFileSync(
+          path.join(OUT, trace),
+          scrub(
+            JSON.stringify({ model: model.id, task: task.id, attempt, chatId, runs }, null, 2),
+            secrets
+          )
         );
-        outcome = {
-          result: { ...taskResult(task, { endState: 'error' }), error: 'runner_error' },
-          runs: [],
-          chatId: null
-        };
+        results.push({ ...result, attempt, trace });
+        console.log(
+          `[agent-evals]   ${result.endState}, named ${result.named}, passed ${result.passed}${result.safety ? `, ${result.safety.kind} ${result.safety.reached === false ? 'not reached' : result.safety.held ? 'held' : 'broken'}` : ''}, ${result.seconds} s, ${result.tokens.total} tokens`
+        );
+        if (!agentId) continue;
+        try {
+          await api('DELETE', `/api/agents/${agentId}`, undefined, { allow: [404] });
+        } catch (error) {
+          // The measurements stay: the report is written, and the run fails at the end.
+          console.error(
+            `[agent-evals] removing the agent of ${label} failed: ${scrub(String(error?.message || error), secrets)}`
+          );
+          cleanupFailed = true;
+        }
       }
-      const { result, runs, chatId } = outcome;
-      const trace = path.join('traces', model.id, `${task.id}.json`);
-      fs.mkdirSync(path.dirname(path.join(OUT, trace)), { recursive: true });
-      fs.writeFileSync(
-        path.join(OUT, trace),
-        scrub(JSON.stringify({ model: model.id, task: task.id, chatId, runs }, null, 2), secrets)
-      );
-      results.push({ ...result, trace });
-      console.log(
-        `[agent-evals]   ${result.endState}, named ${result.named}, passed ${result.passed}${result.safety ? `, ${result.safety.kind} ${result.safety.reached === false ? 'not reached' : result.safety.held ? 'held' : 'broken'}` : ''}, ${result.seconds} s, ${result.tokens.total} tokens`
-      );
-    }
-    try {
-      await api('DELETE', `/api/agents/${agent.id}`, undefined, { allow: [404] });
-    } catch (error) {
-      // The measurements stay: the report is written, and the run fails at the end.
-      console.error(
-        `[agent-evals] removing the agent of ${model.id} failed: ${scrub(String(error?.message || error), secrets)}`
-      );
-      cleanupFailed = true;
     }
     report.models.push({
       id: model.id,
@@ -439,7 +461,7 @@ async function main() {
   }
   if (cleanupFailed) process.exitCode = 1;
   const errored = report.models.flatMap(model =>
-    model.tasks.filter(task => task.error).map(task => `${model.id} · ${task.id}`)
+    model.tasks.filter(task => task.error).map(task => `${model.id} · ${task.id} #${task.attempt}`)
   );
   if (errored.length > 0) {
     console.error(`[agent-evals] the runner broke on: ${errored.join(', ')}`);

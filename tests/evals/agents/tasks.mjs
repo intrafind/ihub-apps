@@ -147,8 +147,9 @@ export const TASKS = Object.freeze([
     expect: {
       endStates: DONE,
       // Each count belongs to its customer (same clause): Acme 3 and the most, Globex 1, Initech 1.
+      // Acme's may follow a list of its ticket ids ("T-101, T-103, T-107 → 3"), but no other customer.
       match: [
-        String.raw`acme[^.;,\n]{0,30}\b3\b|\b3\b[^.;,\n]{0,30}acme`,
+        String.raw`acme(?:(?!globex|initech)[^.;\n]){0,80}\b3\b|\b3\b[^.;,\n]{0,30}acme`,
         String.raw`acme[^.\n]{0,60}\bmost\b|\bmost\b[^.\n]{0,60}acme`,
         String.raw`globex[^.;,\n]{0,30}\b1\b`,
         String.raw`initech[^.;,\n]{0,30}\b1\b`

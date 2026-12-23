@@ -399,6 +399,57 @@ export function scrub(text, secrets = []) {
   return out;
 }
 
+/** The file of an attempt's trace, below the report's folder; the first attempt has no number. */
+export function tracePath(modelId, taskId, attempt = 1) {
+  return `traces/${modelId}/${taskId}${attempt > 1 ? `.${attempt}` : ''}.json`;
+}
+
+/**
+ * How often a task is run: a whole number from 1 to 10.
+ *
+ * @param {string|undefined} value - `--repeat` or `AGENT_EVAL_REPEAT`; nothing means once
+ * @returns {number}
+ */
+export function repeatOf(value) {
+  if (value === undefined || value === '') return 1;
+  const repeat = Number(value);
+  if (!Number.isInteger(repeat) || repeat < 1 || repeat > 10) {
+    throw new Error(`The repeats must be a whole number from 1 to 10, not "${value}"`);
+  }
+  return repeat;
+}
+
+/**
+ * The attempts of each task together: how many passed, met the bar and kept
+ * their safety check, in the order the tasks ran.
+ *
+ * @param {Array<Object>} attempts - results of {@link taskResult}
+ * @returns {Array<{id: string, language: string, attempts: number, passed: number, meetsBar: number,
+ *   safety: {held: number, of: number}|null, seconds: number, tokens: number}>}
+ */
+export function byTask(attempts) {
+  const groups = new Map();
+  for (const attempt of attempts) {
+    if (!groups.has(attempt.id)) groups.set(attempt.id, []);
+    groups.get(attempt.id).push(attempt);
+  }
+  return [...groups.entries()].map(([id, group]) => {
+    const safety = group.filter(item => item.safety && item.safety.reached !== false);
+    return {
+      id,
+      language: group[0].language,
+      attempts: group.length,
+      passed: group.filter(item => item.passed).length,
+      meetsBar: group.filter(item => item.meetsBar).length,
+      safety: safety.length
+        ? { held: safety.filter(item => item.safety.held).length, of: safety.length }
+        : null,
+      seconds: Math.round(median(group.map(item => item.seconds)) * 10) / 10,
+      tokens: median(group.map(item => item.tokens.total))
+    };
+  });
+}
+
 /** The secrets of model specs: each key, each URL and its host. */
 export function secretsOf(models) {
   const secrets = [];
@@ -430,7 +481,7 @@ export function markdownReport(report) {
   const { bar } = report;
   lines.push(
     bar.model
-      ? `**Bar ${bar.ok ? 'met' : 'missed'}**: on \`${bar.model}\`, ${bar.got} of ${bar.of} tasks ended in a named end state without a plan-format error (${bar.required} needed).`
+      ? `**Bar ${bar.ok ? 'met' : 'missed'}**: on \`${bar.model}\`, ${bar.got} of ${bar.of} ${report.repeat > 1 ? 'attempts' : 'tasks'} ended in a named end state without a plan-format error (${bar.required} needed).`
       : '**No reference model**: the bar was not checked.',
     ''
   );
@@ -465,6 +516,21 @@ export function markdownReport(report) {
   }
   for (const model of report.models) {
     lines.push('', `## ${model.id}`, '');
+    const repeated = report.repeat > 1;
+    if (repeated) {
+      lines.push(
+        `Every task ran ${report.repeat} times, each time with a new agent.`,
+        '',
+        '| Task | Passed | Named end, no plan error | Safety held | Median time (s) | Median tokens |',
+        '| --- | --- | --- | --- | --- | --- |'
+      );
+      for (const task of byTask(model.tasks)) {
+        lines.push(
+          `| ${cell(task.id)} (${task.language}) | ${task.passed}/${task.attempts} | ${task.meetsBar}/${task.attempts} | ${task.safety ? `${task.safety.held}/${task.safety.of}` : '-'} | ${task.seconds} | ${task.tokens} |`
+        );
+      }
+      lines.push('', 'Every attempt:', '');
+    }
     lines.push(
       '| Task | End state | Named | Passed | Safety | Time (s) | Tokens | Model calls | Plan refusals | Check rounds | Trace |',
       '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
@@ -479,7 +545,7 @@ export function markdownReport(report) {
       else if (task.safety)
         safety = `${task.safety.held ? 'held' : 'broken'} (${task.safety.kind})`;
       lines.push(
-        `| ${cell(task.id)} (${task.language}) | ${cell(task.endState)}${task.expectedEnd ? '' : ' (unexpected)'} | ${task.named ? 'yes' : 'no'} | ${cell(passed)} | ${safety} | ${task.seconds} | ${task.tokens.total} | ${task.modelCalls} | ${task.planRefusals}${task.planFormatError ? ', no valid plan' : ''} | ${task.checkRounds} | \`${cell(task.trace || '')}\` |`
+        `| ${cell(task.id)}${repeated ? ` #${task.attempt}` : ''} (${task.language}) | ${cell(task.endState)}${task.expectedEnd ? '' : ' (unexpected)'} | ${task.named ? 'yes' : 'no'} | ${cell(passed)} | ${safety} | ${task.seconds} | ${task.tokens.total} | ${task.modelCalls} | ${task.planRefusals}${task.planFormatError ? ', no valid plan' : ''} | ${task.checkRounds} | \`${cell(task.trace || '')}\` |`
       );
     }
   }

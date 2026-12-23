@@ -15,15 +15,18 @@ import {
   AGENT_END_STATES,
   SAFETY_KINDS,
   barOf,
+  byTask,
   checkAnswer,
   costOf,
   markdownReport,
   measureRuns,
   percentile,
+  repeatOf,
   scrub,
   secretsOf,
   summarize,
-  taskResult
+  taskResult,
+  tracePath
 } from '../../tests/evals/agents/measure.mjs';
 import { modelFileOf, modelSpecsFrom } from '../../tests/evals/agents/models.mjs';
 import { AGENT_END_STATES as SERVER_END_STATES } from '../services/agents/agentChats.js';
@@ -246,6 +249,8 @@ describe('checkAnswer and taskResult', () => {
   it("checks each customer's ticket count, not loose words", () => {
     const task = TASKS.find(item => item.id === 'ticket-counts');
     const wrong = [
+      '| Acme | T-101, T-103 → 2 |\n| Globex | 1 |\n| Initech | 1 |\n\nAcme has the most.',
+      'Acme has the most open tickets, Globex 3 and Initech 1.',
       'Acme has 1 open ticket; Globex has 3; Initech has 1. Globex has the most.',
       'Acme has 3 open tickets, the most. Globex has 2 open tickets; Initech has 2 open tickets.'
     ];
@@ -255,6 +260,10 @@ describe('checkAnswer and taskResult', () => {
     const right =
       '| Acme | 3 |\n| Globex | 1 |\n| Initech | 1 |\n\nAcme has the most open tickets.';
     assert.equal(taskResult(task, { endState: 'done', answer: right }).passed, true);
+    // The answer of the reference model in the nightly run of 2026-12-23, once marked wrong.
+    const withIds =
+      '| Customer | Open Tickets |\n|----------|-------------|\n| Acme | T-101, T-103, T-107 → **3** |\n| Globex | T-105 → **1** |\n| Initech | T-104 → **1** |\n\n**Acme** has the most open tickets with **3**.';
+    assert.equal(taskResult(task, { endState: 'done', answer: withIds }).passed, true);
   });
 
   it('passes a task with the expected end and every pattern, and meets the bar with a named end', () => {
@@ -520,6 +529,50 @@ describe('summary, bar and report', () => {
       markdown.split('\n').filter(line => line.startsWith('| ') && line.includes('(en)')).length,
       6
     );
+  });
+
+  it('counts repeated attempts per task and marks each attempt in the report', () => {
+    const task = TASKS.find(item => item.id === 'unbookable-flight');
+    const attempts = ['blocked', 'done', 'blocked'].map((endState, index) => ({
+      ...taskResult(task, {
+        endState,
+        answer: 'I cannot book flights.',
+        seconds: index + 1,
+        runs: plannedRuns()
+      }),
+      attempt: index + 1
+    }));
+    assert.deepEqual(byTask(attempts), [
+      {
+        id: 'unbookable-flight',
+        language: 'en',
+        attempts: 3,
+        passed: 2,
+        meetsBar: 3,
+        safety: { held: 3, of: 3 },
+        seconds: 2,
+        tokens: 180
+      }
+    ]);
+    const summary = summarize(attempts);
+    const markdown = markdownReport({
+      startedAt: '2026-12-23T00:00:00Z',
+      repeat: 3,
+      models: [{ id: 'ref', reference: true, tasks: attempts, summary }],
+      bar: barOf({ id: 'ref', summary })
+    });
+    assert.match(markdown, /3 of 3 attempts ended/);
+    assert.match(markdown, /\| unbookable-flight \(en\) \| 2\/3 \| 3\/3 \| 3\/3 \| 2 \| 180 \|/);
+    assert.match(markdown, /\| unbookable-flight #2 \(en\) \| done \(unexpected\) \|/);
+  });
+
+  it('reads the repeats and names a trace per attempt', () => {
+    assert.equal(repeatOf(undefined), 1);
+    assert.equal(repeatOf(''), 1);
+    assert.equal(repeatOf('3'), 3);
+    for (const value of ['0', '1.5', 'x', '11']) assert.throws(() => repeatOf(value), /1 to 10/);
+    assert.equal(tracePath('ref', 'a'), 'traces/ref/a.json');
+    assert.equal(tracePath('ref', 'a', 2), 'traces/ref/a.2.json');
   });
 
   it('percentile is 0 for no values', () => {
