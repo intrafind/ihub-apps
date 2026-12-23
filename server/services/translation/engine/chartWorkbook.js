@@ -23,25 +23,39 @@ import {
 
 const relTypeEndsWith = end => rel => !rel.external && rel.type.endsWith(end);
 
-/** `Sheet1!$B$1` or `'My sheet'!$A$2:$A$5`. */
-const RANGE =
-  /^(?:'((?:[^']|'')+)'|([^'!(),[\]]+))!\$?([A-Z]{1,3})\$?(\d{1,7})(?::\$?([A-Z]{1,3})\$?(\d{1,7}))?$/;
 const CELL = /^([A-Z]{1,3})(\d{1,7})$/;
 
 const columnNumber = letters =>
-  [...letters].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0);
+  [...letters].reduce((sum, letter) => sum * 26 + letter.codePointAt(0) - 64, 0);
 
-/** @returns {{ sheet: string, left: number, top: number, right: number, bottom: number } | null} */
+/** The name of a sheet in a formula: `Sheet1` or `'My sheet'`; null for another file, `[1]Sheet1`. */
+function sheetName(text) {
+  const quoted = /^'(.+)'$/.exec(text);
+  const name = quoted ? quoted[1].replaceAll("''", "'") : text;
+  return /[[\]]/.test(name) || (!quoted && /[(),']/.test(name)) ? null : name;
+}
+
+/**
+ * Read `Sheet1!$B$1` or `'My sheet'!$A$2:$A$5`.
+ *
+ * @returns {{ sheet: string, left: number, top: number, right: number, bottom: number } | null}
+ */
 function parseRange(formula) {
-  const match = RANGE.exec(formula.trim());
-  if (!match) return null;
-  const [, quoted, plain, left, top, right = left, bottom = top] = match;
+  const text = formula.trim();
+  const split = text.lastIndexOf('!');
+  const sheet = sheetName(text.slice(0, Math.max(0, split)));
+  const corners = text
+    .slice(split + 1)
+    .split(':')
+    .map(corner => CELL.exec(corner.replaceAll('$', '')));
+  if (!sheet || corners.length > 2 || corners.includes(null)) return null;
+  const [from, to = from] = corners;
   return {
-    sheet: quoted ? quoted.replaceAll("''", "'") : plain,
-    left: columnNumber(left),
-    top: Number(top),
-    right: columnNumber(right),
-    bottom: Number(bottom)
+    sheet,
+    left: columnNumber(from[1]),
+    top: Number(from[2]),
+    right: columnNumber(to[1]),
+    bottom: Number(to[2])
   };
 }
 
@@ -102,6 +116,44 @@ const isFree = ({ name, names }, text) =>
       other === name || other.getAttribute('name').toLowerCase() !== text.trim().toLowerCase()
   );
 
+/** @returns {boolean} False, and nothing is changed, when a table would get two columns with one name. */
+function replace(cells, text) {
+  if (!cells.every(cell => isFree(cell, text))) return false;
+  for (const cell of cells) {
+    setText(cell, text);
+    cell.name?.setAttribute('name', text);
+  }
+  return true;
+}
+
+/** The texts of the shared strings, in their order. */
+async function sharedTexts(zip, mainPart, rels) {
+  const rel = rels.find(relTypeEndsWith('/sharedStrings'));
+  const doc = rel && (await readXmlPart(zip, resolveTarget(mainPart, rel.target)));
+  return doc ? childElements(doc.documentElement, 'si').map(richText) : [];
+}
+
+/**
+ * Read a sheet and its tables.
+ *
+ * @returns {Promise<{ cells: Object[], parts: Array<{ part: string, doc: Document }> } | null>}
+ *   Null when it has formulas or cannot be read.
+ */
+async function readSheet(zip, part, shared) {
+  const doc = await readXmlPart(zip, part);
+  if (!doc || descendants(doc, 'f').length) return null;
+  const cells = textCellsOf(doc, shared);
+  const parts = [{ part, doc }];
+  for (const rel of (await readRels(zip, part)).filter(relTypeEndsWith('/table'))) {
+    const tablePart = resolveTarget(part, rel.target);
+    const table = await readXmlPart(zip, tablePart);
+    if (!table || descendants(table, 'calculatedColumnFormula').length) return null;
+    addTable(cells, table);
+    parts.push({ part: tablePart, doc: table });
+  }
+  return { cells, parts };
+}
+
 /**
  * @param {Buffer} bytes
  * @returns {Promise<{ find: Function, replace: Function, save: Function } | null>}
@@ -115,30 +167,17 @@ async function readWorkbook(bytes) {
   const mainPart = resolveTarget('', main.target);
   const workbook = await readXmlPart(zip, mainPart);
   const rels = await readRels(zip, mainPart);
-  const sharedRel = rels.find(relTypeEndsWith('/sharedStrings'));
-  const sharedDoc =
-    sharedRel && (await readXmlPart(zip, resolveTarget(mainPart, sharedRel.target)));
-  const shared = sharedDoc ? childElements(sharedDoc.documentElement, 'si').map(richText) : [];
+  const shared = await sharedTexts(zip, mainPart, rels);
 
   const sheets = new Map();
   const parts = [];
   for (const sheet of descendants(workbook, 'sheet')) {
     const rel = rels.find(({ id }) => id === sheet.getAttribute('r:id'));
     if (!relTypeEndsWith('/worksheet')(rel || { type: '' })) continue;
-    const part = resolveTarget(mainPart, rel.target);
-    const doc = await readXmlPart(zip, part);
-    if (!doc || descendants(doc, 'f').length) return null;
-    const cells = textCellsOf(doc, shared);
-    parts.push({ part, doc });
-    for (const table of (await readRels(zip, part)).filter(relTypeEndsWith('/table'))) {
-      const tablePart = resolveTarget(part, table.target);
-      const tableDoc = await readXmlPart(zip, tablePart);
-      if (!tableDoc) return null;
-      if (descendants(tableDoc, 'calculatedColumnFormula').length) return null;
-      addTable(cells, tableDoc);
-      parts.push({ part: tablePart, doc: tableDoc });
-    }
-    sheets.set(sheet.getAttribute('name'), cells);
+    const read = await readSheet(zip, resolveTarget(mainPart, rel.target), shared);
+    if (!read) return null;
+    parts.push(...read.parts);
+    sheets.set(sheet.getAttribute('name'), read.cells);
   }
 
   /** The cells of a range that hold this text; empty when it is not there or cannot be changed. */
@@ -153,16 +192,6 @@ async function readWorkbook(bytes) {
         cell.row <= range.bottom
     );
     return found.some(({ name }) => name && name.getAttribute('name') !== text) ? [] : found;
-  }
-
-  /** @returns {boolean} False, and nothing is changed, when a table would get two columns with one name. */
-  function replace(cells, text) {
-    if (!cells.every(cell => isFree(cell, text))) return false;
-    for (const cell of cells) {
-      setText(cell, text);
-      cell.name?.setAttribute('name', text);
-    }
-    return true;
   }
 
   async function save() {

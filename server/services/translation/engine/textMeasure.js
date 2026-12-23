@@ -74,7 +74,8 @@ function advanceOf(char, { face, fixed, width }, bold) {
   if (FULL_WIDTH.test(char)) return 1;
   if (fixed) return fixed;
   const known = face && FACES[face][bold ? 'bold' : 'regular'][placeOf(char.codePointAt(0))];
-  return known ? known / 1000 : arialAdvance(char) * width * (bold ? BOLD_WIDTH : 1);
+  if (known) return known / 1000;
+  return arialAdvance(char) * width * (bold ? BOLD_WIDTH : 1);
 }
 
 function fontOf(family) {

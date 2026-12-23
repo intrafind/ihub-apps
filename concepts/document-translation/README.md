@@ -224,8 +224,8 @@ Speaker notes, charts and SmartArt are translated, and text that no longer fits 
 - **SmartArt.** The data and the drawing are changed together. A diagram whose drawing is missing or
   shows other texts is left out.
 
-Checked with LibreOffice only. Open for real PowerPoint: *Edit data* in a translated chart, and
-clicking into a translated SmartArt, which makes PowerPoint draw it again.
+Checked with LibreOffice, and with a sample deck in Microsoft PowerPoint: the translated text stays
+after *Edit data* in a chart and a click into the SmartArt.
 
 ## Decisions for the owner
 

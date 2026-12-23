@@ -111,7 +111,10 @@ async function openNotes(zip, part) {
   const shapes = doc
     ? descendants(doc, 'sp').filter(sp => !NOT_NOTES.has(placeholderOf(sp)?.getAttribute('type')))
     : [];
-  return { texts: shapes.flatMap(paragraphTextsOf), save: () => writeXmlPart(zip, part, doc) };
+  return {
+    texts: shapes.flatMap(sp => paragraphTextsOf(sp)),
+    save: () => writeXmlPart(zip, part, doc)
+  };
 }
 
 /**

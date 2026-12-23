@@ -81,7 +81,7 @@ export async function openChart(zip, part) {
   const drawingPart = drawingRel && resolveTarget(part, drawingRel.target);
   const drawing = drawingPart && (await readXmlPart(zip, drawingPart));
 
-  const texts = [doc, drawing].filter(Boolean).flatMap(paragraphTextsOf);
+  const texts = [doc, drawing].filter(Boolean).flatMap(root => paragraphTextsOf(root));
   const dataTexts = dataTextsOf(doc);
   const link = firstChild(doc.documentElement, 'externalData');
   const rel = link && rels.find(({ id }) => id === link.getAttribute('r:id'));
