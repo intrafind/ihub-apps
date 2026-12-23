@@ -58,6 +58,26 @@ describe('a model with a small context window', () => {
       ['untranslated']
     );
   });
+
+  it('starts no more calls for a group that is too long when another one failed', async () => {
+    let calls = 0;
+    let release;
+    const hasFailed = new Promise(resolve => (release = resolve));
+    const complete = async () => {
+      calls += 1;
+      if (calls === 2) {
+        setImmediate(release);
+        throw Object.assign(new Error('blocked'), { code: 'TRANSLATION_BLOCKED' });
+      }
+      await hasFailed;
+      throw Object.assign(new Error('too long'), { code: 'CONTEXT_WINDOW_EXCEEDED' });
+    };
+    const long = Array.from({ length: 40 }, (_, index) => `Text number ${index + 1}`);
+    await assert.rejects(translate(segmentsOf(...long, 'The last text'), { complete }), {
+      code: 'TRANSLATION_BLOCKED'
+    });
+    assert.equal(calls, 2);
+  });
 });
 
 describe('grouping', () => {
