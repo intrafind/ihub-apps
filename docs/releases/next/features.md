@@ -1331,3 +1331,23 @@ It needs the Outlook Mail integration.
 ![A workflow that starts on new mail in a shared mailbox](../../assets/screenshots/releases/workflow-mail-trigger.png)
 
 **Learn more:** [Start on new mail](../../workflows.md#start-on-new-mail)
+
+## Workflows: approve or change a text before it is used
+
+**For:** users · admins · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow can now show a person a text to approve, such as a drafted mail. They can change it first.
+The next steps use the text they approved.
+
+- Add an **Ask a person** step and choose **A text to approve** under **Answer**.
+- Under **Who answers**, an admin can name groups. Their members find the text under **Activity →
+  Waiting for your answer**.
+- After **Reject**, the text is empty. Use a **Branch** step to decide what happens then.
+
+Everyone in these groups sees the question and the text.
+
+![A drafted answer in an editable field, with Approve and Reject](../../assets/screenshots/releases/workflow-text-approval.png)
+
+For mail, the marketplace has a ready-made workflow: **Answer a mailbox: sort, draft, approve, save**.
+
+**Learn more:** [A text to approve](../../workflow-steps.md#a-text-to-approve) · [The ready-made mail workflow](../../outlook-mail-integration.md#use-the-ready-made-workflow)

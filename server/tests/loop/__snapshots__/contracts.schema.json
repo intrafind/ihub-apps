@@ -1706,7 +1706,8 @@
                           "date",
                           "date_range",
                           "file",
-                          "form"
+                          "form",
+                          "review"
                         ]
                       },
                       "options": {
@@ -1767,6 +1768,9 @@
                           "type": "string"
                         },
                         "additionalProperties": {}
+                      },
+                      "draft": {
+                        "type": "string"
                       },
                       "allowSkip": {
                         "type": "boolean"
@@ -3535,7 +3539,8 @@
               "date",
               "date_range",
               "file",
-              "form"
+              "form",
+              "review"
             ]
           },
           "options": {
@@ -3596,6 +3601,9 @@
               "type": "string"
             },
             "additionalProperties": {}
+          },
+          "draft": {
+            "type": "string"
           },
           "allowSkip": {
             "type": "boolean"
@@ -4910,7 +4918,8 @@
                   "date",
                   "date_range",
                   "file",
-                  "form"
+                  "form",
+                  "review"
                 ]
               },
               "options": {
@@ -4971,6 +4980,9 @@
                   "type": "string"
                 },
                 "additionalProperties": {}
+              },
+              "draft": {
+                "type": "string"
               },
               "allowSkip": {
                 "type": "boolean"
@@ -8017,7 +8029,8 @@
                           "date",
                           "date_range",
                           "file",
-                          "form"
+                          "form",
+                          "review"
                         ]
                       },
                       "options": {
@@ -8078,6 +8091,9 @@
                           "type": "string"
                         },
                         "additionalProperties": {}
+                      },
+                      "draft": {
+                        "type": "string"
                       },
                       "allowSkip": {
                         "type": "boolean"

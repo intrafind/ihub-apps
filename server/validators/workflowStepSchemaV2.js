@@ -309,7 +309,10 @@ const askPersonStep = z
      */
     approvers: z.array(z.string().trim().min(1).max(200)).min(1).max(20).optional(),
     variables: variablesSchema.optional(),
-    answer: z.enum(['text', 'choice', 'confirm']).optional(),
+    /** `review`: the person approves the `draft`, after changing it if they want, or rejects it. */
+    answer: z.enum(['text', 'choice', 'confirm', 'review']).optional(),
+    /** The text to approve: a template that sees the `variables`, as the question does. */
+    draft: z.string().min(1).max(200000).optional(),
     options: z
       .array(
         z
@@ -330,6 +333,10 @@ const askPersonStep = z
   .refine(step => step.answer !== 'choice' || Array.isArray(step.options), {
     message: 'A choice needs options',
     path: ['options']
+  })
+  .refine(step => (step.answer === 'review') === (step.draft !== undefined), {
+    message: 'A text to approve needs a draft, and only it has one',
+    path: ['draft']
   });
 
 const branchStep = z

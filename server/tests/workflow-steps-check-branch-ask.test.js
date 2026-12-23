@@ -344,6 +344,23 @@ describe('Ask a person', () => {
     );
   });
 
+  it('hands over a text to approve, filled with its variables', async () => {
+    const step = {
+      id: 'review',
+      kind: 'ask-person',
+      question: 'Answer to {{from}}?',
+      answer: 'review',
+      draft: 'Dear {{from}},\n{{text}}',
+      variables: { from: { ref: 'item.from' }, text: { ref: 'item.text' } }
+    };
+    const prompt = promptOf(step, { item: { from: 'Bob', text: 'see {{x}}' } });
+    assert.deepEqual(prompt, {
+      message: 'Answer to Bob?',
+      inputType: 'review',
+      draft: 'Dear Bob,\nsee {{x}}'
+    });
+  });
+
   it('passes on a choice its author marks to be confirmed, and the schema takes it', async () => {
     const step = {
       id: 'send',
@@ -416,10 +433,16 @@ class FakeInteractions extends EventEmitter {
     return this.byId.get(id) || null;
   }
 
-  answer(id, value) {
+  answer(id, value, data) {
     const interaction = this.byId.get(id);
     interaction.status = 'answered';
-    interaction.answer = { value, by: 'ada', at: new Date().toISOString(), channel: 'run_page' };
+    interaction.answer = {
+      value,
+      ...(data ? { data } : {}),
+      by: 'ada',
+      at: new Date().toISOString(),
+      channel: 'run_page'
+    };
     this.emit('answered', interaction);
     return interaction;
   }
@@ -660,6 +683,43 @@ describe('Ask a person pauses and continues the run', () => {
       assert.deepEqual(done.steps.confirm.output, { answer: true });
       assert.equal(done.results.report, 'answer: true');
       assert.equal(interactions.raised.length, 1);
+    });
+  });
+
+  it('a text to approve gives the text the person approved, or none when rejected', async () => {
+    await withStorage(async provider => {
+      const { engine, repository, interactions } = processOver(provider);
+      const workflow = workflowOf(
+        [
+          {
+            id: 'review',
+            kind: 'ask-person',
+            question: 'Save this answer?',
+            answer: 'review',
+            draft: 'About {{topic}}',
+            variables: { topic: { ref: 'input.topic' } },
+            approvers: ['support']
+          },
+          written('report', '{{a}}: {{t}}', {
+            a: 'steps.review.output.answer',
+            t: 'steps.review.output.text'
+          })
+        ],
+        { report: 'steps.report.output.artifact.text' }
+      );
+      for (const [value, data, output] of [
+        ['approve', { text: 'About big rivers' }, { answer: 'approve', text: 'About big rivers' }],
+        ['reject', { text: 'ignored' }, { answer: 'reject', text: null }]
+      ]) {
+        const started = await engine.start(workflow, { topic: 'rivers' }, { user: USER });
+        await settledAt(engine, repository, started.executionId, 'paused');
+        const question = interactions.raised.at(-1);
+        assert.equal(question.prompt.draft, 'About rivers');
+        assert.equal(checkpointOfQuestion(question).draft, 'About rivers');
+        interactions.answer(question.id, value, data);
+        const done = await settledAt(engine, repository, started.executionId, 'completed');
+        assert.deepEqual(done.steps.review.output, output);
+      }
     });
   });
 

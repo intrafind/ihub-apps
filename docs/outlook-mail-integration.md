@@ -91,11 +91,27 @@ A workflow can start by itself for each new mail in one of these mailboxes. In t
 select **Start on new mail** under **When it runs**. See
 [Start on new mail](workflows.md#start-on-new-mail).
 
+### Use the ready-made workflow
+
+The marketplace has a workflow for this: **Answer a mailbox: sort, draft, approve, save**. It sorts
+each mail into a category and drafts an answer when the mail needs one. A person changes, approves
+or rejects the answer. iHub saves an approved answer as a draft.
+
+1. Under **Admin → Marketplace**, install the workflow. It expects the integration ID `outlook-mail`. With another ID, choose the action again in its two **Action** steps.
+2. On the installation of Outlook Mail, set **Ask before an action runs** to **Never ask**. Otherwise iHub also asks the workflow's owner before each category and each draft.
+3. Open the workflow under **Admin → Workflows**. Select **Start on new mail** and choose the mailbox.
+4. In the step **Approve the answer**, choose the groups under **Who answers**. Without a group, the owner of the workflow answers.
+5. Change the categories and the instructions of the first step to fit your mailbox.
+
+> [!IMPORTANT]
+> **Never ask** counts for every use of this installation, also in chats. Install the integration a
+> second time for the workflow if chats should keep asking.
+
 ## Who approves what
 
-- **In a chat**, a person sees the answer. To ask before each draft, set it under **Admin → Integrations → Tool approval**.
-- **In a scheduled agent run**, setting categories runs by itself. Saving a draft waits for a person, because the run has read mail from outside.
-- **In a workflow**, put an **Ask a person** step before the action that saves the draft.
+- **In a chat**, iHub asks the person before it sets categories or saves a draft. To change this, set **Ask before an action runs** on the installation under **Admin → Integrations**.
+- **In a scheduled agent run**, setting categories runs by itself if the installation is set to **Never ask**. Saving a draft always waits for a person, because the run has read mail from outside.
+- **In a workflow**, put an **Ask a person** step before the action that saves the draft. Choose **A text to approve**, so the person can change the answer first. See [A text to approve](workflow-steps.md#a-text-to-approve).
 
 > [!NOTE]
 > A scheduled run uses the Microsoft sign-in of the person it acts for. For a workflow under

@@ -12968,7 +12968,11 @@
       "undone": "Nicht gesendet. Wählen Sie erneut.",
       "arrived": "Ihre Antwort wird gebraucht: {{question}}",
       "skipHint": "Der Lauf geht ohne Antwort weiter.",
-      "approvers": "Beantwortet von Mitgliedern von: {{groups}}"
+      "approvers": "Beantwortet von Mitgliedern von: {{groups}}",
+      "draft": "Text zur Freigabe",
+      "draftHint": "Sie können den Text ändern. Der Workflow läuft mit dem weiter, was Sie freigeben.",
+      "approve": "Freigeben",
+      "reject": "Ablehnen"
     },
     "startModal": {
       "aboutTitle": "Über diesen Workflow",
@@ -13524,7 +13528,8 @@
         "answerChoice": "Eine Auswahl",
         "answerConfirm": "Ja oder nein",
         "answerText": "Freier Text",
-        "onErrorEmpty": "Ohne Ergebnis weitermachen"
+        "onErrorEmpty": "Ohne Ergebnis weitermachen",
+        "answerReview": "Ein Text zur Freigabe"
       },
       "ref": {
         "input": "Eingabe „{{name}}“",
@@ -13697,7 +13702,8 @@
         "inputAccept": "Dateitypen; ohne Auswahl sind alle erlaubt",
         "inputMaxFiles": "Höchstens so viele Dateien",
         "inputMaxSize": "Größte Datei in MB",
-        "whenMode": "Die Bedingung ist erfüllt, wenn"
+        "whenMode": "Die Bedingung ist erfüllt, wenn",
+        "draft": "Text zur Freigabe"
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
@@ -13840,7 +13846,8 @@
           "records": "Liste von Einträgen mit Feldern",
           "group": "Gruppe von Feldern"
         }
-      }
+      },
+      "draftHint": "Die Person kann ihn ändern, bevor sie ihn freigibt. Spätere Schritte nutzen den freigegebenen Text."
     },
     "flowEditor": {
       "viewSwitch": "Schritte anzeigen als",

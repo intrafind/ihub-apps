@@ -69,9 +69,16 @@ function documentSchema(step) {
   });
 }
 
+/** The two answers to a text to approve, in words. */
+const REVIEW_LABELS = Object.freeze({
+  approve: { en: 'Approve', de: 'Freigeben' },
+  reject: { en: 'Reject', de: 'Ablehnen' }
+});
+
 /** What an Ask a person step gives as `answer`. */
 function answerSchema(step) {
   if (step.answer === 'confirm') return { type: 'boolean' };
+  if (step.answer === 'review') return { enum: ['approve', 'reject'], labels: REVIEW_LABELS };
   if (step.answer !== 'choice') return TEXT;
   return {
     enum: (step.options || []).map(option => option.value),
@@ -97,7 +104,10 @@ function outputSchemaOf(workflow, step, seen) {
     case 'check':
       return objectOf({ verdict: { enum: ['pass', 'fail'], check: true }, value: null });
     case 'ask-person':
-      return objectOf({ answer: answerSchema(step) });
+      return objectOf({
+        answer: answerSchema(step),
+        ...(step.answer === 'review' ? { text: TEXT } : {})
+      });
     case 'action':
       return objectOf({ result: null });
     case 'write-result':

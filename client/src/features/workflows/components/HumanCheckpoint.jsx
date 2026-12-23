@@ -274,6 +274,9 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData, takeFocus = false
   const hasOptions = Array.isArray(checkpoint.options) && checkpoint.options.length > 0;
   const inputType = checkpoint.inputType || (hasOptions ? 'single_select' : 'text');
   const isMulti = inputType === 'multi_select';
+  // A text to approve: the person changes it if they want, then approves or rejects.
+  const isReview = isQuestion && inputType === 'review';
+  const [draft, setDraft] = useState(checkpoint.draft ?? '');
   const [answer, setAnswer] = useState(isMulti ? [] : '');
   const [otherText, setOtherText] = useState('');
   const questionValue = () => {
@@ -306,7 +309,7 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData, takeFocus = false
     if (takeFocus) headingRef.current?.focus();
   }, [takeFocus]);
 
-  const submitResponse = async (optionValue, { skipped = false } = {}) => {
+  const submitResponse = async (optionValue, { skipped = false, data = formData } = {}) => {
     setSubmitting(true);
     setError(null);
 
@@ -314,7 +317,7 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData, takeFocus = false
       await onRespond({
         checkpointId: checkpoint.id,
         response: optionValue,
-        data: Object.keys(formData).length > 0 ? formData : undefined,
+        data: Object.keys(data).length > 0 ? data : undefined,
         ...(skipped ? { skipped: true } : {})
       });
     } catch (err) {
@@ -500,7 +503,48 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData, takeFocus = false
         </div>
       )}
 
-      {isQuestion && (
+      {isReview && (
+        <div className="mb-4" data-testid="checkpoint-review">
+          <label
+            htmlFor={`checkpoint-draft-${checkpoint.id}`}
+            className="mb-2 block text-sm font-medium text-fg-secondary"
+          >
+            {t('workflows.checkpoint.draft', 'Text to approve')}
+          </label>
+          <textarea
+            id={`checkpoint-draft-${checkpoint.id}`}
+            rows={10}
+            value={draft}
+            onChange={event => setDraft(event.target.value)}
+            disabled={submitting}
+            aria-describedby={`checkpoint-draft-hint-${checkpoint.id}`}
+            className="w-full rounded-lg border border-line-control bg-control px-3 py-2 text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+          />
+          <p id={`checkpoint-draft-hint-${checkpoint.id}`} className="mt-1 text-xs text-fg-muted">
+            {t(
+              'workflows.checkpoint.draftHint',
+              'You can change the text. The workflow goes on with what you approve.'
+            )}
+          </p>
+          <div className="mt-3 flex flex-wrap justify-end gap-3">
+            <Button
+              variant="secondary"
+              disabled={submitting}
+              onClick={() => submitResponse('reject')}
+            >
+              {t('workflows.checkpoint.reject', 'Reject')}
+            </Button>
+            <Button
+              disabled={submitting || !draft.trim()}
+              onClick={() => submitResponse('approve', { data: { text: draft } })}
+            >
+              {t('workflows.checkpoint.approve', 'Approve')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {isQuestion && !isReview && (
         <div className="mb-4">
           {!oneClick && (
             <label
@@ -691,7 +735,7 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData, takeFocus = false
         </div>
       )}
 
-      {!oneClick && (
+      {!oneClick && !isReview && (
         <div className="flex justify-end">
           <Button onClick={handleSubmit} disabled={!canSubmit} loading={submitting}>
             {!submitting && <Icon name="check" className="w-4 h-4" aria-hidden="true" />}
