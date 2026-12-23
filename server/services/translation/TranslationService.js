@@ -12,16 +12,19 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import configCache from '../../configCache.js';
 import {
-  DEFAULT_FORMATS,
   DEFAULT_MAX_FILE_SIZE_MB,
   DEFAULT_MAX_WORDS,
   DEFAULT_TARGET_LANGUAGES,
+  PDF_TRANSLATION_FEATURE,
   TRANSLATION_FORMATS,
+  canWriteIn,
+  formatsOf,
   isActiveTranslation,
   isInPart,
   isOpenFinding,
   isTableFormat
 } from '../../../shared/documentTranslation/translation.js';
+import { isFeatureEnabled } from '../../featureRegistry.js';
 import { canUserAccessResource } from '../../utils/authorization.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { estimateTokens } from '../../../shared/tokenEstimator.js';
@@ -57,7 +60,10 @@ export function translationConfigOf(app) {
   const config = app?.type === 'translation' ? app.translationConfig || {} : {};
   return {
     targetLanguages: config.targetLanguages || null,
-    formats: config.formats || [...DEFAULT_FORMATS],
+    formats: formatsOf(
+      config,
+      isFeatureEnabled(PDF_TRANSLATION_FEATURE, configCache.getFeatures?.() || {})
+    ),
     maxFileSizeMB: config.maxFileSizeMB || DEFAULT_MAX_FILE_SIZE_MB,
     maxWords: config.maxWords || DEFAULT_MAX_WORDS,
     styleNote: config.styleNote || ''
@@ -236,6 +242,12 @@ export class TranslationService {
       );
     }
     const before = await this.get(user, id);
+    if (!canWriteIn(before.format, targetLanguage)) {
+      throw new ServiceError(
+        'TRANSLATION_LANGUAGE_UNSUPPORTED',
+        'A PDF can only be written in languages with Latin, Greek or Cyrillic letters.'
+      );
+    }
     const model = await this._modelFor(user, modelId || before.modelId || app.preferredModel);
     const jobRunId = `translation-${randomUUID()}`;
     const record = await this.repository.update(id, current =>
@@ -491,8 +503,16 @@ export class TranslationService {
         ? [TRANSLATION_FILES.original, TRANSLATION_FILES.originalPages]
         : [TRANSLATION_FILES.result, TRANSLATION_FILES.resultPages];
     const current = () => (side === 'original' ? this.get(user, id) : this.ensureBuilt(user, id));
-    if (isTableFormat((await this.get(user, id)).format)) {
+    const { format } = await this.get(user, id);
+    if (isTableFormat(format)) {
       throw new ServiceError('TRANSLATION_FORMAT_UNSUPPORTED', 'This file has tables, no pages');
+    }
+    if (format === 'pdf') {
+      // It has its pages already; nothing has to be converted.
+      await current();
+      const file = await this.repository.readFile(id, source);
+      if (!file) throw notFound();
+      return file;
     }
     // The original never changes.
     const revisionOf = record => (side === 'original' ? 0 : record.builtRevision);

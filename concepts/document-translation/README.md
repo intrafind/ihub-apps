@@ -299,6 +299,29 @@ results, no difference (when only the cells were translated: 10 differences in t
 310 files of public test collections, where only random numbers differed. Not tried yet: a real model, and
 the result in real Excel.
 
+### Slice 9 as built
+
+PDF files go through the same job, screens and chat tool, behind the feature `documentTranslationPdf`. The
+engine is `engine/pdfAdapter.js`.
+
+- **Only the text is touched.** pdfium reads letters, lines and colours. The instructions that draw a translated
+  paragraph are taken out of the page, everything else stays byte for byte. The translation is added at the
+  end of the page.
+- **Paragraphs are found by geometry.** A PDF knows letters and places, no paragraphs. On our own test
+  files, between 82 and 100 % of the paragraphs are found as a person would mark them.
+- **Longer text** takes free room first, then gets smaller in steps down to 70 %. Below 90 % it is named.
+- **Fonts** are Arimo, Tinos, Carlito and Cousine, free and with the usual widths. They are embedded.
+- **The check** draws the two PDF files directly, and needs no service that converts files.
+- **Removed:** the tags for screen readers, which would describe the old text, and signatures.
+
+Tried on 416 files of public test collections: about 300 were translated and written, the others are
+scans, protected or damaged and are refused.
+
+Known limits: some fonts of web pages lose bold; a text that grows by a line can touch the heading below; a
+word divided at the end of a line with a real hyphen loses it; text over a text that is drawn twice counts
+twice. Languages written from right to left, Chinese, Japanese and Korean cannot be written. Not tried yet: a
+real model, and the result in Acrobat.
+
 ## Decisions for the owner
 
 Work goes on with the default until somebody objects.

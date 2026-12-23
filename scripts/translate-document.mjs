@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Translate a PowerPoint, Word or Excel file with a model of this installation, and list
+ * Translate a PowerPoint, Word, Excel or PDF file with a model of this installation, and list
  * what a person should look at. For trying the translation on real decks
  * before the app exists; there is no server and no user interface.
  *
@@ -28,7 +28,7 @@ import {
 } from '../server/storage/commands/commandSupport.js';
 
 const USAGE =
-  'Usage: node scripts/translate-document.mjs <file.pptx|file.docx|file.xlsx> --to=<language> --model=<id> [--from=<language>] [--style=<text>] [--out=<file>] [--dry-run]';
+  'Usage: node scripts/translate-document.mjs <file.pptx|file.docx|file.xlsx|file.pdf> --to=<language> --model=<id> [--from=<language>] [--style=<text>] [--out=<file>] [--dry-run]';
 
 const LEFT_OUT = {
   charts: 'charts (names of series and categories, or the whole chart)',
@@ -41,7 +41,11 @@ const LEFT_OUT = {
   keptTexts: 'texts that formulas or pivot tables need as they are',
   pivotTables: 'pivot tables',
   altTexts: 'descriptions of pictures for screen readers',
-  masterTexts: 'texts in the slide design'
+  masterTexts: 'texts in the slide design',
+  scannedPages: 'scanned pages',
+  unreadableTexts: 'texts the PDF does not let us change',
+  formFields: 'form fields',
+  signatures: 'signatures (removed: they are not valid for the translation)'
 };
 
 const FINDINGS = {
@@ -56,6 +60,7 @@ const FINDINGS = {
   sameAsAnother:
     'another text has the same translation, and formulas compare texts; the original stayed',
   textDoesNotFit: 'cannot stand in a list, a formula or a column name; the original stayed',
+  textNotSet: 'could not be set in the PDF; the original stayed',
   columnTooNarrow: 'the column is too narrow'
 };
 

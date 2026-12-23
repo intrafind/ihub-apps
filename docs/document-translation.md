@@ -1,5 +1,5 @@
 ---
-description: "Translate PowerPoint, Word and Excel files into other languages and keep their design, with your own models."
+description: "Translate PowerPoint, Word, Excel and PDF files into other languages and keep their design, with your own models."
 audience: admin
 type: how-to
 adminPage: /admin/features
@@ -12,7 +12,7 @@ layout, pictures, charts, tables, formulas and notes, in another language. The t
 iHub and to no translation service.
 
 Document translation is a preview feature and off by default. It translates `.pptx`,
-`.docx` and `.xlsx` files.
+`.docx` and `.xlsx` files. PDF files have [their own switch](#pdf-files).
 
 ## Switch It On
 
@@ -158,6 +158,32 @@ Excel calculates all formulas again when somebody opens the file.
 **Compare the results before you use the numbers.** The result page says when formulas compare texts. Put
 the original and the translation beside each other, and look at the totals.
 
+## PDF Files
+
+Switch on **Admin → Features → Document translation: PDF files** (`documentTranslationPdf`), in addition to
+**Document translation**. It is off by default. Then the app, chats, agents and workflows take `.pdf` files too.
+In a chat app, also allow PDF files in the upload settings.
+
+**A translated PDF is for reading, not for sending out.** In a PDF, text cannot move to the next page. iHub takes out
+the text of each paragraph and writes the translation in its place. Pictures, lines and colours stay as they are. If you have the
+Word or PowerPoint file, translate that one: the result is better.
+
+![The check of a PDF file: the original page beside the translated page, and the text with the wrong number](assets/screenshots/document-translation-check-pdf.png)
+
+The check shows both pages beside each other. It needs no service that converts files.
+
+- **Longer texts** first take the free room beside and below them. Then the letters get smaller, down to 70 %. Places with
+  clearly smaller letters, or with text that still does not fit, are listed.
+- **Fonts.** The translation uses free fonts with the same widths as Arial, Times New Roman, Calibri and Courier New.
+  Other fonts are replaced by the nearest one.
+- **Languages.** iHub writes PDF files only in languages with Latin, Greek or Cyrillic letters. Other languages are not offered.
+- **What stays in the original language:** scanned pages, texts inside pictures, comments and form fields. The result
+  page names them.
+- **What is removed:** digital signatures, because the content changed, and the hidden structure for screen readers. Do not
+  publish a translated PDF where accessible files are required.
+
+**Not accepted:** PDF files with a password or a protection against changes, and files that have only scanned pages.
+
 ## Settings of the App
 
 Under **Admin → Apps → (app) → Basics → Translation**. An app of the type **Document translation** can
@@ -165,7 +191,7 @@ also be created a second time, for example with other languages for another grou
 
 | Setting | Key in `translationConfig` | Default |
 | --- | --- | --- |
-| File types | `formats` | `pptx`, `docx`, `xlsx` |
+| File types | `formats` | `pptx`, `docx`, `xlsx`, and `pdf` when PDF files are switched on |
 | Languages people can translate into | `targetLanguages` | English, German, French, Spanish, Italian, Dutch, Polish, Portuguese |
 | Extra instructions for the model | `styleNote` | none |
 | Largest file | `maxFileSizeMB` | 25 MB |
@@ -207,11 +233,11 @@ returns `404` for a translation of another person.
 | `GET /api/document-translations` | Lists your translations, with `limit`, `cursor` and `appId` |
 | `GET /api/document-translations/{id}` | Status, progress and what needs a look |
 | `POST /api/document-translations/{id}/_cancel` | Stops it and keeps the finished texts |
-| `GET /api/document-translations/{id}/segments` | The texts with their translation. `open=true` lists only those to check, `part` those of one slide, section or sheet |
+| `GET /api/document-translations/{id}/segments` | The texts with their translation. `open=true` lists only those to check, `part` those of one slide, section, sheet or page |
 | `GET /api/document-translations/{id}/sheets/{part}` | A sheet of an Excel file as a table. Its cells name the texts by `id` |
 | `PATCH /api/document-translations/{id}/segments/{segmentId}` | Changes a text (`text`, `applyToAll`) or marks it as checked (`checked`) |
 | `GET /api/document-translations/{id}/result` | Downloads the translated file |
-| `GET /api/document-translations/{id}/preview?side=…` | The original (`original`) or the translated file (`translation`) as PDF. Returns `503` when no service converts files. Not for Excel files |
+| `GET /api/document-translations/{id}/preview?side=…` | The original (`original`) or the translated file (`translation`) as PDF. Returns `503` when no service converts files; a PDF file needs none. Not for Excel files |
 | `DELETE /api/document-translations/{id}` | Deletes the translation and its files. Returns `204` |
 
 ## Check That It Works

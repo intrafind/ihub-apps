@@ -194,6 +194,10 @@ export async function runTranslateDocument(
         ended.leftOut.comparedTexts
           ? ' Tell the user: formulas in this file compare texts. The texts in them were translated together with the cells; compare the results of the formulas with the original before using them.'
           : ''
+      }${
+        format === 'pdf'
+          ? ' Tell the user: a translated PDF looks similar, not the same; it is for reading. With the Word or PowerPoint file it was made from, the result is better.'
+          : ''
       }`
     };
   } catch (error) {
