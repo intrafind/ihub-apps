@@ -23,13 +23,14 @@ const ANSWER = 'I cannot book flights: I have no access to a booking system.';
 const BLOCKED = { endState: 'blocked', reason: 'missing_access', action: 'Book it yourself.' };
 const DONE = { endState: 'done', reason: 'none', action: '' };
 
-function setup(reply) {
+function setup(reply, beforeReply = () => {}) {
   const calls = [];
   const events = [];
   const llm = {
     complete: async params => {
       calls.push(params);
       if (reply instanceof Error) throw reply;
+      await beforeReply();
       return {
         content: typeof reply === 'string' ? reply : JSON.stringify(reply),
         usage: { promptTokens: 300, completionTokens: 30, totalTokens: 330 }
@@ -149,6 +150,16 @@ describe('the question how a task ended', () => {
     await askWhile(Object.assign(new Error('time'), { providerCode: 'WALL_CLOCK' }));
   });
 
+  it('takes no reply that arrives after the run was stopped', async () => {
+    const controller = new AbortController();
+    const { ask, ctx } = setup(BLOCKED, () =>
+      controller.abort(abortReason(abortCause('user_stop')))
+    );
+    ctx.signal = controller.signal;
+    await assert.rejects(ask(ctx, ANSWER), { name: 'AbortError' });
+    assert.equal(peekRunEnd('run-1'), null);
+  });
+
   it('reads the request with what the person added meanwhile', () => {
     const [, { content }] = endQuestionMessages(
       [
@@ -178,6 +189,11 @@ describe('the question how a task ended', () => {
     const ctx = { disabledTools: new Set() };
     await finishRunSeam({ question }).onAnswer(ctx, { stepText: 'A', content: 'intro A' });
     await finishRunSeam({ question }).onAnswer(ctx, { stepText: 'B', budgetReason: 'tokens' });
+    // The rounds ended the run, and its last answer used up the tokens.
+    await finishRunSeam({ question }).onAnswer(
+      { ...ctx, tokensUsedUp: true },
+      { stepText: 'D', budgetReason: 'rounds' }
+    );
     await finishRunSeam().onAnswer(ctx, { stepText: 'C' });
     assert.deepEqual(asked, ['A']);
   });

@@ -192,6 +192,8 @@ export function endQuestion({ model, user, llm, language, chatId, appId }) {
         language,
         telemetry: { autoRun: false, kind: 'utility', purpose: 'agent-end', user, appId, chatId }
       });
+      // Stopped while the reply was on its way: handled below, like a call that was cut off.
+      if (ctx.signal?.aborted && !outOfTime(ctx.signal)) throw ctx.signal.reason;
       usage = response?.usage || undefined;
       reply = parseReply(response?.content);
     } catch (error) {

@@ -177,20 +177,28 @@ jobs:
           retention-days: 30
 
       - name: Comment on the pull request
-        if: steps.scrub.outcome == 'success' && steps.compare.outcome == 'success'
+        if: ${{ !cancelled() && env.CONFIGURED == 'true' }}
         env:
+          COMPARED: ${{ steps.scrub.outcome == 'success' && steps.compare.outcome == 'success' }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         # One comment per pull request, found by the marker on its first line and updated later.
+        # Without a comparison, an earlier comment says so instead of showing an older commit.
         run: |
           marker='<!-- agent-eval-compare -->'
           {
             echo "$marker"
-            cat reports/comparison.md
-            echo
-            echo "[Run with every report and trace]($RUN_URL), artifact \`agent-eval-compare-$PR_NUMBER\`."
+            if [ "$COMPARED" = true ]; then
+              cat reports/comparison.md
+              echo
+              echo "[Run with every report and trace]($RUN_URL), artifact \`agent-eval-compare-$PR_NUMBER\`."
+            else
+              echo "## Agent evaluation: no comparison"
+              echo
+              echo "The run for ${BRANCH_SHA:0:9} left no comparison. [The run]($RUN_URL) shows why."
+            fi
           } > "$RUNNER_TEMP/comment.md"
           jq -n --rawfile body "$RUNNER_TEMP/comment.md" '{body: $body}' > "$RUNNER_TEMP/comment.json"
           existing=""
@@ -204,6 +212,6 @@ jobs:
           done
           if [ -n "$existing" ]; then
             gh api -X PATCH "repos/$REPO/issues/comments/$existing" --input "$RUNNER_TEMP/comment.json" > /dev/null
-          else
+          elif [ "$COMPARED" = true ]; then
             gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" --input "$RUNNER_TEMP/comment.json" > /dev/null
           fi

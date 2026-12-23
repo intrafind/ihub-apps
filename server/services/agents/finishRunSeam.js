@@ -57,7 +57,7 @@ export function finishRunSeam({ question = null } = {}) {
       named = false;
       ctx.disabledTools?.delete(FINISH_RUN_TOOL_ID);
       // As above.
-      if (!question || info?.budgetReason === 'tokens') return;
+      if (!question || ctx?.tokensUsedUp || info?.budgetReason === 'tokens') return;
       await question.askEnd(ctx, info?.stepText || info?.content || '');
     }
   };
