@@ -253,6 +253,27 @@ API and the chats use the same service (`server/services/translation/Translation
 - **A changed text is not checked by itself.** What iHub finds in the new text is an open place again.
 - **Agents ask first.** The tool writes a file, so an agent asks before the call, as for every file.
 
+### Slice 6 as built
+
+Word files go through the same job, screens and chat tool. The engine is `engine/docxAdapter.js`; the
+code for paragraphs is `engine/wordParagraphs.js`, on the same markers as PowerPoint.
+
+- **Sections.** A Word file has no pages in the file. The check goes by sections: a new one at each
+  heading of level 1 or 2, or after 40 texts. The last section holds what stands beside the text:
+  headers, footers, notes, charts and descriptions of pictures.
+- **Pages.** The browser looks for the texts in the finished PDF, in the order of the file, and so
+  knows page and place of each text. The original and the translation show the page with the same
+  text, also when the translation has more pages.
+- **Fields.** Page numbers, dates and references are made by Word and stay. The words of a link are
+  translated. An entry of the table of contents is the same text as its heading, so both get the same
+  translation. Word is asked to update the fields when it opens the file.
+- **Text boxes.** The file holds each of them twice, for new and for old programs. Both get the text.
+- **No smaller text.** Word lays the text out again, so nothing is measured.
+
+Tried on 19 Word files from Word, LibreOffice and generators: apart from the bookmark of the last
+edit, the same elements stand in the file before and after. Not tried yet: a real model, and the
+result in real Word.
+
 ## Decisions for the owner
 
 Work goes on with the default until somebody objects.

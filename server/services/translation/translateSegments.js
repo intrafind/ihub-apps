@@ -149,6 +149,7 @@ function collect(items) {
 /**
  * @param {Array<{ id: number, part: number, source: string }>} segments
  * @param {Object} options
+ * @param {string} [options.format] - A key of `TRANSLATION_FORMATS`.
  * @param {string} options.targetLanguage - Language tag, such as `de`.
  * @param {string} [options.sourceLanguage]
  * @param {string} [options.styleNote]
@@ -166,6 +167,7 @@ function collect(items) {
 export async function translateSegments(
   segments,
   {
+    format,
     targetLanguage,
     sourceLanguage,
     styleNote,
@@ -190,6 +192,7 @@ export async function translateSegments(
     const texts = group.map(item => item.source);
     const messages = buildTranslationMessages({
       texts,
+      format,
       before: contextOf(group[0].index - CONTEXT_TEXTS, group[0].index),
       after: contextOf(group.at(-1).index + 1, group.at(-1).index + 1 + CONTEXT_TEXTS),
       targetLanguage,

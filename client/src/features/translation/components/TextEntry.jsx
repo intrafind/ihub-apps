@@ -103,6 +103,17 @@ function TextField({ text, language, draft, repeats, state, onDraft, onSave, onC
   );
 }
 
+/** What does not stand in the text itself, so a person has to know where to look. */
+const NAMED_KINDS = new Set([
+  'notes',
+  'header',
+  'footer',
+  'footnote',
+  'altText',
+  'chart',
+  'diagram'
+]);
+
 function Actions({ text, state, canUndo, onEdit, onChecked, onUndo }) {
   const { t } = useTranslation();
   return (
@@ -166,7 +177,9 @@ function TextEntry({ text, record, draft, repeats, state, canUndo, isSelected, i
       } ${isSelected ? 'border-focus ring-1 ring-focus' : ''}`}
     >
       <div className="flex flex-wrap gap-2 empty:hidden">
-        {text.kind === 'notes' && <Badge>{t('documentTranslation.review.notes')}</Badge>}
+        {NAMED_KINDS.has(text.kind) && (
+          <Badge>{t(`documentTranslation.review.kinds.${text.kind}`)}</Badge>
+        )}
         {text.edited && <Badge tone="info">{t('documentTranslation.review.edited')}</Badge>}
         {text.checked && (
           <Badge tone="success" icon={<Icon name="check" size="xs" />}>

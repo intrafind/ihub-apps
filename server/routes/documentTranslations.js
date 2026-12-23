@@ -404,7 +404,7 @@ export default function registerDocumentTranslationRoutes(
    * @swagger
    * /api/document-translations/{id}/preview:
    *   get:
-   *     summary: The original or the translated file as PDF, one page per slide
+   *     summary: The original or the translated file as PDF
    *     description: Only to look at. Needs an installed PDF conversion integration.
    *     tags: [Document translations]
    *     parameters:

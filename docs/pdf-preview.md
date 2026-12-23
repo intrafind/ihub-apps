@@ -28,7 +28,7 @@ The preview is off until you connect a service. iHub does not convert files itse
 - People who open a shared chat do not get the PDF preview.
 
 The same service makes the pictures when people check a
-[document translation](document-translation.md#show-pictures-of-the-slides).
+[document translation](document-translation.md#show-pictures-of-slides-and-pages).
 
 ## Connect the access service of iFinder
 

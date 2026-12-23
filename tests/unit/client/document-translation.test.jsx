@@ -57,9 +57,10 @@ import {
 import {
   isOpen,
   nextOpen,
-  openBySlide,
+  openByPart,
   previousOpen
 } from '../../../client/src/features/translation/utils/texts';
+import { findTexts } from '../../../client/src/features/translation/utils/textPlaces';
 import { placesOf } from '../../../client/src/features/translation/utils/places';
 import TranslationApp from '../../../client/src/features/translation/TranslationApp';
 
@@ -145,7 +146,7 @@ describe('open places', () => {
   test('a fact or a checked text is none', () => {
     expect(TEXTS.map(isOpen)).toEqual([false, true, false]);
     expect(isOpen({ ...TEXTS[1], checked: true })).toBe(false);
-    expect([...openBySlide(TEXTS)]).toEqual([[2, 1]]);
+    expect([...openByPart(TEXTS)]).toEqual([[2, 1]]);
   });
 
   test('next and previous go around the end', () => {
@@ -242,7 +243,7 @@ describe('pictures of the slides', () => {
 
   test('without a service there are none, and nothing is asked for', async () => {
     open('/apps/x?translation=tr_1&view=review');
-    expect(await screen.findByText('documentTranslation.review.noPictures')).toBeInTheDocument();
+    expect(await screen.findByText('documentTranslation.slide.noPictures')).toBeInTheDocument();
     expect(mockApi.fetchTranslationPages).not.toHaveBeenCalled();
   });
 
@@ -267,5 +268,59 @@ describe('pictures of the slides', () => {
     await waitFor(() =>
       expect(mockApi.fetchTranslationPages.mock.calls.length).toBeGreaterThan(calls)
     );
+  });
+});
+
+describe('the pages of a Word file', () => {
+  /** A line of a page of 100 × 100, `y` from the bottom, as pdf.js gives it. */
+  const line = (str, y) => ({ str, transform: [1, 0, 0, 1, 10, y], width: 50, height: 4 });
+  const page = (...items) => ({ width: 100, height: 100, items });
+
+  test('texts are found in their order, over lines and hyphens', () => {
+    const places = findTexts(
+      [
+        page(
+          line('City Library', 95),
+          line('Costs', 80),
+          line('Our long sen-', 50),
+          line('tence.', 44)
+        ),
+        page(line('City Library', 95), line('Costs', 60), line('Name', 40), line('Phone', 40))
+      ],
+      [
+        { id: 1, text: 'Costs' },
+        { id: 2, text: 'Our <g1>long</g1> sentence.' },
+        { id: 3, text: 'Costs' },
+        { id: 4, text: 'Name<x1/>Phone' },
+        { id: 5, text: 'Not on a page' },
+        { id: 6, text: 'City Library' }
+      ]
+    );
+    expect([...places].map(([id, place]) => [id, place.page])).toEqual([
+      [1, 1],
+      [2, 1],
+      [3, 2],
+      [4, 2],
+      [6, 1]
+    ]);
+    const [left, top, width, height] = places.get(2).box;
+    expect([left, width]).toEqual([0.1, 0.5]);
+    expect(top).toBeCloseTo(0.46);
+    expect(height).toBeCloseTo(0.11);
+  });
+
+  test('sections go by their translated heading', async () => {
+    mockApi.fetchTranslation.mockResolvedValue({ ...RECORD, name: 'Plan.docx', format: 'docx' });
+    mockApi.fetchTranslationTexts.mockResolvedValue([
+      { ...TEXTS[0], kind: 'title' },
+      TEXTS[1],
+      { ...TEXTS[2], kind: 'footer' }
+    ]);
+    open('/apps/x?translation=tr_1&view=review');
+    expect(await screen.findByRole('button', { name: 'Willkommen' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^documentTranslation\.section\.name/ })
+    ).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByText('documentTranslation.section.noPictures')).toBeInTheDocument();
   });
 });

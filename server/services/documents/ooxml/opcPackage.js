@@ -182,7 +182,7 @@ export function parseXml(xml, name = 'part') {
     onError: (level, message) => {
       if (level !== 'warning') errors.push(message);
     }
-  }).parseFromString(String(xml), 'application/xml');
+  }).parseFromString(String(xml).replace(/^\uFEFF/, ''), 'application/xml');
   if (errors.length || !doc?.documentElement) {
     throw new PackageError(`The Office document has a malformed part (${name}).`);
   }

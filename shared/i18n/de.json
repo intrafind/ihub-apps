@@ -1452,8 +1452,6 @@
     "failed": "Das hat nicht geklappt. Versuchen Sie es noch einmal.",
     "download": "Herunterladen",
     "downloadFailed": "Die Datei konnte nicht heruntergeladen werden. Versuchen Sie es noch einmal.",
-    "slides_one": "{{count}} Folie",
-    "slides_other": "{{count}} Folien",
     "texts_one": "{{count}} Text",
     "texts_other": "{{count}} Texte",
     "words_one": "{{count}} Wort",
@@ -1463,7 +1461,7 @@
       "drop": "Datei hier ablegen oder auswählen",
       "reading": "Datei wird gelesen…",
       "choose": "Datei auswählen",
-      "limits": "PowerPoint (.pptx) · bis {{maxMB}} MB"
+      "limits": "{{formats}} · bis {{maxMB}} MB"
     },
     "list": {
       "title": "Ihre Übersetzungen",
@@ -1496,7 +1494,7 @@
       "waiting": "Wartet, bis sie an der Reihe ist",
       "read": "Datei lesen",
       "translate": "Texte übersetzen",
-      "write": "Texte an das Layout anpassen und prüfen",
+      "write": "Neue Datei schreiben und prüfen",
       "count": "{{done}} von {{total}} Texten",
       "leave": "Sie können diese Seite verlassen. Die Übersetzung läuft weiter und steht in der Liste dieser App.",
       "stop": "Stoppen",
@@ -1522,12 +1520,14 @@
       "some": "{{done}} von {{total}} Texten sind übersetzt",
       "open_one": "{{count}} Stelle zu prüfen",
       "open_other": "{{count}} Stellen zu prüfen",
-      "openHint": "Zum Beispiel ein Text, der nicht passt, oder eine abweichende Zahl.",
+      "openHint": "Zum Beispiel eine abweichende Zahl oder ein Text, der nicht passt.",
       "smaller_one": "{{count}} Text wurde verkleinert, damit er passt",
       "smaller_other": "{{count}} Texte wurden verkleinert, damit sie passen",
       "leftOut": "Bleibt wie im Original",
       "byAi": "Von KI übersetzt. Lesen Sie den Text, bevor Sie ihn weitergeben.",
-      "again": "In eine andere Sprache übersetzen"
+      "again": "In eine andere Sprache übersetzen",
+      "contents": "Das Inhaltsverzeichnis ist übersetzt",
+      "contentsHint": "Word fragt beim Öffnen, ob die Felder aktualisiert werden sollen. Wählen Sie „Ja“, um die neuen Seitenzahlen zu erhalten."
     },
     "leftOut": {
       "pictures_one": "Text in {{count}} Bild",
@@ -1543,7 +1543,11 @@
       "altTexts_one": "{{count}} Bildbeschreibung",
       "altTexts_other": "{{count}} Bildbeschreibungen",
       "masterTexts_one": "{{count}} Text der Folienvorlage",
-      "masterTexts_other": "{{count}} Texte der Folienvorlage"
+      "masterTexts_other": "{{count}} Texte der Folienvorlage",
+      "documentComments_one": "{{count}} Kommentar",
+      "documentComments_other": "{{count}} Kommentare",
+      "boundTexts_one": "{{count}} Feld, das automatisch gefüllt wird",
+      "boundTexts_other": "{{count}} Felder, die automatisch gefüllt werden"
     },
     "delete": {
       "on": "Wird am {{date}} automatisch gelöscht",
@@ -1556,21 +1560,12 @@
       "left_one": "Noch {{count}} zu prüfen",
       "left_other": "Noch {{count}} zu prüfen",
       "none": "Keine offenen Stellen",
-      "slides": "Folien",
-      "slide": "Folie {{number}}",
-      "slideOf": "Folie {{number}} von {{total}}",
-      "previousSlide": "Vorherige Folie",
-      "nextSlide": "Nächste Folie",
       "show": "Welche Texte zu sehen sind",
       "toCheck": "Zu prüfen ({{count}})",
       "allTexts": "Alle Texte ({{count}})",
       "next": "Nächste Stelle",
-      "noPictures": "Die Stellen sind aus der Datei berechnet. Öffnen Sie den Download in PowerPoint, um die Folien zu sehen.",
-      "slideDone": "Auf dieser Folie ist nichts zu prüfen.",
-      "slideEmpty": "Diese Folie hat keinen Text.",
       "original": "Original",
       "translation": "Übersetzung",
-      "notes": "Vortragsnotizen",
       "edited": "Von Ihnen geändert",
       "checked": "Geprüft",
       "fine": "Passt so",
@@ -1581,10 +1576,18 @@
       "applyToAll_one": "Denselben Text auch an {{count}} anderen Stelle ändern",
       "applyToAll_other": "Denselben Text auch an {{count}} anderen Stellen ändern",
       "saved_one": "Gespeichert. Noch {{count}} zu prüfen.",
-      "saved_other": "Gespeichert. Noch {{count}} zu prüfen."
+      "saved_other": "Gespeichert. Noch {{count}} zu prüfen.",
+      "kinds": {
+        "notes": "Vortragsnotizen",
+        "header": "Kopfzeile",
+        "footer": "Fußzeile",
+        "footnote": "Fußnote",
+        "altText": "Bildbeschreibung",
+        "chart": "Diagramm",
+        "diagram": "SmartArt"
+      }
     },
     "pictures": {
-      "name": "Bilder der Folie",
       "arrangement": "Anordnung",
       "side": "Welches Bild zu sehen ist",
       "stacked": "Untereinander",
@@ -1597,7 +1600,9 @@
       "updateFailed": "Das Bild konnte nicht aktualisiert werden. Ihr Text ist gespeichert.",
       "update": "Bild aktualisieren",
       "updated": "Bild aktualisiert.",
-      "otherProgram": "Die Bilder stammen nicht aus PowerPoint. In PowerPoint können Zeilen anders umbrechen."
+      "pageOf": "Seite {{number}} von {{total}}",
+      "previousPage": "Vorherige Seite",
+      "nextPage": "Nächste Seite"
     },
     "findings": {
       "untranslated": "Nicht übersetzt: Das Modell hat keine brauchbare Antwort gegeben.",
@@ -1609,6 +1614,35 @@
       "formattingLost": "Formatierung wie Fettdruck ging verloren.",
       "unchanged": "Der Text ist derselbe wie im Original.",
       "textSmaller": "Verkleinert, damit er passt: {{percent}} % der ursprünglichen Größe."
+    },
+    "slide": {
+      "count_one": "{{count}} Folie",
+      "count_other": "{{count}} Folien",
+      "list": "Folien",
+      "name": "Folie {{number}}",
+      "of": "{{name}} von {{total}}",
+      "previous": "Vorherige Folie",
+      "next": "Nächste Folie",
+      "done": "Auf dieser Folie ist nichts zu prüfen.",
+      "empty": "Diese Folie hat keinen Text.",
+      "noPictures": "Die Stellen sind aus der Datei berechnet. Öffnen Sie den Download in PowerPoint, um die Folien zu sehen.",
+      "pictures": "Bilder der Folie",
+      "otherProgram": "Die Bilder stammen nicht aus PowerPoint. In PowerPoint können Zeilen anders umbrechen."
+    },
+    "section": {
+      "count_one": "{{count}} Abschnitt",
+      "count_other": "{{count}} Abschnitte",
+      "list": "Abschnitte",
+      "name": "Abschnitt {{number}}",
+      "beside": "Kopfzeilen, Fußnoten und Bilder",
+      "of": "{{name}} ({{number}} von {{total}})",
+      "previous": "Vorheriger Abschnitt",
+      "next": "Nächster Abschnitt",
+      "done": "In diesem Abschnitt ist nichts zu prüfen.",
+      "empty": "Dieser Abschnitt hat keinen Text.",
+      "noPictures": "Öffnen Sie den Download in Word, um die Seiten zu sehen.",
+      "pictures": "Bilder der Seite",
+      "otherProgram": "Die Bilder stammen nicht aus Word. In Word können Zeilen und Seiten anders umbrechen."
     }
   },
   "disclaimer": {
@@ -17245,9 +17279,10 @@
     "TRANSLATION_TOO_MANY_WORDS": "Die Datei hat {{words}} Wörter. Möglich sind bis zu {{maxWords}}. Teilen Sie die Datei und übersetzen Sie die Teile.",
     "TRANSLATION_FILE_TOO_COMPLEX": "Die Datei ist zu groß oder zu komplex. Teilen Sie sie und versuchen Sie es erneut.",
     "TRANSLATION_NOTHING_TO_TRANSLATE": "In dieser Datei wurde kein Text zum Übersetzen gefunden. Text in Bildern kann nicht übersetzt werden.",
-    "TRANSLATION_OLD_OR_PROTECTED": "Die Datei ist mit einem Passwort geschützt oder hat das alte Format. Entfernen Sie das Passwort oder speichern Sie sie als .pptx.",
+    "TRANSLATION_OLD_OR_PROTECTED": "Die Datei ist mit einem Passwort geschützt oder hat das alte Format. Entfernen Sie das Passwort oder speichern Sie sie im aktuellen Format (.pptx oder .docx).",
     "TRANSLATION_MACROS": "Dateien mit Makros werden nicht übersetzt. Speichern Sie die Datei ohne Makros.",
-    "TRANSLATION_STRICT_FORMAT": "Die Datei ist als „Strict Open XML“ gespeichert. Speichern Sie sie als normale PowerPoint-Präsentation.",
+    "TRANSLATION_STRICT_FORMAT": "Die Datei ist als „Strict Open XML“ gespeichert. Speichern Sie sie als normale .pptx oder .docx.",
+    "TRANSLATION_TRACKED_CHANGES": "Das Dokument enthält nachverfolgte Änderungen. Nehmen Sie sie in Word an oder lehnen Sie sie ab, speichern Sie die Datei und versuchen Sie es erneut.",
     "TRANSLATION_FILE_DAMAGED": "Die Datei kann nicht gelesen werden. Öffnen Sie sie in Office, speichern Sie sie neu und versuchen Sie es noch einmal.",
     "TRANSLATION_BLOCKED": "Eine Sicherheitsregel dieser Installation hat einen Text dieser Datei blockiert.",
     "TRANSLATION_LANGUAGE_UNSUPPORTED": "Diese Sprache wird hier nicht angeboten.",

@@ -12,11 +12,22 @@ export const TRANSLATION_FEATURE = 'documentTranslation';
 
 /** The file types an app of the type `translation` can take. */
 export const TRANSLATION_FORMATS = Object.freeze({
-  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 });
 
+/** Their names for people; the same in every language. */
+export const FORMAT_NAMES = Object.freeze({ pptx: 'PowerPoint (.pptx)', docx: 'Word (.docx)' });
+
+/** What an app takes that names no file types of its own. */
+export const DEFAULT_FORMATS = Object.freeze(['pptx', 'docx']);
+
 /** What the parts of a file are called: `part: 3` of a text in a presentation is slide 3. */
-export const PART_NAMES = Object.freeze({ pptx: 'slide' });
+export const PART_NAMES = Object.freeze({ pptx: 'slide', docx: 'section' });
+
+/** The heading a part of a file starts with; a slide goes by its number. */
+export const headingOf = (texts, part) =>
+  texts.find(text => text.part === part && text.kind === 'title') || null;
 
 /** The largest file, in size and in words, an app takes that names no limit of its own. */
 export const DEFAULT_MAX_FILE_SIZE_MB = 25;

@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import configCache from '../../configCache.js';
 import {
+  DEFAULT_FORMATS,
   DEFAULT_MAX_FILE_SIZE_MB,
   DEFAULT_MAX_WORDS,
   DEFAULT_TARGET_LANGUAGES,
@@ -54,7 +55,7 @@ export function translationConfigOf(app) {
   const config = app?.type === 'translation' ? app.translationConfig || {} : {};
   return {
     targetLanguages: config.targetLanguages || null,
-    formats: config.formats || ['pptx'],
+    formats: config.formats || [...DEFAULT_FORMATS],
     maxFileSizeMB: config.maxFileSizeMB || DEFAULT_MAX_FILE_SIZE_MB,
     maxWords: config.maxWords || DEFAULT_MAX_WORDS,
     styleNote: config.styleNote || ''

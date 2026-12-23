@@ -136,6 +136,9 @@ describe('checks', () => {
     assert.deepEqual(warningsOf('Bis 1.3. um 2.30 Uhr', 'Until 3/1 at 2:30'), []);
     assert.deepEqual(warningsOf('On 3/1/2027 at 2:30', 'Am 1.3.2027 um 2.30'), []);
     assert.deepEqual(warningsOf('15 days', '16 Tage'), ['numbersDiffer']);
+    assert.deepEqual(warningsOf('9 a.m. to 10 p.m.', '9 bis 22:00 Uhr'), []);
+    assert.deepEqual(warningsOf('Um 14:30 Uhr', 'At 2:30 pm'), []);
+    assert.deepEqual(warningsOf('Until 10 p.m.', 'Bis 10 Uhr'), ['numbersDiffer']);
     assert.deepEqual(warningsOf('See https://a.de/x.', 'Siehe https://a.de/y.'), [
       'addressDiffers'
     ]);

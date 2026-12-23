@@ -1,0 +1,94 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { isPagePerPart } from '../utils/parts';
+import { placesOf } from '../utils/places';
+import { useTextPlaces } from './useTextPlaces';
+
+const A4_RATIO = Math.SQRT2;
+
+/** Slide 3 is page 3 in both files, and the file says where its texts stand. */
+function slideViews({ pages, texts, part, names, selectedId }) {
+  const places = placesOf(
+    texts.filter(text => text.part === part),
+    selectedId
+  );
+  const viewOf = side => ({ page: part, name: names[part - 1], ratio: pages[side].ratio, places });
+  return { original: viewOf('original'), translation: viewOf('translation') };
+}
+
+/**
+ * Which page of the original and of the translation stand beside each other.
+ *
+ * In a text document the translation can be longer: the same words are on
+ * another page. Then the page with the chosen text is shown on both sides.
+ *
+ * @param {Object} params
+ * @param {{ format: string }} params.record
+ * @param {{ original: Object, translation: Object }|null} params.pages - From `usePages`.
+ * @param {Object[]} params.texts
+ * @param {number} params.part - The slide or chapter that is shown.
+ * @param {string[]} params.names - Of the parts.
+ * @param {number|null} params.selectedId
+ * @param {(part: number) => void} params.onTurn - A page of another part was opened.
+ * @returns {{ views: Object|null, pager: Object|undefined, showText: (text: Object) => void }}
+ */
+export function usePageViews({ record, pages, texts, part, names, selectedId, onTurn }) {
+  const { t } = useTranslation();
+  const hasSlides = isPagePerPart(record.format);
+  const found = {
+    original: useTextPlaces(pages?.original.document, texts, 'source', !hasSlides),
+    translation: useTextPlaces(pages?.translation.document, texts, 'text', !hasSlides)
+  };
+  const [shown, setShown] = useState(() => ({
+    textId: texts.find(text => text.part === part)?.id,
+    page: 1
+  }));
+  if (!pages) return { views: null, showText: () => {} };
+  if (hasSlides) {
+    return {
+      views: slideViews({ pages, texts, part, names, selectedId }),
+      showText: () => {}
+    };
+  }
+
+  const totalOf = side => pages[side].document?.numPages || 1;
+  const pageOf = side => found[side].places.get(shown.textId)?.page;
+  const inTranslation = Math.min(
+    (!shown.isTurned && pageOf('translation')) || shown.page,
+    totalOf('translation')
+  );
+  const viewOf = (side, page) => ({
+    page,
+    name: t('documentTranslation.pictures.pageOf', { number: page, total: totalOf(side) }),
+    ratio: found[side].ratios[page - 1] || A4_RATIO,
+    places: placesOf(
+      texts.flatMap(text => {
+        const place = found[side].places.get(text.id);
+        return place?.page === page ? [{ ...text, box: place.box }] : [];
+      }),
+      selectedId
+    )
+  });
+  return {
+    views: {
+      original: viewOf(
+        'original',
+        pageOf('original') || Math.min(inTranslation, totalOf('original'))
+      ),
+      translation: viewOf('translation', inTranslation)
+    },
+    pager: {
+      total: totalOf('translation'),
+      onPage(page) {
+        const first = texts.find(({ id }) => found.translation.places.get(id)?.page === page);
+        setShown({ page, textId: first?.id, isTurned: true });
+        if (first && first.part !== part) onTurn(first.part);
+      }
+    },
+    // A text that is on no page, such as the description of a picture, leaves the page as it is.
+    showText: text => text && setShown({ page: inTranslation, textId: text.id })
+  };
+}
