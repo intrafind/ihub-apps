@@ -38,13 +38,21 @@ import {
   takeRedactionMapping
 } from '../services/guardrails/redaction/RedactionJobService.js';
 
-/** The largest upload any redaction app may take (`maxFileSizeMB` is at most 200). */
-const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
+const MB = 1024 * 1024;
+/** Without a configured redaction app: the schema's default. */
+const DEFAULT_UPLOAD_MB = 50;
 
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 10 }
-});
+/**
+ * The largest file an enabled redaction app takes: the upload is read into
+ * memory, so it stops there. The app's own limit is checked once it is known.
+ */
+function largestUploadBytes() {
+  const apps = configCache.getApps?.() || [];
+  const limits = apps
+    .filter(app => app?.enabled !== false && app?.type === 'redaction')
+    .map(app => Number(app.redactionConfig?.maxFileSizeMB) || DEFAULT_UPLOAD_MB);
+  return (limits.length ? Math.max(...limits) : DEFAULT_UPLOAD_MB) * MB;
+}
 
 const MAX_LIST = 1000;
 
@@ -106,6 +114,10 @@ async function redactionAppFor(user, appId) {
 }
 
 function receiveFile(req, res, next) {
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: largestUploadBytes(), files: 1, fields: 10 }
+  });
   upload.single('file')(req, res, error => {
     if (!error) return next();
     recordUpload(

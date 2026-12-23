@@ -91,11 +91,11 @@ export function redactionKindOf(kind) {
  */
 export function labelPrefixOf(kind, label = null) {
   const source = kind === 'custom' && label ? label : kind;
-  const prefix = String(source)
+  const words = String(source)
+    .slice(0, 64)
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/[^A-Za-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .toUpperCase()
-    .slice(0, 24);
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean);
+  const prefix = words.join('_').toUpperCase().slice(0, 24);
   return prefix || 'OTHER';
 }

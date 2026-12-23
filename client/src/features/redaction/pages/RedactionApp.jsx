@@ -100,7 +100,7 @@ function RedactionApp({ app }) {
         );
       }
     };
-    load();
+    void load();
     return () => {
       stopped = true;
       clearTimeout(timer);
@@ -203,7 +203,7 @@ function RedactionApp({ app }) {
             onDrop={event => {
               event.preventDefault();
               setDragging(false);
-              upload(event.dataTransfer.files?.[0]);
+              void upload(event.dataTransfer.files?.[0]);
             }}
           >
             <Icon name="upload" className="h-10 w-10 text-fg-muted" aria-hidden="true" />
@@ -221,7 +221,7 @@ function RedactionApp({ app }) {
               className="sr-only"
               data-testid="redaction-file"
               disabled={busy}
-              onChange={event => upload(event.target.files?.[0])}
+              onChange={event => void upload(event.target.files?.[0])}
             />
             {busy && <span className="text-sm text-fg-secondary">{t('redaction.uploading')}</span>}
           </label>
