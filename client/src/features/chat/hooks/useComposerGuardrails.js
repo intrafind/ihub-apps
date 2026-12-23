@@ -151,11 +151,17 @@ export default function useComposerGuardrails({
       loadPiiModel().then(() => {
         if (!cancelled) setModelReady(count => count + 1);
       });
-    const idle = window.requestIdleCallback?.(load, { timeout: 2000 });
-    if (idle === undefined) load();
+    let cancelIdle = () => {};
+    // Safari has no idle callback.
+    if (typeof window.requestIdleCallback === 'function') {
+      const idle = window.requestIdleCallback(load, { timeout: 2000 });
+      cancelIdle = () => window.cancelIdleCallback(idle);
+    } else {
+      load();
+    }
     return () => {
       cancelled = true;
-      if (idle !== undefined) window.cancelIdleCallback?.(idle);
+      cancelIdle();
       release();
     };
   }, [modelVersion, writing]);

@@ -116,19 +116,15 @@ const modelFileSchema = {
   })
 };
 
+function detectorOfKind(kind) {
+  if (kind === 'word') return 'wordlist';
+  if (kind === 'custom') return 'regex';
+  return ENTITY_KINDS.includes(kind) ? 'entities' : 'builtin';
+}
+
 /** The detector label of an event from the kinds the browser found. */
 function detectorOf(kinds) {
-  const types = new Set(
-    Object.keys(kinds).map(kind =>
-      kind === 'word'
-        ? 'wordlist'
-        : kind === 'custom'
-          ? 'regex'
-          : ENTITY_KINDS.includes(kind)
-            ? 'entities'
-            : 'builtin'
-    )
-  );
+  const types = new Set(Object.keys(kinds).map(detectorOfKind));
   return types.size === 1 ? [...types][0] : 'mixed';
 }
 
