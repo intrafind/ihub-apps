@@ -32,6 +32,7 @@ const { getStorage, readFacet } = await import('../../storage/bootstrap.js');
 const store = await import('../../services/guardrails/redaction/redactionStore.js');
 const service = await import('../../services/guardrails/redaction/RedactionJobService.js');
 const text = await import('../../services/guardrails/redaction/textDocument.js');
+const detect = await import('../../services/guardrails/redaction/detect.js');
 const { appConfigSchema } = await import('../../validators/appConfigSchema.js');
 
 const routes = [];
@@ -274,6 +275,31 @@ describe('text documents', () => {
   });
 });
 
+describe('pattern search over a long text', () => {
+  it('finds a value that crosses the cut between two pieces, once', () => {
+    const size = detect.PATTERN_CHUNK_CHARS;
+    // One long line with no space before the address: the cut falls inside it.
+    const line = `${'x'.repeat(size - 10)};anna.schmidt@example.com;${'y'.repeat(size)}`;
+    const found = detect.findWithPatterns(line, []).filter(item => item.kind === 'email');
+    assert.deepEqual(
+      found.map(item => line.slice(item.start, item.end)),
+      ['anna.schmidt@example.com']
+    );
+    // With spaces, a piece ends after one.
+    const spaced = `${'word '.repeat(size)}`;
+    const chunks = detect.chunksOf(spaced);
+    assert.ok(chunks.length > 1);
+    assert.ok(chunks.every(chunk => spaced[chunk.end - 1] === ' '));
+  });
+
+  it('counts every value in one pass, overlapping places included', () => {
+    assert.deepEqual(
+      text.countAll('aaaa ab abab', ['aa', 'ab', 'b', 'abab', 'zz']),
+      [3, 3, 3, 1, 0]
+    );
+  });
+});
+
 describe('a text file from upload to download', () => {
   it('finds, reviews, applies and checks', async () => {
     const created = await upload();
@@ -498,6 +524,45 @@ describe('a text file from upload to download', () => {
     const still = await call('get', '/:id', { user: BEN, params: { id: kept.body.id } });
     assert.equal(still.statusCode, 200);
     await call('delete', '/:id', { user: BEN, params: { id: kept.body.id } });
+  });
+
+  it('fails a job a restart left running, and lets its owner upload again', async () => {
+    const left = await service.createRedactionJob(
+      { user: ANNA, app: APP, file: { buffer: Buffer.from('a@b.de'), originalname: 'a.txt' } },
+      { analyse: false }
+    );
+    const later = Date.now() + service.STALE_RUNNING_MS + 1000;
+    assert.equal(await service.sweepRedactionJobs(later), 1);
+    const failed = await call('get', '/:id', { params: { id: left.id } });
+    assert.equal(failed.body.state, 'failed');
+  });
+
+  it('leaves unticked places out of "every occurrence", and finds the rest in any case', async () => {
+    // "…" lowercases to a different length: the search must still ignore case.
+    const created = await upload('Anna … ANNA and anna. Anna again.', 'notes.txt');
+    const job = await settled(created.body.id);
+    const added = await call('patch', '/:id/findings', {
+      params: { id: job.id },
+      body: {
+        addText: [
+          { unit: 'l1', start: 0, end: 4, kind: 'name' },
+          { unit: 'l1', start: 22, end: 26, kind: 'name' }
+        ]
+      }
+    });
+    const [first, kept] = added.body.items;
+    await call('patch', '/:id/findings', { params: { id: job.id }, body: { remove: [kept.id] } });
+    const every = await call('patch', '/:id/findings', {
+      params: { id: job.id },
+      body: { everyOccurrence: [first.id] }
+    });
+    assert.deepEqual(
+      every.body.items.map(item => [item.text, item.start]),
+      [
+        ['ANNA', 7],
+        ['anna', 16]
+      ]
+    );
   });
 
   it('sweeps expired jobs with their files', async () => {

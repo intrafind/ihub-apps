@@ -22,7 +22,7 @@ import { sendWithLocation } from '../utils/created.js';
 import { buildContentDisposition } from '../utils/safeContentDisposition.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import validate from '../validators/validate.js';
-import { recordUpload } from '../telemetry/metrics.js';
+import { recordRedactionJob, recordUpload } from '../telemetry/metrics.js';
 import { REDACTION_KINDS, REDACTION_OUTPUTS } from '../../shared/redaction/kinds.js';
 import {
   applyRedactionJob,
@@ -120,6 +120,7 @@ function receiveFile(req, res, next) {
   });
   upload.single('file')(req, res, error => {
     if (!error) return next();
+    recordRedactionJob('rejected', 'other');
     recordUpload(
       'redaction',
       error?.code === 'LIMIT_FILE_SIZE' ? 'rejected_size' : 'rejected_other'
@@ -170,8 +171,18 @@ export default function registerRedactionRoutes(app) {
         details: { field: 'file' }
       });
     }
+    let job;
+    try {
+      job = await createRedactionJob({ user: req.user, app: redactionApp, file: req.file });
+    } catch (error) {
+      const outcome = {
+        REDACTION_FILE_TOO_LARGE: 'rejected_size',
+        REDACTION_UNSUPPORTED_FILE: 'rejected_mime'
+      }[error?.code];
+      recordUpload('redaction', outcome || 'rejected_other', req.file.size);
+      throw error;
+    }
     recordUpload('redaction', 'accepted', req.file.size);
-    const job = await createRedactionJob({ user: req.user, app: redactionApp, file: req.file });
     sendWithLocation(res, 202, buildServerPath(`/api/redaction-jobs/${job.id}`), job);
   });
 

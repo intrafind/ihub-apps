@@ -19321,6 +19321,7 @@
       "dateOfBirth": "Geburtsdatum",
       "custom": "Eigener Begriff",
       "other": "Sonstiges"
-    }
+    },
+    "cancelAndDelete": "Abbrechen und löschen"
   }
 }

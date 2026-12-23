@@ -200,6 +200,8 @@ function appSkillsFor(user, platform, language) {
   const skills = [];
   for (const app of apps) {
     if (app.enabled === false || !permitted(allowed, app.id)) continue;
+    // Only chat apps answer a message; a redaction, redirect or iframe app is a page.
+    if (app.type && app.type !== 'chat') continue;
     const examples = (Array.isArray(app.starterPrompts) ? app.starterPrompts : [])
       .map(p => getLocalizedString(p?.message, language))
       .filter(text => typeof text === 'string' && text.trim())

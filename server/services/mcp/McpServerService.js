@@ -279,6 +279,8 @@ export function isToolAllowed(tool, expose) {
 function isAppAllowed(app, user, expose) {
   if (!expose.apps) return false;
   if (app.enabled === false) return false;
+  // Only chat apps answer a message; a redaction, redirect or iframe app is a page.
+  if (app.type && app.type !== 'chat') return false;
   const allowed = user?.permissions?.apps;
   if (!(allowed instanceof Set)) return false;
   return allowed.has('*') || allowed.has(app.id);

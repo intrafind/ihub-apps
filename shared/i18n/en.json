@@ -19322,6 +19322,7 @@
       "dateOfBirth": "Date of birth",
       "custom": "Own term",
       "other": "Other"
-    }
+    },
+    "cancelAndDelete": "Stop and delete"
   }
 }

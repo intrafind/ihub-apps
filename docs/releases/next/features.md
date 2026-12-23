@@ -420,7 +420,7 @@ The new app **Redact a document** blacks out personal data in a copy of a text f
 
 - iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. You untick what should stay and add what was missed, in one place or everywhere.
 - Before you can download the copy, iHub checks that none of the redacted values is left in it.
-- Your file is stored encrypted, only you can open it, and it is deleted after 24 hours at the latest.
+- Your file is stored encrypted, only you can open it, and it is deleted after 24 hours by default. Your administrator can change this time.
 
 Text files (`.txt`, `.md`, `.csv`) work now; PDF and Word files follow.
 

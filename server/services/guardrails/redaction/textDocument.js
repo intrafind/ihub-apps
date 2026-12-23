@@ -164,18 +164,6 @@ function comparable(text) {
   return text.normalize('NFKC').toLocaleLowerCase('und').replace(/\s+/gu, ' ');
 }
 
-function occurrences(haystack, needle) {
-  if (!needle) return 0;
-  let count = 0;
-  let from = 0;
-  for (;;) {
-    const at = haystack.indexOf(needle, from);
-    if (at < 0) return count;
-    count += 1;
-    from = at + 1;
-  }
-}
-
 /**
  * Check a result before anyone can download it: each redacted value may
  * appear in the result only where the original kept it (an occurrence the
@@ -203,13 +191,71 @@ export function verifyText(original, result, accepted, inserted = []) {
     if (label) stripped = stripped.split(label).join('\u0000');
   }
   const resultText = comparable(stripped);
+  const values = [
+    ...new Set(accepted.map(finding => comparable(finding.text || '').trim()).filter(Boolean))
+  ];
+  // One pass over each text for all values at once, so a long file with
+  // thousands of values stays quick.
+  const inResult = countAll(resultText, values);
+  const inKept = countAll(keptText, values);
   let leaked = 0;
-  const seen = new Set();
-  for (const finding of accepted) {
-    const value = comparable(finding.text || '').trim();
-    if (!value || seen.has(value)) continue;
-    seen.add(value);
-    if (occurrences(resultText, value) > occurrences(keptText, value)) leaked += 1;
-  }
+  values.forEach((value, index) => {
+    if (inResult[index] > inKept[index]) leaked += 1;
+  });
   return { ok: leaked === 0, leaked };
+}
+
+/**
+ * How often each value appears in a text, overlapping places included: an
+ * Aho-Corasick automaton, one pass over the text whatever the number of values.
+ *
+ * @param {string} text
+ * @param {string[]} values - Not empty, distinct
+ * @returns {number[]} Count per value, in the order of `values`
+ */
+export function countAll(text, values) {
+  const next = [new Map()];
+  const fail = [0];
+  const ends = [[]];
+  values.forEach((value, index) => {
+    let node = 0;
+    for (const char of value) {
+      let child = next[node].get(char);
+      if (child === undefined) {
+        child = next.length;
+        next.push(new Map());
+        fail.push(0);
+        ends.push([]);
+        next[node].set(char, child);
+      }
+      node = child;
+    }
+    ends[node].push(index);
+  });
+  // Breadth first: each node's fall-back is set before its children's.
+  const order = [];
+  const queue = [...next[0].values()];
+  for (let head = 0; head < queue.length; head += 1) {
+    const node = queue[head];
+    order.push(node);
+    for (const [char, child] of next[node]) {
+      let back = fail[node];
+      while (back && !next[back].has(char)) back = fail[back];
+      const target = next[back].get(char);
+      fail[child] = target !== undefined && target !== child ? target : 0;
+      queue.push(child);
+    }
+  }
+  const hits = new Array(next.length).fill(0);
+  let node = 0;
+  for (const char of text) {
+    while (node && !next[node].has(char)) node = fail[node];
+    node = next[node].get(char) ?? 0;
+    hits[node] += 1;
+  }
+  // A hit on a node is a hit on every value its fall-backs end with.
+  for (let i = order.length - 1; i >= 0; i -= 1) hits[fail[order[i]]] += hits[order[i]];
+  const counts = new Array(values.length).fill(0);
+  for (let n = 1; n < next.length; n += 1) for (const index of ends[n]) counts[index] = hits[n];
+  return counts;
 }

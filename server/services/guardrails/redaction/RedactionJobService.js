@@ -69,7 +69,14 @@ const HOUR_MS = 60 * 60 * 1000;
 export const MAX_RUNNING_PER_PROCESS = 2;
 
 /** How often expired jobs are looked for. */
-export const SWEEP_INTERVAL_MS = 15 * 60 * 1000;
+export const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+
+/**
+ * How long a job may stay in `analysing` or `applying`. Longer means the
+ * process that ran it is gone (a restart, a deploy): the sweep fails it, and
+ * it no longer holds back the owner's next upload.
+ */
+export const STALE_RUNNING_MS = 30 * 60 * 1000;
 
 /** Findings and lines one page of the review API returns at most. */
 export const MAX_PAGE = 500;
@@ -136,6 +143,12 @@ function contentTypeOf(fileName) {
 
 function isExpired(job, now = Date.now()) {
   return Date.parse(job.expiresAt) <= now;
+}
+
+/** Whether a running job was left behind by a process that is gone. */
+function isStale(job, now = Date.now()) {
+  const since = Date.parse(job.stateSince || job.createdAt);
+  return RUNNING_STATES.has(job.state) && now - since > STALE_RUNNING_MS;
 }
 
 function countsOf(findings) {
@@ -285,7 +298,7 @@ export async function createRedactionJob({ user, app, file }, deps = {}) {
   }
   // One job at a time per person: a second upload waits for the first.
   const mine = await listJobsOf(user.id, { limit: 1000 });
-  if (mine.items.some(job => RUNNING_STATES.has(job.state) && !isExpired(job))) {
+  if (mine.items.some(job => RUNNING_STATES.has(job.state) && !isExpired(job) && !isStale(job))) {
     recordRedactionJob('rejected', format);
     throw new ServiceError('REDACTION_LIMIT_REACHED', 'A redaction of yours is still running');
   }
@@ -306,6 +319,7 @@ export async function createRedactionJob({ user, app, file }, deps = {}) {
     lines,
     state: 'analysing',
     createdAt: new Date(now).toISOString(),
+    stateSince: new Date(now).toISOString(),
     expiresAt: new Date(now + (config.retentionHours ?? 24) * HOUR_MS).toISOString(),
     engines: engines.map(engine => ({ engine, state: 'waiting' })),
     outputs: config.outputs || [...REDACTION_OUTPUTS],
@@ -537,28 +551,17 @@ export async function listRedactionUnits(user, jobId, paging) {
 
 // ---------------------------------------------------------------- review
 
-function comparable(value) {
-  return value.normalize('NFKC').toLocaleLowerCase('und');
-}
-
 /** Every place a value appears in a text, case left aside. */
 function placesOf(text, value) {
   const places = [];
-  const haystack = comparable(text);
-  const needle = comparable(value);
-  // NFKC can change lengths; only a value whose comparable form keeps its
-  // length is searched this way, others exactly.
-  const sameLength = haystack.length === text.length && needle.length === value.length;
-  const source = sameLength ? haystack : text;
-  const wanted = sameLength ? needle : value;
-  if (!wanted) return places;
-  let from = 0;
-  for (;;) {
-    const at = source.indexOf(wanted, from);
-    if (at < 0) return places;
-    places.push({ start: at, end: at + wanted.length });
-    from = at + wanted.length;
+  if (!value) return places;
+  // A case-insensitive search on the text itself, so every offset fits the
+  // text, whatever other characters change length when lowercased.
+  const pattern = new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
+  for (const match of text.matchAll(pattern)) {
+    places.push({ start: match.index, end: match.index + match[0].length });
   }
+  return places;
 }
 
 const WORD_CHAR = /[\p{L}\p{N}_]/u;
@@ -654,8 +657,9 @@ export async function changeRedactionFindings(user, jobId, changes) {
         const source = byId.get(id);
         if (!source) continue;
         // A place another finding covers already is left to it (the name in
-        // an e-mail address goes with the address).
-        const covered = list.filter(finding => finding.state !== 'removed');
+        // an e-mail address goes with the address), and so is a place the
+        // person unticked: they decided to keep it.
+        const covered = list;
         for (const place of placesOf(text, source.text)) {
           if (!wholeWordAt(text, place)) continue;
           if (covered.some(finding => finding.start < place.end && place.start < finding.end)) {
@@ -707,7 +711,13 @@ export async function applyRedactionJob(user, jobId, { output, deleteOriginal = 
   }
   const stored = await updateJob(jobId, current =>
     current.state === 'review'
-      ? { ...current, state: 'applying', output, deleteOriginal: deleteOriginal !== false }
+      ? {
+          ...current,
+          state: 'applying',
+          stateSince: new Date().toISOString(),
+          output,
+          deleteOriginal: deleteOriginal !== false
+        }
       : null
   );
   if (stored?.state !== 'applying' || stored.output !== output) throw notReady(stored?.state);
@@ -908,8 +918,8 @@ export async function deleteRedactionJobsOf(userId) {
 // ---------------------------------------------------------------- retention
 
 /**
- * Delete every job past its `expiresAt`, and every job a crash left in
- * `analysing` or `applying` for more than an hour.
+ * Delete every job past its `expiresAt`, and fail every job a restart left
+ * in `analysing` or `applying` (see {@link STALE_RUNNING_MS}).
  *
  * @returns {Promise<number>} Jobs deleted or failed
  */
@@ -922,8 +932,7 @@ export async function sweepRedactionJobs(now = Date.now()) {
       count += 1;
       continue;
     }
-    const since = Date.parse(job.createdAt);
-    if (RUNNING_STATES.has(job.state) && now - since > HOUR_MS) {
+    if (isStale(job, now)) {
       await failJob(job.id, 'INTERNAL_ERROR');
       count += 1;
     }
@@ -932,20 +941,26 @@ export async function sweepRedactionJobs(now = Date.now()) {
 }
 
 let sweepTimer = null;
+let firstSweep = null;
 
 /** Start the retention sweep of this process (idempotent). */
 export function startRedactionSweep() {
   if (sweepTimer) return;
-  sweepTimer = setInterval(() => {
+  const sweep = () =>
     sweepRedactionJobs().catch(error =>
       logger.warn('Redaction sweep failed', { component: COMPONENT, error: errorTypeOf(error) })
     );
-  }, SWEEP_INTERVAL_MS);
+  sweepTimer = setInterval(sweep, SWEEP_INTERVAL_MS);
   sweepTimer.unref?.();
+  // Soon after a start too: jobs the last process left running fail then.
+  firstSweep = setTimeout(sweep, 60 * 1000);
+  firstSweep.unref?.();
 }
 
 /** Tests. */
 export function _stopRedactionSweep() {
   if (sweepTimer) clearInterval(sweepTimer);
+  clearTimeout(firstSweep);
   sweepTimer = null;
+  firstSweep = null;
 }

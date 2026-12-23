@@ -243,6 +243,15 @@ function RedactionApp({ app }) {
                 : t('redaction.applying')
             }
           />
+          <div className="mt-4 text-center">
+            <button
+              type="button"
+              className="px-4 py-2 rounded-control border border-button-secondary-border bg-button-secondary hover:bg-button-secondary-hover text-button-secondary-fg"
+              onClick={() => startOver({ remove: true })}
+            >
+              {t('redaction.cancelAndDelete')}
+            </button>
+          </div>
         </div>
       )}
 
