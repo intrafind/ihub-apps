@@ -610,8 +610,8 @@ describe('the actions an Action step may name', () => {
 
   it('lists the search engines only where web search is allowed, for who may use them', () => {
     const engines = { installations: [...catalog.installations, BRAVE] };
-    const found = (webSearch, integrations) =>
-      webSearchEnginesFor([tool('brave', 'search')], {
+    const found = (webSearch, integrations, tools = [tool('brave', 'search')]) =>
+      webSearchEnginesFor(tools, {
         user: { ...ADA, permissions: { integrations: new Set(integrations) } },
         settings: userWorkflowSettings({ userWorkflows: { capabilities: { webSearch } } }),
         catalog: engines
@@ -619,6 +619,7 @@ describe('the actions an Action step may name', () => {
     assert.deepEqual(found(true, ['*']), [{ id: 'brave', name: 'brave' }]);
     assert.deepEqual(found(true, ['jira']), []);
     assert.deepEqual(found(false, ['*']), []);
+    assert.deepEqual(found(true, ['*'], []), [], 'an engine without a loaded action');
   });
 });
 

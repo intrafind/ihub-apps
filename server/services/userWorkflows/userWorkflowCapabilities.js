@@ -311,15 +311,21 @@ export function actionToolsFor(tools, { user, settings, catalog }) {
 
 /**
  * The web search engines a person may name among the tools of an Agent step of
- * a personal workflow: none unless this installation allows web search there.
+ * a personal workflow: those with a loaded action, and none unless this
+ * installation allows web search there.
  *
  * @param {Object[]} tools - From `loadTools`, for the engines' names.
  * @param {Parameters<typeof actionToolsFor>[1]} params
  * @returns {Array<{id: string, name: string}>} Each `id` is the entry a step stores.
  */
 export function webSearchEnginesFor(tools, { user, settings, catalog }) {
+  const labels = new Map(
+    (tools || [])
+      .filter(tool => tool?._integration)
+      .map(({ _integration: { instanceId, instanceLabel } }) => [instanceId, instanceLabel])
+  );
   return (catalog?.installations || [])
-    .filter(instance => isWebSearchEngine(instance))
+    .filter(instance => labels.has(instance.id) && isWebSearchEngine(instance))
     .filter(({ id }) => {
       const sides = sidesOf(
         { kind: 'webSearch', installation: id },
@@ -327,10 +333,5 @@ export function webSearchEnginesFor(tools, { user, settings, catalog }) {
       );
       return sides.installation && sides.runner;
     })
-    .map(({ id }) => ({
-      id,
-      name:
-        (tools || []).find(tool => tool?._integration?.instanceId === id)?._integration
-          .instanceLabel || id
-    }));
+    .map(({ id }) => ({ id, name: labels.get(id) || id }));
 }
