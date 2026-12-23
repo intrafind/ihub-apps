@@ -79,6 +79,8 @@ export function measureRuns(runs) {
   let steps = 0;
   let finishRun = false;
   let answeredTwice = false;
+  let askedEnd = false;
+  let endQuestionTokens = 0;
   let planSet = false;
   let planRefusals = 0;
   let planFormatError = false;
@@ -117,6 +119,14 @@ export function measureRuns(runs) {
         if (length >= ANSWER_CHARS && data.toolCalls?.some(call => call.name === FINISH_RUN)) {
           answerWithCall = length;
         }
+      } else if (event.type === 'agent/end') {
+        // The model was asked how the task ended; the run's own totals do not hold this call.
+        if (data.endState) askedEnd = true;
+        endQuestionTokens += Number(data.usage?.totalTokens) || 0;
+        tokens.prompt += Number(data.usage?.promptTokens) || 0;
+        tokens.completion += Number(data.usage?.completionTokens) || 0;
+        tokens.total += Number(data.usage?.totalTokens) || 0;
+        modelCalls += 1;
       } else if (event.type === 'tool/disabled') toolsDisabled += 1;
       else if (event.type === 'guardrail/notice') {
         if (data.kind === 'blocked') guardrails.blocks += 1;
@@ -175,9 +185,11 @@ export function measureRuns(runs) {
     tokens,
     // A named end: the agent called `finish_run`, or its accepted plan ran to the end. An
     // accepted plan ends the chat's turn, so the chat itself has no later step to call it in.
-    named: finishRun || (planAccepted && planCompleted),
+    named: finishRun || askedEnd || (planAccepted && planCompleted),
     finishRun,
     answeredTwice,
+    askedEnd,
+    endQuestionTokens,
     planSet,
     planAccepted,
     planCompleted,

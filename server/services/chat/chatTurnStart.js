@@ -108,6 +108,7 @@ import { afterAttentionOf } from '../run/needsAttention.js';
 import { runAgentOf } from '../agents/consent.js';
 import { goalOf, goalSeam, runGoalCheck } from '../agents/goalCheck.js';
 import { continuationDecider } from '../agents/goalContinuation.js';
+import { endQuestion } from '../agents/endQuestion.js';
 import { finishRunSeam } from '../agents/finishRunSeam.js';
 import { todoSeam } from '../agents/todoList.js';
 import { GOAL_CONTINUE_EVENT_TYPE, GOAL_RUNS_FEATURE } from '../../../shared/goalRuns.js';
@@ -2362,6 +2363,29 @@ export function wakeMarkerOf(wake) {
 }
 
 /**
+ * The seam that ends a turn of an agent: a goal is checked first, any other
+ * answer that does not say how the task ended is followed by one question, on
+ * the turn's model and as the turn's principal.
+ *
+ * @param {Object} turn
+ * @param {Object} prep
+ * @returns {Object}
+ */
+function agentEndSeam(turn, prep) {
+  if (turn.goal) return finishRunSeam({ endsTurn: false });
+  return finishRunSeam({
+    askEnd: endQuestion({
+      model: prep.model,
+      user: turn.user,
+      llm: defaultLlmClient,
+      language: turn.language,
+      chatId: turn.chatId,
+      appId: turn.appId
+    })
+  });
+}
+
+/**
  * The seam of the goal loop of a turn: its checks run on the turn's model, as
  * the turn's principal. A goal that reaches a limit of the run goes on in a
  * new run of the chat while `runs.autonomous.maxContinuations` allows it.
@@ -2679,7 +2703,7 @@ async function runModelTurn(run) {
       ...(turn.agent || turn.goal
         ? {
             extraSeams: [
-              ...(turn.agent ? [todoSeam(), finishRunSeam({ endsTurn: !turn.goal })] : []),
+              ...(turn.agent ? [todoSeam(), agentEndSeam(turn, prep)] : []),
               ...(turn.goal ? [goalLoopSeam(turn, prep, run.runId)] : [])
             ]
           }

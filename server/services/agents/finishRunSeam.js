@@ -10,6 +10,9 @@
  * with the call when its message holds the answer: the model says so
  * (`answered`), or it calls the tool again, with text, right after a first call.
  *
+ * An answer without any call is followed by one question to the model how the
+ * task ended (`endQuestion.js`).
+ *
  * @module services/agents/finishRunSeam
  */
 import { FINISH_RUN_TOOL_ID } from './agentToolIds.js';
@@ -20,9 +23,11 @@ import { FINISH_RUN_TOOL_ID } from './agentToolIds.js';
  * @param {Object} [options]
  * @param {boolean} [options.endsTurn] - False for a goal, whose answers are checked first
  *   (`goalCheck.js`): the tool is then only withheld when it is called again.
+ * @param {((ctx: Object, answer: string) => Promise<void>)|null} [options.askEnd] - Asks how the
+ *   task ended, after an answer that did not name it. Not for a goal: its check says it.
  * @returns {Object}
  */
-export function finishRunSeam({ endsTurn = true } = {}) {
+export function finishRunSeam({ endsTurn = true, askEnd = null } = {}) {
   let hasText = false;
   let alone = false;
   let named = false;
@@ -46,10 +51,13 @@ export function finishRunSeam({ endsTurn = true } = {}) {
       if (named) ctx.disabledTools?.add(FINISH_RUN_TOOL_ID);
       named = true;
     },
-    onAnswer(ctx) {
+    async onAnswer(ctx, info) {
       // The run may go on after this answer (a goal that is not met yet).
       named = false;
       ctx.disabledTools?.delete(FINISH_RUN_TOOL_ID);
+      // A run that used up its tokens makes no further model call.
+      if (!endsTurn || !askEnd || info?.budgetReason === 'tokens') return;
+      await askEnd(ctx, info?.stepText || info?.content || '');
     }
   };
 }

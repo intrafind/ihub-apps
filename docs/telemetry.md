@@ -624,6 +624,10 @@ iHub product counters & gauges:
   `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`) and `ihub.retention.rule` (`age`, `count`,
   `temporary`). A chat counts once with everything it takes along; an original file counts
   when its original is discarded and its text kept. Per process: sum across workers
+- `ihub.agents.end_questions` - counter of the questions how the task of an agent ended, asked when
+  its answer did not say it, by `ihub.agent.end_state` (`done`, `no_change`, `blocked`,
+  `needs_attention`, `failed`: no usable reply, the task counts as done). Per process: sum across
+  workers
 - `ihub.agents.goal.checks` - counter of the goal checks of agent runs that work until done
   (**Admin → Features → Work Until Done**, `goalRuns`), by `ihub.goal.verdict` (`not_met`, `met`,
   `impossible`, `failed`: the check got no usable verdict). Per process: sum across workers
