@@ -43,6 +43,8 @@ export function agentView(agent) {
           }
         : null,
     delegation: content.delegation || 'normal',
+    // Whether everyone who uses the agent reads its one memory, or each person their own.
+    memoryScope: content.memoryScope === 'shared' ? 'shared' : 'personal',
     version: agent.version,
     createdAt: agent.createdAt,
     updatedAt: agent.updatedAt,

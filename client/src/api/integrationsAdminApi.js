@@ -329,10 +329,14 @@ export const showHiddenIntegration = async definition => {
  * enabled installations, each with `integration: { instanceId, label, action }`
  * when it belongs to one. Replaces the removed `GET /api/admin/tools`.
  * `language`: the language of the names (default: the browser's).
+ * `withParameters`: each tool also carries `parameters`, the JSON schema of what it takes.
  */
-export const fetchAdminToolCatalog = async language => {
-  const query = language ? `?lang=${encodeURIComponent(language)}` : '';
-  const items = (await makeAdminApiCall(`${BASE}/tools${query}`)).data?.items;
+export const fetchAdminToolCatalog = async (language, { withParameters = false } = {}) => {
+  const query = new URLSearchParams({
+    ...(language ? { lang: language } : {}),
+    ...(withParameters ? { include: 'parameters' } : {})
+  }).toString();
+  const items = (await makeAdminApiCall(`${BASE}/tools${query ? `?${query}` : ''}`)).data?.items;
   return Array.isArray(items) ? items : [];
 };
 

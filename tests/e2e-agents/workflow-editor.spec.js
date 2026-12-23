@@ -105,24 +105,20 @@ test(
     );
     await expect(page.getByRole('button', { name: 'Step 2.1: Write result' })).toBeFocused();
     const note = page.locator('#step-form-write_result');
-    await typeInto(page, note.getByLabel(/^Text of the result/), 'Note on {{topic}}');
-    await press(note.getByRole('button', { name: 'Add a value' }));
-    await typeInto(page, note.getByLabel('Name 1'), 'topic');
-    await note.getByLabel('Value 1').focus();
-    await note.getByLabel('Value 1').selectOption('item');
+    await typeInto(page, note.getByLabel(/^Text of the result/), 'Note on ');
+    // The value is inserted where the cursor is; nobody types the braces.
+    await note.getByLabel(/^Insert a value into/).focus();
+    await note.getByLabel(/^Insert a value into/).selectOption('item');
+    await expect(note.getByLabel(/^Text of the result/)).toHaveValue('Note on {{entry}}');
 
     // Write result after the For each, then an Ask a person moved above it and back.
     await addStep(page, page.getByRole('button', { name: 'Add step' }), 'Write result');
     const summary = page.locator('#step-form-write_result_2');
-    await typeInto(
-      page,
-      summary.getByLabel(/^Text of the result/),
-      '{{#each notes}}{{this.artifact.text}};{{/each}}'
-    );
-    await press(summary.getByRole('button', { name: 'Add a value' }));
+    // A list is written entry by entry; the name it gets can be changed.
+    await summary.getByLabel(/^Insert a value into/).focus();
+    await summary.getByLabel(/^Insert a value into/).selectOption('steps.for_each.output.items');
     await typeInto(page, summary.getByLabel('Name 1'), 'notes');
-    await summary.getByLabel('Value 1').focus();
-    await summary.getByLabel('Value 1').selectOption('steps.for_each.output.items');
+    await expect(summary.getByLabel(/^Text of the result/)).toHaveValue(/\{\{#each notes\}\}/);
 
     // A move that would put the summary above the For each it reads is refused.
     const summaryActions = page.getByRole('group', { name: 'Actions for “Write result”' }).last();
@@ -173,6 +169,6 @@ test(
       )
       .toBe('completed');
     const run = await (await page.request.get(`/api/workflows/executions/${executionId}`)).json();
-    expect(run.results.write_result_2.text).toBe('Note on Rivers;Note on Lakes;');
+    expect(run.results.write_result_2.text).toBe('Note on Rivers\n\nNote on Lakes\n\n');
   }
 );

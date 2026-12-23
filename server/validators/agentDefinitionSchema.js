@@ -7,7 +7,8 @@
  *
  * An agent is a name, a standing goal, instructions and what it works with:
  * a model, tools (web search, file upload, connected systems with their
- * actions, projects) and skills. Its `mode` says who decides the steps of a
+ * actions, projects) and skills: the ones it names (`tools.skills`), or every
+ * skill the person may use (`skills: true`). Its `mode` says who decides the steps of a
  * run (`free` until slice G), `delegation` how much it may hand to
  * sub-agents.
  *
@@ -33,6 +34,7 @@
 import { z } from 'zod';
 import {
   AGENT_DELEGATION_LEVELS,
+  AGENT_MEMORY_SCOPES,
   AGENT_LIMITS,
   AGENT_MODES,
   DEFAULT_PLAN_APPROVAL
@@ -98,6 +100,32 @@ export const agentLearningSchema = z
   })
   .strict();
 
+/**
+ * A skill as `GET /api/skills` names it: a global skill's name, `usk_…` or
+ * `<installation>:<name>` for a skill of a connected system.
+ */
+const skillLinkSchema = z
+  .object({
+    id: z
+      .string()
+      .max(200)
+      .regex(/^[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]+)?$/, 'Invalid skill ID')
+  })
+  .strict();
+
+/**
+ * The skills the agent uses while `skills` (every skill the person may use)
+ * is off. Who may use each one is decided when the agent runs.
+ */
+const skillsSchema = z
+  .array(skillLinkSchema)
+  .max(AGENT_LIMITS.skills)
+  .refine(links => new Set(links.map(link => link.id)).size === links.length, {
+    message: 'Each skill can be chosen once'
+  })
+  .nullish()
+  .transform(value => (value && value.length > 0 ? value : undefined));
+
 /** What the agent works with, besides its model. */
 export const agentToolsSchema = z
   .object({
@@ -105,6 +133,7 @@ export const agentToolsSchema = z
     upload: userAppCapabilitySchemas.upload,
     integrations: userAppCapabilitySchemas.integrations,
     projects: userAppCapabilitySchemas.projects,
+    skills: skillsSchema,
     // Searching and reading its earlier chats is on by default: only `false` is
     // kept, so an agent saved before the setting existed stays unchanged.
     earlierChats: z
@@ -132,7 +161,8 @@ export const AGENT_CONTENT_KEYS = Object.freeze([
   'procedure',
   'planApproval',
   'delegation',
-  'learning'
+  'learning',
+  'memoryScope'
 ]);
 
 const contentShape = {
@@ -149,7 +179,8 @@ const contentShape = {
   procedure: agentProcedureSchema.nullish().transform(value => value ?? null),
   planApproval: agentPlanApprovalSchema.nullish().transform(value => value ?? null),
   delegation: z.enum(AGENT_DELEGATION_LEVELS).prefault('normal'),
-  learning: agentLearningSchema.nullish().transform(value => value ?? null)
+  learning: agentLearningSchema.nullish().transform(value => value ?? null),
+  memoryScope: z.enum(AGENT_MEMORY_SCOPES).prefault('personal')
 };
 
 /**
@@ -182,6 +213,8 @@ export const agentContentSchema = z
     else out.planApproval = out.planApproval ?? { ...DEFAULT_PLAN_APPROVAL };
     // An agent that never turned learning on keeps no settings for it.
     if (!out.learning) delete out.learning;
+    // A memory of each person's own is the default, and is not stored.
+    if (out.memoryScope !== 'shared') delete out.memoryScope;
     return out;
   });
 

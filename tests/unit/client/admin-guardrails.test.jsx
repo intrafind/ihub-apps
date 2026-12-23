@@ -684,6 +684,31 @@ describe('Check service (#4434 slice 3)', () => {
   });
 });
 
+describe('Model check (#4435)', () => {
+  test('a guardrail with a model check never refuses on a failed check', async () => {
+    const onChange = jest.fn();
+    const empty = { ...personal, detectors: [], onError: 'closed', browser: undefined };
+    const inRouter = value => (
+      <MemoryRouter>
+        <GuardrailForm
+          value={value}
+          onChange={onChange}
+          isNew={false}
+          choices={{ apps: [], models: [], groups: {} }}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(inRouter(empty));
+    fireEvent.click(screen.getByTestId('guardrail-add-model-check'));
+    const added = onChange.mock.calls.at(-1)[0];
+    expect(added).toEqual(expect.objectContaining({ action: 'observe', onError: 'open' }));
+    rerender(inRouter(added));
+    await flush();
+    expect(screen.getByRole('radio', { name: /^Refuse the message/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /^Let the message through/ })).toBeChecked();
+  });
+});
+
 describe('Check in the browser', () => {
   const choices = { apps: [], models: [], groups: {} };
 

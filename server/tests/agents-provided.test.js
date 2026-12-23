@@ -126,7 +126,9 @@ const admin = {
   get: handlersFor(adminRoutes, 'get', '/api/admin/agents/:agentId'),
   update: handlersFor(adminRoutes, 'patch', '/api/admin/agents/:agentId'),
   remove: handlersFor(adminRoutes, 'delete', '/api/admin/agents/:agentId'),
-  versions: handlersFor(adminRoutes, 'get', '/api/admin/agents/:agentId/versions')
+  versions: handlersFor(adminRoutes, 'get', '/api/admin/agents/:agentId/versions'),
+  memory: handlersFor(adminRoutes, 'get', '/api/admin/agents/:agentId/memory'),
+  putMemory: handlersFor(adminRoutes, 'put', '/api/admin/agents/:agentId/memory')
 };
 
 const route = {
@@ -389,6 +391,36 @@ describe('provided agents: the people who use them', () => {
     assert.equal(graceChat.statusCode, 201, JSON.stringify(graceChat.body));
     const linusChats = await drive(route.chats, { user: LINUS, params: { agentId: agent.id } });
     assert.deepEqual(linusChats.body.items, []);
+  });
+
+  it('gives everyone the memory its publishers keep when the memory is shared', async () => {
+    const agent = await provide({ memoryScope: 'shared' });
+    assert.equal(agent.memoryScope, 'shared');
+    const saved = await drive(admin.putMemory, {
+      user: PUBLISHER,
+      params: { agentId: agent.id },
+      body: { body: 'Offers are valid for 30 days.' }
+    });
+    assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.scope, 'shared');
+    assert.equal(saved.body.editable, true);
+
+    for (const user of [GRACE, LINUS]) {
+      const seen = await drive(route.memory, { user, params: { agentId: agent.id } });
+      assert.equal(seen.body.body, 'Offers are valid for 30 days.', user.id);
+      assert.equal(seen.body.editable, false, user.id);
+      const app = await resolveAppForChat(agent.id, principal(user));
+      assert.match(app.app.system.en, /Offers are valid for 30 days\./, user.id);
+    }
+    const refused = await drive(route.putMemory, {
+      user: GRACE,
+      params: { agentId: agent.id },
+      body: { body: 'Grace sells to banks.' }
+    });
+    assert.equal(refused.statusCode, 403);
+    assert.equal(refused.body.code, 'AGENT_READ_ONLY');
+    const read = await drive(admin.memory, { user: PUBLISHER, params: { agentId: agent.id } });
+    assert.equal(read.body.body, 'Offers are valid for 30 days.');
   });
 
   it('lets a person set only the fields left open, and a model only they may use', async () => {

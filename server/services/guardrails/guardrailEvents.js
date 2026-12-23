@@ -79,6 +79,32 @@ function detectorLabel(detectors) {
   return detectors.length === 1 ? detectors[0] : 'mixed';
 }
 
+/** The detector label of a result: what fired, else what ran alone (a model check). */
+function resultDetectorLabel(result) {
+  if (result.detectors?.length) return detectorLabel(result.detectors);
+  return result.checkedBy ? result.checkedBy : 'none';
+}
+
+/**
+ * What a model check flagged (#4435): the admin's categories with how often,
+ * and the checking model's confidence. Never what the model wrote.
+ */
+function modelCheckFields(result) {
+  if (result.checkedBy !== 'modelCheck') return {};
+  const cats = {};
+  for (const finding of result.findings) {
+    if (finding.detector === 'modelCheck' && finding.label) {
+      cats[finding.label] = (cats[finding.label] || 0) + 1;
+    }
+  }
+  const confidence = result.modelCheck?.confidence;
+  return {
+    ...(Object.keys(cats).length ? { cats } : {}),
+    ...(Number.isFinite(confidence) ? { conf: Math.round(confidence * 100) / 100 } : {}),
+    ...(result.modelCheck?.truncated ? { trunc: true } : {})
+  };
+}
+
 /**
  * The event type of one chain result, or `null` when it is not an event.
  *
@@ -129,8 +155,9 @@ export function buildGuardrailEvent(result, context, identity, mode) {
     parts,
     src: context.source || 'server',
     gid: result.guardrailId,
-    det: detectorLabel(result.detectors),
+    det: resultDetectorLabel(result),
     kinds: result.kinds,
+    ...modelCheckFields(result),
     ...(spans.length ? { spans } : {}),
     mode: result.configured,
     act: result.action,
@@ -193,7 +220,7 @@ export async function recordGuardrailResults({ results, context }) {
   for (const result of results || []) {
     recordGuardrailCheck({
       stage: context.stage,
-      detector: detectorLabel(result.detectors),
+      detector: resultDetectorLabel(result),
       outcome: result.failure || (result.findings.length > 0 ? 'hit' : 'pass'),
       action: result.action,
       seconds: result.ms / 1000

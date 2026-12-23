@@ -120,9 +120,12 @@ function PersonalWorkflowEditor({ workflowId }) {
   const [savedTriggers, setSavedTriggers] = useState(null);
   const [triggersDraft, setTriggersDraft] = useState(null);
   const { settings } = useUserWorkflowSettings();
-  const models = useStepCatalog();
+  const loadedCatalog = useStepCatalog({ tools: 'personal' });
   const modelChoice = settings?.capabilities?.modelChoice;
-  const stepCatalog = useMemo(() => ({ ...models, modelChoice }), [models, modelChoice]);
+  const stepCatalog = useMemo(
+    () => ({ ...loadedCatalog, modelChoice, personal: true }),
+    [loadedCatalog, modelChoice]
+  );
   const isOwner = record?.permissions?.isOwner === true;
 
   useEffect(() => {

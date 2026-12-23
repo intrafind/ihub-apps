@@ -24,6 +24,9 @@ const { bootstrapStorage, shutdownStorageBootstrap } = await import('../storage/
 const { resolveGroupInheritance, enhanceUserWithPermissions } =
   await import('../utils/authorization.js');
 const { default: registerAgentRoutes } = await import('../routes/agents.js');
+const { default: registerSkillRoutes } = await import('../routes/skillRoutes.js');
+const { setServerSkillDepsForTests, clearServerSkillCache } =
+  await import('../services/mcp/mcpSkills.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { flushAuditLog } = await import('../services/AuditLogService.js');
 const { getChatRepository } = await import('../services/chat/ChatRepository.js');
@@ -97,10 +100,10 @@ function makeResponse() {
   return res;
 }
 
-async function drive(handlers, { params = {}, body = {}, user } = {}) {
+async function drive(handlers, { params = {}, query = {}, body = {}, user } = {}) {
   const req = {
     params,
-    query: {},
+    query,
     body,
     headers: {},
     user: user ? { ...user, groups: [...(user.groups || [])] } : undefined,
@@ -422,7 +425,14 @@ describe('agent chats: the routes', () => {
   it('keeps the memory with a version and refuses a change against an old one', async () => {
     const agent = await newAgent();
     const empty = await drive(route.memory, { user: ADA, params: { agentId: agent.id } });
-    assert.deepEqual(empty.body, { body: '', version: 0, updatedAt: null, updatedBy: null });
+    assert.deepEqual(empty.body, {
+      body: '',
+      version: 0,
+      updatedAt: null,
+      updatedBy: null,
+      scope: 'personal',
+      editable: true
+    });
     const first = await drive(route.putMemory, {
       user: ADA,
       params: { agentId: agent.id },
@@ -521,5 +531,90 @@ describe('agent chats: retention', () => {
     for (const chatId of [...agentChats, 'grace-own-0', 'grace-own-1', 'grace-own-2']) {
       assert.ok(await repository.getChat(chatId), chatId);
     }
+  });
+});
+
+describe("agent chats: the / picker's skills", () => {
+  const entry = name => ({
+    uri: `skill://${name}/SKILL.md`,
+    frontmatter: { name, description: `About ${name}` },
+    resources: [{ uri: `skill://${name}/SKILL.md`, digest: `sha256:${'a'.repeat(64)}`, size: 1 }]
+  });
+  const billing = {
+    id: 'billing',
+    label: 'Billing',
+    enabled: true,
+    skills: {
+      approved: Object.fromEntries(
+        ['deploy', 'refund'].map(name => [
+          name,
+          { ...entry(name), approvedAt: '2026-11-26T00:00:00.000Z' }
+        ])
+      )
+    }
+  };
+
+  before(() =>
+    setServerSkillDepsForTests({
+      manager: {
+        hasServer: id => id === 'billing',
+        withUserConnection: (_id, _user, operation) =>
+          operation({
+            listSkills: async () => ({ skills: [entry('deploy'), entry('refund')], invalid: [] })
+          })
+      },
+      installations: { get: id => (id === 'billing' ? billing : null) },
+      boundInstanceIds: app => Object.keys(app?.integrations || {}),
+      userMayUse: () => true
+    })
+  );
+  after(() => {
+    setServerSkillDepsForTests(null);
+    clearServerSkillCache();
+    configCache.setCacheEntry('config/integrations.json', { installed: [] });
+  });
+
+  it('are the chosen ones of its systems, for whoever may chat with it only', async () => {
+    configCache.setCacheEntry('config/features.json', {
+      agents: true,
+      skills: true,
+      integrations: true
+    });
+    configCache.setCacheEntry('config/integrations.json', {
+      installed: [{ id: 'billing', definition: 'billing', enabled: true }]
+    });
+    configCache.setCacheEntry(
+      'config/groups.json',
+      resolveGroupInheritance({
+        groups: {
+          authenticated: {
+            id: 'authenticated',
+            name: 'Authenticated',
+            permissions: {
+              apps: [],
+              models: ['house-model'],
+              integrations: ['billing'],
+              agents: true
+            }
+          }
+        }
+      })
+    );
+    const agent = await newAgent(ADA, {
+      tools: {
+        integrations: [{ id: 'billing', actions: ['pay'] }],
+        skills: [{ id: 'billing:deploy' }]
+      }
+    });
+    const handlers = captureRoutes(registerSkillRoutes).find(
+      found => found.method === 'get' && found.routePath.endsWith('/api/skills')
+    ).handlers;
+    const idsFor = async user => {
+      const res = await drive(handlers, { user, query: { appId: agent.id } });
+      assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+      return res.body.map(skill => skill.id);
+    };
+    assert.deepEqual(await idsFor(ADA), ['billing:deploy']);
+    assert.deepEqual(await idsFor(GRACE), []);
   });
 });

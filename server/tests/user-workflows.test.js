@@ -36,7 +36,7 @@ const { bootstrapStorage, shutdownStorageBootstrap } = await import('../storage/
 const { resolveGroupInheritance } = await import('../utils/authorization.js');
 const { locateConfigFile } = await import('../utils/configFileLocation.js');
 const { isUserWorkflowId } = await import('../services/userWorkflows/UserWorkflowRepository.js');
-const { deniedCapabilities, structuralProblems } =
+const { actionToolsFor, deniedCapabilities, structuralProblems } =
   await import('../services/userWorkflows/userWorkflowCapabilities.js');
 const { userWorkflowSettings } = await import('../services/userWorkflows/userWorkflowSettings.js');
 const {
@@ -143,6 +143,7 @@ const route = {
   create: handlersFor('post', '/api/user-workflows'),
   settings: handlersFor('get', '/api/user-workflows/settings'),
   targets: handlersFor('get', '/api/user-workflows/share-targets'),
+  actions: handlersFor('get', '/api/user-workflows/actions'),
   get: handlersFor('get', '/api/user-workflows/:workflowId'),
   update: handlersFor('put', '/api/user-workflows/:workflowId'),
   remove: handlersFor('delete', '/api/user-workflows/:workflowId'),
@@ -551,6 +552,58 @@ describe('what the steps may use', () => {
     await getWorkflowEngineV2().settled?.(res.body.executionId);
     const runs = await getExecutionRegistry().getByUser(GRACE.id);
     assert.ok(runs.some(run => run.executionId === res.body.executionId));
+  });
+});
+
+describe('the actions an Action step may name', () => {
+  const tool = (instanceId, action) => ({
+    id: `${instanceId}__${action}`,
+    name: action,
+    _integration: { instanceId, instanceLabel: instanceId, action }
+  });
+  const tools = [
+    tool('jira', 'search'),
+    tool('jira', 'create'),
+    tool('off', 'search'),
+    tool('ihub', 'ask_user'),
+    { id: 'write_memory', name: 'Write memory' }
+  ];
+  const catalog = {
+    models: [],
+    installations: [
+      { id: 'jira', definition: 'jira', enabled: true },
+      { id: 'off', definition: 'off', enabled: false },
+      { id: 'ihub', definition: 'ihub', enabled: true }
+    ]
+  };
+  const settings = userWorkflowSettings({
+    userWorkflows: {
+      capabilities: {
+        integrations: [
+          { id: 'jira', actions: ['search'] },
+          { id: 'off', actions: ['search'] }
+        ]
+      }
+    }
+  });
+  const idsFor = integrations =>
+    actionToolsFor(tools, {
+      user: { ...ADA, permissions: { integrations: new Set(integrations) } },
+      settings,
+      catalog
+    }).map(entry => entry.id);
+
+  it('lists what the installation allows, is switched on and the person may use', () => {
+    assert.deepEqual(idsFor(['*']), ['jira__search']);
+    assert.deepEqual(idsFor([]), []);
+  });
+
+  it('is closed to a person who may hold no personal workflow', async () => {
+    assert.equal((await drive(route.actions, { user: ANONYMOUS })).statusCode, 403);
+    const res = await drive(route.actions, { user: ADA });
+    assert.equal(res.statusCode, 200);
+    assert.ok(Array.isArray(res.body.items));
+    assert.ok(res.body.items.every(entry => entry.integration.instanceId === 'jira'));
   });
 });
 

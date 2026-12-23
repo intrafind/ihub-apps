@@ -80,6 +80,12 @@
       "removal": null
     },
     {
+      "path": "services/guardrails/detectors/modelCheck.js",
+      "rules": ["role user"],
+      "reason": "A guardrail's model check (#4435): its own classifier call, not a run. The user message carries only the text to check, fenced between markers with a random delimiter, so the checking model reads it as data; the rule and the answer format are in the system message. No one's voice enters a run.",
+      "removal": null
+    },
+    {
       "path": "services/routing/routingAdmin.js",
       "rules": ["role user"],
       "reason": "The admin's trial of the routing: the sample text is shaped as one message so the level and route checks read it as they read a chat; it is never sent to a model or stored.",

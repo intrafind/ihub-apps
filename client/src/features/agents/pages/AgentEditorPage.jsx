@@ -15,6 +15,8 @@ import {
   fetchModels,
   fetchProvidedAgent,
   fetchProvidedAgentGroups,
+  fetchProvidedAgentMemory,
+  saveProvidedAgentMemory,
   fetchIdentityGroups,
   updateAgent,
   updateProvidedAgent
@@ -36,6 +38,7 @@ import AgentIdentitySection, {
 } from '../components/AgentIdentitySection';
 import UnattendedConsentCard from '../components/UnattendedConsentCard';
 import AgentLessonsPanel from '../components/AgentLessonsPanel';
+import AgentMemoryPanel from '../components/AgentMemoryPanel';
 import { AGENT_LEARNING_FEATURE } from '../../../../../shared/agentLearning.js';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import { errorMessage } from '../../tasks/utils/taskFormat';
@@ -61,12 +64,14 @@ const EMPTY = {
   webSearch: false,
   upload: false,
   skills: false,
+  chosenSkills: [],
   earlierChats: true,
   integrations: [],
   projects: [],
   mode: 'free',
   procedure: null,
   planApproval: { ...DEFAULT_PLAN_APPROVAL },
+  memoryScope: 'personal',
   groups: [],
   userSettableFields: [],
   ...identityFormOf(null)
@@ -102,6 +107,7 @@ function formOf(agent) {
     webSearch: agent.tools?.webSearch === true,
     upload: agent.tools?.upload === true,
     skills: agent.skills === true,
+    chosenSkills: Array.isArray(agent.tools?.skills) ? agent.tools.skills : [],
     // On unless it was switched off, also for an agent saved before the setting existed.
     earlierChats: agent.tools?.earlierChats !== false,
     integrations: Array.isArray(agent.tools?.integrations) ? agent.tools.integrations : [],
@@ -109,6 +115,7 @@ function formOf(agent) {
     mode: ['fixed', 'planned'].includes(agent.mode) ? agent.mode : 'free',
     procedure: agent.procedure || null,
     planApproval: { ...DEFAULT_PLAN_APPROVAL, ...agent.planApproval },
+    memoryScope: agent.memoryScope === 'shared' ? 'shared' : 'personal',
     groups: Array.isArray(agent.access?.groups) ? agent.access.groups.map(group => group.id) : [],
     userSettableFields: Array.isArray(agent.userSettableFields) ? agent.userSettableFields : [],
     ...identityFormOf(agent)
@@ -129,6 +136,7 @@ function contentOf(form, agent) {
       upload: form.upload,
       integrations: form.integrations,
       projects: form.projects,
+      skills: form.chosenSkills,
       // Only "off" is stored, as on the server.
       earlierChats: form.earlierChats ? undefined : false
     },
@@ -137,8 +145,52 @@ function contentOf(form, agent) {
     // A fixed agent follows one workflow at the version chosen here.
     procedure: form.mode === 'fixed' ? form.procedure : null,
     // A planned agent keeps how its plans are approved.
-    planApproval: form.mode === 'planned' ? form.planApproval : null
+    planApproval: form.mode === 'planned' ? form.planApproval : null,
+    memoryScope: form.memoryScope === 'shared' ? 'shared' : 'personal'
   };
+}
+
+/**
+ * Whose memory a chat with the agent starts from: each person's own, or one
+ * memory everyone reads and only the owner (for a provided agent, its
+ * publishers) changes.
+ */
+function MemoryScopeChoice({ form, setForm, baseId, provided }) {
+  const { t } = useTranslation();
+  const name = `${baseId}-memory-scope`;
+  return (
+    <fieldset className="space-y-2" data-testid="agent-memory-scope">
+      <legend className="block text-sm font-medium text-fg">
+        {t('agents.editor.memoryScope.label')}
+      </legend>
+      {['personal', 'shared'].map(scope => {
+        const radioId = `${name}-${scope}`;
+        const hintKey = scope === 'shared' && provided ? 'sharedHintProvided' : `${scope}Hint`;
+        return (
+          <div key={scope} className="flex items-start gap-2 text-sm text-fg">
+            <input
+              id={radioId}
+              type="radio"
+              name={name}
+              value={scope}
+              checked={form.memoryScope === scope}
+              onChange={() => setForm(prev => ({ ...prev, memoryScope: scope }))}
+              aria-describedby={`${radioId}-hint`}
+              className="mt-1"
+            />
+            <div>
+              <label htmlFor={radioId} className="font-medium">
+                {t(`agents.editor.memoryScope.${scope}`)}
+              </label>
+              <p id={`${radioId}-hint`} className="text-fg-muted">
+                {t(`agents.editor.memoryScope.${hintKey}`)}
+              </p>
+            </div>
+          </div>
+        );
+      })}
+    </fieldset>
+  );
 }
 
 /**
@@ -863,8 +915,14 @@ export default function AgentEditorPage({ provided = false }) {
                       onRetry={() => setModelsAttempt(value => value + 1)}
                     />
                   )}
+                  <MemoryScopeChoice
+                    form={form}
+                    setForm={setForm}
+                    baseId={baseId}
+                    provided={provided}
+                  />
                 </EditorCard>
-                <AgentToolsSection form={form} set={set} />
+                <AgentToolsSection form={form} set={set} provided={provided} />
               </div>
             </div>
 
@@ -896,6 +954,25 @@ export default function AgentEditorPage({ provided = false }) {
               </div>
             </div>
           </form>
+        )}
+        {/* The memory everyone reads when a provided agent's memory is shared. */}
+        {provided && agent && !loading && agent.memoryScope === 'shared' && (
+          <section
+            className="mt-8 space-y-2"
+            aria-labelledby={`${baseId}-shared-memory`}
+            data-testid="provided-agent-memory"
+          >
+            <h2 id={`${baseId}-shared-memory`} className="text-base font-semibold text-fg">
+              {t('admin.agentEditor.memory.title')}
+            </h2>
+            <AgentMemoryPanel
+              key={agent.id}
+              agentId={agent.id}
+              load={fetchProvidedAgentMemory}
+              store={saveProvidedAgentMemory}
+              hint={t('admin.agentEditor.memory.hint')}
+            />
+          </section>
         )}
         {/* A provided agent's lessons, decided by its publishers (feature `agentLearning`). */}
         {provided && agent && !loading && features.isEnabled(AGENT_LEARNING_FEATURE, false) && (

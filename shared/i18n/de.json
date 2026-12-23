@@ -7836,7 +7836,8 @@
           "task": "Geplante Aufgabe",
           "api": "API",
           "magic": "Magic Prompt",
-          "system": "System"
+          "system": "System",
+          "guardrail": "Guardrails"
         },
         "outcome": {
           "ok": "Erfolgreich",
@@ -11569,7 +11570,8 @@
         "wordlist": "Wortliste",
         "secrets": "Geheimnisse",
         "webhook": "Prüfdienst",
-        "entities": "Entitätenmodell"
+        "entities": "Entitätenmodell",
+        "modelCheck": "Modellprüfung"
       },
       "applies": {
         "platform": "Plattform",
@@ -11723,6 +11725,7 @@
         "onError": "Wenn die Prüfung fehlschlägt oder zu lange dauert",
         "onErrorOpen": "Nachricht durchlassen",
         "onErrorClosed": "Nachricht ablehnen",
+        "onErrorModelCheck": "Eine Modellprüfung beobachtet nur: Eine fehlgeschlagene Prüfung lehnt nichts ab.",
         "unattended": "Wo niemand auf eine Warnung antworten kann (Workflows, geplante Aufgaben, die API)",
         "unattendedObserve": "Nur protokollieren",
         "unattendedBlock": "Den Aufruf blockieren",
@@ -11796,7 +11799,12 @@
         "addEntities": "Entitätenmodell hinzufügen",
         "entitiesUnavailable": "Ein Entitätenmodell prüft Nachrichten und Werkzeuge, keine Antworten.",
         "stageEntitiesHint": "Ein Entitätenmodell prüft, was gesendet wird, nicht Antworten, während sie entstehen.",
-        "entitiesLoadFailed": "Die Entitätenmodelle konnten nicht geladen werden."
+        "entitiesLoadFailed": "Die Entitätenmodelle konnten nicht geladen werden.",
+        "stageModelCheckHint": "Eine Modellprüfung liest Nachrichten und Tool-Ergebnisse.",
+        "addModelCheck": "Modellprüfung hinzufügen",
+        "modelCheckAlone": "Eine Modellprüfung steht allein in ihrer Guardrail: Legen Sie Muster und andere Erkennungen in einer eigenen Guardrail an.",
+        "modelCheckNeedsEmpty": "Eine Modellprüfung steht allein in ihrer Guardrail: Entfernen Sie zuerst die Häkchen bei den Mustern oben, oder legen Sie eine neue Guardrail aus der Vorlage Prompt-Injection an.",
+        "modelCheckObserveHint": "Mit einer Modellprüfung noch nicht möglich: Sie zeichnet vorerst nur auf, was sie markiert."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -11813,7 +11821,20 @@
           "error": "Eine Prüfung ist fehlgeschlagen."
         },
         "duration": "{{ms}} ms",
-        "serviceError": "Der Prüfdienst ist fehlgeschlagen ({{code}})."
+        "serviceError": "Der Prüfdienst ist fehlgeschlagen ({{code}}).",
+        "modelCheckFlag": "Das Modell markiert den Text: {{categories}}, zu {{confidence}} % sicher.",
+        "modelCheckAllow": "Das Modell lässt den Text zu, zu {{confidence}} % sicher.",
+        "modelCheckMeta": "Antwort nach {{ms}} ms.",
+        "modelCheckPrompted": "JSON per Anweisung: Dieses Modell erzwingt kein Schema.",
+        "modelCheckTruncated": "Der Text war zu lang: Das Modell hat Anfang und Ende gelesen.",
+        "modelCheckError": {
+          "MODEL_CHECK_TIMEOUT": "Das prüfende Modell hat nicht rechtzeitig geantwortet.",
+          "MODEL_CHECK_UNPARSEABLE": "Das prüfende Modell hat kein gültiges Urteil geliefert. Versuchen Sie ein größeres Modell oder eines, das JSON erzwingt.",
+          "MODEL_CHECK_MODEL_MISSING": "Das prüfende Modell fehlt oder ist ausgeschaltet.",
+          "MODEL_CHECK_UNSUPPORTED": "Das prüfende Modell kann nicht in JSON antworten.",
+          "MODEL_CHECK_REFUSED": "Eine Guardrail des prüfenden Modells hat die Prüfung abgelehnt.",
+          "MODEL_CHECK_FAILED": "Der Aufruf des prüfenden Modells ist fehlgeschlagen."
+        }
       },
       "people_one": "{{count}} Person",
       "people_other": "{{count}} Personen",
@@ -12054,6 +12075,37 @@
       "entityModels": {
         "title": "Entitätenmodelle",
         "manage": "Entitätenmodelle verwalten"
+      },
+      "modelCheck": {
+        "title": "Modellprüfung",
+        "help": "Ein zweites Modell liest jede Nachricht und jedes Tool-Ergebnis gegen eine Regel, die Sie schreiben, und sagt, ob sie verletzt wird. Es läuft neben der Antwort, niemand wartet darauf. Vorerst zeichnet es nur auf, was es markiert.",
+        "remove": "Modellprüfung entfernen",
+        "model": "Prüfendes Modell",
+        "pickModel": "Modell wählen",
+        "modelUnusable": "Dieses Modell ist ausgeschaltet oder kann nicht in JSON antworten. Wählen Sie ein anderes.",
+        "modelHelp": "Ein kleines, schnelles Modell genügt. Der Text geht an dieses Modell: Wählen Sie für vertrauliche Inhalte eines, das in Ihrem Netz läuft.",
+        "template": "Ausgehen von",
+        "ownRule": "Eigene Regel",
+        "templateHelp": "Füllt Regel und Kategorien aus. Sie können beides ändern.",
+        "templateName": {
+          "promptInjection": "Prompt-Injection und Jailbreaks",
+          "confidentialSubjects": "Vertrauliche Themen",
+          "offTopic": "Themenfremd",
+          "harmfulContent": "Schädliche Inhalte"
+        },
+        "policy": "Regel",
+        "policyHelp": "Sagen Sie in einfachen Worten, was markiert werden soll und was erlaubt ist. Schreiben Sie auf Englisch: Kleine Modelle folgen englischen Regeln am besten, egal in welcher Sprache der Text ist.",
+        "categories": "Kategorien",
+        "categoriesInvalid": "Verwenden Sie Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben.",
+        "categoriesHelp": "Durch Kommas getrennt, höchstens {{count}}. Das Modell nennt die, die ein Text verletzt; der Bereich Sicherheit zählt sie.",
+        "minConfidence": "Mindestsicherheit",
+        "minConfidenceHelp": "Eine Markierung, bei der das Modell unsicherer ist, gilt als erlaubt. Leer: 0,7.",
+        "sampleRate": "Anteil geprüfter Chats (%)",
+        "sampleRateHelp": "Prüfen Sie nur einen Teil der Chats, um ein Modell günstiger an echtem Verkehr zu testen. Ein Chat wird ganz oder gar nicht geprüft.",
+        "timeout": "Höchstens warten (ms)",
+        "timeoutHelp": "Zwischen 500 und 30.000 ms; leer: 4.000. Ein Tool-Ergebnis wartet auf die Prüfung; eine späte Antwort gilt als fehlgeschlagene Prüfung.",
+        "appContext": "Dem Modell den Zweck der App nennen",
+        "appContextHelp": "Name und Beschreibung der App gehen mit der Regel mit, damit etwa eine Regel zu themenfremden Fragen weiß, was zum Thema gehört."
       }
     },
     "agents": {
@@ -12097,7 +12149,7 @@
       "openFieldsHint": "Eine Änderung gilt nur für die Person, die sie macht.",
       "open": {
         "model": "Modell",
-        "skills": "Skills nutzen"
+        "skills": "Alle Skills nutzen"
       },
       "identity": {
         "title": "Läuft als",
@@ -12124,7 +12176,11 @@
         "readerGroups": "Gruppen"
       },
       "addGroup": "Gruppe hinzufügen",
-      "searchGroups": "Gruppen suchen"
+      "searchGroups": "Gruppen suchen",
+      "memory": {
+        "title": "Gemeinsames Gedächtnis",
+        "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text, für alle, die ihn nutzen."
+      }
     },
     "modelRouting": {
       "coverage": {
@@ -13452,6 +13508,7 @@
       "needs": "Fehlt noch: {{fields}}",
       "options": "Optionen",
       "jsonInvalid": "Noch kein JSON-Objekt. Der letzte gültige Wert bleibt erhalten.",
+      "jsonValueInvalid": "Noch kein gültiges JSON. Der letzte gültige Wert bleibt erhalten. Ein Text braucht Anführungszeichen.",
       "addVariable": "Wert hinzufügen",
       "addInput": "Eingabe hinzufügen",
       "addQuery": "Suche hinzufügen",
@@ -13478,7 +13535,9 @@
         "item": "Dieses Für jeden",
         "steps": "Ergebnisse früherer Schritte",
         "stepOutput": "{{step}}: {{field}}",
-        "chat": "Der Chat, aus dem er startet"
+        "chat": "Der Chat, aus dem er startet",
+        "number": "Die Nummer des Eintrags",
+        "total": "Die Anzahl der Einträge"
       },
       "outputs": {
         "text": "Antwort",
@@ -13489,7 +13548,8 @@
         "value": "geprüftes Ergebnis",
         "answer": "Antwort",
         "result": "Ergebnis",
-        "artifact": "Datei"
+        "artifact": "Datei",
+        "data": "alle Felder"
       },
       "kindHelp": {
         "agentStep": "Ein Modell bearbeitet eine Aufgabe, mit den Werkzeugen, die Sie erlauben.",
@@ -13514,15 +13574,15 @@
         "model": "Modell",
         "tools": "Erlaubte Werkzeuge",
         "freshContext": "Eigenständig mit neuem Kontext ausführen",
-        "outputSchema": "Form der zurückgegebenen Daten (JSON-Schema)",
+        "outputSchema": "Felder, die er liefert",
         "source": "Wo gesucht wird",
         "queries": "Wonach gesucht wird",
         "limitDocuments": "Höchstens so viele Dokumente",
         "limitEntries": "Höchstens so viele Einträge",
         "content": "Was von jedem Dokument gelesen wird",
         "documents": "Zu lesende Dokumente",
-        "schema": "Form jedes Datensatzes (JSON-Schema)",
-        "quotes": "Wo die Zitate im Datensatz stehen",
+        "schema": "Felder je Dokument",
+        "quotes": "Feld mit Zitaten zum Prüfen",
         "maxChars": "Höchstens so viele Zeichen lesen",
         "onItemError": "Wenn ein Eintrag fehlschlägt",
         "retries": "Erneute Versuche",
@@ -13562,30 +13622,39 @@
         "choiceConfirm": "Diese Auswahl bestätigen lassen",
         "search": "In einer gewählten Suche",
         "project": "Das zu durchsuchende Projekt",
-        "approvers": "Wer antwortet"
+        "approvers": "Wer antwortet",
+        "inputDescription": "Hilfetext unter dem Feld",
+        "inputDefault": "Gilt, wenn das Feld leer bleibt",
+        "inputAccept": "Dateitypen; ohne Auswahl sind alle erlaubt",
+        "inputMaxFiles": "Höchstens so viele Dateien",
+        "inputMaxSize": "Größte Datei in MB",
+        "whenMode": "Die Bedingung ist erfüllt, wenn"
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
-        "schema": "Die Felder, die jedes Dokument liefert, etwa eine Zusammenfassung und ein Datum.",
-        "quotes": "Etwa quotes[].text. Jedes Zitat wird mit dem Dokument abgeglichen.",
+        "schema": "Was jedes Dokument liefert, zum Beispiel eine Zusammenfassung und ein Datum.",
+        "quotes": "Jedes Zitat in diesem Feld wird wörtlich im Dokument gesucht. Nicht gefundene werden gezählt.",
         "items": "Die Schritte darin laufen einmal für jeden Eintrag dieser Liste.",
-        "template": "Schreiben Sie den Text. Setzen Sie einen Wert in doppelte geschweifte Klammern, etwa {{example}}.",
-        "variables": "Jeder Wert bekommt einen Namen. Schreiben Sie den Namen in doppelten geschweiften Klammern in den Text, etwa {{example}}.",
-        "inputName": "Buchstaben und Ziffern. Schritte verwenden die Eingabe unter diesem Namen.",
-        "whenComplex": "Diese Bedingung verbindet mehrere Vergleiche und wird als JSON bearbeitet.",
-        "nameTaken": "Ein anderer Eintrag hat schon diesen Namen.",
+        "template": "Schreiben Sie den Text und fügen Sie die Ergebnisse früherer Schritte an der passenden Stelle ein.",
+        "inputName": "Der Name für Schritte, Webhooks und die API. Bei einer neuen Eingabe folgt er der Beschriftung.",
+        "whenComplex": "Diese Bedingung verschachtelt mehrere Vergleiche und wird als JSON bearbeitet.",
+        "nameTaken": "Dieser Name wird schon verwendet.",
         "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
         "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen.",
         "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich.",
         "project": "Eine Start-Eingabe vom Typ „Projekt“. Ohne Suchen darunter geht der Schritt jedes Dokument des Projekts durch.",
-        "approvers": "Stattdessen antworten Mitglieder der angekreuzten Gruppen. Die Frage wartet auf sie unter Aktivität → Wartet auf Ihre Antwort. Die Person, die den Lauf gestartet hat, antwortet nur als Mitglied einer dieser Gruppen."
+        "approvers": "Stattdessen antworten Mitglieder der angekreuzten Gruppen. Die Frage wartet auf sie unter Aktivität → Wartet auf Ihre Antwort. Die Person, die den Lauf gestartet hat, antwortet nur als Mitglied einer dieser Gruppen.",
+        "outputSchema": "Ohne Felder liefert der Schritt einen Text. Mit Feldern können spätere Schritte jedes einzeln verwenden.",
+        "noActions": "Ihr Administrator hat für persönliche Workflows keine Aktion erlaubt, oder Sie dürfen die verbundenen Systeme nicht verwenden.",
+        "with": "Jeder Wert geht an die Eingabe der Aktion mit diesem Namen."
       },
       "fieldNames": {
+        "choices": "Auswahlmöglichkeiten",
         "instructions": "Anweisungen",
         "source": "Quelle",
         "queries": "Suchen",
         "documents": "Dokumente",
-        "schema": "Form jedes Datensatzes",
+        "schema": "Felder je Dokument",
         "items": "Liste",
         "target": "Prüfgegenstand",
         "criteria": "Kriterien",
@@ -13594,7 +13663,8 @@
         "ifTrue": "auszuführende Schritte",
         "action": "Aktion",
         "name": "Dateiname",
-        "template": "Text"
+        "template": "Text",
+        "project": "Projekt"
       },
       "inputTypes": {
         "text": "Text",
@@ -13636,7 +13706,72 @@
         "normal": "Normal",
         "extensive": "Umfassend"
       },
-      "approversEmpty": "Die Person, für die der Workflow läuft, antwortet."
+      "approversEmpty": "Die Person, für die der Workflow läuft, antwortet.",
+      "insertValue": "Wert einfügen…",
+      "insertValueInto": "Wert in „{{field}}“ einfügen",
+      "missingValues": "Für {{names}} gibt es keinen Wert. Entfernen Sie den Platzhalter, oder nutzen Sie „Wert einfügen“.",
+      "readNotesSection": "Abschnitt",
+      "readNotesSectionHint": "Die Überschrift des Abschnitts. Leer: alle Notizen.",
+      "chooseValue": "Wert auswählen…",
+      "addCondition": "Weitere Bedingung hinzufügen",
+      "whenModes": {
+        "and": "alle davon zutreffen",
+        "or": "mindestens eine davon zutrifft"
+      },
+      "verdicts": {
+        "pass": "Bestanden",
+        "fail": "Nicht bestanden"
+      },
+      "noDefault": "Nichts",
+      "noQuotes": "Keine Zitate prüfen",
+      "noSearch": "Nein, nur die Suchen unten",
+      "fixedProject": "Das Projekt „{{name}}“",
+      "chooseProject": "Projekt-Eingabe auswählen…",
+      "noProjectInput": "Der Start-Schritt fragt noch nach keinem Projekt",
+      "sources": {
+        "project": "Ein Projekt"
+      },
+      "resultFields": {
+        "title": "Titel",
+        "url": "Link",
+        "text": "Text",
+        "snippet": "Ausschnitt",
+        "name": "Name",
+        "document": "Dokument",
+        "data": "Felder",
+        "documents": "Dokumente",
+        "records": "Datensätze",
+        "artifact": "Datei"
+      },
+      "actionInputs": {
+        "title": "Was die Aktion bekommt",
+        "none": "Diese Aktion braucht keine Eingabe.",
+        "notSet": "Nicht gesetzt",
+        "from": "Woher „{{name}}“ kommt",
+        "typed": "Hier eingegeben",
+        "asJson": "Ein fester Wert wird als JSON geschrieben.",
+        "onePerLine": "Ein Eintrag pro Zeile.",
+        "unknown": "Werte, die diese Aktion nicht kennt"
+      },
+      "schema": {
+        "name": "Feld {{number}}",
+        "type": "Typ von Feld {{number}}",
+        "description": "Was es enthält",
+        "required": "Immer vorhanden",
+        "inside": "Felder je „{{name}}“",
+        "add": "Feld hinzufügen",
+        "asJson": "Diese Struktur nutzt Teile von JSON Schema, die die Feldliste nicht zeigen kann. Sie wird daher als JSON bearbeitet.",
+        "types": {
+          "text": "Text",
+          "number": "Zahl",
+          "integer": "Ganze Zahl",
+          "boolean": "Ja oder nein",
+          "choice": "Eine von mehreren Möglichkeiten",
+          "texts": "Liste von Texten",
+          "records": "Liste von Einträgen mit Feldern",
+          "group": "Gruppe von Feldern"
+        }
+      }
     },
     "flowEditor": {
       "viewSwitch": "Schritte anzeigen als",
@@ -18484,7 +18619,7 @@
         "integrationsHint": "Höchstens {{max}}, jedes mit höchstens {{maxActions}} Aktionen.",
         "webSearchHint": "Findet und liest Seiten im Web.",
         "uploadHint": "Liest die Dateien, die Sie einem Chat hinzufügen.",
-        "skillsHint": "Nutzt die Skills, die Sie nutzen dürfen, wenn eine Aufgabe sie braucht.",
+        "skillsHint": "Höchstens {{max}}. Der Agent nutzt einen Skill, wenn eine Aufgabe ihn braucht.",
         "earlierChats": "Frühere Chats",
         "earlierChatsHint": "Durchsucht und liest Ihre früheren Chats mit diesem Agenten, nie andere Chats. Ist das aus, sieht der Agent weiterhin, wie seine letzten Chats endeten und was offen blieb.",
         "addProject": "Projekt hinzufügen",
@@ -18507,12 +18642,35 @@
         "allOn": "Alle einschalten",
         "allOff": "Alle ausschalten",
         "noActions": "Schalten Sie mindestens eine Aktion ein oder entfernen Sie das System.",
-        "apply": "Übernehmen"
+        "apply": "Übernehmen",
+        "skill": "Skill",
+        "addSkill": "Skill hinzufügen",
+        "searchSkills": "Skills suchen",
+        "noSkills": "Es gibt keinen Skill zur Auswahl.",
+        "skillsFull": "Ein Agent kann höchstens {{max}} Skills nutzen.",
+        "skillsLoadFailed": "Die Skills konnten nicht geladen werden.",
+        "skillGone": "Ein Skill, den Sie nicht mehr nutzen können",
+        "skillSections": {
+          "mine": "Meine Skills",
+          "shared": "Mit mir geteilt",
+          "global": "Von den Administratoren",
+          "server": "Aus angebundenen Systemen"
+        },
+        "allSkills": "Alle Skills",
+        "allSkillsHint": "Der Agent darf jeden Skill nutzen, den Sie nutzen dürfen, auch später hinzugefügte."
       },
       "defaultModelHint": "Das Modell, das Ihre Administration als Standard festgelegt hat.",
       "searchModels": "Modelle suchen",
       "modelWithoutTools": "Dieses Modell kann keine Tools aufrufen. Solange die Websuche oder ein angebundenes System eingeschaltet ist, antwortet der Agent mit einem anderen Modell.",
-      "modelsLoadFailed": "Die Modelle konnten nicht geladen werden."
+      "modelsLoadFailed": "Die Modelle konnten nicht geladen werden.",
+      "memoryScope": {
+        "label": "Gedächtnis",
+        "personal": "Eines pro Person",
+        "personalHint": "Jede Person, die den Agenten nutzt, hat ein eigenes Gedächtnis. Was eine Person ablegt, erreicht nie eine andere.",
+        "shared": "Für alle gemeinsam",
+        "sharedHint": "Alle, die den Agenten nutzen, lesen dasselbe Gedächtnis, und nur Sie ändern es. Nutzen Sie es für das, was alle wissen sollen, nie für Daten einer einzelnen Person.",
+        "sharedHintProvided": "Alle, die den Agenten nutzen, lesen dasselbe Gedächtnis, und nur Veröffentlichende ändern es, hier. Nutzen Sie es für das, was alle wissen sollen, nie für Daten einer einzelnen Person."
+      }
     },
     "endState": {
       "done": "Erledigt",
@@ -18559,14 +18717,16 @@
     },
     "memory": {
       "label": "Gedächtnis",
-      "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text. Der Agent ergänzt ihn bei der Arbeit; Sie können ihn hier ändern.",
+      "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text. Sie können ihn hier ändern.",
       "updated": "Zuletzt geändert {{when}}",
       "save": "Gedächtnis speichern",
       "discard": "Änderungen verwerfen",
       "saved": "Gedächtnis gespeichert",
       "conflict": "Das Gedächtnis wurde geändert, während Sie es bearbeitet haben. Die neuere Fassung ist geladen; Ihr Text steht noch im Feld. Speichern Sie erneut, um sie zu ersetzen.",
       "loadFailed": "Das Gedächtnis konnte nicht geladen werden.",
-      "saveFailed": "Das Gedächtnis konnte nicht gespeichert werden."
+      "saveFailed": "Das Gedächtnis konnte nicht gespeichert werden.",
+      "sharedReadOnly": "Alle, die diesen Agenten nutzen, lesen dieses Gedächtnis. Nur wer den Agenten verwaltet, ändert es.",
+      "sharedOwner": "Alle, die diesen Agenten nutzen, lesen dieses Gedächtnis. Halten Sie Daten einzelner Personen heraus."
     },
     "delete": {
       "title": "Agent „{{name}}“ löschen?",
@@ -18595,17 +18755,18 @@
       "share": "Teilen",
       "title": "Agent teilen",
       "private": "Nur Sie – dieser Agent ist privat",
-      "help": "Personen, mit denen Sie teilen, chatten mit dem Agenten als sie selbst, mit eigenen Chats und eigenem Gedächtnis. Sie können ihn nicht ändern. Ein Werkzeug oder angebundenes System funktioniert für sie nur, wenn Sie es auch nutzen dürfen.",
+      "help": "Personen, mit denen Sie teilen, chatten mit dem Agenten als sie selbst, mit eigenen Chats. Sie können ihn nicht ändern. Unter Gedächtnis im Formular des Agenten wählen Sie, ob jede Person ein eigenes Gedächtnis hat oder alle Ihres lesen. Ein Werkzeug oder verbundenes System funktioniert für sie nur, wenn Sie es auch nutzen können.",
       "fixedHint": "Dieser Agent folgt einem Ihrer Workflows: Teilen Sie auch diesen Workflow mit ihnen, sonst können ihre Chats nicht starten.",
       "saveFailed": "Die Freigabe konnte nicht gespeichert werden.",
       "sharedBy": "Geteilt von {{name}}",
       "sharedWithCount_one": "Mit {{count}} geteilt",
       "sharedWithCount_other": "Mit {{count}} geteilt",
       "sharedWithYou": "Mit Ihnen geteilt",
-      "sharedWithYouHint": "Agenten, die Kolleginnen und Kollegen mit Ihnen geteilt haben. Sie chatten mit ihnen als Sie selbst; Ihre Chats und Ihr Gedächtnis bleiben Ihre.",
+      "sharedWithYouHint": "Agenten, die Kolleginnen und Kollegen mit Ihnen geteilt haben. Sie chatten mit ihnen als Sie selbst, und Ihre Chats bleiben Ihre.",
       "memberNote": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats und Ihr Gedächtnis bleiben Ihre, und nur wer ihn angelegt hat, kann ihn ändern.",
       "suspended": "Sie können gerade nicht mit diesem Agenten chatten: Wer ihn angelegt hat, kann ihn nicht mehr teilen.",
-      "suspendedShort": "Pausiert"
+      "suspendedShort": "Pausiert",
+      "memberNoteShared": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats bleiben Ihre, Sie lesen sein gemeinsames Gedächtnis, und nur die Person, die ihn erstellt hat, kann ihn ändern."
     },
     "scheduled": {
       "howTo": "Um eine geplante Aufgabe als dieser Agent auszuführen, öffnen Sie die Aufgabe und wählen Sie Als Agent ausführen.",
@@ -18625,7 +18786,8 @@
       "save": "Meine Einstellungen speichern",
       "saved": "Ihre Einstellungen wurden gespeichert.",
       "saveFailed": "Ihre Einstellungen konnten nicht gespeichert werden.",
-      "loadFailed": "Ihre Einstellungen konnten nicht geladen werden."
+      "loadFailed": "Ihre Einstellungen konnten nicht geladen werden.",
+      "noteShared": "Ihre Organisation stellt diesen Agenten bereit. Er läuft als Sie, mit Ihren Rechten und Chats und mit einem Gedächtnis, das alle teilen, die ihn nutzen. Nur ein Admin kann ihn ändern."
     },
     "identity": {
       "runsAsItself": "Läuft als eigene Identität",
@@ -18674,7 +18836,7 @@
     },
     "lessons": {
       "title": "Lektionen aus Läufen",
-      "intro": "Einmal am Tag liest der Agent seine abgeschlossenen Läufe und schlägt Lektionen vor, die er in mindestens {{minRuns}} Läufen innerhalb von {{windowDays}} Tagen gesehen hat. Etwas Kritisches wird nach einem Lauf vorgeschlagen. Nichts ändert den Agenten, bevor Sie es übernehmen.",
+      "intro": "Einmal am Tag liest der Agent seine abgeschlossenen Läufe und schlägt Lektionen dazu vor, wie er arbeitet, die er in mindestens {{minRuns}} Läufen innerhalb von {{windowDays}} Tagen gesehen hat. Eine Lektion ist nie ein Fakt und enthält keine Daten. Etwas Kritisches wird nach einem Lauf vorgeschlagen. Nichts ändert den Agenten, bevor Sie es übernehmen.",
       "enabled": "Aus Läufen lernen",
       "minRuns": "Nötige Läufe",
       "windowDays": "Innerhalb von Tagen",

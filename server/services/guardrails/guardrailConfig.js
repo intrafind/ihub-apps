@@ -15,7 +15,11 @@
 import configCache from '../../configCache.js';
 import { warmUpEntityModels } from './detectors/entities/entityDetection.js';
 import { expandUserGroups } from '../../utils/groupInheritance.js';
-import { DEFAULT_SCOPE, TOOL_STAGES } from '../../../shared/guardrails/kinds.js';
+import {
+  DEFAULT_SCOPE,
+  TOOL_STAGES,
+  isModelCheckGuardrail
+} from '../../../shared/guardrails/kinds.js';
 import { toolPatternMatches } from '../../../shared/toolRules.js';
 import {
   appliesBeyondTools,
@@ -30,7 +34,8 @@ const DETECTOR_COST = Object.freeze({
   wordlist: 2,
   regex: 3,
   entities: 8,
-  webhook: 10
+  webhook: 10,
+  modelCheck: 11
 });
 
 /**
@@ -146,6 +151,9 @@ export function appliesTo(
  * @param {string|null} [call.modelId]
  * @param {string|null} [call.toolId] - The tool's rule id, at a tool stage
  * @param {Object[]} [call.guardrails] - Defaults to {@link getCompiledGuardrails}
+ * @param {'exclude'|'include'|'only'} [call.modelChecks='exclude'] - Model-check guardrails
+ *   (#4435) run beside the model call (`startModelChecks`) and at tool results, not in the
+ *   chain, the chat's check before a turn, masking or the browser: left out unless asked for
  * @returns {Object[]}
  */
 export function resolveApplicable({
@@ -154,16 +162,18 @@ export function resolveApplicable({
   appId = null,
   modelId = null,
   toolId = null,
-  guardrails = getCompiledGuardrails()
+  guardrails = getCompiledGuardrails(),
+  modelChecks = 'exclude'
 }) {
   const groups = [...expandUserGroups(user?.groups)];
   const tool = TOOL_STAGES.includes(stage) ? String(toolId ?? '') : null;
-  return guardrails.filter(
-    guardrail =>
-      guardrail.enabled &&
-      guardrail.stages.includes(stage) &&
-      appliesTo(guardrail, { groups, appId, modelId, toolId: tool })
-  );
+  return guardrails.filter(guardrail => {
+    if (!guardrail.enabled || !guardrail.stages.includes(stage)) return false;
+    const modelCheck = isModelCheckGuardrail(guardrail);
+    if (modelChecks === 'exclude' && modelCheck) return false;
+    if (modelChecks === 'only' && !modelCheck) return false;
+    return appliesTo(guardrail, { groups, appId, modelId, toolId: tool });
+  });
 }
 
 /**

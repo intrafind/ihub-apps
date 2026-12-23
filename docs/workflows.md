@@ -88,7 +88,11 @@ Open **Admin → Workflows → New workflow** to build a workflow from steps. It
 - **Tools it may use** of an **Agent step**: select **Choose tools** and tick what the step may use. The list has a search. Tick an integration for all its actions, or open **Actions** and tick single ones.
 - **Web search** in that list lets the step search as an app with web search on: with the model's own search where its provider has one, else with the first search engine the person may use. The step can also open the pages it finds. A personal workflow names its search engine instead.
 - The file stores these tools as `jira` (all actions), `jira:search` (one action) and `web-search`.
-- **Action** of an **Action** step is a list of the actions of the installed integrations.
+- **Action** of an **Action** step is a list of the actions of the installed integrations. **What the action gets** then shows one field for each input of that action, with its description: a list where only some values are allowed, **Yes** or **No**, a number, a date or a text. A star marks what the action needs. **Where … comes from** switches a field from **Typed in here** to **Result of a step**.
+- **Insert a value…** above a text, such as the instructions of an Agent step or the text of a **Write result** step, puts the result of an earlier step where the cursor is. **Values it uses** below lists what the text uses.
+- **What the person starting it fills in**, in **Start**: write the label of an input, and the editor makes the internal name from it. Pick the type, and set a default value, a help text or the file types it takes. When you rename an input, the steps that use it follow.
+- **Fields it returns** of an **Agent step** and the fields of **Extract data** are rows with a name, a type and what the field holds. Later steps can use each field on its own.
+- **Condition** of a **Branch** compares a result with a value. Where the possible values are known, you pick one. **Add another condition** joins several: all of them must hold, or at least one.
 - Every **Write result** step at the top level is a result of the workflow: the run returns its file.
 - **Workflow** at the top sets the name, the description and **Sub-agents**: how much the Agent steps may hand to sub-agents (`delegation`).
 

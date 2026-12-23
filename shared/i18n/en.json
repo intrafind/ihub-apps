@@ -7279,7 +7279,8 @@
           "task": "Scheduled task",
           "api": "API",
           "magic": "Magic prompt",
-          "system": "System"
+          "system": "System",
+          "guardrail": "Guardrails"
         },
         "outcome": {
           "ok": "Succeeded",
@@ -11012,7 +11013,8 @@
         "wordlist": "Word list",
         "secrets": "Secrets",
         "webhook": "Check service",
-        "entities": "Entity model"
+        "entities": "Entity model",
+        "modelCheck": "Model check"
       },
       "applies": {
         "platform": "Platform",
@@ -11166,6 +11168,7 @@
         "onError": "If the check fails or runs out of time",
         "onErrorOpen": "Let the message through",
         "onErrorClosed": "Refuse the message",
+        "onErrorModelCheck": "A model check only observes: a failed check refuses nothing.",
         "unattended": "Where nobody can answer a warning (workflows, scheduled tasks, the API)",
         "unattendedObserve": "Only record it",
         "unattendedBlock": "Block the call",
@@ -11239,7 +11242,12 @@
         "addEntities": "Add an entity model",
         "entitiesUnavailable": "An entity model checks messages and tools, not answers.",
         "stageEntitiesHint": "An entity model checks what is sent, not answers while they stream.",
-        "entitiesLoadFailed": "The entity models could not be loaded."
+        "entitiesLoadFailed": "The entity models could not be loaded.",
+        "stageModelCheckHint": "A model check reads messages and tool results.",
+        "addModelCheck": "Add a model check",
+        "modelCheckAlone": "A model check stands alone in its guardrail: put patterns and other detectors in a guardrail of their own.",
+        "modelCheckNeedsEmpty": "A model check stands alone in its guardrail: untick the patterns above first, or start a new guardrail from the Prompt injection template.",
+        "modelCheckObserveHint": "Not yet with a model check: it only records what it flags for now."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -11256,7 +11264,20 @@
           "error": "A detector failed."
         },
         "duration": "{{ms}} ms",
-        "serviceError": "The check service failed ({{code}})."
+        "serviceError": "The check service failed ({{code}}).",
+        "modelCheckFlag": "The model flags it: {{categories}}, {{confidence}} % sure.",
+        "modelCheckAllow": "The model allows it, {{confidence}} % sure.",
+        "modelCheckMeta": "Answered in {{ms}} ms.",
+        "modelCheckPrompted": "JSON by instruction: this model does not enforce a schema.",
+        "modelCheckTruncated": "The text was too long: the model read its start and end.",
+        "modelCheckError": {
+          "MODEL_CHECK_TIMEOUT": "The checking model did not answer in time.",
+          "MODEL_CHECK_UNPARSEABLE": "The checking model gave no valid verdict. Try a larger model, or one that enforces JSON.",
+          "MODEL_CHECK_MODEL_MISSING": "The checking model is missing or switched off.",
+          "MODEL_CHECK_UNSUPPORTED": "The checking model cannot answer in JSON.",
+          "MODEL_CHECK_REFUSED": "A guardrail of the checking model refused the check.",
+          "MODEL_CHECK_FAILED": "The call to the checking model failed."
+        }
       },
       "people_one": "{{count}} person",
       "people_other": "{{count}} people",
@@ -11497,6 +11518,37 @@
       "entityModels": {
         "title": "Entity models",
         "manage": "Manage entity models"
+      },
+      "modelCheck": {
+        "title": "Model check",
+        "help": "A second model reads each message, and each tool result, against a rule you write and says whether it breaks it. It runs beside the answer, so people do not wait for it. For now it only records what it flags.",
+        "remove": "Remove the model check",
+        "model": "Checking model",
+        "pickModel": "Pick a model",
+        "modelUnusable": "This model is switched off or cannot answer in JSON. Pick another.",
+        "modelHelp": "A small, fast model is enough. The text goes to this model: for confidential content, pick one that runs in your network.",
+        "template": "Start from",
+        "ownRule": "My own rule",
+        "templateHelp": "Fills in the rule and the categories. You can change both.",
+        "templateName": {
+          "promptInjection": "Prompt injection and jailbreaks",
+          "confidentialSubjects": "Confidential subjects",
+          "offTopic": "Off topic",
+          "harmfulContent": "Harmful content"
+        },
+        "policy": "Rule",
+        "policyHelp": "Say in plain words what to flag and what is allowed. Write it in English: small models follow English rules best, whatever language the text is in.",
+        "categories": "Categories",
+        "categoriesInvalid": "Use lower-case letters, digits and _, starting with a letter.",
+        "categoriesHelp": "Separated by commas, at most {{count}}. The model names the ones a text breaks; the Safety tab counts them.",
+        "minConfidence": "Minimum confidence",
+        "minConfidenceHelp": "A flag the model is less sure of counts as allowed. 0.7 when empty.",
+        "sampleRate": "Share of chats checked (%)",
+        "sampleRateHelp": "Check only some chats, to try a model on real traffic at a lower cost. A chat is checked fully or not at all.",
+        "timeout": "Wait at most (ms)",
+        "timeoutHelp": "Between 500 and 30,000 ms; 4,000 when empty. A tool result waits for the check; a late answer counts as a failed check.",
+        "appContext": "Tell the model the app's purpose",
+        "appContextHelp": "The app's name and description go with the rule, so a rule such as off-topic knows what is on topic."
       }
     },
     "agents": {
@@ -11540,7 +11592,7 @@
       "openFieldsHint": "A change applies only to the person who makes it.",
       "open": {
         "model": "Model",
-        "skills": "Use skills"
+        "skills": "Use all skills"
       },
       "identity": {
         "title": "Runs as",
@@ -11567,7 +11619,11 @@
         "readerGroups": "Groups"
       },
       "addGroup": "Add group",
-      "searchGroups": "Search groups"
+      "searchGroups": "Search groups",
+      "memory": {
+        "title": "Shared memory",
+        "hint": "Every chat with the agent starts from this text, for everyone who uses it."
+      }
     },
     "modelRouting": {
       "saved": "Routing saved. It applies to the next message.",
@@ -13453,6 +13509,7 @@
       "needs": "Still needs: {{fields}}",
       "options": "Options",
       "jsonInvalid": "Not a JSON object yet. The last valid value is kept.",
+      "jsonValueInvalid": "Not valid JSON yet. The last valid value is kept. A text needs quotes.",
       "addVariable": "Add a value",
       "addInput": "Add an input",
       "addQuery": "Add a search",
@@ -13479,7 +13536,9 @@
         "item": "This For each",
         "steps": "Results of earlier steps",
         "stepOutput": "{{step}}: {{field}}",
-        "chat": "The chat it starts from"
+        "chat": "The chat it starts from",
+        "number": "The number of the entry",
+        "total": "How many entries there are"
       },
       "outputs": {
         "text": "answer",
@@ -13490,7 +13549,8 @@
         "value": "checked result",
         "answer": "answer",
         "result": "result",
-        "artifact": "file"
+        "artifact": "file",
+        "data": "all fields"
       },
       "kindHelp": {
         "agentStep": "A model works on a task, with the tools you allow.",
@@ -13515,15 +13575,15 @@
         "model": "Model",
         "tools": "Tools it may use",
         "freshContext": "Run on its own, with a fresh context",
-        "outputSchema": "Shape of the data it returns (JSON schema)",
+        "outputSchema": "Fields it returns",
         "source": "Where to search",
         "queries": "What to search for",
         "limitDocuments": "At most this many documents",
         "limitEntries": "At most this many entries",
         "content": "What to read of each document",
         "documents": "Documents to read",
-        "schema": "Shape of each record (JSON schema)",
-        "quotes": "Where the quotes sit in a record",
+        "schema": "Fields of each document",
+        "quotes": "Field with quotes to check",
         "maxChars": "Read at most this many characters",
         "onItemError": "If one item fails",
         "retries": "Tries again",
@@ -13563,30 +13623,39 @@
         "choiceConfirm": "Ask the person to confirm this choice",
         "search": "Within a picked search",
         "project": "The project to search",
-        "approvers": "Who answers"
+        "approvers": "Who answers",
+        "inputDescription": "Help text below the field",
+        "inputDefault": "Used when left empty",
+        "inputAccept": "File types; none ticked means any",
+        "inputMaxFiles": "At most this many files",
+        "inputMaxSize": "Largest file, in MB",
+        "whenMode": "The condition holds when"
       },
       "hints": {
         "title": "Empty: the name of the kind.",
-        "schema": "The fields each document gives, such as a summary and a date.",
-        "quotes": "Such as quotes[].text. Each quote is checked against the document.",
+        "schema": "What each document gives, such as a summary and a date.",
+        "quotes": "Each quote in this field is looked up in the document, word for word. Those not found are counted.",
         "items": "The steps inside run once for each entry of this list.",
-        "template": "Write the text. Put a value in double braces, such as {{example}}.",
-        "variables": "Each value gets a name. Write the name in double braces in the text, such as {{example}}.",
-        "inputName": "Letters and digits. Steps use the input by this name.",
-        "whenComplex": "This condition combines several comparisons and is edited as JSON.",
-        "nameTaken": "Another entry already has this name.",
+        "template": "Write the text, and insert the results of earlier steps where they belong.",
+        "inputName": "The name steps, webhooks and the API use. It follows the label of a new input.",
+        "whenComplex": "This condition nests several comparisons and is edited as JSON.",
+        "nameTaken": "This name is already in use.",
         "armEmpty": "Add the steps this Branch chooses between below it first.",
         "delegation": "How much the Agent steps may hand to sub-agents.",
         "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.",
         "project": "A Start input of type “Project”. Without searches below, the step goes through every document of the project.",
-        "approvers": "Members of the ticked groups answer instead. The question waits for them under Activity → Waiting for your answer. The person who started the run answers only as a member of one of these groups."
+        "approvers": "Members of the ticked groups answer instead. The question waits for them under Activity → Waiting for your answer. The person who started the run answers only as a member of one of these groups.",
+        "outputSchema": "Without fields the step returns a text. With fields, later steps can use each one.",
+        "noActions": "Your administrator has not allowed any action for personal workflows, or you may not use the connected systems.",
+        "with": "Each value goes to the input of the action with this name."
       },
       "fieldNames": {
+        "choices": "choices",
         "instructions": "instructions",
         "source": "source",
         "queries": "searches",
         "documents": "documents",
-        "schema": "shape of each record",
+        "schema": "fields of each document",
         "items": "list",
         "target": "what to check",
         "criteria": "criteria",
@@ -13595,7 +13664,8 @@
         "ifTrue": "steps to run",
         "action": "action",
         "name": "file name",
-        "template": "text"
+        "template": "text",
+        "project": "project"
       },
       "inputTypes": {
         "text": "Text",
@@ -13637,7 +13707,72 @@
         "normal": "Normal",
         "extensive": "Extensive"
       },
-      "approversEmpty": "The person the workflow runs for answers."
+      "approversEmpty": "The person the workflow runs for answers.",
+      "insertValue": "Insert a value…",
+      "insertValueInto": "Insert a value into “{{field}}”",
+      "missingValues": "Nothing fills {{names}}. Take it out, or use “Insert a value”.",
+      "readNotesSection": "Section",
+      "readNotesSectionHint": "The heading of the section to read. Empty: all notes.",
+      "chooseValue": "Choose a value…",
+      "addCondition": "Add another condition",
+      "whenModes": {
+        "and": "all of these hold",
+        "or": "at least one of these holds"
+      },
+      "verdicts": {
+        "pass": "Passed",
+        "fail": "Failed"
+      },
+      "noDefault": "Nothing",
+      "noQuotes": "Check no quotes",
+      "noSearch": "No, only the searches below",
+      "fixedProject": "The project “{{name}}”",
+      "chooseProject": "Choose a project input…",
+      "noProjectInput": "The Start step asks for no project yet",
+      "sources": {
+        "project": "A project"
+      },
+      "resultFields": {
+        "title": "title",
+        "url": "link",
+        "text": "text",
+        "snippet": "snippet",
+        "name": "name",
+        "document": "document",
+        "data": "fields",
+        "documents": "documents",
+        "records": "records",
+        "artifact": "file"
+      },
+      "actionInputs": {
+        "title": "What the action gets",
+        "none": "This action needs no input.",
+        "notSet": "Not set",
+        "from": "Where “{{name}}” comes from",
+        "typed": "Typed in here",
+        "asJson": "A fixed value is written as JSON.",
+        "onePerLine": "One entry per line.",
+        "unknown": "Values this action does not know"
+      },
+      "schema": {
+        "name": "Field {{number}}",
+        "type": "Type of field {{number}}",
+        "description": "What it holds",
+        "required": "Always there",
+        "inside": "Fields of each “{{name}}”",
+        "add": "Add a field",
+        "asJson": "This shape uses parts of JSON Schema the list of fields cannot show, so it is edited as JSON.",
+        "types": {
+          "text": "Text",
+          "number": "Number",
+          "integer": "Whole number",
+          "boolean": "Yes or no",
+          "choice": "One of several choices",
+          "texts": "List of texts",
+          "records": "List of entries with fields",
+          "group": "Group of fields"
+        }
+      }
     },
     "flowEditor": {
       "viewSwitch": "Show the steps as",
@@ -18485,7 +18620,7 @@
         "integrationsHint": "At most {{max}}, each with at most {{maxActions}} actions.",
         "webSearchHint": "Finds and reads pages on the web.",
         "uploadHint": "Reads the files you add to a chat.",
-        "skillsHint": "Uses the skills you may use when a task needs them.",
+        "skillsHint": "At most {{max}}. The agent uses a skill when a task needs it.",
         "earlierChats": "Earlier chats",
         "earlierChatsHint": "Searches and reads your earlier chats with this agent, never other chats. When this is off, the agent still sees how its recent chats ended and what they left open.",
         "addProject": "Add project",
@@ -18508,12 +18643,35 @@
         "allOn": "Switch all on",
         "allOff": "Switch all off",
         "noActions": "Switch on at least one action, or remove the system.",
-        "apply": "Apply"
+        "apply": "Apply",
+        "skill": "Skill",
+        "addSkill": "Add skill",
+        "searchSkills": "Search skills",
+        "noSkills": "There is no skill to choose.",
+        "skillsFull": "An agent can use at most {{max}} skills.",
+        "skillsLoadFailed": "The skills could not be loaded.",
+        "skillGone": "A skill you can no longer use",
+        "skillSections": {
+          "mine": "My skills",
+          "shared": "Shared with me",
+          "global": "From the administrators",
+          "server": "From connected systems"
+        },
+        "allSkills": "All skills",
+        "allSkillsHint": "The agent may use every skill you may use, also ones added later."
       },
       "defaultModelHint": "The model your administrator set as the default.",
       "searchModels": "Search models",
       "modelWithoutTools": "This model cannot call tools. While web search or a connected system is on, the agent answers with another model.",
-      "modelsLoadFailed": "The models could not be loaded."
+      "modelsLoadFailed": "The models could not be loaded.",
+      "memoryScope": {
+        "label": "Memory",
+        "personal": "One per person",
+        "personalHint": "Each person who uses the agent keeps a memory of their own. What one person keeps never reaches another.",
+        "shared": "Shared by everyone",
+        "sharedHint": "Everyone who uses the agent reads the same memory, and only you change it. Use it for what all of them should know, never for one person’s data.",
+        "sharedHintProvided": "Everyone who uses the agent reads the same memory, and only publishers change it, here. Use it for what all of them should know, never for one person’s data."
+      }
     },
     "endState": {
       "done": "Done",
@@ -18560,14 +18718,16 @@
     },
     "memory": {
       "label": "Memory",
-      "hint": "Every chat with the agent starts from this text. The agent adds to it as it works; you can change it here.",
+      "hint": "Every chat with the agent starts from this text. You can change it here.",
       "updated": "Last changed {{when}}",
       "save": "Save memory",
       "discard": "Discard changes",
       "saved": "Memory saved",
       "conflict": "The memory changed while you edited it. The newer version is loaded; your text is still in the box. Save again to replace it.",
       "loadFailed": "The memory could not be loaded.",
-      "saveFailed": "The memory could not be saved."
+      "saveFailed": "The memory could not be saved.",
+      "sharedReadOnly": "Everyone who uses this agent reads this memory. Only the people who manage the agent change it.",
+      "sharedOwner": "Everyone who uses this agent reads this memory. Keep one person’s data out of it."
     },
     "delete": {
       "title": "Delete agent \"{{name}}\"?",
@@ -18596,17 +18756,18 @@
       "share": "Share",
       "title": "Share agent",
       "private": "Only you — this agent is private",
-      "help": "People you share with chat with the agent as themselves, with their own chats and memory. They cannot change it. A tool or connected system works for them only if you can use it too.",
+      "help": "People you share with chat with the agent as themselves, with their own chats. They cannot change it. Under Memory in the agent’s form you choose whether each keeps their own memory or all read yours. A tool or connected system works for them only if you can use it too.",
       "fixedHint": "This agent follows one of your workflows: share that workflow with them too, or their chats cannot start.",
       "saveFailed": "Sharing could not be saved.",
       "sharedBy": "Shared by {{name}}",
       "sharedWithCount_one": "Shared with {{count}}",
       "sharedWithCount_other": "Shared with {{count}}",
       "sharedWithYou": "Shared with you",
-      "sharedWithYouHint": "Agents colleagues shared with you. You chat with them as yourself; your chats and memory stay yours.",
+      "sharedWithYouHint": "Agents colleagues shared with you. You chat with them as yourself, and your chats stay yours.",
       "memberNote": "This agent was shared with you. You chat with it as yourself: your chats and your memory stay yours, and only the person who created it can change it.",
       "suspended": "You cannot chat with this agent right now: the person who created it can no longer share it.",
-      "suspendedShort": "Paused"
+      "suspendedShort": "Paused",
+      "memberNoteShared": "This agent was shared with you. You chat with it as yourself: your chats stay yours, you read its shared memory, and only the person who created it can change it."
     },
     "scheduled": {
       "howTo": "To run a scheduled task as this agent, open the task and choose Run as an agent.",
@@ -18626,7 +18787,8 @@
       "save": "Save my settings",
       "saved": "Your settings were saved.",
       "saveFailed": "Your settings could not be saved.",
-      "loadFailed": "Your settings could not be loaded."
+      "loadFailed": "Your settings could not be loaded.",
+      "noteShared": "Your organization provides this agent. It runs as you, with your rights and chats, and with a memory shared by everyone who uses it. Only an admin can change it."
     },
     "identity": {
       "runsAsItself": "Runs as its own identity",
@@ -18675,7 +18837,7 @@
     },
     "lessons": {
       "title": "Lessons from runs",
-      "intro": "Once a day the agent reads its finished runs and proposes lessons it saw in at least {{minRuns}} runs within {{windowDays}} days. Something critical is proposed after one run. Nothing changes the agent until you approve it.",
+      "intro": "Once a day the agent reads its finished runs and proposes lessons about how it works, seen in at least {{minRuns}} runs within {{windowDays}} days. A lesson is never a fact or data. Something critical is proposed after one run. Nothing changes the agent until you approve it.",
       "enabled": "Learn from runs",
       "minRuns": "Runs needed",
       "windowDays": "Within days",

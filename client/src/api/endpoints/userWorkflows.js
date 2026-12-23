@@ -29,6 +29,20 @@ export const fetchUserWorkflowSettings = async () =>
   call(() => apiClient.get('/user-workflows/settings'));
 
 /**
+ * The actions the caller may name in an Action step of a personal workflow,
+ * each with `parameters`, the JSON schema of what it takes.
+ *
+ * @param {string} [language] - The language of the names.
+ * @returns {Promise<Object[]>}
+ */
+export const fetchUserWorkflowActions = async language => {
+  const data = await call(() =>
+    apiClient.get('/user-workflows/actions', { params: language ? { lang: language } : {} })
+  );
+  return Array.isArray(data?.items) ? data.items : [];
+};
+
+/**
  * The personal workflows the caller may see, newest first, without steps.
  *
  * @param {'all'|'mine'|'shared'} [scope='all']

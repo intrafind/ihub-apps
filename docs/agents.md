@@ -33,7 +33,11 @@ and gave you the permission.
 ### What it can use
 
 - **Web search** and **Files you upload**.
-- **Skills**, when skills are switched on for your installation.
+- **Skills**: at most 20, when skills are switched on for your installation. Select **Add skill**,
+  search the list and tick the skills. The list has your own skills, skills shared with you, skills
+  from the administrators, and skills of the connected systems you picked. The agent then uses only
+  these skills, when a task needs them. Switch on **All skills** instead to let it use every skill you
+  may use, also ones added later. Skills need a model that can call tools.
 - **Earlier chats**: the agent searches and reads your earlier chats with it. This is on by default.
   See [Earlier chats](#earlier-chats).
 - **Projects it answers from**: at most 3. Select **Add project**, search the list and tick the
@@ -51,6 +55,8 @@ in its scheduled runs. In a chat, you can switch them off for that chat in the m
 search needs a search engine that your administrator set up.
 
 The lists show only what you may use yourself.
+
+![Two skills picked from the searchable list](assets/screenshots/agents-skills.png)
 
 The form says **Runs as you, with your connections.** The agent can do what you can do, and no
 more. If you lose access to something, the agent loses it too.
@@ -296,9 +302,20 @@ and how many chats wait for you.
 
 ## Memory
 
-Every chat with an agent starts from its memory: what it learned in earlier chats, such as who
-gets the report or which sources to skip. The agent adds to it as it works. Open the **Memory**
-tab to read it, change it, and select **Save memory**.
+Every chat with an agent starts from its memory: what it should know in every chat, such as who
+gets the report or which sources to skip. Open the **Memory** tab to read it, change it, and select
+**Save memory**.
+
+When others use the agent, you choose under **Memory** in the agent's form whose memory a chat
+starts from:
+
+- **One per person** (the default): each person who uses the agent keeps a memory of their own.
+  Nothing one person keeps reaches another.
+- **Shared by everyone**: everyone reads your memory, and only you change it. The others see it on
+  the **Memory** tab but cannot change it. Their own memories are kept and come back when you
+  choose **One per person** again.
+
+Use a shared memory for what everyone should know, never for one person's data.
 
 An agent also reads what its earlier chats ended with and what they left open, so it can pick up
 where it stopped.
@@ -329,14 +346,18 @@ again. Nothing changes the agent until you approve it.
    the agent must see a lesson before it proposes it.
 3. Once a day the agent reads its finished runs. Select **Look for lessons now** to do it at once.
 
-A lesson is a rule for the agent's **Instruction** or a note for its **Memory**. It comes from runs
-that ended blocked or needing your attention, and from what you corrected in a chat. Each proposal
-says why and links the runs it was seen in. Choose **Approve**, **Edit** and then **Approve**, or
-**Reject**:
+A lesson is a rule for the agent's **Instructions** about how it works, such as "Ask which quarter
+is meant before you build a report." It is never a fact and holds no names, figures or other data:
+facts change, and the agent loads them fresh in each run. A lesson comes from runs that ended
+blocked or needing your attention, and from what you corrected in a chat. Each proposal says why and
+links the runs it was seen in. Choose **Approve**, **Edit** and then **Approve**, or **Reject**:
 
-- An approved instruction is added to the agent's instructions as a new version. Restore an earlier
+- An approved lesson is added to the agent's instructions as a new version. Restore an earlier
   version to undo it.
-- An approved note is added to the agent's memory.
+- A lesson from before this release can propose a note for the **Memory** instead. Approving it adds
+  the text to your memory, which keeps no earlier versions: remove the text on the **Memory** tab
+  and select **Save memory** to undo it. An agent that is provided, or whose memory is shared by
+  everyone, cannot approve such a lesson.
 - A rejected lesson comes back only if the agent sees it again in as many new runs.
 
 Something critical, such as a refused action, lost data or a permission error, is proposed after
@@ -395,7 +416,7 @@ change is not covered either. Select **Withdraw permission** to withdraw it. For
 
 Your permission covers only your own tasks. When you share the agent, the tasks of the people you
 share with still skip such steps, because their runs use their accounts. An administrator's permission for
-a provided agent covers everyone it is provided for. If a person turns on skills for themselves,
+a provided agent covers everyone it is provided for. If a person turns on all skills for themselves,
 their tasks skip such steps again.
 
 ![Letting an agent act without asking](assets/screenshots/agents-unattended-consent.png)
@@ -415,9 +436,11 @@ The people you share with find the agent on their **Agents** page under **Shared
 chat with it as themselves:
 
 - It runs with their rights and their connections, not yours.
-- Their chats and their memory stay their own. They do not see your chats or your memory, and you
-  do not see theirs.
+- Their chats stay their own. They do not see your chats, and you do not see theirs.
+- Their memory stays their own too, unless you chose **Shared by everyone** under **Memory**: then
+  they read your memory and cannot change it. See [Memory](#memory).
 - A tool or connected system works for them only when you may use it too.
+- A skill of your own works for them only when you also share the skill with them.
 - They cannot change, share or delete the agent. When you change it, they use the new version.
 
 To stop sharing, open **Share** again, remove the person or group, and select **Save**.
@@ -431,7 +454,9 @@ Your administrator can provide agents to your group. You find them on your **Age
 **Provided for you**, labelled **Provided**.
 
 - A provided agent runs as you, with your rights and connections.
-- Your chats and memory with it are your own. Nobody else sees them.
+- Your chats with it are your own. Nobody else sees them.
+- Your memory with it is your own too, unless the administrator gave it one memory for everyone.
+  Then you read that memory on the **Memory** tab but cannot change it.
 - Only an administrator changes it.
 - Under **Your settings** you may change the fields the administrator left open, such as the
   model. A change applies only to your own chats.
@@ -482,14 +507,18 @@ the admin area and provides agents through the API (`/api/admin/agents`).
 1. Open **Admin → Agents** and select **Provide an agent**.
 2. Fill in the agent as you would your own: name, goal, instructions, model and what it can use.
 3. Under **Who can use it**, select the groups that get it.
-4. Under **What people may change for themselves**, switch on **Model** or **Use skills** if people
-   may change them for their own chats.
+4. Under **What people may change for themselves**, switch on **Model** or **Use all skills** if
+   people may change them for their own chats. With **Use all skills**, a person decides whether the
+   agent uses every skill they may use, or only the ones you picked. Your own skills are not in the
+   list of a provided agent, because the people who use it may not have them.
 5. Select **Create agent**.
 
 ![Groups and open fields of a provided agent](assets/screenshots/agents-provide-form.png)
 
 A provided agent runs as the person who uses it: with their rights, their connections and their
-own chats and memory. Their usage counts as theirs in the usage reports. A provided agent cannot
+own chats and memory. To give everyone the same memory instead, choose **Shared by everyone** under
+**Memory** and save, then open the agent again under **Admin → Agents**. The **Shared memory** box
+appears below the form, and only publishers change it. Their usage counts as theirs in the usage reports. A provided agent cannot
 follow a fixed workflow, because a workflow belongs to one person.
 
 A provided agent belongs to your installation, not to you: it stays when the person who provided it
@@ -551,9 +580,9 @@ its lessons, not the people who use it.
 2. Select **Learn from runs**.
 3. Approve, edit or reject the lessons it proposes, as for your own agent.
 
-A provided agent learns only rules for its instructions, never notes for a memory: a note would be
-about one person but reach everyone. It reads how the runs of the people who use it ended, never
-what they wrote. From the runs of its own identity it also reads the result. A proposal counts the
+Like every agent, a provided agent learns only rules for its instructions, and never one about a
+single person. It reads how the runs of the people who use it ended, never what they wrote. From
+the runs of its own identity it also reads the result. A proposal counts the
 runs but links none of them.
 
 The daily look runs as the agent's own identity, on its model and limits. Without an identity of

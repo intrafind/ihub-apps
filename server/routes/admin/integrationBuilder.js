@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { isInteractiveTool } from '../../utils/toolSelection.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
@@ -9,6 +8,7 @@ import { assertValidId } from '../../utils/pathSecurity.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import integrationBuilderService from '../../services/integrations/builder/IntegrationBuilderService.js';
 import { builderImportSchema } from '../../validators/integrationBuilderSchema.js';
+import { toolCatalogEntry } from '../../services/tools/toolCatalogEntry.js';
 import { sendCreated, segment } from '../../utils/created.js';
 
 /**
@@ -36,24 +36,6 @@ function languageOf(req) {
   return /^[a-z]{2}(-[A-Z]{2})?$/.test(raw) ? raw : 'en';
 }
 
-/** A tool as the admin pickers list it. */
-export function toolCatalogEntry(tool) {
-  const integration = tool._integration
-    ? {
-        instanceId: tool._integration.instanceId,
-        label: tool._integration.instanceLabel,
-        action: tool._integration.action
-      }
-    : null;
-  return {
-    id: tool.id,
-    name: tool.name,
-    description: tool.description,
-    ...(integration ? { integration } : {}),
-    ...(isInteractiveTool(tool) ? { interactive: true } : {})
-  };
-}
-
 export default function registerAdminIntegrationBuilderRoutes(app) {
   /**
    * @swagger
@@ -69,6 +51,15 @@ export default function registerAdminIntegrationBuilderRoutes(app) {
    *       `interactive: true` marks a tool that asks the person: a workflow step is not offered it.
    *     tags:
    *       - Admin - Integrations
+   *     parameters:
+   *       - in: query
+   *         name: include
+   *         description: |
+   *           `parameters` adds to each tool the JSON schema of what it takes. The workflow
+   *           editor shows a field for each.
+   *         schema:
+   *           type: string
+   *           enum: [parameters]
    *     security:
    *       - bearerAuth: []
    *       - sessionAuth: []
@@ -76,7 +67,8 @@ export default function registerAdminIntegrationBuilderRoutes(app) {
   app.get(buildServerPath('/api/admin/integrations/tools'), contentAdminAuth, async (req, res) => {
     const { loadTools } = await import('../../services/tools/catalog.js');
     const tools = await loadTools(languageOf(req));
-    res.json({ items: (tools || []).map(toolCatalogEntry) });
+    const withParameters = req.query?.include === 'parameters';
+    res.json({ items: (tools || []).map(tool => toolCatalogEntry(tool, { withParameters })) });
   });
 
   /**

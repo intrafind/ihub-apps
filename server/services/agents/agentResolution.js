@@ -24,7 +24,7 @@ import { isAgentId } from '../../../shared/agentDefinition.js';
 import { mayUseAgents } from './agentAccess.js';
 import { getAgentRepository, isProvidedAgent } from './AgentRepository.js';
 import { applyUserSettings, getAgentUserSettingsStore } from './agentUserSettings.js';
-import { getAgentMemoryStore } from './agentMemory.js';
+import { getAgentMemoryStore, memoryPlaceFor } from './agentMemory.js';
 import { getAgentChatIndex } from './agentChats.js';
 import { assembleAgentApp } from '../run/assemble/fromAgent.js';
 import { agentPermissions, lookupAgentOwner } from './agentSharing.js';
@@ -195,7 +195,7 @@ async function resolve(
   const chatOwnerIds = await chatOwnerIdsOf(user);
   const [memory, entries, chatOwnerId, catalog] = await Promise.all([
     (memoryStore || getAgentMemoryStore())
-      .get(agentId, member ? { memberId: String(user.id) } : {})
+      .get(agentId, memoryPlaceFor(agent, { isOwner: !member, userId: user.id }))
       .catch(() => null),
     // Only the caller's entries are read, so other people's chats never use up the cap.
     (index || getAgentChatIndex()).list(agentId, { ownerIds: chatOwnerIds }).catch(() => []),
@@ -254,7 +254,7 @@ export async function resolveAgentAsIdentity(agent, identity, { memoryStore, ind
   const chatOwnerId = await chatOwnerIdOf(identity);
   const [memory, entries, catalog] = await Promise.all([
     (memoryStore || getAgentMemoryStore())
-      .get(agent.id, { memberId: String(identity.id) })
+      .get(agent.id, memoryPlaceFor(agent, { isOwner: false, userId: identity.id }))
       .catch(() => null),
     (index || getAgentChatIndex())
       .list(agent.id, { ownerIds: chatOwnerId ? [chatOwnerId] : [] })

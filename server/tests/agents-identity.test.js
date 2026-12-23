@@ -31,6 +31,7 @@ const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { flushAuditLog } = await import('../services/AuditLogService.js');
 const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
 const { getAgentChatIndex } = await import('../services/agents/agentChats.js');
+const { getAgentMemoryStore } = await import('../services/agents/agentMemory.js');
 const { getChatRepository } = await import('../services/chat/ChatRepository.js');
 const { getRunSummaryRepository } = await import('../services/runtime/RunSummaryRepository.js');
 const { authorizeChat } = await import('../services/chat/chatAccess.js');
@@ -603,5 +604,25 @@ describe('own identity: what goes, and what stays', () => {
     const stored = await getAgentRepository().get(agent.id);
     assert.deepEqual(stored.chatAccess.users, []);
     assert.deepEqual(stored.chatAccess.groups, ['publishers']);
+  });
+});
+
+describe('own identity: a memory shared by everyone', () => {
+  it('is read by the people who use the agent, not by those who only read its chats', async () => {
+    const agent = await provide({ memoryScope: 'shared' });
+    await giveIdentity(agent.id);
+    await getAgentMemoryStore().put(agent.id, 'Offers use the price list of the quarter.', {
+      actor: PUBLISHER
+    });
+
+    const user = await drive(route.memory, { user: GRACE, params: { agentId: agent.id } });
+    assert.equal(user.statusCode, 200, JSON.stringify(user.body));
+    assert.equal(user.body.body, 'Offers use the price list of the quarter.');
+    assert.equal(user.body.scope, 'shared');
+
+    const reader = await drive(route.memory, { user: READER, params: { agentId: agent.id } });
+    assert.equal(reader.statusCode, 200, JSON.stringify(reader.body));
+    assert.equal(reader.body.body, '', 'reading the chats is not using the agent');
+    assert.equal(reader.body.scope, 'personal');
   });
 });

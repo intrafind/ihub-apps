@@ -61,7 +61,8 @@ export const EVAL_KINDS = FINDING_KINDS;
 /**
  * The detector types. `webhook` (#4434) asks a check service the
  * installation runs; `entities` runs an entity model or an NER service the
- * installation has (#4434). #4435 adds `modelCheck`.
+ * installation has (#4434); `modelCheck` asks a language model the admin
+ * picked whether a text breaks a policy in plain words (#4435).
  */
 export const DETECTOR_TYPES = Object.freeze([
   'builtin',
@@ -69,11 +70,43 @@ export const DETECTOR_TYPES = Object.freeze([
   'wordlist',
   'secrets',
   'webhook',
-  'entities'
+  'entities',
+  'modelCheck'
 ]);
 
 /** Detector types that only run on the server. Never sent to a browser. */
-export const SERVER_ONLY_DETECTORS = Object.freeze(['secrets', 'webhook', 'entities']);
+export const SERVER_ONLY_DETECTORS = Object.freeze([
+  'secrets',
+  'webhook',
+  'entities',
+  'modelCheck'
+]);
+
+/**
+ * The stages a model check reads (#4435): the request, checked while the
+ * model already answers, and what a tool returns, checked before the model
+ * reads it. Not an answer while it streams, nor tool arguments.
+ */
+export const MODEL_CHECK_STAGES = Object.freeze(['input', 'toolResult']);
+
+/**
+ * The actions a model check may have. It only observes for now: it records
+ * what it would flag, and the answer is never held back or withdrawn.
+ */
+export const MODEL_CHECK_ACTIONS = Object.freeze(['observe']);
+
+/** Most model-check guardrails that run for one model call; more are skipped. */
+export const MAX_MODEL_CHECKS_PER_CALL = 3;
+
+/** Whether a guardrail is a model check: its one detector asks a model. */
+export function isModelCheckGuardrail(guardrail) {
+  const detectors = guardrail?.detectors;
+  return (
+    Array.isArray(detectors) &&
+    detectors.length > 0 &&
+    detectors.every(detector => detector?.type === 'modelCheck')
+  );
+}
 
 /** Most check services (`webhook` detectors) one guardrail asks. */
 export const MAX_WEBHOOKS = 3;

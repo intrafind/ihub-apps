@@ -1534,6 +1534,7 @@ function ChatInput({
                   appId: app?.id,
                   appSkills: app?.skills,
                   allowPersonalSkills: app?.skillSettings?.allowPersonal !== false,
+                  selectedSkills: app?.skillSettings?.selected,
                   skillsEnabled: skillsSlashEnabled,
                   promptsEnabled: promptsListEnabled
                 }}

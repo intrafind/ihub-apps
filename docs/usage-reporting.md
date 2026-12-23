@@ -27,6 +27,7 @@ call passes through, so every surface is counted the same way:
 | Scheduled task | Runs of a scheduled task |
 | API | The OpenAI-compatible Inference API |
 | Magic prompt | The magic prompt button |
+| Guardrails | The model checks of [content guardrails](guardrails.md#let-a-model-look-for-prompt-injection); never counted against a usage limit |
 | System | Everything else: chat titles, translations in the admin, OCR, model tests |
 
 A record holds metadata only:

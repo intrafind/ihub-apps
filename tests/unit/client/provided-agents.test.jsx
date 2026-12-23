@@ -37,6 +37,8 @@ const API_NAMES = [
   'createProvidedAgent',
   'updateProvidedAgent',
   'deleteProvidedAgent',
+  'fetchProvidedAgentMemory',
+  'saveProvidedAgentMemory',
   'fetchScheduledTasksOfAgent'
 ];
 const mockApi = Object.fromEntries(API_NAMES.map(name => [name, jest.fn()]));
@@ -54,6 +56,12 @@ jest.mock('../../../client/src/api/userIntegrationsApi', () => ({
   __esModule: true,
   fetchUserIntegrations: () => Promise.resolve([])
 }));
+const mockSkills = [];
+const mockFlags = {};
+jest.mock('../../../client/src/api/endpoints/skills', () => ({
+  __esModule: true,
+  fetchSkills: () => Promise.resolve(mockSkills)
+}));
 jest.mock('../../../client/src/api/endpoints/projects', () => ({
   __esModule: true,
   fetchProjects: () => Promise.resolve([])
@@ -69,7 +77,7 @@ jest.mock('../../../client/src/api/endpoints/scheduledTasks', () => ({
 }));
 jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
   __esModule: true,
-  default: () => ({ isEnabled: (key, fallback) => fallback })
+  default: () => ({ isEnabled: (key, fallback) => mockFlags[key] ?? fallback })
 }));
 jest.mock('../../../client/src/pages/error/NotFound', () => ({
   __esModule: true,
@@ -152,6 +160,27 @@ beforeEach(() => {
     { id: 'sales', name: 'Sales' },
     { id: 'users', name: 'Users' }
   ]);
+});
+
+describe('the skills of a provided agent', () => {
+  afterEach(() => {
+    mockSkills.length = 0;
+    delete mockFlags.skills;
+  });
+
+  it('are offered without the ones only some people have', async () => {
+    mockFlags.skills = true;
+    mockSkills.push(
+      { id: 'brand-voice', name: 'brand-voice', scope: 'global' },
+      { id: 'usk_1', name: 'my-notes', scope: 'mine' },
+      { id: 'usk_2', name: 'their-notes', scope: 'shared' }
+    );
+    await renderAt('/admin/agents/new');
+    fireEvent.click(screen.getByRole('button', { name: 'Add skill' }));
+    const options = within(screen.getByTestId('agent-skills')).getAllByRole('option');
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent('brand-voice');
+  });
 });
 
 describe('a provided agent for the people who use it', () => {
@@ -308,6 +337,40 @@ describe('Admin → Agents', () => {
     expect(mockApi.createAgent).not.toHaveBeenCalled();
     expect(screen.getByTestId('where')).toHaveTextContent('/admin/agents');
   });
+  it('keeps the memory everyone reads under Admin → Agents once it is shared', async () => {
+    mockApi.fetchProvidedAgent.mockResolvedValue({ ...PROVIDED, memoryScope: 'shared' });
+    mockApi.fetchProvidedAgentGroups.mockResolvedValue([]);
+    mockApi.fetchProvidedAgentMemory.mockResolvedValue({
+      body: 'Offers are valid for 30 days.',
+      version: 1,
+      scope: 'shared',
+      editable: true
+    });
+    mockApi.saveProvidedAgentMemory.mockResolvedValue({
+      body: 'Offers are valid for 60 days.',
+      version: 2,
+      scope: 'shared',
+      editable: true
+    });
+    await renderAt(`/admin/agents/${AGENT_ID}/edit`);
+    const group = screen.getByRole('group', { name: 'Memory' });
+    expect(within(group).getByRole('radio', { name: 'Shared by everyone' })).toBeChecked();
+    const memory = screen.getByTestId('provided-agent-memory');
+    const box = within(memory).getByRole('textbox', { name: 'Memory' });
+    expect(box).toHaveValue('Offers are valid for 30 days.');
+    fireEvent.change(box, { target: { value: 'Offers are valid for 60 days.' } });
+    await act(async () =>
+      fireEvent.click(within(memory).getByRole('button', { name: 'Save memory' }))
+    );
+    expect(mockApi.saveProvidedAgentMemory).toHaveBeenCalledWith(
+      AGENT_ID,
+      'Offers are valid for 60 days.',
+      1,
+      'shared'
+    );
+    expect(mockApi.saveAgentMemory).not.toHaveBeenCalled();
+  });
+
   it('offers no identity to a publisher who is no admin', async () => {
     mockApi.fetchProvidedAgents.mockResolvedValue([]);
     await renderAt('/admin/agents/new');
