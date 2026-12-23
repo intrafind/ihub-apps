@@ -501,6 +501,8 @@ test.describe('Accessibility — the Agents pages', () => {
         [`/agents/${agentId}/chats/new`, 'Agent chat'],
         [`/agents/${providedId}`, 'Provided agent page'],
         ['/admin/agents', 'Admin → Agents'],
+        ['/admin/agents?tab=provided', 'Admin → Agents, provided agents'],
+        [`/admin/agents/${providedId}`, 'Admin → Agents, page of an agent'],
         ['/admin/agents/new', 'Admin → Agents, new provided agent'],
         [`/admin/agents/${providedId}/edit`, 'Admin → Agents, provided agent form']
       ]) {
