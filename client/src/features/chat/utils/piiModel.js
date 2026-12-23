@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import createPiiModelWorker from '../workers/createPiiModelWorker';
+import createPiiModelWorker, { hasPiiModelWorker } from '../workers/createPiiModelWorker';
 import { textPieces } from './textPieces';
 
 /**
@@ -54,6 +54,8 @@ function sendReport(model) {
 export function modelObstacle(page = window) {
   const { navigator = {}, location } = page;
   if (
+    // The npm package has no worker: say so before the files are downloaded.
+    !hasPiiModelWorker ||
     typeof page.Worker === 'undefined' ||
     typeof page.WebAssembly === 'undefined' ||
     // Only on HTTPS and localhost; the files could not be checked without it.
@@ -230,7 +232,8 @@ function readPiece(entry, text) {
  * @param {number} [options.waitMs=Infinity] - Then it answers with what it has read so far
  * @param {AbortSignal} [options.signal] - Stops reading: the text changed
  * @returns {Promise<{found: Array<{kind: string, start: number, end: number, score: number}>, complete: boolean}>}
- *   `complete` is false when the model did not read all of the text
+ *   `complete` is false when the model had not read the text in time. What comes after
+ *   `MAX_MODEL_CHARS` is never read, so it does not count as missing.
  */
 export async function findEntities(text, { waitMs = Infinity, signal } = {}) {
   const entry = current;
@@ -246,7 +249,7 @@ export async function findEntities(text, { waitMs = Infinity, signal } = {}) {
         found.push({ ...span, start: span.start + piece.start, end: span.end + piece.start });
       }
     }
-    return text.length <= MAX_MODEL_CHARS;
+    return true;
   })();
   if (waitMs === Infinity) return { complete: await read, found };
   let timer;

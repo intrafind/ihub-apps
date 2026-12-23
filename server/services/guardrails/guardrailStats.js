@@ -30,6 +30,8 @@ const TOP_ROWS = 20;
 const MAX_PAGE = 200;
 /** Event types that mean a detector failed. */
 const FAILURES = new Set(['error', 'timeout']);
+/** Event types that are counted but are no finding: the event list leaves them out. */
+const COUNT_ONLY = new Set(['checked', 'browser_model']);
 /** How long a computed summary is reused. */
 const CACHE_TTL_MS = 30_000;
 const cache = new Map();
@@ -273,7 +275,10 @@ export async function getGuardrailSummary(params = {}, now = Date.now()) {
     bySurface: rowsBy(events, event => event.surf),
     byStage: rowsBy(events, event => event.stage),
     byKind: rowsBy(events, event => Object.keys(event.kinds || {})),
-    bySource: rowsBy(all, event => event.src),
+    bySource: rowsBy(
+      all.filter(event => event.type !== 'browser_model'),
+      event => event.src
+    ),
     browser: browserOf(all),
     modelChecks: modelChecksOf(window)
   };
@@ -372,8 +377,9 @@ export async function queryGuardrailEvents(params = {}, now = Date.now()) {
         ({ event }) =>
           event.ts >= fromIso &&
           event.ts <= toIso &&
-          // A model check that allowed a text is listed only when asked for.
-          (event.type !== 'checked' || filters.type === 'checked') &&
+          // Not findings, so listed only when asked for: a model check that
+          // allowed a text, and how the model in a browser did (#4437).
+          (!COUNT_ONLY.has(event.type) || filters.type === event.type) &&
           Object.entries(filters).every(([field, value]) => !value || event[field] === value)
       )
       .sort((a, b) => (a.event.ts === b.event.ts ? b.i - a.i : a.event.ts < b.event.ts ? 1 : -1));

@@ -118,6 +118,30 @@ test('loads once, checks the files and reports how long it took', async () => {
   });
 });
 
+test('the npm package, which has no worker, downloads nothing', async () => {
+  const module = jest.requireActual(
+    '../../../client/src/features/chat/workers/createPiiModelWorker'
+  );
+  module.hasPiiModelWorker = false;
+  try {
+    retainPiiModel(model());
+    await loadPiiModel();
+  } finally {
+    module.hasPiiModelWorker = true;
+  }
+  expect(fetchGuardrailModelFile).not.toHaveBeenCalled();
+  await reportsSent();
+  expect(outcomes()).toEqual([{ outcome: 'skipped', reason: 'unsupported' }]);
+});
+
+test('a text longer than the model reads counts as read once its first part is', async () => {
+  retainPiiModel(model());
+  await loadPiiModel();
+  const { complete, found } = await findEntities(`${NAME}. ${'word '.repeat(5_000)}${NAME}`);
+  expect(complete).toBe(true);
+  expect(found).toHaveLength(1);
+});
+
 test('a file with another content never reaches the worker', async () => {
   retainPiiModel(model({ files: [{ name: 'model.onnx', size: 1, sha256: '0'.repeat(64) }] }));
   await loadPiiModel();

@@ -4,6 +4,9 @@
 import PiiModelWorker from './piiModel.worker.js?worker';
 import { buildAssetUrl } from '../../../utils/runtimeBasePath';
 
+/** Whether this build has the worker at all; the npm package has not. */
+export const hasPiiModelWorker = true;
+
 /**
  * A new worker of the entity model of the browser check (#4437), or `null`
  * where the browser has none. The npm package `<ihub-app>` leaves this module

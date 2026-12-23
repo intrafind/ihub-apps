@@ -40,7 +40,8 @@ import {
 } from '../services/guardrails/guardrailEvents.js';
 import {
   clearGuardrailStatsCache,
-  getGuardrailSummary
+  getGuardrailSummary,
+  queryGuardrailEvents
 } from '../services/guardrails/guardrailStats.js';
 import { guardrailSchema } from '../validators/guardrailsConfigSchema.js';
 import { modelConfigSchema } from '../validators/modelConfigSchema.js';
@@ -296,6 +297,10 @@ test('browsers report whether the model ran: counted, measured, without a person
   const summary = await getGuardrailSummary({ range: '24h' });
   assert.deepEqual(summary.browser.model, { loaded: 1, failed: 0, skipped: 1, late: 1 });
   assert.equal(summary.browser.people, 0, 'a loaded model is nothing a person did');
+  assert.deepEqual(summary.bySource, [], 'no finding, so no row of the browser');
+  assert.deepEqual((await queryGuardrailEvents({ range: '24h' })).items, []);
+  const asked = await queryGuardrailEvents({ range: '24h', type: 'browser_model' });
+  assert.equal(asked.items.length, 3);
 
   assert.equal((await report({ model: { outcome: 'fast' } })).status, 400);
   assert.equal((await report({ model: { outcome: 'failed', reason: 'My text' } })).status, 400);

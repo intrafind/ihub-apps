@@ -50,7 +50,8 @@ function withoutPiiModelPlugin() {
     name: 'ihub-without-pii-model',
     enforce: 'pre',
     resolveId: id => (/\/createPiiModelWorker(\.js)?$/.test(id) ? WITHOUT : null),
-    load: id => (id === WITHOUT ? 'export default () => null;' : null)
+    load: id =>
+      id === WITHOUT ? 'export const hasPiiModelWorker = false; export default () => null;' : null
   };
 }
 
