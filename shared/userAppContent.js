@@ -231,6 +231,7 @@ export const USER_APP_FIELD_POLICY = Object.freeze({
 
   redirectConfig: 'never',
   iframeConfig: 'never',
+  redactionConfig: 'never',
   preferredStyle: 'never',
   outputSchema: 'never',
   customResponseRenderer: 'never',

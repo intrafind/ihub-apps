@@ -932,6 +932,16 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // Documents uploaded to the redaction app, their results and label tables.
+    name: 'redactionJobs',
+    kind: 'content',
+    run: async userId => {
+      const { deleteRedactionJobsOf } =
+        await import('./guardrails/redaction/RedactionJobService.js');
+      return { removed: await deleteRedactionJobsOf(userId) };
+    }
+  },
+  {
     name: 'shortLinks',
     kind: 'content',
     run: async userId => {

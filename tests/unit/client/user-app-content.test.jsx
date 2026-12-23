@@ -64,6 +64,7 @@ function appWithEverySchemaKey() {
     type: 'iframe',
     redirectConfig: { url: 'https://example.org' },
     iframeConfig: { url: 'https://example.org' },
+    redactionConfig: { engines: ['patterns'] },
     system: { en: 'You help.' },
     order: 3,
     preferredModel: 'model-a',
@@ -429,6 +430,7 @@ describe('USER_APP_FIELD_POLICY', () => {
     for (const key of [
       'redirectConfig',
       'iframeConfig',
+      'redactionConfig',
       'outputSchema',
       'customResponseRenderer',
       'rendererConfig',

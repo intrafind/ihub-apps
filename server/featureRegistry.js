@@ -317,6 +317,17 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'redaction',
+    name: { en: 'Redaction', de: 'Schwärzen' },
+    description: {
+      en: 'Apps that find personal data in a document, let the user review it and return the document redacted',
+      de: 'Apps, die personenbezogene Daten in einem Dokument finden, sie prüfen lassen und das Dokument geschwärzt zurückgeben'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'voiceMode',
     name: { en: 'Voice Mode', de: 'Sprachmodus' },
     description: {

@@ -610,6 +610,13 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * recorded; who made or changed a set is in the audit log.
    */
   guardrailEvalSets: 'guardrail-eval-sets',
+  /**
+   * Redaction jobs (#4436): one document per job, filed under its owner
+   * (state, counts, the findings with their values, the wrapped key of the
+   * job's files). The values are personal data: the document lives only as
+   * long as the job (`retentionHours`, 24 by default).
+   */
+  redactionJobs: 'redaction-jobs',
   /** One-time import markers, shared by every runtime store that has one. */
   runtimeImports: 'runtime-imports'
 });
@@ -650,7 +657,13 @@ export const BLOB_NAMESPACES = Object.freeze({
    * result under `<chatId>__r<n>`: what `recall_tool_result` reads in a later
    * turn. They go with the chat's checkpoints.
    */
-  chatCheckpointResults: 'chat-checkpoint-results'
+  chatCheckpointResults: 'chat-checkpoint-results',
+  /**
+   * The files of a redaction job (#4436): the original, the findings, the
+   * result and the label map, `<jobId>__<name>__<version>`, each encrypted
+   * with the job's data key. Deleted with the job.
+   */
+  redactionFiles: 'redaction-files'
 });
 
 /**
