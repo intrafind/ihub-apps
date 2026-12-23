@@ -510,7 +510,8 @@ The browser finds names and addresses only, and of these only what its model kno
 that knows no addresses finds none in the browser.
 
 - **A guardrail with an entity model** looks in the browser for those of the two that it looks for
-  on the server. If it names no kinds, the browser looks for both. Other kinds are checked on the
+  on the server. If it names no kinds, the browser looks for both. A kind
+  that only the browser's model knows is then checked in the browser only. Other kinds are checked on the
   server only. A find must reach the confidence of the guardrail and that of the browser's model.
 - **A guardrail without one** looks for names and addresses in the browser only, where people can
   get around it. Add an entity model under **How to detect** to check them on the server too.
