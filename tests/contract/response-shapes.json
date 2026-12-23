@@ -1389,7 +1389,6 @@
         },
         "triggers": {
           "minIntervalMinutes": "number",
-          "modelWaitHours": "number",
           "webhookRunsPerHour": "number"
         }
       },
@@ -6056,7 +6055,6 @@
         "memoryEnabled": "boolean",
         "memoryMaxChars": "number",
         "minIntervalMinutes": "number",
-        "modelWaitHours": "number",
         "runRetentionDays": "number",
         "staggerMinutes": "number"
       },
@@ -7530,7 +7528,6 @@
         "maxRunsPerTask": "number",
         "maxTasksPerUser": "number",
         "minIntervalMinutes": "number",
-        "modelWaitHours": "number",
         "runRetentionDays": "number",
         "staggerMinutes": "number"
       },
