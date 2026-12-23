@@ -18,7 +18,9 @@ import {
   DEFAULT_TARGET_LANGUAGES,
   TRANSLATION_FORMATS,
   isActiveTranslation,
-  isOpenFinding
+  isInPart,
+  isOpenFinding,
+  isTableFormat
 } from '../../../shared/documentTranslation/translation.js';
 import { canUserAccessResource } from '../../utils/authorization.js';
 import { ServiceError } from '../../utils/ServiceError.js';
@@ -125,7 +127,7 @@ export class TranslationService {
     // The person sees which model gets the text before anything is sent to it.
     const model = await this._modelFor(user, app.preferredModel);
     await this._makeRoom(user);
-    const document = await readDocument(format, file.data).catch(error => {
+    const { sheets, ...document } = await readDocument(format, file.data).catch(error => {
       throw asServiceError(error);
     });
     if (!document.segments.length) {
@@ -154,13 +156,14 @@ export class TranslationService {
         modelId: model.id,
         status: 'ready',
         parts: document.parts,
+        ...(sheets ? { partNames: sheets.map(({ name }) => name) } : {}),
         words: document.words,
         segments: document.segments.length,
         leftOut: document.leftOut,
         // The text goes out once and comes back once.
         estimatedTokens: 2 * estimateTokens([...sources].join('\n'))
       },
-      { original: file.data, segments: document }
+      { original: file.data, segments: document, sheets }
     );
   }
 
@@ -334,12 +337,15 @@ export class TranslationService {
     const edited = new Set(texts.edited);
     const checked = new Set(texts.checked);
     return segments
-      .filter(segment => !part || segment.part === part)
+      .filter(segment => !part || isInPart(segment, part))
       .map(segment => ({
         id: segment.id,
         part: segment.part,
         kind: segment.kind ?? null,
         box: segment.box ?? null,
+        ...(segment.cell
+          ? { cell: segment.cell, cells: segment.cells ?? 1, alsoIn: segment.alsoIn ?? [] }
+          : {}),
         source: segment.source,
         text: texts.translations[segment.id] ?? segment.source,
         findings: findings.get(segment.id) || [],
@@ -349,6 +355,22 @@ export class TranslationService {
       .filter(
         view => !open || (!view.checked && view.findings.some(({ code }) => isOpenFinding(code)))
       );
+  }
+
+  /**
+   * A sheet of an Excel file as a table. Its cells name the texts of `segments` by id.
+   *
+   * @param {Object} user
+   * @param {string} id
+   * @param {number} part - The sheet, from 1.
+   * @returns {Promise<{ name: string, isHidden?: boolean, isCut?: boolean, columns: Object[],
+   *   rows: Object[] }>}
+   */
+  async sheet(user, id, part) {
+    await this.get(user, id);
+    const sheet = (await this.repository.readJson(id, TRANSLATION_FILES.sheets))?.[part - 1];
+    if (!sheet) throw new ServiceError('NOT_FOUND', 'There is no such sheet');
+    return sheet;
   }
 
   /**
@@ -469,6 +491,9 @@ export class TranslationService {
         ? [TRANSLATION_FILES.original, TRANSLATION_FILES.originalPages]
         : [TRANSLATION_FILES.result, TRANSLATION_FILES.resultPages];
     const current = () => (side === 'original' ? this.get(user, id) : this.ensureBuilt(user, id));
+    if (isTableFormat((await this.get(user, id)).format)) {
+      throw new ServiceError('TRANSLATION_FORMAT_UNSUPPORTED', 'This file has tables, no pages');
+    }
     // The original never changes.
     const revisionOf = record => (side === 'original' ? 0 : record.builtRevision);
     const stored = async record =>

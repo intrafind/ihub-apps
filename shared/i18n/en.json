@@ -12617,7 +12617,9 @@
       "byAi": "Translated by AI. Read it before you send it to others.",
       "again": "Translate into another language",
       "contents": "The table of contents is translated",
-      "contentsHint": "Word asks whether to update the fields when you open the file. Choose Yes to get the new page numbers."
+      "contentsHint": "Word asks whether to update the fields when you open the file. Choose Yes to get the new page numbers.",
+      "formulas": "Formulas in this file compare texts",
+      "formulasHint": "Their texts were translated together with the cells. Compare the results with the original before you use the numbers."
     },
     "leftOut": {
       "pictures_one": "text in {{count}} picture",
@@ -12637,7 +12639,11 @@
       "documentComments_one": "{{count}} comment",
       "documentComments_other": "{{count}} comments",
       "boundTexts_one": "{{count}} field that is filled automatically",
-      "boundTexts_other": "{{count}} fields that are filled automatically"
+      "boundTexts_other": "{{count}} fields that are filled automatically",
+      "pivotTables_one": "{{count}} pivot table",
+      "pivotTables_other": "{{count}} pivot tables",
+      "keptTexts_one": "{{count}} text that a formula or pivot table needs as it is",
+      "keptTexts_other": "{{count}} texts that formulas or pivot tables need as they are"
     },
     "delete": {
       "on": "Deleted automatically on {{date}}",
@@ -12674,8 +12680,18 @@
         "footnote": "Footnote",
         "altText": "Picture description",
         "chart": "Chart",
-        "diagram": "SmartArt"
-      }
+        "diagram": "SmartArt",
+        "columnTitle": "Column title",
+        "list": "Drop-down list",
+        "formula": "In a formula",
+        "shape": "Text box",
+        "hint": "Hint for a cell"
+      },
+      "allCells_one": "The change applies to {{count}} cell.",
+      "allCells_other": "The change applies to all {{count}} cells with this text.",
+      "cell": "Cell {{cell}}",
+      "cells_one": "{{cell}} and {{count}} more cell",
+      "cells_other": "{{cell}} and {{count}} more cells"
     },
     "pictures": {
       "arrangement": "Arrangement",
@@ -12703,7 +12719,11 @@
       "wordTooWide": "A word is wider than its box and is split.",
       "formattingLost": "Formatting such as bold was lost.",
       "unchanged": "The text is the same as in the original.",
-      "textSmaller": "Made smaller to fit: {{percent}} % of the original size."
+      "textSmaller": "Made smaller to fit: {{percent}} % of the original size.",
+      "sameAsAnother": "Another text has the same translation, and formulas compare texts. This text stays in the original. Choose a different translation.",
+      "textDoesNotFit": "The translation cannot stand in a list, a formula or a column title. This text stays in the original. Use a shorter one without commas, or a title no other column has.",
+      "columnTooNarrow_one": "The column is too narrow: the translation is cut off in {{cell}}.",
+      "columnTooNarrow_other": "The column is too narrow: {{count}} translations are cut off, for example in {{cell}}."
     },
     "slide": {
       "count_one": "{{count}} slide",
@@ -12733,6 +12753,28 @@
       "noPictures": "Open the download in Word to see the pages.",
       "pictures": "Pictures of the page",
       "otherProgram": "The pictures are not made by Word. In Word, lines and pages can break differently."
+    },
+    "sheet": {
+      "count_one": "{{count}} sheet",
+      "count_other": "{{count}} sheets",
+      "list": "Sheets",
+      "name": "Sheet {{number}}",
+      "of": "{{name}} ({{number}} of {{total}})",
+      "previous": "Previous sheet",
+      "next": "Next sheet",
+      "done": "Nothing to check on this sheet.",
+      "empty": "This sheet has no text to translate.",
+      "noPictures": "Open the download in Excel to see the sheets.",
+      "pictures": "Cells of the sheet",
+      "otherProgram": "The cells as tables, without charts and layout. Sheet names stay as they are. Texts in italics are results of formulas; Excel calculates them when you open the file.",
+      "side": "Which table to show",
+      "rows": "Rows {{from}} to {{to}}",
+      "previousRows": "Previous rows",
+      "nextRows": "Next rows",
+      "cut": "Long and wide sheets are shown in part only; every text is translated and in the list.",
+      "noCells": "This sheet has no cells to show.",
+      "failed": "The sheet could not be loaded.",
+      "retry": "Load again"
     }
   },
   "disclaimer": {
@@ -17280,9 +17322,9 @@
     "TRANSLATION_TOO_MANY_WORDS": "The file has {{words}} words. Up to {{maxWords}} are possible. Split the file and translate the parts.",
     "TRANSLATION_FILE_TOO_COMPLEX": "The file is too large or too complex. Split it and try again.",
     "TRANSLATION_NOTHING_TO_TRANSLATE": "No text to translate was found in this file. Text in pictures cannot be translated.",
-    "TRANSLATION_OLD_OR_PROTECTED": "The file is protected with a password or has the old format. Remove the password, or save it in the current format (.pptx or .docx).",
+    "TRANSLATION_OLD_OR_PROTECTED": "The file is protected with a password or has the old format. Remove the password, or save it in the current format (.pptx, .docx or .xlsx).",
     "TRANSLATION_MACROS": "Files with macros are not translated. Save the file without macros.",
-    "TRANSLATION_STRICT_FORMAT": "The file is saved as \"Strict Open XML\". Save it as a normal .pptx or .docx.",
+    "TRANSLATION_STRICT_FORMAT": "The file is saved as \"Strict Open XML\". Save it as a normal .pptx, .docx or .xlsx.",
     "TRANSLATION_TRACKED_CHANGES": "The document has tracked changes. Accept or reject them in Word, save the file and try again.",
     "TRANSLATION_FILE_DAMAGED": "The file cannot be read. Open it in Office, save it again and try once more.",
     "TRANSLATION_BLOCKED": "A safety rule of this installation blocked a text of this file.",

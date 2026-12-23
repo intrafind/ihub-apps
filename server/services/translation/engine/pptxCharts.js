@@ -25,7 +25,7 @@ const LETTERS = /\p{L}/u;
 const FROM_CELLS = ['strRef', 'multiLvlStrRef', 'datalabelsRange'];
 
 /** The texts of the data, each once, with every place it stands in. */
-function dataTextsOf(doc) {
+export function dataTextsOf(doc) {
   const texts = new Map();
   const add = (node, formula) => {
     const text = node.textContent;

@@ -6334,6 +6334,9 @@
   "GET /api/document-translations/:id/segments": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/document-translations/:id/sheets/:part": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/eu-ai-act/acknowledgements/me": {
     "status": 200,
     "shape": {

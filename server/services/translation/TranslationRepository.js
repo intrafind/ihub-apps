@@ -31,6 +31,8 @@ export const TRANSLATION_FILES = Object.freeze({
   original: 'original',
   /** Its texts, as read. */
   segments: 'segments',
+  /** The cells of an Excel file, to look at them as tables. */
+  sheets: 'sheets',
   /** Texts translated so far, while the job runs. */
   progress: 'progress',
   /** The translations, what was found in them, and what the person changed. */
@@ -73,16 +75,17 @@ export class TranslationRepository {
   /**
    * @param {string} ownerId
    * @param {Object} record
-   * @param {{ original: Buffer, segments: Object }} files
+   * @param {{ original: Buffer, segments: Object, sheets?: Object[] }} files
    * @returns {Promise<Object>} The stored record with its `id`.
    */
-  async create(ownerId, record, { original, segments }) {
+  async create(ownerId, record, { original, segments, sheets }) {
     const id = `tr_${randomUUID().replaceAll('-', '')}`;
     const now = new Date().toISOString();
     const data = { ...record, id, ownerId, createdAt: now, updatedAt: now };
     try {
       await this.blobs.put(FILES, fileKey(id, TRANSLATION_FILES.original), original);
       await this._putJson(id, TRANSLATION_FILES.segments, segments);
+      if (sheets) await this._putJson(id, TRANSLATION_FILES.sheets, sheets);
       await this.documents.put(NAMESPACE, id, data, { ownerId, etag: null });
     } catch (error) {
       await this._deleteFiles(id).catch(() => {});

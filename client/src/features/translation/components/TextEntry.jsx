@@ -18,14 +18,14 @@ function Findings({ text }) {
   if (!findings.length) return null;
   return (
     <ul className="mt-2 space-y-1">
-      {findings.map(({ code, percent }) => (
+      {findings.map(({ code, ...details }) => (
         <li key={code} className="flex items-start gap-2 text-sm text-fg">
           <Icon
             name={isOpenFinding(code) ? 'exclamation-triangle' : 'information-circle'}
             size="sm"
             className={`mt-0.5 shrink-0 ${isOpenFinding(code) ? 'text-warning' : 'text-fg-muted'}`}
           />
-          <span>{t(`documentTranslation.findings.${code}`, { percent })}</span>
+          <span>{t(`documentTranslation.findings.${code}`, details)}</span>
         </li>
       ))}
     </ul>
@@ -80,6 +80,11 @@ function TextField({ text, language, draft, repeats, state, onDraft, onSave, onC
         )}
         {state?.error && <p className="text-danger">{state.error}</p>}
       </div>
+      {text.cells > 1 && (
+        <p className="mt-2 text-sm text-fg-muted">
+          {t('documentTranslation.review.allCells', { count: text.cells })}
+        </p>
+      )}
       {repeats > 0 && (
         <label className="mt-2 flex items-start gap-2 text-sm text-fg">
           <input
@@ -111,7 +116,12 @@ const NAMED_KINDS = new Set([
   'footnote',
   'altText',
   'chart',
-  'diagram'
+  'diagram',
+  'columnTitle',
+  'list',
+  'formula',
+  'shape',
+  'hint'
 ]);
 
 function Actions({ text, state, canUndo, onEdit, onChecked, onUndo }) {
@@ -153,10 +163,23 @@ function Actions({ text, state, canUndo, onEdit, onChecked, onUndo }) {
  * @param {number} props.repeats - Other places with the same original.
  * @param {{ busy?: boolean, error?: string }} [props.state] - Of the last change.
  * @param {boolean} props.isSelected - Framed in the pictures beside the list.
+ * @param {string} [props.sheetName] - Of the cell, when another sheet is shown.
  * @param {boolean} props.isTarget - *Next place* went here: it takes the focus.
  */
-function TextEntry({ text, record, draft, repeats, state, canUndo, isSelected, isTarget, ...on }) {
+function TextEntry({
+  text,
+  record,
+  draft,
+  repeats,
+  state,
+  canUndo,
+  isSelected,
+  isTarget,
+  sheetName,
+  ...on
+}) {
   const { t } = useTranslation();
+  const cell = sheetName ? `${sheetName}, ${text.cell}` : text.cell;
   const entryRef = useRef(null);
 
   useEffect(() => {
@@ -176,7 +199,14 @@ function TextEntry({ text, record, draft, repeats, state, canUndo, isSelected, i
         isOpen(text) ? 'border-line-control bg-subtle' : 'border-line'
       } ${isSelected ? 'border-focus ring-1 ring-focus' : ''}`}
     >
-      <div className="flex flex-wrap gap-2 empty:hidden">
+      <div className="flex flex-wrap items-center gap-2 empty:hidden">
+        {text.cell && (
+          <Badge>
+            {text.cells > 1
+              ? t('documentTranslation.review.cells', { cell, count: text.cells - 1 })
+              : t('documentTranslation.review.cell', { cell })}
+          </Badge>
+        )}
         {NAMED_KINDS.has(text.kind) && (
           <Badge>{t(`documentTranslation.review.kinds.${text.kind}`)}</Badge>
         )}

@@ -68,6 +68,12 @@ export async function fetchTranslationTexts(id, { signal } = {}) {
   return texts;
 }
 
+/** A sheet of an Excel file as a table; its cells name the texts by id. */
+export async function fetchTranslationSheet(id, part, { signal } = {}) {
+  const { data } = await apiClient.get(of(id, `/sheets/${part}`), { signal });
+  return data;
+}
+
 /** Change a text or mark it as checked. Returns the translation with its new counts. */
 export async function changeTranslationText(id, textId, change) {
   const { data } = await apiClient.patch(of(id, `/segments/${textId}`), change);

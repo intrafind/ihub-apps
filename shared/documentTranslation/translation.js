@@ -13,17 +13,28 @@ export const TRANSLATION_FEATURE = 'documentTranslation';
 /** The file types an app of the type `translation` can take. */
 export const TRANSLATION_FORMATS = Object.freeze({
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 });
 
 /** Their names for people; the same in every language. */
-export const FORMAT_NAMES = Object.freeze({ pptx: 'PowerPoint (.pptx)', docx: 'Word (.docx)' });
+export const FORMAT_NAMES = Object.freeze({
+  pptx: 'PowerPoint (.pptx)',
+  docx: 'Word (.docx)',
+  xlsx: 'Excel (.xlsx)'
+});
 
 /** What an app takes that names no file types of its own. */
-export const DEFAULT_FORMATS = Object.freeze(['pptx', 'docx']);
+export const DEFAULT_FORMATS = Object.freeze(['pptx', 'docx', 'xlsx']);
 
 /** What the parts of a file are called: `part: 3` of a text in a presentation is slide 3. */
-export const PART_NAMES = Object.freeze({ pptx: 'slide', docx: 'section' });
+export const PART_NAMES = Object.freeze({ pptx: 'slide', docx: 'section', xlsx: 'sheet' });
+
+/** Looked at as tables of cells, not as pictures of pages. */
+export const isTableFormat = format => format === 'xlsx';
+
+/** A text of an Excel file stands for every cell with its words, also on other sheets. */
+export const isInPart = (text, part) => text.part === part || Boolean(text.alsoIn?.includes(part));
 
 /** The heading a part of a file starts with; a slide goes by its number. */
 export const headingOf = (texts, part) =>
@@ -67,9 +78,12 @@ export const OPEN_FINDINGS = Object.freeze([
   'untranslated',
   'numbersDiffer',
   'addressDiffers',
+  'sameAsAnother',
+  'textDoesNotFit',
   'textOffSlide',
   'textTooLong',
   'wordTooWide',
+  'columnTooNarrow',
   'formattingLost',
   'unchanged'
 ]);
