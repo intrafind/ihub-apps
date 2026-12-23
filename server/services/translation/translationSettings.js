@@ -26,9 +26,6 @@ export const DEFAULT_TRANSLATION_SETTINGS = Object.freeze({
 /** Translations one person keeps at most. */
 export const MAX_TRANSLATIONS_PER_USER = 20;
 
-export const DEFAULT_MAX_FILE_SIZE_MB = 25;
-export const DEFAULT_MAX_WORDS = 50_000;
-
 /**
  * @param {Object} [platform]
  * @returns {typeof DEFAULT_TRANSLATION_SETTINGS}

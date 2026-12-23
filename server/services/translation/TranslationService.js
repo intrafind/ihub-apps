@@ -12,6 +12,8 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import configCache from '../../configCache.js';
 import {
+  DEFAULT_MAX_FILE_SIZE_MB,
+  DEFAULT_MAX_WORDS,
   DEFAULT_TARGET_LANGUAGES,
   isActiveTranslation,
   isOpenFinding
@@ -28,8 +30,6 @@ import { STEP_APP_ID } from '../run/assemble/fromStep.js';
 import { getTranslationRepository, TRANSLATION_FILES } from './TranslationRepository.js';
 import { findingsBySegment, reviewCounts } from './translationReview.js';
 import {
-  DEFAULT_MAX_FILE_SIZE_MB,
-  DEFAULT_MAX_WORDS,
   MAX_TRANSLATIONS_PER_USER,
   TRANSLATION_JOB_KIND,
   TRANSLATION_POOL
@@ -119,6 +119,8 @@ export class TranslationService {
         { details: { maxMB: config.maxFileSizeMB } }
       );
     }
+    // The person sees which model gets the text before anything is sent to it.
+    const model = await this._modelFor(user, app.preferredModel);
     await this._makeRoom(user);
     const document = await readDocument(format, file.data).catch(error => {
       throw asServiceError(error);
@@ -146,6 +148,7 @@ export class TranslationService {
         bytes: file.data.length,
         format,
         styleNote: config.styleNote,
+        modelId: model.id,
         status: 'ready',
         slides: document.slides,
         words: document.words,
@@ -156,6 +159,14 @@ export class TranslationService {
       },
       { original: file.data, segments: document }
     );
+  }
+
+  /** The same file as a new translation, for another language. The first one stays. */
+  async duplicate(user, id, { app }) {
+    const { name } = await this.get(user, id);
+    const data = await this.repository.readFile(id, TRANSLATION_FILES.original);
+    if (!data) throw notFound();
+    return this.create(user, { app, file: { name, data } });
   }
 
   /** Remove the oldest finished translation when the person has too many. */
@@ -324,6 +335,7 @@ export class TranslationService {
       .map(segment => ({
         id: segment.id,
         slide: segment.slide,
+        kind: segment.kind ?? null,
         source: segment.source,
         text: texts.translations[segment.id] ?? segment.source,
         findings: findings.get(segment.id) || [],

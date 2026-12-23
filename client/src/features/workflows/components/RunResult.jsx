@@ -11,6 +11,7 @@ import { downloadRunFile } from '../../../api/endpoints/workflowRuns';
 import { markdownToHtml, isMarkdown } from '../../../utils/markdownUtils';
 import { writeClipboardHtml } from '../../../shared/utils/clipboard';
 import { mainResultOf, resultText } from '../utils/runResults';
+import AnnouncedError from '../../../shared/components/AnnouncedError';
 
 /** A result longer than this many characters opens folded, with "Show the whole result". */
 const FOLD_AT = 1500;
@@ -294,12 +295,13 @@ function RunResult({
             ))}
           </ul>
           {downloadFailed && (
-            <p role="alert" className="mt-2 text-sm text-danger">
-              {t(
+            <AnnouncedError
+              className="mt-2 text-sm text-danger"
+              message={t(
                 'workflows.result.downloadFailed',
                 'The file could not be downloaded. Reload the page and try again.'
               )}
-            </p>
+            />
           )}
         </div>
       )}

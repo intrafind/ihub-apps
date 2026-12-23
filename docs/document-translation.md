@@ -18,6 +18,30 @@ Document translation is a preview feature and off by default. It translates `.pp
 1. Go to **Admin → Features** and switch on **Document translation** (`documentTranslation`).
 2. For chats, agents and workflows, also switch on **Agent Skills** (`skills`) there.
 
+3. To offer the app, open **Admin → Apps → Translate documents**. Check the languages and the model
+   under **Basics → Translation**, and publish the app. It is shipped unpublished.
+
+## Use the App
+
+1. Open **Translate documents** and drop a PowerPoint file on the page, or select **Choose file**.
+2. Under **To**, pick the language. The page names the model that gets the text and the day the files
+   are deleted.
+3. Select **Translate**. You can leave the page. The translation goes on, and it stands in the list of
+   the app.
+4. Select **Download**, or first **Check … places**.
+
+![The check of a translation: a slide list, the original text, its translation and what was found](assets/screenshots/document-translation-check.png)
+
+**The check** goes slide by slide. **To check** shows the texts where iHub found something, for example
+a number that differs. **All texts** shows every text of the slide.
+
+- **Edit** changes a translation. Formatted words stand between signs such as `⟨1⟩` and `⟨/1⟩`. Keep the
+  signs, and the formatting stays.
+- **Fine as it is** takes a text off the list.
+- **Next place** goes to the next open text. On the keyboard, use Alt + ↓ and Alt + ↑.
+
+Every change is in the next download. **Translate into another language** takes the same file again.
+
 ## Use It in Chats
 
 Translation comes as the system skill `translate-document`. Add the skill to an app under
@@ -72,7 +96,21 @@ iHub checks every translation: numbers, addresses, lost formatting, texts that s
 language and texts that do not fit. The checks do not judge the wording. **A person has to read a
 translation before it is used.**
 
-## Settings
+## Settings of the App
+
+Under **Admin → Apps → (app) → Basics → Translation**. An app of the type **Document translation** can
+also be created a second time, for example with other languages for another group.
+
+| Setting | Key in `translationConfig` | Default |
+| --- | --- | --- |
+| Languages people can translate into | `targetLanguages` | English, German, French, Spanish, Italian, Dutch, Polish, Portuguese |
+| Extra instructions for the model | `styleNote` | none |
+| Largest file | `maxFileSizeMB` | 25 MB |
+| Most words in one file | `maxWords` | 50,000 |
+
+The model is the one under **AI model** (`preferredModel`), else the first model the person may use.
+
+## Settings of the Installation
 
 | Setting | Where | Default |
 | --- | --- | --- |
@@ -101,6 +139,7 @@ returns `404` for a translation of another person.
 | Request | What it does |
 | --- | --- |
 | `POST /api/document-translations` | Uploads a file (`multipart/form-data` with `file` and `appId`). Returns `201` |
+| `POST /api/document-translations/{id}/_duplicate` | Takes the same file again, for another language. Returns `201` |
 | `POST /api/document-translations/{id}/_start` | Starts it, or goes on after a stop. Body: `targetLanguage`, optional `sourceLanguage`. Returns `202` |
 | `GET /api/document-translations` | Lists your translations, with `limit`, `cursor` and `appId` |
 | `GET /api/document-translations/{id}` | Status, progress and what needs a look |

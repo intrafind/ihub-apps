@@ -72,11 +72,16 @@ the assistant also checks it for unfinished text, repeated titles and long runs 
 
 **Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
 
-## Translate a whole presentation in a chat, an agent or a workflow (Preview)
+## Translate a whole presentation and check it (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Document translation** and **Agent Skills** switched on
 
-Upload a PowerPoint file, write "Translate this into German" and get the file back in German. The design stays: layouts, pictures, charts, tables and speaker notes.
+Upload a PowerPoint file and get it back in another language. The design stays: layouts, pictures, charts, tables and speaker notes.
+
+![Checking a translated slide: original, translation and the number that differs](../../assets/screenshots/releases/document-translation-check.png)
+
+- **In the new app Translate documents:** pick a language, download the file, and check and correct single texts. The app is not published until you publish it.
+- **In a chat, an agent or a workflow:** write "Translate this into German" with the file.
 
 - The texts go only to the models you configured, not to a translation service.
 - iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides that need a look.

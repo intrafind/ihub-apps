@@ -1370,6 +1370,8 @@ export const FIXED_IDS = {
 export const EXEMPT_ROUTES = {
   'POST /api/document-translations/:id/_start':
     "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'POST /api/document-translations/:id/_duplicate':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
   'GET /api/document-translations/:id':
     "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
   'DELETE /api/document-translations/:id':

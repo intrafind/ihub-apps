@@ -147,6 +147,16 @@ describe('a translation', () => {
     assert.ok(!(await storedFiles(id)).includes('progress'));
   });
 
+  it('takes the same file again for another language', async () => {
+    const { id } = await translate();
+    const again = await service.duplicate(ADA, id, { app: APP });
+    assert.equal(again.status, 'ready');
+    assert.equal(again.name, 'Sales.pptx');
+    assert.equal(again.modelId, MODEL.id);
+    assert.notEqual(again.id, id);
+    assert.equal((await service.get(ADA, id)).status, 'done');
+  });
+
   it('does not exist for anybody else', async () => {
     const { id } = await translate();
     const missing = { code: 'TRANSLATION_NOT_FOUND', status: 404 };
@@ -157,6 +167,7 @@ describe('a translation', () => {
     await assert.rejects(service.remove(BOB, id), missing);
     await assert.rejects(service.start(BOB, id, { app: APP, targetLanguage: 'de' }), missing);
     await assert.rejects(service.cancel(BOB, id), missing);
+    await assert.rejects(service.duplicate(BOB, id, { app: APP }), missing);
     await assert.rejects(service.get(ADA, '../x'), missing);
     assert.deepEqual(await service.list(BOB), []);
   });
@@ -196,10 +207,11 @@ describe('a translation', () => {
 
   it('refuses a model the person may not use', async () => {
     const user = { ...ADA, permissions: { models: new Set(['other']) } };
-    const { id } = await upload(user);
-    await assert.rejects(service.start(user, id, { app: APP, targetLanguage: 'de' }), {
-      code: 'TRANSLATION_MODEL_UNAVAILABLE'
-    });
+    const refused = { code: 'TRANSLATION_MODEL_UNAVAILABLE' };
+    await assert.rejects(upload(user), refused);
+    // The right can also be taken away after the upload.
+    const { id } = await upload(ADA);
+    await assert.rejects(service.start(user, id, { app: APP, targetLanguage: 'de' }), refused);
   });
 
   it('keeps what is translated when the budget ends, and goes on without paying twice', async () => {

@@ -240,6 +240,12 @@ API and the chats use the same service (`server/services/translation/Translation
 - **Workflows.** An Agent step has a list of skills (`skills`). The run keeps the Office files it was
   started with and the files its steps make, and hands the made files back as results. They are
   deleted with the run.
+- **Screens (slice 4).** Start, options, progress, result, stopped and check, each with its address
+  (`?translation=…&view=review`). Not built from the design: form of address, own terms and the
+  switch for speaker notes (no part of the engine yet), and the sketch of the boxes, because the
+  pictures of slice 5 take its place.
+- **Formatting in the text field.** A person sees `⟨1⟩bold⟨/1⟩`. A text that lost a sign cannot be saved.
+- **A changed text is not checked by itself.** What iHub finds in the new text is an open place again.
 - **Agents ask first.** The tool writes a file, so an agent asks before the call, as for every file.
 
 ## Decisions for the owner

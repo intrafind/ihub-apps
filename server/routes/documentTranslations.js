@@ -7,6 +7,7 @@
  *
  *   POST   /api/document-translations                              upload a file (`file`, `appId`); it is read, not translated yet
  *   POST   /api/document-translations/{id}/_start                  translate it, or go on after a stop
+ *   POST   /api/document-translations/{id}/_duplicate              the same file again, for another language
  *   GET    /api/document-translations                              the caller's translations, newest first
  *   GET    /api/document-translations/{id}                         one of them, with its progress
  *   POST   /api/document-translations/{id}/_cancel                 stop it; what is translated is kept
@@ -24,11 +25,13 @@
 import multer from 'multer';
 import { z } from 'zod';
 import {
+  DEFAULT_MAX_FILE_SIZE_MB,
   TRANSLATION_FEATURE,
   TRANSLATION_FORMATS
 } from '../../shared/documentTranslation/translation.js';
 import configCache from '../configCache.js';
 import { requireFeature } from '../featureRegistry.js';
+import { aiAcknowledgementRequired } from '../middleware/aiAcknowledgementRequired.js';
 import { authenticatedOnly } from '../middleware/authRequired.js';
 import {
   isUnresolvedUserAppId,
@@ -36,7 +39,7 @@ import {
   resolveAppForChat
 } from '../services/userApps/resolveApp.js';
 import { getTranslationService } from '../services/translation/TranslationService.js';
-import { DEFAULT_MAX_FILE_SIZE_MB } from '../services/translation/translationSettings.js';
+import { translationSettings } from '../services/translation/translationSettings.js';
 import { getTranslationRepository } from '../services/translation/TranslationRepository.js';
 import { recordUpload } from '../telemetry/metrics.js';
 import { canUserAccessResource } from '../utils/authorization.js';
@@ -87,6 +90,7 @@ async function appFor(user, appId) {
 function viewOf(record) {
   const { id, appId, name, bytes, format, status, step, progress, error } = record;
   const { targetLanguage, sourceLanguage, modelId, createdAt, updatedAt, finishedAt } = record;
+  const { retentionHours } = translationSettings(configCache.getPlatform());
   return {
     id,
     appId,
@@ -110,7 +114,9 @@ function viewOf(record) {
     isBuilt: record.status === 'done' && record.builtRevision === record.revision,
     createdAt,
     updatedAt,
-    finishedAt: finishedAt ?? null
+    finishedAt: finishedAt ?? null,
+    // When it is removed, if nothing changes any more.
+    expiresAt: new Date(Date.parse(updatedAt) + retentionHours * 3_600_000).toISOString()
   };
 }
 
@@ -223,7 +229,7 @@ export default function registerDocumentTranslationRoutes(
    *       202: { description: The translation waits for its turn or runs }
    *       409: { description: It runs already or is finished }
    */
-  app.post(path('/:id/_start'), guards, async (req, res) => {
+  app.post(path('/:id/_start'), guards, aiAcknowledgementRequired, async (req, res) => {
     const body = parsed(startSchema, req.body);
     const { appId } = await service.get(req.user, req.params.id);
     const translationApp = await appFor(req.user, appId);
@@ -296,6 +302,22 @@ export default function registerDocumentTranslationRoutes(
   app.post(path('/:id/_cancel'), guards, async (req, res) =>
     res.json(viewOf(await service.cancel(req.user, req.params.id)))
   );
+
+  /**
+   * @swagger
+   * /api/document-translations/{id}/_duplicate:
+   *   post:
+   *     summary: Take the same file again, to translate it into another language
+   *     tags: [Document translations]
+   *     responses:
+   *       201: { description: A new translation, with the status `ready` }
+   */
+  app.post(path('/:id/_duplicate'), guards, async (req, res) => {
+    const { appId } = await service.get(req.user, req.params.id);
+    const translationApp = await appFor(req.user, appId);
+    const record = await service.duplicate(req.user, req.params.id, { app: translationApp });
+    return sendCreated(res, `/api/document-translations/${segment(record.id)}`, viewOf(record));
+  });
 
   /**
    * @swagger

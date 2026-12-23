@@ -15,6 +15,10 @@ export const TRANSLATION_FORMATS = Object.freeze({
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 });
 
+/** The largest file, in size and in words, an app takes that names no limit of its own. */
+export const DEFAULT_MAX_FILE_SIZE_MB = 25;
+export const DEFAULT_MAX_WORDS = 50_000;
+
 /** Offered when the app names no languages. */
 export const DEFAULT_TARGET_LANGUAGES = Object.freeze([
   'en',
