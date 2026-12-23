@@ -296,6 +296,12 @@
       "removal": null
     },
     {
+      "path": "services/agents/lessonCheck.js",
+      "rules": ["role user"],
+      "reason": "The lesson check is a separate model call outside any run: it answers the person's own first request of an earlier, untainted run again, with and without a proposed lesson and with no tools, and a grader compares the two answers, given as data blocks. Neither answer enters a run or a chat.",
+      "removal": null
+    },
+    {
       "path": "services/agents/goalCheck.js",
       "rules": ["role user"],
       "reason": "The goal check is a separate model call that judges a finished answer, not a turn of the run: its one user message holds the goal, the Done when text and a transcript of the run, each in its own tag. This message never enters the run: a goal that is not met goes back to the agent only as the loop's note.",
