@@ -80,7 +80,8 @@ import {
   AGENT_CONTENT_KEYS,
   agentContentSchema,
   agentPatchSchema,
-  agentRestoreSchema
+  agentRestoreSchema,
+  transferSchema
 } from '../validators/agentDefinitionSchema.js';
 import { AGENT_MEMORY_SCOPES, isAgentId } from '../../shared/agentDefinition.js';
 import { AGENT_LEARNING_FEATURE, learningOf } from '../../shared/agentLearning.js';
@@ -116,7 +117,6 @@ import {
 } from '../services/agents/agentMemory.js';
 import { deleteAgentChat, deleteAgentWithData } from '../services/agents/agentDeletion.js';
 import { giveToNewOwner, newOwnerOf } from '../services/agents/agentOwnership.js';
-import { transferSchema } from '../validators/agentDefinitionSchema.js';
 import { getAgentUserSettingsStore } from '../services/agents/agentUserSettings.js';
 import { stripHiddenCharacters } from '../validators/userAppSchema.js';
 import {

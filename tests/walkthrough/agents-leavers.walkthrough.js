@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { ADMIN, USER, defineWalkthrough, signInByApi } from './kit.js';
 
@@ -74,7 +75,7 @@ defineWalkthrough({
     // A colleague with two agents they share, whose account is then deleted.
     const leaver = {
       username: `leaver-${Date.now()}`,
-      password: `leaver-${Math.random().toString(36).slice(2)}`
+      password: randomUUID()
     };
     const account = await request.post('/api/admin/auth/users', {
       data: { ...leaver, name: text.leaver, internalGroups: ['users'] }

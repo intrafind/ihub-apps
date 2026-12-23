@@ -168,6 +168,34 @@ async function collect(documents, ns, options, max = MAX_SCANNED) {
   return found;
 }
 
+/** An agent or a version of one without the person `id` in its actor records; null when nothing names them. */
+function withoutActor(data, id) {
+  let changed = false;
+  const next = { ...data };
+  for (const [key, value] of Object.entries(data || {})) {
+    if (key.endsWith('By') && value && String(value.id ?? '') === id) {
+      next[key] = { ...ERASED_ACTOR };
+      changed = true;
+    }
+  }
+  // The snapshot of the publisher the learning job runs as.
+  if (String(data?.ownerPrincipal?.userId ?? '') === id) {
+    delete next.ownerPrincipal;
+    delete next.ownerPrincipalAt;
+    changed = true;
+  }
+  // Who gave the consent to act without asking is kept inside it.
+  if (String(data?.unattendedConsent?.givenBy?.id ?? '') === id) {
+    next.unattendedConsent = { ...data.unattendedConsent, givenBy: { ...ERASED_ACTOR } };
+    changed = true;
+  }
+  if (String(data?.pause?.pausedBy?.id ?? '') === id) {
+    next.pause = { ...data.pause, pausedBy: { ...ERASED_ACTOR } };
+    changed = true;
+  }
+  return changed ? next : null;
+}
+
 /**
  * Durable agent storage.
  */
@@ -944,32 +972,7 @@ export class AgentRepository {
   async forgetActor(userId) {
     if (!this.isAvailable() || !userId) return 0;
     const id = String(userId);
-    const scrub = data => {
-      let changed = false;
-      const next = { ...data };
-      for (const [key, value] of Object.entries(data || {})) {
-        if (key.endsWith('By') && value && String(value.id ?? '') === id) {
-          next[key] = { ...ERASED_ACTOR };
-          changed = true;
-        }
-      }
-      // The snapshot of the publisher the learning job runs as.
-      if (String(data?.ownerPrincipal?.userId ?? '') === id) {
-        delete next.ownerPrincipal;
-        delete next.ownerPrincipalAt;
-        changed = true;
-      }
-      // Who gave the consent to act without asking is kept inside it.
-      if (String(data?.unattendedConsent?.givenBy?.id ?? '') === id) {
-        next.unattendedConsent = { ...data.unattendedConsent, givenBy: { ...ERASED_ACTOR } };
-        changed = true;
-      }
-      if (String(data?.pause?.pausedBy?.id ?? '') === id) {
-        next.pause = { ...data.pause, pausedBy: { ...ERASED_ACTOR } };
-        changed = true;
-      }
-      return changed ? next : null;
-    };
+    const scrub = data => withoutActor(data, id);
     const forget = agentId =>
       this._withLock(agentId, async () => {
         const { agent, etag } = await this._load(agentId);
