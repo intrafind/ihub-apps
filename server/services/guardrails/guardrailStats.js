@@ -107,20 +107,27 @@ function rowsBy(events, keyOf, limit = TOP_ROWS) {
 
 /**
  * What the browser check did (#4432, level 1): warnings it would have shown
- * in test mode, and what people did after one it showed.
+ * in test mode, and what people did after one it showed. `model` counts how
+ * often its entity model ran in a browser, failed there, was skipped, or had
+ * not read a message when it was sent (#4437).
  */
 function browserOf(events) {
   const browser = { wouldWarn: 0, masked: 0, edited: 0, people: 0 };
+  const model = { loaded: 0, failed: 0, skipped: 0, late: 0 };
   const people = new Set();
   for (const event of events) {
     if (event.src !== 'browser') continue;
+    if (event.type === 'browser_model') {
+      if (Object.hasOwn(model, event.outcome)) model[event.outcome] += 1;
+      continue;
+    }
     if (event.type === 'browser_would_warn') browser.wouldWarn += 1;
     else if (event.type === 'masked_in_browser') browser.masked += 1;
     else if (event.type === 'edited') browser.edited += 1;
     if (event.uid) people.add(event.uid);
   }
   browser.people = people.size;
-  return browser;
+  return { ...browser, model };
 }
 
 /** Events per bucket and action; buckets without events are zero. */

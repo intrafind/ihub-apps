@@ -40,10 +40,25 @@ import scopeToElement from './vite-plugins/postcss-scope-to-element.js';
 // The voice-mode files come from src/embed/packageAssets.js, not from `vad/`.
 const EXCLUDED_PLUGINS = new Set(['vite-plugin-vad-assets']);
 
+/**
+ * The package checks messages with patterns only: the worker of the entity
+ * model (#4437) is a file a host's bundler could not follow.
+ */
+function withoutPiiModelPlugin() {
+  const WITHOUT = '\0ihub-no-pii-model-worker';
+  return {
+    name: 'ihub-without-pii-model',
+    enforce: 'pre',
+    resolveId: id => (/\/createPiiModelWorker(\.js)?$/.test(id) ? WITHOUT : null),
+    load: id => (id === WITHOUT ? 'export default () => null;' : null)
+  };
+}
+
 export default defineConfig({
   ...baseConfig,
   plugins: [
     ...baseConfig.plugins.flat().filter(plugin => !EXCLUDED_PLUGINS.has(plugin?.name)),
+    withoutPiiModelPlugin(),
     bundlerFriendlyPlugin()
   ],
   css: {

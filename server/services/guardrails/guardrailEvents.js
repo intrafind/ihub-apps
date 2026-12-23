@@ -48,7 +48,8 @@ export const GUARDRAIL_EVENT_TYPES = Object.freeze([
   'unconfirmed',
   'masked_in_browser',
   'edited',
-  'browser_would_warn'
+  'browser_would_warn',
+  'browser_model'
 ]);
 
 const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;

@@ -168,6 +168,9 @@ Speed is the 95th percentile for 2,000 characters, on 1 CPU thread in WebAssembl
 | [bardsai EU PII](https://huggingface.co/bardsai/eu-pii-anonimization-multilang) ¹ | 279 MB | 100 % / 100 % | 100 % / 100 % | 79 % / 86 % | 2,410 ms | Apache-2.0 | CC-BY-4.0, MIT |
 | [Davlan multilingual NER (DistilBERT)](https://huggingface.co/Davlan/distilbert-base-multilingual-cased-ner-hrl) | 135 MB | 100 % / 96 % | none | 94 % / 96 % | 1,380 ms | AFL-3.0 | Research-only news corpora |
 | [openmasq NER multilingual](https://huggingface.co/openmasq/ner-multilingual) | 98 MB | 100 % / 98 % | none | 88 % / 96 % | 1,370 ms | Apache-2.0 | Learned from the Davlan model |
+| [newmean PII small](https://huggingface.co/newmean-ai/pii-small), 4-bit | 7 MB | 100 % / 100 % | 100 % / 100 % | 96 % / 97 % | 930 ms | Apache-2.0 | Synthetic texts the publisher made with a language model |
+| [newmean PII medium](https://huggingface.co/newmean-ai/pii-medium), 4-bit | 11 MB | 100 % / 100 % | 100 % / 100 % | 100 % / 97 % | 1,540 ms | Apache-2.0 | Same as above |
+| [Mozilla Smart PII Redactor](https://huggingface.co/Mozilla/smart-pii-redactor-v1-onnx), 4-bit | 15 MB | 100 % / 100 % | 50 % / 24 % | 75 % / 67 % | not measured | Apache-2.0 | not checked |
 
 ¹ Its `LOCATION` type is counted as an address (`"LOCATION": "address"` under `kinds`).
 
@@ -184,6 +187,13 @@ close (90 ms on 2 threads of this slow CPU); a current server CPU or a GPU shoul
 you use it, name the training data sets as their licences ask (CC-BY-4.0 needs attribution); its
 `NOTICE` file does. It is the model iHub offers to install. The Davlan models find no addresses, and
 their training data allows research use only.
+
+**In the browser:** newmean PII small meets the bar for browsers and is the model iHub offers for
+[names and addresses in the browser](guardrails.md#names-and-addresses-in-the-browser). With its
+tokenizer and the runtime, a browser loads about 11 MB. The numbers are the same when a text is
+read paragraph by paragraph, as the browser does. The sample texts are few and partly synthetic, as
+is the training data of this model, so measure it on [your own sample texts](#use-your-own-sample-texts)
+before you rely on it.
 
 iHub drops a single German noun that is also a common surname, such as Koch or Fischer, as a name
 unless a title such as Herr or Frau comes before it. Evaluations and guardrails both apply this

@@ -21,6 +21,8 @@ import GuardrailTryIt from './GuardrailTryIt';
 import GuardrailToolFields from './GuardrailToolFields';
 import GuardrailWebhookFields from './GuardrailWebhookFields';
 import GuardrailEntityFields from './GuardrailEntityFields';
+import GuardrailBrowserModel from './GuardrailBrowserModel';
+import useFeatureFlags from '../../../../shared/hooks/useFeatureFlags';
 import GuardrailModelCheckFields from './GuardrailModelCheckFields';
 import { modelCheckTemplate } from '../../../../../../shared/guardrails/modelCheckTemplates.js';
 import {
@@ -186,12 +188,14 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
 
   // Secrets of the installation and check services never run in a browser: a
   // guardrail left with only those loses its browser check, which the schema
-  // refuses.
+  // refuses. An entity model stays with the browser's own model (#4437).
   const setDetectors = next => {
     const serverOnly =
       next.length > 0 && next.every(detector => SERVER_ONLY_DETECTORS.includes(detector.type));
+    const browserModel =
+      value.browser?.model === true && next.some(detector => detector.type === 'entities');
     set(
-      serverOnly && value.browser?.enabled
+      serverOnly && !browserModel && value.browser?.enabled
         ? { detectors: next, browser: { ...value.browser, enabled: false } }
         : { detectors: next }
     );
@@ -245,19 +249,31 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
     });
   };
   const onError = value.onError || (value.action === 'block' ? 'closed' : 'open');
+  // An entity model on the server has a counterpart that runs in the browser (#4437).
+  const browserModelOn = useFeatureFlags().isEnabled('guardrailBrowserModel', false);
   // The browser sees only what a person types, and never secrets.
   const browserPossible =
     value.action !== 'mask' &&
     (value.stages || []).includes('input') &&
     (value.scope || ['userMessage', 'attachments']).includes('userMessage') &&
-    detectors.some(detector => ['builtin', 'wordlist', 'regex'].includes(detector.type));
+    (hasEntities ||
+      detectors.some(detector => ['builtin', 'wordlist', 'regex'].includes(detector.type)));
+  // Without patterns only the model can check in the browser.
+  const browserNeedsModel =
+    hasEntities &&
+    !detectors.some(detector => ['builtin', 'wordlist', 'regex'].includes(detector.type));
   const browserMode = value.browser?.enabled ? value.browser.mode || 'test' : 'off';
   const setBrowserMode = mode =>
     set({
       browser:
         mode === 'off'
           ? { ...(value.browser || {}), enabled: false, mode: value.browser?.mode || 'test' }
-          : { ...(value.browser || {}), enabled: true, mode }
+          : {
+              ...(value.browser || {}),
+              enabled: true,
+              mode,
+              ...(browserNeedsModel ? { model: true } : {})
+            }
     });
   const appliesTo = value.appliesTo || {};
   const setApplies = changes => set({ appliesTo: { ...appliesTo, ...changes } });
@@ -982,20 +998,31 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
           <p className="text-sm text-fg-muted" data-testid="guardrail-browser-unavailable">
             {t(
               'admin.guardrails.edit.browserUnavailable',
-              'Only for a guardrail that checks messages with patterns or word lists. Secrets of this installation are never sent to a browser.'
+              'Only for a guardrail that checks messages with patterns, word lists or an entity model. Secrets of this installation are never sent to a browser.'
             )}
           </p>
         ) : (
           browserMode !== 'off' && (
-            <p
-              className="rounded-md border border-warning bg-warning-subtle px-3 py-2 text-sm text-fg"
-              data-testid="guardrail-browser-exposed"
-            >
-              {t(
-                'admin.guardrails.edit.browserExposed',
-                'The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them.'
+            <>
+              <GuardrailBrowserModel
+                on={value.browser?.model === true}
+                required={browserNeedsModel}
+                featureOn={browserModelOn}
+                serverChecksNames={hasEntities}
+                onChange={model => set({ browser: { ...value.browser, model } })}
+              />
+              {!browserNeedsModel && (
+                <p
+                  className="rounded-md border border-warning bg-warning-subtle px-3 py-2 text-sm text-fg"
+                  data-testid="guardrail-browser-exposed"
+                >
+                  {t(
+                    'admin.guardrails.edit.browserExposed',
+                    'The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them.'
+                  )}
+                </p>
               )}
-            </p>
+            </>
           )
         )}
       </Section>

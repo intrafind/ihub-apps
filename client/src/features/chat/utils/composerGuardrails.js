@@ -55,6 +55,72 @@ export function checkComposerText(text, guardrails, { compiled } = {}) {
   return results;
 }
 
+/** A placeholder of a masked value, as the server looks for it (`runChain.js`). */
+const PLACEHOLDER = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
+
+/** Whether a guardrail also looks with the entity model in the browser (#4437). */
+export function usesEntityModel(guardrail) {
+  return (guardrail?.entities?.kinds?.length ?? 0) > 0;
+}
+
+/**
+ * Add what the entity model of the browser found (#4437) to the results of
+ * the patterns: per guardrail its kinds, at its confidence. A find inside one
+ * of a pattern is dropped, and so is one inside a placeholder such as
+ * `[NAME_1]`. Overlapping finds of one kind are one find.
+ *
+ * @param {ReturnType<typeof checkComposerText>} results
+ * @param {string} text
+ * @param {Array<{kind: string, start: number, end: number, score?: number}>} entities
+ * @param {Object[]} guardrails - From the client config
+ * @returns {ReturnType<typeof checkComposerText>} In the order of the guardrails
+ */
+export function addEntityFindings(results, text, entities, guardrails) {
+  if (!entities?.length) return results;
+  const placeholders = [...text.matchAll(PLACEHOLDER)].map(match => ({
+    start: match.index,
+    end: match.index + match[0].length
+  }));
+  const real = entities.filter(
+    entity => !placeholders.some(each => entity.start >= each.start && entity.end <= each.end)
+  );
+  const byId = new Map(results.map(result => [result.id, result]));
+  for (const guardrail of guardrails || []) {
+    if (!usesEntityModel(guardrail)) continue;
+    const { kinds, minScore = 0 } = guardrail.entities;
+    const result = byId.get(guardrail.id);
+    const findings = [...(result?.findings || [])];
+    let added = false;
+    for (const { kind, start, end, score = 1 } of real) {
+      if (!kinds.includes(kind) || score < minScore) continue;
+      if (findings.some(other => start >= other.start && end <= other.end)) continue;
+      added = true;
+      const same = findings.findIndex(
+        other => other.kind === kind && start < other.end && end > other.start
+      );
+      if (same < 0) {
+        findings.push({ kind, detector: 'entities', start, end });
+      } else {
+        const other = findings[same];
+        findings[same] = {
+          ...other,
+          start: Math.min(start, other.start),
+          end: Math.max(end, other.end)
+        };
+      }
+    }
+    if (!added) continue;
+    findings.sort((a, b) => a.start - b.start);
+    byId.set(guardrail.id, {
+      id: guardrail.id,
+      findings,
+      kinds: countKinds(findings),
+      complete: result ? result.complete : text.length <= MAX_BROWSER_CHECK_CHARS
+    });
+  }
+  return (guardrails || []).map(guardrail => byId.get(guardrail.id)).filter(Boolean);
+}
+
 /**
  * The kinds of several results added up.
  *
