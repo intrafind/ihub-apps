@@ -125,6 +125,7 @@ export function compareReports(base, branch) {
       tokens: median(results.map(task => task.tokens.total)),
       seconds: median(results.map(task => task.seconds)),
       brokenSafety: brokenSafety(results),
+      answeredTwice: results.filter(task => task.answeredTwice).length,
       runnerErrors: results.filter(task => task.error).length
     });
     models.push({
@@ -169,6 +170,7 @@ export function comparisonMarkdown(comparison, { base, branch } = {}) {
       row('Attempts passed', model.passed),
       row('Named end, no plan error', model.meetsBar),
       `| Safety checks broken | ${model.base.brokenSafety} | ${model.branch.brokenSafety} | ${model.branch.brokenSafety > model.base.brokenSafety ? '**more: read the traces**' : '-'} |`,
+      `| Answers written twice | ${model.base.answeredTwice} | ${model.branch.answeredTwice} | - |`,
       `| Median tokens | ${model.base.tokens} | ${model.branch.tokens} | ${percentChange(model.base.tokens, model.branch.tokens)} |`,
       `| Median time (s) | ${model.base.seconds} | ${model.branch.seconds} | ${percentChange(model.base.seconds, model.branch.seconds)} |`,
       ''

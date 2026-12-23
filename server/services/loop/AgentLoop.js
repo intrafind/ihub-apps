@@ -2052,7 +2052,12 @@ export class AgentLoop {
     // The circuit breaker runs after the batch, in the model's call order
     // (`_applyCircuitBreaker`), so whether a tool is disabled does not depend
     // on which call of a batch finishes first.
-    return { position, messages, terminate: null, breaker: { toolId, toolDef, verdict } };
+    return {
+      position,
+      messages,
+      terminate: outcome.terminate || null,
+      breaker: { toolId, toolDef, verdict }
+    };
   }
 
   /**

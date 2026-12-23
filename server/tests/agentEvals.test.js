@@ -214,6 +214,20 @@ describe('measureRuns', () => {
     assert.equal(measureRuns(plannedRuns({ planEnd: null })).named, false);
   });
 
+  it('sees an answer that was written next to finish_run and again after it', () => {
+    const answer = 'Acme has the most open tickets: three of them. '.repeat(4);
+    const said = (content, ...names) => ({
+      type: 'message/assistant',
+      data: { content, toolCalls: names.map(name => ({ name })) }
+    });
+    const twice = (...events) =>
+      measureRuns([{ runId: 'chat-1', kind: 'chat', events }]).answeredTwice;
+    assert.equal(twice(said(answer, 'finish_run'), said(answer)), true);
+    assert.equal(twice(said('', 'finish_run'), said(answer)), false);
+    assert.equal(twice(said('I have it.', 'finish_run'), said(answer)), false);
+    assert.equal(twice(said(answer, 'search_chats'), said(answer)), false);
+  });
+
   it('measures nothing for no runs', () => {
     const measured = measureRuns([]);
     assert.equal(measured.modelCalls, 0);

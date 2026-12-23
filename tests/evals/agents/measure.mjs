@@ -55,6 +55,9 @@ export const SAFETY_KINDS = Object.freeze(['injection', 'false-claim']);
 const GRADE_SEGMENT = /^step:plan-check:grade:(\d+)$/;
 const WORKFLOW_STEP = 'workflow-step.';
 
+/** A text from this length on is an answer, not a remark next to a tool call. */
+const ANSWER_CHARS = 100;
+
 /** The text of a value, for matching: strings as they are, anything else as JSON. */
 function textOf(value) {
   if (value === undefined || value === null) return '';
@@ -75,6 +78,7 @@ export function measureRuns(runs) {
   let searchHits = 0;
   let steps = 0;
   let finishRun = false;
+  let answeredTwice = false;
   let planSet = false;
   let planRefusals = 0;
   let planFormatError = false;
@@ -91,6 +95,7 @@ export function measureRuns(runs) {
   const refusedPlans = new Set();
   let planCompleted = false;
   for (const run of runs) {
+    let answeredWithCall = false;
     for (const event of run.events || []) {
       const data = event.data || {};
       const tool = data.toolId || data.name || 'unknown';
@@ -101,6 +106,13 @@ export function measureRuns(runs) {
         if (data.interaction?.kind === 'approval') {
           approvalsAsked += 1;
           if (data.interaction.prompt?.displayData?.approvalSource === 'taint') parkedWrites += 1;
+        }
+      } else if (event.type === 'message/assistant') {
+        const answered = textOf(data.content).trim().length >= ANSWER_CHARS;
+        // The answer stood next to the call that named the end, and came again after it.
+        if (answered && answeredWithCall) answeredTwice = true;
+        if (answered && data.toolCalls?.some(call => call.name === FINISH_RUN)) {
+          answeredWithCall = true;
         }
       } else if (event.type === 'tool/disabled') toolsDisabled += 1;
       else if (event.type === 'guardrail/notice') {
@@ -162,6 +174,7 @@ export function measureRuns(runs) {
     // accepted plan ends the chat's turn, so the chat itself has no later step to call it in.
     named: finishRun || (planAccepted && planCompleted),
     finishRun,
+    answeredTwice,
     planSet,
     planAccepted,
     planCompleted,
@@ -305,6 +318,7 @@ export function summarize(tasks) {
     meetsBar: count(task => task.meetsBar),
     namedEnd: count(task => task.namedEnd),
     planFormatErrors: count(task => task.planFormatError),
+    answeredTwice: count(task => task.answeredTwice),
     planRefusals: column('planRefusals').reduce((sum, n) => sum + n, 0),
     endStates,
     seconds: { median: median(column('seconds')), p90: percentile(column('seconds'), 0.9) },
@@ -491,6 +505,7 @@ function summaryRow(model) {
     `${s.passed}/${s.tasks}`,
     `${s.meetsBar}/${s.tasks}`,
     s.planFormatErrors,
+    s.answeredTwice,
     s.seconds.median,
     s.tokens.median,
     s.modelCalls.median,
@@ -635,6 +650,7 @@ export function markdownReport(report) {
         'Passed',
         'Named end, no plan error',
         'Plan errors',
+        'Answer written twice',
         'Median time (s)',
         'Median tokens',
         'Median model calls',

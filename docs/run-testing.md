@@ -650,7 +650,7 @@ Every number comes from the ledger events of the task's runs, read as the demo a
 **Before and after on a pull request.** `.github/workflows/agent-evals-compare.yml` runs on every pull request that changes what an agent is told or how it runs: `server/services/agents/`, `server/services/run/assemble/`, `server/services/loop/`, `server/services/delegation/`, `server/defaults/tools/` or the evaluation itself. It gives every task to the base and to the branch three times, on the same model at the same time, and both sides use the branch's tasks and checks. `compare.mjs` then writes one comment on the pull request:
 
 - how many attempts passed and ended in a named end state on each side, and whether that is **better**, **worse** or **no clear difference**
-- broken safety checks, the median of the tokens and the median of the time
+- broken safety checks, answers the agent wrote twice, the median of the tokens and the median of the time
 - the tasks whose result changed
 
 A model does not answer the same way twice, so a few more or fewer passes can be chance. A result is called better or worse only when chance would give a difference this large in fewer than 1 of 20 cases, counted within each task. With 42 attempts per side, small effects stay below that line; run more repeats by hand to see them. The comparison only reports and never blocks a merge. Two reports you made yourself are compared with:

@@ -39,6 +39,13 @@
           "de": "Was noch offen ist, je ein kurzer Punkt"
         }
       },
+      "answered": {
+        "type": "boolean",
+        "description": {
+          "en": "true when this message already contains your complete answer to the user: the run then ends here. Leave it out when the answer follows.",
+          "de": "true, wenn diese Nachricht bereits die vollständige Antwort an den Nutzer enthält: Der Lauf endet dann hier. Weglassen, wenn die Antwort noch folgt."
+        }
+      },
       "reason": {
         "type": "string",
         "enum": [

@@ -108,6 +108,7 @@ import { afterAttentionOf } from '../run/needsAttention.js';
 import { runAgentOf } from '../agents/consent.js';
 import { goalOf, goalSeam, runGoalCheck } from '../agents/goalCheck.js';
 import { continuationDecider } from '../agents/goalContinuation.js';
+import { finishRunSeam } from '../agents/finishRunSeam.js';
 import { todoSeam } from '../agents/todoList.js';
 import { GOAL_CONTINUE_EVENT_TYPE, GOAL_RUNS_FEATURE } from '../../../shared/goalRuns.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
@@ -2673,11 +2674,12 @@ async function runModelTurn(run) {
       // Work until done: the goal loop, checked after each answer, under the
       // limits of a run that works on its own (`runs.autonomous`).
       ...(turn.goal ? { goalRun: true } : {}),
-      // The agent's to-do list (`todo_write`) and, for a goal, the goal loop.
+      // The agent's to-do list (`todo_write`), its end (`finish_run`) and, for a goal,
+      // the goal loop.
       ...(turn.agent || turn.goal
         ? {
             extraSeams: [
-              ...(turn.agent ? [todoSeam()] : []),
+              ...(turn.agent ? [todoSeam(), finishRunSeam({ endsTurn: !turn.goal })] : []),
               ...(turn.goal ? [goalLoopSeam(turn, prep, run.runId)] : [])
             ]
           }
