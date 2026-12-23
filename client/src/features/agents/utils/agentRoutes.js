@@ -49,8 +49,14 @@ export const agentChatWithMessagePath = (agentId, chatId, message) =>
 /** The end states that wait for the person: shown under "Needs you". */
 export const NEEDS_YOU_STATES = Object.freeze(['needs_attention', 'blocked']);
 
+/** Admin → Agents: every agent, for administrators. */
+export const ADMIN_AGENTS_PATH = '/admin/agents';
+
 /** Admin → Agents: the provided agents. */
-export const PROVIDED_AGENTS_PATH = '/admin/agents';
+export const PROVIDED_AGENTS_PATH = '/admin/agents?tab=provided';
+
+/** The administration page of any one agent. */
+export const adminAgentPath = agentId => `/admin/agents/${seg(agentId)}`;
 
 /** The form for a new provided agent. */
 export const NEW_PROVIDED_AGENT_PATH = '/admin/agents/new';

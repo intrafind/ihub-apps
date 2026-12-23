@@ -269,7 +269,7 @@ describe('Admin → Agents', () => {
     mockApi.fetchProvidedAgents.mockResolvedValue([
       { ...PROVIDED, access: { groups: [{ id: 'sales', name: 'Sales' }] } }
     ]);
-    await renderAt('/admin/agents');
+    await renderAt('/admin/agents?tab=provided');
     const row = screen.getByTestId('provided-agent-row');
     expect(row).toHaveTextContent('Sales helper');
     expect(row).toHaveTextContent('For: Sales');
@@ -282,7 +282,7 @@ describe('Admin → Agents', () => {
 
   it('invites to provide the first agent', async () => {
     mockApi.fetchProvidedAgents.mockResolvedValue([]);
-    await renderAt('/admin/agents');
+    await renderAt('/admin/agents?tab=provided');
     expect(screen.getByText('No provided agents yet')).toBeInTheDocument();
   });
 
@@ -295,7 +295,7 @@ describe('Admin → Agents', () => {
       counts: { people: 3, chats: 5, tasks: 1 }
     });
     mockApi.deleteProvidedAgent.mockResolvedValue();
-    await renderAt('/admin/agents');
+    await renderAt('/admin/agents?tab=provided');
     await act(async () =>
       fireEvent.click(screen.getByRole('button', { name: 'Delete Sales helper' }))
     );
@@ -320,7 +320,7 @@ describe('Admin → Agents', () => {
     mockApi.fetchProvidedAgents.mockResolvedValue([{ ...PROVIDED, paused }]);
     mockApi.pauseAgent.mockResolvedValue();
     mockApi.resumeAgent.mockResolvedValue();
-    await renderAt('/admin/agents');
+    await renderAt('/admin/agents?tab=provided');
     fireEvent.click(screen.getByRole('button', { name: 'Pause Sales helper' }));
     const confirm = screen.getByRole('button', { name: 'Pause agent' });
     expect(confirm).toBeDisabled();
@@ -343,7 +343,7 @@ describe('Admin → Agents', () => {
 
   it('offers a publisher who is no admin no stop of running work', async () => {
     mockApi.fetchProvidedAgents.mockResolvedValue([PROVIDED]);
-    await renderAt('/admin/agents');
+    await renderAt('/admin/agents?tab=provided');
     fireEvent.click(screen.getByRole('button', { name: 'Pause Sales helper' }));
     expect(screen.getByLabelText('Reason')).toBeInTheDocument();
     expect(screen.queryByLabelText(/Also stop/)).not.toBeInTheDocument();

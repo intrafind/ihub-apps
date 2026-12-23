@@ -12197,6 +12197,121 @@
         "title": "Agent „{{name}}“ fortsetzen?",
         "text": "Alle können wieder mit ihm chatten, und seine geplanten Aufgaben laufen zum nächsten Termin. Was er inzwischen verpasst hat, holt er nicht nach.",
         "confirm": "Agent fortsetzen"
+      },
+      "tabs": {
+        "label": "Agenten",
+        "overview": "Übersicht",
+        "provided": "Bereitgestellte Agenten"
+      },
+      "overview": {
+        "subtitle": "Alle Agenten dieser Installation, wer für sie verantwortlich ist und worauf sie zugreifen.",
+        "kinds": {
+          "provided": "Bereitgestellt",
+          "shared": "Geteilt",
+          "private": "Privat"
+        },
+        "sharedWith": "Geteilt mit {{who}}",
+        "people_one": "{{count}} Person",
+        "people_other": "{{count}} Personen",
+        "groups_one": "{{count}} Gruppe",
+        "groups_other": "{{count}} Gruppen",
+        "admins": "Administratoren",
+        "active": "Aktiv",
+        "owner": {
+          "gone": "Ohne Besitzer",
+          "deactivated": "Besitzer deaktiviert"
+        },
+        "effects": {
+          "none": "Ändert nichts",
+          "read": "Liest nur",
+          "write": "Kann Daten ändern",
+          "destructive": "Kann Daten ändern und löschen",
+          "unknown": "Ändert möglicherweise Daten"
+        },
+        "outside": "liest Inhalte von außen",
+        "withoutAsking": "Handelt ohne Rückfrage",
+        "noSystems": "Kein verbundenes System",
+        "defaultModel": "Standardmodell",
+        "columns": {
+          "agent": "Agent",
+          "owner": "Besitzer",
+          "state": "Status",
+          "reach": "Reichweite",
+          "model": "Modell"
+        },
+        "cards": {
+          "noOwner": "Ohne Besitzer",
+          "noOwnerHint": "Das Konto ist gelöscht oder deaktiviert",
+          "canChange": "Können andere Systeme ändern",
+          "canChangeHint": "Über ein verbundenes System",
+          "withoutAsking": "Dürfen ohne Rückfrage handeln",
+          "withoutAskingHint_one": "{{count}} davon liest Inhalte von außen",
+          "withoutAskingHint_other": "{{count}} davon lesen Inhalte von außen",
+          "paused": "Pausiert",
+          "pausedHint": "Starten nichts, bis sie fortgesetzt werden"
+        },
+        "filters": {
+          "label": "Filter",
+          "search": "Name oder Besitzer",
+          "kind": "Art",
+          "allKinds": "Alle Arten",
+          "show": "Anzeigen",
+          "all": "Alle Agenten",
+          "noOwner": "Ohne Besitzer",
+          "canChange": "Können andere Systeme ändern",
+          "withoutAsking": "Dürfen ohne Rückfrage handeln",
+          "outside": "Lesen Inhalte von außen",
+          "paused": "Pausiert"
+        },
+        "shown_one": "{{shown}} von {{count}} Agent",
+        "shown_other": "{{shown}} von {{count}} Agenten",
+        "empty": "Noch keine Agenten",
+        "emptyFiltered": "Kein Agent passt zu diesen Filtern",
+        "privacy": "Agenten ohne Besitzer stehen oben, danach die, die andere Systeme ändern können. Anweisungen, Gedächtnis und Chats werden nie angezeigt."
+      },
+      "page": {
+        "loadError": "Der Agent konnte nicht geladen werden.",
+        "owner": "Besitzer: {{name}}",
+        "ownIdentity": "Läuft unter eigener Identität",
+        "reach": "Worauf er zugreift",
+        "about": "Über diesen Agenten",
+        "systems": "Verbundene Systeme",
+        "outsideContent": "Inhalte von außen",
+        "unavailable": "Nicht verfügbar: entfernt, ausgeschaltet oder aktualisierungsbedürftig",
+        "webSearch": "Websuche",
+        "projects": "Projekte",
+        "subAgents": "Sub-Agenten",
+        "on": "An",
+        "off": "Aus",
+        "starts": "Startet",
+        "byPerson": "Wenn eine Person ihm schreibt",
+        "tasks_one": "{{count}} geplante Aufgabe",
+        "tasks_other": "{{count}} geplante Aufgaben",
+        "webhooks_one": "{{count}} Webhook",
+        "webhooks_other": "{{count}} Webhooks",
+        "pausedTasks_one": "{{count}} pausierte Aufgabe",
+        "pausedTasks_other": "{{count}} pausierte Aufgaben",
+        "nextRun": "Nächster Lauf {{when}}",
+        "asking": "Wenn niemand dabei ist",
+        "asks": "Fragt eine Person vor einem Schritt, der etwas nach außen schickt oder löscht",
+        "withoutAsking": "Handelt seit {{when}} ohne Rückfrage",
+        "withoutAskingBy": "Handelt ohne Rückfrage, erlaubt von {{name}} am {{when}}",
+        "withdraw": {
+          "action": "Zurückziehen",
+          "title": "Soll „{{name}}“ wieder fragen?",
+          "text": "Wenn niemand dabei ist, fragt der Agent wieder eine Person vor einem Schritt, der etwas nach außen schickt oder löscht. Das gilt auch für einen laufenden Lauf.",
+          "againOwner": "Nur der Besitzer kann es wieder erlauben.",
+          "againAdmin": "Nur ein Administrator kann es wieder erlauben.",
+          "confirm": "Erlaubnis zurückziehen",
+          "done": "Der Agent fragt wieder, wenn niemand dabei ist."
+        },
+        "modelMissing": "Nicht verfügbar",
+        "created": "Erstellt",
+        "use": "Nutzung",
+        "usePrivate": "Wird für private Agenten nicht angezeigt",
+        "versions": "Versionen",
+        "version": "Version {{number}}",
+        "restored": "wiederhergestellt aus Version {{number}}"
       }
     },
     "agentEditor": {
@@ -18905,7 +19020,8 @@
         "shared": "Für alle gemeinsam",
         "sharedHint": "Alle, die den Agenten nutzen, lesen dasselbe Gedächtnis, und nur Sie ändern es. Nutzen Sie es für das, was alle wissen sollen, nie für Daten einer einzelnen Person.",
         "sharedHintProvided": "Alle, die den Agenten nutzen, lesen dasselbe Gedächtnis, und nur Veröffentlichende ändern es, hier. Nutzen Sie es für das, was alle wissen sollen, nie für Daten einer einzelnen Person."
-      }
+      },
+      "adminsSee": "Administratoren sehen, dass es diesen Agenten gibt: seinen Namen, seinen Besitzer, sein Modell, worauf er zugreift und was er in anderen Systemen geändert hat. Seine Anweisungen, sein Gedächtnis und seine Chats sehen sie hier nie."
     },
     "endState": {
       "done": "Erledigt",

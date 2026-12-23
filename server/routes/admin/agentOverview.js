@@ -10,7 +10,7 @@
  * | --- | --- |
  * | `GET /api/admin/agents?scope=all` | `{ items, nextCursor, counts }` (registered in `agentDefinitions.js`) |
  * | `GET /api/admin/agents/{agentId}/overview` | the page of one agent |
- * | `POST /api/admin/agents/{agentId}/_withdraw-consent` | 204: the agent asks before it changes something |
+ * | `POST /api/admin/agents/{agentId}/_withdraw-consent` | 204: the agent asks when nobody is present |
  *
  * @module routes/admin/agentOverview
  */
@@ -108,7 +108,7 @@ export default function registerAdminAgentOverviewRoutes(app) {
    *     description: |
    *       Any agent, a personal one included: an item of the overview, plus `starts`
    *       (`activeTasks`, `pausedTasks`, `webhooks`, `nextRunAt`), `consent` (`givenAt`,
-   *       `givenBy`, `current`; null when it asks before it changes something) and `versions`
+   *       `givenBy`, `current`; null when there is none) and `versions`
    *       (the last 20: `version`, `savedAt`, `savedBy`, `restoredFrom`). Never the description,
    *       goal, instructions, memory, lessons or chats of the agent, nor the names of its tasks.
    *     tags: [Admin - Agents]
@@ -136,9 +136,9 @@ export default function registerAdminAgentOverviewRoutes(app) {
    * @swagger
    * /api/admin/agents/{agentId}/_withdraw-consent:
    *   post:
-   *     summary: Make an agent ask again before it changes something
+   *     summary: Make an agent ask again when nobody is present
    *     description: >-
-   *       Withdraws the consent to act without asking, of any agent. The next call that changes something asks, also in a run that is under way. Only the owner of a personal agent, or an administrator for a provided one, can give the consent again. Answers 204, also for an agent that has none.
+   *       Withdraws the consent to act without asking when nobody is present, of any agent. The next step that sends something out or deletes something asks, also in a run that is under way. Only the owner of a personal agent, or an administrator for a provided one, can give the consent again. Answers 204, also for an agent that has none.
    *     tags: [Admin - Agents]
    *     parameters:
    *       - { in: path, name: agentId, required: true, schema: { type: string } }

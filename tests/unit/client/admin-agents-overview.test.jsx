@@ -1,0 +1,160 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/** Admin → Agents → Overview, and the page of one agent. */
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+
+const mockApi = {
+  fetchAllAgents: jest.fn(),
+  fetchAgentOverview: jest.fn(),
+  withdrawAgentConsent: jest.fn(),
+  resumeAgent: jest.fn(),
+  fetchAgentChanges: jest.fn(),
+  fetchProvidedAgents: jest.fn()
+};
+jest.mock('../../../client/src/api', () => new Proxy({}, { get: (_, name) => mockApi[name] }));
+let mockUser = { id: 'root', isAdmin: true, permissions: { adminAccess: true } };
+jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: mockUser })
+}));
+jest.mock('react-i18next', () => {
+  const en = jest.requireActual('../../../shared/i18n/en.json');
+  const t = (key, options = {}) => {
+    const values = typeof options === 'object' ? options : {};
+    const find = name => name.split('.').reduce((node, part) => node?.[part], en);
+    const text =
+      find(key) ?? find(`${key}_${values.count === 1 ? 'one' : 'other'}`) ?? options ?? key;
+    return String(text).replace(/{{(\w+)}}/g, (_, name) => values[name]);
+  };
+  return { useTranslation: () => ({ t, i18n: { language: 'en' } }) };
+});
+
+import AdminAgentsPage from '../../../client/src/features/admin/pages/AdminAgentsPage';
+import AdminAgentPage from '../../../client/src/features/admin/pages/AdminAgentPage';
+
+const ID = 'agt_3f9c2a0b1d4e5f60718293a4b5c6d7e8';
+const agent = (extra = {}) => ({
+  id: ID,
+  name: 'Ticket helper',
+  kind: 'shared',
+  owner: { id: 'ada', name: 'Ada Lovelace', state: 'active' },
+  paused: null,
+  model: { id: 'm', name: 'Main model', available: true },
+  reach: {
+    effect: 'write',
+    canChange: true,
+    outside: true,
+    systems: [{ id: 'jira', name: 'Jira', available: true, effect: 'write', outside: true }],
+    webSearch: false,
+    projects: 2,
+    subAgents: true,
+    ownIdentity: false,
+    withoutAsking: true
+  },
+  sharedWith: { people: 1, groups: 2 },
+  version: 3,
+  createdAt: '2026-12-01T08:00:00.000Z',
+  updatedAt: '2026-12-02T08:00:00.000Z',
+  ...extra
+});
+const page = (extra = {}) => ({
+  ...agent(),
+  starts: { activeTasks: 1, pausedTasks: 0, webhooks: 0, nextRunAt: null },
+  consent: { givenAt: '2026-12-02T08:00:00.000Z', givenBy: 'Ada Lovelace', current: true },
+  versions: [{ version: 3, savedAt: '2026-12-02T08:00:00.000Z', savedBy: 'Ada', restoredFrom: 1 }],
+  ...extra
+});
+const COUNTS = {
+  matching: 2,
+  total: 2,
+  canChange: 1,
+  withoutAsking: 1,
+  withoutAskingOutside: 1,
+  paused: 0,
+  noOwner: 1
+};
+
+const open = async path => {
+  await act(async () =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/admin/agents" element={<AdminAgentsPage />} />
+          <Route path="/admin/agents/:agentId" element={<AdminAgentPage />} />
+        </Routes>
+      </MemoryRouter>
+    )
+  );
+};
+
+beforeEach(() => {
+  for (const mock of Object.values(mockApi)) mock.mockReset();
+  mockUser = { id: 'root', isAdmin: true, permissions: { adminAccess: true } };
+  mockApi.fetchAgentChanges.mockResolvedValue({ items: [], nextCursor: null });
+  mockApi.fetchProvidedAgents.mockResolvedValue([]);
+});
+
+test('lists every agent with its owner, state and reach', async () => {
+  mockApi.fetchAllAgents.mockResolvedValue({
+    items: [
+      agent({
+        id: `${ID}a`,
+        name: 'Left behind',
+        owner: { id: 'x', name: 'Greta', state: 'gone' }
+      }),
+      agent()
+    ],
+    nextCursor: null,
+    counts: COUNTS
+  });
+  await open('/admin/agents');
+  const rows = screen.getAllByRole('row');
+  expect(within(rows[1]).getByText('No owner')).toBeTruthy();
+  expect(within(rows[2]).getByText('Shared with 1 person, 2 groups')).toBeTruthy();
+  expect(within(rows[2]).getByText('Can change data · reads content from outside')).toBeTruthy();
+  expect(within(rows[2]).getByText('Acts without asking')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Ticket helper' }).getAttribute('href')).toBe(
+    `/admin/agents/${ID}`
+  );
+
+  await act(async () => fireEvent.click(screen.getByTestId('agents-card-withoutAsking')));
+  expect(mockApi.fetchAllAgents).toHaveBeenLastCalledWith(
+    expect.objectContaining({ filter: 'withoutAsking' })
+  );
+  expect(screen.getByTestId('agents-card-withoutAsking').getAttribute('aria-pressed')).toBe('true');
+});
+
+test('somebody who only provides agents sees no list of all agents', async () => {
+  mockUser = { id: 'pat', permissions: { publishAgents: true } };
+  await open('/admin/agents');
+  expect(screen.queryByRole('tablist')).toBeNull();
+  expect(screen.getByText('No provided agents yet')).toBeTruthy();
+  expect(mockApi.fetchAllAgents).not.toHaveBeenCalled();
+});
+
+test('withdraws the permission to act without asking after a confirmation', async () => {
+  mockApi.fetchAgentOverview
+    .mockResolvedValueOnce(page())
+    .mockResolvedValue(page({ consent: null }));
+  mockApi.withdrawAgentConsent.mockResolvedValue();
+  await open(`/admin/agents/${ID}`);
+  expect(screen.getByText(/Acts without asking, allowed by Ada Lovelace/)).toBeTruthy();
+  fireEvent.click(screen.getByTestId('withdraw-consent'));
+  expect(screen.getByText('Only its owner can allow it again.')).toBeTruthy();
+  expect(mockApi.withdrawAgentConsent).not.toHaveBeenCalled();
+  await act(async () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw permission' }))
+  );
+  expect(mockApi.withdrawAgentConsent).toHaveBeenCalledWith(ID);
+  await waitFor(() => expect(screen.getByText(/^Asks a person before a step/)).toBeTruthy());
+});
+
+test('shows no use of a private agent, and offers no edit', async () => {
+  mockApi.fetchAgentOverview.mockResolvedValue(page({ kind: 'private', consent: null }));
+  await open(`/admin/agents/${ID}`);
+  expect(screen.getByText('Not shown for private agents')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Runs of this agent' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Pause agent' })).toBeTruthy();
+});

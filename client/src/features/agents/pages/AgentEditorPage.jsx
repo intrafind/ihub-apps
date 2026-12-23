@@ -753,6 +753,11 @@ export default function AgentEditorPage({ provided = false }) {
               <Icon name="user" size="sm" />
               {provided ? t('admin.agentEditor.runsAs') : t('agents.editor.runsAs')}
             </p>
+            {!provided && (
+              <p className="mt-1 max-w-3xl text-sm text-fg-tertiary" data-testid="agent-admins-see">
+                {t('agents.editor.adminsSee')}
+              </p>
+            )}
           </div>
         </div>
 
