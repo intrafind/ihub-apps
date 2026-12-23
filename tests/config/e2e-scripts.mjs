@@ -143,6 +143,47 @@ export function callAgain(body) {
  */
 export const SCRIPTS_THROUGH_STEERS = new Set(['steer-two-steps']);
 
+/**
+ * The second plan of `agent-plan`. The text before the first plan is a stored
+ * answer of its own, so the request after "Request changes" holds two assistant
+ * messages: this is the turn at 1 and at 2.
+ */
+const CHANGED_PLAN = say('I mark the waiting tickets in a step of their own.\n\n', {
+  toolCalls: [
+    {
+      name: 'plan_set',
+      args: {
+        doneCriteria: [
+          'Every open ticket of the week is in the summary',
+          'The tickets that wait for us are marked'
+        ],
+        steps: [
+          {
+            id: 'read',
+            title: 'Read the open tickets of this week',
+            kind: 'agent',
+            instructions: 'List the open support tickets of this week with customer and state.'
+          },
+          {
+            id: 'waiting',
+            title: 'Mark the tickets that wait for us',
+            kind: 'agent',
+            instructions: 'Name the tickets that have waited longest for an answer from us.',
+            uses: ['read']
+          },
+          {
+            id: 'write',
+            title: 'Write the summary by customer',
+            kind: 'agent',
+            instructions: 'Group the tickets by customer and mark the ones that wait for us.',
+            uses: ['read', 'waiting']
+          }
+        ]
+      }
+    }
+  ]
+});
+
 /** @type {Record<string, Array<Object|Function>>} */
 export const E2E_SCRIPTS = {
   // The smallest script, for the stub's own test and as a pattern: send the marker
@@ -329,7 +370,8 @@ export const E2E_SCRIPTS = {
     body => say(`The budget for Contoso is 40,000 euros [1](${earlierChatOf(body)?.link}).`)
   ],
   // tests/walkthrough/agent-plan.walkthrough.js: an agent in planned mode
-  // writes its plan, which waits for the owner's approval.
+  // writes its plan, which waits for the owner's approval. Asked for changes,
+  // it writes a second one.
   'agent-plan': [
     say('I have what I need and write the plan.\n\n', {
       toolCalls: [
@@ -358,7 +400,9 @@ export const E2E_SCRIPTS = {
           }
         }
       ]
-    })
+    }),
+    CHANGED_PLAN,
+    CHANGED_PLAN
   ],
   // tests/walkthrough/agent-plan-activity.walkthrough.js: the agent looks into
   // earlier chats, then runs a plan whose steps use a connected system.

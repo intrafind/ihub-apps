@@ -2728,7 +2728,9 @@
           "DOWNLOAD_FAILED": "Der Download ist fehlgeschlagen. Prüfen Sie die Proxy-Einstellungen und versuchen Sie es erneut.",
           "WRITE_FAILED": "Die Dateien konnten nicht gespeichert werden. Prüfen Sie den freien Speicherplatz und versuchen Sie es erneut."
         },
-        "filesIncomplete": "Im Ordner contents/data/entity-models/{{id}}/ fehlen Dateien von {{files}}. Ergänzen Sie sie oder löschen Sie den Ordner auf dem Server, um die Dateien neu zu installieren."
+        "filesIncomplete": "Im Ordner contents/data/entity-models/{{id}}/ fehlen Dateien von {{files}}. Ergänzen Sie sie oder löschen Sie den Ordner auf dem Server, um die Dateien neu zu installieren.",
+        "browser": "Auch Browsern anbieten",
+        "browserHelp": "Guardrails mit der Prüfung im Browser können dann Namen schon beim Tippen finden. Die Dateien dürfen zusammen {{size}} groß sein. Werden mehrere Modelle angeboten, verwenden Browser das erste nach ID. Benötigt die Funktion „Namen im Browser finden“."
       },
       "entityFiles": {
         "installingShort": "Dateien werden installiert: {{percent}} %",
@@ -7976,7 +7978,8 @@
           "help": "Was die Prüfung im Browser beim Tippen gefunden hat, bevor etwas gesendet wurde. Im Testmodus warnt sie niemanden und zählt nur.",
           "wouldWarn": "Hätte gewarnt (Testmodus)",
           "masked": "„Maskiert senden“ gewählt",
-          "edited": "Nach einer Warnung „Nachricht bearbeiten“ gewählt"
+          "edited": "Nach einer Warnung „Nachricht bearbeiten“ gewählt",
+          "model": "Entitätenmodell im Browser: {{loaded}}-mal geladen, {{failed}}-mal fehlgeschlagen, {{skipped}}-mal übersprungen. {{late}} Nachrichten wurden gesendet, bevor es sie gelesen hatte."
         },
         "modelChecks": {
           "title": "Modellprüfungen",
@@ -11756,7 +11759,7 @@
         "browserTestHint": "Niemand wird gewarnt. Nutzungsberichte → Sicherheit zählt, wovor sie gewarnt hätte.",
         "browserActive": "Aktiv",
         "browserActiveHint": "Personen sehen unter dem Nachrichtenfeld, was sie gefunden hat, und werden vor dem Senden gefragt.",
-        "browserUnavailable": "Nur für eine Guardrail, die Nachrichten mit Mustern oder Wortlisten prüft. Geheimnisse dieser Installation werden nie an einen Browser gesendet.",
+        "browserUnavailable": "Nur für eine Guardrail, die Nachrichten mit Mustern, Wortlisten oder einem Entitätenmodell prüft. Geheimnisse dieser Installation werden nie an einen Browser gesendet.",
         "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar.",
         "maskOptions": "Maskieren",
         "restore": "In der Antwort die echten Werte zeigen",
@@ -11816,7 +11819,15 @@
         "addModelCheck": "Modellprüfung hinzufügen",
         "modelCheckAlone": "Eine Modellprüfung steht allein in ihrer Guardrail: Legen Sie Muster und andere Erkennungen in einer eigenen Guardrail an.",
         "modelCheckNeedsEmpty": "Eine Modellprüfung steht allein in ihrer Guardrail: Entfernen Sie zuerst die Häkchen bei den Mustern oben, oder legen Sie eine neue Guardrail aus der Vorlage Prompt-Injection an.",
-        "modelCheckMaskHint": "Nicht mit einer Modellprüfung: Sie beurteilt den ganzen Text und findet keine Stelle zum Ersetzen."
+        "modelCheckMaskHint": "Nicht mit einer Modellprüfung: Sie beurteilt den ganzen Text und findet keine Stelle zum Ersetzen.",
+        "browserModel": "Auch im Browser Namen und Adressen finden",
+        "browserModelHelp": "Ein kleines Modell läuft im Hintergrund der Seite. Es lädt, sobald eine Person zu schreiben beginnt; schwache Geräte überspringen es und nutzen nur die Muster.",
+        "browserModelFeatureOff": "Hat noch keine Wirkung: Die Funktion „Namen im Browser finden“ ist aus.",
+        "browserModelFeatures": "Funktionen öffnen",
+        "browserModelLoadError": "Welches Modell die Browser nutzen, konnte nicht geprüft werden.",
+        "browserModelMissing": "Hat noch keine Wirkung: Kein installiertes Entitätenmodell wird Browsern angeboten.",
+        "browserModelUses": "Browser verwenden {{name}}.",
+        "browserModelOnly": "Namen werden dann nur in Browsern geprüft, wo Personen die Prüfung umgehen können. Fügen Sie unter „Wie erkannt wird“ ein Entitätenmodell hinzu, um sie auch auf dem Server zu prüfen."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -19064,6 +19075,73 @@
       "button": "Als Workflow speichern",
       "saving": "Wird gespeichert…",
       "failed": "Der Plan konnte nicht als Workflow gespeichert werden."
+    },
+    "approval": {
+      "decided": {
+        "approvedEdited": "Sie haben den Plan mit Ihren Änderungen freigegeben.",
+        "approved": "Sie haben den Plan freigegeben.",
+        "changes": "Sie haben Änderungen angefordert. Der Agent schreibt einen neuen Plan.",
+        "rejected": "Sie haben den Plan abgebrochen. Nichts davon wurde ausgeführt."
+      },
+      "expired": "Niemand hat diesen Plan rechtzeitig freigegeben. Nichts davon wurde ausgeführt.",
+      "closed": "Dieser Plan wartet nicht mehr auf eine Freigabe.",
+      "doneWhen": "Fertig, wenn",
+      "criterion": "Kriterium {{number}}",
+      "removeCriterion": "Kriterium {{number}} entfernen",
+      "addCriterion": "Kriterium hinzufügen",
+      "whatToChange": "Was soll der Agent ändern?",
+      "sendChanges": "An den Agenten senden",
+      "back": "Zurück",
+      "waiting": "Der Agent hat einen Plan geschrieben. Er wartet auf Ihre Freigabe.",
+      "title": "Plan freigeben",
+      "hideSteps": "Schritte ausblenden",
+      "showSteps": "Schritte anzeigen",
+      "introEditing": "Ändern Sie den Plan und geben Sie ihn dann frei. Der Agent arbeitet mit Ihrer Fassung.",
+      "intro": "So möchte der Agent arbeiten. Nichts läuft, bevor Sie den Plan freigeben.",
+      "steps": "Schritte",
+      "addStep": "Schritt hinzufügen",
+      "estimate": "Schätzung: etwa {{calls}} Modellaufrufe und {{tokens}} Tokens.",
+      "estimateLoops": "Eine Schleife ist mit fünf Elementen gerechnet.",
+      "coversChanges": "Ihre Freigabe gilt auch für Änderungen, die der Agent während der Arbeit am Plan macht.",
+      "asksAgain": "Wenn der Agent den Plan während der Arbeit ändert, fragt er Sie erneut.",
+      "emptyFields": "Füllen Sie die leeren Felder aus, bevor Sie den Plan freigeben.",
+      "approveEdited": "Mit meinen Änderungen freigeben",
+      "approve": "Freigeben",
+      "discard": "Meine Änderungen verwerfen",
+      "stopEditing": "Bearbeiten beenden",
+      "edit": "Plan bearbeiten",
+      "requestChanges": "Änderungen anfordern",
+      "cancel": "Plan abbrechen",
+      "webSearch": "Websuche",
+      "loopOver": "Läuft einmal für jedes Element aus Schritt {{step}}.",
+      "branchElse": "Wenn die Antwort auf Schritt {{step}} „{{answer}}“ ist: Schritt {{matching}}. Sonst: Schritt {{otherwise}}.",
+      "branch": "Wenn die Antwort auf Schritt {{step}} „{{answer}}“ ist: Schritt {{matching}}.",
+      "fromItem": "Das aktuelle Element",
+      "fromStep": "Das Ergebnis von Schritt {{step}}",
+      "showLess": "Weniger anzeigen",
+      "showAll": "Alles anzeigen",
+      "options": "Optionen: {{options}}",
+      "uses": "Verwendet: {{tools}}",
+      "titlePlaceholder": "Was dieser Schritt tut",
+      "stepTitle": "Titel von Schritt {{number}}",
+      "moveUp": "Schritt {{number}} nach oben",
+      "moveDown": "Schritt {{number}} nach unten",
+      "removeStep": "Schritt {{number}} entfernen",
+      "neededBy": "Schritt {{number}} braucht diesen Schritt. Entfernen Sie zuerst Schritt {{number}}.",
+      "lastStep": "Ein Plan endet mit einem Schritt, in dem der Agent das Ergebnis schreibt. Deshalb bleibt dieser Schritt.",
+      "instructionsPlaceholder": "Sagen Sie dem Agenten, was er in diesem Schritt tun soll",
+      "stepInstructions": "Anweisungen von Schritt {{number}}",
+      "stepQuestion": "Frage von Schritt {{number}}",
+      "toolsOfStep": "Tools, die dieser Schritt nutzen darf",
+      "cancelledMessage": "Plan abgebrochen",
+      "approvedEditedMessage": "Plan mit meinen Änderungen freigegeben",
+      "approvedMessage": "Plan freigegeben",
+      "kind": {
+        "ask": "Frage an Sie",
+        "action": "Aktion",
+        "loop": "Für jedes Element",
+        "branch": "Entscheidung"
+      }
     }
   },
   "modelRouting": {

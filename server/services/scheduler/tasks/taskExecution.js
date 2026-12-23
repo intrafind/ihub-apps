@@ -528,6 +528,37 @@ function scheduledTriggerOf(trigger) {
  * @param {Object} [deps]
  * @returns {Promise<*>}
  */
+/**
+ * The call the owner approved after the taint gate parked it, for the
+ * continuation's gate: that tool with exactly those arguments, once. Spending
+ * it is stored on the run (`approvedCall.usedAt`), so a run picked up again
+ * after a restart does not get it a second time.
+ *
+ * @param {Object} repository - the scheduled task repository
+ * @param {string} taskId
+ * @param {string} runId
+ * @param {Object|null} continuation
+ * @returns {{toolId: string, args: Object, claim: () => Promise<boolean>}|null}
+ */
+function approvedParkedCall(repository, taskId, runId, continuation) {
+  const call = continuation?.parked === true ? continuation.approvedCall : null;
+  if (!call?.toolId || call.usedAt) return null;
+  return {
+    toolId: call.toolId,
+    args: call.args || {},
+    claim: async () => {
+      const stamp = `${new Date().toISOString()}#${crypto.randomUUID()}`;
+      const stored = await repository.mutateRun(taskId, runId, doc => {
+        const pending = doc.continuation?.approvedCall;
+        if (!pending || pending.usedAt) return null;
+        doc.continuation = { ...doc.continuation, approvedCall: { ...pending, usedAt: stamp } };
+        return doc;
+      });
+      return stored?.continuation?.approvedCall?.usedAt === stamp;
+    }
+  };
+}
+
 export async function executeTaskRun(job, deps = {}) {
   return withScheduledTaskSpan({ trigger: 'schedule' }, span =>
     executeTaskRunTraced(job, deps, span)
@@ -790,9 +821,10 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     // A run a webhook call started starts tainted: the call's body is data
     // from outside (`taskWebhooks.js`).
     const origin = run.trigger === 'webhook' ? 'webhook' : 'schedule';
-    // The continuation after the owner approved a parked call (`seams/taintGate.js`)
-    // goes on from the content the run read: it starts tainted.
-    const taint = continuation?.parked === true;
+    // A run that read content from outside stays tainted for the rest of it,
+    // across every approval it waits for (`tainted`, kept on the run). The
+    // continuation after a parked call (`seams/taintGate.js`) is one of them.
+    const taint = continuation?.parked === true || run.tainted === true;
     if (identity) {
       ({ user, context } = runPrincipalOf(identity, {
         taskId,
@@ -976,6 +1008,14 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
 
     const allowedTools = new Set((task.allowedTools || []).map(entry => entry.toolId));
     if (continuation?.approvedToolId) allowedTools.add(continuation.approvedToolId);
+    // A parked call's approval covers that one call, never the tool: the taint
+    // gate lets only the approved arguments through (`taintApproved` below),
+    // and the tool is not kept for later continuations (`approvedTools`).
+    const turnOnlyTool =
+      continuation?.parked === true &&
+      !(run.approvedTools || []).includes(continuation.approvedToolId)
+        ? continuation.approvedToolId
+        : null;
     for (const id of run.approvedTools || []) allowedTools.add(id);
     const integrationIssues = [];
     // The owner's approval of a call: one the approval policy asks for, or one
@@ -1117,7 +1157,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
           approvalGate,
           // The taint gate asks the owner the same way (a parked call).
           taintRaise: raiseApprovalOf,
-          taintApproved: continuation?.parked ? continuation.approvedCall || null : null,
+          taintApproved: approvedParkedCall(repository, taskId, runId, continuation),
           extraSeams: seams,
           trigger: { type: 'schedule', source: SCHEDULED_TASK_SOURCE },
           maxWallClockMs: settings.maxRunMinutes * 60_000,
@@ -1188,8 +1228,9 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
           watched,
           continuation: null,
           continuations: (run.continuations || 0) + 1,
+          ...(taint || outcome.tainted === true ? { tainted: true } : {}),
           approvedTools: [...allowedTools].filter(
-            id => !task.allowedTools?.some(a => a.toolId === id)
+            id => id !== turnOnlyTool && !task.allowedTools?.some(a => a.toolId === id)
           ),
           approval: {
             interactionId: interaction.id,

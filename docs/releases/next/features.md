@@ -411,6 +411,21 @@ A guardrail can now find names, addresses, organisations and dates of birth that
 
 **Learn more:** [Content Guardrails](../../guardrails.md#find-names-and-addresses-with-an-entity-model)
 
+## Find Names and Addresses While a Message Is Typed
+
+**For:** admins · **Available:** as a preview, after you switch on **Admin → Features → Find names in the browser**
+
+People now see names and addresses in their message before they send it, and can send placeholders instead. A small entity model does this in the browser: the text is not sent anywhere for the check.
+
+- Install **newmean PII small** under **Admin → Models**. Then tick **Also find names and addresses in the browser** in a guardrail. Start in test mode, which only counts.
+- Each browser downloads about 11 MB once, from your iHub. Weak devices skip the model and use only the patterns.
+- In the German and English sample texts it found all names and addresses. Of what it found, 96 % and 97 % was right.
+- **Usage Reports → Safety** counts how often the model loaded, failed or was skipped.
+
+![The line "Looks like: 1 name and 1 address" under a message that is being typed](../../assets/screenshots/releases/guardrail-browser-names.png)
+
+**Learn more:** [Names and addresses in the browser](../../guardrails.md#names-and-addresses-in-the-browser)
+
 
 ## Measure a Guardrail Before It Warns or Blocks
 
@@ -1188,6 +1203,8 @@ script from your iHub server to the page and place the element `<ihub-app>`.
 - The script is at `/packages/ihub-app/umd/bundle.js` on every installed iHub server. The ES module is at
   `/packages/ihub-app/es/ihub-app.js`.
 - The page always shows the version of the iHub server. There is nothing to copy or update.
+- The attribute `mode` sets the colour scheme (`light`, `dark` or `auto`), so the element can match
+  the page.
 - The page and the iHub server must be on the same site. Only local and LDAP accounts can sign in
   inside the element.
 
@@ -1260,7 +1277,7 @@ An agent can now work **With a plan**. It first reads what it needs with tools t
 then writes its steps and what "done" means. The plan runs step by step, and a final check compares
 the result with it.
 
-- If you choose **Ask me to approve each plan before it runs**, the chat shows the plan with a cost estimate, and you choose **Approve**, **Request changes** or **Cancel**. The agent searches the web and uses connected systems only after you approve.
+- If you choose **Ask me to approve each plan before it runs**, the chat shows the plan with a cost estimate. Approve it, change it yourself with **Edit plan**, or tell the agent what to change. The agent searches the web and uses connected systems only after you approve.
 - A plan can repeat steps for each item it found, ask you to choose between two ways, and call a tool directly. A loop that calls a tool needing approval asks you once, with every item listed.
 - While a plan runs, the agent can change the steps that have not started. Your approval covers these changes unless you switch that off; then the chat asks you again.
 - Scheduled runs of an agent that asks for approval wait for you each time.
@@ -1270,6 +1287,8 @@ the result with it.
 - When a plan has finished, **Save as workflow** on its card keeps it as one of your own workflows and opens it in the step editor (with **Admin → Features → Personal workflows** switched on).
 
 ![The form for a new agent offers the Planning assistant template](../../assets/screenshots/releases/agents-planning-assistant-template.png)
+
+![A plan in the chat, opened for editing](../../assets/screenshots/releases/agents-plan-edit.png)
 
 ![A running plan in the chat: under each step the connected system it used](../../assets/screenshots/releases/agents-plan-step-activity.png)
 

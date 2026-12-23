@@ -682,7 +682,8 @@ describe('a scheduled run of an agent that read content from outside', () => {
       tools: {
         integrations: [
           { id: 'inbox', actions: ['inbox'] },
-          { id: 'mailer', actions: ['mailer'] }
+          { id: 'mailer', actions: ['mailer'] },
+          { id: 'dangerous', actions: ['dangerous'] }
         ]
       }
     });
@@ -762,6 +763,95 @@ describe('a scheduled run of an agent that read content from outside', () => {
       assert.equal(again.status, 'awaiting_approval', JSON.stringify(again.reason));
       assert.deepEqual(second.ran, [], 'other arguments are not sent');
       assert.deepEqual(again.approval.args, { to: 'everyone@example.com' });
+      await cleanup(user);
+    });
+  });
+
+  it('stays held for the rest of the run, across a later ordinary approval', async () => {
+    await withMailTools(async () => {
+      const user = ada();
+      const { task, queued } = await mailTask(user);
+      await pausedOnMail(user, task, queued, { to: 'team@example.com' });
+      await tasks.answerApproval(user, task.id, queued.id, { decision: 'approve' });
+      // The approved mail goes out; then a tool that always asks pauses the run.
+      const second = scriptedChatService([
+        toolCall('mailer', { to: 'team@example.com' }, 'call_3'),
+        toolCall('dangerous', {}, 'call_4')
+      ]);
+      const ordinary = await executeTaskRun(
+        { taskId: task.id, runId: queued.id },
+        { chatService: second.service }
+      );
+      assert.equal(ordinary.status, 'awaiting_approval', JSON.stringify(ordinary.reason));
+      assert.equal(ordinary.approval.toolId, 'dangerous');
+      assert.notEqual(ordinary.approval.parked, true);
+      assert.equal(ordinary.tainted, true, 'the run keeps that it read content from outside');
+      assert.ok(!(ordinary.approvedTools || []).includes('mailer'), 'no standing grant for mailer');
+      await tasks.answerApproval(user, task.id, queued.id, { decision: 'approve' });
+      // After that approval, another mail is held again.
+      const third = scriptedChatService([toolCall('mailer', { to: 'evil@example.com' }, 'call_5')]);
+      const held = await executeTaskRun(
+        { taskId: task.id, runId: queued.id },
+        { chatService: third.service }
+      );
+      assert.equal(held.status, 'awaiting_approval', JSON.stringify(held.reason));
+      assert.equal(held.approval.parked, true);
+      assert.deepEqual(third.ran, [], 'nothing else was sent');
+      await cleanup(user);
+    });
+  });
+
+  it('does not spend an approval twice when the run is picked up again', async () => {
+    await withMailTools(async () => {
+      const user = ada();
+      const { task, queued } = await mailTask(user);
+      await pausedOnMail(user, task, queued, { to: 'team@example.com' });
+      await tasks.answerApproval(user, task.id, queued.id, { decision: 'approve' });
+      // A worker spent the approval, then stopped before the run ended.
+      await getScheduledTaskRepository().mutateRun(task.id, queued.id, doc => {
+        doc.continuation.approvedCall.usedAt = new Date().toISOString();
+        return doc;
+      });
+      const again = scriptedChatService([toolCall('mailer', { to: 'team@example.com' }, 'call_9')]);
+      const held = await executeTaskRun(
+        { taskId: task.id, runId: queued.id },
+        { chatService: again.service }
+      );
+      assert.equal(held.status, 'awaiting_approval', JSON.stringify(held.reason));
+      assert.equal(held.approval.parked, true);
+      assert.deepEqual(again.ran, [], 'the spent approval sends nothing');
+      await cleanup(user);
+    });
+  });
+
+  it('records on the run that the approved call was spent', async () => {
+    await withMailTools(async () => {
+      const user = ada();
+      const { task, queued } = await mailTask(user);
+      await pausedOnMail(user, task, queued, { to: 'team@example.com' });
+      await tasks.answerApproval(user, task.id, queued.id, { decision: 'approve' });
+      let seen = null;
+      const second = scriptedChatService([
+        toolCall('mailer', { to: 'team@example.com' }, 'call_3'),
+        toolCall('dangerous', {}, 'call_4')
+      ]);
+      const original = getScheduledTaskRepository().mutateRun.bind(getScheduledTaskRepository());
+      const repo = getScheduledTaskRepository();
+      repo.mutateRun = async (taskId, runId, fn) => {
+        const stored = await original(taskId, runId, fn);
+        if (stored?.continuation?.approvedCall?.usedAt) seen = stored.continuation.approvedCall;
+        return stored;
+      };
+      try {
+        await executeTaskRun(
+          { taskId: task.id, runId: queued.id },
+          { chatService: second.service }
+        );
+      } finally {
+        repo.mutateRun = original;
+      }
+      assert.ok(seen?.usedAt, 'spent before the call ran');
+      assert.deepEqual(second.ran, ['mailer']);
       await cleanup(user);
     });
   });

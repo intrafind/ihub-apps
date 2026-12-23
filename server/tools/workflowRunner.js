@@ -221,9 +221,10 @@ export function chatTextVariable(inputVars) {
  * @param {Array}  [params._fileData] - Uploaded file data to pass to the workflow
  * @param {string} [params._typedInput] - What the person typed, without the host item
  * @param {number} [params._revision] - A personal workflow's saved revision to run (a fixed agent's pin)
- * @param {{workflow: Object, context: Object}} [params._plan] - The plan of an agent in planned
- *   mode, built by the server (`agents/planTools.js`), never a caller's argument: the run writes
- *   its own plan (`engine.start(…, { planned: true })`)
+ * @param {{workflow: Object, context: Object, onEnd?: Function}} [params._plan] - The plan of an
+ *   agent in planned mode, built by the server (`agents/planTools.js`), never a caller's argument:
+ *   the run writes its own plan (`engine.start(…, { planned: true })`), and `onEnd({ status, code })`
+ *   hears how it ended
  * @param {string} [params._messageId] - The message an @mention answers, for a client that
  *   comes back while the workflow runs
  * @param {string} [params.language] - User language for localized names
@@ -446,6 +447,7 @@ export default async function workflowRunner(params = {}) {
       workflowId,
       error
     });
+    if (planned) _plan.onEnd?.({ status: 'failed' });
     return {
       status: 'error',
       error: `Failed to start workflow: ${error.message}`
@@ -463,6 +465,7 @@ export default async function workflowRunner(params = {}) {
       workflowId,
       workflowName: workflow.name,
       status: 'running',
+      engine: state.engine,
       startedAt: new Date().toISOString(),
       source: 'chat',
       ...(chatRefs ? { chatId: chatRefs.chatId, appId: chatRefs.appId } : {})
@@ -612,6 +615,7 @@ export default async function workflowRunner(params = {}) {
         stopBridge();
         activeWorkflowExecutions.delete(chatId);
         engine.cancel(executionId, 'timeout').catch(() => {});
+        if (planned) _plan.onEnd?.({ status: 'failed' });
         if (chatId) {
           emitResult({ status: 'failed', error: 'Workflow execution timed out' });
           emitDirectAnswer('Workflow failed: Workflow execution timed out', {
@@ -866,6 +870,7 @@ export default async function workflowRunner(params = {}) {
 
         const isCancelled = eventType === 'workflow.cancelled';
         const finalStatus = isCancelled ? 'cancelled' : 'failed';
+        if (planned) _plan.onEnd?.({ status: finalStatus, code: event.reason || null });
 
         try {
           getExecutionRegistry().updateStatus(executionId, finalStatus);

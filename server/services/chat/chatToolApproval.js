@@ -32,6 +32,11 @@
  *    placeholder becomes `USER_REJECTED` / `APPROVAL_EXPIRED`
  *    ({@link replaceToolResult}). Then the model continues.
  *
+ * An agent's plan waits the same way (`agents/planApproval.js`). It takes a
+ * third answer, `decision: 'changes'`: the message says what to change, and
+ * the agent reads it as the result of its call. On approve, `args` may hold the
+ * plan as the person changed it.
+ *
  * Any other message to the chat supersedes a pending approval: the
  * interaction is cancelled and the stored transcript dropped, so the call
  * never runs.
@@ -53,6 +58,7 @@ import {
 import { boundCarriedBasis } from './answerBasis.js';
 import { publicPendingConnect } from './chatConnectResume.js';
 import { recordSecurityEvent } from '../../telemetry/metrics.js';
+import { checkEditedPlan, isPlanCall, MAX_EDITED_PLAN_CHARS } from '../agents/planApproval.js';
 
 const COMPONENT = 'ChatToolApproval';
 
@@ -257,20 +263,25 @@ export function replaceToolResult(messages, toolCallId, payload) {
  * {@link prepareChatApproval}. A rejection ignores them.
  *
  * @param {unknown} raw
- * @returns {{interactionId: string, decision: 'approve'|'reject', grant: 'chat'|null,
+ * @param {Object} [options]
+ * @param {boolean} [options.plan] - The pending approval holds an agent's plan.
+ * @returns {{interactionId: string, decision: 'approve'|'reject'|'changes', grant: 'chat'|null,
  *   args: Object|null}|null}
  */
-export function parseApprovalResponse(raw) {
+export function parseApprovalResponse(raw, { plan = false } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const interactionId = typeof raw.interactionId === 'string' ? raw.interactionId.trim() : '';
   if (!interactionId || interactionId.length > 256) return null;
-  if (!APPROVAL_DECISIONS.includes(raw.decision)) return null;
+  if (!APPROVAL_DECISIONS.includes(raw.decision) && !(plan && raw.decision === 'changes')) {
+    return null;
+  }
   const grant =
     APPROVAL_GRANTS.includes(raw.grant) && raw.decision === 'approve' ? raw.grant : null;
   let args = null;
   if (raw.decision === 'approve' && raw.args !== undefined && raw.args !== null) {
     if (typeof raw.args !== 'object' || Array.isArray(raw.args)) return null;
-    if (JSON.stringify(raw.args).length > MAX_EDITED_ARGS_CHARS) return null;
+    const limit = plan ? MAX_EDITED_PLAN_CHARS : MAX_EDITED_ARGS_CHARS;
+    if (JSON.stringify(raw.args).length > limit) return null;
     args = raw.args;
   }
   return { interactionId, decision: raw.decision, grant, args };
@@ -351,6 +362,8 @@ export function publicChatView(chat) {
       pending: pending
         ? {
             interactionId: pending.interactionId,
+            // The run that waits: a chat opened again reads its card from it.
+            runId: pending.runId || null,
             call: pending.call
               ? { id: pending.call.id, name: pending.call.name, toolId: pending.call.toolId }
               : null,
@@ -428,7 +441,9 @@ export async function prepareChatApproval({
 }) {
   const state = chatApprovalState(chat);
   const honoured = chatGrants !== false;
-  const parsed = parseApprovalResponse(lastMessage?.approvalResponse);
+  const parsed = parseApprovalResponse(lastMessage?.approvalResponse, {
+    plan: isPlanCall(state.pending?.call)
+  });
   let response = parsed && !honoured ? { ...parsed, grant: null } : parsed;
   const result = { grants: honoured ? state.grants : [], refusal: null, commit: null };
 
@@ -497,7 +512,9 @@ export async function prepareChatApproval({
   // are no edit.
   if (response.args) {
     const shown = interaction?.prompt?.displayData?.args ?? stored.call?.args ?? {};
-    const edit = applyEditedArgs(shown, response.args);
+    const edit = interaction?.prompt?.displayData?.plan
+      ? await checkEditedPlan(response.args, interaction.prompt.displayData)
+      : applyEditedArgs(shown, response.args);
     if (!edit.ok) {
       result.refusal = { status: 400, code: 'INVALID_APPROVAL_RESPONSE', message: edit.reason };
       return result;
@@ -532,8 +549,9 @@ export async function prepareChatApproval({
  * Second half: answer the approval exactly once, take it off the chat, and
  * hand over what the continuation needs. An approval the sweeper already
  * expired or cancelled continues as `expired` (the model gets
- * `APPROVAL_EXPIRED`). One that a refused turn put back (`settled`) is used
- * with the answer it already has.
+ * `APPROVAL_EXPIRED`), except changes to a plan, which reach the agent. One
+ * that a refused turn put back (`settled`) is used with the answer it already
+ * has.
  *
  * @private
  */
@@ -549,12 +567,15 @@ async function commitChatApproval({
   cancelOthers
 }) {
   const out = { grants: currentGrants, resume: null, refusal: null, restore: null };
+  // What to change in a plan still reaches the agent when the approval ran out:
+  // nothing runs either way, and the person's text is not lost.
+  const lapsed = response.decision === 'changes' ? 'changes' : 'expired';
   let outcome;
   if (stored.settled?.outcome) {
     outcome = stored.settled.outcome;
   } else if (!interaction || LAPSED.has(interaction.status)) {
     // Settled by the sweeper (expired, superseded) or evicted: it cannot run.
-    outcome = 'expired';
+    outcome = lapsed;
   } else if (interaction.status === 'answered') {
     out.refusal = { ...ALREADY_ANSWERED };
     return out;
@@ -575,17 +596,25 @@ async function commitChatApproval({
                   }
                 : {})
             }
-          : { decision: 'reject', reason: 'Rejected in the chat' },
+          : {
+              decision: 'reject',
+              reason:
+                response.decision === 'changes'
+                  ? 'Changes requested in the chat'
+                  : 'Rejected in the chat'
+            },
         { user, channel: 'chat' }
       );
-      outcome = response.decision === 'approve' ? 'approved' : 'rejected';
-      if (outcome === 'rejected') recordSecurityEvent('tool_approval_denied');
+      outcome = { approve: 'approved', changes: 'changes' }[response.decision] || 'rejected';
+      // A plan sent back or cancelled is no refused access: only a tool call counts.
+      if (outcome === 'rejected' && !isPlanCall(stored.call))
+        recordSecurityEvent('tool_approval_denied');
     } catch (err) {
       if (err?.code === 'EXPIRED' || err?.code === 'NOT_FOUND') {
-        outcome = 'expired';
+        outcome = lapsed;
       } else if (err?.code === 'NOT_PENDING') {
         const current = await interactionService.get(response.interactionId).catch(() => null);
-        if (current && LAPSED.has(current.status)) outcome = 'expired';
+        if (current && LAPSED.has(current.status)) outcome = lapsed;
         else {
           out.refusal = { ...ALREADY_ANSWERED };
           return out;

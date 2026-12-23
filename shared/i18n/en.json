@@ -2197,7 +2197,9 @@
           "DOWNLOAD_FAILED": "The download failed. Check the proxy settings and try again.",
           "WRITE_FAILED": "The files could not be stored. Check the free disk space and try again."
         },
-        "filesIncomplete": "The folder contents/data/entity-models/{{id}}/ lacks some of {{files}}. Add them, or delete the folder on the server to install the files again."
+        "filesIncomplete": "The folder contents/data/entity-models/{{id}}/ lacks some of {{files}}. Add them, or delete the folder on the server to install the files again.",
+        "browser": "Also offer it to browsers",
+        "browserHelp": "Guardrails with the check in the browser can then find names while a message is typed. The files may have {{size}} together. If several models are offered, browsers use the first by ID. Needs the feature \"Find names in the browser\"."
       },
       "entityFiles": {
         "installingShort": "Installing files: {{percent}} %",
@@ -7419,7 +7421,8 @@
           "help": "What the check in the browser found while people typed, before anything was sent. In test mode it warns nobody and only counts.",
           "wouldWarn": "Would have warned (test mode)",
           "masked": "Chose Send masked",
-          "edited": "Chose Edit message after a warning"
+          "edited": "Chose Edit message after a warning",
+          "model": "Entity model in the browser: loaded {{loaded}} times, failed {{failed}} times, skipped {{skipped}} times. {{late}} messages were sent before it had read them."
         },
         "modelChecks": {
           "title": "Model checks",
@@ -11199,7 +11202,7 @@
         "browserTestHint": "Nobody is warned. Usage Reports → Safety counts what it would have warned about.",
         "browserActive": "Active",
         "browserActiveHint": "People see what it found under the message field and are asked before they send it.",
-        "browserUnavailable": "Only for a guardrail that checks messages with patterns or word lists. Secrets of this installation are never sent to a browser.",
+        "browserUnavailable": "Only for a guardrail that checks messages with patterns, word lists or an entity model. Secrets of this installation are never sent to a browser.",
         "browserExposed": "The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them.",
         "maskOptions": "Masking",
         "restore": "Show people the real values in the answer",
@@ -11259,7 +11262,15 @@
         "addModelCheck": "Add a model check",
         "modelCheckAlone": "A model check stands alone in its guardrail: put patterns and other detectors in a guardrail of their own.",
         "modelCheckNeedsEmpty": "A model check stands alone in its guardrail: untick the patterns above first, or start a new guardrail from the Prompt injection template.",
-        "modelCheckMaskHint": "Not with a model check: it judges the whole text and finds no passage to replace."
+        "modelCheckMaskHint": "Not with a model check: it judges the whole text and finds no passage to replace.",
+        "browserModel": "Also find names and addresses in the browser",
+        "browserModelHelp": "A small model runs in the background of the page. It loads when a person starts to write; weak devices skip it and use only the patterns.",
+        "browserModelFeatureOff": "Has no effect yet: the feature \"Find names in the browser\" is off.",
+        "browserModelFeatures": "Open Features",
+        "browserModelLoadError": "Could not check which model browsers use.",
+        "browserModelMissing": "Has no effect yet: no installed entity model is offered to browsers.",
+        "browserModelUses": "Browsers use {{name}}.",
+        "browserModelOnly": "Names are then checked only in browsers, where people can get around it. Add an entity model under \"How to detect\" to check them on the server too."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -19065,6 +19076,73 @@
       "button": "Save as workflow",
       "saving": "Saving…",
       "failed": "The plan could not be saved as a workflow."
+    },
+    "approval": {
+      "decided": {
+        "approvedEdited": "You approved the plan with your changes.",
+        "approved": "You approved the plan.",
+        "changes": "You asked for changes. The agent writes a new plan.",
+        "rejected": "You cancelled the plan. Nothing of it ran."
+      },
+      "expired": "Nobody approved this plan in time. Nothing of it ran.",
+      "closed": "This plan no longer waits for approval.",
+      "doneWhen": "Done when",
+      "criterion": "Criterion {{number}}",
+      "removeCriterion": "Remove criterion {{number}}",
+      "addCriterion": "Add criterion",
+      "whatToChange": "What should the agent change?",
+      "sendChanges": "Send to the agent",
+      "back": "Back",
+      "waiting": "The agent wrote a plan. It waits for your approval.",
+      "title": "Approve the plan",
+      "hideSteps": "Hide steps",
+      "showSteps": "Show steps",
+      "introEditing": "Change the plan, then approve it. The agent works with your version.",
+      "intro": "The agent wants to work like this. Nothing runs before you approve it.",
+      "steps": "Steps",
+      "addStep": "Add step",
+      "estimate": "Estimate: about {{calls}} model calls and {{tokens}} tokens.",
+      "estimateLoops": "A loop is counted with five items.",
+      "coversChanges": "Your approval also covers changes the agent makes to the plan while it works.",
+      "asksAgain": "If the agent changes the plan while it works, it asks you again.",
+      "emptyFields": "Fill in the empty fields before you approve.",
+      "approveEdited": "Approve with my changes",
+      "approve": "Approve",
+      "discard": "Discard my changes",
+      "stopEditing": "Stop editing",
+      "edit": "Edit plan",
+      "requestChanges": "Request changes",
+      "cancel": "Cancel plan",
+      "webSearch": "Web search",
+      "loopOver": "Runs once for each item of step {{step}}.",
+      "branchElse": "If the answer to step {{step}} is “{{answer}}”: step {{matching}}. Otherwise: step {{otherwise}}.",
+      "branch": "If the answer to step {{step}} is “{{answer}}”: step {{matching}}.",
+      "fromItem": "The current item",
+      "fromStep": "The result of step {{step}}",
+      "showLess": "Show less",
+      "showAll": "Show all",
+      "options": "Options: {{options}}",
+      "uses": "Uses: {{tools}}",
+      "titlePlaceholder": "What this step does",
+      "stepTitle": "Title of step {{number}}",
+      "moveUp": "Move step {{number}} up",
+      "moveDown": "Move step {{number}} down",
+      "removeStep": "Remove step {{number}}",
+      "neededBy": "Step {{number}} needs this step. Remove step {{number}} first.",
+      "lastStep": "A plan ends with a step in which the agent writes the result, so this step stays.",
+      "instructionsPlaceholder": "Tell the agent what to do in this step",
+      "stepInstructions": "Instructions of step {{number}}",
+      "stepQuestion": "Question of step {{number}}",
+      "toolsOfStep": "Tools this step may use",
+      "cancelledMessage": "Plan cancelled",
+      "approvedEditedMessage": "Plan approved with my changes",
+      "approvedMessage": "Plan approved",
+      "kind": {
+        "ask": "Question to you",
+        "action": "Action",
+        "loop": "For each item",
+        "branch": "Decision"
+      }
     }
   },
   "modelRouting": {
