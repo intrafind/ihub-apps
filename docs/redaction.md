@@ -134,6 +134,7 @@ paragraphs (default 200 pages).
   with `upload.kind: redaction`. See [Telemetry](telemetry.md).
 - API: `/api/redaction-jobs`, for signed-in users only. Errors have `REDACTION_*` codes.
 - Text recognition runs on the iHub server with tesseract.js and needs no internet access: the
-  English and German language data ships with iHub. It takes about two seconds and
+  English and German language data ships with iHub. On first use iHub links it into
+  `contents/data/tmp/ocr-languages`, so a read-only root file system works. It takes about two seconds and
   about 400 MB of memory per scanned page, one page at a time per job. The packages add about
   70 MB to the installation.

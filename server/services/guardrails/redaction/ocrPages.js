@@ -20,7 +20,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { threadId } from 'node:worker_threads';
 import { renderPreviewPage } from './pdfPages.js';
+import { getContentsPath } from '../../../utils/contentsPath.js';
 
 const require = createRequire(import.meta.url);
 
@@ -36,26 +38,49 @@ const MAX_WIDTH = 5000;
 /** How much a word's box grows on each side, as a share of its height. */
 const WORD_PAD = 0.15;
 
+/** Where the folder with the language files is built, under iHub's own data. */
+export const OCR_LANGUAGE_DIR = ['data', 'tmp', 'ocr-languages'];
+
 let languageDir = null;
 
 /**
  * One folder with the language files, as tesseract.js wants them: links to
- * the files of the installed data packages, or copies where links fail.
+ * the files of the installed data packages, or copies where links fail. It
+ * lives in iHub's data folder, which is writable wherever iHub runs (also
+ * with a read-only root file system); the system's temp folder only when
+ * that fails.
+ *
+ * @param {string} [base] - Tests
  */
-function languageDirOf() {
+export function languageDirOf(base = getContentsPath(...OCR_LANGUAGE_DIR)) {
   if (languageDir && fs.existsSync(languageDir)) return languageDir;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ihub-ocr-'));
-  for (const language of OCR_LANGUAGES) {
-    const file = `${language}.traineddata.gz`;
-    const source = require.resolve(`@tesseract.js-data/${language}/4.0.0_best_int/${file}`);
+  for (const dir of [base, path.join(os.tmpdir(), 'ihub-ocr-languages')]) {
     try {
-      fs.symlinkSync(source, path.join(dir, file));
+      fs.mkdirSync(dir, { recursive: true });
+      for (const language of OCR_LANGUAGES) {
+        const file = `${language}.traineddata.gz`;
+        const source = require.resolve(`@tesseract.js-data/${language}/4.0.0_best_int/${file}`);
+        const target = path.join(dir, file);
+        if (fs.existsSync(target) && fs.statSync(target).size === fs.statSync(source).size)
+          continue;
+        // Made under a name of its own, then renamed into place: another
+        // thread doing the same at once never sees half a file.
+        const own = `${target}.${process.pid}-${threadId}`;
+        fs.rmSync(own, { force: true });
+        try {
+          fs.symlinkSync(source, own);
+        } catch {
+          fs.copyFileSync(source, own);
+        }
+        fs.renameSync(own, target);
+      }
+      languageDir = dir;
+      return dir;
     } catch {
-      fs.copyFileSync(source, path.join(dir, file));
+      // Not writable: the next place.
     }
   }
-  languageDir = dir;
-  return dir;
+  throw new Error('No writable folder for the language data of text recognition');
 }
 
 /**

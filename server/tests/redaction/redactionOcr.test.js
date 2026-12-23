@@ -32,6 +32,7 @@ const store = await import('../../services/guardrails/redaction/redactionStore.j
 const service = await import('../../services/guardrails/redaction/RedactionJobService.js');
 const pdfPages = await import('../../services/guardrails/redaction/pdfPages.js');
 const ocrPages = await import('../../services/guardrails/redaction/ocrPages.js');
+const { getContentsPath } = await import('../../utils/contentsPath.js');
 
 const routes = [];
 const recorder = Object.fromEntries(
@@ -252,6 +253,8 @@ describe('text recognition', () => {
     const box = page.boxes[page.text.indexOf('Jana')];
     // Near the top left of the page, where it was printed.
     assert.ok(box[0] > 0.05 && box[0] < 0.4 && box[1] > 0.05 && box[1] < 0.15, String(box));
+    // The language data is set up in iHub's data folder, not the system temp folder.
+    assert.equal(ocrPages.languageDirOf(), getContentsPath(...ocrPages.OCR_LANGUAGE_DIR));
   });
 });
 
