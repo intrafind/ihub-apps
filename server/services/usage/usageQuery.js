@@ -412,6 +412,24 @@ const SORTABLE = new Set([
   'lastTs'
 ]);
 
+/** Agents by the name their row shows; those without a name are always last. */
+function compareNames(a, b, direction) {
+  if (!a.name || !b.name) return Number(!a.name) - Number(!b.name);
+  return direction * a.name.localeCompare(b.name);
+}
+
+/** The order of the rows of a breakdown. */
+function rowOrder({ sort, order, named }) {
+  const direction = order === 'asc' ? 1 : -1;
+  if (named && sort === 'key') return (a, b) => compareNames(a, b, direction);
+  return (a, b) => {
+    const av = a[sort] ?? '';
+    const bv = b[sort] ?? '';
+    const numbers = typeof av === 'number' && typeof bv === 'number';
+    return direction * (numbers ? av - bv : String(av).localeCompare(String(bv)));
+  };
+}
+
 /**
  * One row per key of a dimension, each with per-model sub-rows.
  * @param {Object} params - range params plus `dimension`, `sort`, `order`
@@ -435,15 +453,7 @@ export async function getUsageBreakdown(params, now = Date.now()) {
       await maybeFlush(resolved, now);
       const { rollup } = await computeWindow(resolved);
       const unsorted = names ? agentRowsOf(rollup, names) : rowsOf(rollup, dimension);
-      const rows = unsorted.sort((a, b) => {
-        const av = a[sort] ?? '';
-        const bv = b[sort] ?? '';
-        const cmp =
-          typeof av === 'number' && typeof bv === 'number'
-            ? av - bv
-            : String(av).localeCompare(String(bv));
-        return order === 'asc' ? cmp : -cmp;
-      });
+      const rows = unsorted.sort(rowOrder({ sort, order, named: Boolean(names) }));
       return { ...windowInfo(resolved), dimension, sort, order, rows };
     }
   );
