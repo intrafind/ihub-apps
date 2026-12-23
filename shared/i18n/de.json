@@ -2728,7 +2728,9 @@
           "DOWNLOAD_FAILED": "Der Download ist fehlgeschlagen. Prüfen Sie die Proxy-Einstellungen und versuchen Sie es erneut.",
           "WRITE_FAILED": "Die Dateien konnten nicht gespeichert werden. Prüfen Sie den freien Speicherplatz und versuchen Sie es erneut."
         },
-        "filesIncomplete": "Im Ordner contents/data/entity-models/{{id}}/ fehlen Dateien von {{files}}. Ergänzen Sie sie oder löschen Sie den Ordner auf dem Server, um die Dateien neu zu installieren."
+        "filesIncomplete": "Im Ordner contents/data/entity-models/{{id}}/ fehlen Dateien von {{files}}. Ergänzen Sie sie oder löschen Sie den Ordner auf dem Server, um die Dateien neu zu installieren.",
+        "browser": "Auch Browsern anbieten",
+        "browserHelp": "Guardrails mit der Prüfung im Browser können dann Namen schon beim Tippen finden. Die Dateien dürfen zusammen {{size}} groß sein. Werden mehrere Modelle angeboten, verwenden Browser das erste nach ID. Benötigt die Funktion „Namen im Browser finden“."
       },
       "entityFiles": {
         "installingShort": "Dateien werden installiert: {{percent}} %",
@@ -7995,7 +7997,8 @@
           "help": "Was die Prüfung im Browser beim Tippen gefunden hat, bevor etwas gesendet wurde. Im Testmodus warnt sie niemanden und zählt nur.",
           "wouldWarn": "Hätte gewarnt (Testmodus)",
           "masked": "„Maskiert senden“ gewählt",
-          "edited": "Nach einer Warnung „Nachricht bearbeiten“ gewählt"
+          "edited": "Nach einer Warnung „Nachricht bearbeiten“ gewählt",
+          "model": "Entitätenmodell im Browser: {{loaded}}-mal geladen, {{failed}}-mal fehlgeschlagen, {{skipped}}-mal übersprungen. {{late}} Nachrichten wurden gesendet, bevor es sie gelesen hatte."
         },
         "modelChecks": {
           "title": "Modellprüfungen",
@@ -11775,7 +11778,7 @@
         "browserTestHint": "Niemand wird gewarnt. Nutzungsberichte → Sicherheit zählt, wovor sie gewarnt hätte.",
         "browserActive": "Aktiv",
         "browserActiveHint": "Personen sehen unter dem Nachrichtenfeld, was sie gefunden hat, und werden vor dem Senden gefragt.",
-        "browserUnavailable": "Nur für eine Guardrail, die Nachrichten mit Mustern oder Wortlisten prüft. Geheimnisse dieser Installation werden nie an einen Browser gesendet.",
+        "browserUnavailable": "Nur für eine Guardrail, die Nachrichten mit Mustern, Wortlisten oder einem Entitätenmodell prüft. Geheimnisse dieser Installation werden nie an einen Browser gesendet.",
         "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar.",
         "maskOptions": "Maskieren",
         "restore": "In der Antwort die echten Werte zeigen",
@@ -11835,7 +11838,15 @@
         "addModelCheck": "Modellprüfung hinzufügen",
         "modelCheckAlone": "Eine Modellprüfung steht allein in ihrer Guardrail: Legen Sie Muster und andere Erkennungen in einer eigenen Guardrail an.",
         "modelCheckNeedsEmpty": "Eine Modellprüfung steht allein in ihrer Guardrail: Entfernen Sie zuerst die Häkchen bei den Mustern oben, oder legen Sie eine neue Guardrail aus der Vorlage Prompt-Injection an.",
-        "modelCheckMaskHint": "Nicht mit einer Modellprüfung: Sie beurteilt den ganzen Text und findet keine Stelle zum Ersetzen."
+        "modelCheckMaskHint": "Nicht mit einer Modellprüfung: Sie beurteilt den ganzen Text und findet keine Stelle zum Ersetzen.",
+        "browserModel": "Auch im Browser Namen und Adressen finden",
+        "browserModelHelp": "Ein kleines Modell läuft im Hintergrund der Seite. Es lädt, sobald eine Person zu schreiben beginnt; schwache Geräte überspringen es und nutzen nur die Muster.",
+        "browserModelFeatureOff": "Hat noch keine Wirkung: Die Funktion „Namen im Browser finden“ ist aus.",
+        "browserModelFeatures": "Funktionen öffnen",
+        "browserModelLoadError": "Welches Modell die Browser nutzen, konnte nicht geprüft werden.",
+        "browserModelMissing": "Hat noch keine Wirkung: Kein installiertes Entitätenmodell wird Browsern angeboten.",
+        "browserModelUses": "Browser verwenden {{name}}.",
+        "browserModelOnly": "Namen werden dann nur in Browsern geprüft, wo Personen die Prüfung umgehen können. Fügen Sie unter „Wie erkannt wird“ ein Entitätenmodell hinzu, um sie auch auf dem Server zu prüfen."
       },
       "tryIt": {
         "sample": "Beispieltext",
