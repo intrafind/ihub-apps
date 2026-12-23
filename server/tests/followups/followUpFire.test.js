@@ -108,6 +108,7 @@ function source(overrides = {}) {
     executor: () => executor,
     wakes: overrides.wakes || new WakeCounter({ now: () => clock }),
     configured: () => true,
+    agents: overrides.agents,
     platform: () => overrides.platform || PLATFORM
   });
 }
@@ -154,7 +155,25 @@ beforeEach(() => {
   });
 });
 
+/** An agent store with one paused agent. */
+const PAUSED_AGENT = 'agt_0123456789abcdef0123456789abcdef';
+const pausedAgents = {
+  isAvailable: () => true,
+  get: async id =>
+    id === PAUSED_AGENT ? { id, pause: { pausedAt: '2026-12-14T08:00:00.000Z', reason: 'x' } } : null
+};
+
 describe('firing a due follow-up', () => {
+  it('ends cancelled while the agent of its chat is paused', async () => {
+    const { chat } = await followUp();
+    chats.set(chat.id, { ...chat, appId: PAUSED_AGENT });
+    await source({ agents: pausedAgents }).runDue({ now: clock });
+    assert.equal(executor.submits.length, 0);
+    const [entry] = await queue.entries(chat.id);
+    assert.equal(entry.state, 'cancelled');
+    assert.equal(entry.claim.reason, 'AGENT_PAUSED');
+  });
+
   it('admits one job in the unattended pool and marks the event consumed', async () => {
     const { chat, event } = await followUp();
     await source().runDue({ now: clock });

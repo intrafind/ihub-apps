@@ -744,6 +744,20 @@ describe('task webhooks: a call', () => {
     await cleanup(admin);
   });
 
+  it('refuses a call while the agent is paused, and takes the same call once it is resumed', async () => {
+    const { task, webhook, secret, agent } = await webhookTask();
+    const headers = signed(secret, '{}');
+    await getAgentRepository().setPause(agent.id, { reason: 'Internal reason' }, { actor: ida() });
+    const error = await refusal(call(task, webhook, headers, '{}'));
+    assert.equal(error.code, 'AGENT_PAUSED');
+    assert.equal(error.status, 409);
+    assert.doesNotMatch(error.message, /Internal reason/, 'another system does not read the reason');
+    assert.equal((await runsOf(task)).length, 0);
+    await getAgentRepository().setPause(agent.id, null);
+    assert.equal((await call(task, webhook, headers, '{}')).outcome, 'accepted');
+    await settle(task);
+  });
+
   it('refuses a call once the agent has no identity of its own', async () => {
     const { admin, agent, task, webhook, secret } = await webhookTask();
     await getAgentRepository().setIdentity(agent.id, { identity: null, chatAccess: null });

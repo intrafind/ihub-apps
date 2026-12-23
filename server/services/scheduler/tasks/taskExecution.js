@@ -281,6 +281,11 @@ async function authorizeAgentRun(task, user, owner) {
   if (!isAgentsEnabled()) {
     throw pause('AGENTS_OFF', 'Agents are switched off, so this task cannot run as its agent');
   }
+  // Paused by an administrator: this run is skipped and the task stays as it
+  // is, so it goes on at its next time once the agent is resumed.
+  const { pauseRefusalOf } = await import('../../agents/agentPause.js');
+  const paused = await pauseRefusalOf(task.agentId);
+  if (paused) throw new RunFailure('skipped', paused.code, paused.message);
   const identityRun = await authorizeIdentityRun(task, owner, pause);
   if (identityRun) return identityRun;
   const { resolveAgentForChat } = await import('../../agents/agentResolution.js');

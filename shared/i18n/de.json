@@ -12149,7 +12149,29 @@
         "confirm": "Agenten löschen"
       },
       "ownIdentity_one": "Läuft als eigene Identität · 1 Person liest mit",
-      "ownIdentity_other": "Läuft als eigene Identität · {{count}} lesen mit"
+      "ownIdentity_other": "Läuft als eigene Identität · {{count}} lesen mit",
+      "paused": "Pausiert",
+      "pausedBy": "Pausiert von {{name}} am {{when}}: {{reason}}",
+      "pausedOn": "Pausiert am {{when}}: {{reason}}",
+      "pause": {
+        "action": "Pausieren",
+        "named": "{{name}} pausieren",
+        "title": "Agent „{{name}}“ pausieren?",
+        "text": "Ein pausierter Agent startet nichts: keine Chatnachricht, keine geplante Aufgabe, keinen Webhook-Aufruf und keinen Sub-Agenten. Seine Chats, sein Gedächtnis und seine Aufgaben bleiben erhalten.",
+        "reason": "Grund",
+        "reasonHelp": "Alle, die den Agenten nutzen, lesen diesen Text.",
+        "stopRuns": "Auch stoppen, woran er gerade arbeitet",
+        "stopRunsHelp": "Ohne diese Auswahl läuft begonnene Arbeit bis zum Ende weiter.",
+        "confirm": "Agent pausieren",
+        "failed": "Der Agent konnte nicht pausiert werden."
+      },
+      "resume": {
+        "action": "Fortsetzen",
+        "named": "{{name}} fortsetzen",
+        "title": "Agent „{{name}}“ fortsetzen?",
+        "text": "Alle können wieder mit ihm chatten, und seine geplanten Aufgaben laufen zum nächsten Termin. Was er inzwischen verpasst hat, holt er nicht nach.",
+        "confirm": "Agent fortsetzen"
+      }
     },
     "agentEditor": {
       "newTitle": "Agenten bereitstellen",
@@ -15630,6 +15652,7 @@
     "variablesHelp": "Verfügbare Variablen",
     "variablesHelpText": "Ohne „Zwischen Läufen merken“ sehen Läufe einander nicht. Um nach „was sich seit dem letzten Mal geändert hat“ zu fragen, verwenden Sie die Zeit des letzten Laufs in den Anweisungen:",
     "reasons": {
+      "AGENT_PAUSED": "Der Agent dieser Aufgabe ist pausiert",
       "ABORTED": "Der Lauf wurde angehalten",
       "APP_NOT_ACCESSIBLE": "Sie haben keinen Zugriff mehr auf die App dieser Aufgabe",
       "APP_NOT_AVAILABLE": "Die App dieser Aufgabe existiert nicht mehr oder ist deaktiviert",
@@ -17388,6 +17411,7 @@
     "AGENT_NOT_FOUND": "Diesen Agenten gibt es nicht, oder Sie können ihn nicht öffnen.",
     "GOAL_NOT_AVAILABLE": "Dieser Chat kann nicht bis zum Ziel arbeiten: Er muss ein Chat mit einem Agenten sein und eine Nachricht haben, und die Funktion muss eingeschaltet sein.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "Ein Agent mit festem Ablauf startet seinen Workflow nur mit einer neuen Nachricht.",
+    "AGENT_PAUSED": "Ein Administrator hat diesen Agenten pausiert. Bis er fortgesetzt wird, startet er nichts.",
     "AGENT_LIMIT_REACHED": "Sie haben so viele Agenten, wie Sie haben dürfen ({{limit}}). Löschen Sie einen, um einen neuen anzulegen.",
     "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut.",
     "AGENT_SHARING_NOT_ALLOWED": "Sie können diesen Agenten nicht teilen. Bitten Sie Ihre Administration um die Berechtigung Agenten teilen.",
@@ -18974,6 +18998,11 @@
         "goal": "Erledigen Sie die übergebenen Aufgaben von Anfang bis Ende und schließen Sie mit einem brauchbaren Ergebnis ab.",
         "instructions": "Arbeiten Sie so:\n\n1. Lesen Sie die Aufgabe und legen Sie fest, wie ein fertiges Ergebnis aussieht. Fehlt etwas, das Sie nicht selbst finden können, fragen Sie einmal und kurz nach.\n2. Schreiben Sie bei einer Aufgabe mit mehr als einem Schritt zuerst einen Plan: wenige klare Schritte, jeder mit dem, was er liefert.\n3. Führen Sie den Plan Schritt für Schritt aus. Nutzen Sie die Websuche, hochgeladene Dateien und Ihre Projekte, wenn sie helfen, und nennen Sie die Quelle einer Angabe.\n4. Prüfen Sie das Ergebnis vor dem Abschluss gegen die Aufgabe. Ergänzen Sie, was fehlt.\n5. Schließen Sie mit dem Ergebnis selbst ab, nicht mit einer Beschreibung Ihres Vorgehens. Ist die Aufgabe nicht machbar, sagen Sie warum und was sie möglich machen würde.\n\nBehaupten Sie nie, etwas getan zu haben, das Sie nicht tun konnten, etwa buchen, senden oder kaufen."
       }
+    },
+    "paused": {
+      "badge": "Pausiert",
+      "title": "Dieser Agent ist pausiert",
+      "text": "Ein Administrator hat ihn am {{when}} pausiert. Bis er fortgesetzt wird, startet er nichts."
     }
   },
   "plan": {

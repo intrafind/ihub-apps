@@ -42,6 +42,7 @@
 import logger from '../../utils/logger.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { wakeLimitsOf } from '../run/events/wakeLimits.js';
+import { AGENT_PAUSED } from '../agents/agentPause.js';
 import { EventWakeSource, eventTurnJobSpec } from '../run/events/eventWakeSource.js';
 import { announceEventWritten } from '../run/events/eventAnnounce.js';
 import { resolve as resolveLimits } from '../run/limits.js';
@@ -208,6 +209,13 @@ export class ReportWakeSource extends EventWakeSource {
     const chat = await this.chats.getChat(chatId);
     if (!chat || String(chat.ownerId) !== String(oldest.ownerId) || chat.temporary === true) {
       await this._cancelAll(current, REPORT_END_CODES.CHAT_GONE);
+      return true;
+    }
+    // The agent of the chat is paused: the report stays in the chat, nothing wakes.
+    const paused = await this.pauseRefusalOf(chat);
+    if (paused) {
+      if (paused.code !== AGENT_PAUSED) return false;
+      await this._cancelAll(current, paused.code);
       return true;
     }
     const runId = reportWakeRunId(oldest);

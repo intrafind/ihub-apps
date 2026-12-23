@@ -770,6 +770,8 @@ export const AGENT_ERROR_CODES = Object.freeze({
    * run again or woken by an event has no procedure run to repeat.
    */
   AGENT_PROCEDURE_NOT_AVAILABLE: 409,
+  /** An administrator paused this agent: it starts nothing until it is resumed. */
+  AGENT_PAUSED: 409,
   /**
    * The caller may not share this agent: it is not theirs, or they lack the permission
    * `agentSharing`, or they use a personal API key.

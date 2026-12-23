@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 import { getAgentRepository } from '../services/agents/AgentRepository.js';
-import { handOffToWorkflow } from '../services/chat/chatTurnStart.js';
+import { handOffToWorkflow, prepareTurn, principalRefOf } from '../services/chat/chatTurnStart.js';
 import {
   FEATURES,
   STAFF_APP,
@@ -109,6 +109,76 @@ describe('a message to an agent chat', () => {
     assert.deepEqual(own.body.agent, { id: agent.id, version: 1, mode: 'free' });
     assert.equal(own.body.system, undefined);
     assert.equal((await harness.as('ben').get(`/api/apps/${agent.id}`)).status, 404);
+  });
+});
+
+describe('a paused agent', () => {
+  const pause = agent =>
+    getAgentRepository().setPause(
+      agent.id,
+      { reason: 'It writes wrong tickets' },
+      { actor: { id: 'root', name: 'Root' } }
+    );
+
+  it('takes no message, says why, and takes one again once resumed', async () => {
+    const agent = await newAgent();
+    await pause(agent);
+    const refused = await postChat('anna', agent.id);
+    assert.equal(refused.status, 409, refused.text);
+    assert.equal(refused.body.code, 'AGENT_PAUSED');
+    assert.match(refused.body.detail, /It writes wrong tickets/);
+    assert.equal(harness.turns.length, 0);
+
+    const app = await harness.as('anna').get(`/api/apps/${agent.id}`);
+    assert.equal(app.body.agent.paused.reason, 'It writes wrong tickets');
+    assert.equal(app.body.agent.paused.pausedBy, undefined, 'not by whom');
+
+    await getAgentRepository().setPause(agent.id, null);
+    assert.equal((await postChat('anna', agent.id)).status, 200);
+    await startedTurn();
+  });
+
+  it('takes none either while turns do not use the run service', async () => {
+    setConfig({
+      platform: { runs: { chatOnRunService: false } },
+      features: { ...FEATURES, agents: true },
+      groups: groupsWith({ users: { agents: true } })
+    });
+    const agent = await newAgent();
+    await pause(agent);
+    assert.equal((await postChat('anna', agent.id)).status, 409);
+    assert.equal(harness.turns.length, 0);
+  });
+
+  it('refuses a waiting turn, a follow-up and Run again when they are prepared', async () => {
+    const agent = await newAgent();
+    const chatId = randomUUID();
+    assert.equal((await postChat('anna', agent.id, chatId)).status, 200);
+    await startedTurn();
+    await pause(agent);
+    const user = harness.user('anna');
+    for (const extra of [
+      { storedQuestion: true },
+      { wake: { type: 'followup' } },
+      { runAgain: { runId: 'run-1' } }
+    ]) {
+      const outcome = await prepareTurn(
+        {
+          chatId,
+          appId: agent.id,
+          modelId: 'oa',
+          message: { id: 'm2', role: 'user', content: 'Go on' },
+          messages: [{ id: 'm2', role: 'user', content: 'Go on' }],
+          language: 'en',
+          origin: 'person',
+          client: {},
+          principalRef: principalRefOf(user),
+          ...extra
+        },
+        { user, getLocalizedError: async key => key, settleClarifications: async () => null }
+      );
+      assert.equal(outcome.refusal?.code, 'AGENT_PAUSED', JSON.stringify(extra));
+    }
   });
 });
 

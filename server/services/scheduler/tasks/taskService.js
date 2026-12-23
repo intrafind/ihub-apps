@@ -146,6 +146,7 @@ import {
 } from './taskWebhooks.js';
 import { getRunExecutor, SHUTTING_DOWN } from '../../run/jobs/RunExecutor.js';
 import { scheduledActsAs } from '../../agents/runAgent.js';
+import { pauseRefusalOf } from '../../agents/agentPause.js';
 import { scheduledRunSpec } from '../../run/jobs/recipes.js';
 import { refreshTaskOwners } from '../../run/principalRefresh.js';
 
@@ -1250,6 +1251,8 @@ export async function requestRun(user, taskId) {
   // The owner is here: a snapshot too old to run on is taken again from this
   // request first, so 'Run now' does not pause the task for its age.
   const current = await repository.getTask(taskId);
+  const paused = await pauseRefusalOf(current?.agentId);
+  if (paused) throw new ServiceError(paused.code, paused.message);
   if (
     current &&
     isOwnerSnapshotStale(current, {
@@ -2509,6 +2512,12 @@ export async function acceptWebhookCall({
       'TRIGGER_NEEDS_OWN_IDENTITY',
       'The task no longer runs as an agent with its own identity'
     );
+  }
+  const paused = await pauseRefusalOf(task.agentId);
+  if (paused) {
+    // Before the nonce is taken, so the sender may deliver the call again later. The
+    // reason stays inside: the sender is another system.
+    throw refusedCall('inactive', paused.code, 'The agent of this webhook is paused');
   }
   const nonces = getWebhookNonceStore();
   if (!nonces.isAvailable()) {

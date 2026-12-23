@@ -552,6 +552,124 @@ function cancelSummary(completed, stoppedSomething) {
   return 'Admin stopped a run';
 }
 
+/**
+ * Stop a run and the runs it started for an admin: the stop is recorded on the
+ * run and, whatever became of it, in the audit log.
+ *
+ * @param {Object} req - The admin's request.
+ * @param {string} runId
+ * @param {{meta: Object, ledger: boolean}} target - {@link runToStop}
+ * @param {Object} options
+ * @param {string} options.via - The route that stops it.
+ * @returns {Promise<Object>} the outcome of `cancelRunTree`
+ */
+async function stopRunAsAdmin(req, runId, target, { via }) {
+  const { meta } = target;
+  const mode = meta.identityMode || runLog.identityMode();
+  if (target.ledger) {
+    // On the run's own record, as the owner's stop is.
+    const by = await resolveActorId(req.user, { mode });
+    await runLog
+      .appendRecovered(
+        runId,
+        RUN_LOG_EVENTS.HUMAN_EVENT,
+        { kind: 'stop', by, at: new Date().toISOString() },
+        { kind: meta.kind || 'chat' }
+      )
+      .catch(error =>
+        logger.warn('An admin stop could not be recorded on the run', {
+          component: COMPONENT,
+          runId,
+          error: error.message
+        })
+      );
+  }
+  const cause = await userAbortCause('run_stop', req.user, {
+    mode,
+    admin: true,
+    via,
+    related: { runId }
+  });
+  let outcome = null;
+  try {
+    outcome = await cancelRunTree(runId, meta, cause, {
+      by: 'admin',
+      reason: 'admin_stop',
+      ledger: target.ledger
+    });
+  } finally {
+    // Every admin stop is on record, whatever became of it.
+    logAudit({
+      req,
+      action: 'update',
+      resource: 'run',
+      resourceId: runId,
+      summary: cancelSummary(Boolean(outcome), outcome?.stoppedSomething === true),
+      result: outcome?.stoppedSomething ? 'success' : 'failure',
+      details: {
+        event: 'stop',
+        runKind: meta.kind || null,
+        // Whom the run runs as, as its record names it (a pseudonym in that mode).
+        principalId: meta.principalId || null,
+        anonymous: meta.anonymous === true,
+        effect: outcome?.effect ?? null,
+        jobState: outcome?.job?.state ?? null,
+        children: outcome ? outcome.children.map(child => child.runId) : [],
+        stoppedSomething: outcome?.stoppedSomething === true
+      }
+    });
+  }
+  return outcome;
+}
+
+/** The states of a run that still works, waits or is about to. */
+const ACTIVE_STATES = new Set(['queued', 'running', 'waiting', NEEDS_ATTENTION]);
+
+/**
+ * Stop every run of an agent that has not ended, as {@link stopRunAsAdmin} stops
+ * one. A run that ends meanwhile, or cannot be stopped, does not keep the others.
+ *
+ * @param {Object} req
+ * @param {string} agentId
+ * @param {{via: string}} options
+ * @returns {Promise<{stopped: number, failed: number}>}
+ */
+export async function stopRunsOfAgent(req, agentId, { via }) {
+  const active = [];
+  let cursor;
+  do {
+    const page = await listAdminRuns({
+      filters: listFiltersOf({ agentId }),
+      limit: 200,
+      cursor
+    });
+    for (const item of page.items) {
+      if (ACTIVE_STATES.has(item.state) && !item.cancelRequested) active.push(item);
+    }
+    cursor = page.nextCursor;
+  } while (cursor);
+  // A stop takes the runs a run started with it.
+  const ids = new Set(active.map(item => item.runId));
+  const roots = active.filter(item => !ids.has(item.parentRunId));
+  let stopped = 0;
+  let failed = 0;
+  for (const { runId } of roots) {
+    try {
+      const target = await runToStop(runId, req.user);
+      const outcome = target ? await stopRunAsAdmin(req, runId, target, { via }) : null;
+      if (outcome?.stoppedSomething) stopped += 1;
+    } catch (error) {
+      failed += 1;
+      logger.warn('A run of a paused agent could not be stopped', {
+        component: COMPONENT,
+        runId,
+        error: error.message
+      });
+    }
+  }
+  return { stopped, failed };
+}
+
 function auditPause(req, summary, details) {
   logAudit({
     req,
@@ -837,61 +955,9 @@ export default function registerAdminRunRoutes(app) {
     assertValidId(runId, 'run');
     const target = await runToStop(runId, req.user);
     if (!target) throw new ServiceError('NOT_FOUND', 'Run not found');
-    const { meta } = target;
-    const mode = meta.identityMode || runLog.identityMode();
-    if (target.ledger) {
-      // On the run's own record, as the owner's stop is.
-      const by = await resolveActorId(req.user, { mode });
-      await runLog
-        .appendRecovered(
-          runId,
-          RUN_LOG_EVENTS.HUMAN_EVENT,
-          { kind: 'stop', by, at: new Date().toISOString() },
-          { kind: meta.kind || 'chat' }
-        )
-        .catch(error =>
-          logger.warn('An admin stop could not be recorded on the run', {
-            component: COMPONENT,
-            runId,
-            error: error.message
-          })
-        );
-    }
-    const cause = await userAbortCause('run_stop', req.user, {
-      mode,
-      admin: true,
-      via: 'POST /api/admin/runs/:runId/_cancel',
-      related: { runId }
+    const outcome = await stopRunAsAdmin(req, runId, target, {
+      via: 'POST /api/admin/runs/:runId/_cancel'
     });
-    let outcome = null;
-    try {
-      outcome = await cancelRunTree(runId, meta, cause, {
-        by: 'admin',
-        reason: 'admin_stop',
-        ledger: target.ledger
-      });
-    } finally {
-      // Every admin stop is on record, whatever became of it.
-      logAudit({
-        req,
-        action: 'update',
-        resource: 'run',
-        resourceId: runId,
-        summary: cancelSummary(Boolean(outcome), outcome?.stoppedSomething === true),
-        result: outcome?.stoppedSomething ? 'success' : 'failure',
-        details: {
-          event: 'stop',
-          runKind: meta.kind || null,
-          // Whom the run runs as, as its record names it (a pseudonym in that mode).
-          principalId: meta.principalId || null,
-          anonymous: meta.anonymous === true,
-          effect: outcome?.effect ?? null,
-          jobState: outcome?.job?.state ?? null,
-          children: outcome ? outcome.children.map(child => child.runId) : [],
-          stoppedSomething: outcome?.stoppedSomething === true
-        }
-      });
-    }
     if (!outcome.stoppedSomething) {
       throw new ServiceError('RUN_NOT_ACTIVE', 'The run and the runs it started have ended');
     }

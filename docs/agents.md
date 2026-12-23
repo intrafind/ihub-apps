@@ -437,6 +437,9 @@ To stop sharing, open **Share** again, remove the person or group, and select **
 An agent is paused for the others when you lose the permission to use or share agents, or when your
 account is removed. They still see it, but cannot chat with it.
 
+An administrator can also pause an agent. Its page then shows the reason, and nobody can start
+anything with it, including you. Your chats, its memory and its scheduled tasks stay.
+
 ## Use an agent your organization provides
 
 Your administrator can provide agents to your group. You find them on your **Agents** page under
@@ -513,6 +516,39 @@ follow a fixed workflow, because a workflow belongs to one person.
 A provided agent belongs to your installation, not to you: it stays when the person who provided it
 is deleted. When you delete it, the chats people had with it stay in their chat history. Their
 memory and settings of it are deleted, and scheduled tasks that ran as it are paused.
+
+### Pause one agent
+
+When an agent does something wrong, you can pause it without switching off all agents.
+
+1. Open **Admin → Agents** and select **Pause** next to the agent.
+2. Enter the reason. Everyone who uses the agent reads it.
+3. To stop what the agent is doing now, select **Also stop what it is doing now**. Without it, work
+   that has started goes on to its end. Only administrators have this choice.
+
+![An agent paused by an administrator](assets/screenshots/agents-paused.png)
+
+A paused agent starts nothing:
+
+- **Chats:** people see the reason on the agent's page and in its chats, and cannot send a message.
+- **Scheduled tasks:** a run that comes due is skipped. The task stays active, and the skipped run
+  does not count as a failure.
+- **Webhook calls:** the sender gets the status 409 with the code `AGENT_PAUSED`, without your reason.
+- **Follow-ups and goals:** what comes due while the agent is paused is cancelled.
+- **Sub-agents:** work that has started goes on without new ones.
+
+The pause stays when somebody changes the agent, restores an earlier version or restarts the server.
+Select **Resume** to end it. The agent does not make up for what it missed.
+
+An administrator can pause every agent, also a personal one, through the API. Someone with the
+permission **Provide agents** can pause provided agents.
+
+| Call | Does |
+| --- | --- |
+| `POST /api/admin/agents/{agentId}/_pause` `{ reason, stopRunningRuns }` | Pauses the agent. `reason` has 1 to 500 characters; `stopRunningRuns` is `false` when left out |
+| `POST /api/admin/agents/{agentId}/_resume` | Resumes the agent |
+
+Both return 204. Each pause and resume is in **Admin → Audit log**, with the reason.
 
 ### Let a provided agent run as its own identity
 

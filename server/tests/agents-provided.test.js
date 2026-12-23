@@ -127,6 +127,8 @@ const admin = {
   update: handlersFor(adminRoutes, 'patch', '/api/admin/agents/:agentId'),
   remove: handlersFor(adminRoutes, 'delete', '/api/admin/agents/:agentId'),
   versions: handlersFor(adminRoutes, 'get', '/api/admin/agents/:agentId/versions'),
+  pause: handlersFor(adminRoutes, 'post', '/api/admin/agents/:agentId/_pause'),
+  resume: handlersFor(adminRoutes, 'post', '/api/admin/agents/:agentId/_resume'),
   memory: handlersFor(adminRoutes, 'get', '/api/admin/agents/:agentId/memory'),
   putMemory: handlersFor(adminRoutes, 'put', '/api/admin/agents/:agentId/memory')
 };
@@ -544,5 +546,67 @@ describe('provided agents: the chat index of an agent many people use', () => {
     );
     assert.equal((await index.list(agentId)).length, 5000, 'the whole list keeps its cap');
     assert.deepEqual(await index.list(agentId, { ownerIds: [] }), []);
+  });
+});
+
+describe('pausing one agent', () => {
+  const pause = (agentId, user, body = { reason: 'Wrong tickets' }) =>
+    drive(admin.pause, { user, params: { agentId }, body });
+  const resume = (agentId, user) => drive(admin.resume, { user, params: { agentId } });
+
+  it('needs a right, a known agent and a reason', async () => {
+    const agent = await provide();
+    assert.equal((await pause(agent.id, GRACE)).statusCode, 403);
+    assert.equal((await resume(agent.id, GRACE)).statusCode, 403);
+    const unknown = 'agt_0123456789abcdef0123456789abcdef';
+    for (const id of [unknown, 'nonsense']) {
+      assert.equal((await pause(id, ADMIN)).statusCode, 404, id);
+      assert.equal((await resume(id, ADMIN)).statusCode, 404, id);
+    }
+    for (const body of [{}, { reason: '  ' }, { reason: 'x'.repeat(501) }, { reason: 'x', a: 1 }]) {
+      assert.equal((await pause(agent.id, ADMIN, body)).statusCode, 400, JSON.stringify(body));
+    }
+    assert.equal((await getAgentRepository().get(agent.id)).pause, undefined);
+  });
+
+  it('lets a publisher pause a provided agent, and only an admin a personal one', async () => {
+    const provided = await provide();
+    assert.equal((await pause(provided.id, PUBLISHER)).statusCode, 204);
+    const stopping = { reason: 'x', stopRunningRuns: true };
+    assert.equal((await pause(provided.id, PUBLISHER, stopping)).statusCode, 403);
+
+    const own = await getAgentRepository().create({
+      owner: GRACE,
+      content: { name: 'Mine', goal: 'Help me' }
+    });
+    assert.equal((await pause(own.id, PUBLISHER)).statusCode, 404);
+    assert.equal((await pause(own.id, ADMIN)).statusCode, 204);
+    const seen = await drive(route.get, { user: GRACE, params: { agentId: own.id } });
+    assert.equal(seen.body.paused.reason, 'Wrong tickets');
+    assert.equal(seen.body.paused.pausedBy, undefined);
+    assert.equal((await resume(own.id, ADMIN)).statusCode, 204);
+    const after = await drive(route.get, { user: GRACE, params: { agentId: own.id } });
+    assert.equal(after.body.paused, null);
+  });
+
+  it('outlives a new version, a restored one and a fresh read, until it is resumed', async () => {
+    const agent = await provide();
+    await pause(agent.id, ADMIN);
+    const params = { agentId: agent.id };
+    const renamed = await drive(admin.update, { user: ADMIN, params, body: { name: 'Renamed' } });
+    assert.equal(renamed.body.version, 2);
+    assert.equal(renamed.body.paused.reason, 'Wrong tickets');
+    assert.equal(renamed.body.paused.pausedBy, ADMIN.name);
+    const first = await getAgentRepository().getVersion(agent.id, 1);
+    await getAgentRepository().update(agent.id, () => first.content, { actor: ADMIN });
+    // Another process reads the same store: what a restart sees.
+    const { AgentRepository } = await import('../services/agents/AgentRepository.js');
+    const { documents, locks } = getAgentRepository();
+    const fresh = await new AgentRepository({ documents, locks }).get(agent.id);
+    assert.equal(fresh.version, 3);
+    assert.equal(fresh.pause.reason, 'Wrong tickets');
+    assert.equal((await resume(agent.id, PUBLISHER)).statusCode, 204);
+    assert.equal((await resume(agent.id, PUBLISHER)).statusCode, 204, 'again is fine');
+    assert.equal((await getAgentRepository().get(agent.id)).pause, undefined);
   });
 });

@@ -107,6 +107,7 @@ import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
 import { afterAttentionOf } from '../run/needsAttention.js';
 import { runAgentOf } from '../agents/consent.js';
 import { goalOf, goalSeam, runGoalCheck } from '../agents/goalCheck.js';
+import { pauseRefusal } from '../agents/agentPause.js';
 import { continuationDecider } from '../agents/goalContinuation.js';
 import { todoSeam } from '../agents/todoList.js';
 import { GOAL_CONTINUE_EVENT_TYPE, GOAL_RUNS_FEATURE } from '../../../shared/goalRuns.js';
@@ -550,6 +551,10 @@ async function scopeProjects(draft) {
   }
   draft.requestApp = appForChat?.app ?? null;
   draft.personalApp = appForChat?.userApp ?? null;
+  // A paused agent starts nothing: no message, no waiting job, no follow-up, no
+  // "Run again". Asked here, so it also holds where turns do not use the run service.
+  const paused = pauseRefusal(appForChat?.agent?.record);
+  if (paused) return refused(409, paused.message, { code: paused.code });
   // An agent chat (feature `agents`): the run carries the agent and its
   // version, and its refusals (`refusalOfAgentRun`) apply.
   draft.agent = appForChat?.agent
