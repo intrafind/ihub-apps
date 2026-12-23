@@ -11714,6 +11714,7 @@
       },
       "page": {
         "loadError": "The agent could not be loaded.",
+        "reloadError": "The page may show an older state.",
         "owner": "Owner: {{name}}",
         "ownIdentity": "Runs as its own identity",
         "reach": "What it can reach",

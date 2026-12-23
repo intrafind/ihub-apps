@@ -167,11 +167,12 @@ export default function AgentsOverviewPanel() {
               {t(`admin.agents.overview.cards.${id}`)}
             </span>
             <span className="block text-xs text-fg-secondary">
-              {id === 'withoutAsking' && counts
-                ? t('admin.agents.overview.cards.withoutAskingHint', {
+              {id === 'withoutAsking'
+                ? counts &&
+                  t('admin.agents.overview.cards.withoutAskingHint', {
                     count: counts.withoutAskingOutside
                   })
-                : t(`admin.agents.overview.cards.${id}Hint`, { count: 0 })}
+                : t(`admin.agents.overview.cards.${id}Hint`)}
             </span>
           </button>
         ))}

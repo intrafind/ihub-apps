@@ -40,6 +40,8 @@ import { loadUsers } from '../../utils/userManager.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
+import { recordAgentChangesCleanup, recordRetentionDeleted } from '../../telemetry/metrics.js';
+import { withSpan } from '../../telemetry/spans.js';
 import { currentAgentSettings } from './agentSettings.js';
 
 const COMPONENT = 'AgentChanges';
@@ -82,9 +84,11 @@ function people() {
 async function personRefOf(personId) {
   const id = String(personId || '');
   if (!id) return null;
-  if (refsByPerson.has(id)) return refsByPerson.get(id);
   const documents = people();
   if (!documents) return null;
+  const known = refsByPerson.get(id);
+  // Another process may have made the record forget the person meanwhile.
+  if (known && (await documents.get(PEOPLE_NS, known))) return known;
   const { items } = await documents.list(PEOPLE_NS, {
     ownerId: id,
     includeData: false,
@@ -162,7 +166,7 @@ export async function appendAgentChange({
   return entry;
 }
 
-/** The day files of an agent, newest first, within `from` and `to` (days, inclusive). */
+/** The day files of an agent, newest first, within `from` and `to` (ISO times, inclusive). */
 async function dayFilesOf(agentId, { from, to } = {}) {
   let names;
   try {
@@ -174,7 +178,7 @@ async function dayFilesOf(agentId, { from, to } = {}) {
   return names
     .filter(name => {
       const day = DAY_FILE.exec(name)?.[1];
-      return day && (!from || day >= from) && (!to || day <= to);
+      return day && (!from || day >= from.slice(0, 10)) && (!to || day <= to.slice(0, 10));
     })
     .sort()
     .reverse();
@@ -224,8 +228,8 @@ export async function hasAgentChanges(agentId) {
  *
  * @param {string} agentId
  * @param {Object} [options]
- * @param {string} [options.from] - First day (`YYYY-MM-DD`)
- * @param {string} [options.to] - Last day
+ * @param {string} [options.from] - Not older than this (ISO time, UTC)
+ * @param {string} [options.to] - Not newer than this (ISO time, UTC)
  * @param {string[]} [options.integrations] - Installation ids
  * @param {string[]} [options.results] - Of {@link CHANGE_RESULTS}
  * @param {{ts: string, id: string}|null} [options.after] - Only entries older than this one
@@ -244,6 +248,7 @@ export async function listAgentChanges(
     if (lastDay && file.slice(0, 10) > lastDay) continue;
     for (const entry of await entriesOfDay(agentId, file)) {
       if (after && newestFirst(entry, after) <= 0) continue;
+      if ((from && entry.ts < from) || (to && entry.ts > to)) continue;
       if (integrations?.length && !integrations.includes(entry.integration?.id)) continue;
       if (results?.length && !results.includes(entry.result)) continue;
       found.push(entry);
@@ -355,30 +360,40 @@ export async function cleanupAgentChanges(retentionDays, { now = Date.now() } = 
 
 let cleanupTimer = null;
 
+/** One cleanup with a span, its outcome and duration; never rejects. */
+export async function runAgentChangesCleanup() {
+  const started = Date.now();
+  let outcome = 'failed';
+  try {
+    const deleted = await withSpan('agent_changes.cleanup', { root: true }, () =>
+      cleanupAgentChanges(currentAgentSettings().changeRetentionDays)
+    );
+    outcome = 'ok';
+    recordRetentionDeleted('agent_change', 'age', deleted);
+    if (deleted > 0) {
+      logger.info('Removed old days of the agent change record', {
+        component: COMPONENT,
+        removed: deleted
+      });
+    }
+  } catch (error) {
+    logger.error('The agent change record could not be cleaned up', {
+      component: COMPONENT,
+      error: error.message
+    });
+  } finally {
+    recordAgentChangesCleanup(outcome, (Date.now() - started) / 1000);
+  }
+}
+
 /**
  * Apply the retention now and once a day. The period is read each time, so a
  * change by an admin applies without a restart. One process runs it.
  */
 export function startAgentChangesCleanup() {
   if (cleanupTimer) return;
-  const run = async () => {
-    try {
-      const deleted = await cleanupAgentChanges(currentAgentSettings().changeRetentionDays);
-      if (deleted > 0) {
-        logger.info('Removed old days of the agent change record', {
-          component: COMPONENT,
-          removed: deleted
-        });
-      }
-    } catch (error) {
-      logger.error('The agent change record could not be cleaned up', {
-        component: COMPONENT,
-        error: error.message
-      });
-    }
-  };
-  void run();
-  cleanupTimer = setInterval(run, DAY_MS);
+  void runAgentChangesCleanup();
+  cleanupTimer = setInterval(() => void runAgentChangesCleanup(), DAY_MS);
   cleanupTimer.unref?.();
 }
 

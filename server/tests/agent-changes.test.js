@@ -22,7 +22,8 @@ process.env.CONTENTS_DIR = path.join(baseDir, 'contents');
 
 const { default: configCache } = await import('../configCache.js');
 const { default: logger } = await import('../utils/logger.js');
-const { bootstrapStorage, shutdownStorageBootstrap } = await import('../storage/bootstrap.js');
+const { bootstrapStorage, getStorage, readFacet, shutdownStorageBootstrap } =
+  await import('../storage/bootstrap.js');
 const { resolveGroupInheritance, enhanceUserWithPermissions } =
   await import('../utils/authorization.js');
 const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
@@ -35,8 +36,10 @@ const { RunService } = await import('../services/run/RunService.js');
 const { toolRunner } = await import('../services/run/ToolRunner.js');
 const { auditAgentToolCall, settleAgentToolCallRecords } =
   await import('../services/run/runAudit.js');
-const { appendAgentChange, cleanupAgentChanges, listAgentChanges } =
+const { appendAgentChange, cleanupAgentChanges, listAgentChanges, runAgentChangesCleanup } =
   await import('../services/agents/agentChanges.js');
+const { RUNTIME_NAMESPACES } = await import('../storage/namespaces.js');
+const { WorkflowEngineV2 } = await import('../services/workflow/v2/engine.js');
 const { deleteAgentWithData } = await import('../services/agents/agentDeletion.js');
 const { USER_CLEANUP_STEPS } = await import('../services/userDeletion.js');
 const { METRIC_LABEL_KEYS, initializeMetrics } = await import('../telemetry/metrics.js');
@@ -374,6 +377,64 @@ describe('every path', () => {
     ]);
   });
 
+  it('names the action, the system and the person of a workflow step a restart cut off', async () => {
+    const agent = await newAgent();
+    const runId = 'wf-exec-cut-off';
+    await getRunSummaryRepository().put({
+      runId,
+      kind: 'workflow',
+      status: 'running',
+      ownerId: ADA.id,
+      startedAt: new Date().toISOString(),
+      refs: { appId: agent.id }
+    });
+    configCache.setCacheEntry('config/integrations.json', {
+      installed: [{ id: 'jira', label: { en: 'Jira (EU)' } }]
+    });
+    const action = (id, name) => ({ id, kind: 'action', action: name });
+    const definition = {
+      steps: [
+        action('comment', 'jira:add_comment'),
+        action('remember', 'memory.read-section'),
+        { id: 'report', kind: 'write-result' }
+      ]
+    };
+    const running = Object.fromEntries(
+      definition.steps.map(({ id }) => [id, { status: 'running', callId: `${id}.1` }])
+    );
+    const state = { data: { _workflow: { startedBy: ADA.id } }, steps: running };
+    // Another process than the one that started the run: it holds no principal.
+    const engine = new WorkflowEngineV2({
+      definitions: { get: async () => ({ definition }) },
+      stepStates: {
+        latest: async () => ({ epoch: 1, record: { steps: running } }),
+        changeLatest: async (_id, change) => ({ steps: change(running) })
+      },
+      stateManager: { update: async () => {}, get: async () => state }
+    });
+    engine._needsAttention = async () => {};
+    assert.equal(await engine._endWithUnknownSteps(runId, state), true);
+    await settleAgentToolCallRecords();
+    const entries = (await entriesOf(agent)).sort((a, b) => a.tool.id.localeCompare(b.tool.id));
+    assert.deepEqual(
+      entries.map(entry => [entry.tool, entry.integration, entry.result, entry.actsAs.name]),
+      [
+        [
+          { id: 'jira__add_comment', name: 'add_comment' },
+          { id: 'jira', name: 'Jira (EU)' },
+          'unknown',
+          'Ada Lovelace'
+        ],
+        [
+          { id: 'workflow-step.write-result', name: 'workflow-step.write-result' },
+          null,
+          'unknown',
+          'Ada Lovelace'
+        ]
+      ]
+    );
+  });
+
   it('counts an entry it could not write, and the caller goes on', async () => {
     const agent = await newAgent();
     // A file where the agent's directory would be.
@@ -438,6 +499,45 @@ describe('how long it stays', () => {
     assert.deepEqual(await step.run('user-gone', {}), { removed: 1 });
     const [entry] = await entriesOf(agent);
     assert.deepEqual(entry.actsAs, { kind: 'person', name: null });
+  });
+
+  it('names a person again who comes back, also where another process forgot them', async () => {
+    const agent = await newAgent();
+    await change(agent, '2026-06-10T10:00:00.000Z', { personId: 'user-back' });
+    // Another process removes the reference this one still remembers.
+    const documents = readFacet(getStorage(), 'documents');
+    const namespace = RUNTIME_NAMESPACES.agentChangePeople;
+    const { items } = await documents.list(namespace, { ownerId: 'user-back' });
+    for (const { key } of items) await documents.delete(namespace, key);
+    await change(agent, '2026-06-11T10:00:00.000Z', { personId: 'user-back' });
+    assert.deepEqual(
+      (await entriesOf(agent)).map(entry => entry.actsAs.name),
+      ['user-back', null]
+    );
+  });
+
+  it('counts what a cleanup deleted, and a cleanup that failed', async () => {
+    const agent = await newAgent();
+    await change(agent, '2020-01-10T10:00:00.000Z');
+    const labelsOf = name => counted.filter(entry => entry.name === name).map(e => e.labels);
+    await runAgentChangesCleanup();
+    assert.deepEqual(labelsOf('ihub.retention.deleted'), [
+      { 'ihub.retention.kind': 'agent_change', 'ihub.retention.rule': 'age' }
+    ]);
+    const dir = path.join(baseDir, 'contents', 'data', 'agent-changes');
+    await fs.rename(dir, `${dir}-aside`);
+    await fs.writeFile(dir, 'not a directory');
+    try {
+      await runAgentChangesCleanup();
+    } finally {
+      await fs.rm(dir);
+      await fs.rename(`${dir}-aside`, dir);
+    }
+    assert.deepEqual(labelsOf('ihub.agent.changes.cleanup.duration'), [
+      { 'ihub.agent_change.cleanup_outcome': 'ok' },
+      { 'ihub.agent_change.cleanup_outcome': 'failed' }
+    ]);
+    assert.ok(METRIC_LABEL_KEYS.includes('ihub.agent_change.cleanup_outcome'));
   });
 
   it('reads past the torn line of a process that was killed', async () => {
@@ -535,7 +635,15 @@ describe('GET /api/admin/agents/{agentId}/changes', () => {
     assert.deepEqual(names(await get('list', { agentId: agent.id, query: { result: 'failed' } })), [
       't5'
     ]);
-    for (const wrong of [{ from: '1.6.' }, { result: 'maybe' }, { cursor: 'x' }]) {
+    // A caller with its own days sends times.
+    const times = { from: '2026-06-02T12:00:00+02:00', to: '2026-06-04T09:59:59Z' };
+    assert.deepEqual(names(await get('list', { agentId: agent.id, query: times })), ['t3', 't2']);
+    for (const wrong of [
+      { from: '1.6.' },
+      { to: '2026-06-02T10:00' },
+      { result: 'maybe' },
+      { cursor: 'x' }
+    ]) {
       assert.equal((await get('list', { agentId: agent.id, query: wrong })).statusCode, 400);
     }
   });

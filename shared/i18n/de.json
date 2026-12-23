@@ -12271,6 +12271,7 @@
       },
       "page": {
         "loadError": "Der Agent konnte nicht geladen werden.",
+        "reloadError": "Die Seite zeigt vielleicht einen älteren Stand.",
         "owner": "Besitzer: {{name}}",
         "ownIdentity": "Läuft unter eigener Identität",
         "reach": "Worauf er zugreift",
