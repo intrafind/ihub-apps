@@ -296,6 +296,12 @@
       "removal": null
     },
     {
+      "path": "services/agents/endQuestion.js",
+      "rules": ["role user"],
+      "reason": "The question how a task ended is a separate model call that judges a finished answer, not a turn of the run: its one user message holds the last request and the answer, each in its own tag. This message never enters the run, and the reply only names the run's end state, checked like a call of finish_run.",
+      "removal": null
+    },
+    {
       "path": "services/agents/goalCheck.js",
       "rules": ["role user"],
       "reason": "The goal check is a separate model call that judges a finished answer, not a turn of the run: its one user message holds the goal, the Done when text and a transcript of the run, each in its own tag. This message never enters the run: a goal that is not met goes back to the agent only as the loop's note.",
