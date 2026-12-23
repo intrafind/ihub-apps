@@ -160,6 +160,19 @@ export function isV2State(state) {
   return state?.engine === ENGINE_V2;
 }
 
+/**
+ * Whether an execution is a test run: started from the workflow editor on the
+ * workflow as it stands there, saved or not. An Action step of a test run asks
+ * before it calls anything that is not a trusted read, a For each keeps what
+ * each item read and returned, and a test that ended is not started again.
+ *
+ * @param {Object} state - The stored execution state.
+ * @returns {boolean}
+ */
+export function isTestRun(state) {
+  return state?.data?._workflow?.test === true;
+}
+
 /** An error with a code, as the routes map them. */
 function codedError(code, message) {
   const error = new Error(message);
@@ -250,7 +263,7 @@ function initialStepsOf(definition) {
  * Start step's output), the outputs of the finished steps and the chat the
  * run started from.
  */
-function scopeOf(definition, state, steps = state?.steps) {
+export function scopeOf(definition, state, steps = state?.steps) {
   const outputs = {};
   for (const [id, entry] of Object.entries(steps || {})) {
     if (entry?.status === STEP_STATUS.COMPLETED) outputs[id] = { output: entry.output ?? null };
@@ -632,6 +645,8 @@ export class WorkflowEngineV2 {
    *   definition is not locked. The server sets it, never a caller's data.
    * @param {Object} [options.plan] - The plan context of a planned agent run
    *   (`agents/planMode.js`), kept with the definition.
+   * @param {boolean} [options.test] - A test run from the workflow editor
+   *   ({@link isTestRun}). The server sets it, never a caller's data.
    * @returns {Promise<Object>} The started state.
    */
   async start(workflow, initialData = {}, options = {}) {
@@ -710,7 +725,8 @@ export class WorkflowEngineV2 {
           name: workflow.name ?? null,
           startedBy,
           startedAt,
-          actor: actorSnapshot(options.user)
+          actor: actorSnapshot(options.user),
+          ...(options.test === true ? { test: true } : {})
         }
       },
       currentNodes: []
@@ -1029,6 +1045,12 @@ export class WorkflowEngineV2 {
       throw codedError(
         'INVALID_STATE_FOR_RESUME',
         `Cannot resume execution with status '${state.status}'. Only cancelled or failed executions can be resumed.`
+      );
+    }
+    if (isTestRun(state)) {
+      throw codedError(
+        'INVALID_STATE_FOR_RESUME',
+        'A test run is not started again. Start a new test from the workflow editor.'
       );
     }
     if (USER_STOPS.has(state.cancelReason)) {
@@ -1835,6 +1857,7 @@ export class WorkflowEngineV2 {
         // does so with this person's rights, never more. None for a run whose
         // person this process does not know (one it picked up in process).
         user: ctx.principal ?? this.principals.get(executionId) ?? null,
+        ...(isTestRun(state) ? { test: true } : {}),
         activity: note => this._stepActivity(executionId, step, title, note),
         ...(approval ? { approval } : {}),
         ...(callId ? { callId } : {}),
@@ -2112,6 +2135,9 @@ export class WorkflowEngineV2 {
       {
         ...ctx.steps,
         [step.id]: {
+          // A test run keeps what each item read and returned, so the person
+          // who tests the workflow can look at every item afterwards.
+          ...(isTestRun(state) ? structuredClone(entryNow()) : {}),
           status: STEP_STATUS.COMPLETED,
           output,
           startedAt,
@@ -2395,6 +2421,7 @@ export class WorkflowEngineV2 {
         )
       };
     }
+    const state = await this.stateManager.get(executionId);
     const startedAt = new Date().toISOString();
     const before = entries[key].steps[bodyStep.id];
     let approval = before?.approval ?? null;
@@ -2445,7 +2472,7 @@ export class WorkflowEngineV2 {
     try {
       result = await executor({
         step: bodyStep,
-        startData: startDataOf(await this.stateManager.get(executionId)),
+        startData: startDataOf(state),
         scope: scopeOfItem(loop, index),
         definition: record.definition,
         // The item the step runs for: a model step names its segment after it.
@@ -2453,6 +2480,7 @@ export class WorkflowEngineV2 {
         executionId,
         language,
         user: ctx.principal ?? this.principals.get(executionId) ?? null,
+        ...(isTestRun(state) ? { test: true } : {}),
         activity: () => {},
         ...(approval ? { approval } : {}),
         ...(callId ? { callId } : {}),
@@ -3282,6 +3310,8 @@ function hasUnknownStep(steps) {
 
 /** Tell the person who started a run that it ended (the notification center); not awaited. */
 function notifyRunEnded(state, executionId, failed, completedAt = new Date().toISOString()) {
+  // The person who tests a workflow has its editor open and sees the end there.
+  if (isTestRun(state)) return;
   void notifyWorkflowEnded({
     ownerId: ownerOf(state),
     executionId,

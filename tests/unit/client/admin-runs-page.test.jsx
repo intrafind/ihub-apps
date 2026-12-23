@@ -445,6 +445,16 @@ describe('Admin → Runs: workflow runs', () => {
     expect(within(drawer).queryByTestId('run-detail-picked-up-by')).toBeNull();
   });
 
+  test('a test of a workflow that was never saved names it without a link', async () => {
+    const u = user();
+    server.items = [{ ...failedWorkflow, workflowId: 'unsaved-draft' }];
+    await renderPage();
+    await u.click(within(rowOf('user_wf')).getByRole('button', { name: 'Show details' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Run details' });
+    expect(within(drawer).getByTestId('run-detail-workflow')).toHaveTextContent('Lease review');
+    expect(within(drawer).queryByRole('link', { name: 'Lease review' })).toBeNull();
+  });
+
   test('the kind Workflow, a workflow and "failed or stuck" go to the API as filters', async () => {
     const u = user();
     await renderPage('/admin/runs?kind=workflow&workflow=lease-review');

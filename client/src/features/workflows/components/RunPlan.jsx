@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { apiClient } from '../../../api/client';
 import Icon from '../../../shared/components/Icon';
 import ForEachRunRow from './ForEachRunRow';
+import StepRunValues from './StepRunValues';
 import { stepKindLabel } from '../steps/stepLabels';
 
 /** Icon and colours per step status; the status is always written out too (a11y). */
@@ -49,6 +50,48 @@ const STATUS_FALLBACK = {
   unknown: 'Outcome unknown'
 };
 
+/** The states in which a step has read nothing yet. */
+const WITHOUT_VALUES = new Set(['pending', 'skipped']);
+
+/**
+ * The title of a step with its kind. Where the reader may see what the step
+ * read and returned, it is a button that shows it.
+ */
+function StepTitle({ step, open, onToggle, valuesId }) {
+  const { t } = useTranslation();
+  const kind = step.kind && step.title !== stepKindLabel(t, step.kind) && (
+    <span className="ml-2 text-xs text-fg-muted">{stepKindLabel(t, step.kind)}</span>
+  );
+  if (!onToggle) {
+    return (
+      <span className="flex-1 min-w-0 truncate text-fg">
+        {step.title}
+        {kind}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-controls={open ? valuesId : undefined}
+      title={t('workflows.stepValues.show', 'Show what this step read and returned')}
+      className="flex flex-1 min-w-0 items-center gap-1.5 rounded-sm text-left text-fg hover:text-link focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+    >
+      <span className="min-w-0 truncate">
+        {step.title}
+        {kind}
+      </span>
+      <Icon
+        name="chevron-down"
+        className={`w-3.5 h-3.5 shrink-0 text-fg-muted transition-transform ${open ? 'rotate-180' : ''}`}
+        aria-hidden="true"
+      />
+    </button>
+  );
+}
+
 /**
  * The plan of a version 2 workflow run: its steps, in the order of the
  * definition the run started with, with the status of each and the short
@@ -60,12 +103,16 @@ const STATUS_FALLBACK = {
  * @param {string} [props.version] - Changes whenever the run's state changes, to read the plan again.
  * @param {boolean} [props.folded=false] - Starts as one line ("3 steps done"), for a run that is over
  *   and whose result the page shows first; the person opens it.
+ * @param {boolean} [props.showValues=false] - Starts with the values of each step open, for a test
+ *   run. Elsewhere the person opens the step they want to look into.
  * @param {Function} [props.onPlan] - Called with each plan read, for what the page says about it.
  */
-function RunPlan({ runId, version, folded = false, onPlan }) {
+function RunPlan({ runId, version, folded = false, showValues = false, onPlan }) {
   const { t, i18n } = useTranslation();
   const [plan, setPlan] = useState(null);
   const [open, setOpen] = useState(!folded);
+  // The steps the person opened or closed: step id → open.
+  const [toggled, setToggled] = useState({});
   // The page's callback, kept in a ref: a new function is no reason to read the plan again.
   const onPlanRef = useRef(onPlan);
   useEffect(() => {
@@ -127,6 +174,17 @@ function RunPlan({ runId, version, folded = false, onPlan }) {
   const hash = String(plan.definitionHash || '')
     .replace(/^sha256:/, '')
     .slice(0, 12);
+
+  /** Whether a step's values show, and the button that changes it; none without values. */
+  const valuesOf = (step, { status, openAtFirst }) => {
+    if (!plan.valuesAvailable || WITHOUT_VALUES.has(status)) return { open: false };
+    const shown = toggled[step.id] ?? openAtFirst;
+    return {
+      open: shown,
+      valuesId: `run-step-values-${step.id}`,
+      onToggle: () => setToggled(current => ({ ...current, [step.id]: !shown }))
+    };
+  };
   return (
     <section
       className="bg-surface rounded-xl border border-line p-4"
@@ -170,6 +228,9 @@ function RunPlan({ runId, version, folded = false, onPlan }) {
         {topLevel.map((step, index) => {
           const look = STEP_STATUS[step.status] || STEP_STATUS.pending;
           const children = plan.steps.filter(child => child.parent === step.id);
+          const values = valuesOf(step, { status: step.status, openAtFirst: showValues });
+          // A For each moves on without a new status: its counts say so.
+          const progress = JSON.stringify(step.progress || null);
           return (
             <li key={step.id} className="text-sm">
               <div className="flex items-center gap-3">
@@ -179,14 +240,7 @@ function RunPlan({ runId, version, folded = false, onPlan }) {
                   className={`w-4 h-4 shrink-0 ${look.className} ${look.animate ? 'animate-spin' : ''}`}
                   aria-hidden="true"
                 />
-                <span className="flex-1 min-w-0 truncate text-fg">
-                  {step.title}
-                  {step.kind && step.title !== stepKindLabel(t, step.kind) && (
-                    <span className="ml-2 text-xs text-fg-muted">
-                      {stepKindLabel(t, step.kind)}
-                    </span>
-                  )}
-                </span>
+                <StepTitle step={step} {...values} />
                 <span className={`text-xs ${look.className}`}>
                   {t(
                     `workflows.plan.status.${step.status}`,
@@ -200,19 +254,43 @@ function RunPlan({ runId, version, folded = false, onPlan }) {
                 </p>
               )}
               {step.progress && <ForEachRunRow step={step} />}
+              {values.open && (
+                <div id={values.valuesId} className="mt-2 mb-3 ml-9">
+                  <StepRunValues
+                    runId={runId}
+                    stepId={step.id}
+                    version={`${step.status}:${progress}`}
+                  />
+                </div>
+              )}
               {children.length > 0 && (
                 <ul
                   className="ml-12 mt-1 space-y-1"
                   aria-label={t('workflows.outline.body', 'For every item')}
                 >
-                  {children.map(child => (
-                    <li key={child.id} className="text-xs text-fg-muted-strong">
-                      {child.title}
-                      {child.kind && child.title !== stepKindLabel(t, child.kind) && (
-                        <span className="ml-2 text-fg-muted">{stepKindLabel(t, child.kind)}</span>
-                      )}
-                    </li>
-                  ))}
+                  {children.map(child => {
+                    const childValues = valuesOf(child, {
+                      status: step.status,
+                      openAtFirst: false
+                    });
+                    return (
+                      <li key={child.id} className="text-xs text-fg-muted-strong">
+                        <div className="flex">
+                          <StepTitle step={child} {...childValues} />
+                        </div>
+                        {childValues.open && (
+                          <div id={childValues.valuesId} className="mt-2 mb-3">
+                            <StepRunValues
+                              runId={runId}
+                              stepId={child.id}
+                              // A step inside an item ends without moving the count of items.
+                              version={`${step.status}:${progress}:${running ? tick : ''}`}
+                            />
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </li>

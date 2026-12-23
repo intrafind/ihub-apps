@@ -131,6 +131,18 @@ settings. See [Building a workflow from steps](workflows.md#building-a-workflow-
 When you save, iHub checks the workflow. A problem shows under the step it belongs to. Your
 administrator decides what personal workflows may use, for example which connected systems.
 
+## Test a workflow
+
+Select **Test** at the top of the editor to try the workflow before you save it. A panel opens.
+Fill in what the workflow asks for and select **Start test**.
+
+Each step shows what it read (**Input**) and what it returned (**Output**), so you see where an
+answer went wrong. Change the step and select **Test again**.
+
+A test is a real run with your own rights. Before an **Action** step changes something in a
+connected system, the test asks you. An assistant step with tools of connected systems does not
+ask; the panel names such steps before you start.
+
 ## Run a workflow
 
 Select **Run** on the card, fill in what the workflow asks for and select **Start**. The run

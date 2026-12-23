@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { Suspense, lazy, useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../../../api/client';
@@ -19,7 +19,9 @@ import WorkflowConversation, {
 } from '../../workflows/editor/steps/WorkflowConversation';
 import useWorkflowConversation from '../../workflows/editor/steps/useWorkflowConversation';
 import { userWorkflowErrorMessage } from '../../workflows/utils/userWorkflowErrors';
-import { draftAdminWorkflow } from '../../../api/endpoints/userWorkflows';
+import { draftAdminWorkflow, testAdminWorkflow } from '../../../api/endpoints/userWorkflows';
+import Button from '../../../shared/components/Button';
+import Icon from '../../../shared/components/Icon';
 import FlowEditor from '../../workflows/editor/flow/FlowEditor';
 import {
   createStepWorkflowStarter,
@@ -39,17 +41,21 @@ import {
   newAdminWorkflowTriggerSecret
 } from '../../../api/endpoints/workflowTriggers';
 
+// The run view and its result viewers load when somebody tests.
+const WorkflowTestPanel = lazy(() => import('../../workflows/components/WorkflowTestPanel'));
+
 /**
- * What a failed save said about each step: the problem's `errors[]` whose
+ * What a failed save or test said about each step: the problem's `errors[]` whose
  * pointer names a step (`/steps/3/instructions`), by step id.
  *
- * @param {Error & {response?: {data?: object}}} err
+ * @param {Error & {response?: {data?: object}}} err - As axios throws it, or wrapped (`originalError`).
  * @param {Object[]} steps - The steps as sent.
  * @returns {Object<string, string[]>}
  */
 function problemsByStep(err, steps) {
   const byStep = {};
-  for (const issue of err?.response?.data?.errors || []) {
+  const response = err?.originalError?.response || err?.response;
+  for (const issue of response?.data?.errors || []) {
     const stepId = stepIdOfPointer(issue?.pointer, steps);
     if (!stepId || !issue.message) continue;
     byStep[stepId] ??= [];
@@ -66,6 +72,9 @@ function forSave(workflow) {
   if (!Array.isArray(workflow?.triggers)) return workflow;
   return { ...workflow, triggers: triggersToSave(workflow.triggers) };
 }
+
+/** The ID dialog opens on its field. Outside the component, so it runs once per mount. */
+const focusOnMount = node => node?.focus();
 
 /** Same character class enforced by validateIdForPath() on the server. */
 // Workflow IDs follow the app ID rule: lowercase only (workflowConfigSchema).
@@ -199,6 +208,13 @@ function WorkflowEditorPage() {
     keepLanguages: !isNew
   });
   const { changeByHand, drafting, reset: resetConversation } = conversation;
+  // The test of the steps as they stand, beside them.
+  const [testing, setTesting] = useState(false);
+  const closeTest = useCallback(() => setTesting(false), []);
+  const showTestProblems = useCallback(
+    err => setStepProblems(err ? problemsByStep(err, editedShape?.steps || []) : {}),
+    [editedShape]
+  );
   // The flow view has no list to put it beside, but keeps it for the way back.
   const showConversation = conversing && stepView === 'list';
 
@@ -439,166 +455,195 @@ function WorkflowEditorPage() {
               {t('workflows.editor.chatIntegrationLink', 'Chat integration')}
             </Link>
           )}
+          {isSteps && (
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-pressed={testing}
+              onClick={() => setTesting(open => !open)}
+              data-testid="workflow-test-button"
+            >
+              <Icon name="beaker" className="h-4 w-4" aria-hidden="true" />
+              {t('workflows.test.button', 'Test')}
+            </Button>
+          )}
         </div>
       </div>
 
-      <div className={`flex-1 relative min-h-0 ${isSteps ? 'overflow-y-auto bg-bg' : ''}`}>
-        {isSteps ? (
-          <div className={`mx-auto p-4 pb-24 ${stepListWidth}`}>
-            <fieldset
-              className="mb-4 inline-flex rounded-control border border-line-control bg-control p-0.5"
-              data-testid="step-view-switch"
-            >
-              <legend className="sr-only">
-                {t('workflows.flowEditor.viewSwitch', 'Show the steps as')}
-              </legend>
-              {[
-                ['list', t('workflows.flowEditor.viewList', 'List')],
-                ['flow', t('workflows.flowEditor.viewFlow', 'Flow')]
-              ].map(([view, label]) => (
-                <button
-                  key={view}
-                  type="button"
-                  aria-pressed={stepView === view}
-                  // An answer on its way changes the list: the view stays until it is in.
-                  disabled={drafting}
-                  onClick={() => setStepView(view)}
-                  className={`rounded-control px-3 py-1 text-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 ${
-                    stepView === view
-                      ? 'bg-surface font-medium text-fg shadow-sm'
-                      : 'text-fg-secondary hover:text-fg'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </fieldset>
-            {!conversing && stepView === 'list' && (
-              <OpenConversationButton className="ml-3" onClick={() => setConversing(true)} />
-            )}
-            {convertReport && <ConvertReport source={convertFrom} report={convertReport} />}
-            {stepView === 'flow' ? (
-              <FlowEditor
-                key={editorKey}
-                workflow={editedShape}
-                onChange={changeByHand}
-                problems={stepProblems}
-                approverGroups={approverGroups}
-                catalog={stepCatalog}
-              />
-            ) : null}
-            <div
-              className={
-                showConversation
-                  ? 'grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start'
-                  : undefined
-              }
-            >
-              {conversing && (
-                <div className="lg:sticky lg:top-0" hidden={!showConversation}>
-                  <WorkflowConversation
-                    key={editorKey}
-                    editing={!isNew}
-                    onSend={conversation.send}
-                    errorMessage={err => userWorkflowErrorMessage(err, t)}
-                    onUndo={conversation.canUndo ? conversation.undo : null}
-                    onBusyChange={conversation.setDrafting}
-                    disabled={saving}
-                    onClose={() => setConversing(false)}
-                  />
-                </div>
+      <div className="flex-1 min-h-0 flex">
+        <div
+          className={`flex-1 min-w-0 relative min-h-0 ${isSteps ? 'overflow-y-auto bg-bg' : ''}`}
+        >
+          {isSteps ? (
+            <div className={`mx-auto p-4 pb-24 ${stepListWidth}`}>
+              <fieldset
+                className="mb-4 inline-flex rounded-control border border-line-control bg-control p-0.5"
+                data-testid="step-view-switch"
+              >
+                <legend className="sr-only">
+                  {t('workflows.flowEditor.viewSwitch', 'Show the steps as')}
+                </legend>
+                {[
+                  ['list', t('workflows.flowEditor.viewList', 'List')],
+                  ['flow', t('workflows.flowEditor.viewFlow', 'Flow')]
+                ].map(([view, label]) => (
+                  <button
+                    key={view}
+                    type="button"
+                    aria-pressed={stepView === view}
+                    // An answer on its way changes the list: the view stays until it is in.
+                    disabled={drafting}
+                    onClick={() => setStepView(view)}
+                    className={`rounded-control px-3 py-1 text-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 ${
+                      stepView === view
+                        ? 'bg-surface font-medium text-fg shadow-sm'
+                        : 'text-fg-secondary hover:text-fg'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </fieldset>
+              {!conversing && stepView === 'list' && (
+                <OpenConversationButton className="ml-3" onClick={() => setConversing(true)} />
               )}
-              {stepView === 'list' && (
-                <StepListEditor
+              {convertReport && <ConvertReport source={convertFrom} report={convertReport} />}
+              {stepView === 'flow' ? (
+                <FlowEditor
                   key={editorKey}
                   workflow={editedShape}
                   onChange={changeByHand}
                   problems={stepProblems}
                   approverGroups={approverGroups}
                   catalog={stepCatalog}
-                  marks={conversation.marks}
                 />
-              )}
-            </div>
-            <div className="mt-8 border-t border-line pt-6">
-              <WhenItRunsSection
-                triggers={editedShape?.triggers || []}
-                onChange={handleTriggersChange}
-                workflowId={isNew ? null : id}
-                mode="admin"
-                states={triggerStates}
-                savedIds={savedTriggerIds}
-                onNewSecret={isNew ? undefined : handleNewSecret}
-              />
-            </div>
-          </div>
-        ) : (
-          <WorkflowEditor
-            key={editorKey}
-            initialNodes={initialNodes}
-            initialEdges={initialEdges}
-            onFlowChange={handleFlowChange}
-          />
-        )}
-        {toast && (
-          <div
-            role="status"
-            className={`absolute bottom-4 right-4 px-4 py-2 rounded shadow-lg text-sm ${
-              toast.kind === 'success' ? 'bg-green-700 text-white' : 'bg-red-600 text-white'
-            }`}
-          >
-            {toast.message}
-          </div>
-        )}
-
-        {idDialog && (
-          <div
-            className="absolute inset-0 bg-black/40 flex items-center justify-center z-50"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="workflow-id-dialog-title"
-          >
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-5 w-96 max-w-[90vw]">
-              <h2
-                id="workflow-id-dialog-title"
-                className="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-2"
+              ) : null}
+              <div
+                className={
+                  showConversation
+                    ? 'grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start'
+                    : undefined
+                }
               >
-                {t('workflows.editor.promptId', 'Enter workflow ID:')}
-              </h2>
-              <input
-                type="text"
-                value={idValue}
-                onChange={e => setIdValue(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') handleIdConfirm();
-                  if (e.key === 'Escape') setIdDialog(null);
-                }}
-                autoFocus
-                placeholder="my-workflow"
-                className="w-full text-sm border border-admin-control-border dark:border-admin-control-border-dark rounded-sm px-2 py-1.5 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100"
-              />
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                {t(
-                  'workflows.editor.promptIdHint',
-                  'Use only lowercase letters, numbers, dots, underscores, and hyphens.'
+                {conversing && (
+                  <div className="lg:sticky lg:top-0" hidden={!showConversation}>
+                    <WorkflowConversation
+                      key={editorKey}
+                      editing={!isNew}
+                      onSend={conversation.send}
+                      errorMessage={err => userWorkflowErrorMessage(err, t)}
+                      onUndo={conversation.canUndo ? conversation.undo : null}
+                      onBusyChange={conversation.setDrafting}
+                      disabled={saving}
+                      onClose={() => setConversing(false)}
+                    />
+                  </div>
                 )}
-              </p>
-              <div className="flex justify-end gap-2 mt-4">
-                <button
-                  onClick={() => setIdDialog(null)}
-                  className="text-sm px-3 py-1.5 rounded-sm border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
-                >
-                  {t('common.cancel', 'Cancel')}
-                </button>
-                <button
-                  onClick={handleIdConfirm}
-                  className="text-sm px-3 py-1.5 rounded-sm bg-action text-white hover:bg-action-hover"
-                >
-                  {t('workflows.editor.save', 'Save')}
-                </button>
+                {stepView === 'list' && (
+                  <StepListEditor
+                    key={editorKey}
+                    workflow={editedShape}
+                    onChange={changeByHand}
+                    problems={stepProblems}
+                    approverGroups={approverGroups}
+                    catalog={stepCatalog}
+                    marks={conversation.marks}
+                  />
+                )}
+              </div>
+              <div className="mt-8 border-t border-line pt-6">
+                <WhenItRunsSection
+                  triggers={editedShape?.triggers || []}
+                  onChange={handleTriggersChange}
+                  workflowId={isNew ? null : id}
+                  mode="admin"
+                  states={triggerStates}
+                  savedIds={savedTriggerIds}
+                  onNewSecret={isNew ? undefined : handleNewSecret}
+                />
               </div>
             </div>
-          </div>
+          ) : (
+            <WorkflowEditor
+              key={editorKey}
+              initialNodes={initialNodes}
+              initialEdges={initialEdges}
+              onFlowChange={handleFlowChange}
+            />
+          )}
+          {toast && (
+            <div
+              role="status"
+              className={`absolute bottom-4 right-4 px-4 py-2 rounded shadow-lg text-sm ${
+                toast.kind === 'success' ? 'bg-green-700 text-white' : 'bg-red-600 text-white'
+              }`}
+            >
+              {toast.message}
+            </div>
+          )}
+
+          {idDialog && (
+            <div
+              className="absolute inset-0 bg-black/40 flex items-center justify-center z-50"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="workflow-id-dialog-title"
+            >
+              <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-5 w-96 max-w-[90vw]">
+                <h2
+                  id="workflow-id-dialog-title"
+                  className="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-2"
+                >
+                  {t('workflows.editor.promptId', 'Enter workflow ID:')}
+                </h2>
+                <input
+                  type="text"
+                  value={idValue}
+                  onChange={e => setIdValue(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') handleIdConfirm();
+                    if (e.key === 'Escape') setIdDialog(null);
+                  }}
+                  ref={focusOnMount}
+                  placeholder="my-workflow"
+                  className="w-full text-sm border border-admin-control-border dark:border-admin-control-border-dark rounded-sm px-2 py-1.5 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100"
+                />
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  {t(
+                    'workflows.editor.promptIdHint',
+                    'Use only lowercase letters, numbers, dots, underscores, and hyphens.'
+                  )}
+                </p>
+                <div className="flex justify-end gap-2 mt-4">
+                  <button
+                    onClick={() => setIdDialog(null)}
+                    className="text-sm px-3 py-1.5 rounded-sm border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+                  >
+                    {t('common.cancel', 'Cancel')}
+                  </button>
+                  <button
+                    onClick={handleIdConfirm}
+                    className="text-sm px-3 py-1.5 rounded-sm bg-action text-white hover:bg-action-hover"
+                  >
+                    {t('workflows.editor.save', 'Save')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+        {isSteps && testing && (
+          <Suspense fallback={null}>
+            <WorkflowTestPanel
+              workflow={editedShape}
+              workflowId={isNew ? null : id}
+              onTest={testAdminWorkflow}
+              errorMessage={err => userWorkflowErrorMessage(err, t)}
+              onProblems={showTestProblems}
+              disabled={drafting}
+              onClose={closeTest}
+            />
+          </Suspense>
         )}
       </div>
       <AdminSaveBar

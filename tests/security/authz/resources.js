@@ -558,6 +558,11 @@ export const RESOURCES = [
         ownerSkip: 'a chat run has no plan: only a version 2 workflow run has one'
       },
       {
+        route: 'GET /api/runs/:runId/plan/steps/:stepId',
+        params: { stepId: 'fakeStepId' },
+        ownerSkip: 'a chat run has no plan: only a version 2 workflow run has one'
+      },
+      {
         route: 'GET /api/runs/:runId/plan/revisions',
         ownerSkip: 'a chat run has no plan: only a version 2 workflow run has one'
       },
@@ -1327,7 +1332,11 @@ export const ADMIN_ONLY = [
   },
   { route: 'DELETE /api/workflows/:id', params: { id: 'workflowId' } },
   { route: 'POST /api/workflows/:id/publish', params: { id: 'workflowId' }, data: {} },
-  { route: 'POST /api/workflows/:id/_convert', params: { id: 'workflowId' }, data: {} }
+  { route: 'POST /api/workflows/:id/_convert', params: { id: 'workflowId' }, data: {} },
+  {
+    route: 'POST /api/workflows/_test',
+    data: { workflow: { schemaVersion: 2, steps: [{ id: 'start', kind: 'start' }] } }
+  }
 ];
 
 /** Values of the config ids and placeholders the matrices use. */
@@ -1336,6 +1345,7 @@ export const FIXED_IDS = {
   fakeSha256: FAKE_SHA256,
   fakeSteerId: 'c'.repeat(32),
   fakeEventId: 'd'.repeat(32),
+  fakeStepId: 'start',
   fakeRunId: 'run-authz-placeholder',
   revision: '1',
   toolId: 'ask_user',

@@ -26,7 +26,8 @@ import { FilesystemStorageProvider } from '../storage/providers/filesystem/index
 import { WorkflowStateRepository } from '../services/workflow/WorkflowStateRepository.js';
 import { StateManager, WorkflowStatus } from '../services/workflow/StateManager.js';
 import { startControllerRun } from '../services/run/controllerRun.js';
-import { WorkflowEngineV2, noteOf } from '../services/workflow/v2/engine.js';
+import { WorkflowEngineV2, isTestRun, noteOf } from '../services/workflow/v2/engine.js';
+import { runStepValuesOf } from '../services/workflow/v2/runStepValues.js';
 import { DefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { StepStateStore } from '../services/workflow/v2/stepState.js';
 import { executorFor } from '../services/workflow/v2/steps/executors.js';
@@ -231,6 +232,66 @@ describe('For each runs its body once per item', () => {
         events.some(event => event.event === 'workflow.node.start' && event.nodeId === 'extract'),
         false,
         'a body step is not a row of its own'
+      );
+    });
+  });
+
+  it('keeps what each item read and returned after a test run, and does not start it again', async () => {
+    await withStorage(async provider => {
+      const extract = fakeExtract({ fail: { c: 9 } });
+      const { engine, repository } = processOver(provider, { executors: { extract: extract.run } });
+      const workflow = looping({ loop: { onItemError: 'skip' } });
+      const started = await engine.start(workflow, { topic: 'claims' }, { user: USER, test: true });
+      await engine.settled(started.executionId);
+      const done = await repository.read(started.executionId);
+      assert.equal(isTestRun(done), true);
+      assert.equal(done.steps.each.status, 'completed');
+      const valuesOf = options =>
+        runStepValuesOf(workflow, done, done.steps, 'extract', { language: 'en', ...options });
+      // The item that failed shows first.
+      const failed = valuesOf();
+      assert.deepEqual(failed.loop, {
+        title: 'For each',
+        itemsKept: true,
+        item: 3,
+        total: 6,
+        label: 'Doc c'
+      });
+      assert.deepEqual(failed.error, { code: 'STEP_INPUT_INVALID', message: 'no text in c' });
+      const first = valuesOf({ item: 1 });
+      assert.deepEqual(first.inputs, [
+        { name: 'documents', from: [{ kind: 'item' }], value: DOCS[0], shortened: false }
+      ]);
+      assert.deepEqual(first.output.value.records[0].data, { claim: 'a by extract' });
+    });
+  });
+
+  it('takes no test mark from the start data', async () => {
+    await withStorage(async provider => {
+      const { engine } = processOver(provider, { executors: { extract: fakeExtract().run } });
+      const started = await engine.start(
+        looping(),
+        { topic: 'claims', _workflow: { test: true } },
+        { user: USER }
+      );
+      assert.equal(isTestRun(started), false);
+      await engine.settled(started.executionId);
+    });
+  });
+
+  it('refuses to start an ended test run again', async () => {
+    await withStorage(async provider => {
+      const extract = fakeExtract({ fail: { a: 9 } });
+      const { engine } = processOver(provider, { executors: { extract: extract.run } });
+      const started = await engine.start(
+        looping(),
+        { topic: 'claims' },
+        { user: USER, test: true }
+      );
+      await engine.settled(started.executionId);
+      await assert.rejects(
+        engine.resumeFromTerminated(started.executionId, { user: USER }),
+        error => error.code === 'INVALID_STATE_FOR_RESUME' && /test run/.test(error.message)
       );
     });
   });
