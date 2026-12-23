@@ -101,7 +101,7 @@ async function agentOf(req) {
 }
 
 export default function registerAdminAgentChangeRoutes(app) {
-  const gate = [requireFeature(AGENTS_FEATURE), adminAuth];
+  const gate = [requireFeature(AGENTS_FEATURE)];
   const base = '/api/admin/agents/:agentId/changes';
 
   /**
@@ -137,7 +137,7 @@ export default function registerAdminAgentChangeRoutes(app) {
    *       404:
    *         description: '`AGENT_NOT_FOUND`: no such agent, and no record of one'
    */
-  app.get(buildServerPath(base), ...gate, async (req, res) => {
+  app.get(buildServerPath(base), ...gate, adminAuth, async (req, res) => {
     const filters = filtersOf(req.query);
     const after = positionOf(req.query.cursor);
     const agent = await agentOf(req);
@@ -175,7 +175,7 @@ export default function registerAdminAgentChangeRoutes(app) {
    *       404:
    *         description: '`AGENT_NOT_FOUND`'
    */
-  app.get(buildServerPath(`${base}/_export`), ...gate, async (req, res) => {
+  app.get(buildServerPath(`${base}/_export`), ...gate, adminAuth, async (req, res) => {
     const filters = filtersOf(req.query);
     const agent = await agentOf(req);
     const { items, next } = await listAgentChanges(agent.id, {
