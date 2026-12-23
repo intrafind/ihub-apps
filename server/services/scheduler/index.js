@@ -17,6 +17,7 @@ import { startSchedulerLockHeartbeat } from '../workflow/triggers/schedulerLock.
 import { getTriggerManager } from '../workflow/triggers/TriggerManager.js';
 import { getScheduler, resetScheduler } from './SchedulerService.js';
 import { WorkflowTriggerSource } from './workflowTriggerSource.js';
+import { MailTriggerSource } from './mailTriggerSource.js';
 import { ScheduledTaskSource } from './tasks/taskSource.js';
 import { applyApprovalAnswer, applyApprovalExpiry } from './tasks/taskService.js';
 import { FollowUpSource, setFollowUpSource } from '../followups/followUpFire.js';
@@ -49,6 +50,9 @@ export function initScheduler() {
   const workflowSource = new WorkflowTriggerSource();
   scheduler.registerSource(workflowSource);
   getTriggerManager().setScheduleSource(workflowSource);
+
+  // New mail that starts a workflow (`mailTriggerSource.js`).
+  scheduler.registerSource(new MailTriggerSource());
 
   scheduler.registerSource(new ScheduledTaskSource({ poke: () => scheduler.poke() }));
 

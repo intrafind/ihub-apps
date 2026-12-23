@@ -259,6 +259,62 @@ describe('reading', () => {
   });
 });
 
+describe('looking for new mail', () => {
+  const look = (extra = {}) =>
+    service.newMessages({
+      since: Date.parse('2026-12-23T08:00:00Z'),
+      known: new Set(['seen']),
+      limit: 2,
+      installationId: 'mail',
+      user: USER,
+      mailbox: SHARED,
+      ...extra
+    });
+  const message = id => ({ id, receivedDateTime: '2026-12-23T08:01:00Z' });
+
+  it('reads ids and times of the inbox, the oldest first, and leaves out known ones', async () => {
+    httpFetch.mockResolvedValue(answer(200, { value: ['seen', 'a', 'b', 'c'].map(message) }));
+    expect(await look()).toEqual([
+      { id: 'a', receivedAt: '2026-12-23T08:01:00Z' },
+      { id: 'b', receivedAt: '2026-12-23T08:01:00Z' }
+    ]);
+    const [{ url }] = sent();
+    expect(url).toContain(`/users/${SHARED}/mailFolders/inbox/messages?`);
+    expect(url).toContain('$filter=receivedDateTime ge 2026-12-23T08:00:00.000Z');
+    expect(url).toContain('$orderby=receivedDateTime asc');
+    expect(url).toContain('$select=id,receivedDateTime');
+  });
+
+  it('reads on while a page holds known mail only', async () => {
+    httpFetch
+      .mockResolvedValueOnce(answer(200, { value: Array(100).fill(message('seen')) }))
+      .mockResolvedValueOnce(answer(200, { value: [message('a')] }));
+    expect((await look()).map(({ id }) => id)).toEqual(['a']);
+    expect(sent()[1].url).toContain('$skip=100');
+  });
+});
+
+describe('the mailboxes offered for a workflow', () => {
+  const allowed = () => true;
+
+  it('names them and whether the person is connected', async () => {
+    const { listMailSources } = await import('../../services/workflow/triggers/mailSources.js');
+    expect(await listMailSources(USER, { mayUse: allowed })).toEqual([
+      expect.objectContaining({ id: 'mail', mailboxes: ['me', SHARED], connected: true })
+    ]);
+    connections.resolve.mockResolvedValue({ ok: false });
+    expect((await listMailSources(USER, { mayUse: allowed }))[0].connected).toBe(false);
+  });
+
+  it('offers none without access, sign-in or a working installation', async () => {
+    const { listMailSources } = await import('../../services/workflow/triggers/mailSources.js');
+    expect(await listMailSources(USER, { mayUse: () => false })).toEqual([]);
+    expect(await listMailSources({ id: 'anonymous' }, { mayUse: allowed })).toEqual([]);
+    install().enabled = false;
+    expect(await listMailSources(USER, { mayUse: allowed })).toEqual([]);
+  });
+});
+
 describe('writing', () => {
   it('adds categories to the ones that are there, or replaces them', async () => {
     httpFetch

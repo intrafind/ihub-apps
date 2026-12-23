@@ -35,7 +35,7 @@ import { APP_ID_PATTERN } from '../../../../../shared/validationPatterns.js';
 import AdminSaveBar from '../components/AdminSaveBar';
 import ConvertReport from '../../workflows/editor/ConvertReport';
 import WhenItRunsSection from '../../workflows/editor/triggers/WhenItRunsSection';
-import { triggersToSave } from '../../workflows/editor/triggers/triggerModel';
+import { triggersToSave, withMailInputs } from '../../workflows/editor/triggers/triggerModel';
 import {
   fetchAdminWorkflowTriggers,
   newAdminWorkflowTriggerSecret
@@ -219,7 +219,11 @@ function WorkflowEditorPage() {
   const showConversation = conversing && stepView === 'list';
 
   const handleTriggersChange = useCallback(
-    triggers => changeByHand({ ...editedShape, triggers }),
+    triggers =>
+      changeByHand({
+        ...withMailInputs(editedShape, editedShape?.triggers, triggers),
+        triggers
+      }),
     [editedShape, changeByHand]
   );
 

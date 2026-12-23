@@ -451,10 +451,13 @@ Workflows:
   project document, an iFinder document, a connected storage), by `ihub.workflow.input_source`
   (`project`, `project-item`, `ifinder-document`, `nextcloud`, `office365`, `google-drive`,
   `other`) and `ihub.workflow.input_outcome` (`read`, `forbidden`, `gone`, `invalid`, `failed`)
-- `ihub.workflow.trigger.fires` - schedules and webhooks that tried to start a run, by
-  `ihub.workflow.trigger_kind` (`schedule`, `webhook`, `other`) and `ihub.workflow.trigger_outcome`
+- `ihub.workflow.trigger.fires` - schedules, webhooks and new mails that tried to start a run, by
+  `ihub.workflow.trigger_kind` (`schedule`, `webhook`, `mail`, `other`) and `ihub.workflow.trigger_outcome`
   (`started`, `held` = unattended runs are paused, `paused` = the trigger is paused, `skipped`,
   `failed`). No workflow, trigger or owner is a label.
+- `ihub.workflow.mail_check.duration` - looks into a mailbox for new mail that starts a workflow, by
+  `ihub.workflow.mail_check_outcome` (`ok`, `skipped` = paused, `not_connected` = the owner has to
+  connect Outlook mail again, `no_access`, `unavailable`). No mailbox, workflow or owner is a label.
 - `ihub.workflow.webhook.rejections` - webhook calls that started nothing, by
   `ihub.workflow.webhook_rejection` (`not_found`, `no_secret`, `bad_signature`, `bad_body`,
   `rate_limited`, `paused`, `other`)

@@ -57,6 +57,10 @@ const READ_FIELDS = `${LIST_FIELDS},ccRecipients,replyTo,body`;
 const MESSAGE_ID = /^[A-Za-z0-9_\-+/=]{10,1024}$/;
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 
+/** One look for new mail reads at most this many pages of this size. */
+const MAX_NEW_PAGES = 10;
+const NEW_PAGE_SIZE = 100;
+
 /** A failure the person or the model can act on; the message is safe to show. */
 export class OutlookMailError extends Error {
   constructor(code, message) {
@@ -410,6 +414,37 @@ class OutlookMailService {
     const answer = await call(`/mailFolders/${folder}/messages?${query}`);
     const messages = (answer?.value || []).map(summaryOf);
     return { mailbox, messages, more: Boolean(answer?.['@odata.nextLink']) };
+  }
+
+  /**
+   * Messages of the inbox that arrived since a time and are not known yet, the
+   * oldest first: ids and times only.
+   *
+   * @param {Object} params
+   * @param {number} params.since - Milliseconds
+   * @param {Set<string>} params.known
+   * @param {number} params.limit
+   * @returns {Promise<Array<{id: string, receivedAt: string}>>}
+   */
+  async newMessages({ since, known, limit, ...where }) {
+    const { call } = await this._open(where);
+    const found = [];
+    for (let page = 0; page < MAX_NEW_PAGES && found.length < limit; page += 1) {
+      const query = new URLSearchParams({
+        $filter: `receivedDateTime ge ${new Date(since).toISOString()}`,
+        $orderby: 'receivedDateTime asc',
+        $select: 'id,receivedDateTime',
+        $top: String(NEW_PAGE_SIZE),
+        $skip: String(page * NEW_PAGE_SIZE)
+      });
+      const answer = await call(`/mailFolders/inbox/messages?${query}`);
+      const messages = answer?.value || [];
+      found.push(...messages.filter(message => !known.has(message.id)));
+      if (messages.length < NEW_PAGE_SIZE) break;
+    }
+    return found
+      .slice(0, limit)
+      .map(message => ({ id: message.id, receivedAt: message.receivedDateTime }));
   }
 
   /** Messages that match words, in the whole mailbox; Graph sorts them by date. */

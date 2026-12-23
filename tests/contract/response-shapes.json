@@ -3660,6 +3660,7 @@
           "goal-continuations": "array",
           "scheduled-tasks": "object",
           "sub-agent-reports": "array",
+          "workflow-mail-triggers": [],
           "workflow-triggers": []
         }
       },
@@ -7989,6 +7990,12 @@
       "status": "number",
       "title": "string",
       "type": "string"
+    }
+  },
+  "GET /api/workflow-mail-sources": {
+    "status": 200,
+    "shape": {
+      "items": []
     }
   },
   "GET /api/workflows": {

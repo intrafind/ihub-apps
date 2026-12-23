@@ -70,6 +70,7 @@ Do not add `Mail.Send`. iHub never asks for it.
 3. Choose **People may use their own mailbox**, or switch it off for an integration that is only for shared mailboxes.
 4. Under **Shared mailboxes**, enter one address per line.
 5. Switch **Set categories and save drafts** off if iHub should only read.
+   If you change this or the shared mailboxes later, check that the app registration has the permission of the new row in [Step 2](#step-2-add-the-permissions). Otherwise people have to connect again.
 6. Select **Test**. It checks the settings and shows the redirect URI to register.
 
 ![Settings of the Outlook Mail integration with one shared mailbox](assets/screenshots/outlook-mail-settings.png)
@@ -85,11 +86,33 @@ may use every integration, so narrow them if only some people should use mail.
 Then add the integration to an app, an agent or an **Action** step of a workflow. Each person
 connects their account once under **Settings → Integrations**, or from the **Connect** card in a chat.
 
+## Start a workflow on new mail
+
+A workflow can start by itself for each new mail in one of these mailboxes. In the workflow editor,
+select **Start on new mail** under **When it runs**. See
+[Start on new mail](workflows.md#start-on-new-mail).
+
+### Use the ready-made workflow
+
+The marketplace has a workflow for this: **Answer a mailbox: sort, draft, approve, save**. It sorts
+each mail into a category and drafts an answer when the mail needs one. A person changes, approves
+or rejects the answer. iHub saves an approved answer as a draft.
+
+1. Under **Admin → Marketplace**, install the workflow. It expects the integration ID `outlook-mail`. With another ID, choose the action again in its two **Action** steps.
+2. On the installation of Outlook Mail, set **Ask before an action runs** to **Never ask**. Otherwise iHub also asks the workflow's owner before each category and each draft.
+3. Open the workflow under **Admin → Workflows**. Select **Start on new mail** and choose the mailbox.
+4. In the step **Approve the answer**, choose the groups under **Who answers**. Without a group, the owner of the workflow answers.
+5. Change the categories and the instructions of the first step to fit your mailbox.
+
+> [!IMPORTANT]
+> **Never ask** counts for every use of this installation, also in chats. Install the integration a
+> second time for the workflow if chats should keep asking.
+
 ## Who approves what
 
-- **In a chat**, a person sees the answer. To ask before each draft, set it under **Admin → Integrations → Tool approval**.
-- **In a scheduled agent run**, setting categories runs by itself. Saving a draft waits for a person, because the run has read mail from outside.
-- **In a workflow**, put an **Ask a person** step before the action that saves the draft.
+- **In a chat**, iHub asks the person before it sets categories or saves a draft. To change this, set **Ask before an action runs** on the installation under **Admin → Integrations**.
+- **In a scheduled agent run**, setting categories runs by itself if the installation is set to **Never ask**. Saving a draft always waits for a person, because the run has read mail from outside.
+- **In a workflow**, put an **Ask a person** step before the action that saves the draft. Choose **A text to approve**, so the person can change the answer first. See [A text to approve](workflow-steps.md#a-text-to-approve).
 
 > [!NOTE]
 > A scheduled run uses the Microsoft sign-in of the person it acts for. For a workflow under
@@ -110,4 +133,6 @@ connects their account once under **Settings → Integrations**, or from the **C
 | Microsoft says that an administrator must approve the app | Grant admin consent (step 2). |
 | iHub asks a connected person to reconnect | The settings now need another permission, for example after you added the first shared mailbox. The person selects **Reconnect**. |
 | A shared mailbox cannot be opened | Give the person **Full Access** in Exchange. A new permission can take a while to work. |
+| **Start on new mail** is missing in the workflow editor | Your groups must grant the Outlook Mail integration, and it needs at least one mailbox. |
+| New mail starts no run | Open **Admin → Workflows → Runs by themselves**. The row says if the mailbox cannot be read. |
 | A workflow stops with `STEP_ACTION_NOT_CONNECTED` | The person the workflow runs for connects Outlook Mail under **Settings → Integrations**. |

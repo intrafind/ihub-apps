@@ -10668,7 +10668,7 @@
     },
     "workflowTriggers": {
       "title": "Runs by themselves",
-      "subtitle": "Schedules and webhooks of all workflows, personal ones included. Each run acts as the person shown. A paused trigger starts nothing until you resume it.",
+      "subtitle": "Schedules, webhooks and mailboxes of all workflows, personal ones included. Each run acts as the person shown. A paused trigger starts nothing until you resume it.",
       "loadError": "Could not load the triggers",
       "pausedAnnounce": "Trigger paused",
       "resumedAnnounce": "Trigger resumed",
@@ -10693,7 +10693,7 @@
       "pause": "Pause",
       "resume": "Resume",
       "empty": "No workflow runs by itself yet",
-      "emptyDescription": "Add a schedule or a webhook under \"When it runs\" in the workflow editor.",
+      "emptyDescription": "Add a schedule, a webhook or a mailbox under \"When it runs\" in the workflow editor.",
       "paused": {
         "admin": "Paused by an administrator",
         "owner_inactive": "Paused: the person it runs as is inactive",
@@ -10708,6 +10708,13 @@
         "paused": "Not started: paused",
         "skipped": "Nothing to start",
         "failed": "Could not start"
+      },
+      "mail": "When a new mail arrives",
+      "ownMailbox": "Own mailbox",
+      "mailProblem": {
+        "not_connected": "Outlook Mail has to be connected again",
+        "no_access": "No access to the mailbox",
+        "unavailable": "The mailbox could not be reached last time"
       }
     },
     "limits": {
@@ -12962,7 +12969,11 @@
       "undone": "Not sent. Choose again.",
       "arrived": "Your answer is needed: {{question}}",
       "skipHint": "The run goes on without an answer.",
-      "approvers": "Answered by members of: {{groups}}"
+      "approvers": "Answered by members of: {{groups}}",
+      "draft": "Text to approve",
+      "draftHint": "You can change the text. The workflow goes on with what you approve.",
+      "approve": "Approve",
+      "reject": "Reject"
     },
     "startModal": {
       "aboutTitle": "About this workflow",
@@ -13518,7 +13529,8 @@
         "answerChoice": "A choice",
         "answerConfirm": "Yes or no",
         "answerText": "Free text",
-        "onErrorEmpty": "Go on without a result"
+        "onErrorEmpty": "Go on without a result",
+        "answerReview": "A text to approve"
       },
       "ref": {
         "input": "Input “{{name}}”",
@@ -13691,7 +13703,8 @@
         "inputAccept": "File types; none ticked means any",
         "inputMaxFiles": "At most this many files",
         "inputMaxSize": "Largest file, in MB",
-        "whenMode": "The condition holds when"
+        "whenMode": "The condition holds when",
+        "draft": "Text to approve"
       },
       "hints": {
         "title": "Empty: the name of the kind.",
@@ -13722,6 +13735,7 @@
         "target": "what to check",
         "criteria": "criteria",
         "question": "question",
+        "draft": "text to approve",
         "when": "condition",
         "ifTrue": "steps to run",
         "action": "action",
@@ -13834,7 +13848,8 @@
           "records": "List of entries with fields",
           "group": "Group of fields"
         }
-      }
+      },
+      "draftHint": "The person can change it before they approve. Later steps use the approved text."
     },
     "flowEditor": {
       "viewSwitch": "Show the steps as",
@@ -14054,12 +14069,13 @@
     },
     "triggers": {
       "heading": "When it runs",
-      "intro": "Anyone who may run it starts it by hand. It can also run by itself, on a schedule or when another system calls it. Then it runs as the administrator who set the trigger.",
-      "introPersonal": "You and the people you share it with start it by hand. It can also run by itself, on a schedule or when another system calls it. Then it runs as you.",
+      "intro": "Anyone who may run it starts it by hand. It can also run by itself, on a schedule, when another system calls it or when a new mail arrives. Then it runs as the administrator who set the trigger.",
+      "introPersonal": "You and the people you share it with start it by hand. It can also run by itself, on a schedule, when another system calls it or when a new mail arrives. Then it runs as you.",
       "byHand": "By hand, from Workflows",
       "kinds": {
         "webhook": "When another system calls it",
-        "schedule": "On a schedule"
+        "schedule": "On a schedule",
+        "mail": "When a new mail arrives"
       },
       "removeNamed": "Remove {{kind}}",
       "remove": "Remove",
@@ -14119,6 +14135,18 @@
         "paused": "Last time {{when}}: did not start, because the trigger is paused.",
         "skipped": "Last time {{when}}: nothing to start.",
         "failed": "Last time {{when}}: the run could not start."
+      },
+      "addMail": "Start on new mail",
+      "mailbox": "Mailbox",
+      "ownMailbox": "Your own mailbox",
+      "ownMailboxOf": "Own mailbox of {{name}}",
+      "mailHint": "iHub looks for new mail every few minutes and starts one run per mail. Mail that is already in the inbox starts nothing. The Start step has the subject, the sender and the text of the mail, for the steps to use.",
+      "mailConnect": "You have not connected Outlook Mail yet. Nothing starts until you do.",
+      "mailConnectLink": "Connect Outlook Mail",
+      "mailProblem": {
+        "not_connected": "iHub cannot look into the mailbox: the person it runs as has to connect Outlook Mail again.",
+        "no_access": "iHub cannot look into the mailbox: the person it runs as has no access to it.",
+        "unavailable": "The mailbox could not be reached last time. iHub tries again."
       }
     }
   },

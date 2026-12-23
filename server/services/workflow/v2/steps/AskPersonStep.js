@@ -12,7 +12,10 @@
  * value that holds `{{…}}` is shown as it is. The owner of the run answers,
  * unless the step names `approvers`: then the interaction carries them as its
  * approver groups, and only their members answer (from the approvals queue).
-
+ *
+ * With `answer: 'review'` the person gets a `draft` to approve: they may change
+ * it first. The output is `{ answer, text }`: `approve` with the text as they
+ * approved it, or `reject` with no text.
  *
  * @module services/workflow/v2/steps/AskPersonStep
  */
@@ -23,7 +26,8 @@ import { valuesOf } from './AgentStep.js';
 const INPUT_TYPES = Object.freeze({
   text: 'text',
   choice: 'single_select',
-  confirm: 'confirm'
+  confirm: 'confirm',
+  review: 'review'
 });
 
 /** A label in the run's language: the text itself, or the entry of a language map. */
@@ -39,16 +43,18 @@ export function labelOf(label, language = 'en') {
  * @param {Object} step - The Ask a person step.
  * @param {import('../references.js').ReferenceScope} scope
  * @param {string} [language]
- * @returns {{message: string, inputType: string, options?: Array<{value: string, label: string, confirm?: boolean}>}}
+ * @returns {{message: string, inputType: string, draft?: string, options?: Array<{value: string, label: string, confirm?: boolean}>}}
  */
 export function promptOf(step, scope, language = 'en') {
-  const message = renderTemplate(step.question, valuesOf(step.variables, scope), {
-    opaqueValues: true
-  });
+  const values = valuesOf(step.variables, scope);
+  const message = renderTemplate(step.question, values, { opaqueValues: true });
   const answer = step.answer || 'text';
   return {
     message,
     inputType: INPUT_TYPES[answer] || 'text',
+    ...(answer === 'review'
+      ? { draft: renderTemplate(step.draft || '', values, { opaqueValues: true }) }
+      : {}),
     ...(answer === 'choice'
       ? {
           options: (step.options || []).map(option => ({

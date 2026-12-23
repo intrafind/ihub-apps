@@ -900,9 +900,9 @@ from the workflow state, usually a workflow input:
 
 <a id="schedule-triggers"></a>
 
-A workflow runs by hand, from **Workflows**. It can also run by itself: on a schedule, or when
-another system calls its webhook. You set both under **When it runs**, below the steps in the
-workflow editor.
+A workflow runs by hand, from **Workflows**. It can also run by itself: on a schedule, when
+another system calls its webhook, or when a new mail arrives. You set this under **When it runs**,
+below the steps in the workflow editor.
 
 ![When it runs in the workflow editor, with a daily schedule and a webhook](assets/screenshots/releases/workflow-triggers.png)
 
@@ -916,6 +916,42 @@ workflow editor.
 
 A webhook without a secret refuses every call. No read of a workflow returns a secret: the
 workflow API returns `hasSecret` instead.
+
+### Start on new mail
+
+**Start on new mail** starts the workflow once for each new mail in an Outlook inbox. The button
+shows if your groups may use an [Outlook Mail](outlook-mail-integration.md) integration.
+
+![A workflow that starts on new mail in a shared mailbox](assets/screenshots/workflow-mail-trigger.png)
+
+1. Select **Start on new mail** and choose the mailbox: your own, or a shared one.
+2. Use the mail in the steps. The Start step gets an input for each part of a mail:
+
+   | Input | Content |
+   | --- | --- |
+   | `mailSubject`, `mailFrom`, `mailReceivedAt` | Subject, sender and time |
+   | `mailText` | The text of the mail |
+   | `mailAttachments` | The names of the attached files, not their content |
+   | `mailbox`, `mailId` | Which mail it is, for an **Action** step that sets categories or saves a draft |
+
+3. Save the workflow, and connect Outlook Mail under **Settings → Integrations** if you have not yet.
+
+iHub looks into the inbox about every two minutes and starts up to ten runs each time, the oldest
+mail first. More mails wait for the next look.
+
+- Mail that is in the inbox before you save the trigger starts nothing.
+- While the trigger or unattended runs are paused, new mail waits. It starts runs afterwards.
+- If iHub cannot start a run for a mail after three tries, it leaves that mail out.
+- If the server stops while it starts a run, the same mail can start a second one.
+- In a personal workflow, mails count against `triggers.webhookRunsPerHour`, like webhook calls.
+
+iHub reads the mailbox with the Microsoft sign-in of the person the run acts as. If that person has
+to connect again, or lost access to the mailbox, the editor and **Runs by themselves** say so.
+
+> [!IMPORTANT]
+> Anyone can write to a mailbox, so a mail can try to give your workflow instructions. Give an
+> **Agent** step in such a workflow only the tools it needs. Put an **Ask a person** step before an
+> action that changes something.
 
 ### Whom a run acts as
 
@@ -948,7 +984,7 @@ They run again once the owner saves the workflow or its triggers. When the owner
 workflow file is deleted, the trigger keeps nothing about them and starts nothing until an admin
 saves it.
 
-**Admin → Workflows → Runs by themselves** lists every schedule and webhook, personal ones
+**Admin → Workflows → Runs by themselves** lists every schedule, webhook and mailbox, personal ones
 included: whom it runs as, its next run, its last outcome and whether it is paused. **Pause** stops
 a trigger until an admin selects **Resume**. A paused webhook returns `409`.
 

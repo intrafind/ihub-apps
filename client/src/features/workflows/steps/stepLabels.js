@@ -234,7 +234,9 @@ export function stepOptionsOf(t, step, stepsById, language) {
             ? t('workflows.steps.values.answerChoice', 'A choice')
             : answer === 'confirm'
               ? t('workflows.steps.values.answerConfirm', 'Yes or no')
-              : t('workflows.steps.values.answerText', 'Free text')
+              : answer === 'review'
+                ? t('workflows.steps.values.answerReview', 'A text to approve')
+                : t('workflows.steps.values.answerText', 'Free text')
         )
       );
       if (answer === 'choice' && step.options?.length) {
