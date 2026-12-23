@@ -373,6 +373,7 @@ window, not the history.
 | --------------------------------------------------------- | ------------------------- | -------------------------------------------------------------- |
 | `GET /api/runs/:runId`                                    | owner or admin            | Run metadata                                                   |
 | `GET /api/runs/:runId/events?cursor=<c>&limit=<n>`       | owner or admin            | Read events (re-sync a live stream); the response is `{ runId, items, nextCursor }`, the cursor standing for the last raw sequence the page read; a page that read nothing has `nextCursor: null`. `404 JOURNAL_NOT_KEPT` for a finished chat or `/v1` run whose journal was deleted |
+| `GET /api/runs/:runId/plan/steps/:stepId`                 | owner                     | What a step of a workflow run read and returned; an admin gets 403 for somebody else's run |
 | `DELETE /api/runs/:runId`                                 | owner, or admin (audited) | Delete the run, its spill files and its interactions (cascade) |
 | `GET /api/runs/:runId/interactions`                       | owner or admin            | Interactions of a run                                          |
 | `POST /api/runs/:runId/interactions/:interactionId/answer`| owner, or approver group  | Answer a question / approval / review                          |

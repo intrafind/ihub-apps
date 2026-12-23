@@ -7,6 +7,7 @@ import Drawer from '../../../../shared/components/Drawer';
 import RunStateBadge from '../../../../shared/components/RunStateBadge';
 import { formatDateTime } from '../../../tasks/utils/taskFormat';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
+import { UNSAVED_WORKFLOW_ID } from '../../../workflows/utils/workflowTest';
 import { CALLOUT_CLASS, DANGER_BUTTON_CLASS } from '../formStyles';
 import {
   elapsedMs,
@@ -147,6 +148,10 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
                 {run.planned ? (
                   // An agent wrote these steps as its plan: there is no workflow to open.
                   getLocalizedContent(run.workflowName, language) || run.workflowId
+                ) : run.workflowId === UNSAVED_WORKFLOW_ID ? (
+                  // A test of a workflow that was never saved: there is no page to open.
+                  getLocalizedContent(run.workflowName, language) ||
+                  t('workflows.test.label', 'Test')
                 ) : (
                   <Link
                     to={`/admin/workflows/${encodeURIComponent(run.workflowId)}`}

@@ -316,6 +316,11 @@ describe('workflowHealthOf', () => {
     ]);
   });
 
+  it('leaves out test runs from the editor', () => {
+    const tests = summary({ status: 'error', source: 'test' });
+    assert.deepEqual(workflowHealthOf([tests], { now: NOW }), []);
+  });
+
   it('counts a run that needs its owner as failed', () => {
     const [entry] = workflowHealthOf(
       [
