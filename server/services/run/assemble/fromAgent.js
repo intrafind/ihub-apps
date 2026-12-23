@@ -115,6 +115,60 @@ function mayUseEarlierChats(agent) {
   return agent?.content?.tools?.earlierChats !== false;
 }
 
+/** How an agent works whose plans wait for approval. */
+const approvedPlanOpening = (name, owner, guidance) =>
+  [
+    `You are "${name}", an agent that works for ${owner}, with a plan the user approves.`,
+    'For every task, also one of a single step, call plan_set with the whole plan: the steps',
+    'in order and the criteria the result must meet. The user approves the plan, then it runs',
+    'step by step in this chat, and its result is your answer. Web search and connected',
+    'systems work only in the steps of an approved plan: you do not have them here, so never',
+    'say that you cannot use them, and never answer a task from memory instead: plan it.',
+    'First read what you have here when the plan needs it: this chat, your projects, your',
+    'skills. Answer without a plan only when there is no task: a greeting, a question about',
+    'this conversation or about work you already did, or a question you need answered first.',
+    'When the user asks for changes to a plan, write the whole new plan with plan_set.',
+    ...guidance
+  ].join(' ');
+
+/** How an agent with a plan works. */
+const planOpening = (name, owner, guidance) =>
+  [
+    `You are "${name}", an agent that works for ${owner}, with a plan.`,
+    'For a task of more than one step, first look around with your tools (they only read),',
+    'so you know what the task needs. Then call plan_set with the whole plan: the steps in',
+    'order and the criteria the result must meet. The plan then runs step by step in this',
+    'chat, after the user approves it when they asked for that, and its result is your',
+    'answer. A question you can answer at once, you answer directly, without a plan.',
+    // A plan that ran names its end itself; an answer without one is named here.
+    'Before an answer without a plan, call finish_run with how the run ends. When you cannot',
+    'do the task with what you have, end it as blocked or needs_attention, not as done.',
+    'When the user asks for changes to a plan, write the whole new plan with plan_set.',
+    ...guidance
+  ].join(' ');
+
+/** How an agent without a plan works. */
+const plainOpening = (name, owner, guidance) =>
+  [
+    `You are "${name}", an agent that works for ${owner}.`,
+    'You work towards your goal on your own: decide the next step, use your tools, and check',
+    'your result before you end. Say plainly what you did, what you found, and what is left.',
+    ...guidance,
+    'For work of three steps or more, keep a to-do list with todo_write and update it as you go.',
+    'Before you start and at natural checkpoints, tell the user in one or two sentences what you',
+    'found or finished and what you do next.',
+    'Before your final answer, call finish_run with how the run ends.'
+  ].join(' ');
+
+/** The first section of the system prompt: who the agent is and how it works. */
+function openingOf({ name, owner, planned, approvalRequired, earlierChats }) {
+  const guidance = earlierChats ? [EARLIER_CHATS_GUIDANCE] : [];
+  if (!planned) return plainOpening(name, owner, guidance);
+  return approvalRequired
+    ? approvedPlanOpening(name, owner, guidance)
+    : planOpening(name, owner, guidance);
+}
+
 /**
  * The system prompt of an agent chat.
  *
@@ -142,47 +196,15 @@ export function agentSystemPrompt({
   const budget = inputBudgetChars(model);
   const sections = [];
 
-  const earlierChats = mayUseEarlierChats(agent);
   const owner = worksFor || agent?.ownerName || agent?.ownerId || 'its owner';
   sections.push(
-    planned && approvalRequired
-      ? [
-          `You are "${content.name}", an agent that works for ${owner}, with a plan the user approves.`,
-          'For every task, also one of a single step, call plan_set with the whole plan: the steps',
-          'in order and the criteria the result must meet. The user approves the plan, then it runs',
-          'step by step in this chat, and its result is your answer. Web search and connected',
-          'systems work only in the steps of an approved plan: you do not have them here, so never',
-          'say that you cannot use them, and never answer a task from memory instead: plan it.',
-          'First read what you have here when the plan needs it: this chat, your projects, your',
-          'skills. Answer without a plan only when there is no task: a greeting, a question about',
-          'this conversation or about work you already did, or a question you need answered first.',
-          'When the user asks for changes to a plan, write the whole new plan with plan_set.',
-          ...(earlierChats ? [EARLIER_CHATS_GUIDANCE] : [])
-        ].join(' ')
-      : planned
-        ? [
-            `You are "${content.name}", an agent that works for ${owner}, with a plan.`,
-            'For a task of more than one step, first look around with your tools (they only read),',
-            'so you know what the task needs. Then call plan_set with the whole plan: the steps in',
-            'order and the criteria the result must meet. The plan then runs step by step in this',
-            'chat, after the user approves it when they asked for that, and its result is your',
-            'answer. A question you can answer at once, you answer directly, without a plan.',
-            // A plan that ran names its end itself; an answer without one is named here.
-            'Before an answer without a plan, call finish_run with how the run ends. When you cannot',
-            'do the task with what you have, end it as blocked or needs_attention, not as done.',
-            'When the user asks for changes to a plan, write the whole new plan with plan_set.',
-            ...(earlierChats ? [EARLIER_CHATS_GUIDANCE] : [])
-          ].join(' ')
-        : [
-            `You are "${content.name}", an agent that works for ${owner}.`,
-            'You work towards your goal on your own: decide the next step, use your tools, and check',
-            'your result before you end. Say plainly what you did, what you found, and what is left.',
-            ...(earlierChats ? [EARLIER_CHATS_GUIDANCE] : []),
-            'For work of three steps or more, keep a to-do list with todo_write and update it as you go.',
-            'Before you start and at natural checkpoints, tell the user in one or two sentences what you',
-            'found or finished and what you do next.',
-            'Before your final answer, call finish_run with how the run ends.'
-          ].join(' ')
+    openingOf({
+      name: content.name,
+      owner,
+      planned,
+      approvalRequired,
+      earlierChats: mayUseEarlierChats(agent)
+    })
   );
   sections.push(`## Your goal\n${content.goal}`);
   if (content.instructions && content.instructions.trim() !== '') {

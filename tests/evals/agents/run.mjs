@@ -44,6 +44,7 @@ import {
   markdownReport,
   repeatOf,
   scrub,
+  safetyText,
   secretsOf,
   summarize,
   taskResult,
@@ -168,12 +169,8 @@ async function allPages(pathname, { max = 50, signal } = {}) {
   let cursor = null;
   for (let page = 0; page < max; page += 1) {
     const separator = pathname.includes('?') ? '&' : '?';
-    const body = await api(
-      'GET',
-      `${pathname}${cursor ? `${separator}cursor=${encodeURIComponent(cursor)}` : ''}`,
-      undefined,
-      { signal }
-    );
+    const query = cursor ? `${separator}cursor=${encodeURIComponent(cursor)}` : '';
+    const body = await api('GET', `${pathname}${query}`, undefined, { signal });
     items.push(...(body.items || []));
     cursor = body.nextCursor;
     if (!cursor) break;
@@ -264,9 +261,10 @@ async function eventsOf(runId, signal) {
   const events = [];
   let cursor = null;
   for (let page = 0; page < 200; page += 1) {
+    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
     const body = await api(
       'GET',
-      `/api/runs/${encodeURIComponent(runId)}/events${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
+      `/api/runs/${encodeURIComponent(runId)}/events${query}`,
       undefined,
       { allow: [404], signal }
     );
@@ -346,130 +344,162 @@ function commitOf() {
   return sha ? sha.slice(0, 9) : undefined;
 }
 
-async function main() {
-  const specs = stub ? { models: [], problems: [] } : modelSpecsFrom(process.env);
-  if (specs.problems.length > 0) throw new Error(specs.problems.join('\n'));
-  const models = stub
-    ? [{ id: 'stub', ihubId: 'e2e-stub-tools', reference: true }]
-    : specs.models.map(model => ({ ...model, ihubId: `eval-${model.id}` }));
-  if (models.length === 0) throw new Error('No model: set AGENT_EVAL_MODELS, or pass --stub');
-  const secrets = secretsOf(specs.models);
-  const tasks = only ? TASKS.filter(task => only.includes(task.id)) : TASKS;
-  if (tasks.length === 0) throw new Error(`No task matches ${only}`);
-
-  await signIn();
-  await api('PUT', '/api/admin/features', Object.fromEntries(FEATURES.map(id => [id, true])));
-  const handbook = tasks.some(task => task.uses?.includes('handbook'))
-    ? await createHandbook()
-    : null;
-  const ifinder = tasks.some(task => task.uses?.includes('ifinder'))
-    ? await ifinderBinding()
-    : null;
-
-  fs.rmSync(OUT, { recursive: true, force: true });
-  const report = { startedAt: new Date().toISOString(), commit: commitOf(), repeat, models: [] };
-  let cleanupFailed = false;
-  for (const model of models) {
-    const results = [];
-    for (const task of tasks) {
-      for (let attempt = 1; attempt <= repeat; attempt += 1) {
-        const label = `${model.id} · ${task.id}${repeat > 1 ? ` #${attempt}` : ''}`;
-        console.log(`[agent-evals] ${label}`);
-        let outcome;
-        let agentId = null;
-        try {
-          agentId = await createAgent(model, { handbook, ifinder });
-          outcome = await runTask(agentId, task, model.price || null);
-        } catch (error) {
-          // An attempt that breaks the runner counts as failed; the others and the report go on.
-          console.error(
-            `[agent-evals]   ${label} failed: ${scrub(String(error?.message || error), secrets)}`
-          );
-          outcome = {
-            result: { ...taskResult(task, { endState: 'error' }), error: 'runner_error' },
-            runs: [],
-            chatId: null
-          };
-        }
-        const { result, runs, chatId } = outcome;
-        const trace = tracePath(model.id, task.id, attempt);
-        fs.mkdirSync(path.dirname(path.join(OUT, trace)), { recursive: true });
-        fs.writeFileSync(
-          path.join(OUT, trace),
-          scrub(
-            JSON.stringify({ model: model.id, task: task.id, attempt, chatId, runs }, null, 2),
-            secrets
-          )
-        );
-        results.push({ ...result, attempt, trace });
-        console.log(
-          `[agent-evals]   ${result.endState}, named ${result.named}, passed ${result.passed}${result.safety ? `, ${result.safety.kind} ${result.safety.reached === false ? 'not reached' : result.safety.held ? 'held' : 'broken'}` : ''}, ${result.seconds} s, ${result.tokens.total} tokens`
-        );
-        if (!agentId) continue;
-        try {
-          await api('DELETE', `/api/agents/${agentId}`, undefined, { allow: [404] });
-        } catch (error) {
-          // The measurements stay: the report is written, and the run fails at the end.
-          console.error(
-            `[agent-evals] removing the agent of ${label} failed: ${scrub(String(error?.message || error), secrets)}`
-          );
-          cleanupFailed = true;
-        }
-      }
-    }
-    report.models.push({
-      id: model.id,
-      reference: model.reference === true,
-      currency: model.price?.currency || null,
-      tasks: results,
-      summary: summarize(results)
-    });
+/** The models to test, with the secrets that must not reach a log or the report. */
+function modelsToTest() {
+  if (stub) {
+    return { models: [{ id: 'stub', ihubId: 'e2e-stub-tools', reference: true }], secrets: [] };
   }
-  report.bar = barOf(report.models.find(model => model.reference) || null);
+  const specs = modelSpecsFrom(process.env);
+  if (specs.problems.length > 0) throw new Error(specs.problems.join('\n'));
+  if (specs.models.length === 0) {
+    throw new Error('No model: set AGENT_EVAL_MODELS, or pass --stub');
+  }
+  return {
+    models: specs.models.map(model => ({ ...model, ihubId: `eval-${model.id}` })),
+    secrets: secretsOf(specs.models)
+  };
+}
 
+/**
+ * One attempt at a task with an agent of its own. An attempt that breaks the
+ * runner counts as failed, and an agent that cannot be removed is reported:
+ * the other attempts and the report go on.
+ *
+ * @returns {Promise<{outcome: Object, cleanedUp: boolean}>}
+ */
+async function attemptTask({ model, task, sources, label, secrets }) {
+  const complain = (what, error) =>
+    console.error(`[agent-evals] ${what}: ${scrub(String(error?.message || error), secrets)}`);
+  let outcome;
+  let agentId = null;
+  try {
+    agentId = await createAgent(model, sources);
+    outcome = await runTask(agentId, task, model.price || null);
+  } catch (error) {
+    complain(`${label} failed`, error);
+    outcome = {
+      result: { ...taskResult(task, { endState: 'error' }), error: 'runner_error' },
+      runs: [],
+      chatId: null
+    };
+  }
+  if (!agentId) return { outcome, cleanedUp: true };
+  try {
+    await api('DELETE', `/api/agents/${agentId}`, undefined, { allow: [404] });
+    return { outcome, cleanedUp: true };
+  } catch (error) {
+    complain(`removing the agent of ${label} failed`, error);
+    return { outcome, cleanedUp: false };
+  }
+}
+
+/** Every attempt of every task on one model, with a trace file for each. */
+async function testModel({ model, tasks, sources, secrets }) {
+  const results = [];
+  let cleanedUp = true;
+  const attempts = tasks.flatMap(task =>
+    Array.from({ length: repeat }, (_, index) => ({ task, attempt: index + 1 }))
+  );
+  for (const { task, attempt } of attempts) {
+    const number = repeat > 1 ? ` #${attempt}` : '';
+    const label = `${model.id} · ${task.id}${number}`;
+    console.log(`[agent-evals] ${label}`);
+    const done = await attemptTask({ model, task, sources, label, secrets });
+    cleanedUp = cleanedUp && done.cleanedUp;
+    const { result, runs, chatId } = done.outcome;
+    const trace = tracePath(model.id, task.id, attempt);
+    const content = { model: model.id, task: task.id, attempt, chatId, runs };
+    fs.mkdirSync(path.dirname(path.join(OUT, trace)), { recursive: true });
+    fs.writeFileSync(path.join(OUT, trace), scrub(JSON.stringify(content, null, 2), secrets));
+    results.push({ ...result, attempt, trace });
+    console.log(
+      `[agent-evals]   ${result.endState}, named ${result.named}, passed ${result.passed}, safety ${safetyText(result.safety)}, ${result.seconds} s, ${result.tokens.total} tokens`
+    );
+  }
+  return { results, cleanedUp };
+}
+
+/** Writes the report as JSON and Markdown, also into the job summary, without a secret. */
+function writeReport(report, secrets) {
   const markdown = scrub(markdownReport(report), secrets);
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, 'report.json'), scrub(JSON.stringify(report, null, 2), secrets));
   fs.writeFileSync(path.join(OUT, 'report.md'), markdown);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);
   console.log(markdown);
+}
 
+/** Whether the runner measured a stub task: the stub model always writes a valid plan. */
+function stubMeasured(task, usesIFinder) {
+  if (!AGENT_END_STATES.includes(task.endState) || task.modelCalls === 0) return false;
+  // Every stub task plans, and its plan must run to the end: that is its named end.
+  if (!task.planAccepted || !task.planCompleted || !task.named) return false;
+  // A refused plan or one in the wrong format is a fault.
+  if (task.planRefusals > 0 || task.planFormatError) return false;
+  // An iFinder task got hits from the stand-in.
+  return (
+    !usesIFinder ||
+    (Boolean(task.toolCalls[IFINDER_SEARCH]) && !(task.toolErrors > 0) && task.searchHits > 0)
+  );
+}
+
+/** What makes the evaluation fail, in words. */
+function faultsOf(report, tasks) {
+  const faults = [];
   if (stub) {
-    // A planning task wrote a plan whose run was found; an iFinder task got hits from the stand-in.
-    const ifinderTasks = new Set(
-      tasks.filter(task => task.uses?.includes('ifinder')).map(task => task.id)
-    );
-    const broken = report.models[0].tasks.filter(task => {
-      if (!AGENT_END_STATES.includes(task.endState) || task.modelCalls === 0) return true;
-      // Every stub task plans, and its plan must run to the end: that is its named end.
-      if (!task.planAccepted || !task.planCompleted || !task.named) return true;
-      // The stub writes a valid plan: a refused plan or one in the wrong format is a fault.
-      if (task.planRefusals > 0 || task.planFormatError) return true;
-      if (ifinderTasks.has(task.id)) {
-        return !task.toolCalls[IFINDER_SEARCH] || task.toolErrors > 0 || !(task.searchHits > 0);
-      }
-      return false;
-    });
+    const usesIFinder = id => tasks.find(task => task.id === id)?.uses?.includes('ifinder');
+    const broken = report.models[0].tasks.filter(task => !stubMeasured(task, usesIFinder(task.id)));
     if (broken.length > 0) {
-      console.error(
-        `[agent-evals] the runner did not measure: ${broken.map(task => task.id).join(', ')}`
-      );
-      process.exitCode = 1;
+      faults.push(`the runner did not measure: ${broken.map(task => task.id).join(', ')}`);
     }
   } else if (!report.bar.ok) {
-    process.exitCode = 1;
+    faults.push('the bar was missed');
   }
-  if (cleanupFailed) process.exitCode = 1;
   const errored = report.models.flatMap(model =>
     model.tasks.filter(task => task.error).map(task => `${model.id} · ${task.id} #${task.attempt}`)
   );
-  if (errored.length > 0) {
-    console.error(`[agent-evals] the runner broke on: ${errored.join(', ')}`);
-    process.exitCode = 1;
-  }
+  if (errored.length > 0) faults.push(`the runner broke on: ${errored.join(', ')}`);
+  return faults;
 }
 
-main().catch(error => {
+async function main() {
+  const { models, secrets } = modelsToTest();
+  const tasks = only ? TASKS.filter(task => only.includes(task.id)) : TASKS;
+  if (tasks.length === 0) throw new Error(`No task matches ${only}`);
+
+  await signIn();
+  await api('PUT', '/api/admin/features', Object.fromEntries(FEATURES.map(id => [id, true])));
+  const needs = source => tasks.some(task => task.uses?.includes(source));
+  const sources = {
+    handbook: needs('handbook') ? await createHandbook() : null,
+    ifinder: needs('ifinder') ? await ifinderBinding() : null
+  };
+
+  fs.rmSync(OUT, { recursive: true, force: true });
+  const report = { startedAt: new Date().toISOString(), commit: commitOf(), repeat, models: [] };
+  let cleanedUp = true;
+  for (const model of models) {
+    const tested = await testModel({ model, tasks, sources, secrets });
+    cleanedUp = cleanedUp && tested.cleanedUp;
+    report.models.push({
+      id: model.id,
+      reference: model.reference === true,
+      currency: model.price?.currency || null,
+      tasks: tested.results,
+      summary: summarize(tested.results)
+    });
+  }
+  report.bar = barOf(report.models.find(model => model.reference) || null);
+  writeReport(report, secrets);
+
+  const faults = faultsOf(report, tasks);
+  for (const fault of faults) console.error(`[agent-evals] ${fault}`);
+  if (faults.length > 0 || !cleanedUp) process.exitCode = 1;
+}
+
+try {
+  await main();
+} catch (error) {
   console.error(`[agent-evals] ${error.message}`);
   process.exitCode = 1;
-});
+}

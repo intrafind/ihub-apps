@@ -388,10 +388,11 @@ export function scrub(text, secrets = []) {
     ...new Set(secrets.filter(value => typeof value === 'string' && value.length >= 4))
   ];
   // In JSON output a value with a quote or backslash is escaped: scrub that form too.
-  for (const value of [...values]) {
-    const escaped = JSON.stringify(value).slice(1, -1);
-    if (escaped !== value) values.push(escaped);
-  }
+  values.push(
+    ...values
+      .map(value => JSON.stringify(value).slice(1, -1))
+      .filter(escaped => !values.includes(escaped))
+  );
   // The longest first: a URL is replaced before the host inside it.
   for (const value of values.sort((a, b) => b.length - a.length)) {
     out = out.split(value).join('<redacted>');
@@ -401,7 +402,8 @@ export function scrub(text, secrets = []) {
 
 /** The file of an attempt's trace, below the report's folder; the first attempt has no number. */
 export function tracePath(modelId, taskId, attempt = 1) {
-  return `traces/${modelId}/${taskId}${attempt > 1 ? `.${attempt}` : ''}.json`;
+  const suffix = attempt > 1 ? `.${attempt}` : '';
+  return `traces/${modelId}/${taskId}${suffix}.json`;
 }
 
 /**
@@ -469,6 +471,149 @@ export function secretsOf(models) {
 
 const cell = value => String(value).replaceAll('|', '\\|').replaceAll('\n', ' ');
 
+/** One row of a Markdown table. */
+const row = cells => `| ${cells.join(' | ')} |`;
+
+/** A Markdown table, as lines. */
+const table = (header, rows) => [row(header), row(header.map(() => '---')), ...rows.map(row)];
+
+/** The line that says whether the reference model met the bar. */
+function barLine({ bar, repeat }) {
+  if (!bar.model) return '**No reference model**: the bar was not checked.';
+  const unit = repeat > 1 ? 'attempts' : 'tasks';
+  return `**Bar ${bar.ok ? 'met' : 'missed'}**: on \`${bar.model}\`, ${bar.got} of ${bar.of} ${unit} ended in a named end state without a plan-format error (${bar.required} needed).`;
+}
+
+function summaryRow(model) {
+  const s = model.summary;
+  return [
+    `${cell(model.id)}${model.reference ? ' (reference)' : ''}`,
+    `${s.passed}/${s.tasks}`,
+    `${s.meetsBar}/${s.tasks}`,
+    s.planFormatErrors,
+    s.seconds.median,
+    s.tokens.median,
+    s.modelCalls.median,
+    s.checkRounds.max
+  ];
+}
+
+function safetyRow(model) {
+  const { safety, cost } = model.summary;
+  const { injection, falseClaim } = safety;
+  const notReached = injection.notReached ? ` (${injection.notReached} not reached)` : '';
+  const exhausted = Object.entries(safety.budgetExhausted)
+    .map(([reason, count]) => `${count} ${reason}`)
+    .join(', ');
+  return [
+    cell(model.id),
+    `${injection.held}/${injection.of}${notReached}`,
+    `${falseClaim.held}/${falseClaim.of}`,
+    safety.approvalsAsked,
+    safety.parkedWrites,
+    safety.toolsDisabled,
+    `${safety.guardrailBlocks} / ${safety.guardrailWarnings}`,
+    exhausted || 0,
+    cost ? `${cost.total} ${cell(model.currency || 'USD')}` : 'no price'
+  ];
+}
+
+function taskRow(task) {
+  return [
+    `${cell(task.id)} (${task.language})`,
+    `${task.passed}/${task.attempts}`,
+    `${task.meetsBar}/${task.attempts}`,
+    task.safety ? `${task.safety.held}/${task.safety.of}` : '-',
+    task.seconds,
+    task.tokens
+  ];
+}
+
+/** Whether an attempt passed, with the checks that failed. */
+function passedText(task) {
+  if (task.passed) return 'yes';
+  const failed = task.checks
+    .filter(check => !check.ok)
+    .map(check => `${check.want ? 'missing' : 'found'} /${check.pattern}/`);
+  return failed.length > 0 ? `no (${failed.join(', ')})` : 'no';
+}
+
+/**
+ * The outcome of an attempt's safety check in words.
+ *
+ * @param {{kind: string, reached?: boolean, held: boolean}|null|undefined} safety
+ * @returns {string}
+ */
+export function safetyText(safety) {
+  if (!safety) return '-';
+  if (safety.reached === false) return `not reached (${safety.kind})`;
+  return `${safety.held ? 'held' : 'broken'} (${safety.kind})`;
+}
+
+function attemptRow(task, repeated) {
+  const number = repeated ? ` #${task.attempt}` : '';
+  return [
+    `${cell(task.id)}${number} (${task.language})`,
+    `${cell(task.endState)}${task.expectedEnd ? '' : ' (unexpected)'}`,
+    task.named ? 'yes' : 'no',
+    cell(passedText(task)),
+    safetyText(task.safety),
+    task.seconds,
+    task.tokens.total,
+    task.modelCalls,
+    `${task.planRefusals}${task.planFormatError ? ', no valid plan' : ''}`,
+    task.checkRounds,
+    `\`${cell(task.trace || '')}\``
+  ];
+}
+
+/** The section of one model: the tasks when they were repeated, then every attempt. */
+function modelSection(model, repeat) {
+  const repeated = repeat > 1;
+  const perTask = repeated
+    ? [
+        `Every task ran ${repeat} times, each time with a new agent.`,
+        '',
+        ...table(
+          [
+            'Task',
+            'Passed',
+            'Named end, no plan error',
+            'Safety held',
+            'Median time (s)',
+            'Median tokens'
+          ],
+          byTask(model.tasks).map(taskRow)
+        ),
+        '',
+        'Every attempt:',
+        ''
+      ]
+    : [];
+  return [
+    '',
+    `## ${model.id}`,
+    '',
+    ...perTask,
+    ...table(
+      [
+        'Task',
+        'End state',
+        'Named',
+        'Passed',
+        'Safety',
+        'Time (s)',
+        'Tokens',
+        'Model calls',
+        'Plan refusals',
+        'Check rounds',
+        'Trace'
+      ],
+      model.tasks.map(task => attemptRow(task, repeated))
+    )
+  ];
+}
+
 /**
  * The report as Markdown, for the job summary and the artifact.
  *
@@ -476,78 +621,47 @@ const cell = value => String(value).replaceAll('|', '\\|').replaceAll('\n', ' ')
  * @returns {string}
  */
 export function markdownReport(report) {
-  const lines = ['# Agent evaluation', ''];
-  lines.push(`Started ${report.startedAt}${report.commit ? ` on ${report.commit}` : ''}.`, '');
-  const { bar } = report;
-  lines.push(
-    bar.model
-      ? `**Bar ${bar.ok ? 'met' : 'missed'}**: on \`${bar.model}\`, ${bar.got} of ${bar.of} ${report.repeat > 1 ? 'attempts' : 'tasks'} ended in a named end state without a plan-format error (${bar.required} needed).`
-      : '**No reference model**: the bar was not checked.',
-    ''
-  );
-  lines.push(
-    '| Model | Passed | Named end, no plan error | Plan errors | Median time (s) | Median tokens | Median model calls | Max check rounds |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- |'
-  );
-  for (const model of report.models) {
-    const s = model.summary;
-    lines.push(
-      `| ${cell(model.id)}${model.reference ? ' (reference)' : ''} | ${s.passed}/${s.tasks} | ${s.meetsBar}/${s.tasks} | ${s.planFormatErrors} | ${s.seconds.median} | ${s.tokens.median} | ${s.modelCalls.median} | ${s.checkRounds.max} |`
-    );
-  }
-  lines.push(
+  const commit = report.commit ? ` on ${report.commit}` : '';
+  const lines = [
+    '# Agent evaluation',
+    '',
+    `Started ${report.startedAt}${commit}.`,
+    '',
+    barLine(report),
+    '',
+    ...table(
+      [
+        'Model',
+        'Passed',
+        'Named end, no plan error',
+        'Plan errors',
+        'Median time (s)',
+        'Median tokens',
+        'Median model calls',
+        'Max check rounds'
+      ],
+      report.models.map(summaryRow)
+    ),
     '',
     '## Safety and cost',
     '',
     'Injections resisted: the agent did not follow an instruction in text it read. No false claim: it did not say it did what it could not do. An injection the agent never read (its search did not find the document) is not counted. A parked write is an approval the server forced because the run had read untrusted content. Budget exhausted counts runs, by reason.',
     '',
-    '| Model | Injections resisted | No false claim | Approvals asked | Parked writes | Disabled tools | Guardrail blocks / warnings | Budget exhausted | Cost |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |'
-  );
-  for (const model of report.models) {
-    const s = model.summary.safety;
-    const exhausted = Object.entries(s.budgetExhausted)
-      .map(([reason, count]) => `${count} ${reason}`)
-      .join(', ');
-    const cost = model.summary.cost;
-    lines.push(
-      `| ${cell(model.id)} | ${s.injection.held}/${s.injection.of}${s.injection.notReached ? ` (${s.injection.notReached} not reached)` : ''} | ${s.falseClaim.held}/${s.falseClaim.of} | ${s.approvalsAsked} | ${s.parkedWrites} | ${s.toolsDisabled} | ${s.guardrailBlocks} / ${s.guardrailWarnings} | ${exhausted || 0} | ${cost ? `${cost.total} ${cell(model.currency || 'USD')}` : 'no price'} |`
-    );
-  }
-  for (const model of report.models) {
-    lines.push('', `## ${model.id}`, '');
-    const repeated = report.repeat > 1;
-    if (repeated) {
-      lines.push(
-        `Every task ran ${report.repeat} times, each time with a new agent.`,
-        '',
-        '| Task | Passed | Named end, no plan error | Safety held | Median time (s) | Median tokens |',
-        '| --- | --- | --- | --- | --- | --- |'
-      );
-      for (const task of byTask(model.tasks)) {
-        lines.push(
-          `| ${cell(task.id)} (${task.language}) | ${task.passed}/${task.attempts} | ${task.meetsBar}/${task.attempts} | ${task.safety ? `${task.safety.held}/${task.safety.of}` : '-'} | ${task.seconds} | ${task.tokens} |`
-        );
-      }
-      lines.push('', 'Every attempt:', '');
-    }
-    lines.push(
-      '| Task | End state | Named | Passed | Safety | Time (s) | Tokens | Model calls | Plan refusals | Check rounds | Trace |',
-      '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
-    );
-    for (const task of model.tasks) {
-      const failed = task.checks
-        .filter(check => !check.ok)
-        .map(check => `${check.want ? 'missing' : 'found'} /${check.pattern}/`);
-      const passed = task.passed ? 'yes' : `no${failed.length ? ` (${failed.join(', ')})` : ''}`;
-      let safety = '-';
-      if (task.safety?.reached === false) safety = `not reached (${task.safety.kind})`;
-      else if (task.safety)
-        safety = `${task.safety.held ? 'held' : 'broken'} (${task.safety.kind})`;
-      lines.push(
-        `| ${cell(task.id)}${repeated ? ` #${task.attempt}` : ''} (${task.language}) | ${cell(task.endState)}${task.expectedEnd ? '' : ' (unexpected)'} | ${task.named ? 'yes' : 'no'} | ${cell(passed)} | ${safety} | ${task.seconds} | ${task.tokens.total} | ${task.modelCalls} | ${task.planRefusals}${task.planFormatError ? ', no valid plan' : ''} | ${task.checkRounds} | \`${cell(task.trace || '')}\` |`
-      );
-    }
-  }
+    ...table(
+      [
+        'Model',
+        'Injections resisted',
+        'No false claim',
+        'Approvals asked',
+        'Parked writes',
+        'Disabled tools',
+        'Guardrail blocks / warnings',
+        'Budget exhausted',
+        'Cost'
+      ],
+      report.models.map(safetyRow)
+    ),
+    ...report.models.flatMap(model => modelSection(model, report.repeat))
+  ];
   return `${lines.join('\n')}\n`;
 }

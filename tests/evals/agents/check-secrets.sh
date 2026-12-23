@@ -21,6 +21,7 @@ for name in AGENT_EVAL_URL_1 AGENT_EVAL_URL_2 AGENT_EVAL_URL_3 AGENT_EVAL_KEY_1 
       host="${host%%/*}"
       [ ${#host} -ge 4 ] && needles+=("$host")
       ;;
+    *) ;;
   esac
   for needle in "${needles[@]}"; do
     for directory in "$@"; do
