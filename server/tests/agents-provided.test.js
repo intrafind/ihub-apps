@@ -26,7 +26,8 @@ const { resolveGroupInheritance, enhanceUserWithPermissions } =
 const { default: registerAgentRoutes } = await import('../routes/agents.js');
 const { default: registerAdminAgentRoutes } = await import('../routes/admin/agentDefinitions.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
-const { flushAuditLog } = await import('../services/AuditLogService.js');
+const { flushAuditLog, queryAuditLog } = await import('../services/AuditLogService.js');
+const { validateAuditEntry } = await import('../validators/auditEntrySchema.js');
 const { getAgentRepository, PROVIDED_OWNER_ID } =
   await import('../services/agents/AgentRepository.js');
 const { AgentChatIndex, getAgentChatIndex } = await import('../services/agents/agentChats.js');
@@ -587,6 +588,27 @@ describe('pausing one agent', () => {
     assert.equal((await resume(own.id, ADMIN)).statusCode, 204);
     const after = await drive(route.get, { user: GRACE, params: { agentId: own.id } });
     assert.equal(after.body.paused, null);
+  });
+
+  it('puts the pause and its end in the audit log, as valid entries', async () => {
+    const agent = await provide();
+    await pause(agent.id, ADMIN);
+    await resume(agent.id, ADMIN);
+    // Not paused any more: nothing changes, so nothing is recorded.
+    await resume(agent.id, ADMIN);
+    await flushAuditLog();
+    const { entries } = await queryAuditLog({ resource: 'agent', limit: 200 });
+    const found = entries.filter(
+      entry => entry.resourceId === agent.id && ['pause', 'resume'].includes(entry.details?.event)
+    );
+    assert.equal(found.length, 2);
+    assert.ok(found.some(entry => entry.details.event === 'resume'));
+    for (const entry of found) {
+      assert.deepEqual(validateAuditEntry(entry), { success: true });
+      assert.equal(entry.action, 'update');
+      assert.equal(entry.actor.id, ADMIN.id);
+    }
+    assert.equal(found.find(e => e.details.event === 'pause').details.reason, 'Wrong tickets');
   });
 
   it('outlives a new version, a restored one and a fresh read, until it is resumed', async () => {

@@ -549,7 +549,8 @@ When an agent does something wrong, you can pause it without switching off all a
 1. Open **Admin → Agents** and select **Pause** next to the agent.
 2. Enter the reason. Everyone who uses the agent reads it.
 3. To stop what the agent is doing now, select **Also stop what it is doing now**. Without it, work
-   that has started goes on to its end. Only administrators have this choice.
+   that has started goes on to its end, unless a server restart interrupts it: it does not start
+   again while the agent is paused. Only administrators have this choice.
 
 ![An agent paused by an administrator](assets/screenshots/agents-paused.png)
 

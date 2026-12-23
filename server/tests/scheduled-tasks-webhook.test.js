@@ -762,6 +762,33 @@ describe('task webhooks: a call', () => {
     await settle(task);
   });
 
+  it('does not call the agent paused when it could not be read', async () => {
+    const { admin, task, webhook, secret } = await webhookTask();
+    const repository = getAgentRepository();
+    const read = repository.get;
+    let reads = 0;
+    // The first read finds its identity, the second one looks for a pause.
+    repository.get = async function (...args) {
+      reads += 1;
+      if (reads === 2) throw new Error('store unavailable');
+      return read.apply(this, args);
+    };
+    try {
+      const error = await refusal(call(task, webhook, signed(secret, '{}'), '{}'));
+      assert.equal(error.code, 'AGENTS_UNAVAILABLE');
+      assert.equal(error.status, 503);
+      assert.doesNotMatch(error.message, /paused/);
+      assert.equal(
+        error.webhookOutcome,
+        undefined,
+        'not counted as a webhook that is switched off'
+      );
+    } finally {
+      delete repository.get;
+    }
+    await cleanup(admin);
+  });
+
   it('refuses a call once the agent has no identity of its own', async () => {
     const { admin, agent, task, webhook, secret } = await webhookTask();
     await getAgentRepository().setIdentity(agent.id, { identity: null, chatAccess: null });
