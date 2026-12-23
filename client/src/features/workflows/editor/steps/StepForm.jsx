@@ -95,7 +95,7 @@ function fixedFromText(text, old) {
  * @param {Function} props.pick - Renders a result picker.
  * @param {string} [props.field='variables']
  * @param {boolean} [props.plain=false]
- * @param {string} [props.textField] - The text that uses the values: a new name is written there
+ * @param {string|string[]} [props.textField] - The text or texts that use the values: a new name is written there
  *   too, and values are added with "Insert a value" at the text, not here.
  * @param {string[]} [props.hidden] - Names shown elsewhere in the form.
  * @param {string} [props.label]
@@ -118,8 +118,9 @@ function VariablesField({
   const entries = all.filter(([name]) => !hidden.includes(name));
   if (!entries.length && (textField || hidden.length)) return null;
   // A name typed letter by letter must not pass through one the text uses for something else.
+  const textFields = [textField].flat().filter(name => name && step[name] !== undefined);
   const reserved = textField
-    ? [...TEMPLATE_WORDS, ...missingValuesOf(step[textField], step[field])]
+    ? [...TEMPLATE_WORDS, ...textFields.flatMap(name => missingValuesOf(step[name], step[field]))]
     : [];
   const write = rows => {
     const next = Object.fromEntries([...kept, ...rows]);
@@ -132,7 +133,7 @@ function VariablesField({
     onChange({
       ...step,
       [field]: values,
-      ...(textField ? { [textField]: renameInText(step[textField], from, to) } : {})
+      ...Object.fromEntries(textFields.map(name => [name, renameInText(step[name], from, to)]))
     });
   };
   return (
@@ -1000,7 +1001,38 @@ function StepForm({
       case 'ask-person':
         return (
           <>
-            {textWithValues('question', 'Question', { rows: 3, template: true })}
+            <StepTextWithValues
+              step={step}
+              field="question"
+              label={label('question', 'Question')}
+              onChange={onChange}
+              choices={choices}
+              stepsById={stepsById}
+              rows={3}
+              template
+            />
+            {step.answer === 'review' && (
+              <StepTextWithValues
+                step={step}
+                field="draft"
+                label={label('draft', 'Text to approve')}
+                hint={t(
+                  'workflows.stepEditor.draftHint',
+                  'The person can change it before they approve. Later steps use the approved text.'
+                )}
+                onChange={onChange}
+                choices={choices}
+                stepsById={stepsById}
+                rows={3}
+                template
+              />
+            )}
+            <VariablesField
+              step={step}
+              onChange={onChange}
+              pick={pick}
+              textField={['question', 'draft']}
+            />
             {!simple && Array.isArray(approverGroups) && (
               <ApproversField
                 value={step.approvers}
@@ -1014,10 +1046,15 @@ function StepForm({
               options={[
                 ['text', t('workflows.steps.values.answerText', 'Free text')],
                 ['confirm', t('workflows.steps.values.answerConfirm', 'Yes or no')],
-                ['choice', t('workflows.steps.values.answerChoice', 'A choice')]
+                ['choice', t('workflows.steps.values.answerChoice', 'A choice')],
+                ['review', t('workflows.steps.values.answerReview', 'A text to approve')]
               ]}
               onChange={v => {
-                const next = setField(step, 'answer', v === 'text' ? undefined : v);
+                const changed = setField(step, 'answer', v === 'text' ? undefined : v);
+                const next =
+                  v === 'review'
+                    ? { ...changed, draft: step.draft || '' }
+                    : setField(changed, 'draft', undefined);
                 onChange(
                   v === 'choice'
                     ? { ...next, options: step.options || [{ value: 'yes', label: 'Yes' }] }

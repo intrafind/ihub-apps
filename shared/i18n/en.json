@@ -12969,7 +12969,11 @@
       "undone": "Not sent. Choose again.",
       "arrived": "Your answer is needed: {{question}}",
       "skipHint": "The run goes on without an answer.",
-      "approvers": "Answered by members of: {{groups}}"
+      "approvers": "Answered by members of: {{groups}}",
+      "draft": "Text to approve",
+      "draftHint": "You can change the text. The workflow goes on with what you approve.",
+      "approve": "Approve",
+      "reject": "Reject"
     },
     "startModal": {
       "aboutTitle": "About this workflow",
@@ -13525,7 +13529,8 @@
         "answerChoice": "A choice",
         "answerConfirm": "Yes or no",
         "answerText": "Free text",
-        "onErrorEmpty": "Go on without a result"
+        "onErrorEmpty": "Go on without a result",
+        "answerReview": "A text to approve"
       },
       "ref": {
         "input": "Input “{{name}}”",
@@ -13698,7 +13703,8 @@
         "inputAccept": "File types; none ticked means any",
         "inputMaxFiles": "At most this many files",
         "inputMaxSize": "Largest file, in MB",
-        "whenMode": "The condition holds when"
+        "whenMode": "The condition holds when",
+        "draft": "Text to approve"
       },
       "hints": {
         "title": "Empty: the name of the kind.",
@@ -13841,7 +13847,8 @@
           "records": "List of entries with fields",
           "group": "Group of fields"
         }
-      }
+      },
+      "draftHint": "The person can change it before they approve. Later steps use the approved text."
     },
     "flowEditor": {
       "viewSwitch": "Show the steps as",

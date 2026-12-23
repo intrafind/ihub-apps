@@ -49,6 +49,7 @@ const PROSE_FIELDS = new Set([
   'system',
   'template',
   'question',
+  'draft',
   'criteria'
 ]);
 
@@ -650,7 +651,12 @@ function isEmptyValue(value) {
  */
 export function missingFieldsOf(step) {
   const inProject = step?.kind === 'find-documents' && step.source === 'project';
-  const fields = [...(REQUIRED_FIELDS[step?.kind] || []), ...(inProject ? ['project'] : [])];
+  const toApprove = step?.kind === 'ask-person' && step.answer === 'review';
+  const fields = [
+    ...(REQUIRED_FIELDS[step?.kind] || []),
+    ...(inProject ? ['project'] : []),
+    ...(toApprove ? ['draft'] : [])
+  ];
   const missing = fields.filter(
     field =>
       isEmptyValue(step[field]) &&

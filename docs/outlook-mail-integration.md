@@ -95,7 +95,7 @@ select **Start on new mail** under **When it runs**. See
 
 - **In a chat**, a person sees the answer. To ask before each draft, set it under **Admin → Integrations → Tool approval**.
 - **In a scheduled agent run**, setting categories runs by itself. Saving a draft waits for a person, because the run has read mail from outside.
-- **In a workflow**, put an **Ask a person** step before the action that saves the draft.
+- **In a workflow**, put an **Ask a person** step before the action that saves the draft. Choose **A text to approve**, so the person can change the answer first. See [A text to approve](workflow-steps.md#a-text-to-approve).
 
 > [!NOTE]
 > A scheduled run uses the Microsoft sign-in of the person it acts for. For a workflow under

@@ -784,3 +784,26 @@ test('a principal-scoped listPending sees a record another worker wrote that thi
     await runLog.stop();
   }
 });
+
+test('a text to approve needs a decision, and an approval the text', async () => {
+  const { svc, runId } = await setup();
+  const raise = () =>
+    svc.raise({
+      runId,
+      kind: 'question',
+      origin: 'node',
+      prompt: { message: 'Save it?', inputType: 'review', draft: 'Dear Bob' }
+    });
+  const it = await raise();
+  assert.equal(it.prompt.draft, 'Dear Bob');
+  await assert.rejects(svc.answer(it.id, { value: 'yes' }), e => e.code === 'INVALID_OPTION');
+  await assert.rejects(svc.answer(it.id, { value: 'approve' }), e => e.code === 'INVALID_INPUT');
+  await assert.rejects(
+    svc.answer(it.id, { value: 'approve', data: { text: 'x'.repeat(200001) } }),
+    e => e.code === 'INVALID_INPUT'
+  );
+  const approved = await svc.answer(it.id, { value: 'approve', data: { text: 'Hi Bob' } });
+  assert.equal(approved.answer.data.text, 'Hi Bob');
+  const rejected = await svc.answer((await raise()).id, { value: 'reject' });
+  assert.equal(rejected.status, 'answered');
+});
