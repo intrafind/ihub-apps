@@ -1348,4 +1348,6 @@ Everyone in these groups sees the question and the text.
 
 ![A drafted answer in an editable field, with Approve and Reject](../../assets/screenshots/releases/workflow-text-approval.png)
 
-**Learn more:** [A text to approve](../../workflow-steps.md#a-text-to-approve)
+For mail, the marketplace has a ready-made workflow: **Answer a mailbox: sort, draft, approve, save**.
+
+**Learn more:** [A text to approve](../../workflow-steps.md#a-text-to-approve) · [The ready-made mail workflow](../../outlook-mail-integration.md#use-the-ready-made-workflow)
