@@ -33,7 +33,15 @@ const { saveBlobAs } = require('../../../client/src/utils/externalNavigation');
 jest.mock('../../../client/src/api', () => ({ fetchChatArtifact: jest.fn() }));
 jest.mock('../../../client/src/features/documentPreview/components/PdfPassageViewer', () => ({
   __esModule: true,
-  default: ({ data }) => <div data-testid="pdf-pages">{data.byteLength} bytes</div>
+  default: function MockPdfPassageViewer({ data, onStateChange }) {
+    const { useEffect } = require('react');
+    // An empty buffer stands for a file pdf.js cannot open.
+    const error = data.byteLength === 0 ? 'Invalid PDF structure' : null;
+    useEffect(() => {
+      onStateChange?.({ loading: false, error });
+    }, [error, onStateChange]);
+    return <div data-testid="pdf-pages">{data.byteLength} bytes</div>;
+  }
 }));
 jest.mock('../../../client/src/config/marked.config', () => ({
   highlightCode: code => code,
@@ -51,9 +59,6 @@ const ArtifactViewerHost =
 const {
   useArtifactViewer
 } = require('../../../client/src/features/chat/contexts/ArtifactViewerContext');
-const {
-  PlatformConfigContext
-} = require('../../../client/src/shared/contexts/platformConfigContextValue');
 const helpers = require('../../../client/src/features/chat/utils/uploadedFiles');
 const { isOriginalDiscarded } = require('../../../client/src/api/utils/fileErrors');
 
@@ -290,7 +295,7 @@ function mount({
 }
 
 /** The pane on one stored Word file, in an installation that converts to PDF or not. */
-function mountDocx({ enabled = true, fetchPdf }) {
+function mountDocx({ fetchPdf }) {
   const file = {
     id: 'file_word',
     name: 'report.docx',
@@ -299,18 +304,16 @@ function mountDocx({ enabled = true, fetchPdf }) {
     hasOriginal: true
   };
   const uploaded = makeUploaded({ list: jest.fn(async () => ({ items: [file] })), fetchPdf });
-  render(
-    <PlatformConfigContext.Provider value={{ platformConfig: { pdfPreview: { enabled } } }}>
-      <MemoryRouter initialEntries={['/c?file=file_word']}>
-        <ArtifactViewerHost
-          messages={[]}
-          chatId="c1"
-          files={{ artifacts: makeSource(), uploaded, zipName: 'chat' }}
-        >
-          <span />
-        </ArtifactViewerHost>
-      </MemoryRouter>
-    </PlatformConfigContext.Provider>
+  return render(
+    <MemoryRouter initialEntries={['/c?file=file_word']}>
+      <ArtifactViewerHost
+        messages={[]}
+        chatId="c1"
+        files={{ artifacts: makeSource(), uploaded, zipName: 'chat' }}
+      >
+        <span />
+      </ArtifactViewerHost>
+    </MemoryRouter>
   );
 }
 
@@ -333,11 +336,18 @@ describe('an uploaded Word file', () => {
     expect(fetchPdf).toHaveBeenCalledTimes(1);
   });
 
-  it('is shown as text, without asking for a PDF, where nothing converts', async () => {
-    const fetchPdf = jest.fn();
-    mountDocx({ enabled: false, fetchPdf });
+  it('falls back to its text when the PDF cannot be opened', async () => {
+    const fetchPdf = jest.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(0) }));
+    mountDocx({ fetchPdf });
+    expect(await screen.findByText(/The PDF preview could not be created/)).toBeInTheDocument();
     expect(await screen.findByText(/Launch in March/)).toBeInTheDocument();
-    expect(fetchPdf).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('pdf-pages')).not.toBeInTheDocument();
+  });
+
+  it('is shown as text, without asking for a PDF, where nothing converts', async () => {
+    mountDocx({});
+    expect(await screen.findByText(/Launch in March/)).toBeInTheDocument();
+    expect(screen.queryByText(/The PDF preview could not be created/)).not.toBeInTheDocument();
   });
 });
 

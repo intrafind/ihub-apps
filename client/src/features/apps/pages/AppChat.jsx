@@ -474,6 +474,7 @@ function AppChat({
   const { platformConfig } = usePlatformConfig();
   const chatSharingEnabled = platformConfig?.chats?.sharing?.enabled === true;
   const artifactsEnabled = platformConfig?.artifacts?.enabled !== false;
+  const officePdf = platformConfig?.pdfPreview?.enabled === true;
   // The chat whose MCP App view saved a file in this visit (see mcpAppHost).
   const [viewFilesChatId, setViewFilesChatId] = useState(null);
   const artifactSharingEnabled =
@@ -1250,10 +1251,10 @@ function AppChat({
         }),
       fetchText: id => fetchChatFileText(chatId, id),
       fetchBlob: id => fetchChatFileBlob(chatId, id),
-      fetchPdf: id => fetchChatFilePdf(chatId, id),
+      fetchPdf: officePdf ? id => fetchChatFilePdf(chatId, id) : undefined,
       remove: id => deleteChatFile(chatId, id)
     }),
-    [chatId]
+    [chatId, officePdf]
   );
   // "Attach to email": Outlook task pane, while a mail is being written. Re-read
   // whenever the open item changes (switching from a received mail to a draft).
@@ -1303,10 +1304,10 @@ function AppChat({
           throw error;
         }),
       fetchBlob: id => fetchChatArtifact(chatId, id),
-      fetchPdf: id => fetchChatArtifactPdf(chatId, id),
+      fetchPdf: officePdf ? id => fetchChatArtifactPdf(chatId, id) : undefined,
       zip: ids => downloadChatArtifactsZip(chatId, ids)
     }),
-    [chatId]
+    [chatId, officePdf]
   );
 
   // `/apps/:appId` always opens a new durable chat, so once this one has been

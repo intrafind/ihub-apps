@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { renderMarkdown } from '../../../config/marked.config';
-import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
 import { saveBlobAs } from '../../../utils/externalNavigation';
 import { isOriginalDiscarded } from '../../../api/utils/fileErrors';
 import { DANGER_BUTTON, GHOST_BUTTON, SECONDARY_BUTTON } from '../../../shared/utils/buttonTokens';
@@ -69,15 +68,10 @@ function UploadedPreview({ file, source, getBlob, getPdf }) {
   const announce = useAnnounce();
   const pdfFailedText = t('chatFiles.pdfPreviewFailed', 'The PDF preview could not be created.');
   const kind = uploadedViewKind(file, { officePdf: Boolean(getPdf) && !pdfFailed });
-  const getPdfOrText = useCallback(
-    id =>
-      getPdf(id).catch(error => {
-        setPdfFailed(true);
-        announce(pdfFailedText);
-        throw error;
-      }),
-    [getPdf, announce, pdfFailedText]
-  );
+  const showTextInstead = useCallback(() => {
+    setPdfFailed(true);
+    announce(pdfFailedText);
+  }, [announce, pdfFailedText]);
   const [text, setText] = useState({ status: 'idle' });
   const needsText = !['pdf', 'image', 'csv', 'ipynb', 'code', 'office'].includes(kind);
 
@@ -128,7 +122,8 @@ function UploadedPreview({ file, source, getBlob, getPdf }) {
         key={file.id}
         artifact={{ id: file.id, name: file.name, mimeType: file.mimeType }}
         getBlob={getBlob}
-        getPdf={kind === 'office' ? getPdfOrText : null}
+        getPdf={kind === 'office' ? getPdf : null}
+        onPdfFailed={showTextInstead}
       />
     );
   }
@@ -157,7 +152,8 @@ function UploadedPreview({ file, source, getBlob, getPdf }) {
  * @param {Object} props.source
  * @param {(id: string) => Promise<{ text: string }>} props.source.fetchText
  * @param {(id: string) => Promise<Blob>} props.source.fetchBlob
- * @param {(id: string) => Promise<Blob>} [props.source.fetchPdf] - An Office file as PDF.
+ * @param {(id: string) => Promise<Blob>} [props.source.fetchPdf] - An Office file as PDF;
+ *   absent where the server converts none.
  * @param {(id: string) => Promise<unknown>} [props.source.remove] - Absent: read-only (a shared chat).
  * @param {() => void} [props.onDeleted] - After the file was deleted.
  * @param {{ available: boolean, attach: (params: Object) => Promise<Object> }|null} [props.mailAttach]
@@ -176,8 +172,7 @@ export default function UploadedFileDetail({
   chrome
 }) {
   const { t, i18n } = useTranslation();
-  const { platformConfig } = usePlatformConfig();
-  const getPdf = (platformConfig?.pdfPreview?.enabled && source?.fetchPdf) || null;
+  const getPdf = source?.fetchPdf || null;
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);

@@ -193,6 +193,8 @@ function FillRoot({ children, type }) {
  * @param {(id: string) => Promise<Blob>} props.getBlob - Fetches (and caches) the bytes.
  * @param {((id: string) => Promise<Blob>)|null} [props.getPdf] - Fetches a stored Office file as
  *   PDF; absent where the server cannot convert.
+ * @param {() => void} [props.onPdfFailed] - There is no usable PDF: the caller shows something
+ *   else instead of the message of the preview.
  * @param {'panel'|'fill'} [props.mode] - Who decides the size. `panel` (default) is the card in
  *   the Files drawer: a fixed share of the window, framed. `fill` takes the height and width its
  *   parent gives it (`h-full`), with no frame, rounding or padding: the immersive viewer.
@@ -208,6 +210,7 @@ export default function ArtifactPreview({
   artifact,
   getBlob,
   getPdf = null,
+  onPdfFailed,
   mode = 'panel',
   viewMode: controlledViewMode,
   onViewModeChange,
@@ -330,7 +333,7 @@ export default function ArtifactPreview({
   }
 
   const officePdf = getPdf ? (
-    <OfficePdfPreview fileId={artifact.id} getPdf={getPdf} fill={fill} />
+    <OfficePdfPreview fileId={artifact.id} getPdf={getPdf} onFailed={onPdfFailed} fill={fill} />
   ) : null;
   if (type === 'office') return <Root {...rootProps}>{officePdf}</Root>;
 

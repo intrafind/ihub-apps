@@ -22,6 +22,7 @@ import {
   normalizeServiceUrl
 } from '../services/integrations/protocols/native/connectors/pdfConversion/index.js';
 import { validateIntegrationDefinition } from '../validators/integrationDefinitionSchema.js';
+import { officeMediaTypeOf } from '../../shared/officeFiles.js';
 import { isPdfConversionAvailable } from '../services/pdfConversion/pdfConversion.js';
 import '../services/integrations/protocols/native/connectors/register.js';
 import integrationRegistry from '../services/integrations/definitions/IntegrationRegistry.js';
@@ -70,6 +71,14 @@ function connectorWith(answer = {}, settingsOverride = {}) {
 
 const convertDocx = connector =>
   connector.actions.convert.run({ content: 'AA==', mimeType: DOCX }, { values: {} });
+
+describe('officeMediaTypeOf', () => {
+  it('reads the extension only when no type is declared, and knows no inherited names', () => {
+    assert.match(officeMediaTypeOf({ name: 'Report.DOCX' }), /wordprocessingml/);
+    assert.equal(officeMediaTypeOf({ name: 'notes.constructor' }), null);
+    assert.equal(officeMediaTypeOf({ name: 'Report.docx', mimeType: 'text/plain' }), null);
+  });
+});
 
 describe('PDF conversion definition', () => {
   const read = () => JSON.parse(fs.readFileSync(DEFINITION, 'utf8'));

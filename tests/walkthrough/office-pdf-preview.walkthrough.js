@@ -64,6 +64,40 @@ async function deleteChats(request) {
   for (const chat of (await listed.json()).items) await request.delete(`/api/chats/${chat.id}`);
 }
 
+/**
+ * The page of the browser extension, which shares its root with the Outlook task pane. Only the
+ * `chrome` global is stubbed, and the sign-in is taken from the web app's cookie.
+ */
+async function openSidePanel(page) {
+  const cookies = await page.context().cookies();
+  const jwt = cookies.find(cookie => cookie.name === 'authToken')?.value;
+  await page.addInitScript(
+    ({ baseUrl, token }) => {
+      window.IHUB_RUNTIME_CONFIG = {
+        baseUrl,
+        clientId: 'e2e-extension',
+        displayName: {},
+        description: {},
+        starterPrompts: []
+      };
+      window.chrome = {
+        runtime: { id: 'e2e' },
+        storage: { local: { get: async () => ({}), set: async () => undefined } },
+        identity: { getRedirectURL: () => 'https://e2e.chromiumapp.org/' },
+        tabs: { create: async () => ({}), query: async () => [] },
+        scripting: { executeScript: async () => [] }
+      };
+      window.localStorage.setItem('office_ihubtoken', token);
+      window.localStorage.setItem(
+        'office_ihubuser',
+        JSON.stringify({ id: 'admin', name: 'Admin' })
+      );
+    },
+    { baseUrl: new URL(page.url()).origin, token: jwt }
+  );
+  await page.goto('/extension/sidepanel.html');
+}
+
 defineWalkthrough({
   name: 'office-pdf-preview',
   title: 'Word files of a chat, shown as PDF',
@@ -111,10 +145,8 @@ defineWalkthrough({
     await page.locator('input[type=file]').first().setInputFiles(DOCX);
     await expect(visible(page.getByText('office-move.docx'))).toBeVisible();
     const input = visible(page.getByRole('textbox', { name: t('chat.inputLabel') }));
-    await d.type(
-      input,
-      look.language === 'de' ? 'Was ist noch offen?' : 'Which decisions are open?'
-    );
+    const question = look.language === 'de' ? 'Was ist noch offen?' : 'Which decisions are open?';
+    await d.type(input, question);
     const send = visible(page.getByRole('button', { name: t('common.send'), exact: true }));
     await expect(send).toBeEnabled({ timeout: 15_000 });
     await d.click(send);
@@ -132,6 +164,19 @@ defineWalkthrough({
       title: 'The Word file as PDF',
       description:
         'The uploaded report shows its heading, table and list as in Word, fitted to the pane.'
+    });
+
+    // 4 · The same chat in the Outlook task pane and the browser extension.
+    await d.step(4, 'The same file in the Outlook and browser side panel');
+    await openSidePanel(page);
+    await d.click(visible(page.getByText(question)));
+    await d.click(visible(page.getByTestId('message-attachment')));
+    await expect(page.locator('.ihub-pdf-page canvas').first()).toBeVisible({ timeout: 20_000 });
+    await d.pause();
+    await d.shot({
+      slug: '03-side-panel',
+      title: 'The Word file in the side panel',
+      description: 'The panel of Outlook and of the browser extension shows the same PDF.'
     });
   }
 });

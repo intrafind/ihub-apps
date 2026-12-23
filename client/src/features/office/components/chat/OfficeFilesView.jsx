@@ -41,9 +41,16 @@ const emptyWhenMissing = request =>
  * @param {Object[]} [props.messages] - Its conversation, so the drawer can say which question a
  *   file came with and read the list again when the files change.
  * @param {string} [props.zipName] - Name of the archive of the generated files, without `.zip`.
+ * @param {boolean} [props.officePdf] - Whether the server shows Word files and presentations as PDF.
  * @param {import('react').ReactNode} props.children - The message list.
  */
-export default function OfficeFilesView({ chatId, messages = [], zipName = 'files', children }) {
+export default function OfficeFilesView({
+  chatId,
+  messages = [],
+  zipName = 'files',
+  officePdf = false,
+  children
+}) {
   const workspaceRef = useRef(null);
   // A chat that is left closes the pane.
   const shownChatRef = useRef(chatId);
@@ -57,19 +64,19 @@ export default function OfficeFilesView({ chatId, messages = [], zipName = 'file
       list: () => emptyWhenMissing(fetchChatFiles(chatId)),
       fetchText: fileId => fetchChatFileText(chatId, fileId),
       fetchBlob: fileId => fetchChatFileBlob(chatId, fileId),
-      fetchPdf: fileId => fetchChatFilePdf(chatId, fileId),
+      fetchPdf: officePdf ? fileId => fetchChatFilePdf(chatId, fileId) : undefined,
       remove: fileId => deleteChatFile(chatId, fileId)
     }),
-    [chatId]
+    [chatId, officePdf]
   );
   const artifactSource = useMemo(
     () => ({
       list: () => emptyWhenMissing(fetchChatArtifacts(chatId)),
       fetchBlob: artifactId => fetchChatArtifact(chatId, artifactId),
-      fetchPdf: artifactId => fetchChatArtifactPdf(chatId, artifactId),
+      fetchPdf: officePdf ? artifactId => fetchChatArtifactPdf(chatId, artifactId) : undefined,
       zip: artifactIds => downloadChatArtifactsZip(chatId, artifactIds)
     }),
-    [chatId]
+    [chatId, officePdf]
   );
 
   // "Attach to email" exists in the Outlook task pane and works while a mail is being written;

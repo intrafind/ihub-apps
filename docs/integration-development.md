@@ -430,7 +430,7 @@ A service with the endpoint of iFinder's access service needs no integration of 
 | Action | one action named **`convert`**, which the definition schema requires. It is no tool: a model never sees it and no app binds it |
 | Arguments | **`content`**: the file, base64-encoded; **`mimeType`**: its media type. The file name is not passed |
 | Result | `{ content }`: the PDF, base64-encoded. Anything that is not a PDF counts as a failure |
-| Errors | throw, or return `{ error: true, status?, message }`. `413`, `415`, `429` and `503` keep their meaning for the caller; anything else is `PDF_CONVERSION_FAILED`. The message goes to the admin's test, not to users |
+| Errors | throw, or return `{ error: true, status?, message }`. iHub returns `413` as `PAYLOAD_TOO_LARGE`, `415` as `UNSUPPORTED_MEDIA_TYPE`, `429` and `503` as `SERVICE_UNAVAILABLE` (HTTP `503`), a timeout as `TIMEOUT` (HTTP `504`), and anything else as `PDF_CONVERSION_FAILED` (HTTP `502`). The message goes to the admin's test, not to users |
 | Access | runs while the installation is enabled, for every user who may open the file, whatever the groups grant |
 | Parallel calls | iHub does not limit them: the service queues, or refuses with `429` |
 
