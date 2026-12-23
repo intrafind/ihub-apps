@@ -101,6 +101,10 @@ describe('checks', () => {
     assert.deepEqual(warningsOf('1,000.5 kg', '1.000,5 kg'), []);
     assert.deepEqual(warningsOf('15 days', '51 Tage'), ['numbersDiffer']);
     assert.deepEqual(warningsOf('15.42 kg', '42,15 kg'), ['numbersDiffer']);
+    assert.deepEqual(warningsOf('At 2:30 price 15.42', 'Um 2:30 Preis 42,15'), ['numbersDiffer']);
+    assert.deepEqual(warningsOf('At 2:30 price 15.42', 'Preis 15,42 um 2.30 Uhr'), []);
+    assert.deepEqual(warningsOf('5-10 days, 1,000 users', '5 bis 10 Tage, 1.000 Nutzer'), []);
+    assert.deepEqual(warningsOf('5-10 days', '510 Tage'), ['numbersDiffer']);
     assert.deepEqual(warningsOf('Bis 1.3. um 2.30 Uhr', 'Until 3/1 at 2:30'), []);
     assert.deepEqual(warningsOf('On 3/1/2027 at 2:30', 'Am 1.3.2027 um 2.30'), []);
     assert.deepEqual(warningsOf('15 days', '16 Tage'), ['numbersDiffer']);

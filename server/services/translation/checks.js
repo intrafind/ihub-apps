@@ -25,20 +25,34 @@ const UNCHANGED_MIN_WORDS = 4;
 const isAddress = word => /^https?:\/\//i.test(word) || /^[^@]+@[^@]+\.[^@.]+$/.test(word);
 const inOrder = list => list.sort((a, b) => a.localeCompare(b));
 
-/** The groups of digits in a text, whatever stands between them. */
-const digitGroupsOf = text => inOrder(text.match(/\p{Nd}+/gu) || []).join(' ');
-/** The same with the separators inside a number removed: `1,000.5` and `1.000,5` are one number. */
-const numbersOf = text =>
-  digitGroupsOf(text.replace(/(?<=\p{Nd})[.,'’\u00A0\u202F](?=\p{Nd})/gu, ''));
-/** A date or a time: three groups of digits, or two around `/`, `:` or `-`. */
+/** Digits with what may stand between them in one number, date, time or range. */
+const NUMBER = /\p{Nd}+(?:[.,'’\u00A0\u202F/:-]\p{Nd}+)*/gu;
+/** A date, a time or a range: three groups of digits, or two around `/`, `:` or `-`. */
 const DATE_OR_TIME = /\p{Nd}(?:[/:-]\p{Nd}|[.,]\p{Nd}+[.,]\p{Nd})/u;
+/** `1,000.5` and `1.000,5` are one number. */
+const withoutSeparators = number => number.replace(/[.,'’\u00A0\u202F]/gu, '');
+/** The groups of digits in a list of numbers, whatever stands between them. */
+const digitGroupsOf = numbers => inOrder(numbers.join(' ').match(/\p{Nd}+/gu) || []).join(' ');
+
 /**
- * The same numbers. Only a date or a time may change the order of its groups
- * (`3/1/2027`, `1.3.2027`); `15.42` and `42.15` are different numbers.
+ * The same numbers, in any order in the text. Only a date, a time or a range may
+ * be written differently (`3/1/2027`, `1.3.2027`); `15.42` and `42.15` are
+ * different numbers.
  */
-const sameNumbers = (from, to) =>
-  numbersOf(from) === numbersOf(to) ||
-  ((DATE_OR_TIME.test(from) || DATE_OR_TIME.test(to)) && digitGroupsOf(from) === digitGroupsOf(to));
+function sameNumbers(from, to) {
+  const added = to.match(NUMBER) || [];
+  const missing = (from.match(NUMBER) || []).filter(number => {
+    const at = added.findIndex(other => withoutSeparators(other) === withoutSeparators(number));
+    if (at >= 0) added.splice(at, 1);
+    return at < 0;
+  });
+  const isDate = number => DATE_OR_TIME.test(number);
+  return (
+    digitGroupsOf(missing) === digitGroupsOf(added) &&
+    (missing.every(isDate) || added.every(isDate))
+  );
+}
+
 /** Web and e-mail addresses, without the punctuation of the sentence around them. */
 const addressesOf = text =>
   inOrder(
