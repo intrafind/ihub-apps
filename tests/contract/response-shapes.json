@@ -43,6 +43,17 @@
       "type": "string"
     }
   },
+  "GET /api/admin/agent-outages": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/admin/agents": {
     "status": 403,
     "shape": {
@@ -1174,6 +1185,7 @@
         "memoryEnabled": "boolean",
         "memoryMaxChars": "number",
         "minIntervalMinutes": "number",
+        "modelWaitHours": "number",
         "runRetentionDays": "number",
         "staggerMinutes": "number"
       },
@@ -1366,6 +1378,7 @@
         },
         "triggers": {
           "minIntervalMinutes": "number",
+          "modelWaitHours": "number",
           "webhookRunsPerHour": "number"
         }
       },
@@ -3702,6 +3715,7 @@
         "memoryEnabled": "boolean",
         "memoryMaxChars": "number",
         "minIntervalMinutes": "number",
+        "modelWaitHours": "number",
         "runRetentionDays": "number",
         "staggerMinutes": "number"
       },
@@ -6024,6 +6038,7 @@
         "memoryEnabled": "boolean",
         "memoryMaxChars": "number",
         "minIntervalMinutes": "number",
+        "modelWaitHours": "number",
         "runRetentionDays": "number",
         "staggerMinutes": "number"
       },
@@ -7497,6 +7512,7 @@
         "maxRunsPerTask": "number",
         "maxTasksPerUser": "number",
         "minIntervalMinutes": "number",
+        "modelWaitHours": "number",
         "runRetentionDays": "number",
         "staggerMinutes": "number"
       },

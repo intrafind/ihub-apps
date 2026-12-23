@@ -74,6 +74,7 @@ import { isOwnerSnapshotStale, resolveOwnerPrincipal } from './ownerPrincipal.js
 import { runLimitSettings } from '../../run/limits.js';
 import { checkTaskPrincipal, SCHEDULED_TASK_ORIGIN, SCHEDULED_TASK_SOURCE } from './taskPolicy.js';
 import { scheduledRunSeams } from './runSeams.js';
+import { outageOf, waitAfter, WAITING_FOR_MODEL } from './modelWait.js';
 import { approvalDisplayData } from '../../loop/seams/approvalSeam.js';
 import { resolveToolApproval } from '../../../utils/toolApproval.js';
 import { WITHHELD_IN_SCHEDULED_RUNS } from './toolGate.js';
@@ -96,6 +97,7 @@ import { isParkedApproval } from '../../run/seams/taintGate.js';
 import { withUsageAttribution } from '../../usage/usageAttribution.js';
 import { chatOnRunService, turnRunSpec } from '../../run/RunService.js';
 import { withScheduledTaskSpan } from '../../../telemetry/traces.js';
+import { recordModelWait } from '../../../telemetry/metrics.js';
 import { PARKED, releasesRun } from '../../run/jobs/abortCodes.js';
 
 const COMPONENT = 'ScheduledTaskExecution';
@@ -516,8 +518,11 @@ function endOfAbort(signal, cause, at) {
   return ['cancelled', reasonOf('ABORTED', said.message, at, { cause: said })];
 }
 
+/** A run that ended its turn and goes on later. */
+const OPEN_STATUSES = new Set(['awaiting_approval', WAITING_FOR_MODEL]);
+
 /** The closed set of `ihub.trigger.type` values on `scheduled_task.run`. */
-const SCHEDULED_TRIGGERS = new Set(['schedule', 'manual', 'catch_up', 'webhook']);
+const SCHEDULED_TRIGGERS = new Set(['schedule', 'manual', 'catch_up', 'webhook', 'restart']);
 
 /** A run's trigger as a span attribute value, `other` outside the closed set. */
 function scheduledTriggerOf(trigger) {
@@ -669,7 +674,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
         ...(memoryMarker ? { memory: memoryMarker } : {}),
         status,
         reason,
-        finishedAt: status === 'awaiting_approval' ? null : new Date(endedAt).toISOString(),
+        finishedAt: OPEN_STATUSES.has(status) ? null : new Date(endedAt).toISOString(),
         durationMs: stored.startedAt ? endedAt - Date.parse(stored.startedAt) : null
       };
     });
@@ -683,7 +688,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       return ended;
     }
     await repository.mutateTask(taskId, stored => {
-      if (stored.activeRun?.id !== runId && status !== 'awaiting_approval') {
+      if (stored.activeRun?.id !== runId && !OPEN_STATUSES.has(status)) {
         // The task moved on (deleted and re-created, or an admin intervened);
         // still record the last run.
         stored.lastRun = { ...stored.lastRun, id: runId, status };
@@ -740,6 +745,9 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
   });
   // Settled (cancelled) between the read and the start.
   if (!started) return run || null;
+  // The run this one took the place of; settled when it was planned, unless
+  // the server stopped in between.
+  if (run.supersedes) await endSupersededRun(taskId, run.supersedes, { repository, now });
   // The executor's abort reaches the turn through its chat, like a stop.
   const onAbort = () => {
     if (!run.chatId) return;
@@ -1076,7 +1084,15 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       allowedTools,
       approvedTools,
       onIntegrationIssue: issue => integrationIssues.push(issue),
-      raiseApproval: raiseApprovalOf
+      raiseApproval: raiseApprovalOf,
+      onMayChange: async () => {
+        if (run.mayHaveChanged) return;
+        run =
+          (await repository.mutateRun(taskId, runId, stored => ({
+            ...stored,
+            mayHaveChanged: true
+          }))) || run;
+      }
     });
 
     const messageId = crypto.randomUUID();
@@ -1100,7 +1116,10 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     // this ledger run only when it got that far (the run is marked running
     // before the turn is prepared).
     const questionKept =
-      resuming && (await chatHoldsQuestion(run.chatId, ledgerRunId, chatRepository));
+      (resuming && (await chatHoldsQuestion(run.chatId, ledgerRunId, chatRepository))) ||
+      // Tried before, and its model did not answer: the question is there.
+      (Boolean(run.waiting) &&
+        (await chatHoldsQuestion(run.chatId, run.ledgerRunIds || [], chatRepository)));
     const persistence = {
       repository: chatRepository,
       ownerId: chatOwner.ownerId,
@@ -1266,10 +1285,27 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     }
     if (outcome.status === 'error') {
       const info = outcome.errorInfo || {};
+      const outage = outageOf(outcome.error, prepared.model?.id, now());
+      const waiting = waitAfter(run, outage, { now: now(), waitHours: settings.modelWaitHours });
+      if (waiting) {
+        recordModelWait('waiting');
+        await clearUnseenAnswer(run.chatId);
+        return finish(
+          WAITING_FOR_MODEL,
+          reasonOf(
+            'WAITING_FOR_MODEL',
+            'The model does not answer. The run starts when it does',
+            now()
+          ),
+          { ledgerRunIds, usage: addUsage(run.usage), watched, outage, waiting }
+        );
+      }
+      if (outage && run.waiting) recordModelWait('expired');
       return finish(
         'failed',
         reasonOf(String(info.code || 'ERROR'), String(info.message || 'The run failed'), now()),
         {
+          ...(outage ? { outage } : {}),
           ledgerRunIds,
           usage: addUsage(run.usage),
           watched,
@@ -1355,16 +1391,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       // there was nothing new in it. Someone who asked to hear only about
       // changes should not see an unread dot for a run that had none.
       if (task.notify === 'changes' && composed.changed === false) {
-        await getChatRepository()
-          .clearUnseen(run.chatId)
-          .catch(error =>
-            logger.warn('Could not clear the unread mark of a run without changes', {
-              component: COMPONENT,
-              taskId,
-              runId,
-              error: error.message
-            })
-          );
+        await clearUnseenAnswer(run.chatId);
       }
     }
     // Only the end state: the answer stays in the owner's chat, out of the
@@ -1478,21 +1505,61 @@ const OWNER_GONE_CODES = new Set([
 ]);
 
 /**
+ * End a run that waited for its model because a newer run of the task takes its
+ * place. A run that ended already is left as it is.
+ *
+ * @param {string} taskId
+ * @param {string} runId
+ * @param {Object} [deps] - As {@link closeTaskRun}
+ * @returns {Promise<void>}
+ */
+export async function endSupersededRun(taskId, runId, deps = {}) {
+  const repository = deps.repository || getScheduledTaskRepository();
+  const run = await repository.getRun(taskId, runId);
+  if (!run || isFinalRunStatus(run.status)) return;
+  await closeTaskRun(
+    taskId,
+    runId,
+    {
+      status: 'skipped',
+      code: 'NEWER_RUN_WAITS',
+      message: 'The model did not answer, and a newer run took the place of this one'
+    },
+    { ...deps, repository }
+  );
+  recordModelWait('superseded');
+}
+
+/** Take the unread mark off a run's chat: nothing in it is new to the owner. */
+async function clearUnseenAnswer(chatId) {
+  await getChatRepository()
+    .clearUnseen(chatId)
+    .catch(error =>
+      logger.warn('Could not clear the unread mark of a scheduled run', {
+        component: COMPONENT,
+        chatId,
+        error: error.message
+      })
+    );
+}
+
+/**
  * Whether a run's chat holds the question of a ledger run already: a run
  * continued after a restart stores it again only when it does not. A chat
  * that cannot be read counts as one without it (the question is stored).
  *
  * @param {string|undefined} chatId
- * @param {string} ledgerRunId
+ * @param {string|string[]} ledgerRunId - Or several, one of which asked it
  * @param {{getMessages: Function}} [repository] - Default: the chat repository
  * @returns {Promise<boolean>}
  */
 export async function chatHoldsQuestion(chatId, ledgerRunId, repository = getChatRepository()) {
-  if (!chatId || !ledgerRunId) return false;
+  const asked = [ledgerRunId].flat().filter(Boolean);
+  if (!chatId || asked.length === 0) return false;
   try {
     const { messages } = await repository.getMessages(chatId);
     return (messages || []).some(
-      message => message?.role === 'user' && message.runId === ledgerRunId
+      message => message?.role === 'user' && asked.includes(message.runId)
     );
   } catch {
     return false;

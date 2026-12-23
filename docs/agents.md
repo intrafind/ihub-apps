@@ -633,6 +633,31 @@ You can change the numbers in `platform.json`. `0` switches a check off.
 `GET /api/admin/agent-health` returns the list and its figures. To be told by your monitoring, use
 the metrics and alert rules under [Telemetry](telemetry.md).
 
+### Start runs again after a model outage
+
+When a model does not answer, scheduled runs move to a backup model or wait. A run that waited too
+long, or that may not wait, fails. **Admin → Agents → Overview** then shows **Model outages** of the
+last 7 days, for all scheduled tasks, with or without an agent.
+
+![A model outage with the runs that failed, and the button that starts them again](assets/screenshots/agents-outages.png)
+
+1. Select **Start … runs again** next to the outage.
+2. Read which runs are left out, and select **Start again**.
+
+- **Each run starts from the beginning** when the model answers, a few at a time. It uses the current
+  rights and limits of its owner.
+- **Only the newest run of a task starts.** iHub leaves out a run when a later one worked, or when its
+  task or agent is paused.
+- **A run that may have changed something is never started again.** Its owner decides, on the page of
+  the task. The same goes for runs that another system started through a webhook.
+- **Nothing starts twice**, also when you select the button twice.
+
+The list counts runs and names no agent, task or person. `GET /api/admin/agent-outages` returns it,
+and `POST /api/admin/agent-outages/{outageId}/_restart` starts the runs. The audit log records it.
+
+What happens before a run fails: see
+[When the model does not answer](scheduled-tasks.md#when-the-model-does-not-answer).
+
 ### Pause one agent
 
 When an agent does something wrong, you can pause it without switching off all agents.

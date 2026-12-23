@@ -668,6 +668,18 @@ export function publicFailover(failover) {
 }
 
 /**
+ * Whether nobody asked for this turn right now (a schedule, a webhook, a
+ * follow-up). A program that calls iHub is not meant: it gets its answer.
+ *
+ * @param {Object} turn
+ * @returns {boolean}
+ */
+function startedByNobody(turn) {
+  const origin = turn.spec?.context?.origin;
+  return origin ? origin !== 'person' : Boolean(turn.user?.scheduledRun);
+}
+
+/**
  * The failover plan of a chat turn (`routing/failover.js`): null when failover
  * is off for the app or nothing could take over. A switch is recorded on the
  * turn, so the answer names the model that wrote it and why.
@@ -701,8 +713,9 @@ export function chatFailoverPlan(turn) {
     askOnly: turn.failover?.mode === 'ask' && !turn.routing,
     // Enforce mode: an approval or a way out never extends to a backup.
     level: turn.failoverLevel || null,
-    // "Every time in this chat": the person's choice on an earlier offer.
-    autoForChat: turn.failoverAuto === true,
+    // "Every time in this chat": the person's choice on an earlier offer. Where
+    // nobody is present there is nobody to ask, so `ask` switches on its own.
+    autoForChat: turn.failoverAuto === true || startedByNobody(turn),
     // Called once the model that took over answers, not when it is picked.
     onSwitch: ({ to, reason, mode }) => {
       turn.failover = {

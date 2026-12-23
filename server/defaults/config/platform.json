@@ -618,6 +618,7 @@
     "catchUpWindowHours": 24,
     "maxConsecutiveFailures": 3,
     "approvalTimeoutHours": 24,
+    "modelWaitHours": 24,
     "runRetentionDays": 90,
     "maxRunsPerTask": 0,
     "maxRunChatsPerTask": 20,

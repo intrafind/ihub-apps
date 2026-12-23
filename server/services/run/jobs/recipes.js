@@ -91,6 +91,7 @@ export function outcomeOfTaskRun(run) {
       }
     };
   }
+  if (run.status === 'waiting_for_model') return { wait: { kind: 'model' } };
   const state = RUN_STATE[run.status];
   if (!state) return { state: 'cancelled', code: 'NOT_STARTED' };
   return {

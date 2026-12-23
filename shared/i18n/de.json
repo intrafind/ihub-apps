@@ -7854,7 +7854,8 @@
         "trigger": {
           "schedule": "Zeitplan",
           "manual": "Manuell",
-          "catch-up": "Nachgeholt"
+          "catch-up": "Nachgeholt",
+          "restart": "Nach einem Modellausfall"
         },
         "calls": {
           "time": "Zeit",
@@ -8365,7 +8366,8 @@
         "memoryEnabled": "Notizen zwischen Läufen erlauben",
         "memoryMaxChars": "Längste Notizen (Zeichen)",
         "maxHistoryReadChars": "Längste frühere Antwort, die ein Lauf lesen darf (Zeichen)",
-        "maxRunsPerTask": "Höchstens so viele Läufe pro Aufgabe behalten"
+        "maxRunsPerTask": "Höchstens so viele Läufe pro Aufgabe behalten",
+        "modelWaitHours": "Auf ein ausgefallenes Modell warten (Stunden, 0 = nicht warten)"
       },
       "memory": {
         "summary": "{{chars}} Zeichen · v{{version}} · {{updatedAt}}",
@@ -12372,6 +12374,46 @@
           "ownerNamed": "Besitzer: {{name}}",
           "asked": "Die gefragte Person"
         }
+      },
+      "outages": {
+        "title": "Modellausfälle",
+        "intro": "Ein Modell hat nicht geantwortet, und geplante Läufe wurden beendet. Die letzten 7 Tage.",
+        "loadError": "Die Modellausfälle konnten nicht geladen werden",
+        "period": "{{from}} bis {{to}}",
+        "columns": {
+          "runs": "Läufe",
+          "restart": "Erneut starten"
+        },
+        "failed_one": "{{count}} Lauf fehlgeschlagen",
+        "failed_other": "{{count}} Läufe fehlgeschlagen",
+        "waiting_one": "{{count}} Lauf wartet und startet von selbst",
+        "waiting_other": "{{count}} Läufe warten und starten von selbst",
+        "restart_one": "{{count}} Lauf erneut starten",
+        "restart_other": "{{count}} Läufe erneut starten",
+        "nothing": "Nichts zu starten",
+        "leftOut": {
+          "may_have_changed_one": "{{count}} hat vielleicht etwas geändert. Der Besitzer entscheidet.",
+          "may_have_changed_other": "{{count}} haben vielleicht etwas geändert. Die Besitzer entscheiden.",
+          "newer_run_one": "{{count}} ist älter als ein anderer fehlgeschlagener Lauf der Aufgabe.",
+          "newer_run_other": "{{count}} sind älter als ein anderer fehlgeschlagener Lauf ihrer Aufgabe.",
+          "later_success_one": "Auf {{count}} folgte ein erfolgreicher Lauf.",
+          "later_success_other": "Auf {{count}} folgte ein erfolgreicher Lauf.",
+          "already_restarted_one": "{{count}} wurde bereits erneut gestartet.",
+          "already_restarted_other": "{{count}} wurden bereits erneut gestartet.",
+          "not_active_one": "{{count}} gehört zu einer pausierten Aufgabe oder einem pausierten Agenten.",
+          "not_active_other": "{{count}} gehören zu pausierten Aufgaben oder Agenten.",
+          "busy_one": "{{count}} gehört zu einer Aufgabe, die bereits läuft oder wartet.",
+          "busy_other": "{{count}} gehören zu Aufgaben, die bereits laufen oder warten."
+        },
+        "confirm": {
+          "title_one": "{{count}} Lauf mit {{model}} erneut starten?",
+          "title_other": "{{count}} Läufe mit {{model}} erneut starten?",
+          "text": "Jeder Lauf beginnt von vorn, sobald das Modell antwortet, immer nur wenige gleichzeitig. Es gelten die heutigen Rechte und Limits des Besitzers.",
+          "button": "Erneut starten",
+          "leavesOut": "Diese Läufe werden nicht gestartet:"
+        },
+        "done_one": "{{count}} Lauf startet, sobald das Modell antwortet.",
+        "done_other": "{{count}} Läufe starten, sobald das Modell antwortet."
       }
     },
     "agentEditor": {
@@ -15949,7 +15991,8 @@
       "catchUp": "Nachgeholt",
       "manual": "Manuell",
       "schedule": "Geplant",
-      "webhook": "Webhook"
+      "webhook": "Webhook",
+      "restart": "Nach einem Modellausfall"
     },
     "unseen": "{{count}} neu",
     "variables": {
@@ -16001,7 +16044,10 @@
       "TOO_MANY_APPROVALS": "Der Lauf hat zu oft um Freigabe gebeten",
       "TOO_MANY_FAILURES": "Nach zu vielen fehlgeschlagenen Läufen in Folge pausiert",
       "TOO_MANY_WAITING": "Sie hatten so viele Läufe, die auf eine Freigabe warten, wie erlaubt sind, daher wurde dieser Lauf beendet, als er um Freigabe bat",
-      "TOOL_NOT_AVAILABLE": "Die App bietet ein Tool dieser Aufgabe nicht mehr an"
+      "TOOL_NOT_AVAILABLE": "Die App bietet ein Tool dieser Aufgabe nicht mehr an",
+      "WAITING_FOR_MODEL": "Das Modell antwortet nicht. Der Lauf startet von selbst, sobald es antwortet",
+      "MODEL_WAIT_EXPIRED": "Das Modell hat nicht innerhalb der Zeit geantwortet, die der Lauf warten darf",
+      "NEWER_RUN_WAITS": "Das Modell hat nicht geantwortet, und ein neuerer Lauf hat diesen ersetzt"
     },
     "memory": {
       "title": "Notizen",
@@ -17910,7 +17956,8 @@
     "stalled": "Kein Fortschritt",
     "stalledSince": "Kein Fortschritt seit {{time}}",
     "paused": "Angehalten",
-    "skipped": "Übersprungen"
+    "skipped": "Übersprungen",
+    "waitingForModel": "Wartet auf das Modell"
   },
   "toast": {
     "region": "Benachrichtigungen",

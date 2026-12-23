@@ -7297,7 +7297,8 @@
         "trigger": {
           "schedule": "On schedule",
           "manual": "Run now",
-          "catch-up": "Catch-up"
+          "catch-up": "Catch-up",
+          "restart": "After a model outage"
         },
         "calls": {
           "time": "Time",
@@ -7808,7 +7809,8 @@
         "memoryEnabled": "Allow notes between runs",
         "memoryMaxChars": "Longest notes (characters)",
         "maxHistoryReadChars": "Longest earlier answer a run may read (characters)",
-        "maxRunsPerTask": "Keep at most this many runs per task"
+        "maxRunsPerTask": "Keep at most this many runs per task",
+        "modelWaitHours": "Wait for a model that is down (hours, 0 = do not wait)"
       },
       "memory": {
         "summary": "{{chars}} chars · v{{version}} · {{updatedAt}}",
@@ -11815,6 +11817,46 @@
           "ownerNamed": "Owner: {{name}}",
           "asked": "The person who was asked"
         }
+      },
+      "outages": {
+        "title": "Model outages",
+        "intro": "A model did not answer, and scheduled runs stopped. The last 7 days.",
+        "loadError": "Could not load the model outages",
+        "period": "{{from}} to {{to}}",
+        "columns": {
+          "runs": "Runs",
+          "restart": "Start again"
+        },
+        "failed_one": "{{count}} run failed",
+        "failed_other": "{{count}} runs failed",
+        "waiting_one": "{{count}} run waits and starts by itself",
+        "waiting_other": "{{count}} runs wait and start by themselves",
+        "restart_one": "Start {{count}} run again",
+        "restart_other": "Start {{count}} runs again",
+        "nothing": "Nothing to start",
+        "leftOut": {
+          "may_have_changed_one": "{{count}} may have changed something. Its owner decides.",
+          "may_have_changed_other": "{{count}} may have changed something. Their owners decide.",
+          "newer_run_one": "{{count}} is older than another failed run of its task.",
+          "newer_run_other": "{{count}} are older than another failed run of their task.",
+          "later_success_one": "{{count}} was followed by a run that worked.",
+          "later_success_other": "{{count}} were followed by a run that worked.",
+          "already_restarted_one": "{{count}} was already started again.",
+          "already_restarted_other": "{{count}} were already started again.",
+          "not_active_one": "{{count}} belongs to a paused task or agent.",
+          "not_active_other": "{{count}} belong to a paused task or agent.",
+          "busy_one": "{{count}} belongs to a task that already runs or waits.",
+          "busy_other": "{{count}} belong to a task that already runs or waits."
+        },
+        "confirm": {
+          "title_one": "Start {{count}} run on {{model}} again?",
+          "title_other": "Start {{count}} runs on {{model}} again?",
+          "text": "Each run starts from the beginning when the model answers, a few at a time. It uses the current rights and limits of its owner.",
+          "button": "Start again",
+          "leavesOut": "These runs are not started:"
+        },
+        "done_one": "{{count}} run starts when the model answers.",
+        "done_other": "{{count}} runs start when the model answers."
       }
     },
     "agentEditor": {
@@ -15842,7 +15884,8 @@
       "schedule": "Scheduled",
       "manual": "Manual",
       "catchUp": "Catch-up",
-      "webhook": "Webhook"
+      "webhook": "Webhook",
+      "restart": "After a model outage"
     },
     "toast": {
       "failed": "failed",
@@ -16002,7 +16045,10 @@
       "TOO_MANY_APPROVALS": "The run asked for approval too many times",
       "TOO_MANY_FAILURES": "Paused after too many failed runs in a row",
       "TOO_MANY_WAITING": "You had as many runs waiting for approval as allowed, so this run was ended when it asked for approval",
-      "TOOL_NOT_AVAILABLE": "The app no longer offers a tool this task uses"
+      "TOOL_NOT_AVAILABLE": "The app no longer offers a tool this task uses",
+      "WAITING_FOR_MODEL": "The model does not answer. The run starts by itself when it does",
+      "MODEL_WAIT_EXPIRED": "The model did not answer in the time the run may wait",
+      "NEWER_RUN_WAITS": "The model did not answer, and a newer run took the place of this one"
     },
     "memory": {
       "title": "Notes",
@@ -17911,7 +17957,8 @@
     "stalled": "No progress",
     "stalledSince": "No progress since {{time}}",
     "paused": "Paused",
-    "skipped": "Skipped"
+    "skipped": "Skipped",
+    "waitingForModel": "Waiting for the model"
   },
   "toast": {
     "region": "Notifications",

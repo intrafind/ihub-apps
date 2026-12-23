@@ -45,10 +45,10 @@ export default function ScheduledRunBanner({ origin, onRunChanged }) {
   }, [available, load]);
 
   // Follow a run that is still going (queued after an approval, or running),
-  // and — more slowly — one waiting for an approval: it may be answered on the
-  // task page or in another tab, or time out.
+  // and — more slowly — one waiting for an approval (it may be answered on the
+  // task page or in another tab, or time out) or for its model.
   const active = run && ACTIVE_STATUSES.has(run.status);
-  const waiting = run?.status === 'awaiting_approval';
+  const waiting = run?.status === 'awaiting_approval' || run?.status === 'waiting_for_model';
   useEffect(() => {
     if (!active && !waiting) return undefined;
     const id = setInterval(load, active ? ACTIVE_POLL_MS : WAITING_POLL_MS);
@@ -103,6 +103,11 @@ function ApprovalNote({ run, origin, onAnswered }) {
   return <ApprovalControls taskId={origin.taskId} run={run} compact onAnswered={onAnswered} />;
 }
 
+function WaitingForModelNote({ run }) {
+  const { t } = useTranslation();
+  return <p className="text-gray-700 dark:text-gray-300">{reasonText(t, run.reason)}</p>;
+}
+
 function FailedNote({ run }) {
   const { t } = useTranslation();
   if (!run.reason?.message) return null;
@@ -120,6 +125,7 @@ function CancelledNote({ run }) {
 
 const RUN_NOTES = {
   awaiting_approval: ApprovalNote,
+  waiting_for_model: WaitingForModelNote,
   failed: FailedNote,
   cancelled: CancelledNote
 };

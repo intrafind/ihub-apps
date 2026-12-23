@@ -179,7 +179,8 @@ export function RunTriggerLabel({ trigger }) {
     schedule: t('scheduledTasks.trigger.schedule', 'Scheduled'),
     manual: t('scheduledTasks.trigger.manual', 'Manual'),
     'catch-up': t('scheduledTasks.trigger.catchUp', 'Catch-up'),
-    webhook: t('scheduledTasks.trigger.webhook', 'Webhook')
+    webhook: t('scheduledTasks.trigger.webhook', 'Webhook'),
+    restart: t('scheduledTasks.trigger.restart', 'After a model outage')
   };
   return <span>{labels[trigger] || trigger}</span>;
 }

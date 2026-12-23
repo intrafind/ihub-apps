@@ -9,6 +9,8 @@ const mockApi = {
   fetchAllAgents: jest.fn(),
   fetchAgentOverview: jest.fn(),
   fetchAgentHealth: jest.fn(),
+  fetchModelOutages: jest.fn(),
+  restartModelOutage: jest.fn(),
   withdrawAgentConsent: jest.fn(),
   resumeAgent: jest.fn(),
   fetchAgentChanges: jest.fn(),
@@ -114,6 +116,7 @@ beforeEach(() => {
   mockApi.fetchAgentChanges.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchProvidedAgents.mockResolvedValue([]);
   mockApi.fetchAgentHealth.mockResolvedValue({ items: [], nextCursor: null, figures: FIGURES });
+  mockApi.fetchModelOutages.mockResolvedValue({ items: [], nextCursor: null });
 });
 
 test('lists every agent with its owner, state and reach', async () => {
@@ -215,4 +218,42 @@ test('the page of an agent starts with its problems', async () => {
   const list = within(screen.getByTestId('agent-problems'));
   expect(list.getByText('Failing repeatedly')).toBeTruthy();
   expect(list.getByText(/Who can solve it: The owner/)).toBeTruthy();
+});
+
+test('shows a model outage and starts its runs again after a confirmation', async () => {
+  mockApi.fetchAllAgents.mockResolvedValue({ items: [], nextCursor: null, counts: COUNTS });
+  const outage = {
+    id: 'out-1',
+    modelId: 'm',
+    modelName: 'Main model',
+    startedAt: '2026-12-02T08:00:00.000Z',
+    lastFailureAt: '2026-12-02T09:00:00.000Z',
+    failed: 4,
+    waiting: 1,
+    restartable: 2,
+    leftOut: { may_have_changed: 1, newer_run: 1 }
+  };
+  mockApi.fetchModelOutages.mockResolvedValue({ items: [outage], nextCursor: null });
+  mockApi.restartModelOutage.mockResolvedValue({ started: 2, leftOut: {} });
+  await open('/admin/agents');
+  const panel = screen.getByTestId('model-outages');
+  expect(within(panel).getByText('4 runs failed · 1 run waits and starts by itself')).toBeTruthy();
+  expect(within(panel).getByText('1 may have changed something. Its owner decides.')).toBeTruthy();
+  await act(async () => fireEvent.click(within(panel).getByText('Start 2 runs again')));
+  expect(mockApi.restartModelOutage).not.toHaveBeenCalled();
+  expect(screen.getByText('Start 2 runs on Main model again?')).toBeTruthy();
+  mockApi.fetchModelOutages.mockResolvedValue({
+    items: [{ ...outage, restartable: 0, leftOut: { already_restarted: 2 } }],
+    nextCursor: null
+  });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start again' })));
+  expect(mockApi.restartModelOutage).toHaveBeenCalledWith('out-1');
+  expect(within(panel).getByText('2 runs start when the model answers.')).toBeTruthy();
+  expect(within(panel).getByText('Nothing to start')).toBeTruthy();
+});
+
+test('says nothing about outages when there was none', async () => {
+  mockApi.fetchAllAgents.mockResolvedValue({ items: [], nextCursor: null, counts: COUNTS });
+  await open('/admin/agents');
+  expect(screen.queryByTestId('model-outages')).toBeNull();
 });

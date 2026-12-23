@@ -148,6 +148,7 @@ import { getRunExecutor, SHUTTING_DOWN } from '../../run/jobs/RunExecutor.js';
 import { scheduledActsAs } from '../../agents/runAgent.js';
 import { pauseRefusalOf } from '../../agents/agentPause.js';
 import { scheduledRunSpec } from '../../run/jobs/recipes.js';
+import { WAITING_FOR_MODEL } from './modelWait.js';
 import { refreshTaskOwners } from '../../run/principalRefresh.js';
 import { isParkedApproval } from '../../run/seams/taintGate.js';
 
@@ -1279,14 +1280,26 @@ export async function requestRun(user, taskId) {
         stored.statusReason?.message || 'This task is disabled and cannot run'
       );
     }
-    if (stored.activeRun) {
+    // A run that waits for its model gives way: the owner wants one now.
+    const waits = stored.activeRun?.status === WAITING_FOR_MODEL ? stored.activeRun.id : null;
+    if (stored.activeRun && !waits) {
       throw new ServiceError('RUN_IN_PROGRESS', 'The task is already running');
     }
-    queued = newRunDocument(stored, { trigger: 'manual', status: 'queued', now });
+    queued = newRunDocument(stored, {
+      trigger: 'manual',
+      status: 'queued',
+      now,
+      extra: waits ? { supersedes: waits } : {}
+    });
     attachQueuedRun(stored, queued);
     return stored;
   });
   await repository.putRun(queued);
+  if (queued.supersedes) {
+    const { endSupersededRun } = await import('./taskExecution.js');
+    await endSupersededRun(taskId, queued.supersedes);
+    await endWaitingJob(taskId, queued.supersedes, 'NEWER_RUN_WAITS');
+  }
   // Admitted by the run executor now, so a run over the owner's quota is
   // refused here (429) rather than queued; without an executor in this
   // process the scheduler owner submits it at its next tick.
