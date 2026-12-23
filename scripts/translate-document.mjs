@@ -19,7 +19,7 @@
  * The calls are recorded in the usage reports without a user, so no personal
  * limit applies. The script sends no traces or metrics.
  */
-import { readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { open, readFile, realpath, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
   formatNumber,
@@ -82,8 +82,10 @@ const isSameFile = async (a, b) =>
 /** Write the whole file or nothing. */
 async function writeWhole(file, data) {
   const partial = `${file}.${process.pid}.part`;
+  // `wx`: never write through a link that somebody put there.
+  const handle = await open(partial, 'wx');
   try {
-    await writeFile(partial, data);
+    await handle.writeFile(data).finally(() => handle.close());
     await rename(partial, file);
   } catch (error) {
     await rm(partial, { force: true });

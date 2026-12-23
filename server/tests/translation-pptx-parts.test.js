@@ -174,6 +174,38 @@ describe('charts', () => {
     assert.match(await partOf(result.buffer, CHART), /<c:v>Vorjahr<\/c:v>/);
   });
 
+  it('keeps the names of both charts in an Excel file that two share', async () => {
+    const zip = await JSZip.loadAsync(await chartDeck(await workbook()));
+    const chart = await zip.file(CHART).async('string');
+    const [first, second] = chart.match(/<c:ser>.*?<\/c:ser>/g);
+    const slideRels = 'ppt/slides/_rels/slide1.xml.rels';
+    const rels = await zip.file(slideRels).async('string');
+    zip.file(CHART, chart.replace(second, ''));
+    zip.file('ppt/charts/chart2.xml', chart.replace(first, ''));
+    zip.file(
+      'ppt/charts/_rels/chart2.xml.rels',
+      await zip.file('ppt/charts/_rels/chart1.xml.rels').async('string')
+    );
+    zip.file(
+      slideRels,
+      rels.replace(
+        '</Relationships>',
+        `<Relationship Id="c2" Type="${R}/chart" Target="../charts/chart2.xml"/></Relationships>`
+      )
+    );
+    const result = await translate(await zip.generateAsync({ type: 'nodebuffer' }), WORDS);
+    const sheet = await partOf(await bookOf(result.buffer), 'xl/worksheets/sheet1.xml');
+    assert.match(sheet, />Vorjahr<.*>Planung</);
+  });
+
+  it('translates the name of a series that was typed, not taken from a cell', async () => {
+    const inside = '<c:ser><c:tx><c:v>Forecast</c:v></c:tx></c:ser>';
+    const result = await translate(await chartDeck(null, { link: false, inside }), {
+      Forecast: 'Prognose'
+    });
+    assert.match(await partOf(result.buffer, CHART), /<c:tx><c:v>Prognose<\/c:v>/);
+  });
+
   const unsafe = {
     'is linked': [null, { external: true }],
     'cannot be read': [Buffer.from('not a file')],
@@ -284,6 +316,24 @@ describe('smaller text', () => {
     assert.ok(sizes[0] >= 1600 && sizes[0] < 2000, String(sizes));
   });
 
+  it('makes the larger text smaller when a paragraph starts with a small one', async () => {
+    const box = shape({
+      at: [40, 40, 330, 58],
+      paragraphs: [
+        `<a:p>${run('A ', ' sz="900"')}${run('Short', ' sz="2000"')}<a:endParaRPr sz="900"/></a:p>`
+      ]
+    });
+    const deck = await presentation([[box]]);
+    const [{ source }] = (await readPptx(deck)).segments;
+    const { buffer, findings } = await translate(deck, { [source]: source.replace('Short', LONG) });
+    const xml = await partOf(buffer, 'ppt/slides/slide1.xml');
+    const sizes = [...xml.matchAll(/ sz="(\d+)"/g)].map(match => Number(match[1]));
+    assert.equal(findings[0].code, 'textSmaller');
+    assert.equal(sizes[0], 900);
+    assert.ok(sizes[1] >= 1600 && sizes[1] < 2000, String(sizes));
+    assert.equal(sizes[2], 900);
+  });
+
   it('stops at 80 percent, and at 10 points', async () => {
     const large = await sizesOf(' sz="1900"', [40, 40, 100, 30]);
     assert.equal(large.sizes[0], 1550);
@@ -299,4 +349,17 @@ describe('smaller text', () => {
       ['textTooLong']
     );
   });
+});
+
+it('sets the language of a text that has no properties of its own', async () => {
+  const box = shape({ paragraphs: ['<a:p><a:r><a:t>Hello</a:t></a:r></a:p>'] });
+  const { buffer } = await translate(
+    await presentation([[box]]),
+    { Hello: 'Hallo' },
+    { language: 'de-DE' }
+  );
+  assert.match(
+    await partOf(buffer, 'ppt/slides/slide1.xml'),
+    /<a:r><a:rPr lang="de-DE"\/><a:t>Hallo</
+  );
 });

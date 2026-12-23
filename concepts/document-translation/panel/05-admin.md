@@ -16,7 +16,7 @@ I run iHub for a mid-size company. I have about two hours a week for it. I do no
 
 Time: about 30 minutes without the renderer (guess).
 
-1. **Admin → Models**: have one chat model with **structured output** and a large enough **Max output tokens**. Select **Test**.
+1. **Admin → Models**: have one chat model with a large enough **Max output tokens**. Select **Test**.
 2. **Admin → Features → Document translation** (preview): turn on. No restart.
 3. **Admin → Integrations → Document renderer** (optional): install, enter the service address, select **Test connection**. Without it there is no picture review, only the fit check. The page says so.
 4. **Admin → Customization → Glossaries** (proposed, optional): **New glossary**, import the CSV.
@@ -58,10 +58,10 @@ Notes:
 | Setting | Where in the admin | Key | Default | Bounds | Why |
 | --- | --- | --- | --- | --- | --- |
 | Feature | **Features** | `features.documentTranslation` | off (preview) | on, off | The main switch |
-| Delete translations after | **Limits & retention → Retention** | `retentionHours` | 72 | 1–336 | Work started on Friday must survive the weekend; 24 hours does not |
+| Delete translations after | **Limits & retention → Retention** | `retentionHours` | 168 | 1–336 | Work started on Friday must survive the weekend; 24 hours does not |
 | Longest translation | **Limits & retention → Runs** | `maxJobMinutes` | 120 | 10–480 | An answer may take 60 minutes, at most 120 (`runLimitsSchema.js`); a long file on a local model needs its own limit |
-| Translations at the same time | same | `maxConcurrentJobs` | 2 | 1–20 | One per person inside this. The others wait and see their place |
-| Model calls at once per translation | same | `callsPerJob` | 3 | 1–10 | One 200-page file must not slow down everybody's chat |
+| Translations at the same time | same | `maxConcurrentJobs` | 4 | 1–20 | One per person inside this. The others wait and see their place |
+| Model calls at once per translation | same | `callsPerJob` | 2 | 1–10 | One 200-page file must not slow down everybody's chat |
 | Document renderer | **Integrations** | installation `document-renderer` | not installed | on, off | Installed and on means used. No second switch |
 
 The values belong in `server/services/limits/limitCatalog.js`, so the page, the API, the audit log and the checks come with it. They apply to the next job without a restart. Files count against **Files per person** and **All uploaded files**, which exist (`uploads.quotas.*`). No new storage setting.
@@ -117,8 +117,7 @@ The values belong in `server/services/limits/limitCatalog.js`, so the page, the 
     "maxJobMinutes": 120,
     "maxConcurrentJobs": 4,
     "callsPerJob": 2
-  },
-  "ssl": { "ignoreInvalidCertificates": true, "domainWhitelist": ["renderer.example.internal"] }
+  }
 }
 ```
 
@@ -126,11 +125,11 @@ The values belong in `server/services/limits/limitCatalog.js`, so the page, the 
 { "documentTranslation": true }
 ```
 
-The `ssl` block is needed only when the renderer has a certificate of a private CA. The renderer's address is an install value of the integration (`serviceUrl`, `authorizationRef`, `timeoutMs`), as for OCR. An address such as `localhost` also needs `ssrf.allowedHosts`.
+When the renderer has a certificate of a private CA, add that CA to the trust store of the system or name it in `NODE_EXTRA_CA_CERTS`. Do not turn the check of certificates off for its host. The renderer's address is an install value of the integration (`serviceUrl`, `authorizationRef`, `timeoutMs`), as for OCR. An address such as `localhost` also needs `ssrf.allowedHosts`.
 
 ## 5. Choosing a model and testing it
 
-**Needs:** structured output, long output, good target languages. No tools, no thinking (it costs tokens and rarely helps here; guess). The editor lists only models with structured output and says why others are missing. Next to the model it shows where the text goes: **Internal**, **External** or **Not stated**, from `dataHandling.hosting` (`docs/model-routing.md:429-430`). It is a warning, not a lock.
+**Needs:** long output, good target languages. No tools, no thinking (it costs tokens and rarely helps here; guess). The texts go to the model in tags, so structured output is not needed. Next to the model the editor shows where the text goes: **Internal**, **External** or **Not stated**, from `dataHandling.hosting` (`docs/model-routing.md:429-430`). It is a warning, not a lock.
 
 **Two checks, for two questions:**
 
@@ -180,7 +179,7 @@ iHub;;;yes;yes;product name
 | Question | Answer the product must give |
 | --- | --- |
 | Where does the text go? | To iHub, to the app's model, and as a file to the renderer if installed. Shown on the upload screen with the model's name |
-| How long is it kept? | 72 hours from the end of the job, or until the person selects **Delete now**. This covers original, translation, page pictures, segments and own terms |
+| How long is it kept? | 168 hours (7 days) from the end of the job, or until the person selects **Delete now**. This covers original, translation, page pictures, segments and own terms |
 | What stays? | One usage record per call and job facts, without text, file name or terms |
 | What can admins see? | Job id, person, app, model, file type, word count, times, state, error code, number of findings. **No text, no file name, no download** |
 | Is it in the backup? | It must not be. The export walks through the `contents` directory (`server/routes/admin/backup.js:316-321`), so job files need an explicit exclusion, with a test |

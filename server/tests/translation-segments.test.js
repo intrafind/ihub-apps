@@ -39,6 +39,27 @@ function modelWith(change, wrap = answer => answer) {
 const translate = (segments, model) =>
   translateSegments(segments, { targetLanguage: 'de', complete: model.complete });
 
+describe('a model with a small context window', () => {
+  it('sends smaller groups, and keeps the text that is too long on its own', async () => {
+    const model = modelWith(text => `DE ${text}`);
+    const complete = async request => {
+      if (request.messages.at(-1).content.includes('endless')) {
+        throw Object.assign(new Error('too long'), { code: 'CONTEXT_WINDOW_EXCEEDED' });
+      }
+      return model.complete(request);
+    };
+    // Far from each other, so the long text is not sent along as context.
+    const others = Array.from({ length: 12 }, (_, index) => `Text number ${index + 1}`);
+    const result = await translate(segmentsOf(...others, 'endless'), { complete });
+    assert.equal(result.translations.get(1), 'DE Text number 1');
+    assert.equal(result.translations.has(13), false);
+    assert.deepEqual(
+      result.findings.filter(({ id }) => id === 13).map(({ code }) => code),
+      ['untranslated']
+    );
+  });
+});
+
 describe('grouping', () => {
   it('keeps every text once, in order, and slides together', () => {
     const items = Array.from({ length: 130 }, (_, i) => ({

@@ -168,8 +168,13 @@ export function readParagraph(paragraph) {
 }
 
 function setLanguage(run, language) {
-  const props = firstChild(run, 'rPr');
-  if (props && language) props.setAttribute('lang', language);
+  if (!language) return;
+  let props = firstChild(run, 'rPr');
+  if (!props) {
+    props = run.ownerDocument.createElementNS(NS.a, 'a:rPr');
+    run.insertBefore(props, run.firstChild);
+  }
+  props.setAttribute('lang', language);
 }
 
 function runLike(piece, text, language) {

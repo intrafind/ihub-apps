@@ -246,6 +246,7 @@ function paragraphsOf(
       fontScale,
       runs,
       size,
+      endSize: empty.size,
       family: empty.family,
       indent: (attribute('marL') || 0) / EMU_PER_POINT,
       linePoints: line.points,
@@ -263,7 +264,7 @@ function paragraphsOf(
  * @param {Object[]} paragraphs - Measured with `styles.shrink`.
  */
 export function writeSizes(paragraphs) {
-  for (const { element, fontScale, runs, size } of paragraphs) {
+  for (const { element, fontScale, runs, endSize } of paragraphs) {
     const setSize = (props, points) =>
       props.setAttribute('sz', String(Math.round((points / fontScale) * 100)));
     const create = name => element.ownerDocument.createElementNS(NS.a, `a:${name}`);
@@ -280,7 +281,7 @@ export function writeSizes(paragraphs) {
       end = create('endParaRPr');
       element.appendChild(end);
     }
-    if (end) setSize(end, size);
+    if (end) setSize(end, endSize);
   }
 }
 
