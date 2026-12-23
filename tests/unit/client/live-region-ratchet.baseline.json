@@ -234,7 +234,7 @@
   "client/src/features/workflows/editor/panels/forms/StartForm.jsx": 1,
   "client/src/features/workflows/pages/MyExecutionsTab.jsx": 1,
   "client/src/features/workflows/pages/WorkflowExecutionPage.jsx": 1,
-  "client/src/features/workspace/components/SourceDetail.jsx": 3,
+  "client/src/features/workspace/components/SourceDetail.jsx": 2,
   "client/src/features/workspace/components/WorkspacePane.jsx": 2,
   "client/src/shared/components/AppSidebar.jsx": 3,
   "client/src/shared/components/ConfirmDialog.jsx": 2,

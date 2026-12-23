@@ -325,7 +325,8 @@ describe('the download name of the full preview (I3)', () => {
       kind: 'document',
       ref: { id: hit.documentId, scope: 'contracts' },
       fileName: PAGE1.items[1].fileName,
-      title: PAGE1.items[1].title
+      title: PAGE1.items[1].title,
+      url: PAGE1.items[1].deepLink
     });
   });
 });

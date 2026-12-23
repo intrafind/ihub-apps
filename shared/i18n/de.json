@@ -14547,7 +14547,19 @@
     "zoomOut": "Verkleinern",
     "highlight": "Markieren",
     "allPassages": "Alle",
-    "loadFailed": "Dokument konnte nicht geladen werden: {{error}}"
+    "extractedText": "Extrahierter Text",
+    "unavailable": {
+      "title": "Keine Vorschau verfügbar",
+      "tooLarge": "Das Dokument ist zu groß für eine Vorschau.",
+      "unsupported": "Für diesen Dateityp gibt es keine Vorschau.",
+      "noAccess": "Sie dürfen dieses Dokument nicht öffnen, oder das Quellsystem verlangt eine Anmeldung.",
+      "notFound": "Das Dokument wurde nicht gefunden. Vielleicht wurde es verschoben oder gelöscht.",
+      "temporary": "Die Vorschau ist gerade nicht verfügbar.",
+      "failed": "Die Vorschau konnte nicht erstellt werden.",
+      "showingText": "Sie sehen stattdessen den extrahierten Text.",
+      "retry": "Erneut versuchen",
+      "openOriginal": "Original öffnen"
+    }
   },
   "searchSummary": {
     "searchedFor": "Gesucht nach",
@@ -17361,7 +17373,6 @@
     "viewMode": "Ansicht",
     "copyAsMarkdown": "Als Markdown kopieren",
     "copyMenu": "Weitere Kopier- und Download-Optionen",
-    "downloadOriginal": "Original herunterladen",
     "downloadZip": ".zip herunterladen",
     "emptyFiles": "Noch keine Dateien. Dateien, die der Assistent erstellt oder die Sie hochladen, erscheinen hier.",
     "emptySources": "Noch keine Quellen. Dokumente, die eine Antwort zitiert, erscheinen hier.",
@@ -17373,7 +17384,6 @@
     "openInSourceSystem": "Im Quellsystem öffnen",
     "passagePosition": "Textstelle {{current}} von {{total}}",
     "passages": "Textstellen",
-    "previewFailed": "Vorschau konnte nicht geladen werden",
     "quoted": "Ins Eingabefeld übernommen",
     "regionLabel": "Arbeitsbereich: {{title}}",
     "resize": "Arbeitsbereich in der Breite ändern",

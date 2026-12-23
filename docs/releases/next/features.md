@@ -948,6 +948,22 @@ documents match now and the top 5, lets you choose how many of the best document
 
 **Learn more:** [Projects → Saved iFinder searches](../../projects.md#saved-ifinder-searches)
 
+## iFinder: a document without a preview shows its text
+
+**For:** users · **Available:** on by default
+
+When iFinder cannot create a preview of a document or web page, you now see its text, with the
+cited passages highlighted. Before, you saw only an error.
+
+![The document preview with a line that explains the missing PDF, above the extracted text](../../assets/screenshots/releases/ifinder-preview-text.png)
+
+- A line above the text says why there is no preview.
+- Without a text either, you see the reason and only the actions that can work: **Try again**,
+  **Open original** and **Download**.
+- iHub waits longer for slow previews, such as those of web pages.
+
+**Learn more:** [Documents without a PDF preview](../../iFinder-Integration.md#documents-without-a-pdf-preview)
+
 ## Projects: iFinder documents with unusual ids can be added
 
 **For:** users · **Available:** on by default
