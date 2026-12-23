@@ -30,6 +30,8 @@ const TOP_ROWS = 20;
 const MAX_PAGE = 200;
 /** Event types that mean a detector failed. */
 const FAILURES = new Set(['error', 'timeout']);
+/** Event types that are counted but are no finding: the event list leaves them out. */
+const COUNT_ONLY = new Set(['checked', 'browser_model']);
 /** How long a computed summary is reused. */
 const CACHE_TTL_MS = 30_000;
 const cache = new Map();
@@ -107,20 +109,27 @@ function rowsBy(events, keyOf, limit = TOP_ROWS) {
 
 /**
  * What the browser check did (#4432, level 1): warnings it would have shown
- * in test mode, and what people did after one it showed.
+ * in test mode, and what people did after one it showed. `model` counts how
+ * often its entity model ran in a browser, failed there, was skipped, or had
+ * not read a message when it was sent (#4437).
  */
 function browserOf(events) {
   const browser = { wouldWarn: 0, masked: 0, edited: 0, people: 0 };
+  const model = { loaded: 0, failed: 0, skipped: 0, late: 0 };
   const people = new Set();
   for (const event of events) {
     if (event.src !== 'browser') continue;
+    if (event.type === 'browser_model') {
+      if (Object.hasOwn(model, event.outcome)) model[event.outcome] += 1;
+      continue;
+    }
     if (event.type === 'browser_would_warn') browser.wouldWarn += 1;
     else if (event.type === 'masked_in_browser') browser.masked += 1;
     else if (event.type === 'edited') browser.edited += 1;
     if (event.uid) people.add(event.uid);
   }
   browser.people = people.size;
-  return browser;
+  return { ...browser, model };
 }
 
 /**
@@ -266,7 +275,10 @@ export async function getGuardrailSummary(params = {}, now = Date.now()) {
     bySurface: rowsBy(events, event => event.surf),
     byStage: rowsBy(events, event => event.stage),
     byKind: rowsBy(events, event => Object.keys(event.kinds || {})),
-    bySource: rowsBy(all, event => event.src),
+    bySource: rowsBy(
+      all.filter(event => event.type !== 'browser_model'),
+      event => event.src
+    ),
     browser: browserOf(all),
     modelChecks: modelChecksOf(window)
   };
@@ -365,8 +377,9 @@ export async function queryGuardrailEvents(params = {}, now = Date.now()) {
         ({ event }) =>
           event.ts >= fromIso &&
           event.ts <= toIso &&
-          // A model check that allowed a text is listed only when asked for.
-          (event.type !== 'checked' || filters.type === 'checked') &&
+          // Not findings, so listed only when asked for: a model check that
+          // allowed a text, and how the model in a browser did (#4437).
+          (!COUNT_ONLY.has(event.type) || filters.type === event.type) &&
           Object.entries(filters).every(([field, value]) => !value || event[field] === value)
       )
       .sort((a, b) => (a.event.ts === b.event.ts ? b.i - a.i : a.event.ts < b.event.ts ? 1 : -1));

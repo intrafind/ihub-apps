@@ -463,6 +463,21 @@ export const featureRegistry = [
     category: 'preview',
     default: false,
     preview: true
+  },
+  {
+    // The model of the browser check (#4437, `services/guardrails/browserModel.js`).
+    id: 'guardrailBrowserModel',
+    name: {
+      en: 'Find names in the browser',
+      de: 'Namen im Browser finden'
+    },
+    description: {
+      en: 'Guardrails can find names and addresses while a message is typed, with a small entity model that runs in the browser. Nothing is sent for this check. Needs an entity model offered to browsers (Admin → Models) and a guardrail that uses it. Each browser downloads about 11 MB once',
+      de: 'Guardrails können Namen und Adressen schon beim Tippen finden, mit einem kleinen Entitätenmodell, das im Browser läuft. Für diese Prüfung wird nichts gesendet. Benötigt ein Entitätenmodell, das Browsern angeboten wird (Admin → Modelle), und eine Guardrail, die es nutzt. Jeder Browser lädt einmalig etwa 11 MB herunter'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
   }
 ];
 
