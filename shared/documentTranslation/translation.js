@@ -31,6 +31,8 @@ export const headingOf = (texts, part) =>
 
 /** The largest file, in size and in words, an app takes that names no limit of its own. */
 export const DEFAULT_MAX_FILE_SIZE_MB = 25;
+/** The most an app can allow. */
+export const HIGHEST_MAX_FILE_SIZE_MB = 100;
 export const DEFAULT_MAX_WORDS = 50_000;
 
 /** Offered when the app names no languages. */
