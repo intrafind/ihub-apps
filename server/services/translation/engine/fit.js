@@ -140,7 +140,9 @@ export function fitText(measure, before) {
     if (!last.findings.length) break;
   }
   const size = largestOf(last.measured.paragraphs);
-  const sizes = ({ paragraphs }) => paragraphs.flatMap(({ runs }) => runs.map(run => run.size));
+  // An empty paragraph has no runs, but its size takes room too.
+  const sizes = ({ paragraphs }) =>
+    paragraphs.flatMap(({ size: own, runs }) => [own, ...runs.map(run => run.size)]);
   const isSameSize = String(sizes(last.measured)) === String(sizes(now));
   // A single word that stays too wide is no reason to make everything smaller.
   const helps =

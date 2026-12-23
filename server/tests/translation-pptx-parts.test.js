@@ -107,7 +107,10 @@ function workbook({ table = false, formula = '', names = ['Region', 'Last year',
 const CHART = 'ppt/charts/chart1.xml';
 const BOOK = 'ppt/embeddings/book.xlsx';
 
-function chartDeck(book, { external = false, link = true, inside = '', name = 'Last year' } = {}) {
+function chartDeck(
+  book,
+  { external = false, link = true, inside = '', name = 'Last year', slides = [[]] } = {}
+) {
   const cache = (formula, ...values) =>
     `<c:strRef><c:f>${formula}</c:f><c:strCache>${values
       .map((value, i) => `<c:pt idx="${i}"><c:v>${value}</c:v></c:pt>`)
@@ -116,7 +119,7 @@ function chartDeck(book, { external = false, link = true, inside = '', name = 'L
   const target = external
     ? ['b', `${R}/oleObject`, 'file:///C:/book.xlsx', ' TargetMode="External"']
     : ['b', `${R}/package`, '../embeddings/book.xlsx'];
-  return presentation([[]], {
+  return presentation(slides, {
     slideRels: [['c', `${R}/chart`, '../charts/chart1.xml']],
     extra: {
       [CHART]: chart,
@@ -196,6 +199,29 @@ describe('charts', () => {
     const result = await translate(await zip.generateAsync({ type: 'nodebuffer' }), WORDS);
     const sheet = await partOf(await bookOf(result.buffer), 'xl/worksheets/sheet1.xml');
     assert.match(sheet, />Vorjahr<.*>Planung</);
+  });
+
+  it('changes a table column that charts on two slides show', async () => {
+    const book = await workbook({ table: true });
+    const zip = await JSZip.loadAsync(await chartDeck(book, { slides: [[], []] }));
+    const copy = async (from, to, change = text => text) =>
+      zip.file(to, change(await zip.file(from).async('string')));
+    await copy(CHART, 'ppt/charts/chart2.xml', text => text.replace('Revenue', 'Costs'));
+    await copy('ppt/charts/_rels/chart1.xml.rels', 'ppt/charts/_rels/chart2.xml.rels');
+    const slideRels = 'ppt/slides/_rels/slide2.xml.rels';
+    await copy(slideRels, slideRels, text => text.replace('chart1.xml', 'chart2.xml'));
+
+    const result = await translate(await zip.generateAsync({ type: 'nodebuffer' }), {
+      ...WORDS,
+      Costs: 'Kosten'
+    });
+    assert.deepEqual(result.findings, []);
+    const charts = { Umsatz: CHART, Kosten: 'ppt/charts/chart2.xml' };
+    for (const [title, part] of Object.entries(charts)) {
+      const chart = await partOf(result.buffer, part);
+      assert.match(chart, new RegExp(`${title}.*Vorjahr.*Norden.*Planung`));
+      assert.doesNotMatch(chart, /Last year|North|Plan</);
+    }
   });
 
   it('translates the name of a series that was typed, not taken from a cell', async () => {

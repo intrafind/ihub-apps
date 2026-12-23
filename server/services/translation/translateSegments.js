@@ -65,7 +65,7 @@ async function runInParallel(items, parallelCalls, task) {
   const work = async () => {
     while (queue.length && !errors.length) {
       try {
-        await task(queue.shift());
+        await task(queue.shift(), () => errors.length > 0);
       } catch (error) {
         errors.push(error);
       }
@@ -188,7 +188,8 @@ export async function translateSegments(
       .join('\n');
 
   /** Ask for every item once. Sets `target` on those that came back right. */
-  async function askGroup(group) {
+  async function askGroup(group, isStopped) {
+    if (isStopped()) return;
     const texts = group.map(item => item.source);
     const messages = buildTranslationMessages({
       texts,
@@ -208,8 +209,8 @@ export async function translateSegments(
       // One text that is too long for the model stays as it is; the others go on.
       if (group.length === 1) return;
       const half = Math.ceil(group.length / 2);
-      await askGroup(group.slice(0, half));
-      await askGroup(group.slice(half));
+      await askGroup(group.slice(0, half), isStopped);
+      await askGroup(group.slice(half), isStopped);
       return;
     }
     const answers = parseTranslations(answer, texts.length);
@@ -220,8 +221,8 @@ export async function translateSegments(
 
   /** The same for many, in groups. */
   async function ask(pending, maxTexts, onDone = () => {}) {
-    await runInParallel(groupTexts(pending, maxTexts), parallelCalls, async group => {
-      await askGroup(group);
+    await runInParallel(groupTexts(pending, maxTexts), parallelCalls, async (group, isStopped) => {
+      await askGroup(group, isStopped);
       const translated = group.filter(item => item.segments && item.target !== undefined);
       if (translated.length) {
         await onTranslated(translated.map(({ source, target }) => [source, target]));
