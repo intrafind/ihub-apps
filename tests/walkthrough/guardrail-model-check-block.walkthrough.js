@@ -124,9 +124,16 @@ defineWalkthrough({
     });
 
     // 3 · The Safety report counts the check.
+    // The guardrail page of step 1 asked for the same summary, which the
+    // server keeps for 30 seconds: reload until the new check is in it.
     await page.goto('/admin/usage?tab=safety');
     const panel = page.getByTestId('safety-model-checks');
-    await expect(panel).toBeVisible();
+    await expect(async () => {
+      if (!(await panel.isVisible())) {
+        await page.reload();
+        await expect(panel).toBeVisible({ timeout: 3000 });
+      }
+    }).toPass({ intervals: [2000, 5000], timeout: 45_000 });
     await expect(panel).toContainText(
       look.language === 'de' ? 'Prompt-Injection' : 'Prompt injection'
     );
