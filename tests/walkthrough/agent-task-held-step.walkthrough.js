@@ -38,7 +38,7 @@ let featureWasOn = false;
 defineWalkthrough({
   name: 'agent-task-held-step',
   title: 'A scheduled agent asks before it sends',
-  looks: ['de'],
+  looks: ['dark', 'de'],
   cleanup: async ({ request }) => {
     while (tasks.length > 0) {
       const deleted = await request.delete(`/api/schedules/${tasks.at(-1)}?deleteChats=1`);

@@ -207,18 +207,27 @@ export async function trustOfTool(toolDef) {
  * The approved action of a run that continues after the answer: a call to
  * that tool with exactly those arguments, once, whatever its call id.
  *
- * @param {{toolId: string, args: Object}|null} approved
- * @returns {(info: Object) => boolean}
+ * Where the approval is stored, `claim` spends it there, so that a run picked
+ * up again after a restart cannot spend it a second time: the call passes
+ * only when `claim` resolves true.
+ *
+ * @param {{toolId: string, args: Object, claim?: () => Promise<boolean>}|null} approved
+ * @returns {(info: Object) => Promise<boolean>}
  */
 export function oneShotAction(approved) {
   let used = false;
-  return info => {
+  return async info => {
     if (used || !approved?.toolId) return false;
     const toolId = String(info?.toolId || info?.toolDef?.id || '');
     if (toolId !== String(approved.toolId)) return false;
     if (!sameArgs(info?.args, approved.args || {})) return false;
     used = true;
-    return true;
+    if (typeof approved.claim !== 'function') return true;
+    try {
+      return (await approved.claim()) === true;
+    } catch {
+      return false;
+    }
   };
 }
 
@@ -322,9 +331,9 @@ export function parkedAwaitingPayload(interaction, reason = PARKED_WRITE) {
  * @param {(info: Object, ctx: Object, payload: Object) => any} [options.onDenied]
  * @param {{callId: string, args: Object}|null} [options.approvedCall] - the call a person
  *   approved, which passes once
- * @param {{toolId: string, args: Object}|null} [options.approvedAction] - the action a person
- *   approved, for a run that continues with a new turn: a call to that tool with exactly
- *   those arguments passes once
+ * @param {{toolId: string, args: Object, claim?: () => Promise<boolean>}|null} [options.approvedAction] -
+ *   the action a person approved, for a run that continues with a new turn: a call to that
+ *   tool with exactly those arguments passes once (see `oneShotAction`)
  * @param {(toolDef: Object) => Promise<{sideEffect: string, dataFlow: string}>} [options.resolveTrust]
  * @param {(parked: {run: Object, toolId: string, asked: boolean}) => any} [options.onParked] -
  *   told of every parked call; by default it is audited and counted
@@ -374,7 +383,7 @@ export function taintGate({
       const trust = await resolveTrust(toolDef);
       if (!wake && !forcedApproval(trust)) return null;
       // The one call a person approved, with exactly those arguments.
-      if (approvedOnce(info) || approvedActionOnce(info)) {
+      if (approvedOnce(info) || (await approvedActionOnce(info))) {
         allowParkedCall(run, info.call?.id);
         return null;
       }
