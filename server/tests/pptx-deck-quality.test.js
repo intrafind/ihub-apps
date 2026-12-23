@@ -101,4 +101,44 @@ describe('decks as models write them', () => {
     assert.match(slideXml[1], /anchor="ctr"><a:normAutofit\/>/);
     assert.ok(cardHeight(slideXml[2]) <= 1.6, `banded card ${cardHeight(slideXml[2])} in`);
   });
+
+  it('report slides that leave most of their page empty, in a deck of some length', async () => {
+    const thin = { title: 'We start in May', text: 'Two teams move first.' };
+    const full = {
+      title: 'Costs fall',
+      cards: [
+        { title: 'Rent', text: 'One floor less.' },
+        { title: 'Energy', text: 'New windows.' }
+      ]
+    };
+    const { warnings } = await render([{ title: 'Deck' }, thin, full, { ...full, title: 'More' }]);
+    assert.equal(warnings.filter(w => /^Slide 2 leaves most of the page empty/.test(w)).length, 1);
+    const short = await render([{ title: 'Deck' }, thin]);
+    assert.ok(!short.warnings.some(w => /page empty/.test(w)));
+  });
+
+  it('divide a slide into rows, each with its own columns', async () => {
+    const { slideXml, warnings } = await render([
+      { title: 'Deck' },
+      {
+        title: 'The library opens in 2027',
+        rows: [
+          {
+            cards: [
+              { title: 'Reading room', text: 'Open until ten.', tone: 'green' },
+              { title: 'Workshop', text: 'Tools to borrow.', tone: 'dark' }
+            ]
+          },
+          { callout: { title: 'Decision', text: 'Approve the plan in March.', tone: 'dark' } }
+        ]
+      }
+    ]);
+    assert.deepEqual(warnings, []);
+    const top = text => {
+      const shape = slideXml[1].split('<p:sp>').find(part => part.includes(text));
+      return Number(/<a:off x="\d+" y="(\d+)"/.exec(shape)[1]);
+    };
+    assert.equal(top('Reading room'), top('Workshop'));
+    assert.ok(top('Decision') > top('Reading room'));
+  });
 });

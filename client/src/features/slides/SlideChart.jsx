@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /* eslint-disable @eslint-react/no-array-index-key -- a chart is drawn from a fixed plan whose items have no ids */
-import { pt, seriesColors } from './slideStyle';
+import { useEffect, useRef, useState } from 'react';
+import { showsValues } from '../../../../shared/slideCharts.js';
+import { listOf, pt, seriesColors, stylesOf, textOn, toneStyle } from './slideStyle';
 
 /**
  * A chart of the slide plan as SVG: `column`, `bar`, `line`, `area`, `pie`
@@ -10,20 +12,22 @@ import { pt, seriesColors } from './slideStyle';
  * PowerPoint file has the native, editable chart; this is its picture.
  */
 
-const W = 400;
-const H = 240;
-const PAD = { left: 44, right: 8, top: 10, bottom: 30 };
+/** The size a chart is drawn at before its room is known, in points of the slide. */
+const DEFAULT_SIZE = { W: 400, H: 240 };
 const TYPES = ['column', 'bar', 'line', 'area', 'pie', 'doughnut'];
 
 /** A number as the plan's `numberFormat` roughly asks (`0.0%`, `#,##0`, decimals). */
 export function formatValue(value, numberFormat) {
   if (!Number.isFinite(value)) return '';
   const format = typeof numberFormat === 'string' ? numberFormat : '';
-  const decimals = /\.(0+)/.exec(format)?.[1].length ?? (Number.isInteger(value) ? 0 : 1);
-  if (format.includes('%')) return `${(value * 100).toFixed(decimals)} %`;
+  const given = /\.(0+)/.exec(format)?.[1].length;
+  if (format.includes('%')) {
+    return `${(value * 100).toFixed(given ?? (Number.isInteger(value) ? 0 : 1))} %`;
+  }
+  // Without a format the value as it is, like PowerPoint: 1.35 is not 1.4.
   return value.toLocaleString(undefined, {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals
+    minimumFractionDigits: given ?? 0,
+    maximumFractionDigits: given ?? (format ? 0 : 2)
   });
 }
 
@@ -43,6 +47,29 @@ export function chartData(chart) {
   // The PowerPoint builder stacks only these types; a stacked line shows its real values there.
   const stacked = chart?.stacked === true && ['bar', 'column', 'area'].includes(type);
   return { type, categories, series, stacked };
+}
+
+const GREY = '#BFBFBF';
+
+/**
+ * The colours of the bars (one series: by category) or of the series, and whether bars are
+ * coloured one by one. The categories named in `highlight` stand out, the others are grey.
+ */
+export function chartColors(chart, data, colors) {
+  const palette = seriesColors(colors);
+  const tone = chart?.tone ? toneStyle(chart.tone, colors) : null;
+  const main = tone ? tone.rule || tone.fill : palette[0];
+  const own = [main, ...palette.filter(color => color !== main)];
+  const names = (
+    typeof chart?.highlight === 'string' || typeof chart?.highlight === 'number'
+      ? [chart.highlight]
+      : listOf(chart?.highlight)
+  ).map(name => String(name).trim().toLowerCase());
+  const marked = data.categories.map(name => names.includes(name.trim().toLowerCase()));
+  if (data.series.length === 1 && marked.some(Boolean) && data.type !== 'line') {
+    return { palette: marked.map(mark => (mark ? main : GREY)), byCategory: true };
+  }
+  return { palette: own, byCategory: false };
 }
 
 function niceStep(value) {
@@ -86,60 +113,90 @@ function Legend({ names, palette, color }) {
   );
 }
 
+/**
+ * The room a chart has, in points of the slide, so its text has the size of the other text and
+ * the bars fill the width. `ref` goes on the box around the chart, `probe` is drawn inside it.
+ */
+function useRoom() {
+  const ref = useRef(null);
+  const [size, setSize] = useState(DEFAULT_SIZE);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      const point = (box.querySelector('[data-point]')?.getBoundingClientRect().width || 0) / 100;
+      const { width, height } = box.getBoundingClientRect();
+      if (!point || width < point * 40 || height < point * 40) return;
+      setSize({ W: Math.round(width / point), H: Math.round(height / point) });
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+  const probe = (
+    <span data-point aria-hidden="true" className="invisible absolute" style={{ width: pt(100) }} />
+  );
+  return { ref, probe, ...size };
+}
+
 function Pie({ data, palette, chart, colors }) {
+  const { ref, probe, W, H } = useRoom();
   const values = data.series[0]?.values || [];
   const total = values.reduce((sum, v) => sum + Math.max(0, v), 0) || 1;
-  const r = 100;
-  const inner = data.type === 'doughnut' ? 55 : 0;
+  const r = Math.min(W, H) * 0.46;
+  const inner = data.type === 'doughnut' ? r * 0.55 : 0;
   let angle = -Math.PI / 2;
   const point = (a, radius) => [W / 2 + radius * Math.cos(a), H / 2 + radius * Math.sin(a)];
   return (
     <>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="min-h-0 w-full flex-1"
-        role="img"
-        aria-label={chart?.title || data.series[0]?.name || ''}
-      >
-        {values.map((v, i) => {
-          const share = Math.max(0, v) / total;
-          if (share <= 0) return null;
-          const start = angle;
-          const end = angle + share * 2 * Math.PI;
-          angle = end;
-          const large = end - start > Math.PI ? 1 : 0;
-          const [x1, y1] = point(start, r);
-          const [x2, y2] = point(end - 1e-6, r);
-          const [x3, y3] = point(end - 1e-6, inner);
-          const [x4, y4] = point(start, inner);
-          const d = inner
-            ? `M${x1},${y1} A${r},${r} 0 ${large} 1 ${x2},${y2} L${x3},${y3} A${inner},${inner} 0 ${large} 0 ${x4},${y4} Z`
-            : `M${W / 2},${H / 2} L${x1},${y1} A${r},${r} 0 ${large} 1 ${x2},${y2} Z`;
-          const [lx, ly] = point((start + end) / 2, inner ? (r + inner) / 2 : r * 0.62);
-          return (
-            <g key={i}>
-              <path
-                d={d}
-                fill={palette[i % palette.length]}
-                stroke={colors.lt1}
-                strokeWidth="1.5"
-              />
-              {chart?.showValues && share > 0.04 && (
-                <text
-                  x={lx}
-                  y={ly}
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  fontSize="13"
-                  fill="#fff"
-                >
-                  {formatValue(v, chart.numberFormat)}
-                </text>
-              )}
-            </g>
-          );
-        })}
-      </svg>
+      <div ref={ref} className="relative min-h-0 w-full flex-1">
+        {probe}
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="absolute inset-0 h-full w-full"
+          role="img"
+          aria-label={chart?.title || data.series[0]?.name || ''}
+        >
+          {values.map((v, i) => {
+            const share = Math.max(0, v) / total;
+            if (share <= 0) return null;
+            const start = angle;
+            const end = angle + share * 2 * Math.PI;
+            angle = end;
+            const large = end - start > Math.PI ? 1 : 0;
+            const [x1, y1] = point(start, r);
+            const [x2, y2] = point(end - 1e-6, r);
+            const [x3, y3] = point(end - 1e-6, inner);
+            const [x4, y4] = point(start, inner);
+            const d = inner
+              ? `M${x1},${y1} A${r},${r} 0 ${large} 1 ${x2},${y2} L${x3},${y3} A${inner},${inner} 0 ${large} 0 ${x4},${y4} Z`
+              : `M${W / 2},${H / 2} L${x1},${y1} A${r},${r} 0 ${large} 1 ${x2},${y2} Z`;
+            const [lx, ly] = point((start + end) / 2, inner ? (r + inner) / 2 : r * 0.62);
+            return (
+              <g key={i}>
+                <path
+                  d={d}
+                  fill={palette[i % palette.length]}
+                  stroke={colors.lt1}
+                  strokeWidth="1.5"
+                />
+                {showsValues(chart) && share > 0.04 && (
+                  <text
+                    x={lx}
+                    y={ly}
+                    textAnchor="middle"
+                    dominantBaseline="middle"
+                    fontSize="13"
+                    fill={textOn(palette[i % palette.length], colors)}
+                    fontWeight="600"
+                  >
+                    {formatValue(v, chart.numberFormat)}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
       <Legend names={data.categories} palette={palette} color={colors.dk1} />
     </>
   );
@@ -151,8 +208,9 @@ function Pie({ data, palette, chart, colors }) {
  * @param {Object} props.colors - Theme colours.
  */
 export default function SlideChart({ chart, colors }) {
+  const { ref, probe, W, H } = useRoom();
   const data = chartData(chart);
-  const palette = seriesColors(colors);
+  const { palette, byCategory } = chartColors(chart, data, colors);
   if (!data.categories.length || !data.series.length) return null;
   if (data.type === 'pie' || data.type === 'doughnut') {
     return (
@@ -178,26 +236,34 @@ export default function SlideChart({ chart, colors }) {
         ? categories.flatMap((_, c) => series.map((__, si) => cumulative(si, c)))
         : all;
   const { low, high, ticks } = valueAxis(Math.min(...extremes), Math.max(...extremes));
-  const plotW = W - PAD.left - PAD.right;
-  const plotH = H - PAD.top - PAD.bottom;
+  // Bars with their values written on them need no value axis and no grid.
+  const labelled = showsValues(chart) && (data.type === 'column' || data.type === 'bar');
+  const pad = {
+    left: horizontal ? 96 : labelled && !horizontal ? 8 : 44,
+    right: horizontal ? 40 : 8,
+    top: labelled ? 18 : 10,
+    bottom: labelled && horizontal ? 8 : 30
+  };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
   const extent = horizontal ? plotW : plotH;
   const band = (horizontal ? plotH : plotW) / categories.length;
   // Distance of a value from the low end of the axis.
   const at = v => ((v - low) / (high - low)) * extent;
   const zero = at(0);
-  const ink = colors.dk1;
+  const ink = `#${stylesOf(colors).muted}`;
   const marks = [];
 
   if (data.type === 'line' || data.type === 'area') {
     series.forEach((s, si) => {
       const pts = s.values.map((v, c) => [
-        PAD.left + band * (c + 0.5),
-        PAD.top + plotH - at(lineStack ? cumulative(si, c) : v)
+        pad.left + band * (c + 0.5),
+        pad.top + plotH - at(lineStack ? cumulative(si, c) : v)
       ]);
       const color = palette[si % palette.length];
       const path = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(' ');
       if (data.type === 'area') {
-        const base = PAD.top + plotH - zero;
+        const base = pad.top + plotH - zero;
         marks.push(
           <path
             key={`a${si}`}
@@ -210,7 +276,7 @@ export default function SlideChart({ chart, colors }) {
       marks.push(<path key={`l${si}`} d={path} fill="none" stroke={color} strokeWidth="2.5" />);
       pts.forEach(([x, y], c) => {
         marks.push(<circle key={`p${si}-${c}`} cx={x} cy={y} r="3" fill={color} />);
-        if (chart?.showValues) {
+        if (showsValues(chart)) {
           marks.push(
             <text key={`v${si}-${c}`} x={x} y={y - 7} textAnchor="middle" fontSize="13" fill={ink}>
               {formatValue(s.values[c], chart.numberFormat)}
@@ -232,12 +298,12 @@ export default function SlideChart({ chart, colors }) {
         if (stacked) offsets[sign] += value;
         const length = Math.abs(to - from);
         const start = band * c + band * (stacked ? 0.2 : 0.15) + (stacked ? 0 : width * si);
-        const color = palette[si % palette.length];
+        const color = palette[(byCategory ? c : si) % palette.length];
         const rect = horizontal
-          ? { x: PAD.left + Math.min(from, to), y: PAD.top + start, width: length, height: width }
-          : { x: PAD.left + start, y: PAD.top + plotH - Math.max(from, to), width, height: length };
+          ? { x: pad.left + Math.min(from, to), y: pad.top + start, width: length, height: width }
+          : { x: pad.left + start, y: pad.top + plotH - Math.max(from, to), width, height: length };
         marks.push(<rect key={`r${si}-${c}`} {...rect} fill={color} />);
-        if (chart?.showValues && value !== 0) {
+        if (showsValues(chart) && value !== 0) {
           const below = value < 0;
           marks.push(
             <text
@@ -259,6 +325,7 @@ export default function SlideChart({ chart, colors }) {
               textAnchor={horizontal ? (below ? 'end' : 'start') : 'middle'}
               dominantBaseline={horizontal ? 'middle' : 'auto'}
               fontSize="13"
+              fontWeight="600"
               fill={ink}
             >
               {formatValue(value, chart.numberFormat)}
@@ -271,77 +338,99 @@ export default function SlideChart({ chart, colors }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col" style={{ gap: pt(4) }}>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="min-h-0 w-full flex-1"
-        role="img"
-        aria-label={chart?.title || series.map(s => s.name).join(', ')}
-      >
-        {ticks.map((tick, i) => {
-          const position = at(tick);
-          return horizontal ? (
-            <g key={i}>
-              <line
-                x1={PAD.left + position}
-                x2={PAD.left + position}
-                y1={PAD.top}
-                y2={PAD.top + plotH}
-                stroke={tick === 0 && low < 0 ? ink : colors.lt2}
-              />
-              <text x={PAD.left + position} y={H - 12} textAnchor="middle" fontSize="12" fill={ink}>
-                {formatValue(tick, chart?.numberFormat)}
-              </text>
-            </g>
-          ) : (
-            <g key={i}>
-              <line
-                x1={PAD.left}
-                x2={W - PAD.right}
-                y1={PAD.top + plotH - position}
-                y2={PAD.top + plotH - position}
-                stroke={tick === 0 && low < 0 ? ink : colors.lt2}
-              />
+      <div ref={ref} className="relative min-h-0 w-full flex-1">
+        {probe}
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="absolute inset-0 h-full w-full"
+          role="img"
+          aria-label={chart?.title || series.map(s => s.name).join(', ')}
+        >
+          {(labelled ? [] : ticks).map((tick, i) => {
+            const position = at(tick);
+            return horizontal ? (
+              <g key={i}>
+                <line
+                  x1={pad.left + position}
+                  x2={pad.left + position}
+                  y1={pad.top}
+                  y2={pad.top + plotH}
+                  stroke={tick === 0 && low < 0 ? ink : '#D9D9D9'}
+                />
+                <text
+                  x={pad.left + position}
+                  y={H - 10}
+                  textAnchor="middle"
+                  fontSize="12"
+                  fill={ink}
+                >
+                  {formatValue(tick, chart?.numberFormat)}
+                </text>
+              </g>
+            ) : (
+              <g key={i}>
+                <line
+                  x1={pad.left}
+                  x2={W - pad.right}
+                  y1={pad.top + plotH - position}
+                  y2={pad.top + plotH - position}
+                  stroke={tick === 0 && low < 0 ? ink : '#D9D9D9'}
+                />
+                <text
+                  x={pad.left - 4}
+                  y={pad.top + plotH - position}
+                  textAnchor="end"
+                  dominantBaseline="middle"
+                  fontSize="12"
+                  fill={ink}
+                >
+                  {formatValue(tick, chart?.numberFormat)}
+                </text>
+              </g>
+            );
+          })}
+          {marks}
+          {labelled && low < 0 && (
+            <line
+              {...(horizontal
+                ? { x1: pad.left + zero, x2: pad.left + zero, y1: pad.top, y2: pad.top + plotH }
+                : {
+                    x1: pad.left,
+                    x2: W - pad.right,
+                    y1: pad.top + plotH - zero,
+                    y2: pad.top + plotH - zero
+                  })}
+              stroke={ink}
+            />
+          )}
+          {categories.map((name, c) =>
+            horizontal ? (
               <text
-                x={PAD.left - 4}
-                y={PAD.top + plotH - position}
+                key={c}
+                x={pad.left - 4}
+                y={pad.top + band * (c + 0.5)}
                 textAnchor="end"
                 dominantBaseline="middle"
-                fontSize="12"
+                fontSize="13"
                 fill={ink}
               >
-                {formatValue(tick, chart?.numberFormat)}
+                {name.length > 15 ? `${name.slice(0, 14)}…` : name}
               </text>
-            </g>
-          );
-        })}
-        {marks}
-        {categories.map((name, c) =>
-          horizontal ? (
-            <text
-              key={c}
-              x={PAD.left - 4}
-              y={PAD.top + band * (c + 0.5)}
-              textAnchor="end"
-              dominantBaseline="middle"
-              fontSize="13"
-              fill={ink}
-            >
-              {name.length > 8 ? `${name.slice(0, 7)}…` : name}
-            </text>
-          ) : (
-            <text
-              key={c}
-              x={PAD.left + band * (c + 0.5)}
-              y={H - 12}
-              textAnchor="middle"
-              fontSize="13"
-              fill={ink}
-            >
-              {name}
-            </text>
-          )
-        )}
-      </svg>
+            ) : (
+              <text
+                key={c}
+                x={pad.left + band * (c + 0.5)}
+                y={H - 12}
+                textAnchor="middle"
+                fontSize="13"
+                fill={ink}
+              >
+                {name}
+              </text>
+            )
+          )}
+        </svg>
+      </div>
       <Legend names={series.map(s => s.name)} palette={palette} color={ink} />
     </div>
   );

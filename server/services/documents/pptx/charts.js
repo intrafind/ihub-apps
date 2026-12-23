@@ -4,6 +4,8 @@
 import { createRequire } from 'node:module';
 import JSZip from 'jszip';
 import { INVALID_XML_CHARS, REL_TYPES, readRels, resolveTarget } from '../ooxml/opcPackage.js';
+import { showsValues } from '../../../../shared/slideCharts.js';
+import { isColourfulAccent, styleOf, tint, toneName } from '../../../../shared/slideTones.js';
 import { EMU_PER_INCH } from './pptxXml.js';
 
 /**
@@ -67,11 +69,53 @@ export function sanitizeChart(chart, warnings) {
     title: typeof chart.title === 'string' ? clean(chart.title).slice(0, 200) : undefined,
     categories,
     series: type === 'pie' || type === 'doughnut' ? series.slice(0, 1) : series,
+    highlight: highlightsOf(chart.highlight, categories),
+    tone: toneName(chart.tone ?? chart.color),
     stacked: chart.stacked === true && ['bar', 'column', 'area'].includes(type),
-    showValues: chart.showValues === true,
+    showValues: showsValues(chart),
     numberFormat:
       typeof chart.numberFormat === 'string' ? chart.numberFormat.slice(0, 40) : undefined
   };
+}
+
+/** The indexes of the categories to highlight, given by name. */
+function highlightsOf(value, categories) {
+  const wanted = (Array.isArray(value) ? value : [value])
+    .filter(name => typeof name === 'string' || typeof name === 'number')
+    .map(name => String(name).trim().toLowerCase());
+  return categories
+    .map((category, i) => (wanted.includes(category.trim().toLowerCase()) ? i : -1))
+    .filter(i => i >= 0);
+}
+
+/**
+ * The colours of a chart's bars, lines or parts. One series is one colour (else
+ * PowerPoint colours every bar differently): the chart's `tone`, else the
+ * template's highlight colour. With highlighted categories they take that
+ * colour and the others a grey, so the eye goes to the ones that matter.
+ */
+function colorsOf(chart, { colors, styles }) {
+  const pie = chart.type === 'pie' || chart.type === 'doughnut';
+  const style = chart.tone && styles ? styleOf(styles, chart.tone) : null;
+  const main = style ? style.rule || style.fill : firstChromatic(colors);
+  const quiet = styles ? tint(styles.dark.fill, 0.35) : 'BFBFBF';
+  if (chart.series.length === 1 && chart.highlight.length && chart.type !== 'line') {
+    return chart.categories.map((_, i) => (chart.highlight.includes(i) ? main : quiet));
+  }
+  if (pie) {
+    if (!styles) return colors;
+    // Parts of a whole: the first in the main colour, the others in the colours that remain.
+    const rest = colors.filter(hex => hex !== main);
+    return [main, ...rest];
+  }
+  if (chart.series.length === 1) return [main];
+  // Several series: the main colour for the first, then the other colours, greys last.
+  const others = colors.filter(hex => hex !== main);
+  return [
+    main,
+    ...others.filter(isColourfulAccent),
+    ...others.filter(hex => !isColourfulAccent(hex))
+  ];
 }
 
 /** The first colour of the list with visible hue; the first one when all are greys. */
@@ -83,7 +127,7 @@ export function firstChromatic(colors) {
   return colors.find(hex => chroma(hex) > 40) || colors[0];
 }
 
-function chartOptions(chart, rect, { colors, font }) {
+function chartOptions(chart, rect, { colors, font, styles }) {
   const inches = value => value / EMU_PER_INCH;
   const pie = chart.type === 'pie' || chart.type === 'doughnut';
   const options = {
@@ -91,16 +135,22 @@ function chartOptions(chart, rect, { colors, font }) {
     y: inches(rect.y),
     w: inches(rect.cx),
     h: inches(rect.cy),
-    // One series is one colour (else PowerPoint colours every bar differently): the first
-    // accent that is a colour, not a grey.
-    chartColors: chart.series.length === 1 && !pie ? [firstChromatic(colors)] : colors,
+    chartColors: colorsOf(chart, { colors, styles }),
     showLegend: pie || chart.series.length > 1,
     legendPos: 'b',
     legendFontFace: font,
     legendFontSize: 12,
-    showTitle: Boolean(chart.title),
-    ...(chart.title ? { title: chart.title, titleFontFace: font, titleFontSize: 14 } : {}),
+    showTitle: false,
     showValue: chart.showValues,
+    // Text of the chart in the text colour of the template, not in black.
+    ...(styles
+      ? {
+          catAxisLabelColor: styles.muted,
+          valAxisLabelColor: styles.muted,
+          legendColor: styles.muted,
+          dataLabelColor: styles.muted
+        }
+      : {}),
     dataLabelFontFace: font,
     dataLabelFontSize: 11,
     // Pie and doughnut labels are shares of the whole (0.41): a format such as 0"%" would
@@ -110,23 +160,33 @@ function chartOptions(chart, rect, { colors, font }) {
   if (pie) {
     options.showPercent = chart.showValues;
     options.showValue = false;
+    options.dataLabelColor = 'FFFFFF';
+    options.dataLabelFontBold = true;
+    options.dataLabelFontSize = 14;
     if (chart.type === 'doughnut') options.holeSize = 55;
     return options;
   }
+  const bars = chart.type === 'bar' || chart.type === 'column';
+  const labelled = bars && chart.showValues;
   return {
     ...options,
+    ...(labelled ? { dataLabelFontBold: true, dataLabelFontSize: 12 } : {}),
     catAxisLabelFontFace: font,
     catAxisLabelFontSize: 12,
     valAxisLabelFontFace: font,
     valAxisLabelFontSize: 11,
-    valGridLine: { color: 'D9D9D9', size: 0.5 },
+    // Bars with their values written on them need no value axis and no grid.
+    ...(labelled
+      ? { valAxisHidden: true, valGridLine: { style: 'none' } }
+      : { valGridLine: { color: 'D9D9D9', size: 0.5 } }),
+    ...(bars ? { barGapWidthPct: chart.series.length > 1 && !chart.stacked ? 60 : 45 } : {}),
     catGridLine: { style: 'none' },
     ...(chart.numberFormat ? { valAxisLabelFormatCode: chart.numberFormat } : {}),
     ...(chart.type === 'bar' ? { barDir: 'bar' } : {}),
     ...(chart.type === 'column' ? { barDir: 'col' } : {}),
     ...(chart.stacked ? { barGrouping: 'stacked' } : {}),
     ...(chart.stacked && chart.showValues && (chart.type === 'bar' || chart.type === 'column')
-      ? { dataLabelPosition: 'ctr' }
+      ? { dataLabelPosition: 'ctr', dataLabelColor: 'FFFFFF' }
       : {}),
     ...(chart.type === 'line'
       ? { lineSize: 2.5, lineDataSymbol: 'circle', lineDataSymbolSize: 7 }
@@ -156,7 +216,7 @@ function typeFor(pptx, chart) {
  * @param {string} options.font - Label font.
  * @returns {Promise<Array<{ chartXml: string, workbook: Buffer|null, frameXml: string }>>}
  */
-export async function renderCharts(requests, { slideSize, colors, font }) {
+export async function renderCharts(requests, { slideSize, colors, font, styles }) {
   if (!requests.length) return [];
   const pptx = new PptxGenJS();
   pptx.defineLayout({
@@ -170,7 +230,7 @@ export async function renderCharts(requests, { slideSize, colors, font }) {
     slide.addChart(
       typeFor(pptx, chart),
       chart.series.map(s => ({ name: s.name, labels: chart.categories, values: s.values })),
-      chartOptions(chart, rect, { colors, font })
+      chartOptions(chart, rect, { colors, font, styles })
     );
   }
   const zip = await JSZip.loadAsync(await pptx.write({ outputType: 'nodebuffer' }));

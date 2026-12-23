@@ -3,7 +3,7 @@
 
 import { iconName, similarIcons } from './icons.js';
 import { EMU_PER_INCH } from './pptxXml.js';
-import { TONES } from './pptxShapes.js';
+import { styleOf, toneName } from '../../../../shared/slideTones.js';
 
 /**
  * Ready-made diagrams of a generated slide: a 2 × 2 matrix, a timeline, a
@@ -21,7 +21,8 @@ const text = (value, max) =>
   typeof value === 'string' || typeof value === 'number' ? String(value).slice(0, max) : '';
 
 function toneOf(item, fallback) {
-  if (TONES.includes(item?.tone)) return item.tone;
+  const tone = toneName(item?.tone);
+  if (tone) return tone;
   if (item?.highlight === true || item?.current === true) return 'accent';
   return fallback;
 }
@@ -133,7 +134,7 @@ const label = (rect, content, { size = 14, bold = false, align, valign, color, n
 
 /** A box in a tone with an icon and its text: the rectangle, the icon, the text. */
 function panel(rect, item, ctx, { name, size = 14 }) {
-  const style = ctx.styles[item.tone] || ctx.styles.light;
+  const style = styleOf(ctx.styles, item.tone);
   const pad = Math.round(0.15 * IN);
   const shapes = [{ kind: 'rect', rect, fill: { tone: item.tone }, name }];
   let top = rect.y + pad;
@@ -215,82 +216,73 @@ function matrixShapes(matrix, rect, ctx) {
   return shapes;
 }
 
+/** About how tall a text of `chars` characters is at a size in a width (EMU), with its title line. */
+function textBlockHeight(item, width, size) {
+  const perLine = Math.max(1, width / (size * 0.5 * 12700));
+  const lines = value => (value ? Math.ceil((value.length * 1.05) / perLine) : 0);
+  return (lines(item.title) + lines(item.text)) * size * 1.25 * 12700;
+}
+
+/**
+ * A timeline: the dates on a line, each with a marker, and below each date a
+ * box with what happens; the current one in the highlight colour.
+ */
 function timelineShapes({ items }, rect, ctx) {
   const n = items.length;
-  const slot = rect.cx / n;
-  const marker = Math.round(0.26 * IN);
-  const dateBand = Math.round(0.45 * IN);
-  // The line a third of the way down, so the events below it have room and the row sits in the area.
-  const lineY = rect.y + Math.max(dateBand + marker / 2, rect.cy * 0.32);
-  const size = n > 5 ? 13 : 16;
+  const gap = Math.round(0.2 * IN);
+  const slot = (rect.cx - gap * (n - 1)) / n;
+  const marker = Math.round(0.2 * IN);
+  const dateBand = Math.round(0.42 * IN);
+  const pad = Math.round(0.14 * IN);
+  const inner = slot - 2 * pad;
+  const lineY = rect.y + dateBand + marker / 2;
+  const top = lineY + marker / 2 + Math.round(0.14 * IN);
+  const room = Math.max(1, rect.y + rect.cy - top);
+  const iconBand = items.some(item => item.icon) ? Math.round(0.48 * IN) : 0;
+  const needed = size =>
+    Math.max(...items.map(item => textBlockHeight(item, inner, size))) + iconBand + 2 * pad;
+  const size = [18, 17, 16, 15, 14, 13].find(step => needed(step) <= room) || 12;
+  const height = Math.min(room, Math.max(needed(size) * 1.25, 1.1 * IN));
   const shapes = [
     {
       kind: 'line',
-      from: { x: rect.x + slot / 2, y: lineY },
-      to: { x: rect.x + rect.cx - slot / 2, y: lineY },
-      line: { hex: ctx.styles.muted },
-      lineWidth: 2,
+      from: { x: rect.x, y: lineY },
+      to: { x: rect.x + rect.cx, y: lineY },
+      line: { tone: 'dark' },
+      lineWidth: 1.5,
       name: 'Timeline'
     }
   ];
   items.forEach((item, i) => {
-    const centre = rect.x + slot * i + slot / 2;
+    const x = rect.x + i * (slot + gap);
     const highlight = item.current || item.tone === 'accent';
-    const tone = highlight ? 'accent' : 'dark';
-    const pad = Math.round(0.08 * IN);
+    // Events are light boxes unless they have a tone of their own; the marker has their colour.
+    const tone = highlight ? 'accent' : item.tone === 'dark' ? 'light' : item.tone;
+    const style = styleOf(ctx.styles, tone);
+    const colour = tone === 'light' ? ctx.styles.muted : style.rule || style.fill;
     if (item.date) {
       shapes.push(
-        label(
-          {
-            x: centre - slot / 2 + pad,
-            y: lineY - marker / 2 - dateBand,
-            cx: slot - 2 * pad,
-            cy: dateBand - pad
-          },
-          item.date,
-          {
-            size: size + 2,
-            bold: true,
-            align: 'ctr',
-            valign: 'b',
-            color: { hex: highlight ? ctx.styles.kicker : ctx.styles.muted },
-            name: `Date ${i + 1}`
-          }
-        )
+        label({ x, y: rect.y, cx: slot, cy: dateBand - Math.round(0.06 * IN) }, item.date, {
+          size: n > 6 ? 14 : 18,
+          bold: true,
+          valign: 'b',
+          color: { hex: tone === 'light' || highlight ? colour : style.label },
+          name: `Date ${i + 1}`
+        })
       );
     }
     shapes.push({
       kind: 'ellipse',
-      rect: { x: centre - marker / 2, y: lineY - marker / 2, cx: marker, cy: marker },
-      fill: { tone },
+      rect: { x, y: lineY - marker / 2, cx: marker, cy: marker },
+      fill: { hex: colour },
       name: `Marker ${i + 1}`
     });
-    const top = lineY + marker / 2 + Math.round(0.15 * IN);
-    let y = top;
-    if (item.icon) {
-      const side = Math.round(0.36 * IN);
-      shapes.push({
-        kind: 'icon',
-        icon: item.icon,
-        rect: { x: centre - side / 2, y, cx: side, cy: side },
-        color: { hex: highlight ? ctx.styles.kicker : ctx.styles.muted },
-        name: `Icon ${i + 1}`
-      });
-      y += side + Math.round(0.08 * IN);
-    }
-    const body = [item.title ? `**${item.title}**` : '', item.text].filter(Boolean).join('\n');
-    if (body) {
+    if (item.title || item.text) {
       shapes.push(
-        label(
-          {
-            x: centre - slot / 2 + pad,
-            y,
-            cx: slot - 2 * pad,
-            cy: Math.max(1, rect.y + rect.cy - y)
-          },
-          body,
-          { size, align: 'ctr', name: `Event ${i + 1}` }
-        )
+        ...panel({ x, y: top, cx: slot, cy: height }, { ...item, tone }, ctx, {
+          name: `Event ${i + 1}`,
+          size
+        })
       );
     }
   });
@@ -310,7 +302,7 @@ function funnelShapes({ items }, rect, ctx) {
     const w = funnelWidth * share;
     const y = rect.y + i * (h + gap);
     const tone = item.current || item.tone === 'accent' ? 'accent' : item.tone;
-    const style = ctx.styles[tone] || ctx.styles.dark;
+    const style = styleOf(ctx.styles, tone);
     const content = [item.value ? `**${item.value}**` : '', item.title].filter(Boolean).join('  ');
     shapes.push({
       kind: 'rect',

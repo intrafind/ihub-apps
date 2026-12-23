@@ -155,10 +155,43 @@ function placeholdersOf(doc, matchers = []) {
         .join('')
         .trim(),
       rect: rectOf(firstChild(sp, 'spPr')),
+      inset: leftInsetOf(firstChild(sp, 'txBody')),
       size: levelSize(firstChild(firstChild(sp, 'txBody'), 'lstStyle'))
     });
   }
   return out;
+}
+
+/** The left inset (EMU) a text body sets, or undefined. */
+function leftInsetOf(txBody) {
+  const value = attr(firstChild(txBody, 'bodyPr'), 'lIns');
+  return value === undefined ? undefined : Number(value);
+}
+
+/** The left inset of a text box that sets none (EMU). */
+const DEFAULT_INSET = 91440;
+
+/** The rectangles of what a master or layout draws itself: pictures, shapes, lines, groups. */
+function decorationsOf(doc) {
+  const tree = firstChild(firstChild(doc.documentElement, 'cSld'), 'spTree');
+  return ['sp', 'pic', 'cxnSp', 'grpSp', 'graphicFrame'].flatMap(kind =>
+    childElements(tree, kind)
+      .filter(shape => !descendants(shape, 'ph').length)
+      .map(shape => {
+        const xfrm = descendants(shape, 'xfrm')[0];
+        const off = firstChild(xfrm, 'off');
+        const ext = firstChild(xfrm, 'ext');
+        const rect = {
+          x: Number(off?.getAttribute('x')),
+          y: Number(off?.getAttribute('y')),
+          cx: Number(ext?.getAttribute('cx')),
+          cy: Number(ext?.getAttribute('cy'))
+        };
+        // A rule is a line of no height: it counts too.
+        return off && ext && Object.values(rect).every(Number.isFinite) ? rect : null;
+      })
+      .filter(Boolean)
+  );
 }
 
 /** The master placeholder a layout placeholder inherits from. */
@@ -231,7 +264,8 @@ async function readLayout(zip, { layoutId, rels, master, matchers }) {
     return {
       ...ph,
       rect: ph.rect || inherited?.rect || null,
-      size: ph.size || inherited?.size
+      size: ph.size || inherited?.size,
+      inset: ph.inset ?? inherited?.inset ?? DEFAULT_INSET
     };
   });
   return {
@@ -239,7 +273,11 @@ async function readLayout(zip, { layoutId, rels, master, matchers }) {
     master,
     name: attr(firstChild(layoutDoc.documentElement, 'cSld'), 'name') || '',
     type: attr(layoutDoc.documentElement, 'type') || 'cust',
-    placeholders: markSubtitleStrips(placeholders)
+    placeholders: markSubtitleStrips(placeholders),
+    decorations: [
+      ...(attr(layoutDoc.documentElement, 'showMasterSp') === '0' ? [] : master.decorations),
+      ...decorationsOf(layoutDoc)
+    ]
   };
 }
 
@@ -294,6 +332,7 @@ async function readMaster(zip, { masterId, relTarget, matchers }) {
   const master = {
     path,
     placeholders: placeholdersOf(doc, matchers),
+    decorations: decorationsOf(doc),
     theme: themeRel
       ? themeOf(await readXmlPart(zip, resolveTarget(path, themeRel.target)))
       : themeOf(null),

@@ -14,7 +14,7 @@ import {
   pictureShape,
   wrappedLines
 } from './pptxXml.js';
-import { TONES } from './pptxShapes.js';
+import { TONES, styleOf, toneName } from '../../../../shared/slideTones.js';
 
 /**
  * The free canvas of a generated slide: shapes the model places itself
@@ -112,7 +112,8 @@ const clean = (value, max) =>
   typeof value === 'string' || typeof value === 'number' ? String(value).slice(0, max) : '';
 
 /**
- * A colour from the model: a tone (`light`, `dark`, `accent`), a theme colour
+ * A colour from the model: a tone (`light`, `dark`, `accent`), a colour name
+ * (`green`; `green-light` is its pale tint), a theme colour
  * (`accent1`…`accent6`, `dk1`, `dk2`, `lt1`, `lt2`), `white`, `black`, `none`,
  * or a hex value. Unknown values are `undefined`.
  */
@@ -127,6 +128,9 @@ function colourOf(value) {
   if (lower === 'black') return { hex: '000000' };
   if (lower === 'text') return { scheme: 'dk1' };
   if (lower === 'muted') return { muted: true };
+  const pale = /^(?:light-(.+)|(.+)-light)$/.exec(lower);
+  const hue = toneName(pale ? pale[1] || pale[2] : lower);
+  if (hue && !TONES.includes(hue)) return { hue, pale: Boolean(pale) };
   const hex = cleanHex(v);
   return hex ? { hex } : undefined;
 }
@@ -373,8 +377,14 @@ function paint(colour, ctx) {
   if (!colour) return null;
   if (colour.none) return { xml: '<a:noFill/>', hex: null };
   if (colour.tone) {
-    const style = ctx.styles[colour.tone];
+    const style = styleOf(ctx.styles, colour.tone);
     return { xml: solidHex(style.fill), hex: style.fill, textHex: style.text };
+  }
+  if (colour.hue) {
+    const style = styleOf(ctx.styles, colour.hue);
+    return colour.pale
+      ? { xml: solidHex(style.fill), hex: style.fill, textHex: style.text }
+      : { xml: solidHex(style.rule || style.label), hex: style.rule || style.label };
   }
   if (colour.scheme) {
     return {
@@ -389,8 +399,9 @@ function paint(colour, ctx) {
 /** A text colour readable on a fill: the fill's own text colour, else white or dark. */
 function textOn(fill, ctx) {
   if (fill?.textHex) return fill.textHex;
+  // On the slide itself: the colour of the template's other text.
+  if (!fill?.hex) return ctx.styles?.muted || '262626';
   const dark = cleanHex(ctx.themeColors?.dk1) || '262626';
-  if (!fill?.hex) return dark;
   return contrast('FFFFFF', fill.hex) >= contrast(dark, fill.hex) ? 'FFFFFF' : dark;
 }
 
@@ -440,77 +451,111 @@ function shapeLabel(shape, n) {
 export function drawShapes(shapes, ctx) {
   const out = [];
   const texts = [];
-  shapes.forEach((shape, index) => {
-    const n = shape.n ?? index + 1;
-    const id = ctx.nextId();
-    const name = xmlEscape(shape.name || `Shape ${n}`);
-    const label = shapeLabel(shape, n);
-    if (shape.kind === 'line') {
-      out.push(lineShape(shape, id, name, ctx));
-      return;
-    }
-    if (shape.kind === 'icon') {
-      const chosen = shape.color || shape.fill;
-      const color = chosen?.scheme
-        ? `scheme:${chosen.scheme}`
-        : paint(chosen, ctx)?.hex || ctx.styles.rule;
-      out.push(
-        iconShape({ id, name: shape.icon, rect: shape.rect, color, rotation: shape.rotation })
-      );
-      return;
-    }
-    if (shape.kind === 'image') {
-      out.push(imageShape(shape, id, ctx));
-      return;
-    }
-    const isText = shape.kind === 'text';
-    const fill = paint(shape.fill, ctx) || (isText ? null : paint({ tone: 'accent' }, ctx));
-    const line = paint(shape.line, ctx);
-    const geometry = isText ? 'rect' : shape.kind;
-    const spPr = `<p:spPr>${xfrm(shape.rect, shape.rotation)}<a:prstGeom prst="${geometry}"><a:avLst/></a:prstGeom>${fill ? fill.xml : '<a:noFill/>'}${line || shape.lineWidth ? lineXml(line, shape.lineWidth || 1, shape.dash) : '<a:ln><a:noFill/></a:ln>'}</p:spPr>`;
-    let txBody = '';
-    if (shape.text) {
-      const size = shape.size || (isText ? DEFAULT_TEXT_SIZE : DEFAULT_SHAPE_TEXT_SIZE);
-      const { paragraphs } = markdownToSlideText(shape.text);
-      const textHex = paint(shape.color, ctx)?.hex || textOn(fill, ctx);
-      const inset = isText ? 0 : INSET;
-      const inner = { cx: shape.rect.cx - 2 * inset, cy: shape.rect.cy - 2 * inset };
-      const needed = textHeight(paragraphs, inner.cx, size);
-      let autofit = '<a:normAutofit/>';
-      if (needed > inner.cy * 1.05) {
-        const scale = Math.max(0.4, inner.cy / needed);
-        autofit = `<a:normAutofit fontScale="${Math.max(40000, Math.floor((scale * 100000) / 2500) * 2500)}" lnSpcReduction="10000"/>`;
-        if (scale < 0.85) {
-          const perLine = Math.floor(inner.cx / (size * 0.5 * EMU_PER_POINT));
-          const lines = Math.max(1, Math.floor(inner.cy / (size * 1.2 * EMU_PER_POINT)));
-          ctx.warn(
-            `the text of ${label} does not fit it at ${size} pt; about ${Math.max(5, Math.floor((perLine * lines) / 5) * 5)} characters fit. Shorten it, make the shape larger or the text smaller`
-          );
-        }
+  linesBehindBoxes(shapes.map((shape, index) => ({ ...shape, n: shape.n ?? index + 1 }))).forEach(
+    shape => {
+      const { n } = shape;
+      const id = ctx.nextId();
+      const name = xmlEscape(shape.name || `Shape ${n}`);
+      const label = shapeLabel(shape, n);
+      if (shape.kind === 'line') {
+        out.push(lineShape(shape, id, name, ctx));
+        return;
       }
-      const body = paragraphsXml(paragraphs, {
-        lang: ctx.lang,
-        linkId: ctx.linkId,
-        bullets: 'explicit',
-        sizes: [size * 100],
-        align: shape.align || (isText ? undefined : 'ctr'),
-        rPr: {
-          sz: size * 100,
-          bold: shape.bold,
-          fill: textHex ? solidHex(textHex) : ''
+      if (shape.kind === 'icon') {
+        const chosen = shape.color || shape.fill;
+        const color = chosen?.scheme
+          ? `scheme:${chosen.scheme}`
+          : paint(chosen, ctx)?.hex || ctx.styles.rule;
+        out.push(
+          iconShape({ id, name: shape.icon, rect: shape.rect, color, rotation: shape.rotation })
+        );
+        return;
+      }
+      if (shape.kind === 'image') {
+        out.push(imageShape(shape, id, ctx));
+        return;
+      }
+      const isText = shape.kind === 'text';
+      const fill = paint(shape.fill, ctx) || (isText ? null : paint({ tone: 'accent' }, ctx));
+      const line = paint(shape.line, ctx);
+      const geometry = isText ? 'rect' : shape.kind;
+      const spPr = `<p:spPr>${xfrm(shape.rect, shape.rotation)}<a:prstGeom prst="${geometry}"><a:avLst/></a:prstGeom>${fill ? fill.xml : '<a:noFill/>'}${line || shape.lineWidth ? lineXml(line, shape.lineWidth || 1, shape.dash) : '<a:ln><a:noFill/></a:ln>'}</p:spPr>`;
+      let txBody = '';
+      if (shape.text) {
+        const size = shape.size || (isText ? DEFAULT_TEXT_SIZE : DEFAULT_SHAPE_TEXT_SIZE);
+        const { paragraphs } = markdownToSlideText(shape.text);
+        const textHex = paint(shape.color, ctx)?.hex || textOn(fill, ctx);
+        const inset = isText ? 0 : INSET;
+        const inner = { cx: shape.rect.cx - 2 * inset, cy: shape.rect.cy - 2 * inset };
+        const needed = textHeight(paragraphs, inner.cx, size);
+        let autofit = '<a:normAutofit/>';
+        if (needed > inner.cy * 1.05) {
+          const scale = Math.max(0.4, inner.cy / needed);
+          autofit = `<a:normAutofit fontScale="${Math.max(40000, Math.floor((scale * 100000) / 2500) * 2500)}" lnSpcReduction="10000"/>`;
+          if (scale < 0.85) {
+            const perLine = Math.floor(inner.cx / (size * 0.5 * EMU_PER_POINT));
+            const lines = Math.max(1, Math.floor(inner.cy / (size * 1.2 * EMU_PER_POINT)));
+            ctx.warn(
+              `the text of ${label} does not fit it at ${size} pt; about ${Math.max(5, Math.floor((perLine * lines) / 5) * 5)} characters fit. Shorten it, make the shape larger or the text smaller`
+            );
+          }
         }
-      }).replace(/<a:rPr ([^>]*?)dirty="0">/g, (m, attrs) =>
-        shape.italic && !attrs.includes('i="1"') ? `<a:rPr ${attrs}i="1" dirty="0">` : m
+        const body = paragraphsXml(paragraphs, {
+          lang: ctx.lang,
+          linkId: ctx.linkId,
+          bullets: 'explicit',
+          sizes: [size * 100],
+          align: shape.align || (isText ? undefined : 'ctr'),
+          rPr: {
+            sz: size * 100,
+            bold: shape.bold,
+            fill: textHex ? solidHex(textHex) : ''
+          }
+        }).replace(/<a:rPr ([^>]*?)dirty="0">/g, (m, attrs) =>
+          shape.italic && !attrs.includes('i="1"') ? `<a:rPr ${attrs}i="1" dirty="0">` : m
+        );
+        const anchor = shape.valign || (isText ? 't' : 'ctr');
+        txBody = `<p:txBody><a:bodyPr wrap="square" lIns="${inset}" tIns="${inset}" rIns="${inset}" bIns="${inset}" rtlCol="0" anchor="${anchor}">${autofit}</a:bodyPr><a:lstStyle/>${body}</p:txBody>`;
+        texts.push({ label, rect: shape.rect });
+      }
+      out.push(
+        `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr${isText ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr>${spPr}${txBody}</p:sp>`
       );
-      const anchor = shape.valign || (isText ? 't' : 'ctr');
-      txBody = `<p:txBody><a:bodyPr wrap="square" lIns="${inset}" tIns="${inset}" rIns="${inset}" bIns="${inset}" rtlCol="0" anchor="${anchor}">${autofit}</a:bodyPr><a:lstStyle/>${body}</p:txBody>`;
-      texts.push({ label, rect: shape.rect });
     }
-    out.push(
-      `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr${isText ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr>${spPr}${txBody}</p:sp>`
-    );
-  });
+  );
   overlapWarnings(texts, ctx);
+  return out;
+}
+
+/** The share of a line that runs inside a rectangle, sampled along the line. */
+function shareInside({ from, to }, rect) {
+  const steps = 40;
+  let inside = 0;
+  for (let i = 0; i <= steps; i += 1) {
+    const x = from.x + ((to.x - from.x) * i) / steps;
+    const y = from.y + ((to.y - from.y) * i) / steps;
+    if (x > rect.x && x < rect.x + rect.cx && y > rect.y && y < rect.y + rect.cy) inside += 1;
+  }
+  return inside / (steps + 1);
+}
+
+/**
+ * The shapes in the order they are drawn: a line that runs into or through a
+ * filled box with text goes behind that box, so it never crosses the text. A
+ * line that lies within one box (a rule inside a panel) stays on top of it.
+ */
+function linesBehindBoxes(shapes) {
+  const out = shapes.filter(shape => shape.kind !== 'line');
+  for (const line of shapes.filter(shape => shape.kind === 'line')) {
+    const over = out.findIndex(shape => {
+      if (!shape.rect || !shape.text || shape.kind === 'text' || shape.fill?.none) return false;
+      const share = shareInside(line, shape.rect);
+      return share > 0 && share < 0.95;
+    });
+    const place = out.findIndex(shape => shape.n > line.n);
+    const at = place < 0 ? out.length : place;
+    out.splice(over < 0 ? at : Math.min(over, at), 0, line);
+  }
   return out;
 }
 

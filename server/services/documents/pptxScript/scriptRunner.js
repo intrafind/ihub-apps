@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { iconCommands, iconName } from '../pptx/icons.js';
 import { DocumentGenerationError } from '../renderService.js';
 
 /**
@@ -94,15 +95,32 @@ export function hostArguments() {
 }
 
 /**
+ * The icons a script may use, by the name it writes: every quoted word of it
+ * that is an icon. The child process cannot read the icon set itself.
+ *
+ * @param {string} script
+ * @returns {Object<string, Array>}
+ */
+export function iconsIn(script) {
+  const icons = {};
+  for (const [, , word] of script.matchAll(/(['"`])([A-Za-z][\w-]{1,40})\1/g)) {
+    const name = iconName(word);
+    if (name && !Object.hasOwn(icons, word)) icons[word] = iconCommands(name);
+  }
+  return icons;
+}
+
+/**
  * Run a script.
  *
  * @param {Object} params
  * @param {string} params.script - The body of an async function; `pres` (a
- *   PptxGenJS presentation) and `brand` are in scope.
+ *   PptxGenJS presentation), `brand` and `kit` (`slideKit.cjs`) are in scope.
  * @param {Object} [params.brand] - Colours, fonts and tones of the template.
  * @param {{ width: number, height: number }} [params.size] - Slide size in inches.
+ * @param {boolean} [params.onTemplate] - The slides are moved onto the template afterwards.
  * @param {number} [params.timeoutMs] - Time budget; the default is {@link SCRIPT_LIMITS}.
- * @returns {Promise<{ buffer: Buffer, slides: number, log: string[] }>}
+ * @returns {Promise<{ buffer: Buffer, slides: number, log: string[], warnings: string[] }>}
  * @throws {DocumentGenerationError} `invalid` when the script fails (with its
  *   message and line), `timeout`, `busy` or `failed`.
  */
@@ -110,6 +128,7 @@ export async function runSlideScript({
   script,
   brand = {},
   size = null,
+  onTemplate = false,
   timeoutMs = SCRIPT_LIMITS.timeoutMs
 }) {
   if (typeof script !== 'string' || !script.trim()) {
@@ -126,7 +145,7 @@ export async function runSlideScript({
   }
   await acquire();
   try {
-    return await runChild({ script, brand, size }, timeoutMs);
+    return await runChild({ script, brand, size, onTemplate, icons: iconsIn(script) }, timeoutMs);
   } finally {
     release();
   }
@@ -207,7 +226,8 @@ function runChild(input, timeoutMs) {
       finish(resolve, {
         buffer: Buffer.from(result.data, 'base64'),
         slides: result.slides,
-        log: result.log || []
+        log: result.log || [],
+        warnings: result.warnings || []
       });
     });
     child.stdin.on('error', () => {});

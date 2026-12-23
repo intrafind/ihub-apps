@@ -134,11 +134,13 @@ describe('text and colours of a slide', () => {
 
   it('turns tones, theme colours and hex values into a fill with readable text', () => {
     const colors = parseTheme(THEME_XML).colors;
-    expect(paint('accent', colors)).toEqual({ fill: '#E30613', text: '#FFFFFF' });
+    expect(paint('accent', colors)).toMatchObject({ fill: '#E30613', text: '#FFFFFF' });
     expect(paint('lt2', colors).text).toBe('#000000');
     expect(paint('#ffff00', colors)).toEqual({ fill: '#FFFF00', text: '#000000' });
     expect(paint('none', colors).none).toBe(true);
-    expect(paint('red', colors)).toBeNull();
+    // A colour name takes the theme's colour closest to it: a pale fill with its rule.
+    expect(paint('red', colors)).toMatchObject({ rule: '#E30613', text: '#112233' });
+    expect(paint('no-colour', colors)).toBeNull();
     expect(toneStyle('dark', colors).fill).toBe('#112233');
   });
 
@@ -159,6 +161,10 @@ describe('text and colours of a slide', () => {
     expect(data).toMatchObject({ type: 'pie', series: [{ name: 'Series 1', values: [1, 0] }] });
     expect(chartData({ type: 'radar' }).type).toBe('column');
     expect(formatValue(0.125, '0.0%')).toBe('12.5 %');
+    // As it is, like PowerPoint, unless the chart gives a number format.
+    expect(formatValue(1.35)).toMatch(/^1[.,]35$/);
+    expect(formatValue(1.35, '0.0')).toMatch(/^1[.,][34]$/);
+    expect(formatValue(1.35, '#,##0')).toBe('1');
   });
 
   it('draws a template layout the model named as a content slide', () => {
@@ -225,6 +231,30 @@ describe('text and colours of a slide', () => {
 
 describe('the slides in the viewer', () => {
   const deck = deckOf({ tool: 'create_pptx', args: ARGS }, parseTheme(THEME_XML));
+
+  it('draws the rows of a slide, with a row that holds only a callout as a banner', () => {
+    render(
+      <SlideView
+        slide={{
+          title: 'The library opens',
+          rows: [
+            {
+              cards: [
+                { title: 'Reading room', text: 'Open until ten.', tone: 'green' },
+                { title: 'Workshop', text: 'Tools to borrow.' }
+              ]
+            },
+            { callout: { title: 'Decision', text: 'Approve in March.', tone: 'dark' } }
+          ]
+        }}
+        deck={deck}
+        number={2}
+      />
+    );
+    for (const text of ['Reading room', 'Workshop', 'Decision', 'Approve in March.']) {
+      expect(screen.getByText(text)).toBeInTheDocument();
+    }
+  });
 
   it('shows the model text as text, never as markup', () => {
     render(

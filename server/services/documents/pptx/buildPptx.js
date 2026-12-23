@@ -45,19 +45,25 @@ import {
 } from './pptxTemplate.js';
 import { MAX_SLOTS, SLOT_ID_PATTERN } from './slotIds.js';
 import {
-  TONES,
+  HEADING_BAND,
+  bannerFit,
+  bannerShapes,
+  bannersHeight,
   calloutShapes,
   cardGrid,
   cardShapes,
-  naturalHeight,
+  cardsHeight,
+  chevronShape,
+  headingShape,
   kickerCapacity,
   kickerShape,
   sourceShape,
   splitShapes,
   stepShapes,
-  stepWidth,
+  stepsHeight,
   toneStyles
 } from './pptxShapes.js';
+import { slideStyles, toneName } from '../../../../shared/slideTones.js';
 import {
   EMU_PER_INCH,
   GROUP_PROPS,
@@ -97,7 +103,9 @@ import {
  *   slides, in place of the deck's footer).
  * @property {string} [subtitle] - Title and section slides.
  * @property {string} [text] - Markdown: paragraphs, bullet and numbered lists.
- * @property {Object} [table] - `{ header: string[], rows: string[][], align?: string[] }`.
+ * @property {Object} [table] - `{ header: string[], rows: string[][], align?: string[], highlight?: string }`.
+ * @property {Array<Object>} [rows] - Rows of parts below the lead: each a block, or
+ *   `{ columns: [block, …], height, arrows }` with a `width` per column.
  * @property {Object} [chart] - See `charts.js`.
  * @property {Object|string} [image] - A `data:` URI or `{ data, caption }`.
  * @property {Object} [left] - Two-column slides: `{ heading, text, table, chart, image }`.
@@ -165,7 +173,8 @@ function sanitizeTable(table, warnings, slideNumber) {
   return {
     header,
     rows: rows.slice(0, DECK_LIMITS.maxTableRows),
-    align: Array.isArray(table.align) ? table.align.slice(0, header.length).map(String) : []
+    align: Array.isArray(table.align) ? table.align.slice(0, header.length).map(String) : [],
+    highlight: text(table.highlight, DECK_LIMITS.maxCellChars)
   };
 }
 
@@ -200,7 +209,8 @@ function sanitizeMetrics(metrics) {
     .map(m => ({
       value: clean(m.value, 40),
       label: clean(m.label, 80),
-      note: clean(m.note ?? m.change ?? m.subtitle, 100)
+      note: clean(m.note ?? m.change ?? m.subtitle, 100),
+      tone: toneOf(m, null)
     }))
     .filter(m => m.value && m.label)
     .slice(0, 4);
@@ -241,6 +251,7 @@ const BLOCK_FIELDS = [
 ];
 const SLIDE_FIELDS = new Set([
   ...BLOCK_FIELDS,
+  'rows',
   'layout',
   'title',
   'slots',
@@ -251,6 +262,10 @@ const SLIDE_FIELDS = new Set([
   'notes'
 ]);
 const COLUMN_FIELDS = new Set(BLOCK_FIELDS);
+/** The fields of a part of a row: a column's, its share of the width and its heading's colour. */
+const CELL_FIELDS = new Set([...BLOCK_FIELDS, 'width', 'tone']);
+/** Most rows of a slide, and most columns of a row. */
+export const ROW_LIMITS = Object.freeze({ rows: 4, columns: 4 });
 
 /**
  * Markdown from the model: a string, or a list of lines (each one a bullet
@@ -264,8 +279,9 @@ function markdownOf(value) {
 }
 
 function toneOf(item, fallback) {
-  if (TONES.includes(item.tone)) return item.tone;
-  if (item.highlight === true) return 'accent';
+  const tone = toneName(item.tone ?? item.color ?? item.colour);
+  if (tone) return tone;
+  if (item.highlight === true || item.current === true) return 'accent';
   return fallback;
 }
 
@@ -281,6 +297,7 @@ function sanitizeBoxes(value, field, { defaultTone, warn }) {
       title: text(item.title ?? item.heading, 160),
       text: text(markdownOf(item.text ?? item.body ?? item.description), 800),
       tone: toneOf(item, defaultTone),
+      ...(item.highlight === true || item.current === true ? { highlight: true } : {}),
       ...(item.icon ? { icon: boxIcon(item.icon, warn) } : {})
     }))
     .filter(item => item.number || item.label || item.title || item.text);
@@ -333,8 +350,11 @@ function sanitizeSplit(value, warn) {
   return kept;
 }
 
-const where = (slideNumber, column) =>
-  column ? `Slide ${slideNumber}, ${column} column` : `Slide ${slideNumber}`;
+/** `column`: `left` or `right`, or the name of a part of a row ("row 1, column 2"). */
+const where = (slideNumber, column) => {
+  if (!column) return `Slide ${slideNumber}`;
+  return `Slide ${slideNumber}, ${column.startsWith('row') ? column : `${column} column`}`;
+};
 
 /**
  * The content of a slide or a column, with a warning for every field that
@@ -344,7 +364,8 @@ const where = (slideNumber, column) =>
 function sanitizeBlock(block, ctx, slideNumber, column = null) {
   if (!block || typeof block !== 'object' || Array.isArray(block)) return null;
   const place = where(slideNumber, column);
-  const known = column ? COLUMN_FIELDS : SLIDE_FIELDS;
+  const cell = Boolean(column?.startsWith('row'));
+  const known = cell ? CELL_FIELDS : column ? COLUMN_FIELDS : SLIDE_FIELDS;
   const unknown = Object.keys(block).filter(key => !known.has(key));
   if (unknown.length) {
     ctx.warnings.push(
@@ -410,6 +431,51 @@ function sanitizeBlock(block, ctx, slideNumber, column = null) {
   return result;
 }
 
+const positive = value =>
+  Number(value) > 0 && Number.isFinite(Number(value)) ? Number(value) : null;
+
+/**
+ * The rows of a slide: `[{ columns: [block…], height, arrows }]`. A row given
+ * as a plain block is a row of one column; a list of blocks is a row of
+ * several.
+ */
+function sanitizeRows(value, ctx, slideNumber) {
+  if (value === undefined || value === null) return null;
+  const warn = message => ctx.warnings.push(`Slide ${slideNumber}: ${message}.`);
+  if (!Array.isArray(value)) {
+    warn('"rows" must be a list of rows, each {"columns": [ … ]}; it was left out');
+    return null;
+  }
+  if (value.length > ROW_LIMITS.rows) warn(`only the first ${ROW_LIMITS.rows} rows were kept`);
+  const rows = value.slice(0, ROW_LIMITS.rows).map((row, r) => {
+    const cells = Array.isArray(row) ? row : Array.isArray(row?.columns) ? row.columns : [row];
+    if (cells.length > ROW_LIMITS.columns) {
+      warn(`only the first ${ROW_LIMITS.columns} columns of row ${r + 1} were kept`);
+    }
+    const columns = cells.slice(0, ROW_LIMITS.columns).map((cell, c) => {
+      const source = typeof cell === 'string' ? { text: cell } : { ...cell };
+      if (cells[0] === row) {
+        delete source.height;
+        delete source.arrows;
+      }
+      const block = sanitizeBlock(source, ctx, slideNumber, `row ${r + 1}, column ${c + 1}`);
+      if (!hasContent(block) && !block?.source) return null;
+      return { ...block, width: positive(source.width) || 1, tone: toneName(source.tone) };
+    });
+    return {
+      columns: columns.filter(Boolean),
+      height: positive(row?.height),
+      arrows: row?.arrows === true
+    };
+  });
+  const kept = rows.filter(row => row.columns.length);
+  if (!kept.length) {
+    warn('"rows" has no content the slide can show; it was left out');
+    return null;
+  }
+  return kept;
+}
+
 const BODY_FIELDS = [
   'text',
   'metrics',
@@ -421,7 +487,8 @@ const BODY_FIELDS = [
   'callout',
   'split',
   'shapes',
-  'diagram'
+  'diagram',
+  'rows'
 ];
 
 /** The fields of a slide's own content that are set, but for those named. */
@@ -429,6 +496,7 @@ function droppedFields(slide, except = []) {
   const fields = BLOCK_FIELDS.filter(
     field => !DIAGRAMS.includes(field) && !except.includes(field) && slide[field]
   );
+  if (slide.rows && !except.includes('rows')) fields.push('rows');
   return slide.diagram && !except.includes('diagram') ? [...fields, slide.diagram.kind] : fields;
 }
 
@@ -458,6 +526,7 @@ export function sanitizeSlides(slides, ctx) {
     const number = index + 1;
     const source = slide && typeof slide === 'object' ? slide : { text: String(slide ?? '') };
     const content = sanitizeBlock(source, ctx, number) || {};
+    content.rows = sanitizeRows(source.rows, ctx, number);
     const left = sanitizeBlock(source.left, ctx, number, 'left');
     const right = sanitizeBlock(source.right, ctx, number, 'right');
     const requested = LAYOUT_ALIASES[String(source.layout || '').toLowerCase()];
@@ -649,12 +718,12 @@ function fitImage(pixels, rect) {
 }
 
 /** Estimated height (EMU) of paragraphs of body text in a box of a width. */
-function estimateTextHeight(paragraphs, width, size = 1800) {
+function estimateTextHeight(paragraphs, width, size = 1800, breadth = 1) {
   const points = size / 100;
   let height = 0.2 * EMU_PER_INCH;
   for (const paragraph of paragraphs) {
     const indent = (paragraph.level || 0) * 0.4 * EMU_PER_INCH + 0.3 * EMU_PER_INCH;
-    const perLine = Math.max(1, (width - indent) / (points * 0.5 * 12700));
+    const perLine = Math.max(1, (width - indent) / (points * 0.5 * breadth * 12700));
     height += wrappedLines(paragraph, perLine) * points * 1.2 * 12700 + points * 0.5 * 12700;
   }
   return height;
@@ -764,7 +833,9 @@ function tableLayout(table, rect) {
   const sum = weights.reduce((a, b) => a + b, 0);
   const widths = weights.map(w => Math.floor((rect.cx * w) / sum));
   let fontSize = 16;
+  let wraps = false;
   for (; fontSize > 9; fontSize -= 1) {
+    wraps = false;
     const lineHeight = fontSize * 1.25 * 12700;
     let total = 0;
     for (const row of [table.header, ...table.rows]) {
@@ -774,16 +845,81 @@ function tableLayout(table, rect) {
         const width = Math.max(1, widths[i] - 182880);
         lines = Math.max(lines, Math.ceil((String(cell ?? '').length * charWidth) / width) || 1);
       });
+      if (lines > 1) wraps = true;
       total += lines * lineHeight + 91440;
     }
     if (total <= rect.cy) break;
   }
+  // Rows take some of the free height, so a short table does not cling to the top.
+  const tight = fontSize * 1.25 * 12700 + 91440;
+  const rows = table.rows.length + 1;
+  const roomy = Math.min(rect.cy / rows, tight * 1.5);
   return {
     columnWidths: widths,
     fontSize,
-    rowHeight: Math.round(fontSize * 1.25 * 12700 + 91440),
+    rowHeight: Math.round(wraps ? tight : Math.max(tight, roomy)),
     columns
   };
+}
+
+/** The size of text in a part of a row (hundredths of a point). */
+const DENSE_TEXT_SIZE = 1400;
+const DENSE_TEXT = Object.freeze({ rPr: { sz: DENSE_TEXT_SIZE } });
+
+/**
+ * About how tall a part of a row has to be, and whether it can use more: a
+ * chart, a table, a picture or cards can; numbers, steps and a banner stay as
+ * tall as their content.
+ *
+ * @returns {{ height: number, grows: boolean }}
+ */
+function blockNeed(block, width) {
+  const inch = EMU_PER_INCH;
+  const gap = 0.2 * inch;
+  const parts = [];
+  if (block.metrics?.length) {
+    const stacked = block.metrics.length > 1 && width / block.metrics.length < 1.6 * inch;
+    parts.push({ height: stacked ? block.metrics.length * 0.95 * inch : 1.2 * inch });
+  }
+  if (block.split) parts.push({ height: 0.5 * inch });
+  if (block.steps) parts.push({ height: stepsHeight(block.steps, width, 3 * inch) });
+  if (block.text) {
+    const { paragraphs } = markdownToSlideText(block.text);
+    parts.push({ height: estimateTextHeight(paragraphs, width, DENSE_TEXT_SIZE) });
+  }
+  if (block.chart || block.image || block.diagram) parts.push({ height: 2.2 * inch, grows: true });
+  if (block.table) parts.push({ height: (block.table.rows.length + 1) * 0.36 * inch, grows: true });
+  if (block.cards) parts.push({ height: cardsHeight(block.cards, width), grows: true });
+  if (block.callout) parts.push({ height: bannersHeight(block.callout, width) });
+  if (block.shapes) parts.push({ height: 2 * inch, grows: true });
+  const height =
+    parts.reduce((sum, part) => sum + part.height, 0) +
+    gap * Math.max(0, parts.length - 1) +
+    (block.heading ? HEADING_BAND : 0) +
+    (block.source ? 0.38 * inch : 0);
+  return { height, grows: parts.some(part => part.grows) };
+}
+
+/**
+ * The heights of rows in a room. Rows get what they need; free height goes to
+ * the rows that can use it, by their `height` (a weight), at most as much again
+ * as a row of boxes needs. Too little room is shared by need.
+ */
+function rowHeights(rows, room) {
+  const needed = rows.reduce((sum, row) => sum + row.need, 0);
+  if (needed >= room) {
+    // The rows that can shrink (a chart, cards) give first, down to 60 %.
+    const soft = rows.filter(row => row.grows).reduce((sum, row) => sum + row.need, 0);
+    const missing = needed - room;
+    if (soft * 0.4 >= missing) {
+      return rows.map(row => row.need * (row.grows ? 1 - missing / soft : 1));
+    }
+    return rows.map(row => (row.need * room) / needed);
+  }
+  const weights = rows.map(row => (row.grows ? row.height || 1 : 0));
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (!total) return rows.map(row => row.need);
+  return rows.map((row, i) => row.need + ((room - needed) * weights[i]) / total);
 }
 
 // --- Slide assembly ------------------------------------------------------------
@@ -934,13 +1070,21 @@ class SlideBuilder {
         rect,
         table,
         lang: this.ctx.lang,
-        accent: this.ctx.accent,
+        styles: this.ctx.styles,
         ...layout
       })
     );
   }
 
-  chart(chart, rect) {
+  /** The heading of a part of the slide; returns the room below it. */
+  headingLine(text, rect, tone = null) {
+    this.shapes.push(headingShape({ text, rect, tone, ctx: this.shapeContext() }));
+    return { ...rect, y: rect.y + HEADING_BAND, cy: Math.max(1, rect.cy - HEADING_BAND) };
+  }
+
+  chart(chart, whole) {
+    // The title is a line of the slide above the chart, set like every other heading.
+    const rect = chart.title ? this.headingLine(chart.title, whole) : whole;
     const request = this.ctx.charts.length;
     this.ctx.charts.push({ chart, rect, slide: this });
     const id = this.id();
@@ -948,9 +1092,10 @@ class SlideBuilder {
     this.shapes.push(`<!--ihub-chart-${request}-->`);
   }
 
-  metrics(metrics, rect) {
+  metrics(metrics, rect, { stretch = false } = {}) {
     this.shapes.push(
       ...metricCards({
+        stretch,
         nextId: () => this.id(),
         rect,
         metrics,
@@ -1003,6 +1148,21 @@ class SlideBuilder {
     return true;
   }
 
+  /** The kicker above the title. */
+  headerKicker(text, rect) {
+    if (
+      slotParagraphs(text)[0]
+        .runs.map(run => run.text || '')
+        .join('').length > kickerCapacity(rect.cx)
+    ) {
+      this.roomForKicker(text, [{ ...rect, cy: 3 * KICKER_BAND }]);
+      return;
+    }
+    this.shapes.push(
+      kickerShape({ runs: slotParagraphs(text)[0].runs, rect, ctx: this.shapeContext() })
+    );
+  }
+
   /** A label across the top of a rectangle (a kicker); returns the room below it. */
   kickerLine(text, rect) {
     const height = KICKER_BAND - Math.round(0.1 * EMU_PER_INCH);
@@ -1043,7 +1203,7 @@ class SlideBuilder {
     if (block.shapes) this.canvas(block.shapes, rect, options.column || null);
   }
 
-  blockContent(block, rect, { ph, column = null } = {}) {
+  blockContent(block, whole, { ph, column = null, dense = false, stretch = false } = {}) {
     const { paragraphs, table: markdownTable } = markdownToSlideText(block.text);
     // A GFM table in the text gets the same limits as a `table` field.
     const table = block.table || sanitizeTable(markdownTable, this.ctx.warnings, this.number);
@@ -1066,20 +1226,30 @@ class SlideBuilder {
         );
       }
     }
-    if (block.heading) {
+    let rect = whole;
+    // Above boxes, a visual or numbers the heading is a line of its own; above text it is its
+    // first line.
+    const textOnly =
+      !dense &&
+      paragraphs.length > 0 &&
+      Object.keys(block).every(
+        key => !block[key] || ['text', 'heading', 'callout', 'source', 'shapes'].includes(key)
+      );
+    if (block.heading && textOnly) {
       paragraphs.unshift({ runs: [{ text: block.heading, bold: true }], heading: true });
-    }
+    } else if (block.heading) rect = this.headingLine(block.heading, whole, block.tone);
     const cards = block.cards || [];
     const steps = block.steps || [];
     const callouts = block.callout || [];
     const split = block.split || [];
+    const rows = block.rows || [];
     const gap = Math.round(0.2 * EMU_PER_INCH);
     const shapes = this.shapeContext();
     let area = block.source ? this.sourceLine(block.source, rect) : rect;
     // One short paragraph with steps, a split bar or cards is their introduction: it goes above
     // them, and callouts become the banner below (lead, cards, conclusion).
     const intro =
-      (steps.length > 0 || split.length > 0 || cards.length > 0) &&
+      (steps.length > 0 || split.length > 0 || cards.length > 0 || rows.length > 0) &&
       !visual &&
       paragraphs.length === 1 &&
       !paragraphs[0].list &&
@@ -1087,19 +1257,25 @@ class SlideBuilder {
     if (intro) {
       const height = Math.min(
         area.cy * 0.25,
-        estimateTextHeight(paragraphs, area.cx, this.ctx.bodySizes(ph)[0])
+        estimateTextHeight(
+          paragraphs,
+          area.cx,
+          dense ? DENSE_TEXT_SIZE : this.ctx.bodySizes(ph)[0],
+          this.ctx.breadth
+        )
       );
       const [first] = paragraphs.splice(0, 1);
       const rect = { x: area.x, y: area.y, cx: area.cx, cy: Math.round(height) };
       if (ph) this.placeholder(ph, [first], { rect });
-      else this.textBox(rect, [first]);
-      area = { ...area, y: area.y + rect.cy + gap, cy: Math.max(1, area.cy - rect.cy - gap) };
+      else this.textBox(rect, [first], dense ? DENSE_TEXT : {});
+      const after = Math.round(gap / 2);
+      area = { ...area, y: area.y + rect.cy + after, cy: Math.max(1, area.cy - rect.cy - after) };
     }
     const hasText = paragraphs.length > 0;
     const hasBody = hasText || Boolean(visual);
     const beside = callouts.length > 0 && hasText && !visual;
     const banner = callouts.length > 0 && !beside;
-    const below = hasBody || cards.length > 0 || banner;
+    const below = hasBody || cards.length > 0 || rows.length > 0 || banner;
     const take = height => {
       const band = { x: area.x, y: area.y, cx: area.cx, cy: Math.max(1, Math.round(height)) };
       area = {
@@ -1112,7 +1288,7 @@ class SlideBuilder {
 
     if (block.metrics?.length) {
       if (!below && !steps.length && !split.length) {
-        this.metrics(block.metrics, area);
+        this.metrics(block.metrics, area, { stretch });
         return;
       }
       // Metrics with one short sentence are the slide's message: they take most of the height.
@@ -1123,6 +1299,7 @@ class SlideBuilder {
         !steps.length &&
         !split.length &&
         !callouts.length &&
+        !rows.length &&
         textLength(paragraphs) <= 240;
       this.metrics(
         block.metrics,
@@ -1139,11 +1316,10 @@ class SlideBuilder {
       );
     }
     if (steps.length) {
-      const natural = naturalHeight(steps, stepWidth(steps.length, area.cx));
-      // Steps with nothing below them take the free room, up to a cap; text stays at their top.
-      const height = below
-        ? Math.min(natural, area.cy * 0.45)
-        : Math.min(area.cy, Math.max(natural, 2.8 * EMU_PER_INCH));
+      // Steps with nothing below them take some of the free room; text stays at their top.
+      const height = stepsHeight(steps, area.cx, below ? area.cy * 0.5 : area.cy, {
+        fill: !below || (banner && !hasBody && !cards.length)
+      });
       this.shapes.push(
         ...stepShapes({
           steps,
@@ -1158,19 +1334,21 @@ class SlideBuilder {
     // The rest of the area, top to bottom: the text (beside a visual or callouts), cards, a banner.
     let bannerHeight = 0;
     if (banner) {
-      const others = hasBody || cards.length > 0;
-      const natural =
-        callouts.reduce((sum, callout) => sum + naturalHeight([callout], area.cx), 0) +
-        gap * (callouts.length - 1);
-      bannerHeight = Math.min(natural, area.cy * (others ? 0.35 : 1));
-      area = { ...area, cy: Math.max(1, area.cy - (others ? bannerHeight + gap : 0)) };
+      const others = hasBody || cards.length > 0 || rows.length > 0;
+      // Below other content callouts are bars; on their own they are boxes.
+      bannerHeight = Math.min(bannersHeight(callouts, area.cx), area.cy * (others ? 0.35 : 1));
+      if (others) area = { ...area, cy: Math.max(1, area.cy - bannerHeight - gap) };
     }
     let bottom = area.y;
     if (hasBody) {
       let bodyRect = area;
-      if (cards.length) {
+      if (cards.length || rows.length) {
         // The text above the cards takes the room it needs, between a fifth and half.
-        const needed = estimateTextHeight(paragraphs, area.cx, this.ctx.bodySizes(ph)[0]);
+        const needed = estimateTextHeight(
+          paragraphs,
+          area.cx,
+          dense ? DENSE_TEXT_SIZE : this.ctx.bodySizes(ph)[0]
+        );
         const height = visual
           ? area.cy * 0.45
           : Math.min(area.cy * 0.5, Math.max(area.cy * 0.2, needed));
@@ -1192,22 +1370,44 @@ class SlideBuilder {
         );
         bodyRect = textRect;
       }
-      this.body(paragraphs, visual, table, block, bodyRect, ph, column);
-      bottom = area.y + (cards.length ? Math.round(bodyRect.cy) + gap : area.cy + gap);
+      this.body(paragraphs, visual, table, block, bodyRect, ph, column, dense);
+      bottom =
+        area.y + (cards.length || rows.length ? Math.round(bodyRect.cy) + gap : area.cy + gap);
     }
     if (cards.length) {
       const rect = { ...area, y: bottom, cy: Math.max(1, area.y + area.cy - bottom) };
       this.shapes.push(
-        ...cardShapes({ cards, rect, ctx: shapes, onOverflow: this.overflow('card', column) })
+        ...cardShapes({
+          cards,
+          rect,
+          ctx: shapes,
+          stretch,
+          onOverflow: this.overflow('card', column)
+        })
       );
-      bottom += cardGrid(cards, rect).used + gap;
+      bottom += cardGrid(cards, rect, { stretch }).used + gap;
+    }
+    if (rows.length) {
+      const rect = { ...area, y: bottom, cy: Math.max(1, area.y + area.cy - bottom) };
+      bottom += this.rows(rows, rect) + gap;
     }
     if (banner) {
-      const top = hasBody || cards.length ? Math.min(bottom, area.y + area.cy + gap) : area.y;
+      const others = hasBody || cards.length > 0 || rows.length > 0;
+      const top = others ? Math.min(bottom, area.y + area.cy + gap) : area.y;
+      // Two or more callouts alone, or one with much text, are boxes; else a bar.
+      const bars =
+        others ||
+        steps.length ||
+        split.length ||
+        block.metrics ||
+        // The foot of a slide of rows.
+        (dense && callouts.every(callout => bannerFit(callout, area.cx)));
+      const draw = bars ? bannerShapes : calloutShapes;
+      const alone = draw === calloutShapes;
       this.shapes.push(
-        ...calloutShapes({
+        ...draw({
           callouts,
-          rect: { x: area.x, y: top, cx: area.cx, cy: bannerHeight },
+          rect: { x: area.x, y: top, cx: area.cx, cy: alone ? area.cy : bannerHeight },
           ctx: shapes,
           onOverflow: this.overflow('callout', column)
         })
@@ -1215,8 +1415,63 @@ class SlideBuilder {
     }
   }
 
+  /**
+   * Rows of parts: each row as tall as its content needs, and the free height for the rows
+   * that can use it (a chart, a table, cards). Returns the height the rows take.
+   */
+  rows(rows, rect) {
+    const gap = Math.round(0.2 * EMU_PER_INCH);
+    const arrowGap = Math.round(0.36 * EMU_PER_INCH);
+    const placed = rows.map(row => {
+      const between = row.arrows ? arrowGap : gap;
+      const usable = rect.cx - between * (row.columns.length - 1);
+      const shares = row.columns.reduce((sum, column) => sum + column.width, 0);
+      const widths = row.columns.map(column => (usable * column.width) / shares);
+      const needs = row.columns.map((column, i) => blockNeed(column, widths[i]));
+      return {
+        ...row,
+        between,
+        widths,
+        need: Math.max(...needs.map(need => need.height)),
+        grows: needs.some(need => need.grows)
+      };
+    });
+    const heights = rowHeights(placed, rect.cy - gap * (rows.length - 1));
+    let { y } = rect;
+    placed.forEach((row, r) => {
+      let { x } = rect;
+      row.columns.forEach((column, c) => {
+        const cell = {
+          x: Math.round(x),
+          y: Math.round(y),
+          cx: Math.round(row.widths[c]),
+          cy: Math.round(heights[r])
+        };
+        this.block(column, cell, {
+          column: `row ${r + 1}, column ${c + 1}`,
+          dense: true,
+          stretch: true
+        });
+        x += row.widths[c] + row.between;
+        if (row.arrows && c < row.columns.length - 1) {
+          // Level with the boxes, not with the headings above them.
+          const top = row.columns.some(part => part.heading) ? HEADING_BAND : 0;
+          this.shapes.push(
+            chevronShape({
+              x: x - row.between / 2,
+              y: y + top + (heights[r] - top) / 2,
+              ctx: this.shapeContext()
+            })
+          );
+        }
+      });
+      y += heights[r] + gap;
+    });
+    return y - gap - rect.y;
+  }
+
   /** Text, a visual, or text beside a visual. */
-  body(paragraphs, visual, table, block, rect, ph, column = null) {
+  body(paragraphs, visual, table, block, rect, ph, column = null, dense = false) {
     let visualRect = rect;
     if (paragraphs.length && visual) {
       // Text beside the visual: a third of the width for short text, more
@@ -1224,11 +1479,11 @@ class SlideBuilder {
       const share = textLength(paragraphs) > 300 ? 0.45 : visual === 'diagram' ? 0.32 : 0.36;
       const [textRect, otherRect] = splitHorizontally(rect, share, 0.3 * EMU_PER_INCH);
       if (ph) this.placeholder(ph, paragraphs, { rect: textRect });
-      else this.textBox(textRect, paragraphs);
+      else this.textBox(textRect, paragraphs, dense ? DENSE_TEXT : {});
       visualRect = otherRect;
     } else if (paragraphs.length) {
       if (ph) this.placeholder(ph, paragraphs, { rect: ph.rect === rect ? undefined : rect });
-      else this.textBox(rect, paragraphs);
+      else this.textBox(rect, paragraphs, dense ? DENSE_TEXT : {});
       return;
     }
     if (visual === 'chart') this.chart(block.chart, visualRect);
@@ -1326,7 +1581,77 @@ function slotParagraphs(value) {
   return [{ runs: inlineRuns(new Lexer({ gfm: true }).inlineTokens(line)) }];
 }
 
+/**
+ * How wide the letters of the theme's fonts are, relative to the average the
+ * estimates use: Calibri, the font of most templates, is clearly narrower.
+ */
+function fontBreadth(fonts = {}) {
+  const names = [fonts.major, fonts.minor].filter(Boolean);
+  const narrow = names.length > 0 && names.every(name => /^(calibri|carlito)/i.test(name));
+  return narrow ? 0.9 : 1;
+}
+
+/** The height of a kicker above a title, with the gap to it (EMU). */
+const HEADER_KICKER = Math.round(0.27 * EMU_PER_INCH);
+
+/** The forms that need the room: a slide of plain text keeps the template's content area. */
+const isDesigned = slide =>
+  Boolean(slide.left || slide.right) || BODY_FIELDS.some(key => key !== 'text' && slide[key]);
+
+/**
+ * Where the kicker, the title and the content go in the room between the top of
+ * the layout's title and its content area: the kicker above the title, the
+ * title as tall as its text, and the content right below it, so nothing of the
+ * page is lost to an empty band. Null where the layout does not allow it:
+ * another placeholder or something the template draws lies in that room, or
+ * there is none.
+ *
+ * @returns {{ kicker: Object|null, title: Object, top: number }|null}
+ */
+function headerPlan({ slide, title, layout, kicker, contents, area, ctx }) {
+  if (!title?.rect || !slide.title || title.rect.y >= area.y) return null;
+  const right = Math.max(...[area, ...contents.map(ph => ph.rect)].map(r => r.x + r.cx));
+  const zone = {
+    x: title.rect.x,
+    y: title.rect.y,
+    cx: Math.max(title.rect.cx, right - title.rect.x),
+    cy: area.y - title.rect.y
+  };
+  const overlaps = rect =>
+    rect.x < zone.x + zone.cx &&
+    zone.x < rect.x + rect.cx &&
+    rect.y < zone.y + zone.cy &&
+    zone.y < rect.y + rect.cy;
+  const taken = layout.placeholders.some(
+    ph => ph !== title && ph.rect && !['ftr', 'sldNum', 'dt'].includes(ph.type) && overlaps(ph.rect)
+  );
+  // A picture or panel behind the whole slide is no obstacle; a rule under the title is.
+  const drawn = (layout.decorations || []).some(
+    rect => overlaps(rect) && !(rect.cy > zone.cy * 3 && rect.cx > zone.cx * 0.9)
+  );
+  if (taken || drawn) return null;
+  const size = ctx.titleSize(title) / 100;
+  const perLine = (zone.cx - 2 * title.inset) / (size * 0.52 * ctx.breadth * 12700);
+  const lines = Math.max(1, Math.ceil(slide.title.length / Math.max(1, perLine)));
+  const height = Math.round(Math.min(lines, 2) * size * 1.2 * 12700 + 0.1 * EMU_PER_INCH);
+  const above = kicker ? HEADER_KICKER : 0;
+  const top = zone.y + above + height + Math.round(0.06 * EMU_PER_INCH);
+  // A long title may reach a little into the content area, not more.
+  if (top > area.y + 0.4 * EMU_PER_INCH) return null;
+  return {
+    kicker: kicker
+      ? { x: zone.x + title.inset, y: zone.y, cx: zone.cx - 2 * title.inset, cy: above }
+      : null,
+    title: { x: zone.x, y: zone.y + above, cx: zone.cx, cy: height },
+    top
+  };
+}
+
+/** A rectangle that starts at another height and keeps its bottom. */
+const from = (rect, top) => ({ ...rect, y: top, cy: Math.max(1, rect.y + rect.cy - top) });
+
 function buildSlide(source, number, ctx, spec) {
+  ctx.styles = slideStyles(source, ctx.deckStyles);
   const layout = layoutFor(source, ctx);
   // Slots the layout has go into their placeholders; the others follow the slot's rule.
   const filled = [];
@@ -1361,9 +1686,24 @@ function buildSlide(source, number, ctx, spec) {
     ? subtitleLine(layout) || subtitleStrip(layout) || textPlaceholders[0] || null
     : subtitleLine(layout);
 
+  // A kicker without a placeholder is a label above the title, else at the top of the content
+  // area. A title or section slide has none, and its background can be dark: there it is left out.
+  const kicker = labels.join(' · ');
+  const layoutArea = headline ? null : contentArea(layout, ctx.layouts, ctx.slideSize);
+  const header =
+    headline || slide.kind === 'blank'
+      ? null
+      : headerPlan({ slide, title, layout, kicker, contents, area: layoutArea, ctx });
+  if (header?.kicker) builder.headerKicker(kicker, header.kicker);
+  const raised = header && (kicker || isDesigned(slide));
+
   if (slide.title) {
     if (title) {
-      builder.placeholder(title, plainParagraphs(slide.title), { bullets: false, title: true });
+      builder.placeholder(title, plainParagraphs(slide.title), {
+        bullets: false,
+        title: true,
+        ...(header ? { rect: header.title } : {})
+      });
     } else {
       const area = contentArea(layout, ctx.layouts, ctx.slideSize);
       builder.textBox(
@@ -1411,9 +1751,6 @@ function buildSlide(source, number, ctx, spec) {
     );
   }
 
-  // A kicker without a placeholder is a label at the top of the content area. A title or
-  // section slide has none, and its background can be dark: there it is left out.
-  const kicker = labels.join(' · ');
   if (kicker && (headline || (slide.kind === 'blank' && !hasContent(slide) && !slide.source))) {
     ctx.warnings.push(
       `Slide ${number}: a ${slide.kind} slide has no place for a kicker; "${kicker.slice(0, 40)}" was left out.${headline ? ' Put it into the subtitle, or leave it out.' : ''}`
@@ -1469,7 +1806,8 @@ function buildSlide(source, number, ctx, spec) {
       );
     }
     // A kicker runs across the top of both columns, a slide-level source under both.
-    if (kicker && builder.roomForKicker(kicker, rects)) {
+    if (raised) rects = rects.map(r => from(r, header.top));
+    if (kicker && !header && builder.roomForKicker(kicker, rects)) {
       const { y: top } = builder.kickerLine(kicker, spanOf(rects));
       rects = rects.map(r => (r.y < top ? { ...r, y: top, cy: Math.max(1, r.y + r.cy - top) } : r));
     }
@@ -1478,17 +1816,20 @@ function buildSlide(source, number, ctx, spec) {
       const limit = above.y + above.cy;
       rects = rects.map(r => ({ ...r, cy: Math.max(1, Math.min(r.cy, limit - r.y)) }));
     }
-    builder.block(left, rects[0], { ph: phs[0], column: slide.left ? 'left' : null });
-    builder.block(right, rects[1], { ph: phs[1], column: 'right' });
+    // Boxes in both columns end at the same height.
+    const stretch = Boolean(left?.cards && right?.cards);
+    builder.block(left, rects[0], { ph: phs[0], column: slide.left ? 'left' : null, stretch });
+    builder.block(right, rects[1], { ph: phs[1], column: 'right', stretch });
   } else if (slide.kind !== 'blank' || hasContent(slide) || slide.source) {
-    const area = contentArea(layout, ctx.layouts, ctx.slideSize);
-    const ph = textPlaceholders.find(p => p.rect === area) || null;
+    const own = layoutArea;
+    const area = raised ? from(own, header.top) : own;
+    const ph = textPlaceholders.find(p => p.rect === own) || null;
     // A layout with a picture placeholder besides its text area (such as "Picture with
     // Caption") shows the slide's picture there, and the rest of the slide in the text area.
     const picture = slide.image && contentPlaceholders(layout).find(p => p.type === 'pic');
-    if (picture && picture.rect !== area) builder.picture(slide.image, picture.rect);
-    const rest = picture && picture.rect !== area ? { ...slide, image: null } : slide;
-    const withKicker = kicker && builder.roomForKicker(kicker, [area]);
+    if (picture && picture.rect !== own) builder.picture(slide.image, picture.rect);
+    const rest = picture && picture.rect !== own ? { ...slide, image: null } : slide;
+    const withKicker = kicker && !header && builder.roomForKicker(kicker, [area]);
     builder.block(rest, withKicker ? builder.kickerLine(kicker, area) : area, { ph });
   }
 
@@ -1655,9 +1996,9 @@ export async function buildPptx(
     mediaCount: 0,
     charts: [],
     slideSize: template.slideSize,
-    accent: theme.colors.accent1 || '1E3A8A',
     themeColors: theme.colors,
-    styles: toneStyles(theme.colors),
+    breadth: fontBreadth(theme.fonts),
+    deckStyles: toneStyles(theme.colors),
     layouts: chosen,
     allLayouts: usable,
     ...slotRulesOf(template.layouts),
@@ -1677,7 +2018,8 @@ export async function buildPptx(
     {
       slideSize: template.slideSize,
       colors: accents.length ? accents : ['1E3A8A', '0F766E', 'F59E0B', '10B981'],
-      font: theme.fonts.minor || 'Calibri'
+      font: theme.fonts.minor || 'Calibri',
+      styles: ctx.deckStyles
     }
   );
   rendered.forEach((part, index) => {

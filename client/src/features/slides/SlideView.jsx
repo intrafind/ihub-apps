@@ -5,6 +5,7 @@
 import { useId } from 'react';
 import * as Outline from '@heroicons/react/24/outline';
 import {
+  highlightOf,
   iconExportName,
   inlineRuns,
   listOf,
@@ -14,10 +15,13 @@ import {
   safeImage,
   seriesColors,
   slideWidthPt,
+  stylesFor,
+  stylesOf,
   textOf,
   textOn,
   toneStyle
 } from './slideStyle';
+import { toneName } from '../../../../shared/slideTones.js';
 import SlideChart from './SlideChart';
 import TemplateLayer, { JUSTIFY, backgroundStyle, boxStyle } from './TemplateLayer';
 
@@ -63,7 +67,7 @@ function Text({ text, size = SIZES.body, color, accent }) {
       {items.map((item, i) => (
         <div
           key={i}
-          className="flex gap-[0.5em]"
+          className={item.kind === 'p' ? undefined : 'flex gap-[0.5em]'}
           style={{
             marginLeft: `${item.level * 1.2}em`,
             fontSize: item.level ? '0.9em' : undefined
@@ -95,133 +99,223 @@ export function SlideIcon({ name, color, size = 24 }) {
   return <Icon aria-hidden="true" style={{ width: pt(size), height: pt(size), color }} />;
 }
 
-/** A card, step or callout box. */
-function Box({ item, colors, fonts, size = 14, defaultTone = 'light', arrow = false }) {
-  if (!item || typeof item !== 'object') {
-    if (typeof item !== 'string') return null;
-    item = { text: item };
-  }
-  const tone = toneStyle(
-    item.highlight || item.current ? 'accent' : item.tone || defaultTone,
-    colors
-  );
-  return (
-    <div
-      className="relative flex min-w-0 flex-1 flex-col gap-[0.3em] overflow-hidden rounded-[0.4em]"
-      style={{
-        background: tone.fill,
-        color: tone.text,
-        padding: pt(12),
-        fontSize: pt(size)
-      }}
-    >
-      <div className="flex items-start gap-[0.5em]">
-        {item.number && (
-          <span
-            style={{ fontSize: '1.7em', fontWeight: 700, lineHeight: 1, fontFamily: fonts.heading }}
-          >
-            {item.number}
-          </span>
-        )}
-        {item.icon && <SlideIcon name={item.icon} color={tone.text} size={size * 1.6} />}
-      </div>
+/** The tone a box is drawn in: its own, or the highlight for a plain one that is marked. */
+const toneOf = (item, fallback) =>
+  toneName(item?.tone) || (item?.highlight || item?.current ? 'accent' : fallback);
+
+/** An item of a list of boxes: an object, or a text alone. */
+const boxItem = item => (item && typeof item === 'object' ? item : { text: textOf(item) });
+
+/** The line at the edge of a pale box, in its colour. */
+function ruleStyle(tone, side) {
+  if (!tone.rule) return {};
+  const line = `${pt(3)} solid ${tone.rule}`;
+  return side === 'left' ? { borderLeft: line } : { borderTop: line };
+}
+
+/**
+ * A card, step or callout box. `stacked` boxes lie on top of each other in a column: low, with
+ * their icon at the left.
+ */
+function Box({ item: value, colors, fonts, scale = 1, defaultTone = 'light', stacked = false }) {
+  const item = boxItem(value);
+  if (!item.number && !item.label && !item.title && !item.text) return null;
+  const tone = toneStyle(toneOf(item, defaultTone), colors);
+  const framed = (item.highlight || item.current) && tone.rule;
+  const beside = item.icon && (stacked || !item.number);
+  const icon = item.icon && <SlideIcon name={item.icon} color={tone.label} size={26} />;
+  const heading = (
+    <>
       {item.label && (
-        <div style={{ fontSize: '0.75em', fontWeight: 700, letterSpacing: '0.06em', opacity: 0.8 }}>
-          {String(item.label).toUpperCase()}
+        <div style={{ fontSize: pt(11 * scale), fontWeight: 700, color: tone.label }}>
+          {String(item.label)}
         </div>
       )}
       {item.title && (
-        <div
-          style={{ fontWeight: 700, fontFamily: fonts.heading, fontSize: '1.1em', lineHeight: 1.2 }}
-        >
+        <div style={{ fontWeight: 700, fontSize: pt(16 * scale), lineHeight: 1.2 }}>
           <Runs text={item.title} />
         </div>
       )}
-      {item.text && (
-        <Text text={item.text} size={size * 0.9} color={tone.text} accent={tone.text} />
-      )}
-      {arrow && (
-        <span
-          aria-hidden="true"
-          className="absolute right-[0.3em] top-1/2 -translate-y-1/2"
-          style={{ opacity: 0.5, fontSize: '1.4em' }}
-        >
-          ›
-        </span>
-      )}
+    </>
+  );
+  const text = item.text && (
+    <Text text={item.text} size={13 * scale} color={tone.text} accent={tone.text} />
+  );
+  return (
+    <div
+      className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${stacked ? 'items-center' : ''}`}
+      style={{
+        background: tone.fill,
+        color: tone.text,
+        padding: `${pt(stacked ? 5 : 10)} ${pt(10)}`,
+        gap: pt(8),
+        fontFamily: fonts.body,
+        ...ruleStyle(tone, stacked ? 'left' : 'top'),
+        ...(framed ? { outline: `${pt(1.5)} solid ${tone.rule}`, outlineOffset: pt(-1.5) } : {})
+      }}
+    >
+      {stacked && icon}
+      <div className="flex min-w-0 flex-1 flex-col" style={{ gap: pt(3) }}>
+        {item.number && (
+          <div className="flex justify-between" style={{ color: tone.label }}>
+            <span
+              style={{
+                fontSize: pt(30 * scale),
+                fontWeight: 700,
+                lineHeight: 1.1,
+                fontFamily: fonts.heading
+              }}
+            >
+              {item.number}
+            </span>
+            {!beside && icon}
+          </div>
+        )}
+        {beside && !stacked ? (
+          <div className="flex items-center" style={{ gap: pt(8) }}>
+            <span className="shrink-0">{icon}</span>
+            <div className="min-w-0">{heading}</div>
+          </div>
+        ) : (
+          heading
+        )}
+        {text}
+      </div>
     </div>
   );
 }
 
-function Row({ children, gap = 10, grow = false }) {
-  // A row that grows takes the free height, up to a cap, as cards do in the PowerPoint file.
+/** The arrow head between two steps or two columns. */
+function Chevron({ colors }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="shrink-0 self-center"
+      style={{
+        width: pt(9),
+        height: pt(17),
+        background: toneStyle('dark', colors).fill,
+        clipPath: 'polygon(0 0, 35% 0, 100% 50%, 35% 100%, 0 100%, 65% 50%)'
+      }}
+    />
+  );
+}
+
+/** Callouts across the foot of a slide: a bar each, its label and title in bold. */
+function Banners({ items, colors }) {
+  return (
+    <div className="flex shrink-0 flex-col" style={{ gap: pt(7) }}>
+      {items.map((value, i) => {
+        const item = boxItem(value);
+        const tone = toneStyle(toneOf(item, 'dark'), colors);
+        const lead = [item.label, item.title].filter(Boolean).join(': ');
+        return (
+          <div
+            key={i}
+            style={{
+              background: tone.fill,
+              color: tone.text,
+              padding: `${pt(8)} ${pt(10)}`,
+              fontSize: pt(15),
+              lineHeight: 1.25,
+              ...ruleStyle(tone, 'left')
+            }}
+          >
+            {lead && (
+              <strong>
+                <Runs text={lead} />
+                {item.text ? (/[.:!?…]$/.test(lead) ? ' ' : ': ') : ''}
+              </strong>
+            )}
+            {item.text && <Runs text={String(item.text).replace(/\s*\n\s*/g, ' ')} />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Row({ children, gap = 14, column = false, grow = false }) {
   return (
     <div
-      className={`flex min-h-0 items-stretch ${grow ? 'flex-1' : ''}`}
-      style={{ gap: pt(gap), ...(grow ? { maxHeight: pt(245) } : {}) }}
+      className={`flex min-h-0 items-stretch ${column ? 'flex-1 flex-col' : grow ? 'flex-auto' : ''}`}
+      style={{ gap: pt(gap) }}
     >
       {children}
     </div>
   );
 }
 
-function Metrics({ items, colors, fonts }) {
+function Metrics({ items, share, colors, fonts }) {
+  const stacked = items.length > 1 && (share * CONTENT_INCHES) / items.length < 1.6;
   return (
-    <Row>
-      {items.map((m, i) => (
-        <div
-          key={i}
-          className="flex-1 rounded-[0.4em]"
-          style={{
-            background: colors.lt2,
-            padding: pt(10),
-            borderTop: `${pt(3)} solid ${colors.accent1}`
-          }}
-        >
+    <Row column={stacked}>
+      {items.map((m, i) => {
+        const tone = toneStyle(toneOf(m, 'light'), colors);
+        const plain = !m?.tone && !m?.highlight;
+        return (
           <div
+            key={i}
+            className="min-w-0 flex-1"
             style={{
-              fontSize: pt(28),
-              fontWeight: 700,
-              color: colors.accent1,
-              fontFamily: fonts.heading
+              background: tone.fill,
+              color: tone.text,
+              padding: pt(10),
+              ...ruleStyle(tone, stacked ? 'left' : 'top')
             }}
           >
-            {String(m?.value ?? '')}
+            <div
+              style={{
+                fontSize: pt(30),
+                fontWeight: 700,
+                lineHeight: 1.15,
+                color: plain ? highlightOf(colors) : tone.label,
+                fontFamily: fonts.heading
+              }}
+            >
+              {String(m?.value ?? '')}
+            </div>
+            <div style={{ fontSize: pt(13), fontWeight: 600 }}>{textOf(m?.label)}</div>
+            {m?.note && <div style={{ fontSize: pt(12), opacity: 0.85 }}>{m.note}</div>}
           </div>
-          <div style={{ fontSize: pt(12), fontWeight: 600, color: colors.dk1 }}>
-            {textOf(m?.label)}
-          </div>
-          {m?.note && (
-            <div style={{ fontSize: pt(10), color: colors.dk1, opacity: 0.7 }}>{m.note}</div>
-          )}
-        </div>
-      ))}
+        );
+      })}
     </Row>
   );
 }
 
+/** The tones of the parts of a split bar that name none, as the PowerPoint builder gives them. */
+const SPLIT_TONES = ['dark', 'accent', 'light', 'light'];
+
+/** The pale fill of the highlight colour: the marked row or column of a table. */
+function pale(colors) {
+  const role = Object.keys(stylesOf(colors).hues)[0];
+  return toneStyle(role || 'light', colors);
+}
+
 function Split({ items, colors }) {
-  const palette = seriesColors(colors);
   const total =
     items.reduce((sum, s) => sum + (Number(s?.share) > 0 ? Number(s.share) : 0), 0) || items.length;
   return (
-    <div className="flex overflow-hidden rounded-[0.4em]" style={{ height: pt(44) }}>
+    <div className="flex shrink-0 overflow-hidden" style={{ height: pt(40), gap: pt(2) }}>
       {items.map((s, i) => {
         const share = Number(s?.share) > 0 ? Number(s.share) : total / items.length;
-        const fill = palette[i % palette.length];
+        const tone = toneStyle(toneOf(s, SPLIT_TONES[i] || 'light'), colors);
         return (
           <div
             key={i}
-            className="flex flex-col justify-center overflow-hidden"
+            className="flex items-center overflow-hidden"
             style={{
               width: `${(share / total) * 100}%`,
-              background: fill,
-              color: textOn(fill, colors),
-              padding: `0 ${pt(8)}`
+              background: tone.fill,
+              color: tone.text,
+              gap: pt(8),
+              fontSize: pt(14),
+              padding: `0 ${pt(10)}`
             }}
           >
-            <span style={{ fontSize: pt(14), fontWeight: 700 }}>{String(s?.value ?? '')}</span>
-            <span style={{ fontSize: pt(10) }}>{textOf(s?.label)}</span>
+            <strong>{String(s?.value ?? '')}</strong>
+            <span>{textOf(s?.label)}</span>
           </div>
         );
       })}
@@ -233,38 +327,61 @@ function Table({ table, colors }) {
   const header = Array.isArray(table?.header) ? table.header : [];
   const rows = Array.isArray(table?.rows) ? table.rows.filter(Array.isArray) : [];
   const align = Array.isArray(table?.align) ? table.align : [];
+  const [dark, light, accent] = ['dark', 'light', 'accent'].map(tone => toneStyle(tone, colors));
+  const mark = pale(colors);
+  const same = (value, name) =>
+    typeof name === 'string' &&
+    String(value ?? '')
+      .trim()
+      .toLowerCase() === name.trim().toLowerCase();
+  const column = header.findIndex(name => same(name, table?.highlight));
+  const row = column < 0 ? rows.findIndex(cells => same(cells[0], table?.highlight)) : -1;
   const cell = i => ({
     textAlign: ['left', 'center', 'right'].includes(align[i]) ? align[i] : 'left',
-    padding: `${pt(4)} ${pt(8)}`
+    padding: `${pt(5)} ${pt(9)}`
   });
+  const named = header.length > 1 && !rows.every(cells => /^[\d\s.,%€$+-]*$/.test(cells[0] ?? ''));
   return (
-    <table className="w-full border-collapse" style={{ fontSize: pt(12), color: inkOf(colors) }}>
+    <table
+      className="w-full border-collapse"
+      style={{ fontSize: pt(13), color: inkOf(colors), lineHeight: 1.25 }}
+    >
       {header.length > 0 && (
         <thead>
-          <tr style={{ background: colors.accent1, color: textOn(colors.accent1, colors) }}>
-            {header.map((h, i) => (
-              <th key={i} style={{ ...cell(i), fontWeight: 700 }}>
-                {String(h ?? '')}
-              </th>
-            ))}
+          <tr>
+            {header.map((h, i) => {
+              const tone = i === column ? accent : dark;
+              return (
+                <th
+                  key={i}
+                  style={{ ...cell(i), fontWeight: 700, background: tone.fill, color: tone.text }}
+                >
+                  {String(h ?? '')}
+                </th>
+              );
+            })}
           </tr>
         </thead>
       )}
       <tbody>
-        {rows.map((row, r) => (
-          <tr
-            key={r}
-            style={{
-              background: r % 2 ? colors.lt2 : 'transparent',
-              color: r % 2 ? colors.dk1 : undefined,
-              borderBottom: `1px solid ${colors.lt2}`
-            }}
-          >
-            {row.map((value, i) => (
-              <td key={i} style={cell(i)}>
-                <Runs text={String(value ?? '')} />
-              </td>
-            ))}
+        {rows.map((cells, r) => (
+          <tr key={r} style={{ borderBottom: '1px solid #D9D9D9' }}>
+            {cells.map((value, i) => {
+              const tone = r === row || i === column ? mark : r % 2 ? light : null;
+              return (
+                <td
+                  key={i}
+                  style={{
+                    ...cell(i),
+                    background: tone?.fill,
+                    color: tone?.text,
+                    fontWeight: r === row || (named && i === 0) ? 700 : undefined
+                  }}
+                >
+                  <Runs text={String(value ?? '')} />
+                </td>
+              );
+            })}
           </tr>
         ))}
       </tbody>
@@ -290,7 +407,7 @@ function Matrix({ matrix, colors, fonts }) {
       <div className="flex min-w-0 flex-1 flex-col gap-[0.4em]">
         <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-2" style={{ gap: pt(6) }}>
           {quadrants.map((q, i) => (
-            <Box key={i} item={q} colors={colors} fonts={fonts} size={12} />
+            <Box key={i} item={q} colors={colors} fonts={fonts} scale={0.9} />
           ))}
         </div>
         {matrix?.xAxis && (
@@ -303,46 +420,43 @@ function Matrix({ matrix, colors, fonts }) {
 
 function Timeline({ items, colors, fonts }) {
   return (
-    <div className="relative flex" style={{ gap: pt(8), paddingTop: pt(26), color: inkOf(colors) }}>
+    <div className="relative flex" style={{ gap: pt(14), color: inkOf(colors) }}>
       <div
+        aria-hidden="true"
         className="absolute left-0 right-0"
-        style={{ top: pt(32), height: pt(2), background: colors.lt2 }}
+        style={{ top: pt(31), height: pt(1.5), background: toneStyle('dark', colors).fill }}
       />
       {items.map((item, i) => {
         const current = item?.current || item?.highlight;
-        const dot = current ? colors.accent1 : headingOf(colors);
+        const name = current ? 'accent' : toneOf(item, 'light');
+        const tone = toneStyle(name, colors);
+        const plain = name === 'light';
+        const colour = plain ? inkOf(colors) : tone.rule || tone.fill;
         return (
-          <div key={i} className="relative min-w-0 flex-1" style={{ fontSize: pt(12) }}>
-            <div
-              className="absolute rounded-full"
-              style={{
-                top: pt(-1),
-                left: 0,
-                width: pt(14),
-                height: pt(14),
-                background: dot,
-                transform: `translateY(-${pt(-1)})`
-              }}
-            />
+          <div key={i} className="relative flex min-w-0 flex-1 flex-col">
             <div
               style={{
-                position: 'absolute',
-                top: pt(-24),
+                height: pt(24),
+                fontSize: pt(items.length > 6 ? 13 : 16),
                 fontWeight: 700,
-                color: current ? colors.accent1 : headingOf(colors)
+                color: plain || current ? colour : tone.label
               }}
             >
               {String(item?.date ?? '')}
             </div>
-            <div style={{ paddingTop: pt(22) }} className="space-y-[0.25em]">
-              {item?.icon && <SlideIcon name={item.icon} color={dot} size={18} />}
-              <div style={{ fontWeight: 700, fontFamily: fonts.heading }}>
-                <Runs text={textOf(item)} />
-              </div>
-              {item?.text && item?.title && (
-                <Text text={item.text} size={11} color={inkOf(colors)} accent={colors.accent1} />
-              )}
-            </div>
+            <div
+              aria-hidden="true"
+              className="rounded-full"
+              style={{ width: pt(14), height: pt(14), background: colour, marginBottom: pt(10) }}
+            />
+            {(item?.title || item?.text) && (
+              <Box
+                item={{ ...item, highlight: false, current: false, tone: name }}
+                colors={colors}
+                fonts={fonts}
+                scale={items.length > 5 ? 0.85 : 1}
+              />
+            )}
           </div>
         );
       })}
@@ -394,8 +508,8 @@ function Agenda({ items, colors, fonts }) {
               style={{
                 width: pt(26),
                 height: pt(26),
-                background: current ? colors.accent1 : colors.lt2,
-                color: current ? textOn(colors.accent1, colors) : colors.dk1,
+                background: current ? highlightOf(colors) : colors.lt2,
+                color: current ? textOn(highlightOf(colors), colors) : colors.dk1,
                 fontWeight: 700,
                 fontSize: pt(12)
               }}
@@ -427,7 +541,7 @@ function Quote({ quote, colors, fonts }) {
       style={{
         color: inkOf(colors),
         paddingLeft: pt(16),
-        borderLeft: `${pt(4)} solid ${colors.accent1}`
+        borderLeft: `${pt(4)} solid ${highlightOf(colors)}`
       }}
     >
       <blockquote style={{ fontSize: pt(24), fontFamily: fonts.heading, lineHeight: 1.3 }}>
@@ -513,7 +627,7 @@ function Shapes({ shapes, colors, fonts, area }) {
           transform: shape.rotation ? `rotate(${num(shape.rotation)}deg)` : undefined
         };
         if (shape.type === 'icon') {
-          const color = paint(shape.color || shape.fill, colors)?.fill || colors.accent1;
+          const color = paint(shape.color || shape.fill, colors)?.fill || highlightOf(colors);
           const Icon = Outline[iconExportName(shape.icon)];
           return Icon ? <Icon key={i} aria-hidden="true" style={{ ...box, color }} /> : null;
         }
@@ -622,9 +736,34 @@ function Shapes({ shapes, colors, fonts, area }) {
   );
 }
 
+/** The heading above one part of a slide: a column, a chart, a row of boxes. */
+function Heading({ text, tone, colors }) {
+  return (
+    <div
+      className="shrink-0"
+      style={{
+        fontSize: pt(15),
+        fontWeight: 700,
+        color: tone ? toneStyle(tone, colors).label : inkOf(colors)
+      }}
+    >
+      <Runs text={text} />
+    </div>
+  );
+}
+
 /** The one chart, table, picture or diagram of a block. */
 function visualOf(block, props) {
-  if (block.chart) return <SlideChart chart={block.chart} colors={props.colors} />;
+  if (block.chart) {
+    return (
+      <div className="flex h-full min-h-0 flex-col" style={{ gap: pt(4) }}>
+        {block.chart.title && <Heading text={textOf(block.chart.title)} {...props} />}
+        <div className="min-h-0 flex-1">
+          <SlideChart chart={block.chart} colors={props.colors} />
+        </div>
+      </div>
+    );
+  }
   if (block.table) return <Table table={block.table} colors={props.colors} />;
   if (block.matrix) return <Matrix matrix={block.matrix} {...props} />;
   if (block.timeline) return <Timeline items={listOf(block.timeline)} {...props} />;
@@ -635,13 +774,128 @@ function visualOf(block, props) {
   return null;
 }
 
+/** The width of the content area of a wide slide, in inches: a `share` of it is a column. */
+const CONTENT_INCHES = 12.1;
+
+/** How many cards stand side by side, as the PowerPoint builder arranges them. */
+function cardColumns(count, share) {
+  const width = share * CONTENT_INCHES;
+  const part = width < 7.5;
+  const narrowest = part ? (count === 4 ? 2.4 : 2.9) : 1.9;
+  let columns = count <= 4 ? count : 3;
+  while (
+    columns > 1 &&
+    ((width - 0.2 * (columns - 1)) / columns < narrowest || (count === 4 && columns === 3))
+  )
+    columns -= 1;
+  return columns;
+}
+
+function Cards({ items, share, colors, fonts }) {
+  const columns = cardColumns(items.length, share);
+  const narrow = share < 0.6;
+  const stacked = columns === 1 && items.length > 1;
+  const scale = narrow ? 1 : columns <= 3 && items.length <= 3 ? 1.1 : 1;
+  const height = items.length > columns || narrow ? undefined : pt(270);
+  return (
+    <div
+      className="grid min-h-0 flex-1"
+      style={{
+        gap: pt(stacked ? 9 : 14),
+        gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+        gridAutoRows: 'minmax(0, 1fr)',
+        maxHeight: height
+      }}
+    >
+      {items.map((card, i) => (
+        <Box key={i} item={card} colors={colors} fonts={fonts} scale={scale} stacked={stacked} />
+      ))}
+    </div>
+  );
+}
+
+const positive = value => (Number(value) > 0 ? Number(value) : 0);
+
+/** The blocks of a row of the plan: `{columns: […]}`, a list of blocks, or one block. */
+function columnsOf(row) {
+  const list = Array.isArray(row) ? row : Array.isArray(row?.columns) ? row.columns : [row];
+  return list
+    .slice(0, 4)
+    .map(block => (typeof block === 'string' ? { text: block } : block))
+    .filter(block => block && typeof block === 'object');
+}
+
+/** Whether a row can use free height: it has cards, a chart or another picture of its content. */
+const GROWING = [
+  'chart',
+  'table',
+  'cards',
+  'steps',
+  'image',
+  'matrix',
+  'timeline',
+  'funnel',
+  'quote'
+];
+
+/** Parts without a height of their own: their row starts from this share of the slide (points). */
+const VISUALS = ['chart', 'image', 'matrix', 'timeline', 'funnel'];
+const VISUAL_HEIGHT = 150;
+
+/**
+ * Rows of parts: several forms on one slide. Each row gets the height it needs, and the rows
+ * that can use more share the rest, as in the PowerPoint file.
+ */
+function Rows({ rows, colors, fonts }) {
+  return rows.slice(0, 4).map((row, r) => {
+    const columns = columnsOf(row);
+    const total = columns.reduce((sum, block) => sum + (positive(block.width) || 1), 0);
+    const arrows = row?.arrows === true;
+    const grows = columns.some(block => GROWING.some(key => block[key]));
+    const visual = columns.some(block => VISUALS.some(key => block[key]));
+    return (
+      <div
+        key={r}
+        className="flex min-h-0"
+        style={{
+          gap: pt(arrows ? 8 : 14),
+          flex: grows
+            ? `${positive(row?.height) || 1} 1 ${visual ? pt(VISUAL_HEIGHT) : 'auto'}`
+            : '0 0 auto'
+        }}
+      >
+        {columns.flatMap((block, c) => {
+          const part = (
+            <div
+              key={c}
+              className="min-h-0 min-w-0"
+              style={{ flex: `${positive(block.width) || 1} 1 0%` }}
+            >
+              <Block
+                block={block}
+                colors={colors}
+                fonts={fonts}
+                compact
+                share={(positive(block.width) || 1) / total}
+              />
+            </div>
+          );
+          return arrows && c ? [<Chevron key={`a${c}`} colors={colors} />, part] : [part];
+        })}
+      </div>
+    );
+  });
+}
+
 /** The content of a slide or of one column, in the order the PowerPoint builder places it. */
-function Block({ block, colors, fonts, compact = false }) {
+function Block({ block, colors, fonts, compact = false, share = compact ? 0.48 : 1 }) {
   const props = { colors, fonts };
+  const narrow = share < 0.6;
   const metrics = listOf(block.metrics);
   const split = listOf(block.split);
   const steps = listOf(block.steps);
   const cards = listOf(block.cards);
+  const rows = compact ? [] : listOf(block.rows);
   const callouts = listOf(block.callout).slice(0, 2);
   const visual = visualOf(block, props);
   const text =
@@ -651,78 +905,74 @@ function Block({ block, colors, fonts, compact = false }) {
         ? block.bullets.map(b => `- ${textOf(b)}`).join('\n')
         : '';
   const bodySize = compact ? 14 : SIZES.body;
-  // One short paragraph with cards is their lead: it stands above them and the callouts become
+  // One short paragraph with boxes is their lead: it stands above them and the callouts become
   // the banner below, as in the PowerPoint file.
   const lead =
-    cards.length > 0 &&
+    Boolean(text) &&
+    cards.length + rows.length + steps.length + split.length > 0 &&
     !visual &&
     text.length <= 240 &&
     !text.includes('\n') &&
     !/^\s*([-*+]|\d+[.)])\s/.test(text);
-  const banner = callouts.length > 0 && !visual && (!text || lead);
+  const banner = callouts.length > 0 && (Boolean(visual) || !text || lead);
+  const others = visual || cards.length || rows.length || steps.length || split.length;
+  const bars = others || metrics.length || (compact && !narrow);
+  const body = lead ? '' : text;
   return (
-    <div className="flex h-full min-h-0 flex-col" style={{ gap: pt(10) }}>
-      {block.heading && (
-        <div
-          style={{
-            fontSize: pt(18),
-            fontWeight: 700,
-            color: headingOf(colors),
-            fontFamily: fonts.heading
-          }}
-        >
-          <Runs text={block.heading} />
+    <div className="flex h-full min-h-0 flex-col" style={{ gap: pt(narrow ? 9 : 14) }}>
+      {block.heading && <Heading text={textOf(block.heading)} tone={block.tone} {...props} />}
+      {lead && (
+        <div className="shrink-0">
+          <Text text={text} size={bodySize} color={inkOf(colors)} accent={highlightOf(colors)} />
         </div>
       )}
-      {metrics.length > 0 && <Metrics items={metrics} {...props} />}
+      {metrics.length > 0 && <Metrics items={metrics} share={share} {...props} />}
       {split.length > 0 && <Split items={split} colors={colors} />}
       {steps.length > 0 && (
-        <Row gap={6}>
-          {steps.map((s, i) => (
-            <Box
-              key={i}
-              item={s}
-              {...props}
-              size={compact ? 11 : 12}
-              arrow={i < steps.length - 1}
-            />
-          ))}
+        <Row gap={8} grow={compact}>
+          {steps.flatMap((step, i) => [
+            ...(i ? [<Chevron key={`a${i}`} colors={colors} />] : []),
+            <Box key={i} item={step} {...props} scale={steps.length > 4 || narrow ? 0.9 : 1} />
+          ])}
         </Row>
       )}
-      {(text || visual || (callouts.length > 0 && !banner)) && (
-        <div className="flex min-h-0 flex-1" style={{ gap: pt(16) }}>
-          {text && (
+      {(body || visual || (callouts.length > 0 && !banner)) && (
+        <div className="flex min-h-0 flex-1" style={{ gap: pt(20) }}>
+          {body && (
             <div className="min-w-0 flex-1">
-              <Text text={text} size={bodySize} color={inkOf(colors)} accent={colors.accent1} />
+              <Text
+                text={body}
+                size={bodySize}
+                color={inkOf(colors)}
+                accent={highlightOf(colors)}
+              />
             </div>
           )}
           {visual && <div className="min-h-0 min-w-0 flex-1">{visual}</div>}
-          {!visual && callouts.length > 0 && (
+          {!banner && callouts.length > 0 && (
             <div
-              className="flex min-w-0 flex-col"
-              style={{ gap: pt(8), flexBasis: text ? '38%' : '100%' }}
+              className="flex min-w-0 flex-col self-start"
+              style={{ gap: pt(10), flexBasis: '42%' }}
             >
               {callouts.map((c, i) => (
-                <Box key={i} item={c} {...props} defaultTone="dark" size={13} />
+                <Box key={i} item={c} {...props} defaultTone="dark" scale={1.1} />
               ))}
             </div>
           )}
         </div>
       )}
-      {cards.length > 0 && (
-        <Row gap={8} grow>
-          {cards.map((c, i) => (
-            <Box key={i} item={c} {...props} size={compact ? 11 : 12} />
-          ))}
-        </Row>
-      )}
-      {banner && (
-        <Row gap={8}>
-          {callouts.map((c, i) => (
-            <Box key={i} item={c} {...props} defaultTone="dark" size={13} />
-          ))}
-        </Row>
-      )}
+      {cards.length > 0 && <Cards items={cards} share={share} {...props} />}
+      {rows.length > 0 && <Rows rows={rows} {...props} />}
+      {banner &&
+        (bars ? (
+          <Banners items={callouts} colors={colors} />
+        ) : (
+          <div className="flex min-h-0 flex-col" style={{ gap: pt(10) }}>
+            {callouts.map((c, i) => (
+              <Box key={i} item={c} {...props} defaultTone="dark" scale={narrow ? 1 : 1.2} />
+            ))}
+          </div>
+        ))}
       {block.source && (
         <div
           className="mt-auto"
@@ -761,6 +1011,7 @@ const BODY = [
   'steps',
   'callout',
   'split',
+  'rows',
   'shapes',
   'diagram',
   'matrix',
@@ -798,12 +1049,16 @@ function Kicker({ slide, colors }) {
   const kicker = slide?.slots?.kicker;
   if (typeof kicker !== 'string' || !kicker.trim()) return null;
   return (
-    <div
-      style={{ fontSize: pt(11), fontWeight: 700, letterSpacing: '0.08em', color: colors.accent1 }}
-    >
-      {kicker.toUpperCase()}
+    <div style={{ fontSize: pt(12), fontWeight: 700, color: colors.kicker || highlightOf(colors) }}>
+      {kicker}
     </div>
   );
+}
+
+/** The content area of a layout, from where the builder starts the content of the slide. */
+function contentArea(box, top) {
+  if (typeof top !== 'number' || top >= box.top + box.height) return box;
+  return { ...box, top, height: box.top + box.height - top };
 }
 
 /**
@@ -815,7 +1070,14 @@ function Kicker({ slide, colors }) {
  * @param {number} props.number - Its number, from 1.
  */
 export default function SlideView({ slide, deck, number }) {
-  const { colors, fonts } = deck.theme;
+  // The template's fonts, with the widespread stand-in for one the reader's device lacks.
+  const family = name => `"${name}", "${deck.theme.fonts.body}", Carlito, system-ui, sans-serif`;
+  const fonts = {
+    heading: family(deck.theme.fonts.heading),
+    body: family(deck.theme.fonts.body)
+  };
+  // The tones of this slide, as the PowerPoint builder uses them.
+  const colors = { ...deck.theme.colors, styles: stylesFor(slide, deck.theme.colors) };
   const kind = slideKind(slide, number - 1);
   // The template's look for this slide, when the file has it: background, graphics, boxes.
   const look = deck.look?.slides?.[number - 1] || null;
@@ -828,18 +1090,22 @@ export default function SlideView({ slide, deck, number }) {
   const background = look
     ? look.background?.color || colors.lt1
     : dark
-      ? colors.accent1
+      ? highlightOf(colors)
       : colors.lt1;
   const ink =
-    look?.textColor || (dark ? textOn(colors.accent1, colors) : textOn(background, colors));
+    look?.textColor || (dark ? textOn(highlightOf(colors), colors) : textOn(background, colors));
   const heading = look?.titleColor || (dark ? ink : look ? textOn(background, colors) : colors.dk2);
   // Text on the slide's own background takes the template's colours; filled parts keep theirs.
   const surface = look ? { ...colors, ink, heading } : colors;
   const props = { colors: surface, fonts };
   // Where the title, the subtitle and the content go: the layout's boxes, else iHub's own.
-  const titleBox = look?.title
-    ? { ...boxStyle(look.title.box), justifyContent: JUSTIFY[look.title.anchor] }
-    : null;
+  // The builder moves the title of a content slide up or down in its header (`look.header`).
+  const header = kind === 'title' || kind === 'section' ? null : look?.header;
+  const titleBox = header
+    ? { ...boxStyle(header.title), justifyContent: 'center' }
+    : look?.title
+      ? { ...boxStyle(look.title.box), justifyContent: JUSTIFY[look.title.anchor] }
+      : null;
   const subtitleBox = look?.subtitle
     ? { ...boxStyle(look.subtitle.box), justifyContent: JUSTIFY[look.subtitle.anchor] }
     : null;
@@ -862,7 +1128,7 @@ export default function SlideView({ slide, deck, number }) {
     body = (
       <>
         <div className="absolute flex flex-col" style={{ ...titleBox, color: heading }}>
-          <Kicker slide={slide} colors={{ ...colors, accent1: heading }} />
+          <Kicker slide={slide} colors={{ ...surface, kicker: heading }} />
           <h2
             style={{
               fontSize: pt(kind === 'title' ? SIZES.cover : SIZES.section),
@@ -888,7 +1154,7 @@ export default function SlideView({ slide, deck, number }) {
         {!look && (
           <div
             className="absolute left-0 top-0 h-full"
-            style={{ width: '2.2%', background: colors.accent1 }}
+            style={{ width: '2.2%', background: highlightOf(colors) }}
           />
         )}
         <Kicker slide={slide} colors={colors} />
@@ -923,7 +1189,7 @@ export default function SlideView({ slide, deck, number }) {
         className="absolute inset-0 flex flex-col justify-center"
         style={{ padding: '0 8%', color: ink }}
       >
-        <Kicker slide={slide} colors={{ ...colors, accent1: ink }} />
+        <Kicker slide={slide} colors={{ ...surface, kicker: ink }} />
         <h2
           style={{
             fontSize: pt(SIZES.section),
@@ -951,7 +1217,7 @@ export default function SlideView({ slide, deck, number }) {
               {column && typeof column === 'object' ? (
                 <Block block={column} {...props} compact />
               ) : (
-                <Text text={textOf(column)} color={ink} accent={colors.accent1} />
+                <Text text={textOf(column)} color={ink} accent={highlightOf(colors)} />
               )}
             </div>
           ))}
@@ -961,7 +1227,7 @@ export default function SlideView({ slide, deck, number }) {
       );
     const contentBox =
       look?.body && kind !== 'blank'
-        ? boxStyle(look.body.box)
+        ? boxStyle(contentArea(look.body.box, header?.top))
         : {
             left: '5%',
             right: '5%',
@@ -970,12 +1236,23 @@ export default function SlideView({ slide, deck, number }) {
           };
     body = (
       <>
+        {header?.kicker && kind !== 'blank' && (
+          <div
+            className="absolute flex flex-col justify-end"
+            style={{
+              ...boxStyle({ ...header.kicker, left: header.title.left }),
+              whiteSpace: 'nowrap'
+            }}
+          >
+            <Kicker slide={slide} colors={surface} />
+          </div>
+        )}
         {kind !== 'blank' && (
           <div
             className="absolute flex flex-col"
             style={titleBox || { left: '5%', right: '5%', top: '5.5%' }}
           >
-            <Kicker slide={slide} colors={colors} />
+            {!header?.kicker && <Kicker slide={slide} colors={surface} />}
             <h2
               style={{
                 fontSize: pt(SIZES.title),
@@ -1049,7 +1326,7 @@ export default function SlideView({ slide, deck, number }) {
           ...backgroundStyle(look?.background, background),
           color: ink,
           textAlign: 'left',
-          fontFamily: `"${fonts.body}", system-ui, sans-serif`
+          fontFamily: fonts.body
         }}
         lang={deck.language}
       >

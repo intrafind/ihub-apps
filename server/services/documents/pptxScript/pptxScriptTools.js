@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { cleanHex, NAMED_COLOURS, styleOf, toneStyles } from '../../../../shared/slideTones.js';
 import configCache from '../../../configCache.js';
 import { isFeatureEnabled } from '../../../featureRegistry.js';
 import logger from '../../../utils/logger.js';
@@ -11,8 +12,6 @@ import { assertWellFormed, openPackage } from '../ooxml/opcPackage.js';
 import { buildBaseTemplate } from '../pptx/baseTemplate.js';
 import { loadPresentationTemplate } from '../pptx/pptxTemplate.js';
 import { drawnSlideArea } from '../pptx/restylePptx.js';
-import { toneStyles } from '../pptx/pptxShapes.js';
-import { cleanHex } from '../pptx/pptxXml.js';
 import { renderInWorker } from '../renderService.js';
 import { applyTemplateToPptxSpec, templateBundleFor } from '../templates/applyTemplate.js';
 import { CREATE_PPTX_SCRIPT_TOOL } from './pptxScriptToolDefinitions.js';
@@ -33,19 +32,13 @@ const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.
 const EMU_PER_INCH = 914400;
 
 /**
- * What the script gets as `brand`: the colours, fonts and tones of the
- * template the deck would use, and the slide size in inches.
+ * What the script gets as `brand`: the colours, fonts and tones of a
+ * template, and the slide size in inches.
  *
- * @param {Object} [app]
- * @param {string} [requested] - Template id the model asked for.
- * @returns {Promise<{ brand: Object, size: Object, templateId: string|null, template: Buffer, spec: Object }>}
+ * @param {Buffer} template - The PowerPoint template.
+ * @returns {Promise<{ brand: Object, size: Object }>}
  */
-export async function scriptBrandFor(app, requested) {
-  const bundle = await templateBundleFor({ format: 'pptx', app, requested });
-  const applied = applyTemplateToPptxSpec({ slides: [], brand: {} }, bundle);
-  const template = applied.assets?.powerpointTemplate
-    ? Buffer.from(applied.assets.powerpointTemplate)
-    : await buildBaseTemplate(applied.spec.brand);
+export async function scriptBrand(template) {
   const loaded = await loadPresentationTemplate(template);
   const theme = loaded.masters[0]?.theme || { colors: {}, fonts: {} };
   const colors = {};
@@ -54,6 +47,12 @@ export async function scriptBrandFor(app, requested) {
     if (hex) colors[role] = hex;
   }
   const styles = toneStyles(theme.colors || {});
+  const tone = ({ fill, text, label, rule }) => ({ fill, text, label, rule });
+  // Every name works: one the theme has no colour for takes the closest it has.
+  const hues = {};
+  for (const name of Object.keys(styles.hues).length ? NAMED_COLOURS : []) {
+    hues[name] = { ...tone(styleOf(styles, name)), solid: tone(styleOf(styles, `${name}-solid`)) };
+  }
   const size = {
     width: Number((loaded.slideSize.cx / EMU_PER_INCH).toFixed(3)),
     height: Number((loaded.slideSize.cy / EMU_PER_INCH).toFixed(3))
@@ -68,16 +67,42 @@ export async function scriptBrandFor(app, requested) {
         body: theme.fonts?.minor || theme.fonts?.major || 'Calibri'
       },
       tones: {
-        light: { fill: styles.light.fill, text: styles.light.text },
-        dark: { fill: styles.dark.fill, text: styles.dark.text },
-        accent: { fill: styles.accent.fill, text: styles.accent.text }
+        light: tone(styles.light),
+        dark: tone(styles.dark),
+        accent: tone(styles.accent)
       },
+      // The colour that stands out: accent1 of a template can be a grey.
+      highlight: styles.rule,
+      highlightHue: Object.keys(styles.names).find(
+        name => styles.hues[styles.names[name]].rule === styles.rule
+      ),
+      hues,
+      // The colour names this template has a colour of its own for.
+      hueNames: Object.keys(styles.names),
       muted: styles.muted,
       slide: size,
       // With onTemplate, each slide is scaled into this area of the template (title included).
       area: { x: inches(drawn.x), y: inches(drawn.y), w: inches(drawn.cx), h: inches(drawn.cy) }
     },
-    size,
+    size
+  };
+}
+
+/**
+ * The brand of the template the deck would use, with the template itself.
+ *
+ * @param {Object} [app]
+ * @param {string} [requested] - Template id the model asked for.
+ * @returns {Promise<{ brand: Object, size: Object, templateId: string|null, template: Buffer, spec: Object }>}
+ */
+export async function scriptBrandFor(app, requested) {
+  const bundle = await templateBundleFor({ format: 'pptx', app, requested });
+  const applied = applyTemplateToPptxSpec({ slides: [], brand: {} }, bundle);
+  const template = applied.assets?.powerpointTemplate
+    ? Buffer.from(applied.assets.powerpointTemplate)
+    : await buildBaseTemplate(applied.spec.brand);
+  return {
+    ...(await scriptBrand(template)),
     templateId: applied.templateId,
     template,
     spec: applied.spec
@@ -109,13 +134,14 @@ export async function runCreatePptxScript(params) {
     const result = await runSlideScript({
       script: params.script,
       brand: context.brand,
-      size: context.size
+      size: context.size,
+      onTemplate: params.onTemplate === true
     });
     let buffer = result.buffer;
     // The output is the model's: check it is a package PowerPoint opens before it reaches the user.
     const pkg = await openPackage(buffer);
     await assertWellFormed(pkg);
-    const warnings = await scriptDeckWarnings(buffer);
+    const warnings = [...result.warnings, ...(await scriptDeckWarnings(buffer))];
     if (params.onTemplate === true) {
       const restyled = await renderInWorker('pptxRestyle', {
         spec: {

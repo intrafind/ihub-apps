@@ -20,7 +20,7 @@ Copy this to whoever maintains the template (marketing, design).
 3. **Provide these layouts**, built from PowerPoint's own layouts (duplicate them, do not draw new ones): *Title Slide*, *Title and Content*, *Section Header*, *Two Content*, *Title Only*, *Blank*.
 4. **Use real placeholders.** The title is a **Title** placeholder, text and tables go in **Content** placeholders, the subtitle of the title slide is the **Subtitle** placeholder. Text boxes drawn on a layout are decoration: iHub does not fill them.
 5. **Set the look in the placeholders.** Font, size, colour and bullets of the text belong in the master's text styles (levels 1–5) and in the layout's placeholders, not on slides.
-6. **Theme colours and fonts.** Define the brand in the theme (Slide Master → Colours, Fonts). Charts use *accent 1–6* in that order, tables use *accent 1* for the header row, KPI cards use *Dark 2* for text, *Light 2* for the card and the first colourful accent for their top rule. Put a brand colour first and avoid grey as *accent 1* if charts should be colourful.
+6. **Theme colours and fonts.** Define the brand in the theme (Slide Master → Colours, Fonts). The first accent that is not a grey is the highlight colour of cards, figures and charts. *Dark 2* fills dark boxes and table headers, *Light 2* the light ones. Give the theme three or four clearly different accents if slides should tell topics apart by colour.
 7. **Optional: text slots.** A small text placeholder next to the title that slides can fill — a label above the title, or a one-sentence introduction below it. Name the placeholders `Kicker` and `Lead` (Selection Pane). See [Text slots](#text-slots).
 8. **Size 16:9** (13.33 × 7.5 in). Leave room between the title and the content area for slots.
 9. **Footer and slide number.** Keep the footer and slide number placeholders on the layouts. On the title slide a footer placeholder with a text (for example the company name) becomes the footer strip.
@@ -98,12 +98,14 @@ The model then sees, for example:
 
 | Element | Colour |
 |---|---|
-| Table header row | Accent 1; rows in light tints of it; white text where accent 1 is dark |
-| Chart series | Accent 1, 2, 3 … in order, in the theme's body font |
-| KPI cards | Light neutral card (*Light 2*), text in *Dark 2*, a rule across the top in the first accent that is not a grey, the figure in that colour when it is readable |
+| Table header row | *Dark 2* with white text; a highlighted row or column in the highlight colour |
+| Chart series | The highlight colour first, then the other accents, greys last, in the theme's body font |
+| Highlight colour | The first accent that is not a grey |
+| Cards, steps and callouts | *Light 2*, *Dark 2* or the highlight colour, or a pale tint of the accent the model names (`green`, `blue` …) |
+| KPI cards | Light neutral card (*Light 2*), text in *Dark 2*, a rule in the highlight colour, the figure in that colour when it is readable |
 | Text, bullets, titles | From the master's text styles |
 
-If the charts of your decks come out grey, accent 1 of the theme is grey: move a brand colour to the front of the theme's colour scheme.
+If the charts of your decks come out grey, all accents of the theme are greys: add your brand colours to the theme's colour scheme.
 
 ## Testing a template
 
