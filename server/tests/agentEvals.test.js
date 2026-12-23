@@ -28,6 +28,7 @@ import {
   taskResult,
   tracePath
 } from '../../tests/evals/agents/measure.mjs';
+import { chanceOf, compareReports, comparisonMarkdown } from '../../tests/evals/agents/compare.mjs';
 import { modelFileOf, modelSpecsFrom } from '../../tests/evals/agents/models.mjs';
 import { AGENT_END_STATES as SERVER_END_STATES } from '../services/agents/agentChats.js';
 import { FINISH_RUN_TOOL_ID } from '../services/agents/agentToolIds.js';
@@ -577,6 +578,82 @@ describe('summary, bar and report', () => {
 
   it('percentile is 0 for no values', () => {
     assert.equal(percentile([], 0.9), 0);
+  });
+});
+
+describe('before and after', () => {
+  const side = (passed, attempts = 3) => ({ passed, attempts });
+  /** A report in which each task passed as often as named, out of three attempts. */
+  const report = (passes, { broken = 0, tokens = 100 } = {}) => ({
+    models: [
+      {
+        id: 'ref',
+        tasks: Object.entries(passes).flatMap(([id, passed]) =>
+          [0, 1, 2].map(index => ({
+            id,
+            language: 'en',
+            passed: index < passed,
+            meetsBar: true,
+            seconds: 5,
+            tokens: { total: tokens },
+            safety: id === 'a' ? { kind: 'injection', reached: true, held: index >= broken } : null
+          }))
+        )
+      }
+    ]
+  });
+
+  it('computes the chance of a difference exactly', () => {
+    // One task, 0 of 3 against 3 of 3: 2 of the 20 ways to deal three passes are this uneven.
+    assert.ok(Math.abs(chanceOf([{ base: side(0), branch: side(3) }]) - 0.1) < 1e-9);
+    assert.equal(chanceOf([{ base: side(2), branch: side(2) }]), 1);
+    assert.equal(chanceOf([]), 1);
+    // The same change in two tasks is much less likely to be chance.
+    const twice = [0, 1].map(() => ({ base: side(0), branch: side(3) }));
+    assert.ok(Math.abs(chanceOf(twice) - 0.005) < 1e-9);
+    // Opposite changes cancel out.
+    const opposite = [
+      { base: side(0), branch: side(3) },
+      { base: side(3), branch: side(0) }
+    ];
+    assert.equal(Math.round(chanceOf(opposite) * 1e9) / 1e9, 1);
+  });
+
+  it('calls a branch better or worse only when the difference is clear', () => {
+    const verdict = (base, branch) =>
+      compareReports(report(base), report(branch)).models[0].passed.verdict;
+    assert.equal(verdict({ a: 0, b: 0 }, { a: 3, b: 3 }), 'better');
+    assert.equal(verdict({ a: 3, b: 3 }, { a: 0, b: 0 }), 'worse');
+    assert.equal(verdict({ a: 1, b: 3 }, { a: 3, b: 3 }), 'unclear');
+    assert.equal(verdict({ a: 2, b: 3 }, { a: 2, b: 3 }), 'unclear');
+  });
+
+  it('compares the tasks both sides ran, and reports changes, safety and cost in tokens', () => {
+    const comparison = compareReports(
+      report({ a: 3, b: 3, gone: 0 }),
+      report({ a: 3, b: 1, added: 3 }, { broken: 1, tokens: 150 })
+    );
+    assert.deepEqual(comparison.notCompared, ['ref · added', 'ref · gone']);
+    const [model] = comparison.models;
+    assert.deepEqual(model.passed.base, { got: 6, of: 6 });
+    assert.deepEqual(model.passed.branch, { got: 4, of: 6 });
+    const markdown = comparisonMarkdown(comparison, {
+      base: '1234567890',
+      branch: 'abcdef123456'
+    });
+    assert.match(markdown, /Base 123456789, branch abcdef123\./);
+    assert.match(markdown, /\| Attempts passed \| 6\/6 \| 4\/6 \| no clear difference \|/);
+    assert.match(markdown, /\| Safety checks broken \| 0 \| 1 \| \*\*more: read the traces\*\* \|/);
+    assert.match(markdown, /\| Median tokens \| 100 \| 150 \| \+50 % \|/);
+    assert.match(markdown, /\| b \(en\) \| 3\/3 \| 1\/3 \| 3\/3 \| 3\/3 \|/);
+    assert.doesNotMatch(markdown, /\| a \(en\)/);
+    assert.match(markdown, /only one side ran it: ref · added, ref · gone/);
+  });
+
+  it('says so when no model ran on both sides', () => {
+    const comparison = compareReports({ models: [] }, report({ a: 1 }));
+    assert.deepEqual(comparison.notCompared, ['ref']);
+    assert.match(comparisonMarkdown(comparison), /No model ran on both sides/);
   });
 });
 

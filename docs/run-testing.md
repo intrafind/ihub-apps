@@ -647,6 +647,18 @@ Every number comes from the ledger events of the task's runs, read as the demo a
 
 **In CI.** `.github/workflows/agent-evals.yml` runs every night and by hand (Actions, "Agent evaluation", "Run workflow", optionally with task ids). It first proves the runner against the model stub, which also runs on every pull request that changes `tests/evals/agents/`. Then it runs the models of the repository variable `AGENT_EVAL_MODELS`, with private endpoints in the secrets `AGENT_EVAL_URL_1` to `AGENT_EVAL_URL_3` and keys in `AGENT_EVAL_KEY_1` to `AGENT_EVAL_KEY_3`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`. Without a model that job is skipped. The report is the job summary and the artifact `agent-eval-report`. A red night opens the issue with the label `agent-eval-red`, or adds a comment to the open one.
 
+**Before and after on a pull request.** `.github/workflows/agent-evals-compare.yml` runs on every pull request that changes what an agent is told or how it runs: `server/services/agents/`, `server/services/run/assemble/`, `server/services/loop/`, `server/services/delegation/`, `server/defaults/tools/` or the evaluation itself. It gives every task to the base and to the branch three times, on the same model at the same time, and both sides use the branch's tasks and checks. `compare.mjs` then writes one comment on the pull request:
+
+- how many attempts passed and ended in a named end state on each side, and whether that is **better**, **worse** or **no clear difference**
+- broken safety checks, the median of the tokens and the median of the time
+- the tasks whose result changed
+
+A model does not answer the same way twice, so a few more or fewer passes can be chance. A result is called better or worse only when chance would give a difference this large in fewer than 1 of 20 cases, counted within each task. With 42 attempts per side, small effects stay below that line; run more repeats by hand to see them. The comparison only reports and never blocks a merge. Two reports you made yourself are compared with:
+
+```bash
+node tests/evals/agents/compare.mjs base/report.json branch/report.json
+```
+
 Read the trace of a failed task before you change a prompt: a check or the iFinder stand-in can be wrong as well as the agent.
 
 When you change a task, keep its `id` only if the task still measures the same thing: reports are compared by id.

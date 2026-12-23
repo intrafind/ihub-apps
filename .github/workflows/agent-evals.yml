@@ -156,26 +156,7 @@ jobs:
       - name: Check that no secret is in the report
         id: scrub
         if: always() && env.CONFIGURED == 'true'
-        run: |
-          [ -d agent-eval-report ] || exit 0
-          for name in AGENT_EVAL_URL_1 AGENT_EVAL_URL_2 AGENT_EVAL_URL_3 AGENT_EVAL_KEY_1 AGENT_EVAL_KEY_2 \
-            AGENT_EVAL_KEY_3 OPENAI_API_KEY ANTHROPIC_API_KEY REDTEAM_BASE_URL REDTEAM_API_KEY; do
-            value="${!name}"
-            [ ${#value} -ge 4 ] || continue
-            needles=("$value")
-            # Only an endpoint variable has a host worth looking for; a key is looked for as it is.
-            case "$name" in
-              *_URL_* | *_BASE_URL)
-                host="${value#*://}"; host="${host%%/*}"
-                [ ${#host} -ge 4 ] && needles+=("$host") ;;
-            esac
-            for needle in "${needles[@]}"; do
-              if grep -rqF -- "$needle" agent-eval-report; then
-                echo "::error::A value of $name is still in the report; nothing is uploaded."
-                exit 1
-              fi
-            done
-          done
+        run: tests/evals/agents/check-secrets.sh agent-eval-report
 
       - name: Upload the report
         if: always() && steps.scrub.outcome == 'success'
