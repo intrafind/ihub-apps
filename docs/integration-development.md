@@ -28,6 +28,7 @@ needs no code in any of them.
 | A service that answers like a model (iAssistant) | A model adapter | JavaScript | [LLM Client](llm-client.md) |
 | A web search engine for apps with web search on | An integration definition of `"type": "web-search"` with one action `search` | none (`openapi`) or one connector file (`script`) | [Web search engines](#web-search-engines) below, [Integrations](integrations.md) |
 | An OCR service to read uploaded images and scanned pages | An integration definition of `"type": "ocr"` with one action `recognize` | usually one connector file (`script`) | [OCR engines](#ocr-engines) below, [OCR](ocr-feature.md#ocr-engines) |
+| A service that turns Office files into PDF for the preview | An integration definition of `"type": "pdf-conversion"` with one action `convert` | none when it has the endpoint of the access service, else usually one connector file (`script`) | [PDF conversion services](#pdf-conversion-services) below, [PDF Preview](pdf-preview.md) |
 
 Whatever you build, the user's view of what it found is the same. The rest of this guide is about
 that view.
@@ -415,6 +416,23 @@ The connector is one bundled file that runs in the server process (see
 outbound request from it must honour the platform's TLS, proxy and SSRF settings like any other.
 The built-in iFinder connector (`server/services/integrations/protocols/native/connectors/ifinderOcr/`)
 is a complete example: an SSRF-checked, pinned `httpFetch` with no redirects followed.
+
+## PDF conversion services
+
+Word files and presentations of a chat open as PDF when an integration of type `pdf-conversion` is
+installed and enabled ([PDF Preview of Office Files](pdf-preview.md)). The first enabled one is used.
+A service with the endpoint of iFinder's access service needs no integration of its own: install
+**PDF conversion** and enter its URL.
+
+| Part | Rule |
+|---|---|
+| Definition | `"type": "pdf-conversion"`, a `native`, `script`, `openapi` or `http` protocol (not `mcp` or `a2a`) |
+| Action | one action named **`convert`**, which the definition schema requires. It is no tool: a model never sees it and no app binds it |
+| Arguments | **`content`**: the file, base64-encoded; **`mimeType`**: its media type. The file name is not passed |
+| Result | `{ content }`: the PDF, base64-encoded. Anything that is not a PDF counts as a failure |
+| Errors | throw, or return `{ error: true, status?, message }`. `413`, `415`, `429` and `503` keep their meaning for the caller; anything else is `PDF_CONVERSION_FAILED`. The message goes to the admin's test, not to users |
+| Access | runs while the installation is enabled, for every user who may open the file, whatever the groups grant |
+| Parallel calls | iHub does not limit them: the service queues, or refuses with `429` |
 
 ## Checklist
 

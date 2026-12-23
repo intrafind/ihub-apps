@@ -546,7 +546,8 @@ Capacity and dependencies:
 - `ihub.outbound.request.duration` - histogram (seconds, until the response headers) of every
   outbound request through `httpFetch`, by `ihub.dependency.kind` (`llm`, `ifinder`, `iassistant`,
   `idp`, `search`, `web`, `integration`, `watermark` (text watermark detection at the model image
-  or a Model Gateway), `tool_hook` (an admin's tool hook), `guardrail` (a guardrail's check service), …, `other`) and `error.type` (`http_<status>`, `tls`,
+  or a Model Gateway), `tool_hook` (an admin's tool hook), `guardrail` (a guardrail's check service), `ocr` (an OCR service), `pdf_conversion` (the
+  [PDF preview](pdf-preview.md)), …, `other`) and `error.type` (`http_<status>`, `tls`,
   `connection_refused`, `dns`, `timeout`, `network`). Requests to the S3 blob storage are kind
   `storage`. For an object read the measurement ends at the response headers: a body that stalls
   or breaks after them fails the blob call, not this measurement. A listing includes its XML body. Their `error.type` is the lower-case operator code of

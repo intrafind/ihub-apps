@@ -486,8 +486,9 @@ One header for every kind of item:
 Pictures, Markdown (rendered and sanitized), JSON (pretty-printed) and every other `code`
 artifact as highlighted text. PDFs open in an embedded viewer. HTML runs in a sandboxed frame,
 SVG is sanitized and drawn, CSV/TSV is a table (first 200 rows) and a notebook shows its
-cells. A PowerPoint file iHub made opens as [iHub Slides](#ihub-slides). Word, Excel, other
-PowerPoint files and archives have no preview: download them. A text preview
+cells. A PowerPoint file iHub made opens as [iHub Slides](#ihub-slides). Word files and
+other presentations open as PDF when a [PDF conversion service](pdf-preview.md) is connected.
+Without one, and for Excel files and archives, there is no preview: download them. A text preview
 reads at most 512 KB. The HTML preview never touches the server's `text/plain` serving
 described under [Kinds](#kinds): the browser gets the text through the API client.
 

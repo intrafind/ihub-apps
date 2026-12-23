@@ -149,8 +149,8 @@ function focusRegion(name, element) {
  * @param {(artifact: Object) => string|null} [props.newTabUrl] - Route of a standalone page
  *   for an artifact; adds "Open in new tab".
  * @param {Object} [props.files] - What the Files index lists.
- * @param {{ list: Function, fetchBlob: Function, zip?: Function }} [props.files.artifacts]
- * @param {{ list: Function, fetchText: Function, fetchBlob: Function, remove?: Function }} [props.files.uploaded]
+ * @param {{ list: Function, fetchBlob: Function, fetchPdf?: Function, zip?: Function }} [props.files.artifacts]
+ * @param {{ list: Function, fetchText: Function, fetchBlob: Function, fetchPdf?: Function, remove?: Function }} [props.files.uploaded]
  * @param {'none'|'extracted_text'|'original'} [props.files.uploadedAccess]
  * @param {string} [props.files.zipName]
  * @param {{ available: boolean, attach: Function }|null} [props.files.mailAttach]
@@ -230,7 +230,14 @@ export default function ArtifactViewerHost({
   const full = url.target ? url.full : live ? liveFull : false;
   const isOpen = Boolean(target);
 
-  const collected = useMemo(() => collectOpenableArtifacts(messages), [messages]);
+  // A stored Word file or presentation as PDF, where the server can convert it.
+  const { platformConfig } = usePlatformConfig();
+  const getPdf = (platformConfig?.pdfPreview?.enabled && files?.artifacts?.fetchPdf) || null;
+  const officePdf = Boolean(getPdf);
+  const collected = useMemo(
+    () => collectOpenableArtifacts(messages, { officePdf }),
+    [messages, officePdf]
+  );
   const citedSources = useMemo(() => collectCitedSources(messages), [messages]);
   const lists = useWorkspaceLists({
     artifacts: files?.artifacts || null,
@@ -441,7 +448,7 @@ export default function ArtifactViewerHost({
     [live, collected, generatedItems, uploadedItems, citedSources]
   );
 
-  const libraryKit = libraryKitOf(usePlatformConfig().platformConfig);
+  const libraryKit = libraryKitOf(platformConfig);
 
   const getBlob = useCallback(
     artifact => {
@@ -611,6 +618,7 @@ export default function ArtifactViewerHost({
       openArtifactInApp: onUseInApp || null,
       copyArtifactToProject: onCopyToProject || null,
       imageTextRecognition,
+      officePdf,
       filesChanged: lists.reloadGenerated
     }),
     [
@@ -624,6 +632,7 @@ export default function ArtifactViewerHost({
       onUseInApp,
       onCopyToProject,
       imageTextRecognition,
+      officePdf,
       lists.reloadGenerated
     ]
   );
@@ -900,6 +909,7 @@ export default function ArtifactViewerHost({
         <ArtifactViewer
           artifact={descriptor}
           getBlob={getBlob}
+          getPdf={getPdf}
           chrome={chrome}
           onShare={shareArtifact}
           extraMore={reuseMenu}

@@ -15,6 +15,7 @@
  * | Web search          | `type: "web-search"`               |
  * | Storage providers   | `type: "storage"`                  |
  * | Text recognition    | `type: "ocr"`                      |
+ * | PDF conversion      | `type: "pdf-conversion"`           |
  * | MCP servers         | `protocol: "mcp"`                  |
  * | Agents              | `protocol: "a2a"`                  |
  * | Custom              | definition `custom/<id>` (builder) |
@@ -78,6 +79,16 @@ export const INTEGRATION_GROUPS = Object.freeze([
     accent: 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300'
   },
   {
+    id: 'pdf-conversion',
+    titleKey: 'admin.integrations.groups.pdfConversion.title',
+    titleDefault: 'PDF conversion',
+    descriptionKey: 'admin.integrations.groups.pdfConversion.description',
+    descriptionDefault:
+      'A service that turns Word files and presentations into PDF for the preview.',
+    icon: 'document-text',
+    accent: 'bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300'
+  },
+  {
     id: 'mcp',
     titleKey: 'admin.integrations.groups.mcp.title',
     titleDefault: 'MCP servers',
@@ -132,7 +143,8 @@ const GROUP_BY_TYPE = Object.freeze({
   'people-directory': 'people-directories',
   'web-search': 'web-search',
   storage: 'storage',
-  ocr: 'ocr'
+  ocr: 'ocr',
+  'pdf-conversion': 'pdf-conversion'
 });
 
 /** Group ids by protocol. */

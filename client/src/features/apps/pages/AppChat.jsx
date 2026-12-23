@@ -26,8 +26,10 @@ import {
   fetchAppDetails,
   fetchChat,
   fetchChatArtifact,
+  fetchChatArtifactPdf,
   fetchChatArtifacts,
   fetchChatFileBlob,
+  fetchChatFilePdf,
   fetchChatFileText,
   fetchChatFiles,
   deleteChatFile,
@@ -1248,6 +1250,7 @@ function AppChat({
         }),
       fetchText: id => fetchChatFileText(chatId, id),
       fetchBlob: id => fetchChatFileBlob(chatId, id),
+      fetchPdf: id => fetchChatFilePdf(chatId, id),
       remove: id => deleteChatFile(chatId, id)
     }),
     [chatId]
@@ -1300,6 +1303,7 @@ function AppChat({
           throw error;
         }),
       fetchBlob: id => fetchChatArtifact(chatId, id),
+      fetchPdf: id => fetchChatArtifactPdf(chatId, id),
       zip: ids => downloadChatArtifactsZip(chatId, ids)
     }),
     [chatId]

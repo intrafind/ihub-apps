@@ -24,10 +24,15 @@
  *
  * @module services/integrations/protocols/native/connectors/ifinderOcr
  */
-import credentialService from '../../../../../CredentialService.js';
-import { httpFetch, isSsrfTrustedHost } from '../../../../../../utils/httpConfig.js';
-import { assertPublicTarget, createPinnedLookup } from '../../../../../../utils/ssrfGuard.js';
-import logger from '../../../../../../utils/logger.js';
+import { httpFetch } from '../../../../../../utils/httpConfig.js';
+import {
+  assertFileServiceAnswer,
+  checkFileServiceTarget,
+  fileServiceSettingsStep,
+  normalizeFileServiceUrl,
+  requestError,
+  resolveFileServiceSettings
+} from '../support/fileService.js';
 
 const COMPONENT = 'IFinderOcr';
 
@@ -46,9 +51,6 @@ export const IFINDER_OCR_IMAGE_TYPES = Object.freeze([
   'image/tiff'
 ]);
 
-/** Most characters of an error body kept in a message. */
-const MAX_ERROR_DETAIL = 300;
-
 /**
  * The service's API base URL from what the admin entered: http(s), no
  * credentials in it, no trailing slash; a URL without a path gets
@@ -61,23 +63,7 @@ const MAX_ERROR_DETAIL = 300;
  * normalizeServiceUrl('http://if-ocr:9618/ocr-api/v1/text/');  // 'http://if-ocr:9618/ocr-api'
  */
 export function normalizeServiceUrl(raw) {
-  if (typeof raw !== 'string' || !raw.trim()) return null;
-  let url;
-  try {
-    url = new URL(raw.trim());
-  } catch {
-    return null;
-  }
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
-  let path = url.pathname.replace(/\/+$/, '').replace(/\/v1\/text$/i, '');
-  if (!path) path = DEFAULT_API_PATH;
-  return `${url.origin}${path}`;
-}
-
-/** The `Authorization` header value of a secret: as it is with a scheme, else a Bearer token. */
-export function authorizationHeaderOf(secret) {
-  const value = String(secret).trim();
-  return /^(basic|bearer)\s+\S/i.test(value) ? value : `Bearer ${value}`;
+  return normalizeFileServiceUrl(raw, { defaultPath: DEFAULT_API_PATH, endpoint: '/v1/text' });
 }
 
 /**
@@ -87,32 +73,11 @@ export function authorizationHeaderOf(secret) {
  * @returns {{baseUrl: string|null, authorization: string|undefined, ref: string|null, refMissing: boolean, timeoutMs: number}}
  */
 export function resolveIfinderOcrSettings(values = {}) {
-  const baseUrl = normalizeServiceUrl(values?.serviceUrl);
-  const timeout = Number(values?.timeoutMs);
-  const timeoutMs =
-    Number.isFinite(timeout) && timeout > 0 ? Math.floor(timeout) : DEFAULT_TIMEOUT_MS;
-  const ref = values?.authorizationRef;
-  if (typeof ref !== 'string' || !ref) {
-    return { baseUrl, authorization: undefined, ref: null, refMissing: false, timeoutMs };
-  }
-  try {
-    const secret = credentialService.tryResolveSecret(ref);
-    if (secret) {
-      return {
-        baseUrl,
-        authorization: authorizationHeaderOf(secret),
-        ref,
-        refMissing: false,
-        timeoutMs
-      };
-    }
-  } catch (error) {
-    logger.error('Failed to resolve the iFinder OCR credential from the credential store', {
-      component: COMPONENT,
-      error: error.message
-    });
-  }
-  return { baseUrl, authorization: undefined, ref, refMissing: true, timeoutMs };
+  return resolveFileServiceSettings(values, {
+    normalizeUrl: normalizeServiceUrl,
+    defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
+    component: COMPONENT
+  });
 }
 
 /**
@@ -126,37 +91,10 @@ export function resolveIfinderOcrSettings(values = {}) {
  * @throws {Error} code `IFINDER_OCR_TARGET_BLOCKED`, status 400
  */
 export async function checkIfinderOcrTarget(baseUrl) {
-  const url = new URL(baseUrl);
-  if (isSsrfTrustedHost(url.hostname)) return {};
-  const verdict = await assertPublicTarget(url, { allowPrivate: true });
-  if (!verdict.ok) {
-    throw requestError(
-      `The OCR service address ${url.hostname} is refused: ${verdict.reason}. A loopback, link-local or metadata address, or a name that does not resolve, needs the host on ssrf.allowedHosts (Admin → Security).`,
-      { status: 400, code: 'IFINDER_OCR_TARGET_BLOCKED' }
-    );
-  }
-  return { lookup: createPinnedLookup(verdict.addresses, { allowPrivate: true }) };
-}
-
-function requestError(message, { status, code } = {}) {
-  const error = new Error(message);
-  if (status !== undefined) error.status = status;
-  if (code) error.code = code;
-  return error;
-}
-
-/** The service's own words about a failed request: a problem+json `detail`/`title`, else the body. */
-function errorDetailOf(body) {
-  const text = String(body || '').trim();
-  if (!text) return '';
-  try {
-    const parsed = JSON.parse(text);
-    const detail = parsed?.detail || parsed?.message || parsed?.title || parsed?.error;
-    if (typeof detail === 'string' && detail) return detail.slice(0, MAX_ERROR_DETAIL);
-  } catch {
-    // Not JSON: the text as it is.
-  }
-  return text.slice(0, MAX_ERROR_DETAIL);
+  return checkFileServiceTarget(baseUrl, {
+    label: 'OCR service',
+    code: 'IFINDER_OCR_TARGET_BLOCKED'
+  });
 }
 
 /**
@@ -203,24 +141,11 @@ export function createIfinderOcrConnector({
       headers,
       body: bytes,
       redirect: 'manual',
+      dependency: 'ocr',
       signal: AbortSignal.timeout(settings.timeoutMs),
       ...(lookup ? { lookup } : {})
     });
-    if (response.status >= 300 && response.status < 400) {
-      const location = response.headers?.get?.('location');
-      throw requestError(
-        `The iFinder OCR service answered a redirect (HTTP ${response.status}${
-          location ? ` to ${location}` : ''
-        }); use the address it leads to as the service URL`
-      );
-    }
-    if (!response.ok) {
-      const detail = errorDetailOf(await response.text().catch(() => ''));
-      throw requestError(
-        `The iFinder OCR service answered HTTP ${response.status}${detail ? `: ${detail}` : ''}`,
-        { status: response.status }
-      );
-    }
+    await assertFileServiceAnswer(response, 'iFinder OCR service');
     return String(await response.text()).trim();
   }
 
@@ -252,7 +177,10 @@ export function createIfinderOcrConnector({
      */
     async test({ values } = {}) {
       const settings = settingsResolver(values || {});
-      const step = settingsStep(settings);
+      const step = fileServiceSettingsStep(
+        settings,
+        'Enter the address of the OCR service, e.g. http://if-ocr:9618/ocr-api'
+      );
       if (step.status === 'fail') return [step];
       return [step, await recognitionStep(settings)];
     },
@@ -284,55 +212,6 @@ export function createIfinderOcrConnector({
       };
     }
   }
-}
-
-/** The address and credential step of the test. */
-function settingsStep(settings) {
-  const label = 'Service';
-  if (!settings.baseUrl) {
-    return {
-      id: 'service',
-      label,
-      status: 'fail',
-      message: 'No service URL, or it is not an http(s) URL without credentials',
-      hints: ['Enter the address of the OCR service, e.g. http://if-ocr:9618/ocr-api']
-    };
-  }
-  if (settings.refMissing) {
-    return {
-      id: 'service',
-      label,
-      status: 'warn',
-      message: `${settings.baseUrl}; credential "${settings.ref}" has no value or does not exist, so no Authorization header is sent`,
-      hints: [
-        'Pick a credential that holds the secret, or clear the field if the service needs none'
-      ]
-    };
-  }
-  if (settings.authorization && sendsCredentialInClear(settings.baseUrl)) {
-    return {
-      id: 'service',
-      label,
-      status: 'warn',
-      message: `${settings.baseUrl}: the Authorization header from credential "${settings.ref}" is sent over plain http, so anyone on the network path can read it`,
-      hints: ['Use an https:// service URL when the service needs a credential']
-    };
-  }
-  return {
-    id: 'service',
-    label,
-    status: 'ok',
-    message: settings.authorization
-      ? `${settings.baseUrl}, with an Authorization header from credential "${settings.ref}"`
-      : `${settings.baseUrl}, without credentials`
-  };
-}
-
-/** Whether a credential travels in clear text: plain http to a host that is not loopback. */
-function sendsCredentialInClear(baseUrl) {
-  const { protocol, hostname } = new URL(baseUrl);
-  if (protocol !== 'http:') return false;
-  return !(hostname === 'localhost' || hostname === '[::1]' || /^127\./.test(hostname));
 }
 
 /** What to look at for a failed test recognition. */

@@ -54,6 +54,7 @@
   - [Audio File Support](audio-file-support.md)
   - [OCR](ocr-feature.md)
   - [Chat and Task Files](chat-files.md)
+  - [PDF Preview of Office Files](pdf-preview.md)
 - [Microphone Input](microphone-feature.md)
   - [Realtime Voice and Transcription](voice-transcription.md)
   - [Read Aloud](text-to-speech.md)

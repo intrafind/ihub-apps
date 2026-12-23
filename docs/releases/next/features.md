@@ -34,6 +34,22 @@ A presentation the assistant makes now opens in the file pane as slides, in the 
 
 **Learn more:** [Artifacts → iHub Slides](../../artifacts.md#ihub-slides)
 
+## Chat: Word Files and Presentations Open with Their Layout
+
+**For:** admins · **Available:** off by default; connect a conversion service to switch it on
+
+Users can now read Word files and presentations in a chat as they look in Office, with pages, tables
+and pictures. Before, iHub showed only the text of an uploaded file.
+
+![A Word report next to the chat, with its heading, table and list](../../assets/screenshots/releases/chat-word-file-as-pdf.png)
+
+The access service of iFinder 6.10 or later turns the files into PDF. Another service with the same
+endpoint works too, for example one that runs LibreOffice. Install **PDF conversion** under
+**Admin → Integrations → Catalog** and enter the address of the service. Your files go only to that
+service, without their name.
+
+**Learn more:** [PDF Preview of Office Files](../../pdf-preview.md)
+
 ## Presentations Use All the Layouts of Your Slide Template
 
 **For:** admins · **Available:** on by default, with a PowerPoint template

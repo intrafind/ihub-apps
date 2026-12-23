@@ -6,8 +6,10 @@ import {
   deleteChatFile,
   downloadChatArtifactsZip,
   fetchChatArtifact,
+  fetchChatArtifactPdf,
   fetchChatArtifacts,
   fetchChatFileBlob,
+  fetchChatFilePdf,
   fetchChatFileText,
   fetchChatFiles
 } from '../../../../api';
@@ -55,6 +57,7 @@ export default function OfficeFilesView({ chatId, messages = [], zipName = 'file
       list: () => emptyWhenMissing(fetchChatFiles(chatId)),
       fetchText: fileId => fetchChatFileText(chatId, fileId),
       fetchBlob: fileId => fetchChatFileBlob(chatId, fileId),
+      fetchPdf: fileId => fetchChatFilePdf(chatId, fileId),
       remove: fileId => deleteChatFile(chatId, fileId)
     }),
     [chatId]
@@ -63,6 +66,7 @@ export default function OfficeFilesView({ chatId, messages = [], zipName = 'file
     () => ({
       list: () => emptyWhenMissing(fetchChatArtifacts(chatId)),
       fetchBlob: artifactId => fetchChatArtifact(chatId, artifactId),
+      fetchPdf: artifactId => fetchChatArtifactPdf(chatId, artifactId),
       zip: artifactIds => downloadChatArtifactsZip(chatId, artifactIds)
     }),
     [chatId]
