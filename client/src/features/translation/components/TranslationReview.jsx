@@ -85,7 +85,7 @@ function ReviewPanel({ record, texts, onChange }) {
   const pages = usePagePair(record);
   const isWide = useMediaQuery(WIDE_QUERY);
   const openCounts = useMemo(() => openBySlide(texts), [texts]);
-  const [slide, setSlide] = useState(() => (texts.find(isOpen) || texts[0]).slide);
+  const [slide, setSlide] = useState(() => (texts.find(isOpen) || texts[0]).part);
   const [showsAll, setShowsAll] = useState(() => !texts.some(isOpen));
   // Where the focus goes, and what is framed in the pictures.
   const [targetId, setTargetId] = useState(null);
@@ -98,7 +98,7 @@ function ReviewPanel({ record, texts, onChange }) {
     return counts;
   }, [texts]);
 
-  const onSlide = texts.filter(text => text.slide === slide);
+  const onSlide = texts.filter(text => text.part === slide);
   const shown = onSlide.filter(
     text => showsAll || isOpen(text) || handled.has(text.id) || text.id in changes.drafts
   );
@@ -110,7 +110,7 @@ function ReviewPanel({ record, texts, onChange }) {
   };
   const goToPlace = place => {
     if (!place) return;
-    if (place.slide !== slide) goToSlide(place.slide);
+    if (place.part !== slide) goToSlide(place.part);
     setTargetId(place.id);
     setSelectedId(place.id);
   };
@@ -119,7 +119,7 @@ function ReviewPanel({ record, texts, onChange }) {
     goToPlace(text);
   };
   // Without a place yet, the first one of this slide or a later one.
-  const startId = targetId ?? texts.findLast(text => text.slide < slide)?.id;
+  const startId = targetId ?? texts.findLast(text => text.part < slide)?.id;
   const goToNext = () => goToPlace(nextOpen(texts, startId));
   const moveWithKeys = event => {
     if (!event.altKey || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
@@ -140,7 +140,7 @@ function ReviewPanel({ record, texts, onChange }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       <SlideStrip
-        slides={record.slides}
+        slides={record.parts}
         slide={slide}
         openCounts={openCounts}
         pages={pages?.translation}

@@ -152,11 +152,11 @@ describe('a deck', () => {
       ])
     );
     assert.deepEqual(deck.segments, [
-      { id: 1, slide: 1, kind: 'title', source: 'First', box: [0.0556, 0.037, 0.8889, 0.1667] },
-      { id: 2, slide: 2, kind: 'text', source: 'Two words', box: [0, 0, 0.2778, 0.0926] },
-      { id: 3, slide: 2, kind: 'table', source: 'Region', box: [0, 0, 0, 0] }
+      { id: 1, part: 1, kind: 'title', source: 'First', box: [0.0556, 0.037, 0.8889, 0.1667] },
+      { id: 2, part: 2, kind: 'text', source: 'Two words', box: [0, 0, 0.2778, 0.0926] },
+      { id: 3, part: 2, kind: 'table', source: 'Region', box: [0, 0, 0, 0] }
     ]);
-    assert.equal(deck.slides, 2);
+    assert.equal(deck.parts, 2);
     assert.equal(deck.words, 4);
   });
 

@@ -164,7 +164,7 @@ returns `404` for a translation of another person.
 | `GET /api/document-translations` | Lists your translations, with `limit`, `cursor` and `appId` |
 | `GET /api/document-translations/{id}` | Status, progress and what needs a look |
 | `POST /api/document-translations/{id}/_cancel` | Stops it and keeps the finished texts |
-| `GET /api/document-translations/{id}/segments` | The texts with their translation. `open=true` lists only those to check, `slide` those of one slide |
+| `GET /api/document-translations/{id}/segments` | The texts with their translation. `open=true` lists only those to check, `part` those of one slide |
 | `PATCH /api/document-translations/{id}/segments/{segmentId}` | Changes a text (`text`, `applyToAll`) or marks it as checked (`checked`) |
 | `GET /api/document-translations/{id}/result` | Downloads the translated file |
 | `GET /api/document-translations/{id}/preview?side=…` | The original (`original`) or the translated file (`translation`) as PDF, one page per slide. Returns `503` when no service converts files |

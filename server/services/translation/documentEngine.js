@@ -39,7 +39,7 @@ async function inWorker(format, payload) {
 /**
  * @param {string} format - A key of `TRANSLATION_FORMATS`.
  * @param {Buffer} file
- * @returns {Promise<{ segments: Object[], slides: number, words: number, leftOut: Object }>}
+ * @returns {Promise<{ segments: Object[], parts: number, words: number, leftOut: Object }>}
  */
 export async function readDocument(format, file) {
   const { buffer } = await inWorker('translationRead', { spec: { format }, assets: { file } });

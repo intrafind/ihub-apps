@@ -15,6 +15,9 @@ export const TRANSLATION_FORMATS = Object.freeze({
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 });
 
+/** What the parts of a file are called: `part: 3` of a text in a presentation is slide 3. */
+export const PART_NAMES = Object.freeze({ pptx: 'slide' });
+
 /** The largest file, in size and in words, an app takes that names no limit of its own. */
 export const DEFAULT_MAX_FILE_SIZE_MB = 25;
 export const DEFAULT_MAX_WORDS = 50_000;

@@ -49,7 +49,7 @@ const LETTERS = /\p{L}/u;
 /**
  * @typedef {Object} Segment
  * @property {number} id
- * @property {number} slide - From 1, in the order of the deck.
+ * @property {number} part - The slide, from 1, in the order of the deck.
  * @property {'title'|'text'|'table'|'chart'|'diagram'|'notes'} kind
  * @property {string} source - The paragraph, with markers.
  * @property {number[]} [box] - Where it stands: left, top, width and height as parts of the slide.
@@ -245,7 +245,7 @@ function partOfSlide(rect, { width, height }) {
  * Read the texts of a deck.
  *
  * @param {Buffer|Uint8Array} bytes
- * @returns {Promise<{ segments: Segment[], slides: number, words: number,
+ * @returns {Promise<{ segments: Segment[], parts: number, words: number,
  *   leftOut: Record<string, number> }>}
  * @throws {TranslationError} For a file that cannot be translated.
  */
@@ -266,7 +266,7 @@ async function readTexts(bytes) {
       for (const { kind, texts, rectOf } of groups) {
         const box = partOfSlide(rectOf?.(slideStyles), styles.slideSize);
         for (const { id, source } of texts) {
-          segments.push({ id, slide, kind, source, ...(box ? { box } : {}) });
+          segments.push({ id, part: slide, kind, source, ...(box ? { box } : {}) });
         }
       }
       for (const [name, count] of Object.entries({
@@ -282,7 +282,7 @@ async function readTexts(bytes) {
     (sum, { source }) => sum + (plainText(source).match(/\S+/g)?.length || 0),
     0
   );
-  return { segments, slides, words, leftOut };
+  return { segments, parts: slides, words, leftOut };
 }
 
 /**
@@ -291,7 +291,7 @@ async function readTexts(bytes) {
  * @param {Buffer|Uint8Array} bytes - The same file `readPptx` read.
  * @param {Map<number, string>} translations - By segment id.
  * @param {{ language?: string }} [options] - Target language, such as `de-DE`.
- * @returns {Promise<{ buffer: Buffer, findings: Array<{ code: string, slide: number, id: number }> }>}
+ * @returns {Promise<{ buffer: Buffer, findings: Array<{ code: string, part: number, id: number }> }>}
  *   `findings`: a text that was made smaller, or still needs more room than there is (`id` is
  *   the first text of the box), and an `untranslated` text that could not be changed.
  */
@@ -312,12 +312,12 @@ async function writeTexts(bytes, translations, language) {
       const before = frames.map(({ measure }) => measure(slideStyles));
       for (const { id, write } of translated) {
         if (!write(translations.get(id), { language })) {
-          findings.push({ code: 'untranslated', slide, id });
+          findings.push({ code: 'untranslated', part: slide, id });
         }
       }
       frames.forEach(({ measure, text = translated[0] }, index) => {
         const fit = fitText(shrink => measure({ ...slideStyles, shrink }), before[index]);
-        for (const finding of fit) findings.push({ ...finding, slide, id: text.id });
+        for (const finding of fit) findings.push({ ...finding, part: slide, id: text.id });
       });
       saves.add(save);
     }

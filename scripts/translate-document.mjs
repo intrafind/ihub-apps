@@ -107,7 +107,7 @@ async function main() {
   const bytes = await readFile(file);
   const deck = await readPptx(bytes);
   console.log(
-    `${formatNumber(deck.slides)} slides, ${formatNumber(deck.segments.length)} texts, ${formatNumber(deck.words)} words`
+    `${formatNumber(deck.parts)} slides, ${formatNumber(deck.segments.length)} texts, ${formatNumber(deck.words)} words`
   );
   const leftOut = Object.entries(deck.leftOut).filter(([, count]) => count > 0);
   if (leftOut.length) console.log('Not translated:');
@@ -142,20 +142,20 @@ async function main() {
   const built = await buildPptx(bytes, translations, { language: flags.to });
   await writeWhole(out, built.buffer);
 
-  const found = [...findings, ...built.findings].sort((a, b) => a.slide - b.slide || a.id - b.id);
+  const found = [...findings, ...built.findings].sort((a, b) => a.part - b.part || a.id - b.id);
   const all = found.filter(({ code }) => code !== 'textSmaller');
   const smaller = found.filter(({ code }) => code === 'textSmaller');
   console.log(`Written: ${out}`);
   console.log(all.length ? `To check (${all.length}):` : 'Nothing found to check.');
   const { plainText } = await import('../shared/documentTranslation/markers.js');
   const sources = new Map(deck.segments.map(({ id, source }) => [id, plainText(source)]));
-  for (const { slide, id, code, percent } of all) {
+  for (const { part, id, code, percent } of all) {
     const used = percent ? ` (${percent} % of the room)` : '';
-    console.log(`  Slide ${slide}: ${FINDINGS[code]}${used}: "${sources.get(id).slice(0, 60)}"`);
+    console.log(`  Slide ${part}: ${FINDINGS[code]}${used}: "${sources.get(id).slice(0, 60)}"`);
   }
   if (smaller.length) console.log(`Made smaller to fit (${smaller.length}):`);
-  for (const { slide, id, percent } of smaller) {
-    console.log(`  Slide ${slide}: ${percent} % of the size: "${sources.get(id).slice(0, 60)}"`);
+  for (const { part, id, percent } of smaller) {
+    console.log(`  Slide ${part}: ${percent} % of the size: "${sources.get(id).slice(0, 60)}"`);
   }
   return 0;
 }

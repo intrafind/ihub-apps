@@ -126,7 +126,7 @@ describe('a translation', () => {
   it('says what the file holds before a model sees it, and then translates it', async () => {
     const ready = await upload();
     assert.equal(ready.status, 'ready');
-    assert.deepEqual([ready.slides, ready.segments], [2, 4]);
+    assert.deepEqual([ready.parts, ready.segments], [2, 4]);
     assert.ok(ready.estimatedTokens > 0);
     assert.equal(client.calls, 0);
 

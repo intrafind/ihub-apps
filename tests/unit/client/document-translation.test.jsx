@@ -70,7 +70,7 @@ const RECORD = {
   format: 'pptx',
   status: 'done',
   isBuilt: true,
-  slides: 2,
+  parts: 2,
   segments: 3,
   words: 9,
   counts: { open: 1, findings: { numbersDiffer: 1 } },
@@ -79,9 +79,9 @@ const RECORD = {
   updatedAt: '2026-12-23T10:00:00.000Z',
   expiresAt: '2026-12-30T10:00:00.000Z'
 };
-const text = (id, slide, source, translated, findings = []) => ({
+const text = (id, part, source, translated, findings = []) => ({
   id,
-  slide,
+  part,
   source,
   text: translated,
   kind: 'text',

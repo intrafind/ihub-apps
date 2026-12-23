@@ -107,7 +107,7 @@ function viewOf(record) {
     targetLanguage: targetLanguage ?? null,
     sourceLanguage: sourceLanguage ?? null,
     modelId: modelId ?? null,
-    slides: record.slides,
+    parts: record.parts,
     words: record.words,
     segments: record.segments,
     leftOut: record.leftOut,
@@ -331,7 +331,7 @@ export default function registerDocumentTranslationRoutes(
    *     summary: The texts of a finished translation beside their originals
    *     tags: [Document translations]
    *     parameters:
-   *       - { in: query, name: slide, schema: { type: integer } }
+   *       - { in: query, name: part, description: 'Slide 1, 2, …', schema: { type: integer } }
    *       - { in: query, name: open, description: Only texts that still need a look, schema: { type: boolean } }
    *       - { in: query, name: limit, schema: { type: integer, default: 100, maximum: 500 } }
    *       - { in: query, name: cursor, schema: { type: string } }
@@ -341,7 +341,7 @@ export default function registerDocumentTranslationRoutes(
    */
   app.get(path('/:id/segments'), guards, async (req, res) => {
     const segments = await service.segments(req.user, req.params.id, {
-      slide: limitFrom(req.query.slide, { fallback: undefined, max: Number.MAX_SAFE_INTEGER }),
+      part: limitFrom(req.query.part, { fallback: undefined, max: Number.MAX_SAFE_INTEGER }),
       open: req.query.open === 'true'
     });
     return res.json(

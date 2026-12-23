@@ -14,7 +14,7 @@ export const isOpen = text =>
 export function openBySlide(texts) {
   const counts = new Map();
   for (const text of texts) {
-    if (isOpen(text)) counts.set(text.slide, (counts.get(text.slide) || 0) + 1);
+    if (isOpen(text)) counts.set(text.part, (counts.get(text.part) || 0) + 1);
   }
   return counts;
 }

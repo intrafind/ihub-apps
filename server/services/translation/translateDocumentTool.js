@@ -13,6 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {
   isActiveTranslation,
   isOpenFinding,
+  PART_NAMES,
   TRANSLATION_FORMATS
 } from '../../../shared/documentTranslation/translation.js';
 import { ServiceError } from '../../utils/ServiceError.js';
@@ -88,11 +89,11 @@ async function waitForEnd(service, { user, chatId, id, signal, pollMs }) {
   }
 }
 
-/** The slides somebody should look at, for the model to name them. */
-async function placesToCheck(service, user, id) {
+/** Where somebody should look, for the model to name it: `{ slide: 3, reasons }`. */
+async function placesToCheck(service, user, { id, format }) {
   const open = await service.segments(user, id, { open: true });
-  return open.slice(0, MAX_PLACES).map(({ slide, findings }) => ({
-    slide,
+  return open.slice(0, MAX_PLACES).map(({ part, findings }) => ({
+    [PART_NAMES[format]]: part,
     reasons: findings.map(({ code }) => code).filter(isOpenFinding)
   }));
 }
@@ -153,20 +154,22 @@ export async function runTranslateDocument(
       mimeType: TRANSLATION_FORMATS[result.format],
       name: result.name
     });
-    const { counts, slides } = await service.get(user, translation.id);
+    const { counts, parts, format } = await service.get(user, translation.id);
     return {
       success: true,
       file: held,
       files: [held],
-      slides,
+      [`${PART_NAMES[format]}s`]: parts,
       textsToCheck: counts.open,
-      ...(counts.open ? { places: await placesToCheck(service, user, translation.id) } : {}),
+      ...(counts.open
+        ? { places: await placesToCheck(service, user, { id: translation.id, format }) }
+        : {}),
       notTranslated: Object.fromEntries(
         Object.entries(ended.leftOut).filter(([, count]) => count > 0)
       ),
       message: `Translated "${file.name}" and created "${held.name}". The user sees a download card for it in the chat; do not add a link. ${
         counts.open
-          ? `Texts that need a look: ${counts.open}. Name the slides and why.`
+          ? `Texts that need a look: ${counts.open}. Name the ${PART_NAMES[format]}s and why.`
           : 'Nothing was found that needs a look.'
       }`
     };

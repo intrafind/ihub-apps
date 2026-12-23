@@ -152,7 +152,7 @@ export class TranslationService {
         styleNote: config.styleNote,
         modelId: model.id,
         status: 'ready',
-        slides: document.slides,
+        parts: document.parts,
         words: document.words,
         segments: document.segments.length,
         leftOut: document.leftOut,
@@ -319,10 +319,10 @@ export class TranslationService {
    *
    * @param {Object} user
    * @param {string} id
-   * @param {{ slide?: number, open?: boolean }} [filter] - `open`: only what still needs a look.
+   * @param {{ part?: number, open?: boolean }} [filter] - `open`: only what still needs a look.
    * @returns {Promise<Object[]>}
    */
-  async segments(user, id, { slide, open = false } = {}) {
+  async segments(user, id, { part, open = false } = {}) {
     await this._texts(user, id);
     const [{ segments }, texts, fit] = await Promise.all(
       [TRANSLATION_FILES.segments, TRANSLATION_FILES.texts, TRANSLATION_FILES.fit].map(name =>
@@ -333,10 +333,10 @@ export class TranslationService {
     const edited = new Set(texts.edited);
     const checked = new Set(texts.checked);
     return segments
-      .filter(segment => !slide || segment.slide === slide)
+      .filter(segment => !part || segment.part === part)
       .map(segment => ({
         id: segment.id,
-        slide: segment.slide,
+        part: segment.part,
         kind: segment.kind ?? null,
         box: segment.box ?? null,
         source: segment.source,
@@ -387,7 +387,7 @@ export class TranslationService {
           ...texts.findings.filter(finding => !changed.has(finding.id)),
           ...segments
             .filter(candidate => changed.has(candidate.id))
-            .flatMap(({ id: at, slide }) => codes.map(code => ({ id: at, slide, code })))
+            .flatMap(({ id: at, part }) => codes.map(code => ({ id: at, part, code })))
         ];
         texts.edited = [...new Set([...texts.edited, ...ids])];
       }

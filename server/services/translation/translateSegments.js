@@ -30,10 +30,10 @@ const CONTEXT_CHARS = 400;
 const LETTERS = /\p{L}/u;
 
 /**
- * Group texts that stand together. A new slide starts a new group once the
- * current one is half full, so a slide is rarely split.
+ * Group texts that stand together. A new part of the file starts a new group once the
+ * current one is half full, so a part is rarely split.
  *
- * @param {Array<{ source: string, slide?: number }>} items
+ * @param {Array<{ source: string, part?: number }>} items
  * @param {number} [maxTexts]
  * @returns {Array<Array>}
  */
@@ -44,9 +44,9 @@ export function groupTexts(items, maxTexts = MAX_TEXTS) {
   for (const item of items) {
     const size = estimateTokens(item.source);
     const full = group.length >= maxTexts || tokens + size > MAX_TOKENS;
-    const newSlide = group.length > 0 && item.slide !== group.at(-1).slide;
+    const newPart = group.length > 0 && item.part !== group.at(-1).part;
     const halfFull = group.length >= maxTexts / 2 || tokens >= MAX_TOKENS / 2;
-    if (group.length && (full || (newSlide && halfFull))) {
+    if (group.length && (full || (newPart && halfFull))) {
       groups.push(group);
       group = [];
       tokens = 0;
@@ -83,8 +83,8 @@ function distinctTexts(segments) {
     const known = bySource.get(segment.source);
     if (known) known.segments.push(segment);
     else {
-      const { source, slide } = segment;
-      bySource.set(source, { source, slide, index, segments: [segment] });
+      const { source, part } = segment;
+      bySource.set(source, { source, part, index, segments: [segment] });
     }
   });
   return [...bySource.values()];
@@ -94,7 +94,7 @@ function distinctTexts(segments) {
  * A text for the last try, without formatting: only the words between the
  * breaks and fields, which stay where they are.
  */
-function plainPiecesOf({ source, slide, index }) {
+function plainPiecesOf({ source, part, index }) {
   return source.split(/(<x\d+\/>)/).map(part => {
     const isMarker = /^<x\d+\/>$/.test(part);
     const words = isMarker ? part : part.replace(/<\/?g\d+>/g, '');
@@ -103,7 +103,7 @@ function plainPiecesOf({ source, slide, index }) {
       source: text,
       lead: words.slice(0, words.length - words.trimStart().length),
       tail: text ? words.slice(words.trimEnd().length) : '',
-      slide,
+      part,
       index,
       isText: !isMarker && LETTERS.test(text)
     };
@@ -129,9 +129,9 @@ function collect(items) {
   const findings = [];
   for (const item of items) {
     const codes = codesOf(item);
-    for (const { id, slide } of item.segments) {
+    for (const { id, part } of item.segments) {
       if (item.target !== undefined) translations.set(id, item.target);
-      findings.push(...codes.map(code => ({ id, slide, code })));
+      findings.push(...codes.map(code => ({ id, part, code })));
     }
   }
   findings.sort((a, b) => a.id - b.id);
@@ -141,13 +141,13 @@ function collect(items) {
 /**
  * @typedef {Object} TranslationResult
  * @property {Map<number, string>} translations - By segment id; no entry for an untranslated text.
- * @property {Array<{ id: number, slide: number, code: string }>} findings
+ * @property {Array<{ id: number, part: number, code: string }>} findings
  *   `untranslated`: the original stayed. `formattingLost`: translated, but bold, colours and
  *   links inside the text are gone. The rest: see `warningsOf`.
  */
 
 /**
- * @param {Array<{ id: number, slide: number, source: string }>} segments
+ * @param {Array<{ id: number, part: number, source: string }>} segments
  * @param {Object} options
  * @param {string} options.targetLanguage - Language tag, such as `de`.
  * @param {string} [options.sourceLanguage]

@@ -131,7 +131,7 @@ function TranslationOptions({ app, record, onChange, onDelete }) {
     <form onSubmit={start} noValidate className="mx-auto w-full max-w-3xl px-4 py-8">
       <p className="text-fg" data-testid="translation-holds">
         {[
-          t('documentTranslation.slides', { count: record.slides }),
+          t('documentTranslation.slides', { count: record.parts }),
           t('documentTranslation.texts', { count: record.segments }),
           t('documentTranslation.words', { count: record.words })
         ].join(' · ')}
