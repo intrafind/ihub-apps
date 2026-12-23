@@ -100,6 +100,8 @@ describe('checks', () => {
   it('points at what a person should look at', () => {
     assert.deepEqual(warningsOf('1,000.5 kg', '1.000,5 kg'), []);
     assert.deepEqual(warningsOf('15 days', '51 Tage'), ['numbersDiffer']);
+    assert.deepEqual(warningsOf('15.42 kg', '42,15 kg'), ['numbersDiffer']);
+    assert.deepEqual(warningsOf('Bis 1.3. um 2.30 Uhr', 'Until 3/1 at 2:30'), []);
     assert.deepEqual(warningsOf('On 3/1/2027 at 2:30', 'Am 1.3.2027 um 2.30'), []);
     assert.deepEqual(warningsOf('15 days', '16 Tage'), ['numbersDiffer']);
     assert.deepEqual(warningsOf('See https://a.de/x.', 'Siehe https://a.de/y.'), [

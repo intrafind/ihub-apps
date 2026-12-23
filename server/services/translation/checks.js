@@ -30,9 +30,15 @@ const digitGroupsOf = text => inOrder(text.match(/\p{Nd}+/gu) || []).join(' ');
 /** The same with the separators inside a number removed: `1,000.5` and `1.000,5` are one number. */
 const numbersOf = text =>
   digitGroupsOf(text.replace(/(?<=\p{Nd})[.,'’\u00A0\u202F](?=\p{Nd})/gu, ''));
-/** The same numbers. Either reading may match: dates and thousands use the same separators. */
+/** A date or a time: three groups of digits, or two around `/`, `:` or `-`. */
+const DATE_OR_TIME = /\p{Nd}(?:[/:-]\p{Nd}|[.,]\p{Nd}+[.,]\p{Nd})/u;
+/**
+ * The same numbers. Only a date or a time may change the order of its groups
+ * (`3/1/2027`, `1.3.2027`); `15.42` and `42.15` are different numbers.
+ */
 const sameNumbers = (from, to) =>
-  digitGroupsOf(from) === digitGroupsOf(to) || numbersOf(from) === numbersOf(to);
+  numbersOf(from) === numbersOf(to) ||
+  ((DATE_OR_TIME.test(from) || DATE_OR_TIME.test(to)) && digitGroupsOf(from) === digitGroupsOf(to));
 /** Web and e-mail addresses, without the punctuation of the sentence around them. */
 const addressesOf = text =>
   inOrder(
