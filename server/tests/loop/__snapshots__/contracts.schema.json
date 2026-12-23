@@ -657,6 +657,12 @@
               "segment": {
                 "type": "string"
               },
+              "stepId": {
+                "type": "string"
+              },
+              "childRunId": {
+                "type": "string"
+              },
               "purpose": {
                 "type": "string"
               },
@@ -1076,6 +1082,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -1240,6 +1252,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -1356,6 +1374,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -2544,6 +2568,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -2979,6 +3009,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -3413,6 +3449,21 @@
                 "minimum": 0,
                 "maximum": 9007199254740991
               },
+              "checkedBy": {
+                "type": "string",
+                "enum": ["modelCheck"]
+              },
+              "categories": {
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              },
+              "withdrawn": {
+                "type": "boolean"
+              },
               "message": {
                 "type": "string",
                 "maxLength": 2000
@@ -3454,6 +3505,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -7117,6 +7174,12 @@
           "data": {
             "type": "object",
             "properties": {
+              "segment": {
+                "type": "string"
+              },
+              "stepId": {
+                "type": "string"
+              },
               "step": {
                 "type": "integer",
                 "minimum": 0,
@@ -7548,6 +7611,21 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "checkedBy": {
+                "type": "string",
+                "enum": ["modelCheck"]
+              },
+              "categories": {
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              },
+              "withdrawn": {
+                "type": "boolean"
               },
               "message": {
                 "type": "string",

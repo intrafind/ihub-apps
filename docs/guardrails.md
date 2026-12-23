@@ -362,9 +362,18 @@ See [Telemetry](telemetry.md). No text or model output is logged.
 
 A model check finds what no pattern can describe, such as a message that tries to change the
 assistant's rules, or a document that hides instructions for the model. A second model you pick
-reads each message and each tool result against a rule you write in plain words. It says whether
-the text breaks the rule and which categories it breaks. For now a model check only observes: it
-records what it would flag, and the answer is never held back or changed.
+reads each message, each answer and each tool result against a rule you write in plain words. It
+says whether the text breaks the rule and which categories it breaks. The guardrail's action
+decides what happens then:
+
+| Action | Message | Answer | Tool result |
+| --- | --- | --- | --- |
+| **Observe** | Recorded only | Recorded only | Recorded only |
+| **Warn** | The person sees the warning before the message is sent, and may send anyway if you allow it | A notice under the answer | Recorded only |
+| **Block** | The answer is stopped | The answer is withdrawn | The model does not get the result |
+
+Where nobody can answer a warning (workflows, scheduled tasks, the API), the guardrail's setting
+for that case decides.
 
 **Set it up.** Under **Admin → Guardrails**, choose **New guardrail → Prompt injection**, or add
 a model check to an empty guardrail with **Add a model check**. Then:
@@ -389,19 +398,31 @@ a model check to an empty guardrail with **Add a model check**. Then:
 
 | What is checked | When | Who waits |
 | --- | --- | --- |
-| A message (stage **Message**) | At the same time as the model answers | Nobody: the answer streams as before |
+| A message (stage **Message**), observe or block | At the same time as the model answers | See **Answer while checking** |
+| A message, warn | Before the message is sent, with the other warnings | The person, for the check's time limit at most |
+| An answer (stage **Answer**) | When the answer is complete | Only a blocking check: see **Answer while checking** |
 | A tool result (stage **Tool result**) | When the tool returns, before the model reads it | The run, for the check's time limit at most |
 
-A message is checked once per chat turn, also when an agent run sends it again in later steps. A
-model check stands alone in its guardrail. It cannot check answers or tool arguments yet, and it
-does not run in the browser. At most three model checks run for one model call.
+**Answer while checking.** A model check that blocks has a timing:
+
+- **Show the answer, withdraw it on a flag** (`timing: "interrupt"`, default): the answer streams as
+  usual. Tool calls and the end of the answer wait for the verdict. A flag stops the answer and
+  takes back the text already shown, with a notice that says why.
+- **Hold the answer until the check allows it** (`timing: "hold"`): nothing is shown before the verdict. Use it
+  where text must never be seen before the check. Voice chats, the API, workflows and scheduled
+  tasks always hold, because spoken or sent text cannot be taken back.
+
+A message is checked once per chat turn, also when an agent run sends it again in later steps.
+Chat titles, the routing judge and other helper calls are not checked again. A model check stands
+alone in its guardrail. It does not check tool arguments, and it does not run in the browser. At
+most three model checks run for one model call.
 
 **Settings.**
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Minimum confidence | 0.7 | A flag the model is less sure of counts as allowed |
-| Share of chats checked | 100 % | Checks only some chats, decided once per chat turn, to try a model on real traffic at a lower cost |
+| Share of chats checked | 100 % | Observe only: checks some chats, decided once per chat turn, to try a model on real traffic at a lower cost. A check that warns or blocks checks every chat |
 | Wait at most | 4,000 ms | A later answer counts as a failed check |
 | Tell the model the app's purpose | On | The app's name and description go with the rule |
 
@@ -420,12 +441,17 @@ chats checked** to keep the cost down while you try a model.
 
 **What is recorded.** A flag writes an event with the categories, the model's confidence and the
 time it took, never the text, the rule or what the model wrote. **Usage Reports → Safety** shows
-these events with the detector **Model check**. A check that fails or runs out of time is recorded
-as such. While a model check only observes, a failed check always lets the text through: **Refuse
-the message** cannot be chosen. Chat titles, the routing judge and other helper calls are not
-checked again: the check of the conversation's own call covers them. `ihub.guardrail.model_check.calls` and
-`ihub.guardrail.model_check.duration` count and time the checks by outcome; see
-[Telemetry](telemetry.md).
+these events with the detector **Model check**. Its **Model checks** panel counts, per guardrail,
+the checks, flags, failures, timeouts, warnings and blocks, the categories, and how long the checks
+took (median and 95th percentile). Checks that allowed the text are recorded too, as type
+**Checked**: they feed this panel and stay out of the other counts and the event list unless you
+filter for them.
+
+A check that fails or runs out of time is recorded as such. The guardrail's **If the check fails or
+runs out of time** decides for a check that warns or blocks. An observing check always lets the
+text through: **Refuse the message** cannot be chosen. `ihub.guardrail.model_check.calls`,
+`ihub.guardrail.model_check.duration` and `ihub.guardrail.model_check.wait` count and time the
+checks; see [Telemetry](telemetry.md).
 
 ## Check in the browser
 

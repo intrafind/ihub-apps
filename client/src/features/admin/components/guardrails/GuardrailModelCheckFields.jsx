@@ -12,12 +12,14 @@ import {
   MODEL_CHECK_TEMPLATES,
   modelCheckTemplate
 } from '../../../../../../shared/guardrails/modelCheckTemplates.js';
+import { MODEL_CHECK_TIMINGS } from '../../../../../../shared/guardrails/kinds.js';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
 import {
   CHECKBOX_CLASS,
   HELP_CLASS,
   INPUT_CLASS,
   LABEL_CLASS,
+  RADIO_CLASS,
   SECONDARY_BUTTON_CLASS
 } from '../formStyles';
 
@@ -62,15 +64,23 @@ const numberOrUndefined = (raw, parse = Number.parseFloat) => {
 /**
  * A model check of a guardrail (#4435): which model checks, against which
  * rule in plain words, which categories it may name, and how sure it has to
- * be. It observes for now: it records what it would flag.
+ * be. A check that blocks also says when (`timing`): show the answer and
+ * withdraw it on a flag, or hold it until the check allows it.
  *
  * @param {Object} props
  * @param {Object} props.detector - `{ type: 'modelCheck', model, template?, policy, categories, … }`
  * @param {Object[]} props.models - The admin models list
+ * @param {string} [props.action] - The guardrail's action
  * @param {(changes: Object) => void} props.onChange
  * @param {() => void} props.onRemove
  */
-export default function GuardrailModelCheckFields({ detector, models, onChange, onRemove }) {
+export default function GuardrailModelCheckFields({
+  detector,
+  models,
+  action = 'observe',
+  onChange,
+  onRemove
+}) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const usable = (models || []).filter(canCheck);
@@ -109,7 +119,7 @@ export default function GuardrailModelCheckFields({ detector, models, onChange, 
           <p className={HELP_CLASS}>
             {t(
               'admin.guardrails.modelCheck.help',
-              'A second model reads each message, and each tool result, against a rule you write and says whether it breaks it. It runs beside the answer, so people do not wait for it. For now it only records what it flags.'
+              'A second model reads each message, answer or tool result against a rule you write and says whether it breaks it. Messages are checked while the answer is written, so people barely wait.'
             )}
           </p>
         </div>
@@ -279,6 +289,7 @@ export default function GuardrailModelCheckFields({ detector, models, onChange, 
             value={
               Number.isFinite(detector.sampleRate) ? Math.round(detector.sampleRate * 100) : ''
             }
+            disabled={action !== 'observe'}
             aria-describedby={`${id}-sample-help`}
             onChange={event => {
               const percent = numberOrUndefined(event.target.value, Number.parseInt);
@@ -289,10 +300,15 @@ export default function GuardrailModelCheckFields({ detector, models, onChange, 
             }}
           />
           <p id={`${id}-sample-help`} className={HELP_CLASS}>
-            {t(
-              'admin.guardrails.modelCheck.sampleRateHelp',
-              'Check only some chats, to try a model on real traffic at a lower cost. A chat is checked fully or not at all.'
-            )}
+            {action === 'observe'
+              ? t(
+                  'admin.guardrails.modelCheck.sampleRateHelp',
+                  'Check only some chats, to try a model on real traffic at a lower cost. A chat is checked fully or not at all.'
+                )
+              : t(
+                  'admin.guardrails.modelCheck.sampleRateActing',
+                  'A check that warns or blocks checks every chat: otherwise the others would pass unchecked.'
+                )}
           </p>
         </div>
         <div>
@@ -321,6 +337,38 @@ export default function GuardrailModelCheckFields({ detector, models, onChange, 
           </p>
         </div>
       </div>
+
+      {action === 'block' && (
+        <fieldset className="space-y-2" data-testid="guardrail-model-check-timing">
+          <legend className={LABEL_CLASS}>
+            {t('admin.guardrails.modelCheck.timing', 'When it blocks')}
+          </legend>
+          {MODEL_CHECK_TIMINGS.map(timing => (
+            <label key={timing} className="flex items-start gap-2 text-sm text-fg">
+              <input
+                type="radio"
+                name={`${id}-timing`}
+                value={timing}
+                className={`${RADIO_CLASS} mt-0.5`}
+                checked={(detector.timing || 'interrupt') === timing}
+                onChange={() => onChange({ timing })}
+              />
+              <span>
+                {t(`admin.guardrails.modelCheck.timingLabel.${timing}`, timing)}
+                <span className={`block ${HELP_CLASS}`}>
+                  {t(`admin.guardrails.modelCheck.timingHint.${timing}`, '')}
+                </span>
+              </span>
+            </label>
+          ))}
+          <p className={HELP_CLASS}>
+            {t(
+              'admin.guardrails.modelCheck.timingAlwaysHold',
+              'Where shown text cannot be taken back (the API, voice mode, scheduled tasks), the answer always waits.'
+            )}
+          </p>
+        </fieldset>
+      )}
 
       <label className="flex items-start gap-2 text-sm text-fg">
         <input

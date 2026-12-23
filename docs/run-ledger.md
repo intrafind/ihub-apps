@@ -322,6 +322,14 @@ done; a re-sync replays it as `goal/checked`. `todo/list` records an agent's
 to-do list each time a `todo_write` call sets it; a re-sync replays it as
 `todo/updated`.
 
+In the ledger of a workflow run, the events of a step's work (`message/assistant`,
+`tool/call`, `tool/result`, `sources/added`, `context/compaction`, `error`)
+carry `stepId` and `segment`, the step they belong to. An action and each search
+of **Find documents** are recorded as `tool/call` and `tool/result` too. A step
+that works in a run of its own is named by a `segment/start` with its
+`childRunId`. Runs from before this version have no such marks, so their steps
+show no activity.
+
 `request/header` carries the exact model-visible messages on the first request
 (`messages`), only the appended ones when a tool loop grows the context
 (`messagesDelta`, `reason: append`), and the whole array again when the history

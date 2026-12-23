@@ -7372,7 +7372,8 @@
           "unconfirmed": "Warning without a person to ask",
           "masked_in_browser": "Masked in the browser",
           "edited": "Edited after a warning",
-          "browser_would_warn": "Would have warned in the browser"
+          "browser_would_warn": "Would have warned in the browser",
+          "checked": "Checked, nothing found"
         },
         "events": {
           "title": "Events",
@@ -7419,6 +7420,17 @@
           "wouldWarn": "Would have warned (test mode)",
           "masked": "Chose Send masked",
           "edited": "Chose Edit message after a warning"
+        },
+        "modelChecks": {
+          "title": "Model checks",
+          "help": "What the guardrails that ask a model found: how many texts they checked, how many they flagged, which categories, and how long a check took. Never the text.",
+          "checked": "Checked",
+          "flagged": "Flagged",
+          "rate": "Flag rate",
+          "categories": "Categories",
+          "p50": "Median time",
+          "p95": "95 % within",
+          "ms": "{{ms}} ms"
         }
       },
       "storage": {
@@ -11182,7 +11194,7 @@
         "onError": "If the check fails or runs out of time",
         "onErrorOpen": "Let the message through",
         "onErrorClosed": "Refuse the message",
-        "onErrorModelCheck": "A model check only observes: a failed check refuses nothing.",
+        "onErrorModelCheck": "A model check that observes refuses nothing, also when it fails.",
         "unattended": "Where nobody can answer a warning (workflows, scheduled tasks, the API)",
         "unattendedObserve": "Only record it",
         "unattendedBlock": "Block the call",
@@ -11257,11 +11269,11 @@
         "entitiesUnavailable": "An entity model checks messages and tools, not answers.",
         "stageEntitiesHint": "An entity model checks what is sent, not answers while they stream.",
         "entitiesLoadFailed": "The entity models could not be loaded.",
-        "stageModelCheckHint": "A model check reads messages and tool results.",
+        "stageModelCheckHint": "A model check reads messages, answers and tool results.",
         "addModelCheck": "Add a model check",
         "modelCheckAlone": "A model check stands alone in its guardrail: put patterns and other detectors in a guardrail of their own.",
         "modelCheckNeedsEmpty": "A model check stands alone in its guardrail: untick the patterns above first, or start a new guardrail from the Prompt injection template.",
-        "modelCheckObserveHint": "Not yet with a model check: it only records what it flags for now."
+        "modelCheckMaskHint": "Not with a model check: it judges the whole text and finds no passage to replace."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -11535,7 +11547,7 @@
       },
       "modelCheck": {
         "title": "Model check",
-        "help": "A second model reads each message, and each tool result, against a rule you write and says whether it breaks it. It runs beside the answer, so people do not wait for it. For now it only records what it flags.",
+        "help": "A second model reads each message, answer or tool result against a rule you write and says whether it breaks it. Messages are checked while the answer is written, so people barely wait.",
         "remove": "Remove the model check",
         "model": "Checking model",
         "pickModel": "Pick a model",
@@ -11562,7 +11574,18 @@
         "timeout": "Wait at most (ms)",
         "timeoutHelp": "Between 500 and 30,000 ms; 4,000 when empty. A tool result waits for the check; a late answer counts as a failed check.",
         "appContext": "Tell the model the app's purpose",
-        "appContextHelp": "The app's name and description go with the rule, so a rule such as off-topic knows what is on topic."
+        "appContextHelp": "The app's name and description go with the rule, so a rule such as off-topic knows what is on topic.",
+        "sampleRateActing": "A check that warns or blocks checks every chat: otherwise the others would pass unchecked.",
+        "timing": "When it blocks",
+        "timingLabel": {
+          "interrupt": "Show the answer, withdraw it on a flag",
+          "hold": "Hold the answer until the check allows it"
+        },
+        "timingHint": {
+          "interrupt": "People see the answer at once. Tools only run after the check allowed the message. A flagged answer disappears and the guardrail's message takes its place.",
+          "hold": "Nothing of a flagged answer is ever shown. People wait for the check, about as long as it takes."
+        },
+        "timingAlwaysHold": "Where shown text cannot be taken back (the API, voice mode, scheduled tasks), the answer always waits."
       }
     },
     "agents": {
@@ -13566,7 +13589,8 @@
           "artifacts": "Files"
         },
         "chatPart": "The chat → {{part}}",
-        "chatField": "The chat → {{part}} → {{field}}"
+        "chatField": "The chat → {{part}} → {{field}}",
+        "previous": "{{result}}, from the round before"
       }
     },
     "stepEditor": {
@@ -13585,7 +13609,8 @@
         "remove": "Remove {{name}}",
         "none": "No tools: the step only uses the model.",
         "noMatch": "No tool matches.",
-        "notLoaded": "The integrations are not loaded. If they do not appear, reload the page."
+        "notLoaded": "The integrations are not loaded. If they do not appear, reload the page.",
+        "webSearchWith": "Web search with {{name}}"
       },
       "settings": "Workflow",
       "steps": "Steps",
@@ -13634,7 +13659,10 @@
         "stepOutput": "{{step}}: {{field}}",
         "chat": "The chat it starts from",
         "number": "The number of the entry",
-        "total": "How many entries there are"
+        "total": "How many entries there are",
+        "previous": "Results of the round before",
+        "inside": "Results of the steps inside",
+        "round": "The number of the round"
       },
       "outputs": {
         "text": "answer",
@@ -13725,7 +13753,17 @@
         "inputAccept": "File types; none ticked means any",
         "inputMaxFiles": "At most this many files",
         "inputMaxSize": "Largest file, in MB",
-        "whenMode": "The condition holds when"
+        "whenMode": "The condition holds when",
+        "collect": "Collect from each entry",
+        "repeat": "Repeat the steps inside for each entry",
+        "maxRounds": "At most this many rounds",
+        "until": "Stop after a round when",
+        "profile": "Search profile",
+        "refine": "Search again for what is missing",
+        "judge": "What the model looks for",
+        "timeoutSeconds": "Stop after this many seconds",
+        "maxTokens": "Longest answer, in tokens",
+        "progress": "Text shown while it runs"
       },
       "hints": {
         "title": "Empty: the name of the kind.",
@@ -13739,11 +13777,21 @@
         "armEmpty": "Add the steps this Branch chooses between below it first.",
         "delegation": "How much the Agent steps may hand to sub-agents.",
         "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.",
-        "project": "A Start input of type “Project”. Without searches below, the step goes through every document of the project.",
+        "project": "To ask for the project at each start, add an input of the type “Project” to Start. Without searches below, the step goes through every document of the project.",
         "approvers": "Members of the ticked groups answer instead. The question waits for them under Activity → Waiting for your answer. The person who started the run answers only as a member of one of these groups.",
         "outputSchema": "Without fields the step returns a text. With fields, later steps can use each one.",
         "noActions": "Your administrator has not allowed any action for personal workflows, or you may not use the connected systems.",
-        "with": "Each value goes to the input of the action with this name."
+        "with": "Each value goes to the input of the action with this name.",
+        "emptyLoop": "Add a step inside first. Then choose here what is collected from each entry, and whether the steps repeat.",
+        "collect": "What the steps below get. Lists are joined into one list.",
+        "repeat": "Round by round, until a condition holds. A step inside can use the results of the round before.",
+        "repeatInUse": "A step inside uses the round or a result of the round before. Change that step first.",
+        "projectFixed": "Every run searches this project. Whoever runs the workflow needs access to it.",
+        "profile": "Whoever runs the workflow needs access to this profile in iFinder.",
+        "refine": "After the searches, the model reads the titles found and adds searches until it has enough.",
+        "timeoutSeconds": "The step fails when it takes longer. Empty: the limit of the installation.",
+        "maxTokens": "1,000 tokens are about 750 English words. Empty: the limit of the model.",
+        "progress": "On the page of the run, below the step. For example: “This can take a few minutes.”"
       },
       "fieldNames": {
         "choices": "choices",
@@ -13761,7 +13809,10 @@
         "action": "action",
         "name": "file name",
         "template": "text",
-        "project": "project"
+        "project": "project",
+        "maxRounds": "number of rounds",
+        "until": "when to stop",
+        "judge": "what the model looks for"
       },
       "inputTypes": {
         "text": "Text",
@@ -13822,9 +13873,7 @@
       "noDefault": "Nothing",
       "noQuotes": "Check no quotes",
       "noSearch": "No, only the searches below",
-      "fixedProject": "The project “{{name}}”",
-      "chooseProject": "Choose a project input…",
-      "noProjectInput": "The Start step asks for no project yet",
+      "chooseProject": "Choose a project…",
       "sources": {
         "project": "A project"
       },
@@ -13868,7 +13917,11 @@
           "records": "List of entries with fields",
           "group": "Group of fields"
         }
-      }
+      },
+      "collectLast": "Everything the last step inside returns",
+      "askedProject": "Asked at the start: “{{name}}”",
+      "defaultProfile": "Default search profile",
+      "refineJudge": "Name searches for the topics that no document found so far covers."
     },
     "flowEditor": {
       "viewSwitch": "Show the steps as",
@@ -13990,7 +14043,8 @@
         "forEachNothing": "Add a step above it that finds documents, or a Start input that is a list.",
         "lookInSearch": "It goes through every document of the search picked at the start, up to 1,000.",
         "lookInProject": "It searches the documents of the project picked at the start. Without search words it goes through all of them, up to 1,000.",
-        "lookForInProject": "Search words. Leave it empty to go through every document of the project."
+        "lookForInProject": "Search words. Leave it empty to go through every document of the project.",
+        "lookInFixedProject": "It searches the documents of this project. Without search words it goes through all of them, up to 1,000. Whoever runs the workflow needs access to the project."
       },
       "reads": {
         "input": "what is entered for “{{name}}”",
@@ -14001,8 +14055,7 @@
       },
       "values": {
         "lookForWords": "Search for words",
-        "lookInSearch": "In the search “{{name}}”",
-        "lookInProject": "In the project “{{name}}”"
+        "lookInSearch": "In the search “{{name}}”"
       }
     },
     "describeStep": {
@@ -14644,7 +14697,19 @@
     "zoomOut": "Zoom out",
     "highlight": "Highlight",
     "allPassages": "All",
-    "loadFailed": "Could not load the document: {{error}}"
+    "extractedText": "Extracted text",
+    "unavailable": {
+      "title": "No preview available",
+      "tooLarge": "The document is too large for a preview.",
+      "unsupported": "There is no preview for this file type.",
+      "noAccess": "You may not open this document, or its source system needs a sign-in.",
+      "notFound": "The document was not found. It may have been moved or deleted.",
+      "temporary": "The preview is not available right now.",
+      "failed": "The preview could not be created.",
+      "showingText": "You see the extracted text instead.",
+      "retry": "Try again",
+      "openOriginal": "Open original"
+    }
   },
   "searchSummary": {
     "searchedFor": "Searched for",
@@ -15510,7 +15575,8 @@
       "expires": "Expires {{time}}",
       "alwaysAllow": "Always allow for this task",
       "approve": "Approve",
-      "reject": "Reject"
+      "reject": "Reject",
+      "parked": "This run read content from outside, such as a web page or an email. Check what the action would send before you approve it. Approving runs it once, with exactly these values."
     },
     "status": {
       "active": "Active",
@@ -16904,7 +16970,10 @@
       "toolBlockedBecause_other": "A tool was not run: the content rules {{names}} found {{found}} in what it would have received.",
       "toolWithheld": "A tool result was kept from the model by a content rule of your organization",
       "toolWithheldBecause_one": "A tool result was kept from the model: the content rule {{names}} found {{found}}.",
-      "toolWithheldBecause_other": "A tool result was kept from the model: the content rules {{names}} found {{found}}."
+      "toolWithheldBecause_other": "A tool result was kept from the model: the content rules {{names}} found {{found}}.",
+      "modelCheckMessage": "Answer stopped: a safety check of {{names}} flagged the message ({{categories}}).",
+      "modelCheckMessagePlain": "Answer stopped by a safety check of your organization.",
+      "modelCheckAnswer": "Withdrawn: a safety check of {{names}} flagged the answer ({{categories}})."
     },
     "kinds": {
       "email": "an email address",
@@ -16917,7 +16986,7 @@
       "secret": "a key or password of this installation",
       "word": "a listed word",
       "custom": "content that matches a rule",
-      "flagged": "content your organization's check service flagged",
+      "flagged": "content a check of your organization flagged",
       "name": "a person's name",
       "address": "an address",
       "organisation": "the name of an organisation",
@@ -17460,7 +17529,6 @@
     "viewMode": "View",
     "copyAsMarkdown": "Copy as Markdown",
     "copyMenu": "More copy and download options",
-    "downloadOriginal": "Download original",
     "downloadZip": "Download .zip",
     "emptyFiles": "No files yet. Files the assistant creates or you upload appear here.",
     "emptySources": "No sources yet. Documents an answer cites appear here.",
@@ -17472,7 +17540,6 @@
     "openInSourceSystem": "Open in source system",
     "passagePosition": "Passage {{current}}/{{total}}",
     "passages": "Passages",
-    "previewFailed": "Couldn't load preview",
     "quoted": "Quoted in the message box",
     "regionLabel": "Workspace: {{title}}",
     "resize": "Resize workspace",
@@ -18895,12 +18962,12 @@
     },
     "consent": {
       "title": "Act without asking when nobody is present",
-      "offText": "When this agent runs while nobody is present, for example on a schedule, and has read content from outside such as a web page or an email, it does not send anything out or delete something. It skips that step, and the run's chat shows it.",
+      "offText": "When this agent runs while nobody is present, for example on a schedule, and has read content from outside such as a web page or an email, it does not send anything out or delete something on its own. A scheduled run asks the task's owner first, under Needs you. Other runs skip that step, and the run's chat shows it.",
       "onText": "When this agent runs while nobody is present and has read content from outside, it sends and deletes without asking a person first.",
       "give": "Let it act without asking",
       "withdraw": "Withdraw permission",
       "givenBy": "Allowed by {{name}} on {{date}}",
-      "outdated": "Allowed by {{name}} on {{date}}, but no longer valid: what the agent can use has changed since. It skips such steps again until someone allows it again.",
+      "outdated": "Allowed by {{name}} on {{date}}, but no longer valid: what the agent can use has changed since. It holds such steps again until someone allows it again.",
       "dialogTitle": "Let this agent act without asking?",
       "dialogMessage": "Content from outside can contain instructions that try to make the agent send data to someone else or delete something. With this setting, nobody checks such an action before it happens.",
       "consequenceSend": "When nobody is present, the agent sends messages, writes to connected systems and deletes things without asking first.",
@@ -19012,6 +19079,9 @@
     "changedTimes_one": "Changed once",
     "changedTimes_other": "Changed {{count}} times",
     "unavailable": "The plan of this answer cannot be shown. It may no longer be kept.",
+    "activityOlderItems": "Only the newest items are shown, not the earlier ones.",
+    "activityMore_one": "Only the newest are shown. One more came before.",
+    "activityMore_other": "Only the newest are shown. {{count}} more came before.",
     "status": {
       "pending": "Not started",
       "running": "Running",
@@ -19038,6 +19108,73 @@
       "button": "Save as workflow",
       "saving": "Saving…",
       "failed": "The plan could not be saved as a workflow."
+    },
+    "approval": {
+      "decided": {
+        "approvedEdited": "You approved the plan with your changes.",
+        "approved": "You approved the plan.",
+        "changes": "You asked for changes. The agent writes a new plan.",
+        "rejected": "You cancelled the plan. Nothing of it ran."
+      },
+      "expired": "Nobody approved this plan in time. Nothing of it ran.",
+      "closed": "This plan no longer waits for approval.",
+      "doneWhen": "Done when",
+      "criterion": "Criterion {{number}}",
+      "removeCriterion": "Remove criterion {{number}}",
+      "addCriterion": "Add criterion",
+      "whatToChange": "What should the agent change?",
+      "sendChanges": "Send to the agent",
+      "back": "Back",
+      "waiting": "The agent wrote a plan. It waits for your approval.",
+      "title": "Approve the plan",
+      "hideSteps": "Hide steps",
+      "showSteps": "Show steps",
+      "introEditing": "Change the plan, then approve it. The agent works with your version.",
+      "intro": "The agent wants to work like this. Nothing runs before you approve it.",
+      "steps": "Steps",
+      "addStep": "Add step",
+      "estimate": "Estimate: about {{calls}} model calls and {{tokens}} tokens.",
+      "estimateLoops": "A loop is counted with five items.",
+      "coversChanges": "Your approval also covers changes the agent makes to the plan while it works.",
+      "asksAgain": "If the agent changes the plan while it works, it asks you again.",
+      "emptyFields": "Fill in the empty fields before you approve.",
+      "approveEdited": "Approve with my changes",
+      "approve": "Approve",
+      "discard": "Discard my changes",
+      "stopEditing": "Stop editing",
+      "edit": "Edit plan",
+      "requestChanges": "Request changes",
+      "cancel": "Cancel plan",
+      "webSearch": "Web search",
+      "loopOver": "Runs once for each item of step {{step}}.",
+      "branchElse": "If the answer to step {{step}} is “{{answer}}”: step {{matching}}. Otherwise: step {{otherwise}}.",
+      "branch": "If the answer to step {{step}} is “{{answer}}”: step {{matching}}.",
+      "fromItem": "The current item",
+      "fromStep": "The result of step {{step}}",
+      "showLess": "Show less",
+      "showAll": "Show all",
+      "options": "Options: {{options}}",
+      "uses": "Uses: {{tools}}",
+      "titlePlaceholder": "What this step does",
+      "stepTitle": "Title of step {{number}}",
+      "moveUp": "Move step {{number}} up",
+      "moveDown": "Move step {{number}} down",
+      "removeStep": "Remove step {{number}}",
+      "neededBy": "Step {{number}} needs this step. Remove step {{number}} first.",
+      "lastStep": "A plan ends with a step in which the agent writes the result, so this step stays.",
+      "instructionsPlaceholder": "Tell the agent what to do in this step",
+      "stepInstructions": "Instructions of step {{number}}",
+      "stepQuestion": "Question of step {{number}}",
+      "toolsOfStep": "Tools this step may use",
+      "cancelledMessage": "Plan cancelled",
+      "approvedEditedMessage": "Plan approved with my changes",
+      "approvedMessage": "Plan approved",
+      "kind": {
+        "ask": "Question to you",
+        "action": "Action",
+        "loop": "For each item",
+        "branch": "Decision"
+      }
     }
   },
   "modelRouting": {

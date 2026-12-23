@@ -149,6 +149,7 @@ import { scheduledActsAs } from '../../agents/runAgent.js';
 import { pauseRefusalOf } from '../../agents/agentPause.js';
 import { scheduledRunSpec } from '../../run/jobs/recipes.js';
 import { refreshTaskOwners } from '../../run/principalRefresh.js';
+import { isParkedApproval } from '../../run/seams/taintGate.js';
 
 const COMPONENT = 'ScheduledTaskService';
 
@@ -1675,7 +1676,10 @@ export async function applyApprovalAnswer(interaction) {
   const repository = getScheduledTaskRepository();
   const now = Date.now();
   const approved = interaction.answer?.decision === 'approve';
-  const alwaysAllow = approved && interaction.answer?.data?.alwaysAllow === true;
+  // A call the taint gate parked runs once, with exactly the approved
+  // arguments; "always allow" does not apply to it (`run/seams/taintGate.js`).
+  const parked = isParkedApproval(interaction);
+  const alwaysAllow = approved && !parked && interaction.answer?.data?.alwaysAllow === true;
   const toolId = interaction.source.toolId;
   const run = await repository.mutateRun(taskId, runId, stored => {
     if (
@@ -1692,7 +1696,14 @@ export async function applyApprovalAnswer(interaction) {
     };
     if (approved) {
       stored.status = 'queued';
-      stored.continuation = { approvedToolId: toolId, interactionId: interaction.id };
+      stored.continuation = parked
+        ? {
+            approvedToolId: toolId,
+            interactionId: interaction.id,
+            parked: true,
+            approvedCall: { toolId, args: interaction.prompt?.displayData?.args || {} }
+          }
+        : { approvedToolId: toolId, interactionId: interaction.id };
       // A run that waited since an earlier version gets its job now; the
       // continuation runs once, as that job.
       stored.jobRunId = stored.jobRunId || jobRunIdOf(taskId, runId);

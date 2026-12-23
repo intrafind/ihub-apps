@@ -10,10 +10,11 @@ import { useFeatureFlags } from '../../../../shared/hooks/useFeatureFlags';
 import { useUserWorkflowSettings } from '../../../workflows/hooks/useUserWorkflows';
 import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import Icon from '../../../../shared/components/Icon';
+import StepActivity from './StepActivity';
 import { numberedSteps, revisionText } from './planRevisionText';
 
 /** How often the plan of a run that still works is read again, in milliseconds. */
-const PLAN_REFRESH_MS = 4000;
+const PLAN_REFRESH_MS = 2000;
 
 /** Icon and colour per step status; the status is always written out too. */
 const STEP_LOOK = {
@@ -333,22 +334,22 @@ function PlanCard({ runId, loading = false, version = '' }) {
           {rows.map(({ step, number, depth }) => {
             const look = STEP_LOOK[step.status] || STEP_LOOK.pending;
             return (
-              <li
-                key={step.id}
-                className={`flex items-center gap-2 text-sm ${depth > 0 ? 'ml-8' : ''}`}
-              >
-                <span className="w-8 shrink-0 text-right tabular-nums text-fg-subtle">
-                  {number}
-                </span>
-                <Icon
-                  name={look.icon}
-                  className={`h-4 w-4 shrink-0 ${look.className} ${look.animate ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                <span className="min-w-0 flex-1 break-words text-fg">{step.title}</span>
-                <span className={`shrink-0 text-xs ${look.className}`}>
-                  {t(`plan.status.${step.status}`, STATUS_FALLBACK[step.status] || step.status)}
-                </span>
+              <li key={step.id} className={`text-sm ${depth > 0 ? 'ml-8' : ''}`}>
+                <div className="flex items-center gap-2">
+                  <span className="w-8 shrink-0 text-right tabular-nums text-fg-subtle">
+                    {number}
+                  </span>
+                  <Icon
+                    name={look.icon}
+                    className={`h-4 w-4 shrink-0 ${look.className} ${look.animate ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1 break-words text-fg">{step.title}</span>
+                  <span className={`shrink-0 text-xs ${look.className}`}>
+                    {t(`plan.status.${step.status}`, STATUS_FALLBACK[step.status] || step.status)}
+                  </span>
+                </div>
+                <StepActivity step={step} className="ml-10 mt-1" />
               </li>
             );
           })}

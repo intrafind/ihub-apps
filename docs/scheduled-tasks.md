@@ -490,9 +490,10 @@ next to **Agent**, then pick the agent.
 - While an administrator has paused the agent, a run that comes due is skipped
   with the reason `AGENT_PAUSED`. The task stays active and goes on at its next
   time once the agent is resumed. **Run now** says that the agent is paused.
-- Once a run of the agent has read content from outside, it skips any step
-  that sends something out or deletes something, and **Always allow for this
-  task** does not change that. The agent's owner can let it act without
+- Once a run of the agent has read content from outside, it asks you before
+  any step that sends something out or deletes something. Approving runs that
+  step once, with exactly the values shown; **Always allow for this task** does
+  not apply to it. The agent's owner can let it act without
   asking. A task without an agent keeps its **Always allow** list as before.
   See [Agents → When the agent reads content from outside](agents.md#when-the-agent-reads-content-from-outside).
 

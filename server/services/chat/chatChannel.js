@@ -66,6 +66,10 @@ export function createChatChannel({ chatId, runId = null, stream }) {
     state,
     onChunk(chunk, ctx) {
       const step = ctx.iteration;
+      // An answer a model check withdrew (#4435): the reader drops what it
+      // showed first, then gets the guardrail's message in its place.
+      const withdrawn = chunk.guardrail?.kind && chunk.guardrail.withdrawn === true;
+      if (withdrawn) emit(SSE_V2_EVENTS.GUARDRAIL_NOTICE, { step, ...chunk.guardrail });
       for (const text of chunk.content || []) {
         if (!text) continue;
         state.answerOutput = true;
@@ -111,7 +115,7 @@ export function createChatChannel({ chatId, runId = null, stream }) {
         });
       }
       // A content guardrail's notice on this answer (the ledger has it from `LLMClient`).
-      if (chunk.guardrail?.kind) {
+      if (chunk.guardrail?.kind && !withdrawn) {
         emit(SSE_V2_EVENTS.GUARDRAIL_NOTICE, { step, ...chunk.guardrail });
       }
       emitConversationEvents(chunk, ctx.stream?.meta?.request, ctx);

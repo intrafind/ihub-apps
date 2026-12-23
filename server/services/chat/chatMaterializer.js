@@ -82,7 +82,7 @@ import { cardCounts, storeGeneratedArtifacts, storeGeneratedFilesNow } from './t
 
 export { storeGeneratedArtifacts, storeGeneratedFilesNow };
 import { boundAnswerBasis } from './answerBasis.js';
-import { peekRunEnd, settleAgentRun } from '../agents/agentRunEnd.js';
+import { noteAgentRunStarted, peekRunEnd, settleAgentRun } from '../agents/agentRunEnd.js';
 
 const COMPONENT = 'chatMaterializer';
 
@@ -427,6 +427,8 @@ export async function settleUserTurn({
       return none;
     }
     chatStored = true;
+    // Awaited: the end of a quick run must not be overtaken by its start.
+    if (chat.agent) await noteAgentRunStarted(chat);
     const turnPatch = {
       ...(chatPatch && typeof chatPatch === 'object' ? chatPatch : {}),
       activeRunId: runId,
