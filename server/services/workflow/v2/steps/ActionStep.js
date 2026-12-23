@@ -13,6 +13,10 @@
  * the step again with the approval, a no fails it (or, with
  * `onError: 'empty'`, goes on without a result).
  *
+ * In a test run (`test`) the step asks before every action that is not a
+ * trusted read, whatever its policy says: a person who tries out a workflow
+ * sees the exact arguments before anything is changed in another system.
+ *
  * One built-in action needs no integration: `memory.read-section` reads one
  * section of the notes of the person's memory scope and is empty text when
  * there are none.
@@ -120,6 +124,7 @@ export function createActionStep({ runService = null, memory = null } = {}) {
     executionId,
     callId,
     approval = null,
+    test = false,
     language = 'en',
     signal
   }) {
@@ -157,6 +162,7 @@ export function createActionStep({ runService = null, memory = null } = {}) {
         action: step.action,
         args,
         approved: Boolean(approval),
+        ...(test ? { confirmWrites: true } : {}),
         language,
         ...(callId ? { idempotencyKey: `${executionId}:${callId}` } : {}),
         signal

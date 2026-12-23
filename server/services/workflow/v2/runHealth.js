@@ -15,6 +15,7 @@
  */
 import { getRunSummaryRepository } from '../../runtime/RunSummaryRepository.js';
 import { runStateOf, NEEDS_ATTENTION } from '../../run/runState.js';
+import { TEST_RUN_SOURCE } from '../testRunSource.js';
 
 /** The run kind Admin → Runs lists a new-engine workflow run as. */
 export const WORKFLOW_RUN_KIND = 'workflow';
@@ -211,6 +212,8 @@ export function workflowHealthOf(summaries, { now = Date.now(), days = HEALTH_DA
     const workflowId = text(summary.workflowId) || text(summary.refs?.workflowId);
     const started = Date.parse(summary.startedAt || '');
     if (!workflowId || !Number.isFinite(started) || started < since) continue;
+    // A test from the editor says nothing about how the workflow does.
+    if (summary.source === TEST_RUN_SOURCE) continue;
     let entry = byWorkflow.get(workflowId);
     if (!entry) {
       entry = { workflowId, runs: 0, failed: 0, durations: [], lastFailure: null };

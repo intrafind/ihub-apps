@@ -7,6 +7,7 @@ import Drawer from '../../../../shared/components/Drawer';
 import RunStateBadge from '../../../../shared/components/RunStateBadge';
 import { formatDateTime } from '../../../tasks/utils/taskFormat';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
+import { UNSAVED_WORKFLOW_ID } from '../../../workflows/utils/workflowTest';
 import { CALLOUT_CLASS, DANGER_BUTTON_CLASS } from '../formStyles';
 import {
   elapsedMs,
@@ -144,14 +145,20 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
                 label={t('admin.runs.details.workflow', 'Workflow')}
                 testId="run-detail-workflow"
               >
-                <Link
-                  to={`/admin/workflows/${encodeURIComponent(run.workflowId)}`}
-                  className={
-                    'text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
-                  }
-                >
-                  {getLocalizedContent(run.workflowName, language) || run.workflowId}
-                </Link>
+                {run.workflowId === UNSAVED_WORKFLOW_ID ? (
+                  // A test of a workflow that was never saved: there is no page to open.
+                  getLocalizedContent(run.workflowName, language) ||
+                  t('workflows.test.label', 'Test')
+                ) : (
+                  <Link
+                    to={`/admin/workflows/${encodeURIComponent(run.workflowId)}`}
+                    className={
+                      'text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+                    }
+                  >
+                    {getLocalizedContent(run.workflowName, language) || run.workflowId}
+                  </Link>
+                )}
               </Field>
             )}
             <Field label={t('admin.runs.details.runsAs', 'Runs as')} testId="run-detail-runs-as">

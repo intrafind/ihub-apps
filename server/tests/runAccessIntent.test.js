@@ -334,7 +334,7 @@ describe('run access: an intent is mandatory', () => {
   it('knows exactly the documented intents', () => {
     assert.deepEqual(
       [...h.runAccess.RUN_INTENTS],
-      ['read', 'stop', 'adminStop', 'delete', 'feedback', 'answer', 'steer', 'rerun']
+      ['read', 'values', 'stop', 'adminStop', 'delete', 'feedback', 'answer', 'steer', 'rerun']
     );
     assert.deepEqual([...h.runAccess.INTERACTION_INTENTS], ['read', 'answer', 'cancel']);
   });
@@ -351,7 +351,7 @@ describe('run access: the intents no route asks for yet', () => {
   it('lets only the owner re-run or answer, never an admin', async () => {
     const run = await h.seedUserRun();
     const { authorizeRun } = h.runAccess;
-    for (const intent of ['rerun', 'answer']) {
+    for (const intent of ['rerun', 'answer', 'values']) {
       assert.equal((await authorizeRun(run.runId, USERS.owner, { intent })).ok, true, intent);
       for (const user of [USERS.otherUser, USERS.admin, null]) {
         assert.deepEqual(
