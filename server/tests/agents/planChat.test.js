@@ -215,8 +215,11 @@ describe('the chat of an agent in planned mode', () => {
     const runs = await assembled({ required: false, coversLaterChanges: true });
     assert.equal(runs.plannedMode.approvalRequired, undefined);
     assert.match(runs.system.en, /A question you can answer at once/);
-    assert.match(runs.system.en, /Before an answer without a plan, call finish_run/);
-    assert.match(runs.system.en, /end it as blocked or needs_attention, not as done/);
+    assert.match(
+      runs.system.en,
+      /## How you end\n.*when you make no plan, always call finish_run first/
+    );
+    assert.match(runs.system.en, /blocked or needs_attention when you could not do it/);
   });
 
   it('is told to plan in its prompt while the feature is on', async () => {
