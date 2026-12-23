@@ -12590,7 +12590,7 @@
     },
     "agentChanges": {
       "open": "Änderungen",
-      "openNamed": "Änderungen durch {{name}}",
+      "openNamed": "Änderungen: {{name}}",
       "title": "Änderungen durch {{name}}",
       "titleUnnamed": "Änderungen durch diesen Agenten",
       "intro": "Jede Aktion dieses Agenten, die etwas geändert haben kann, die neueste zuerst. Der Nachweis zeigt, was geschehen ist, nie was geschrieben oder gesendet wurde. Er bleibt, wenn der Chat oder der Agent gelöscht wird.",
