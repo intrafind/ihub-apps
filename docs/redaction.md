@@ -10,8 +10,8 @@ People upload a document, check what iHub found, and download a copy in which pe
 blacked out or replaced by labels such as `NAME_1`. iHub checks the copy before anyone can download
 it: none of the redacted values may be left in it.
 
-This is a preview feature. It is off until you switch it on. It takes PDF files and text files
-(`.txt`, `.md`, `.csv`). Word files come later.
+This is a preview feature. It is off until you switch it on. It takes PDF files, Word files
+(`.docx`) and text files (`.txt`, `.md`, `.csv`).
 
 ![The review: the document with what was found highlighted, and the list of what will be redacted](assets/screenshots/releases/redaction-review.png)
 
@@ -26,7 +26,7 @@ This is a preview feature. It is off until you switch it on. It takes PDF files 
 1. **Choose a file.** The file is stored encrypted. Only the person who uploaded it can open it.
 2. **Check the list.** iHub highlights what it found in the document and lists it under
    **What will be redacted**. People untick what should stay.
-3. **Add what was missed.** In a text file, select text in the document. In a PDF, drag across a
+3. **Add what was missed.** In a text or Word file, select text in the document. In a PDF, drag across a
    page to black out an area, such as a signature, a stamp or a photo. In both, type a word under
    **Redact a word or phrase everywhere**. **Everywhere** next to a finding adds its other places
    too.
@@ -52,6 +52,24 @@ This is a preview feature. It is off until you switch it on. It takes PDF files 
 - **Signed PDFs** lose their signature, because any change breaks it. The review says so.
 - PDFs protected by a password are refused. People remove the password and upload the file again.
 
+## Word files
+
+- People see the text of the document, one paragraph per line: the body, then the headers,
+  footers, footnotes, endnotes and comments.
+- **Pictures** are listed as findings named **Picture** and are ticked. A ticked picture becomes a
+  grey box of the same size. People untick a picture to keep it, such as a logo.
+- The redacted Word file keeps its layout and formatting. Only the redacted text changes.
+- **Tracked changes** are accepted first, so deleted text never comes back. The review says so.
+- **Embedded objects**, such as a spreadsheet inside the document, are removed, because iHub cannot
+  check them. The review says so.
+- Author names of comments and changes, and the document properties (author, title, subject,
+  keywords, company, custom properties), are removed.
+- Redacted values are also taken out of link targets, field codes and picture descriptions.
+- iHub checks the result: none of the redacted values may be left in its text, links, field codes,
+  picture descriptions or properties.
+- Word files protected by a password, and old `.doc` files, are refused. People remove the password,
+  or save the file as `.docx`, and upload it again.
+
 ## What finds personal data
 
 | Search | Finds | Needs |
@@ -70,8 +88,8 @@ Open the app in **Admin → Apps**. The **Redaction** card sets:
 - the resolution of a redacted PDF page (`pdfDpi`, 100 to 300, default 150). A higher value gives sharper
   pages and larger files.
 
-A PDF may have at most `maxPages` pages, and a text file at most `maxPages` × 50 lines (default 200
-pages).
+A PDF may have at most `maxPages` pages, and a text or Word file at most `maxPages` × 50 lines or
+paragraphs (default 200 pages).
 
 ## What is kept, and for how long
 

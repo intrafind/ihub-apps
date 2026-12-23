@@ -23,13 +23,14 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import {
   ACCEPTED_EXTENSIONS,
+  DOCX_EXTENSIONS,
   PDF_EXTENSIONS,
   REDACTION_ENGINES,
   REDACTION_KINDS,
   REDACTION_OUTPUTS,
   TEXT_EXTENSIONS
 } from '../../../../shared/redaction/kinds.js';
-import { runRedactionPdf } from '../../projects/extractionPool.js';
+import { runRedactionDocx, runRedactionPdf } from '../../projects/extractionPool.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
 import logger from '../../../utils/logger.js';
 import { startSpan, errorTypeOf } from '../../../telemetry/spans.js';
@@ -99,6 +100,9 @@ export const TEXT_LINES_PER_PAGE = 50;
 
 const RUNNING_STATES = new Set(['analysing', 'applying']);
 
+/** How long one call on a Word file may take in the pool. */
+const DOCX_TIMEOUT_MS = 2 * 60 * 1000;
+
 /** How long reading the layout of a whole PDF may take in the pool. */
 const PDF_LAYOUT_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -140,6 +144,7 @@ export function formatOf(fileName) {
   const ext = path.extname(String(fileName || '')).toLowerCase();
   if (TEXT_EXTENSIONS.includes(ext)) return 'text';
   if (PDF_EXTENSIONS.includes(ext)) return 'pdf';
+  if (DOCX_EXTENSIONS.includes(ext)) return 'docx';
   return null;
 }
 
@@ -155,7 +160,8 @@ const CONTENT_TYPES = Object.freeze({
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8',
   '.csv': 'text/csv; charset=utf-8',
-  '.pdf': 'application/pdf'
+  '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 });
 
 function contentTypeOf(fileName) {
@@ -185,9 +191,14 @@ function acceptedOf(findings) {
   return findings.filter(finding => finding.state !== 'removed');
 }
 
-/** The accepted findings that are text (a box drawn on a page is not). */
+/** Whether a finding is a range of the text (a box drawn on a page or a picture is not). */
+function isText(finding) {
+  return !finding.area && !finding.picture;
+}
+
+/** The accepted findings that are text. */
 function acceptedTextOf(findings) {
-  return acceptedOf(findings).filter(finding => !finding.area);
+  return acceptedOf(findings).filter(isText);
 }
 
 /**
@@ -248,16 +259,38 @@ async function readOriginalText(job) {
 
 /**
  * The text a job is reviewed on. A text file is its own text; a PDF is the
- * text of its pages, joined, with the box of each character (`doc`).
+ * text of its pages, joined, with the box of each character (`doc`); a Word
+ * file is the text of its paragraphs, read once at analysis.
  *
  * @returns {Promise<{text: string, bom?: boolean, doc?: {pages: Object[], boxes: Uint16Array}}>}
  */
 async function readDocument(job) {
+  if (job.format === 'docx') {
+    const layout = await getJobFile(job, 'layout');
+    if (!layout) throw notReady('without its original');
+    return { text: JSON.parse(layout.toString('utf8')).text };
+  }
   if (job.format !== 'pdf') return readOriginalText(job);
   const [layout, boxes] = await Promise.all([getJobFile(job, 'layout'), getJobFile(job, 'boxes')]);
   if (!layout || !boxes) throw notReady('without its original');
   const { text, pages } = JSON.parse(layout.toString('utf8'));
   return { text, doc: { pages, boxes: boxesFromBytes(boxes) } };
+}
+
+/** What a Word error from the pool means for the person. */
+function docxError(error) {
+  if (error?.code === 'encrypted') {
+    return new ServiceError(
+      'REDACTION_ENCRYPTED_FILE',
+      'The Word file is protected with a password'
+    );
+  }
+  if (error?.code === 'unreadable') {
+    return new ServiceError('REDACTION_UNSUPPORTED_FILE', 'The Word file could not be read', {
+      details: { types: ACCEPTED_EXTENSIONS.join(', ') }
+    });
+  }
+  return error;
 }
 
 /** What a PDF error from the pool means for the person. */
@@ -355,6 +388,20 @@ export async function createRedactionJob({ user, app, file }, deps = {}) {
       recordRedactionJob('rejected', format);
       throw pdfError(error);
     }
+  } else if (format === 'docx') {
+    try {
+      const { text } = await runRedactionDocx(
+        'read',
+        file.buffer,
+        {},
+        { timeoutMs: DOCX_TIMEOUT_MS }
+      );
+      lines = linesOf(text).length;
+      pageCount = Math.ceil(lines / TEXT_LINES_PER_PAGE);
+    } catch (error) {
+      recordRedactionJob('rejected', format);
+      throw docxError(error);
+    }
   } else {
     const { text } = decodeText(file.buffer);
     lines = linesOf(text).length;
@@ -443,8 +490,12 @@ export async function analyseJob(jobId, app, deps = {}) {
     });
     let outcome = 'review';
     try {
-      const { text, layoutRefs, pages, warnings } =
-        job.format === 'pdf' ? await readPdfOnce(job) : await readOriginalText(job);
+      const { text, layoutRefs, pages, warnings, pictures } =
+        job.format === 'pdf'
+          ? await readPdfOnce(job)
+          : job.format === 'docx'
+            ? await readDocxOnce(job)
+            : await readOriginalText(job);
       const raw = [];
       const engines = [];
       for (const { engine } of job.engines) {
@@ -478,7 +529,12 @@ export async function analyseJob(jobId, app, deps = {}) {
           engines.push({ engine, state: 'unavailable' });
         }
       }
-      const { findings, truncated } = mergeFindings(text, raw);
+      const merged = mergeFindings(text, raw);
+      const { truncated } = merged;
+      // Pictures of a Word file are findings of their own, ticked (Q4), in text order.
+      const findings = pictures?.length
+        ? [...merged.findings, ...pictures].sort((a, b) => a.start - b.start)
+        : merged.findings;
       const numbered = findings.map((finding, index) => ({
         id: `f_${index.toString(36)}`,
         ...finding,
@@ -491,7 +547,8 @@ export async function analyseJob(jobId, app, deps = {}) {
               ...current,
               state: 'review',
               engines,
-              ...(pages ? { pages, warnings } : {}),
+              ...(pages ? { pages } : {}),
+              ...(warnings ? { warnings } : {}),
               files: { ...current.files, ...layoutRefs, findings: ref },
               counts: countsOf(numbered),
               findingCount: numbered.length,
@@ -573,6 +630,44 @@ async function readPdfOnce(job) {
   };
 }
 
+/**
+ * Read a Word job in the pool once and store its text. Its pictures become
+ * findings; what cleaning took out becomes warnings.
+ *
+ * @returns {Promise<{text: string, layoutRefs: Object, pictures: Object[], warnings: Object[]}>}
+ */
+async function readDocxOnce(job) {
+  const original = await getJobFile(job, 'original');
+  if (!original) throw notReady('without its original');
+  let read;
+  try {
+    read = await runRedactionDocx('read', original, {}, { timeoutMs: DOCX_TIMEOUT_MS });
+  } catch (error) {
+    throw docxError(error);
+  }
+  const layoutRefs = {
+    layout: await putJobFile(
+      job,
+      'layout',
+      Buffer.from(JSON.stringify({ text: read.text }), 'utf8')
+    )
+  };
+  const pictures = read.pictures.map(picture => ({
+    kind: 'picture',
+    label: null,
+    text: picture.name || '',
+    start: picture.offset,
+    end: picture.offset,
+    picture: { part: picture.part, index: picture.index },
+    engines: ['document']
+  }));
+  const warnings = [
+    ...(read.removed.revisions > 0 ? [{ code: 'trackedChangesAccepted' }] : []),
+    ...(read.removed.objects > 0 ? [{ code: 'embeddedRemoved' }] : [])
+  ];
+  return { text: read.text, layoutRefs, pictures, warnings };
+}
+
 async function failJob(jobId, code) {
   const stored = await updateJob(jobId, current => ({
     ...current,
@@ -624,7 +719,7 @@ export async function listRedactionFindings(user, jobId, paging) {
   const job = await ownedJob(user, jobId);
   if (job.state === 'analysing') throw notReady(job.state);
   const findings = await readFindings(job);
-  const readable = job.format === 'pdf' ? job.files?.layout : job.files?.original;
+  const readable = job.format === 'text' ? job.files?.original : job.files?.layout;
   const { text, doc } = readable ? await readDocument(job) : { text: null };
   const lines = text === null ? null : linesOf(text);
   const withUnits = findings
@@ -656,6 +751,7 @@ function placesOnPages(finding, doc) {
 }
 
 function publicFinding(finding, lines, doc = null) {
+  // A picture sits on the line of its paragraph, as a place of no length.
   const line = lines && !finding.area ? lines[lineIndexAt(lines, finding.start)] : null;
   return {
     id: finding.id,
@@ -670,6 +766,7 @@ function publicFinding(finding, lines, doc = null) {
     end: finding.end,
     ...(line ? { unit: line.id, unitStart: finding.start - line.start } : {}),
     ...(finding.area ? { area: true } : {}),
+    ...(finding.picture ? { picture: true } : {}),
     ...(doc ? { boxes: placesOnPages(finding, doc) } : {})
   };
 }
@@ -739,7 +836,7 @@ function selectedFinding(text, lines, selection) {
       details: { field: 'addText' }
     });
   }
-  if (!REDACTION_KINDS.includes(selection.kind)) {
+  if (!REDACTION_KINDS.includes(selection.kind) || selection.kind === 'picture') {
     throw new ServiceError('VALIDATION_FAILED', 'Unknown kind', { details: { field: 'kind' } });
   }
   const start = line.start + selection.start;
@@ -788,7 +885,7 @@ function areaFinding(doc, area) {
  * to keep it.
  */
 function otherOccurrences(text, list, source) {
-  const covered = list.filter(finding => !finding.area);
+  const covered = list.filter(isText);
   return placesOf(text, source.text)
     .filter(place => wholeWordAt(text, place))
     .filter(
@@ -854,7 +951,7 @@ export async function changeRedactionFindings(user, jobId, changes) {
       for (const area of changes.addArea || []) add(areaFinding(doc, area));
       for (const id of changes.everyOccurrence || []) {
         const source = byId.get(id);
-        if (!source || source.area) continue;
+        if (!source || !isText(source)) continue;
         for (const finding of otherOccurrences(text, list, source)) add(finding);
         if (restore(source)) changed.add(id);
       }
@@ -931,7 +1028,9 @@ async function writeResult(jobId) {
         check
       } = job.format === 'pdf'
         ? await writePdfResult(job, findings)
-        : await writeTextResult(job, findings);
+        : job.format === 'docx'
+          ? await writeDocxResult(job, findings)
+          : await writeTextResult(job, findings);
       verifySpan.setAttributes({ 'redaction.verify.ok': check.ok });
       verifySpan.end();
       if (!check.ok) {
@@ -1065,6 +1164,49 @@ async function writePdfResult(job, findings) {
   );
   const leaked = textCheck.leaked + uncovered;
   return { bytes, mapping, check: { ok: leaked === 0, leaked } };
+}
+
+/**
+ * The result of a Word job: each accepted range replaced in its text
+ * elements, each ticked picture replaced by a grey one. The check reads the
+ * written file again, its text and everything else a reader could see (link
+ * targets, field codes, picture descriptions, properties), and looks for the
+ * redacted values there.
+ */
+async function writeDocxResult(job, findings) {
+  const original = await getJobFile(job, 'original');
+  if (!original) throw notReady('without its original');
+  const { text } = await readDocument(job);
+  const accepted = acceptedTextOf(findings).map(({ kind, label, text: value, start, end }) => ({
+    kind,
+    label,
+    text: value,
+    start,
+    end
+  }));
+  const pictures = acceptedOf(findings)
+    .filter(finding => finding.picture)
+    .map(finding => finding.picture);
+  const written = await runRedactionDocx(
+    'write',
+    original,
+    { accepted, pictures, output: job.output },
+    { timeoutMs: DOCX_TIMEOUT_MS }
+  );
+  const bytes = Buffer.from(written.bytes);
+  const { text: seen } = await runRedactionDocx(
+    'visible',
+    bytes,
+    {},
+    { timeoutMs: DOCX_TIMEOUT_MS }
+  );
+  const check = verifyText(
+    text,
+    seen,
+    accepted,
+    written.mapping.map(entry => entry.label)
+  );
+  return { bytes, mapping: written.mapping, check };
 }
 
 /** A cell of the label map: quoted, and never read as a formula by a spreadsheet. */
