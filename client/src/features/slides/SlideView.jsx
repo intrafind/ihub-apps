@@ -201,6 +201,14 @@ function Chevron({ colors }) {
   );
 }
 
+/** Text without its line breaks. */
+const oneLine = text =>
+  String(text)
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+    .join(' ');
+
 /** Callouts across the foot of a slide: a bar each, its label and title in bold. */
 function Banners({ items, colors }) {
   return (
@@ -227,7 +235,7 @@ function Banners({ items, colors }) {
                 {item.text ? (/[.:!?…]$/.test(lead) ? ' ' : ': ') : ''}
               </strong>
             )}
-            {item.text && <Runs text={String(item.text).replace(/\s*\n\s*/g, ' ')} />}
+            {item.text && <Runs text={oneLine(item.text)} />}
           </div>
         );
       })}
@@ -777,18 +785,19 @@ function visualOf(block, props) {
 /** The width of the content area of a wide slide, in inches: a `share` of it is a column. */
 const CONTENT_INCHES = 12.1;
 
+/** The columns a number of cards can take, most first: four are never three and one. */
+const columnChoices = count => {
+  if (count === 4) return [4, 2];
+  return [3, 2].filter(columns => columns <= count);
+};
+
 /** How many cards stand side by side, as the PowerPoint builder arranges them. */
 function cardColumns(count, share) {
   const width = share * CONTENT_INCHES;
   const part = width < 7.5;
   const narrowest = part ? (count === 4 ? 2.4 : 2.9) : 1.9;
-  let columns = count <= 4 ? count : 3;
-  while (
-    columns > 1 &&
-    ((width - 0.2 * (columns - 1)) / columns < narrowest || (count === 4 && columns === 3))
-  )
-    columns -= 1;
-  return columns;
+  const wide = columns => (width - 0.2 * (columns - 1)) / columns >= narrowest;
+  return columnChoices(count).find(wide) || 1;
 }
 
 function Cards({ items, share, colors, fonts }) {

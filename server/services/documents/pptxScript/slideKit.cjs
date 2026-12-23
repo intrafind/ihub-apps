@@ -833,7 +833,7 @@ function createKit({ pres, brand, icons = {}, onTemplate = false, warn = () => {
             valGridLine: few ? { style: 'none' } : { color: 'E3E3E3', size: 0.5 },
             catGridLine: { style: 'none' }
           }),
-      ...(data.options || {})
+      ...data.options
     });
     return area;
   }

@@ -337,10 +337,9 @@ function cardColumns(count, width) {
   const part = width < PART_WIDTH;
   const min = part ? (count === 4 ? 2.4 : 2.9) * EMU_PER_INCH : MIN_CARD_WIDTH;
   const wide = columns => (width - CARD_GAP * (columns - 1)) / columns >= min;
-  let columns = count <= 4 ? count : 3;
   // Four cards that do not fit side by side are two rows of two, not three and one.
-  while (columns > 1 && (!wide(columns) || (count === 4 && columns === 3))) columns -= 1;
-  return columns;
+  const choices = count === 4 ? [4, 2] : [3, 2].filter(columns => columns <= count);
+  return choices.find(wide) || 1;
 }
 
 /**

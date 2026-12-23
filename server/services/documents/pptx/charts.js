@@ -80,11 +80,12 @@ export function sanitizeChart(chart, warnings) {
 
 /** The indexes of the categories to highlight, given by name. */
 function highlightsOf(value, categories) {
-  const wanted = (Array.isArray(value) ? value : [value])
+  const names = (Array.isArray(value) ? value : [value])
     .filter(name => typeof name === 'string' || typeof name === 'number')
     .map(name => String(name).trim().toLowerCase());
+  const wanted = new Set(names);
   return categories
-    .map((category, i) => (wanted.includes(category.trim().toLowerCase()) ? i : -1))
+    .map((category, i) => (wanted.has(category.trim().toLowerCase()) ? i : -1))
     .filter(i => i >= 0);
 }
 

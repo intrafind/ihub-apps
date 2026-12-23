@@ -60,12 +60,13 @@ export function chartColors(chart, data, colors) {
   const tone = chart?.tone ? toneStyle(chart.tone, colors) : null;
   const main = tone ? tone.rule || tone.fill : palette[0];
   const own = [main, ...palette.filter(color => color !== main)];
-  const names = (
+  const highlighted = (
     typeof chart?.highlight === 'string' || typeof chart?.highlight === 'number'
       ? [chart.highlight]
       : listOf(chart?.highlight)
   ).map(name => String(name).trim().toLowerCase());
-  const marked = data.categories.map(name => names.includes(name.trim().toLowerCase()));
+  const names = new Set(highlighted);
+  const marked = data.categories.map(name => names.has(name.trim().toLowerCase()));
   if (data.series.length === 1 && marked.some(Boolean) && data.type !== 'line') {
     return { palette: marked.map(mark => (mark ? main : GREY)), byCategory: true };
   }
