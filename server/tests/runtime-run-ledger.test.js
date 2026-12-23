@@ -699,6 +699,7 @@ describe('RunLedgerStore: the persistence half on its own', () => {
           refs: { executionId: 'wf-exec-1' },
           workflowId: 'quarterly-report',
           workflowName: { en: 'Quarterly Report' },
+          source: 'test',
           inputPreview: { topic: 'Q4 revenue' },
           models: ['gpt-4o'],
           triggeredBy: { userId: 'u1' }
@@ -728,6 +729,7 @@ describe('RunLedgerStore: the persistence half on its own', () => {
         { en: 'Quarterly Report' },
         'without erasing the registry s'
       );
+      assert.equal(stored.source, 'test', 'a test run stays one');
       assert.deepEqual(stored.inputPreview, { topic: 'Q4 revenue' });
       assert.deepEqual(stored.triggeredBy, { userId: 'u1' });
       assert.deepEqual(stored.models, ['gpt-4o']);
