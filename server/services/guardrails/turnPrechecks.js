@@ -21,11 +21,15 @@ const held = new Map();
  *
  * @param {string} runId
  * @param {{confirmed: string[], text: string}|null} precheck
+ * @param {Object} [options]
+ * @param {boolean} [options.canWithdraw=false] - The turn's reader can be shown
+ *   that an answer was taken back (a chat in the browser, not voice): a model
+ *   check may then let the answer stream and withdraw it (#4435)
  * @returns {() => void} Lets go of it
  */
-export function holdTurnPrecheck(runId, precheck) {
-  if (typeof runId !== 'string' || !runId || !precheck) return () => {};
-  const entry = { precheck };
+export function holdTurnPrecheck(runId, precheck, { canWithdraw = false } = {}) {
+  if (typeof runId !== 'string' || !runId || (!precheck && !canWithdraw)) return () => {};
+  const entry = { precheck: precheck || null, canWithdraw: canWithdraw === true };
   held.set(runId, entry);
   return () => {
     if (held.get(runId) === entry) held.delete(runId);
@@ -41,4 +45,17 @@ export function holdTurnPrecheck(runId, precheck) {
 export function turnPrecheckOf(runId) {
   if (typeof runId !== 'string' || !runId) return null;
   return held.get(runId)?.precheck || null;
+}
+
+/**
+ * Whether the reader of a run's turn can be shown that an answer was taken
+ * back (#4435). False for a run without an entry: an API call, a workflow, a
+ * scheduled task, a sub-agent.
+ *
+ * @param {string|null|undefined} runId
+ * @returns {boolean}
+ */
+export function turnCanWithdraw(runId) {
+  if (typeof runId !== 'string' || !runId) return false;
+  return held.get(runId)?.canWithdraw === true;
 }

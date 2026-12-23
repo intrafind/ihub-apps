@@ -2614,7 +2614,15 @@ async function runModelTurn(run) {
   await logInteraction('chat_request', buildLogData(true));
 
   // The model calls of this run read what the person confirmed.
-  const releasePrecheck = holdTurnPrecheck(run.runId, turn.guardrailPrecheck);
+  // A chat in the browser can be shown that an answer was withdrawn; a spoken
+  // answer cannot be unsaid (#4435).
+  const releasePrecheck = holdTurnPrecheck(run.runId, turn.guardrailPrecheck, {
+    canWithdraw: !isVoiceTurn({
+      voiceMode: turn.requestOptions?.voiceMode,
+      platform: configCache.getPlatform(),
+      features: configCache.getFeatures()
+    })
+  });
   // A routed turn, or a checked one in enforce mode: every model call made for
   // the chat while it runs goes only to a model cleared for that level (`LLMClient`).
   const releaseLevel = holdChatLevel(turn.chatId, turn.routing?.level ?? turn.clearanceLevel);

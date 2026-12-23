@@ -170,6 +170,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   'guardrail.webhook_outcome',
   // what one model check came to (#4435): GUARDRAIL_MODEL_CHECK_OUTCOMES
   'guardrail.model_check_outcome',
+  // how an answer waited for a model check (#4435): GUARDRAIL_MODEL_CHECK_TIMINGS
+  'guardrail.timing',
   'guardrail.entity_outcome',
   'guardrail.entity_priority',
   // how a guardrail evaluation run ended (#4433): GUARDRAIL_EVAL_OUTCOMES
@@ -326,6 +328,7 @@ let guardrailMaskedCounter = null;
 let guardrailWebhookCounter = null;
 let guardrailModelCheckCounter = null;
 let guardrailModelCheckDurationHistogram = null;
+let guardrailModelCheckWaitHistogram = null;
 let guardrailEntityDetectionsCounter = null;
 let guardrailEntityWaitHistogram = null;
 let guardrailEntityLoadHistogram = null;
@@ -1854,6 +1857,12 @@ function initializeOperationsInstruments(meter) {
       advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
     }
   );
+  guardrailModelCheckWaitHistogram = meter.createHistogram('ihub.guardrail.model_check.wait', {
+    description:
+      'Time an answer was held back for a model check of a guardrail: what the reader waits (#4435)',
+    unit: 's',
+    advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
+  });
   guardrailEntityDetectionsCounter = meter.createCounter('ihub.guardrail.entities.detections', {
     description:
       'Texts a guardrail had an entity model read, by outcome: ok, cached (answered from the cache), error, timeout or unavailable (no such model)',
@@ -3373,6 +3382,35 @@ export function recordGuardrailModelCheck({ stage, outcome, seconds }) {
       guardrailModelCheckDurationHistogram.record(seconds, labels);
     }
   });
+}
+
+/** How an answer waits for a model check that may refuse it (#4435). */
+export const GUARDRAIL_MODEL_CHECK_TIMINGS = Object.freeze(['interrupt', 'hold']);
+const GUARDRAIL_MODEL_CHECK_TIMING_SET = new Set(GUARDRAIL_MODEL_CHECK_TIMINGS);
+
+/**
+ * Record how long an answer was held back for a model check (#4435): with
+ * `hold`, from the first chunk held to the verdict; with `interrupt`, how
+ * long the end of the answer (or a tool call) waited.
+ *
+ * @param {Object} wait
+ * @param {string} wait.stage - `input` or `output`
+ * @param {string} wait.timing - GUARDRAIL_MODEL_CHECK_TIMINGS
+ * @param {number} wait.seconds
+ *
+ * @example
+ * recordGuardrailModelCheckWait({ stage: 'input', timing: 'hold', seconds: 0.4 });
+ */
+export function recordGuardrailModelCheckWait({ stage, timing, seconds }) {
+  if (!guardrailModelCheckWaitHistogram) return;
+  if (!(Number.isFinite(seconds) && seconds >= 0)) return;
+  const labels = {
+    'guardrail.stage': inSet(stage, GUARDRAIL_STAGE_SET),
+    'guardrail.timing': inSet(timing, GUARDRAIL_MODEL_CHECK_TIMING_SET)
+  };
+  safely('guardrail model check wait', () =>
+    guardrailModelCheckWaitHistogram.record(seconds, labels)
+  );
 }
 
 /** How reading a text with an entity model for a guardrail ended (#4434). */

@@ -7372,7 +7372,8 @@
           "unconfirmed": "Warning without a person to ask",
           "masked_in_browser": "Masked in the browser",
           "edited": "Edited after a warning",
-          "browser_would_warn": "Would have warned in the browser"
+          "browser_would_warn": "Would have warned in the browser",
+          "checked": "Checked, nothing found"
         },
         "events": {
           "title": "Events",
@@ -7419,6 +7420,17 @@
           "wouldWarn": "Would have warned (test mode)",
           "masked": "Chose Send masked",
           "edited": "Chose Edit message after a warning"
+        },
+        "modelChecks": {
+          "title": "Model checks",
+          "help": "What the guardrails that ask a model found: how many texts they checked, how many they flagged, which categories, and how long a check took. Never the text.",
+          "checked": "Checked",
+          "flagged": "Flagged",
+          "rate": "Flag rate",
+          "categories": "Categories",
+          "p50": "Median time",
+          "p95": "95 % within",
+          "ms": "{{ms}} ms"
         }
       },
       "storage": {
@@ -11168,7 +11180,7 @@
         "onError": "If the check fails or runs out of time",
         "onErrorOpen": "Let the message through",
         "onErrorClosed": "Refuse the message",
-        "onErrorModelCheck": "A model check only observes: a failed check refuses nothing.",
+        "onErrorModelCheck": "A model check that observes refuses nothing, also when it fails.",
         "unattended": "Where nobody can answer a warning (workflows, scheduled tasks, the API)",
         "unattendedObserve": "Only record it",
         "unattendedBlock": "Block the call",
@@ -11243,11 +11255,11 @@
         "entitiesUnavailable": "An entity model checks messages and tools, not answers.",
         "stageEntitiesHint": "An entity model checks what is sent, not answers while they stream.",
         "entitiesLoadFailed": "The entity models could not be loaded.",
-        "stageModelCheckHint": "A model check reads messages and tool results.",
+        "stageModelCheckHint": "A model check reads messages, answers and tool results.",
         "addModelCheck": "Add a model check",
         "modelCheckAlone": "A model check stands alone in its guardrail: put patterns and other detectors in a guardrail of their own.",
         "modelCheckNeedsEmpty": "A model check stands alone in its guardrail: untick the patterns above first, or start a new guardrail from the Prompt injection template.",
-        "modelCheckObserveHint": "Not yet with a model check: it only records what it flags for now."
+        "modelCheckMaskHint": "Not with a model check: it judges the whole text and finds no passage to replace."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -11521,7 +11533,7 @@
       },
       "modelCheck": {
         "title": "Model check",
-        "help": "A second model reads each message, and each tool result, against a rule you write and says whether it breaks it. It runs beside the answer, so people do not wait for it. For now it only records what it flags.",
+        "help": "A second model reads each message, answer or tool result against a rule you write and says whether it breaks it. Messages are checked while the answer is written, so people barely wait.",
         "remove": "Remove the model check",
         "model": "Checking model",
         "pickModel": "Pick a model",
@@ -11548,7 +11560,18 @@
         "timeout": "Wait at most (ms)",
         "timeoutHelp": "Between 500 and 30,000 ms; 4,000 when empty. A tool result waits for the check; a late answer counts as a failed check.",
         "appContext": "Tell the model the app's purpose",
-        "appContextHelp": "The app's name and description go with the rule, so a rule such as off-topic knows what is on topic."
+        "appContextHelp": "The app's name and description go with the rule, so a rule such as off-topic knows what is on topic.",
+        "sampleRateActing": "A check that warns or blocks checks every chat: otherwise the others would pass unchecked.",
+        "timing": "When it blocks",
+        "timingLabel": {
+          "interrupt": "Show the answer, withdraw it on a flag",
+          "hold": "Hold the answer until the check allows it"
+        },
+        "timingHint": {
+          "interrupt": "People see the answer at once. Tools only run after the check allowed the message. A flagged answer disappears and the guardrail's message takes its place.",
+          "hold": "Nothing of a flagged answer is ever shown. People wait for the check, about as long as it takes."
+        },
+        "timingAlwaysHold": "Where shown text cannot be taken back (the API, voice mode, scheduled tasks), the answer always waits."
       }
     },
     "agents": {
@@ -16910,7 +16933,10 @@
       "toolBlockedBecause_other": "A tool was not run: the content rules {{names}} found {{found}} in what it would have received.",
       "toolWithheld": "A tool result was kept from the model by a content rule of your organization",
       "toolWithheldBecause_one": "A tool result was kept from the model: the content rule {{names}} found {{found}}.",
-      "toolWithheldBecause_other": "A tool result was kept from the model: the content rules {{names}} found {{found}}."
+      "toolWithheldBecause_other": "A tool result was kept from the model: the content rules {{names}} found {{found}}.",
+      "modelCheckMessage": "Answer stopped: a safety check of {{names}} flagged the message ({{categories}}).",
+      "modelCheckMessagePlain": "Answer stopped by a safety check of your organization.",
+      "modelCheckAnswer": "Withdrawn: a safety check of {{names}} flagged the answer ({{categories}})."
     },
     "kinds": {
       "email": "an email address",
@@ -16923,7 +16949,7 @@
       "secret": "a key or password of this installation",
       "word": "a listed word",
       "custom": "content that matches a rule",
-      "flagged": "content your organization's check service flagged",
+      "flagged": "content a check of your organization flagged",
       "name": "a person's name",
       "address": "an address",
       "organisation": "the name of an organisation",
