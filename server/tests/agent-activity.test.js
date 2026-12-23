@@ -22,7 +22,7 @@ const { default: configCache } = await import('../configCache.js');
 const { bootstrapStorage, shutdownStorageBootstrap } = await import('../storage/bootstrap.js');
 const { PROVIDED_OWNER, getAgentRepository } =
   await import('../services/agents/AgentRepository.js');
-const { agentActivity } = await import('../services/agents/agentActivity.js');
+const { agentActivity, nearestLimit } = await import('../services/agents/agentActivity.js');
 const { countRejectedApprovals, countRunEnd, endOfRun } =
   await import('../services/agents/agentRunCount.js');
 const { watchAgentRuns } = await import('../services/agents/agentHealth.js');
@@ -166,6 +166,23 @@ describe('how a run ended', () => {
   });
 });
 
+describe('the limit of an identity', () => {
+  const bucket = (limit, percent, modelName = null) => ({
+    window: 'day',
+    limit,
+    percent,
+    modelName
+  });
+
+  it('is the window that fills up, not a model the identity may not call', () => {
+    const blocked = bucket(0, 100, 'Preview');
+    assert.equal(nearestLimit([blocked, bucket(1000, 40), bucket(500, 80, 'One')]).limit, 500);
+    assert.equal(nearestLimit([blocked]), null);
+    // Nothing at all may be used: that is the limit to show.
+    assert.equal(nearestLimit([blocked, bucket(0, 100), bucket(1000, 40)]).modelName, null);
+  });
+});
+
 for (const mode of ['pseudonymous', 'anonymous', 'identified']) {
   describe(`the activity with ${mode} tracking`, () => {
     beforeEach(async () => {
@@ -242,6 +259,15 @@ for (const mode of ['pseudonymous', 'anonymous', 'identified']) {
       );
       const { items } = await queryCalls({ ...RANGE, agent: agents.provided });
       assert.deepEqual(items.map(item => item.pt).sort(), [1000, 500]);
+    });
+
+    it('sorts the agents of the usage reports by name, the unnamed last', async () => {
+      const namesIn = async order => {
+        const query = { ...RANGE, dimension: 'agent', sort: 'key', order };
+        return (await getUsageBreakdown(query)).rows.map(row => row.name);
+      };
+      assert.deepEqual(await namesIn('asc'), ['Contract check', 'Weekly report', null]);
+      assert.deepEqual(await namesIn('desc'), ['Weekly report', 'Contract check', null]);
     });
 
     it('has the models, the backup share and the tokens per run of one agent', async () => {

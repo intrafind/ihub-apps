@@ -90,6 +90,22 @@ function modelsOf(entry, language) {
 }
 
 /**
+ * The window that is used up most. A limit of 0 for one model only keeps the
+ * identity off that model: it is always "used up" and says nothing about the rest.
+ *
+ * @param {Object[]} buckets - From `getQuotaStatus`
+ * @returns {Object|null}
+ */
+export function nearestLimit(buckets) {
+  const [nearest] = buckets
+    .filter(({ limit, modelName }) => limit > 0 || !modelName)
+    .sort((a, b) => b.percent - a.percent);
+  if (!nearest) return null;
+  const { window, used, limit, percent, resetAt, modelName } = nearest;
+  return { window, used, limit, percent, resetAt, modelName };
+}
+
+/**
  * How near the identity of an agent is to a limit: the window that is used up
  * most. Null for an agent that runs as people, or has no limit.
  */
@@ -99,10 +115,7 @@ async function limitOf(agentId, language, repository) {
   const { ok, principal } = await resolveAgentIdentity(agent);
   if (!ok) return null;
   const { buckets } = await getQuotaStatus(principal, { language });
-  const nearest = [...buckets].sort((a, b) => b.percent - a.percent)[0];
-  if (!nearest) return null;
-  const { window, used, limit, percent, resetAt, modelName } = nearest;
-  return { window, used, limit, percent, resetAt, modelName };
+  return nearestLimit(buckets);
 }
 
 /** A row of the table; what one agent of many used per run says nothing when they are summed. */
