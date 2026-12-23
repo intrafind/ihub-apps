@@ -55,7 +55,7 @@ export default function ApprovalControls({ taskId, run, onAnswered, compact = fa
         })}
       </p>
       {parked && (
-        <p className="text-amber-900 dark:text-amber-200" data-testid="approval-parked">
+        <p className="text-warning" data-testid="approval-parked">
           {t('scheduledTasks.approval.parked')}
         </p>
       )}
