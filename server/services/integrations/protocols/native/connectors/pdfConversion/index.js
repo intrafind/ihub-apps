@@ -25,6 +25,7 @@ import {
   fileServiceSettingsStep,
   normalizeFileServiceUrl,
   requestError,
+  sendsCredentialInClear,
   resolveFileServiceSettings
 } from '../support/fileService.js';
 
@@ -96,6 +97,12 @@ export function createPdfConversionConnector({
     if (!extension) {
       throw requestError(`Files of type ${mimeType} are not converted`, { status: 415 });
     }
+    if (settings.authorization && sendsCredentialInClear(settings.baseUrl)) {
+      throw requestError(
+        `The ${SERVICE_NAME} needs an https:// URL when a credential is set: plain http would show it to anyone on the network path`,
+        { status: 400 }
+      );
+    }
     const { lookup } = await targetGuard(settings.baseUrl);
     const query = new URLSearchParams({
       filename: `document.${extension}`,
@@ -148,7 +155,8 @@ export function createPdfConversionConnector({
       const settings = settingsResolver(values || {});
       const step = fileServiceSettingsStep(
         settings,
-        'Enter the address of the service, e.g. http://if-access:9611/access-api'
+        'Enter the address of the service, e.g. http://if-access:9611/access-api',
+        { refusesClearCredential: true }
       );
       if (step.status === 'fail') return [step];
       return [step, await conversionStep(settings)];

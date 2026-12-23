@@ -164,7 +164,7 @@ export async function assertFileServiceAnswer(response, name) {
 }
 
 /** Whether a credential travels in clear text: plain http to a host that is not loopback. */
-function sendsCredentialInClear(baseUrl) {
+export function sendsCredentialInClear(baseUrl) {
   const { protocol, hostname } = new URL(baseUrl);
   if (protocol !== 'http:') return false;
   return !(hostname === 'localhost' || hostname === '[::1]' || /^127\./.test(hostname));
@@ -175,8 +175,14 @@ function sendsCredentialInClear(baseUrl) {
  *
  * @param {Object} settings - {@link resolveFileServiceSettings}
  * @param {string} urlHint - What to enter when there is no valid URL.
+ * @param {{refusesClearCredential?: boolean}} [options] - Whether the connector refuses to send a
+ *   credential over plain http: the step then fails instead of warning.
  */
-export function fileServiceSettingsStep(settings, urlHint) {
+export function fileServiceSettingsStep(
+  settings,
+  urlHint,
+  { refusesClearCredential = false } = {}
+) {
   const step = { id: 'service', label: 'Service' };
   if (!settings.baseUrl) {
     return {
@@ -199,8 +205,10 @@ export function fileServiceSettingsStep(settings, urlHint) {
   if (settings.authorization && sendsCredentialInClear(settings.baseUrl)) {
     return {
       ...step,
-      status: 'warn',
-      message: `${settings.baseUrl}: the Authorization header from credential "${settings.ref}" is sent over plain http, so anyone on the network path can read it`,
+      status: refusesClearCredential ? 'fail' : 'warn',
+      message: refusesClearCredential
+        ? `${settings.baseUrl}: credential "${settings.ref}" is not sent over plain http, where anyone on the network path can read it`
+        : `${settings.baseUrl}: the Authorization header from credential "${settings.ref}" is sent over plain http, so anyone on the network path can read it`,
       hints: ['Use an https:// service URL when the service needs a credential']
     };
   }

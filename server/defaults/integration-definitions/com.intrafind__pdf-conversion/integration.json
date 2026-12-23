@@ -66,8 +66,8 @@
         "de": "Autorisierung (optional)"
       },
       "description": {
-        "en": "The access service accepts every request in its default setup. When your service needs a sign-in, pick a credential of type secret: it is sent as \"Authorization: Bearer <secret>\"; a secret that starts with \"Basic \" is sent as it is.",
-        "de": "Der Access-Service nimmt in seiner Standardeinrichtung jede Anfrage an. Verlangt Ihr Dienst eine Anmeldung, einen Zugangsdaten-Eintrag vom Typ Secret wählen: Er wird als „Authorization: Bearer <Secret>“ gesendet; ein Secret, das mit „Basic “ beginnt, unverändert."
+        "en": "The access service accepts every request in its default setup. When your service needs a sign-in, pick a credential of type secret: the service URL must then start with https://. It is sent as \"Authorization: Bearer <secret>\"; a secret that starts with \"Basic \" is sent as it is.",
+        "de": "Der Access-Service nimmt in seiner Standardeinrichtung jede Anfrage an. Verlangt Ihr Dienst eine Anmeldung, einen Zugangsdaten-Eintrag vom Typ Secret wählen; die Service-URL muss dann mit https:// beginnen. Er wird als „Authorization: Bearer <Secret>“ gesendet; ein Secret, das mit „Basic “ beginnt, unverändert."
       }
     },
     {

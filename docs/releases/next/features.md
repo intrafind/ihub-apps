@@ -34,7 +34,7 @@ A presentation the assistant makes now opens in the file pane as slides, in the 
 
 **Learn more:** [Artifacts → iHub Slides](../../artifacts.md#ihub-slides)
 
-## Chat: Word Files and Presentations Open with Their Layout
+## Chat: Word files and presentations open with their layout
 
 **For:** admins · **Available:** off by default; connect a conversion service to switch it on
 

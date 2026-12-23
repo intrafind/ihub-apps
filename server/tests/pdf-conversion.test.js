@@ -137,9 +137,25 @@ describe('PDF conversion convert', () => {
   });
 
   it('sends the credential as the Authorization header', async () => {
-    const { connector, requests } = connectorWith({}, { authorization: 'Bearer jwt' });
+    const { connector, requests } = connectorWith(
+      {},
+      { authorization: 'Bearer jwt', baseUrl: 'https://if-access.example.org/access-api' }
+    );
     await convertDocx(connector);
     assert.equal(requests[0].options.headers.Authorization, 'Bearer jwt');
+  });
+
+  it('never sends the credential over plain http, except on the same machine', async () => {
+    const authorization = 'Bearer jwt';
+    const clear = connectorWith({}, { authorization, baseUrl: 'http://10.1.2.3:9611/access-api' });
+    await assert.rejects(
+      convertDocx(clear.connector),
+      error => error.status === 400 && /https/.test(error.message) && !/jwt/.test(error.message)
+    );
+    assert.equal(clear.requests.length, 0);
+    const local = connectorWith({}, { authorization, baseUrl: 'http://127.0.0.1:9611/access-api' });
+    await convertDocx(local.connector);
+    assert.equal(local.requests[0].options.headers.Authorization, authorization);
   });
 
   it('refuses a type it does not convert, without calling the service', async () => {
@@ -190,11 +206,12 @@ describe('PDF conversion installation test', () => {
     assert.match(step.hints.join(' '), /\/access-api.*6\.10/);
   });
 
-  it('stops at a missing URL and warns about a credential over plain http', async () => {
+  it('stops at a missing URL and at a credential over plain http', async () => {
     const unset = connectorWith({}, { baseUrl: null });
     assert.deepEqual(statuses(await unset.connector.test({ values: {} })), [['service', 'fail']]);
     const clear = connectorWith({}, { authorization: 'Bearer t', ref: 'token' });
-    assert.equal((await clear.connector.test({ values: {} }))[0].status, 'warn');
+    assert.deepEqual(statuses(await clear.connector.test({ values: {} })), [['service', 'fail']]);
+    assert.equal(clear.requests.length, 0);
   });
 });
 

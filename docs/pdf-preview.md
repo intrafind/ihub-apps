@@ -33,7 +33,9 @@ You need iFinder 6.10 or later. Older versions cannot convert uploaded files.
 
 1. Open **Admin → Integrations → Catalog** and install **PDF conversion**.
 2. Enter the **Service URL**, for example `http://if-access:9611/access-api`.
-3. Pick a credential under **Authorization** only if your service asks for a sign-in.
+3. Pick a credential under **Authorization** only if your service asks for a sign-in. The service
+   URL must then start with `https://`: iHub does not send a credential over plain http, except to
+   the same machine.
 4. Select **Test**. iHub converts a small document and shows the result.
 
 Users see the preview after they reload the page. To switch it off, disable the integration.
