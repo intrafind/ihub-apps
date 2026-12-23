@@ -118,6 +118,26 @@ its members may run, or none.
 **If you do nothing:** every member of **Users** can run every enabled workflow.
 **Learn more:** [Workflows](../../workflows.md#workflows)
 
+## Skills work again in groups an admin saved before 5.5.0
+
+**For:** admins · **Action:** none, unless only some people should use skills
+
+**Affects you if:** an app has skills on, but chats in it never use a skill, and sub-agents have
+none either.
+
+Before 5.5.0, saving a group in **Admin → Groups** dropped its skills, without a warning. A group
+without skills gives its members none, whatever the app allows. 5.5.0 stopped the loss, but groups
+saved before kept it. The update now gives the built-in groups their shipped skills again:
+**Admins**, **Users**, **Authenticated** and **Agent Operators** get every skill, the other
+built-in groups none. A list you already set, also an empty one, stays. Your own groups do not
+change.
+
+**What to do:** nothing. To limit it, open **Admin → Groups**, pick the group and list only the
+skills its members may use, or none.
+
+**If you do nothing:** members of these groups can use every enabled skill in apps that have
+skills on.
+
 ## Chat Questions Are No Longer in the Log at Level Info
 
 **For:** operators · **Action:** only if you read users' questions from the server log
