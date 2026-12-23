@@ -272,7 +272,7 @@ describe('model check that acts: through LLMClient', () => {
   beforeEach(() => resetRemoteAnswers());
 
   /** A client whose check model flags texts with "ignore", answering after `checkDelay`. */
-  const setup = ({ guardrails, checkGate = null, recorded = [] }) => {
+  const setup = ({ guardrails, checkGate = null, recorded = [], answer = null }) => {
     let client = null;
     const content = createContentGuardrails({
       resolve: (stage, c) => resolveApplicable({ stage, ...c, guardrails }),
@@ -307,6 +307,7 @@ describe('model check that acts: through LLMClient', () => {
             ])
           );
         }
+        if (answer) return answer(request);
         return sseResponse(openaiText(['The secret plan', ' is here']));
       }
     });
@@ -374,6 +375,37 @@ describe('model check that acts: through LLMClient', () => {
     assert.equal(last.guardrail.stage, 'output');
     assert.equal(last.guardrail.withdrawn, true);
     assert.equal(stream.result().content, 'A safety check stopped this answer.');
+  });
+
+  it('keeps no picture or source of a refused answer for the stored message', async () => {
+    const gemini = [
+      {
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [
+                { text: 'The secret plan' },
+                { inlineData: { mimeType: 'image/png', data: 'iVBORw0KGgo=' } }
+              ]
+            },
+            groundingMetadata: { webSearchQueries: ['plan'] }
+          }
+        ]
+      },
+      { candidates: [{ content: { role: 'model', parts: [] }, finishReason: 'STOP' }] }
+    ];
+    for (const timing of ['interrupt', 'hold']) {
+      const { client } = setup({
+        guardrails: [guardrailOf({ detector: { timing } })],
+        answer: () => sseResponse(gemini)
+      });
+      const { chunks, result } = await run(client, { modelId: 'gm', canWithdraw: true });
+      assert.equal(chunks.at(-1).finishReason, 'guardrail', timing);
+      assert.equal(result.content, 'A safety check stopped this answer.', timing);
+      assert.deepEqual(result.images || [], [], timing);
+      assert.ok(!result.groundingMetadata, timing);
+    }
   });
 
   it('adds a warning to a flagged answer', async () => {

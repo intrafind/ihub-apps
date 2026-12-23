@@ -1975,6 +1975,10 @@ export class LLMClient {
               accumulator.content = '';
               accumulator.thinking.length = 0;
               accumulator.toolCalls.length = 0;
+              // Pictures and sources of the refused answer must not be stored with it.
+              accumulator.images.length = 0;
+              accumulator.groundingMetadata = null;
+              accumulator.thoughtSignatures.length = 0;
               // The reader saw part of the answer: it is taken back.
               const shown = { ...notice, ...(withdrawn ? { withdrawn: true } : {}) };
               this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...shown });

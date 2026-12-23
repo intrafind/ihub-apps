@@ -873,4 +873,18 @@ describe('runReducer — an answer a model check withdrew (#4435)', () => {
     ]);
     expect(getRun(state, 'run-k').text).toBe('Fine.');
   });
+
+  it("keeps a model check's warning and a pattern warning on the same answer, once each", () => {
+    const pattern = { step: 0, kind: 'warning', stage: 'output', message: 'No IBANs.' };
+    const check = { ...pattern, checkedBy: 'modelCheck', message: 'Looks like a leak.' };
+    const state = fold([
+      env(1, 'chat-1', 'stream/connected', { runId: 'chat-1', lastSeq: 0, protocol: 2 }),
+      env(2, 'run-2w', 'run/started', { kind: 'chat', refs: { chatId: 'chat-1' } }),
+      env(3, 'run-2w', 'guardrail/notice', check),
+      env(4, 'run-2w', 'guardrail/notice', pattern),
+      env(5, 'run-2w', 'guardrail/notice', check)
+    ]);
+    const messages = getRun(state, 'run-2w').guardrailNotices.map(n => n.message);
+    expect(messages).toEqual(['Looks like a leak.', 'No IBANs.']);
+  });
 });

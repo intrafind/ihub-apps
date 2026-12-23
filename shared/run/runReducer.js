@@ -1103,7 +1103,10 @@ export function reduceRunEvent(state, envelope) {
         n.kind === data.kind &&
         n.step === data.step &&
         (n.stage ?? null) === (data.stage ?? null) &&
-        (n.callId ?? null) === (data.callId ?? null);
+        (n.callId ?? null) === (data.callId ?? null) &&
+        // A model check's warning and a pattern guardrail's warning on the
+        // same answer are two notices, not a replay (#4435).
+        (n.checkedBy ?? null) === (data.checkedBy ?? null);
       if (notices.some(same)) return next;
       // A model check withdrew an answer that was shown (#4435): its text,
       // thinking and pictures go; the guardrail's message follows in its place.
