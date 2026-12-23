@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 const mockApi = {
   fetchTranslation: jest.fn(),
-  fetchTranslations: jest.fn(),
+  fetchDocumentTranslations: jest.fn(),
   fetchTranslationTexts: jest.fn(),
   changeTranslationText: jest.fn(),
   startTranslation: jest.fn(),
@@ -18,7 +18,7 @@ jest.mock('../../../client/src/api/endpoints/documentTranslations', () =>
   Object.fromEntries(
     [
       'fetchTranslation',
-      'fetchTranslations',
+      'fetchDocumentTranslations',
       'fetchTranslationTexts',
       'changeTranslationText',
       'startTranslation',
@@ -120,7 +120,7 @@ beforeEach(() => {
   mockPlatform.pdfPreview.enabled = false;
   mockApi.fetchTranslationPages.mockResolvedValue(new ArrayBuffer(8));
   mockApi.fetchTranslation.mockResolvedValue(RECORD);
-  mockApi.fetchTranslations.mockResolvedValue([]);
+  mockApi.fetchDocumentTranslations.mockResolvedValue([]);
   mockApi.fetchTranslationTexts.mockResolvedValue(TEXTS);
 });
 

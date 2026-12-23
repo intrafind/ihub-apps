@@ -23,7 +23,7 @@ export async function uploadForTranslation(appId, file) {
 }
 
 /** The caller's translations made in an app, the newest first. */
-export async function fetchTranslations(appId, { signal } = {}) {
+export async function fetchDocumentTranslations(appId, { signal } = {}) {
   const { data } = await apiClient.get(PATH, { params: { appId }, signal });
   return data.items;
 }

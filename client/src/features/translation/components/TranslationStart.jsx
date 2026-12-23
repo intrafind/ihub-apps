@@ -5,7 +5,7 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_MAX_FILE_SIZE_MB } from '../../../../../shared/documentTranslation/translation.js';
 import {
-  fetchTranslations,
+  fetchDocumentTranslations,
   uploadForTranslation
 } from '../../../api/endpoints/documentTranslations';
 import { buttonClassName } from '../../../shared/components/Button';
@@ -88,7 +88,7 @@ function TranslationStart({ app, onOpen }) {
 
   useEffect(() => {
     const abort = new AbortController();
-    fetchTranslations(app.id, { signal: abort.signal })
+    fetchDocumentTranslations(app.id, { signal: abort.signal })
       .then(setRecords)
       // The list is not needed to translate a file.
       .catch(() => {});
