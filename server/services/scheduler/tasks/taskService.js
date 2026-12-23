@@ -716,7 +716,8 @@ export function toPublicTask(task, { language = 'en', settings, admin = false, n
           runCount: task.scheduledRunCount || 0
         }).map(slot => new Date(slot.getTime() + stagger).toISOString())
       : [];
-  const { owner, managed, webhook, ...rest } = task;
+  // `lastOutageAt` only tells the server which runs to read (`modelOutages.js`).
+  const { owner, managed, webhook, lastOutageAt: _lastOutageAt, ...rest } = task;
   return {
     ...rest,
     ...(managed ? { managed: publicManaged(managed, { admin }) } : {}),
