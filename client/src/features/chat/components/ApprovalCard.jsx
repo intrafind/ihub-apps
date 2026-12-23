@@ -1,13 +1,11 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Badge from '../../../shared/components/Badge';
 import Icon from '../../../shared/components/Icon';
-import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
-import { useAnnounceLabel, withAnnounceLabel } from '../announceLabel';
-import { isShown, mayTakeFocus } from '../../../shared/utils/focusPolicy';
+import { useApprovalArrival } from '../hooks/useApprovalArrival';
 import { editableArgKind } from '../../../../../shared/toolApproval.js';
 import ApprovalArguments, {
   ApprovalArgumentsJson,
@@ -103,9 +101,6 @@ function ApprovalCard({
   const titleId = useId();
   const argsId = useId();
   const introId = useId();
-  const regionRef = useRef(null);
-  const announce = useAnnounce();
-  const announceLabel = useAnnounceLabel();
   const decided = approval?.decision || null;
   const pending = !decided && approval?.status === 'pending';
   // Edit mode: name → draft of each argument the person may change; null when not editing.
@@ -119,30 +114,13 @@ function ApprovalCard({
     [approval?.args]
   );
 
-  // Focus only when the card first asks: a re-render must not steal focus back.
-  // While the person types it does not take it at all, and says it is there.
-  const focusedForRef = useRef(null);
-  const interactionId = approval?.interactionId || null;
-  const canAnswer = pending && Boolean(onDecide);
   const toolLabel = approval?.toolName || approval?.toolId || '';
-  useEffect(() => {
-    if (!pending || !regionRef.current || focusedForRef.current === interactionId) return;
-    // A copy the page does not show (the chat list for the other screen width) stays quiet.
-    if (!isShown(regionRef.current)) return;
-    focusedForRef.current = interactionId;
-    if (canAnswer && mayTakeFocus()) {
-      regionRef.current.focus({ preventScroll: false });
-    } else {
-      announce(
-        withAnnounceLabel(
-          announceLabel,
-          t('chat.toolApproval.waiting', 'Approval needed: {{tool}}', {
-            tool: toolLabel
-          })
-        )
-      );
-    }
-  }, [pending, canAnswer, interactionId, announce, announceLabel, t, toolLabel]);
+  const regionRef = useApprovalArrival({
+    interactionId: approval?.interactionId || null,
+    pending,
+    canAnswer: pending && Boolean(onDecide),
+    text: t('chat.toolApproval.waiting', 'Approval needed: {{tool}}', { tool: toolLabel })
+  });
 
   if (!approval) return null;
 

@@ -81,10 +81,10 @@ defineWalkthrough({
     await expect(input).toBeEditable();
     await d.type(input, `${text.task} e2e-script:agent-plan-loop`);
     await d.click(page.getByRole('button', { name: t('chat.send') }).filter({ visible: true }));
-    const card = page.getByTestId('checkpoint-card').filter({ visible: true });
+    const card = page.getByTestId('plan-approval-card').filter({ visible: true });
     await expect(card.first()).toBeVisible({ timeout: 60_000 });
     await expect(card.first()).toContainText(/4\.1\./);
-    await expect(card.first().getByRole('button', { name: /^(Approve|Freigeben)$/ })).toBeVisible();
+    await expect(card.first().getByTestId('plan-approve')).toBeVisible();
     await card.first().evaluate(element => element.scrollIntoView({ block: 'center' }));
     await d.point(card.first());
     await d.pause();
@@ -94,5 +94,12 @@ defineWalkthrough({
       description:
         'The steps of each loop are listed under it (4.1, 5.1). The branch says which answer takes which steps. Each loop is counted with five items in the estimate.'
     });
+
+    // What the person writes in the message box goes to the agent as changes to the plan.
+    await input.fill('Only customers with an old ticket');
+    await input.press('ControlOrMeta+Enter');
+    await expect(card.first().getByTestId('plan-approval-decision')).toContainText(
+      t('plan.approval.decided.changes')
+    );
   }
 });

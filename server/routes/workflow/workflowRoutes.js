@@ -104,6 +104,7 @@ import {
   offsetFromCursor,
   pageOfList
 } from '../../utils/pagination.js';
+import { isPlanWorkflowId } from '../../services/agents/planMode.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import {
   buildLegacyInventory,
@@ -1225,6 +1226,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
           workflowId: workflow.id,
           workflowName: workflow.name,
           status: state.status,
+          engine: state.engine,
           startedAt: state.createdAt,
           inputPreview: buildInputPreview(initialData),
           models: buildModelsList(workflow)
@@ -1279,7 +1281,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *           type: string
    *     responses:
    *       200:
-   *         description: Execution state
+   *         description: >-
+   *           Execution state. `planned` is true when an agent wrote the steps as its
+   *           plan: `workflowId` then names no stored workflow.
    *       401:
    *         description: Authentication required
    *       404:
@@ -1334,6 +1338,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         workflowName,
         // The engine that runs the execution: 'v2' for a version 2 workflow.
         engine: state.engine === 'v2' ? 'v2' : 'legacy',
+        // An agent wrote its steps as a plan: no stored workflow stands behind it.
+        planned: Boolean(v2Definition?.source?.plan) || isPlanWorkflowId(state.workflowId),
         status: state.status,
         currentNodes: state.currentNodes,
         completedNodes: state.completedNodes,
