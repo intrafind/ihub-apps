@@ -1203,6 +1203,8 @@ script from your iHub server to the page and place the element `<ihub-app>`.
 - The script is at `/packages/ihub-app/umd/bundle.js` on every installed iHub server. The ES module is at
   `/packages/ihub-app/es/ihub-app.js`.
 - The page always shows the version of the iHub server. There is nothing to copy or update.
+- The attribute `mode` sets the colour scheme (`light`, `dark` or `auto`), so the element can match
+  the page.
 - The page and the iHub server must be on the same site. Only local and LDAP accounts can sign in
   inside the element.
 
