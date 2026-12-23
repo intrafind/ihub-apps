@@ -1654,10 +1654,12 @@ function AppChat({
             message => message.role === 'assistant' && message.runId === activeRunId
           );
         const runningRunId = answered ? null : activeRunId;
-        // Opened from the Activity page's link to a turn that waits for an
-        // approval (`#run-<runId>`): the turn stored no answer, so its card is
-        // put back from the run's pending interactions, to be answered here.
-        const linked = linkedRunId(window.location.hash);
+        // The chat waits for an approval, or was opened from the Activity
+        // page's link to a turn that does (`#run-<runId>`): the turn stored no
+        // answer, so its card is put back from the run's pending
+        // interactions, to be answered here.
+        const linked =
+          linkedRunId(window.location.hash) || result?.chat?.toolApproval?.pending?.runId;
         if (!runningRunId && linked) {
           restorePendingApproval(linked).catch(err =>
             console.warn('Could not put the waiting approval back:', err.message)
@@ -1680,6 +1682,9 @@ function AppChat({
               if (!owns() || !settled) return;
               // The turn that just settled may have left a call waiting for a connection.
               setPendingConnect(settled?.chat?.pendingConnect || null);
+              // Or an approval: the transcript just read holds no card for it.
+              const waiting = settled?.chat?.toolApproval?.pending?.runId;
+              if (waiting) await restorePendingApproval(waiting);
             }
           });
         }
@@ -2946,6 +2951,13 @@ function AppChat({
     };
   }, []);
 
+  // An agent's plan that waits for approval at the end of the chat (`PlanApprovalCard`).
+  const lastApproval = messages.at(-1)?.toolApproval;
+  const waitingPlanId =
+    lastApproval?.plan && lastApproval.status === 'pending' && !lastApproval.decision
+      ? lastApproval.interactionId
+      : null;
+
   /**
    * Send the composer's message — or, with `startFormMessage`, the rendered
    * start form, which already holds the composer's text as its {{content}}.
@@ -3201,6 +3213,14 @@ function AppChat({
     if (compareModeActive) {
       compareViewRef.current?.sendMessage(messageStructure);
       setCompareSent(true);
+    } else if (waitingPlanId && typed.trim() && !selectedFile) {
+      // A plan waits for approval: what the person writes is what they want
+      // changed in it, not a new task that drops the plan.
+      submitToolApproval(
+        { interactionId: waitingPlanId, decision: 'changes', feedback: typed },
+        clarificationParams()
+      );
+      voiceTurnSentRef.current = true;
     } else {
       sendChatMessage(messageStructure);
       setSentInChatId(chatId);

@@ -91,17 +91,24 @@ export const SERVER_ONLY_DETECTORS = Object.freeze([
 ]);
 
 /**
- * The stages a model check reads (#4435): the request, checked while the
- * model already answers, and what a tool returns, checked before the model
- * reads it. Not an answer while it streams, nor tool arguments.
+ * The stages a model check reads: the messages a model is sent, its answer
+ * (checked once it is complete) and what tools return. Not tool arguments.
  */
-export const MODEL_CHECK_STAGES = Object.freeze(['input', 'toolResult']);
+export const MODEL_CHECK_STAGES = Object.freeze(['input', 'output', 'toolResult']);
 
 /**
- * The actions a model check may have. It only observes for now: it records
- * what it would flag, and the answer is never held back or withdrawn.
+ * The actions a model check may have. It cannot mask: it judges a text as a
+ * whole and finds no passage to replace.
  */
-export const MODEL_CHECK_ACTIONS = Object.freeze(['observe']);
+export const MODEL_CHECK_ACTIONS = Object.freeze(['observe', 'warn', 'block']);
+
+/**
+ * When a blocking model check stops an answer (#4435): `interrupt` shows the
+ * answer while it streams and withdraws it on a flag; `hold` shows nothing
+ * until the check allows it. Where shown text cannot be taken back (the API,
+ * voice, unattended runs) a check always holds.
+ */
+export const MODEL_CHECK_TIMINGS = Object.freeze(['interrupt', 'hold']);
 
 /** Most model-check guardrails that run for one model call; more are skipped. */
 export const MAX_MODEL_CHECKS_PER_CALL = 3;

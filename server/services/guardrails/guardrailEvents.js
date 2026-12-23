@@ -49,7 +49,10 @@ export const GUARDRAIL_EVENT_TYPES = Object.freeze([
   'masked_in_browser',
   'edited',
   'browser_would_warn',
-  'browser_model'
+  'browser_model',
+  // A model check that ran and allowed the text (#4435): only the Safety tab's
+  // model check panel counts it, as the base of its flag rate.
+  'checked'
 ]);
 
 const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
@@ -114,7 +117,7 @@ function modelCheckFields(result) {
  */
 export function eventTypeOf(result) {
   if (result.failure) return result.failure;
-  if (result.findings.length === 0) return null;
+  if (result.findings.length === 0) return result.checkedBy === 'modelCheck' ? 'checked' : null;
   if (result.overridden) return 'overridden';
   if (result.unconfirmed) return 'unconfirmed';
   return 'hit';

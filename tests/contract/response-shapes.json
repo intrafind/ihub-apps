@@ -4529,6 +4529,7 @@
       "from": "string",
       "generatedAt": "string",
       "granularity": "string",
+      "modelChecks": [],
       "previous": {
         "blocked": "number",
         "conversations": "number",

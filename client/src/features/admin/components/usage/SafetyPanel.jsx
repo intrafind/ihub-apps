@@ -429,6 +429,51 @@ export default function SafetyPanel({ state }) {
     ]
   }));
 
+  const modelCheckHeaders = [
+    t('admin.usage.safety.col.guardrail', 'Guardrail'),
+    t('admin.usage.safety.modelChecks.checked', 'Checked'),
+    t('admin.usage.safety.modelChecks.flagged', 'Flagged'),
+    t('admin.usage.safety.modelChecks.rate', 'Flag rate'),
+    t('admin.usage.safety.modelChecks.categories', 'Categories'),
+    t('admin.usage.safety.kpi.errors', 'Errors and timeouts'),
+    t('admin.usage.safety.modelChecks.p50', 'Median time'),
+    t('admin.usage.safety.modelChecks.p95', '95 % within')
+  ];
+  const milliseconds = ms =>
+    Number.isFinite(ms)
+      ? t('admin.usage.safety.modelChecks.ms', '{{ms}} ms', {
+          ms: formatNumber(Math.round(ms), lang)
+        })
+      : '–';
+  const modelCheckRows = (data?.modelChecks || []).map(row => ({
+    key: row.guardrailId,
+    cells: [
+      <button
+        key="name"
+        type="button"
+        className="text-left text-link hover:underline"
+        onClick={() => state.update({ f_guardrail: row.guardrailId })}
+        title={t('admin.usage.safety.showEvents', 'Show the events of this guardrail')}
+      >
+        {nameOf(row.guardrailId)}
+      </button>,
+      formatNumber(row.checked, lang),
+      formatNumber(row.flagged, lang),
+      row.checked - row.failed > 0
+        ? `${formatNumber(Math.round((row.flagged / (row.checked - row.failed)) * 1000) / 10, lang)} %`
+        : '–',
+      <span key="categories" className="whitespace-normal">
+        {Object.entries(row.categories)
+          .sort((a, b) => b[1] - a[1])
+          .map(([category, count]) => `${category} ${formatNumber(count, lang)}`)
+          .join(', ') || '–'}
+      </span>,
+      formatNumber(row.failed, lang),
+      milliseconds(row.p50Ms),
+      milliseconds(row.p95Ms)
+    ]
+  }));
+
   const where = [
     ['byApp', t('admin.usage.reports.dim.app', 'App')],
     ['byModel', t('admin.usage.reports.dim.model', 'Model')],
@@ -603,6 +648,24 @@ export default function SafetyPanel({ state }) {
               )}
             </p>
           )}
+        </Panel>
+      )}
+
+      {modelCheckRows.length > 0 && (
+        <Panel
+          title={t('admin.usage.safety.modelChecks.title', 'Model checks')}
+          subtitle={t(
+            'admin.usage.safety.modelChecks.help',
+            'What the guardrails that ask a model found: how many texts they checked, how many they flagged, which categories, and how long a check took. Never the text.'
+          )}
+          loading={loading}
+        >
+          <Table
+            testId="safety-model-checks"
+            empty={t('admin.usage.safety.empty', 'No guardrail fired in this range')}
+            headers={modelCheckHeaders}
+            rows={modelCheckRows}
+          />
         </Panel>
       )}
 

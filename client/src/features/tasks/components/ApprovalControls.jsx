@@ -22,6 +22,8 @@ export default function ApprovalControls({ taskId, run, onAnswered, compact = fa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const approval = run?.approval || {};
+  // A call held because the run read content from outside: it runs once, as approved.
+  const parked = approval.parked === true;
 
   async function answer(decision) {
     setBusy(true);
@@ -29,7 +31,7 @@ export default function ApprovalControls({ taskId, run, onAnswered, compact = fa
     try {
       await answerScheduledTaskApproval(taskId, run.id, {
         decision,
-        alwaysAllow: decision === 'approve' && alwaysAllow
+        alwaysAllow: decision === 'approve' && alwaysAllow && !parked
       });
       onAnswered?.(decision);
     } catch (err) {
@@ -52,6 +54,11 @@ export default function ApprovalControls({ taskId, run, onAnswered, compact = fa
           tool: approval.toolId || t('scheduledTasks.approval.aTool', 'a tool')
         })}
       </p>
+      {parked && (
+        <p className="text-warning" data-testid="approval-parked">
+          {t('scheduledTasks.approval.parked')}
+        </p>
+      )}
       {args && (
         <pre className="max-h-40 overflow-auto rounded bg-white/70 dark:bg-gray-900/40 p-2 text-xs text-gray-800 dark:text-gray-200">
           {JSON.stringify(args, null, 2)}
@@ -64,15 +71,17 @@ export default function ApprovalControls({ taskId, run, onAnswered, compact = fa
           })}
         </p>
       )}
-      <label className="inline-flex items-center gap-2 text-amber-900 dark:text-amber-200">
-        <input
-          type="checkbox"
-          checked={alwaysAllow}
-          onChange={e => setAlwaysAllow(e.target.checked)}
-          className="rounded border-amber-400 text-indigo-600"
-        />
-        {t('scheduledTasks.approval.alwaysAllow', 'Always allow for this task')}
-      </label>
+      {!parked && (
+        <label className="inline-flex items-center gap-2 text-amber-900 dark:text-amber-200">
+          <input
+            type="checkbox"
+            checked={alwaysAllow}
+            onChange={e => setAlwaysAllow(e.target.checked)}
+            className="rounded border-amber-400 text-indigo-600"
+          />
+          {t('scheduledTasks.approval.alwaysAllow', 'Always allow for this task')}
+        </label>
+      )}
       <div className="flex gap-2">
         <button
           type="button"

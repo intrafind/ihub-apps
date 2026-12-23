@@ -605,6 +605,12 @@ export const guardrailNoticeData = z.object({
   counts: z.partialRecord(z.enum(FINDING_KINDS), z.number().int().nonnegative()).optional(),
   /** `masked`: images, audio and files sent as they are (they cannot be masked). */
   nonText: z.number().int().nonnegative().optional(),
+  /** A model check decided (#4435): the chat names its categories instead of kinds. */
+  checkedBy: z.enum(['modelCheck']).optional(),
+  /** The categories the checking model named: the admin's own words, never the text. */
+  categories: z.array(z.string().max(64)).max(10).optional(),
+  /** The reader saw part of the answer, and it is taken back. */
+  withdrawn: z.boolean().optional(),
   message: z.string().max(2000)
 });
 

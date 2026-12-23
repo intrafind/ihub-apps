@@ -16,7 +16,9 @@ import {
   quotePathsOf
 } from '../../../client/src/features/workflows/editor/steps/fieldSchemas';
 import {
+  duplicateStep,
   missingFieldsOf,
+  removeStep,
   updateStep
 } from '../../../client/src/features/workflows/editor/steps/stepListModel';
 import {
@@ -581,9 +583,206 @@ describe('Start and Find documents', () => {
     choose(screen.getByLabelText(/^Where to search/), 'project');
     expect(latest).not.toHaveProperty('search');
     expect(screen.queryByLabelText('Within a picked search')).not.toBeInTheDocument();
-    const project = screen.getByLabelText('The project to search');
-    expect(optionsOf(project)).toHaveLength(2);
-    choose(project, 'input.files');
+    const project = screen.getByLabelText(/^The project to search/);
+    expect(optionsOf(project)).toEqual(['Choose a project…', 'Asked at the start: “files”']);
+    choose(project, 'project:input.files');
     expect(latest.project).toEqual({ ref: 'input.files' });
+  });
+
+  const PLACES = {
+    ...CATALOG,
+    projects: [{ id: 'prj_1', name: 'Rivers' }],
+    profiles: [{ id: 'legal', name: 'Legal' }],
+    loadProfiles: jest.fn()
+  };
+
+  it('searches always the same project, or the one of the file', () => {
+    const { unmount } = render(
+      <Form step={{ kind: 'find-documents', source: 'project' }} catalog={PLACES} />
+    );
+    choose(screen.getByLabelText(/^The project to search/), 'fixed:prj_1');
+    expect(latest.project).toBe('prj_1');
+    expect(screen.getByText(/Every run searches this project/)).toBeInTheDocument();
+    unmount();
+    render(
+      <Form
+        step={{ kind: 'find-documents', source: 'project', project: 'gone' }}
+        catalog={PLACES}
+      />
+    );
+    expect(screen.getByLabelText(/^The project to search/)).toHaveDisplayValue(
+      'gone (not available)'
+    );
+  });
+
+  it('offers a person’s own project in the simple view too', () => {
+    render(
+      <Form
+        simple
+        step={{ kind: 'find-documents', source: 'ifinder', queries: ['x'], profile: 'legal' }}
+        catalog={PLACES}
+      />
+    );
+    choose(screen.getByLabelText('Where should it look?'), 'fixed:prj_1');
+    expect(latest).toMatchObject({ source: 'project', project: 'prj_1', limit: 1000 });
+    expect(latest).not.toHaveProperty('profile');
+    choose(screen.getByLabelText('Where should it look?'), 'words');
+    expect(latest).toMatchObject({ source: 'ifinder', limit: 20 });
+    expect(latest).not.toHaveProperty('project');
+  });
+
+  it('searches in a fixed profile, and leaves the choice out where there is none', () => {
+    const step = { kind: 'find-documents', source: 'ifinder' };
+    const { unmount } = render(<Form step={step} catalog={PLACES} />);
+    expect(PLACES.loadProfiles).toHaveBeenCalled();
+    choose(screen.getByLabelText('Search profile'), 'legal');
+    expect(latest.profile).toBe('legal');
+    choose(screen.getByLabelText(/^Where to search/), 'project');
+    expect(latest).not.toHaveProperty('profile');
+    unmount();
+    render(<Form step={step} />);
+    expect(screen.queryByLabelText('Search profile')).not.toBeInTheDocument();
+  });
+
+  it('searches again for what is missing', () => {
+    render(<Form step={{ kind: 'find-documents', source: 'ifinder' }} />);
+    fireEvent.click(screen.getByLabelText('Search again for what is missing'));
+    expect(latest.refine).toEqual({ maxRounds: 2, judge: expect.stringContaining('topics') });
+    choose(screen.getByLabelText(/^What the model looks for/), '');
+    expect(missingFieldsOf(latest)).toContain('judge');
+    fireEvent.click(screen.getByLabelText('Search again for what is missing'));
+    expect(latest).not.toHaveProperty('refine');
+  });
+});
+
+describe('a For each', () => {
+  const BODY = [
+    { id: 'ask', kind: 'ask-person', parent: 'mine', question: 'Good?', answer: 'confirm' },
+    {
+      id: 'draft',
+      kind: 'agent-step',
+      parent: 'mine',
+      instructions: 'Write',
+      outputSchema: { type: 'object', properties: { gaps: { type: 'array' } } }
+    }
+  ];
+  const loop = { kind: 'for-each', items: 'input.topic' };
+
+  it('has nothing to collect or repeat before a step is inside', () => {
+    render(<Form step={loop} above={[START]} />);
+    expect(screen.getByText(/^Add a step inside first/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Collect from each entry')).not.toBeInTheDocument();
+  });
+
+  it('collects a result of a step inside, down to one field', () => {
+    render(<Form step={loop} above={[START, ...BODY]} />);
+    const collect = screen.getByLabelText('Collect from each entry');
+    expect([...collect.options].map(option => option.value)).toEqual([
+      '',
+      'steps.ask.output.answer',
+      'steps.draft.output.text',
+      'steps.draft.output.data',
+      'steps.draft.output.data.gaps'
+    ]);
+    choose(collect, 'steps.draft.output.data.gaps');
+    expect(latest.collect).toBe('steps.draft.output.data.gaps');
+    choose(collect, '');
+    expect(latest).not.toHaveProperty('collect');
+  });
+
+  it('repeats until a result inside has a value', () => {
+    render(<Form step={loop} above={[START, ...BODY]} />);
+    fireEvent.click(screen.getByLabelText('Repeat the steps inside for each entry'));
+    expect(missingFieldsOf(latest)).toEqual(['until']);
+    choose(screen.getByLabelText(/^At most this many rounds/), '5');
+    choose(screen.getByLabelText(/^This result/), 'steps.ask.output.answer');
+    choose(screen.getByLabelText(/^Value to compare with/), '0');
+    expect(latest.repeat).toEqual({
+      maxRounds: 5,
+      until: { equals: [{ ref: 'steps.ask.output.answer' }, true] }
+    });
+    fireEvent.click(screen.getByLabelText('Repeat the steps inside for each entry'));
+    expect(latest).not.toHaveProperty('repeat');
+  });
+
+  const repeating = body => ({
+    steps: [
+      START,
+      { id: 'mine', ...loop, repeat: { maxRounds: 2, until: { exists: { ref: '' } } } },
+      ...body
+    ]
+  });
+
+  it('offers the round before to the steps inside only while it repeats', () => {
+    const refs = valueChoicesFor(repeating(BODY), 'ask').map(choice => choice.ref);
+    expect(refs).toEqual(
+      expect.arrayContaining(['round', 'previous.draft.output.text', 'previous.ask.output.answer'])
+    );
+    const once = { steps: [START, { id: 'mine', ...loop }, ...BODY] };
+    expect(valueChoicesFor(once, 'ask').some(({ ref }) => /^(round|previous)/.test(ref))).toBe(
+      false
+    );
+  });
+
+  it('keeps repeating, and keeps a step, while the round before is used', () => {
+    const reader = { ...BODY[1], variables: { last: { ref: 'previous.ask.output.answer' } } };
+    const workflow = repeating([BODY[0], reader]);
+    expect(removeStep(workflow, 'ask').error.key).toBe('removeUsed');
+    const copy = duplicateStep(workflow, 'mine').workflow.steps;
+    const copied = copy.find(step => step.kind === 'agent-step' && step.id !== 'draft');
+    const asked = copy.find(step => step.kind === 'ask-person' && step.id !== 'ask');
+    expect(copied.variables.last.ref).toBe(`previous.${asked.id}.output.answer`);
+    render(<Form step={workflow.steps[1]} above={[START, BODY[0], reader]} />);
+    expect(screen.getByLabelText('Repeat the steps inside for each entry')).toBeDisabled();
+  });
+});
+
+describe('how a step runs', () => {
+  it('limits the time and the length of work with a model', () => {
+    render(<Form step={{ kind: 'extract' }} />);
+    choose(screen.getByLabelText('Stop after this many seconds'), '90');
+    choose(screen.getByLabelText('Longest answer, in tokens'), '500');
+    expect(latest.limits).toEqual({ timeoutSeconds: 90, maxTokens: 500 });
+    choose(screen.getByLabelText('Stop after this many seconds'), '');
+    choose(screen.getByLabelText('Longest answer, in tokens'), '');
+    expect(latest).not.toHaveProperty('limits');
+  });
+
+  it('shows a text while it runs, and keeps the condition of a stored one', () => {
+    const when = { exists: { ref: 'input.topic' } };
+    render(
+      <Form step={{ kind: 'action', action: 'jira:create', progress: { message: 'Old', when } }} />
+    );
+    expect(screen.queryByLabelText('Stop after this many seconds')).not.toBeInTheDocument();
+    choose(screen.getByLabelText('Text shown while it runs'), 'New');
+    expect(latest.progress).toEqual({ message: 'New', when });
+    choose(screen.getByLabelText('Text shown while it runs'), '');
+    expect(latest).not.toHaveProperty('progress');
+  });
+});
+
+describe('the tools of a personal Agent step', () => {
+  const personal = { ...CATALOG, personal: true, modelChoice: false };
+  const step = { kind: 'agent-step', instructions: 'Look it up' };
+
+  it('are single actions and named search engines', () => {
+    render(
+      <Form
+        simple
+        step={step}
+        catalog={{ ...personal, webSearchEngines: [{ id: 'brave', name: 'Brave Search' }] }}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Choose tools' }));
+    expect(screen.queryByLabelText(/all actions/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Web search with Brave Search'));
+    fireEvent.click(screen.getByLabelText('Create issue'));
+    expect(latest.tools).toEqual(['brave', 'jira:create']);
+    expect(screen.getByText('Jira: Create issue')).toBeInTheDocument();
+  });
+
+  it('are left out where nothing is allowed', () => {
+    render(<Form simple step={step} catalog={{ ...personal, tools: [], webSearchEngines: [] }} />);
+    expect(screen.queryByTestId('step-tools')).not.toBeInTheDocument();
   });
 });
