@@ -105,7 +105,7 @@ function ApprovalNote({ run, origin, onAnswered }) {
 
 function WaitingForModelNote({ run }) {
   const { t } = useTranslation();
-  return <p className="text-gray-700 dark:text-gray-300">{reasonText(t, run.reason)}</p>;
+  return <p className="text-fg">{reasonText(t, run.reason)}</p>;
 }
 
 function FailedNote({ run }) {
@@ -120,7 +120,7 @@ function CancelledNote({ run }) {
   const auth = useOptionalAuth();
   if (!run.reason?.cause) return null;
   const viewer = { userId: auth?.user?.id, isAdmin: auth?.user?.isAdmin };
-  return <p className="text-gray-700 dark:text-gray-300">{reasonText(t, run.reason, viewer)}</p>;
+  return <p className="text-fg">{reasonText(t, run.reason, viewer)}</p>;
 }
 
 const RUN_NOTES = {
