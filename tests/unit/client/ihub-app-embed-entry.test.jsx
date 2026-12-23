@@ -118,3 +118,35 @@ describe('the path attribute', () => {
     expect(routeFromPathAttribute(value)).toBeNull();
   });
 });
+
+describe('the mode attribute', () => {
+  const { applyModeAttribute } = require('../../../client/src/embed/mode.js');
+  const html = document.documentElement;
+
+  beforeEach(() => {
+    localStorage.clear();
+    delete html.dataset.theme;
+    html.classList.remove('dark');
+  });
+
+  test('dark makes the app dark and is saved', () => {
+    expect(applyModeAttribute('dark')).toBe('dark');
+    expect(html.dataset.theme).toBe('dark');
+    expect(html.classList.contains('dark')).toBe(true);
+    expect(localStorage.getItem('ih-dark-mode')).toBe('dark');
+  });
+
+  test.each([['light'], ['family'], [' Family ']])('%j makes the app light', value => {
+    localStorage.setItem('ih-dark-mode', 'dark');
+    html.classList.add('dark');
+    expect(applyModeAttribute(value)).toBe('light');
+    expect(html.classList.contains('dark')).toBe(false);
+    expect(localStorage.getItem('ih-dark-mode')).toBe('light');
+  });
+
+  test.each([[null], [''], ['night']])('%j keeps the saved choice', value => {
+    localStorage.setItem('ih-dark-mode', 'dark');
+    expect(applyModeAttribute(value)).toBeNull();
+    expect(localStorage.getItem('ih-dark-mode')).toBe('dark');
+  });
+});

@@ -15,6 +15,8 @@ import('@intrafind/ihub-app');
 
 - `api-base` (required): the absolute `http(s)` address of the iHub server, with its base path if it
   has one.
+- `path`: the page of the app to open, such as `/apps/translator`.
+- `mode`: the colour scheme, `light`, `dark` or `auto`. Without it, the user's saved choice.
 - Bundlers (webpack, Vite, Next.js) emit all of the package's chunks and files (fonts, icons, the
   voice-mode files) into the host's build output: nothing to copy, nothing to configure.
 - The iHub server must allow the host page's origin under **Admin → CORS**, and the host page must be
