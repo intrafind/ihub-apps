@@ -61,18 +61,19 @@ export function groupTexts(items, maxTexts = MAX_TEXTS) {
 /** Run a task per item, a few at a time. The first error stops the rest. */
 async function runInParallel(items, task) {
   const queue = [...items];
-  let failed = false;
+  const errors = [];
   const work = async () => {
-    while (queue.length && !failed) {
+    while (queue.length && !errors.length) {
       try {
         await task(queue.shift());
       } catch (error) {
-        failed = true;
-        throw error;
+        errors.push(error);
       }
     }
   };
+  // Calls that already run end first, so that their usage is recorded.
   await Promise.all(Array.from({ length: PARALLEL_CALLS }, work));
+  if (errors.length) throw errors[0];
 }
 
 /** One item per distinct text: the same words get the same translation, and are paid for once. */

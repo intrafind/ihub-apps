@@ -94,6 +94,10 @@ describe('checks', () => {
     assert.equal(rejectionOf('Write to a@b.de', 'Schreiben Sie an [EMAIL_1]'), 'maskedValue');
     assert.equal(rejectionOf('Write to a@b.de', 'Schreiben Sie an [Email 1]'), 'maskedValue');
     assert.equal(rejectionOf('See [Figure 1]', 'Siehe [Abbildung 1]'), null);
+    assert.equal(
+      rejectionOf('Write to a@b.de. See [REDACTED].', 'An [Email 1]. Siehe Abbildung 1.'),
+      'maskedValue'
+    );
     assert.equal(rejectionOf('Field [NAME_1]', 'Feld [NAME_1]'), null);
   });
 
@@ -187,6 +191,23 @@ describe('translating with models that get things wrong', () => {
       code: 'QUOTA_EXCEEDED'
     });
     assert.ok(calls <= 2);
+  });
+
+  it('lets a running call end before it passes the error on', async () => {
+    let started = 0;
+    let ended = 0;
+    const complete = async () => {
+      started += 1;
+      if (started === 1) throw Object.assign(new Error('no quota'), { code: 'QUOTA_EXCEEDED' });
+      await new Promise(resolve => setTimeout(resolve, 20));
+      ended += 1;
+      return '';
+    };
+    const segments = Array.from({ length: 80 }, (_, i) => ({ id: i, slide: i, source: `T ${i}` }));
+    await assert.rejects(translateSegments(segments, { targetLanguage: 'de', complete }), {
+      code: 'QUOTA_EXCEEDED'
+    });
+    assert.deepEqual([started, ended], [2, 1]);
   });
 
   it('counts every text as progress', async () => {
