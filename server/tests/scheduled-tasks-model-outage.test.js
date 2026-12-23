@@ -407,6 +407,7 @@ describe('a restart after an outage', () => {
     assert.equal((await listModelOutages({ repository: watched })).length, 1);
     assert.deepEqual(read, [task.id]);
     assert.notEqual(quiet.id, task.id);
+    assert.equal('lastOutageAt' in tasks.toPublicTask(await repository.getTask(task.id)), false);
 
     let reads = 0;
     const counted = async () => [(reads += 1)];
