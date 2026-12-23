@@ -47,26 +47,54 @@ function lookOf(run) {
   return `${attributes.join(';')}|${children.join('')}`;
 }
 
+/**
+ * Split the texts of runs that stand next to each other where the document
+ * itself holds something that reads like a marker. Such a piece can go across
+ * runs, so it is looked for in the joined text.
+ */
+function splitAtReserved(runs) {
+  const joined = runs.map(({ text }) => text).join('');
+  const reserved = [...joined.matchAll(RESERVED_TEXT)].map(({ index, 0: found }) => ({
+    from: index,
+    to: index + found.length
+  }));
+  const pieces = [];
+  let start = 0;
+  for (const { run, look, text } of runs) {
+    const end = start + text.length;
+    let at = start;
+    for (const { from, to } of reserved) {
+      if (to <= at || from >= end) continue;
+      if (from > at) pieces.push({ run, look, text: joined.slice(at, from) });
+      const stop = Math.min(to, end);
+      pieces.push({ run, look, literal: joined.slice(Math.max(from, at), stop) });
+      at = stop;
+    }
+    if (at < end) pieces.push({ run, look, text: joined.slice(at, end) });
+    start = end;
+  }
+  return pieces;
+}
+
 /** The content of a paragraph in order: texts with a look, and everything else. */
 function piecesOf(paragraph) {
   const pieces = [];
+  let runs = [];
+  const endRuns = () => {
+    pieces.push(...splitAtReserved(runs));
+    runs = [];
+  };
   for (const node of childElements(paragraph)) {
     if (PROPERTIES.has(node.localName)) continue;
     if (node.localName !== 'r' || node.namespaceURI !== NS.a) {
+      endRuns();
       pieces.push({ node });
       continue;
     }
-    const text = firstChild(node, 't')?.textContent ?? '';
-    if (!text) continue;
-    const look = lookOf(node);
-    let at = 0;
-    for (const match of text.matchAll(RESERVED_TEXT)) {
-      if (match.index > at) pieces.push({ run: node, look, text: text.slice(at, match.index) });
-      pieces.push({ run: node, look, literal: match[0] });
-      at = match.index + match[0].length;
-    }
-    if (at < text.length) pieces.push({ run: node, look, text: text.slice(at) });
+    const text = firstChild(node, 't')?.textContent;
+    if (text) runs.push({ run: node, look: lookOf(node), text });
   }
+  endRuns();
   return pieces;
 }
 

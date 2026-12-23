@@ -24,7 +24,7 @@ import {
 } from '../../documents/ooxml/opcPackage.js';
 import { plainText } from '../../../../shared/documentTranslation/markers.js';
 import { compareFit, measureShape, measureTable } from './fit.js';
-import { openPresentation } from './openPresentation.js';
+import { onUploadedFile, openPresentation } from './openPresentation.js';
 import { readParagraph, writeParagraph } from './paragraphs.js';
 import { createDeckStyles, isDrawingText, isInFallback, placeholderOf } from './slideStyles.js';
 
@@ -152,7 +152,11 @@ async function walk(zip, mainPart, visitSlide) {
  *   leftOut: Record<string, number> }>}
  * @throws {TranslationError} For a file that cannot be translated.
  */
-export async function readPptx(bytes) {
+export function readPptx(bytes) {
+  return onUploadedFile(() => readTexts(bytes));
+}
+
+async function readTexts(bytes) {
   const { zip, mainPart } = await openPresentation(bytes);
   const segments = [];
   const leftOut = {};
@@ -183,7 +187,11 @@ export async function readPptx(bytes) {
  * @returns {Promise<{ buffer: Buffer, findings: Array<{ code: string, slide: number, id: number }> }>}
  *   `findings`: where the translation needs more room than there is; `id` is the first text of the box.
  */
-export async function buildPptx(bytes, translations, { language } = {}) {
+export function buildPptx(bytes, translations, { language } = {}) {
+  return onUploadedFile(() => writeTexts(bytes, translations, language));
+}
+
+async function writeTexts(bytes, translations, language) {
   const { zip, mainPart } = await openPresentation(bytes);
   const styles = createDeckStyles(zip, await readXmlPart(zip, mainPart));
   const findings = [];

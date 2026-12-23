@@ -19,6 +19,7 @@ const LINE_TOLERANCE = 0.5;
 /** How much of a text that grows without wrapping grows to the right. */
 const GROWS_RIGHT = { ctr: 0.5, r: 0 };
 
+const sum = values => values.reduce((total, value) => total + value, 0);
 const sizeOf = paragraphs => paragraphs.reduce((max, item) => Math.max(max, item.size), 0);
 
 /**
@@ -58,17 +59,26 @@ export function measureShape(shape, styles) {
 export function measureTable(table, frame, styles) {
   const top = tableTopOf(frame);
   if (top === null) return null;
-  let height = 0;
+  const heights = [];
+  const spanning = [];
   let brokenWords = 0;
-  for (const row of tableRowsOf(table, styles)) {
-    let rowHeight = row.height;
+  for (const [index, row] of tableRowsOf(table, styles).entries()) {
+    heights.push(row.height);
     for (const cell of row.cells) {
-      const need = measureParagraphs(cell.paragraphs, Math.max(1, cell.width));
-      brokenWords += need.brokenWords;
-      if (cell.rows === 1) rowHeight = Math.max(rowHeight, need.height + cell.margin);
+      const text = measureParagraphs(cell.paragraphs, Math.max(1, cell.width));
+      brokenWords += text.brokenWords;
+      const need = text.height + cell.margin;
+      if (cell.rows > 1) spanning.push({ need, from: index, to: index + cell.rows });
+      else heights[index] = Math.max(heights[index], need);
     }
-    height += rowHeight;
   }
+  // A cell over several rows makes the last of them higher when it needs more than all have.
+  for (const { need, from, to } of spanning) {
+    const last = Math.min(to, heights.length) - 1;
+    const have = sum(heights.slice(from, last + 1));
+    heights[last] += Math.max(0, need - have);
+  }
+  const height = sum(heights);
   const slideHeight = styles.slideSize.height / EMU_PER_POINT;
   return {
     over: Math.max(0, top + height - slideHeight),

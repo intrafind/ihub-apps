@@ -326,7 +326,7 @@ Never a file name, a text or a user. "Repaired" and "failed" per model tell the 
 ## 15. Slices
 | PR | Content | Useful because |
 | --- | --- | --- |
-| **1** (today) | Engine for PowerPoint: markers, segments, guards, tagged protocol, batches, checks, repair, fit **findings** (no shrinking), property tests, fake models. Script `scripts/translate-document.mjs in.pptx --to de --model <id>`, which uses the installation's configured models and prints the findings | We can translate real decks and open them in PowerPoint. Go or no-go before any screen. No user sees it: no config, no API |
+| **1** (today) | Engine for PowerPoint: markers, segments, guards, tagged protocol, batches, checks, repair, fit **findings** (no shrinking), property tests, fake models. Script `node scripts/translate-document.mjs in.pptx --to=de --model=<id>`, which uses the installation's configured models and prints the findings | We can translate real decks and open them in PowerPoint. Go or no-go before any screen. No user sees it: no config, no API |
 | 2 | Shrinking and font tables, notes, charts with workbook, SmartArt | The deck is complete |
 | 3 | Store, job, API, feature flag, app type, retention, user deletion, telemetry | Works without a screen, testable end to end |
 | 4 | Screen: upload, progress, findings, edit, download. Walkthrough | **First version for users**, behind the flag |

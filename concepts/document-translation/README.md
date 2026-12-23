@@ -200,6 +200,9 @@ The engine is in `server/services/translation/`. It differs from the engineering
 the paragraph code is `engine/paragraphs.js`, and the last attempt without formatting translates the
 pieces between breaks and fields, so these stay in place.
 
+For slice 3: `LLMClient` saves the body of a request a provider refuses under
+`contents/data/debug`. The script turns this off; the server needs the same for these calls.
+
 Not covered: languages written from right to left (the paragraphs keep their direction).
 
 ## Decisions for the owner

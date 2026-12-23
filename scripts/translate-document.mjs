@@ -13,9 +13,13 @@
  *         [--out=deck.de.pptx] [--dry-run]
  *
  * `--dry-run` reads the file and prints what it holds, without calling a
- * model. The text goes to the chosen model and nowhere else.
+ * model. The text goes to the chosen model and nowhere else: requests a
+ * provider refuses are not saved for diagnosis, as the server would do.
+ *
+ * The calls are recorded in the usage reports without a user, so no personal
+ * limit applies. The script sends no traces or metrics.
  */
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   formatNumber,
@@ -56,8 +60,35 @@ async function loadInstallation() {
   await bootstrapStorage((await loadJson('config/platform.json')) || {});
   await tokenStorage.initializeEncryptionKey({ create: false });
   await configCache.initialize();
-  const { default: llmClient } = await import('../server/services/loop/LLMClient.js');
-  return llmClient;
+  const { LLMClient } = await import('../server/services/loop/LLMClient.js');
+  const { recordLlmCall } = await import('../server/services/usage/usageRecorder.js');
+  const { flushQueue } = await import('../server/services/UsageEventLog.js');
+  const recorded = [];
+  const llmClient = new LLMClient({
+    debugDumps: false,
+    usage: { record: call => recorded.push(recordLlmCall(call)) }
+  });
+  /** Usage is written every few seconds; the command ends before that. */
+  const saveUsage = async () => {
+    await Promise.all(recorded);
+    await flushQueue();
+  };
+  return { llmClient, saveUsage };
+}
+
+const isSameFile = async (a, b) =>
+  (await realpath(a)) === (await realpath(b).catch(() => path.resolve(b)));
+
+/** Write the whole file or nothing. */
+async function writeWhole(file, data) {
+  const partial = `${file}.${process.pid}.part`;
+  try {
+    await writeFile(partial, data);
+    await rename(partial, file);
+  } catch (error) {
+    await rm(partial, { force: true });
+    throw error;
+  }
 }
 
 async function main() {
@@ -83,10 +114,17 @@ async function main() {
   for (const [name, count] of leftOut) console.log(`  ${count} ${LEFT_OUT[name]}`);
   if (flags['dry-run']) return 0;
 
+  const { dir, name } = path.parse(file);
+  const out = flags.out || path.join(dir, `${name}.${flags.to}.pptx`);
+  if (await isSameFile(file, out)) {
+    console.error('--out names the original. Choose another file: the original is never changed.');
+    return 2;
+  }
+
   const { translateSegments } = await import('../server/services/translation/translateSegments.js');
   const { createTranslationCall } =
     await import('../server/services/translation/translationCall.js');
-  const llmClient = await loadInstallation();
+  const { llmClient, saveUsage } = await loadInstallation();
   const model = llmClient.findModel(flags.model);
   if (!model) {
     console.error(`There is no enabled model "${flags.model}".`);
@@ -100,12 +138,9 @@ async function main() {
     styleNote: flags.style,
     complete: createTranslationCall({ llmClient, model, signal: interrupt.signal }),
     onProgress: ({ done, total }) => console.error(`  ${done} of ${total} texts`)
-  });
+  }).finally(saveUsage);
   const built = await buildPptx(bytes, translations, { language: flags.to });
-
-  const { dir, name } = path.parse(file);
-  const out = flags.out || path.join(dir, `${name}.${flags.to}.pptx`);
-  await writeFile(out, built.buffer);
+  await writeWhole(out, built.buffer);
 
   const all = [...findings, ...built.findings].sort((a, b) => a.slide - b.slide || a.id - b.id);
   console.log(`Written: ${out}`);

@@ -184,7 +184,7 @@ function paragraphsOf(body, listStyles, fonts, { fontScale = 1, lineReduction = 
     const chain = [own, ...levels].filter(Boolean);
     const attribute = name => chain.map(item => number(item, name)).find(value => value !== null);
     const child = name => chain.map(item => firstChild(item, name)).find(Boolean);
-    const defaults = levels.map(item => firstChild(item, 'defRPr')).filter(Boolean);
+    const defaults = chain.map(item => firstChild(item, 'defRPr')).filter(Boolean);
 
     const runStyle = props => {
       const sources = [props, ...defaults].filter(Boolean);

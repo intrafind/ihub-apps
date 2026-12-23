@@ -138,10 +138,9 @@ function layOut(paragraph, width) {
     line.size = Math.max(line.size, word.size);
     line.family = word.family;
   }
-  if (line.size || !lines.length) {
-    line.size ||= paragraph.size;
-    lines.push(line);
-  }
+  // Also when it is empty: a break at the end starts a line of its own.
+  line.size ||= paragraph.size;
+  lines.push(line);
   const height = lines.reduce(
     (sum, { size, family }) =>
       sum + (paragraph.linePoints || size * fontOf(family).line * (paragraph.linePercent ?? 1)),

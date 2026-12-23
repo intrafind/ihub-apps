@@ -96,6 +96,15 @@ describe('a paragraph as text with markers', () => {
     assert.equal(node.textContent, 'Schließe </s1> and <g9> <x1/> now');
   });
 
+  it('finds such text also when it goes across runs', () => {
+    const xml = paragraph(run('Text &lt;x'), run('1/&gt; and &lt;/con', ' b="1"'), 'tent&gt; end');
+    const node = translate(xml, source => {
+      assert.doesNotMatch(source, /<\/content>/);
+      return source.replace('Text', 'Ein Text');
+    });
+    assert.equal(node.textContent, 'Ein Text <x1/> and </content> end');
+  });
+
   it('has nothing to translate in numbers and empty paragraphs', () => {
     assert.equal(readParagraph(parse(paragraph('12,400 €'))), null);
     assert.equal(readParagraph(parse('<a:p><a:endParaRPr/></a:p>')), null);
@@ -205,6 +214,16 @@ describe('files that cannot be translated', () => {
   it('says why', async () => {
     await refuses(Buffer.from('d0cf11e0a1b11ae10000', 'hex'), 'TRANSLATION_OLD_OR_PROTECTED');
     await refuses(Buffer.from('hello'), 'TRANSLATION_FILE_DAMAGED');
+    for (const part of [
+      '_rels/.rels',
+      'ppt/slides/slide1.xml',
+      'ppt/slideMasters/slideMaster1.xml'
+    ]) {
+      await refuses(
+        presentation(slides, { extra: { [part]: '<a><b>' } }),
+        'TRANSLATION_FILE_DAMAGED'
+      );
+    }
     await refuses(
       presentation(slides, { extra: { 'ppt/vbaProject.bin': 'x' } }),
       'TRANSLATION_MACROS'
@@ -255,6 +274,19 @@ describe('whether the text still fits', () => {
     assert.deepEqual(await findingsFor(body, LONG), []);
   });
 
+  it('uses the font size a paragraph sets for all of its runs', async () => {
+    const big = `<a:p><a:pPr><a:defRPr sz="4400"/></a:pPr><a:r><a:t>Go</a:t></a:r></a:p>`;
+    const at = [0, 0, 300, 70];
+    const text = 'Jetzt geht es los';
+    assert.deepEqual(await findingsFor(textBox([paragraph('Go')], at), text), []);
+    assert.deepEqual(await findingsFor(textBox([big], at), text), ['textTooLong']);
+  });
+
+  it('counts the empty line after a break at the end', async () => {
+    const box = textBox([paragraph('Go', '<a:br/>', '<a:br/>')], [0, 0, 100, 75]);
+    assert.deepEqual(await findingsFor(box, 'Los geht es jetzt<x1/><x2/>'), ['textTooLong']);
+  });
+
   it('reports a word that is wider than its box', async () => {
     const box = textBox([paragraph('Risk')], [0, 0, 100, 200]);
     assert.deepEqual(await findingsFor(box, 'Risikoeinschätzung'), ['wordTooWide']);
@@ -278,5 +310,14 @@ describe('whether the text still fits', () => {
     const table = `<p:graphicFrame><p:xfrm><a:off x="0" y="${480 * 12700}"/><a:ext cx="${200 * 12700}" cy="${30 * 12700}"/></p:xfrm><a:graphic><a:graphicData><a:tbl><a:tblGrid><a:gridCol w="${200 * 12700}"/></a:tblGrid>${row('Short')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
     assert.deepEqual(await findingsFor(table, 'Kurz'), []);
     assert.deepEqual(await findingsFor(table, LONG), ['textTooLong']);
+    // The same with a cell that goes over two rows.
+    const spanning = table.replace('<a:tc>', '<a:tc rowSpan="2">').replace(
+      '</a:tbl>',
+      `${row('')
+        .replace('<a:tc>', '<a:tc vMerge="1">')
+        .replace(`h="${30 * 12700}"`, 'h="0"')}</a:tbl>`
+    );
+    assert.deepEqual(await findingsFor(spanning, 'Kurz'), []);
+    assert.deepEqual(await findingsFor(spanning, LONG), ['textTooLong']);
   });
 });

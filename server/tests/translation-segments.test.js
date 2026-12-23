@@ -11,7 +11,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { groupTexts, translateSegments } from '../services/translation/translateSegments.js';
 import { createTranslationCall } from '../services/translation/translationCall.js';
-import { parseTranslations } from '../services/translation/protocol.js';
+import { splitUserMessage } from '../services/guardrails/messageParts.js';
+import { buildTranslationMessages, parseTranslations } from '../services/translation/protocol.js';
 import { rejectionOf, warningsOf } from '../services/translation/checks.js';
 import { fakeLlmClient } from './helpers/fakeLlmClient.js';
 
@@ -91,12 +92,15 @@ describe('checks', () => {
       'tooLong'
     );
     assert.equal(rejectionOf('Write to a@b.de', 'Schreiben Sie an [EMAIL_1]'), 'maskedValue');
+    assert.equal(rejectionOf('Write to a@b.de', 'Schreiben Sie an [Email 1]'), 'maskedValue');
+    assert.equal(rejectionOf('See [Figure 1]', 'Siehe [Abbildung 1]'), null);
     assert.equal(rejectionOf('Field [NAME_1]', 'Feld [NAME_1]'), null);
   });
 
   it('points at what a person should look at', () => {
     assert.deepEqual(warningsOf('1,000.5 kg', '1.000,5 kg'), []);
-    assert.deepEqual(warningsOf('15 days', '51 Tage'), []);
+    assert.deepEqual(warningsOf('15 days', '51 Tage'), ['numbersDiffer']);
+    assert.deepEqual(warningsOf('On 3/1/2027 at 2:30', 'Am 1.3.2027 um 2.30'), []);
     assert.deepEqual(warningsOf('15 days', '16 Tage'), ['numbersDiffer']);
     assert.deepEqual(warningsOf('See https://a.de/x.', 'Siehe https://a.de/y.'), [
       'addressDiffers'
@@ -131,7 +135,7 @@ describe('translating with models that get things wrong', () => {
     const { translations, findings } = await translate(segmentsOf('one', 'two', 'three'), model);
     assert.equal(translations.get(2), 'twox');
     assert.equal(model.calls.length, 2);
-    assert.match(model.calls[1][1].content, /<s1>two<\/s1>$/);
+    assert.match(model.calls[1][1].content, /Texts to translate:\n<s1>two<\/s1>\n<\/content>$/);
     assert.deepEqual(findings, []);
   });
 
@@ -194,6 +198,33 @@ describe('translating with models that get things wrong', () => {
 });
 
 describe('the call to the model', () => {
+  it('sends the texts as a document, for the guardrails of attached files', () => {
+    const [{ content }] = buildTranslationMessages({
+      texts: ['Hello'],
+      before: 'Title',
+      targetLanguage: 'de'
+    }).slice(-1);
+    const { userMessage, attachments } = splitUserMessage(content);
+    assert.match(attachments, /Title[\s\S]*<s1>Hello<\/s1>/);
+    assert.doesNotMatch(userMessage, /Title|Hello/);
+  });
+
+  it('stops when a guardrail held the answer back', async () => {
+    const llmClient = fakeLlmClient(async () => ({ content: 'No.', finishReason: 'guardrail' }));
+    const complete = createTranslationCall({ llmClient, model: { id: 'm' } });
+    await assert.rejects(complete({ messages: [], sourceTokens: 1 }), {
+      code: 'TRANSLATION_BLOCKED'
+    });
+  });
+
+  it('leaves room for the question in a small context window', async () => {
+    let sent;
+    const llmClient = fakeLlmClient(async params => ((sent = params), { content: '' }));
+    const complete = createTranslationCall({ llmClient, model: { id: 'm', contextWindow: 4096 } });
+    await complete({ messages: [], sourceTokens: 1500 });
+    assert.equal(sent.options.maxTokens, 2048);
+  });
+
   it('leaves no run behind, keeps guardrails on, and stays within the model', async () => {
     let sent;
     const llmClient = fakeLlmClient(async params => {

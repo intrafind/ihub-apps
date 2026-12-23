@@ -13,6 +13,24 @@ const STRICT_OFFICE_DOCUMENT =
   'http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument'; // NOSONAR — a name, never requested
 
 /**
+ * Run work on an uploaded file. A part that cannot be read, wherever it is
+ * noticed, means the file is damaged.
+ *
+ * @template T
+ * @param {() => Promise<T>} work
+ * @returns {Promise<T>}
+ */
+export async function onUploadedFile(work) {
+  try {
+    return await work();
+  } catch (error) {
+    // `ParseError`: the XML parser's own, for XML it cannot recover from.
+    if (!(error instanceof PackageError) && error?.name !== 'ParseError') throw error;
+    throw new TranslationError('TRANSLATION_FILE_DAMAGED', error.message, { cause: error });
+  }
+}
+
+/**
  * Open an uploaded PowerPoint file, or say in a code why it cannot be
  * translated. Runs before any model is called.
  *
@@ -27,13 +45,7 @@ export async function openPresentation(bytes) {
       'The file is in the old PowerPoint format or protected with a password. Open it in PowerPoint, remove the password, save it as .pptx and try again.'
     );
   }
-  let zip;
-  try {
-    zip = await openPackage(bytes);
-  } catch (error) {
-    if (!(error instanceof PackageError)) throw error;
-    throw new TranslationError('TRANSLATION_FILE_DAMAGED', error.message);
-  }
+  const zip = await openPackage(bytes);
   if (Object.keys(zip.files).some(name => /vbaProject\.bin$/i.test(name))) {
     throw new TranslationError(
       'TRANSLATION_MACROS',

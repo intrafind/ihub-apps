@@ -113,10 +113,10 @@ The values belong in `server/services/limits/limitCatalog.js`, so the page, the 
 ```json
 {
   "documentTranslation": {
-    "retentionHours": 72,
+    "retentionHours": 168,
     "maxJobMinutes": 120,
-    "maxConcurrentJobs": 2,
-    "callsPerJob": 3
+    "maxConcurrentJobs": 4,
+    "callsPerJob": 2
   },
   "ssl": { "ignoreInvalidCertificates": true, "domainWhitelist": ["renderer.example.internal"] }
 }

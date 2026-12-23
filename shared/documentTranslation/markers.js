@@ -18,11 +18,11 @@
 const MARKER = /<g(\d+)>|<\/g(\d+)>|<x(\d+)\/>/g;
 
 /**
- * Anything that reads like a marker or like the tag around a text
- * (`<s17>`). A document that contains such text itself must not be able to
+ * Anything that reads like a marker, like the tag around a text (`<s17>`) or
+ * like the block around all of them (`<content …>`). A document that contains such text itself must not be able to
  * close a tag, so the reader turns these pieces into `<x…/>` markers.
  */
-export const RESERVED_TEXT = /<\/?[gsx]\d+\s*\/?>/gi;
+export const RESERVED_TEXT = /<\/?(?:[gsx]\d+\s*\/?|content(?=[\s>])[^<>]*)>/gi;
 
 /**
  * Split a text into plain pieces and markers, in order.

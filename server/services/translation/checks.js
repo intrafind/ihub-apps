@@ -25,7 +25,14 @@ const UNCHANGED_MIN_WORDS = 4;
 const isAddress = word => /^https?:\/\//i.test(word) || /^[^@]+@[^@]+\.[^@.]+$/.test(word);
 const inOrder = list => list.sort((a, b) => a.localeCompare(b));
 
-const digitsOf = text => inOrder(text.match(/\p{Nd}/gu) || []).join('');
+/** The groups of digits in a text, whatever stands between them. */
+const digitGroupsOf = text => inOrder(text.match(/\p{Nd}+/gu) || []).join(' ');
+/** The same with the separators inside a number removed: `1,000.5` and `1.000,5` are one number. */
+const numbersOf = text =>
+  digitGroupsOf(text.replace(/(?<=\p{Nd})[.,'’\u00A0\u202F](?=\p{Nd})/gu, ''));
+/** The same numbers. Either reading may match: dates and thousands use the same separators. */
+const sameNumbers = (from, to) =>
+  digitGroupsOf(from) === digitGroupsOf(to) || numbersOf(from) === numbersOf(to);
 /** Web and e-mail addresses, without the punctuation of the sentence around them. */
 const addressesOf = text =>
   inOrder(
@@ -57,10 +64,8 @@ export function rejectionOf(source, target) {
   }
   if (words.length > plainText(source).length * MAX_GROWTH + GROWTH_ALLOWANCE) return 'tooLong';
   // A masked value that was not put back would reach the file as `[EMAIL_1]`.
-  const known = new Set(placeholderTokens(source));
-  if (/\[[A-Z_]+\d+\]/.test(target) && placeholderTokens(target).some(token => !known.has(token))) {
-    return 'maskedValue';
-  }
+  // Counted, not compared: `[Figure 1]` may become `[Abbildung 1]`.
+  if (placeholderTokens(target).length > placeholderTokens(source).length) return 'maskedValue';
   return null;
 }
 
@@ -75,7 +80,7 @@ export function warningsOf(source, target) {
   const from = plainText(source);
   const to = plainText(target);
   const warnings = [];
-  if (digitsOf(from) !== digitsOf(to)) warnings.push('numbersDiffer');
+  if (!sameNumbers(from, to)) warnings.push('numbersDiffer');
   if (addressesOf(from).join(' ') !== addressesOf(to).join(' ')) warnings.push('addressDiffers');
   if (from === to && from.split(' ').length >= UNCHANGED_MIN_WORDS) warnings.push('unchanged');
   return warnings;
