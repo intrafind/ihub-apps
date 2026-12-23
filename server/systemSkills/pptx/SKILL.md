@@ -4,7 +4,7 @@ description: Create PowerPoint presentations (.pptx) on demand — pitch decks, 
 metadata:
   author: IntraFind
   version: '1.9'
-allowed-tools: create_pptx restyle_pptx edit_pptx view_pdf_pages
+allowed-tools: create_pptx restyle_pptx edit_pptx view_pdf_pages view_slides
 ---
 
 # Creating presentations
@@ -110,7 +110,8 @@ This slide follows the pattern:
 2. **Pick the form for each slide** from what it says (see the table above), and fill the parts: kicker, takeaway title, lead, the form, a conclusion where it helps.
 3. **Write the slides** as a JSON array and call `create_pptx` with `filename`, `title`, `language` (`en-US`, `de-DE`, …) and `slides`.
 4. **Read the `warnings`** and fix every one with `edit_pptx`: text that does not fit, a field that was left out, unfinished text, slides with the same title, a long run of bullet slides.
-5. **Answer briefly**: the file name, the number of slides, the storyline in a sentence. No link: the chat shows a download card.
+5. **Look at your slides** when `view_slides` is offered: call it with the file name and `slides: "1-4"`, then `"5-8"` and so on. Correct with `edit_pptx` what you see: text that is cut off or overlaps, crowded slides, boxes that are mostly empty, a run of slides that look alike. Then look at the changed slides again. Stop after two rounds of corrections, or as soon as nothing serious is left. If the tool fails, go on without it.
+6. **Answer briefly**: the file name, the number of slides, the storyline in a sentence. No link: the chat shows a download card.
 
 ## Changing a deck: `edit_pptx`
 

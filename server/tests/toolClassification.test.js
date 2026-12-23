@@ -133,6 +133,7 @@ const SYSTEM_SKILL = {
   restyle_pptx: ['write', 'creates a changed version of a file of the chat'],
   edit_pptx: ['write', 'creates a changed version of a file of the chat'],
   view_pdf_pages: ['read', 'renders pages of a PDF the chat already holds as an image'],
+  view_slides: ['read', 'renders slides of a file the chat already holds as an image'],
   create_xlsx: ['write', 'creates a file of the chat'],
   edit_xlsx: ['write', 'creates a changed version of a file of the chat'],
   create_web_artifact: ['write', 'creates a web page of the chat'],
@@ -322,7 +323,15 @@ describe('the shipped definitions as the tool list carries them', () => {
 });
 
 describe('the tools the server builds in code declare their side effect', () => {
-  it('every system-skill tool declares the value of the table', () => {
+  it('every system-skill tool declares the value of the table', t => {
+    // `view_slides` is offered only with a service that converts Office files.
+    const before = configCache.get('config/integrations.json')?.data;
+    configCache.setCacheEntry('config/integrations.json', {
+      installed: [{ id: 'pdf', definition: 'com.intrafind/pdf-conversion', enabled: true }]
+    });
+    t.after(() =>
+      configCache.setCacheEntry('config/integrations.json', before || { installed: [] })
+    );
     const tools = systemSkillToolsFor(
       [{ name: 'all', isSystem: true, providedTools: [...SYSTEM_SKILL_TOOL_IDS] }],
       { language: 'en', model: { supportsImages: true } }
