@@ -506,7 +506,8 @@ To turn it on:
 3. In a guardrail, set **Check in the browser** to **Test mode** or **Active** and tick **Also find
    names and addresses in the browser** (`browser.model`).
 
-The browser finds names and addresses only. A guardrail with an entity model looks in the browser for
+The browser finds names and addresses only, and of these only what its model knows: an own model
+that knows no addresses finds none in the browser. A guardrail with an entity model looks in the browser for
 those of the two that it looks for on the server; the other kinds are checked on the server. A
 guardrail without one looks for names and addresses in the browser only, where people can get around
 it. Add an entity model under **How to detect** to check them on the server too.
