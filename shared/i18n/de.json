@@ -5935,7 +5935,9 @@
         "directory": "Verzeichnis",
         "browseBase": "Browse-Basis",
         "account": "Konto",
-        "noSources": "keine"
+        "noSources": "keine",
+        "ownMailbox": "Eigenes Postfach",
+        "sharedMailboxes": "Freigegebene Postfächer"
       },
       "groups": {
         "clients": {

@@ -1,0 +1,547 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Outlook mail through Microsoft Graph, as the signed-in user: list, search
+ * and read messages, set categories, save drafts. It never sends: no method
+ * calls a send endpoint, and the sign-in never asks for `Mail.Send`.
+ *
+ * A mailbox is the person's own (`me`) or a shared mailbox the admin listed on
+ * the installation. For a shared one Exchange decides: the person needs access
+ * to it there.
+ *
+ * Log lines carry the HTTP status and Graph's error code only, never an
+ * address, a message id, a query or Graph's message text.
+ *
+ * @module services/integrations/OutlookMailService
+ */
+import { htmlToText } from 'html-to-text';
+import { httpFetch } from '../../utils/httpConfig.js';
+import logger from '../../utils/logger.js';
+import credentialService from '../CredentialService.js';
+import { createFixedEndpointStrategy } from './auth/strategies/fixedEndpoint.js';
+import { getIntegrationConnectionService } from './auth/IntegrationConnectionService.js';
+import {
+  INTEGRATION_AUTH_REASONS,
+  IntegrationAuthRequiredError
+} from './auth/integrationAuthRequired.js';
+import {
+  OWN_MAILBOX,
+  getOutlookMailInstallation,
+  mailScopeOf,
+  mailboxesOf,
+  outlookMailConfigFromInstance,
+  outlookMailScopes
+} from './outlookMailConfig.js';
+
+const COMPONENT = 'OutlookMailService';
+const LOGIN_BASE = 'https://login.microsoftonline.com';
+const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
+const REQUEST_TIMEOUT_MS = 30_000;
+
+export const MAX_MESSAGES = 50;
+const DEFAULT_MESSAGES = 20;
+/** The longest body text handed to a model or a workflow step. */
+export const MAX_BODY_CHARS = 50_000;
+const MAX_RECIPIENTS = 50;
+const MAX_CATEGORIES = 25;
+
+/** Well-known folder names Graph takes in a path. */
+export const MAIL_FOLDERS = Object.freeze(['inbox', 'archive', 'sentitems', 'drafts']);
+
+const LIST_FIELDS =
+  'id,conversationId,subject,from,toRecipients,receivedDateTime,isRead,hasAttachments,categories,importance,bodyPreview,webLink';
+const READ_FIELDS = `${LIST_FIELDS},ccRecipients,replyTo,body`;
+
+/** Outlook item ids are base64 with `+` and `/` written as `-` and `_`, ending in `=`. */
+const MESSAGE_ID = /^[A-Za-z0-9_\-+/=]{10,1024}$/;
+const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
+
+/** A failure the person or the model can act on; the message is safe to show. */
+export class OutlookMailError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'OutlookMailError';
+    this.code = code;
+  }
+}
+
+const invalid = message => new OutlookMailError('INVALID_ARGUMENT', message);
+
+/** `Name <address>`, or whichever of the two is there. */
+function personOf(recipient) {
+  const { name, address } = recipient?.emailAddress || {};
+  if (name && address && name !== address) return `${name} <${address}>`;
+  return address || name || '';
+}
+
+const peopleOf = list => (Array.isArray(list) ? list.map(personOf).filter(Boolean) : []);
+
+/** A message as the list and the search return it. */
+function summaryOf(message) {
+  return {
+    id: message.id,
+    conversationId: message.conversationId,
+    subject: message.subject || '',
+    from: personOf(message.from),
+    to: peopleOf(message.toRecipients),
+    receivedAt: message.receivedDateTime,
+    isRead: message.isRead === true,
+    hasAttachments: message.hasAttachments === true,
+    importance: message.importance,
+    categories: message.categories || [],
+    preview: message.bodyPreview || '',
+    webLink: message.webLink
+  };
+}
+
+/** A body as plain text: Graph converts it when asked, an HTML one is converted here. */
+function bodyTextOf(body) {
+  const content = String(body?.content || '');
+  if (String(body?.contentType).toLowerCase() !== 'html') return content.trim();
+  return htmlToText(content, {
+    wordwrap: false,
+    selectors: [
+      { selector: 'img', format: 'skip' },
+      { selector: 'a', options: { ignoreHref: true } }
+    ]
+  }).trim();
+}
+
+/**
+ * Plain text as the HTML of a mail: escaped, blank lines become paragraphs.
+ *
+ * @param {string} text
+ * @returns {string}
+ *
+ * @example
+ * htmlOfText('Hello\n\nA < B'); // '<p>Hello</p><p>A &lt; B</p>'
+ */
+export function htmlOfText(text) {
+  const escaped = String(text)
+    .replace(/\r\n?/g, '\n')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+  return escaped
+    .split(/\n{2,}/)
+    .map(paragraph => paragraph.trim())
+    .filter(Boolean)
+    .map(paragraph => `<p>${paragraph.replace(/\n/g, '<br>')}</p>`)
+    .join('');
+}
+
+/**
+ * The body of a reply draft: the answer above the quoted mail that Outlook put
+ * into the draft.
+ *
+ * @param {{contentType?: string, content?: string}|undefined} quoted
+ * @param {string} answer - Plain text
+ * @returns {{contentType: string, content: string}}
+ */
+export function replyBody(quoted, answer) {
+  const content = String(quoted?.content || '');
+  if (String(quoted?.contentType).toLowerCase() === 'text') {
+    return { contentType: 'text', content: `${answer}\n\n${content}` };
+  }
+  const html = htmlOfText(answer);
+  const bodyTag = /<body\b[^>]*>/i.exec(content);
+  const at = bodyTag ? bodyTag.index + bodyTag[0].length : 0;
+  return { contentType: 'html', content: `${content.slice(0, at)}${html}${content.slice(at)}` };
+}
+
+/** A granted or required scope in one spelling: without Graph's URL prefix, in lower case. */
+const normalScope = scope =>
+  String(scope)
+    .toLowerCase()
+    .replace(/^https:\/\/graph\.microsoft\.com\//, '');
+
+/**
+ * Whether the granted scopes cover the one that is needed: writing covers
+ * reading, shared covers the own mailbox.
+ *
+ * @param {string[]} granted
+ * @param {string} required
+ * @returns {boolean}
+ */
+export function coversMailScope(granted, required) {
+  const have = new Set(granted.map(normalScope));
+  const [, access, shared] = normalScope(required).split('.');
+  const accesses = access === 'read' ? ['read', 'readwrite'] : ['readwrite'];
+  const suffixes = shared ? ['.shared'] : ['', '.shared'];
+  return accesses.some(a => suffixes.some(s => have.has(`mail.${a}${s}`)));
+}
+
+function limitOf(value) {
+  if (value === undefined || value === null || value === '') return DEFAULT_MESSAGES;
+  const limit = Number(value);
+  if (!Number.isInteger(limit) || limit < 1) throw invalid('limit must be a whole number from 1');
+  return Math.min(limit, MAX_MESSAGES);
+}
+
+function messageIdOf(value) {
+  const id = typeof value === 'string' ? value.trim() : '';
+  if (!MESSAGE_ID.test(id)) throw invalid('messageId is not the id of a message');
+  return encodeURIComponent(id);
+}
+
+function requiredText(value, name) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) throw invalid(`${name} is empty`);
+  return text;
+}
+
+/** Recipients as Graph takes them; refuses what is no address. */
+function recipientsOf(value, name) {
+  const list = value === undefined || value === null ? [] : [].concat(value);
+  if (list.length > MAX_RECIPIENTS)
+    throw invalid(`${name} has more than ${MAX_RECIPIENTS} entries`);
+  return list.map(entry => {
+    const address = typeof entry === 'string' ? entry.trim() : '';
+    if (!EMAIL.test(address)) throw invalid(`${name} holds an entry that is no e-mail address`);
+    return { emailAddress: { address } };
+  });
+}
+
+/** What a failed Graph answer means to the caller. */
+function graphFailure(status, shared) {
+  if (status === 401) {
+    return new OutlookMailError('SIGN_IN_REFUSED', 'Microsoft refused the sign-in');
+  }
+  if (status === 403 || (status === 404 && shared)) {
+    return new OutlookMailError(
+      'MAIL_ACCESS_DENIED',
+      shared
+        ? 'The mail or the shared mailbox was not found, or this account has no access to the mailbox in Exchange'
+        : 'Microsoft does not allow this account to do this in the mailbox'
+    );
+  }
+  if (status === 404) {
+    return new OutlookMailError(
+      'MAIL_NOT_FOUND',
+      'The mail was not found; it may have been deleted'
+    );
+  }
+  if (status === 429) {
+    return new OutlookMailError('MAIL_BUSY', 'Microsoft asks to wait before the next request');
+  }
+  return new OutlookMailError('MAIL_REQUEST_FAILED', `Outlook could not do this (HTTP ${status})`);
+}
+
+class OutlookMailService {
+  _config(installationId) {
+    const cfg = outlookMailConfigFromInstance(getOutlookMailInstallation(installationId));
+    if (!cfg?.enabled) {
+      throw new OutlookMailError('MAIL_NOT_AVAILABLE', 'This mail integration is not available');
+    }
+    return cfg;
+  }
+
+  /**
+   * The tenant's Microsoft identity platform for the shared OAuth client. The
+   * scopes go along on every refresh, so a token never carries more than the
+   * installation allows now.
+   *
+   * @param {string} installationId
+   * @returns {import('./auth/OAuthUserClient.js').OAuthStrategy}
+   */
+  oauthStrategy(installationId) {
+    const cfg = this._config(installationId);
+    const scopes = outlookMailScopes(cfg);
+    const tenant = encodeURIComponent(cfg.tenantId);
+    const base = `${LOGIN_BASE}/${tenant}/oauth2/v2.0`;
+    return createFixedEndpointStrategy({
+      id: `fixed:outlook-mail:${installationId}`,
+      issuer: `${LOGIN_BASE}/${tenant}/v2.0`,
+      authorizationEndpoint: `${base}/authorize`,
+      tokenEndpoint: `${base}/token`,
+      clientId: cfg.clientId,
+      clientSecret: () => credentialService.resolveSecret(cfg.clientSecretRef),
+      scopes,
+      extraAuthorizationParams: { response_mode: 'query', prompt: 'select_account' },
+      extraRefreshParams: { scope: scopes.join(' ') }
+    });
+  }
+
+  /**
+   * The user's usable connection, or the "connect first" error: not connected,
+   * expired, or connected before the installation needed more rights.
+   */
+  async _requireConnection(cfg, user) {
+    const service = getIntegrationConnectionService();
+    const principal = { type: 'user', id: user?.id ? String(user.id) : 'anonymous' };
+    const resolved = await service.resolve(principal, cfg.id);
+    if (!resolved.ok) throw resolved.error;
+    const granted = resolved.connection?.scopesGranted || [];
+    const required = mailScopeOf(cfg);
+    if (granted.length > 0 && !coversMailScope(granted, required)) {
+      throw new IntegrationAuthRequiredError({
+        integration: cfg.id,
+        reason: INTEGRATION_AUTH_REASONS.INSUFFICIENT_SCOPE,
+        message: 'Outlook mail needs more permissions. Please reconnect your account.',
+        scopes: outlookMailScopes(cfg)
+      });
+    }
+    return principal.id;
+  }
+
+  /**
+   * One Graph call as the user. A 401 refreshes the token and tries once more.
+   *
+   * @returns {Promise<Object|null>} the JSON answer, null without content
+   */
+  async _graph(installationId, userId, path, { method = 'GET', body, shared, signal } = {}) {
+    const connections = getIntegrationConnectionService();
+    let tokens = await connections.getUserTokens({ installationId, userId });
+    for (let attempt = 0; ; attempt += 1) {
+      const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+      let response;
+      try {
+        response = await httpFetch(`${GRAPH_BASE}${path}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            Accept: 'application/json',
+            // Ids that survive a move to another folder.
+            Prefer:
+              method === 'GET'
+                ? 'IdType="ImmutableId", outlook.body-content-type="text"'
+                : 'IdType="ImmutableId"',
+            ...(body ? { 'Content-Type': 'application/json' } : {})
+          },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+        });
+      } catch {
+        if (signal?.aborted) throw new OutlookMailError('CANCELLED', 'The call was stopped');
+        logger.warn('Outlook mail request got no answer', { component: COMPONENT, installationId });
+        throw new OutlookMailError('MAIL_UNREACHABLE', 'Microsoft Graph could not be reached');
+      }
+      if (response.ok) return response.status === 204 ? null : response.json();
+      if (response.status === 401 && attempt === 0) {
+        tokens = await connections.getUserTokens({
+          installationId,
+          userId,
+          forceRefresh: true,
+          usedAccessToken: tokens.accessToken
+        });
+        continue;
+      }
+      const answer = await response.json().catch(() => ({}));
+      const graphCode = answer?.error?.code;
+      logger.warn('Outlook mail request failed', {
+        component: COMPONENT,
+        installationId,
+        status: response.status,
+        code: /^[A-Za-z]{1,64}$/.test(graphCode) ? graphCode : undefined
+      });
+      if (response.status === 401) {
+        throw new IntegrationAuthRequiredError({
+          integration: installationId,
+          reason: INTEGRATION_AUTH_REASONS.EXPIRED,
+          message: 'Outlook mail authentication expired. Please reconnect your account.'
+        });
+      }
+      throw graphFailure(response.status, shared);
+    }
+  }
+
+  /**
+   * The caller for one mailbox: checks the mailbox against the installation's
+   * list and the user's connection, once per action.
+   *
+   * @param {Object} params
+   * @param {string} params.installationId
+   * @param {Object} params.user
+   * @param {string} [params.mailbox] - `me` or a listed address; the first offered one by default
+   * @param {boolean} [params.write]
+   * @param {AbortSignal} [params.signal]
+   * @returns {Promise<{mailbox: string, call: (path: string, options?: Object) => Promise<Object|null>}>}
+   */
+  async _open({ installationId, user, mailbox, write = false, signal }) {
+    const cfg = this._config(installationId);
+    const offered = mailboxesOf(cfg);
+    const wanted = (typeof mailbox === 'string' && mailbox.trim().toLowerCase()) || offered[0];
+    if (!wanted || !offered.includes(wanted)) {
+      throw new OutlookMailError(
+        'MAILBOX_NOT_ALLOWED',
+        'This mailbox is not one the administrator allows for this integration'
+      );
+    }
+    if (write && !cfg.write) {
+      throw new OutlookMailError(
+        'MAIL_READ_ONLY',
+        'The administrator allows reading mail only, no categories and no drafts'
+      );
+    }
+    const userId = await this._requireConnection(cfg, user);
+    const shared = wanted !== OWN_MAILBOX;
+    const root = shared ? `/users/${encodeURIComponent(wanted)}` : '/me';
+    return {
+      mailbox: wanted,
+      call: (path, options = {}) =>
+        this._graph(installationId, userId, `${root}${path}`, { ...options, shared, signal })
+    };
+  }
+
+  /** The newest messages of a folder. */
+  async listMessages({ folder = 'inbox', unreadOnly = false, since, from, limit, ...where }) {
+    if (!MAIL_FOLDERS.includes(folder)) {
+      throw invalid(`folder must be one of ${MAIL_FOLDERS.join(', ')}`);
+    }
+    const start = since ? new Date(since) : new Date(0);
+    if (Number.isNaN(start.getTime())) throw invalid('since is not a date');
+    // Graph wants the sorted property first in the filter.
+    const filters = [`receivedDateTime ge ${start.toISOString()}`];
+    if (unreadOnly === true) filters.push('isRead eq false');
+    if (from) {
+      const address = String(from).trim();
+      if (!EMAIL.test(address)) throw invalid('from is not an e-mail address');
+      filters.push(`from/emailAddress/address eq '${address.replace(/'/g, "''")}'`);
+    }
+    const query = new URLSearchParams({
+      $filter: filters.join(' and '),
+      $orderby: 'receivedDateTime desc',
+      $select: LIST_FIELDS,
+      $top: String(limitOf(limit))
+    });
+    const { mailbox, call } = await this._open(where);
+    const answer = await call(`/mailFolders/${folder}/messages?${query}`);
+    const messages = (answer?.value || []).map(summaryOf);
+    return { mailbox, messages, more: Boolean(answer?.['@odata.nextLink']) };
+  }
+
+  /** Messages that match words, in the whole mailbox; Graph sorts them by date. */
+  async searchMessages({ query: words, limit, ...where }) {
+    const search = requiredText(words, 'query').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const query = new URLSearchParams({
+      $search: `"${search}"`,
+      $select: LIST_FIELDS,
+      $top: String(limitOf(limit))
+    });
+    const { mailbox, call } = await this._open(where);
+    const answer = await call(`/messages?${query}`);
+    const messages = (answer?.value || []).map(summaryOf);
+    return { mailbox, messages, more: Boolean(answer?.['@odata.nextLink']) };
+  }
+
+  /** One message with its text and the names of its attachments. */
+  async readMessage({ messageId, ...where }) {
+    const id = messageIdOf(messageId);
+    const { mailbox, call } = await this._open(where);
+    const message = await call(`/messages/${id}?$select=${READ_FIELDS}`);
+    const text = bodyTextOf(message.body);
+    let attachments = [];
+    if (message.hasAttachments) {
+      const answer = await call(
+        `/messages/${id}/attachments?$select=id,name,contentType,size,isInline`
+      );
+      attachments = (answer?.value || [])
+        .filter(file => !file.isInline)
+        .map(({ name, contentType, size }) => ({ name, contentType, size }));
+    }
+    const { preview: _preview, ...summary } = summaryOf(message);
+    return {
+      mailbox,
+      ...summary,
+      cc: peopleOf(message.ccRecipients),
+      replyTo: peopleOf(message.replyTo),
+      text: text.slice(0, MAX_BODY_CHARS),
+      ...(text.length > MAX_BODY_CHARS ? { textCut: true } : {}),
+      attachments
+    };
+  }
+
+  /** Set a message's categories: added to those it has, or in their place. */
+  async setCategories({ messageId, categories, replace = false, markAsRead = false, ...where }) {
+    const id = messageIdOf(messageId);
+    const wanted = [
+      ...new Set([].concat(categories ?? []).map(c => (typeof c === 'string' ? c.trim() : '')))
+    ].filter(Boolean);
+    if (wanted.length === 0 && replace !== true) throw invalid('categories is empty');
+    if (wanted.length > MAX_CATEGORIES || wanted.some(c => c.length > 255)) {
+      throw invalid(`At most ${MAX_CATEGORIES} categories of 255 characters`);
+    }
+    const { mailbox, call } = await this._open({ ...where, write: true });
+    let next = wanted;
+    if (replace !== true) {
+      const current = await call(`/messages/${id}?$select=categories`);
+      next = [...new Set([...(current?.categories || []), ...wanted])];
+    }
+    const message = await call(`/messages/${id}`, {
+      method: 'PATCH',
+      body: { categories: next, ...(markAsRead === true ? { isRead: true } : {}) }
+    });
+    return {
+      mailbox,
+      id: message?.id ?? messageId,
+      categories: message?.categories ?? next,
+      isRead: message?.isRead
+    };
+  }
+
+  /**
+   * Save an answer to a message as a draft in the mailbox of that message.
+   * Outlook creates the draft with the quoted mail; the answer goes above it.
+   * When the answer cannot be written, the empty draft is deleted again.
+   */
+  async createReplyDraft({ messageId, text, replyAll = false, ...where }) {
+    const id = messageIdOf(messageId);
+    const answer = requiredText(text, 'text');
+    const { mailbox, call } = await this._open({ ...where, write: true });
+    const draft = await call(
+      `/messages/${id}/${replyAll === true ? 'createReplyAll' : 'createReply'}`,
+      { method: 'POST' }
+    );
+    const draftPath = `/messages/${encodeURIComponent(draft.id)}`;
+    let saved;
+    try {
+      saved = await call(draftPath, {
+        method: 'PATCH',
+        body: { body: replyBody(draft.body, answer) }
+      });
+    } catch (error) {
+      await call(draftPath, { method: 'DELETE' }).catch(() => {});
+      throw error;
+    }
+    return draftResult(mailbox, { ...draft, ...saved });
+  }
+
+  /** Save a new mail as a draft. */
+  async createDraft({ to, cc, subject, text, ...where }) {
+    const message = {
+      subject: requiredText(subject, 'subject'),
+      body: { contentType: 'html', content: htmlOfText(requiredText(text, 'text')) },
+      toRecipients: recipientsOf(to, 'to'),
+      ccRecipients: recipientsOf(cc, 'cc')
+    };
+    const { mailbox, call } = await this._open({ ...where, write: true });
+    return draftResult(mailbox, await call('/messages', { method: 'POST', body: message }));
+  }
+
+  /** The Microsoft account a connection belongs to, for "Connected as …". */
+  async getAccountLabel(userId, installationId) {
+    const me = await this._graph(
+      installationId,
+      userId,
+      '/me?$select=displayName,mail,userPrincipalName'
+    );
+    return me?.mail || me?.userPrincipalName || me?.displayName || null;
+  }
+}
+
+/** What a saved draft returns: where it is and whom it is addressed to. */
+function draftResult(mailbox, draft) {
+  return {
+    mailbox,
+    draftId: draft.id,
+    subject: draft.subject || '',
+    to: peopleOf(draft.toRecipients),
+    cc: peopleOf(draft.ccRecipients),
+    webLink: draft.webLink,
+    sent: false
+  };
+}
+
+export default new OutlookMailService();

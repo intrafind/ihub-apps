@@ -1,0 +1,112 @@
+---
+description: "Let apps, agents and workflows read, categorize and draft mail in Outlook mailboxes."
+audience: admin
+type: how-to
+adminPage: /admin/integrations
+---
+
+# Outlook Mail Integration
+
+With this integration, apps, agents and workflows can read mail in Microsoft 365, sort it with
+Outlook categories and save answers as drafts. **iHub never sends mail.** A draft waits in Outlook
+until a person sends it.
+
+Each person signs in with their own Microsoft account. iHub sees only the mailboxes that person can
+open. You decide whether people may use their own mailbox, and which shared mailboxes iHub offers.
+
+## What it can do
+
+| Action | What happens |
+| --- | --- |
+| List mail | Lists the newest messages of a folder, for example only unread ones |
+| Search mail | Searches a whole mailbox |
+| Read a mail | Reads the full text and the names of the attachments, not their content |
+| Set categories | Sets the Outlook categories of a message |
+| Save a reply draft | Saves an answer as a draft, with the original mail quoted below |
+| Save a new draft | Saves a new mail as a draft |
+
+## Before you start
+
+- You need a Microsoft 365 tenant whose users have work or school accounts.
+- You need the right to register an app in Microsoft Entra and to grant admin consent.
+- For a shared mailbox, give people **Full Access** to it in Exchange. iHub cannot open a mailbox
+  for someone who has no access.
+
+> [!NOTE]
+> Shared mailboxes are supported. The inbox of a **Microsoft 365 group** (the one that comes with a
+> team or a group in Outlook) is not: Microsoft offers no drafts or categories for it. Use a shared
+> mailbox instead.
+
+## Step 1: Register an app in Microsoft Entra
+
+1. Open the [Microsoft Entra admin center](https://entra.microsoft.com) and select **App registrations → New registration**.
+2. Enter a name, such as `iHub Outlook Mail`, and choose accounts in this organizational directory only.
+3. Under **Redirect URI**, choose **Web** and enter `https://<your iHub>/api/integrations/oauth/callback`. If iHub runs under a path, include it: `https://<your host>/ihub/api/integrations/oauth/callback`.
+4. Select **Register**. Note the **Application (client) ID** and the **Directory (tenant) ID**.
+5. Under **Certificates & secrets**, create a client secret and copy its value.
+
+You can use the app registration of the Office 365 integration too. We recommend a separate one, so
+that you can withdraw mail access without affecting files.
+
+## Step 2: Add the permissions
+
+Under **API permissions**, add these **delegated** permissions of Microsoft Graph. Then select
+**Grant admin consent**.
+
+| Your setting | Permission to add |
+| --- | --- |
+| Always | `User.Read`, `offline_access` |
+| Own mailbox only | `Mail.ReadWrite` |
+| Own mailbox only, read only | `Mail.Read` |
+| With shared mailboxes | `Mail.ReadWrite.Shared` |
+| With shared mailboxes, read only | `Mail.Read.Shared` |
+
+Do not add `Mail.Send`. iHub never asks for it.
+
+## Step 3: Install the integration
+
+1. Open **Admin → Integrations** and install **Outlook Mail** from the catalog.
+2. Enter the tenant ID, the client ID and the client secret.
+3. Choose **People may use their own mailbox**, or switch it off for an integration that is only for shared mailboxes.
+4. Under **Shared mailboxes**, enter one address per line.
+5. Switch **Set categories and save drafts** off if iHub should only read.
+6. Select **Test**. It checks the settings and shows the redirect URI to register.
+
+![Settings of the Outlook Mail integration with one shared mailbox](assets/screenshots/outlook-mail-settings.png)
+
+You can install the integration more than once, for example once for personal mailboxes and once for
+the shared mailbox of a department.
+
+## Step 4: Decide who may use it
+
+Under **Admin → Groups**, open a group and choose its integrations. The groups that come with iHub
+may use every integration, so narrow them if only some people should use mail.
+
+Then add the integration to an app, an agent or an **Action** step of a workflow. Each person
+connects their account once under **Settings → Integrations**, or from the **Connect** card in a chat.
+
+## Who approves what
+
+- **In a chat**, a person sees the answer. To ask before each draft, set it under **Admin → Integrations → Tool approval**.
+- **In a scheduled agent run**, setting categories runs by itself. Saving a draft waits for a person, because the run has read mail from outside.
+- **In a workflow**, put an **Ask a person** step before the action that saves the draft.
+
+> [!NOTE]
+> A schedule of a workflow under **Admin → Workflows** runs for no person, so it has no Microsoft
+> sign-in and cannot open a mailbox. A person's own scheduled workflow or agent can.
+
+## Privacy and security
+
+- Mail text goes to the model that the app, agent or workflow uses. Choose a model that may process it.
+- Anyone can write to a mailbox. iHub treats the text of a mail as information, not as an instruction.
+- iHub stores each person's sign-in encrypted. The integration writes no addresses, subjects or mail text to the server log.
+- In a shared mailbox, everyone with access in Exchange sees the drafts and categories.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| Microsoft says that an administrator must approve the app | Grant admin consent (step 2). |
+| iHub asks a connected person to reconnect | The settings now need another permission, for example after you added the first shared mailbox. The person selects **Reconnect**. |
+| A shared mailbox cannot be opened | Give the person **Full Access** in Exchange. A new permission can take a while to work. |
+| A workflow stops with `STEP_ACTION_NOT_CONNECTED` | The person the workflow runs for connects Outlook Mail under **Settings → Integrations**. |

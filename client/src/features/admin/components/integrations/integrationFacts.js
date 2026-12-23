@@ -465,6 +465,24 @@ const FACTS_BY_DEFINITION = {
     }),
     secretFact('clientSecret', label('clientSecret', 'Client secret'), item.values?.clientSecretRef)
   ],
+  'com.intrafind/outlook-mail': (item, context) => [
+    fieldFact(item, 'ownMailbox', 'ownMailbox', label('ownMailbox', 'Own mailbox'), {
+      fallback: true,
+      context
+    }),
+    fieldFact(
+      item,
+      'sharedMailboxes',
+      'sharedMailboxes',
+      label('sharedMailboxes', 'Shared mailboxes'),
+      { context }
+    ),
+    fieldFact(item, 'tenantId', 'tenantId', label('tenantId', 'Tenant ID'), {
+      mono: true,
+      context
+    }),
+    secretFact('clientSecret', label('clientSecret', 'Client secret'), item.values?.clientSecretRef)
+  ],
   'org.ckan/open-data-portal': (item, context) => [
     fieldFact(item, 'baseUrl', 'baseUrl', label('portalUrl', 'Portal URL'), {
       mono: true,

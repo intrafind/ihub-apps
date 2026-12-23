@@ -76,6 +76,7 @@
   - [iFinder Authentication](ifinder-oidc-jwt.md)
 - [Jira Integration](JIRA_INTEGRATION.md)
 - [Office 365 Integration](office365-integration.md)
+- [Outlook Mail Integration](outlook-mail-integration.md)
 - [Google Drive Integration](google-drive-integration.md)
 - [Nextcloud Integration](nextcloud-integration.md)
   - [Nextcloud Embed Plugin](nextcloud-embed.md)

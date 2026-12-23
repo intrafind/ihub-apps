@@ -1295,3 +1295,21 @@ When a long answer fills the model's context, iHub condenses older search and to
 Incognito chats keep no notes or results for later messages. Their messages are stored only until the chat is deleted or its retention ends.
 
 **Learn more:** [Agent loop → Findings digest](../../agent-loop.md)
+
+## Read, Sort and Draft Mail in Outlook
+
+**For:** admins · **Available:** after an admin installs it under **Admin → Integrations**
+
+Apps, agents and workflows can now work with Outlook mail in Microsoft 365. They read and search
+mail, set categories and save answers as drafts. iHub never sends mail: a person sends the draft
+from Outlook.
+
+- Each person signs in with their own Microsoft account.
+- You list the shared mailboxes iHub offers. A person needs access to them in Exchange.
+- One switch makes the integration read only.
+
+The inbox of a Microsoft 365 group is not supported. Use a shared mailbox instead.
+
+![Settings of the Outlook Mail integration with one shared mailbox](../../assets/screenshots/releases/integrations-outlook-mail.png)
+
+**Learn more:** [Outlook Mail Integration](../../outlook-mail-integration.md)

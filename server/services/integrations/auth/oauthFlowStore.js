@@ -51,7 +51,7 @@ const MAX_STATE_LENGTH = 512;
  * @typedef {Object} OAuthFlow
  * @property {string} userId - The signed-in user who started the flow
  * @property {string} installationId
- * @property {string} stack - `jira` | `cloud-storage` | `mcp`
+ * @property {string} stack - `jira` | `cloud-storage` | `outlook-mail` | `mcp`
  * @property {string} returnUrl - Validated, same-origin
  * @property {string} redirectUri - Exactly what the authorization request sent
  * @property {string} codeVerifier - PKCE verifier (clear text once read back)
