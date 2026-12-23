@@ -716,6 +716,96 @@ function wholeWordAt(text, { start, end }) {
   return true;
 }
 
+/** Tick a finding again; true when it was unticked. */
+function restore(finding) {
+  if (!finding || finding.state !== 'removed') return false;
+  finding.state = finding.added ? 'added' : 'proposed';
+  return true;
+}
+
+/** A finding the person added by selecting text on a line. */
+function selectedFinding(text, lines, selection) {
+  const line = lineById(lines, selection.unit);
+  const length = line ? line.end - line.start : -1;
+  if (
+    !line ||
+    !Number.isInteger(selection.start) ||
+    !Number.isInteger(selection.end) ||
+    selection.start < 0 ||
+    selection.end > length ||
+    selection.start >= selection.end
+  ) {
+    throw new ServiceError('VALIDATION_FAILED', 'The selection is not on that line', {
+      details: { field: 'addText' }
+    });
+  }
+  if (!REDACTION_KINDS.includes(selection.kind)) {
+    throw new ServiceError('VALIDATION_FAILED', 'Unknown kind', { details: { field: 'kind' } });
+  }
+  const start = line.start + selection.start;
+  const end = line.start + selection.end;
+  return {
+    kind: selection.kind,
+    label: selection.kind === 'custom' ? selection.label || null : null,
+    text: text.slice(start, end),
+    start,
+    end,
+    engines: ['manual'],
+    state: 'added',
+    added: true
+  };
+}
+
+/** A box the person drew on a PDF page. */
+function areaFinding(doc, area) {
+  const page = doc.pages[area.page - 1];
+  const [x0, y0, x1, y1] = area.box;
+  if (!page || !(x1 > x0 && y1 > y0)) {
+    throw new ServiceError('VALIDATION_FAILED', 'The box is not on a page', {
+      details: { field: 'addArea' }
+    });
+  }
+  // A box sorts where its page starts; it covers no text offsets.
+  return {
+    kind: 'other',
+    label: null,
+    text: '',
+    start: page.start,
+    end: page.start,
+    area: true,
+    page: area.page,
+    box: area.box.map(value => Math.round(value * 1e6) / 1e6),
+    engines: ['manual'],
+    state: 'added',
+    added: true
+  };
+}
+
+/**
+ * The other whole-word places of a finding's value, as new findings. A place
+ * another finding covers already is left to it (the name in an e-mail address
+ * goes with the address), and so is a place the person unticked: they decided
+ * to keep it.
+ */
+function otherOccurrences(text, list, source) {
+  const covered = list.filter(finding => !finding.area);
+  return placesOf(text, source.text)
+    .filter(place => wholeWordAt(text, place))
+    .filter(
+      place => !covered.some(finding => finding.start < place.end && place.start < finding.end)
+    )
+    .map(place => ({
+      kind: source.kind,
+      label: source.label || null,
+      text: text.slice(place.start, place.end),
+      start: place.start,
+      end: place.end,
+      engines: ['manual'],
+      state: 'added',
+      added: true
+    }));
+}
+
 /**
  * Change the review: untick (`remove`), tick again (`restore`), add a
  * selection of a line (`addText`), and redact every occurrence of a finding's
@@ -758,95 +848,15 @@ export async function changeRedactionFindings(user, jobId, changes) {
         }
       }
       for (const id of changes.restore || []) {
-        const finding = byId.get(id);
-        if (finding && finding.state === 'removed') {
-          finding.state = finding.added ? 'added' : 'proposed';
-          changed.add(id);
-        }
+        if (restore(byId.get(id))) changed.add(id);
       }
-      for (const selection of changes.addText || []) {
-        const line = lineById(lines, selection.unit);
-        const length = line ? line.end - line.start : -1;
-        if (
-          !line ||
-          !Number.isInteger(selection.start) ||
-          !Number.isInteger(selection.end) ||
-          selection.start < 0 ||
-          selection.end > length ||
-          selection.start >= selection.end
-        ) {
-          throw new ServiceError('VALIDATION_FAILED', 'The selection is not on that line', {
-            details: { field: 'addText' }
-          });
-        }
-        if (!REDACTION_KINDS.includes(selection.kind)) {
-          throw new ServiceError('VALIDATION_FAILED', 'Unknown kind', {
-            details: { field: 'kind' }
-          });
-        }
-        const start = line.start + selection.start;
-        const end = line.start + selection.end;
-        add({
-          kind: selection.kind,
-          label: selection.kind === 'custom' ? selection.label || null : null,
-          text: text.slice(start, end),
-          start,
-          end,
-          engines: ['manual'],
-          state: 'added',
-          added: true
-        });
-      }
-      for (const area of changes.addArea || []) {
-        const page = doc.pages[area.page - 1];
-        const [x0, y0, x1, y1] = area.box;
-        if (!page || !(x1 > x0 && y1 > y0)) {
-          throw new ServiceError('VALIDATION_FAILED', 'The box is not on a page', {
-            details: { field: 'addArea' }
-          });
-        }
-        // A box sorts where its page starts; it covers no text offsets.
-        add({
-          kind: 'other',
-          label: null,
-          text: '',
-          start: page.start,
-          end: page.start,
-          area: true,
-          page: area.page,
-          box: area.box.map(value => Math.round(value * 1e6) / 1e6),
-          engines: ['manual'],
-          state: 'added',
-          added: true
-        });
-      }
+      for (const selection of changes.addText || []) add(selectedFinding(text, lines, selection));
+      for (const area of changes.addArea || []) add(areaFinding(doc, area));
       for (const id of changes.everyOccurrence || []) {
         const source = byId.get(id);
         if (!source || source.area) continue;
-        // A place another finding covers already is left to it (the name in
-        // an e-mail address goes with the address), and so is a place the
-        // person unticked: they decided to keep it.
-        const covered = list.filter(finding => !finding.area);
-        for (const place of placesOf(text, source.text)) {
-          if (!wholeWordAt(text, place)) continue;
-          if (covered.some(finding => finding.start < place.end && place.start < finding.end)) {
-            continue;
-          }
-          add({
-            kind: source.kind,
-            label: source.label || null,
-            text: text.slice(place.start, place.end),
-            start: place.start,
-            end: place.end,
-            engines: ['manual'],
-            state: 'added',
-            added: true
-          });
-        }
-        if (source.state === 'removed') {
-          source.state = source.added ? 'added' : 'proposed';
-          changed.add(id);
-        }
+        for (const finding of otherOccurrences(text, list, source)) add(finding);
+        if (restore(source)) changed.add(id);
       }
       return { findings: list, result: changed, nextFinding: next };
     }

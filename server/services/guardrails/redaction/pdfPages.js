@@ -210,7 +210,8 @@ function readPage(m, doc, index, rect) {
         if (right > left && top > bottom) box = boxOf(project, left, top, right, bottom);
       }
       text += char;
-      for (let unit = 0; unit < char.length; unit += 1) boxes.push(box);
+      // One box per UTF-16 unit, so a surrogate pair has its box twice.
+      boxes.push(...new Array(char.length).fill(box));
     }
   } finally {
     project.free();

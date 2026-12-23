@@ -80,8 +80,7 @@ function PageImage({ jobId, page, alt }) {
       ) : (
         <div
           className={`w-full h-full ${failed ? 'bg-danger-subtle' : 'bg-surface-muted animate-pulse'}`}
-          role="img"
-          aria-label={alt}
+          aria-hidden="true"
         />
       )}
     </div>
@@ -106,6 +105,11 @@ export default function PdfPages({
   const { t } = useTranslation();
   const [drawing, setDrawing] = useState(null);
   const pages = job.pages || [];
+
+  const titleOf = finding => {
+    const kind = t(`redaction.kinds.${finding.kind}`);
+    return finding.text ? `${kind}: ${finding.text}` : kind;
+  };
 
   const marksOf = pageNumber =>
     findings.flatMap(finding =>
@@ -163,7 +167,7 @@ export default function PdfPages({
                     tabIndex={-1}
                     disabled={saving}
                     data-finding={finding.id}
-                    title={`${t(`redaction.kinds.${finding.kind}`)}${finding.text ? `: ${finding.text}` : ''}`}
+                    title={titleOf(finding)}
                     aria-label={t(active ? 'redaction.untickMark' : 'redaction.tickMark', {
                       text: finding.text || t('redaction.area')
                     })}
