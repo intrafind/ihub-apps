@@ -16,7 +16,7 @@ Document translation is a preview feature and off by default. It translates `.pp
 ## Switch It On
 
 1. Go to **Admin → Features** and switch on **Document translation** (`documentTranslation`).
-2. For chats and agents, also switch on **Agent Skills** (`skills`) there.
+2. For chats, agents and workflows, also switch on **Agent Skills** (`skills`) there.
 
 ## Use It in Chats
 
@@ -39,6 +39,21 @@ skill nor the job behind it.
 
 An agent that may use skills translates decks too, also in a [scheduled task](scheduled-tasks.md)
 with an attached file. A scheduled task runs as its owner, with the owner's usage limits.
+
+The agent asks before it creates the file, as before every file it writes. Select **Approve & allow for
+this chat** to be asked only once.
+
+## Use It in Workflows
+
+1. Open **Admin → Workflows → (workflow) → Edit the steps**.
+2. In **Start**, add an input for files.
+3. Add an **Agent step**. Under **Options → Skills it works with**, tick `translate-document`.
+4. Write what the step does, for example "Translate the presentation into German".
+
+The person who starts the workflow adds a `.pptx` file in the start dialog. The translated file is a
+download on the page of the run. Started from a chat, it is part of the answer.
+
+Later steps can use the file too. The files of a run are deleted with the run.
 
 ## What Is Translated
 

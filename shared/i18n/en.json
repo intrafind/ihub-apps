@@ -13525,6 +13525,7 @@
         "inputs": "Asks for",
         "tools": "Can use",
         "outputSchema": "Returns data",
+        "skills": "Works with",
         "freshContext": "Runs on its own",
         "source": "Searches in",
         "queries": "Searches for",
@@ -13683,6 +13684,7 @@
         "system": "Role of the model",
         "model": "Model",
         "tools": "Tools it may use",
+        "skills": "Skills it works with",
         "freshContext": "Run on its own, with a fresh context",
         "outputSchema": "Fields it returns",
         "source": "Where to search",
@@ -13751,6 +13753,7 @@
         "progress": "Text shown while it runs"
       },
       "hints": {
+        "skills": "With a skill the step works on files as they are, for example it translates an uploaded presentation. The files it makes are part of the result.",
         "title": "Empty: the name of the kind.",
         "schema": "What each document gives, such as a summary and a date.",
         "quotes": "Each quote in this field is looked up in the document, word for word. Those not found are counted.",
@@ -14109,6 +14112,8 @@
       "files": "Files from this run",
       "moreFiles": "More files from this run",
       "openFile": "Open {{name}}",
+      "downloadFile": "Download {{name}}",
+      "downloadFailed": "The file could not be downloaded. Reload the page and try again.",
       "listCount": "{{title}} ({{count}})",
       "missing": "This result leaves out {{failed}} of {{total}} items: they failed.",
       "none": "This run finished without a result to show. Its steps are below."

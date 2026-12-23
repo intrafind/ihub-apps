@@ -27,6 +27,7 @@ import {
   TRANSLATION_FEATURE,
   TRANSLATION_FORMATS
 } from '../../shared/documentTranslation/translation.js';
+import configCache from '../configCache.js';
 import { requireFeature } from '../featureRegistry.js';
 import { authenticatedOnly } from '../middleware/authRequired.js';
 import {
@@ -35,6 +36,7 @@ import {
   resolveAppForChat
 } from '../services/userApps/resolveApp.js';
 import { getTranslationService } from '../services/translation/TranslationService.js';
+import { DEFAULT_MAX_FILE_SIZE_MB } from '../services/translation/translationSettings.js';
 import { getTranslationRepository } from '../services/translation/TranslationRepository.js';
 import { recordUpload } from '../telemetry/metrics.js';
 import { canUserAccessResource } from '../utils/authorization.js';
@@ -112,21 +114,31 @@ function viewOf(record) {
   };
 }
 
+/** The largest file any translation app of this installation takes, in MB. */
+function largestFileSizeMB() {
+  const { data: apps } = configCache.getApps();
+  return Math.max(
+    DEFAULT_MAX_FILE_SIZE_MB,
+    ...(apps || []).map(app => app.translationConfig?.maxFileSizeMB || 0)
+  );
+}
+
 /** The file of the request, in memory: the worker needs it whole anyway. */
 function receiveFile(req, res, next) {
-  // The app's own limit is checked when the app is known; this is the largest an app may set.
+  // The app's own limit is checked when the app is known.
+  const maxMB = largestFileSizeMB();
   const upload = multer({
     storage: multer.memoryStorage(),
     // Browsers send file names as UTF-8.
     defParamCharset: 'utf8',
-    limits: { fileSize: 100 * 1024 * 1024, files: 1, fields: 5 }
+    limits: { fileSize: maxMB * 1024 * 1024, files: 1, fields: 5 }
   }).single('file');
   upload(req, res, error => {
     if (error?.code === 'LIMIT_FILE_SIZE') {
       recordUpload('translation', 'rejected_size');
       return next(
-        new ServiceError('TRANSLATION_FILE_TOO_LARGE', 'The file is larger than 100 MB', {
-          details: { maxMB: 100 }
+        new ServiceError('TRANSLATION_FILE_TOO_LARGE', `The file is larger than ${maxMB} MB`, {
+          details: { maxMB }
         })
       );
     }

@@ -30,6 +30,9 @@ export const GERMAN = Object.freeze({
 export function translationsFor(system, user) {
   if (!system.startsWith(TRANSLATION_LINE)) return null;
   return [...user.matchAll(/<s(\d+)>([\s\S]*?)<\/s\1>/g)]
-    .map(([, id, text]) => `<s${id}>${GERMAN[text] ?? `[de] ${text}`}</s${id}>`)
+    .map(([, id, text]) => {
+      const translated = GERMAN[text] ?? `[de] ${text}`;
+      return `<s${id}>${translated}</s${id}>`;
+    })
     .join('\n');
 }

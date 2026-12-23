@@ -36,6 +36,7 @@ import StepCondition from './StepCondition';
 import StepResultPicker from './StepResultPicker';
 import StepRunSettings from './StepRunSettings';
 import StepTextWithValues from './StepTextWithValues';
+import StepSkillsPicker from './StepSkillsPicker';
 import StepToolsPicker from './StepToolsPicker';
 import {
   CheckboxField,
@@ -540,10 +541,23 @@ function StepForm({
       onChange={v => set('tools', v)}
     />
   );
+  const skills = (
+    <StepSkillsPicker
+      label={label('skills', 'Skills it works with')}
+      hint={hint(
+        'skills',
+        'With a skill the step works on files as they are, for example it translates an uploaded presentation. The files it makes are part of the result.'
+      )}
+      skills={step.skills}
+      catalog={catalog.skills}
+      onChange={v => set('skills', v)}
+    />
+  );
   // A personal workflow has nothing to tick where the administrator allows nothing.
   const offersTools = [step.tools, catalog.tools, catalog.webSearchEngines].some(
     list => list?.length > 0
   );
+  const offersSkills = catalog.skills?.length > 0 || step.skills?.length > 0;
   const runSettings = <StepRunSettings step={step} onChange={onChange} />;
   // A picked search brings its own profile.
   const profile = step.source !== 'project' && (!step.search || step.profile) && (
@@ -617,9 +631,10 @@ function StepForm({
               onChange={v => set('instructions', v)}
             />
             {readsLine()}
-            {(model || offersTools) && (
+            {(model || offersTools || offersSkills) && (
               <Options>
                 {offersTools && tools}
+                {offersSkills && skills}
                 {model}
               </Options>
             )}
@@ -682,6 +697,7 @@ function StepForm({
               {text('system', 'Role of the model', { rows: 3 })}
               {model}
               {tools}
+              {offersSkills && skills}
               <CheckboxField
                 label={label('freshContext', 'Run on its own, with a fresh context')}
                 value={step.freshContext}

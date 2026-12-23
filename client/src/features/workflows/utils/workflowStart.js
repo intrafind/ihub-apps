@@ -11,6 +11,7 @@
  */
 
 import { mimeTypeOfExtension } from '../../upload/utils/uploadFormats.js';
+import { SKILL_FILE_TYPES, workflowUsesSkills } from '../../../../../shared/workflowFiles.js';
 import { searchInputsReadByFindDocuments } from '../../../../../shared/workflowSearchInputs.js';
 
 /** Whether a workflow is in the format of the new engine. */
@@ -68,6 +69,10 @@ export function uploadFormatsOf(kinds) {
   return [...formats];
 }
 
+/** What a file input takes when it names nothing itself and a step works with skills. */
+const SKILL_INPUT_KINDS = Object.freeze([...Object.keys(SKILL_FILE_TYPES), 'pdf', 'txt', 'md']);
+const SKILL_INPUT_MAX_MB = 25;
+
 /** The field type of the start dialog for an input type of a Start step. */
 const FIELD_TYPE = {
   text: 'text',
@@ -121,8 +126,12 @@ export function startFieldsOf(workflow) {
     }
     if (input.type === 'files') {
       field.multiple = true;
-      if (input.accept) field.accept = uploadFormatsOf(input.accept);
-      if (input.maxSizeMB) field.maxSizeMB = input.maxSizeMB;
+      // A step with a skill works on Office files as they are, and those are larger than texts.
+      const skills = workflowUsesSkills(workflow);
+      const accept = input.accept || (skills ? SKILL_INPUT_KINDS : null);
+      const maxSizeMB = input.maxSizeMB || (skills ? SKILL_INPUT_MAX_MB : null);
+      if (accept) field.accept = uploadFormatsOf(accept);
+      if (maxSizeMB) field.maxSizeMB = maxSizeMB;
     }
     if (input.type === 'lines' && Array.isArray(input.default)) {
       field.placeholder = input.default.join('\n');

@@ -24,6 +24,7 @@ import { TRANSLATION_SOURCE } from '../run/jobs/recipes.js';
 import { rejectionOf, warningsOf } from './checks.js';
 import { buildDocument, readDocument } from './documentEngine.js';
 import { TranslationError } from './errors.js';
+import { STEP_APP_ID } from '../run/assemble/fromStep.js';
 import { getTranslationRepository, TRANSLATION_FILES } from './TranslationRepository.js';
 import { findingsBySegment, reviewCounts } from './translationReview.js';
 import {
@@ -83,7 +84,7 @@ export class TranslationService {
   /** The translation, for its owner. Everybody else gets the same answer as for an unknown id. */
   async get(user, id) {
     const record = await this.repository.get(id);
-    if (!record || record.ownerId !== String(user.id)) throw notFound();
+    if (record?.ownerId !== String(user.id)) throw notFound();
     return record;
   }
 
@@ -248,7 +249,8 @@ export class TranslationService {
         recipe: {
           source: TRANSLATION_SOURCE,
           translationId: id,
-          appId: record.appId,
+          // A workflow step is no app somebody could lose: its run was allowed to start it.
+          ...(record.appId === STEP_APP_ID ? {} : { appId: record.appId }),
           modelId: model.id
         },
         principalRef: personPrincipalRefOf(user),

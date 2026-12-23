@@ -13524,6 +13524,7 @@
         "inputs": "Fragt nach",
         "tools": "Darf nutzen",
         "outputSchema": "Liefert Daten",
+        "skills": "Arbeitet mit",
         "freshContext": "Läuft eigenständig",
         "source": "Sucht in",
         "queries": "Sucht nach",
@@ -13682,6 +13683,7 @@
         "system": "Rolle des Modells",
         "model": "Modell",
         "tools": "Erlaubte Werkzeuge",
+        "skills": "Skills, mit denen er arbeitet",
         "freshContext": "Eigenständig mit neuem Kontext ausführen",
         "outputSchema": "Felder, die er liefert",
         "source": "Wo gesucht wird",
@@ -13750,6 +13752,7 @@
         "progress": "Text, der währenddessen angezeigt wird"
       },
       "hints": {
+        "skills": "Mit einem Skill bearbeitet der Schritt Dateien so, wie sie sind, zum Beispiel übersetzt er eine hochgeladene Präsentation. Die Dateien, die er erstellt, gehören zum Ergebnis.",
         "title": "Leer: der Name der Schrittart.",
         "schema": "Was jedes Dokument liefert, zum Beispiel eine Zusammenfassung und ein Datum.",
         "quotes": "Jedes Zitat in diesem Feld wird wörtlich im Dokument gesucht. Nicht gefundene werden gezählt.",
@@ -14108,6 +14111,8 @@
       "files": "Dateien aus diesem Lauf",
       "moreFiles": "Weitere Dateien aus diesem Lauf",
       "openFile": "{{name}} öffnen",
+      "downloadFile": "{{name}} herunterladen",
+      "downloadFailed": "Die Datei konnte nicht heruntergeladen werden. Laden Sie die Seite neu und versuchen Sie es noch einmal.",
       "listCount": "{{title}} ({{count}})",
       "missing": "In diesem Ergebnis fehlen {{failed}} von {{total}} Einträgen: Sie sind fehlgeschlagen.",
       "none": "Dieser Lauf ist ohne anzeigbares Ergebnis beendet. Die Schritte stehen unten."

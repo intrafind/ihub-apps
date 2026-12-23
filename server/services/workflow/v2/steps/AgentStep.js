@@ -24,12 +24,17 @@
  * The shape is asked for only after the tools, because some providers answer
  * a request with a schema at once, without calling a tool.
  *
- * Output: `{ text, sources, data? }`.
+ * With `skills` the step works with these skills from its start. A file a skill
+ * makes is kept with the run (`runFiles.js`) and named in `files`.
+ *
+ * Output: `{ text, sources, data?, files? }`.
  *
  * @module services/workflow/v2/steps/AgentStep
  */
+import { getArtifactRepository } from '../../../artifacts/ArtifactRepository.js';
 import { resolveValue } from '../references.js';
 import { modelPlanOf } from '../../../agents/planMode.js';
+import { keepStepFiles } from '../runFiles.js';
 import { budgetOf, modelError, stepError, stepPrincipal, structuredCheck } from './modelStep.js';
 
 /** What the second call of a step with tools and a schema is asked. */
@@ -172,9 +177,10 @@ export function currentPlanOf(definition, stepStates, stepId = null) {
  *
  * @param {Object} [deps]
  * @param {{runSegment: Function}} [deps.runService]
+ * @param {() => Object} [deps.artifacts] - The artifact store the step's files are kept in.
  * @returns {Function}
  */
-export function createAgentStep({ runService = null } = {}) {
+export function createAgentStep({ runService = null, artifacts = getArtifactRepository } = {}) {
   return async function runAgentStep({
     step,
     scope,
@@ -194,7 +200,8 @@ export function createAgentStep({ runService = null } = {}) {
     // side, and one item never reads another's conversation.
     const fresh = step.freshContext === true || loop !== null;
     const segment = `step:${step.id}`;
-    const shapeLater = Boolean(step.outputSchema) && (step.tools || []).length > 0;
+    const shapeLater =
+      Boolean(step.outputSchema) && (step.tools?.length > 0 || step.skills?.length > 0);
     // A step of a planned agent's run may change the plan (`agents/planTools.js`)
     // and reads it as it stands now; a sub-agent does neither.
     const changesPlan = planned === true && !fresh;
@@ -220,6 +227,7 @@ export function createAgentStep({ runService = null } = {}) {
       // single tool call (Anthropic pins its `json` tool).
       schema: shapeLater ? null : step.outputSchema || null,
       tools: step.tools || [],
+      ...(step.skills?.length ? { skills: step.skills } : {}),
       ...(changesPlan ? { planTools: true } : {}),
       modelId: step.model || null,
       delegation: definition?.delegation || 'normal',
@@ -249,7 +257,10 @@ export function createAgentStep({ runService = null } = {}) {
       if (shaped?.status !== 'ok') throw modelError(shaped, 'The Agent step could not answer');
       text = String(shaped.text ?? '');
     }
-    const output = { text, sources: result.sources ?? [] };
+    const files = step.skills?.length
+      ? await keepStepFiles({ executionId, files: result.generatedFiles, store: artifacts() })
+      : [];
+    const output = { text, sources: result.sources ?? [], ...(files.length ? { files } : {}) };
     if (step.outputSchema) {
       const verdict = structuredCheck(step.outputSchema)(text);
       if (!verdict.valid) {

@@ -126,7 +126,6 @@
           "iassistant?": "object",
           "icon": "string",
           "id": "string",
-          "iframeConfig?": "object",
           "inheritanceLevel?": "number",
           "inputMode?": "object",
           "integrations?": "object",

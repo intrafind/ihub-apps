@@ -155,6 +155,8 @@ describe('a translation', () => {
     await assert.rejects(service.result(BOB, id), missing);
     await assert.rejects(service.edit(BOB, id, 1, { text: 'x' }), missing);
     await assert.rejects(service.remove(BOB, id), missing);
+    await assert.rejects(service.start(BOB, id, { app: APP, targetLanguage: 'de' }), missing);
+    await assert.rejects(service.cancel(BOB, id), missing);
     await assert.rejects(service.get(ADA, '../x'), missing);
     assert.deepEqual(await service.list(BOB), []);
   });

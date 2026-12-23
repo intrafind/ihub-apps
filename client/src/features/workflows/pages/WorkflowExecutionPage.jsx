@@ -862,6 +862,7 @@ function WorkflowExecutionPage() {
         {showResult && resultEntries.length > 0 && (
           <RunResult
             entries={resultEntries}
+            executionId={executionId}
             fileBase={fileBase}
             partial={partial}
             missing={itemsMissing}

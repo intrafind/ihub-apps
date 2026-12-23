@@ -237,7 +237,10 @@ API and the chats use the same service (`server/services/translation/Translation
   same question after a stop goes on where it ended.
 - **Nothing stays behind.** Translation calls are `confidential`: a request a provider refuses is
   not saved for diagnosis, and its words do not reach the log. Backups leave translated files out.
-- **Open.** Workflows: a step has no skills and sees only the text of an attached file.
+- **Workflows.** An Agent step has a list of skills (`skills`). The run keeps the Office files it was
+  started with and the files its steps make, and hands the made files back as results. They are
+  deleted with the run.
+- **Agents ask first.** The tool writes a file, so an agent asks before the call, as for every file.
 
 ## Decisions for the owner
 

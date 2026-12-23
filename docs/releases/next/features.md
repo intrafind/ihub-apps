@@ -72,7 +72,7 @@ the assistant also checks it for unfinished text, repeated titles and long runs 
 
 **Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
 
-## Translate a whole presentation in a chat (Preview)
+## Translate a whole presentation in a chat, an agent or a workflow (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Document translation** and **Agent Skills** switched on
 
@@ -81,7 +81,8 @@ Upload a PowerPoint file, write "Translate this into German" and get the file ba
 - The texts go only to the models you configured, not to a translation service.
 - iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides that need a look.
 - Stop a translation and ask again later: it goes on where it stopped.
-- Agents and scheduled tasks can translate files too.
+- Agents and scheduled tasks can translate files too. Agents and personal apps now take PowerPoint and Excel files.
+- In a workflow, tick the skill under **Options → Skills it works with** of an **Agent step**. The run hands the file back as a download.
 
 Add the skill `translate-document` to the apps that should offer it. A person has to read a translation before it is used.
 

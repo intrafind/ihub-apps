@@ -7,6 +7,7 @@ import Icon from '../../../shared/components/Icon';
 import Button from '../../../shared/components/Button';
 import MarkdownDownloadMenu from '../../../shared/components/MarkdownDownloadMenu';
 import MarkdownViewer from '../../../shared/components/MarkdownViewer';
+import { downloadRunFile } from '../../../api/endpoints/workflowRuns';
 import { markdownToHtml, isMarkdown } from '../../../utils/markdownUtils';
 import { writeClipboardHtml } from '../../../shared/utils/clipboard';
 import { mainResultOf, resultText } from '../utils/runResults';
@@ -41,11 +42,12 @@ function formatBytes(bytes) {
 }
 
 /**
- * A file of the run as a tile: its name and size; a click opens it.
+ * A file of the run as a tile: its name and size; a click opens it, or downloads a file only
+ * its own program can show.
  *
- * @param {{name: string, bytes?: number, onOpen: Function}} props
+ * @param {{name: string, bytes?: number, onOpen: Function, downloads?: boolean}} props
  */
-function FileTile({ name, bytes, onOpen }) {
+function FileTile({ name, bytes, onOpen, downloads = false }) {
   const { t } = useTranslation();
   const size = formatBytes(bytes);
   return (
@@ -54,10 +56,18 @@ function FileTile({ name, bytes, onOpen }) {
         type="button"
         onClick={onOpen}
         className="inline-flex max-w-full items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left text-sm text-fg hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2"
-        aria-label={t('workflows.result.openFile', 'Open {{name}}', { name })}
+        aria-label={
+          downloads
+            ? t('workflows.result.downloadFile', 'Download {{name}}', { name })
+            : t('workflows.result.openFile', 'Open {{name}}', { name })
+        }
         data-testid="run-result-file"
       >
-        <Icon name="document-text" className="w-4 h-4 shrink-0 text-fg-muted" aria-hidden="true" />
+        <Icon
+          name={downloads ? 'download' : 'document-text'}
+          className="w-4 h-4 shrink-0 text-fg-muted"
+          aria-hidden="true"
+        />
         <span className="truncate">{name}</span>
         {size && <span className="shrink-0 text-xs text-fg-muted">{size}</span>}
       </button>
@@ -72,6 +82,7 @@ function FileTile({ name, bytes, onOpen }) {
  *
  * @param {Object} props
  * @param {import('../utils/runResults').RunResultEntry[]} props.entries - From `runResultsOf()`.
+ * @param {string} props.executionId - The run its files are downloaded from.
  * @param {string} props.fileBase - The start of a downloaded file's name.
  * @param {boolean} [props.partial=false] - The run stopped before its end: what it wrote so far.
  * @param {{failed: number, total: number}|null} [props.missing] - Items of a For each that failed:
@@ -82,6 +93,7 @@ function FileTile({ name, bytes, onOpen }) {
  */
 function RunResult({
   entries,
+  executionId,
   fileBase,
   partial = false,
   missing = null,
@@ -92,6 +104,7 @@ function RunResult({
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const [viewer, setViewer] = useState(null);
+  const [downloadFailed, setDownloadFailed] = useState(false);
 
   const main = mainResultOf(entries);
   const others = entries.filter(entry => entry !== main);
@@ -107,6 +120,15 @@ function RunResult({
           text: file.text,
           bytes: file.bytes
         })
+      );
+    } else if (entry.kind === 'downloads') {
+      files.push(
+        ...entry.downloads.map(({ name, bytes, artifactId }) => ({
+          key: artifactId,
+          name,
+          bytes,
+          artifactId
+        }))
       );
     }
   }
@@ -145,6 +167,19 @@ function RunResult({
   const mainText = missingNote && leavingText ? `> ${missingNote}\n\n${leavingText}` : leavingText;
   const folds = shownText.length > FOLD_AT;
   const mainName = `${fileBase}-${main?.key || 'result'}`;
+
+  const openFile = async ({ name, text, artifactId }) => {
+    if (!artifactId) {
+      setViewer({ name: name.replace(/\.[^.]+$/, ''), content: text });
+      return;
+    }
+    setDownloadFailed(false);
+    try {
+      await downloadRunFile(executionId, artifactId, name);
+    } catch {
+      setDownloadFailed(true);
+    }
+  };
 
   const copy = async () => {
     try {
@@ -253,12 +288,19 @@ function RunResult({
                 key={file.key}
                 name={file.name}
                 bytes={file.bytes}
-                onOpen={() =>
-                  setViewer({ name: file.name.replace(/\.[^.]+$/, ''), content: file.text })
-                }
+                downloads={Boolean(file.artifactId)}
+                onOpen={() => openFile(file)}
               />
             ))}
           </ul>
+          {downloadFailed && (
+            <p role="alert" className="mt-2 text-sm text-danger">
+              {t(
+                'workflows.result.downloadFailed',
+                'The file could not be downloaded. Reload the page and try again.'
+              )}
+            </p>
+          )}
         </div>
       )}
 

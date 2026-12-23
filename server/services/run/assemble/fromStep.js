@@ -29,6 +29,8 @@
  */
 
 import { isInteractiveTool } from '../../../utils/toolSelection.js';
+import { prepareActiveSkills } from '../../skillAccess.js';
+import { ACTIVATE_SKILL_TOOL_ID } from '../../tools/catalog.js';
 import { renderTemplate } from '../../templating/renderTemplate.js';
 import { createEnvelope } from '../events/envelope.js';
 import { frameData } from './dataFrame.js';
@@ -117,12 +119,23 @@ export function bindingsOf(tools = []) {
   return bindings;
 }
 
+/** The skills a step names and no others: not even skills of the person who runs it. */
+function stepSkillSettings(skills) {
+  return {
+    enabled: true,
+    selected: skills,
+    allowPersonal: false,
+    maxActiveSkills: Math.max(1, skills.length)
+  };
+}
+
 /**
  * The app a step runs as.
  *
  * @param {Object} params
  * @param {string[]} [params.tools] - The integrations (or `integration:action`) the step may use,
  *   and {@link WEB_SEARCH_TOOL} for web search.
+ * @param {string[]} [params.skills] - The skills the step works with.
  * @param {string|null} [params.modelId] - The step's model.
  * @param {string} [params.delegation] - The workflow's delegation level.
  * @param {Object|null} [params.outputSchema] - The shape of the answer.
@@ -130,6 +143,7 @@ export function bindingsOf(tools = []) {
  */
 export function stepApp({
   tools = [],
+  skills = [],
   modelId = null,
   delegation = 'normal',
   outputSchema = null
@@ -141,6 +155,7 @@ export function stepApp({
     system: { en: '', de: '' },
     enabled: true,
     integrations: bindingsOf(tools),
+    ...(skills.length ? { skills, skillSettings: stepSkillSettings(skills) } : {}),
     ...(tools.includes(WEB_SEARCH_TOOL)
       ? { websearch: { enabled: true, enabledByDefault: true, provider: AUTO_ENGINE } }
       : {}),
@@ -193,11 +208,39 @@ export function stepMessageText({ instructions, values = {}, documents = [] }, d
 }
 
 /**
+ * The instructions of a step's skills. A skill that is missing, or that this person may not use,
+ * fails the step: without it the step would do something else than its author meant.
+ *
+ * @returns {Promise<{ok: true, text: string} | {ok: false, error: {code: string, message: string}}>}
+ */
+async function stepSkills({ app, skills, principal, model }) {
+  if (!app.skills?.length) return { ok: true, text: '' };
+  const { skills: active, text } = await prepareActiveSkills({
+    messages: [],
+    requested: skills,
+    app,
+    user: principal,
+    contextWindow: model?.contextWindow
+  });
+  const found = new Set(active.map(({ name }) => name));
+  const missing = skills.filter(name => !found.has(name));
+  if (missing.length === 0) return { ok: true, text };
+  return {
+    ok: false,
+    error: {
+      code: 'STEP_SKILL_UNAVAILABLE',
+      message: `This step needs skills that are switched off or not shared with you: ${missing.join(', ')}`
+    }
+  };
+}
+
+/**
  * The messages of a step's model.
  *
  * @param {Object} params
  * @param {string} params.mode - {@link STEP_MODES}
  * @param {string} [params.system] - The step's own system text.
+ * @param {string} [params.skillsText] - The instructions of the step's skills.
  * @param {Array<{instructions: string, text: string, values?: Object}>} [params.transcript] - Earlier segments.
  * @param {string} params.instructions
  * @param {Object} [params.values]
@@ -207,13 +250,14 @@ export function stepMessageText({ instructions, values = {}, documents = [] }, d
  * @returns {Array<{role: string, content: string}>}
  */
 export function stepMessages(
-  { mode, system, transcript = [], instructions, values, documents, schema = null },
+  { mode, system, skillsText, transcript = [], instructions, values, documents, schema = null },
   delimiter
 ) {
   const structured = mode === STEP_MODES.STRUCTURED;
   const head = structured ? STRUCTURED_STEP_SYSTEM_PROMPT : AGENT_STEP_SYSTEM_PROMPT;
   const parts = [head];
   if (system) parts.push(String(system));
+  if (skillsText) parts.push(skillsText);
   if (schema) parts.push(`The JSON schema of the answer:\n${JSON.stringify(schema)}`);
   const messages = [{ role: 'system', content: parts.join('\n\n') }];
   if (mode === STEP_MODES.SEGMENT) {
@@ -247,6 +291,7 @@ export function stepMessages(
  * @param {Array} [params.documents]
  * @param {Object|null} [params.schema]
  * @param {string[]} [params.tools]
+ * @param {string[]} [params.skills] - Active from the start; the step fails when one is missing.
  * @param {boolean} [params.planTools] - Offer the tools of planned mode (a segment of a planned run)
  * @param {string|null} [params.modelId]
  * @param {string} [params.delegation]
@@ -267,6 +312,7 @@ export async function assembleFromStep({
   documents,
   schema = null,
   tools = [],
+  skills = [],
   planTools = false,
   modelId = null,
   delegation = 'normal',
@@ -278,6 +324,7 @@ export async function assembleFromStep({
   const structured = mode === STEP_MODES.STRUCTURED;
   const app = stepApp({
     tools: structured ? [] : tools,
+    skills: structured ? [] : skills,
     modelId,
     delegation,
     outputSchema: schema
@@ -298,9 +345,17 @@ export async function assembleFromStep({
     offersDelegation: mode === STEP_MODES.SEGMENT && delegation !== 'off'
   });
   if (!prepared.success) return { ok: false, error: prepared.error };
+  const active = await stepSkills({ app, skills, principal, model: prepared.data.model });
+  if (!active.ok) return active;
   const offered = structured
     ? []
-    : (prepared.data.tools || []).filter(tool => !isInteractiveTool(tool) && !tool.passthrough);
+    : (prepared.data.tools || []).filter(
+        tool =>
+          !isInteractiveTool(tool) &&
+          !tool.passthrough &&
+          // The step's skills are active already, and it has no others.
+          tool.id !== ACTIVATE_SKILL_TOOL_ID
+      );
   // A segment of a planned agent's run changes its own plan (`agents/planTools.js`).
   if (planTools && !structured) {
     const { planToolsForStep } = await import('../../agents/planTools.js');
@@ -309,7 +364,7 @@ export async function assembleFromStep({
     }
   }
   const llmMessages = stepMessages(
-    { mode, system, transcript, instructions, values, documents, schema },
+    { mode, system, skillsText: active.text, transcript, instructions, values, documents, schema },
     delimiter
   );
   return {

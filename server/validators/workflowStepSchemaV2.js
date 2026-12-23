@@ -177,6 +177,8 @@ const agentStep = z
      * `web-search` for the platform's web search.
      */
     tools: z.array(z.string().min(1).max(200)).max(100).optional(),
+    /** Skills the step works with, active from its start (`translate-document`). */
+    skills: z.array(z.string().min(1).max(64)).max(10).optional(),
     /** Run as a sub-agent with a fresh context instead of a segment of the run. */
     freshContext: z.boolean().optional()
   })
