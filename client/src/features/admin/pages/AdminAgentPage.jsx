@@ -69,9 +69,14 @@ function startsText(t, starts, language) {
  * never shows its instructions, memory or chats.
  */
 export default function AdminAgentPage() {
+  const { agentId } = useParams();
+  // Another agent starts afresh: nothing of the one before stays on screen.
+  return <AgentPage key={agentId} agentId={agentId} />;
+}
+
+function AgentPage({ agentId }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
-  const { agentId } = useParams();
   const announce = useAnnounce();
   const headingRef = useRef(null);
   const [agent, setAgent] = useState(null);
@@ -187,6 +192,17 @@ export default function AdminAgentPage() {
           )}
         </div>
       </div>
+
+      {error && (
+        <div className="mb-6">
+          <AdminLoadError
+            title={t('admin.agents.page.reloadError')}
+            message={error}
+            onRetry={() => void load()}
+            framed={false}
+          />
+        </div>
+      )}
 
       {agent.canGetNewOwner && (
         <OwnerlessAgentCard agent={agent} focusAfter={headingRef} onChanged={load} />

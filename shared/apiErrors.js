@@ -781,6 +781,8 @@ export const AGENT_ERROR_CODES = Object.freeze({
   AGENT_HAS_OWNER: 409,
   /** The person cannot own the agent: deactivated, or not allowed to use (or share) agents. */
   AGENT_OWNER_NOT_ALLOWED: 409,
+  /** The person has as many agents as they may have (`details.limit`): they cannot take another. */
+  AGENT_OWNER_AT_LIMIT: 409,
   /**
    * The caller may not share this agent: it is not theirs, or they lack the permission
    * `agentSharing`, or they use a personal API key.

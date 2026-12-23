@@ -69,12 +69,17 @@ export async function mayChangeSomething(toolDef) {
  * @param {Error|null} error - The failure of the turn
  * @param {string|null} modelId - The model the run runs on
  * @param {number} now
- * @returns {{modelId: string, reason: string, at: string}|null}
+ * @param {Object} [run] - The run document. A run that waited for this model and
+ *   fails again is still in the same outage: `at` stays its first failure.
+ * @returns {{modelId: string, reason: string, at: string, lastAt: string}|null}
+ *   `at` the first failure, `lastAt` the latest
  */
-export function outageOf(error, modelId, now) {
+export function outageOf(error, modelId, now, run = null) {
   const reason = failoverReasonOf(error);
   if (!reason || !modelId) return null;
-  return { modelId, reason, at: new Date(now).toISOString() };
+  const lastAt = new Date(now).toISOString();
+  const again = run?.waiting && run.outage?.modelId === modelId;
+  return { modelId, reason, at: again ? run.outage.at : lastAt, lastAt };
 }
 
 /**

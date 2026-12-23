@@ -11723,6 +11723,7 @@
       },
       "page": {
         "loadError": "The agent could not be loaded.",
+        "reloadError": "The page may show an older state.",
         "owner": "Owner: {{name}}",
         "ownIdentity": "Runs as its own identity",
         "reach": "What it can reach",
@@ -11800,6 +11801,13 @@
           "tool_failed": "A tool or connected system failed.",
           "limit_reached": "The last run reached a limit.",
           "other": "The agent asked for help.",
+          "goal_impossible": "The goal of the last run cannot be reached.",
+          "no_progress": "The last run stopped making progress.",
+          "goal_not_met": "The last run ended before its goal was met.",
+          "goal_check_failed": "Whether the last run met its goal could not be checked.",
+          "budget_tokens": "The last run used up its token budget.",
+          "budget_time": "The last run reached its time limit.",
+          "budget_rounds": "The last run used up its tool rounds.",
           "input": "A file, project or search could not be read.",
           "model": "The model or its provider failed.",
           "tool": "A tool or connected system failed.",
@@ -17905,6 +17913,7 @@
     "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released.",
     "AGENT_HAS_NO_OWNER": "This agent has no owner any more. Give it to a new owner first.",
     "AGENT_HAS_OWNER": "Only a shared agent whose owner is gone or deactivated can be given to somebody else.",
+    "AGENT_OWNER_AT_LIMIT": "This person already has as many agents as they may have ({{limit}}). They have to delete one first, or an administrator raises the limit.",
     "AGENT_OWNER_NOT_ALLOWED": "This person cannot take the agent over. The account has to be active and allowed to use agents, and to share them if the agent is shared."
   },
   "workspace": {

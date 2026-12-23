@@ -416,6 +416,33 @@ describe('an administrator gives the agent to a new owner', () => {
     assert.equal((await transferAsAdmin(secret, GRACE.id)).body.code, 'AGENT_HAS_OWNER');
   });
 
+  it('counts against the agents the new owner may have', async t => {
+    const limited = structuredClone(configCache.getPlatform());
+    limited.agents = { ...limited.agents, maxAgentsPerUser: 1 };
+    t.mock.method(configCache, 'getPlatform', () => limited);
+    const agent = await fullAgent(OFF, { shares: SHARES });
+    const own = await fullAgent(GRACE);
+    const refused = await transferAsAdmin(agent, GRACE.id);
+    assert.deepEqual([refused.statusCode, refused.body.code], [409, 'AGENT_OWNER_AT_LIMIT']);
+    assert.equal(refused.body.details.limit, 1);
+    const kept = await stored(agent);
+    assert.equal(kept.ownerId, OFF.id);
+    assert.deepEqual(kept.content, agent.content, 'nothing was taken out');
+    await getAgentRepository().delete(own.id);
+    assert.equal((await transferAsAdmin(agent, GRACE.id)).statusCode, 204);
+  });
+
+  it('is offered only for a shared agent nobody active is responsible for', async () => {
+    const offered = async (owner, options) => {
+      const agent = await fullAgent(owner, options);
+      const page = await call('get', '/:agentId/overview', { params: { agentId: agent.id } });
+      return [page.body.owner.state, page.body.canGetNewOwner];
+    };
+    assert.deepEqual(await offered(GRACE, { shares: SHARES }), ['active', false]);
+    assert.deepEqual(await offered(OFF, { shares: SHARES }), ['deactivated', true]);
+    assert.deepEqual(await offered(OFF), ['deactivated', false]);
+  });
+
   it('keeps the memory of a deactivated owner for them alone', async () => {
     const agent = await fullAgent(OFF, { shares: [SHARES[1]] });
     assert.equal((await transferAsAdmin(agent, GRACE.id)).statusCode, 204);

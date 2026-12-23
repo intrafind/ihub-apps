@@ -98,7 +98,7 @@ defineWalkthrough({
     // 2 · The list says how it runs and how many read its chats.
     await d.step(2, 'Admin → Agents shows that it runs as itself');
     await d.click(page.getByRole('button', { name: t('agents.editor.create') }));
-    await expect(page).toHaveURL(/\/admin\/agents$/);
+    await expect(page).toHaveURL(/\/admin\/agents\?tab=provided$/);
     const row = page.getByTestId('provided-agent-row').filter({ hasText: text.agent });
     await expect(row.getByTestId('provided-agent-own-identity')).toBeVisible();
     await d.pause();

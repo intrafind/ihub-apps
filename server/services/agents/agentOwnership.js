@@ -41,6 +41,7 @@ import { getAgentMemoryStore, isMemoryShared } from './agentMemory.js';
 import { directoryEntry } from './agentDirectory.js';
 import { isAgentsEnabled } from './agentAccess.js';
 import { deletionTimeOf } from './agentPause.js';
+import { currentAgentSettings } from './agentSettings.js';
 import { lookupAgentOwner } from './agentSharing.js';
 import { ownerStateOf, userLookup } from './ownerState.js';
 
@@ -168,20 +169,23 @@ export function newOwnerOf(identifier, { shared }) {
   return { id: String(id), name, principal, mayShare: access.mayShare };
 }
 
+const stateOfOwner = agent =>
+  ownerStateOf(directoryEntry(agent, { provided: false }), userLookup());
+
 /**
  * Whether an administrator may give the agent to somebody else: nobody is
  * responsible for it any more, and it is not private. A private agent of a
  * deactivated account holds what one person wrote for themselves.
  *
  * @param {Object} agent - The stored agent.
- * @param {Function} [lookup]
+ * @param {string|null} [ownerState] - From `ownerStateOf`, where the caller knows it already.
  * @returns {boolean}
  */
-export function canGetNewOwner(agent, lookup = userLookup()) {
+export function canGetNewOwner(agent, ownerState) {
   if (!agent || isProvidedAgent(agent)) return false;
   if (agent.ownerLeft) return true;
   if ((agent.shares || []).length === 0) return false;
-  return ownerStateOf(directoryEntry(agent, { provided: false }), lookup) !== 'active';
+  return (ownerState ?? stateOfOwner(agent)) !== 'active';
 }
 
 /** Checked before anything changes, and again on the stored agent under its lock. */
@@ -194,9 +198,18 @@ export function assertCanGetNewOwner(agent) {
 }
 
 /** The old owner while they have an account: they keep their chats and their memory of the agent. */
-const staysAsMember = agent =>
-  !agent.ownerLeft &&
-  ownerStateOf(directoryEntry(agent, { provided: false }), userLookup()) !== 'gone';
+const staysAsMember = agent => !agent.ownerLeft && stateOfOwner(agent) !== 'gone';
+
+/** A given agent counts like one the person made: `platform.agents.maxAgentsPerUser`. */
+async function assertRoomFor(owner, repository) {
+  const limit = currentAgentSettings().maxAgentsPerUser;
+  if (!(limit > 0) || (await repository.countOwned(owner.id)) < limit) return;
+  throw new ServiceError(
+    'AGENT_OWNER_AT_LIMIT',
+    'This person has as many agents as they may have',
+    { details: { limit } }
+  );
+}
 
 /**
  * What the old owner leaves behind goes before the agent is somebody else's:
@@ -246,7 +259,10 @@ export async function giveToNewOwner(
       oldOwnerId && owner.mayShare ? { id: oldOwnerId, name: agent.ownerName || oldOwnerId } : null,
     content: contentWithoutOwner,
     authorize,
-    before: current => takeOutOldOwner(current, oldOwnerId, repository)
+    before: async current => {
+      await assertRoomFor(owner, repository);
+      await takeOutOldOwner(current, oldOwnerId, repository);
+    }
   });
   if (!stored) throw new ServiceError('AGENT_NOT_FOUND', 'Agent not found');
   // What the new owner told it while it was shared with them is the owner's memory now.

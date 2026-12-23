@@ -12280,6 +12280,7 @@
       },
       "page": {
         "loadError": "Der Agent konnte nicht geladen werden.",
+        "reloadError": "Die Seite zeigt vielleicht einen älteren Stand.",
         "owner": "Besitzer: {{name}}",
         "ownIdentity": "Läuft unter eigener Identität",
         "reach": "Worauf er zugreift",
@@ -12357,6 +12358,13 @@
           "tool_failed": "Ein Werkzeug oder verbundenes System ist fehlgeschlagen.",
           "limit_reached": "Der letzte Lauf hat ein Limit erreicht.",
           "other": "Der Agent hat um Hilfe gebeten.",
+          "goal_impossible": "Das Ziel des letzten Laufs ist nicht erreichbar.",
+          "no_progress": "Der letzte Lauf kam nicht mehr voran.",
+          "goal_not_met": "Der letzte Lauf endete, bevor sein Ziel erreicht war.",
+          "goal_check_failed": "Es konnte nicht geprüft werden, ob der letzte Lauf sein Ziel erreicht hat.",
+          "budget_tokens": "Der letzte Lauf hat sein Token-Budget aufgebraucht.",
+          "budget_time": "Der letzte Lauf hat sein Zeitlimit erreicht.",
+          "budget_rounds": "Der letzte Lauf hat seine Tool-Runden aufgebraucht.",
           "input": "Eine Datei, ein Projekt oder eine Suche konnte nicht gelesen werden.",
           "model": "Das Modell oder sein Anbieter ist ausgefallen.",
           "tool": "Ein Werkzeug oder verbundenes System ist fehlgeschlagen.",
@@ -17904,6 +17912,7 @@
     "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben.",
     "AGENT_HAS_NO_OWNER": "Dieser Agent hat keinen Besitzer mehr. Geben Sie ihn zuerst einem neuen Besitzer.",
     "AGENT_HAS_OWNER": "Nur ein geteilter Agent, dessen Besitzer gelöscht oder deaktiviert ist, kann jemand anderem gegeben werden.",
+    "AGENT_OWNER_AT_LIMIT": "Diese Person hat schon so viele Agenten, wie sie haben darf ({{limit}}). Sie muss zuerst einen löschen, oder ein Administrator erhöht die Grenze.",
     "AGENT_OWNER_NOT_ALLOWED": "Diese Person kann den Agenten nicht übernehmen. Das Konto muss aktiv sein und Agenten nutzen dürfen, und sie teilen dürfen, wenn der Agent geteilt ist."
   },
   "workspace": {

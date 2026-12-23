@@ -565,7 +565,9 @@ export class Admission {
 
   /**
    * A run starts to wait: its entry becomes `waiting` (it holds no slot any
-   * more), refused when the principal has `maxWaiting` waiting runs already.
+   * more), refused when the principal has `maxWaiting` runs that wait for an
+   * approval already. A run that waits for its model (`forModel`) goes on by
+   * itself: it is never refused and does not count.
    * With `epoch` (a holder that ends its own claim), an entry that runs under
    * another epoch is left alone: a takeover moved it to its own epoch, and the
    * new holder decides (`moved`).
@@ -574,10 +576,11 @@ export class Admission {
    * @param {string} runId
    * @param {Object} [options]
    * @param {number} [options.maxWaiting]
+   * @param {boolean} [options.forModel] - It waits for its model, not for a person
    * @param {number} [options.epoch] - Only while the entry runs under this epoch
    * @returns {Promise<{ok: boolean, code?: string, moved?: boolean}>}
    */
-  async toWaiting(principalId, runId, { maxWaiting = Infinity, epoch } = {}) {
+  async toWaiting(principalId, runId, { maxWaiting = Infinity, epoch, forModel = false } = {}) {
     const done = await this._quota(
       principalId,
       record => {
@@ -592,14 +595,20 @@ export class Admission {
         ) {
           return { result: { ok: false, code: CLAIM_REFUSALS.BUSY, moved: true } };
         }
-        const waiting = record.entries.filter(item => item.state === 'waiting').length;
-        if (waiting >= capOf(maxWaiting)) return { result: { ok: false, code: RUN_QUEUE_FULL } };
+        const waiting = record.entries.filter(
+          item => item.state === 'waiting' && item.forModel !== true
+        ).length;
+        if (!forModel && waiting >= capOf(maxWaiting)) {
+          return { result: { ok: false, code: RUN_QUEUE_FULL } };
+        }
         const { claimEpoch: _epoch, claimBy: _by, ...rest } = entry;
         return {
           data: {
             ...record,
             entries: record.entries.map(item =>
-              item.runId === runId ? { ...rest, state: 'waiting', sightings: 0 } : item
+              item.runId === runId
+                ? { ...rest, state: 'waiting', sightings: 0, ...(forModel ? { forModel } : {}) }
+                : item
             )
           },
           result: { ok: true }
@@ -625,13 +634,14 @@ export class Admission {
         if (!entry) return { result: false };
         if (entry.state === 'queued') return { result: true };
         if (entry.state !== 'waiting') return { result: false };
+        const { forModel: _forModel, ...rest } = entry;
         return {
           data: {
             ...record,
             entries: record.entries.map(item =>
               item.runId === runId
                 ? {
-                    ...item,
+                    ...rest,
                     state: 'queued',
                     queuedAt: new Date(this._now()).toISOString(),
                     waitSince: new Date(this._now()).toISOString(),

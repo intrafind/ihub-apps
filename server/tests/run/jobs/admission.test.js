@@ -188,6 +188,21 @@ describe('the quota of a principal', () => {
     assert.equal(entry.state, 'queued');
   });
 
+  it('a run that waits for its model is never refused and takes no place of an approval', async () => {
+    const admission = admissionOf();
+    for (const id of ['m1', 'm2', 'a1']) {
+      await admission.reserve('ada', run(id));
+      await admission.markQueued('ada', id);
+    }
+    const wait = (id, extra) => admission.toWaiting('ada', id, { maxWaiting: 1, ...extra });
+    assert.deepEqual(await wait('m1', { forModel: true }), { ok: true });
+    assert.deepEqual(await wait('m2', { forModel: true }), { ok: true });
+    assert.deepEqual(await wait('a1'), { ok: true });
+    // Awake again, it is an ordinary run: its next wait may be for an approval.
+    await admission.wake('ada', 'm1');
+    assert.equal((await wait('m1')).code, RUN_QUEUE_FULL);
+  });
+
   it('a claim names its epoch; another claim of the same run is refused', async () => {
     const admission = admissionOf();
     await admission.reserve('ada', run('c1'));

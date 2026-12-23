@@ -1292,7 +1292,8 @@ export default function registerAgentRoutes(app) {
    *       removed. Owner only (someone it is shared with gets 403 `AGENT_READ_ONLY`), with the
    *       permission `agentSharing`: otherwise 403 `AGENT_SHARING_NOT_ALLOWED`. The new owner has
    *       to be allowed to use agents, and to share them when the agent is shared:
-   *       otherwise 409 `AGENT_OWNER_NOT_ALLOWED`. Answers 204.
+   *       otherwise 409 `AGENT_OWNER_NOT_ALLOWED`. 409 `AGENT_OWNER_AT_LIMIT` when they
+   *       have as many agents as `platform.agents.maxAgentsPerUser` allows. Answers 204.
    *     tags:
    *       - Agents
    */

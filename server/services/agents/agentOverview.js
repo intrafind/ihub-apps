@@ -86,7 +86,7 @@ export function adminAgentView(agent, { entry, ownerState, reach, language }) {
         : { id: entry.ownerId, name: entry.ownerName, state: ownerState },
     paused: adminPauseView(agent),
     // Whether an administrator may give it to a new owner or make it a provided agent.
-    canGetNewOwner: canGetNewOwner(agent, () => ownerState),
+    canGetNewOwner: canGetNewOwner(agent, ownerState),
     model: modelOf(content, language),
     reach: {
       effect: reach.effect,

@@ -42,7 +42,7 @@ import {
   newOwnerOf
 } from '../../services/agents/agentOwnership.js';
 import { agentActivity } from '../../services/agents/agentActivity.js';
-import { listModelOutages, restartOutage } from '../../services/scheduler/tasks/modelOutages.js';
+import { recentModelOutages, restartOutage } from '../../services/scheduler/tasks/modelOutages.js';
 import { transferSchema } from '../../validators/agentDefinitionSchema.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 
@@ -210,7 +210,7 @@ export default function registerAdminAgentOverviewRoutes(app) {
    *         description: Admin access required
    */
   app.get(buildServerPath('/api/admin/agent-outages'), ...gate, adminAuth, async (req, res) => {
-    const items = (await listModelOutages()).map(outage => ({
+    const items = (await recentModelOutages()).map(outage => ({
       ...outage,
       modelName: modelNameOf(outage.modelId, languageOf(req))
     }));
@@ -327,7 +327,7 @@ export default function registerAdminAgentOverviewRoutes(app) {
    *       404:
    *         description: '`AGENT_NOT_FOUND`'
    *       409:
-   *         description: '`AGENT_HAS_OWNER` or `AGENT_OWNER_NOT_ALLOWED`'
+   *         description: '`AGENT_HAS_OWNER`, `AGENT_OWNER_NOT_ALLOWED` or `AGENT_OWNER_AT_LIMIT`'
    */
   app.post(buildServerPath(`${base}/_transfer`), ...gate, adminAuth, async (req, res) => {
     const { agentId } = req.params;
