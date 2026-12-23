@@ -348,6 +348,13 @@ describe('whether the text still fits', () => {
     assert.deepEqual(await findingsFor(box, 'Risikoeinschätzung'), ['wordTooWide']);
   });
 
+  it('reports a centered line that leaves the slide on the left and is narrower than its box', async () => {
+    const line = paragraph('<a:pPr algn="ctr"/>', 'Go');
+    const box = textBox([line], [-50, 0, 140, 30], ' wrap="none"');
+    assert.deepEqual(await findingsFor(box, 'Gut'), []);
+    assert.deepEqual(await findingsFor(box, 'Los geht es'), ['textSmaller', 'textOffSlide']);
+  });
+
   it('reports a line without wrapping that leaves the slide', async () => {
     const at = [600, 0, 60, 30];
     assert.deepEqual(await findingsFor(textBox([paragraph('Go')], at, ' wrap="none"'), 'Los'), []);
