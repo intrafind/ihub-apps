@@ -567,7 +567,7 @@ Administrators see who has which agent, who is responsible for it, and what it c
 Select an agent to open its page. There you see what it can reach, how it starts, its versions and
 [what it changed](#see-what-an-agent-changed). You can [pause it](#pause-one-agent). With
 **Withdraw** you take back the permission to
-[act without asking when nobody is present](#let-the-agent-act-without-asking-when-nobody-is-present).
+[act without asking when nobody is present](#when-the-agent-reads-content-from-outside).
 Only the owner can give it again; for a provided agent, an administrator.
 
 **What you never see:** the description, goal, instructions, memory, lessons and chats of an agent
