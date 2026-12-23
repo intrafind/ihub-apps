@@ -827,6 +827,12 @@ export class ChatHost {
    *   integration check).
    * @param {Object} [params.approvalGate] - The approval seam to use instead of the chat's
    *   (a scheduled run's, which pauses for the task owner). Runs before every other seam.
+   * @param {Function} [params.taintRaise] - Raise the approval of a call the taint gate
+   *   parks, where the run's own approvals go (a scheduled run's: to the task owner).
+   *   Without it, such a call in a run whose owner answers is refused.
+   * @param {{toolId: string, args: Object}|null} [params.taintApproved] - The parked call a
+   *   person approved, which passes the taint gate once with exactly these arguments (a
+   *   scheduled run's continuation).
    * @param {Object} [params.toolApproval] - Chat tool approval state (#2945):
    *   `{ grants?: string[], resume?: { interactionId, outcome: 'approved'|'rejected'|'expired',
    *   call: { id, name, toolId }, args, transcript } }` from `settleChatApprovals`. With
@@ -1087,6 +1093,8 @@ export class ChatHost {
       structuredOutput = null,
       extraSeams = [],
       approvalGate = null,
+      taintRaise = null,
+      taintApproved = null,
       toolApproval = null,
       connectResume = null,
       trigger = null,
@@ -1163,6 +1171,8 @@ export class ChatHost {
       structuredOutput,
       extraSeams,
       approvalGate,
+      taintRaise: typeof taintRaise === 'function' ? taintRaise : null,
+      taintApproved: taintApproved && typeof taintApproved === 'object' ? taintApproved : null,
       toolApproval,
       connectResume,
       canApproveTools,
@@ -1728,6 +1738,8 @@ export class ChatHost {
       interactionBindings: {
         approval: parts.approval,
         ...(turn.approvalGate ? { approvalGate: turn.approvalGate } : {}),
+        ...(turn.taintRaise ? { taintRaise: turn.taintRaise } : {}),
+        ...(turn.taintApproved ? { taintApproved: turn.taintApproved } : {}),
         question: parts.question,
         passthrough: { chatStored: Boolean(turn.persist), streaming: turn.streaming }
       },

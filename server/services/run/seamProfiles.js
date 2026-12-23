@@ -92,7 +92,7 @@ function approvalFor(interactions, bindings) {
  * run brings, and refuses where nobody can be asked.
  */
 function taintGateFor(interactions, bindings) {
-  const { run, approval = {}, taintRaise = null } = bindings;
+  const { run, approval = {}, taintRaise = null, taintApproved = null } = bindings;
   const options = chatApprovalOptions({
     chatId: bindings.chatId,
     app: bindings.app,
@@ -109,6 +109,7 @@ function taintGateFor(interactions, bindings) {
     run,
     raise,
     approvedCall: approval.approvedCall ?? null,
+    approvedAction: taintApproved,
     ...(typeof bindings.logInteraction === 'function' && typeof bindings.buildLogData === 'function'
       ? { onDenied: options.onDenied }
       : {})
@@ -147,6 +148,9 @@ function taintGateFor(interactions, bindings) {
  * @param {Function} [params.bindings.taintRaise] - raise the approval of a call the taint
  *   gate parks, for a run whose owner answers (`owner`, `parent`); without it such a call
  *   is refused
+ * @param {{toolId: string, args: Object}|null} [params.bindings.taintApproved] - the parked
+ *   call a person approved, for a run that continues after the answer instead of resuming
+ *   the paused call (a scheduled run): it passes once with exactly these arguments
  * @param {Object} [params.bindings.question] - `getCount`, `incrementCount`,
  *   `interactionService` of the chat's clarification counter
  * @param {{chatStored?: boolean, streaming?: boolean}} [params.bindings.passthrough]

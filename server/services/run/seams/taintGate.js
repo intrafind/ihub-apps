@@ -32,7 +32,11 @@
  * refused (`TOOL_PARKED`) and never runs.
  *
  * Only the one call a person approved passes, once, with exactly the
- * arguments that were approved ({@link allowParkedCall}). The tool runner
+ * arguments that were approved ({@link allowParkedCall}). A chat resumes the
+ * paused call itself (`approvedCall`, by call id). A scheduled run continues
+ * with a new turn after its owner's answer, so the model calls again: the call
+ * to the same tool with exactly the approved arguments passes, once
+ * (`approvedAction`, {@link oneShotAction}). The tool runner
  * holds the same rule ({@link parkingDecision}) as a backstop, and lets
  * exactly that approved call through ({@link takeParkedApproval}). It still
  * checks the run's grant and the principal's rights on the call: rights
@@ -40,7 +44,7 @@
  *
  * @module services/run/seams/taintGate
  */
-import { oneShotGrant } from '../../loop/seams/approvalSeam.js';
+import { oneShotGrant, sameArgs } from '../../loop/seams/approvalSeam.js';
 import { wakesChatLater } from '../../followups/followUpToolIds.js';
 
 /** The run origins whose tainted runs are gated. */
@@ -54,6 +58,19 @@ export const PARKED_WRITE = 'parked_write';
  * follow-up) in a tainted run: it asks first, attended or not.
  */
 export const TAINTED_WAKE = 'tainted_wake';
+
+/**
+ * Whether an approval asks for a call the taint gate parked: its card carries
+ * the gate as the source of the approval.
+ *
+ * @param {Object|null|undefined} interaction
+ * @returns {boolean}
+ */
+export function isParkedApproval(interaction) {
+  return (
+    interaction?.kind === 'approval' && interaction?.prompt?.displayData?.approvalSource === 'taint'
+  );
+}
 
 /** The code of a call refused because it was parked and nobody can be asked. */
 export const TOOL_PARKED = 'TOOL_PARKED';
@@ -187,6 +204,25 @@ export async function trustOfTool(toolDef) {
 }
 
 /**
+ * The approved action of a run that continues after the answer: a call to
+ * that tool with exactly those arguments, once, whatever its call id.
+ *
+ * @param {{toolId: string, args: Object}|null} approved
+ * @returns {(info: Object) => boolean}
+ */
+export function oneShotAction(approved) {
+  let used = false;
+  return info => {
+    if (used || !approved?.toolId) return false;
+    const toolId = String(info?.toolId || info?.toolDef?.id || '');
+    if (toolId !== String(approved.toolId)) return false;
+    if (!sameArgs(info?.args, approved.args || {})) return false;
+    used = true;
+    return true;
+  };
+}
+
+/**
  * The calls a person approved after they were parked, by run and call id,
  * until the tool runner takes them. Bounded: an entry the runner never took
  * (the call was refused before it reached the runner) is dropped oldest first.
@@ -286,6 +322,9 @@ export function parkedAwaitingPayload(interaction, reason = PARKED_WRITE) {
  * @param {(info: Object, ctx: Object, payload: Object) => any} [options.onDenied]
  * @param {{callId: string, args: Object}|null} [options.approvedCall] - the call a person
  *   approved, which passes once
+ * @param {{toolId: string, args: Object}|null} [options.approvedAction] - the action a person
+ *   approved, for a run that continues with a new turn: a call to that tool with exactly
+ *   those arguments passes once
  * @param {(toolDef: Object) => Promise<{sideEffect: string, dataFlow: string}>} [options.resolveTrust]
  * @param {(parked: {run: Object, toolId: string, asked: boolean}) => any} [options.onParked] -
  *   told of every parked call; by default it is audited and counted
@@ -299,11 +338,13 @@ export function taintGate({
   onRaised = null,
   onDenied = null,
   approvedCall = null,
+  approvedAction = null,
   resolveTrust = trustOfTool,
   onParked = auditParked,
   hasConsent = consentOfRun
 } = {}) {
   const approvedOnce = oneShotGrant(approvedCall);
+  const approvedActionOnce = oneShotAction(approvedAction);
   const runOf = ctx => boundRun ?? ctx?.meta?.run ?? null;
   const toolMessage = (info, payload) => ({
     role: 'tool',
@@ -333,7 +374,7 @@ export function taintGate({
       const trust = await resolveTrust(toolDef);
       if (!wake && !forcedApproval(trust)) return null;
       // The one call a person approved, with exactly those arguments.
-      if (approvedOnce(info)) {
+      if (approvedOnce(info) || approvedActionOnce(info)) {
         allowParkedCall(run, info.call?.id);
         return null;
       }

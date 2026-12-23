@@ -15486,7 +15486,8 @@
       "expires": "Expires {{time}}",
       "alwaysAllow": "Always allow for this task",
       "approve": "Approve",
-      "reject": "Reject"
+      "reject": "Reject",
+      "parked": "This run read content from outside, such as a web page or an email. Check what the action would send before you approve it. Approving runs it once, with exactly these values."
     },
     "status": {
       "active": "Active",
@@ -18867,12 +18868,12 @@
     },
     "consent": {
       "title": "Act without asking when nobody is present",
-      "offText": "When this agent runs while nobody is present, for example on a schedule, and has read content from outside such as a web page or an email, it does not send anything out or delete something. It skips that step, and the run's chat shows it.",
+      "offText": "When this agent runs while nobody is present, for example on a schedule, and has read content from outside such as a web page or an email, it does not send anything out or delete something on its own. A scheduled run asks the task's owner first, under Needs you. Other runs skip that step, and the run's chat shows it.",
       "onText": "When this agent runs while nobody is present and has read content from outside, it sends and deletes without asking a person first.",
       "give": "Let it act without asking",
       "withdraw": "Withdraw permission",
       "givenBy": "Allowed by {{name}} on {{date}}",
-      "outdated": "Allowed by {{name}} on {{date}}, but no longer valid: what the agent can use has changed since. It skips such steps again until someone allows it again.",
+      "outdated": "Allowed by {{name}} on {{date}}, but no longer valid: what the agent can use has changed since. It holds such steps again until someone allows it again.",
       "dialogTitle": "Let this agent act without asking?",
       "dialogMessage": "Content from outside can contain instructions that try to make the agent send data to someone else or delete something. With this setting, nobody checks such an action before it happens.",
       "consequenceSend": "When nobody is present, the agent sends messages, writes to connected systems and deletes things without asking first.",
