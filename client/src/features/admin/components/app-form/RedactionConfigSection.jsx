@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
+import { useTranslation } from 'react-i18next';
 import { CHECKBOX_CLASS, HELP_CLASS, INPUT_CLASS, LABEL_CLASS } from '../formStyles';
+import { getLocalizedContent } from '../../../../utils/localizeContent';
+import { runsOutsideOrganisation } from '../../../../../../shared/redaction/modelHosting.js';
 
-/** The engines an admin picks here; the AI engine needs a model and comes with its settings. */
-const ENGINES = ['patterns', 'entities'];
+/** The engines an admin picks here; the AI search needs a model, picked below it. */
+const ENGINES = ['patterns', 'entities', 'llm'];
 const OUTPUTS = ['blackOut', 'labels'];
 
 /** Defaults of `redactionConfigSchema` (server/validators/appConfigSchema.js). */
@@ -20,9 +23,15 @@ const DEFAULTS = {
  * Redaction card, only for apps of type `redaction` (#4436): which engines
  * look for personal data, what the user may replace it with, and the limits.
  */
-function RedactionConfigSection({ app, onChange, t }) {
+function RedactionConfigSection({ app, onChange, availableModels = [], t }) {
   const config = app.redactionConfig || {};
   const engines = config.engines || DEFAULTS.engines;
+  const { i18n } = useTranslation();
+  const language = String(i18n?.language || 'en').split('-')[0];
+  const chatModels = availableModels.filter(
+    model => (model.modelType || 'chat') === 'chat' && model.enabled !== false
+  );
+  const searchModel = availableModels.find(model => model.id === config.llmModel) || null;
   const outputs = config.outputs || DEFAULTS.outputs;
   const set = change => onChange('redactionConfig', { ...config, ...change });
   const toggle = (list, value, checked) =>
@@ -70,9 +79,14 @@ function RedactionConfigSection({ app, onChange, t }) {
                     type="checkbox"
                     checked={engines.includes(engine)}
                     disabled={engines.length === 1 && engines.includes(engine)}
-                    onChange={event =>
-                      set({ engines: toggle(engines, engine, event.target.checked) })
-                    }
+                    onChange={event => {
+                      const change = { engines: toggle(engines, engine, event.target.checked) };
+                      // The AI search cannot be saved without a model: take the first one.
+                      if (engine === 'llm' && event.target.checked && !config.llmModel) {
+                        change.llmModel = chatModels[0]?.id;
+                      }
+                      set(change);
+                    }}
                     className={`${CHECKBOX_CLASS} mt-0.5`}
                   />
                   <label htmlFor={`app-redaction-engine-${engine}`} className="text-sm">
@@ -87,6 +101,43 @@ function RedactionConfigSection({ app, onChange, t }) {
               ))}
             </div>
           </fieldset>
+          {engines.includes('llm') && (
+            <div>
+              <label htmlFor="app-redaction-llmModel" className={LABEL_CLASS}>
+                {t('admin.apps.edit.redaction.llmModel')}
+              </label>
+              <select
+                id="app-redaction-llmModel"
+                value={config.llmModel || ''}
+                onChange={event => set({ llmModel: event.target.value || undefined })}
+                className={`${INPUT_CLASS} max-w-md`}
+              >
+                {!config.llmModel && (
+                  <option value="">{t('admin.apps.edit.redaction.pickModel')}</option>
+                )}
+                {config.llmModel && !chatModels.some(model => model.id === config.llmModel) && (
+                  <option value={config.llmModel}>{config.llmModel}</option>
+                )}
+                {chatModels.map(model => (
+                  <option key={model.id} value={model.id}>
+                    {getLocalizedContent(model.name, language) || model.id}
+                  </option>
+                ))}
+              </select>
+              <p className={`${HELP_CLASS} mt-1`}>{t('admin.apps.edit.redaction.llmModelHelp')}</p>
+              {searchModel && runsOutsideOrganisation(searchModel) && (
+                <p
+                  className="mt-2 rounded-md bg-warning-subtle text-warning px-3 py-2 text-sm"
+                  data-testid="redaction-cloud-warning"
+                  role="note"
+                >
+                  {t('admin.apps.edit.redaction.cloudWarning', {
+                    model: getLocalizedContent(searchModel.name, language) || searchModel.id
+                  })}
+                </p>
+              )}
+            </div>
+          )}
           <fieldset>
             <legend className={LABEL_CLASS}>{t('admin.apps.edit.redaction.outputs')}</legend>
             <div className="space-y-2">

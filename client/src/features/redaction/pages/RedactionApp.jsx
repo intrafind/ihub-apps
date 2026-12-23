@@ -11,6 +11,7 @@ import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { ACCEPTED_EXTENSIONS } from '../../../../../shared/redaction/kinds.js';
+import { fetchModels } from '../../../api/endpoints/models';
 import {
   applyRedaction,
   deleteRedaction,
@@ -63,6 +64,24 @@ function RedactionApp({ app }) {
   }, [failed, announce, t]);
 
   const config = app.redactionConfig || {};
+  // Users always see which model the AI search reads their file with (Q6).
+  const searchModelId = config.engines?.includes('llm') ? config.llmModel : null;
+  const [searchModelName, setSearchModelName] = useState(null);
+  useEffect(() => {
+    if (!searchModelId) return undefined;
+    let stopped = false;
+    fetchModels()
+      .then(models => {
+        const model = (models || []).find(each => each.id === searchModelId);
+        if (!stopped) {
+          setSearchModelName(getLocalizedContent(model?.name, i18n.language) || searchModelId);
+        }
+      })
+      .catch(() => !stopped && setSearchModelName(searchModelId));
+    return () => {
+      stopped = true;
+    };
+  }, [searchModelId, i18n.language]);
   const appName = getLocalizedContent(app.name, i18n.language) || app.id;
   const description = getLocalizedContent(app.description, i18n.language);
 
@@ -229,6 +248,15 @@ function RedactionApp({ app }) {
             <Icon name="information-circle" className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{t('redaction.privacyNote', { hours: config.retentionHours ?? 24 })}</span>
           </p>
+          {searchModelId && (
+            <p
+              className="mt-2 text-sm text-fg-muted flex items-start gap-2"
+              data-testid="redaction-model-note"
+            >
+              <Icon name="sparkles" className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>{t('redaction.modelNote', { model: searchModelName || searchModelId })}</span>
+            </p>
+          )}
         </section>
       )}
 
@@ -243,6 +271,15 @@ function RedactionApp({ app }) {
                 : t('redaction.applying')
             }
           />
+          {job.state === 'analysing' && job.progress?.engine === 'llm' && (
+            <p className="mt-2 text-center text-sm text-fg-muted" data-testid="redaction-progress">
+              {t('redaction.modelProgress', {
+                model: getLocalizedContent(job.progress.model, i18n.language),
+                done: job.progress.done,
+                total: job.progress.total
+              })}
+            </p>
+          )}
           <div className="mt-4 text-center">
             <button
               type="button"

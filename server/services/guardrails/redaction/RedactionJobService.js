@@ -60,6 +60,7 @@ import {
   joinLayout,
   pageIndexAt
 } from './pdfDocument.js';
+import { findWithModel, modelNameOf, resolveSearchModel } from './modelSearch.js';
 import {
   allJobs,
   createJob,
@@ -459,7 +460,7 @@ export async function createRedactionJob({ user, app, file }, deps = {}) {
   if (deps.analyse !== false) {
     // In the background: the upload answers 202 at once and the page polls.
     setImmediate(() => {
-      analyseJob(id, app).catch(error =>
+      analyseJob(id, app, { user: userOfJob(user) }).catch(error =>
         logger.warn('Redaction analysis failed', {
           component: COMPONENT,
           jobId: id,
@@ -524,9 +525,11 @@ export async function analyseJob(jobId, app, deps = {}) {
               error: errorTypeOf(error)
             });
           }
-        } else {
-          // The LLM engine is a later slice.
-          engines.push({ engine, state: 'unavailable' });
+        } else if (engine === 'llm') {
+          const entry = await searchWithModel(job, app, text, deps);
+          if (entry.stopped) return;
+          raw.push(...entry.found);
+          engines.push(entry.engine);
         }
       }
       const merged = mergeFindings(text, raw);
@@ -546,6 +549,7 @@ export async function analyseJob(jobId, app, deps = {}) {
           ? {
               ...current,
               state: 'review',
+              progress: null,
               engines,
               ...(pages ? { pages } : {}),
               ...(warnings ? { warnings } : {}),
@@ -581,6 +585,67 @@ export async function analyseJob(jobId, app, deps = {}) {
       );
     }
   });
+}
+
+/** What the AI search needs of the person: who they are, for usage and guardrails. */
+function userOfJob(user) {
+  return {
+    id: user.id,
+    username: user.username,
+    name: user.name,
+    email: user.email,
+    groups: user.groups,
+    authMode: user.authMode,
+    permissions: user.permissions
+  };
+}
+
+/**
+ * The AI search of a job (`llm` engine). Each piece it reads moves the job's
+ * progress on, which also keeps the job from counting as left behind. A job
+ * the person stopped and deleted in the meantime ends the search.
+ *
+ * @returns {Promise<{found: Object[], engine: Object, stopped?: boolean}>}
+ */
+async function searchWithModel(job, app, text, deps) {
+  const config = app.redactionConfig || {};
+  const model =
+    deps.searchModel === undefined ? resolveSearchModel(config.llmModel) : deps.searchModel;
+  if (!model) return { found: [], engine: { engine: 'llm', state: 'unavailable' } };
+  // As the model is named, in every language it has: the page shows the person's.
+  const name =
+    typeof model.name === 'object' && model.name ? { ...model.name } : modelNameOf(model);
+  const controller = new AbortController();
+  const onProgress = async (done, total) => {
+    const stored = await updateJob(job.id, current =>
+      current.state === 'analysing'
+        ? {
+            ...current,
+            stateSince: new Date().toISOString(),
+            progress: { engine: 'llm', model: name, done, total }
+          }
+        : null
+    ).catch(() => null);
+    if (stored?.state !== 'analysing') controller.abort();
+  };
+  try {
+    const find = deps.findWithModel ?? findWithModel;
+    const found = await find(
+      text,
+      model,
+      { user: deps.user, appId: app.id, llmInstruction: config.llmInstruction, onProgress },
+      { signal: controller.signal }
+    );
+    return { found, engine: { engine: 'llm', state: 'used', model: name } };
+  } catch (error) {
+    if (controller.signal.aborted) return { found: [], engine: null, stopped: true };
+    logger.warn('Redaction AI search failed', {
+      component: COMPONENT,
+      jobId: job.id,
+      error: error?.code || errorTypeOf(error)
+    });
+    return { found: [], engine: { engine: 'llm', state: 'failed', model: name } };
+  }
 }
 
 /**

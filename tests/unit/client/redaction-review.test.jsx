@@ -362,3 +362,20 @@ describe('RedactionReview of a Word file', () => {
     ).toBeNull();
   });
 });
+
+describe('RedactionReview after the AI search', () => {
+  it('names the model that read the file', async () => {
+    const job = {
+      ...JOB,
+      engines: [
+        { engine: 'patterns', state: 'used' },
+        { engine: 'llm', state: 'used', model: 'Local Llama' }
+      ]
+    };
+    render(<RedactionReview job={job} busy={false} onApply={jest.fn()} onCancel={jest.fn()} />);
+    expect(await screen.findByTestId('redaction-engine-models')).toHaveTextContent(
+      'The AI search used the model Local Llama.'
+    );
+    expect(screen.queryByTestId('redaction-engine-notice')).not.toBeInTheDocument();
+  });
+});

@@ -416,7 +416,7 @@ A failed call carries `error.type` on the duration and the token histograms. A c
 stopped records no duration; once the answer had started, its tokens are still counted.
 
 The GenAI metrics carry `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`,
-`app.id`, `ihub.surface` (`chat`, `agent`, `workflow`, `task`, `api`, `magic`, `system`) and
+`app.id`, `ihub.surface` (`chat`, `agent`, `workflow`, `task`, `api`, `magic`, `guardrail`, `redaction`, `system`) and
 `server.address` (the host of the model endpoint, from the model config: one of two vLLM nodes
 degrading shows up). They are recorded whether or not spans are on or sampled. On these metrics
 `ihub.surface` is what [Usage reporting](usage-reporting.md) calls the surface of a model call: an

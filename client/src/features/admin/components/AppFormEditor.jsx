@@ -301,7 +301,12 @@ function AppForm({
               <RedirectConfigSection app={app} onChange={handleInputChange} t={t} />
             )}
             {app.type === 'redaction' && (
-              <RedactionConfigSection app={app} onChange={handleInputChange} t={t} />
+              <RedactionConfigSection
+                app={app}
+                onChange={handleInputChange}
+                availableModels={availableModels}
+                t={t}
+              />
             )}
           </EditorGroup>
 

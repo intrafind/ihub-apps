@@ -5117,18 +5117,24 @@
           "engines": "Personenbezogene Daten suchen mit",
           "engine": {
             "patterns": "Mustern",
-            "entities": "Namenssuche"
+            "entities": "Namenssuche",
+            "llm": "KI-Suche"
           },
           "engineHelp": {
             "patterns": "E-Mail-Adressen, Telefonnummern, IBANs und andere feste Formate sowie die Wortlisten und Muster Ihrer Guardrails.",
-            "entities": "Namen, Orte und Organisationen, mit einem Entitätenmodell aus Admin → Modelle. Wird übersprungen, wenn keines installiert ist."
+            "entities": "Namen, Orte und Organisationen, mit einem Entitätenmodell aus Admin → Modelle. Wird übersprungen, wenn keines installiert ist.",
+            "llm": "Ein Sprachmodell liest das Dokument und nennt die personenbezogenen Daten, die es erkennt, auch solche ohne festes Format. Langsamer, und es verbraucht Tokens."
           },
           "outputs": "Benutzer dürfen ersetzen durch",
           "maxFileSizeMB": "Größte Datei (MB)",
           "retentionHours": "Dateien aufbewahren (Stunden)",
           "retentionHelp": "Dateien werden spätestens nach dieser Zeit gelöscht, auch wenn der Benutzer sie nicht löscht. Eine höhere Auflösung ergibt schärfere PDF-Seiten und größere Dateien. Eine Textdatei zählt 50 Zeilen als Seite.",
           "maxPages": "Höchstens Seiten je Dokument",
-          "pdfDpi": "Auflösung geschwärzter PDF-Seiten (dpi)"
+          "pdfDpi": "Auflösung geschwärzter PDF-Seiten (dpi)",
+          "llmModel": "Modell der KI-Suche",
+          "pickModel": "Modell wählen",
+          "llmModelHelp": "Nutzer sehen den Namen dieses Modells, bevor sie eine Datei hochladen. Die Guardrails dieses Modells beobachten nur: Sie maskieren und blockieren nie, denn die Suche ist für personenbezogene Daten da.",
+          "cloudWarning": "{{model}} läuft möglicherweise außerhalb Ihrer Organisation. Der ganze Text jedes Dokuments, das Nutzer schwärzen, wird daran gesendet. Wählen Sie ein Modell auf Ihren eigenen Servern, oder setzen Sie unter Admin → Modelle sein Hosting auf intern (`dataHandling.hosting`), wenn es dort läuft."
         }
       },
       "reorder": "Reihenfolge",
@@ -7858,7 +7864,8 @@
           "api": "API",
           "magic": "Magic Prompt",
           "system": "System",
-          "guardrail": "Guardrails"
+          "guardrail": "Guardrails",
+          "redaction": "Schwärzen"
         },
         "outcome": {
           "ok": "Erfolgreich",
@@ -19357,6 +19364,9 @@
     "outputHintsDocx": {
       "blackOut": "Jede Stelle wird zu {{mark}}, jedes angehakte Bild zu einem grauen Kasten. Namen von Autoren und Dokumenteigenschaften werden entfernt.",
       "labels": "Jeder Wert wird zu einem Platzhalter wie NAME_1, jedes angehakte Bild zu einem grauen Kasten. Sie erhalten einmalig eine Tabelle, die die Platzhalter zuordnet."
-    }
+    },
+    "modelNote": "Die KI-Suche liest Ihre Datei mit dem Modell {{model}}.",
+    "modelProgress": "Die KI-Suche ({{model}}) hat {{done}} von {{total}} Teilen gelesen.",
+    "engineUsed": "{{engine}} hat das Modell {{model}} verwendet."
   }
 }

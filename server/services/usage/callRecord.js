@@ -43,6 +43,8 @@ export const SURFACES = Object.freeze([
   // A guardrail's model check (#4435): its own call, never counted against
   // the person's usage limit.
   'guardrail',
+  // The AI search of the redaction app (#4436).
+  'redaction',
   'system'
 ]);
 

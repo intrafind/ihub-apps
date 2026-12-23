@@ -7,6 +7,7 @@ import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
+import { getLocalizedContent } from '../../../utils/localizeContent';
 import { BLACK_OUT_TEXT, REDACTION_KINDS } from '../../../../../shared/redaction/kinds.js';
 import { changeRedactionFindings, fetchRedactionFindings, fetchRedactionUnits } from '../api';
 import PdfPages from './PdfPages';
@@ -94,7 +95,7 @@ function pointOf(node, offset) {
  * findings, and two ways to add text (select it, or type it).
  */
 export default function RedactionReview({ job, busy, onApply, onCancel }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [units, setUnits] = useState(null);
   const [findings, setFindings] = useState([]);
   const [error, setError] = useState(null);
@@ -227,6 +228,10 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
   const unavailable = (job.engines || []).filter(
     entry => entry.state === 'unavailable' || entry.state === 'failed'
   );
+  // The models that read the file, named (Q6).
+  const withModel = (job.engines || []).filter(
+    entry => entry.state === 'used' && entry.engine === 'llm' && entry.model
+  );
 
   return (
     <div data-testid="redaction-review">
@@ -246,6 +251,25 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
               .join(' ')}
           </span>
         </div>
+      )}
+
+      {withModel.length > 0 && (
+        <p
+          className="mb-4 text-sm text-fg-muted flex items-start gap-2"
+          data-testid="redaction-engine-models"
+        >
+          <Icon name="sparkles" className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>
+            {withModel
+              .map(entry =>
+                t('redaction.engineUsed', {
+                  engine: t(`redaction.engines.${entry.engine}`),
+                  model: getLocalizedContent(entry.model, i18n.language)
+                })
+              )
+              .join(' ')}
+          </span>
+        </p>
       )}
 
       {(job.warnings || []).map(warning => (
