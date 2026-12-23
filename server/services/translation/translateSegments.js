@@ -62,11 +62,13 @@ export function groupTexts(items, maxTexts = MAX_TEXTS) {
 async function runInParallel(items, parallelCalls, task) {
   const queue = [...items];
   const errors = [];
+  const stop = { now: false };
   const work = async () => {
-    while (queue.length && !errors.length) {
+    while (queue.length && !stop.now) {
       try {
-        await task(queue.shift(), () => errors.length > 0);
+        await task(queue.shift(), stop);
       } catch (error) {
+        stop.now = true;
         errors.push(error);
       }
     }
@@ -186,8 +188,8 @@ export async function translateSegments(
       .join('\n');
 
   /** Ask for every item once. Sets `target` on those that came back right. */
-  async function askGroup(group, isStopped) {
-    if (isStopped()) return;
+  async function askGroup(group, stop) {
+    if (stop.now) return;
     const texts = group.map(item => item.source);
     const messages = buildTranslationMessages({
       texts,
@@ -202,12 +204,16 @@ export async function translateSegments(
     try {
       answer = await complete({ messages, sourceTokens });
     } catch (error) {
-      if (error.code !== 'CONTEXT_WINDOW_EXCEEDED') throw error;
+      if (error.code !== 'CONTEXT_WINDOW_EXCEEDED') {
+        // At once: another group can go on before the error has reached the caller.
+        stop.now = true;
+        throw error;
+      }
       // One text that is too long for the model stays as it is; the others go on.
       if (group.length === 1) return;
       const half = Math.ceil(group.length / 2);
-      await askGroup(group.slice(0, half), isStopped);
-      await askGroup(group.slice(half), isStopped);
+      await askGroup(group.slice(0, half), stop);
+      await askGroup(group.slice(half), stop);
       return;
     }
     const answers = parseTranslations(answer, texts.length);
@@ -218,8 +224,8 @@ export async function translateSegments(
 
   /** The same for many, in groups. */
   async function ask(pending, maxTexts, onDone = () => {}) {
-    await runInParallel(groupTexts(pending, maxTexts), parallelCalls, async (group, isStopped) => {
-      await askGroup(group, isStopped);
+    await runInParallel(groupTexts(pending, maxTexts), parallelCalls, async (group, stop) => {
+      await askGroup(group, stop);
       const translated = group.filter(item => item.segments && item.target !== undefined);
       if (translated.length) {
         await onTranslated(translated.map(({ source, target }) => [source, target]));
