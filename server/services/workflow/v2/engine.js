@@ -61,6 +61,7 @@ import runLog from '../../loop/RunLog.js';
 import { isAnonymousUser } from '../../loop/runIdentity.js';
 import { principalTypeOf } from '../../run/principalTypes.js';
 import { releasesRun } from '../../run/jobs/abortCodes.js';
+import { personPrincipalRefOf } from '../../run/jobs/JobStore.js';
 import { WORKFLOW_JOB_KIND, WORKFLOW_SOURCE } from '../../run/jobs/recipes.js';
 import { resetStream } from '../../loop/RunStream.js';
 import { notifyWorkflowEnded } from '../../notifications/producers.js';
@@ -3326,18 +3327,6 @@ function notifyRunEnded(state, executionId, failed, completedAt = new Date().toI
 function ownerOf(state) {
   const startedBy = state?.data?._workflow?.startedBy;
   return startedBy && startedBy !== 'anonymous' ? String(startedBy) : null;
-}
-
-/** The principal reference a person's workflow job is claimed as (no name, no email). */
-function personPrincipalRefOf(user, now = Date.now()) {
-  return {
-    type: 'user',
-    id: String(user.id),
-    authMode: user.authMode || null,
-    provider: user.provider || null,
-    groups: Array.isArray(user.groups) ? user.groups.map(String) : [],
-    capturedAt: new Date(now).toISOString()
-  };
 }
 
 let instance = null;

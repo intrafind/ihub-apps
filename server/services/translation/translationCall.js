@@ -27,7 +27,8 @@ function roomForAnswer(model, messages) {
  * The `complete` function of `translateSegments` for a configured model.
  *
  * `autoRun: false` and no run id: the call carries the text of the document,
- * and a run in the log would outlive the file. Usage and quota still count.
+ * and a run in the log would outlive the file. `confidential`: a refused request is
+ * neither saved for diagnosis nor quoted in the log. Usage and quota still count.
  * Guardrails stay on, as for every other call.
  *
  * @param {Object} options
@@ -52,6 +53,7 @@ export function createTranslationCall({ llmClient, model, user, appId, signal })
       signal,
       telemetry: {
         autoRun: false,
+        confidential: true,
         kind: 'translation',
         purpose: 'document-translation',
         user,

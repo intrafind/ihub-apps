@@ -175,6 +175,7 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
       'The id and name of the admin who hid the entry, as the audit log keeps who did ' +
       'what; deleting that admin does not take their name off the decision.'
   },
+  translations: { filedUnder: 'user', step: 'translations' },
   'website-corpora': { filedUnder: 'user', step: 'websiteCorpus' },
   'website-corpus-domains': { filedUnder: 'user', step: 'websiteCorpus' },
   'chat-evidence': { filedUnder: 'user', step: 'chats' },
@@ -213,7 +214,8 @@ export const BLOB_ERASURE_TABLE = Object.freeze({
   'chat-files': { filedUnder: 'chat-files', step: 'chats' },
   'chat-evidence-content': { filedUnder: 'chat-evidence', step: 'chats' },
   'chat-checkpoint-results': { filedUnder: 'chat-checkpoints', step: 'chats' },
-  'run-evidence-content': { filedUnder: 'run-evidence', step: 'runEvidence' }
+  'run-evidence-content': { filedUnder: 'run-evidence', step: 'runEvidence' },
+  'translation-files': { filedUnder: 'translations', step: 'translations' }
 });
 
 /** Shortest reason an exemption may give: a word or two is not a reason. */

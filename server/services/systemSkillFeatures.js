@@ -3,6 +3,7 @@
 
 import { isFeatureEnabled } from '../featureRegistry.js';
 import { CREATE_PPTX_SCRIPT_TOOL } from './documents/pptxScript/pptxScriptToolDefinitions.js';
+import { TRANSLATE_DOCUMENT_TOOL } from './translation/translateDocumentToolDefinition.js';
 
 /**
  * System skills whose tools belong to a Preview feature: such a skill is
@@ -12,7 +13,10 @@ import { CREATE_PPTX_SCRIPT_TOOL } from './documents/pptxScript/pptxScriptToolDe
 
 /** The feature each gated system-skill tool needs, by tool id. */
 const FEATURE_OF_TOOL = new Map(
-  [CREATE_PPTX_SCRIPT_TOOL].map(definition => [definition.id, definition.requiresFeature])
+  [CREATE_PPTX_SCRIPT_TOOL, TRANSLATE_DOCUMENT_TOOL].map(definition => [
+    definition.id,
+    definition.requiresFeature
+  ])
 );
 
 /**

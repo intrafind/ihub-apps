@@ -200,9 +200,6 @@ The engine is in `server/services/translation/`. It differs from the engineering
 the paragraph code is `engine/paragraphs.js`, and the last attempt without formatting translates the
 pieces between breaks and fields, so these stay in place.
 
-For slice 3: `LLMClient` saves the body of a request a provider refuses under
-`contents/data/debug`. The script turns this off; the server needs the same for these calls.
-
 Not covered: languages written from right to left (the paragraphs keep their direction).
 
 ### Slice 2 as built
@@ -226,6 +223,21 @@ Speaker notes, charts and SmartArt are translated, and text that no longer fits 
 
 Checked with LibreOffice, and with a sample deck in Microsoft PowerPoint: the translated text stays
 after *Edit data* in a chart and a click into the SmartArt.
+
+### Slice 3 as built
+
+A translation is a record with its files, and a job of the run service translates it. The app, the
+API and the chats use the same service (`server/services/translation/TranslationService.js`).
+
+- **API.** The paths start with `/api/document-translations`, not `/api/translations` as in the
+  engineering paper: that path already serves the texts of the user interface.
+- **Chats and agents.** The system skill `translate-document` brings the tool `translate_document`.
+  It starts the same job, shows the progress in the chat and hands the file back. The user sees
+  neither the skill nor the job. One file of a chat and one language make one translation, so the
+  same question after a stop goes on where it ended.
+- **Nothing stays behind.** Translation calls are `confidential`: a request a provider refuses is
+  not saved for diagnosis, and its words do not reach the log. Backups leave translated files out.
+- **Open.** Workflows: a step has no skills and sees only the text of an attached file.
 
 ## Decisions for the owner
 

@@ -151,6 +151,7 @@
           "starterPrompts?": "[]|array",
           "system?": "object",
           "thinking?": "object",
+          "translationConfig?": "object",
           "type": "string",
           "upload?": "object",
           "variables?": "[]|array",
@@ -3827,6 +3828,7 @@
           "toolApproval": "object",
           "toolChoice": "object",
           "toolSearch": "object",
+          "translationConfig": "object",
           "type": "object",
           "upload": "object",
           "uploads": "object",
@@ -3931,6 +3933,7 @@
           "chats": "object",
           "cloudStorage": "object",
           "defaultLanguage": "object",
+          "documentTranslation": "object",
           "embedAuth": "object",
           "followUps": "object",
           "ldapAuth": "object",
@@ -6305,6 +6308,26 @@
       ],
       "pinned": "null"
     }
+  },
+  "GET /api/document-translations": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/document-translations/:id": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/document-translations/:id/result": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/document-translations/:id/segments": {
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/eu-ai-act/acknowledgements/me": {
     "status": 200,

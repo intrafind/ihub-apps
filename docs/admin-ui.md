@@ -853,7 +853,7 @@ Where you have to type a value to confirm, it is shown next to the field with a 
 
 Go to **Platform → Backup & Restore** to export and import the full platform configuration.
 
-**Export:** Downloads a ZIP file of everything in `contents/` except `.backups`: configuration, users, chats and uploaded data. The filename includes the current timestamp.
+**Export:** Downloads a ZIP file of everything in `contents/` except `.backups` and the files of [document translations](document-translation.md): configuration, users, chats and uploaded data. The filename includes the current timestamp.
 
 > **Store the export like a key.** The ZIP is not encrypted. It contains the encryption key for stored secrets (`.encryption-key`), the JWT signing keys (`.jwt-private-key.pem`, `.jwt-secret`) and the users' password hashes (`config/users.json`). Anyone who has the file can decrypt every stored secret and create valid sign-in tokens. Keep it where only administrators can read it and delete copies you no longer need. The page shows the same warning.
 

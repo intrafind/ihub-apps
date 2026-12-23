@@ -1,0 +1,102 @@
+---
+description: "Translate PowerPoint files into other languages and keep their design, with your own models."
+audience: admin
+type: how-to
+adminPage: /admin/features
+---
+
+# Document Translation
+
+People translate a whole PowerPoint file and get a PowerPoint file back: same layouts, pictures,
+charts, tables and speaker notes, in another language. The texts go to the models you configured in
+iHub and to no translation service.
+
+Document translation is a preview feature and off by default. It translates `.pptx` files.
+
+## Switch It On
+
+1. Go to **Admin → Features** and switch on **Document translation** (`documentTranslation`).
+2. For chats and agents, also switch on **Agent Skills** (`skills`) there.
+
+## Use It in Chats
+
+Translation comes as the system skill `translate-document`. Add the skill to an app under
+**Admin → Apps → (app) → Skills**, and allow PowerPoint files in the app's upload settings. The app
+needs a model that can call tools.
+
+Then a person uploads a deck and writes "Translate this into German". The assistant starts the
+translation, shows how far it is, and hands the file back in its answer. People see neither the
+skill nor the job behind it.
+
+- **Any deck of the chat works:** one the person uploaded, or one the assistant made.
+- **Stop keeps the work.** Asked again, the translation goes on where it stopped. The texts that are
+  done are not translated and paid for a second time. The same holds after a restart of the server
+  and after a reached usage limit.
+- **The assistant names what needs a look,** for example a slide where a number differs from the
+  original.
+
+## Use It in Agents and Scheduled Tasks
+
+An agent that may use skills translates decks too, also in a [scheduled task](scheduled-tasks.md)
+with an attached file. A scheduled task runs as its owner, with the owner's usage limits.
+
+## What Is Translated
+
+| Part of the file | Translated |
+| --- | --- |
+| Titles, texts, tables, grouped shapes | Yes |
+| Speaker notes | Yes |
+| Titles, axes and labels of charts, with the data behind them | Yes |
+| Texts of SmartArt diagrams | Yes |
+| Texts inside pictures, comments, texts of the slide design | No. The assistant names them |
+
+A translated text is often longer. iHub makes the letters of a text box smaller when the text would
+not fit, down to a readable size. Below that size it leaves the text as it is and marks the slide.
+
+iHub checks every translation: numbers, addresses, lost formatting, texts that stayed in the original
+language and texts that do not fit. The checks do not judge the wording. **A person has to read a
+translation before it is used.**
+
+## Settings
+
+| Setting | Where | Default |
+| --- | --- | --- |
+| Days a translation is kept after its last change | **Admin → Platform → Limits & retention** (`documentTranslation.retentionHours`) | 7 days |
+| Translations at the same time | the same page (`documentTranslation.maxConcurrentJobs`) | 4 |
+| Model calls of one translation at the same time | the same page (`documentTranslation.callsPerJob`) | 2 |
+| Longest run of one translation | the same page (`documentTranslation.maxJobMinutes`) | 120 minutes |
+
+One person runs one translation at a time and keeps up to 20. The tokens count in the usage limits
+and usage reports of the person who asked for the translation.
+
+## Who Can See a Translation
+
+Only the person who started it. Administrators cannot open the files or texts of others. Document
+texts and file names do not appear in the server log, the run log or telemetry. An
+[export of the configuration](admin-ui.md#backup-restore) leaves translations out.
+
+A translation of a chat is deleted with its chat. All translations of a person are deleted with
+their account.
+
+## Use the API
+
+The endpoints below need a signed-in user and an app of the type `translation`. Every endpoint
+returns `404` for a translation of another person.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/document-translations` | Uploads a file (`multipart/form-data` with `file` and `appId`). Returns `201` |
+| `POST /api/document-translations/{id}/_start` | Starts it, or goes on after a stop. Body: `targetLanguage`, optional `sourceLanguage`. Returns `202` |
+| `GET /api/document-translations` | Lists your translations, with `limit`, `cursor` and `appId` |
+| `GET /api/document-translations/{id}` | Status, progress and what needs a look |
+| `POST /api/document-translations/{id}/_cancel` | Stops it and keeps the finished texts |
+| `GET /api/document-translations/{id}/segments` | The texts with their translation. `open=true` lists only those to check, `slide` those of one slide |
+| `PATCH /api/document-translations/{id}/segments/{segmentId}` | Changes a text (`text`, `applyToAll`) or marks it as checked (`checked`) |
+| `GET /api/document-translations/{id}/result` | Downloads the translated file |
+| `DELETE /api/document-translations/{id}` | Deletes the translation and its files. Returns `204` |
+
+## Check That It Works
+
+The metric `ihub.translation.duration` counts translations by how they ended, and
+`ihub.translation.findings` what the checks found. See
+[Telemetry](telemetry.md#metrics).

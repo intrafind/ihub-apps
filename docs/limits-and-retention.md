@@ -51,6 +51,7 @@ disk, "no limit" and "keep forever" are `0` for most keys and a missing key for 
 | Retention | Chats per person | `chats.maxChatsPerUser` | 200 |
 | Retention | Temporary chats | `chats.temporaryRetentionHours` | 24 hours, at most 720 |
 | Retention | Original files | `uploads.originalRetentionDays` | 14 days |
+| Retention | Translated documents, counted from the last change | `documentTranslation.retentionHours` | 168 hours (7 days) |
 | Retention | Finished workflow runs | `workflowState.retentionDays` | 30 days |
 | Retention | Scheduled task runs | `scheduledTasks.runRetentionDays` | 90 days |
 | Retention | Projects, counted from the last change | `projects.retentionDays` | keep forever |
@@ -58,6 +59,7 @@ disk, "no limit" and "keep forever" are `0` for most keys and a missing key for 
 | Retention | Longest a group may keep | `chats.groupRetentionMaxDays` | no limit |
 | Runs | Time limit of an answer, tool rounds per answer | `runs.interactive.*` | 60 minutes, 50 |
 | Runs | Scheduled runs at the same time, per person, longest run | `runs.unattended.*` | 4, 1, 30 minutes |
+| Runs | Document translations at the same time, model calls of one translation at the same time, longest translation | `documentTranslation.maxConcurrentJobs`, `callsPerJob`, `maxJobMinutes` | 4, 2, 120 minutes |
 
 The audit log and the provenance records are listed under **Retention → More** with their period.
 Change the provenance period on **EU AI Act**. The audit log period has no admin page yet: set

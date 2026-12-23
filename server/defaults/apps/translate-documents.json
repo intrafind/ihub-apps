@@ -1,0 +1,20 @@
+{
+  "id": "translate-documents",
+  "enabled": false,
+  "order": 4,
+  "type": "translation",
+  "name": {
+    "en": "Translate documents",
+    "de": "Dokumente übersetzen"
+  },
+  "description": {
+    "en": "Translate a PowerPoint file and keep its design",
+    "de": "Eine PowerPoint-Datei übersetzen und ihre Gestaltung behalten"
+  },
+  "color": "#0369A1",
+  "icon": "globe",
+  "requiredFeatures": ["documentTranslation"],
+  "translationConfig": {
+    "targetLanguages": ["en", "de", "fr", "es", "it", "nl", "pl", "pt"]
+  }
+}

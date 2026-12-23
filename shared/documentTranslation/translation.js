@@ -1,0 +1,62 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * What the server and the browser both know about a translation: its states,
+ * its languages and what can be found in it.
+ *
+ * @module shared/documentTranslation/translation
+ */
+
+export const TRANSLATION_FEATURE = 'documentTranslation';
+
+/** The file types an app of the type `translation` can take. */
+export const TRANSLATION_FORMATS = Object.freeze({
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+});
+
+/** Offered when the app names no languages. */
+export const DEFAULT_TARGET_LANGUAGES = Object.freeze([
+  'en',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'nl',
+  'pl',
+  'pt'
+]);
+
+/**
+ * `ready`: read, waiting for the person to start it. `paused`: a usage limit
+ * was reached; what is translated is kept.
+ */
+export const TRANSLATION_STATUSES = Object.freeze([
+  'ready',
+  'queued',
+  'running',
+  'done',
+  'paused',
+  'failed',
+  'cancelled'
+]);
+
+/** Whether the server works on it, or will soon. */
+export const isActiveTranslation = status => status === 'queued' || status === 'running';
+
+/** What a person should look at, the most harmful first. */
+export const OPEN_FINDINGS = Object.freeze([
+  'untranslated',
+  'numbersDiffer',
+  'addressDiffers',
+  'textOffSlide',
+  'textTooLong',
+  'wordTooWide',
+  'formattingLost',
+  'unchanged'
+]);
+
+/** What was done and needs nobody. */
+export const FACTS = Object.freeze(['textSmaller']);
+
+export const isOpenFinding = code => OPEN_FINDINGS.includes(code);

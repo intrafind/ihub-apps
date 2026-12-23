@@ -37,6 +37,8 @@
  *   `E2E continued the goal (turn N)`.
  * - A pass of an agent's learning job (recognised by its instructions) finds one
  *   instruction in every run it reads (see {@link learningLessonsFor}).
+ * - A request of the document translation (recognised by its instructions) is answered
+ *   in German from the word list of `e2e-translations.mjs`.
  * - The grading of a Check step (recognised by its instructions) meets every
  *   criterion (see {@link checkGradingFor}); a criterion that says
  *   `e2e-check-unshaped` gets the default reply, so that Check fails.
@@ -98,6 +100,7 @@
  * the default reply.
  */
 
+import { translationsFor } from './e2e-translations.mjs';
 import http from 'node:http';
 import { E2E_SCRIPTS, SCRIPTS_THROUGH_STEERS } from './e2e-scripts.mjs';
 import { STEER_MARKER } from '../../shared/steerMarker.js';
@@ -610,6 +613,13 @@ export function goalVerdictFor(body) {
     });
   }
   return JSON.stringify({ verdict: 'met', reason: 'The answer covers every part of the goal.' });
+}
+
+/** The answer of a request of the document translation, or `null` for any other request. */
+function documentTranslationFor(body) {
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const contentOf = role => textOf(messages.findLast(message => message.role === role)?.content);
+  return translationsFor(contentOf('system'), contentOf('user'));
 }
 
 /** The first sentence of the learning job's instructions (`services/agents/learningJob.js`). */
@@ -1293,6 +1303,7 @@ export function startLlmStub(
     }
     const reply =
       modelCheckVerdictFor(body) ??
+      documentTranslationFor(body) ??
       goalVerdictFor(body) ??
       learningLessonsFor(body) ??
       checkGradingFor(body) ??

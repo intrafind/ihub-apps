@@ -13,6 +13,11 @@ import { errorTypeOf } from './spans.js';
 import { SURFACES } from '../services/usage/callRecord.js';
 import { CLIENT_CHANNELS } from './channel.js';
 import { NOTIFICATION_KINDS } from '../../shared/notifications/kinds.js';
+import {
+  FACTS,
+  OPEN_FINDINGS,
+  TRANSLATION_FORMATS
+} from '../../shared/documentTranslation/translation.js';
 
 // Spec buckets for the per-inference token histograms (in tokens)
 const TOKEN_USAGE_BUCKETS = [
@@ -110,6 +115,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the events that wait for a chat (`services/run/events/EventQueue.js`): closed sets
   'ihub.chat_event.type',
   'ihub.chat_event.outcome',
+  // translated files (`services/translation/`): closed sets
+  'ihub.translation.format',
+  'ihub.translation.outcome',
+  'ihub.translation.finding',
   // the notification center (`services/notifications/`): closed sets
   'ihub.notification.kind',
   'ihub.notification.outcome',
@@ -297,6 +306,9 @@ let userCleanupsCounter = null;
 let userCleanupDurationHistogram = null;
 let runJobEventsCounter = null;
 let chatEventsCounter = null;
+let translationDurationHistogram = null;
+let translationSegmentsCounter = null;
+let translationFindingsCounter = null;
 let notificationsCounter = null;
 let notificationSourceErrorsCounter = null;
 let runJobSweepHistogram = null;
@@ -1581,7 +1593,7 @@ export const RUN_JOB_EVENTS = Object.freeze([
 ]);
 const RUN_JOB_EVENT_SET = new Set(RUN_JOB_EVENTS);
 /** The kinds of run a job can be (`run.kind` on the executor's metrics). */
-export const RUN_JOB_KINDS = Object.freeze(['scheduled', 'chat', 'workflow']);
+export const RUN_JOB_KINDS = Object.freeze(['scheduled', 'chat', 'workflow', 'translation']);
 const RUN_JOB_KIND_SET = new Set(RUN_JOB_KINDS);
 const SWEEP_OUTCOME_SET = new Set(['ok', 'failed']);
 
@@ -1710,6 +1722,19 @@ function initializeOperationsInstruments(meter) {
     description:
       'Reads of another system for the notification center that failed, by source and reason',
     unit: '{error}'
+  });
+  translationDurationHistogram = meter.createHistogram('ihub.translation.duration', {
+    description: 'How long one run of a document translation took, by file type and how it ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: [5, 15, 30, 60, 120, 300, 600, 1200, 2400, 4800, 7200] }
+  });
+  translationSegmentsCounter = meter.createCounter('ihub.translation.segments', {
+    description: 'Texts of the documents that were translated, by file type',
+    unit: '{segment}'
+  });
+  translationFindingsCounter = meter.createCounter('ihub.translation.findings', {
+    description: 'What the checks of a finished translation found, by finding',
+    unit: '{finding}'
   });
   chatEventsCounter = meter.createCounter('ihub.chat_events', {
     description:
@@ -2286,6 +2311,38 @@ export function recordChatEvent(type, outcome) {
     'ihub.chat_event.outcome': inSet(outcome, CHAT_EVENT_OUTCOME_SET)
   };
   safely('chat event', () => chatEventsCounter.add(1, labels));
+}
+
+const TRANSLATION_FORMAT_SET = new Set(Object.keys(TRANSLATION_FORMATS));
+const TRANSLATION_OUTCOME_SET = new Set(['done', 'failed', 'cancelled', 'paused']);
+const TRANSLATION_FINDING_SET = new Set([...OPEN_FINDINGS, ...FACTS]);
+
+/**
+ * Count one run of a document translation.
+ *
+ * @param {Object} run
+ * @param {string} run.format
+ * @param {'done'|'failed'|'cancelled'|'paused'} run.outcome
+ * @param {number} run.seconds
+ * @param {number} [run.segments] - Texts of the document.
+ * @param {Object<string, number>} [run.findings] - How often each finding occurs.
+ */
+export function recordTranslation({ format, outcome, seconds, segments = 0, findings = {} }) {
+  const type = { 'ihub.translation.format': inSet(format, TRANSLATION_FORMAT_SET) };
+  safely('document translation', () => {
+    translationDurationHistogram?.record(seconds, {
+      ...type,
+      'ihub.translation.outcome': inSet(outcome, TRANSLATION_OUTCOME_SET)
+    });
+    if (outcome !== 'done') return;
+    translationSegmentsCounter?.add(segments, type);
+    for (const [code, count] of Object.entries(findings)) {
+      translationFindingsCounter?.add(count, {
+        ...type,
+        'ihub.translation.finding': inSet(code, TRANSLATION_FINDING_SET)
+      });
+    }
+  });
 }
 
 /**

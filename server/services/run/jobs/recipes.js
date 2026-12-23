@@ -26,6 +26,7 @@
  * chat (`app`, `services/chat/chatTurnJob.js`), the turn an event wakes in a
  * chat (`event`, `services/followups/followUpTurn.js`) and an execution of the
  * new workflow engine (`workflow`, `services/workflow/v2/engine.js`).
+ * A fifth translates an uploaded file (`translation`, `services/translation/translationJob.js`).
  * Sub-agents follow.
  *
  * @module services/run/jobs/recipes
@@ -301,6 +302,31 @@ export const eventTurnHost = Object.freeze({
 });
 
 registerRecipe(EVENT_TURN_SOURCE, eventTurnHost);
+
+/** The source of a translation's recipe: `{ source: 'translation', translationId, appId, modelId }`. */
+export const TRANSLATION_SOURCE = 'translation';
+
+/** The host of the translation of an uploaded file. */
+export const translationHost = Object.freeze({
+  async execute(params) {
+    const { executeTranslationJob } = await import('../../translation/translationJob.js');
+    return executeTranslationJob(params);
+  },
+
+  async onEnded(head, end) {
+    const { translationJobEnded } = await import('../../translation/translationJob.js');
+    await translationJobEnded(head, end);
+  },
+
+  async onPaused(head, { code }, executor) {
+    // The person starts it again after signing in; what is translated is kept.
+    await executor.cancel(head.runId, { by: 'system', code });
+    const { translationJobEnded } = await import('../../translation/translationJob.js');
+    await translationJobEnded(head, { state: 'cancelled', code });
+  }
+});
+
+registerRecipe(TRANSLATION_SOURCE, translationHost);
 
 /**
  * The job of a scheduled run: one per run document, under an id derived from

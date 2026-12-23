@@ -59,7 +59,7 @@ export function groupTexts(items, maxTexts = MAX_TEXTS) {
 }
 
 /** Run a task per item, a few at a time. The first error stops the rest. */
-async function runInParallel(items, task) {
+async function runInParallel(items, parallelCalls, task) {
   const queue = [...items];
   const errors = [];
   const work = async () => {
@@ -72,7 +72,7 @@ async function runInParallel(items, task) {
     }
   };
   // Calls that already run end first, so that their usage is recorded.
-  await Promise.all(Array.from({ length: PARALLEL_CALLS }, work));
+  await Promise.all(Array.from({ length: parallelCalls }, work));
   if (errors.length) throw errors[0];
 }
 
@@ -156,13 +156,28 @@ function collect(items) {
  *   One call to the model: messages in, the answer's text out. It throws when
  *   the work has to stop (no quota, blocked, stopped by the person).
  * @param {(progress: { done: number, total: number }) => void} [options.onProgress] - Counts texts.
+ * @param {number} [options.parallelCalls]
+ * @param {Map<string, string>} [options.known] - Translations by source text from an earlier run that
+ *   was interrupted; they are not asked for again.
+ * @param {(translated: Array<[string, string]>) => Promise<void>} [options.onTranslated] - New ones,
+ *   to be saved for such a case.
  * @returns {Promise<TranslationResult>}
  */
 export async function translateSegments(
   segments,
-  { targetLanguage, sourceLanguage, styleNote, complete, onProgress = () => {} }
+  {
+    targetLanguage,
+    sourceLanguage,
+    styleNote,
+    complete,
+    parallelCalls = PARALLEL_CALLS,
+    known = new Map(),
+    onTranslated = async () => {},
+    onProgress = () => {}
+  }
 ) {
   const items = distinctTexts(segments);
+  for (const item of items) item.target = known.get(item.source);
 
   const contextOf = (from, to) =>
     segments
@@ -172,7 +187,7 @@ export async function translateSegments(
 
   /** Ask for every item once. Sets `target` on those that came back right. */
   async function ask(pending, maxTexts, onDone = () => {}) {
-    await runInParallel(groupTexts(pending, maxTexts), async group => {
+    await runInParallel(groupTexts(pending, maxTexts), parallelCalls, async group => {
       const texts = group.map(item => item.source);
       const messages = buildTranslationMessages({
         texts,
@@ -187,15 +202,20 @@ export async function translateSegments(
       group.forEach((item, position) => {
         if (rejectionOf(item.source, answers[position]) === null) item.target = answers[position];
       });
+      const translated = group.filter(item => item.segments && item.target !== undefined);
+      if (translated.length) {
+        await onTranslated(translated.map(({ source, target }) => [source, target]));
+      }
       onDone(group);
     });
   }
   const openOf = list => list.filter(item => item.target === undefined);
 
-  let done = 0;
+  const countOf = list => list.reduce((sum, item) => sum + item.segments.length, 0);
+  let done = segments.length - countOf(openOf(items));
   onProgress({ done, total: segments.length });
-  await ask(items, MAX_TEXTS, group => {
-    done += group.reduce((sum, item) => sum + item.segments.length, 0);
+  await ask(openOf(items), MAX_TEXTS, group => {
+    done += countOf(group);
     onProgress({ done, total: segments.length });
   });
   for (let round = 0; round < REPAIR_ROUNDS && openOf(items).length; round += 1) {

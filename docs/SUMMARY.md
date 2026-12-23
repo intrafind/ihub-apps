@@ -57,6 +57,7 @@
 - [Microphone Input](microphone-feature.md)
   - [Realtime Voice and Transcription](voice-transcription.md)
   - [Read Aloud](text-to-speech.md)
+- [Document Translation](document-translation.md)
 - [Document and File Generation](pdf-generation.md)
   - [Document Templates](document-templates.md)
   - [PowerPoint Templates](powerpoint-template-guide.md)

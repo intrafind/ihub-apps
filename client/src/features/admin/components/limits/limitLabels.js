@@ -64,7 +64,8 @@ export function limitBlockTitle(t, block) {
     records: t('admin.limits.blocks.records', 'Records'),
     interactive: t('admin.limits.blocks.interactive', 'Answers people wait for'),
     unattended: t('admin.limits.blocks.unattended', 'Scheduled tasks'),
-    autonomous: t('admin.limits.blocks.autonomous', 'Agents working until done')
+    autonomous: t('admin.limits.blocks.autonomous', 'Agents working until done'),
+    documentTranslation: t('admin.limits.blocks.documentTranslation', 'Document translation')
   };
   return titles[block] || block;
 }
@@ -130,6 +131,34 @@ export function limitFieldText(t, id) {
       t(
         'admin.limits.fields.temporaryChatsHint',
         "Incognito chats, guests' chats and every chat while the history is off. They always expire, at most after 30 days."
+      )
+    ],
+    'retention.translations': [
+      t('admin.limits.fields.translations', 'Translated documents'),
+      t(
+        'admin.limits.fields.translationsHint',
+        'The original, its texts and the translated file, counted from the last change.'
+      )
+    ],
+    'runs.documentTranslation.maxConcurrentJobs': [
+      t('admin.limits.fields.translationJobs', 'Translations at once'),
+      t(
+        'admin.limits.fields.translationJobsHint',
+        'In the whole installation. Each person has one at a time; more wait.'
+      )
+    ],
+    'runs.documentTranslation.callsPerJob': [
+      t('admin.limits.fields.translationCalls', 'Model requests at once per translation'),
+      t(
+        'admin.limits.fields.translationCallsHint',
+        'More is faster, and leaves less of the model for chats.'
+      )
+    ],
+    'runs.documentTranslation.maxJobMinutes': [
+      t('admin.limits.fields.translationMinutes', 'Longest translation'),
+      t(
+        'admin.limits.fields.translationMinutesHint',
+        'Then it stops. What is translated is kept, and the person can continue.'
       )
     ],
     'retention.originalFiles': [
