@@ -29,8 +29,12 @@ const inOrder = list => list.sort((a, b) => a.localeCompare(b));
 const NUMBER = /\p{Nd}+(?:[.,'’\u00A0\u202F/:-]\p{Nd}+)*/gu;
 /** A date, a time or a range: three groups of digits, or two around `/`, `:` or `-`. */
 const DATE_OR_TIME = /\p{Nd}(?:[/:-]\p{Nd}|[.,]\p{Nd}+[.,]\p{Nd})/u;
-/** `1,000.5` and `1.000,5` are one number. */
-const withoutSeparators = number => number.replace(/[.,'’\u00A0\u202F]/gu, '');
+/**
+ * One way to write a number: `1,000.5` and `1.000,5` are the same, `2.5` and
+ * `25` are not. A separator before exactly three digits stands for thousands.
+ */
+const normalized = number =>
+  number.replace(/[.,'’\u00A0\u202F](?=\p{Nd}{3}(?!\p{Nd}))/gu, '').replace(',', '.');
 /** The groups of digits in a list of numbers, whatever stands between them. */
 const digitGroupsOf = numbers => inOrder(numbers.join(' ').match(/\p{Nd}+/gu) || []).join(' ');
 
@@ -42,7 +46,7 @@ const digitGroupsOf = numbers => inOrder(numbers.join(' ').match(/\p{Nd}+/gu) ||
 function sameNumbers(from, to) {
   const added = to.match(NUMBER) || [];
   const missing = (from.match(NUMBER) || []).filter(number => {
-    const at = added.findIndex(other => withoutSeparators(other) === withoutSeparators(number));
+    const at = added.findIndex(other => normalized(other) === normalized(number));
     if (at >= 0) added.splice(at, 1);
     return at < 0;
   });

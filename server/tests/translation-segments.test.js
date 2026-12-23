@@ -105,6 +105,9 @@ describe('checks', () => {
     assert.deepEqual(warningsOf('1,000.5 kg', '1.000,5 kg'), []);
     assert.deepEqual(warningsOf('15 days', '51 Tage'), ['numbersDiffer']);
     assert.deepEqual(warningsOf('15.42 kg', '42,15 kg'), ['numbersDiffer']);
+    assert.deepEqual(warningsOf('Growth 2.5%', 'Wachstum 25 %'), ['numbersDiffer']);
+    assert.deepEqual(warningsOf('15 days', '1,5 Tage'), ['numbersDiffer']);
+    assert.deepEqual(warningsOf('1,234,567.8 at 3.5%', '1.234.567,8 zu 3,5 %'), []);
     assert.deepEqual(warningsOf('At 2:30 price 15.42', 'Um 2:30 Preis 42,15'), ['numbersDiffer']);
     assert.deepEqual(warningsOf('At 2:30 price 15.42', 'Preis 15,42 um 2.30 Uhr'), []);
     assert.deepEqual(warningsOf('5-10 days, 1,000 users', '5 bis 10 Tage, 1.000 Nutzer'), []);
@@ -250,6 +253,8 @@ describe('the call to the model', () => {
     const complete = createTranslationCall({ llmClient, model: { id: 'm', contextWindow: 4096 } });
     await complete({ messages: [], sourceTokens: 1500 });
     assert.equal(sent.options.maxTokens, 2048);
+    await complete({ messages: [{ content: 'word '.repeat(2500) }], sourceTokens: 1500 });
+    assert.ok(sent.options.maxTokens > 500 && sent.options.maxTokens < 4096 - 2500);
   });
 
   it('leaves no run behind, keeps guardrails on, and stays within the model', async () => {

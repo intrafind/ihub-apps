@@ -91,7 +91,15 @@ const hasLetters = doc =>
 
 /** What a slide holds that this version does not translate, as counts. */
 async function leftOutOnSlide(zip, part, doc) {
-  const left = { notes: 0, charts: 0, diagrams: 0, pictures: 0, comments: 0, altTexts: 0 };
+  const left = {
+    notes: 0,
+    charts: 0,
+    diagrams: 0,
+    embedded: 0,
+    pictures: 0,
+    comments: 0,
+    altTexts: 0
+  };
   for (const rel of await readRels(zip, part)) {
     if (rel.external) continue;
     if (rel.type === REL_TYPES.chart || rel.type === NEW_CHART) left.charts += 1;
@@ -105,6 +113,10 @@ async function leftOutOnSlide(zip, part, doc) {
       if (body.some(hasLetters)) left.notes += 1;
     }
   }
+  // Such as an Excel table: its text is in a file of its own and in a preview picture.
+  left.embedded = descendants(doc, 'graphicFrame').filter(
+    node => descendants(node, 'oleObj').length > 0 && !isInFallback(node)
+  ).length;
   left.pictures = descendants(doc, 'pic').filter(node => !isInFallback(node)).length;
   left.altTexts = descendants(doc, 'cNvPr').filter(
     node => LETTERS.test(node.getAttribute('descr') || '') && !isInFallback(node)

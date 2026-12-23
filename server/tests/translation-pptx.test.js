@@ -157,9 +157,11 @@ describe('a deck', () => {
   });
 
   it('reports what it does not translate', async () => {
+    const object =
+      '<p:graphicFrame><a:graphic><a:graphicData><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="v"><p:oleObj progId="Excel.Sheet.12"/></mc:Choice><mc:Fallback><p:oleObj progId="Excel.Sheet.12"><p:pic/></p:oleObj></mc:Fallback></mc:AlternateContent></a:graphicData></a:graphic></p:graphicFrame>';
     const xmlns = `xmlns:a="${A}" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`;
     const deck = await readPptx(
-      await presentation([[shape({ ph: 'title', paragraphs: [paragraph('First')] })]], {
+      await presentation([[shape({ ph: 'title', paragraphs: [paragraph('First')] }), object]], {
         slideRels: [
           ['n', `${R}/notesSlide`, '../notesSlides/notesSlide1.xml'],
           ['c', `${R}/chart`, '../charts/chart1.xml']
@@ -172,6 +174,7 @@ describe('a deck', () => {
     );
     assert.equal(deck.leftOut.notes, 1);
     assert.equal(deck.leftOut.charts, 1);
+    assert.equal(deck.leftOut.embedded, 1);
     assert.equal(deck.leftOut.pictures, 0);
   });
 

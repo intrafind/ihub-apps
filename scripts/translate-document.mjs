@@ -34,6 +34,7 @@ const LEFT_OUT = {
   notes: 'slides with speaker notes',
   charts: 'charts',
   diagrams: 'SmartArt diagrams',
+  embedded: 'embedded objects, such as Excel tables',
   pictures: 'pictures (text inside a picture stays)',
   comments: 'slides with comments',
   altTexts: 'descriptions of pictures for screen readers',
