@@ -9,6 +9,7 @@
  */
 import fsSync from 'node:fs';
 import os from 'node:os';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,8 +22,16 @@ const { getStorage, bootstrapStorage, shutdownStorageBootstrap } =
   await import('../storage/bootstrap.js');
 const { PROVIDED_OWNER, getAgentRepository } =
   await import('../services/agents/AgentRepository.js');
-const { AGENT_HEALTH_NAMESPACE, AgentHealth, LEFT_BEHIND_MS, runningAgentRuns, watchAgentRuns } =
-  await import('../services/agents/agentHealth.js');
+const {
+  AGENT_HEALTH_NAMESPACE,
+  AgentHealth,
+  AgentHealthSource,
+  LEFT_BEHIND_MS,
+  runningAgentRuns,
+  watchAgentRuns
+} = await import('../services/agents/agentHealth.js');
+const { AGENT_ATTENTION_REASONS } = await import('../services/agents/agentToolIds.js');
+const { GOAL_END_REASONS } = await import('../../shared/goalRuns.js');
 const { applyFact, noFacts, problemsOf, silenceOf, PROBLEM_KINDS } =
   await import('../services/agents/agentProblems.js');
 const { createCircleWatch, onCircling, watchForCircles } =
@@ -348,6 +357,21 @@ describe('what is kept and who is told', () => {
     assert.equal(await stored(quiet.id), null);
   });
 
+  it('leaves out the pass at the start of the scheduler, when missed runs only start', async () => {
+    let checks = 0;
+    const source = new AgentHealthSource({ health: { check: async () => (checks += 1) } });
+    const features = configCache.getFeatures;
+    configCache.getFeatures = () => ({ agents: true });
+    try {
+      await source.rebuild({ reason: 'owner' });
+      assert.equal(checks, 0);
+      await source.rebuild({ reason: 'periodic' });
+      assert.equal(checks, 1);
+    } finally {
+      configCache.getFeatures = features;
+    }
+  });
+
   it('goes with its agent, and a late event does not bring it back', async () => {
     const agent = await newAgent();
     await health.note(agent.id, ended('error'));
@@ -427,6 +451,21 @@ describe('what administrators see', () => {
     const text = JSON.stringify(answer);
     assert.ok(!text.includes('secret-goal'));
     assert.ok(!text.includes(own.id));
+  });
+});
+
+describe('the words for a cause', () => {
+  it('exist in both languages for every reason a run can end blocked with', async () => {
+    const reasons = [...AGENT_ATTENTION_REASONS, ...GOAL_END_REASONS];
+    for (const language of ['en', 'de']) {
+      const file = new URL(`../../shared/i18n/${language}.json`, import.meta.url);
+      const { causes } = JSON.parse(await fs.readFile(file, 'utf8')).admin.agents.attention;
+      assert.deepEqual(
+        reasons.filter(reason => !causes[reason]),
+        [],
+        language
+      );
+    }
   });
 });
 
