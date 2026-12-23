@@ -36,7 +36,7 @@ import { addUsage, normalizeUsage } from './llmUsage.js';
 import { repairToolArguments, applyParameterDefaults, matchTool } from './toolArgs.js';
 import { classifyToolResult } from './toolClassify.js';
 import { isCitationProducing } from '../tools/toolCategory.js';
-import { auditAgentToolCall } from '../run/runAudit.js';
+import { auditAgentToolCall, isTimeout } from '../run/runAudit.js';
 import { activityOriginOf, startedDisplayOf } from '../../utils/toolDisplay.js';
 import { extractToolOutcome, extractToolSources, finalizeSourceFrame } from '../sources/index.js';
 import { runToolCallScope } from '../sources/toolCallScope.js';
@@ -213,9 +213,6 @@ function seamsMayTakeOver(seams, ctx, item) {
   });
 }
 
-/** Codes of a failure after which nobody knows whether the call took effect. */
-const TIMEOUT_CODES = new Set(['TIMEOUT', 'ETIMEDOUT', 'ESOCKETTIMEDOUT', 'TOOL_TIMEOUT']);
-
 /** What the record of an agent's changes says of a call a seam took over. */
 function takenOverChange(handled, info) {
   if (handled.terminate?.finishReason === 'approval') return { result: 'held' };
@@ -231,9 +228,7 @@ function takenOverChange(handled, info) {
 /** What it says of a call that returned: a refusal by the tool runner never ran. */
 function endedChange(failure, failed, { allowedBy }) {
   if (failure?.name === 'ToolCallRefusedError') return { result: 'refused', allowedBy: null };
-  if (failure && (failure.name === 'TimeoutError' || TIMEOUT_CODES.has(failure.code))) {
-    return { result: 'unknown', allowedBy };
-  }
+  if (isTimeout(failure)) return { result: 'unknown', allowedBy };
   return { result: failed ? 'failed' : 'succeeded', allowedBy };
 }
 

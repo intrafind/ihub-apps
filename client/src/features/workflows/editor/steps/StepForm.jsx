@@ -4,12 +4,7 @@
 import { useTranslation } from 'react-i18next';
 import { stepTitle } from '../../steps/stepLabels';
 import { listOf } from './stepListModel';
-import {
-  PICKED_SEARCH_LIMIT,
-  SIMPLE_FIND_LIMIT,
-  readsOfSimpleStep,
-  simpleKindKey
-} from './simpleSteps';
+import { readsOfSimpleStep, simpleKindKey } from './simpleSteps';
 import {
   EMPTY_STEP_CATALOG,
   READ_NOTES_ACTION,
@@ -22,6 +17,7 @@ import {
   isDocumentsChoice,
   isInputOfType,
   isListChoice,
+  isRefValue,
   TEMPLATE_WORDS,
   missingValuesOf,
   renameInText,
@@ -30,11 +26,15 @@ import {
 import { freeName, localText, setField, withLocalText } from './stepText';
 import { quotePathsOf } from './fieldSchemas';
 import ActionInputs from './ActionInputs';
+import ForEachRounds from './ForEachRounds';
 import NameField from './NameField';
 import SchemaFields from './SchemaFields';
+import { ProfileField, ProjectField, RefineFields } from './SearchPlace';
+import SimpleFind from './SimpleFind';
 import StartInputs from './StartInputs';
 import StepCondition from './StepCondition';
 import StepResultPicker from './StepResultPicker';
+import StepRunSettings from './StepRunSettings';
 import StepTextWithValues from './StepTextWithValues';
 import StepToolsPicker from './StepToolsPicker';
 import {
@@ -54,20 +54,6 @@ import {
  *
  * @module features/workflows/editor/steps/StepForm
  */
-
-/** The Start inputs of one type (`search`, `project`), as `[name, input]`. */
-function startInputsOfType(workflow, type) {
-  const start = (workflow?.steps || []).find(entry => entry.kind === 'start');
-  return Object.entries(start?.inputs || {}).filter(([, input]) => input?.type === type);
-}
-
-/** The value of "Where should it look?" that names a project input. */
-const PROJECT_CHOICE = 'project:';
-
-/** Whether a stored value is a reference: `{ ref }`, or a plain string where only references are stored. */
-function isRefValue(value, plain) {
-  return plain ? typeof value === 'string' : !!value && typeof value === 'object' && 'ref' in value;
-}
 
 /** A fixed value as text, and back in the type it had. */
 function fixedText(value) {
@@ -475,7 +461,8 @@ function ApproversField({ value, onChange, groups }) {
  * @param {Array<{id: string, name?: string}>|null} [props.approverGroups] - The groups an Ask a
  *   person step may name as who answers; null leaves the field out (a personal workflow).
  * @param {{models: Object[]|null, tools: Object[]|null, modelChoice?: boolean,
- *   personal?: boolean}} [props.catalog] -
+ *   personal?: boolean, webSearchEngines?: Object[]|null,
+ *   projects?: Object[]|null, profiles?: Object[]|null, loadProfiles?: () => void}} [props.catalog] -
  *   The models and tools to pick from (`useStepCatalog`). `modelChoice: false`: this person may
  *   not choose a model, so the field shows only where a step already names one. `personal: true`:
  *   the tools are the actions this person may use in a personal workflow.
@@ -544,6 +531,29 @@ function StepForm({
       models={catalog.models}
     />
   );
+  const tools = (
+    <StepToolsPicker
+      label={label('tools', 'Tools it may use')}
+      tools={step.tools}
+      catalog={catalog.tools}
+      engines={catalog.personal ? catalog.webSearchEngines || [] : null}
+      onChange={v => set('tools', v)}
+    />
+  );
+  // A personal workflow has nothing to tick where the administrator allows nothing.
+  const offersTools = [step.tools, catalog.tools, catalog.webSearchEngines].some(
+    list => list?.length > 0
+  );
+  const runSettings = <StepRunSettings step={step} onChange={onChange} />;
+  // A picked search brings its own profile.
+  const profile = step.source !== 'project' && (!step.search || step.profile) && (
+    <ProfileField
+      value={step.profile}
+      onChange={v => set('profile', v)}
+      profiles={catalog.profiles}
+      onShow={catalog.loadProfiles}
+    />
+  );
   /** A text with "Insert a value", and below it the values it uses. */
   const textWithValues = (field, fallback, { labelKey = field, plain = false, ...extra } = {}) => (
     <>
@@ -560,7 +570,6 @@ function StepForm({
       <VariablesField step={step} onChange={onChange} pick={pick} plain={plain} textField={field} />
     </>
   );
-  const isProject = choice => isInputOfType(workflow, choice, 'project');
   const isSearch = choice => isInputOfType(workflow, choice, 'search');
 
   /** What a simple step reads, in words. */
@@ -608,123 +617,29 @@ function StepForm({
               onChange={v => set('instructions', v)}
             />
             {readsLine()}
-            {model && <Options>{model}</Options>}
+            {(model || offersTools) && (
+              <Options>
+                {offersTools && tools}
+                {model}
+              </Options>
+            )}
           </>
         );
-      case 'find-documents': {
-        const query = step.queries?.[0];
-        const searches = startInputsOfType(workflow, 'search');
-        const projects = startInputsOfType(workflow, 'project');
-        const picked = typeof step.search?.ref === 'string' ? step.search.ref : '';
-        const inProject =
-          step.source === 'project' && typeof step.project?.ref === 'string'
-            ? step.project.ref
-            : '';
-        const where = picked || (inProject ? `${PROJECT_CHOICE}${inProject}` : 'words');
-        const nameOf = (name, input) => localText(input.label, language) || name;
-        // Back to iFinder: no project, no picked search.
-        const inIfinder = next =>
-          setField(
-            setField(setField(next, 'project', undefined), 'source', 'ifinder'),
-            'search',
-            undefined
-          );
-        const chooseWhere = v => {
-          if (!v || v === 'words') {
-            onChange(setField(inIfinder(step), 'limit', SIMPLE_FIND_LIMIT));
-          } else if (v.startsWith(PROJECT_CHOICE)) {
-            const ref = v.slice(PROJECT_CHOICE.length);
-            onChange(
-              setField(
-                setField(
-                  setField(setField(step, 'search', undefined), 'source', 'project'),
-                  'project',
-                  {
-                    ref
-                  }
-                ),
-                'limit',
-                PICKED_SEARCH_LIMIT
-              )
-            );
-          } else {
-            onChange(
-              setField(
-                setField(setField(inIfinder(step), 'search', { ref: v }), 'queries', undefined),
-                'limit',
-                PICKED_SEARCH_LIMIT
-              )
-            );
-          }
-        };
+      case 'find-documents':
         return (
           <>
-            {(searches.length > 0 || projects.length > 0 || picked || inProject) && (
-              <SelectField
-                label={t('workflows.simpleSteps.fields.lookIn', 'Where should it look?')}
-                hint={
-                  picked
-                    ? t(
-                        'workflows.simpleSteps.hints.lookInSearch',
-                        'It goes through every document of the search picked at the start, up to 1,000.'
-                      )
-                    : inProject
-                      ? t(
-                          'workflows.simpleSteps.hints.lookInProject',
-                          'It searches the documents of the project picked at the start. Without search words it goes through all of them, up to 1,000.'
-                        )
-                      : undefined
-                }
-                value={where}
-                options={[
-                  ['words', t('workflows.simpleSteps.values.lookForWords', 'Search for words')],
-                  ...searches.map(([name, input]) => [
-                    `input.${name}`,
-                    t('workflows.simpleSteps.values.lookInSearch', 'In the search “{{name}}”', {
-                      name: nameOf(name, input)
-                    })
-                  ]),
-                  ...projects.map(([name, input]) => [
-                    `${PROJECT_CHOICE}input.${name}`,
-                    t('workflows.simpleSteps.values.lookInProject', 'In the project “{{name}}”', {
-                      name: nameOf(name, input)
-                    })
-                  ])
-                ]}
-                onChange={chooseWhere}
-              />
-            )}
-            {!picked && (
-              <TextField
-                label={t('workflows.simpleSteps.fields.lookFor', 'What should it look for?')}
-                hint={
-                  inProject
-                    ? t(
-                        'workflows.simpleSteps.hints.lookForInProject',
-                        'Search words. Leave it empty to go through every document of the project.'
-                      )
-                    : t(
-                        'workflows.simpleSteps.hints.lookFor',
-                        'Search words, as you would type them into the search.'
-                      )
-                }
-                required={!inProject}
-                value={typeof query === 'string' ? query : ''}
-                onChange={v => {
-                  const rest = (step.queries || []).slice(1);
-                  if (!inProject) return set('queries', [v, ...rest]);
-                  // In a project an empty field means every document.
-                  const next = v ? [v, ...rest] : rest;
-                  return set('queries', next.length ? next : undefined);
-                }}
-              />
-            )}
+            <SimpleFind
+              step={step}
+              workflow={workflow}
+              onChange={onChange}
+              projects={catalog.projects}
+            />
             <Options>
+              {profile}
               {number('limit', 'At most this many documents', 1, 10000, 'limitDocuments')}
             </Options>
           </>
         );
-      }
       case 'for-each':
         return (
           <>
@@ -766,12 +681,7 @@ function StepForm({
             <Options>
               {text('system', 'Role of the model', { rows: 3 })}
               {model}
-              <StepToolsPicker
-                label={label('tools', 'Tools it may use')}
-                tools={step.tools}
-                catalog={catalog.tools}
-                onChange={v => set('tools', v)}
-              />
+              {tools}
               <CheckboxField
                 label={label('freshContext', 'Run on its own, with a fresh context')}
                 value={step.freshContext}
@@ -786,6 +696,7 @@ function StepForm({
                 value={step.outputSchema}
                 onChange={v => set('outputSchema', v)}
               />
+              {runSettings}
             </Options>
           </>
         );
@@ -810,42 +721,25 @@ function StepForm({
                     ]
                   : [])
               ]}
-              onChange={v =>
-                // Each source has its own field: a picked search is one of iFinder.
+              onChange={v => {
+                // Each source has its own fields: a picked search and a profile are iFinder's.
+                const others = v === 'project' ? ['search', 'profile'] : ['project'];
                 onChange(
-                  setField(
-                    setField(step, 'source', v),
-                    v === 'project' ? 'search' : 'project',
-                    undefined
+                  others.reduce(
+                    (next, field) => setField(next, field, undefined),
+                    setField(step, 'source', v)
                   )
-                )
-              }
+                );
+              }}
             />
-            {step.source === 'project' &&
-              pick(
-                label('project', 'The project to search'),
-                typeof step.project?.ref === 'string' ? step.project.ref : '',
-                v => set('project', v ? { ref: v } : undefined),
-                {
-                  only: isProject,
-                  // A project named in the file: kept until another one is picked.
-                  empty:
-                    typeof step.project === 'string' && step.project
-                      ? t('workflows.stepEditor.fixedProject', 'The project “{{name}}”', {
-                          name: step.project
-                        })
-                      : choices.some(isProject)
-                        ? t('workflows.stepEditor.chooseProject', 'Choose a project input…')
-                        : t(
-                            'workflows.stepEditor.noProjectInput',
-                            'The Start step asks for no project yet'
-                          ),
-                  hint: hint(
-                    'project',
-                    'A Start input of type “Project”. Without searches below, the step goes through every document of the project.'
-                  )
-                }
-              )}
+            {step.source === 'project' && (
+              <ProjectField
+                step={step}
+                workflow={workflow}
+                onChange={onChange}
+                projects={catalog.projects}
+              />
+            )}
             {step.source !== 'project' &&
               (choices.some(isSearch) || step.search) &&
               pick(
@@ -873,6 +767,7 @@ function StepForm({
               addLabel={t('workflows.stepEditor.addQuery', 'Add a search')}
             />
             <Options>
+              {profile}
               {number('limit', 'At most this many documents', 1, 10000, 'limitDocuments')}
               <SelectField
                 label={label('content', 'What to read of each document')}
@@ -887,7 +782,9 @@ function StepForm({
                 ]}
                 onChange={v => set('content', v === 'snippet' ? undefined : v)}
               />
+              <RefineFields value={step.refine} onChange={v => set('refine', v)} />
               {model}
+              {runSettings}
             </Options>
           </>
         );
@@ -938,6 +835,7 @@ function StepForm({
               {onItemError}
               {number('retries', 'Tries again', 0, 3)}
               {model}
+              {runSettings}
             </Options>
           </>
         );
@@ -949,11 +847,18 @@ function StepForm({
               only: isListChoice,
               hint: hint('items', 'The steps inside run once for each entry of this list.')
             })}
+            <ForEachRounds
+              step={step}
+              workflow={workflow}
+              stepsById={stepsById}
+              onChange={onChange}
+            />
             <Options>
               {number('parallel', 'At the same time', 1, 8)}
               {number('limit', 'At most this many entries', 1, 1000, 'limitEntries')}
               {onItemError}
               {number('retries', 'Tries again', 0, 3)}
+              {runSettings}
             </Options>
           </>
         );
@@ -994,6 +899,7 @@ function StepForm({
               {number('rounds', 'Revisions after a failed check', 0, 2)}
               {text('instructions', 'How to check', { rows: 3, labelKey: 'checkInstructions' })}
               {model}
+              {runSettings}
             </Options>
           </>
         );
@@ -1142,6 +1048,7 @@ function StepForm({
                 ]}
                 onChange={v => set('onError', v === 'fail' ? undefined : v)}
               />
+              {runSettings}
             </Options>
           </>
         );

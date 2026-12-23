@@ -4,6 +4,7 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from '../../../shared/components/Modal';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { pauseAgent } from '../../../api';
 import { errorMessage } from '../../tasks/utils/taskFormat';
 import {
@@ -29,6 +30,7 @@ const MAX_REASON = 500;
  */
 export default function PauseAgentDialog({ agent, canStopRuns, onClose, onPaused }) {
   const { t } = useTranslation();
+  const announce = useAnnounce();
   const id = useId();
   const [reason, setReason] = useState('');
   const [stopRunningRuns, setStopRunningRuns] = useState(false);
@@ -44,7 +46,9 @@ export default function PauseAgentDialog({ agent, canStopRuns, onClose, onPaused
       await pauseAgent(agent.id, { reason: reason.trim(), stopRunningRuns });
       onPaused();
     } catch (err) {
-      setError(errorMessage(err, t('admin.agents.pause.failed')));
+      const text = errorMessage(err, t('admin.agents.pause.failed'));
+      setError(text);
+      announce(text);
       setBusy(false);
     }
   }
@@ -97,11 +101,7 @@ export default function PauseAgentDialog({ agent, canStopRuns, onClose, onPaused
               </span>
             </label>
           )}
-          {error && (
-            <p role="alert" className="text-sm text-danger-strong">
-              {error}
-            </p>
-          )}
+          {error && <p className="text-sm text-danger-strong">{error}</p>}
           <div className="flex justify-end gap-3">
             <button type="button" onClick={requestClose} className={SECONDARY_BUTTON_CLASS}>
               {t('common.cancel')}

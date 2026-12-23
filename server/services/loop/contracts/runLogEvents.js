@@ -255,12 +255,24 @@ export const runResumedData = z.object({
 });
 
 /**
+ * The step of a workflow run an event belongs to (`services/loop/segmentScope.js`):
+ * its id and the segment of its model work. Absent on a run that has no steps.
+ */
+const stepMark = {
+  segment: z.string().optional(),
+  stepId: z.string().optional()
+};
+
+/**
  * A segment groups the calls of one loop invocation or one purpose-tagged
  * auxiliary call (compaction summarizer, title generation, verifier scoring)
  * bound to the same runId (concept §5.1).
  */
 export const segmentStartData = z.object({
+  ...stepMark,
   segment: z.string(),
+  /** The run of its own a step with a fresh context works in. */
+  childRunId: z.string().optional(),
   purpose: z.string(),
   parentSegment: z.string().optional(),
   supersedes: z.string().optional(),
@@ -376,6 +388,7 @@ export const messageUserData = z.object({
 });
 
 export const messageAssistantData = z.object({
+  ...stepMark,
   step: z.number().int().nonnegative(),
   requestId: z.string().optional(),
   messageId: z.string().optional(),
@@ -422,6 +435,7 @@ export const childEndedSchema = z.object({
 });
 
 export const toolCallData = z.object({
+  ...stepMark,
   step: z.number().int().nonnegative(),
   callId: z.string(),
   toolId: z.string(),
@@ -525,6 +539,7 @@ export const sourceSchema = z.object({
  * `shared/sources/sourceSet.js`.
  */
 export const sourcesAddedData = z.object({
+  ...stepMark,
   step: z.number().int().nonnegative().optional(),
   callId: z.string().optional(),
   toolId: z.string().optional(),
@@ -592,10 +607,17 @@ export const guardrailNoticeData = z.object({
   counts: z.partialRecord(z.enum(FINDING_KINDS), z.number().int().nonnegative()).optional(),
   /** `masked`: images, audio and files sent as they are (they cannot be masked). */
   nonText: z.number().int().nonnegative().optional(),
+  /** A model check decided (#4435): the chat names its categories instead of kinds. */
+  checkedBy: z.enum(['modelCheck']).optional(),
+  /** The categories the checking model named: the admin's own words, never the text. */
+  categories: z.array(z.string().max(64)).max(10).optional(),
+  /** The reader saw part of the answer, and it is taken back. */
+  withdrawn: z.boolean().optional(),
   message: z.string().max(2000)
 });
 
 export const toolResultData = z.object({
+  ...stepMark,
   step: z.number().int().nonnegative(),
   callId: z.string(),
   toolId: z.string(),
@@ -742,6 +764,7 @@ export const compactionKindsSchema = z.object({
 });
 
 export const contextCompactionData = z.object({
+  ...stepMark,
   step: z.number().int().nonnegative(),
   trigger: z.enum(['proactive', 'overflow', 'manual', 'retried_call']),
   collapsed: z.number().int().nonnegative(),
@@ -775,6 +798,7 @@ export const contextCompactionData = z.object({
 });
 
 export const errorData = z.object({
+  ...stepMark,
   step: z.number().int().nonnegative().optional(),
   code: z.string(),
   message: z.string(),

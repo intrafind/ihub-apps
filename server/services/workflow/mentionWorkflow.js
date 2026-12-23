@@ -296,6 +296,7 @@ async function launchMentionWorkflow({
         workflowId,
         chatId,
         runId: workflowRunId,
+        _messageId: messageId,
         user,
         appConfig: app,
         _chatStored: Boolean(persistence),

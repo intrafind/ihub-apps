@@ -107,11 +107,20 @@ const TABLE = {
 };
 
 /** The gate and the approval seam of a run, in the order the profile builds them. */
-function seamsOf({ run, mode, kind, granted, approvedCall = null, hasConsent }) {
+function seamsOf({
+  run,
+  mode,
+  kind,
+  granted,
+  approvedCall = null,
+  approvedAction = null,
+  hasConsent
+}) {
   const raised = [];
   const gate = taintGate({
     run,
     approvedCall,
+    approvedAction,
     ...(hasConsent ? { hasConsent } : {}),
     resolveTrust: async () => KINDS[kind],
     raise: async (info, ctx, policy) => {
@@ -429,6 +438,58 @@ describe('the approved call', () => {
   });
 });
 
+describe('the approved action of a run that continues with a new turn (a scheduled run)', () => {
+  const kind = 'write, external';
+  const approvedAction = { toolId: 'tool', args: { to: 'a@example.com' } };
+  const callOf = (id, args = { to: 'a@example.com' }) => ({ ...infoOf(args), call: { id } });
+
+  it('passes a new call to the same tool with exactly the approved arguments, once', async () => {
+    const run = runOf({ origin: 'webhook' });
+    const { seams, raised } = seamsOf({ run, mode: 'never', kind, granted: false, approvedAction });
+    assert.equal(await decide(seams, callOf('call-new')), null, 'the approved action passes');
+    const { runner, calls } = (() => {
+      const ran = [];
+      return {
+        runner: new ToolRunner({
+          runTool: async toolId => {
+            ran.push(toolId);
+            return 'sent';
+          }
+        }),
+        calls: ran
+      };
+    })();
+    const toolDef = { id: 'tool', sideEffect: 'write', dataFlow: 'external' };
+    assert.equal(
+      await runner.execute(
+        { id: 'call-new' },
+        { toolId: 'tool', toolDef, args: {}, toolContext: { approval: 'seam', run } }
+      ),
+      'sent'
+    );
+    assert.deepEqual(calls, ['tool']);
+    const again = await decide(seams, callOf('call-again'));
+    assert.equal(again.terminate.finishReason, 'approval', 'not a second time');
+    assert.equal(raised[0]?.by, 'gate');
+  });
+
+  it('parks other arguments, and a call to another tool', async () => {
+    const run = runOf({ origin: 'webhook' });
+    const other = seamsOf({ run, mode: 'never', kind, granted: false, approvedAction });
+    await decide(other.seams, callOf('call-x', { to: 'everyone@example.com' }));
+    assert.equal(other.raised[0]?.by, 'gate');
+    const elsewhere = seamsOf({
+      run,
+      mode: 'never',
+      kind,
+      granted: false,
+      approvedAction: { toolId: 'mailer', args: approvedAction.args }
+    });
+    await decide(elsewhere.seams, callOf('call-y'));
+    assert.equal(elsewhere.raised[0]?.by, 'gate');
+  });
+});
+
 describe('nobody can be asked', () => {
   it('a parked call is refused with TOOL_PARKED and never runs', async () => {
     const run = runOf();
@@ -476,6 +537,37 @@ describe('the seam profile', () => {
       seams.slice(0, 2).map(seam => seam.name),
       ['taint-gate', 'approval']
     );
+  });
+
+  it('in a run whose owner answers, the gate asks the way the run brings, and lets the approved action pass', async () => {
+    const raised = [];
+    const owner = (extra = {}) =>
+      build({
+        interactions: 'owner',
+        host: {},
+        bindings: {
+          ...bindings(runOf({ origin: 'webhook' })),
+          approvalGate: approvalSeam({ resolvePolicy: () => ({ approval: 'never' }) }),
+          taintRaise: async (info, ctx, policy) => {
+            raised.push(policy);
+            return { id: 'i-owner' };
+          },
+          ...extra
+        }
+      });
+    const wipe = {
+      toolId: 'wipe',
+      name: 'wipe',
+      toolDef: { id: 'wipe', sideEffect: 'destructive' },
+      call: { id: 'c-1' },
+      args: { all: true }
+    };
+    const out = await owner()[0].preTool({}, wipe);
+    assert.equal(out.terminate.finishReason, 'approval');
+    assert.equal(raised[0].parked, true);
+    assert.equal(raised[0].reasonCode, PARKED_WRITE);
+    const approved = owner({ taintApproved: { toolId: 'wipe', args: { all: true } } });
+    assert.equal(await approved[0].preTool({}, { ...wipe, call: { id: 'c-2' } }), null);
   });
 
   it('where nobody can be asked, the gate refuses a parked call', async () => {

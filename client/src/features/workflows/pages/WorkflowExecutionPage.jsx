@@ -553,8 +553,12 @@ function WorkflowExecutionPage() {
     typeof state.data?._chatId === 'string' && typeof state.data?._appId === 'string'
       ? `/apps/${encodeURIComponent(state.data._appId)}/c/${encodeURIComponent(state.data._chatId)}`
       : null;
+  // The steps of an agent's plan have no workflow to edit.
   const editLink =
-    (isAdmin || isPersonalWorkflow) && state.workflowId && state.workflowId !== UNSAVED_WORKFLOW_ID
+    (isAdmin || isPersonalWorkflow) &&
+    state.workflowId &&
+    state.workflowId !== UNSAVED_WORKFLOW_ID &&
+    !state.planned
       ? isPersonalWorkflow
         ? `/workflows/mine/${encodeURIComponent(state.workflowId)}`
         : `/admin/workflows/${state.workflowId}/edit`

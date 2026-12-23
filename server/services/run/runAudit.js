@@ -294,6 +294,20 @@ async function writeAgentChange({
   recordAgentChangeEntry('recorded');
 }
 
+/** Codes of a failure after which nobody knows whether the call took effect. */
+const TIMEOUT_CODES = new Set(['TIMEOUT', 'ETIMEDOUT', 'ESOCKETTIMEDOUT', 'TOOL_TIMEOUT']);
+
+/**
+ * Whether a tool call ended in a timeout: the other system may have done what
+ * it was asked to, so nobody knows what came of it.
+ *
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+export function isTimeout(error) {
+  return Boolean(error) && (error.name === 'TimeoutError' || TIMEOUT_CODES.has(error.code));
+}
+
 /**
  * Record a tool call of an agent's run that may have changed something, once
  * it ended: the one place the agent loop, a workflow's Action step and a

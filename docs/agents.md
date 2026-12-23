@@ -110,12 +110,21 @@ Until then it reads only what is already here: the chat, its earlier chats, its 
 skills. It searches the web and uses connected systems only in the steps of a plan you approved.
 Without a plan it answers only when there is no task, for example a question about its last answer.
 
-The chat shows the plan with its steps, the tools each step uses and
-an estimate of the cost. Choose:
+The chat shows the plan with its steps, the tools each step uses, what "done" means and an
+estimate of the cost. Nothing of the plan runs yet. Choose:
 
 - **Approve** to run the plan.
-- **Request changes**, then tell the agent in the chat what to change. It writes a new plan.
-- **Cancel** to stop. Nothing of the plan runs.
+- **Edit plan** to change it yourself. You can change the title, the instructions and the tools of a
+  step, move, add or remove steps, and change what "done" means. Then select **Approve with my
+  changes**. The agent works with your version.
+- **Request changes** to say what the agent should change. It writes a new plan in the same chat. You
+  can also write this in the message box.
+- **Cancel plan** to stop. Nothing of the plan runs.
+
+![A plan in the chat waits for approval, with its steps, what done means and an estimate](assets/screenshots/agents-plan-approval.png)
+
+You can close the chat and decide later. The plan waits for 24 hours and is there when you open the
+chat again.
 
 A plan can contain more than steps one after the other:
 
@@ -139,7 +148,9 @@ agent makes while the plan runs**, and the chat asks you again before the change
 chat also asks again when the agent adds an action to a plan after it has read content from outside,
 such as a web page or an email.
 
-Scheduled runs of an agent that asks for approval wait for you each time.
+Scheduled runs of an agent that asks for approval wait for you each time. There the question comes
+from the running plan: you can approve it, ask for changes or cancel, but not edit it. After
+**Request changes**, tell the agent in the chat what to change.
 
 ### Follow the plan
 
@@ -150,6 +161,13 @@ The card says how many steps are done and how often the agent changed the plan.
 
 Select **History of the plan** to see each change: the steps the agent added, changed or took out,
 and why. The first entry is the plan the agent started with.
+
+Under each step the card shows what the step does: its searches, the documents and pages it opened,
+and the tools and connected systems it used. The running step is open and also says when it waits for
+the model. A finished step is one line, which you can open.
+
+You can leave the chat while the plan runs. When you come back, the card shows the running plan and
+a question that waits for you.
 
 When you open the chat again later, the card shows the plan as it ended and its history. After the
 run is deleted, the card says that the plan is no longer kept.
@@ -387,8 +405,15 @@ stop, select **Detach** on the task; its next runs use its app again. See
 
 A scheduled run of an agent may read content from outside, such as a web page or an email. That
 content can hide instructions. So once a run has read it, the agent does not send anything out,
-write to a connected system or delete something. It skips that step and goes on; the run's chat
-shows the step as not run. The task's **Always allow for this task** does not change this.
+write to a connected system or delete something on its own. The run stops and asks the task's
+owner first, under **Needs you** and on the task's page. The question shows the action and the
+values it would send, and says that the run read content from outside.
+
+- **Approve** runs the action once, with exactly the values you saw. If the agent then wants to send
+  something else, it asks again.
+- **Reject** stops the run: it is cancelled, and nothing more of it runs.
+- The task's **Always allow for this task** does not apply to such a step, and the question does not
+  offer it.
 
 If you trust the agent with this, you can let it act without asking:
 
@@ -397,16 +422,16 @@ If you trust the agent with this, you can let it act without asking:
 3. Type the word the dialog shows, and confirm.
 
 The card then says who allowed it and when. It ends when you save the agent with a new tool or
-connected system, or with other skills or another fixed workflow; then the agent skips such steps
-again until you allow it again. Undoing the change does not bring it back. Changing its
+connected system, or with other skills or another fixed workflow; then the agent asks again before
+such steps until you allow it again. Undoing the change does not bring it back. Changing its
 instructions keeps it. If the agent was changed since you opened it, iHub asks you to look at it
 again before you allow it. A run that started before such a
 change is not covered either. Select **Withdraw permission** to withdraw it. For a provided agent, an administrator gives it under **Admin → Agents**.
 
 Your permission covers only your own tasks. When you share the agent, the tasks of the people you
-share with still skip such steps, because their runs use their accounts. An administrator's permission for
+share with still ask before such steps, because their runs use their accounts. An administrator's permission for
 a provided agent covers everyone it is provided for. If a person turns on all skills for themselves,
-their tasks skip such steps again.
+their tasks ask before such steps again.
 
 ![Letting an agent act without asking](assets/screenshots/agents-unattended-consent.png)
 

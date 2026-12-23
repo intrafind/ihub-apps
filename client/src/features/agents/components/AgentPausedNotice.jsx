@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { formatDateTime } from '../../tasks/utils/taskFormat';
 
 /**
@@ -16,10 +18,16 @@ import { formatDateTime } from '../../tasks/utils/taskFormat';
  */
 export default function AgentPausedNotice({ paused, className = '' }) {
   const { t, i18n } = useTranslation();
+  const announce = useAnnounce();
+  const reason = paused?.reason || '';
+  const isPaused = Boolean(paused);
+  // It can appear while the person is typing: a message was refused.
+  useEffect(() => {
+    if (isPaused) announce([t('agents.paused.title'), reason].filter(Boolean).join(': '));
+  }, [isPaused, reason, announce, t]);
   if (!paused) return null;
   return (
     <div
-      role="status"
       data-testid="agent-paused"
       className={`flex items-start gap-3 rounded-xl border border-warning/40 bg-warning-subtle px-4 py-3 text-sm ${className}`}
     >

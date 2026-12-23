@@ -7929,7 +7929,8 @@
           "unconfirmed": "Warnung ohne Person, die gefragt werden kann",
           "masked_in_browser": "Im Browser maskiert",
           "edited": "Nach einer Warnung bearbeitet",
-          "browser_would_warn": "Hätte im Browser gewarnt"
+          "browser_would_warn": "Hätte im Browser gewarnt",
+          "checked": "Geprüft, nichts gefunden"
         },
         "events": {
           "title": "Ereignisse",
@@ -7976,6 +7977,17 @@
           "wouldWarn": "Hätte gewarnt (Testmodus)",
           "masked": "„Maskiert senden“ gewählt",
           "edited": "Nach einer Warnung „Nachricht bearbeiten“ gewählt"
+        },
+        "modelChecks": {
+          "title": "Modellprüfungen",
+          "help": "Was die Guardrails gefunden haben, die ein Modell fragen: wie viele Texte sie geprüft und markiert haben, welche Kategorien und wie lange eine Prüfung gedauert hat. Nie der Text.",
+          "checked": "Geprüft",
+          "flagged": "Markiert",
+          "rate": "Anteil markiert",
+          "categories": "Kategorien",
+          "p50": "Mittlere Dauer",
+          "p95": "95 % innerhalb",
+          "ms": "{{ms}} ms"
         }
       },
       "storage": {
@@ -11741,7 +11753,7 @@
         "onError": "Wenn die Prüfung fehlschlägt oder zu lange dauert",
         "onErrorOpen": "Nachricht durchlassen",
         "onErrorClosed": "Nachricht ablehnen",
-        "onErrorModelCheck": "Eine Modellprüfung beobachtet nur: Eine fehlgeschlagene Prüfung lehnt nichts ab.",
+        "onErrorModelCheck": "Eine Modellprüfung, die nur beobachtet, lehnt nichts ab, auch wenn sie fehlschlägt.",
         "unattended": "Wo niemand auf eine Warnung antworten kann (Workflows, geplante Aufgaben, die API)",
         "unattendedObserve": "Nur protokollieren",
         "unattendedBlock": "Den Aufruf blockieren",
@@ -11816,11 +11828,11 @@
         "entitiesUnavailable": "Ein Entitätenmodell prüft Nachrichten und Werkzeuge, keine Antworten.",
         "stageEntitiesHint": "Ein Entitätenmodell prüft, was gesendet wird, nicht Antworten, während sie entstehen.",
         "entitiesLoadFailed": "Die Entitätenmodelle konnten nicht geladen werden.",
-        "stageModelCheckHint": "Eine Modellprüfung liest Nachrichten und Tool-Ergebnisse.",
+        "stageModelCheckHint": "Eine Modellprüfung liest Nachrichten, Antworten und Werkzeugergebnisse.",
         "addModelCheck": "Modellprüfung hinzufügen",
         "modelCheckAlone": "Eine Modellprüfung steht allein in ihrer Guardrail: Legen Sie Muster und andere Erkennungen in einer eigenen Guardrail an.",
         "modelCheckNeedsEmpty": "Eine Modellprüfung steht allein in ihrer Guardrail: Entfernen Sie zuerst die Häkchen bei den Mustern oben, oder legen Sie eine neue Guardrail aus der Vorlage Prompt-Injection an.",
-        "modelCheckObserveHint": "Mit einer Modellprüfung noch nicht möglich: Sie zeichnet vorerst nur auf, was sie markiert."
+        "modelCheckMaskHint": "Nicht mit einer Modellprüfung: Sie beurteilt den ganzen Text und findet keine Stelle zum Ersetzen."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -12094,7 +12106,7 @@
       },
       "modelCheck": {
         "title": "Modellprüfung",
-        "help": "Ein zweites Modell liest jede Nachricht und jedes Tool-Ergebnis gegen eine Regel, die Sie schreiben, und sagt, ob sie verletzt wird. Es läuft neben der Antwort, niemand wartet darauf. Vorerst zeichnet es nur auf, was es markiert.",
+        "help": "Ein zweites Modell prüft jede Nachricht, Antwort oder jedes Werkzeugergebnis gegen eine Regel, die Sie formulieren, und sagt, ob sie verletzt wird. Nachrichten werden geprüft, während die Antwort entsteht, sodass kaum jemand wartet.",
         "remove": "Modellprüfung entfernen",
         "model": "Prüfendes Modell",
         "pickModel": "Modell wählen",
@@ -12121,7 +12133,18 @@
         "timeout": "Höchstens warten (ms)",
         "timeoutHelp": "Zwischen 500 und 30.000 ms; leer: 4.000. Ein Tool-Ergebnis wartet auf die Prüfung; eine späte Antwort gilt als fehlgeschlagene Prüfung.",
         "appContext": "Dem Modell den Zweck der App nennen",
-        "appContextHelp": "Name und Beschreibung der App gehen mit der Regel mit, damit etwa eine Regel zu themenfremden Fragen weiß, was zum Thema gehört."
+        "appContextHelp": "Name und Beschreibung der App gehen mit der Regel mit, damit etwa eine Regel zu themenfremden Fragen weiß, was zum Thema gehört.",
+        "sampleRateActing": "Eine Prüfung, die warnt oder blockiert, prüft jeden Chat: sonst kämen die übrigen ungeprüft durch.",
+        "timing": "Wann sie blockiert",
+        "timingLabel": {
+          "interrupt": "Antwort zeigen, bei einer Markierung zurückziehen",
+          "hold": "Antwort zurückhalten, bis die Prüfung sie freigibt"
+        },
+        "timingHint": {
+          "interrupt": "Personen sehen die Antwort sofort. Werkzeuge laufen erst, wenn die Prüfung die Nachricht freigegeben hat. Eine markierte Antwort verschwindet, und die Meldung der Guardrail tritt an ihre Stelle.",
+          "hold": "Von einer markierten Antwort wird nie etwas gezeigt. Personen warten auf die Prüfung, so lange sie dauert."
+        },
+        "timingAlwaysHold": "Wo gezeigter Text nicht zurückgenommen werden kann (API, Sprachmodus, geplante Aufgaben), wartet die Antwort immer."
       }
     },
     "agents": {
@@ -13635,7 +13658,8 @@
           "artifacts": "Dateien"
         },
         "chatPart": "Der Chat → {{part}}",
-        "chatField": "Der Chat → {{part}} → {{field}}"
+        "chatField": "Der Chat → {{part}} → {{field}}",
+        "previous": "{{result}}, aus der vorigen Runde"
       }
     },
     "stepEditor": {
@@ -13654,7 +13678,8 @@
         "remove": "{{name}} entfernen",
         "none": "Keine Werkzeuge: Der Schritt nutzt nur das Modell.",
         "noMatch": "Kein Werkzeug passt.",
-        "notLoaded": "Die Integrationen sind nicht geladen. Erscheinen sie nicht, laden Sie die Seite neu."
+        "notLoaded": "Die Integrationen sind nicht geladen. Erscheinen sie nicht, laden Sie die Seite neu.",
+        "webSearchWith": "Websuche mit {{name}}"
       },
       "settings": "Workflow",
       "steps": "Schritte",
@@ -13703,7 +13728,10 @@
         "stepOutput": "{{step}}: {{field}}",
         "chat": "Der Chat, aus dem er startet",
         "number": "Die Nummer des Eintrags",
-        "total": "Die Anzahl der Einträge"
+        "total": "Die Anzahl der Einträge",
+        "previous": "Ergebnisse der vorigen Runde",
+        "inside": "Ergebnisse der Schritte darin",
+        "round": "Die Nummer der Runde"
       },
       "outputs": {
         "text": "Antwort",
@@ -13794,7 +13822,17 @@
         "inputAccept": "Dateitypen; ohne Auswahl sind alle erlaubt",
         "inputMaxFiles": "Höchstens so viele Dateien",
         "inputMaxSize": "Größte Datei in MB",
-        "whenMode": "Die Bedingung ist erfüllt, wenn"
+        "whenMode": "Die Bedingung ist erfüllt, wenn",
+        "collect": "Von jedem Eintrag sammeln",
+        "repeat": "Die Schritte darin für jeden Eintrag wiederholen",
+        "maxRounds": "Höchstens so viele Runden",
+        "until": "Nach einer Runde aufhören, wenn",
+        "profile": "Suchprofil",
+        "refine": "Erneut suchen, wenn etwas fehlt",
+        "judge": "Worauf das Modell achtet",
+        "timeoutSeconds": "Nach so vielen Sekunden abbrechen",
+        "maxTokens": "Längste Antwort, in Tokens",
+        "progress": "Text, der währenddessen angezeigt wird"
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
@@ -13808,11 +13846,21 @@
         "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
         "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen.",
         "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich.",
-        "project": "Eine Start-Eingabe vom Typ „Projekt“. Ohne Suchen darunter geht der Schritt jedes Dokument des Projekts durch.",
+        "project": "Um bei jedem Start nach dem Projekt zu fragen, fügen Sie in Start eine Eingabe vom Typ „Projekt“ hinzu. Ohne Suchen darunter geht der Schritt alle Dokumente des Projekts durch.",
         "approvers": "Stattdessen antworten Mitglieder der angekreuzten Gruppen. Die Frage wartet auf sie unter Aktivität → Wartet auf Ihre Antwort. Die Person, die den Lauf gestartet hat, antwortet nur als Mitglied einer dieser Gruppen.",
         "outputSchema": "Ohne Felder liefert der Schritt einen Text. Mit Feldern können spätere Schritte jedes einzeln verwenden.",
         "noActions": "Ihr Administrator hat für persönliche Workflows keine Aktion erlaubt, oder Sie dürfen die verbundenen Systeme nicht verwenden.",
-        "with": "Jeder Wert geht an die Eingabe der Aktion mit diesem Namen."
+        "with": "Jeder Wert geht an die Eingabe der Aktion mit diesem Namen.",
+        "emptyLoop": "Fügen Sie zuerst einen Schritt darin hinzu. Dann wählen Sie hier, was von jedem Eintrag gesammelt wird und ob sich die Schritte wiederholen.",
+        "collect": "Das bekommen die Schritte darunter. Listen werden zu einer Liste verbunden.",
+        "repeat": "Runde für Runde, bis eine Bedingung erfüllt ist. Ein Schritt darin kann die Ergebnisse der vorigen Runde verwenden.",
+        "repeatInUse": "Ein Schritt darin verwendet die Runde oder ein Ergebnis der vorigen Runde. Ändern Sie zuerst diesen Schritt.",
+        "projectFixed": "Jeder Lauf durchsucht dieses Projekt. Wer den Workflow ausführt, braucht Zugriff darauf.",
+        "profile": "Wer den Workflow ausführt, braucht in iFinder Zugriff auf dieses Profil.",
+        "refine": "Nach den Suchen liest das Modell die gefundenen Titel und ergänzt Suchen, bis es genug hat.",
+        "timeoutSeconds": "Dauert der Schritt länger, schlägt er fehl. Leer: die Grenze der Installation.",
+        "maxTokens": "1.000 Tokens sind etwa 750 englische Wörter. Leer: die Grenze des Modells.",
+        "progress": "Auf der Seite des Laufs, unter dem Schritt. Zum Beispiel: „Das kann einige Minuten dauern.“"
       },
       "fieldNames": {
         "choices": "Auswahlmöglichkeiten",
@@ -13830,7 +13878,10 @@
         "action": "Aktion",
         "name": "Dateiname",
         "template": "Text",
-        "project": "Projekt"
+        "project": "Projekt",
+        "maxRounds": "Anzahl der Runden",
+        "until": "wann er aufhört",
+        "judge": "worauf das Modell achtet"
       },
       "inputTypes": {
         "text": "Text",
@@ -13891,9 +13942,7 @@
       "noDefault": "Nichts",
       "noQuotes": "Keine Zitate prüfen",
       "noSearch": "Nein, nur die Suchen unten",
-      "fixedProject": "Das Projekt „{{name}}“",
-      "chooseProject": "Projekt-Eingabe auswählen…",
-      "noProjectInput": "Der Start-Schritt fragt noch nach keinem Projekt",
+      "chooseProject": "Projekt wählen…",
       "sources": {
         "project": "Ein Projekt"
       },
@@ -13937,7 +13986,11 @@
           "records": "Liste von Einträgen mit Feldern",
           "group": "Gruppe von Feldern"
         }
-      }
+      },
+      "collectLast": "Alles, was der letzte Schritt darin zurückgibt",
+      "askedProject": "Beim Start gefragt: „{{name}}“",
+      "defaultProfile": "Standard-Suchprofil",
+      "refineJudge": "Nenne Suchen für die Themen, die noch kein gefundenes Dokument behandelt."
     },
     "flowEditor": {
       "viewSwitch": "Schritte anzeigen als",
@@ -14059,7 +14112,8 @@
         "forEachNothing": "Fügen Sie darüber einen Schritt hinzu, der Dokumente findet, oder eine Start-Eingabe, die eine Liste ist.",
         "lookInSearch": "Er geht jedes Dokument der Suche durch, die beim Start gewählt wird, bis zu 1.000.",
         "lookInProject": "Er durchsucht die Dokumente des Projekts, das beim Start gewählt wird. Ohne Suchwörter geht er alle durch, bis zu 1.000.",
-        "lookForInProject": "Suchwörter. Lassen Sie das Feld leer, um jedes Dokument des Projekts durchzugehen."
+        "lookForInProject": "Suchwörter. Lassen Sie das Feld leer, um jedes Dokument des Projekts durchzugehen.",
+        "lookInFixedProject": "Er durchsucht die Dokumente dieses Projekts. Ohne Suchwörter geht er alle durch, bis zu 1.000. Wer den Workflow ausführt, braucht Zugriff auf das Projekt."
       },
       "reads": {
         "input": "die Eingabe für „{{name}}“",
@@ -14070,8 +14124,7 @@
       },
       "values": {
         "lookForWords": "Nach Wörtern suchen",
-        "lookInSearch": "In der Suche „{{name}}“",
-        "lookInProject": "Im Projekt „{{name}}“"
+        "lookInSearch": "In der Suche „{{name}}“"
       }
     },
     "describeStep": {
@@ -14713,7 +14766,19 @@
     "zoomOut": "Verkleinern",
     "highlight": "Markieren",
     "allPassages": "Alle",
-    "loadFailed": "Dokument konnte nicht geladen werden: {{error}}"
+    "extractedText": "Extrahierter Text",
+    "unavailable": {
+      "title": "Keine Vorschau verfügbar",
+      "tooLarge": "Das Dokument ist zu groß für eine Vorschau.",
+      "unsupported": "Für diesen Dateityp gibt es keine Vorschau.",
+      "noAccess": "Sie dürfen dieses Dokument nicht öffnen, oder das Quellsystem verlangt eine Anmeldung.",
+      "notFound": "Das Dokument wurde nicht gefunden. Vielleicht wurde es verschoben oder gelöscht.",
+      "temporary": "Die Vorschau ist gerade nicht verfügbar.",
+      "failed": "Die Vorschau konnte nicht erstellt werden.",
+      "showingText": "Sie sehen stattdessen den extrahierten Text.",
+      "retry": "Erneut versuchen",
+      "openOriginal": "Original öffnen"
+    }
   },
   "searchSummary": {
     "searchedFor": "Gesucht nach",
@@ -15541,7 +15606,8 @@
       "approve": "Freigeben",
       "expires": "Läuft ab {{time}}",
       "question": "Darf dieser Lauf {{tool}} verwenden?",
-      "reject": "Ablehnen"
+      "reject": "Ablehnen",
+      "parked": "Dieser Lauf hat Inhalte von außen gelesen, etwa eine Webseite oder eine E-Mail. Prüfen Sie, was die Aktion senden würde, bevor Sie sie freigeben. Eine Freigabe führt sie einmal aus, mit genau diesen Werten."
     },
     "backToTasks": "Geplant",
     "banner": {
@@ -16973,7 +17039,10 @@
       "toolBlockedBecause_other": "Ein Tool wurde nicht ausgeführt: Die Inhaltsregeln {{names}} haben {{found}} in seinen Eingaben gefunden.",
       "toolWithheld": "Ein Tool-Ergebnis wurde wegen einer Inhaltsregel Ihrer Organisation vom Modell zurückgehalten",
       "toolWithheldBecause_one": "Ein Tool-Ergebnis wurde vom Modell zurückgehalten: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
-      "toolWithheldBecause_other": "Ein Tool-Ergebnis wurde vom Modell zurückgehalten: Die Inhaltsregeln {{names}} haben {{found}} gefunden."
+      "toolWithheldBecause_other": "Ein Tool-Ergebnis wurde vom Modell zurückgehalten: Die Inhaltsregeln {{names}} haben {{found}} gefunden.",
+      "modelCheckMessage": "Antwort gestoppt: Eine Sicherheitsprüfung von {{names}} hat die Nachricht markiert ({{categories}}).",
+      "modelCheckMessagePlain": "Antwort von einer Sicherheitsprüfung Ihrer Organisation gestoppt.",
+      "modelCheckAnswer": "Zurückgezogen: Eine Sicherheitsprüfung von {{names}} hat die Antwort markiert ({{categories}})."
     },
     "kinds": {
       "email": "eine E-Mail-Adresse",
@@ -16986,7 +17055,7 @@
       "secret": "einen Schlüssel oder ein Passwort dieser Installation",
       "word": "ein gelistetes Wort",
       "custom": "Inhalt, der zu einer Regel passt",
-      "flagged": "Inhalt, den der Prüfdienst Ihrer Organisation gemeldet hat",
+      "flagged": "Inhalt, den eine Prüfung Ihrer Organisation gemeldet hat",
       "name": "einen Personennamen",
       "address": "eine Adresse",
       "organisation": "den Namen einer Organisation",
@@ -17529,7 +17598,6 @@
     "viewMode": "Ansicht",
     "copyAsMarkdown": "Als Markdown kopieren",
     "copyMenu": "Weitere Kopier- und Download-Optionen",
-    "downloadOriginal": "Original herunterladen",
     "downloadZip": ".zip herunterladen",
     "emptyFiles": "Noch keine Dateien. Dateien, die der Assistent erstellt oder die Sie hochladen, erscheinen hier.",
     "emptySources": "Noch keine Quellen. Dokumente, die eine Antwort zitiert, erscheinen hier.",
@@ -17541,7 +17609,6 @@
     "openInSourceSystem": "Im Quellsystem öffnen",
     "passagePosition": "Textstelle {{current}} von {{total}}",
     "passages": "Textstellen",
-    "previewFailed": "Vorschau konnte nicht geladen werden",
     "quoted": "Ins Eingabefeld übernommen",
     "regionLabel": "Arbeitsbereich: {{title}}",
     "resize": "Arbeitsbereich in der Breite ändern",
@@ -18964,12 +19031,12 @@
     },
     "consent": {
       "title": "Ohne Rückfrage handeln, wenn niemand anwesend ist",
-      "offText": "Läuft dieser Agent, während niemand anwesend ist, zum Beispiel nach Zeitplan, und hat er Inhalte von außen gelesen, etwa eine Webseite oder eine E-Mail, versendet und löscht er nichts. Er überspringt diesen Schritt, und der Chat des Laufs zeigt ihn.",
+      "offText": "Läuft dieser Agent, während niemand anwesend ist, zum Beispiel nach Zeitplan, und hat er Inhalte von außen gelesen, etwa eine Webseite oder eine E-Mail, versendet und löscht er nichts von sich aus. Ein geplanter Lauf fragt zuerst den Besitzer der Aufgabe, unter „Wartet auf Sie“. Andere Läufe überspringen diesen Schritt, und der Chat des Laufs zeigt ihn.",
       "onText": "Läuft dieser Agent, während niemand anwesend ist, und hat er Inhalte von außen gelesen, versendet und löscht er, ohne vorher eine Person zu fragen.",
       "give": "Ohne Rückfrage handeln lassen",
       "withdraw": "Erlaubnis zurückziehen",
       "givenBy": "Erlaubt von {{name}} am {{date}}",
-      "outdated": "Erlaubt von {{name}} am {{date}}, aber nicht mehr gültig: Was der Agent nutzen kann, hat sich seitdem geändert. Er überspringt solche Schritte wieder, bis es jemand erneut erlaubt.",
+      "outdated": "Erlaubt von {{name}} am {{date}}, aber nicht mehr gültig: Was der Agent nutzen kann, hat sich seitdem geändert. Er hält solche Schritte wieder an, bis es jemand erneut erlaubt.",
       "dialogTitle": "Diesen Agenten ohne Rückfrage handeln lassen?",
       "dialogMessage": "Inhalte von außen können Anweisungen enthalten, die den Agenten dazu bringen sollen, Daten an andere zu senden oder etwas zu löschen. Mit dieser Einstellung prüft niemand eine solche Aktion, bevor sie geschieht.",
       "consequenceSend": "Wenn niemand anwesend ist, sendet der Agent Nachrichten, schreibt in verbundene Systeme und löscht, ohne vorher zu fragen.",
@@ -19081,6 +19148,9 @@
     "changedTimes_one": "Einmal geändert",
     "changedTimes_other": "{{count}}-mal geändert",
     "unavailable": "Der Plan dieser Antwort kann nicht angezeigt werden. Er wird vielleicht nicht mehr aufbewahrt.",
+    "activityOlderItems": "Nur die neuesten Elemente werden gezeigt, die früheren nicht.",
+    "activityMore_one": "Nur die neuesten werden gezeigt. Davor gab es noch einen weiteren Eintrag.",
+    "activityMore_other": "Nur die neuesten werden gezeigt. Davor gab es noch {{count}} weitere.",
     "status": {
       "pending": "Nicht gestartet",
       "running": "Läuft",
@@ -19107,6 +19177,73 @@
       "button": "Als Workflow speichern",
       "saving": "Wird gespeichert…",
       "failed": "Der Plan konnte nicht als Workflow gespeichert werden."
+    },
+    "approval": {
+      "decided": {
+        "approvedEdited": "Sie haben den Plan mit Ihren Änderungen freigegeben.",
+        "approved": "Sie haben den Plan freigegeben.",
+        "changes": "Sie haben Änderungen angefordert. Der Agent schreibt einen neuen Plan.",
+        "rejected": "Sie haben den Plan abgebrochen. Nichts davon wurde ausgeführt."
+      },
+      "expired": "Niemand hat diesen Plan rechtzeitig freigegeben. Nichts davon wurde ausgeführt.",
+      "closed": "Dieser Plan wartet nicht mehr auf eine Freigabe.",
+      "doneWhen": "Fertig, wenn",
+      "criterion": "Kriterium {{number}}",
+      "removeCriterion": "Kriterium {{number}} entfernen",
+      "addCriterion": "Kriterium hinzufügen",
+      "whatToChange": "Was soll der Agent ändern?",
+      "sendChanges": "An den Agenten senden",
+      "back": "Zurück",
+      "waiting": "Der Agent hat einen Plan geschrieben. Er wartet auf Ihre Freigabe.",
+      "title": "Plan freigeben",
+      "hideSteps": "Schritte ausblenden",
+      "showSteps": "Schritte anzeigen",
+      "introEditing": "Ändern Sie den Plan und geben Sie ihn dann frei. Der Agent arbeitet mit Ihrer Fassung.",
+      "intro": "So möchte der Agent arbeiten. Nichts läuft, bevor Sie den Plan freigeben.",
+      "steps": "Schritte",
+      "addStep": "Schritt hinzufügen",
+      "estimate": "Schätzung: etwa {{calls}} Modellaufrufe und {{tokens}} Tokens.",
+      "estimateLoops": "Eine Schleife ist mit fünf Elementen gerechnet.",
+      "coversChanges": "Ihre Freigabe gilt auch für Änderungen, die der Agent während der Arbeit am Plan macht.",
+      "asksAgain": "Wenn der Agent den Plan während der Arbeit ändert, fragt er Sie erneut.",
+      "emptyFields": "Füllen Sie die leeren Felder aus, bevor Sie den Plan freigeben.",
+      "approveEdited": "Mit meinen Änderungen freigeben",
+      "approve": "Freigeben",
+      "discard": "Meine Änderungen verwerfen",
+      "stopEditing": "Bearbeiten beenden",
+      "edit": "Plan bearbeiten",
+      "requestChanges": "Änderungen anfordern",
+      "cancel": "Plan abbrechen",
+      "webSearch": "Websuche",
+      "loopOver": "Läuft einmal für jedes Element aus Schritt {{step}}.",
+      "branchElse": "Wenn die Antwort auf Schritt {{step}} „{{answer}}“ ist: Schritt {{matching}}. Sonst: Schritt {{otherwise}}.",
+      "branch": "Wenn die Antwort auf Schritt {{step}} „{{answer}}“ ist: Schritt {{matching}}.",
+      "fromItem": "Das aktuelle Element",
+      "fromStep": "Das Ergebnis von Schritt {{step}}",
+      "showLess": "Weniger anzeigen",
+      "showAll": "Alles anzeigen",
+      "options": "Optionen: {{options}}",
+      "uses": "Verwendet: {{tools}}",
+      "titlePlaceholder": "Was dieser Schritt tut",
+      "stepTitle": "Titel von Schritt {{number}}",
+      "moveUp": "Schritt {{number}} nach oben",
+      "moveDown": "Schritt {{number}} nach unten",
+      "removeStep": "Schritt {{number}} entfernen",
+      "neededBy": "Schritt {{number}} braucht diesen Schritt. Entfernen Sie zuerst Schritt {{number}}.",
+      "lastStep": "Ein Plan endet mit einem Schritt, in dem der Agent das Ergebnis schreibt. Deshalb bleibt dieser Schritt.",
+      "instructionsPlaceholder": "Sagen Sie dem Agenten, was er in diesem Schritt tun soll",
+      "stepInstructions": "Anweisungen von Schritt {{number}}",
+      "stepQuestion": "Frage von Schritt {{number}}",
+      "toolsOfStep": "Tools, die dieser Schritt nutzen darf",
+      "cancelledMessage": "Plan abgebrochen",
+      "approvedEditedMessage": "Plan mit meinen Änderungen freigegeben",
+      "approvedMessage": "Plan freigegeben",
+      "kind": {
+        "ask": "Frage an Sie",
+        "action": "Aktion",
+        "loop": "Für jedes Element",
+        "branch": "Entscheidung"
+      }
     }
   },
   "modelRouting": {

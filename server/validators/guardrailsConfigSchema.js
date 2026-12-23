@@ -22,6 +22,7 @@ import {
   ENTITY_KINDS,
   MODEL_CHECK_ACTIONS,
   MODEL_CHECK_STAGES,
+  MODEL_CHECK_TIMINGS,
   NON_TEXT_POLICIES,
   MAX_WEBHOOKS,
   ON_ERROR,
@@ -237,7 +238,9 @@ const modelCheckDetector = z
       .max(MODEL_CHECK_LIMITS.maxInputChars.max)
       .optional(),
     // The app's name and description go with the rule, as the admin's context.
-    includeAppContext: z.boolean().optional()
+    includeAppContext: z.boolean().optional(),
+    // A blocking check: show the answer and withdraw it on a flag, or hold it.
+    timing: z.enum(MODEL_CHECK_TIMINGS).optional()
   })
   .strict();
 
@@ -486,23 +489,44 @@ export const guardrailSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['stages'],
-          message: 'A model check reads messages and tool results: not answers or tool arguments'
+          message: 'A model check reads messages, answers and tool results: not tool arguments'
         });
       }
       if (!MODEL_CHECK_ACTIONS.includes(guardrail.action)) {
         ctx.addIssue({
           code: 'custom',
           path: ['action'],
-          message: 'A model check observes for now: warning and blocking follow'
+          message:
+            'A model check judges a text as a whole: it observes, warns or blocks, never masks'
         });
       }
+      modelChecks.forEach(detector => {
+        const at = ['detectors', guardrail.detectors.indexOf(detector)];
+        if (detector.timing && guardrail.action !== 'block') {
+          ctx.addIssue({
+            code: 'custom',
+            path: [...at, 'timing'],
+            message: 'Only a model check that blocks has a timing'
+          });
+        }
+        // An acting check that skips some runs would let those through.
+        if (detector.sampleRate !== undefined && detector.sampleRate < 1) {
+          if (guardrail.action !== 'observe') {
+            ctx.addIssue({
+              code: 'custom',
+              path: [...at, 'sampleRate'],
+              message: 'Only an observing model check may check a share of the chats'
+            });
+          }
+        }
+      });
       // Observing refuses nothing, also when the check fails: a closed
       // guardrail would withhold tool results on a timeout.
-      if (guardrail.onError === 'closed') {
+      if (guardrail.onError === 'closed' && guardrail.action === 'observe') {
         ctx.addIssue({
           code: 'custom',
           path: ['onError'],
-          message: 'A model check observes for now: a failed check lets the message through'
+          message: 'An observing model check lets the message through when it fails'
         });
       }
     }

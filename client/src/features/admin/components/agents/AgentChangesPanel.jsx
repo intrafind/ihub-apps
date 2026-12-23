@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { exportAgentChanges, fetchAgentChanges } from '../../../../api';
+import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import Badge from '../../../../shared/components/Badge';
 import { useCursorPager } from '../../../../shared/hooks/useCursorPager';
 import { DataTable, FilterSelect } from '../data-table';
@@ -38,6 +39,7 @@ const DATE_CLASS =
  */
 export default function AgentChangesPanel({ agentId, onAgent }) {
   const { t, i18n } = useTranslation();
+  const announce = useAnnounce();
   const language = i18n.language;
   const { get, setMany } = useFilterParams(DEFAULTS);
   const [data, setData] = useState({ items: [], nextCursor: null });
@@ -95,6 +97,11 @@ export default function AgentChangesPanel({ agentId, onAgent }) {
     };
   }, [load]);
 
+  function say(text) {
+    setExportNote(text);
+    announce(text);
+  }
+
   async function exportCsv() {
     setExporting(true);
     setExportNote(null);
@@ -109,9 +116,9 @@ export default function AgentChangesPanel({ agentId, onAgent }) {
       link.download = `agent-changes-${agentId}.csv`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      if (truncated) setExportNote(t('admin.agentChanges.exportTruncated'));
+      if (truncated) say(t('admin.agentChanges.exportTruncated'));
     } catch {
-      setExportNote(t('admin.agentChanges.exportFailed'));
+      say(t('admin.agentChanges.exportFailed'));
     } finally {
       setExporting(false);
     }
@@ -256,9 +263,7 @@ export default function AgentChangesPanel({ agentId, onAgent }) {
         >
           {exporting ? t('admin.agentChanges.exporting') : t('admin.agentChanges.export')}
         </button>
-        <p role="status" className={exportNote ? 'w-full text-sm text-fg' : 'sr-only'}>
-          {exportNote}
-        </p>
+        {exportNote && <p className="w-full text-sm text-fg">{exportNote}</p>}
       </div>
 
       <DataTable

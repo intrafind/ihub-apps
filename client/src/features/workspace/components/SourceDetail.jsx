@@ -5,7 +5,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { ICON_BUTTON } from '../../../shared/utils/buttonTokens';
-import { fetchIntegrationFileContent } from '../../../api/endpoints/integrationFiles';
 import {
   copySourceLink,
   downloadSource,
@@ -13,7 +12,11 @@ import {
   openSource
 } from '../../chat/sources/sourceActions';
 import { selectPreviewPassages } from '../../documentPreview/utils/passageSelection';
-import { isOriginalDiscarded, previewFormatFor } from '../../documentPreview/utils/textPreview';
+import usePreviewContent from '../../documentPreview/hooks/usePreviewContent';
+import {
+  PreviewUnavailable,
+  TextInsteadOfPreview
+} from '../../documentPreview/components/PreviewUnavailable';
 import TextPassageViewer from '../../documentPreview/components/TextPassageViewer';
 import PaneHeader from './PaneHeader';
 import SelectionScope from './SelectionScope';
@@ -31,7 +34,8 @@ const SCALE_STEP = 0.2;
  * highlighted, passage navigation in the header's version slot, Download,
  * "Open in source system" in Share's place, and a small zoom control floating
  * at the bottom right of the PDF. A source without a document to show (a web
- * page) shows its passages and snippet as text.
+ * page) shows its passages and snippet as text. A document whose PDF could not
+ * be made shows its text, or why there is nothing to show.
  *
  * `DocumentPreviewModal` stays for project items and for surfaces without a
  * split (the sheet fallback).
@@ -47,15 +51,9 @@ export default function SourceDetail({ source, focus = null, chrome }) {
   const hasRef = typeof source?.ref?.id === 'string' && Boolean(source.ref.id);
   const derived = useMemo(() => selectPreviewPassages(source?.passages || []), [source]);
   const passages = focus?.passages || derived.passages;
-  const [mode, setMode] = useState(() => previewFormatFor(source));
-  const [modeFor, setModeFor] = useState(source);
-  if (modeFor !== source) {
-    setModeFor(source);
-    setMode(previewFormatFor(source));
-  }
-  const [data, setData] = useState(null);
-  const [loadError, setLoadError] = useState(null);
-  const [retry, setRetry] = useState(0);
+  const { mode, data, pdfFailure, failure, retry } = usePreviewContent(source, {
+    enabled: hasRef
+  });
   const [scale, setScale] = useState(1.2);
   const [selectedPassage, setSelectedPassage] = useState(focus?.initialPassageIndex ?? -1);
   const [viewerState, setViewerState] = useState({
@@ -70,33 +68,6 @@ export default function SourceDetail({ source, focus = null, chrome }) {
   useEffect(() => {
     setSelectedPassage(focus?.initialPassageIndex ?? -1);
   }, [source?.id, focus]);
-
-  useEffect(() => {
-    if (!hasRef) return undefined;
-    let cancelled = false;
-    const controller = new AbortController();
-    setData(null);
-    setLoadError(null);
-    fetchIntegrationFileContent({
-      integration: source.provider,
-      ref: source.ref,
-      format: mode,
-      responseType: mode === 'text' ? 'text' : 'arraybuffer',
-      signal: controller.signal
-    })
-      .then(response => {
-        if (!cancelled) setData(mode === 'text' ? String(response.data ?? '') : response.data);
-      })
-      .catch(err => {
-        if (cancelled || err.name === 'AbortError' || err.code === 'ERR_CANCELED') return;
-        if (mode === 'pdf' && isOriginalDiscarded(err)) setMode('text');
-        else setLoadError(err.message || 'error');
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [source, mode, hasRef, retry]);
 
   const activePassages = useMemo(
     () =>
@@ -120,12 +91,18 @@ export default function SourceDetail({ source, focus = null, chrome }) {
     }
   };
 
+  const openOriginal = () => {
+    if (!openSource(source).ok) {
+      say('error', t('workspace.openFailed', 'The link could not be opened.'));
+    }
+  };
+
   const { totalMatches, currentMatch } = viewerState;
   const isText = mode === 'text';
   const title = source?.title || source?.fileName || t('documentPreview.title', 'Document preview');
 
   const passageNav =
-    hasRef && passages.length > 0 ? (
+    hasRef && !failure && passages.length > 0 ? (
       <div
         className="ml-1 hidden items-center gap-0.5 sm:inline-flex"
         role="group"
@@ -203,32 +180,14 @@ export default function SourceDetail({ source, focus = null, chrome }) {
         )}
       </div>
     );
-  } else if (loadError) {
+  } else if (failure) {
     body = (
-      <div
-        className="m-4 rounded-md border border-red-200 bg-red-50 p-4 text-sm dark:border-red-800 dark:bg-red-900/20"
-        role="alert"
-      >
-        <p className="font-medium text-red-800 dark:text-red-200">
-          {t('workspace.previewFailed', "Couldn't load preview")}
-        </p>
-        <div className="mt-2 flex gap-2">
-          <button
-            type="button"
-            className="text-indigo-700 underline dark:text-indigo-300"
-            onClick={() => setRetry(value => value + 1)}
-          >
-            {t('app.retry', 'Retry')}
-          </button>
-          <button
-            type="button"
-            className="text-indigo-700 underline dark:text-indigo-300"
-            onClick={download}
-          >
-            {t('workspace.downloadOriginal', 'Download original')}
-          </button>
-        </div>
-      </div>
+      <PreviewUnavailable
+        reason={failure}
+        onRetry={retry}
+        onOpen={hasHttpUrl(source) ? openOriginal : null}
+        onDownload={download}
+      />
     );
   } else if (data === null) {
     body = (
@@ -296,11 +255,7 @@ export default function SourceDetail({ source, focus = null, chrome }) {
                 key: 'open',
                 icon: 'external-link',
                 label: t('workspace.openInSourceSystem', 'Open in source system'),
-                onClick: () => {
-                  if (!openSource(source).ok) {
-                    say('error', t('workspace.openFailed', 'The link could not be opened.'));
-                  }
-                },
+                onClick: openOriginal,
                 testId: 'source-open'
               }
             : null
@@ -340,12 +295,13 @@ export default function SourceDetail({ source, focus = null, chrome }) {
           {notice.text}
         </p>
       )}
-      {isText && hasRef && data !== null && (
+      {pdfFailure && <TextInsteadOfPreview reason={pdfFailure} onRetry={retry} />}
+      {isText && !pdfFailure && hasRef && data !== null && (
         <p className="flex-none px-4 pt-2 text-xs text-gray-600 dark:text-gray-300">
           {t('documentPreview.textOnly', 'Extracted text (the original is not kept)')}
         </p>
       )}
-      {passages.length > 1 && hasRef && (
+      {passages.length > 1 && hasRef && !failure && (
         <div className="flex flex-none items-center gap-1 overflow-x-auto border-b border-gray-200 px-3 py-1.5 dark:border-gray-700">
           <span className="shrink-0 text-xs text-gray-600 dark:text-gray-300">
             {t('documentPreview.highlight', 'Highlight')}
@@ -379,7 +335,7 @@ export default function SourceDetail({ source, focus = null, chrome }) {
         >
           {body}
         </SelectionScope>
-        {hasRef && !isText && data !== null && !loadError && (
+        {hasRef && !isText && data !== null && (
           <div
             className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-0.5 rounded-full border border-gray-200 bg-white/95 p-0.5 shadow-md backdrop-blur dark:border-gray-700 dark:bg-gray-800/95"
             style={chrome?.bottomPadding ? { bottom: chrome.bottomPadding + 12 } : undefined}

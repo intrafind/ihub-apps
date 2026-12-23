@@ -253,6 +253,7 @@ describe('the steps a chat shows, decided by the server', () => {
     );
     assert.deepEqual(replay, [
       {
+        nodeId: 'find',
         nodeName: 'Find documents',
         nodeType: 'find-documents',
         chatVisible: true,
@@ -260,6 +261,7 @@ describe('the steps a chat shows, decided by the server', () => {
         executionId: 'e1'
       },
       {
+        nodeId: 'each',
         nodeName: 'For each',
         nodeType: 'for-each',
         chatVisible: true,
