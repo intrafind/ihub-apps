@@ -482,6 +482,7 @@ const OfficeApp = () => {
       restoredChat={location.state?.restoredChat ?? null}
       popout={panelPopout}
       onOpenHistory={historyEnabled ? handleOpenHistory : undefined}
+      officePdf={chatPersistence.pdfPreview === true}
     />
   );
 

@@ -8,13 +8,15 @@ import SlideDeck from './SlideDeck';
 
 /**
  * The viewer's preview of a PowerPoint file: iHub Slides when the file holds
- * the slide plan iHub made it from, else a note that it can only be downloaded.
+ * the slide plan iHub made it from, else the `fallback`, else a note that it can
+ * only be downloaded.
  *
  * @param {Object} props
  * @param {Blob} props.blob - The file.
  * @param {boolean} [props.fill]
+ * @param {import('react').ReactNode} [props.fallback] - Shown for a file without a slide plan.
  */
-export default function SlidesPreview({ blob, fill = false }) {
+export default function SlidesPreview({ blob, fill = false, fallback = null }) {
   const { t } = useTranslation();
   const [state, setState] = useState({ status: 'loading' });
 
@@ -37,6 +39,7 @@ export default function SlidesPreview({ blob, fill = false }) {
       </p>
     );
   }
+  if (state.status === 'none' && fallback) return fallback;
   if (state.status === 'none') {
     return (
       <p className={`text-sm text-fg-secondary ${padding}`}>

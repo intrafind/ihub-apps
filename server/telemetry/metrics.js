@@ -1609,6 +1609,8 @@ export const DEPENDENCY_KINDS = Object.freeze([
   'integration',
   'smtp',
   'ocr',
+  // Office files to PDF (`services/pdfConversion/pdfConversion.js`)
+  'pdf_conversion',
   'transcription',
   'storage',
   'watermark',

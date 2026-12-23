@@ -32,6 +32,7 @@ import { hostThemeClientConfig } from '../../utils/embedAuth.js';
 import logger from '../../utils/logger.js';
 import { getSettings as getAcknowledgementSettings } from '../../services/aiAcknowledgement/aiAcknowledgementService.js';
 import { isEuAiActEnabled } from '../../services/euAiAct/conformity.js';
+import { isPdfConversionAvailable } from '../../services/pdfConversion/pdfConversion.js';
 import { artifactSettings, publicDiagramEditor } from '../../services/artifacts/artifactPolicy.js';
 import { appGeneratorSettings } from '../../../shared/appGenerator.js';
 import { unverifiedLinkMode } from '../../../shared/sources/answerLinks.js';
@@ -905,6 +906,8 @@ export default function registerDataRoutes(app) {
         // (one with credentials, say) is not sent to every visitor.
         diagramEditor: publicDiagramEditor(artifactSettings(platform).diagramEditor)
       },
+      // Whether Word files and presentations can be shown as PDF (`?format=pdf`).
+      pdfPreview: { enabled: isPdfConversionAvailable() },
       uploads: uploadsClientConfig(platform, {
         storageAvailable: getChatFileRepository().isAvailable()
       }),

@@ -453,6 +453,10 @@ export const CHAT_ERROR_CODES = Object.freeze({
   OCR_FAILED: 502,
   /** Text recognition: the OCR model found no text. */
   OCR_NO_TEXT: 400,
+  /** PDF preview: no PDF conversion service is set up, or it cannot run. */
+  PDF_CONVERSION_UNAVAILABLE: 503,
+  /** PDF preview: the service could not convert the file. */
+  PDF_CONVERSION_FAILED: 502,
   /** No evidence record was kept for this answer or run (#3687). */
   EVIDENCE_NOT_RECORDED: 404,
   /** The journal of a finished run was deleted after its grace period; its evidence record remains. */
