@@ -7,6 +7,8 @@ import { useTranslation } from 'react-i18next';
 import {
   approveAgentLesson,
   approveProvidedAgentLesson,
+  checkAgentLesson,
+  checkProvidedAgentLesson,
   collectAgentLessons,
   collectProvidedAgentLessons,
   fetchAgentLessons,
@@ -34,6 +36,7 @@ const OWN_API = Object.freeze({
   collect: collectAgentLessons,
   approve: approveAgentLesson,
   reject: rejectAgentLesson,
+  check: checkAgentLesson,
   update: updateAgent
 });
 const PROVIDED_API = Object.freeze({
@@ -41,14 +44,121 @@ const PROVIDED_API = Object.freeze({
   collect: collectProvidedAgentLessons,
   approve: approveProvidedAgentLesson,
   reject: rejectProvidedAgentLesson,
+  check: checkProvidedAgentLesson,
   update: updateProvidedAgent
 });
 
 const inputClass =
   'mt-1 block w-24 rounded-lg border border-line-control bg-control text-fg px-2 py-1 text-sm focus:outline-hidden focus:border-focus focus:ring-2 focus:ring-focus';
 
+/** How the colour of a check's verdict reads. */
+const VERDICT_CLASS = {
+  better: 'text-success',
+  same: 'text-fg-secondary',
+  worse: 'text-warning'
+};
+
+/**
+ * The check of a proposal: whether the agent answered its earlier runs better
+ * with the lesson, run by run, and a button to check it (again).
+ */
+function LessonCheck({ agentId, lesson, api, provided, onChecked }) {
+  const { t, i18n } = useTranslation();
+  const announce = useAnnounce();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const check = lesson.check;
+  const total = check ? (check.better || 0) + (check.same || 0) + (check.worse || 0) : 0;
+
+  async function run() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.check(agentId, lesson.id);
+      announce(t('agents.lessons.check.done'));
+      onChecked(result?.lesson);
+    } catch (err) {
+      setError(errorMessage(err, t('agents.lessons.check.failedToStart')));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-3 rounded-lg border border-line px-3 py-2" data-testid="lesson-check">
+      <p className="text-xs font-semibold text-fg">{t('agents.lessons.check.title')}</p>
+      {!check && <p className="mt-1 text-xs text-fg-secondary">{t('agents.lessons.check.none')}</p>}
+      {check?.status === 'done' && (
+        <>
+          <p
+            className={`mt-1 text-sm font-medium ${VERDICT_CLASS[check.verdict] || 'text-fg'}`}
+            data-testid="lesson-check-verdict"
+          >
+            {t(`agents.lessons.check.verdict.${check.verdict}`, {
+              better: check.better,
+              worse: check.worse,
+              total
+            })}
+          </p>
+          <ul className="mt-1 space-y-0.5 text-xs text-fg-secondary">
+            {check.cases.map((entry, index) => (
+              <li key={`${entry.chatId || 'run'}-${index}`}>
+                {entry.chatId && !provided ? (
+                  <Link
+                    to={storedChatPath(agentId, entry.chatId)}
+                    className="text-primary-fg hover:underline"
+                  >
+                    {t('agents.lessons.runLink', { number: index + 1 })}
+                  </Link>
+                ) : (
+                  t('agents.lessons.runLink', { number: index + 1 })
+                )}
+                {': '}
+                <span className={VERDICT_CLASS[entry.verdict]}>
+                  {t(`agents.lessons.check.case.${entry.verdict}`)}
+                </span>
+                {entry.reason && <span> – {entry.reason}</span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {check?.status === 'not_possible' && (
+        <p className="mt-1 text-xs text-fg-secondary">
+          {t(
+            provided
+              ? 'agents.lessons.check.notPossibleProvided'
+              : 'agents.lessons.check.notPossible'
+          )}
+        </p>
+      )}
+      {check?.status === 'failed' && (
+        <p className="mt-1 text-xs text-warning">{t('agents.lessons.check.failed')}</p>
+      )}
+      {check && (
+        <p className="mt-1 text-xs text-fg-tertiary">
+          {check.current
+            ? t('agents.lessons.check.checkedAt', {
+                when: formatDateTime(check.checkedAt, i18n.language)
+              })
+            : t('agents.lessons.check.outdated')}
+        </p>
+      )}
+      <p className="mt-1 text-xs text-fg-tertiary">{t('agents.lessons.check.hint')}</p>
+      {error && <p className="mt-1 text-xs text-danger-strong">{error}</p>}
+      <button type="button" className={`mt-2 ${buttonSecondary}`} disabled={busy} onClick={run}>
+        {busy
+          ? t('agents.lessons.check.running')
+          : check
+            ? t('agents.lessons.check.again')
+            : t('agents.lessons.check.run')}
+      </button>
+    </div>
+  );
+}
+
 /** One proposal: its text (editable before approving), why, and where it was seen. */
-function Proposal({ agentId, lesson, onDecided, api, provided }) {
+function Proposal({ agentId, lesson, onDecided, onChecked, api, provided }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
   const id = useId();
@@ -131,6 +241,13 @@ function Proposal({ agentId, lesson, onDecided, api, provided }) {
             : 'agents.lessons.approveAddsMemory'
         )}
       </p>
+      <LessonCheck
+        agentId={agentId}
+        lesson={lesson}
+        api={api}
+        provided={provided}
+        onChecked={onChecked}
+      />
       {error && <p className="mt-2 text-sm text-danger-strong">{error}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <button
@@ -372,6 +489,19 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
                   lesson={lesson}
                   api={api}
                   provided={provided}
+                  onChecked={checked => {
+                    if (!checked) return;
+                    setData(prev =>
+                      prev
+                        ? {
+                            ...prev,
+                            items: (prev.items || []).map(item =>
+                              item.id === checked.id ? checked : item
+                            )
+                          }
+                        : prev
+                    );
+                  }}
                   onDecided={result => {
                     setNotice(null);
                     if (result?.agentVersion) onApplied?.(result);

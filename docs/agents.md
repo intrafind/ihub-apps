@@ -367,6 +367,20 @@ links the runs it was seen in. Choose **Approve**, **Edit** and then **Approve**
   everyone, cannot approve such a lesson.
 - A rejected lesson comes back only if the agent sees it again in as many new runs.
 
+Before you decide, look at **Check against earlier runs** on the proposal. The agent answers up to
+three of the runs the lesson came from again, once with the lesson and once without it, and a model
+compares the two answers. The proposal then says whether the lesson made the answers better, about
+the same or worse, with a short reason for each run. A worse result is a reason to edit or reject
+the lesson.
+
+- A new proposal is checked at once. Select **Check now** or **Check again** to run it yourself,
+  for example after you changed the agent.
+- The check uses no tools, so it sends and changes nothing. It runs on the agent's model and counts
+  towards your model usage.
+- Runs that read web pages, documents or other outside content are never answered again, and
+  neither are runs whose chat was deleted. If none is left, the proposal says so.
+- If you edit the lesson's text, the check says it was for an earlier text.
+
 Something critical, such as a refused action, lost data or a permission error, is proposed after
 one run. A lesson that was not proposed yet goes away when the agent does not see it again within
 the time window. A proposed lesson waits for your decision.
@@ -597,7 +611,8 @@ its lessons, not the people who use it.
 Like every agent, a provided agent learns only rules for its instructions, and never one about a
 single person. It reads how the runs of the people who use it ended, never what they wrote. From
 the runs of its own identity it also reads the result. A proposal counts the
-runs but links none of them.
+runs but links none of them. Its check answers only runs of the agent's own identity again, so an
+agent without an identity of its own cannot be checked.
 
 The daily look runs as the agent's own identity, on its model and limits. Without an identity of
 its own, it runs as the publisher who last saved its learning settings, charged to them, as long

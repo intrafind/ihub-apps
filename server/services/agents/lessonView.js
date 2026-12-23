@@ -48,8 +48,41 @@ export function lessonView(lesson, learning, { now = Date.now(), links = true } 
     lastSeenAt: lesson.lastSeenAt || null,
     proposedAt: lesson.proposedAt || null,
     decidedAt: lesson.decidedAt || null,
+    check: checkView(lesson, { links }),
     ...(lesson.editedText ? { editedText: true } : {}),
     ...(lesson.appliedVersion ? { appliedVersion: lesson.appliedVersion } : {})
+  };
+}
+
+/**
+ * The check of a lesson (`lessonCheck.js`) as its owner sees it; null when
+ * it was not checked. `current` is false when the text changed since. Runs
+ * are linked only where the owner may open them.
+ *
+ * @param {Object} lesson
+ * @param {{links?: boolean}} [options]
+ * @returns {Object|null}
+ */
+export function checkView(lesson, { links = true } = {}) {
+  const check = lesson?.check;
+  if (!check || typeof check !== 'object') return null;
+  return {
+    status: check.status,
+    checkedAt: check.checkedAt || null,
+    current: check.text === lesson.text,
+    ...(check.status === 'done'
+      ? {
+          verdict: check.verdict,
+          better: check.better || 0,
+          same: check.same || 0,
+          worse: check.worse || 0,
+          cases: (check.cases || []).map(entry => ({
+            verdict: entry.verdict,
+            reason: entry.reason || '',
+            ...(links && entry.chatId ? { chatId: entry.chatId } : {})
+          }))
+        }
+      : {})
   };
 }
 

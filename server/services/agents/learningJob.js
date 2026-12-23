@@ -536,6 +536,41 @@ export function learningModelOf(agent, user) {
   return own || selectGuideModel(models, mayUse) || null;
 }
 
+/** The ids of the lessons a pass proposed; not part of its answer. */
+const PROPOSED_IDS = Symbol('proposedIds');
+
+/** Lessons the learning job checks after one pass: the first it proposed. */
+export const MAX_CHECKS_PER_PASS = 3;
+
+/**
+ * Check the lessons a pass proposed (`lessonCheck.js`), one after the other.
+ * Never throws: a lesson whose check fails is shown unchecked, and the owner
+ * can check it again.
+ */
+/** What a check shares with the pass that proposed the lesson (tests). */
+function sharedDeps(deps) {
+  const shared = {};
+  for (const key of ['store', 'chats', 'index', 'llm', 'model']) {
+    if (deps[key] !== undefined) shared[key] = deps[key];
+  }
+  return shared;
+}
+
+async function checkProposals(agent, ids, user, deps) {
+  if (!ids?.length || deps.checkProposals === false) return;
+  const { checkLesson } = await import('./lessonCheck.js');
+  for (const id of ids.slice(0, MAX_CHECKS_PER_PASS)) {
+    try {
+      await checkLesson(agent, id, { user, trigger: 'proposal' }, deps.check || sharedDeps(deps));
+    } catch (error) {
+      logger.warn('The check of a proposed lesson failed', {
+        component: COMPONENT,
+        error: error?.code || error?.name || 'error'
+      });
+    }
+  }
+}
+
 /** Agents whose pass is running in this process. */
 const running = new Set();
 
@@ -562,8 +597,9 @@ export async function runLearningPass(agent, { user, trigger = 'schedule', now }
   running.add(agent.id);
   const started = Date.now();
   let outcome = 'failed';
+  let result;
   try {
-    return await withSpan(
+    result = await withSpan(
       'agent_learning.pass',
       { root: trigger === 'schedule', attributes: { 'ihub.agent_learning.trigger': trigger } },
       async span => {
@@ -583,6 +619,12 @@ export async function runLearningPass(agent, { user, trigger = 'schedule', now }
     running.delete(agent.id);
     recordAgentLearningPass(outcome, trigger, (Date.now() - started) / 1000);
   }
+  // The new proposals are checked after the pass, outside its lease. A pass
+  // the owner started answers first; its checks follow in the background.
+  const checks = checkProposals(agent, result[PROPOSED_IDS], user, deps);
+  if (trigger === 'owner') void checks;
+  else await checks;
+  return result;
 }
 
 /** The chat owner ids of a person: their runs are read with words. */
@@ -734,7 +776,8 @@ async function pass(agent, { user, trigger, now }, deps) {
     outcome,
     proposed: merged.proposed.length,
     found: findings.length,
-    runs: runs.length
+    runs: runs.length,
+    [PROPOSED_IDS]: merged.proposed
   };
 }
 

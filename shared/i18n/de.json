@@ -19014,7 +19014,32 @@
         "approved": "übernommen",
         "rejected": "abgelehnt"
       },
-      "proposalsNone": "Lektionen zu prüfen"
+      "proposalsNone": "Lektionen zu prüfen",
+      "check": {
+        "title": "Mit früheren Läufen prüfen",
+        "none": "Noch nicht geprüft.",
+        "hint": "Eine Prüfung beantwortet bis zu drei dieser Läufe noch einmal, mit und ohne die Lektion, und ein Modell vergleicht die Antworten. Sie nutzt keine Werkzeuge, versendet und ändert also nichts. Sie zählt zu Ihrer Modellnutzung.",
+        "run": "Jetzt prüfen",
+        "again": "Erneut prüfen",
+        "running": "Wird geprüft…",
+        "done": "Prüfung abgeschlossen",
+        "failedToStart": "Die Lektion konnte nicht geprüft werden.",
+        "verdict": {
+          "better": "Mit dieser Lektion besser in {{better}} von {{total}} Läufen.",
+          "same": "Mit und ohne diese Lektion etwa gleich, in {{total}} Läufen.",
+          "worse": "Mit dieser Lektion schlechter in {{worse}} von {{total}} Läufen. Sehen Sie sich die Läufe an, bevor Sie sie übernehmen."
+        },
+        "case": {
+          "better": "besser",
+          "same": "gleich",
+          "worse": "schlechter"
+        },
+        "notPossible": "Keiner dieser Läufe konnte noch einmal beantwortet werden: Sie haben Inhalte von außen gelesen, oder ihre Chats gibt es nicht mehr.",
+        "notPossibleProvided": "Keiner dieser Läufe konnte noch einmal beantwortet werden: Es zählen nur Läufe der eigenen Identität des Agenten, nie was andere geschrieben haben.",
+        "failed": "Die Prüfung wurde nicht abgeschlossen. Versuchen Sie es erneut.",
+        "checkedAt": "Geprüft {{when}}",
+        "outdated": "Diese Prüfung galt einem früheren Text der Lektion."
+      }
     },
     "templates": {
       "title": "Mit einer Vorlage beginnen",

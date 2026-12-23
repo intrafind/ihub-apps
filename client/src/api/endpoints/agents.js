@@ -212,6 +212,26 @@ export const approveAgentLesson = (agentId, lessonId, text) =>
     )
   );
 
+/** How long a check of a lesson may take: three model calls for each of up to three runs. */
+const CHECK_LESSON_TIMEOUT_MS = 600_000;
+
+/**
+ * Check a proposed lesson against the owner's earlier runs: `{ lesson }`
+ * with `lesson.check`.
+ *
+ * @param {string} agentId
+ * @param {string} lessonId
+ * @returns {Promise<{lesson: Object}>}
+ */
+export const checkAgentLesson = (agentId, lessonId) =>
+  call(() =>
+    apiClient.post(
+      `${agentPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_check`,
+      {},
+      { timeout: CHECK_LESSON_TIMEOUT_MS }
+    )
+  );
+
 /**
  * Reject a lesson.
  *
@@ -389,6 +409,22 @@ export const approveProvidedAgentLesson = (agentId, lessonId, text) =>
 export const rejectProvidedAgentLesson = (agentId, lessonId) =>
   call(() =>
     apiClient.post(`${providedPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_reject`, {})
+  );
+
+/**
+ * Check a proposed lesson of a provided agent against the runs of its own identity.
+ *
+ * @param {string} agentId
+ * @param {string} lessonId
+ * @returns {Promise<{lesson: Object}>}
+ */
+export const checkProvidedAgentLesson = (agentId, lessonId) =>
+  call(() =>
+    apiClient.post(
+      `${providedPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_check`,
+      {},
+      { timeout: CHECK_LESSON_TIMEOUT_MS }
+    )
   );
 
 /**

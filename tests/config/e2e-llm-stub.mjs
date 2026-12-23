@@ -659,6 +659,45 @@ export function learningLessonsFor(body) {
   });
 }
 
+/** The note that ends the system text of a lesson check's answers (`lessonCheck.js`). */
+const LESSON_CHECK_NO_TOOLS =
+  'You cannot use tools in this answer. Where you would use one, say which and why, then go on as far as you can.';
+/** The first sentence of a lesson check's grading instructions (`lessonCheck.js`). */
+const LESSON_GRADER_LINE =
+  'You compare two answers of an AI agent to the same request and say which one is better.';
+/** The answer of a lesson check that has the lesson of {@link learningLessonsFor}. */
+const LESSON_CHECK_ASKS = 'Which period do you mean? I build the report for that period then.';
+
+/**
+ * An answer of a lesson check, or its grading, or `null` for any other
+ * request: with the lesson the agent asks for the period first, and the
+ * grader prefers that answer.
+ *
+ * @param {Object} body - The chat request body
+ * @returns {string|null}
+ */
+export function lessonCheckFor(body) {
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const system = textOf(messages.find(message => message.role === 'system')?.content);
+  if (system.includes(LESSON_CHECK_NO_TOOLS)) {
+    return system.includes('Ask which period the person means')
+      ? LESSON_CHECK_ASKS
+      : 'Here is the report for the last month.';
+  }
+  if (!system.startsWith(LESSON_GRADER_LINE)) return null;
+  const user = textOf(messages.findLast(message => message.role === 'user')?.content);
+  const asksIn = letter =>
+    new RegExp(`<answer${letter}>\\n[^\\n]*Which period do you mean`).test(user);
+  const better = asksIn('A') ? 'A' : asksIn('B') ? 'B' : 'same';
+  return JSON.stringify({
+    better,
+    reason:
+      better === 'same'
+        ? 'Both answers do the same.'
+        : 'This answer asks which period is meant before it builds the report.'
+  });
+}
+
 /** The first sentence of the Check step's grading instructions (`CheckStep.js`). */
 const CHECK_GRADE_LINE = 'Grade the text in the data block "target" against each criterion';
 /** A criterion with this marker gets a reply that is not a grading, so the Check fails. */
@@ -1295,6 +1334,7 @@ export function startLlmStub(
       modelCheckVerdictFor(body) ??
       goalVerdictFor(body) ??
       learningLessonsFor(body) ??
+      lessonCheckFor(body) ??
       checkGradingFor(body) ??
       revisionFor(last) ??
       workflowDraftFor(body) ??

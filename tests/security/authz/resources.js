@@ -1378,6 +1378,8 @@ export const EXEMPT_ROUTES = {
     'Needs a lesson, which only the learning job writes after a model call over finished runs; the owner check is in server/tests/agents-learning.test.js',
   'POST /api/agents/:agentId/lessons/:lessonId/_reject':
     'Needs a lesson, which only the learning job writes after a model call over finished runs; the owner check is in server/tests/agents-learning.test.js',
+  'POST /api/agents/:agentId/lessons/:lessonId/_check':
+    'Needs a proposed lesson, which only the learning job writes after a model call over finished runs; the owner check is in server/tests/agents-lesson-check.test.js',
   'GET /api/agents/:agentId/settings':
     'Exists only on provided agents, which belong to nobody: 404 for every caller of a personal agent, owner too; server/tests/agents-provided.test.js covers who reaches them',
   'PUT /api/agents/:agentId/settings':

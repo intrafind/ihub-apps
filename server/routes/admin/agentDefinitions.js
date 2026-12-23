@@ -90,6 +90,7 @@ import { findUserByIdentifier, loadUsers } from '../../utils/userManager.js';
 import { AGENT_LEARNING_FEATURE, learningOf } from '../../../shared/agentLearning.js';
 import { getAgentLessonStore, isLessonId } from '../../services/agents/agentLessons.js';
 import { decideLesson, runLearningPass } from '../../services/agents/learningJob.js';
+import { checkLesson } from '../../services/agents/lessonCheck.js';
 import {
   LESSON_ORDER,
   lessonApprovalSchema,
@@ -828,6 +829,13 @@ export default function registerAdminAgentDefinitionRoutes(app) {
    *       Body `text` (optional): the lesson as the publisher edited it. The instruction is added to the agent's instructions as a new version. Answers `{ lesson, agentVersion }`.
    *     tags:
    *       - Admin - Agents
+   * /api/admin/agents/{agentId}/lessons/{lessonId}/_check:
+   *   post:
+   *     summary: Check a proposed lesson of a provided agent against its earlier runs
+   *     description: >-
+   *       As for a personal agent, with the runs of the agent's own identity; without one there is no run to answer again (`not_possible`). Runs are not linked. Answers `{ lesson }`.
+   *     tags:
+   *       - Admin - Agents
    * /api/admin/agents/{agentId}/lessons/{lessonId}/_reject:
    *   post:
    *     summary: Reject a lesson of a provided agent
@@ -879,6 +887,25 @@ export default function registerAdminAgentDefinitionRoutes(app) {
       const result = await runLearningPass(agent, { user: req.user, trigger: 'owner' });
       res.setHeader('Cache-Control', 'private, no-store');
       res.json(result);
+    }
+  );
+
+  app.post(
+    buildServerPath(`${base}/:agentId/lessons/:lessonId/_check`),
+    ...learningGate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const agent = await loadProvided(req, repo);
+      if (!isLessonId(req.params.lessonId)) {
+        throw new ServiceError('LESSON_NOT_FOUND', 'Lesson not found');
+      }
+      const lesson = await checkLesson(agent, req.params.lessonId, {
+        user: req.user,
+        trigger: 'owner'
+      });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({ lesson: lessonView(lesson, learningOf(agent.content), { links: false }) });
     }
   );
 

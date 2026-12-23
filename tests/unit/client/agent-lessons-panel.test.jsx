@@ -8,6 +8,7 @@ import AgentLessonsPanel from '../../../client/src/features/agents/components/Ag
 import {
   approveAgentLesson,
   approveProvidedAgentLesson,
+  checkAgentLesson,
   collectAgentLessons,
   fetchAgentLessons,
   fetchProvidedAgentLessons,
@@ -50,6 +51,8 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
 
 jest.mock('../../../client/src/api', () => ({
   approveAgentLesson: jest.fn(),
+  checkAgentLesson: jest.fn(),
+  checkProvidedAgentLesson: jest.fn(),
   collectAgentLessons: jest.fn(),
   fetchAgentLessons: jest.fn(),
   rejectAgentLesson: jest.fn(),
@@ -248,5 +251,56 @@ describe('AgentLessonsPanel', () => {
     expect(approveAgentLesson).not.toHaveBeenCalled();
     expect(updateAgent).not.toHaveBeenCalled();
     expect(updateProvidedAgent).not.toHaveBeenCalled();
+  });
+
+  it('shows how the lesson did against earlier runs, and checks it on request', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL]));
+    checkAgentLesson.mockResolvedValue({
+      lesson: {
+        ...PROPOSAL,
+        check: {
+          status: 'done',
+          current: true,
+          checkedAt: '2026-12-22T10:00:00Z',
+          verdict: 'better',
+          better: 2,
+          same: 1,
+          worse: 0,
+          cases: [
+            { verdict: 'better', reason: 'It asks for the quarter first.', chatId: 'chat-1' },
+            { verdict: 'better', reason: 'It asks first.' },
+            { verdict: 'same', reason: 'Both ask.' }
+          ]
+        }
+      }
+    });
+    renderPanel();
+    const box = await screen.findByTestId('lesson-check');
+    expect(box).toHaveTextContent('Not checked yet.');
+    expect(box).toHaveTextContent('It uses no tools');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
+    });
+    expect(checkAgentLesson).toHaveBeenCalledWith(AGENT.id, PROPOSAL.id);
+    expect(await screen.findByTestId('lesson-check-verdict')).toHaveTextContent(
+      'Better with this lesson in 2 of 3 runs.'
+    );
+    expect(box).toHaveTextContent('It asks for the quarter first.');
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument();
+  });
+
+  it('says when a check is for an earlier text, or could not answer any run again', async () => {
+    fetchAgentLessons.mockResolvedValue(
+      lessonsWith([
+        {
+          ...PROPOSAL,
+          check: { status: 'not_possible', current: false, checkedAt: '2026-12-22T10:00:00Z' }
+        }
+      ])
+    );
+    renderPanel();
+    const box = await screen.findByTestId('lesson-check');
+    expect(box).toHaveTextContent('None of these runs could be answered again');
+    expect(box).toHaveTextContent('This check was for an earlier text of the lesson.');
   });
 });
