@@ -751,7 +751,11 @@ describe('task webhooks: a call', () => {
     const error = await refusal(call(task, webhook, headers, '{}'));
     assert.equal(error.code, 'AGENT_PAUSED');
     assert.equal(error.status, 409);
-    assert.doesNotMatch(error.message, /Internal reason/, 'another system does not read the reason');
+    assert.doesNotMatch(
+      error.message,
+      /Internal reason/,
+      'another system does not read the reason'
+    );
     assert.equal((await runsOf(task)).length, 0);
     await getAgentRepository().setPause(agent.id, null);
     assert.equal((await call(task, webhook, headers, '{}')).outcome, 'accepted');

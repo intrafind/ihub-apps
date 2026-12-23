@@ -119,7 +119,9 @@ const PAUSED_AGENT = 'agt_0123456789abcdef0123456789abcdef';
 const pausedAgents = {
   isAvailable: () => true,
   get: async id =>
-    id === PAUSED_AGENT ? { id, pause: { pausedAt: '2026-12-15T07:00:00.000Z', reason: 'x' } } : null
+    id === PAUSED_AGENT
+      ? { id, pause: { pausedAt: '2026-12-15T07:00:00.000Z', reason: 'x' } }
+      : null
 };
 
 function source(overrides = {}) {

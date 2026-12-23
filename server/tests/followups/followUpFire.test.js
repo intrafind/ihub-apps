@@ -160,7 +160,9 @@ const PAUSED_AGENT = 'agt_0123456789abcdef0123456789abcdef';
 const pausedAgents = {
   isAvailable: () => true,
   get: async id =>
-    id === PAUSED_AGENT ? { id, pause: { pausedAt: '2026-12-14T08:00:00.000Z', reason: 'x' } } : null
+    id === PAUSED_AGENT
+      ? { id, pause: { pausedAt: '2026-12-14T08:00:00.000Z', reason: 'x' } }
+      : null
 };
 
 describe('firing a due follow-up', () => {
