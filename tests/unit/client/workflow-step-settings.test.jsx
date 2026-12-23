@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import i18next from 'i18next';
+import de from '../../../shared/i18n/de.json';
 import en from '../../../shared/i18n/en.json';
 import StepForm from '../../../client/src/features/workflows/editor/steps/StepForm';
 import {
@@ -383,6 +384,20 @@ describe('the fields of a result', () => {
     );
   });
 
+  it('offer the approved text of a text to approve, and of no other question', () => {
+    const refsAfter = answer =>
+      valueChoicesFor(
+        {
+          steps: [START, { id: 'ask', kind: 'ask-person', answer }, { id: 'mine', kind: 'action' }]
+        },
+        'mine'
+      ).map(choice => choice.ref);
+    expect(refsAfter('review')).toEqual(
+      expect.arrayContaining(['steps.ask.output.answer', 'steps.ask.output.text'])
+    );
+    expect(refsAfter('text')).not.toContain('steps.ask.output.text');
+  });
+
   it('are followed when one is renamed', () => {
     const plan = {
       id: 'plan',
@@ -460,6 +475,14 @@ describe('the fields of a result', () => {
     });
     expect(top.steps[3].variables.sum).toEqual({ ref: 'item.data.total' });
     expect(top.results).toEqual({ first: 'steps.extract.output.records.0.data.total' });
+  });
+
+  it('name the text to approve while it is missing', () => {
+    expect(missingFieldsOf({ kind: 'ask-person', question: 'x', answer: 'review' })).toEqual([
+      'draft'
+    ]);
+    expect(en.workflows.stepEditor.fieldNames.draft).toBeTruthy();
+    expect(de.workflows.stepEditor.fieldNames.draft).toBeTruthy();
   });
 
   it('say so while a choice has nothing to choose from', () => {

@@ -31,6 +31,7 @@ import logger from '../../../utils/logger.js';
 import { withSpan } from '../../../telemetry/spans.js';
 import { recordWorkflowMailCheck } from '../../../telemetry/metrics.js';
 import { isIntegrationAuthRequired } from '../../integrations/auth/integrationAuthRequired.js';
+import { isUnavailableError } from '../../integrations/oauthRefreshError.js';
 import { OWN_MAILBOX, getOutlookMailInstallation } from '../../integrations/outlookMailConfig.js';
 import { mayUseIntegration } from '../../integrations/integrationAccess.js';
 import { currentUserWorkflowSettings } from '../../userWorkflows/userWorkflowSettings.js';
@@ -57,6 +58,18 @@ function problemOf(error) {
   }
   const denied = ['MAIL_ACCESS_DENIED', 'MAILBOX_NOT_ALLOWED', 'MAIL_NOT_AVAILABLE'];
   return denied.includes(error?.code) ? 'no_access' : 'unavailable';
+}
+
+/**
+ * Whether reading one mail failed for a reason that holds for the whole
+ * mailbox: the other mails would fail too, so none is left out for it.
+ */
+function concernsMailbox(error) {
+  return (
+    problemOf(error) === 'not_connected' ||
+    ['MAIL_UNREACHABLE', 'MAIL_BUSY'].includes(error?.code) ||
+    isUnavailableError(error)
+  );
 }
 
 /** Mark a mail as handled and forget those outside the overlap. */
@@ -147,9 +160,10 @@ async function lookForMail(
       await store.update(
         workflow.id,
         trigger.id,
-        current =>
-          // Saved with another mailbox meanwhile: that save's state stands.
-          current.mailCheck && current.mailCheck.source !== next.source
+        (current, { created }) =>
+          // Removed meanwhile: its state stays gone. Saved with another
+          // mailbox meanwhile: that save's state stands.
+          created || (current.mailCheck && current.mailCheck.source !== next.source)
             ? null
             : { ...current, mailCheck: next },
         { kind: 'mail', personal: Boolean(record) }
@@ -172,7 +186,8 @@ async function lookForMail(
 
     const runner = runnerOf(workflow, trigger, record, state);
     if (!runner.ok) {
-      if (runner.pause) {
+      // Recorded once: a look every few minutes is no fire of its own.
+      if (runner.pause && state?.paused?.reason !== runner.pause) {
         await store.recordFire(workflow.id, trigger.id, {
           outcome: 'paused',
           kind: 'mail',
@@ -231,8 +246,9 @@ async function lookForMail(
           await save(handled(check, item));
           continue;
         }
-        // A mail of a shared mailbox that is gone reads like one without access.
-        if (reason !== 'no_access') return problem(reason);
+        if (concernsMailbox(error)) return problem(reason);
+        // Something about this mail, such as one that is gone from a shared
+        // mailbox, which reads like one without access.
         if (await waitsAfterFailure(item)) return problem(reason);
         continue;
       }
@@ -251,8 +267,10 @@ async function lookForMail(
         continue;
       }
       if (limit > 0) await store.releaseWebhookCall(workflow.id, trigger.id);
+      // Another process runs the scheduler now and looks itself: its state stands.
+      if (!fired) return done('skipped');
       // Paused or gone meanwhile: the mail waits. A failed start is tried again a few times.
-      if (fired?.outcome !== 'failed') break;
+      if (fired.outcome !== 'failed') break;
       if (await waitsAfterFailure(item)) break;
     }
     await save({ ...check, checkedAt: new Date(clock()).toISOString(), problem: null });

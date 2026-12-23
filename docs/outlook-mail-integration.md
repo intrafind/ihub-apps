@@ -70,6 +70,7 @@ Do not add `Mail.Send`. iHub never asks for it.
 3. Choose **People may use their own mailbox**, or switch it off for an integration that is only for shared mailboxes.
 4. Under **Shared mailboxes**, enter one address per line.
 5. Switch **Set categories and save drafts** off if iHub should only read.
+   If you change this or the shared mailboxes later, check that the app registration has the permission of the new row in [Step 2](#step-2-add-the-permissions). Otherwise people have to connect again.
 6. Select **Test**. It checks the settings and shows the redirect URI to register.
 
 ![Settings of the Outlook Mail integration with one shared mailbox](assets/screenshots/outlook-mail-settings.png)

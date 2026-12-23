@@ -39,6 +39,12 @@ export const KIND_OUTPUTS = Object.freeze({
   'write-result': ['artifact']
 });
 
+/** The outputs of one step: a text to approve also gives the text as approved. */
+function outputsOf(step) {
+  const outputs = KIND_OUTPUTS[step.kind] || [];
+  return step.kind === 'ask-person' && step.answer === 'review' ? [...outputs, 'text'] : outputs;
+}
+
 const STEP_REFERENCE = /^steps\.([A-Za-z_][A-Za-z0-9_-]*)\.output(?:\.|$)/;
 
 /** Fields whose text is free prose: never read as a reference. */
@@ -597,7 +603,7 @@ export function referencesFor(workflow, id) {
   }
   const addAbove = (list, before) => {
     for (const entry of list.slice(0, list.indexOf(before))) {
-      for (const field of KIND_OUTPUTS[entry.kind] || []) {
+      for (const field of outputsOf(entry)) {
         found.push({ ref: `steps.${entry.id}.output.${field}`, kind: 'step', stepId: entry.id });
       }
     }

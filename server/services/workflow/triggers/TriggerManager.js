@@ -447,12 +447,12 @@ export class TriggerManager {
       return;
     }
 
-    // Only the scheduler-lock owner ticks the scheduler, so a schedule trigger
-    // arrives here on one process. The guard stays as a backstop: a schedule
-    // fire on a process that lost the lock mid-tick must not start a second
+    // Only the scheduler-lock owner ticks the scheduler, so a schedule or mail
+    // trigger arrives here on one process. The guard stays as a backstop: such
+    // a fire on a process that lost the lock mid-tick must not start a second
     // run. Manual / webhook triggers are user- or HTTP-initiated and always
     // fire.
-    if (trigger.type === 'schedule' && !isSchedulerOwner()) {
+    if (['schedule', 'mail'].includes(trigger.type) && !isSchedulerOwner()) {
       logger.debug({
         component: 'TriggerManager',
         message: `Skipping scheduled trigger '${trigger.id}' — not the scheduler-lock owner`,

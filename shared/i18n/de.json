@@ -13734,6 +13734,7 @@
         "target": "Prüfgegenstand",
         "criteria": "Kriterien",
         "question": "Frage",
+        "draft": "Text zur Freigabe",
         "when": "Bedingung",
         "ifTrue": "auszuführende Schritte",
         "action": "Aktion",

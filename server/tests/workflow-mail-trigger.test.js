@@ -59,6 +59,7 @@ const mail = {
   },
   async readMessage({ messageId, mailbox }) {
     const found = inbox.find(m => m.id === messageId);
+    if (found.error) throw Object.assign(new Error('x'), { code: found.error });
     if (found.gone) throw Object.assign(new Error('gone'), { code: 'MAIL_NOT_FOUND' });
     return {
       mailbox,
@@ -77,6 +78,7 @@ const manager = {
   fireTrigger: async (workflowId, given) => {
     const outcome = fireOutcome(given.initialData.mailId);
     if (outcome === 'started') fired.push(given.initialData);
+    if (outcome === 'not_owner') return undefined;
     return outcome === 'started' ? { outcome, fired: true } : { outcome };
   }
 };
@@ -210,6 +212,58 @@ describe('a mail trigger', () => {
     for (let i = 1; i < MAX_START_ATTEMPTS; i += 1) assert.equal((await look()).started, 0);
     assert.equal((await look()).started, 1);
     assert.deepEqual(firedIds(), ['good']);
+  });
+
+  it('leaves out a mail that cannot be read, and waits when none can', async () => {
+    inbox = [
+      { id: 'bad', receivedAt: at(1), error: 'MAIL_REQUEST_FAILED' },
+      { id: 'good', receivedAt: at(2) }
+    ];
+    for (let i = 1; i < MAX_START_ATTEMPTS; i += 1) {
+      assert.equal((await look()).outcome, 'unavailable');
+    }
+    assert.equal((await look()).started, 1);
+    assert.deepEqual(firedIds(), ['good']);
+
+    for (const error of ['MAIL_UNREACHABLE', 'MAIL_BUSY', 'INTEGRATION_AUTH_REQUIRED']) {
+      inbox = [{ id: `later-${error}`, receivedAt: at(3), error }];
+      for (let i = 0; i <= MAX_START_ATTEMPTS; i += 1) await look();
+      inbox[0].error = null;
+      assert.equal((await look()).started, 1, error);
+    }
+  });
+
+  it('stops and keeps the state when another process runs the scheduler now', async () => {
+    inbox = [{ id: 'a', receivedAt: at(1) }];
+    const before = await store.get('triage', 'mail');
+    fireOutcome = () => 'not_owner';
+    assert.deepEqual(await look(), { outcome: 'skipped', started: 0 });
+    assert.deepEqual(await store.get('triage', 'mail'), before);
+  });
+
+  it('leaves no state behind for a trigger that is removed during a look', async () => {
+    inbox = [{ id: 'a', receivedAt: at(1) }];
+    const { fireTrigger } = manager;
+    manager.fireTrigger = async () => {
+      await store.syncWorkflow({ id: 'triage', triggers: [] }, { personal: false });
+      return { outcome: 'started', fired: true };
+    };
+    try {
+      await look();
+    } finally {
+      manager.fireTrigger = fireTrigger;
+    }
+    assert.equal(await store.get('triage', 'mail'), null);
+  });
+
+  it('records once that its owner cannot run it', async () => {
+    const runnerOf = () => ({ ok: false, pause: 'owner_inactive', owner: OWNER });
+    await look({ runnerOf });
+    const first = await store.get('triage', 'mail');
+    assert.equal(first.paused.reason, 'owner_inactive');
+    now += MAIL_CHECK_MS;
+    await look({ runnerOf });
+    assert.deepEqual(await store.get('triage', 'mail'), first);
   });
 
   it('passes over a mail that was deleted meanwhile', async () => {

@@ -13735,6 +13735,7 @@
         "target": "what to check",
         "criteria": "criteria",
         "question": "question",
+        "draft": "text to approve",
         "when": "condition",
         "ifTrue": "steps to run",
         "action": "action",
