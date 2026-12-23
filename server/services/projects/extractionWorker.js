@@ -110,6 +110,25 @@ const TASKS = {
     }
   },
 
+  // The redaction app (#4436): one PDF call of `pdfPages.js` per job.
+  async redactionPdf({ bytes, call, request }) {
+    const pages = await import('../guardrails/redaction/pdfPages.js');
+    const started = performance.now();
+    try {
+      const run = pages.PDF_CALLS[call];
+      if (!run) throw new Error(`Unknown PDF call ${call}`);
+      const result = await run(bytes, request || {});
+      return { ok: true, result, format: 'pdf', durationMs: performance.now() - started };
+    } catch (error) {
+      return {
+        ok: false,
+        error: describeError(error),
+        format: 'pdf',
+        durationMs: performance.now() - started
+      };
+    }
+  },
+
   async renderPdfPages({ bytes, maxPages }) {
     const { renderScannedPdfPagesInProcess } = await import('../documents/pdf/scannedPages.js');
     const started = performance.now();

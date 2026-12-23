@@ -4567,7 +4567,9 @@
           "outputs": "Users may replace it with",
           "maxFileSizeMB": "Largest file (MB)",
           "retentionHours": "Keep files for (hours)",
-          "retentionHelp": "Files are deleted after this time at the latest, also when the user does not delete them."
+          "retentionHelp": "Files are deleted after this time at the latest, also when the user does not delete them. A higher resolution gives sharper PDF pages and larger files. A text file counts 50 lines as a page.",
+          "maxPages": "Most pages per document",
+          "pdfDpi": "Resolution of redacted PDF pages (dpi)"
         }
       },
       "reorder": "Reorder",
@@ -17483,7 +17485,7 @@
     "GUARDRAIL_EVAL_SET_CHANGED": "Someone changed these sample texts meanwhile. Open them again to see the changes.",
     "GUARDRAIL_EVAL_SET_IN_USE": "An evaluation is waiting for or measuring these sample texts now. Wait until it ends or cancel it.",
     "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Name the version of the sample texts you changed (If-Match).",
-    "REDACTION_UNSUPPORTED_FILE": "This file type cannot be redacted here. Use a text file (.txt, .md or .csv).",
+    "REDACTION_UNSUPPORTED_FILE": "This file type cannot be redacted here. Use a PDF or a text file (.txt, .md or .csv).",
     "REDACTION_FILE_TOO_LARGE": "The file is too large to redact here.",
     "REDACTION_TOO_MANY_PAGES": "The document is too long to redact here.",
     "REDACTION_ENCRYPTED_FILE": "The file is protected by a password. Remove the password and upload it again.",
@@ -19240,7 +19242,7 @@
   "redaction": {
     "uploadTitle": "Upload a document",
     "dropHere": "Drop a file here or choose one",
-    "fileHint": "Text files ({{types}}), up to {{size}} MB",
+    "fileHint": "PDF and text files ({{types}}), up to {{size}} MB",
     "uploading": "Uploading…",
     "privacyNote": "Your file is stored encrypted and only you can open it. It is deleted after {{hours}} hours at the latest, or sooner when you delete it.",
     "analysing": "Looking for personal data in {{name}}…",
@@ -19322,6 +19324,21 @@
       "dateOfBirth": "Date of birth",
       "custom": "Own term",
       "other": "Other"
+    },
+    "pageN": "page {{n}}",
+    "pageOf": "Page {{n}} of {{count}}",
+    "area": "Box you drew",
+    "drawHint": "Drag across a page to black out an area, such as a signature or a stamp. Click a marked place to untick it, or click it again to tick it.",
+    "untickMark": "Keep “{{text}}”",
+    "tickMark": "Redact “{{text}}”",
+    "warnings": {
+      "scannedPages_one": "Page {{pages}} has no readable text, so it was not searched. It is probably a scan: draw boxes over what must be hidden.",
+      "scannedPages_other": "Pages {{pages}} have no readable text, so they were not searched. They are probably scans: draw boxes over what must be hidden.",
+      "signatureRemoved": "The document is digitally signed. The redacted copy has no signature, because any change breaks it."
+    },
+    "outputHintsPdf": {
+      "blackOut": "Each place becomes a black box. Every page becomes a picture, so no hidden text stays behind.",
+      "labels": "Each place becomes a black box with a label such as NAME_1. You get a table that maps the labels back, once."
     }
   }
 }

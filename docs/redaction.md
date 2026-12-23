@@ -10,8 +10,8 @@ People upload a document, check what iHub found, and download a copy in which pe
 blacked out or replaced by labels such as `NAME_1`. iHub checks the copy before anyone can download
 it: none of the redacted values may be left in it.
 
-This is a preview feature. It is off until you switch it on, and it takes text files (`.txt`, `.md`,
-`.csv`) for now. PDF and Word files come later.
+This is a preview feature. It is off until you switch it on. It takes PDF files and text files
+(`.txt`, `.md`, `.csv`). Word files come later.
 
 ![The review: the document with what was found highlighted, and the list of what will be redacted](assets/screenshots/releases/redaction-review.png)
 
@@ -26,13 +26,31 @@ This is a preview feature. It is off until you switch it on, and it takes text f
 1. **Choose a file.** The file is stored encrypted. Only the person who uploaded it can open it.
 2. **Check the list.** iHub highlights what it found in the document and lists it under
    **What will be redacted**. People untick what should stay.
-3. **Add what was missed.** Select text in the document, or type a word under **Redact a word or
-   phrase everywhere**. **Everywhere** next to a finding adds its other places too.
+3. **Add what was missed.** In a text file, select text in the document. In a PDF, drag across a
+   page to black out an area, such as a signature, a stamp or a photo. In both, type a word under
+   **Redact a word or phrase everywhere**. **Everywhere** next to a finding adds its other places
+   too.
 4. **Choose what replaces it.** **Black bars** replace each place with `██████`. **Labels** replace
    each value with a label such as `NAME_1`, the same label for the same value. People then get a
    table that maps the labels back, once.
 5. **Download.** If the check finds a redacted value in the result, nobody gets the file and the
    page says so.
+
+## PDF files
+
+- People see a picture of each page, with a box over each place that will be blacked out. A click
+  on a box unticks it, a second click ticks it again.
+- The redacted PDF has a picture of each page and nothing else: no text, links, form fields,
+  comments or attachments are left. The pages keep their size. People can no longer select or
+  search text in it.
+- iHub checks the result twice: every hidden character must be black in the picture, and the
+  redacted values must not be readable in it.
+- With **Labels**, the label is written in white inside the black box.
+- Values of form fields and comments are searched like the rest of the page.
+- **Scanned pages** have no text, so iHub cannot search them yet. The review names these pages.
+  People draw boxes over what must be hidden.
+- **Signed PDFs** lose their signature, because any change breaks it. The review says so.
+- PDFs protected by a password are refused. People remove the password and upload the file again.
 
 ## What finds personal data
 
@@ -48,9 +66,12 @@ Open the app in **Admin → Apps**. The **Redaction** card sets:
 - which searches run (`redactionConfig.engines`),
 - what people may replace data with (`redactionConfig.outputs`),
 - the largest file (`maxFileSizeMB`, 1 to 200, default 50),
-- how long files are kept (`retentionHours`, 1 to 168, default 24).
+- how long files are kept (`retentionHours`, 1 to 168, default 24),
+- the resolution of a redacted PDF page (`pdfDpi`, 100 to 300, default 150). A higher value gives sharper
+  pages and larger files.
 
-A text file may have at most `maxPages` × 50 lines (default 200 pages).
+A PDF may have at most `maxPages` pages, and a text file at most `maxPages` × 50 lines (default 200
+pages).
 
 ## What is kept, and for how long
 

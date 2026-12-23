@@ -416,13 +416,14 @@ A guardrail can now find names, addresses, organisations and dates of birth that
 
 **For:** users · admins · **Available:** with **Admin → Features → Redaction** switched on
 
-The new app **Redact a document** blacks out personal data in a copy of a text file, or replaces it with labels such as `NAME_1`.
+The new app **Redact a document** blacks out personal data in a copy of a PDF or text file, or replaces it with labels such as `NAME_1`.
 
 - iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. You untick what should stay and add what was missed, in one place or everywhere.
-- Before you can download the copy, iHub checks that none of the redacted values is left in it.
+- In a PDF you see each page with the boxes that will be blacked out. Drag across a page to black out a signature or a stamp.
+- Before you can download the copy, iHub checks that none of the redacted values is left in it. A redacted PDF has pictures of its pages only, so no hidden text stays behind.
 - Your file is stored encrypted, only you can open it, and it is deleted after 24 hours at the latest.
 
-Text files (`.txt`, `.md`, `.csv`) work now; PDF and Word files follow.
+PDF and text files (`.txt`, `.md`, `.csv`) work now. Word files and text in scanned pages follow.
 
 ![The review: the document with what was found highlighted, and the list of what will be redacted](../../assets/screenshots/releases/redaction-review.png)
 

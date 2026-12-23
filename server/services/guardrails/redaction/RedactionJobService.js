@@ -22,11 +22,14 @@
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import {
+  ACCEPTED_EXTENSIONS,
+  PDF_EXTENSIONS,
   REDACTION_ENGINES,
   REDACTION_KINDS,
   REDACTION_OUTPUTS,
   TEXT_EXTENSIONS
 } from '../../../../shared/redaction/kinds.js';
+import { runRedactionPdf } from '../../projects/extractionPool.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
 import logger from '../../../utils/logger.js';
 import { startSpan, errorTypeOf } from '../../../telemetry/spans.js';
@@ -42,10 +45,20 @@ import {
   applyToText,
   decodeText,
   encodeText,
+  labelKey,
+  labelsOf,
   lineById,
   linesOf,
   verifyText
 } from './textDocument.js';
+import {
+  boxesFromBytes,
+  boxesOfRange,
+  boxesToBytes,
+  buildRedactedPdf,
+  joinLayout,
+  pageIndexAt
+} from './pdfDocument.js';
 import {
   allJobs,
   createJob,
@@ -78,6 +91,12 @@ export const MAX_PAGE = 500;
 export const TEXT_LINES_PER_PAGE = 50;
 
 const RUNNING_STATES = new Set(['analysing', 'applying']);
+
+/** How long reading the layout of a whole PDF may take in the pool. */
+const PDF_LAYOUT_TIMEOUT_MS = 5 * 60 * 1000;
+
+/** Widths the review may ask a page picture in. */
+export const PAGE_IMAGE_WIDTHS = Object.freeze({ min: 300, max: 1600, default: 1000 });
 
 // ---------------------------------------------------------------- a small queue
 
@@ -113,6 +132,7 @@ function notReady(state) {
 export function formatOf(fileName) {
   const ext = path.extname(String(fileName || '')).toLowerCase();
   if (TEXT_EXTENSIONS.includes(ext)) return 'text';
+  if (PDF_EXTENSIONS.includes(ext)) return 'pdf';
   return null;
 }
 
@@ -127,7 +147,8 @@ export function resultNameOf(fileName) {
 const CONTENT_TYPES = Object.freeze({
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8',
-  '.csv': 'text/csv; charset=utf-8'
+  '.csv': 'text/csv; charset=utf-8',
+  '.pdf': 'application/pdf'
 });
 
 function contentTypeOf(fileName) {
@@ -149,6 +170,11 @@ function countsOf(findings) {
 
 function acceptedOf(findings) {
   return findings.filter(finding => finding.state !== 'removed');
+}
+
+/** The accepted findings that are text (a box drawn on a page is not). */
+function acceptedTextOf(findings) {
+  return acceptedOf(findings).filter(finding => !finding.area);
 }
 
 /**
@@ -173,6 +199,8 @@ export function publicJob(job) {
     findings: job.findingCount ?? 0,
     truncated: job.truncated || 0,
     lines: job.lines ?? null,
+    pages: job.pages || null,
+    warnings: job.warnings || [],
     output: job.output || null,
     outputs: job.outputs,
     resultName: job.state === 'ready' ? resultNameOf(job.fileName) : null,
@@ -203,6 +231,36 @@ async function readOriginalText(job) {
   const bytes = await getJobFile(job, 'original');
   if (!bytes) throw notReady('without its original');
   return decodeText(bytes);
+}
+
+/**
+ * The text a job is reviewed on. A text file is its own text; a PDF is the
+ * text of its pages, joined, with the box of each character (`doc`).
+ *
+ * @returns {Promise<{text: string, bom?: boolean, doc?: {pages: Object[], boxes: Uint16Array}}>}
+ */
+async function readDocument(job) {
+  if (job.format !== 'pdf') return readOriginalText(job);
+  const [layout, boxes] = await Promise.all([getJobFile(job, 'layout'), getJobFile(job, 'boxes')]);
+  if (!layout || !boxes) throw notReady('without its original');
+  const { text, pages } = JSON.parse(layout.toString('utf8'));
+  return { text, doc: { pages, boxes: boxesFromBytes(boxes) } };
+}
+
+/** What a PDF error from the pool means for the person. */
+function pdfError(error) {
+  if (error?.code === 'encrypted') {
+    return new ServiceError('REDACTION_ENCRYPTED_FILE', 'The PDF is protected with a password');
+  }
+  if (error?.code === 'tooManyPages') {
+    return new ServiceError('REDACTION_TOO_MANY_PAGES', 'The document is too long');
+  }
+  if (error?.code === 'unreadable') {
+    return new ServiceError('REDACTION_UNSUPPORTED_FILE', 'The PDF could not be read', {
+      details: { types: ACCEPTED_EXTENSIONS.join(', ') }
+    });
+  }
+  return error;
 }
 
 /**
@@ -263,7 +321,7 @@ export async function createRedactionJob({ user, app, file }, deps = {}) {
   if (!format) {
     recordRedactionJob('rejected', 'other');
     throw new ServiceError('REDACTION_UNSUPPORTED_FILE', 'This file type is not taken', {
-      details: { types: TEXT_EXTENSIONS.join(', ') }
+      details: { types: ACCEPTED_EXTENSIONS.join(', ') }
     });
   }
   const maxBytes = (config.maxFileSizeMB ?? 50) * 1024 * 1024;
@@ -273,11 +331,23 @@ export async function createRedactionJob({ user, app, file }, deps = {}) {
       details: { maxFileSizeMB: config.maxFileSizeMB ?? 50 }
     });
   }
-  // Read before anything is stored: a file that is not text is refused now.
-  const { text } = decodeText(file.buffer);
-  const lines = linesOf(text).length;
+  // Read before anything is stored: a file that is not what it says is refused now.
   const maxPages = config.maxPages ?? 200;
-  if (Math.ceil(lines / TEXT_LINES_PER_PAGE) > maxPages) {
+  let lines = null;
+  let pageCount = null;
+  if (format === 'pdf') {
+    try {
+      ({ pageCount } = await runRedactionPdf('info', file.buffer));
+    } catch (error) {
+      recordRedactionJob('rejected', format);
+      throw pdfError(error);
+    }
+  } else {
+    const { text } = decodeText(file.buffer);
+    lines = linesOf(text).length;
+    pageCount = Math.ceil(lines / TEXT_LINES_PER_PAGE);
+  }
+  if (pageCount > maxPages) {
     recordRedactionJob('rejected', format);
     throw new ServiceError('REDACTION_TOO_MANY_PAGES', 'The document is too long', {
       details: { maxPages }
@@ -304,6 +374,8 @@ export async function createRedactionJob({ user, app, file }, deps = {}) {
     fileName: path.basename(String(file.originalname)).slice(0, 255),
     size: file.buffer.length,
     lines,
+    pageCount,
+    ...(format === 'pdf' ? { pdfDpi: config.pdfDpi ?? 150, maxPages } : {}),
     state: 'analysing',
     createdAt: new Date(now).toISOString(),
     expiresAt: new Date(now + (config.retentionHours ?? 24) * HOUR_MS).toISOString(),
@@ -357,7 +429,8 @@ export async function analyseJob(jobId, app, deps = {}) {
     });
     let outcome = 'review';
     try {
-      const { text } = await readOriginalText(job);
+      const { text, layoutRefs, pages, warnings } =
+        job.format === 'pdf' ? await readPdfOnce(job) : await readOriginalText(job);
       const raw = [];
       const engines = [];
       for (const { engine } of job.engines) {
@@ -404,7 +477,8 @@ export async function analyseJob(jobId, app, deps = {}) {
               ...current,
               state: 'review',
               engines,
-              files: { ...current.files, findings: ref },
+              ...(pages ? { pages, warnings } : {}),
+              files: { ...current.files, ...layoutRefs, findings: ref },
               counts: countsOf(numbered),
               findingCount: numbered.length,
               nextFinding: numbered.length,
@@ -412,7 +486,11 @@ export async function analyseJob(jobId, app, deps = {}) {
             }
           : null
       );
-      if (stored?.state !== 'review') await removeBlob(ref.blobKey);
+      if (stored?.state !== 'review') {
+        await removeBlob(ref.blobKey);
+        await removeBlob(layoutRefs?.layout?.blobKey);
+        await removeBlob(layoutRefs?.boxes?.blobKey);
+      }
       span.setAttributes({ 'redaction.findings': numbered.length });
     } catch (error) {
       outcome = 'failed';
@@ -432,6 +510,53 @@ export async function analyseJob(jobId, app, deps = {}) {
       );
     }
   });
+}
+
+/**
+ * Read the pages of a PDF job in the pool and store their text and boxes.
+ *
+ * @returns {Promise<{text: string, layoutRefs: Object, pages: Object[], warnings: Object[]}>}
+ */
+async function readPdfOnce(job) {
+  const original = await getJobFile(job, 'original');
+  if (!original) throw notReady('without its original');
+  let layout;
+  try {
+    layout = await runRedactionPdf(
+      'layout',
+      original,
+      { maxPages: job.maxPages ?? 200 },
+      { timeoutMs: PDF_LAYOUT_TIMEOUT_MS }
+    );
+  } catch (error) {
+    throw pdfError(error);
+  }
+  const joined = joinLayout(layout);
+  const layoutRefs = {
+    layout: await putJobFile(
+      job,
+      'layout',
+      Buffer.from(JSON.stringify({ text: joined.text, pages: joined.pages }), 'utf8')
+    ),
+    boxes: await putJobFile(job, 'boxes', boxesToBytes(joined.boxes))
+  };
+  const scanned = joined.pages
+    .map((page, index) => (page.scanned ? index + 1 : null))
+    .filter(Boolean);
+  const warnings = [
+    ...(scanned.length ? [{ code: 'scannedPages', pages: scanned.slice(0, 50) }] : []),
+    ...(layout.signatures > 0 ? [{ code: 'signatureRemoved' }] : [])
+  ];
+  return {
+    text: joined.text,
+    layoutRefs,
+    pages: joined.pages.map(page => ({
+      width: Math.round(page.width * 100) / 100,
+      height: Math.round(page.height * 100) / 100,
+      scanned: page.scanned
+    })),
+    warnings
+  };
 }
 
 async function failJob(jobId, code) {
@@ -485,12 +610,13 @@ export async function listRedactionFindings(user, jobId, paging) {
   const job = await ownedJob(user, jobId);
   if (job.state === 'analysing') throw notReady(job.state);
   const findings = await readFindings(job);
-  const { text } = job.files?.original ? await readOriginalText(job) : { text: null };
+  const readable = job.format === 'pdf' ? job.files?.layout : job.files?.original;
+  const { text, doc } = readable ? await readDocument(job) : { text: null };
   const lines = text === null ? null : linesOf(text);
   const withUnits = findings
     .slice()
     .sort((a, b) => a.start - b.start || a.end - b.end)
-    .map(finding => publicFinding(finding, lines));
+    .map(finding => publicFinding(finding, lines, doc));
   return pageOf(withUnits, paging);
 }
 
@@ -505,8 +631,18 @@ function lineIndexAt(lines, offset) {
   return low;
 }
 
-function publicFinding(finding, lines) {
-  const line = lines ? lines[lineIndexAt(lines, finding.start)] : null;
+/** Where a finding is on the pages of a PDF: its boxes, by page from 1. */
+function placesOnPages(finding, doc) {
+  if (finding.area) return [{ page: finding.page, box: finding.box }];
+  const places = [];
+  for (const [page, { rects }] of boxesOfRange(doc, finding.start, finding.end)) {
+    for (const box of rects) places.push({ page: page + 1, box });
+  }
+  return places;
+}
+
+function publicFinding(finding, lines, doc = null) {
+  const line = lines && !finding.area ? lines[lineIndexAt(lines, finding.start)] : null;
   return {
     id: finding.id,
     kind: finding.kind,
@@ -518,7 +654,9 @@ function publicFinding(finding, lines) {
     added: Boolean(finding.added),
     start: finding.start,
     end: finding.end,
-    ...(line ? { unit: line.id, unitStart: finding.start - line.start } : {})
+    ...(line ? { unit: line.id, unitStart: finding.start - line.start } : {}),
+    ...(finding.area ? { area: true } : {}),
+    ...(doc ? { boxes: placesOnPages(finding, doc) } : {})
   };
 }
 
@@ -526,11 +664,12 @@ function publicFinding(finding, lines) {
 export async function listRedactionUnits(user, jobId, paging) {
   const job = await ownedJob(user, jobId);
   if (job.state === 'analysing') throw notReady(job.state);
-  const { text } = await readOriginalText(job);
+  const { text, doc } = await readDocument(job);
   const units = linesOf(text).map(line => ({
     id: line.id,
     start: line.start,
-    text: text.slice(line.start, line.end)
+    text: text.slice(line.start, line.end),
+    ...(doc ? { page: pageIndexAt(doc.pages, line.start) + 1 } : {})
   }));
   return pageOf(units, paging);
 }
@@ -586,8 +725,13 @@ function wholeWordAt(text, { start, end }) {
  */
 export async function changeRedactionFindings(user, jobId, changes) {
   const job = await ownedJob(user, jobId);
-  const { text } = await readOriginalText(job);
+  const { text, doc } = await readDocument(job);
   const lines = linesOf(text);
+  if (changes.addArea?.length && !doc) {
+    throw new ServiceError('VALIDATION_FAILED', 'Boxes are drawn on PDF pages only', {
+      details: { field: 'addArea' }
+    });
+  }
   const { findings, result } = await changeStoredFindings(
     job.id,
     user.id,
@@ -650,12 +794,35 @@ export async function changeRedactionFindings(user, jobId, changes) {
           added: true
         });
       }
+      for (const area of changes.addArea || []) {
+        const page = doc.pages[area.page - 1];
+        const [x0, y0, x1, y1] = area.box;
+        if (!page || !(x1 > x0 && y1 > y0)) {
+          throw new ServiceError('VALIDATION_FAILED', 'The box is not on a page', {
+            details: { field: 'addArea' }
+          });
+        }
+        // A box sorts where its page starts; it covers no text offsets.
+        add({
+          kind: 'other',
+          label: null,
+          text: '',
+          start: page.start,
+          end: page.start,
+          area: true,
+          page: area.page,
+          box: area.box.map(value => Math.round(value * 1e6) / 1e6),
+          engines: ['manual'],
+          state: 'added',
+          added: true
+        });
+      }
       for (const id of changes.everyOccurrence || []) {
         const source = byId.get(id);
-        if (!source) continue;
+        if (!source || source.area) continue;
         // A place another finding covers already is left to it (the name in
         // an e-mail address goes with the address).
-        const covered = list.filter(finding => finding.state !== 'removed');
+        const covered = list.filter(finding => finding.state !== 'removed' && !finding.area);
         for (const place of placesOf(text, source.text)) {
           if (!wholeWordAt(text, place)) continue;
           if (covered.some(finding => finding.start < place.end && place.start < finding.end)) {
@@ -683,7 +850,7 @@ export async function changeRedactionFindings(user, jobId, changes) {
   return {
     items: findings
       .filter(finding => result.has(finding.id))
-      .map(finding => publicFinding(finding, lines))
+      .map(finding => publicFinding(finding, lines, doc))
   };
 }
 
@@ -736,17 +903,15 @@ async function writeResult(jobId) {
     });
     let outcome = 'ready';
     try {
-      const { text, bom } = await readOriginalText(job);
       const findings = await readFindings(job);
-      const accepted = acceptedOf(findings);
-      const { text: result, mapping } = applyToText(text, accepted, job.output);
       const verifySpan = startSpan('redaction.verify', { parentContext: span.context });
-      const check = verifyText(
-        text,
-        result,
-        accepted,
-        mapping.map(entry => entry.label)
-      );
+      const {
+        bytes: resultBytes,
+        mapping,
+        check
+      } = job.format === 'pdf'
+        ? await writePdfResult(job, findings)
+        : await writeTextResult(job, findings);
       verifySpan.setAttributes({ 'redaction.verify.ok': check.ok });
       verifySpan.end();
       if (!check.ok) {
@@ -759,7 +924,7 @@ async function writeResult(jobId) {
         });
         return;
       }
-      const resultRef = await putJobFile(job, 'result', encodeText(result, bom));
+      const resultRef = await putJobFile(job, 'result', resultBytes);
       const mappingRef =
         mapping.length > 0
           ? await putJobFile(job, 'mapping', Buffer.from(mappingCsv(mapping), 'utf8'))
@@ -806,6 +971,82 @@ async function writeResult(jobId) {
   });
 }
 
+/** The result of a text job, and its check. */
+async function writeTextResult(job, findings) {
+  const { text, bom } = await readOriginalText(job);
+  const accepted = acceptedTextOf(findings);
+  const { text: result, mapping } = applyToText(text, accepted, job.output);
+  const check = verifyText(
+    text,
+    result,
+    accepted,
+    mapping.map(entry => entry.label)
+  );
+  return { bytes: encodeText(result, bom), mapping, check };
+}
+
+/**
+ * The result of a PDF job: every page drawn with its boxes burned in, then
+ * two checks. Each character of each accepted finding must be black in the
+ * drawn page (read back from the pixels), and the text of the result must not
+ * hold a redacted value (it holds the labels at most).
+ */
+async function writePdfResult(job, findings) {
+  const original = await getJobFile(job, 'original');
+  if (!original) throw notReady('without its original');
+  const { text, doc } = await readDocument(job);
+  const accepted = acceptedTextOf(findings);
+  const labels = job.output === 'labels' ? labelsOf(accepted) : null;
+  const perPage = doc.pages.map(() => ({ cover: [], hidden: [], labels: [] }));
+  for (const finding of accepted) {
+    let labelled = false;
+    for (const [page, { chars, rects }] of boxesOfRange(doc, finding.start, finding.end)) {
+      perPage[page].cover.push(...rects);
+      perPage[page].hidden.push(...chars);
+      if (labels && !labelled && rects.length) {
+        perPage[page].labels.push({ text: labels.get(labelKey(finding)), box: rects[0] });
+        labelled = true;
+      }
+    }
+  }
+  for (const finding of acceptedOf(findings).filter(item => item.area)) {
+    const entry = perPage[finding.page - 1];
+    if (!entry) continue;
+    entry.cover.push(finding.box);
+    entry.hidden.push(finding.box);
+  }
+  const drawn = [];
+  let uncovered = 0;
+  for (const [page, { cover, hidden, labels: pageLabels }] of perPage.entries()) {
+    const result = await runRedactionPdf('draw', original, {
+      page,
+      dpi: job.pdfDpi ?? 150,
+      cover,
+      hidden
+    });
+    uncovered += result.uncovered;
+    drawn.push({ ...result, labels: pageLabels });
+  }
+  const bytes = await buildRedactedPdf(drawn);
+  const mapping = labels
+    ? [...labels.entries()].map(([key, label]) => {
+        const [kind, , value] = key.split('\u0000');
+        return { label, kind, value };
+      })
+    : [];
+  // What the result's own text layer says: only the labels, if anything.
+  const read = await runRedactionPdf('layout', bytes, {}, { timeoutMs: PDF_LAYOUT_TIMEOUT_MS });
+  const resultText = read.pages.map(page => page.text).join('\n');
+  const textCheck = verifyText(
+    text,
+    resultText,
+    accepted,
+    mapping.map(entry => entry.label)
+  );
+  const leaked = textCheck.leaked + uncovered;
+  return { bytes, mapping, check: { ok: leaked === 0, leaked } };
+}
+
 /** A cell of the label map: quoted, and never read as a formula by a spreadsheet. */
 function csvCell(value) {
   let text = String(value ?? '');
@@ -832,14 +1073,20 @@ export async function readRedactionResult(user, jobId) {
   if (job.state !== 'ready') throw notReady(job.state);
   const bytes = await getJobFile(job, 'result');
   if (!bytes) throw notFound();
-  if (job.deleteOriginal && (job.files.original || job.files.findings)) {
+  const keptNames = ['original', 'findings', 'layout', 'boxes'];
+  if (job.deleteOriginal && keptNames.some(name => job.files[name])) {
     const stored = await updateJob(jobId, current => ({
       ...current,
-      files: { ...current.files, original: undefined, findings: undefined }
+      files: {
+        ...current.files,
+        original: undefined,
+        findings: undefined,
+        layout: undefined,
+        boxes: undefined
+      }
     }));
     if (stored) {
-      await removeBlob(job.files.original?.blobKey);
-      await removeBlob(job.files.findings?.blobKey);
+      for (const name of keptNames) await removeBlob(job.files[name]?.blobKey);
     }
   }
   return { bytes, fileName: resultNameOf(job.fileName), contentType: contentTypeOf(job.fileName) };
@@ -870,6 +1117,33 @@ export async function takeRedactionMapping(user, jobId) {
   if (!bytes) throw new ServiceError('NOT_FOUND', 'There is no label map (any more)');
   const stem = resultNameOf(job.fileName).replace(/\.[^.]*$/, '');
   return { bytes, fileName: `${stem}-labels.csv` };
+}
+
+/**
+ * One page of a PDF job as a picture, for the review. Drawn from the original
+ * each time and never stored.
+ *
+ * @param {Object} user
+ * @param {string} jobId
+ * @param {number} page - From 1
+ * @param {number} [width]
+ * @returns {Promise<Buffer>} PNG
+ */
+export async function readRedactionPageImage(user, jobId, page, width) {
+  const job = await ownedJob(user, jobId);
+  if (job.format !== 'pdf') throw notFound();
+  if (job.state === 'analysing') throw notReady(job.state);
+  if (!Number.isInteger(page) || page < 1 || page > (job.pageCount ?? 0)) {
+    throw new ServiceError('NOT_FOUND', 'The document has no such page');
+  }
+  const original = await getJobFile(job, 'original');
+  if (!original) throw new ServiceError('NOT_FOUND', 'The original is deleted');
+  const wanted = Math.min(
+    PAGE_IMAGE_WIDTHS.max,
+    Math.max(PAGE_IMAGE_WIDTHS.min, Number(width) || PAGE_IMAGE_WIDTHS.default)
+  );
+  const { png } = await runRedactionPdf('preview', original, { page: page - 1, width: wanted });
+  return Buffer.from(png);
 }
 
 async function purgeJob(job) {

@@ -107,7 +107,8 @@ export function labelsOf(findings) {
   return labels;
 }
 
-function labelKey(finding) {
+/** The key `labelsOf` gives a finding's label under. */
+export function labelKey(finding) {
   return `${finding.kind}\u0000${finding.label || ''}\u0000${finding.text}`;
 }
 

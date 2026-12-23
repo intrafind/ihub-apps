@@ -9,6 +9,7 @@ import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { BLACK_OUT_TEXT, REDACTION_KINDS } from '../../../../../shared/redaction/kinds.js';
 import { changeRedactionFindings, fetchRedactionFindings, fetchRedactionUnits } from '../api';
+import PdfPages from './PdfPages';
 
 const isActive = finding => finding.state !== 'removed';
 
@@ -41,6 +42,14 @@ export function placesInUnits(units, value) {
     }
   }
   return places;
+}
+
+/** Where a finding is, for the list: its page in a PDF, its line in a text. */
+function placeOf(finding, t) {
+  const page = finding.boxes?.[0]?.page;
+  if (page) return t('redaction.pageN', { n: page });
+  if (finding.unit) return t('redaction.lineN', { n: Number(String(finding.unit).slice(1)) });
+  return '';
 }
 
 /** A line cut into plain and found pieces, for highlighting. */
@@ -90,6 +99,7 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
   const [focused, setFocused] = useState(null);
   const documentRef = useRef(null);
   const announce = useAnnounce();
+  const isPdf = job.format === 'pdf';
 
   // Errors are shown in a box and said through the page's one live region.
   useEffect(() => {
@@ -190,6 +200,8 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
   const toggle = finding =>
     change(isActive(finding) ? { remove: [finding.id] } : { restore: [finding.id] });
 
+  const drawArea = (page, box) => change({ addArea: [{ page, box }] });
+
   const everyOccurrence = async finding => {
     const added = await change({ everyOccurrence: [finding.id] });
     if (!added.length) setError(t('redaction.noMoreOccurrences', { text: finding.text }));
@@ -221,6 +233,22 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
         </div>
       )}
 
+      {(job.warnings || []).map(warning => (
+        <div
+          key={warning.code}
+          className="mb-4 rounded-md bg-warning-subtle text-warning px-4 py-3 flex items-start gap-2"
+          data-testid={`redaction-warning-${warning.code}`}
+        >
+          <Icon name="exclamation-triangle" className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>
+            {t(`redaction.warnings.${warning.code}`, {
+              count: warning.pages?.length ?? 0,
+              pages: (warning.pages || []).join(', ')
+            })}
+          </span>
+        </div>
+      ))}
+
       {error && (
         <div
           data-testid="redaction-review-error"
@@ -241,52 +269,70 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
           <h2 id="redaction-document-title" className="sr-only">
             {t('redaction.documentTitle')}
           </h2>
-          {/* Selecting with the mouse is an extra: the form below is the keyboard way to add text. */}
-          {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
-          <div
-            ref={documentRef}
-            onMouseUp={onMouseUp}
-            onKeyUp={event => event.shiftKey && onMouseUp()}
-            className="rounded-lg border border-line bg-surface font-mono text-sm text-fg overflow-auto max-h-[65vh] py-2"
-            data-testid="redaction-document"
-          >
-            {(units || []).map(unit => (
-              <div key={unit.id} data-unit={unit.id} className="flex">
-                <span
-                  className="select-none w-12 shrink-0 pr-3 text-right text-fg-subtle"
-                  aria-hidden="true"
-                >
-                  {lineNumberOf(unit.id)}
-                </span>
-                <span className="whitespace-pre-wrap break-words min-w-0 pr-3">
-                  {piecesOf(unit, findings).map(piece =>
-                    piece.finding ? (
-                      <mark
-                        key={`${piece.from}-${piece.finding.id}`}
-                        data-from={piece.from}
-                        data-finding={piece.finding.id}
-                        title={t(`redaction.kinds.${piece.finding.kind}`)}
-                        className={
-                          isActive(piece.finding)
-                            ? `rounded-sm bg-highlight text-fg-strong ${focused === piece.finding.id ? 'ring-2 ring-focus' : ''}`
-                            : 'bg-transparent text-fg-muted line-through'
-                        }
-                      >
-                        {piece.text}
-                      </mark>
-                    ) : (
-                      <span key={piece.from} data-from={piece.from}>
-                        {piece.text || '\u200b'}
-                      </span>
-                    )
-                  )}
-                  {unit.text.length === 0 && <span data-from={0}>{'\u200b'}</span>}
-                </span>
+          {isPdf && (
+            <>
+              <p className="mb-2 text-sm text-fg-muted">{t('redaction.drawHint')}</p>
+              <div className="rounded-lg border border-line bg-surface-muted lg:overflow-auto lg:max-h-[75vh] p-3">
+                <PdfPages
+                  job={job}
+                  findings={findings}
+                  isActive={isActive}
+                  focused={focused}
+                  saving={saving}
+                  onToggle={toggle}
+                  onDrawArea={drawArea}
+                />
               </div>
-            ))}
-          </div>
+            </>
+          )}
+          {!isPdf && (
+            // Selecting with the mouse is an extra: the form below is the keyboard way to add text.
+            // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+            <div
+              ref={documentRef}
+              onMouseUp={onMouseUp}
+              onKeyUp={event => event.shiftKey && onMouseUp()}
+              className="rounded-lg border border-line bg-surface font-mono text-sm text-fg overflow-auto max-h-[65vh] py-2"
+              data-testid="redaction-document"
+            >
+              {(units || []).map(unit => (
+                <div key={unit.id} data-unit={unit.id} className="flex">
+                  <span
+                    className="select-none w-12 shrink-0 pr-3 text-right text-fg-subtle"
+                    aria-hidden="true"
+                  >
+                    {lineNumberOf(unit.id)}
+                  </span>
+                  <span className="whitespace-pre-wrap break-words min-w-0 pr-3">
+                    {piecesOf(unit, findings).map(piece =>
+                      piece.finding ? (
+                        <mark
+                          key={`${piece.from}-${piece.finding.id}`}
+                          data-from={piece.from}
+                          data-finding={piece.finding.id}
+                          title={t(`redaction.kinds.${piece.finding.kind}`)}
+                          className={
+                            isActive(piece.finding)
+                              ? `rounded-sm bg-highlight text-fg-strong ${focused === piece.finding.id ? 'ring-2 ring-focus' : ''}`
+                              : 'bg-transparent text-fg-muted line-through'
+                          }
+                        >
+                          {piece.text}
+                        </mark>
+                      ) : (
+                        <span key={piece.from} data-from={piece.from}>
+                          {piece.text || '\u200b'}
+                        </span>
+                      )
+                    )}
+                    {unit.text.length === 0 && <span data-from={0}>{'\u200b'}</span>}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
 
-          {selection && (
+          {!isPdf && selection && (
             <div
               className="mt-3 rounded-md border border-line bg-surface-muted px-3 py-2 flex flex-wrap items-center gap-2"
               data-testid="redaction-selection"
@@ -398,18 +444,16 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
                     <span
                       className={`block truncate ${isActive(finding) ? 'text-fg' : 'text-fg-muted line-through'}`}
                     >
-                      {finding.text}
+                      {finding.area ? t('redaction.area') : finding.text}
                     </span>
                     <span className="block text-xs text-fg-muted">
                       {t(`redaction.kinds.${finding.kind}`)}
                       {finding.label ? ` · ${finding.label}` : ''}
-                      {finding.unit
-                        ? ` · ${t('redaction.lineN', { n: lineNumberOf(finding.unit) })}`
-                        : ''}
+                      {placeOf(finding, t) ? ` · ${placeOf(finding, t)}` : ''}
                       {finding.added ? ` · ${t('redaction.addedByYou')}` : ''}
                     </span>
                   </label>
-                  {isActive(finding) && (
+                  {isActive(finding) && !finding.area && (
                     <button
                       type="button"
                       disabled={saving}
@@ -443,7 +487,9 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
                 <span>
                   <span className="block text-fg">{t(`redaction.outputs.${choice}`)}</span>
                   <span className="block text-xs text-fg-muted">
-                    {t(`redaction.outputHints.${choice}`, { mark: BLACK_OUT_TEXT })}
+                    {t(`redaction.${isPdf ? 'outputHintsPdf' : 'outputHints'}.${choice}`, {
+                      mark: BLACK_OUT_TEXT
+                    })}
                   </span>
                 </span>
               </label>

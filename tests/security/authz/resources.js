@@ -1000,6 +1000,11 @@ export const RESOURCES = [
         ownerSkip: 'exists only once the job is redacted, which the attack on _apply must not do'
       },
       {
+        route: 'GET /api/redaction-jobs/:id/pages/:page/image',
+        params: { id: 'redactionJobId', page: 'firstPage' },
+        ownerSkip: "only a PDF job has pages, and Alice's job is a text file"
+      },
+      {
         route: 'GET /api/redaction-jobs/:id/mapping',
         params: { id: 'redactionJobId' },
         ownerSkip: 'exists only once the job is redacted, which the attack on _apply must not do'
@@ -1392,6 +1397,7 @@ export const FIXED_IDS = {
   fakeStepId: 'start',
   fakeRunId: 'run-authz-placeholder',
   revision: '1',
+  firstPage: '1',
   toolId: 'ask_user',
   triggerId: 'webhook',
   secretAppId: SECRET_APP_ID,

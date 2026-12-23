@@ -33,6 +33,8 @@ import {
   listRedactionFindings,
   listRedactionJobs,
   listRedactionUnits,
+  PAGE_IMAGE_WIDTHS,
+  readRedactionPageImage,
   readRedactionResult,
   startRedactionSweep,
   takeRedactionMapping
@@ -74,7 +76,25 @@ const findingsChangeSchema = z
       )
       .max(200)
       .optional(),
-    everyOccurrence: z.array(z.string().min(1).max(40)).max(50).optional()
+    everyOccurrence: z.array(z.string().min(1).max(40)).max(50).optional(),
+    // PDF: a box drawn on a page, as fractions of the page (x0, y0, x1, y1).
+    addArea: z
+      .array(
+        z
+          .object({
+            page: z.number().int().min(1).max(10000),
+            box: z.array(z.number().min(0).max(1)).length(4)
+          })
+          .strict()
+      )
+      .max(200)
+      .optional()
+  })
+  .strict();
+
+const pageImageQuerySchema = z
+  .object({
+    width: z.coerce.number().int().min(PAGE_IMAGE_WIDTHS.min).max(PAGE_IMAGE_WIDTHS.max).optional()
   })
   .strict();
 
@@ -269,6 +289,36 @@ export default function registerRedactionRoutes(app) {
     async (req, res) => {
       res.set('Cache-Control', 'private, no-store');
       res.json(await listRedactionUnits(req.user, req.params.id, req.query));
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/redaction-jobs/{id}/pages/{page}/image:
+   *   get:
+   *     summary: One page of a PDF job as a picture, for the review
+   *     tags: [Redaction]
+   *     parameters:
+   *       - { in: query, name: width, schema: { type: integer, minimum: 300, maximum: 1600 } }
+   *     responses:
+   *       200: { description: image/png }
+   *       404: { description: No such page, or the original is deleted }
+   */
+  app.get(
+    buildServerPath('/api/redaction-jobs/:id/pages/:page/image'),
+    ...gate,
+    validate({ query: pageImageQuerySchema }),
+    async (req, res) => {
+      const png = await readRedactionPageImage(
+        req.user,
+        req.params.id,
+        Number(req.params.page),
+        req.query.width
+      );
+      res.set('Content-Type', 'image/png');
+      res.set('Cache-Control', 'private, no-store');
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.send(png);
     }
   );
 

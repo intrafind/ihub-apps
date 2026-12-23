@@ -79,12 +79,28 @@ export function fetchRedactionUnits(jobId) {
  * Change the review.
  *
  * @param {string} jobId
- * @param {{remove?: string[], restore?: string[], addText?: Object[], everyOccurrence?: string[]}} changes
+ * @param {{remove?: string[], restore?: string[], addText?: Object[], addArea?: Object[], everyOccurrence?: string[]}} changes
  * @returns {Promise<Object[]>} The findings that changed or were added
  */
 export async function changeRedactionFindings(jobId, changes) {
   const { data } = await apiClient.patch(`${BASE}/${enc(jobId)}/findings`, changes);
   return data?.items || [];
+}
+
+/**
+ * The picture of one page of a PDF job, with nothing redacted yet.
+ *
+ * @param {string} jobId
+ * @param {number} page From 1
+ * @param {number} [width] In pixels, 300 to 1600
+ * @returns {Promise<Blob>} A PNG
+ */
+export async function fetchRedactionPageImage(jobId, page, width = 1000) {
+  const { data } = await apiClient.get(
+    `${BASE}/${enc(jobId)}/pages/${enc(page)}/image?width=${enc(width)}`,
+    { responseType: 'blob' }
+  );
+  return data;
 }
 
 /** Write and check the result. */
