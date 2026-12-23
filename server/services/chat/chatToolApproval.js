@@ -549,8 +549,9 @@ export async function prepareChatApproval({
  * Second half: answer the approval exactly once, take it off the chat, and
  * hand over what the continuation needs. An approval the sweeper already
  * expired or cancelled continues as `expired` (the model gets
- * `APPROVAL_EXPIRED`). One that a refused turn put back (`settled`) is used
- * with the answer it already has.
+ * `APPROVAL_EXPIRED`), except changes to a plan, which reach the agent. One
+ * that a refused turn put back (`settled`) is used with the answer it already
+ * has.
  *
  * @private
  */
@@ -566,12 +567,15 @@ async function commitChatApproval({
   cancelOthers
 }) {
   const out = { grants: currentGrants, resume: null, refusal: null, restore: null };
+  // What to change in a plan still reaches the agent when the approval ran out:
+  // nothing runs either way, and the person's text is not lost.
+  const lapsed = response.decision === 'changes' ? 'changes' : 'expired';
   let outcome;
   if (stored.settled?.outcome) {
     outcome = stored.settled.outcome;
   } else if (!interaction || LAPSED.has(interaction.status)) {
     // Settled by the sweeper (expired, superseded) or evicted: it cannot run.
-    outcome = 'expired';
+    outcome = lapsed;
   } else if (interaction.status === 'answered') {
     out.refusal = { ...ALREADY_ANSWERED };
     return out;
@@ -607,10 +611,10 @@ async function commitChatApproval({
         recordSecurityEvent('tool_approval_denied');
     } catch (err) {
       if (err?.code === 'EXPIRED' || err?.code === 'NOT_FOUND') {
-        outcome = 'expired';
+        outcome = lapsed;
       } else if (err?.code === 'NOT_PENDING') {
         const current = await interactionService.get(response.interactionId).catch(() => null);
-        if (current && LAPSED.has(current.status)) outcome = 'expired';
+        if (current && LAPSED.has(current.status)) outcome = lapsed;
         else {
           out.refusal = { ...ALREADY_ANSWERED };
           return out;

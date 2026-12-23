@@ -42,6 +42,13 @@ export function isPlanCall(call) {
   return call?.toolId === PLAN_SET_TOOL_ID;
 }
 
+/** A grant's actions as an app binds them (`app.integrations`). */
+function bindingsOf(grant) {
+  return Object.fromEntries(
+    Object.entries(grant.actions).map(([id, actions]) => [id, { actions }])
+  );
+}
+
 /**
  * The tools a step of the plan may use, each with the name a person knows it
  * by. An action nobody can name now keeps its id.
@@ -52,7 +59,7 @@ export function isPlanCall(call) {
  * @returns {Promise<{id: string, title: string}[]>}
  */
 async function namedTools(entries, { user, chatId, language }, toolsForApp) {
-  const { WEB_SEARCH_STEP_TOOL } = await import('./planMode.js');
+  const { WEB_SEARCH_STEP_TOOL, grantOfStepTools } = await import('./planMode.js');
   const actions = entries.filter(entry => entry !== WEB_SEARCH_STEP_TOOL);
   const titles = new Map();
   if (actions.length > 0) {
@@ -61,11 +68,11 @@ async function namedTools(entries, { user, chatId, language }, toolsForApp) {
         toolsForApp ? { getToolsForApp: toolsForApp } : import('../tools/appTools.js'),
         import('../../utils/toolDisplay.js')
       ]);
-      const offered = await getToolsForApp({ id: 'plan-approval', tools: actions }, language, {
-        user,
-        chatId,
-        language
-      });
+      const offered = await getToolsForApp(
+        { id: 'plan-approval', integrations: bindingsOf(grantOfStepTools(actions)) },
+        language,
+        { user, chatId, language }
+      );
       for (const tool of offered || []) {
         const of = tool?._integration;
         if (!of?.instanceId || !of.action) continue;

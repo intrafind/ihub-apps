@@ -38,6 +38,10 @@ const { settleChatApprovals } = await import('../../services/chat/chatToolApprov
 const { InteractionService } = await import('../../services/loop/InteractionService.js');
 const { RunLog } = await import('../../services/loop/RunLog.js');
 const { DEFAULT_PLAN_LIMITS } = await import('../../services/workflow/v2/planLimits.js');
+const { default: installedIntegrationService } =
+  await import('../../services/integrations/InstalledIntegrationService.js');
+const { getIntegrationToolsForApp } =
+  await import('../../services/integrations/integrationTools.js');
 const { isLegacyExecution } = await import('../../services/workflow/legacyInventory.js');
 const { ExecutionRegistry } = await import('../../services/workflow/ExecutionRegistry.js');
 
@@ -62,13 +66,17 @@ const PLAN = Object.freeze({
   ]
 });
 
-async function plannedChat(chatId, planApproval = { required: true, coversLaterChanges: true }) {
+async function plannedChat(
+  chatId,
+  planApproval = { required: true, coversLaterChanges: true },
+  tools = { webSearch: true }
+) {
   const agent = await getAgentRepository().create({
     owner: ADA,
     content: {
       name: 'Scout',
       goal: 'Find suppliers',
-      tools: { webSearch: true },
+      tools,
       mode: 'planned',
       planApproval
     }
@@ -85,7 +93,7 @@ async function plannedChat(chatId, planApproval = { required: true, coversLaterC
 }
 
 /** The seam with a recorder for what it raises. */
-function seamFor(chatId, { approved = false } = {}) {
+function seamFor(chatId, { approved = false, toolsForApp } = {}) {
   const raised = [];
   const refused = [];
   const seam = planApprovalSeam({
@@ -98,7 +106,7 @@ function seamFor(chatId, { approved = false } = {}) {
     },
     isApproved: () => approved,
     onRefused: result => refused.push(result),
-    deps
+    deps: { ...deps, ...(toolsForApp ? { toolsForApp } : {}) }
   });
   return { seam, raised, refused };
 }
@@ -163,6 +171,34 @@ describe('the plan approval seam', () => {
     );
     assert.equal(raised[0].plan.coversLaterChanges, true);
     assert.ok(raised[0].plan.estimate.tokens > 0);
+  });
+
+  it('names the actions of a connected system as a person knows them', async t => {
+    const jira = { id: 'jira', definition: 'com.intrafind/jira', enabled: true };
+    t.mock.method(installedIntegrationService, 'get', id => (id === 'jira' ? jira : null));
+    const toolOf = (action, actionTitle) => ({
+      id: `jira__${action}`,
+      _integration: { instanceId: 'jira', instanceName: 'Jira', action, actionTitle }
+    });
+    const installed = [toolOf('search', 'Search issues'), toolOf('delete', 'Delete issue')];
+    const { chat } = await plannedChat('chat-names', undefined, {
+      webSearch: true,
+      integrations: [{ id: 'jira', actions: ['search'] }]
+    });
+    const { seam, raised } = seamFor(chat.id, {
+      // The app's bindings decide, as in a real chat.
+      toolsForApp: async app =>
+        getIntegrationToolsForApp(app, installed, {
+          user: { id: ADA.id, permissions: { integrations: new Set(['*']) } }
+        })
+    });
+    await seam.preTool({ runId: 'run-names' }, planCall(PLAN));
+    const shown = raised[0].plan.tools.find(tool => tool.id === 'jira:search');
+    assert.match(shown.title, /Search issues/);
+    assert.equal(
+      raised[0].plan.tools.some(tool => tool.id === 'jira:delete'),
+      false
+    );
   });
 
   it('hands a plan that is not valid back to the agent and asks nobody', async () => {
@@ -294,7 +330,7 @@ describe('the answer to a plan', () => {
         interactionService: svc,
         authorizeInteraction: async () => true
       });
-    return { settle, updates };
+    return { settle, updates, svc, interaction };
   }
   const card = { tools: [{ id: 'web-search' }], maxSteps: 27 };
 
@@ -316,6 +352,20 @@ describe('the answer to a plan', () => {
     assert.match(JSON.stringify(pending), /Only suppliers from Europe/);
     // The agent sees the plan it is to change.
     assert.match(JSON.stringify(start.messages), /Find suppliers/);
+  });
+
+  it('keeps what to change when the approval ran out meanwhile', async t => {
+    const { settle, svc, interaction } = await waitingPlan(t, 'chat-changes-late', { plan: card });
+    await svc.cancel(interaction.id);
+    const { resume } = await settle({ decision: 'changes' });
+    assert.equal(resume.outcome, 'changes');
+  });
+
+  it('does not run a plan approved after the approval ran out', async t => {
+    const { settle, svc, interaction } = await waitingPlan(t, 'chat-approve-late', { plan: card });
+    await svc.cancel(interaction.id);
+    const { resume } = await settle({ decision: 'approve' });
+    assert.equal(resume.outcome, 'expired');
   });
 
   it('is taken as changes only for a plan', async t => {
