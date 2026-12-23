@@ -163,10 +163,11 @@ describe('PDF conversion convert', () => {
 
     // A proxy takes the request off the machine.
     const getPlatform = configCache.getPlatform;
-    configCache.getPlatform = () => ({
-      proxy: { enabled: true, http: 'http://proxy:3128', noProxy: ['other.example.org'] }
-    });
+    const proxy = { enabled: true, http: 'http://proxy:3128', noProxy: ['other.example.org'] };
     try {
+      configCache.getPlatform = () => ({ proxy });
+      await refused('http://127.0.0.1:9611/access-api');
+      configCache.getPlatform = () => ({ proxy: { ...proxy, urlPatterns: ['/v1/pdf'] } });
       await refused('http://127.0.0.1:9611/access-api');
     } finally {
       configCache.getPlatform = getPlatform;

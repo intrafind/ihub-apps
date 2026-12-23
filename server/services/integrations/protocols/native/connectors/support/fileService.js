@@ -169,17 +169,18 @@ export async function assertFileServiceAnswer(response, name) {
  * straight to a loopback address. A name such as `127.example.com` is no loopback address, and
  * a request a proxy handles leaves the machine whatever its host is.
  *
- * @param {string} baseUrl
+ * @param {string} url - Of the request; the service URL alone does not decide the proxy when
+ *   `proxy.urlPatterns` names a path.
  * @returns {boolean}
  */
-export function sendsCredentialInClear(baseUrl) {
-  const { protocol, hostname } = new URL(baseUrl);
+export function sendsCredentialInClear(url) {
+  const { protocol, hostname } = new URL(url);
   if (protocol !== 'http:') return false;
   const loopback =
     hostname === 'localhost' ||
     hostname === '[::1]' ||
     (net.isIPv4(hostname) && hostname.startsWith('127.'));
-  return !loopback || describeProxyRouting(baseUrl).decision === 'proxied';
+  return !loopback || describeProxyRouting(url).decision === 'proxied';
 }
 
 /**

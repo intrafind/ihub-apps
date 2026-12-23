@@ -97,23 +97,25 @@ export function createPdfConversionConnector({
     if (!extension) {
       throw requestError(`Files of type ${mimeType} are not converted`, { status: 415 });
     }
-    if (settings.authorization && sendsCredentialInClear(settings.baseUrl)) {
+    const query = new URLSearchParams({
+      filename: `document.${extension}`,
+      content_type: mimeType
+    });
+    const url = `${settings.baseUrl}/v1/pdf?${query}`;
+    // The whole URL: `proxy.urlPatterns` may match its path only.
+    if (settings.authorization && sendsCredentialInClear(url)) {
       throw requestError(
         `The ${SERVICE_NAME} needs an https:// URL when a credential is set: plain http would show it to anyone on the network path`,
         { status: 400 }
       );
     }
     const { lookup } = await targetGuard(settings.baseUrl);
-    const query = new URLSearchParams({
-      filename: `document.${extension}`,
-      content_type: mimeType
-    });
     const headers = {
       'Content-Type': 'application/octet-stream',
       Accept: 'application/pdf, application/problem+json, application/json'
     };
     if (settings.authorization) headers.Authorization = settings.authorization;
-    const response = await fetchImpl(`${settings.baseUrl}/v1/pdf?${query}`, {
+    const response = await fetchImpl(url, {
       method: 'POST',
       headers,
       body: bytes,
