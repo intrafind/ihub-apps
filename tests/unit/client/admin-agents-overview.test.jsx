@@ -150,6 +150,31 @@ test('withdraws the permission to act without asking after a confirmation', asyn
   await waitFor(() => expect(screen.getByText(/^Asks a person before a step/)).toBeTruthy());
 });
 
+test('says so when the state after a change could not be read, and reads it again', async () => {
+  mockApi.fetchAgentOverview
+    .mockResolvedValueOnce(page())
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue(page({ consent: null }));
+  mockApi.withdrawAgentConsent.mockResolvedValue();
+  await open(`/admin/agents/${ID}`);
+  fireEvent.click(screen.getByTestId('withdraw-consent'));
+  await act(async () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw permission' }))
+  );
+  expect(await screen.findByText('The page may show an older state.')).toBeTruthy();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+  expect(screen.getByText(/^Asks a person before a step/)).toBeTruthy();
+  expect(screen.queryByText('The page may show an older state.')).toBeNull();
+});
+
+test('shows no figure of its own while the counts are missing', async () => {
+  mockApi.fetchAllAgents.mockRejectedValue(new Error('offline'));
+  await open('/admin/agents');
+  expect(screen.getByTestId('agents-card-withoutAsking').textContent).toBe(
+    '–May act without asking'
+  );
+});
+
 test('shows no use of a private agent, and offers no edit', async () => {
   mockApi.fetchAgentOverview.mockResolvedValue(page({ kind: 'private', consent: null }));
   await open(`/admin/agents/${ID}`);
