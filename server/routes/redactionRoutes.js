@@ -47,7 +47,7 @@ const DEFAULT_UPLOAD_MB = 50;
  * memory, so it stops there. The app's own limit is checked once it is known.
  */
 function largestUploadBytes() {
-  const apps = configCache.getApps?.() || [];
+  const apps = configCache.getApps?.()?.data || [];
   const limits = apps
     .filter(app => app?.enabled !== false && app?.type === 'redaction')
     .map(app => Number(app.redactionConfig?.maxFileSizeMB) || DEFAULT_UPLOAD_MB);
