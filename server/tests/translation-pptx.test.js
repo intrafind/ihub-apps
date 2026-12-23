@@ -181,6 +181,21 @@ describe('a deck', () => {
     assert.equal(deck.leftOut.pictures, 0);
   });
 
+  it('takes a file with parts other programs added', async () => {
+    const xml = '<?xml version="1.0" encoding="utf-16"?><properties/>';
+    const littleEndian = Buffer.from(`\uFEFF${xml}`, 'utf16le');
+    const file = await presentation([[shape({ paragraphs: [paragraph('Hello')] })]], {
+      extra: {
+        'customXml/item1.xml': littleEndian,
+        'customXml/item2.xml': Buffer.from(littleEndian).swap16(),
+        '__MACOSX/ppt/._presentation.xml': Buffer.from([0, 5, 22, 7])
+      }
+    });
+    const { buffer } = await buildPptx(file, new Map([[1, 'Hallo']]));
+    const custom = (await openPackage(buffer)).file('customXml/item1.xml');
+    assert.deepEqual(await custom.async('nodebuffer'), littleEndian);
+  });
+
   it('changes the translated texts only', async () => {
     const bytes = await presentation(
       [
