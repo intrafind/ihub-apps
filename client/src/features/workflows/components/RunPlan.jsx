@@ -194,6 +194,11 @@ function RunPlan({ runId, version, folded = false, onPlan }) {
                   )}
                 </span>
               </div>
+              {step.note && (
+                <p className="ml-12 mt-1 text-xs text-fg-muted-strong" data-testid="run-plan-note">
+                  {step.note}
+                </p>
+              )}
               {step.progress && <ForEachRunRow step={step} />}
               {children.length > 0 && (
                 <ul

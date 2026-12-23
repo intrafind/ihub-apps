@@ -13470,7 +13470,8 @@
           "artifacts": "Files"
         },
         "chatPart": "The chat → {{part}}",
-        "chatField": "The chat → {{part}} → {{field}}"
+        "chatField": "The chat → {{part}} → {{field}}",
+        "previous": "{{result}}, from the round before"
       }
     },
     "stepEditor": {
@@ -13489,7 +13490,8 @@
         "remove": "Remove {{name}}",
         "none": "No tools: the step only uses the model.",
         "noMatch": "No tool matches.",
-        "notLoaded": "The integrations are not loaded. If they do not appear, reload the page."
+        "notLoaded": "The integrations are not loaded. If they do not appear, reload the page.",
+        "webSearchWith": "Web search with {{name}}"
       },
       "settings": "Workflow",
       "steps": "Steps",
@@ -13538,7 +13540,10 @@
         "stepOutput": "{{step}}: {{field}}",
         "chat": "The chat it starts from",
         "number": "The number of the entry",
-        "total": "How many entries there are"
+        "total": "How many entries there are",
+        "previous": "Results of the round before",
+        "inside": "Results of the steps inside",
+        "round": "The number of the round"
       },
       "outputs": {
         "text": "answer",
@@ -13629,7 +13634,17 @@
         "inputAccept": "File types; none ticked means any",
         "inputMaxFiles": "At most this many files",
         "inputMaxSize": "Largest file, in MB",
-        "whenMode": "The condition holds when"
+        "whenMode": "The condition holds when",
+        "collect": "Collect from each entry",
+        "repeat": "Repeat the steps inside for each entry",
+        "maxRounds": "At most this many rounds",
+        "until": "Stop after a round when",
+        "profile": "Search profile",
+        "refine": "Search again for what is missing",
+        "judge": "What the model looks for",
+        "timeoutSeconds": "Stop after this many seconds",
+        "maxTokens": "Longest answer, in tokens",
+        "progress": "Text shown while it runs"
       },
       "hints": {
         "title": "Empty: the name of the kind.",
@@ -13643,11 +13658,21 @@
         "armEmpty": "Add the steps this Branch chooses between below it first.",
         "delegation": "How much the Agent steps may hand to sub-agents.",
         "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.",
-        "project": "A Start input of type “Project”. Without searches below, the step goes through every document of the project.",
+        "project": "To ask for the project at each start, add an input of the type “Project” to Start. Without searches below, the step goes through every document of the project.",
         "approvers": "Members of the ticked groups answer instead. The question waits for them under Activity → Waiting for your answer. The person who started the run answers only as a member of one of these groups.",
         "outputSchema": "Without fields the step returns a text. With fields, later steps can use each one.",
         "noActions": "Your administrator has not allowed any action for personal workflows, or you may not use the connected systems.",
-        "with": "Each value goes to the input of the action with this name."
+        "with": "Each value goes to the input of the action with this name.",
+        "emptyLoop": "Add a step inside first. Then choose here what is collected from each entry, and whether the steps repeat.",
+        "collect": "What the steps below get. Lists are joined into one list.",
+        "repeat": "Round by round, until a condition holds. A step inside can use the results of the round before.",
+        "repeatInUse": "A step inside uses the round or a result of the round before. Change that step first.",
+        "projectFixed": "Every run searches this project. Whoever runs the workflow needs access to it.",
+        "profile": "Whoever runs the workflow needs access to this profile in iFinder.",
+        "refine": "After the searches, the model reads the titles found and adds searches until it has enough.",
+        "timeoutSeconds": "The step fails when it takes longer. Empty: the limit of the installation.",
+        "maxTokens": "1,000 tokens are about 750 English words. Empty: the limit of the model.",
+        "progress": "On the page of the run, below the step. For example: “This can take a few minutes.”"
       },
       "fieldNames": {
         "choices": "choices",
@@ -13665,7 +13690,10 @@
         "action": "action",
         "name": "file name",
         "template": "text",
-        "project": "project"
+        "project": "project",
+        "maxRounds": "number of rounds",
+        "until": "when to stop",
+        "judge": "what the model looks for"
       },
       "inputTypes": {
         "text": "Text",
@@ -13726,9 +13754,7 @@
       "noDefault": "Nothing",
       "noQuotes": "Check no quotes",
       "noSearch": "No, only the searches below",
-      "fixedProject": "The project “{{name}}”",
-      "chooseProject": "Choose a project input…",
-      "noProjectInput": "The Start step asks for no project yet",
+      "chooseProject": "Choose a project…",
       "sources": {
         "project": "A project"
       },
@@ -13772,7 +13798,11 @@
           "records": "List of entries with fields",
           "group": "Group of fields"
         }
-      }
+      },
+      "collectLast": "Everything the last step inside returns",
+      "askedProject": "Asked at the start: “{{name}}”",
+      "defaultProfile": "Default search profile",
+      "refineJudge": "Name searches for the topics that no document found so far covers."
     },
     "flowEditor": {
       "viewSwitch": "Show the steps as",
@@ -13894,7 +13924,8 @@
         "forEachNothing": "Add a step above it that finds documents, or a Start input that is a list.",
         "lookInSearch": "It goes through every document of the search picked at the start, up to 1,000.",
         "lookInProject": "It searches the documents of the project picked at the start. Without search words it goes through all of them, up to 1,000.",
-        "lookForInProject": "Search words. Leave it empty to go through every document of the project."
+        "lookForInProject": "Search words. Leave it empty to go through every document of the project.",
+        "lookInFixedProject": "It searches the documents of this project. Without search words it goes through all of them, up to 1,000. Whoever runs the workflow needs access to the project."
       },
       "reads": {
         "input": "what is entered for “{{name}}”",
@@ -13905,8 +13936,7 @@
       },
       "values": {
         "lookForWords": "Search for words",
-        "lookInSearch": "In the search “{{name}}”",
-        "lookInProject": "In the project “{{name}}”"
+        "lookInSearch": "In the search “{{name}}”"
       }
     },
     "describeStep": {

@@ -222,10 +222,8 @@ export function planOf(record, state, { language = 'en' } = {}) {
     definitionHash: record.definitionHash,
     locked: record.source?.locked !== false,
     steps: steps.map(step => {
-      const loop =
-        step.kind === 'for-each'
-          ? loopProgressOf(state?.steps?.[step.id], stepsById, language)
-          : null;
+      const entry = state?.steps?.[step.id];
+      const loop = step.kind === 'for-each' ? loopProgressOf(entry, stepsById, language) : null;
       return {
         id: step.id,
         kind: step.kind,
@@ -235,6 +233,8 @@ export function planOf(record, state, { language = 'en' } = {}) {
         parent: step.parent ?? null,
         after: [...dependenciesOfStep(step, branchOf)].filter(id => known.has(id)),
         chatVisible: isChatVisibleStep(step),
+        // What the author wrote to show while the step runs (`progress`).
+        ...(entry?.status === STEP_STATUS.RUNNING && entry.note ? { note: entry.note } : {}),
         ...(loop || {})
       };
     })

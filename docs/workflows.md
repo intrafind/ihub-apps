@@ -92,6 +92,12 @@ Open **Admin → Workflows → New workflow** to build a workflow from steps. It
 - **Insert a value…** above a text, such as the instructions of an Agent step or the text of a **Write result** step, puts the result of an earlier step where the cursor is. **Values it uses** below lists what the text uses.
 - **What the person starting it fills in**, in **Start**: write the label of an input, and the editor makes the internal name from it. Pick the type, and set a default value, a help text or the file types it takes. When you rename an input, the steps that use it follow.
 - **Fields it returns** of an **Agent step** and the fields of **Extract data** are rows with a name, a type and what the field holds. Later steps can use each field on its own.
+- **Collect from each entry** of a **For each** is a list of what the steps inside return, down to a single field. The steps below get what you pick; without a choice, they get everything the last step inside returns.
+- **Repeat the steps inside for each entry** runs the steps of a **For each** again, round by round. **Stop after a round when** takes a condition on their results, and **At most this many rounds** ends it in any case. While it repeats, a step inside can also use the results of the round before.
+- **Where to search** of **Find documents**: with **A project**, pick a project input of **Start** (**Asked at the start**) or one of your projects, which every run then searches. With **iFinder**, **Options → Search profile** picks the profile. Whoever runs the workflow needs access to the project or the profile.
+- **Search again for what is missing** (**Find documents → Options**) lets the model read the titles found and add searches, for at most five rounds.
+- **Stop after this many seconds** and **Longest answer, in tokens** limit an **Agent step**, **Extract data** or **Check**. A step that takes longer fails.
+- **Text shown while it runs** appears below the step on the page of the run, for example "This can take a few minutes."
 - **Condition** of a **Branch** compares a result with a value. Where the possible values are known, you pick one. **Add another condition** joins several: all of them must hold, or at least one.
 - Every **Write result** step at the top level is a result of the workflow: the run returns its file.
 - **Workflow** at the top sets the name, the description and **Sub-agents**: how much the Agent steps may hand to sub-agents (`delegation`).

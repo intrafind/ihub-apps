@@ -313,6 +313,22 @@ function scopeOfItem(loop, index) {
   });
 }
 
+/**
+ * What the author wrote for the run page to show while a step runs (its
+ * `progress`), or nothing: there is none, or its condition does not hold.
+ *
+ * @param {Object} step
+ * @param {Object} scope - What the step reads.
+ * @returns {{note?: string}} Part of the step's entry.
+ */
+export function noteOf({ progress }, scope) {
+  if (typeof progress === 'string') return { note: progress };
+  if (!progress?.message) return {};
+  return !progress.when || evaluateCondition(progress.when, scope)
+    ? { note: progress.message }
+    : {};
+}
+
 /** What a For each says while it runs, in the run's language. */
 const LOOP_MESSAGES = Object.freeze({
   en: {
@@ -1753,7 +1769,11 @@ export class WorkflowEngineV2 {
     const startedAt = new Date().toISOString();
     // The answer of the approval the step waited for, when it asked for one.
     const approval = ctx.steps?.[step.id]?.approval ?? null;
-    const entry = { status: STEP_STATUS.RUNNING, startedAt };
+    const entry = {
+      status: STEP_STATUS.RUNNING,
+      startedAt,
+      ...noteOf(step, scopeOf(record.definition, state, ctx.steps))
+    };
     let callId = null;
     if (!readOnly) {
       const attempt = (ctx.steps?.[step.id]?.attempt || 0) + 1;
@@ -1978,12 +1998,14 @@ export class WorkflowEngineV2 {
       language,
       coverage
     };
+    const note = noteOf(step, scope);
     const entryNow = (status = STEP_STATUS.RUNNING) => ({
       status,
       startedAt,
       total: listing.total,
       ...(listing.cut > 0 ? { cut: listing.cut } : {}),
       ...(coverage ? { loopApproval: coverage } : {}),
+      ...note,
       items: entries
     });
     // Items save one after another: each save writes the whole entry as it

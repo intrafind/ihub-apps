@@ -54,6 +54,13 @@ beforeEach(() => {
 const rowOf = title => screen.getByText(title).closest('li');
 
 describe('the steps of a workflow run', () => {
+  it('shows the text of a running step below it', async () => {
+    const steps = [{ id: 'find', title: 'Find', status: 'running', note: 'Takes a while.' }];
+    apiClient.get.mockResolvedValue({ data: { ...PLAN, steps } });
+    render(<RunPlan runId="wf-exec-1" />);
+    expect(await screen.findByTestId('run-plan-note')).toHaveTextContent('Takes a while.');
+  });
+
   it('says that the outcome of a write step the server stopped in is unknown', async () => {
     await mockI18n.changeLanguage('en');
     render(<RunPlan runId="wf-exec-1" />);

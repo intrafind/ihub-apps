@@ -26,7 +26,7 @@ import { FilesystemStorageProvider } from '../storage/providers/filesystem/index
 import { WorkflowStateRepository } from '../services/workflow/WorkflowStateRepository.js';
 import { StateManager, WorkflowStatus } from '../services/workflow/StateManager.js';
 import { startControllerRun } from '../services/run/controllerRun.js';
-import { WorkflowEngineV2 } from '../services/workflow/v2/engine.js';
+import { WorkflowEngineV2, noteOf } from '../services/workflow/v2/engine.js';
 import { DefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { StepStateStore } from '../services/workflow/v2/stepState.js';
 import { executorFor } from '../services/workflow/v2/steps/executors.js';
@@ -250,6 +250,45 @@ describe('For each runs its body once per item', () => {
       );
       assert.deepEqual(output.count, { total: 6, processed: 4, failed: 0, skipped: 2 });
       assert.equal(extract.calls.length, 4);
+    });
+  });
+
+  it('shows the text of a step while it runs, when its condition holds', async () => {
+    await withStorage(async provider => {
+      const { planOf } = await import('../services/workflow/v2/plan.js');
+      const notes = {};
+      const look = async (at, { executionId, definition }) => {
+        const state = await process.repository.read(executionId);
+        const { steps } = planOf({ revision: 1, definitionHash: 'h', definition }, state);
+        notes[at] = steps.filter(step => step.note).map(step => [step.id, step.note]);
+      };
+      const extract = fakeExtract();
+      const process = processOver(provider, {
+        executors: {
+          'find-documents': async call => {
+            await look('find', call);
+            return { output: { documents: DOCS } };
+          },
+          extract: async call => {
+            await look('each', call);
+            return extract.run(call);
+          }
+        }
+      });
+      const when = { equals: [{ ref: 'input.topic' }, 'claims'] };
+      const workflow = looping({
+        loop: { progress: { message: 'Reading takes a while.', when } }
+      });
+      workflow.steps[1].progress = 'Searching…';
+      const started = await process.engine.start(workflow, { topic: 'claims' }, { user: USER });
+      await process.engine.settled(started.executionId);
+      assert.deepEqual(notes, {
+        find: [['find', 'Searching…']],
+        each: [['each', 'Reading takes a while.']]
+      });
+      const done = await process.repository.read(started.executionId);
+      assert.equal(done.steps.each.note, undefined, 'not kept once the step ended');
+      assert.deepEqual(noteOf({ progress: { message: 'x', when } }, { input: {} }), {});
     });
   });
 
