@@ -37,7 +37,7 @@ function ordered(value) {
   if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(
     Object.keys(value)
-      .sort()
+      .sort((a, b) => (a < b ? -1 : 1))
       .map(key => [key, ordered(value[key])])
   );
 }
