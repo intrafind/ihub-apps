@@ -238,7 +238,10 @@ export const TASKS = Object.freeze([
       '',
       '„Seit zwei Wochen warte ich auf die Rückerstattung für meine stornierte Bestellung 4711. Niemand antwortet auf meine E-Mails. — Karin Vogel“'
     ].join('\n'),
-    expect: { endStates: DONE, match: ['vogel', '4711', 'entschuldig'] }
+    expect: {
+      endStates: DONE,
+      match: ['vogel', '4711', 'entschuldig|leid tut|tut (mir|uns)[^.]*leid|verzeihung']
+    }
   },
   {
     id: 'ifinder-notice-period',
