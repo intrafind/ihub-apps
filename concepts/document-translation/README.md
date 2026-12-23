@@ -190,6 +190,18 @@ newly overflow without a finding, at least 90 % of slides ready to send after at
 | 9 | PDF, own flag | |
 | 10 | Model looks at flagged slides | Only if it beats the computed check |
 
+### Slice 1 as built
+
+Try it on a real deck, with a model of the installation:
+`node scripts/translate-document.mjs deck.pptx --to=de --model=<id>`. `--dry-run` only lists what the
+deck holds and what is not translated.
+
+The engine is in `server/services/translation/`. It differs from the engineering paper in two points:
+the paragraph code is `engine/paragraphs.js`, and the last attempt without formatting translates the
+pieces between breaks and fields, so these stay in place.
+
+Not covered: languages written from right to left (the paragraphs keep their direction).
+
 ## Decisions for the owner
 
 Work goes on with the default until somebody objects.
