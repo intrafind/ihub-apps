@@ -290,15 +290,19 @@ model.
 | Model | Size | Finds | Licence |
 | --- | --- | --- | --- |
 | PrivAiTe PII MiniLM (int8) | 135 MB | names, addresses, organisations, dates of birth | BSD-3-Clause; training data CC-BY-4.0, Apache-2.0, MIT, CC0 |
+| newmean PII small (4-bit) | 9.7 MB | names, addresses, dates of birth | Apache-2.0; training data made by the publisher with a language model |
 
-Its folder keeps the `NOTICE` file, which names the training data sets as their licences ask.
+The second one is small enough for [the check in the browser](#names-and-addresses-in-the-browser).
+The folder of each model keeps its `NOTICE` file, which names the sources as their licences ask.
 
 The download comes from `huggingface.co`, which forwards it to its download servers under `*.hf.co`
 (for example `cas-bridge.xethub.hf.co`). If your proxy or firewall allows only listed hosts, allow
 both.
 
 **Without internet access**, add the model from the catalogue as above, but place its files by hand
-instead of installing them. Download these files of revision
+instead of installing them. For newmean PII small, see
+[the check in the browser](#names-and-addresses-in-the-browser). For PrivAiTe PII MiniLM, download
+these files of revision
 `e5f6a01d465c9a2489a74a95ff1151359b759213` from
 [the model page](https://huggingface.co/crp4222/privaite-pii-minilm) and put them in
 `contents/data/entity-models/<model id>/`, for example
@@ -332,8 +336,9 @@ and the kinds it should find. A guardrail has at most one entity model.
 ```
 
 An entity model works on messages to the model and on tool calls, with every action including
-**mask**. It does not check answers while they stream. It runs on the server only, so a guardrail
-with only an entity model has no browser check.
+**mask**. It does not check answers while they stream. This model runs on the server. Browsers can
+run a small one of their own: see
+[Names and addresses in the browser](#names-and-addresses-in-the-browser).
 
 **German words that are also surnames.** Nouns such as Koch, Fischer or Wolf are often surnames
 too. A single such word counts as a name only after a title such as Herr, Frau or Dr.: in "Herr
@@ -486,6 +491,68 @@ Keep in mind:
 - A custom pattern runs in the background of the page and stops after one second; the other
   detectors of the guardrail still run.
 
+### Names and addresses in the browser
+
+*Preview.* A small entity model can find names and addresses while a message is typed. It runs in
+the browser, so the text is not sent anywhere for this check.
+
+![The line "Looks like: 1 name and 1 address" under a message that is being typed](assets/screenshots/guardrail-browser-names.png)
+
+To turn it on:
+
+1. Under **Admin → Models**, add **newmean PII small (4-bit)** from the catalogue and install its
+   files. **Also offer it to browsers** is already ticked (`entities.browser`).
+2. Under **Admin → Features**, switch on **Find names in the browser** (`guardrailBrowserModel`).
+3. In a guardrail, set **Check in the browser** to **Test mode** or **Active** and tick **Also find
+   names and addresses in the browser** (`browser.model`).
+
+The browser finds names and addresses only, and of these only what its model knows. An own model
+that knows no addresses finds none in the browser.
+
+- **A guardrail with an entity model** looks in the browser for those of the two that it looks for
+  on the server. If it names no kinds, the browser looks for both. Other kinds are checked on the
+  server only. A find must reach the confidence of the guardrail and that of the browser's model.
+- **A guardrail without one** looks for names and addresses in the browser only, where people can
+  get around it. Add an entity model under **How to detect** to check them on the server too.
+
+What to expect:
+
+- **Download.** Each browser loads about 11 MB once, when the person clicks into the message field
+  or starts to write. It comes from your iHub, never from another site, and the browser keeps it.
+- **Speed.** Loading took 1.3 seconds on a fast network and 3.3 seconds at 50 Mbit/s in our test. A
+  typed sentence is read in well under a second. Of a long message, only the paragraph that changed
+  is read again.
+- **Sending never waits long.** If the model is not ready within half a second, the message goes on
+  with what the patterns found. The first 20,000 characters of a message are read.
+- **Send masked needs a full read.** While the model has not read all of the message, the dialog
+  does not offer **Send masked**, because a name could be left in the text. After a moment, sending
+  again offers it. For a message of more than 20,000 characters it is not offered. Where the model
+  does not run at all, **Send masked** replaces only what the patterns found, so names stay in the
+  text.
+- **Weak devices skip it:** fewer than 4 CPU cores, less than 4 GB of memory, or the browser's data
+  saver. So do pages without HTTPS (except `localhost`), the browser extension and the npm package
+  `ihub-app`. They use the patterns.
+- **Accuracy.** See [Model choice](guardrails-evaluation.md#model-choice). A model misses some names
+  and marks some words that are none.
+
+**Usage Reports → Safety** counts how often the model loaded, failed or was skipped, and how many
+messages people clicked **Send** for before it had read them. A message counts as read once its first
+20,000 characters are.
+
+Browsers use one model: of the entity models offered to them, the first by id. The files of an own
+model may have 40 MB together. A file that differs from the catalogue is not sent to browsers. If
+you switch the feature off, no new page loads the model. A page that is already open may keep using
+it until the person opens another app, picks another model or reloads the page. Files a browser has
+kept stay in its cache until it clears them.
+
+**Without internet access**, place the files of revision `8bc82e6df72c0066f959ebac8e61512500cb69cb`
+from [the model page](https://huggingface.co/newmean-ai/pii-small) in
+`contents/data/entity-models/newmean-pii-small/`: `onnx/model_q4.onnx` as `model.onnx`, and
+`tokenizer.json`, `tokenizer_config.json`, `config.json` and `NOTICE` under their own names.
+
+**Behind a proxy with a Content Security Policy**, the check needs `'wasm-unsafe-eval'` in
+`script-src` and `'self'` in `worker-src`.
+
 ## Large attachments
 
 A message with a large attachment is normally checked, and masked, in a separate thread, so the check does not
@@ -515,9 +582,9 @@ how many guardrails were checked, how many found something and the strongest act
 has the outcome `blocked`. With usage tracking on, each finding also writes one event to
 `contents/data/guardrail-events/`, with the kinds and positions, never the text. The browser check
 reports what it would have warned about and whether a person masked or edited the message, with
-kinds and counts only. **Usage Reports → Safety** shows these reports on their own card; they are
-not counted as guardrail hits, because the server checks the same message too. The metrics `ihub.guardrail.checks`, `ihub.guardrail.duration` and
-`ihub.guardrail.browser.events` are described in [Telemetry](telemetry.md).
+kinds and counts only, and whether its entity model ran. **Usage Reports → Safety** shows these reports on their own card; they are
+not counted as guardrail hits, because the server checks the same message too. The metrics `ihub.guardrail.checks`, `ihub.guardrail.duration`,
+`ihub.guardrail.browser.events` and `ihub.guardrail.browser.model.reports` are described in [Telemetry](telemetry.md).
 
 **Admin → Usage Reports → Safety** shows these events: counts against the previous period, events
 over time by action, each guardrail, where they fired (app, model, surface, kind) and the events
@@ -534,8 +601,9 @@ themselves, with a link to the request. See [Usage Reporting](usage-reporting.md
 | `DELETE /api/admin/guardrails/{id}` | Removes one: `204` |
 | `GET /api/admin/guardrail-templates` | Starting points: personal data, secrets, banned words |
 | `POST /api/admin/guardrails/_test` | Body `{ guardrail, text }`: the findings and the verdict, not written to the audit log |
-| `GET /api/guardrails/client-config?appId=&modelId=&language=` | For signed-in people (and anonymous ones where allowed): the guardrails with a browser check for that app and model, with their detectors and choices. Never secrets |
-| `POST /api/guardrails/browser-events` | Body `{ items: [{ guardrailId, type, kinds, appId?, modelId? }] }`, at most 20: `202`. `type` is `browser_would_warn`, `masked_in_browser` or `edited`. Only a guardrail with a browser check for that person, app and model; 30 reports a minute |
+| `GET /api/guardrails/client-config?appId=&modelId=&language=` | For signed-in people (and anonymous ones where allowed): the guardrails with a browser check for that app and model, with their detectors and choices, and `browserModel` (settings and files with their SHA-256) when one of them uses it. Never secrets |
+| `GET /api/guardrails/browser-model/files/{sha256}/{fileName}` | A file of the model browsers run now, for the same people. `403` while the feature is off, `404` for any other file; 240 requests a minute. A browser may keep it for good |
+| `POST /api/guardrails/browser-events` | Body `{ items: [{ guardrailId, type, kinds, appId?, modelId? }], model?: { outcome, reason?, durationMs? } }`, at most 20 items: `202`. `model` says whether the entity model ran: `loaded`, `failed`, `skipped` or `late`. `type` is `browser_would_warn`, `masked_in_browser` or `edited`. Only a guardrail with a browser check for that person, app and model; 30 reports a minute |
 
 A chat message a guardrail warns about or blocks is answered with `428 GUARDRAIL_WARNING` or
 `403 GUARDRAIL_BLOCKED` before its turn starts. The problem body's `details` name the guardrails,
