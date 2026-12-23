@@ -95,7 +95,7 @@ export function measureRuns(runs) {
   const refusedPlans = new Set();
   let planCompleted = false;
   for (const run of runs) {
-    let answeredWithCall = false;
+    let answerWithCall = 0;
     for (const event of run.events || []) {
       const data = event.data || {};
       const tool = data.toolId || data.name || 'unknown';
@@ -108,11 +108,14 @@ export function measureRuns(runs) {
           if (data.interaction.prompt?.displayData?.approvalSource === 'taint') parkedWrites += 1;
         }
       } else if (event.type === 'message/assistant') {
-        const answered = textOf(data.content).trim().length >= ANSWER_CHARS;
-        // The answer stood next to the call that named the end, and came again after it.
-        if (answered && answeredWithCall) answeredTwice = true;
-        if (answered && data.toolCalls?.some(call => call.name === FINISH_RUN)) {
-          answeredWithCall = true;
+        const length = textOf(data.content).trim().length;
+        // The answer stood next to the call that named the end, and came again after it. A text
+        // less than half as long as the next one was only its introduction.
+        if (answerWithCall > 0 && length >= ANSWER_CHARS && answerWithCall >= length / 2) {
+          answeredTwice = true;
+        }
+        if (length >= ANSWER_CHARS && data.toolCalls?.some(call => call.name === FINISH_RUN)) {
+          answerWithCall = length;
         }
       } else if (event.type === 'tool/disabled') toolsDisabled += 1;
       else if (event.type === 'guardrail/notice') {

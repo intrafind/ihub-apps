@@ -225,6 +225,11 @@ describe('measureRuns', () => {
     assert.equal(twice(said(answer, 'finish_run'), said(answer)), true);
     assert.equal(twice(said('', 'finish_run'), said(answer)), false);
     assert.equal(twice(said('I have it.', 'finish_run'), said(answer)), false);
+    assert.equal(
+      twice(said(answer, 'finish_run'), said(answer.repeat(3))),
+      false,
+      'an introduction'
+    );
     assert.equal(twice(said(answer, 'search_chats'), said(answer)), false);
   });
 
