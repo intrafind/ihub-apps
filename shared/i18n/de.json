@@ -13529,7 +13529,8 @@
           "artifacts": "Dateien"
         },
         "chatPart": "Der Chat → {{part}}",
-        "chatField": "Der Chat → {{part}} → {{field}}"
+        "chatField": "Der Chat → {{part}} → {{field}}",
+        "previous": "{{result}}, aus der vorigen Runde"
       }
     },
     "stepEditor": {
@@ -13548,7 +13549,8 @@
         "remove": "{{name}} entfernen",
         "none": "Keine Werkzeuge: Der Schritt nutzt nur das Modell.",
         "noMatch": "Kein Werkzeug passt.",
-        "notLoaded": "Die Integrationen sind nicht geladen. Erscheinen sie nicht, laden Sie die Seite neu."
+        "notLoaded": "Die Integrationen sind nicht geladen. Erscheinen sie nicht, laden Sie die Seite neu.",
+        "webSearchWith": "Websuche mit {{name}}"
       },
       "settings": "Workflow",
       "steps": "Schritte",
@@ -13597,7 +13599,10 @@
         "stepOutput": "{{step}}: {{field}}",
         "chat": "Der Chat, aus dem er startet",
         "number": "Die Nummer des Eintrags",
-        "total": "Die Anzahl der Einträge"
+        "total": "Die Anzahl der Einträge",
+        "previous": "Ergebnisse der vorigen Runde",
+        "inside": "Ergebnisse der Schritte darin",
+        "round": "Die Nummer der Runde"
       },
       "outputs": {
         "text": "Antwort",
@@ -13688,7 +13693,17 @@
         "inputAccept": "Dateitypen; ohne Auswahl sind alle erlaubt",
         "inputMaxFiles": "Höchstens so viele Dateien",
         "inputMaxSize": "Größte Datei in MB",
-        "whenMode": "Die Bedingung ist erfüllt, wenn"
+        "whenMode": "Die Bedingung ist erfüllt, wenn",
+        "collect": "Von jedem Eintrag sammeln",
+        "repeat": "Die Schritte darin für jeden Eintrag wiederholen",
+        "maxRounds": "Höchstens so viele Runden",
+        "until": "Nach einer Runde aufhören, wenn",
+        "profile": "Suchprofil",
+        "refine": "Erneut suchen, wenn etwas fehlt",
+        "judge": "Worauf das Modell achtet",
+        "timeoutSeconds": "Nach so vielen Sekunden abbrechen",
+        "maxTokens": "Längste Antwort, in Tokens",
+        "progress": "Text, der währenddessen angezeigt wird"
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
@@ -13702,11 +13717,21 @@
         "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
         "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen.",
         "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich.",
-        "project": "Eine Start-Eingabe vom Typ „Projekt“. Ohne Suchen darunter geht der Schritt jedes Dokument des Projekts durch.",
+        "project": "Um bei jedem Start nach dem Projekt zu fragen, fügen Sie in Start eine Eingabe vom Typ „Projekt“ hinzu. Ohne Suchen darunter geht der Schritt alle Dokumente des Projekts durch.",
         "approvers": "Stattdessen antworten Mitglieder der angekreuzten Gruppen. Die Frage wartet auf sie unter Aktivität → Wartet auf Ihre Antwort. Die Person, die den Lauf gestartet hat, antwortet nur als Mitglied einer dieser Gruppen.",
         "outputSchema": "Ohne Felder liefert der Schritt einen Text. Mit Feldern können spätere Schritte jedes einzeln verwenden.",
         "noActions": "Ihr Administrator hat für persönliche Workflows keine Aktion erlaubt, oder Sie dürfen die verbundenen Systeme nicht verwenden.",
-        "with": "Jeder Wert geht an die Eingabe der Aktion mit diesem Namen."
+        "with": "Jeder Wert geht an die Eingabe der Aktion mit diesem Namen.",
+        "emptyLoop": "Fügen Sie zuerst einen Schritt darin hinzu. Dann wählen Sie hier, was von jedem Eintrag gesammelt wird und ob sich die Schritte wiederholen.",
+        "collect": "Das bekommen die Schritte darunter. Listen werden zu einer Liste verbunden.",
+        "repeat": "Runde für Runde, bis eine Bedingung erfüllt ist. Ein Schritt darin kann die Ergebnisse der vorigen Runde verwenden.",
+        "repeatInUse": "Ein Schritt darin verwendet die Runde oder ein Ergebnis der vorigen Runde. Ändern Sie zuerst diesen Schritt.",
+        "projectFixed": "Jeder Lauf durchsucht dieses Projekt. Wer den Workflow ausführt, braucht Zugriff darauf.",
+        "profile": "Wer den Workflow ausführt, braucht in iFinder Zugriff auf dieses Profil.",
+        "refine": "Nach den Suchen liest das Modell die gefundenen Titel und ergänzt Suchen, bis es genug hat.",
+        "timeoutSeconds": "Dauert der Schritt länger, schlägt er fehl. Leer: die Grenze der Installation.",
+        "maxTokens": "1.000 Tokens sind etwa 750 englische Wörter. Leer: die Grenze des Modells.",
+        "progress": "Auf der Seite des Laufs, unter dem Schritt. Zum Beispiel: „Das kann einige Minuten dauern.“"
       },
       "fieldNames": {
         "choices": "Auswahlmöglichkeiten",
@@ -13724,7 +13749,10 @@
         "action": "Aktion",
         "name": "Dateiname",
         "template": "Text",
-        "project": "Projekt"
+        "project": "Projekt",
+        "maxRounds": "Anzahl der Runden",
+        "until": "wann er aufhört",
+        "judge": "worauf das Modell achtet"
       },
       "inputTypes": {
         "text": "Text",
@@ -13785,9 +13813,7 @@
       "noDefault": "Nichts",
       "noQuotes": "Keine Zitate prüfen",
       "noSearch": "Nein, nur die Suchen unten",
-      "fixedProject": "Das Projekt „{{name}}“",
-      "chooseProject": "Projekt-Eingabe auswählen…",
-      "noProjectInput": "Der Start-Schritt fragt noch nach keinem Projekt",
+      "chooseProject": "Projekt wählen…",
       "sources": {
         "project": "Ein Projekt"
       },
@@ -13831,7 +13857,11 @@
           "records": "Liste von Einträgen mit Feldern",
           "group": "Gruppe von Feldern"
         }
-      }
+      },
+      "collectLast": "Alles, was der letzte Schritt darin zurückgibt",
+      "askedProject": "Beim Start gefragt: „{{name}}“",
+      "defaultProfile": "Standard-Suchprofil",
+      "refineJudge": "Nenne Suchen für die Themen, die noch kein gefundenes Dokument behandelt."
     },
     "flowEditor": {
       "viewSwitch": "Schritte anzeigen als",
@@ -13953,7 +13983,8 @@
         "forEachNothing": "Fügen Sie darüber einen Schritt hinzu, der Dokumente findet, oder eine Start-Eingabe, die eine Liste ist.",
         "lookInSearch": "Er geht jedes Dokument der Suche durch, die beim Start gewählt wird, bis zu 1.000.",
         "lookInProject": "Er durchsucht die Dokumente des Projekts, das beim Start gewählt wird. Ohne Suchwörter geht er alle durch, bis zu 1.000.",
-        "lookForInProject": "Suchwörter. Lassen Sie das Feld leer, um jedes Dokument des Projekts durchzugehen."
+        "lookForInProject": "Suchwörter. Lassen Sie das Feld leer, um jedes Dokument des Projekts durchzugehen.",
+        "lookInFixedProject": "Er durchsucht die Dokumente dieses Projekts. Ohne Suchwörter geht er alle durch, bis zu 1.000. Wer den Workflow ausführt, braucht Zugriff auf das Projekt."
       },
       "reads": {
         "input": "die Eingabe für „{{name}}“",
@@ -13964,8 +13995,7 @@
       },
       "values": {
         "lookForWords": "Nach Wörtern suchen",
-        "lookInSearch": "In der Suche „{{name}}“",
-        "lookInProject": "Im Projekt „{{name}}“"
+        "lookInSearch": "In der Suche „{{name}}“"
       }
     },
     "describeStep": {

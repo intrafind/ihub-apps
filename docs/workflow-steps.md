@@ -57,8 +57,8 @@ Version 2 workflows are built from ten steps. Each step reads named values and r
 | `title`, `description` | Text for people: a string or `{ "en": "…", "de": "…" }`. |
 | `parent` | The For each whose body the step belongs to. |
 | `after` | Steps that must be done first, besides the ones the step reads. |
-| `progress` | A message shown while the step runs, or `{ "message", "when" }` with a [condition](#conditions). |
-| `limits` | `maxTokens` and `timeoutSeconds` for this step. |
+| `progress` | A text the page of the run shows below the step while it runs, or `{ "message", "when" }` with a [condition](#conditions) checked when the step starts. A step inside a For each shows none. |
+| `limits` | `maxTokens` and `timeoutSeconds` for the model's work in an Agent step, Extract data or Check. |
 | `model` | The model of a step that calls one (Agent step, Find documents, Extract data, Check). |
 
 ## References

@@ -510,6 +510,7 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
 - Pick a step's model, tools and action from lists; an action then shows one field for each input it takes.
 - Insert earlier results into a text from a list, and build conditions and returned fields row by row. No IDs, braces or JSON.
+- Let a **For each** repeat until a condition holds, limit a step's time, and search one fixed project or search profile.
 - Or say it: **Build or change it in a conversation** opens an assistant beside the list that adds, changes or removes steps.
 - Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
 - While your run works, its page shows under each step the searches, tools and connected systems it uses.
@@ -578,7 +579,8 @@ one, write a report", and run it whenever you need it.
 - **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
 - A workflow runs with the rights of the person who starts it.
 - Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.
-- A workflow can work through one of your projects: add a **Project** input to Start, and Find documents looks in it.
+- A workflow can work through one of your projects: pick it in **Find documents**, or let **Start** ask for it.
+- The assistant can search the web or use a connected system in a step, where your administrator allows it.
 - A file the workflow writes comes with its answer in the chat, and stays with the chat and the run.
 - Admins choose who may build and share them in **Admin → Groups**.
 

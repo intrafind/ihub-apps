@@ -79,7 +79,8 @@ import {
   actionToolsFor,
   deniedCapabilities,
   structuralProblems,
-  userWorkflowCatalog
+  userWorkflowCatalog,
+  webSearchEnginesFor
 } from '../services/userWorkflows/userWorkflowCapabilities.js';
 import {
   contentFromWorkflow,
@@ -1050,11 +1051,13 @@ export default function registerUserWorkflowRoutes(
    * @swagger
    * /api/user-workflows/actions:
    *   get:
-   *     summary: The actions the caller may name in an Action step of a personal workflow
+   *     summary: The actions and web search engines the caller may name in a personal workflow
    *     description: |
    *       The actions of connected systems that the administrator allows for personal
    *       workflows and the caller's groups grant, each with `parameters`, the JSON schema
-   *       of what it takes. Returns `{ items, nextCursor }`; the list is always complete.
+   *       of what it takes. `webSearchEngines` (`id`, `name`) lists the search engines the
+   *       tools of an Agent step may name; empty when web search is not allowed there.
+   *       Returns `{ items, nextCursor, webSearchEngines }`; the lists are always complete.
    *     tags:
    *       - Workflows
    *     parameters:
@@ -1067,18 +1070,17 @@ export default function registerUserWorkflowRoutes(
   app.get(buildServerPath(`${base}/actions`), ...gate, async (req, res) => {
     const deps = requireUserWorkflows(req);
     const lang = LANGUAGE_CODE_PATTERN.test(req.query.lang || '') ? req.query.lang : 'en';
-    const tools = actionToolsFor(await loadTools(lang), {
-      user: req.user,
-      settings: deps.settings,
-      catalog: userWorkflowCatalog()
-    });
+    const loaded = await loadTools(lang);
+    const who = { user: req.user, settings: deps.settings, catalog: userWorkflowCatalog() };
+    const tools = actionToolsFor(loaded, who);
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({
       items: tools
         // Nobody can answer a tool that asks the person while a step runs.
         .filter(tool => !isInteractiveTool(tool))
         .map(tool => toolCatalogEntry(tool, { withParameters: true })),
-      nextCursor: null
+      nextCursor: null,
+      webSearchEngines: webSearchEnginesFor(loaded, who)
     });
   });
 

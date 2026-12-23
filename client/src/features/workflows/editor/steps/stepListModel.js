@@ -41,6 +41,12 @@ export const KIND_OUTPUTS = Object.freeze({
 
 const STEP_REFERENCE = /^steps\.([A-Za-z_][A-Za-z0-9_-]*)\.output(?:\.|$)/;
 
+/** What a step inside a repeating For each reads of the round before. */
+const PREVIOUS_REFERENCE = /^previous\.([A-Za-z_][A-Za-z0-9_-]*)\.output(?:\.|$)/;
+
+/** What exists only inside a repeating For each. */
+const ROUND_REFERENCE = /^(round$|previous\.)/;
+
 /** Fields whose text is free prose: never read as a reference. */
 const PROSE_FIELDS = new Set([
   'title',
@@ -104,13 +110,22 @@ export function listOf(steps, parent = null) {
  * @returns {Set<string>}
  */
 export function readsOf(step) {
-  const found = new Set();
+  const found = new Set(
+    textsOf(step)
+      .map(text => STEP_REFERENCE.exec(text)?.[1])
+      .filter(Boolean)
+  );
+  found.delete(step.id);
+  return found;
+}
+
+/** Every text in a step's fields that can be a reference: all but prose. */
+function textsOf(step) {
+  const found = [];
   const walk = (value, field) => {
     if (PROSE_FIELDS.has(field)) return;
-    if (typeof value === 'string') {
-      const match = STEP_REFERENCE.exec(value);
-      if (match) found.add(match[1]);
-    } else if (Array.isArray(value)) value.forEach(entry => walk(entry, field));
+    if (typeof value === 'string') found.push(value);
+    else if (Array.isArray(value)) value.forEach(entry => walk(entry, field));
     else if (value && typeof value === 'object') {
       for (const [key, entry] of Object.entries(value)) walk(entry, field === null ? key : field);
     }
@@ -118,8 +133,32 @@ export function readsOf(step) {
   for (const [field, value] of Object.entries(step)) {
     if (field !== 'id' && field !== 'after' && field !== 'parent') walk(value, field);
   }
-  found.delete(step.id);
   return found;
+}
+
+/**
+ * The steps whose result a step uses, also that of the round before. Unlike
+ * {@link readsOf}, this says nothing about the order.
+ */
+function usesOf(step) {
+  return [
+    ...readsOf(step),
+    ...textsOf(step)
+      .map(text => PREVIOUS_REFERENCE.exec(text)?.[1])
+      .filter(Boolean)
+  ];
+}
+
+/**
+ * Whether a step inside a For each uses the round or the round before, which
+ * exist only while the For each repeats.
+ *
+ * @param {Object[]} steps
+ * @param {string} loopId
+ * @returns {boolean}
+ */
+export function usesRounds(steps, loopId) {
+  return listOf(steps, loopId).some(step => textsOf(step).some(text => ROUND_REFERENCE.test(text)));
 }
 
 /** Step id → the id of the Branch whose arm holds it. */
@@ -479,7 +518,7 @@ export function removeStep(workflow, id, options = {}) {
   if (!step || step.kind === 'start') return refuse('cannotRemove', 'The Start step stays');
   const gone = new Set([id, ...listOf(steps, id).map(entry => entry.id)]);
   const user = steps.find(
-    entry => !gone.has(entry.id) && [...readsOf(entry)].some(read => gone.has(read))
+    entry => !gone.has(entry.id) && usesOf(entry).some(read => gone.has(read))
   );
   if (user) {
     return refuse(
@@ -523,8 +562,8 @@ export function duplicateStep(workflow, id, options = {}) {
     taken.push({ id: copyId });
   }
   const rename = text =>
-    text.replace(/\bsteps\.([A-Za-z_][A-Za-z0-9_-]*)\.output/g, (whole, name) =>
-      renames.has(name) && name !== id ? `steps.${renames.get(name)}.output` : whole
+    text.replace(/\b(steps|previous)\.([A-Za-z_][A-Za-z0-9_-]*)\.output/g, (whole, root, name) =>
+      renames.has(name) && name !== id ? `${root}.${renames.get(name)}.output` : whole
     );
   const copies = originals.map(original => {
     const copy = JSON.parse(rename(JSON.stringify(original)));
@@ -579,11 +618,12 @@ export function updateStep(workflow, id, next, options = {}) {
 /**
  * What a step can use: the inputs of Start, the results of the steps above it
  * (for a body step: above it in its body, and above its For each), and the
- * item of its For each.
+ * item of its For each. In a For each that repeats, also the round and what
+ * each step of its body gave in the round before.
  *
  * @param {Object} workflow
  * @param {string} id
- * @returns {Array<{ref: string, kind: 'input'|'step'|'item'|'chat', stepId?: string}>}
+ * @returns {Array<{ref: string, kind: 'input'|'step'|'previous'|'item'|'chat', stepId?: string}>}
  */
 export function referencesFor(workflow, id) {
   const steps = workflow.steps || [];
@@ -595,23 +635,48 @@ export function referencesFor(workflow, id) {
     found.push({ ref: `input.${name}`, kind: 'input' });
   }
   const addAbove = (list, before) => {
-    for (const entry of list.slice(0, list.indexOf(before))) {
-      for (const field of KIND_OUTPUTS[entry.kind] || []) {
-        found.push({ ref: `steps.${entry.id}.output.${field}`, kind: 'step', stepId: entry.id });
-      }
-    }
+    found.push(...outputsOf(list.slice(0, list.indexOf(before))));
   };
   if (step.parent) {
     const loop = steps.find(entry => entry.id === step.parent);
     if (loop) addAbove(listOf(steps), loop);
     found.push({ ref: 'item', kind: 'item' });
-    addAbove(listOf(steps, step.parent), step);
+    const body = listOf(steps, step.parent);
+    addAbove(body, step);
+    if (loop?.repeat) {
+      found.push({ ref: 'round', kind: 'item' });
+      found.push(...outputsOf(body, 'previous'));
+    }
   } else {
     addAbove(listOf(steps), step);
   }
   // The chat the run starts from: empty lists when it starts elsewhere.
   for (const part of CHAT_PARTS) found.push({ ref: `chat.${part}`, kind: 'chat' });
   return found;
+}
+
+/** The results of some steps, as references; `previous` for those of the round before. */
+function outputsOf(steps, root = 'steps') {
+  const kind = root === 'previous' ? 'previous' : 'step';
+  return steps.flatMap(step =>
+    (KIND_OUTPUTS[step.kind] || []).map(field => ({
+      ref: `${root}.${step.id}.output.${field}`,
+      kind,
+      stepId: step.id
+    }))
+  );
+}
+
+/**
+ * What a For each reads of its own body: the results of the steps inside it,
+ * for what it collects and for when it stops repeating.
+ *
+ * @param {Object} workflow
+ * @param {string} loopId
+ * @returns {ReturnType<typeof referencesFor>}
+ */
+export function bodyReferencesFor(workflow, loopId) {
+  return outputsOf(listOf(workflow.steps || [], loopId));
 }
 
 /** What a workflow started from a chat reads of it (`chat.<part>`). */
@@ -668,6 +733,14 @@ export function missingFieldsOf(step) {
       Object.values(step.inputs || {}).some(
         input => input?.type === 'select' && isEmptyValue(input.options)
       ));
+  if (step?.repeat) {
+    if (!step.repeat.maxRounds) missing.push('maxRounds');
+    if (isEmptyValue(step.repeat.until)) missing.push('until');
+  }
+  if (step?.refine) {
+    if (!step.refine.maxRounds) missing.push('maxRounds');
+    if (isEmptyValue(step.refine.judge)) missing.push('judge');
+  }
   return choices ? [...missing, 'choices'] : missing;
 }
 
