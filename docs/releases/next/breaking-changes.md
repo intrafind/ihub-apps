@@ -120,7 +120,7 @@ its members may run, or none.
 
 ## Skills work again in groups an admin saved before 5.5.0
 
-**For:** admins · **Action:** none, unless only some people should use skills
+**For:** admins · **Action:** check, only if you limited skills of a built-in group before 5.5.0
 
 **Affects you if:** an app has skills on, but chats in it never use a skill, and sub-agents have
 none either.
@@ -132,8 +132,9 @@ saved before kept it. The update now gives the built-in groups their shipped ski
 built-in groups none. A list you already set, also an empty one, stays. Your own groups do not
 change.
 
-**What to do:** nothing. To limit it, open **Admin → Groups**, pick the group and list only the
-skills its members may use, or none.
+**What to do:** if you had limited the skills of one of these groups before 5.5.0, set the limit
+again: that save dropped it too. Open **Admin → Groups**, pick the group and list only the skills
+its members may use, or none. The server log names every group it changed.
 
 **If you do nothing:** members of these groups can use every enabled skill in apps that have
 skills on.
@@ -475,6 +476,7 @@ details.
 | [Grant workflows and projects to the owners of scheduled tasks](#scheduled-tasks-unattended-runs-never-use-admin-rights) | an admin owns scheduled tasks that use workflows or projects |
 | [Raise the time limit for long answers; set the moved scheduled-run limits](#run-limits-move-to-platformruns-watched-answers-end-after-60-minutes) | answers take longer than an hour, or a script sets `scheduledTasks.maxConcurrentRuns` |
 | [Let scripts that post to the app chat handle `409 CHAT_BUSY`](#the-app-chat-post-waits-for-a-running-answer) | a script or custom client posts to `POST /api/apps/{appId}/chat/{chatId}` |
+| [Narrow the skills of built-in groups again](#skills-work-again-in-groups-an-admin-saved-before-550) | you limited the skills of **Admins**, **Users**, **Authenticated** or **Agent Operators** before 5.5.0 |
 | [Read the new AI-use notice text](#eu-ai-act-the-ai-use-notice-now-uses-ifinders-wording) | you kept the AI-use notice text iHub shipped |
 | [Check your proxy URL patterns](#proxy-url-patterns-are-matched-without-the-query-string) | a proxy URL pattern matches text after `?` or `#`, or ends in `$` |
 | [Back up `contents/` and check the startup log](#apps-app-and-workflow-ids-with-uppercase-letters-become-lowercase) | an app or workflow ID has an uppercase letter, such as `MyApp` |

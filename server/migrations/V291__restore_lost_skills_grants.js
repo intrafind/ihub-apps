@@ -12,9 +12,12 @@
  * the grant back.
  *
  * A built-in group without the key gets the value a fresh installation ships
- * with (`server/defaults/config/groups.json`). The key can only be missing
- * through that bug: an admin who takes skills away saves `[]`, which stays.
- * Custom groups are left as they are.
+ * with (`server/defaults/config/groups.json`); a value an admin set, also `[]`,
+ * stays. Since #2353 a save always writes the key, so a missing one comes from
+ * a save before it. That save also dropped a list an admin had narrowed on
+ * purpose, and nothing tells the two apart: the restore is logged as a
+ * warning per group, and the release note asks admins to narrow such a group
+ * again. Custom groups are left as they are: they have no shipped value.
  */
 
 export const version = '291';
@@ -39,7 +42,10 @@ export async function up(ctx) {
     if (!Array.isArray(skills)) continue;
     group.permissions.skills = [...skills];
     changed++;
-    ctx.log(`Restored skills ${JSON.stringify(skills)} on group "${groupId}"`);
+    ctx.warn(
+      `Group "${groupId}" had no skills grant; gave it the shipped ${JSON.stringify(skills)}. ` +
+        'Narrow it in Admin → Groups if it should grant fewer skills.'
+    );
   }
   if (changed > 0) await ctx.writeJson('config/groups.json', config);
 }
