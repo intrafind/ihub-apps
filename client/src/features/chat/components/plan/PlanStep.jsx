@@ -57,18 +57,18 @@ function flowText(t, step, rows) {
   const values = {
     step: nameOf(step.when.step),
     answer: String(equals),
-    then: listOf(step.ifTrue),
+    matching: listOf(step.ifTrue),
     otherwise: listOf(step.ifFalse)
   };
   return step.ifFalse?.length
     ? t(
         'plan.approval.branchElse',
-        'If the answer to step {{step}} is “{{answer}}”: step {{then}}. Otherwise: step {{otherwise}}.',
+        'If the answer to step {{step}} is “{{answer}}”: step {{matching}}. Otherwise: step {{otherwise}}.',
         values
       )
     : t(
         'plan.approval.branch',
-        'If the answer to step {{step}} is “{{answer}}”: step {{then}}.',
+        'If the answer to step {{step}} is “{{answer}}”: step {{matching}}.',
         values
       );
 }
