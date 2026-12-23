@@ -325,3 +325,14 @@ test('the schemas: a browser check on names needs the browser model; the catalog
   assert.ok(bytes <= 15_000_000, 'the size agreed for browsers');
   assert.equal(modelConfigSchema.safeParse(model()).success, true);
 });
+
+// Last: it uses up the limit of the person.
+test('too many downloads are refused with 429', async () => {
+  let last;
+  for (let i = 0; i < 260; i += 1) {
+    last = await file(hashes['config.json'], 'config.json');
+    if (last.status === 429) break;
+  }
+  assert.equal(last.status, 429);
+  assert.equal(last.body.code, 'RATE_LIMITED');
+});

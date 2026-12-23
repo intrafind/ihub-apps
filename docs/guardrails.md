@@ -590,7 +590,7 @@ themselves, with a link to the request. See [Usage Reporting](usage-reporting.md
 | `GET /api/admin/guardrail-templates` | Starting points: personal data, secrets, banned words |
 | `POST /api/admin/guardrails/_test` | Body `{ guardrail, text }`: the findings and the verdict, not written to the audit log |
 | `GET /api/guardrails/client-config?appId=&modelId=&language=` | For signed-in people (and anonymous ones where allowed): the guardrails with a browser check for that app and model, with their detectors and choices, and `browserModel` (settings and files with their SHA-256) when one of them uses it. Never secrets |
-| `GET /api/guardrails/browser-model/files/{sha256}/{fileName}` | A file of the model browsers run now, for the same people. `403` while the feature is off, `404` for any other file. A browser may keep it for good |
+| `GET /api/guardrails/browser-model/files/{sha256}/{fileName}` | A file of the model browsers run now, for the same people. `403` while the feature is off, `404` for any other file; 240 requests a minute. A browser may keep it for good |
 | `POST /api/guardrails/browser-events` | Body `{ items: [{ guardrailId, type, kinds, appId?, modelId? }], model?: { outcome, reason?, durationMs? } }`, at most 20 items: `202`. `model` says whether the entity model ran: `loaded`, `failed`, `skipped` or `late`. `type` is `browser_would_warn`, `masked_in_browser` or `edited`. Only a guardrail with a browser check for that person, app and model; 30 reports a minute |
 
 A chat message a guardrail warns about or blocks is answered with `428 GUARDRAIL_WARNING` or

@@ -24,7 +24,10 @@ import path from 'node:path';
 import { z } from 'zod';
 import { authRequired } from '../middleware/authRequired.js';
 import { canUserAccessResource } from '../utils/authorization.js';
-import { createGuardrailBrowserEventsLimiter } from '../middleware/rateLimiting.js';
+import {
+  createGuardrailBrowserEventsLimiter,
+  createGuardrailModelFilesLimiter
+} from '../middleware/rateLimiting.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import validate from '../validators/validate.js';
@@ -204,10 +207,12 @@ export default function registerGuardrailRoutes(app) {
    *       200: { description: The file }
    *       403: { description: "`FEATURE_DISABLED`: the feature is off" }
    *       404: { description: Not a file of the model browsers run now }
+   *       429: { description: Too many downloads }
    */
   app.get(
     buildServerPath('/api/guardrails/browser-model/files/:sha256/:fileName'),
     authRequired,
+    createGuardrailModelFilesLimiter(),
     requireFeature('guardrailBrowserModel'),
     validate(modelFileSchema),
     async (req, res, next) => {
