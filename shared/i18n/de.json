@@ -1583,6 +1583,22 @@
       "saved_one": "Gespeichert. Noch {{count}} zu prüfen.",
       "saved_other": "Gespeichert. Noch {{count}} zu prüfen."
     },
+    "pictures": {
+      "name": "Bilder der Folie",
+      "arrangement": "Anordnung",
+      "side": "Welches Bild zu sehen ist",
+      "stacked": "Untereinander",
+      "sideBySide": "Nebeneinander",
+      "single": "Einzeln",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "fit": "Einpassen",
+      "old": "Dieses Bild zeigt noch den alten Text. Bild wird aktualisiert…",
+      "updateFailed": "Das Bild konnte nicht aktualisiert werden. Ihr Text ist gespeichert.",
+      "update": "Bild aktualisieren",
+      "updated": "Bild aktualisiert.",
+      "otherProgram": "Die Bilder stammen nicht aus PowerPoint. In PowerPoint können Zeilen anders umbrechen."
+    },
     "findings": {
       "untranslated": "Nicht übersetzt: Das Modell hat keine brauchbare Antwort gegeben.",
       "numbersDiffer": "Eine Zahl weicht vom Original ab.",

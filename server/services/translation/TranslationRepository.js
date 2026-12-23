@@ -38,7 +38,10 @@ export const TRANSLATION_FILES = Object.freeze({
   /** What was found while the result was written. */
   fit: 'fit',
   /** The translated file. */
-  result: 'result'
+  result: 'result',
+  /** The two files as PDF, to look at them page by page. */
+  originalPages: 'original-pages',
+  resultPages: 'result-pages'
 });
 
 export class TranslationRepository {
@@ -60,6 +63,11 @@ export class TranslationRepository {
   /** Run one build of the result at a time. */
   withBuild(id, work) {
     return this.locks.withLock(`translation-build:${id}`, work, BUILD_LOCK_OPTIONS);
+  }
+
+  /** Turn one of the two files into pages at a time; a second request waits and finds them. */
+  withPages(id, side, work) {
+    return this.locks.withLock(`translation-pages:${id}:${side}`, work, BUILD_LOCK_OPTIONS);
   }
 
   /**

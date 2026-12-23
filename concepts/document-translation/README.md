@@ -243,7 +243,12 @@ API and the chats use the same service (`server/services/translation/Translation
 - **Screens (slice 4).** Start, options, progress, result, stopped and check, each with its address
   (`?translation=…&view=review`). Not built from the design: form of address, own terms and the
   switch for speaker notes (no part of the engine yet), and the sketch of the boxes, because the
-  pictures of slice 5 take its place.
+  pictures take its place.
+- **Pictures (slice 5).** The browser draws the pages of a PDF, instead of images made by the server:
+  one request per file, sharp at every zoom. The PDF comes from the shared integration `pdf-conversion`,
+  not from an own renderer. It is made of a copy with fixed text sizes in which hidden slides are shown,
+  or the pages would not match the slides. It is made when somebody opens the check, and again after a
+  change. Not built: naming the missing fonts (a general note stands below the pictures).
 - **Formatting in the text field.** A person sees `⟨1⟩bold⟨/1⟩`. A text that lost a sign cannot be saved.
 - **A changed text is not checked by itself.** What iHub finds in the new text is an open place again.
 - **Agents ask first.** The tool writes a file, so an agent asks before the call, as for every file.

@@ -141,9 +141,10 @@ function Actions({ text, state, canUndo, onEdit, onChecked, onUndo }) {
  * @param {{ value: string, applyToAll: boolean, isNew?: boolean }} [props.draft] - While it is edited.
  * @param {number} props.repeats - Other places with the same original.
  * @param {{ busy?: boolean, error?: string }} [props.state] - Of the last change.
+ * @param {boolean} props.isSelected - Framed in the pictures beside the list.
  * @param {boolean} props.isTarget - *Next place* went here: it takes the focus.
  */
-function TextEntry({ text, record, draft, repeats, state, canUndo, isTarget, ...on }) {
+function TextEntry({ text, record, draft, repeats, state, canUndo, isSelected, isTarget, ...on }) {
   const { t } = useTranslation();
   const entryRef = useRef(null);
 
@@ -158,9 +159,11 @@ function TextEntry({ text, record, draft, repeats, state, canUndo, isTarget, ...
       ref={entryRef}
       tabIndex={-1}
       data-testid="translation-text"
+      onFocus={on.onSelect}
+      onClick={on.onSelect}
       className={`rounded-control border px-4 py-3 focus:outline-hidden focus:ring-2 focus:ring-focus ${
         isOpen(text) ? 'border-line-control bg-subtle' : 'border-line'
-      }`}
+      } ${isSelected ? 'border-focus ring-1 ring-focus' : ''}`}
     >
       <div className="flex flex-wrap gap-2 empty:hidden">
         {text.kind === 'notes' && <Badge>{t('documentTranslation.review.notes')}</Badge>}

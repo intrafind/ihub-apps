@@ -317,6 +317,41 @@ describe('a translation', () => {
     assert.deepEqual(await service.segments(ADA, id, { open: true }), []);
   });
 
+  it('makes the pages of a file once, and again after a text changed', async () => {
+    const { id } = await translate();
+    const converted = [];
+    const looking = new TranslationService({
+      executor,
+      llmClient: client,
+      toPdf: async (bytes, { mimeType }, { user }) => {
+        assert.match(mimeType, /presentationml/);
+        assert.equal(user, ADA);
+        converted.push((await textsOf(bytes))[0]);
+        return Buffer.from(`%PDF-${converted.length}`);
+      }
+    });
+    const look = async side => String(await looking.pages(ADA, id, side));
+    assert.equal(await look('original'), '%PDF-1');
+    assert.deepEqual(await Promise.all([look('translation'), look('translation')]), [
+      '%PDF-2',
+      '%PDF-2'
+    ]);
+    const [first] = await looking.segments(ADA, id);
+    await looking.edit(ADA, id, first.id, { text: 'Willkommen' });
+    assert.equal(await look('translation'), '%PDF-3');
+    assert.equal(await look('original'), '%PDF-1');
+    assert.deepEqual(converted, ['Welcome', 'DE Welcome', 'Willkommen']);
+    await assert.rejects(looking.pages(BOB, id, 'original'), { code: 'TRANSLATION_NOT_FOUND' });
+  });
+
+  it('is not harmed when no pages can be made', async () => {
+    const { id } = await translate();
+    await assert.rejects(service.pages(ADA, id, 'translation'), {
+      code: 'PDF_CONVERSION_UNAVAILABLE'
+    });
+    assert.ok((await service.result(ADA, id)).data.length > 0);
+  });
+
   it('goes when its time is over, but not while it is worked on', async () => {
     const { id } = await translate();
     const now = Date.now();

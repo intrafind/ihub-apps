@@ -12673,6 +12673,22 @@
       "saved_one": "Saved. {{count}} left to check.",
       "saved_other": "Saved. {{count}} left to check."
     },
+    "pictures": {
+      "name": "Pictures of the slide",
+      "arrangement": "Arrangement",
+      "side": "Which picture to show",
+      "stacked": "Below each other",
+      "sideBySide": "Side by side",
+      "single": "One at a time",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit",
+      "old": "This picture still shows the old text. Updating the picture…",
+      "updateFailed": "The picture could not be updated. Your text is saved.",
+      "update": "Update picture",
+      "updated": "Picture updated.",
+      "otherProgram": "The pictures are not made by PowerPoint. In PowerPoint, lines can break differently."
+    },
     "findings": {
       "untranslated": "Not translated: the model gave no usable answer.",
       "numbersDiffer": "A number differs from the original.",

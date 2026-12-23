@@ -27,6 +27,9 @@ The preview is off until you connect a service. iHub does not convert files itse
   (see [Chat and Task Files](chat-files.md)).
 - People who open a shared chat do not get the PDF preview.
 
+The same service makes the pictures when people check a
+[document translation](document-translation.md#show-pictures-of-the-slides).
+
 ## Connect the access service of iFinder
 
 You need iFinder 6.10 or later. Older versions cannot convert uploaded files.

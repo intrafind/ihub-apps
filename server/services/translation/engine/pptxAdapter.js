@@ -29,7 +29,15 @@ import { onUploadedFile, openPresentation } from './openPresentation.js';
 import { paragraphText, paragraphTextsOf } from './paragraphs.js';
 import { openChart } from './pptxCharts.js';
 import { openDiagram } from './pptxDiagrams.js';
-import { createDeckStyles, isDrawingText, isInFallback, placeholderOf } from './slideStyles.js';
+import {
+  createDeckStyles,
+  fixAutofit,
+  frameRectOf,
+  isDrawingText,
+  isInFallback,
+  placeholderOf,
+  shapeRectOf
+} from './slideStyles.js';
 
 const DIAGRAM_DATA =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData';
@@ -44,6 +52,7 @@ const LETTERS = /\p{L}/u;
  * @property {number} slide - From 1, in the order of the deck.
  * @property {'title'|'text'|'table'|'chart'|'diagram'|'notes'} kind
  * @property {string} source - The paragraph, with markers.
+ * @property {number[]} [box] - Where it stands: left, top, width and height as parts of the slide.
  */
 
 /**
@@ -52,6 +61,7 @@ const LETTERS = /\p{L}/u;
  * @property {Array<{ source: string, write: Function }>} texts
  * @property {Array<{ measure: (styles: Object) => (Object|null), text?: Object }>} frames
  *   The boxes they stand in; `text` is the first text of the box if it is not that of the group.
+ * @property {(styles: Object) => (Object|null)} [rectOf] - Where the texts stand on the slide.
  * @property {() => (void|Promise<void>)} save
  */
 
@@ -68,12 +78,13 @@ async function slidePartsOf(zip, mainPart, presentation) {
 /** The boxes with text on a slide, in the order of the file: shapes and tables. */
 function groupsOnSlide(slide, save) {
   const groups = [];
-  const add = (kind, element, paragraphs, measure) =>
+  const add = (kind, element, paragraphs, measure, rectOf) =>
     groups.push({
       kind,
       texts: paragraphs.map(paragraphText).filter(Boolean),
       // The copy for old programs shows the same text in the same place.
       frames: isInFallback(element) ? [] : [{ measure }],
+      rectOf,
       save
     });
   for (const element of descendants(slide)) {
@@ -83,14 +94,16 @@ function groupsOnSlide(slide, save) {
         type === 'title' || type === 'ctrTitle' ? 'title' : 'text',
         element,
         childElements(firstChild(element, 'txBody'), 'p'),
-        styles => measureShape(element, styles)
+        styles => measureShape(element, styles),
+        styles => shapeRectOf(element, styles)
       );
     } else if (element.localName === 'tbl' && isDrawingText(element)) {
       add(
         'table',
         element,
         descendants(element, 'txBody').flatMap(body => childElements(body, 'p')),
-        styles => measureTable(element, frameOf(element), styles)
+        styles => measureTable(element, frameOf(element), styles),
+        () => frameRectOf(frameOf(element))
       );
     }
   }
@@ -123,11 +136,15 @@ async function openNotes(zip, part) {
  * @param {Set<string>} seen - Files read before: two slides can share one.
  * @returns {Promise<{ groups: TextGroup[], leftOut: { charts: number, diagrams: number } }>}
  */
-async function groupsBesideSlide(zip, part, seen) {
+async function groupsBesideSlide(zip, part, doc, seen) {
   const rels = (await readRels(zip, part)).filter(rel => !rel.external);
   const groups = [];
   const notes = [];
   const leftOut = { charts: 0, diagrams: 0 };
+  const frameWith = (name, attribute, id) =>
+    descendants(doc, 'graphicFrame').find(frame =>
+      descendants(frame, name).some(node => node.getAttribute(attribute) === id)
+    );
   for (const rel of rels) {
     const target = resolveTarget(part, rel.target);
     if (seen.has(target)) continue;
@@ -136,7 +153,14 @@ async function groupsBesideSlide(zip, part, seen) {
       seen.add(target);
       const chart = await openChart(zip, target);
       if (chart.leftOut) leftOut.charts += 1;
-      groups.push({ kind: 'chart', texts: chart.texts, frames: [], save: chart.save });
+      const frame = frameWith('chart', 'r:id', rel.id);
+      groups.push({
+        kind: 'chart',
+        texts: chart.texts,
+        frames: [],
+        rectOf: () => frameRectOf(frame),
+        save: chart.save
+      });
     } else if (rel.type === DIAGRAM_DATA) {
       seen.add(target);
       const diagram = await openDiagram(zip, part, rels, rel);
@@ -145,7 +169,14 @@ async function groupsBesideSlide(zip, part, seen) {
         text,
         measure: styles => measureShape(shape, styles)
       }));
-      groups.push({ kind: 'diagram', texts: diagram.texts, frames, save: diagram.save });
+      const frame = frameWith('relIds', 'r:dm', rel.id);
+      groups.push({
+        kind: 'diagram',
+        texts: diagram.texts,
+        frames,
+        rectOf: () => frameRectOf(frame),
+        save: diagram.save
+      });
     } else if (rel.type === REL_TYPES.notesSlide) {
       seen.add(target);
       notes.push({ kind: 'notes', frames: [], ...(await openNotes(zip, target)) });
@@ -189,7 +220,7 @@ async function walk(zip, mainPart, visitSlide) {
   let id = 0;
   for (const [index, part] of parts.entries()) {
     const doc = await readXmlPart(zip, part);
-    const beside = await groupsBesideSlide(zip, part, seen);
+    const beside = await groupsBesideSlide(zip, part, doc, seen);
     const groups = [
       ...groupsOnSlide(doc, () => writeXmlPart(zip, part, doc)),
       ...beside.groups
@@ -201,6 +232,13 @@ async function walk(zip, mainPart, visitSlide) {
     await visitSlide({ slide: index + 1, part, doc, groups, leftOut: beside.leftOut });
   }
   return { presentation, slides: parts.length };
+}
+
+/** A rectangle as parts of the slide, so it fits a picture of any size. */
+function partOfSlide(rect, { width, height }) {
+  if (!rect) return null;
+  const parts = [rect.x / width, rect.y / height, rect.width / width, rect.height / height];
+  return parts.every(Number.isFinite) ? parts.map(value => Number(value.toFixed(4))) : null;
 }
 
 /**
@@ -217,15 +255,18 @@ export function readPptx(bytes) {
 
 async function readTexts(bytes) {
   const { zip, mainPart } = await openPresentation(bytes);
+  const styles = createDeckStyles(zip, await readXmlPart(zip, mainPart));
   const segments = [];
   const leftOut = {};
   const { slides } = await walk(
     zip,
     mainPart,
     async ({ slide, part, doc, groups, leftOut: left }) => {
-      for (const { kind, texts } of groups) {
+      const slideStyles = await styles.forSlide(part);
+      for (const { kind, texts, rectOf } of groups) {
+        const box = partOfSlide(rectOf?.(slideStyles), styles.slideSize);
         for (const { id, source } of texts) {
-          segments.push({ id, slide, kind, source });
+          segments.push({ id, slide, kind, source, ...(box ? { box } : {}) });
         }
       }
       for (const [name, count] of Object.entries({
@@ -284,4 +325,30 @@ async function writeTexts(bytes, translations, language) {
   });
   await assertWellFormed(zip);
   return { buffer: await writePackage(zip), findings };
+}
+
+/**
+ * A copy of a deck to make pictures from, in a program that is not PowerPoint.
+ * Text has the size PowerPoint shows, and hidden slides are shown, so page 5
+ * of the pictures is slide 5.
+ *
+ * @param {Buffer|Uint8Array} bytes
+ * @returns {Promise<{ buffer: Buffer }>}
+ */
+export function copyPptxForPictures(bytes) {
+  return onUploadedFile(async () => {
+    const { zip, mainPart } = await openPresentation(bytes);
+    const presentation = await readXmlPart(zip, mainPart);
+    const styles = createDeckStyles(zip, presentation);
+    for (const part of await slidePartsOf(zip, mainPart, presentation)) {
+      const doc = await readXmlPart(zip, part);
+      const slideStyles = await styles.forSlide(part);
+      doc.documentElement.removeAttribute('show');
+      for (const shape of descendants(doc, 'sp')) {
+        if (firstChild(shape, 'txBody')) fixAutofit(shape, slideStyles);
+      }
+      await writeXmlPart(zip, part, doc);
+    }
+    return { buffer: await writePackage(zip) };
+  });
 }

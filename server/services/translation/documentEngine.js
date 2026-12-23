@@ -60,3 +60,12 @@ export async function buildDocument(format, file, translations, language) {
   });
   return { buffer, findings: meta.findings };
 }
+
+/**
+ * @param {string} format
+ * @param {Buffer} file
+ * @returns {Promise<Buffer>} A copy to make pictures from; never one to hand out.
+ */
+export async function copyForPictures(format, file) {
+  return (await inWorker('translationPictures', { spec: { format }, assets: { file } })).buffer;
+}

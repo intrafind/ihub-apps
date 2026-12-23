@@ -47,6 +47,10 @@ const RENDERERS = {
       { language: spec.language }
     );
     return { buffer, meta: { findings } };
+  },
+  translationPictures: async ({ spec, assets }) => {
+    const { ADAPTERS } = await import('../translation/engine/adapters.js');
+    return ADAPTERS[spec.format].copyForPictures(assets.file);
   }
 };
 

@@ -97,6 +97,7 @@ Upload a PowerPoint file and get it back in another language. The design stays: 
 ![Checking a translated slide: original, translation and the number that differs](../../assets/screenshots/releases/document-translation-check.png)
 
 - **In the new app Translate documents:** pick a language, download the file, and check and correct single texts. The app is not published until you publish it.
+- **With pictures:** connect a service that converts files to PDF, and the check shows each slide before and after.
 - **In a chat, an agent or a workflow:** write "Translate this into German" with the file.
 
 - The texts go only to the models you configured, not to a translation service.

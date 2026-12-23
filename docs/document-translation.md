@@ -30,7 +30,7 @@ Document translation is a preview feature and off by default. It translates `.pp
    the app.
 4. Select **Download**, or first **Check … places**.
 
-![The check of a translation: a slide list, the original text, its translation and what was found](assets/screenshots/document-translation-check.png)
+![The check of a translation: the slides, the original above its translation, and the text with the wrong number](assets/screenshots/document-translation-check.png)
 
 **The check** goes slide by slide. **To check** shows the texts where iHub found something, for example
 a number that differs. **All texts** shows every text of the slide.
@@ -40,7 +40,27 @@ a number that differs. **All texts** shows every text of the slide.
 - **Fine as it is** takes a text off the list.
 - **Next place** goes to the next open text. On the keyboard, use Alt + ↓ and Alt + ↑.
 
+**Pictures of the slides** stand beside the texts when your installation converts files to PDF
+(see [Show pictures of the slides](#show-pictures-of-the-slides)). A red frame marks a text to check, a
+blue frame the text you selected. Select a text in a picture to go to it. After a change, the picture
+follows within seconds.
+
 Every change is in the next download. **Translate into another language** takes the same file again.
+
+## Show Pictures of the Slides
+
+Without pictures, people check the texts and open the download in PowerPoint. With them, they see the
+slide before and after.
+
+1. Connect a service that converts files to PDF, as described in
+   [PDF Preview of Office Files](pdf-preview.md). It is one integration for chats and translations.
+2. Install the fonts of your presentations on that service. With other fonts, lines break differently.
+3. Reload the page. The check shows the pictures.
+
+A translation never waits for the pictures, and never fails because of them. The PDF files are deleted
+together with the translation. The service gets the slides, but not the file name or the person.
+
+The pictures are not made by PowerPoint. What counts are the places iHub found in the file itself.
 
 ## Use It in Chats
 
@@ -147,6 +167,7 @@ returns `404` for a translation of another person.
 | `GET /api/document-translations/{id}/segments` | The texts with their translation. `open=true` lists only those to check, `slide` those of one slide |
 | `PATCH /api/document-translations/{id}/segments/{segmentId}` | Changes a text (`text`, `applyToAll`) or marks it as checked (`checked`) |
 | `GET /api/document-translations/{id}/result` | Downloads the translated file |
+| `GET /api/document-translations/{id}/preview?side=…` | The original (`original`) or the translated file (`translation`) as PDF, one page per slide. Returns `503` when no service converts files |
 | `DELETE /api/document-translations/{id}` | Deletes the translation and its files. Returns `204` |
 
 ## Check That It Works

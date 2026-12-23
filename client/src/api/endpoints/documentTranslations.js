@@ -89,3 +89,20 @@ export function translatedName(name, format, targetLanguage) {
   const base = name.toLowerCase().endsWith(ending) ? name.slice(0, -ending.length) : name;
   return `${base}.${targetLanguage}${ending}`;
 }
+
+/**
+ * The original or the translated file as PDF, one page per slide.
+ *
+ * @param {string} id
+ * @param {'original'|'translation'} side
+ * @returns {Promise<ArrayBuffer>}
+ */
+export async function fetchTranslationPages(id, side, { signal } = {}) {
+  const { data } = await apiClient.get(of(id, '/preview'), {
+    params: { side },
+    responseType: 'arraybuffer',
+    timeout: FILE_TIMEOUT_MS,
+    signal
+  });
+  return data;
+}

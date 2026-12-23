@@ -5,9 +5,17 @@ import { useTranslation } from 'react-i18next';
 import Badge from '../../../shared/components/Badge';
 import Button from '../../../shared/components/Button';
 import Icon from '../../../shared/components/Icon';
+import PageCanvas from './PageCanvas';
 
-/** The slides with the number of open places; on a narrow screen two arrows. */
-function SlideStrip({ slides, slide, openCounts, onSlide }) {
+const THUMB_WIDTH_PX = 112;
+
+/**
+ * The slides with the number of open places; on a narrow screen two arrows.
+ *
+ * @param {Object} props
+ * @param {{ document: Object, ratio: number }} [props.pages] - Of the translation, for small pictures.
+ */
+function SlideStrip({ slides, slide, openCounts, pages, onSlide }) {
   const { t } = useTranslation();
   const nameOf = number => {
     const open = openCounts.get(number) || 0;
@@ -45,17 +53,38 @@ function SlideStrip({ slides, slide, openCounts, onSlide }) {
                 aria-label={nameOf(number)}
                 onClick={() => onSlide(number)}
                 onKeyDown={moveWithKeys}
-                className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-control px-3 text-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${
+                className={`relative flex min-h-9 w-full items-center gap-2 rounded-control text-sm ${
+                  pages ? 'px-1 py-1.5' : 'justify-between px-3'
+                } focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${
                   number === slide
                     ? 'bg-subtle-strong font-semibold text-fg'
                     : 'text-fg-muted hover:bg-subtle'
                 }`}
               >
-                {t('documentTranslation.review.slide', { number })}
+                {pages ? (
+                  <>
+                    <span className="w-4 shrink-0 text-end text-xs">{number}</span>
+                    <span
+                      className={`shrink-0 ring-1 ${number === slide ? 'ring-2 ring-primary' : 'ring-line-control'}`}
+                    >
+                      <PageCanvas
+                        document={pages.document}
+                        page={number}
+                        width={THUMB_WIDTH_PX}
+                        ratio={pages.ratio}
+                      />
+                    </span>
+                  </>
+                ) : (
+                  t('documentTranslation.review.slide', { number })
+                )}
                 {openCounts.has(number) && (
-                  <Badge tone="warning" icon={<Icon name="exclamation-triangle" size="xs" />}>
-                    {openCounts.get(number)}
-                  </Badge>
+                  // The colour of a badge lets a dark page shine through, and so a picture too.
+                  <span className={pages ? 'absolute end-2 top-2.5 rounded-full bg-surface' : ''}>
+                    <Badge tone="warning" icon={<Icon name="exclamation-triangle" size="xs" />}>
+                      {openCounts.get(number)}
+                    </Badge>
+                  </span>
                 )}
               </button>
             </li>

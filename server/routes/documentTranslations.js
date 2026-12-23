@@ -15,6 +15,7 @@
  *   GET    /api/document-translations/{id}/segments                the texts beside their translations
  *   PATCH  /api/document-translations/{id}/segments/{segmentId}    change a text, or mark it as checked
  *   GET    /api/document-translations/{id}/result                  the translated file
+ *   GET    /api/document-translations/{id}/preview                 the original or the translated file as PDF, to look at
  *
  * Signed-in people only, behind the feature `documentTranslation`. A
  * translation belongs to one person: for everybody else, admins included, it
@@ -67,6 +68,8 @@ const editSchema = z
     message: 'Send a text, or whether it is checked'
   });
 
+const previewSchema = z.object({ side: z.enum(['original', 'translation']) }).strict();
+
 function parsed(schema, body) {
   const result = schema.safeParse(body ?? {});
   if (result.success) return result.data;
@@ -112,6 +115,8 @@ function viewOf(record) {
     counts: record.counts ?? null,
     // The file lags behind the texts until it is written again.
     isBuilt: record.status === 'done' && record.builtRevision === record.revision,
+    // Counts the changes of the texts: a preview of another number shows older ones.
+    revision: record.revision ?? null,
     createdAt,
     updatedAt,
     finishedAt: finishedAt ?? null,
@@ -393,5 +398,30 @@ export default function registerDocumentTranslationRoutes(
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return res.send(data);
+  });
+
+  /**
+   * @swagger
+   * /api/document-translations/{id}/preview:
+   *   get:
+   *     summary: The original or the translated file as PDF, one page per slide
+   *     description: Only to look at. Needs an installed PDF conversion integration.
+   *     tags: [Document translations]
+   *     parameters:
+   *       - { in: query, name: side, required: true, schema: { type: string, enum: [original, translation] } }
+   *     responses:
+   *       200: { description: The PDF }
+   *       409: { description: The translation is not finished }
+   *       502: { description: The file could not be converted }
+   *       503: { description: No service converts files to PDF, or it is busy }
+   */
+  app.get(path('/:id/preview'), guards, async (req, res) => {
+    const { side } = parsed(previewSchema, req.query);
+    const pdf = await service.pages(req.user, req.params.id, side);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.send(pdf);
   });
 }

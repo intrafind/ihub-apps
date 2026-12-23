@@ -15,16 +15,18 @@ import {
   DEFAULT_MAX_FILE_SIZE_MB,
   DEFAULT_MAX_WORDS,
   DEFAULT_TARGET_LANGUAGES,
+  TRANSLATION_FORMATS,
   isActiveTranslation,
   isOpenFinding
 } from '../../../shared/documentTranslation/translation.js';
 import { canUserAccessResource } from '../../utils/authorization.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { estimateTokens } from '../../../shared/tokenEstimator.js';
+import { convertToPdf } from '../pdfConversion/pdfConversion.js';
 import { personPrincipalRefOf } from '../run/jobs/JobStore.js';
 import { TRANSLATION_SOURCE } from '../run/jobs/recipes.js';
 import { rejectionOf, warningsOf } from './checks.js';
-import { buildDocument, readDocument } from './documentEngine.js';
+import { buildDocument, copyForPictures, readDocument } from './documentEngine.js';
 import { TranslationError } from './errors.js';
 import { STEP_APP_ID } from '../run/assemble/fromStep.js';
 import { getTranslationRepository, TRANSLATION_FILES } from './TranslationRepository.js';
@@ -65,8 +67,8 @@ export const targetLanguagesOf = app =>
 
 export class TranslationService {
   /** @param {Object} [deps] - For tests. */
-  constructor({ repository, executor, llmClient } = {}) {
-    this.deps = { repository, executor, llmClient };
+  constructor({ repository, executor, llmClient, toPdf = convertToPdf } = {}) {
+    this.deps = { repository, executor, llmClient, toPdf };
   }
 
   get repository() {
@@ -336,6 +338,7 @@ export class TranslationService {
         id: segment.id,
         slide: segment.slide,
         kind: segment.kind ?? null,
+        box: segment.box ?? null,
         source: segment.source,
         text: texts.translations[segment.id] ?? segment.source,
         findings: findings.get(segment.id) || [],
@@ -446,6 +449,54 @@ export class TranslationService {
     const data = await this.repository.readFile(id, TRANSLATION_FILES.result);
     if (!data) throw notFound();
     return { name: resultNameOf(record), data, format: record.format };
+  }
+
+  /**
+   * The original or the translated file as PDF, one page per slide. It is
+   * made when somebody first looks at it, and again after a text changed.
+   *
+   * @param {Object} user
+   * @param {string} id
+   * @param {'original'|'translation'} side
+   * @returns {Promise<Buffer>}
+   * @throws {ServiceError} `PDF_CONVERSION_UNAVAILABLE` without a service that converts, and what
+   *   `convertToPdf` throws. The translation itself does not depend on any of it.
+   */
+  async pages(user, id, side) {
+    const [source, target] =
+      side === 'original'
+        ? [TRANSLATION_FILES.original, TRANSLATION_FILES.originalPages]
+        : [TRANSLATION_FILES.result, TRANSLATION_FILES.resultPages];
+    const current = () => (side === 'original' ? this.get(user, id) : this.ensureBuilt(user, id));
+    // The original never changes.
+    const revisionOf = record => (side === 'original' ? 0 : record.builtRevision);
+    const stored = async record =>
+      record.pages?.[side] === revisionOf(record) ? this.repository.readFile(id, target) : null;
+
+    const existing = await stored(await current());
+    if (existing) return existing;
+    return this.repository.withPages(id, side, async () => {
+      const record = await current();
+      const made = await stored(record);
+      if (made) return made;
+      const file = await this.repository.readFile(id, source);
+      if (!file) throw notFound();
+      const copy = await copyForPictures(record.format, file).catch(error => {
+        throw asServiceError(error);
+      });
+      const mimeType = TRANSLATION_FORMATS[record.format];
+      const pdf = await this.deps.toPdf(copy, { mimeType }, { user });
+      await this.repository.update(
+        id,
+        // Written again meanwhile: these pages are answered once, and not kept.
+        now =>
+          revisionOf(now) === revisionOf(record)
+            ? { pages: { ...now.pages, [side]: revisionOf(record) } }
+            : null,
+        { [target]: pdf }
+      );
+      return pdf;
+    });
   }
 }
 
