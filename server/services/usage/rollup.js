@@ -7,16 +7,24 @@
  * usageQuery.js.
  *
  * A rollup holds totals, 24 hourly buckets (UTC), and one entry per user,
- * group, app, model, provider and surface. Each entry carries requests,
+ * group, app, model, provider, surface and agent. Each entry carries requests,
  * tokens by kind, errors, tool calls, the time it was last used, latency as
  * a sum/count plus a fixed-bucket histogram (enough for p50/p95 without raw
  * data), and — except per model — the same counters per model for
- * drill-down rows. Rollups of any number of days merge into one.
+ * drill-down rows. For each agent it also counts the runs that ended, by how
+ * and why, and the approvals a person refused (`agentRuns`). Rollups of any
+ * number of days merge into one.
  *
  * @module services/usage/rollup
  */
 
-export const ROLLUP_VERSION = 2;
+export const ROLLUP_VERSION = 3;
+
+/**
+ * Whether a stored rollup can be read. One of version 2 has everything but the
+ * figures per agent; it stays as it is once the records of its day are gone.
+ */
+export const isReadableRollup = rollup => rollup?.v === ROLLUP_VERSION || rollup?.v === 2;
 
 /** Upper bounds (ms) of the latency histogram buckets; the last is open. */
 export const LATENCY_BUCKETS_MS = Object.freeze([
@@ -40,7 +48,8 @@ export const DIMENSIONS = Object.freeze({
   app: 'app',
   model: 'model',
   provider: 'prov',
-  surface: 'surf'
+  surface: 'surf',
+  agent: 'agt'
 });
 
 const DIM_KEYS = Object.keys(DIMENSIONS);
@@ -74,6 +83,7 @@ export function emptyStats() {
   return {
     ...emptyCounters(),
     estimated: 0,
+    backupCalls: 0,
     latencySum: 0,
     latencyCount: 0,
     latencyHist: LATENCY_BUCKETS_MS.map(() => 0),
@@ -109,6 +119,7 @@ function latencyBucket(ms) {
 function addEvent(stats, event, counters = eventCounters(event)) {
   addCounters(stats, counters);
   if (event.src === 'estimate') stats.estimated += 1;
+  if (event.bk === 1) stats.backupCalls += 1;
   // Calls refused before they reached the model (a usage limit, a guardrail on
   // the message) took no model time and would pull the latency down.
   const neverSent =
@@ -130,6 +141,7 @@ export function mergeStats(target, source) {
   if (!source) return target;
   addCounters(target, source);
   target.estimated += source.estimated || 0;
+  target.backupCalls += source.backupCalls || 0;
   target.latencySum += source.latencySum || 0;
   target.latencyCount += source.latencyCount || 0;
   target.ttftSum += source.ttftSum || 0;
@@ -139,6 +151,16 @@ export function mergeStats(target, source) {
   });
   if (source.lastTs && (!target.lastTs || source.lastTs > target.lastTs)) {
     target.lastTs = source.lastTs;
+  }
+  return target;
+}
+
+/** Merge an entry of a dimension, with its rows per model, into another. */
+export function mergeEntries(target, source) {
+  mergeStats(target, source);
+  for (const [model, sub] of Object.entries(source?.models || {})) {
+    if (UNSAFE.has(model) || !target.models) continue;
+    addCounters(target.models[model] || (target.models[model] = emptyCounters()), sub);
   }
   return target;
 }
@@ -180,6 +202,7 @@ export function summarizeStats(stats) {
     errorRate: s.requests ? s.errors / s.requests : 0,
     toolCalls: s.toolCalls,
     estimated: s.estimated,
+    backupCalls: s.backupCalls || 0,
     cacheHitRate: s.promptTokens ? s.cacheReadTokens / s.promptTokens : 0,
     latencyAvg: s.latencyCount ? Math.round(s.latencySum / s.latencyCount) : null,
     latencyP50: percentileFromHist(s.latencyHist, 0.5),
@@ -195,7 +218,8 @@ function emptyFeedback() {
     ratings: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
     byUser: {},
     byApp: {},
-    byModel: {}
+    byModel: {},
+    byAgent: {}
   };
 }
 
@@ -215,6 +239,41 @@ function addRating(map, key, rk) {
   map[key][rk] += 1;
 }
 
+/**
+ * The runs of an agent that ended, and what a person refused it. `tokens` are
+ * those of the days with a run that ended: what tokens per run is worked out
+ * from, since days before runs were counted have tokens only.
+ */
+export const emptyAgentRuns = () => ({ runs: 0, rejected: 0, tokens: 0, byEnd: {}, byCause: {} });
+
+function addCount(map, key, n = 1) {
+  if (key && !UNSAFE.has(key)) map[key] = (map[key] || 0) + n;
+}
+
+/** Merge the runs of an agent into another count. */
+export function mergeAgentRuns(target, source) {
+  target.runs += source?.runs || 0;
+  target.rejected += source?.rejected || 0;
+  target.tokens += source?.tokens || 0;
+  for (const map of ['byEnd', 'byCause']) {
+    for (const [key, n] of Object.entries(source?.[map] || {})) addCount(target[map], key, n);
+  }
+  return target;
+}
+
+/** Count an `agent_run` or `agent_rejection` record. */
+function addAgentEvent(agentRuns, event) {
+  if (typeof event.agt !== 'string' || !event.agt || UNSAFE.has(event.agt)) return;
+  const entry = agentRuns[event.agt] || (agentRuns[event.agt] = emptyAgentRuns());
+  if (event.type === 'agent_rejection') {
+    entry.rejected += 1;
+    return;
+  }
+  entry.runs += 1;
+  addCount(entry.byEnd, event.end);
+  addCount(entry.byCause, event.why);
+}
+
 /** Empty rollup. */
 export function emptyRollup(extra = {}) {
   return {
@@ -225,6 +284,7 @@ export function emptyRollup(extra = {}) {
     ...Object.fromEntries(DIM_KEYS.map(d => [dimField(d), {}])),
     byOutcome: {},
     byError: {},
+    agentRuns: {},
     feedback: emptyFeedback()
   };
 }
@@ -278,6 +338,11 @@ export function buildRollup(events, extra = {}) {
       addRating(fb.byUser, event.uid, rk);
       addRating(fb.byApp, event.app, rk);
       addRating(fb.byModel, event.model, rk);
+      addRating(fb.byAgent, event.agt, rk);
+      continue;
+    }
+    if (event.type === 'agent_run' || event.type === 'agent_rejection') {
+      addAgentEvent(rollup.agentRuns, event);
       continue;
     }
     if (event.type !== 'llm_call') continue;
@@ -313,6 +378,10 @@ export function buildRollup(events, extra = {}) {
       }
     }
   }
+  for (const [agent, runs] of Object.entries(rollup.agentRuns)) {
+    const used = rollup.byAgent[agent];
+    if (runs.runs > 0 && used) runs.tokens = used.promptTokens + used.completionTokens;
+  }
   return rollup;
 }
 
@@ -337,11 +406,7 @@ export function mergeRollups(rollups, extra = {}) {
           target = out[field][key] = emptyStats();
           if (dimension !== 'model') target.models = {};
         }
-        mergeStats(target, entry);
-        for (const [model, sub] of Object.entries(entry.models || {})) {
-          if (UNSAFE.has(model) || !target.models) continue;
-          addCounters(target.models[model] || (target.models[model] = emptyCounters()), sub);
-        }
+        mergeEntries(target, entry);
       }
     }
     for (const [st, n] of Object.entries(r.byOutcome || {})) {
@@ -355,11 +420,15 @@ export function mergeRollups(rollups, extra = {}) {
         if (!UNSAFE.has(p)) target.byProvider[p] = (target.byProvider[p] || 0) + n;
       }
     }
+    for (const [agent, runs] of Object.entries(r.agentRuns || {})) {
+      if (UNSAFE.has(agent)) continue;
+      mergeAgentRuns(out.agentRuns[agent] || (out.agentRuns[agent] = emptyAgentRuns()), runs);
+    }
     const fb = r.feedback;
     if (fb) {
       out.feedback.count += fb.count || 0;
       for (const k of [1, 2, 3, 4, 5]) out.feedback.ratings[k] += fb.ratings?.[k] || 0;
-      for (const map of ['byUser', 'byApp', 'byModel']) {
+      for (const map of ['byUser', 'byApp', 'byModel', 'byAgent']) {
         for (const [key, ratings] of Object.entries(fb[map] || {})) {
           if (UNSAFE.has(key)) continue;
           const target =

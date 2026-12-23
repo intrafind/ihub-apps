@@ -1244,6 +1244,7 @@ You can now see every agent of your installation, which agent a run belongs to, 
 
 - **Admin → Agents → Overview** lists provided, shared and private agents: owner, state, what each can reach, and the model. Agents without an owner come first.
 - **Needs attention** finds agents that fail repeatedly, go in circles, wait too long for a person, are blocked, or did not run as planned. iHub tells the person who can solve it, once per cause.
+- **Activity** shows for a period how the runs ended, why runs failed, and how many tokens each model and each agent used. Runs are counted from this version on.
 - The page of an agent has **Pause agent**, and **Withdraw** for the permission to act without asking.
 - **Model outages** counts the scheduled runs that failed because a model did not answer. One button starts those again that changed nothing.
 - **Admin → Runs** has a column and a filter **Agent**. The filter also finds the sub-agents an agent started.
@@ -1252,15 +1253,17 @@ You can now see every agent of your installation, which agent a run belongs to, 
 - A paused agent starts nothing until you resume it, and everyone who uses it sees your reason.
 - **What it changed** lists every action of an agent that may have changed something, for 12 months: when, where, for whom, and who allowed it. The list stays when the chat or the agent is deleted, and you can export it as CSV.
 
-You never see the instructions, memory or chats of an agent, and no figures of use for private agents. When an administrator reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
+You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When an administrator reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
 
 ![Admin → Agents with every agent](../../assets/screenshots/releases/admin-agents-overview.png)
 
 ![Agents that need attention, with the cause and who can solve it](../../assets/screenshots/releases/admin-agents-attention.png)
 
+![Agent activity: runs per day by how they ended](../../assets/screenshots/releases/admin-agents-activity.png)
+
 ![Admin → Runs with the agent of each run](../../assets/screenshots/releases/admin-runs-agent.png)
 
-**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [Find agents that need attention](../../agents.md#find-agents-that-need-attention) · [The Runs page](../../background-runs.md#the-runs-page) · [Start runs again after a model outage](../../agents.md#start-runs-again-after-a-model-outage) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed)
+**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [Find agents that need attention](../../agents.md#find-agents-that-need-attention) · [See what the agents did and what they used](../../agents.md#see-what-the-agents-did-and-what-they-used) · [The Runs page](../../background-runs.md#the-runs-page) · [Start runs again after a model outage](../../agents.md#start-runs-again-after-a-model-outage) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed)
 
 ## Scheduled Tasks Get Through a Model Outage
 

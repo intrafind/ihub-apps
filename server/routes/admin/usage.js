@@ -6,7 +6,7 @@
  * "today"; services/usage/usageQuery.js) and one range selector:
  *
  *   GET  /api/admin/usage/summary            — KPIs vs previous period, series, top models/apps
- *   GET  /api/admin/usage/breakdown          — rows per user|group|app|model|provider|surface
+ *   GET  /api/admin/usage/breakdown          — rows per user|group|app|model|provider|surface|agent
  *   GET  /api/admin/usage/reliability        — errors over time, by code/provider, latency
  *   GET  /api/admin/usage/feedback/summary   — ratings per user/app/model
  *   GET  /api/admin/usage/calls              — request log: call records, filtered, paged
@@ -62,6 +62,7 @@ function rangeParams(query) {
     surface: pick(query.surface),
     outcome: pick(query.outcome),
     origin: pick(query.origin),
+    agent: pick(query.agent),
     limit: pick(query.limit),
     cursor: pick(query.cursor),
     requestId: pick(query.requestId),
@@ -108,7 +109,11 @@ const CSV_COLUMNS = [
   ['origin', e => e.orig],
   ['agentId', e => e.agt],
   ['taskId', e => e.task],
-  ['trigger', e => e.trg]
+  ['trigger', e => e.trg],
+  ['backupModel', e => (e.bk === 1 ? 'yes' : null)],
+  // Of an `agent_run` record: how the run ended, and why it failed.
+  ['runEnd', e => e.end],
+  ['failureCategory', e => e.why]
 ];
 
 function csvRow(event) {
@@ -151,10 +156,13 @@ export default function registerAdminUsageRoutes(app) {
    * @swagger
    * /admin/usage/breakdown:
    *   get:
-   *     summary: Usage per user, group, app, model, provider or surface
+   *     summary: Usage per user, group, app, model, provider, surface or agent
+   *     description: |
+   *       With `dimension=agent` a row also has `name` and `kind`: `provided`, `shared` or
+   *       `private`. Private and deleted agents share the one row `private`, which has no name.
    *     tags: [Admin - Usage]
    *     parameters:
-   *       - { in: query, name: dimension, schema: { type: string, enum: [user, group, app, model, provider, surface] } }
+   *       - { in: query, name: dimension, schema: { type: string, enum: [user, group, app, model, provider, surface, agent] } }
    *       - { in: query, name: sort, schema: { type: string } }
    *       - { in: query, name: order, schema: { type: string, enum: [asc, desc] } }
    *       - { in: query, name: range, schema: { type: string } }
@@ -202,8 +210,8 @@ export default function registerAdminUsageRoutes(app) {
    *     description: |
    *       Call records of the range (metadata only: tokens, outcome, error code,
    *       latency, tool calls, where the call came from; never prompt or response
-   *       text), filtered by user, app, model, surface, outcome and origin. Page
-   *       with `cursor` (`nextCursor` of the previous page). Kept for
+   *       text), filtered by user, app, model, surface, outcome, origin and agent (a
+   *       provided or shared one). Page with `cursor` (`nextCursor` of the previous page). Kept for
    *       `usageTracking.eventRetentionDays`.
    *     tags: [Admin - Usage]
    *     parameters:
@@ -214,6 +222,7 @@ export default function registerAdminUsageRoutes(app) {
    *       - { in: query, name: surface, schema: { type: string, enum: [chat, agent, workflow, task, api, magic, system] } }
    *       - { in: query, name: outcome, schema: { type: string, enum: [ok, error, aborted, quota, rate_limited] } }
    *       - { in: query, name: origin, schema: { type: string, enum: [interactive, sub-agent, scheduled, trigger, follow-up] } }
+   *       - { in: query, name: agent, schema: { type: string } }
    *       - { in: query, name: limit, schema: { type: integer, maximum: 200 } }
    *       - { in: query, name: cursor, schema: { type: string } }
    *     responses:

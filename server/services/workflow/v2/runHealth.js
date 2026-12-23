@@ -17,6 +17,7 @@ import { isPlanWorkflowId } from '../../agents/planMode.js';
 import { isIdentityOfAgent } from '../../agents/runAgent.js';
 import { runAgentIdOf } from '../../agents/runAgentRef.js';
 import { getRunSummaryRepository } from '../../runtime/RunSummaryRepository.js';
+import { failureCategoryOf } from '../../run/failureCategory.js';
 import { runStateOf, NEEDS_ATTENTION } from '../../run/runState.js';
 import { TEST_RUN_SOURCE } from '../testRunSource.js';
 
@@ -31,46 +32,6 @@ export const WORKFLOW_STUCK_MS = 30 * 60_000;
 
 /** The days the health of a workflow covers. */
 export const HEALTH_DAYS = 30;
-
-/**
- * The categories a failure is sorted into: a closed set, so the admin page
- * has a word for each and an unknown code never reaches it as text.
- */
-export const FAILURE_CATEGORIES = Object.freeze([
-  'input',
-  'model',
-  'tool',
-  'limit',
-  'server',
-  'needs_attention',
-  'step'
-]);
-
-/**
- * The category of a failure code.
- *
- * - `input`: a file, project, search or document it was given could not be read;
- * - `model`: the model or its provider refused or failed;
- * - `tool`: a tool or a connected system failed;
- * - `limit`: a limit, a budget or a time limit was reached;
- * - `server`: the server stopped or lost the run;
- * - `needs_attention`: a step may have taken effect before the server stopped;
- * - `step`: any other failure of a step.
- *
- * @param {string|null} code
- * @returns {string|null} null for a run that did not fail with a code
- */
-export function failureCategoryOf(code) {
-  if (typeof code !== 'string' || code === '') return null;
-  const c = code.toUpperCase();
-  if (c === 'UNKNOWN_OUTCOME') return 'needs_attention';
-  if (/^(SOURCE_|INPUT_|MISSING_INPUT|VALIDATION_FAILED|INVALID_INPUT)/.test(c)) return 'input';
-  if (/(LEASE_LOST|EXECUTION_GONE|INTERRUPTED|PICKUP_LIMIT|RUN_CRASHED)/.test(c)) return 'server';
-  if (/(BUDGET|LIMIT|TIMEOUT|TIMED_OUT|TOO_MANY|QUOTA)/.test(c)) return 'limit';
-  if (/(MODEL|LLM|PROVIDER|CONTEXT_LENGTH|CONTENT_FILTER)/.test(c)) return 'model';
-  if (/(TOOL|INTEGRATION|CONNECTOR|MCP)/.test(c)) return 'tool';
-  return 'step';
-}
 
 /** Whether a run summary is the run of a sub-agent. */
 export function isSubAgentSummary(summary) {

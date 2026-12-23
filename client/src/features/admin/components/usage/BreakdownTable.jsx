@@ -22,7 +22,7 @@ const TH =
 const TD = 'px-3 py-2 text-sm tabular-nums text-gray-700 dark:text-gray-300 whitespace-nowrap';
 
 /**
- * Usage per user, group, app, model, provider or surface: sortable columns
+ * Usage per user, group, app, model, provider, surface or agent: sortable columns
  * (sort kept in the URL), rows that expand into per-model sub-rows, CSV of
  * the table and the raw records of the range.
  */
@@ -46,10 +46,15 @@ export default function BreakdownTable({ state }) {
     app: t('admin.usage.reports.dim.app', 'App'),
     model: t('admin.usage.reports.dim.model', 'Model'),
     provider: t('admin.usage.reports.dim.provider', 'Provider'),
-    surface: t('admin.usage.reports.dim.surface', 'Surface')
+    surface: t('admin.usage.reports.dim.surface', 'Surface'),
+    agent: t('admin.usage.reports.dim.agent', 'Agent')
   };
   const surfaceLabel = key => t(`admin.usage.reports.surface.${key}`, key);
-  const labelOf = key => (state.dim === 'surface' ? surfaceLabel(key) : key);
+  const labelOf = row => {
+    if (state.dim === 'surface') return surfaceLabel(row.key);
+    if (state.dim !== 'agent') return row.key;
+    return row.name || t('admin.agents.activity.unnamed');
+  };
 
   const columns = [
     ['key', dimLabels[state.dim]],
@@ -69,10 +74,11 @@ export default function BreakdownTable({ state }) {
   };
 
   const exportCsv = () => {
+    const nameOf = row => (state.dim === 'agent' ? labelOf(row) : row.key);
     const rows = [];
     for (const r of data?.rows || []) {
       rows.push([
-        r.key,
+        nameOf(r),
         '',
         r.requests,
         r.promptTokens,
@@ -86,7 +92,7 @@ export default function BreakdownTable({ state }) {
       ]);
       for (const m of r.models || []) {
         rows.push([
-          r.key,
+          nameOf(r),
           m.key,
           m.requests,
           m.promptTokens,
@@ -246,7 +252,7 @@ export default function BreakdownTable({ state }) {
                           className={`${TD} max-w-xs truncate font-medium text-gray-900 dark:text-gray-100`}
                           title={row.key}
                         >
-                          {labelOf(row.key)}
+                          {labelOf(row)}
                         </td>
                         <td className={TD}>{formatNumber(row.requests, lang)}</td>
                         <td className={TD}>{formatNumber(row.promptTokens, lang)}</td>

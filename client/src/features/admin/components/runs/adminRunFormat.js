@@ -106,6 +106,13 @@ export function failureCategoryLabel(t, category) {
       );
     case 'model':
       return t('admin.runs.failure.model', 'The AI model failed or refused');
+    case 'model_unavailable':
+      return t(
+        'admin.runs.failure.model_unavailable',
+        'The AI model was overloaded or could not be reached'
+      );
+    case 'no_access':
+      return t('admin.runs.failure.no_access', 'A right or a sign-in was missing');
     case 'tool':
       return t('admin.runs.failure.tool', 'A tool or a connected system failed');
     case 'limit':

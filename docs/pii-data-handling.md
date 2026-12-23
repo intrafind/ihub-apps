@@ -170,6 +170,12 @@ ratings are written as `type: "feedback"` records with the rating.
 
 Calls without a user (system work) have no `uid`.
 
+Two more records count what agents did: `agent_run` (a run ended, with how it ended and the kind of
+a failure) and `agent_rejection` (a person refused an approval). They hold the agent (`agt`) and
+nothing about a person, a chat or a run. `agt` is a fingerprint, `agt_<sha256(agentId + pepper)>`,
+except in `identified` mode. Reports name provided and shared agents only. The agents that people keep
+for themselves, and deleted ones, are one figure without a name.
+
 Daily and monthly rollups (`contents/data/usage-daily/YYYY-MM-DD.json`,
 `contents/data/usage-monthly/YYYY-MM.json`) are aggregated counters. Their
 per-user and per-group entries are keyed by the same `uid` and group names as

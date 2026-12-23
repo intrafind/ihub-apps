@@ -203,6 +203,8 @@ export function failoverCandidates({
  *   model taking over must be cleared for (an approval covers its own model only)
  * @param {boolean} [input.autoForChat] - The person chose "every time in this
  *   chat": where the app asks, this chat's turns switch on their own
+ * @param {string|null} [input.requested] - The model `model` already stands in for (an
+ *   offer the person accepted)
  * @param {(info: {from: Object, to: Object, reason: string, mode: string}) => void} [input.onSwitch]
  *   Called once the model that took over starts answering
  * @returns {Object|null}
@@ -218,6 +220,7 @@ export function buildFailoverPlan({
   askOnly = false,
   level = null,
   autoForChat = false,
+  requested = null,
   onSwitch = null
 }) {
   if (!model) return null;
@@ -236,6 +239,8 @@ export function buildFailoverPlan({
   const plan = {
     mode,
     current: null,
+    /** The id of the model the person or the app chose. */
+    original: requested || model.id,
     answerStarted: false,
     needs,
     maxWaitMs: (policy?.failover?.maxWaitSeconds ?? 20) * 1000,

@@ -577,8 +577,8 @@ Select an agent to open its page. There you see what it can reach, how it starts
 Only the owner can give it again; for a provided agent, an administrator.
 
 **What you never see:** the description, goal, instructions, memory, lessons and chats of an agent
-that somebody made. For private agents you also see no figures of use. People read in the form of
-their agent what administrators see.
+that somebody made. Private agents have no figures of use of their own, only one sum. People read in
+the form of their agent what administrators see.
 
 > **Before you switch on agents:** a list of all agents says who works with which systems. In some
 > countries this needs the agreement of the works council or a data protection check.
@@ -657,6 +657,41 @@ and `POST /api/admin/agent-outages/{outageId}/_restart` starts the runs. The aud
 
 What happens before a run fails: see
 [When the model does not answer](scheduled-tasks.md#when-the-model-does-not-answer).
+
+### See what the agents did and what they used
+
+**Admin → Agents → Activity** answers three questions for a period you choose: how did the runs end,
+why did runs fail, and which agents and models use the most tokens.
+
+![Runs per day by how they ended, with the totals above](assets/screenshots/agents-activity.png)
+
+| Part of the page | What it says |
+| --- | --- |
+| **Runs per day** | How each run ended. Tasks that people hand to an agent, scheduled runs and chats count alike |
+| **What people did** | Approvals they refused, runs they stopped and bad ratings (1 or 2 stars, or a thumbs down) |
+| **Why runs failed** | One of nine causes, for example that the model could not be reached or that a right was missing |
+| **Tokens by model** | The tokens of all agents, by the model that answered |
+| **Tokens by agent** | Models, tokens, tokens per run and the change to the period before |
+
+- **Reported done** is what an agent says about its own work. Nobody checked it. Compare it with **What
+  people did** before you rely on it.
+- **Needed a person** means that the run ended because it could not go on without help.
+- **Stopped, or went on in a new run** also counts a goal that reached a limit and continued.
+- **Limit of its identity** shows how much of its [usage limit](usage-limits.md) an agent with an
+  identity of its own has used.
+
+**Private agents have no figures of their own.** Private and deleted agents share one row without a
+name. If your installation has only one private agent, this row is the use of that agent.
+
+The page of a provided or shared agent shows the same figures under **Last 30 days**, and how often a
+backup model answered. The figures come from the [usage records](usage-reporting.md), so
+**Admin → Usage Reports** shows the same tokens. With **Usage tracking** off, nothing new is counted.
+
+Runs are counted from the version that brought this page. Older runs do not appear.
+
+`GET /api/admin/agent-activity` returns the figures. `range` works as in the
+[usage API](usage-reporting.md#api) and is 30 days without a value. `agent` selects one provided or
+shared agent.
 
 ### Pause one agent
 

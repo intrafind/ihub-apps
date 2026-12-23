@@ -6,7 +6,8 @@
  * `LLMClient` for every surface. Pure functions only — the identity and I/O
  * live in usageRecorder.js.
  *
- * Keys: `v` schema version, `ts` end time, `type` (`llm_call` | `feedback`),
+ * Keys: `v` schema version, `ts` end time, `type` (`llm_call` | `feedback` |
+ * `agent_run` | `agent_rejection`),
  * `surf` surface, `uid` user (by tracking mode), `grp` groups at call time,
  * `app`, `model`, `prov`, `cid` conversation / run, `rid` request id,
  * `pt`/`ct` prompt/completion tokens (`pt` includes cached tokens),
@@ -16,12 +17,19 @@
  * `orig` where the work came from (`interactive`, `sub-agent`, `scheduled`,
  * `trigger`, `follow-up`; `usage/usageAttribution.js`), `agt` the agent,
  * `task` the scheduled task, `trg` what started a scheduled run (`schedule`,
- * `manual`, `catch-up`). The last four are left out where they do not apply
- * and on records written before they existed.
+ * `manual`, `catch-up`), `bk` 1 when a backup model answered. The last five
+ * are left out where they do not apply and on records written before they
+ * existed.
+ *
+ * `agent_run` is a run of an agent that ended: `agt`, `end` (how, {@link
+ * AGENT_RUN_ENDS}) and `why` (the category of a failure). `agent_rejection` is
+ * an approval an agent asked for and a person refused: `agt`. Both name no
+ * person, run or task.
  *
  * @module services/usage/callRecord
  */
 
+import { FAILURE_CATEGORIES } from '../run/failureCategory.js';
 import { USAGE_ORIGINS, USAGE_TRIGGERS } from './usageAttribution.js';
 
 export { USAGE_ORIGINS, USAGE_TRIGGERS };
@@ -54,6 +62,20 @@ export const OUTCOMES = Object.freeze([
   'quota',
   'rate_limited',
   'blocked'
+]);
+
+/**
+ * How a run of an agent ended: the agent says it is done, or that nothing was
+ * to do; it needs a person; it failed; a person stopped it; it reached a limit
+ * and its goal went on in a new run.
+ */
+export const AGENT_RUN_ENDS = Object.freeze([
+  'done',
+  'nothing',
+  'person',
+  'failed',
+  'stopped',
+  'continued'
 ]);
 
 /** The actions a call record's `gr.a` can name. */
@@ -160,6 +182,7 @@ function count(value) {
  * @param {string|null} [call.agentId] - already resolved for the tracking mode
  * @param {string|null} [call.taskId] - already resolved for the tracking mode
  * @param {string} [call.trigger] - one of {@link USAGE_TRIGGERS}
+ * @param {boolean} [call.backup] - a backup answered in place of the chosen model
  * @param {{c: number, h: number, a: string}|null} [call.guardrail] - content guardrails of the call
  * @returns {Object}
  */
@@ -202,6 +225,7 @@ export function buildCallRecord(call) {
   if (call.agentId) record.agt = String(call.agentId);
   if (call.taskId) record.task = String(call.taskId);
   if (USAGE_TRIGGERS.includes(call.trigger)) record.trg = call.trigger;
+  if (call.backup === true) record.bk = 1;
   // Content guardrails of the call: checked, with findings, strongest action.
   const gr = call.guardrail;
   if (gr && count(gr.c) > 0) {
@@ -217,7 +241,8 @@ export function buildCallRecord(call) {
 /**
  * Build one `feedback` record.
  * @param {{uid: string|null, groups?: string[], appId?: string, modelId?: string,
- *   conversationId?: string, messageKey?: string, rating: number|string}} fb
+ *   conversationId?: string, messageKey?: string, agentId?: string|null,
+ *   rating: number|string}} fb - `agentId` already resolved for the tracking mode
  * @returns {Object}
  */
 export function buildFeedbackRecord(fb) {
@@ -235,6 +260,41 @@ export function buildFeedbackRecord(fb) {
   // The rated message (a hash of chat and message id): a later rating of the
   // same message replaces this one in the reports (rollup.js).
   if (fb.messageKey) record.mk = String(fb.messageKey);
+  if (fb.agentId) record.agt = String(fb.agentId);
   record.rating = fb.rating;
   return record;
+}
+
+/**
+ * Build the record of a run of an agent that ended.
+ * @param {{ts?: string, agentId: string, end: string, cause?: string|null}} run - `agentId`
+ *   already resolved for the tracking mode
+ * @returns {Object}
+ */
+export function buildAgentRunRecord(run) {
+  const record = {
+    v: USAGE_SCHEMA_VERSION,
+    ts: run.ts || new Date().toISOString(),
+    type: 'agent_run',
+    agt: String(run.agentId),
+    end: AGENT_RUN_ENDS.includes(run.end) ? run.end : 'failed'
+  };
+  if (record.end === 'failed') {
+    record.why = FAILURE_CATEGORIES.includes(run.cause) ? run.cause : 'step';
+  }
+  return record;
+}
+
+/**
+ * Build the record of an approval of an agent that a person refused.
+ * @param {{ts?: string, agentId: string}} rejection
+ * @returns {Object}
+ */
+export function buildAgentRejectionRecord(rejection) {
+  return {
+    v: USAGE_SCHEMA_VERSION,
+    ts: rejection.ts || new Date().toISOString(),
+    type: 'agent_rejection',
+    agt: String(rejection.agentId)
+  };
 }

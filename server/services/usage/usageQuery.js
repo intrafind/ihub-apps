@@ -27,6 +27,9 @@ import {
   lightCounters,
   countersOf,
   dimField,
+  emptyRollup,
+  emptyStats,
+  mergeEntries,
   DIMENSIONS
 } from './rollup.js';
 
@@ -149,7 +152,8 @@ export function clearUsageQueryCache() {
   resultCache.clear();
 }
 
-async function cachedResult(key, compute, now = Date.now()) {
+/** The answer to a query, kept for {@link CACHE_TTL_MS}. */
+export async function cachedResult(key, compute, now = Date.now()) {
   const hit = resultCache.get(key);
   if (hit && now - hit.at < CACHE_TTL_MS) return hit.value;
   const value = await compute();
@@ -188,9 +192,12 @@ export async function getDayRollup(date) {
 /**
  * The rollup and the time series of a window.
  * @param {{from: number, to: number, granularity: 'hour'|'day'}} window
+ * @param {(rollup: Object) => Object} [pointOf] - More fields for a point of the series, from
+ *   the rollup of its hour or day
  * @returns {Promise<{rollup: Object, series: Object[]}>}
  */
-export async function computeWindow({ from, to, granularity }) {
+export async function computeWindow({ from, to, granularity }, pointOf = null) {
+  const extra = rollup => (pointOf ? pointOf(rollup || emptyRollup()) : {});
   const days = daysBetween(utcDay(from), utcDay(to));
   if (granularity === 'hour') {
     const fromIso = new Date(from).toISOString();
@@ -208,7 +215,12 @@ export async function computeWindow({ from, to, granularity }) {
     const series = [];
     for (let t = Math.floor(from / HOUR_MS) * HOUR_MS; t <= to; t += HOUR_MS) {
       const key = new Date(t).toISOString().slice(0, 13);
-      series.push({ t: `${key}:00:00.000Z`, ...countersOf(byHour.get(key) || []) });
+      const ofHour = byHour.get(key) || [];
+      series.push({
+        t: `${key}:00:00.000Z`,
+        ...countersOf(ofHour),
+        ...(pointOf ? extra(buildRollup(ofHour)) : {})
+      });
     }
     return { rollup: buildRollup(events), series };
   }
@@ -248,13 +260,14 @@ export async function computeWindow({ from, to, granularity }) {
       series.push({
         t: day,
         ...lightCounters(first ? monthly.totals : null),
+        ...extra(first ? monthly : null),
         ...(first ? { month: true } : {})
       });
       continue;
     }
     const rollup = byDay.get(day);
     if (rollup) rollups.push(rollup);
-    series.push({ t: day, ...lightCounters(rollup?.totals) });
+    series.push({ t: day, ...lightCounters(rollup?.totals), ...extra(rollup) });
   }
   return { rollup: mergeRollups(rollups), series };
 }
@@ -287,7 +300,7 @@ function activeUsers(rollup) {
   return Object.keys(rollup.byUser || {}).length;
 }
 
-function averageRating(ratings) {
+export function averageRating(ratings) {
   let n = 0;
   let sum = 0;
   for (const k of [1, 2, 3, 4, 5]) {
@@ -304,6 +317,18 @@ function kpis(rollup) {
     feedbackCount: rollup.feedback?.count || 0,
     averageRating: averageRating(rollup.feedback?.ratings)
   };
+}
+
+/**
+ * The rows of the breakdown per agent: provided and shared agents by name, all
+ * others in one row, so no private agent is told apart.
+ */
+function agentRowsOf(rollup, { fold, describe }) {
+  const byAgent = fold(rollup.byAgent, () => ({ ...emptyStats(), models: {} }), mergeEntries);
+  return rowsOf({ byAgent }, 'agent').map(row => {
+    const { name, kind } = describe(row.key);
+    return { ...row, name, kind };
+  });
 }
 
 function rowsOf(rollup, dimension) {
@@ -328,7 +353,7 @@ function topBy(rows, field, n = 5) {
   return [...rows].sort((a, b) => (b[field] || 0) - (a[field] || 0)).slice(0, n);
 }
 
-function windowInfo(resolved) {
+export function windowInfo(resolved) {
   return {
     range: resolved.range,
     granularity: resolved.granularity,
@@ -337,12 +362,12 @@ function windowInfo(resolved) {
   };
 }
 
-async function maybeFlush(resolved, now) {
-  // This worker's buffered records belong in a range that reaches now.
+/** Write this worker's records of a range that reaches now, so the answer has them. */
+export async function maybeFlush(resolved, now) {
   if (resolved.to >= now - DAY_MS) await flushQueue().catch(() => {});
 }
 
-function cacheKey(kind, resolved, extra = '') {
+export function cacheKey(kind, resolved, extra = '') {
   // The end of a range that reaches now moves every request; bucket it by the
   // cache lifetime so the requests of one window share a result.
   return `${kind}|${resolved.range}|${resolved.granularity}|${resolved.from}|${Math.floor(resolved.to / CACHE_TTL_MS)}|${extra}`;
@@ -399,12 +424,18 @@ export async function getUsageBreakdown(params, now = Date.now()) {
   const sort = SORTABLE.has(params.sort) ? params.sort : 'totalTokens';
   const order = params.order === 'asc' ? 'asc' : 'desc';
   const resolved = resolveRange(params, now);
+  // Read before the cache: an agent can become private while its figures are kept.
+  const names =
+    dimension === 'agent'
+      ? await (await import('../agents/agentUsageNames.js')).agentUsageNames()
+      : null;
   return cachedResult(
-    cacheKey('breakdown', resolved, `${dimension}|${sort}|${order}`),
+    cacheKey('breakdown', resolved, `${dimension}|${sort}|${order}|${names?.version || ''}`),
     async () => {
       await maybeFlush(resolved, now);
       const { rollup } = await computeWindow(resolved);
-      const rows = rowsOf(rollup, dimension).sort((a, b) => {
+      const unsorted = names ? agentRowsOf(rollup, names) : rowsOf(rollup, dimension);
+      const rows = unsorted.sort((a, b) => {
         const av = a[sort] ?? '';
         const bv = b[sort] ?? '';
         const cmp =

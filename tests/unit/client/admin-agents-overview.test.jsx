@@ -9,6 +9,7 @@ const mockApi = {
   fetchAllAgents: jest.fn(),
   fetchAgentOverview: jest.fn(),
   fetchAgentHealth: jest.fn(),
+  fetchAgentActivity: jest.fn(),
   fetchModelOutages: jest.fn(),
   restartModelOutage: jest.fn(),
   withdrawAgentConsent: jest.fn(),
@@ -97,6 +98,47 @@ const problem = (extra = {}) => ({
   ...extra
 });
 
+const ENDS = { done: 5, nothing: 1, person: 2, failed: 1, stopped: 1, continued: 0 };
+const activity = (extra = {}) => ({
+  range: '30d',
+  granularity: 'day',
+  from: '2026-12-01T00:00:00.000Z',
+  to: '2026-12-02T12:00:00.000Z',
+  generatedAt: '2026-12-02T12:00:00.000Z',
+  tracking: true,
+  runs: { total: 10, previous: 5, ends: ENDS },
+  series: [{ t: '2026-12-01', ends: ENDS }],
+  causes: [{ category: 'model_unavailable', count: 1 }],
+  signals: { rejectedApprovals: 3, stoppedRuns: 1, badRatings: 0, ratings: 0, averageRating: null },
+  tokens: { total: 9000, previous: 0, perRun: 700 },
+  models: [{ id: 'm', name: 'Main model', tokens: 9000, calls: 20 }],
+  agents: [
+    {
+      agent: { id: ID, name: 'Ticket helper', kind: 'shared' },
+      models: [{ id: 'm', name: 'Main model' }],
+      tokens: 7000,
+      previousTokens: 3500,
+      runs: 10,
+      tokensPerRun: 700,
+      calls: 15,
+      backupShare: 0.2,
+      limit: null
+    },
+    {
+      agent: { id: null, name: null, kind: 'private' },
+      models: [{ id: 'm', name: 'Main model' }],
+      tokens: 2000,
+      previousTokens: 0,
+      runs: 0,
+      tokensPerRun: null,
+      calls: 5,
+      backupShare: 0,
+      limit: null
+    }
+  ],
+  ...extra
+});
+
 const open = async path => {
   await act(async () =>
     render(
@@ -117,6 +159,7 @@ beforeEach(() => {
   mockApi.fetchProvidedAgents.mockResolvedValue([]);
   mockApi.fetchAgentHealth.mockResolvedValue({ items: [], nextCursor: null, figures: FIGURES });
   mockApi.fetchModelOutages.mockResolvedValue({ items: [], nextCursor: null });
+  mockApi.fetchAgentActivity.mockResolvedValue(activity());
 });
 
 test('lists every agent with its owner, state and reach', async () => {
@@ -179,6 +222,7 @@ test('shows no use of a private agent, and offers no edit', async () => {
   mockApi.fetchAgentOverview.mockResolvedValue(page({ kind: 'private', consent: null }));
   await open(`/admin/agents/${ID}`);
   expect(screen.getByText('Not shown for private agents')).toBeTruthy();
+  expect(mockApi.fetchAgentActivity).not.toHaveBeenCalled();
   expect(screen.queryByRole('link', { name: 'Runs of this agent' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Pause agent' })).toBeTruthy();
@@ -256,4 +300,52 @@ test('says nothing about outages when there was none', async () => {
   mockApi.fetchAllAgents.mockResolvedValue({ items: [], nextCursor: null, counts: COUNTS });
   await open('/admin/agents');
   expect(screen.queryByTestId('model-outages')).toBeNull();
+});
+
+test('shows how runs ended, why they failed and who used the tokens', async () => {
+  await open('/admin/agents?tab=activity');
+  expect(mockApi.fetchAgentActivity).toHaveBeenLastCalledWith(
+    expect.objectContaining({ range: '30d', lang: 'en' })
+  );
+  expect(screen.getByTestId('activity-runs').textContent).toContain('10');
+  // "Done" counts the runs that found nothing to do.
+  expect(screen.getByTestId('activity-done').textContent).toContain('60%');
+  expect(screen.getByTestId('activity-causes').textContent).toContain('could not be reached');
+  expect(screen.getByTestId('signals').textContent).toContain('3 approvals');
+  const agents = within(screen.getByTestId('activity-agents'));
+  expect(agents.getByRole('link', { name: 'Ticket helper' }).getAttribute('href')).toBe(
+    `/admin/agents/${ID}`
+  );
+  expect(agents.getByText('+100%')).toBeTruthy();
+  // The private agents are one row, without a link.
+  expect(agents.getByText('Private and deleted agents, together').closest('a')).toBeNull();
+});
+
+test('says so when no agent ran, and when the use is not recorded', async () => {
+  const none = { done: 0, nothing: 0, person: 0, failed: 0, stopped: 0, continued: 0 };
+  mockApi.fetchAgentActivity.mockResolvedValue(
+    activity({
+      tracking: false,
+      runs: { total: 0, previous: 0, ends: none },
+      tokens: { total: 0, previous: 0, perRun: null },
+      series: [],
+      models: [],
+      agents: []
+    })
+  );
+  await open('/admin/agents?tab=activity');
+  expect(screen.getByText('No agent ran in this period')).toBeTruthy();
+  expect(screen.getByText(/^Usage tracking is switched off/)).toBeTruthy();
+  expect(screen.queryByTestId('activity-agents')).toBeNull();
+});
+
+test('shows the last 30 days on the page of one agent', async () => {
+  mockApi.fetchAgentOverview.mockResolvedValue(page());
+  await open(`/admin/agents/${ID}`);
+  expect(mockApi.fetchAgentActivity).toHaveBeenLastCalledWith(
+    expect.objectContaining({ agent: ID, range: '30d' })
+  );
+  expect(screen.getByRole('heading', { name: 'Last 30 days' })).toBeTruthy();
+  expect(screen.getByText(/^10: 6 reported done/)).toBeTruthy();
+  expect(screen.getByText(/7K · \+100%/)).toBeTruthy();
 });

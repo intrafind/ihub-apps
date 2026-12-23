@@ -238,7 +238,7 @@ function CallDrawer({ call, onClose, onShowGuardrails }) {
 
 /**
  * Request log: individual model calls of the range, newest first, filtered
- * by user, app, model, surface, outcome and origin (filters kept in the URL).
+ * by user, app, model, agent, surface, outcome and origin (filters kept in the URL).
  */
 export default function RequestLog({ state }) {
   const { t, i18n } = useTranslation();
@@ -309,6 +309,7 @@ export default function RequestLog({ state }) {
                   f_surface: null,
                   f_outcome: null,
                   f_origin: null,
+                  f_agent: null,
                   f_request: null
                 });
               }}
@@ -335,6 +336,12 @@ export default function RequestLog({ state }) {
             label={t('admin.usage.reports.dim.model', 'Model')}
             value={filters.model}
             onChange={v => setFilter('model', v)}
+            resetToken={clearCount}
+          />
+          <FilterInput
+            label={t('admin.usage.reports.calls.agentId', 'Agent id')}
+            value={filters.agent || ''}
+            onChange={v => setFilter('agent', v)}
             resetToken={clearCount}
           />
           <FilterInput

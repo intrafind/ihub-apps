@@ -3,7 +3,8 @@
 
 /**
  * Writes usage records: one `llm_call` per model call (called by `LLMClient`
- * for every surface) and one `feedback` per rating. Applies the tracking
+ * for every surface), one `feedback` per rating, and for an agent one
+ * `agent_run` per run that ended and one `agent_rejection` per refused approval. Applies the tracking
  * switch and mode — who `uid` and `cid` name — and never throws.
  *
  * Tracking modes:
@@ -30,7 +31,13 @@ import { fingerprint, fingerprintConversation, fingerprintRunId } from '../UserF
 import { appendUsageRecord } from '../UsageEventLog.js';
 import { noteCallTokens } from '../chat/chatTokenUsage.js';
 import { quotaUserKey, recordModelUsage } from '../quota/quotaService.js';
-import { buildCallRecord, buildFeedbackRecord, reportGroupsOf } from './callRecord.js';
+import {
+  buildAgentRejectionRecord,
+  buildAgentRunRecord,
+  buildCallRecord,
+  buildFeedbackRecord,
+  reportGroupsOf
+} from './callRecord.js';
 
 const TRACKING_MODES = ['anonymous', 'pseudonymous', 'identified'];
 
@@ -152,7 +159,8 @@ export async function recordLlmCall(call) {
  * Record one feedback rating. Never throws.
  *
  * @param {{user: Object|null, appId?: string, modelId?: string,
- *   conversationId?: string, messageId?: string, rating: number|string}} fb
+ *   conversationId?: string, messageId?: string, agentId?: string|null,
+ *   rating: number|string}} fb
  * @returns {Promise<Object|null>}
  */
 export async function recordFeedback(fb) {
@@ -180,7 +188,8 @@ export async function recordFeedback(fb) {
       uid,
       conversationId: cid,
       messageKey,
-      groups: reportGroupsOf(fb.user)
+      groups: reportGroupsOf(fb.user),
+      agentId: (await resolveRunIds({ agentId: fb.agentId, mode })).agentId
     });
     appendUsageRecord(record);
     return record;
@@ -189,3 +198,41 @@ export async function recordFeedback(fb) {
     return null;
   }
 }
+
+/** Append a record about an agent, its id as the tracking mode keeps it. Never throws. */
+async function recordOfAgent(build, fields) {
+  try {
+    if (!fields.agentId || !isUsageTrackingEnabled()) return null;
+    const { agentId } = await resolveRunIds({
+      agentId: fields.agentId,
+      mode: getUsageTrackingMode()
+    });
+    const record = build({ ...fields, agentId });
+    appendUsageRecord(record);
+    return record;
+  } catch (error) {
+    logger.warn('Could not record the activity of an agent', {
+      component: 'UsageRecorder',
+      error: error.message
+    });
+    return null;
+  }
+}
+
+/**
+ * Record a run of an agent that ended. Never throws.
+ *
+ * @param {{agentId: string, end: string, cause?: string|null, ts?: string}} run - see
+ *   `buildAgentRunRecord`
+ * @returns {Promise<Object|null>} the record written, or null
+ */
+export const recordAgentRun = run => recordOfAgent(buildAgentRunRecord, run);
+
+/**
+ * Record that a person refused something an agent asked to do. Never throws.
+ *
+ * @param {{agentId: string, ts?: string}} rejection
+ * @returns {Promise<Object|null>} the record written, or null
+ */
+export const recordAgentRejection = rejection =>
+  recordOfAgent(buildAgentRejectionRecord, rejection);
