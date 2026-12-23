@@ -63,3 +63,19 @@ export function runsOutsideOrganisation(model) {
   }
   return !OWN_PROVIDERS.has(model?.provider);
 }
+
+/** Providers whose models cannot answer in a fixed JSON form (`structuredOutput.js`). */
+const NO_STRUCTURED_ANSWERS = new Set(['iassistant-conversation']);
+
+/**
+ * Whether the AI search can use a model: an enabled chat model that can
+ * answer in a fixed JSON form. The server refuses the others
+ * (`resolveSearchModel`), so the admin page offers only these.
+ *
+ * @param {Object} model
+ * @returns {boolean}
+ */
+export function canSearchWith(model) {
+  if (!model || model.enabled === false || (model.modelType || 'chat') !== 'chat') return false;
+  return model.supportsStructuredOutput !== false && !NO_STRUCTURED_ANSWERS.has(model.provider);
+}

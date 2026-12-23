@@ -263,7 +263,9 @@ export async function findWithModel(text, model, context = {}, options = {}) {
           surface: 'redaction',
           purpose: 'redaction-search',
           appId: context.appId || null,
-          reportUser: context.user || null
+          // The person's usage limit is checked before each piece, and the
+          // piece counts against it.
+          user: context.user || null
         },
         params: { guardrailMode: 'observe' }
       });

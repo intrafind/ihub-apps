@@ -3,7 +3,10 @@
 import { useTranslation } from 'react-i18next';
 import { CHECKBOX_CLASS, HELP_CLASS, INPUT_CLASS, LABEL_CLASS } from '../formStyles';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
-import { runsOutsideOrganisation } from '../../../../../../shared/redaction/modelHosting.js';
+import {
+  canSearchWith,
+  runsOutsideOrganisation
+} from '../../../../../../shared/redaction/modelHosting.js';
 
 /** The engines an admin picks here; the AI search needs a model, picked below it. */
 const ENGINES = ['patterns', 'entities', 'llm'];
@@ -28,9 +31,8 @@ function RedactionConfigSection({ app, onChange, availableModels = [], t }) {
   const engines = config.engines || DEFAULTS.engines;
   const { i18n } = useTranslation();
   const language = String(i18n?.language || 'en').split('-')[0];
-  const chatModels = availableModels.filter(
-    model => (model.modelType || 'chat') === 'chat' && model.enabled !== false
-  );
+  // Only models the AI search can run: chat models that answer in a fixed JSON form.
+  const chatModels = availableModels.filter(canSearchWith);
   const searchModel = availableModels.find(model => model.id === config.llmModel) || null;
   const outputs = config.outputs || DEFAULTS.outputs;
   const set = change => onChange('redactionConfig', { ...config, ...change });
