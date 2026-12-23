@@ -2875,6 +2875,10 @@
                 "minimum": 0,
                 "maximum": 9007199254740991
               },
+              "about": {
+                "type": "string",
+                "enum": ["end", "answer"]
+              },
               "endState": {
                 "anyOf": [
                   {
@@ -2938,7 +2942,7 @@
                 "maximum": 9007199254740991
               }
             },
-            "required": ["step", "endState"],
+            "required": ["step", "about", "endState"],
             "additionalProperties": false
           }
         },

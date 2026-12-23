@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * When a call of `finish_run` ends the turn (feature `agents`).
+ * How a turn of an agent ends (feature `agents`).
  *
- * The tool asks for the answer after the call. Many models write the answer
- * next to the call instead: asked for it again, they write it a second time,
- * and some call the tool again with it, round after round. So the turn ends
- * with the call when its message holds the answer: the model says so
- * (`answered`), or it calls the tool again, with text, right after a first call.
+ * `finish_run` asks for the answer after the call. Many models write the
+ * answer next to the call instead: asked for it again, they write it a second
+ * time, and some call the tool again with it, round after round. So a text
+ * next to the call is judged (`endQuestion.js`): when it is the whole answer,
+ * the turn ends with the call; when it only says what comes next, the agent
+ * goes on.
  *
  * An answer without any call is followed by one question to the model how the
- * task ended (`endQuestion.js`).
+ * task ended.
  *
  * @module services/agents/finishRunSeam
  */
@@ -21,14 +22,13 @@ import { FINISH_RUN_TOOL_ID } from './agentToolIds.js';
  * The seam of one turn of an agent chat.
  *
  * @param {Object} [options]
- * @param {boolean} [options.endsTurn] - False for a goal, whose answers are checked first
- *   (`goalCheck.js`): the tool is then only withheld when it is called again.
- * @param {((ctx: Object, answer: string) => Promise<void>)|null} [options.askEnd] - Asks how the
- *   task ended, after an answer that did not name it. Not for a goal: its check says it.
+ * @param {{isAnswer: Function, askEnd: Function}|null} [options.question] - From
+ *   `endQuestion.js`. Null for a goal, whose answers are checked by `goalCheck.js`: the tool is
+ *   then only withheld when it is called again.
  * @returns {Object}
  */
-export function finishRunSeam({ endsTurn = true, askEnd = null } = {}) {
-  let hasText = false;
+export function finishRunSeam({ question = null } = {}) {
+  let text = '';
   let alone = false;
   let named = false;
 
@@ -36,15 +36,14 @@ export function finishRunSeam({ endsTurn = true, askEnd = null } = {}) {
     name: 'finish-run',
     stepEnd(ctx, step) {
       const calls = Array.isArray(step?.toolCalls) ? step.toolCalls : [];
-      const text = step?.result?.content;
-      hasText = typeof text === 'string' && text.trim() !== '';
+      text = typeof step?.result?.content === 'string' ? step.result.content.trim() : '';
       alone = calls.length === 1;
       // More work after the end was named: the next call names it anew.
       if (calls.some(call => call?.function?.name !== FINISH_RUN_TOOL_ID)) named = false;
     },
-    postTool(ctx, info, outcome) {
+    async postTool(ctx, info, outcome) {
       if (info?.toolId !== FINISH_RUN_TOOL_ID || outcome?.rawResult?.recorded !== true) return;
-      if (endsTurn && alone && hasText && (named || info.args?.answered === true)) {
+      if (question && alone && text && (await question.isAnswer(ctx, text))) {
         outcome.terminate = { status: 'completed', finishReason: 'stop' };
         return;
       }
@@ -56,8 +55,8 @@ export function finishRunSeam({ endsTurn = true, askEnd = null } = {}) {
       named = false;
       ctx.disabledTools?.delete(FINISH_RUN_TOOL_ID);
       // A run that used up its tokens makes no further model call.
-      if (!endsTurn || !askEnd || info?.budgetReason === 'tokens') return;
-      await askEnd(ctx, info?.stepText || info?.content || '');
+      if (!question || info?.budgetReason === 'tokens') return;
+      await question.askEnd(ctx, info?.stepText || info?.content || '');
     }
   };
 }

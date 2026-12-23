@@ -11,6 +11,9 @@
  * out already and stays as it is. A question that fails leaves the old way
  * (`agentRunEnd.fallbackEnd`).
  *
+ * The same question tells whether a text next to a call of `finish_run` is the
+ * whole answer or only a remark: the model's own claim is not reliable.
+ *
  * @module services/agents/endQuestion
  */
 import logger from '../../utils/logger.js';
@@ -46,6 +49,8 @@ export const END_QUESTION_INSTRUCTIONS = [
   'information. Advice how the person can do it themselves does not make it done.',
   '"needs_attention": the person has to answer a question or decide before the task can go on.',
   'An offer of further help at the end is not such a question.',
+  '"complete" is false when the answer only says what the agent found so far or will do next,',
+  'and does not yet hold what was asked for or say that it cannot be done. Otherwise true.',
   'For blocked and needs_attention also give "reason", and in "action" what the person should do,',
   'in one short sentence in the language of the request. Otherwise "reason" is "none" and',
   '"action" is empty.',
@@ -58,9 +63,10 @@ export const END_QUESTION_SCHEMA = Object.freeze({
   properties: {
     endState: { type: 'string', enum: [...AGENT_END_STATES] },
     reason: { type: 'string', enum: ['none', ...AGENT_ATTENTION_REASONS] },
-    action: { type: 'string' }
+    action: { type: 'string' },
+    complete: { type: 'boolean' }
   },
-  required: ['endState', 'reason', 'action'],
+  required: ['endState', 'reason', 'action', 'complete'],
   additionalProperties: false
 });
 
@@ -100,33 +106,30 @@ export function endQuestionMessages(messages, answer) {
   ];
 }
 
-/**
- * The end in the model's reply, or null when it holds none that can be kept.
- *
- * @param {string} text
- * @param {string} answer - Kept, cut short, as the result of the run.
- * @returns {Object|null}
- */
-export function parseEnd(text, answer) {
+/** The JSON object in the model's reply, or null. */
+function parseReply(text) {
   const body = /\{[\s\S]*\}/.exec(typeof text === 'string' ? text : '')?.[0];
   if (!body) return null;
-  let value;
   try {
-    value = JSON.parse(body);
+    return JSON.parse(body);
   } catch {
     return null;
   }
+}
+
+/** The end a reply names, with the answer, cut short, as its result; or null. */
+function endOf(reply, answer) {
   const checked = normalizeEnd({
-    endState: value?.endState,
-    reason: value?.reason,
-    action: value?.action,
+    endState: reply?.endState,
+    reason: reply?.reason,
+    action: reply?.action,
     result: answer.replace(/\s+/g, ' ').trim().slice(0, RESULT_CHARS)
   });
   return checked.ok ? checked.end : null;
 }
 
 /**
- * The question of one turn, for `finishRunSeam`.
+ * The question of one turn, for `finishRunSeam`. Neither function rejects.
  *
  * @param {Object} params
  * @param {Object} params.model - The resolved model of the turn.
@@ -135,15 +138,15 @@ export function parseEnd(text, answer) {
  * @param {string} [params.language]
  * @param {string} [params.chatId]
  * @param {string} [params.appId]
- * @returns {(ctx: Object, answer: string) => Promise<void>} Never rejects.
+ * @returns {{askEnd: (ctx: Object, answer: string) => Promise<void>,
+ *   isAnswer: (ctx: Object, text: string) => Promise<boolean>}}
  */
 export function endQuestion({ model, user, llm, language, chatId, appId }) {
-  return async (ctx, answer) => {
-    const runId = ctx?.runId ? String(ctx.runId) : null;
-    if (!runId || peekRunEnd(runId) || !answer?.trim() || ctx.signal?.aborted) return;
+  /** Ask, and note in the ledger what it was for, what it found and what it cost. */
+  const ask = async (ctx, answer, about) => {
     const startedAt = Date.now();
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
-    let end = null;
+    let reply = null;
     let usage;
     try {
       // `autoRun: false`: no ledger run of its own, as for a goal check
@@ -164,27 +167,43 @@ export function endQuestion({ model, user, llm, language, chatId, appId }) {
         telemetry: { autoRun: false, kind: 'utility', purpose: 'agent-end', user, appId, chatId }
       });
       usage = response?.usage || undefined;
-      end = parseEnd(response?.content, answer);
+      reply = parseReply(response?.content);
     } catch (error) {
-      if (ctx.signal?.aborted) return;
+      if (ctx.signal?.aborted) return null;
       logger.warn('An agent could not be asked how its task ended', {
         component: COMPONENT,
-        runId,
+        runId: ctx.runId,
         error: error?.code || error?.name || 'error'
       });
     }
-    if (end) rememberRunEnd(runId, end);
+    const end = endOf(reply, answer);
     recordAgentEndQuestion(end ? end.endState : 'failed');
-    if (!ctx.ledgerId || typeof ctx.runLog?.append !== 'function') return;
-    try {
-      ctx.runLog.append(ctx.ledgerId, RUN_LOG_EVENTS.AGENT_END, {
-        step: Number.isInteger(ctx.iteration) ? ctx.iteration : 0,
-        endState: end ? end.endState : null,
-        ...(usage ? { usage } : {}),
-        durationMs: Date.now() - startedAt
-      });
-    } catch {
-      // The end is kept; the ledger is best effort here.
+    if (ctx.ledgerId && typeof ctx.runLog?.append === 'function') {
+      try {
+        ctx.runLog.append(ctx.ledgerId, RUN_LOG_EVENTS.AGENT_END, {
+          step: Number.isInteger(ctx.iteration) ? ctx.iteration : 0,
+          about,
+          endState: end ? end.endState : null,
+          ...(usage ? { usage } : {}),
+          durationMs: Date.now() - startedAt
+        });
+      } catch {
+        // The reply is used; the ledger is best effort here.
+      }
+    }
+    return end && { end, complete: reply.complete === true };
+  };
+
+  return {
+    async askEnd(ctx, answer) {
+      const runId = ctx?.runId ? String(ctx.runId) : null;
+      if (!runId || peekRunEnd(runId) || !answer?.trim() || ctx.signal?.aborted) return;
+      const found = await ask(ctx, answer, 'end');
+      if (found) rememberRunEnd(runId, found.end);
+    },
+    async isAnswer(ctx, text) {
+      if (!text?.trim() || ctx?.signal?.aborted) return false;
+      return (await ask(ctx, text, 'answer'))?.complete === true;
     }
   };
 }

@@ -12,8 +12,7 @@ import assert from 'node:assert/strict';
 import {
   END_QUESTION_SCHEMA,
   endQuestion,
-  endQuestionMessages,
-  parseEnd
+  endQuestionMessages
 } from '../../services/agents/endQuestion.js';
 import { finishRunSeam } from '../../services/agents/finishRunSeam.js';
 import { peekRunEnd, rememberRunEnd, resetRunEnds } from '../../services/agents/agentRunEnd.js';
@@ -21,6 +20,7 @@ import { runLogEventDataSchemas } from '../../services/loop/contracts/runLogEven
 
 const ANSWER = 'I cannot book flights: I have no access to a booking system.';
 const BLOCKED = { endState: 'blocked', reason: 'missing_access', action: 'Book it yourself.' };
+const DONE = { endState: 'done', reason: 'none', action: '' };
 
 function setup(reply) {
   const calls = [];
@@ -35,7 +35,7 @@ function setup(reply) {
       };
     }
   };
-  const ask = endQuestion({
+  const { askEnd: ask, isAnswer } = endQuestion({
     model: { id: 'm' },
     user: { id: 'ada' },
     llm,
@@ -57,7 +57,7 @@ function setup(reply) {
     ],
     runLog: { append: (id, type, data) => events.push({ type, data }) }
   };
-  return { ask, ctx, calls, events };
+  return { ask, isAnswer, ctx, calls, events };
 }
 
 describe('the question how a task ended', () => {
@@ -110,19 +110,37 @@ describe('the question how a task ended', () => {
     }
   });
 
-  it('drops the reason and the action of a task that is done', () => {
-    const end = parseEnd('```json\n{"endState":"done","reason":"none","action":""}\n```', 'Yes.');
-    assert.deepEqual(end, { endState: 'done', result: 'Yes.', open: [] });
-    assert.deepEqual(END_QUESTION_SCHEMA.required, ['endState', 'reason', 'action']);
+  it('drops the reason and the action of a task that is done', async () => {
+    const { ask, ctx } = setup('```json\n{"endState":"done","reason":"none","action":""}\n```');
+    await ask(ctx, 'Yes.');
+    assert.deepEqual(peekRunEnd('run-1'), { endState: 'done', result: 'Yes.', open: [] });
+    assert.ok(END_QUESTION_SCHEMA.required.includes('complete'));
+  });
+
+  it('tells an answer from a remark, and leaves the end the agent named', async () => {
+    const verdict = async reply => {
+      const { isAnswer, ctx, events } = setup(reply);
+      const result = await isAnswer(ctx, 'Let me check the earlier chats.');
+      assert.equal(peekRunEnd('run-1'), null);
+      assert.equal(runLogEventDataSchemas['agent/end'].parse(events[0].data).about, 'answer');
+      return result;
+    };
+    assert.equal(await verdict({ ...DONE, complete: true }), true);
+    assert.equal(await verdict({ ...DONE, complete: false }), false);
+    assert.equal(await verdict(DONE), false);
+    assert.equal(await verdict(new Error('down')), false);
   });
 
   it('is asked after an answer, but not for a goal or with the tokens used up', async () => {
     const asked = [];
-    const askEnd = async (ctx, answer) => asked.push(answer);
+    const question = {
+      askEnd: async (ctx, answer) => asked.push(answer),
+      isAnswer: async () => false
+    };
     const ctx = { disabledTools: new Set() };
-    await finishRunSeam({ askEnd }).onAnswer(ctx, { stepText: 'A', content: 'intro A' });
-    await finishRunSeam({ askEnd }).onAnswer(ctx, { stepText: 'B', budgetReason: 'tokens' });
-    await finishRunSeam({ askEnd, endsTurn: false }).onAnswer(ctx, { stepText: 'C' });
+    await finishRunSeam({ question }).onAnswer(ctx, { stepText: 'A', content: 'intro A' });
+    await finishRunSeam({ question }).onAnswer(ctx, { stepText: 'B', budgetReason: 'tokens' });
+    await finishRunSeam().onAnswer(ctx, { stepText: 'C' });
     assert.deepEqual(asked, ['A']);
   });
 

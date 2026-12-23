@@ -40,7 +40,16 @@ function turn(text, ...calls) {
 }
 
 /** Runs the script; answers the result and the tools each model call was offered. */
-async function run(script, { endsTurn = true, seams = [], maxToolRounds = 8 } = {}) {
+async function run(script, { goal = null, maxToolRounds = 8 } = {}) {
+  const judged = [];
+  // Only the whole answer counts as one, as the question to the model finds it.
+  const question = {
+    isAnswer: async (ctx, text) => {
+      judged.push(text);
+      return text === ANSWER;
+    },
+    askEnd: async () => {}
+  };
   const turns = [...script];
   const offered = [];
   const { client } = makeClient({
@@ -54,7 +63,7 @@ async function run(script, { endsTurn = true, seams = [], maxToolRounds = 8 } = 
   const loop = new AgentLoop({
     llmClient: client,
     logger: quiet,
-    seams: [finishRunSeam({ endsTurn }), ...seams]
+    seams: goal ? [finishRunSeam(), goal] : [finishRunSeam({ question })]
   });
   const result = await loop.run({
     model: MODELS.openai,
@@ -65,13 +74,13 @@ async function run(script, { endsTurn = true, seams = [], maxToolRounds = 8 } = 
     policies: { budgets: { maxToolRounds } }
   });
   if (result.error) throw result.error;
-  return { result, offered };
+  return { result, offered, judged };
 }
 
 describe('finish_run and the end of the turn', () => {
-  it('ends with the call when the model says that its message holds the answer', async () => {
+  it('ends with the call when its message holds the answer', async () => {
     const { result, offered } = await run([
-      turn(ANSWER, ['finish_run', { endState: 'done', answered: true }]),
+      turn(ANSWER, ['finish_run', { endState: 'done' }]),
       turn('never asked for')
     ]);
     assert.equal(offered.length, 1);
@@ -83,7 +92,7 @@ describe('finish_run and the end of the turn', () => {
 
   it('asks for the answer after a call that came first', async () => {
     const { result, offered } = await run([
-      turn('', ['finish_run', { endState: 'done', answered: true }]),
+      turn('', ['finish_run', { endState: 'done' }]),
       turn(ANSWER)
     ]);
     assert.equal(offered.length, 2);
@@ -91,18 +100,11 @@ describe('finish_run and the end of the turn', () => {
   });
 
   it('asks for the answer when the text next to the call is only a remark', async () => {
-    const { result } = await run([
+    const { result, judged } = await run([
       turn('I have what I need. ', ['finish_run', { endState: 'done' }]),
       turn(ANSWER)
     ]);
-    assert.equal(result.answerText, ANSWER);
-  });
-
-  it('ends a model that repeats its answer with the call', async () => {
-    const again = turn(ANSWER, ['finish_run', { endState: 'done' }]);
-    const { offered, result } = await run([again, again, again, again]);
-    assert.equal(offered.length, 2);
-    assert.equal(result.status, 'completed');
+    assert.deepEqual(judged, ['I have what I need.']);
     assert.equal(result.answerText, ANSWER);
   });
 
@@ -116,7 +118,7 @@ describe('finish_run and the end of the turn', () => {
 
   it('goes on when the message also calls another tool', async () => {
     const { offered } = await run([
-      turn(ANSWER, ['finish_run', { answered: true }], ['search_chats', {}]),
+      turn(ANSWER, ['finish_run', { endState: 'done' }], ['search_chats', {}]),
       turn(ANSWER)
     ]);
     assert.equal(offered.length, 2);
@@ -133,8 +135,8 @@ describe('finish_run and the end of the turn', () => {
     };
     const call = turn('', ['finish_run', { endState: 'done' }]);
     const { offered } = await run(
-      [call, call, turn(ANSWER), turn(ANSWER, ['finish_run', { answered: true }]), turn(ANSWER)],
-      { endsTurn: false, seams: [goal] }
+      [call, call, turn(ANSWER), turn(ANSWER, ['finish_run', { endState: 'done' }]), turn(ANSWER)],
+      { goal }
     );
     assert.equal(asked, 2);
     assert.deepEqual(offered[2], ['search_chats']);

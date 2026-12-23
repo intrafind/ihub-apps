@@ -121,7 +121,7 @@ export function measureRuns(runs) {
         }
       } else if (event.type === 'agent/end') {
         // The model was asked how the task ended; the run's own totals do not hold this call.
-        if (data.endState) askedEnd = true;
+        if (data.endState && data.about !== 'answer') askedEnd = true;
         endQuestionTokens += Number(data.usage?.totalTokens) || 0;
         tokens.prompt += Number(data.usage?.promptTokens) || 0;
         tokens.completion += Number(data.usage?.completionTokens) || 0;

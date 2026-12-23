@@ -139,7 +139,7 @@ const planOpening = (name, owner, guidance) =>
     'so you know what the task needs. Then call plan_set with the whole plan: the steps in',
     'order and the criteria the result must meet. The plan then runs step by step in this',
     'chat, after the user approves it when they asked for that, and its result is your',
-    'answer. A question you can answer at once needs no plan.',
+    'answer. A question you can answer at once, you answer directly, without a plan.',
     'When the user asks for changes to a plan, write the whole new plan with plan_set.',
     ...guidance
   ].join(' ');
@@ -156,17 +156,6 @@ const plainOpening = (name, owner, guidance) =>
     'found or finished and what you do next.',
     'Before your final answer, call finish_run with how the run ends.'
   ].join(' ');
-
-/**
- * How an answer without a plan ends; a plan that ran names its end itself. A section of its own
- * after the instructions: inside the opening, models often answered without the call.
- */
-const END_WITHOUT_PLAN = [
-  'Every task ends in one of two ways: with a plan that runs, or with a call of finish_run',
-  'followed by your answer. So when you make no plan, always call finish_run first and write the',
-  'answer after it, also when the answer is short or you know it at once. Use done when you did',
-  'the task, and blocked or needs_attention when you could not do it with what you have.'
-].join(' ');
 
 /** The first section of the system prompt: who the agent is and how it works. */
 function openingOf({ name, owner, planned, approvalRequired, earlierChats }) {
@@ -217,9 +206,6 @@ export function agentSystemPrompt({
   sections.push(`## Your goal\n${content.goal}`);
   if (content.instructions && content.instructions.trim() !== '') {
     sections.push(`## Your instructions\n${content.instructions}`);
-  }
-  if (planned && !approvalRequired) {
-    sections.push(`## How you end\n${END_WITHOUT_PLAN}`);
   }
 
   const memoryBody = typeof memory?.body === 'string' ? memory.body.trim() : '';

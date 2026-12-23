@@ -740,10 +740,13 @@ export const goalCheckedData = z.object({
 /**
  * How a task ended, asked after an answer that did not name it
  * (`services/agents/endQuestion.js`): `endState` is null when the question
- * failed, `usage` is what it cost. Neither the request nor the answer is here.
+ * failed, `usage` is what it cost. `about` is `answer` when the question was
+ * whether a text next to `finish_run` is the whole answer: that run named its
+ * end itself. Neither the request nor the answer is here.
  */
 export const agentEndData = z.object({
   step: z.number().int().nonnegative().prefault(0),
+  about: z.enum(['end', 'answer']).prefault('end'),
   endState: z.enum(['done', 'no_change', 'blocked', 'needs_attention']).nullable(),
   usage: usageSchema.optional(),
   durationMs: z.number().int().nonnegative().optional()

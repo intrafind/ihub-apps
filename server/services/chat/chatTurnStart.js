@@ -2372,9 +2372,9 @@ export function wakeMarkerOf(wake) {
  * @returns {Object}
  */
 function agentEndSeam(turn, prep) {
-  if (turn.goal) return finishRunSeam({ endsTurn: false });
+  if (turn.goal) return finishRunSeam();
   return finishRunSeam({
-    askEnd: endQuestion({
+    question: endQuestion({
       model: prep.model,
       user: turn.user,
       llm: defaultLlmClient,
