@@ -105,6 +105,14 @@ describe('placesInUnits', () => {
     ]);
   });
 
+  it('ignores case even where lowercasing changes the length of the line', () => {
+    const units = [{ id: 'l1', start: 0, text: 'İ … ANNA and anna' }];
+    expect(placesInUnits(units, 'Anna')).toEqual([
+      { unit: 'l1', start: 4, end: 8 },
+      { unit: 'l1', start: 13, end: 17 }
+    ]);
+  });
+
   it('finds nothing for blank input', () => {
     expect(placesInUnits(UNITS, '   ')).toEqual([]);
   });
@@ -277,5 +285,35 @@ describe('RedactionReview of a PDF', () => {
     });
     const list = screen.getByTestId('redaction-findings');
     expect(await within(list).findByText('Box you drew')).toBeInTheDocument();
+  });
+});
+
+describe('RedactionReview with a word found more than 200 times', () => {
+  it('sends every place, 200 at a time', async () => {
+    const many = [{ id: 'l1', start: 0, text: Array(450).fill('Bluebird').join(' ') }];
+    mockApi.fetchRedactionUnits.mockResolvedValue(many);
+    mockApi.fetchRedactionFindings.mockResolvedValue([]);
+    mockApi.changeRedactionFindings.mockImplementation((_id, changes) =>
+      Promise.resolve(
+        changes.addText.map((place, index) => ({
+          id: `f_${place.start}_${index}`,
+          kind: 'custom',
+          text: 'Bluebird',
+          unit: 'l1',
+          unitStart: place.start,
+          start: place.start,
+          end: place.end,
+          state: 'added',
+          added: true
+        }))
+      )
+    );
+    render(<RedactionReview job={JOB} busy={false} onApply={jest.fn()} onCancel={jest.fn()} />);
+    await screen.findByTestId('redaction-document');
+    await userEvent.type(screen.getByLabelText('Redact a word or phrase everywhere'), 'Bluebird');
+    await userEvent.click(screen.getByRole('button', { name: 'Redact everywhere' }));
+    await waitFor(() => expect(mockApi.changeRedactionFindings).toHaveBeenCalledTimes(3));
+    const sizes = mockApi.changeRedactionFindings.mock.calls.map(([, c]) => c.addText.length);
+    expect(sizes).toEqual([200, 200, 50]);
   });
 });

@@ -20,25 +20,21 @@ const WORD_CHAR = /[\p{L}\p{N}_]/u;
 
 /** Every whole-word place of `value` in the lines, case left aside. */
 export function placesInUnits(units, value) {
-  const wanted = value.trim().toLocaleLowerCase();
+  const wanted = value.trim();
   if (!wanted) return [];
+  // A case-insensitive search on the line itself, so offsets always fit it.
+  const pattern = new RegExp(wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
   const places = [];
   for (const unit of units) {
-    const haystack = unit.text.toLocaleLowerCase();
-    // Only where lowercasing keeps the length, so offsets still fit the line.
-    if (haystack.length !== unit.text.length) continue;
-    let from = 0;
-    for (;;) {
-      const at = haystack.indexOf(wanted, from);
-      if (at < 0) break;
-      const end = at + wanted.length;
+    for (const match of unit.text.matchAll(pattern)) {
+      const at = match.index;
+      const end = at + match[0].length;
       const before = at > 0 ? unit.text[at - 1] : '';
       const after = end < unit.text.length ? unit.text[end] : '';
       const cutsWord =
         (before && WORD_CHAR.test(before) && WORD_CHAR.test(unit.text[at])) ||
         (after && WORD_CHAR.test(after) && WORD_CHAR.test(unit.text[end - 1]));
       if (!cutsWord) places.push({ unit: unit.id, start: at, end });
-      from = end;
     }
   }
   return places;
@@ -52,13 +48,22 @@ function placeOf(finding, t) {
   return '';
 }
 
+/** The findings of each line, sorted by where they start in it. */
+function findingsByUnit(findings) {
+  const byUnit = new Map();
+  for (const finding of findings) {
+    if (!finding.unit) continue;
+    if (!byUnit.has(finding.unit)) byUnit.set(finding.unit, []);
+    byUnit.get(finding.unit).push(finding);
+  }
+  for (const list of byUnit.values()) list.sort((a, b) => a.unitStart - b.unitStart);
+  return byUnit;
+}
+
 /** A line cut into plain and found pieces, for highlighting. */
-function piecesOf(unit, findings) {
+function piecesOf(unit, sorted = []) {
   const pieces = [];
   let at = 0;
-  const sorted = findings
-    .filter(finding => finding.unit === unit.id)
-    .sort((a, b) => a.unitStart - b.unitStart);
   for (const finding of sorted) {
     const start = Math.max(finding.unitStart, at);
     const end = Math.min(finding.unitStart + (finding.end - finding.start), unit.text.length);
@@ -143,6 +148,7 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
   );
 
   const active = useMemo(() => findings.filter(isActive), [findings]);
+  const byUnit = useMemo(() => findingsByUnit(findings), [findings]);
   const unitsById = useMemo(() => new Map((units || []).map(unit => [unit.id, unit])), [units]);
   const lineNumberOf = unitId => Number(String(unitId).slice(1));
 
@@ -191,10 +197,15 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
       setError(t('redaction.typedNotFound', { text: typed.trim() }));
       return;
     }
-    const added = await change({
-      addText: places.slice(0, 200).map(place => ({ ...place, kind: typedKind }))
-    });
-    if (added.length) setTyped('');
+    // The server takes 200 places per change: a word found more often goes in turns.
+    let added = 0;
+    for (let from = 0; from < places.length; from += 200) {
+      const batch = places.slice(from, from + 200).map(place => ({ ...place, kind: typedKind }));
+      const changed = await change({ addText: batch });
+      if (!changed.length) break;
+      added += changed.length;
+    }
+    if (added) setTyped('');
   };
 
   const toggle = finding =>
@@ -304,7 +315,7 @@ export default function RedactionReview({ job, busy, onApply, onCancel }) {
                     {lineNumberOf(unit.id)}
                   </span>
                   <span className="whitespace-pre-wrap break-words min-w-0 pr-3">
-                    {piecesOf(unit, findings).map(piece =>
+                    {piecesOf(unit, byUnit.get(unit.id)).map(piece =>
                       piece.finding ? (
                         <mark
                           key={`${piece.from}-${piece.finding.id}`}

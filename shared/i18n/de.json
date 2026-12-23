@@ -19338,6 +19338,7 @@
     "outputHintsPdf": {
       "blackOut": "Jede Stelle wird ein schwarzer Balken. Jede Seite wird ein Bild, sodass kein verborgener Text zurückbleibt.",
       "labels": "Jede Stelle wird ein schwarzer Balken mit einer Bezeichnung wie NAME_1. Sie erhalten einmalig eine Tabelle, die die Bezeichnungen zurückführt."
-    }
+    },
+    "cancelAndDelete": "Abbrechen und löschen"
   }
 }

@@ -53,17 +53,28 @@ export function ownDetectorsOf(wordLists, guardrails = getCompiledGuardrails()) 
   return detectors;
 }
 
-/** Pieces of a text of about `size` characters, cut after a line break where there is one. */
-export function chunksOf(text, size = PATTERN_CHUNK_CHARS) {
+/** How far each piece reaches into the next, so a value across a cut is still found whole. */
+export const PATTERN_CHUNK_OVERLAP = 400;
+
+/**
+ * Pieces of a text of about `size` characters, cut after a line break where
+ * there is one, else after a space. Each piece owns `[start, end)` and its
+ * `text` reaches `overlap` characters further, so a value that crosses the
+ * cut is still matched whole in the piece that owns its start.
+ */
+export function chunksOf(text, size = PATTERN_CHUNK_CHARS, overlap = PATTERN_CHUNK_OVERLAP) {
   const chunks = [];
   let start = 0;
   while (start < text.length) {
     let end = Math.min(text.length, start + size);
     if (end < text.length) {
       const breakAt = text.lastIndexOf('\n', end);
+      const spaceAt =
+        breakAt > start ? -1 : Math.max(text.lastIndexOf(' ', end), text.lastIndexOf('\t', end));
       if (breakAt > start) end = breakAt + 1;
+      else if (spaceAt > start) end = spaceAt + 1;
     }
-    chunks.push({ start, text: text.slice(start, end) });
+    chunks.push({ start, end, text: text.slice(start, Math.min(text.length, end + overlap)) });
     start = end;
   }
   return chunks;
@@ -79,20 +90,31 @@ export function chunksOf(text, size = PATTERN_CHUNK_CHARS) {
 export function findWithPatterns(text, ownDetectors) {
   const detectors = [{ type: 'builtin', patterns: [...BUILTIN_KINDS] }, ...ownDetectors];
   const found = [];
+  // How far the finds of the earlier pieces reach: a piece's find inside
+  // that range is the tail of a value an earlier piece found whole.
+  let coveredUntil = 0;
   for (const chunk of chunksOf(text)) {
     const { findings } = detectPatterns(chunk.text, detectors, {
       runRegex: (detector, normalized) => runCustomRegex(detector, normalized),
       maxPerDetector: 1000
     });
+    let reach = coveredUntil;
     for (const finding of findings) {
+      const start = finding.start + chunk.start;
+      const end = finding.end + chunk.start;
+      // Starts in the overlap: the next piece owns it.
+      if (start >= chunk.end) continue;
+      if (start < coveredUntil) continue;
+      reach = Math.max(reach, end);
       found.push({
         kind: redactionKindOf(finding.kind),
         label: finding.label || null,
-        start: finding.start + chunk.start,
-        end: finding.end + chunk.start,
+        start,
+        end,
         engine: 'patterns'
       });
     }
+    coveredUntil = reach;
   }
   return found;
 }

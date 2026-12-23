@@ -41,7 +41,9 @@ export async function startRedaction(appId, file) {
   // The shared client defaults to a JSON content type, which would turn the
   // form into JSON: `undefined` lets the browser set the multipart boundary.
   const { data } = await apiClient.post(BASE, form, {
-    headers: { 'Content-Type': undefined }
+    headers: { 'Content-Type': undefined },
+    // A large file takes longer than the client's default 30 s.
+    timeout: 0
   });
   return data;
 }
@@ -125,7 +127,8 @@ function save(blob, fileName) {
 export async function downloadRedactionResult(jobId, fileName) {
   try {
     const { data } = await apiClient.get(`${BASE}/${enc(jobId)}/result`, {
-      responseType: 'blob'
+      responseType: 'blob',
+      timeout: 0
     });
     save(data, fileName);
   } catch (error) {
@@ -137,7 +140,8 @@ export async function downloadRedactionResult(jobId, fileName) {
 export async function downloadRedactionMapping(jobId, fileName) {
   try {
     const { data } = await apiClient.get(`${BASE}/${enc(jobId)}/mapping`, {
-      responseType: 'blob'
+      responseType: 'blob',
+      timeout: 0
     });
     save(data, fileName);
   } catch (error) {

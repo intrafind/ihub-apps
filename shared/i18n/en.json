@@ -19339,6 +19339,7 @@
     "outputHintsPdf": {
       "blackOut": "Each place becomes a black box. Every page becomes a picture, so no hidden text stays behind.",
       "labels": "Each place becomes a black box with a label such as NAME_1. You get a table that maps the labels back, once."
-    }
+    },
+    "cancelAndDelete": "Stop and delete"
   }
 }

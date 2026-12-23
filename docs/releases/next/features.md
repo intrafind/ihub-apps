@@ -421,7 +421,7 @@ The new app **Redact a document** blacks out personal data in a copy of a PDF or
 - iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. You untick what should stay and add what was missed, in one place or everywhere.
 - In a PDF you see each page with the boxes that will be blacked out. Drag across a page to black out a signature or a stamp.
 - Before you can download the copy, iHub checks that none of the redacted values is left in it. A redacted PDF has pictures of its pages only, so no hidden text stays behind.
-- Your file is stored encrypted, only you can open it, and it is deleted after 24 hours at the latest.
+- Your file is stored encrypted, only you can open it, and it is deleted after 24 hours by default. Your administrator can change this time.
 
 PDF and text files (`.txt`, `.md`, `.csv`) work now. Word files and text in scanned pages follow.
 
