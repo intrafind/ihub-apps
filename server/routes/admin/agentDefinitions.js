@@ -200,14 +200,14 @@ const pauseSchema = z
   .strict();
 
 /** A pause or its end in the audit log, for an agent of any kind; no name, as it may be private. */
-function auditPauseChange(req, action, agent, details) {
+function auditPauseChange(req, event, agent, details) {
   logAudit({
     req,
-    action,
+    action: 'update',
     resource: 'agent',
     resourceId: agent.id,
-    summary: `${action} agent ${agent.id}`,
-    details: { kind: agentKindOf(agent), ...details }
+    summary: `${event} agent ${agent.id}`,
+    details: { event, kind: agentKindOf(agent), ...details }
   });
 }
 
