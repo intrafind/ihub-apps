@@ -274,6 +274,11 @@ test('a file is served by its hash and may be kept for good', async () => {
   await file(hashes['model.onnx'], 'model.onnx')
     .set('If-None-Match', `"${hashes['model.onnx']}"`)
     .expect(304);
+  // The browser's second try after a wrong copy: the file itself, not "304, keep yours".
+  const again = await file(hashes['model.onnx'], 'model.onnx')
+    .set('If-None-Match', `"${hashes['model.onnx']}"`)
+    .set('Cache-Control', 'no-cache');
+  assert.equal(again.status, 200);
 });
 
 test('other files, other hashes and a switched-off feature give an error', async () => {

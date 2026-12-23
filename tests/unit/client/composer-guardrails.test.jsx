@@ -468,6 +468,16 @@ describe('with the entity model in the browser (#4437)', () => {
     expect(screen.queryByTestId('guardrail-send-masked')).not.toBeInTheDocument();
   });
 
+  test('nor when a guardrail beside it still waits for the model', async () => {
+    mockConfig.guardrails = [bankDetails(), { ...people(), detectors: [] }];
+    mockFindEntities.mockResolvedValue({ found: [], complete: false, unread: true });
+    renderComposer({ onSubmit: jest.fn(), initial: `Pay ${NAME} at ${IBAN}` });
+    await findingsShown();
+    send();
+    expect(await screen.findByTestId('guardrail-warning-dialog')).toBeInTheDocument();
+    expect(screen.queryByTestId('guardrail-send-masked')).not.toBeInTheDocument();
+  });
+
   test('overlapping finds of one kind are one, however many there are', () => {
     const add = (entities, text = 'Anna Berg') =>
       addEntityFindings([], text, entities, [people()])[0];

@@ -506,11 +506,14 @@ To turn it on:
 3. In a guardrail, set **Check in the browser** to **Test mode** or **Active** and tick **Also find
    names and addresses in the browser** (`browser.model`).
 
-The browser finds names and addresses only, and of these only what its model knows: an own model
-that knows no addresses finds none in the browser. A guardrail with an entity model looks in the browser for
-those of the two that it looks for on the server; the other kinds are checked on the server. A
-guardrail without one looks for names and addresses in the browser only, where people can get around
-it. Add an entity model under **How to detect** to check them on the server too.
+The browser finds names and addresses only, and of these only what its model knows. An own model
+that knows no addresses finds none in the browser.
+
+- **A guardrail with an entity model** looks in the browser for those of the two that it looks for
+  on the server. If it names no kinds, the browser looks for both. Other kinds are checked on the
+  server only. A find must reach the confidence of the guardrail and that of the browser's model.
+- **A guardrail without one** looks for names and addresses in the browser only, where people can
+  get around it. Add an entity model under **How to detect** to check them on the server too.
 
 What to expect:
 
@@ -521,9 +524,11 @@ What to expect:
   is read again.
 - **Sending never waits long.** If the model is not ready within half a second, the message goes on
   with what the patterns found. The first 20,000 characters of a message are read.
-- **Send masked needs a full read.** If the model has not read all of the message, the dialog does
-  not offer **Send masked**, because a name could be left in the text. After a moment, sending again
-  offers it. For a message of more than 20,000 characters it is never offered.
+- **Send masked needs a full read.** While the model has not read all of the message, the dialog
+  does not offer **Send masked**, because a name could be left in the text. After a moment, sending
+  again offers it. For a message of more than 20,000 characters it is not offered. Where the model
+  does not run at all, **Send masked** replaces only what the patterns found, so names stay in the
+  text.
 - **Weak devices skip it:** fewer than 4 CPU cores, less than 4 GB of memory, or the browser's data
   saver. So do pages without HTTPS (except `localhost`), the browser extension and the npm package
   `ihub-app`. They use the patterns.
@@ -531,7 +536,8 @@ What to expect:
   and marks some words that are none.
 
 **Usage Reports → Safety** counts how often the model loaded, failed or was skipped, and how many
-messages people clicked **Send** for before it had read them.
+messages people clicked **Send** for before it had read them. A message counts as read once its first
+20,000 characters are.
 
 Browsers use one model: of the entity models offered to them, the first by id. The files of an own
 model may have 40 MB together. A file that differs from the catalogue is not sent to browsers. If

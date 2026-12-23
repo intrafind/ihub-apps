@@ -259,14 +259,20 @@ export default function useComposerGuardrails({
       const partial = guardrail =>
         (patterns.skipped && hasCustomPattern(guardrail)) ||
         (entities.unread === true && usesEntityModel(guardrail));
+      // Also when another guardrail is the partial one: it may have found
+      // nothing yet, and the masked message is sent for all of them.
+      const incomplete = guardrails.some(
+        guardrail =>
+          guardrail.mode === 'active' &&
+          ['warn', 'block'].includes(guardrail.action) &&
+          partial(guardrail)
+      );
       return {
-        results: results.map(result =>
-          partial(byId.get(result.id)) ? { ...result, complete: false } : result
-        ),
+        results: incomplete ? results.map(result => ({ ...result, complete: false })) : results,
         complete: entities.complete
       };
     },
-    [checkPatterns, entityKinds, guardrails, maskScope, byId]
+    [checkPatterns, entityKinds, guardrails, maskScope]
   );
 
   const check = useCallback(
