@@ -139,6 +139,9 @@ export const SHUTDOWN_GRACE_MS = 3_000;
 /** The end code of a run whose process stopped while it ran. */
 export const INTERRUPTED = 'INTERRUPTED';
 
+/** What a run waits on when its model does not answer; it goes on without a person. */
+const WAIT_FOR_MODEL = 'model';
+const waitsForModel = record => record?.waitingOn?.kind === WAIT_FOR_MODEL;
 /** The end code of a run that would wait while its owner has `maxWaitingPerUser` waiting. */
 export const TOO_MANY_WAITING = 'TOO_MANY_WAITING';
 
@@ -775,14 +778,21 @@ export class RunExecutor {
       // A takeover whose holder wrote its wait in between: the new epoch
       // copied the wait, the slot was given back above, and the entry waits.
       // The holder's host recorded the pause before it wrote it.
-      await this.admission.toWaiting(admitted.principalId, runId, { epoch: admitted.epoch });
+      await this.admission.toWaiting(admitted.principalId, runId, {
+        epoch: admitted.epoch,
+        forModel: waitsForModel((await this._readQuietly(runId))?.latest)
+      });
     }
     if (result.ended || result.paused) {
       const job = await this._readQuietly(runId);
       const head = job?.head || jobBefore?.head || null;
       const principalId = String(job?.ownerId ?? head?.principalRef?.id ?? '');
       if (result.ended && principalId) await this.admission.remove(principalId, runId);
-      if (result.paused && principalId) await this.admission.toWaiting(principalId, runId);
+      if (result.paused && principalId) {
+        await this.admission.toWaiting(principalId, runId, {
+          forModel: waitsForModel(job?.latest)
+        });
+      }
       if (head) {
         const host = this.recipeFor(head);
         try {
@@ -1105,7 +1115,8 @@ export class RunExecutor {
       );
       const waiting = await this.admission.toWaiting(principalId, runId, {
         maxWaiting: caps.maxWaiting,
-        epoch: handle.epoch
+        epoch: handle.epoch,
+        forModel: outcome.wait.kind === WAIT_FOR_MODEL
       });
       if (waiting.moved) {
         // Taken over after the check: the new holder copies this wait into
@@ -1740,7 +1751,9 @@ export class RunExecutor {
     if (record.state === 'waiting' && job.latestEpoch === epoch) {
       // The holder wrote its wait and stopped before it gave back its slot.
       await this.admission.releaseSlot(entry.pool, runId, epoch);
-      await this.admission.toWaiting(principalId, runId);
+      await this.admission.toWaiting(principalId, runId, {
+        forModel: waitsForModel(record)
+      });
       return;
     }
     // An epoch of this process is held here, or its end is written again at

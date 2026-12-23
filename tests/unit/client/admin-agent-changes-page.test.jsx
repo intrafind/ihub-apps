@@ -79,14 +79,17 @@ test('says what ran where, for whom, who allowed it and what came of it', async 
   expect(screen.getByText('iHub')).toBeTruthy();
 });
 
-test('a filter goes to the server, and to the export', async () => {
+test('a filter goes to the server, and to the export: the days as times of the reader’s zone', async () => {
+  const from = new Date(2026, 11, 1).toISOString();
+  const to = new Date(2026, 11, 2, 23, 59, 59, 999).toISOString();
   mockFetch.mockResolvedValue(answer([entry('1')]));
-  open('?from=2026-12-01');
+  open('?from=2026-12-01&to=2026-12-02');
   await screen.findByText('Add comment');
   fireEvent.change(screen.getByLabelText('Result'), { target: { value: 'failed' } });
   await waitFor(() =>
     expect(mockFetch).toHaveBeenLastCalledWith(AGENT, {
-      from: '2026-12-01',
+      from,
+      to,
       result: 'failed',
       limit: 50
     })
@@ -96,7 +99,7 @@ test('a filter goes to the server, and to the export', async () => {
   mockExport.mockResolvedValue({ blob: new Blob(['x']), truncated: true });
   fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
   expect(await screen.findByText(/newest 100,000 entries/)).toBeTruthy();
-  expect(mockExport).toHaveBeenCalledWith(AGENT, { from: '2026-12-01', result: 'failed' });
+  expect(mockExport).toHaveBeenCalledWith(AGENT, { from, to, result: 'failed' });
 });
 
 test('a deleted agent and an empty record', async () => {

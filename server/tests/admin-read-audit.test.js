@@ -202,6 +202,46 @@ describe('an admin reads another person’s content', () => {
     assert.deepEqual(await readsOf(runId), []);
   });
 
+  it('writes none for the admin’s own question when the record of the run is gone', async () => {
+    const { authorizeInteraction } = await import('../services/loop/runAccess.js');
+    const interaction = (runId, principalId) => ({
+      runId,
+      source: { principalId, identityMode: 'default' }
+    });
+    const read = one => authorizeInteraction(one, USERS.admin, { intent: 'read' });
+    assert.equal(await read(interaction('run-gone-mine', USERS.admin.id)), true);
+    assert.deepEqual(await readsOf('run-gone-mine'), []);
+    assert.equal(await read(interaction('run-gone-other', USERS.owner.id)), true);
+    assert.equal((await readsOf('run-gone-other')).length, 1);
+  });
+
+  it('a share that names other people leaves an entry, one that lets the admin in none', async () => {
+    const { authorizeShareView } = await import('../services/chat/chatShareAccess.js');
+    const share = (chatId, extra) => ({
+      chatId,
+      ownerId: USERS.owner.id,
+      identityMode: 'default',
+      createdAt: new Date().toISOString(),
+      ...extra
+    });
+    const open = async (one, user) => (await authorizeShareView(one, { ...user })).ok;
+    for (const [chatId, extra] of [
+      ['shared-with-all', { mode: 'authenticated' }],
+      ['shared-by-link', { mode: 'public' }],
+      ['shared-with-root', { mode: 'users', recipients: [USERS.admin.id] }]
+    ]) {
+      assert.equal(await open(share(chatId, extra), USERS.admin), true, chatId);
+      assert.deepEqual(await readsOf(chatId), [], chatId);
+    }
+    const others = share('shared-with-others', { mode: 'users', recipients: ['somebody'] });
+    assert.equal(await open(others, USERS.owner), true);
+    assert.deepEqual(await readsOf('shared-with-others'), []);
+    assert.equal(await open(others, USERS.admin), true);
+    const entries = await readsOf('shared-with-others');
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].resource, 'chat');
+  });
+
   it('the list of all open questions leaves one entry when it shows other people’s', async () => {
     const mine = await h.seedUserRun(USERS.admin);
     const raise = run =>

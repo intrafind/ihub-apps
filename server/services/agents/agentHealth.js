@@ -461,8 +461,12 @@ export class AgentHealthSource {
     this._health = own;
   }
 
-  async rebuild() {
+  /** @param {{reason?: string}} [params] - Why the scheduler asks for a pass. */
+  async rebuild({ reason } = {}) {
     if (!isAgentsEnabled()) return this.clear();
+    // The scheduler starts, maybe after a downtime: what came due meanwhile starts
+    // only now, so a planned run is not late yet. The next pass looks.
+    if (reason === 'owner') return;
     await withSpan('agent_health.check', { root: true }, () =>
       (this._health || getAgentHealth()).check()
     );

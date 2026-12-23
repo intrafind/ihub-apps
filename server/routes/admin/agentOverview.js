@@ -34,7 +34,7 @@ import {
   listAgentsForAdmin,
   modelNameOf
 } from '../../services/agents/agentOverview.js';
-import { listModelOutages, restartOutage } from '../../services/scheduler/tasks/modelOutages.js';
+import { recentModelOutages, restartOutage } from '../../services/scheduler/tasks/modelOutages.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 
 const NOT_FOUND = 'Agent not found';
@@ -156,7 +156,7 @@ export default function registerAdminAgentOverviewRoutes(app) {
    *         description: Admin access required
    */
   app.get(buildServerPath('/api/admin/agent-outages'), ...gate, adminAuth, async (req, res) => {
-    const items = (await listModelOutages()).map(outage => ({
+    const items = (await recentModelOutages()).map(outage => ({
       ...outage,
       modelName: modelNameOf(outage.modelId, languageOf(req))
     }));

@@ -11,7 +11,8 @@
  * | `GET /api/admin/agents/{agentId}/changes` | `{ items, nextCursor, agent }`, newest first |
  * | `GET /api/admin/agents/{agentId}/changes/_export` | the same entries as CSV |
  *
- * Both take `from`, `to`, `integration` and `result`. An entry says which
+ * Both take `from`, `to`, `integration` and `result`. A day in `from` or `to` is
+ * a day in UTC; a caller with its own days sends times instead. An entry says which
  * action ran where, for whom, who allowed it and what came of it; it never
  * holds arguments or results, because the record does not.
  *
@@ -36,13 +37,20 @@ import { isAgentId } from '../../../shared/agentDefinition.js';
 const MAX_EXPORT_ROWS = 100000;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
-function dayOf(value, name) {
+/** A bound of the record as an ISO time: `edge` completes a value that is a day. */
+function timeOf(value, name, edge) {
   if (value === undefined || value === '') return undefined;
-  if (typeof value !== 'string' || !DAY.test(value) || Number.isNaN(Date.parse(value))) {
-    throw new ServiceError('VALIDATION_FAILED', `${name} must be a day (YYYY-MM-DD)`);
+  const text = typeof value === 'string' ? value : '';
+  const time = Date.parse(DAY.test(text) ? `${text}T${edge}` : text);
+  if (!(DAY.test(text) || TIME.test(text)) || Number.isNaN(time)) {
+    throw new ServiceError(
+      'VALIDATION_FAILED',
+      `${name} must be a day (YYYY-MM-DD) or a time (YYYY-MM-DDThh:mm:ssZ)`
+    );
   }
-  return value;
+  return new Date(time).toISOString();
 }
 
 /** A filter given once, repeated or comma-separated. */
@@ -66,8 +74,8 @@ function filtersOf(query) {
     );
   }
   return {
-    from: dayOf(query.from, 'from'),
-    to: dayOf(query.to, 'to'),
+    from: timeOf(query.from, 'from', '00:00:00.000Z'),
+    to: timeOf(query.to, 'to', '23:59:59.999Z'),
     integrations: valuesOf(query.integration),
     results
   };
@@ -121,8 +129,8 @@ export default function registerAdminAgentChangeRoutes(app) {
    *     tags: [Admin - Agents]
    *     parameters:
    *       - { in: path, name: agentId, required: true, schema: { type: string } }
-   *       - { in: query, name: from, schema: { type: string, format: date }, description: First day }
-   *       - { in: query, name: to, schema: { type: string, format: date }, description: Last day }
+   *       - { in: query, name: from, schema: { type: string }, description: 'First day (UTC), or a time with its zone' }
+   *       - { in: query, name: to, schema: { type: string }, description: 'Last day (UTC), or a time with its zone' }
    *       - { in: query, name: integration, schema: { type: string }, description: 'Installation ids, comma-separated' }
    *       - { in: query, name: result, schema: { type: string }, description: 'Of `succeeded`, `failed`, `held`, `refused`, `unknown`, comma-separated' }
    *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
@@ -163,8 +171,8 @@ export default function registerAdminAgentChangeRoutes(app) {
    *     tags: [Admin - Agents]
    *     parameters:
    *       - { in: path, name: agentId, required: true, schema: { type: string } }
-   *       - { in: query, name: from, schema: { type: string, format: date } }
-   *       - { in: query, name: to, schema: { type: string, format: date } }
+   *       - { in: query, name: from, schema: { type: string } }
+   *       - { in: query, name: to, schema: { type: string } }
    *       - { in: query, name: integration, schema: { type: string } }
    *       - { in: query, name: result, schema: { type: string } }
    *     responses:
