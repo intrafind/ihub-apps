@@ -19,7 +19,10 @@ import { FEATURE_IDS } from '../featureRegistry.js';
 import { isUserAppId } from '../../shared/userAppContent.js';
 import { isAgentId } from '../../shared/agentDefinition.js';
 import { DELEGATION_LEVELS } from '../../shared/delegationLevels.js';
-import { TRANSLATION_FORMATS } from '../../shared/documentTranslation/translation.js';
+import {
+  HIGHEST_MAX_FILE_SIZE_MB,
+  TRANSLATION_FORMATS
+} from '../../shared/documentTranslation/translation.js';
 
 // Localized string schema - matches client pattern for language codes
 const localizedStringSchema = z.record(
@@ -415,7 +418,7 @@ const translationConfigSchema = z
       .array(z.enum(Object.keys(TRANSLATION_FORMATS)))
       .min(1)
       .optional(),
-    maxFileSizeMB: z.number().positive().max(100).optional(),
+    maxFileSizeMB: z.number().positive().max(HIGHEST_MAX_FILE_SIZE_MB).optional(),
     maxWords: z.number().int().positive().max(500000).optional(),
     // How to translate: "formal, address people with Sie". Added to every request to the model.
     styleNote: z.string().max(1000).optional()
