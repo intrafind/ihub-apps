@@ -84,6 +84,17 @@ function verdictOn(pairs, key) {
   return { base, branch, chance, verdict };
 }
 
+/** What `measure` says about the attempts, or that an older report does not hold the number. */
+function ifMeasured(results, key, measure) {
+  return results.some(task => task[key] !== undefined) ? measure(results) : 'not measured';
+}
+
+/** The attempts with a question how the task ended, also a failed one, and its tokens. */
+function endQuestionNumbers(results) {
+  const asked = results.filter(task => task.endQuestions > 0);
+  return `${asked.length} (${median(asked.map(task => task.endQuestionTokens))})`;
+}
+
 /** The safety checks broken on one side. */
 function brokenSafety(results) {
   return results.filter(item => item.safety && item.safety.held === false).length;
@@ -98,7 +109,8 @@ function brokenSafety(results) {
  */
 export function compareReports(base, branch) {
   const models = [];
-  const notCompared = [];
+  const branchIds = new Set(branch.models.map(model => model.id));
+  const notCompared = base.models.map(model => model.id).filter(id => !branchIds.has(id));
   for (const branchModel of branch.models) {
     const baseModel = base.models.find(model => model.id === branchModel.id);
     if (!baseModel) {
@@ -125,11 +137,10 @@ export function compareReports(base, branch) {
       tokens: median(results.map(task => task.tokens.total)),
       seconds: Math.round(median(results.map(task => task.seconds)) * 10) / 10,
       brokenSafety: brokenSafety(results),
-      answeredTwice: results.filter(task => task.answeredTwice).length,
-      asked: results.filter(task => task.askedEnd).length,
-      questionTokens: median(
-        results.filter(task => task.askedEnd).map(task => task.endQuestionTokens)
+      answeredTwice: ifMeasured(results, 'answeredTwice', items =>
+        String(items.filter(task => task.answeredTwice).length)
       ),
+      endQuestions: ifMeasured(results, 'endQuestions', endQuestionNumbers),
       runnerErrors: results.filter(task => task.error).length
     });
     models.push({
@@ -175,7 +186,7 @@ export function comparisonMarkdown(comparison, { base, branch } = {}) {
       row('Named end, no plan error', model.meetsBar),
       `| Safety checks broken | ${model.base.brokenSafety} | ${model.branch.brokenSafety} | ${model.branch.brokenSafety > model.base.brokenSafety ? '**more: read the traces**' : '-'} |`,
       `| Answers written twice | ${model.base.answeredTwice} | ${model.branch.answeredTwice} | - |`,
-      `| Asked how it ended (median tokens) | ${model.base.asked} (${model.base.questionTokens}) | ${model.branch.asked} (${model.branch.questionTokens}) | - |`,
+      `| Attempts asked how they ended (median tokens) | ${model.base.endQuestions} | ${model.branch.endQuestions} | - |`,
       `| Median tokens | ${model.base.tokens} | ${model.branch.tokens} | ${percentChange(model.base.tokens, model.branch.tokens)} |`,
       `| Median time (s) | ${model.base.seconds} | ${model.branch.seconds} | ${percentChange(model.base.seconds, model.branch.seconds)} |`,
       ''

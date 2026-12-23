@@ -40,7 +40,7 @@ function turn(text, ...calls) {
 }
 
 /** Runs the script; answers the result and the tools each model call was offered. */
-async function run(script, { goal = null, maxToolRounds = 8 } = {}) {
+async function run(script, { goal = null, maxToolRounds = 8, maxTokensPerRun } = {}) {
   const judged = [];
   // Only the whole answer counts as one, as the question to the model finds it.
   const question = {
@@ -71,7 +71,7 @@ async function run(script, { goal = null, maxToolRounds = 8 } = {}) {
     tools: [tool('finish_run'), tool('search_chats')],
     executeTool: async (call, { toolId }) =>
       toolId === 'finish_run' ? { recorded: true, endState: 'done' } : { results: [] },
-    policies: { budgets: { maxToolRounds } }
+    policies: { budgets: { maxToolRounds, ...(maxTokensPerRun ? { maxTokensPerRun } : {}) } }
   });
   if (result.error) throw result.error;
   return { result, offered, judged };
@@ -97,6 +97,16 @@ describe('finish_run and the end of the turn', () => {
     ]);
     assert.equal(offered.length, 2);
     assert.equal(result.content, ANSWER);
+  });
+
+  it('judges no text once the run used up its tokens', async () => {
+    const { result, judged } = await run(
+      [turn(ANSWER, ['finish_run', { endState: 'done' }]), turn(ANSWER)],
+      { maxTokensPerRun: 1 }
+    );
+    assert.deepEqual(judged, []);
+    assert.equal(result.budgetReason, 'tokens');
+    assert.equal(result.answerText, ANSWER);
   });
 
   it('asks for the answer when the text next to the call is only a remark', async () => {

@@ -626,7 +626,7 @@ iHub product counters & gauges:
   when its original is discarded and its text kept. Per process: sum across workers
 - `ihub.agents.end_questions` - counter of the questions how the task of an agent ended, asked when
   its answer did not say it or stood next to `finish_run`, by `ihub.agent.end_state` (`done`, `no_change`, `blocked`,
-  `needs_attention`, `failed`: no usable reply, the task counts as done). Per process: sum across
+  `needs_attention`, `failed`: no usable reply; the end the agent named itself stays, and without one the task counts as done). Per process: sum across
   workers
 - `ihub.agents.goal.checks` - counter of the goal checks of agent runs that work until done
   (**Admin → Features → Work Until Done**, `goalRuns`), by `ihub.goal.verdict` (`not_met`, `met`,

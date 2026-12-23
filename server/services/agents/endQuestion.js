@@ -16,6 +16,7 @@
  *
  * @module services/agents/endQuestion
  */
+import { causeOfSignal } from '../chat/abortCause.js';
 import logger from '../../utils/logger.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import { recordAgentEndQuestion } from '../../telemetry/metrics.js';
@@ -106,6 +107,13 @@ export function endQuestionMessages(messages, answer) {
   ];
 }
 
+/** Whether a run was cut short by a time limit, its own or the turn's, and not by a stop. */
+function outOfTime(signal) {
+  return (
+    signal.reason?.providerCode === 'WALL_CLOCK' || causeOfSignal(signal).kind === 'time_limit'
+  );
+}
+
 /** The JSON object in the model's reply, or null. */
 function parseReply(text) {
   const body = /\{[\s\S]*\}/.exec(typeof text === 'string' ? text : '')?.[0];
@@ -129,7 +137,8 @@ function endOf(reply, answer) {
 }
 
 /**
- * The question of one turn, for `finishRunSeam`. Neither function rejects.
+ * The question of one turn, for `finishRunSeam`. A question that fails is no error; only a run
+ * that is stopped while it is asked rejects, with the reason of the stop.
  *
  * @param {Object} params
  * @param {Object} params.model - The resolved model of the turn.
@@ -152,7 +161,8 @@ export function endQuestion({ model, user, llm, language, chatId, appId }) {
       // `autoRun: false`: no ledger run of its own, as for a goal check
       // (`goalCheck.runGoalCheck`). Usage and quota still count, through the user.
       const response = await llm.complete({
-        model,
+        // The model that wrote the answer: another one than planned after a failover.
+        model: ctx.answeringModel || model,
         messages: endQuestionMessages(ctx.messages, answer),
         options: {
           maxTokens: MAX_TOKENS,
@@ -169,7 +179,12 @@ export function endQuestion({ model, user, llm, language, chatId, appId }) {
       usage = response?.usage || undefined;
       reply = parseReply(response?.content);
     } catch (error) {
-      if (ctx.signal?.aborted) return null;
+      if (ctx.signal?.aborted) {
+        // Stopped while it was asked: the run ends as stopped. Out of time: the answer is
+        // complete, so it stands.
+        if (outOfTime(ctx.signal)) return null;
+        throw ctx.signal.reason ?? error;
+      }
       logger.warn('An agent could not be asked how its task ended', {
         component: COMPONENT,
         runId: ctx.runId,

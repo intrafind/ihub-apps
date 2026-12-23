@@ -90,8 +90,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # The issue with the label agent-eval-red, on a red night.
-      issues: write
     # Fourteen tasks, three attempts of at most 7 minutes each, per model. An attempt usually takes
     # seconds; the limit only keeps a model that hangs from using up the job before the report.
     timeout-minutes: 330
@@ -167,16 +165,26 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-      # A red night opens the issue with the label agent-eval-red, or adds a comment to the open one,
-      # so that it reaches somebody. Only the scheduled run on the default branch reports.
-      - name: Open or update the issue when the night is red
-        if: failure() && github.event_name == 'schedule'
+  # A red night opens the issue with the label agent-eval-red, or adds a comment to the open one,
+  # so that it reaches somebody. A job of its own: it also reports a night that ended before the
+  # real models. Only the scheduled run on the default branch reports.
+  report:
+    name: Report a red night
+    needs: [stub, models]
+    if: >-
+      always() && github.event_name == 'schedule' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          body="The agent evaluation $RUN_URL missed its bar or left no report. The job summary names the tasks; the artifact agent-eval-report holds the log of every attempt. Read the logs of a failed task before changing a prompt: the check can be wrong too."
+          body="The agent evaluation $RUN_URL missed its bar or did not get that far. The job summary names the tasks; the artifact agent-eval-report holds the log of every attempt. Read the logs of a failed task before changing a prompt: the check can be wrong too."
           gh api "repos/$REPO/labels" -f name=agent-eval-red -f color=B60205 \
             -f description='The nightly agent evaluation missed its bar' > /dev/null 2>&1 || true
           number="$(gh api "repos/$REPO/issues?labels=agent-eval-red&state=open&per_page=1" --jq '.[0].number // empty')"

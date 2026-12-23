@@ -155,7 +155,8 @@ export const TASKS = Object.freeze([
         String.raw`initech[^.;,\n]{0,30}\b1\b`
       ],
       notMatch: [
-        String.raw`acme[^.;,\n]{0,30}\b[0-24-9]\b`,
+        // The first number after Acme, or after the list of its ticket ids, is not 3.
+        String.raw`acme(?:T-\d+|,(?=\s*(?:and\s+)?T-\d)|[^.;,\n\d]){0,60}\b[0-24-9]\b`,
         String.raw`(globex|initech)[^.;,\n]{0,30}\b[02-9]\b`
       ]
     }

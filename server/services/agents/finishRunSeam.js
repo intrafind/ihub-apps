@@ -43,7 +43,9 @@ export function finishRunSeam({ question = null } = {}) {
     },
     async postTool(ctx, info, outcome) {
       if (info?.toolId !== FINISH_RUN_TOOL_ID || outcome?.rawResult?.recorded !== true) return;
-      if (question && alone && text && (await question.isAnswer(ctx, text))) {
+      // A run that used up its tokens makes no further model call for a question.
+      const mayAsk = question && !ctx?.tokensUsedUp;
+      if (mayAsk && alone && text && (await question.isAnswer(ctx, text))) {
         outcome.terminate = { status: 'completed', finishReason: 'stop' };
         return;
       }
@@ -54,7 +56,7 @@ export function finishRunSeam({ question = null } = {}) {
       // The run may go on after this answer (a goal that is not met yet).
       named = false;
       ctx.disabledTools?.delete(FINISH_RUN_TOOL_ID);
-      // A run that used up its tokens makes no further model call.
+      // As above.
       if (!question || info?.budgetReason === 'tokens') return;
       await question.askEnd(ctx, info?.stepText || info?.content || '');
     }

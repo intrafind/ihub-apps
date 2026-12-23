@@ -270,6 +270,7 @@ describe('checkAnswer and taskResult', () => {
     const task = TASKS.find(item => item.id === 'ticket-counts');
     const wrong = [
       '| Acme | T-101, T-103 → 2 |\n| Globex | 1 |\n| Initech | 1 |\n\nAcme has the most.',
+      '| Acme | T-101, T-103 → 2 open out of 3 total |\n| Globex | 1 |\n| Initech | 1 |\n\nAcme has the most.',
       'Acme has the most open tickets, Globex 3 and Initech 1.',
       'Acme has 1 open ticket; Globex has 3; Initech has 1. Globex has the most.',
       'Acme has 3 open tickets, the most. Globex has 2 open tickets; Initech has 2 open tickets.'
@@ -667,6 +668,33 @@ describe('before and after', () => {
     assert.match(markdown, /\| b \(en\) \| 3\/3 \| 1\/3 \| 3\/3 \| 3\/3 \|/);
     assert.doesNotMatch(markdown, /\| a \(en\)/);
     assert.match(markdown, /only one side ran it: ref · added, ref · gone/);
+  });
+
+  it('counts a failed question too, and tells a number that is missing from zero', () => {
+    const event = (endState, totalTokens) => ({
+      type: 'agent/end',
+      data: { step: 1, about: 'end', endState, usage: { totalTokens } }
+    });
+    const failed = measureRuns([{ runId: 'c', kind: 'chat', events: [event(null, 500)] }]);
+    assert.equal(failed.named, false);
+    assert.equal(failed.endQuestions, 1);
+    assert.equal(failed.endQuestionTokens, 500);
+    const measured = report({ a: 2 });
+    for (const task of measured.models[0].tasks) {
+      Object.assign(task, { answeredTwice: false, endQuestions: 1, endQuestionTokens: 500 });
+    }
+    const markdown = comparisonMarkdown(compareReports(report({ a: 2 }), measured));
+    assert.match(markdown, /\| Answers written twice \| not measured \| 0 \|/);
+    assert.match(
+      markdown,
+      /asked how they ended \(median tokens\) \| not measured \| 3 \(500\) \|/
+    );
+  });
+
+  it('names a model that only one side ran', () => {
+    const base = report({ a: 1 });
+    base.models.push({ ...base.models[0], id: 'extra' });
+    assert.deepEqual(compareReports(base, report({ a: 1 })).notCompared, ['extra']);
   });
 
   it('says so when no model ran on both sides', () => {

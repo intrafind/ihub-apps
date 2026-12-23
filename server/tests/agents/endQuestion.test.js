@@ -14,6 +14,7 @@ import {
   endQuestion,
   endQuestionMessages
 } from '../../services/agents/endQuestion.js';
+import { abortCause, abortReason } from '../../services/chat/abortCause.js';
 import { finishRunSeam } from '../../services/agents/finishRunSeam.js';
 import { peekRunEnd, rememberRunEnd, resetRunEnds } from '../../services/agents/agentRunEnd.js';
 import { runLogEventDataSchemas } from '../../services/loop/contracts/runLogEvents.js';
@@ -129,6 +130,27 @@ describe('the question how a task ended', () => {
     assert.equal(await verdict({ ...DONE, complete: false }), false);
     assert.equal(await verdict(DONE), false);
     assert.equal(await verdict(new Error('down')), false);
+  });
+
+  it('stops with a run that is stopped meanwhile, and keeps the answer when the time is up', async () => {
+    const askWhile = async reason => {
+      const { ask, ctx } = setup(new Error('aborted'));
+      const controller = new AbortController();
+      ctx.signal = controller.signal;
+      const asking = ask(ctx, ANSWER);
+      controller.abort(reason);
+      await asking;
+      assert.equal(peekRunEnd('run-1'), null);
+    };
+    await assert.rejects(askWhile(abortReason(abortCause('user_stop'))), { name: 'AbortError' });
+    await askWhile(abortReason(abortCause('time_limit')));
+    await askWhile(Object.assign(new Error('time'), { providerCode: 'WALL_CLOCK' }));
+  });
+
+  it('goes to the model that answers now', async () => {
+    const { ask, ctx, calls } = setup(BLOCKED);
+    await ask({ ...ctx, answeringModel: { id: 'backup' } }, ANSWER);
+    assert.equal(calls[0].model.id, 'backup');
   });
 
   it('is asked after an answer, but not for a goal or with the tokens used up', async () => {

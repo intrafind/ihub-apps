@@ -80,6 +80,7 @@ export function measureRuns(runs) {
   let finishRun = false;
   let answeredTwice = false;
   let askedEnd = false;
+  let endQuestions = 0;
   let endQuestionTokens = 0;
   let planSet = false;
   let planRefusals = 0;
@@ -122,6 +123,7 @@ export function measureRuns(runs) {
       } else if (event.type === 'agent/end') {
         // The model was asked how the task ended; the run's own totals do not hold this call.
         if (data.endState && data.about !== 'answer') askedEnd = true;
+        endQuestions += 1;
         endQuestionTokens += Number(data.usage?.totalTokens) || 0;
         tokens.prompt += Number(data.usage?.promptTokens) || 0;
         tokens.completion += Number(data.usage?.completionTokens) || 0;
@@ -189,6 +191,7 @@ export function measureRuns(runs) {
     finishRun,
     answeredTwice,
     askedEnd,
+    endQuestions,
     endQuestionTokens,
     planSet,
     planAccepted,

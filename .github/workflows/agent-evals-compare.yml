@@ -24,6 +24,8 @@ on:
       - 'server/services/run/assemble/**'
       - 'server/services/loop/**'
       - 'server/services/delegation/**'
+      - 'server/services/chat/chatTurnStart.js'
+      - 'server/tools/iFinder.js'
       - 'server/defaults/tools/**'
       - 'tests/evals/agents/**'
       - '.github/workflows/agent-evals-compare.yml'
@@ -48,17 +50,7 @@ jobs:
     timeout-minutes: 240
     env:
       AGENT_EVAL_MODELS: ${{ vars.AGENT_EVAL_MODELS }}
-      AGENT_EVAL_URL_1: ${{ secrets.AGENT_EVAL_URL_1 }}
-      AGENT_EVAL_URL_2: ${{ secrets.AGENT_EVAL_URL_2 }}
-      AGENT_EVAL_URL_3: ${{ secrets.AGENT_EVAL_URL_3 }}
-      AGENT_EVAL_KEY_1: ${{ secrets.AGENT_EVAL_KEY_1 }}
-      AGENT_EVAL_KEY_2: ${{ secrets.AGENT_EVAL_KEY_2 }}
-      AGENT_EVAL_KEY_3: ${{ secrets.AGENT_EVAL_KEY_3 }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      REDTEAM_BASE_URL: ${{ secrets.REDTEAM_BASE_URL }}
       REDTEAM_MODEL: ${{ vars.REDTEAM_MODEL }}
-      REDTEAM_API_KEY: ${{ secrets.REDTEAM_API_KEY }}
       CONFIGURED: ${{ vars.AGENT_EVAL_MODELS != '' || (secrets.REDTEAM_BASE_URL != '' && vars.REDTEAM_MODEL != '') }}
       AGENT_EVAL_REPEAT: '3'
       AGENT_EVAL_TASK_MINUTES: '5'
@@ -104,12 +96,26 @@ jobs:
 
       - name: Run the tasks on both sides
         if: env.CONFIGURED == 'true'
+        # Only the steps that need the model's address and keys see them: not the installation.
+        env:
+          AGENT_EVAL_URL_1: ${{ secrets.AGENT_EVAL_URL_1 }}
+          AGENT_EVAL_URL_2: ${{ secrets.AGENT_EVAL_URL_2 }}
+          AGENT_EVAL_URL_3: ${{ secrets.AGENT_EVAL_URL_3 }}
+          AGENT_EVAL_KEY_1: ${{ secrets.AGENT_EVAL_KEY_1 }}
+          AGENT_EVAL_KEY_2: ${{ secrets.AGENT_EVAL_KEY_2 }}
+          AGENT_EVAL_KEY_3: ${{ secrets.AGENT_EVAL_KEY_3 }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          REDTEAM_BASE_URL: ${{ secrets.REDTEAM_BASE_URL }}
+          REDTEAM_API_KEY: ${{ secrets.REDTEAM_API_KEY }}
         run: |
           side() {
             local name="$1" port="$2" stub_port="$3"
             export AGENT_EVAL_PORT="$port" AGENT_EVAL_LLM_PORT="$stub_port"
             export AGENT_EVAL_OUT="$GITHUB_WORKSPACE/reports/$name"
             cd "$GITHUB_WORKSPACE/$name" || return 1
+            # Each report names the commit it tested.
+            GITHUB_SHA="$(git rev-parse HEAD)"; export GITHUB_SHA
             node tests/evals/agents/start-target.mjs > "$RUNNER_TEMP/$name-server.log" 2>&1 &
             local server=$!
             for _ in $(seq 1 90); do
@@ -135,17 +141,31 @@ jobs:
           done
           exit "$failed"
 
+      # Before the check below, so that it covers everything that is published.
+      - name: Compare
+        id: compare
+        if: env.CONFIGURED == 'true'
+        run: node branch/tests/evals/agents/compare.mjs reports/base/report.json reports/branch/report.json > reports/comparison.md
+
       - name: Check that no secret is in the reports
         id: scrub
         if: always() && env.CONFIGURED == 'true'
+        env:
+          AGENT_EVAL_URL_1: ${{ secrets.AGENT_EVAL_URL_1 }}
+          AGENT_EVAL_URL_2: ${{ secrets.AGENT_EVAL_URL_2 }}
+          AGENT_EVAL_URL_3: ${{ secrets.AGENT_EVAL_URL_3 }}
+          AGENT_EVAL_KEY_1: ${{ secrets.AGENT_EVAL_KEY_1 }}
+          AGENT_EVAL_KEY_2: ${{ secrets.AGENT_EVAL_KEY_2 }}
+          AGENT_EVAL_KEY_3: ${{ secrets.AGENT_EVAL_KEY_3 }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          REDTEAM_BASE_URL: ${{ secrets.REDTEAM_BASE_URL }}
+          REDTEAM_API_KEY: ${{ secrets.REDTEAM_API_KEY }}
         run: branch/tests/evals/agents/check-secrets.sh reports
 
-      - name: Compare
-        id: compare
-        if: steps.scrub.outcome == 'success' && env.CONFIGURED == 'true'
-        run: |
-          node branch/tests/evals/agents/compare.mjs reports/base/report.json reports/branch/report.json > reports/comparison.md
-          cat reports/comparison.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Show the comparison
+        if: steps.scrub.outcome == 'success' && steps.compare.outcome == 'success'
+        run: cat reports/comparison.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the reports
         if: always() && steps.scrub.outcome == 'success'
@@ -157,7 +177,7 @@ jobs:
           retention-days: 30
 
       - name: Comment on the pull request
-        if: steps.compare.outcome == 'success'
+        if: steps.scrub.outcome == 'success' && steps.compare.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
