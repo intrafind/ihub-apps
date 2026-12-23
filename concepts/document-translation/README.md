@@ -205,6 +205,28 @@ For slice 3: `LLMClient` saves the body of a request a provider refuses under
 
 Not covered: languages written from right to left (the paragraphs keep their direction).
 
+### Slice 2 as built
+
+Speaker notes, charts and SmartArt are translated, and text that no longer fits is made smaller.
+
+- **Size.** The engine tries 95, 90, 85 and 80 % and takes the first size at which nothing is worse
+  than in the original. All text of a box, or of a table, gets smaller together. The script lists it
+  under *Made smaller to fit*, apart from the places to check. The fallback "ask the model for a
+  shorter text" is not built.
+- **Widths.** `engine/fontWidths.json` holds the widths of Arial, Times New Roman, Calibri and
+  Cambria. `scripts/generate-font-widths.mjs` makes it from the free fonts with the same widths. All
+  other fonts are still an estimate.
+- **Charts.** Titles and text boxes are always translated. Names of series and categories also stand
+  in the chart's Excel file, and are changed in both places. They stay as they are, and the chart is
+  counted as left out, when that file is linked, cannot be read, contains formulas, feeds a pivot
+  table or holds other texts than the chart. The newer chart types (waterfall, treemap, funnel and
+  others) are left out as a whole.
+- **SmartArt.** The data and the drawing are changed together. A diagram whose drawing is missing or
+  shows other texts is left out.
+
+Checked with LibreOffice only. Open for real PowerPoint: *Edit data* in a translated chart, and
+clicking into a translated SmartArt, which makes PowerPoint draw it again.
+
 ## Decisions for the owner
 
 Work goes on with the default until somebody objects.

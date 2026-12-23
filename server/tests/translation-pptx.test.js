@@ -164,7 +164,11 @@ describe('a deck', () => {
       await presentation([[shape({ ph: 'title', paragraphs: [paragraph('First')] }), object]], {
         slideRels: [
           ['n', `${R}/notesSlide`, '../notesSlides/notesSlide1.xml'],
-          ['c', `${R}/chart`, '../charts/chart1.xml']
+          [
+            'c',
+            'http://schemas.microsoft.com/office/2014/relationships/chartEx',
+            '../charts/chart1.xml'
+          ]
         ],
         extra: {
           'ppt/charts/chart1.xml': '<c/>',
@@ -172,7 +176,6 @@ describe('a deck', () => {
         }
       })
     );
-    assert.equal(deck.leftOut.notes, 1);
     assert.equal(deck.leftOut.charts, 1);
     assert.equal(deck.leftOut.embedded, 1);
     assert.equal(deck.leftOut.pictures, 0);
@@ -254,7 +257,10 @@ describe('whether the text still fits', () => {
   it('reports a box that is too small now, and none that has room', async () => {
     const at = [0, 0, 200, 40];
     assert.deepEqual(await findingsFor(textBox([paragraph('Short')], at), 'Kurz'), []);
-    assert.deepEqual(await findingsFor(textBox([paragraph('Short')], at), LONG), ['textTooLong']);
+    assert.deepEqual(await findingsFor(textBox([paragraph('Short')], at), LONG), [
+      'textSmaller',
+      'textTooLong'
+    ]);
   });
 
   it('does not blame the translation for a box that was already too full', async () => {
@@ -271,7 +277,7 @@ describe('whether the text still fits', () => {
         box,
         'Ein deutlich längerer Titel für die Folie, der wirklich mehr als nur zwei Zeilen braucht'
       ),
-      ['textTooLong']
+      ['textSmaller', 'textTooLong']
     );
     const body = shape({ ph: 'body', paragraphs: [paragraph('Short text')] });
     assert.deepEqual(await findingsFor(body, LONG), []);
@@ -282,12 +288,12 @@ describe('whether the text still fits', () => {
     const at = [0, 0, 300, 70];
     const text = 'Jetzt geht es los';
     assert.deepEqual(await findingsFor(textBox([paragraph('Go')], at), text), []);
-    assert.deepEqual(await findingsFor(textBox([big], at), text), ['textTooLong']);
+    assert.deepEqual(await findingsFor(textBox([big], at), text), ['textSmaller']);
   });
 
   it('counts the empty line after a break at the end', async () => {
     const box = textBox([paragraph('Go', '<a:br/>', '<a:br/>')], [0, 0, 100, 75]);
-    assert.deepEqual(await findingsFor(box, 'Los geht es jetzt<x1/><x2/>'), ['textTooLong']);
+    assert.deepEqual(await findingsFor(box, 'Los geht es jetzt<x1/><x2/>'), ['textSmaller']);
   });
 
   it('reports a word that is wider than its box', async () => {
@@ -303,7 +309,7 @@ describe('whether the text still fits', () => {
         textBox([paragraph('Go')], at, ' wrap="none"'),
         'Jetzt geht es richtig los'
       ),
-      ['textOffSlide']
+      ['textSmaller', 'textOffSlide']
     );
   });
 
@@ -312,7 +318,7 @@ describe('whether the text still fits', () => {
       `<a:tr h="${30 * 12700}"><a:tc><a:txBody><a:bodyPr/>${paragraph(text)}</a:txBody><a:tcPr/></a:tc></a:tr>`;
     const table = `<p:graphicFrame><p:xfrm><a:off x="0" y="${480 * 12700}"/><a:ext cx="${200 * 12700}" cy="${30 * 12700}"/></p:xfrm><a:graphic><a:graphicData><a:tbl><a:tblGrid><a:gridCol w="${200 * 12700}"/></a:tblGrid>${row('Short')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
     assert.deepEqual(await findingsFor(table, 'Kurz'), []);
-    assert.deepEqual(await findingsFor(table, LONG), ['textTooLong']);
+    assert.deepEqual(await findingsFor(table, LONG), ['textSmaller', 'textTooLong']);
     // The same with a cell that goes over two rows.
     const spanning = table.replace('<a:tc>', '<a:tc rowSpan="2">').replace(
       '</a:tbl>',
@@ -321,6 +327,6 @@ describe('whether the text still fits', () => {
         .replace(`h="${30 * 12700}"`, 'h="0"')}</a:tbl>`
     );
     assert.deepEqual(await findingsFor(spanning, 'Kurz'), []);
-    assert.deepEqual(await findingsFor(spanning, LONG), ['textTooLong']);
+    assert.deepEqual(await findingsFor(spanning, LONG), ['textSmaller', 'textTooLong']);
   });
 });

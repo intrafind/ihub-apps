@@ -30,6 +30,15 @@ const number = (element, name) => {
   const value = element?.getAttribute(name);
   return value === null || value === undefined || value === '' ? null : Number(value);
 };
+/** Text is not made smaller than this, in points. */
+const SMALLEST_SIZE = 10;
+
+/** A font size after making it smaller, in half points. */
+function smaller(size, shrink = 1) {
+  if (shrink === 1 || size <= SMALLEST_SIZE) return size;
+  return Math.max(SMALLEST_SIZE, Math.ceil(size * shrink * 2) / 2);
+}
+
 const path = (element, ...names) => names.reduce((at, name) => at && firstChild(at, name), element);
 
 /** The placeholder element of a shape, or null. */
@@ -46,7 +55,8 @@ function masterTypeOf(type) {
 }
 
 function rectOf(shape) {
-  const xfrm = path(shape, 'spPr', 'xfrm');
+  // A SmartArt shape says where its text stands.
+  const xfrm = firstChild(shape, 'txXfrm') || path(shape, 'spPr', 'xfrm');
   const off = firstChild(xfrm, 'off');
   const ext = firstChild(xfrm, 'ext');
   if (!off || !ext) return null;
@@ -171,8 +181,16 @@ function listStylesOf(shape, ancestors, styles) {
   ].filter(Boolean);
 }
 
-/** The paragraphs of a text body with every size and space resolved. */
-function paragraphsOf(body, listStyles, fonts, { fontScale = 1, lineReduction = 0, bold } = {}) {
+/**
+ * The paragraphs of a text body with every size and space resolved.
+ * `styles.shrink` measures them with smaller fonts.
+ */
+function paragraphsOf(
+  body,
+  listStyles,
+  { fonts, shrink },
+  { fontScale = 1, lineReduction = 0, bold } = {}
+) {
   const familyOf = name => {
     if (!name || name.startsWith('+mn')) return fonts.minor;
     return name.startsWith('+mj') ? fonts.major : name;
@@ -192,7 +210,7 @@ function paragraphsOf(body, listStyles, fonts, { fontScale = 1, lineReduction = 
       const weight = sources.map(item => item.getAttribute('b')).find(Boolean);
       const latin = sources.map(item => firstChild(item, 'latin')).find(Boolean);
       return {
-        size: ((size ?? DEFAULT_FONT_SIZE) / 100) * fontScale,
+        size: smaller(((size ?? DEFAULT_FONT_SIZE) / 100) * fontScale, shrink),
         bold: weight ? weight === '1' || weight === 'true' : Boolean(bold),
         family: familyOf(latin?.getAttribute('typeface')),
         caps: sources.map(item => item.getAttribute('cap')).find(Boolean) === 'all'
@@ -203,10 +221,10 @@ function paragraphsOf(body, listStyles, fonts, { fontScale = 1, lineReduction = 
     for (const node of childElements(paragraph)) {
       if (!['r', 'fld', 'br'].includes(node.localName)) continue;
       const { caps, ...style } = runStyle(firstChild(node, 'rPr'));
-      if (node.localName === 'br') runs.push({ ...style, isBreak: true });
+      if (node.localName === 'br') runs.push({ ...style, node, isBreak: true });
       else {
         const text = firstChild(node, 't')?.textContent || '';
-        runs.push({ ...style, text: caps ? text.toUpperCase() : text });
+        runs.push({ ...style, node, text: caps ? text.toUpperCase() : text });
       }
     }
     const empty = runStyle(firstChild(paragraph, 'endParaRPr'));
@@ -224,6 +242,8 @@ function paragraphsOf(body, listStyles, fonts, { fontScale = 1, lineReduction = 
       return points ?? (percent || 0) * size;
     };
     return {
+      element: paragraph,
+      fontScale,
       runs,
       size,
       family: empty.family,
@@ -234,6 +254,34 @@ function paragraphsOf(body, listStyles, fonts, { fontScale = 1, lineReduction = 
       after: gap('spcAft')
     };
   });
+}
+
+/**
+ * Write the sizes of measured paragraphs into the file, as real font sizes:
+ * PowerPoint and other programs do not agree on "shrink text on overflow".
+ *
+ * @param {Object[]} paragraphs - Measured with `styles.shrink`.
+ */
+export function writeSizes(paragraphs) {
+  for (const { element, fontScale, runs, size } of paragraphs) {
+    const setSize = (props, points) =>
+      props.setAttribute('sz', String(Math.round((points / fontScale) * 100)));
+    const create = name => element.ownerDocument.createElementNS(NS.a, `a:${name}`);
+    for (const run of runs) {
+      let props = firstChild(run.node, 'rPr');
+      if (!props) {
+        props = create('rPr');
+        run.node.insertBefore(props, run.node.firstChild);
+      }
+      setSize(props, run.size);
+    }
+    let end = firstChild(element, 'endParaRPr');
+    if (!end && !runs.length) {
+      end = create('endParaRPr');
+      element.appendChild(end);
+    }
+    if (end) setSize(end, size);
+  }
 }
 
 /**
@@ -260,7 +308,9 @@ export function boxOf(shape, styles) {
   const shrinks = autofit?.localName === 'normAutofit' ? autofit : null;
 
   // Text in an ellipse stands in the rectangle inside it.
-  const isEllipse = path(shape, 'spPr', 'prstGeom')?.getAttribute('prst') === 'ellipse';
+  const isEllipse =
+    !firstChild(shape, 'txXfrm') &&
+    path(shape, 'spPr', 'prstGeom')?.getAttribute('prst') === 'ellipse';
   const usable = isEllipse ? Math.SQRT1_2 : 1;
 
   let width = rect.width * usable - inset('lIns') - inset('rIns');
@@ -281,7 +331,7 @@ export function boxOf(shape, styles) {
     height: (height * columns) / EMU_PER_POINT,
     wraps: setting('wrap') !== 'none',
     align: align || 'l',
-    paragraphs: paragraphsOf(body, listStyles, styles.fonts, {
+    paragraphs: paragraphsOf(body, listStyles, styles, {
       fontScale: (number(shrinks, 'fontScale') ?? 100000) / 100000,
       lineReduction: (number(shrinks, 'lnSpcReduction') ?? 0) / 100000
     })
@@ -317,7 +367,7 @@ export function tableRowsOf(table, styles) {
           paragraphs: paragraphsOf(
             firstChild(cell, 'txBody'),
             [path(cell, 'txBody', 'lstStyle'), styles.defaultStyle].filter(Boolean),
-            styles.fonts,
+            styles,
             { bold: hasHeader && rowIndex === 0 }
           )
         }

@@ -10,7 +10,7 @@
  *
  * @module services/translation/engine/fit
  */
-import { EMU_PER_POINT, boxOf, tableRowsOf, tableTopOf } from './slideStyles.js';
+import { EMU_PER_POINT, boxOf, tableRowsOf, tableTopOf, writeSizes } from './slideStyles.js';
 import { measureParagraphs } from './textMeasure.js';
 
 /** Part of a line a text may be over before it counts: the measure is an estimate. */
@@ -25,7 +25,8 @@ const sizeOf = paragraphs => paragraphs.reduce((max, item) => Math.max(max, item
 /**
  * Measure a text box.
  *
- * @returns {{ over: number, percent: number, brokenWords: number, offSlide: boolean } | null}
+ * @returns {{ over: number, percent: number, brokenWords: number, offSlide: boolean,
+ *   paragraphs: Object[] } | null}
  *   `over`: points of text below the box; `percent`: how much of the box is used.
  */
 export function measureShape(shape, styles) {
@@ -48,7 +49,8 @@ export function measureShape(shape, styles) {
     over: Math.max(0, over),
     percent: Math.round((need.height / box.height) * 100),
     brokenWords: need.brokenWords,
-    offSlide
+    offSlide,
+    paragraphs: box.paragraphs
   };
 }
 
@@ -61,12 +63,14 @@ export function measureTable(table, frame, styles) {
   if (top === null) return null;
   const heights = [];
   const spanning = [];
+  const paragraphs = [];
   let brokenWords = 0;
   for (const [index, row] of tableRowsOf(table, styles).entries()) {
     heights.push(row.height);
     for (const cell of row.cells) {
       const text = measureParagraphs(cell.paragraphs, Math.max(1, cell.width));
       brokenWords += text.brokenWords;
+      paragraphs.push(...cell.paragraphs);
       const need = text.height + cell.margin;
       if (cell.rows > 1) spanning.push({ need, from: index, to: index + cell.rows });
       else heights[index] = Math.max(heights[index], need);
@@ -84,7 +88,8 @@ export function measureTable(table, frame, styles) {
     over: Math.max(0, top + height - slideHeight),
     percent: Math.round(((top + height) / slideHeight) * 100),
     brokenWords,
-    offSlide: false
+    offSlide: false,
+    paragraphs
   };
 }
 
@@ -104,4 +109,37 @@ export function compareFit(before, after) {
   if (after.brokenWords > before.brokenWords) findings.push({ code: 'wordTooWide' });
   if (after.offSlide && !before.offSlide) findings.push({ code: 'textOffSlide' });
   return findings;
+}
+
+/** How much smaller text may get, step by step. */
+const SHRINK_STEPS = [0.95, 0.9, 0.85, 0.8];
+
+/**
+ * Make a translated text smaller where it no longer fits, and say what is
+ * still wrong. A text that does not fit at the last step gets that size too:
+ * less of it is lost.
+ *
+ * @param {(shrink?: number) => (Object|null)} measure - The box, with its text as it is now.
+ * @param {Object|null} before - The same measure of the original.
+ * @returns {Array<{ code: string, percent?: number }>} `textSmaller` with the
+ *   new size in percent, and what {@link compareFit} finds after that.
+ */
+export function fitText(measure, before) {
+  const now = measure();
+  const findings = compareFit(before, now);
+  if (!findings.length) return [];
+  const largest = Math.max(...now.paragraphs.map(({ size }) => size));
+  let last = null;
+  for (const step of SHRINK_STEPS) {
+    const measured = measure(step);
+    last = { measured, findings: compareFit(before, measured) };
+    if (!last.findings.length) break;
+  }
+  const size = Math.max(...last.measured.paragraphs.map(paragraph => paragraph.size));
+  // A single word that stays too wide is no reason to make everything smaller.
+  const helps =
+    last.findings.length < findings.length || findings.some(({ code }) => code !== 'wordTooWide');
+  if (size === largest || !helps) return findings;
+  writeSizes(last.measured.paragraphs);
+  return [{ code: 'textSmaller', percent: Math.round((size / largest) * 100) }, ...last.findings];
 }

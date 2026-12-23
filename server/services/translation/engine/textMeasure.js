@@ -5,10 +5,10 @@
  * How much room a text needs, worked out from the file: no renderer, so the
  * check also runs on an installation without one.
  *
- * Widths come from Liberation Sans, which is as wide as Arial, times a factor
- * for the other fonts Office uses. It is an estimate. Callers compare the
- * original and the translation with the same estimate and only look at what
- * got worse.
+ * Widths come from a table for the usual Office fonts (`fontWidths.json`). For
+ * other fonts and characters it is Liberation Sans, which is as wide as Arial,
+ * times a factor. It is an estimate. Callers compare the original and the
+ * translation with the same estimate and only look at what got worse.
  *
  * All lengths are in points.
  *
@@ -19,14 +19,25 @@ import fontkit from '@pdf-lib/fontkit';
 
 const FONT_FILE = new URL('../../../assets/fonts/LiberationSans-Regular.ttf', import.meta.url);
 
-/** Width compared with Arial, and the height of a line compared with the font size. */
+const { ranges: RANGES, faces: FACES } = JSON.parse(
+  readFileSync(new URL('./fontWidths.json', import.meta.url), 'utf8')
+);
+
+/** The table of a font, its width compared with Arial, and its line height for a size of 1. */
+const ARIAL = { face: 'arial', width: 1, line: 1.15 };
 const FONTS = [
-  [/^(calibri|carlito|aptos narrow)/i, { width: 0.917, line: 1.22 }],
-  [/^(cambria|caladea|times|garamond|georgia pro light)/i, { width: 0.915, line: 1.17 }],
+  [/^(calibri|carlito)/i, { face: 'calibri', width: 0.917, line: 1.22 }],
+  [/^aptos narrow/i, { width: 0.917, line: 1.22 }],
+  [/^arial narrow/i, { width: 0.82, line: 1.15 }],
+  [/^(cambria|caladea)/i, { face: 'cambria', width: 0.915, line: 1.17 }],
+  [/^(times|liberation serif)/i, { face: 'times', width: 0.915, line: 1.15 }],
+  [/^(garamond|georgia pro light)/i, { width: 0.915, line: 1.17 }],
   [/^(verdana|dejavu sans$)/i, { width: 1.143, line: 1.21 }],
-  [/^(courier|consolas|.*\bmono\b)/i, { width: 1.349, line: 1.13 }]
+  [/^(courier|consolas|.*\bmono\b)/i, { fixed: 0.6, width: 1.349, line: 1.13 }],
+  [/^(arial|helvetica|liberation sans)$/i, ARIAL]
 ];
-const ARIAL = { width: 1, line: 1.15 };
+/** A font without a table counts as wide as Arial. */
+const OTHER = { width: 1, line: 1.15 };
 const BOLD_WIDTH = 1.077;
 
 /** Scripts whose characters are as wide as the font size; a line may break between any two. */
@@ -36,21 +47,38 @@ const FULL_WIDTH =
 let font;
 const advances = new Map();
 
-function advanceOf(char) {
+/** Where the width of a character stands in the tables, or -1. */
+function placeOf(code) {
+  let start = 0;
+  for (const [from, to] of RANGES) {
+    if (code >= from && code <= to) return start + code - from;
+    start += to - from + 1;
+  }
+  return -1;
+}
+
+/** The width in Liberation Sans, for every character it has. */
+function arialAdvance(char) {
   let advance = advances.get(char);
   if (advance === undefined) {
     font ??= fontkit.create(readFileSync(FONT_FILE));
-    advance = FULL_WIDTH.test(char)
-      ? 1
-      : font.glyphForCodePoint(char.codePointAt(0)).advanceWidth / font.unitsPerEm;
+    advance = font.glyphForCodePoint(char.codePointAt(0)).advanceWidth / font.unitsPerEm;
     // Bounded by Unicode, but a document can hold a lot of it.
     if (advances.size < 5000) advances.set(char, advance);
   }
   return advance;
 }
 
+/** The width of a character for a font size of 1. */
+function advanceOf(char, { face, fixed, width }, bold) {
+  if (FULL_WIDTH.test(char)) return 1;
+  if (fixed) return fixed;
+  const known = face && FACES[face][bold ? 'bold' : 'regular'][placeOf(char.codePointAt(0))];
+  return known ? known / 1000 : arialAdvance(char) * width * (bold ? BOLD_WIDTH : 1);
+}
+
 function fontOf(family) {
-  return FONTS.find(([name]) => name.test(family || ''))?.[1] || ARIAL;
+  return FONTS.find(([name]) => name.test(family || ''))?.[1] || OTHER;
 }
 
 /**
@@ -68,10 +96,10 @@ function fontOf(family) {
 
 /** The words of one run; the first may continue the last word of the run before. */
 function addWords(words, run) {
-  const scale = run.size * fontOf(run.family).width * (run.bold ? BOLD_WIDTH : 1);
+  const face = fontOf(run.family);
   const start = () => words.push({ width: 0, space: 0, size: run.size, family: run.family });
   for (const char of run.text) {
-    const advance = advanceOf(char) * scale;
+    const advance = advanceOf(char, face, run.bold) * run.size;
     const last = words.at(-1);
     const canContinue = last && !last.isBreak;
     if (/\s/u.test(char) && char !== '\u00A0') {

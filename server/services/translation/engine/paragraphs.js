@@ -12,7 +12,7 @@
  *
  * @module services/translation/engine/paragraphs
  */
-import { NS, childElements, firstChild } from '../../documents/ooxml/opcPackage.js';
+import { NS, childElements, descendants, firstChild } from '../../documents/ooxml/opcPackage.js';
 import { RESERVED_TEXT, tokenize } from '../../../../shared/documentTranslation/markers.js';
 
 /** Attributes of a run that do not change how it looks. */
@@ -205,4 +205,31 @@ export function writeParagraph(paragraph, read, translation, { language } = {}) 
   }
   const end = firstChild(paragraph, 'endParaRPr');
   for (const node of nodes) paragraph.insertBefore(node, end);
+}
+
+/**
+ * A paragraph as a text to translate, or null when it holds no letters.
+ *
+ * @param {Element} paragraph
+ * @returns {{ source: string, write: (translation: string, options?: Object) => boolean } | null}
+ *   `write` returns false when the text had to stay.
+ */
+export function paragraphText(paragraph) {
+  const read = readParagraph(paragraph);
+  if (!read) return null;
+  return {
+    source: read.source,
+    write(translation, options) {
+      writeParagraph(paragraph, read, translation, options);
+      return true;
+    }
+  };
+}
+
+/** Every paragraph with letters below `root`, in the order of the file. */
+export function paragraphTextsOf(root) {
+  return descendants(root, 'p')
+    .filter(node => node.namespaceURI === NS.a)
+    .map(paragraphText)
+    .filter(Boolean);
 }

@@ -31,8 +31,7 @@ const USAGE =
   'Usage: node scripts/translate-document.mjs <file.pptx> --to=<language> --model=<id> [--from=<language>] [--style=<text>] [--out=<file>] [--dry-run]';
 
 const LEFT_OUT = {
-  notes: 'slides with speaker notes',
-  charts: 'charts',
+  charts: 'charts (names of series and categories, or the whole chart)',
   diagrams: 'SmartArt diagrams',
   embedded: 'embedded objects, such as Excel tables',
   pictures: 'pictures (text inside a picture stays)',
@@ -143,7 +142,9 @@ async function main() {
   const built = await buildPptx(bytes, translations, { language: flags.to });
   await writeWhole(out, built.buffer);
 
-  const all = [...findings, ...built.findings].sort((a, b) => a.slide - b.slide || a.id - b.id);
+  const found = [...findings, ...built.findings].sort((a, b) => a.slide - b.slide || a.id - b.id);
+  const all = found.filter(({ code }) => code !== 'textSmaller');
+  const smaller = found.filter(({ code }) => code === 'textSmaller');
   console.log(`Written: ${out}`);
   console.log(all.length ? `To check (${all.length}):` : 'Nothing found to check.');
   const { plainText } = await import('../shared/documentTranslation/markers.js');
@@ -151,6 +152,10 @@ async function main() {
   for (const { slide, id, code, percent } of all) {
     const used = percent ? ` (${percent} % of the room)` : '';
     console.log(`  Slide ${slide}: ${FINDINGS[code]}${used}: "${sources.get(id).slice(0, 60)}"`);
+  }
+  if (smaller.length) console.log(`Made smaller to fit (${smaller.length}):`);
+  for (const { slide, id, percent } of smaller) {
+    console.log(`  Slide ${slide}: ${percent} % of the size: "${sources.get(id).slice(0, 60)}"`);
   }
   return 0;
 }
