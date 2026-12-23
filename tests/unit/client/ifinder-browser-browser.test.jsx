@@ -522,7 +522,9 @@ describe('preview', () => {
       ref: { id: PAGE1.items[1].documentId, scope: 'contracts' },
       // A download is named after the file, never after the document id.
       fileName: PAGE1.items[1].fileName,
-      title: PAGE1.items[1].title
+      title: PAGE1.items[1].title,
+      // "Open original" where the document has no preview.
+      url: PAGE1.items[1].deepLink
     });
     // A click inside the portalled preview does not reach the row behind it.
     fireEvent.click(modal);

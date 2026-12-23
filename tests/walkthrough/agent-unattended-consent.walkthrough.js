@@ -59,18 +59,18 @@ defineWalkthrough({
     const agent = await made.json();
     created.push(agent.id);
 
-    // 1 · The Scheduled tab: by default the agent skips such steps.
+    // 1 · The Scheduled tab: by default a scheduled run asks before such steps.
     await page.goto(`/agents/${agent.id}?tab=scheduled`);
     const card = page.getByTestId('agent-unattended-consent');
     await expect(card.getByText(t('agents.consent.offText'))).toBeVisible();
-    await d.step(1, 'By default the agent skips sending and deleting');
+    await d.step(1, 'By default the agent asks before sending and deleting');
     await card.evaluate(el => el.scrollIntoView({ block: 'center' }));
     await d.pause();
     await d.shot({
-      slug: '01-skips-first',
-      title: 'It skips such steps',
+      slug: '01-asks-first',
+      title: 'It asks before such steps',
       description:
-        'When the agent runs while nobody is present and has read content from outside, it skips any step that sends something out or deletes something.'
+        'When the agent runs while nobody is present and has read content from outside, a scheduled run asks the task’s owner before any step that sends something out or deletes something.'
     });
 
     // 2 · The dialog says what can go wrong and asks for the word.

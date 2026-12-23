@@ -38,6 +38,19 @@ test('an integration action reads as its title and installation label', () => {
   );
 });
 
+test('a tool of an installed MCP server or agent reads as the name its server gave it', () => {
+  const marker = { definition: 'mcp', instanceLabel: 'Diagrams', action: 'draw_flow' };
+  const titleOf = own =>
+    toolDisplayOf({ id: 'diagrams__draw_flow', _integration: marker, ...own }).title;
+
+  assert.equal(
+    titleOf({ _mcp: { originalName: 'draw_flow', title: 'Draw a flow' } }),
+    'Draw a flow'
+  );
+  assert.equal(titleOf({ _mcp: { originalName: 'draw_flow' } }), 'draw_flow');
+  assert.equal(titleOf({ _a2a: { skillId: 'draw', skillName: 'Draw' } }), 'Draw');
+});
+
 test('a connected system says so, so the chat does not draw its search as a web search', () => {
   assert.deepEqual(
     toolDisplayOf({

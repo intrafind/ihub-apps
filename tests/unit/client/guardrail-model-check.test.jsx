@@ -118,3 +118,36 @@ describe('model check fields', () => {
     expect(onChange).toHaveBeenLastCalledWith({ sampleRate: undefined });
   });
 });
+
+describe('a model check that acts', () => {
+  it('asks when a blocking check stops the answer, and keeps the choice', () => {
+    const onChange = jest.fn();
+    render(
+      <GuardrailModelCheckFields
+        detector={{ ...DETECTOR, timing: 'interrupt' }}
+        models={MODELS}
+        action="block"
+        onChange={onChange}
+        onRemove={() => {}}
+      />
+    );
+    const timing = screen.getByTestId('guardrail-model-check-timing');
+    expect(timing).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/Hold the answer|hold/i));
+    expect(onChange).toHaveBeenCalledWith({ timing: 'hold' });
+  });
+
+  it('has no timing for a warning, and checks every chat when it acts', () => {
+    render(
+      <GuardrailModelCheckFields
+        detector={DETECTOR}
+        models={MODELS}
+        action="warn"
+        onChange={() => {}}
+        onRemove={() => {}}
+      />
+    );
+    expect(screen.queryByTestId('guardrail-model-check-timing')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Share of chats checked (%)')).toBeDisabled();
+  });
+});

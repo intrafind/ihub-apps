@@ -556,7 +556,10 @@ The worker producing the run answers, before the stream goes live, with:
 3. each question an MCP server is waiting on in the middle of one of the run's
    tool calls, and each question or approval of one of the run's sub-agents, as
    the frames of its child run (`run/started` with the run as `parentRunId`,
-   `interaction/raised`, `run/paused`), so its card comes back.
+   `interaction/raised`, `run/paused`), so its card comes back;
+4. the workflow run the turn waits for, such as the plan of an agent, as the
+   frames of its child run: `run/started`, a `progress/node` for each step so
+   far and, when it waits for an answer, the question.
 
 The ledger comes first so that a step that completed after the client's replay
 is completed before the next step's text is appended.

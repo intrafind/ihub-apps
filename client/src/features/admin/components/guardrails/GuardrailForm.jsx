@@ -134,6 +134,22 @@ const toggle = (list, value, on) =>
  * @param {string[]} props.takenIds - Ids of the other guardrails
  * @param {{apps: Object[], models: Object[], groups: Object}} props.choices
  */
+/**
+ * A model check's settings that fit an action (#4435): only a blocking check
+ * has a timing, and only an observing one checks a share of the chats.
+ */
+function modelChecksFor(detectors, action) {
+  return detectors.map(detector => {
+    if (detector.type !== 'modelCheck') return detector;
+    const { timing, sampleRate, ...rest } = detector;
+    return {
+      ...rest,
+      ...(action === 'block' ? { timing: timing || 'interrupt' } : {}),
+      ...(action === 'observe' && sampleRate !== undefined ? { sampleRate } : {})
+    };
+  });
+}
+
 export default function GuardrailForm({ value, onChange, isNew, takenIds = [], choices }) {
   const { t, i18n } = useTranslation();
   const formId = useId();
@@ -159,8 +175,8 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
   const entitiesPossible = !hasEntities && !(value.stages || []).includes('output');
   const checksInput = (value.stages || []).includes('input');
   const answersOnly = !checksInput;
-  // A model check (#4435) stands alone in its guardrail, reads messages and
-  // tool results, and only observes for now.
+  // A model check (#4435) stands alone in its guardrail and reads messages,
+  // answers and tool results; it observes, warns or blocks, never masks.
   const hasModelCheck = detectors.some(detector => detector.type === 'modelCheck');
   const modelCheckPossible = detectors.length === 0;
   const addModelCheck = () => {
@@ -367,7 +383,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                       : hasModelCheck && !MODEL_CHECK_STAGES.includes(stage)
                         ? t(
                             'admin.guardrails.edit.stageModelCheckHint',
-                            'A model check reads messages and tool results.'
+                            'A model check reads messages, answers and tool results.'
                           )
                         : t(`admin.guardrails.edit.stageHint.${stage}`, '')
               }
@@ -554,6 +570,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
               key={index}
               detector={detector}
               models={choices?.models || []}
+              action={value.action}
               onChange={changes => updateDetector(index, changes)}
               onRemove={() => removeDetector(index)}
             />
@@ -697,15 +714,22 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                         stages: maskableStages(value.stages),
                         browser: { ...value.browser, enabled: false }
                       }
-                    : { action: next }
+                    : hasModelCheck
+                      ? {
+                          action: next,
+                          detectors: modelChecksFor(detectors, next),
+                          // An observing check refuses nothing, also when it fails.
+                          ...(next === 'observe' ? { onError: 'open' } : {})
+                        }
+                      : { action: next }
                 )
               }
               label={t(`admin.guardrails.action.${action}`, action)}
               hint={
                 hasModelCheck && !MODEL_CHECK_ACTIONS.includes(action)
                   ? t(
-                      'admin.guardrails.edit.modelCheckObserveHint',
-                      'Not yet with a model check: it only records what it flags for now.'
+                      'admin.guardrails.edit.modelCheckMaskHint',
+                      'Not with a model check: it judges the whole text and finds no passage to replace.'
                     )
                   : action === 'mask' && hasWebhook
                     ? t(
@@ -837,12 +861,12 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
             current={onError}
             onChange={next => set({ onError: next })}
             label={t('admin.guardrails.edit.onErrorClosed', 'Refuse the message')}
-            disabled={hasModelCheck}
+            disabled={hasModelCheck && value.action === 'observe'}
             hint={
-              hasModelCheck
+              hasModelCheck && value.action === 'observe'
                 ? t(
                     'admin.guardrails.edit.onErrorModelCheck',
-                    'A model check only observes: a failed check refuses nothing.'
+                    'A model check that observes refuses nothing, also when it fails.'
                   )
                 : undefined
             }

@@ -7,6 +7,7 @@ import { apiClient } from '../../../api/client';
 import Icon from '../../../shared/components/Icon';
 import ForEachRunRow from './ForEachRunRow';
 import StepRunValues from './StepRunValues';
+import StepActivity from '../../chat/components/plan/StepActivity';
 import { stepKindLabel } from '../steps/stepLabels';
 
 /** Icon and colours per step status; the status is always written out too (a11y). */
@@ -38,7 +39,7 @@ export function planSummaryOf(plan) {
 }
 
 /** How often the plan of a running run is read again, in milliseconds. */
-const PLAN_REFRESH_MS = 4000;
+const PLAN_REFRESH_MS = 2000;
 
 const STATUS_FALLBACK = {
   pending: 'Not started',
@@ -248,7 +249,13 @@ function RunPlan({ runId, version, folded = false, showValues = false, onPlan })
                   )}
                 </span>
               </div>
+              {step.note && (
+                <p className="ml-12 mt-1 text-xs text-fg-muted-strong" data-testid="run-plan-note">
+                  {step.note}
+                </p>
+              )}
               {step.progress && <ForEachRunRow step={step} />}
+              <StepActivity step={step} className="mt-1.5 ml-9" />
               {values.open && (
                 <div id={values.valuesId} className="mt-2 mb-3 ml-9">
                   <StepRunValues
@@ -273,6 +280,7 @@ function RunPlan({ runId, version, folded = false, showValues = false, onPlan })
                         <div className="flex">
                           <StepTitle step={child} {...childValues} />
                         </div>
+                        <StepActivity step={child} className="mt-1.5" />
                         {childValues.open && (
                           <div id={childValues.valuesId} className="mt-2 mb-3">
                             <StepRunValues

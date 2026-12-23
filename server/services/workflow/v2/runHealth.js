@@ -13,6 +13,7 @@
  *
  * @module services/workflow/v2/runHealth
  */
+import { isPlanWorkflowId } from '../../agents/planMode.js';
 import { isIdentityOfAgent } from '../../agents/runAgent.js';
 import { runAgentIdOf } from '../../agents/runAgentRef.js';
 import { getRunSummaryRepository } from '../../runtime/RunSummaryRepository.js';
@@ -177,6 +178,8 @@ export function workflowRunItemOf(summary, state, { now = Date.now() } = {}) {
     parentRunId: text(summary.parentRunId),
     workflowId: text(summary.workflowId) || text(refs.workflowId),
     workflowName: nameOf(summary),
+    // An agent's plan: no stored workflow to open.
+    planned: isPlanWorkflowId(text(summary.workflowId) || text(refs.workflowId)),
     failureCategory:
       state.state === 'failed' || state.state === NEEDS_ATTENTION
         ? failureCategoryOf(summary.failureCode) || 'step'

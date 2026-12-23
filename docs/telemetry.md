@@ -680,7 +680,7 @@ iHub product counters & gauges:
   `ihub.outbound.request.duration` entry with `ihub.dependency.kind` `guardrail`. The text, the
   address and the guardrail id are on none of them
 - `ihub.guardrail.model_check.calls` - counter of the model checks of a guardrail (a detector of
-  type `modelCheck`, #4435), by `guardrail.stage` (`input`, `toolResult`) and
+  type `modelCheck`, #4435), by `guardrail.stage` (`input`, `output`, `toolResult`) and
   `guardrail.model_check_outcome`: `allow`, `flag`, `timeout`, `unparseable` (the model gave no
   valid verdict), `unavailable` (the checking model is missing, off or cannot answer in JSON),
   `refused` (a guardrail of the checking model refused the call) or `error`. The checking model's
@@ -689,6 +689,11 @@ iHub product counters & gauges:
   its verdict, with the same labels. On messages it runs beside the model call; a tool result waits
   for it. The text, the rule, the checking model's answer and the guardrail id are on no metric,
   span or log line
+- `ihub.guardrail.model_check.wait` - histogram (seconds) of how long a model check that blocks
+  held the answer back: from the moment the answer had to wait (a tool call, the end of the
+  answer, or its start with `hold`) to the verdict. By `guardrail.stage` (`input`, `output`) and
+  `guardrail.timing`: `interrupt` (the answer streamed while checked) or `hold` (nothing was shown
+  before the verdict)
 - `ihub.guardrail.entities.detections` - counter of the texts a guardrail had an entity model
   read (a detector of type `entities`), by `guardrail.entity_outcome`: `ok`, `cached` (read before,
   answered from the 30-minute cache), `error`, `timeout` (longer than the detector's time limit)
@@ -849,6 +854,10 @@ iHub product counters & gauges:
   invalidated because a project changed). Sum over workers for the pod total, or
   keep the per-worker series
 - `ihub.knowledge.index.cache.entries` / `.chars` - gauges of what the cache holds now
+- `ihub.workflow.step_activity.cache.hits` / `.misses` / `.evictions` - counters of the
+  per-process cache behind the steps of a running plan, without labels. A miss reads the ledgers
+  of the run. Many misses with few hits mean that open plan pages load the disk
+- `ihub.workflow.step_activity.cache.entries` - gauge of the runs this cache holds now
 - `ihub.knowledge.index.build.duration` - histogram (seconds) of index builds; a
   build blocks the event loop
 - `ihub.extraction.duration` - histogram (seconds) of text extraction from a file,
@@ -992,7 +1001,7 @@ How to aggregate across workers:
 | --- | --- |
 | Counters and histograms (`ihub.*`, `gen_ai.*`) | `sum` |
 | `ihub.active.users`, `ihub.active.chats`, `ihub.projects.active*` (cluster union) | `max` |
-| `ihub.knowledge.index.cache.entries` / `.chars`, process gauges | `sum` (or per worker) |
+| `ihub.knowledge.index.cache.entries` / `.chars`, `ihub.workflow.step_activity.cache.entries`, process gauges | `sum` (or per worker) |
 | `ihub.telemetry.export.last_success` | `max` |
 | `ihub.workers.count` | `sum` |
 | `ihub.llm.requests.inflight` / `.queued` | `sum` |

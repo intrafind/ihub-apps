@@ -589,7 +589,8 @@ export default function registerAdminRunRoutes(app) {
    *       twice, and a run created while paging is listed only when its id comes after it.
    *
    *       After the jobs come the runs of the new workflow engine (`kind: workflow`), with
-   *       `workflowId` and `workflowName`, and for a failed one `failureCategory` (`input`,
+   *       `workflowId` and `workflowName`, `planned` when an agent wrote its steps (there is
+   *       no stored workflow to open), and for a failed one `failureCategory` (`input`,
    *       `model`, `tool`, `limit`, `server`, `needs_attention`, `step`). They have no
    *       process and no claim; one that runs and showed no progress for 30 minutes is
    *       `stalled`.
