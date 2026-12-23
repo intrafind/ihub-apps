@@ -50,6 +50,7 @@ import { startAgentLearningSchedule } from '../services/agents/learningJob.js';
 import { startProjectRetentionSweep } from '../services/projects/projectRetention.js';
 import { startProvenanceRetentionSweep } from '../services/provenance/provenanceRetention.js';
 import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corpusRetention.js';
+import { startOwnerlessAgentSweep } from '../services/agents/agentOwnership.js';
 import { startNotificationRetentionSweep } from '../services/notifications/notificationRetention.js';
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
 import { registerCheckpointResume } from '../services/workflow/checkpointResume.js';
@@ -193,6 +194,8 @@ const ROUTE_STEPS = [
       startAgentLearningSchedule();
       // Notifications past their 30 days, also of people who get no new ones.
       startNotificationRetentionSweep();
+      // Shared agents whose owner's account was deleted 30 days ago and that nobody took over.
+      startOwnerlessAgentSweep();
       // What the cleanup of a deleted user could not finish (a failed step, or
       // a process that ended during it) runs again. In the background.
       retryUserCleanupsAtBoot().catch(error =>

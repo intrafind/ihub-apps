@@ -30,8 +30,8 @@ const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { AgentRepository, PROVIDED_OWNER, getAgentRepository } =
   await import('../services/agents/AgentRepository.js');
 const { AGENT_DIRECTORY_NAMESPACE } = await import('../services/agents/agentDirectory.js');
-const { adminAgentView, listAgentsForAdmin, ownerStateOf } =
-  await import('../services/agents/agentOverview.js');
+const { adminAgentView, listAgentsForAdmin } = await import('../services/agents/agentOverview.js');
+const { ownerStateOf } = await import('../services/agents/ownerState.js');
 const { createReachResolver } = await import('../services/agents/agentReach.js');
 const { consentRecord, hasValidConsent } = await import('../services/agents/consent.js');
 const { AGENT_CONTENT_KEYS } = await import('../validators/agentDefinitionSchema.js');

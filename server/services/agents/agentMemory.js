@@ -163,6 +163,37 @@ export class AgentMemoryStore {
   }
 
   /**
+   * Remove the owner's memory only; the people it is shared with keep theirs.
+   *
+   * @param {string} agentId
+   * @returns {Promise<boolean>}
+   */
+  async removeOfOwner(agentId) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return false;
+    return Boolean(await this.documents.delete(AGENT_MEMORY_NAMESPACE, agentId));
+  }
+
+  /**
+   * Move a memory between the place of the owner and that of a person the agent
+   * is shared with, when the owner changes. What is at the new place is replaced;
+   * nothing happens when there is nothing to move.
+   *
+   * @param {string} agentId
+   * @param {{from?: string, to?: string}} members - The person at either end; the owner's
+   *   place is the end left out.
+   * @returns {Promise<void>}
+   */
+  async move(agentId, { from, to }) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return;
+    const source = placeOf(agentId, from);
+    const target = placeOf(agentId, to);
+    const doc = await this.documents.get(source.ns, source.key);
+    if (!doc?.data) return;
+    await this.documents.put(target.ns, target.key, doc.data, { ownerId: target.ownerId });
+    await this.documents.delete(source.ns, source.key);
+  }
+
+  /**
    * Remove every memory one person keeps with agents shared with them: what
    * deleting the person does.
    *

@@ -84,7 +84,14 @@ export const PROVIDED_OWNER_ID = '__provided__';
 /** The owner record of a provided agent. */
 export const PROVIDED_OWNER = Object.freeze({ id: PROVIDED_OWNER_ID, name: 'Provided' });
 
-/** Who changed a provided agent, once that person's account was deleted. */
+/**
+ * The owner an agent is filed under once its owner's account is deleted, until
+ * somebody takes it over (`agentOwnership.js`). Never a user id, as
+ * {@link PROVIDED_OWNER_ID}.
+ */
+export const NO_OWNER_ID = '__none__';
+
+/** Who changed an agent, once that person's account was deleted. */
 export const ERASED_ACTOR = Object.freeze({ id: null, name: null });
 
 /**
@@ -394,6 +401,141 @@ export class AgentRepository {
       await this._writeVersion(stored, maxVersions);
       return stored;
     });
+  }
+
+  /**
+   * Change whom an agent belongs to. What was made for the old owner does not
+   * go on: the consent to act without asking, the snapshot of their account and
+   * the older versions, which hold what they wrote. The content as it is now
+   * becomes the first version of the history. Nobody is named as who changed it.
+   *
+   * @param {string} agentId
+   * @param {(agent: Object) => Object} change - The new owner fields, from the stored agent.
+   * @param {Object} options
+   * @param {(content: Object) => Object} options.content - What stays of the content.
+   * @param {(agent: Object) => unknown} [options.authorize] - Asked under the lock; throws to refuse.
+   * @param {(agent: Object) => Promise<void>} [options.before] - Runs under the lock before
+   *   anything is written; throws to stop the change.
+   * @returns {Promise<Object|null>} null when there is no agent
+   */
+  async _changeOwner(agentId, change, { content, authorize, before }) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    return this._withLock(agentId, async () => {
+      const { agent, etag } = await this._load(agentId);
+      if (!agent) return null;
+      if (authorize) authorize(agent);
+      if (before) await before(agent);
+      const next = {
+        ...agent,
+        content: content(agent.content),
+        version: agent.version + 1,
+        createdBy: { ...ERASED_ACTOR },
+        updatedAt: new Date().toISOString(),
+        updatedBy: { ...ERASED_ACTOR },
+        ...change(agent)
+      };
+      for (const field of [
+        'unattendedConsent',
+        'restoredFrom',
+        'sharesUpdatedAt',
+        'sharesUpdatedBy',
+        ...(next.ownerPrincipal === agent.ownerPrincipal
+          ? ['ownerPrincipal', 'ownerPrincipalAt']
+          : [])
+      ]) {
+        delete next[field];
+      }
+      if (next.ownerLeft === null) delete next.ownerLeft;
+      if (next.shares?.length === 0) delete next.shares;
+      await this._deleteVersions(agentId);
+      // The markers first, as in `setShares`: a share whose marker failed is one nobody finds.
+      await this._writeMarkers(agentId, [...markerKeysOf(next)]);
+      const stored = await this._write(next, etag);
+      await this._syncMarkers(agentId, agent, stored);
+      await this._writeVersion(stored, 0);
+      return stored;
+    });
+  }
+
+  /**
+   * The owner's account is deleted: the agent stays, paused, and is nobody's.
+   *
+   * @param {string} agentId
+   * @param {Object} options
+   * @param {(content: Object) => Object} options.content
+   * @param {string} [options.now]
+   * @returns {Promise<Object|null>}
+   */
+  async leaveOwnerless(agentId, { content, now = new Date().toISOString() }) {
+    return this._changeOwner(
+      agentId,
+      () => ({ ownerId: NO_OWNER_ID, ownerName: '', ownerLeft: { at: now } }),
+      { content }
+    );
+  }
+
+  /**
+   * Give an agent to a new owner. A share with the new owner is dropped.
+   *
+   * @param {string} agentId
+   * @param {Object} options
+   * @param {{id: string, name: string}} options.owner
+   * @param {Object} options.ownerPrincipal - The snapshot of the new owner's account.
+   * @param {{id: string, name: string}|null} options.keep - The old owner, who may go on using it.
+   * @param {(content: Object) => Object} options.content
+   * @param {(agent: Object) => unknown} options.authorize
+   * @param {(agent: Object) => Promise<void>} options.before
+   * @returns {Promise<Object|null>}
+   */
+  async transfer(agentId, { owner, ownerPrincipal, keep, content, authorize, before }) {
+    const { id, name } = actorOf(owner);
+    return this._changeOwner(
+      agentId,
+      agent => {
+        const others = (agent.shares || []).filter(
+          share => share.type !== 'user' || ![id, keep?.id].includes(String(share.id))
+        );
+        return {
+          ownerId: id,
+          ownerName: name,
+          ownerPrincipal,
+          ownerPrincipalAt: new Date().toISOString(),
+          ownerLeft: null,
+          shares: keep ? [...others, { type: 'user', id: keep.id, name: keep.name }] : others
+        };
+      },
+      { content, authorize, before }
+    );
+  }
+
+  /**
+   * Make an agent a provided one, for the groups it is shared with.
+   *
+   * @param {string} agentId
+   * @param {Object} options
+   * @param {{id: string, name?: string}} options.actor - The publisher.
+   * @param {(content: Object) => Object} options.content
+   * @param {(agent: Object) => unknown} options.authorize
+   * @param {(agent: Object) => Promise<void>} options.before
+   * @returns {Promise<Object|null>}
+   */
+  async provide(agentId, { actor, content, authorize, before }) {
+    return this._changeOwner(
+      agentId,
+      agent => ({
+        ownerId: PROVIDED_OWNER.id,
+        ownerName: PROVIDED_OWNER.name,
+        ownerLeft: null,
+        provided: true,
+        userSettableFields: [],
+        createdBy: actorOf(actor),
+        updatedBy: actorOf(actor),
+        shares: (agent.shares || [])
+          .filter(share => share.type === 'group')
+          .map(share => ({ ...share, permission: 'use' }))
+      }),
+      { content, authorize, before }
+    );
   }
 
   /**
@@ -792,8 +934,9 @@ export class AgentRepository {
   /**
    * Take a deleted person off the provided agents they published or changed:
    * the actor records (`createdBy`, `updatedBy`, `sharesUpdatedBy`, a
-   * version's `savedBy`) that name them become {@link ERASED_ACTOR}. A
-   * provided agent outlives its publisher; a personal agent goes with its owner.
+   * version's `savedBy`) that name them become {@link ERASED_ACTOR}, also as who
+   * paused any agent. A provided agent outlives its publisher; what a personal
+   * agent keeps of its owner goes with them (`agentOwnership.js`).
    *
    * @param {string} userId
    * @returns {Promise<number>} How many documents changed.
@@ -821,18 +964,27 @@ export class AgentRepository {
         next.unattendedConsent = { ...data.unattendedConsent, givenBy: { ...ERASED_ACTOR } };
         changed = true;
       }
+      if (String(data?.pause?.pausedBy?.id ?? '') === id) {
+        next.pause = { ...data.pause, pausedBy: { ...ERASED_ACTOR } };
+        changed = true;
+      }
       return changed ? next : null;
     };
-    let changed = 0;
-    for (const listed of await this.listOwned(PROVIDED_OWNER_ID)) {
-      const wrote = await this._withLock(listed.id, async () => {
-        const { agent, etag } = await this._load(listed.id);
+    const forget = agentId =>
+      this._withLock(agentId, async () => {
+        const { agent, etag } = await this._load(agentId);
         const next = agent && scrub(agent);
         if (!next) return false;
         await this._write(next, etag);
         return true;
       });
-      if (wrote) changed += 1;
+    let changed = 0;
+    // An administrator pauses agents of other people, too.
+    for (const entry of await this.directory.list()) {
+      if (entry.paused && entry.kind !== 'provided' && (await forget(entry.id))) changed += 1;
+    }
+    for (const listed of await this.listOwned(PROVIDED_OWNER_ID)) {
+      if (await forget(listed.id)) changed += 1;
       const versions = await collect(this.documents, AGENT_VERSIONS_NAMESPACE, {
         ownerId: listed.id
       });
@@ -874,6 +1026,18 @@ export class AgentRepository {
     return doc?.data || null;
   }
 
+  /** Delete every version. A scan stops at MAX_SCANNED keys; it is repeated until none is left. */
+  async _deleteVersions(agentId) {
+    for (;;) {
+      const versions = await collect(this.documents, AGENT_VERSIONS_NAMESPACE, {
+        ownerId: agentId,
+        includeData: false
+      });
+      if (versions.length === 0) break;
+      for (const doc of versions) await this.documents.delete(AGENT_VERSIONS_NAMESPACE, doc.key);
+    }
+  }
+
   /**
    * Delete an agent with all its versions.
    *
@@ -887,15 +1051,7 @@ export class AgentRepository {
       if (!agent) return false;
       // The versions go first: while the agent is there, a retry after a
       // failed delete finds them again.
-      // A scan stops at MAX_SCANNED keys; it is repeated until none is left.
-      for (;;) {
-        const versions = await collect(this.documents, AGENT_VERSIONS_NAMESPACE, {
-          ownerId: agentId,
-          includeData: false
-        });
-        if (versions.length === 0) break;
-        for (const doc of versions) await this.documents.delete(AGENT_VERSIONS_NAMESPACE, doc.key);
-      }
+      await this._deleteVersions(agentId);
       await this.documents.delete(AGENTS_NAMESPACE, agentId);
       await this.directory.forget(agentId);
       await this.documents.delete(RUNTIME_NAMESPACES.agentHealth, agentId);

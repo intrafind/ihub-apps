@@ -91,6 +91,31 @@ function ownerMatcher(chatOwnerId) {
 }
 
 /**
+ * Remove one person from an agent that stays: the index entries and the texts
+ * of their chats with it. The chats themselves are theirs and are left alone.
+ *
+ * @param {string} agentId
+ * @param {string[]} ownerIds - The person's chat owner ids, in every identity mode.
+ * @returns {Promise<number>} How many entries were removed.
+ */
+export async function removePersonFromAgent(agentId, ownerIds) {
+  const index = getAgentChatIndex();
+  const texts = getAgentChatTextIndex();
+  let removed = 0;
+  const entries = await index.list(agentId, { ownerIds, complete: true });
+  // Also the text of a chat whose index entry is already gone (a chat delete
+  // removes the entry first and may fail on the text).
+  const textChatIds = await texts.listChatIdsOf(agentId, { ownerIds });
+  for (const chatId of new Set([...entries.map(entry => entry.chatId), ...textChatIds])) {
+    await texts.remove(agentId, chatId);
+    if (await index.remove(agentId, chatId)) removed += 1;
+  }
+  // Copies keyed by the person whose entry is already gone.
+  await index.removeOfPersons(agentId, ownerIds);
+  return removed;
+}
+
+/**
  * Delete an agent and what is its own.
  *
  * @param {Object} agent - The stored agent.

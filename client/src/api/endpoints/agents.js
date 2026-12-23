@@ -225,6 +225,17 @@ export const rejectAgentLesson = (agentId, lessonId) =>
   );
 
 /**
+ * Hand an agent of one's own over to another person, who has it at once.
+ *
+ * @param {string} agentId
+ * @param {string} ownerId - A user of {@link fetchAgentShareTargets}.
+ * @returns {Promise<void>}
+ */
+export const handOverAgent = async (agentId, ownerId) => {
+  await call(() => apiClient.post(`${agentPath(agentId)}/_transfer`, { ownerId }));
+};
+
+/**
  * The users and groups the caller may share an agent with.
  *
  * @param {string} [q] - Filters by name; users from two characters on.
@@ -348,6 +359,38 @@ export const fetchAgentOverview = (agentId, lang) =>
  */
 export const withdrawAgentConsent = async agentId => {
   await call(() => apiClient.post(`${providedPath(agentId)}/_withdraw-consent`));
+};
+
+/**
+ * Give a shared agent nobody is responsible for to a new owner (administrators).
+ *
+ * @param {string} agentId
+ * @param {string} ownerId
+ * @returns {Promise<void>}
+ */
+export const transferAgentAsAdmin = async (agentId, ownerId) => {
+  await call(() => apiClient.post(`${providedPath(agentId)}/_transfer`, { ownerId }));
+};
+
+/**
+ * Make a shared agent nobody is responsible for a provided agent.
+ *
+ * @param {string} agentId
+ * @returns {Promise<void>}
+ */
+export const provideAgent = async agentId => {
+  await call(() => apiClient.post(`${providedPath(agentId)}/_provide`, {}));
+};
+
+/**
+ * Every user account (administrators), to pick one from.
+ *
+ * @returns {Promise<Array<{id: string, name: string, username: string, email: string,
+ *   active: boolean}>>}
+ */
+export const fetchUsersForAdmin = async () => {
+  const answer = await call(() => apiClient.get('/admin/auth/users'));
+  return Object.entries(answer?.users || {}).map(([id, user]) => ({ ...user, id }));
 };
 
 /**

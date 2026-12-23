@@ -22,6 +22,7 @@
  * | `DELETE /api/admin/agents/{agentId}` | 204 |
  * | `POST /api/admin/agents/{agentId}/_pause` | 204; `{ reason, stopRunningRuns }`: the agent starts nothing |
  * | `POST /api/admin/agents/{agentId}/_resume` | 204 |
+ * | `POST /api/admin/agents/{agentId}/_provide` | 204: an agent without an owner becomes a provided one |
  * | `GET /api/admin/agents/{agentId}/versions` | `{ items, nextCursor }`, newest first |
  *
  * Only an admin (`adminAccess`) sets `identity` (the agent's scheduled runs
@@ -66,7 +67,12 @@ import {
 } from '../../services/agents/AgentRepository.js';
 import { currentAgentSettings } from '../../services/agents/agentSettings.js';
 import { agentView } from '../../services/agents/agentView.js';
-import { MAX_PAUSE_REASON_CHARS, adminPauseView } from '../../services/agents/agentPause.js';
+import {
+  MAX_PAUSE_REASON_CHARS,
+  adminPauseView,
+  hasNoOwner
+} from '../../services/agents/agentPause.js';
+import { assertCanGetNewOwner, makeProvided } from '../../services/agents/agentOwnership.js';
 import { agentKindOf } from '../../services/agents/runAgent.js';
 import { stopRunsOfAgent } from './runs.js';
 import { sendAgentOverview, wantsOverview } from './agentOverview.js';
@@ -776,7 +782,7 @@ export default function registerAdminAgentDefinitionRoutes(app) {
    *   post:
    *     summary: Resume a paused agent
    *     description: >-
-   *       The agent starts runs again. What it missed while it was paused is not made up for. Answers 204, also for an agent that is not paused.
+   *       The agent starts runs again. What it missed while it was paused is not made up for. Answers 204, also for an agent that is not paused. An agent without an owner cannot be resumed: 409 `AGENT_HAS_NO_OWNER`.
    *     tags:
    *       - Admin - Agents
    */
@@ -809,9 +815,59 @@ export default function registerAdminAgentDefinitionRoutes(app) {
     async (req, res) => {
       const { repo } = requirePublisher(req);
       const agent = await loadPausable(req, repo);
+      if (hasNoOwner(agent)) {
+        throw new ServiceError(
+          'AGENT_HAS_NO_OWNER',
+          'The agent has no owner any more: give it to a new owner or make it a provided agent'
+        );
+      }
       const result = await repo.setPause(agent.id, null);
       if (!result) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
       if (result.before) auditPauseChange(req, 'resume', result.agent);
+      res.status(204).end();
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/admin/agents/{agentId}/_provide:
+   *   post:
+   *     summary: Make an agent without an owner a provided agent
+   *     description: |
+   *       For a shared agent whose owner's account is deleted or deactivated; any other agent is
+   *       refused with `AGENT_HAS_OWNER` (409). The agent reaches the groups it was shared with; the
+   *       people it was shared with by name are not kept. Its goal and instructions are those of a
+   *       provided agent from then on: whoever may publish agents reads and changes them. Its
+   *       older versions, its lessons, the consent to act without asking, and the projects and
+   *       personal skills of the old owner are removed. Answers 204.
+   *     tags:
+   *       - Admin - Agents
+   */
+  app.post(
+    buildServerPath(`${base}/:agentId/_provide`),
+    ...gate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const { agentId } = req.params;
+      const agent = isAgentId(agentId) ? await repo.get(agentId) : null;
+      // A publisher learns nothing about the personal agents of others.
+      if (!agent || (!isAdmin(req.user) && !hasNoOwner(agent))) {
+        throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+      }
+      assertCanGetNewOwner(agent);
+      await makeProvided(agent, {
+        actor: actorOf(req.user),
+        authorize: assertCanGetNewOwner,
+        repository: repo
+      });
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'agent',
+        resourceId: agent.id,
+        summary: `Made agent ${agent.id} a provided agent; it had no owner any more`
+      });
       res.status(204).end();
     }
   );

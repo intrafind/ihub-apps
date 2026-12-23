@@ -3805,7 +3805,7 @@
       "groupMembership": "Gruppenzugehörigkeit",
       "groupMembershipDescription": "Weisen Sie diesen Benutzer Gruppen zu, um seine Berechtigungen und Zugriffsebenen zu steuern",
       "statusToggle": "Konto aktiv: {{name}}",
-      "deleteConfirm": "Diesen Benutzer löschen? Der Zugriff endet sofort, und seine API-Schlüssel, Verbindungen, gespeicherten Zugangsdaten, geplanten Aufgaben, Chats, Prompts, Skills und Kurzlinks werden entfernt. Das lässt sich nicht rückgängig machen. Um jemandem die Anmeldung zu sperren und das Erstellte zu behalten, deaktiviere stattdessen das Konto.",
+      "deleteConfirm": "Diesen Benutzer löschen? Der Zugriff endet sofort, und seine API-Schlüssel, Verbindungen, gespeicherten Zugangsdaten, geplanten Aufgaben, Chats, Prompts, Skills, privaten Agenten und Kurzlinks werden entfernt. Ein geteilter Agent wird pausiert und nach 30 Tagen gelöscht, wenn er keinen neuen Besitzer bekommt. Das lässt sich nicht rückgängig machen. Um jemandem die Anmeldung zu sperren und das Erstellte zu behalten, deaktiviere stattdessen das Konto.",
       "aiAcknowledgement": {
         "menu": "KI-Bestätigungen",
         "export": "CSV exportieren",
@@ -12274,7 +12274,9 @@
         "shown_other": "{{shown}} von {{count}} Agenten",
         "empty": "Noch keine Agenten",
         "emptyFiltered": "Kein Agent passt zu diesen Filtern",
-        "privacy": "Agenten ohne Besitzer stehen oben, danach die, die andere Systeme ändern können. Anweisungen, Gedächtnis und Chats werden nie angezeigt."
+        "privacy": "Agenten ohne Besitzer stehen oben, danach die, die andere Systeme ändern können. Anweisungen, Gedächtnis und Chats werden nie angezeigt.",
+        "deletedIn_one": "Wird in {{count}} Tag gelöscht",
+        "deletedIn_other": "Wird in {{count}} Tagen gelöscht"
       },
       "page": {
         "loadError": "Der Agent konnte nicht geladen werden.",
@@ -12489,6 +12491,24 @@
         "empty": {
           "title": "In diesem Zeitraum lief kein Agent",
           "text": "Läufe werden ab der iHub-Version gezählt, die diese Seite gebracht hat. Wählen Sie einen längeren Zeitraum oder kommen Sie wieder, wenn Agenten gelaufen sind."
+        }
+      },
+      "ownerless": {
+        "title": "Dieser Agent braucht einen neuen Besitzer",
+        "left": "Das Konto des Besitzers wurde gelöscht. Der Agent ist pausiert und wird am {{when}} gelöscht, wenn ihn niemand übernimmt.",
+        "gone": "Das Konto des Besitzers gibt es nicht mehr. Niemand ist für den Agenten verantwortlich.",
+        "deactivated": "Das Konto des Besitzers ist deaktiviert. Niemand kann den Agenten nutzen, bis er einen neuen Besitzer hat.",
+        "give": "Einem neuen Besitzer geben",
+        "provide": {
+          "action": "Als Agent bereitstellen",
+          "title": "„{{name}}“ bereitstellen?",
+          "text": "Er gehört dann Ihrer Organisation statt einer Person:",
+          "groups": "Er erreicht die Gruppen, mit denen er geteilt war. Wer ihn persönlich geteilt bekam, verliert ihn.",
+          "visible": "Wer Agenten bereitstellen darf, kann sein Ziel und seine Anweisungen lesen und ändern.",
+          "gone": "Seine Projekte, persönlichen Skills, Lektionen und älteren Versionen werden entfernt.",
+          "asks": "Wenn niemand dabei ist, fragt er, bevor er etwas verschickt oder löscht, bis ein Administrator es erlaubt.",
+          "confirm": "Bereitstellen",
+          "done": "„{{name}}“ ist jetzt bereitgestellt."
         }
       }
     },
@@ -17852,7 +17872,7 @@
     "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut.",
     "AGENT_SHARING_NOT_ALLOWED": "Sie können diesen Agenten nicht teilen. Bitten Sie Ihre Administration um die Berechtigung Agenten teilen.",
     "AGENT_READ_ONLY": "Nur wer diesen Agenten angelegt hat, kann ihn ändern. Sie können mit ihm chatten.",
-    "AGENT_SHARE_SUSPENDED": "Sie können diesen Agenten gerade nicht nutzen: Wer ihn angelegt hat, kann ihn nicht mehr teilen.",
+    "AGENT_SHARE_SUSPENDED": "Sie können diesen Agenten gerade nicht nutzen: Sein Besitzer darf ihn nicht mehr teilen.",
     "LESSON_NOT_FOUND": "Diese Lektion gibt es nicht mehr.",
     "LESSON_DECIDED": "Diese Lektion wurde bereits übernommen oder abgelehnt.",
     "LESSON_DOES_NOT_FIT": "Die Lektion passt nicht: Die Anweisungen oder das Gedächtnis würden zu lang. Kürzen Sie sie zuerst.",
@@ -17881,7 +17901,10 @@
     "REVIEW_CONFLICT": "Die Freigabeanfrage hat sich inzwischen geändert. Versuchen Sie es erneut.",
     "REVIEW_OWN_REQUEST": "Über Ihre eigene Freigabeanfrage muss jemand anderes entscheiden.",
     "REVIEW_UNAVAILABLE": "Für diese Nachricht können Sie keine Freigabe anfragen.",
-    "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben."
+    "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben.",
+    "AGENT_HAS_NO_OWNER": "Dieser Agent hat keinen Besitzer mehr. Geben Sie ihn zuerst einem neuen Besitzer.",
+    "AGENT_HAS_OWNER": "Nur ein geteilter Agent, dessen Besitzer gelöscht oder deaktiviert ist, kann jemand anderem gegeben werden.",
+    "AGENT_OWNER_NOT_ALLOWED": "Diese Person kann den Agenten nicht übernehmen. Das Konto muss aktiv sein und Agenten nutzen dürfen, und sie teilen dürfen, wenn der Agent geteilt ist."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -19070,7 +19093,9 @@
       "circling": "{{agentName}} wiederholt dieselben Schritte",
       "waiting": "{{agentName}} wartet schon länger auf eine Antwort",
       "silent": "{{agentName}} lief nicht wie geplant"
-    }
+    },
+    "agentHandedOver": "{{agentName}} ist jetzt Ihr Agent",
+    "agentNoOwner": "{{agentName}} hat keinen Besitzer mehr"
   },
   "agents": {
     "chat": {
@@ -19306,10 +19331,10 @@
       "sharedWithCount_other": "Mit {{count}} geteilt",
       "sharedWithYou": "Mit Ihnen geteilt",
       "sharedWithYouHint": "Agenten, die Kolleginnen und Kollegen mit Ihnen geteilt haben. Sie chatten mit ihnen als Sie selbst, und Ihre Chats bleiben Ihre.",
-      "memberNote": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats und Ihr Gedächtnis bleiben Ihre, und nur wer ihn angelegt hat, kann ihn ändern.",
-      "suspended": "Sie können gerade nicht mit diesem Agenten chatten: Wer ihn angelegt hat, kann ihn nicht mehr teilen.",
+      "memberNote": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats und Ihr Gedächtnis bleiben Ihre, und nur sein Besitzer kann ihn ändern.",
+      "suspended": "Sie können gerade nicht mit diesem Agenten chatten: Sein Besitzer darf ihn nicht mehr teilen.",
       "suspendedShort": "Pausiert",
-      "memberNoteShared": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats bleiben Ihre, Sie lesen sein gemeinsames Gedächtnis, und nur die Person, die ihn erstellt hat, kann ihn ändern."
+      "memberNoteShared": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats bleiben Ihre, Sie lesen sein gemeinsames Gedächtnis, und nur sein Besitzer kann ihn ändern."
     },
     "scheduled": {
       "howTo": "Um eine geplante Aufgabe als dieser Agent auszuführen, öffnen Sie die Aufgabe und wählen Sie Als Agent ausführen.",
@@ -19447,7 +19472,29 @@
     "paused": {
       "badge": "Pausiert",
       "title": "Dieser Agent ist pausiert",
-      "text": "Ein Administrator hat ihn am {{when}} pausiert. Bis er fortgesetzt wird, startet er nichts."
+      "text": "Ein Administrator hat ihn am {{when}} pausiert. Bis er fortgesetzt wird, startet er nichts.",
+      "noOwner": "Das Konto des Besitzers wurde gelöscht. Ein Administrator kann den Agenten einem neuen Besitzer geben. Sonst wird er am {{when}} gelöscht. Ihre Chats mit ihm bleiben Ihre."
+    },
+    "handOver": {
+      "action": "Übergeben",
+      "title": "„{{name}}“ übergeben",
+      "titleAdmin": "„{{name}}“ einem neuen Besitzer geben",
+      "hint": "Wählen Sie, wer den Agenten übernimmt. Im nächsten Schritt bestätigen Sie.",
+      "search": "Personen suchen",
+      "submit": "Übergeben",
+      "submitTo": "An {{name}} übergeben",
+      "confirmTitle": "„{{agent}}“ an {{name}} übergeben?",
+      "confirmIntro": "Das bedeutet es:",
+      "newOwner": "{{name}} ist sofort Besitzer und bekommt eine Benachrichtigung.",
+      "rights": "Der Agent arbeitet dann mit den Rechten und Verbindungen von {{name}}.",
+      "asks": "Wenn niemand dabei ist, fragt er, bevor er etwas verschickt oder löscht, bis {{name}} es erlaubt.",
+      "gone": "Seine Projekte, persönlichen Skills, Lektionen und älteren Versionen werden entfernt.",
+      "keepsGoal": "Ziel und Anweisungen bleiben, ebenso die Personen, mit denen er geteilt ist.",
+      "you": "Sie behalten Ihre Chats und Ihr Gedächtnis. Sie können ihn weiter nutzen, wenn der neue Besitzer Agenten teilen darf.",
+      "undo": "Nur der neue Besitzer kann ihn zurückgeben.",
+      "sending": "Wird übergeben…",
+      "failed": "Der Agent konnte nicht übergeben werden.",
+      "done": "„{{agent}}“ gehört jetzt {{name}}."
     }
   },
   "plan": {

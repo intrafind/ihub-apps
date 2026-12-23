@@ -10,7 +10,14 @@ import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import AgentUserSettings from '../components/AgentUserSettings';
 import NotFound from '../../../pages/error/NotFound';
-import { deleteAgent, fetchAgent, fetchAgentChats, fetchAgentFeed } from '../../../api';
+import {
+  deleteAgent,
+  fetchAgent,
+  fetchAgentChats,
+  fetchAgentFeed,
+  fetchAgentShareTargets,
+  handOverAgent
+} from '../../../api';
 import { errorMessage } from '../../tasks/utils/taskFormat';
 import AgentAvatar from '../components/AgentAvatar';
 import AgentChatEntry from '../components/AgentChatEntry';
@@ -20,6 +27,7 @@ import AgentScheduledTasks from '../components/AgentScheduledTasks';
 import UnattendedConsentCard from '../components/UnattendedConsentCard';
 import AgentPausedNotice from '../components/AgentPausedNotice';
 import AgentShareDialog from '../components/AgentShareDialog';
+import HandOverAgentDialog from '../components/HandOverAgentDialog';
 import AgentLoadError from '../components/AgentLoadError';
 import {
   AGENTS_PATH,
@@ -103,6 +111,8 @@ export default function AgentPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
   const [sharing, setSharing] = useState(false);
+  const [handingOver, setHandingOver] = useState(false);
+  const announce = useAnnounce();
 
   const requestedTab = searchParams.get('tab');
   const ownAgent = loaded.agentId === agentId ? loaded.agent : null;
@@ -253,10 +263,10 @@ export default function AgentPage() {
                   {t('agents.identity.scheduledRunsAsItself')}
                 </span>
               )}
-              {agent.access === 'use' && (
+              {agent.access === 'use' && agent.owner?.name && (
                 <span className="inline-flex items-center gap-1" data-testid="agent-shared-by">
                   <Icon name="user-group" size="xs" />
-                  {t('agents.sharing.sharedBy', { name: agent.owner?.name })}
+                  {t('agents.sharing.sharedBy', { name: agent.owner.name })}
                 </span>
               )}
               {!isMember && agent.shares?.length > 0 && (
@@ -286,6 +296,17 @@ export default function AgentPage() {
                 <Icon name="pencil" size="sm" />
                 {t('common.edit')}
               </Link>
+              {agent.canShare && (
+                <button
+                  type="button"
+                  onClick={() => setHandingOver(true)}
+                  data-testid="hand-over-agent"
+                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border border-button-secondary-border bg-button-secondary text-button-secondary-fg hover:bg-button-secondary-hover"
+                >
+                  <Icon name="user" size="sm" />
+                  {t('agents.handOver.action')}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setConfirming(true)}
@@ -300,7 +321,8 @@ export default function AgentPage() {
 
         <AgentPausedNotice paused={agent.paused} className="mt-4" />
 
-        {isMember && (
+        {/* Without an owner, the notice above says it all. */}
+        {isMember && !agent.paused?.noOwner && (
           <p
             className="mt-4 rounded-xl border border-line bg-surface-muted px-4 py-3 text-sm text-fg-secondary"
             data-testid="agent-member-note"
@@ -446,6 +468,19 @@ export default function AgentPage() {
           </div>
         </div>
       </div>
+
+      {handingOver && (
+        <HandOverAgentDialog
+          agent={agent}
+          fetchTargets={fetchAgentShareTargets}
+          transfer={handOverAgent}
+          onClose={() => setHandingOver(false)}
+          onDone={owner => {
+            announce(t('agents.handOver.done', { agent: agent.name, name: owner.name }));
+            navigate(AGENTS_PATH);
+          }}
+        />
+      )}
 
       {sharing && (
         <AgentShareDialog

@@ -8,12 +8,13 @@ import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { formatDateTime } from '../../tasks/utils/taskFormat';
 
 /**
- * Says that an administrator paused the agent, since when and why. Shown on the
+ * Says that an administrator paused the agent, since when and why, or that it
+ * has no owner any more and until when it can be taken over. Shown on the
  * agent's page and in its chats, where nothing can be sent meanwhile. Renders
  * nothing for an agent that is not paused.
  *
  * @param {Object} props
- * @param {{pausedAt: string, reason: string}|null|undefined} props.paused - As the server sends it.
+ * @param {{pausedAt: string, reason: string, noOwner?: boolean, deletesAt?: string}|null|undefined} props.paused - As the server sends it.
  * @param {string} [props.className]
  */
 export default function AgentPausedNotice({ paused, className = '' }) {
@@ -38,7 +39,9 @@ export default function AgentPausedNotice({ paused, className = '' }) {
           <p className="mt-0.5 text-fg whitespace-pre-wrap break-words">{paused.reason}</p>
         )}
         <p className="mt-0.5 text-fg-secondary">
-          {t('agents.paused.text', { when: formatDateTime(paused.pausedAt, i18n.language) })}
+          {paused.noOwner
+            ? t('agents.paused.noOwner', { when: formatDateTime(paused.deletesAt, i18n.language) })
+            : t('agents.paused.text', { when: formatDateTime(paused.pausedAt, i18n.language) })}
         </p>
       </div>
     </div>

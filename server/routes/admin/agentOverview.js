@@ -14,6 +14,7 @@
  * | `GET /api/admin/agent-activity` | runs, failures and tokens of a period, of all agents or one |
  * | `POST /api/admin/agent-outages/{outageId}/_restart` | 202 `{ started, leftOut }` |
  * | `GET /api/admin/agents/{agentId}/overview` | the page of one agent |
+ * | `POST /api/admin/agents/{agentId}/_transfer` | 204: a shared agent without an owner gets a new one |
  * | `POST /api/admin/agents/{agentId}/_withdraw-consent` | 204: the agent asks when nobody is present |
  *
  * @module routes/admin/agentOverview
@@ -35,8 +36,14 @@ import {
   listAgentsForAdmin,
   modelNameOf
 } from '../../services/agents/agentOverview.js';
+import {
+  assertCanGetNewOwner,
+  giveToNewOwner,
+  newOwnerOf
+} from '../../services/agents/agentOwnership.js';
 import { agentActivity } from '../../services/agents/agentActivity.js';
 import { listModelOutages, restartOutage } from '../../services/scheduler/tasks/modelOutages.js';
+import { transferSchema } from '../../validators/agentDefinitionSchema.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 
 const NOT_FOUND = 'Agent not found';
@@ -283,6 +290,61 @@ export default function registerAdminAgentOverviewRoutes(app) {
     if (!agent) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
     res.setHeader('Cache-Control', 'private, no-store');
     res.json(agent);
+  });
+
+  /**
+   * @swagger
+   * /api/admin/agents/{agentId}/_transfer:
+   *   post:
+   *     summary: Give a shared agent without an owner to a new owner
+   *     description: |
+   *       Body: `ownerId`, the user id, user name or email of the new owner, who gets a
+   *       notification. Only a shared agent whose owner's account is deleted or deactivated; any
+   *       other agent is refused with `AGENT_HAS_OWNER` (409). The new owner has to be allowed to
+   *       use and share agents: otherwise `AGENT_OWNER_NOT_ALLOWED` (409). The agent runs with the
+   *       rights and connections of the new owner and never with those of the old one. Its older
+   *       versions, its lessons, the consent to act without asking, and the projects and personal
+   *       skills of the old owner are removed. Answers 204.
+   *     tags: [Admin - Agents]
+   *     parameters:
+   *       - { in: path, name: agentId, required: true, schema: { type: string } }
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [ownerId]
+   *             properties:
+   *               ownerId: { type: string }
+   *     responses:
+   *       204:
+   *         description: The agent has a new owner
+   *       400:
+   *         description: No such user
+   *       403:
+   *         description: Admin access required
+   *       404:
+   *         description: '`AGENT_NOT_FOUND`'
+   *       409:
+   *         description: '`AGENT_HAS_OWNER` or `AGENT_OWNER_NOT_ALLOWED`'
+   */
+  app.post(buildServerPath(`${base}/_transfer`), ...gate, adminAuth, async (req, res) => {
+    const { agentId } = req.params;
+    const agent = isAgentId(agentId) ? await getAgentRepository().get(agentId) : null;
+    if (!agent) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+    assertCanGetNewOwner(agent);
+    const owner = newOwnerOf(transferSchema.parse(req.body || {}).ownerId, { shared: true });
+    await giveToNewOwner(agent, owner, { authorize: assertCanGetNewOwner, by: 'admin' });
+    logAudit({
+      req,
+      action: 'update',
+      resource: 'agent',
+      resourceId: agent.id,
+      summary: `Gave agent ${agent.id}, which had no owner any more, to a new owner`,
+      details: { newOwnerId: owner.id }
+    });
+    res.status(204).end();
   });
 
   /**

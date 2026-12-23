@@ -15,14 +15,14 @@
  */
 import configCache from '../../configCache.js';
 import { getLocalizedString } from '../../utils/localize.js';
-import { isUserActive } from '../../utils/userManager.js';
-import { findUserRecord } from '../scheduler/tasks/ownerPrincipal.js';
 import { adminPauseView } from './agentPause.js';
 import { hasOwnIdentity } from './agentIdentity.js';
 import { consentView } from './consent.js';
 import { directoryEntry } from './agentDirectory.js';
 import { canChange, createReachResolver } from './agentReach.js';
 import { getAgentRepository, isProvidedAgent } from './AgentRepository.js';
+import { canGetNewOwner } from './agentOwnership.js';
+import { ownerStateOf, userLookup } from './ownerState.js';
 import {
   adminProblemView,
   getAgentHealth,
@@ -44,32 +44,6 @@ export const AGENT_FILTERS = Object.freeze([
 
 /** The most versions an agent's page lists. */
 const MAX_VERSIONS = 20;
-
-/**
- * Whether the person an agent belongs to still has an account: `active`,
- * `deactivated`, or `gone`. Somebody who signs in through an identity provider
- * without a record in iHub is `active`: nothing says otherwise.
- *
- * @param {{ownerId: string|null, ownerRecorded: boolean}} entry - A directory entry.
- * @param {(userId: string) => {found: boolean, record?: Object, error?: Error}} lookup
- * @returns {'active'|'deactivated'|'gone'|null} null for a provided agent, which has no owner.
- */
-export function ownerStateOf(entry, lookup) {
-  if (entry.ownerId === null) return null;
-  if (!entry.ownerId) return 'gone';
-  const { found, record, error } = lookup(entry.ownerId);
-  if (found) return isUserActive(record) ? 'active' : 'deactivated';
-  return entry.ownerRecorded && !error ? 'gone' : 'active';
-}
-
-const userLookup = () => {
-  const platform = configCache.getPlatform?.() || {};
-  const known = new Map();
-  return id => {
-    if (!known.has(id)) known.set(id, findUserRecord(id, platform));
-    return known.get(id);
-  };
-};
 
 const modelEntry = modelId =>
   (configCache.getModels?.()?.data || []).find(entry => entry?.id === modelId);
@@ -111,6 +85,8 @@ export function adminAgentView(agent, { entry, ownerState, reach, language }) {
         ? null
         : { id: entry.ownerId, name: entry.ownerName, state: ownerState },
     paused: adminPauseView(agent),
+    // Whether an administrator may give it to a new owner or make it a provided agent.
+    canGetNewOwner: canGetNewOwner(agent, () => ownerState),
     model: modelOf(content, language),
     reach: {
       effect: reach.effect,

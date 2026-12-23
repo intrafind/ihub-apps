@@ -29,7 +29,8 @@ const mockApi = {
   saveAgentMemory: jest.fn(),
   fetchModels: jest.fn(),
   fetchAgentShareTargets: jest.fn(),
-  updateAgentShares: jest.fn()
+  updateAgentShares: jest.fn(),
+  handOverAgent: jest.fn()
 };
 let mockUser = { id: 'u1', isAdmin: false };
 jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
@@ -40,6 +41,7 @@ jest.mock('../../../client/src/api', () => {
   for (const name of [
     'fetchAgents',
     'fetchAgent',
+    'handOverAgent',
     'createAgent',
     'updateAgent',
     'deleteAgent',
@@ -948,6 +950,51 @@ describe('Agent sharing', () => {
     await act(async () => fireEvent.keyDown(field, { key: 'Enter' }));
     expect(screen.getByTestId('where')).toHaveTextContent(where);
     expect(screen.getByTestId('where')).not.toHaveTextContent('/chats/new');
+  });
+
+  it('says that an agent has no owner any more, and until when', async () => {
+    mockApi.fetchAgent.mockResolvedValue({
+      ...SHARED,
+      owner: { id: null, name: '' },
+      suspended: 'ownerInactive',
+      paused: {
+        pausedAt: '2026-12-02T08:00:00.000Z',
+        reason: '',
+        noOwner: true,
+        deletesAt: '2027-01-01T08:00:00.000Z'
+      }
+    });
+    await renderAt(`/agents/${SHARED.id}`);
+    const notice = screen.getByTestId('agent-paused');
+    expect(notice).toHaveTextContent('The account of its owner was deleted');
+    expect(notice).toHaveTextContent('2027');
+    expect(screen.queryByTestId('agent-shared-by')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agent-member-note')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled();
+  });
+
+  it('is handed over by its owner after a confirmation', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT, access: 'owner', canShare: true, shares: [] });
+    mockApi.fetchAgentShareTargets.mockResolvedValue({
+      users: [{ id: 'grace', name: 'Grace Hopper' }],
+      groups: []
+    });
+    mockApi.handOverAgent.mockResolvedValue(undefined);
+    mockApi.fetchAgents.mockResolvedValue({ items: [], limits: { maxAgentsPerUser: 0 } });
+    await renderAt(`/agents/${AGENT_ID}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Hand over' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search people' }), {
+      target: { value: 'Gra' }
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Grace Hopper' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hand over to Grace Hopper' }));
+    expect(screen.getByText(/You keep your chats and your memory/)).toBeInTheDocument();
+    expect(mockApi.handOverAgent).not.toHaveBeenCalled();
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Hand over to Grace Hopper' }))
+    );
+    expect(mockApi.handOverAgent).toHaveBeenCalledWith(AGENT_ID, 'grace');
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/agents$/);
   });
 
   it('lets the owner share with a group, as "Can use" only', async () => {

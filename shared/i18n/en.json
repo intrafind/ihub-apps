@@ -3248,7 +3248,7 @@
       "groupMembership": "Group Membership",
       "groupMembershipDescription": "Assign this user to groups to control their permissions and access levels",
       "statusToggle": "Account active: {{name}}",
-      "deleteConfirm": "Delete this user? Their access ends immediately, and their API keys, connections, stored credentials, scheduled tasks, chats, prompts, skills and short links are removed. This cannot be undone. To stop someone from signing in and keep what they made, disable the account instead.",
+      "deleteConfirm": "Delete this user? Their access ends immediately, and their API keys, connections, stored credentials, scheduled tasks, chats, prompts, skills, private agents and short links are removed. An agent they shared is paused and deleted after 30 days, unless you give it to a new owner. This cannot be undone. To stop someone from signing in and keep what they made, disable the account instead.",
       "aiAcknowledgement": {
         "menu": "AI acknowledgements",
         "export": "Export CSV",
@@ -11717,7 +11717,9 @@
         "shown_other": "{{shown}} of {{count}} agents",
         "empty": "No agents yet",
         "emptyFiltered": "No agent matches these filters",
-        "privacy": "Agents without an owner come first, then those that can change other systems. Instructions, memory and chats are never shown."
+        "privacy": "Agents without an owner come first, then those that can change other systems. Instructions, memory and chats are never shown.",
+        "deletedIn_one": "Deleted in {{count}} day",
+        "deletedIn_other": "Deleted in {{count}} days"
       },
       "page": {
         "loadError": "The agent could not be loaded.",
@@ -11932,6 +11934,24 @@
         "empty": {
           "title": "No agent ran in this period",
           "text": "Runs are counted from the version of iHub that brought this page. Choose a longer period, or come back when agents have run."
+        }
+      },
+      "ownerless": {
+        "title": "This agent needs a new owner",
+        "left": "The account of its owner was deleted. The agent is paused and is deleted on {{when}} if nobody takes it over.",
+        "gone": "The account of its owner does not exist any more. Nobody is responsible for the agent.",
+        "deactivated": "The account of its owner is deactivated. Nobody can use the agent until it has a new owner.",
+        "give": "Give to a new owner",
+        "provide": {
+          "action": "Make it a provided agent",
+          "title": "Make “{{name}}” a provided agent?",
+          "text": "It then belongs to your organization instead of one person:",
+          "groups": "It reaches the groups it was shared with. People it was shared with by name lose it.",
+          "visible": "Everyone who may publish agents can read and change its goal and instructions.",
+          "gone": "Its projects, personal skills, lessons and older versions are removed.",
+          "asks": "When nobody is there, it asks before it sends or deletes something, until an administrator allows it.",
+          "confirm": "Make it a provided agent",
+          "done": "“{{name}}” is a provided agent now."
         }
       }
     },
@@ -17853,7 +17873,7 @@
     "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later.",
     "AGENT_SHARING_NOT_ALLOWED": "You cannot share this agent. Ask your administrator for the permission Share agents.",
     "AGENT_READ_ONLY": "Only the person who created this agent can change it. You can chat with it.",
-    "AGENT_SHARE_SUSPENDED": "You cannot use this agent right now: the person who created it can no longer share it.",
+    "AGENT_SHARE_SUSPENDED": "You cannot use this agent right now: its owner can no longer share it.",
     "LESSON_NOT_FOUND": "This lesson no longer exists.",
     "LESSON_DECIDED": "This lesson was approved or rejected already.",
     "LESSON_DOES_NOT_FIT": "The lesson does not fit: the instructions or the memory would get too long. Shorten them first.",
@@ -17882,7 +17902,10 @@
     "REVIEW_CONFLICT": "The approval request changed meanwhile. Try again.",
     "REVIEW_OWN_REQUEST": "Someone else must decide your own approval request.",
     "REVIEW_UNAVAILABLE": "You cannot ask for approval for this message.",
-    "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released."
+    "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released.",
+    "AGENT_HAS_NO_OWNER": "This agent has no owner any more. Give it to a new owner first.",
+    "AGENT_HAS_OWNER": "Only a shared agent whose owner is gone or deactivated can be given to somebody else.",
+    "AGENT_OWNER_NOT_ALLOWED": "This person cannot take the agent over. The account has to be active and allowed to use agents, and to share them if the agent is shared."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -19071,7 +19094,9 @@
       "circling": "{{agentName}} repeats the same steps",
       "waiting": "{{agentName}} has been waiting for an answer",
       "silent": "{{agentName}} did not run as planned"
-    }
+    },
+    "agentHandedOver": "{{agentName}} is your agent now",
+    "agentNoOwner": "{{agentName}} has no owner any more"
   },
   "agents": {
     "chat": {
@@ -19307,10 +19332,10 @@
       "sharedWithCount_other": "Shared with {{count}}",
       "sharedWithYou": "Shared with you",
       "sharedWithYouHint": "Agents colleagues shared with you. You chat with them as yourself, and your chats stay yours.",
-      "memberNote": "This agent was shared with you. You chat with it as yourself: your chats and your memory stay yours, and only the person who created it can change it.",
-      "suspended": "You cannot chat with this agent right now: the person who created it can no longer share it.",
+      "memberNote": "This agent was shared with you. You chat with it as yourself: your chats and your memory stay yours, and only its owner can change it.",
+      "suspended": "You cannot chat with this agent right now: its owner can no longer share it.",
       "suspendedShort": "Paused",
-      "memberNoteShared": "This agent was shared with you. You chat with it as yourself: your chats stay yours, you read its shared memory, and only the person who created it can change it."
+      "memberNoteShared": "This agent was shared with you. You chat with it as yourself: your chats stay yours, you read its shared memory, and only its owner can change it."
     },
     "scheduled": {
       "howTo": "To run a scheduled task as this agent, open the task and choose Run as an agent.",
@@ -19448,7 +19473,29 @@
     "paused": {
       "badge": "Paused",
       "title": "This agent is paused",
-      "text": "An administrator paused it on {{when}}. It starts nothing until it is resumed."
+      "text": "An administrator paused it on {{when}}. It starts nothing until it is resumed.",
+      "noOwner": "The account of its owner was deleted. An administrator can give it to a new owner. Without one, it is deleted on {{when}}. Your chats with it stay yours."
+    },
+    "handOver": {
+      "action": "Hand over",
+      "title": "Hand over “{{name}}”",
+      "titleAdmin": "Give “{{name}}” to a new owner",
+      "hint": "Choose who takes the agent over. You confirm in the next step.",
+      "search": "Search people",
+      "submit": "Hand over",
+      "submitTo": "Hand over to {{name}}",
+      "confirmTitle": "Hand “{{agent}}” over to {{name}}?",
+      "confirmIntro": "This is what it means:",
+      "newOwner": "{{name}} becomes the owner at once and gets a notification.",
+      "rights": "The agent then works with the rights and connections of {{name}}.",
+      "asks": "When nobody is there, it asks before it sends or deletes something, until {{name}} allows it.",
+      "gone": "Its projects, personal skills, lessons and older versions are removed.",
+      "keepsGoal": "Its goal and instructions stay, and so do the people it is shared with.",
+      "you": "You keep your chats and your memory. You can go on using it if the new owner may share agents.",
+      "undo": "Only the new owner can give it back.",
+      "sending": "Handing over…",
+      "failed": "The agent could not be handed over.",
+      "done": "“{{agent}}” belongs to {{name}} now."
     }
   },
   "plan": {

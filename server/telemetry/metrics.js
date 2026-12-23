@@ -149,6 +149,7 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what is wrong with an agent, and whether a run waits longer than allowed: closed sets, see
   // AGENT_PROBLEM_KINDS / AGENT_WAITS
   'ihub.agent_problem.kind',
+  'ihub.agent_owner.change',
   'ihub.model_wait.outcome',
   'ihub.outage_restart.outcome',
   'ihub.agent_wait.state',
@@ -377,6 +378,7 @@ let agentLearningDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
 let agentChangesCounter = null;
 let agentProblemsCounter = null;
+let agentOwnerChangesCounter = null;
 let modelWaitsCounter = null;
 let outageRestartsCounter = null;
 let agentWaitingRunsGauge = null;
@@ -2069,6 +2071,11 @@ function initializeOperationsInstruments(meter) {
       'Problems of agents that began, by kind (per process: sum across workers). One count per agent and kind until it is solved',
     unit: '{problem}'
   });
+  agentOwnerChangesCounter = meter.createCounter('ihub.agent.owner_changes', {
+    description:
+      'Agents that lost their owner or got a new one, by what happened (per process: sum across workers)',
+    unit: '{agent}'
+  });
   modelWaitsCounter = meter.createCounter('ihub.scheduled_task.model_waits', {
     description:
       'Scheduled runs that wait because their model does not answer, by what came of the wait (per process: sum across workers)',
@@ -2873,7 +2880,8 @@ export const RETENTION_KINDS = Object.freeze([
   'chat',
   'original_file',
   'notification',
-  'announcement'
+  'announcement',
+  'agent'
 ]);
 
 /** Why it was deleted (`ihub.retention.rule`): too old, over the count, a temporary chat. */
@@ -3251,6 +3259,32 @@ export const AGENT_PROBLEM_KINDS = Object.freeze([
   'silent'
 ]);
 const AGENT_PROBLEM_KIND_SET = new Set(AGENT_PROBLEM_KINDS);
+
+/**
+ * What happened to the owner of an agent (`ihub.agent_owner.change`;
+ * `agents/agentOwnership.js`): their account was deleted (`left`), an
+ * administrator found a new owner (`transferred`), the owner gave it away
+ * (`handed_over`), or it became a provided agent (`provided`).
+ */
+export const AGENT_OWNER_CHANGES = Object.freeze([
+  'left',
+  'transferred',
+  'handed_over',
+  'provided'
+]);
+const AGENT_OWNER_CHANGE_SET = new Set(AGENT_OWNER_CHANGES);
+
+/**
+ * Count a change of an agent's owner.
+ *
+ * @param {string} change - One of {@link AGENT_OWNER_CHANGES}.
+ */
+export function recordAgentOwnerChange(change) {
+  if (!agentOwnerChangesCounter || !AGENT_OWNER_CHANGE_SET.has(change)) return;
+  safely('agent owner change', () =>
+    agentOwnerChangesCounter.add(1, { 'ihub.agent_owner.change': change })
+  );
+}
 
 /**
  * What came of a scheduled run whose model does not answer
