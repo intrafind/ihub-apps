@@ -40,7 +40,8 @@
  * **Values.** What each step of a workflow run read and returned
  * (`GET /api/runs/{runId}/plan/steps/{stepId}`) is for the owner alone.
  *
- * **Admin.** An admin reads every run and may delete it; the decision is
+ * **Admin.** An admin reads every run, and a read that rests on nothing else leaves an
+ * audit entry, written here (`run/adminReadAudit.js`). An admin may delete it; the decision is
  * marked `viaAdmin` so the route writes it to the audit log. An admin stops
  * somebody else's run only through `POST /api/admin/runs/{runId}/_cancel`
  * (`adminStop`, behind `adminAuth`, every call audited); the owner's `stop`
@@ -103,6 +104,7 @@ import { getExecutionRegistry } from '../workflow/ExecutionRegistry.js';
 import { getRunSummaryRepository } from '../runtime/RunSummaryRepository.js';
 import { authorizeChat } from '../chat/chatAccess.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
+import { auditAdminRead } from '../run/adminReadAudit.js';
 
 /** The principal of a workflow run a trigger started (`TriggerManager`). */
 const SYSTEM_PRINCIPAL_ID = 'system';
@@ -262,7 +264,7 @@ async function isGrantedAgentRun(meta, user) {
     typeof meta.refs?.chatId === 'string' && meta.refs.chatId ? meta.refs.chatId : null;
   if (!chatId || meta.anonymous || isAnonymousUser(user)) return false;
   try {
-    const access = await authorizeChat(chatId, user, { intent: 'read' });
+    const access = await authorizeChat(chatId, user, { intent: 'read', audit: false });
     return (
       access.ok === true &&
       access.viaAgentAccess === true &&
@@ -529,6 +531,31 @@ export async function authorizeLedgerRun(runId, user, { intent } = {}) {
 }
 
 /**
+ * Record the read of an admin who has no other right to read the run: who
+ * triggered it, who is named in the chat access of its agent, and whoever holds the id
+ * of an anonymous run read it anyway.
+ *
+ * @param {string} runId
+ * @param {Object} user - req.user
+ * @param {Object} meta - the run's record
+ * @param {string} [executionId]
+ * @returns {Promise<void>}
+ */
+function auditAdminRunRead(runId, user, meta = {}, executionId = runId) {
+  return auditAdminRead({
+    user,
+    resource: 'run',
+    resourceId: runId,
+    alsoAllowed: async () => {
+      if (meta.anonymous) return true;
+      const execution = await authorizeExecution(executionId, user, { intent: 'read' });
+      if (execution && !execution.viaAdmin) return true;
+      return isGrantedAgentRun(meta, user);
+    }
+  });
+}
+
+/**
  * Decide whether `user` may do `intent` with run `runId`: the run's own record
  * first, then its execution record.
  *
@@ -544,15 +571,23 @@ export async function authorizeLedgerRun(runId, user, { intent } = {}) {
 export async function authorizeRun(runId, user, { intent, executionId } = {}) {
   const ledger = await decideLedgerRun(runId, user, runIntentRule(intent));
   // A read that rests on admin rights has no side effect to tell apart, so it
-  // is not worth the second lookup below.
-  if (ledger.ok && (!ledger.viaAdmin || intent === 'read')) return ledger;
+  // is not worth the second lookup below, but it leaves an audit entry.
+  if (ledger.ok && (!ledger.viaAdmin || intent === 'read')) {
+    if (ledger.viaAdmin) await auditAdminRunRead(runId, user, ledger.meta, executionId);
+    return ledger;
+  }
   // The execution record adds callers: who launched a run, who triggered it.
   // A refusal that rests on the run's chat, or on the guest behind an
   // anonymous run, is not its to overrule: it stands, and the record is not
   // asked.
   if (ledger.final) return { ok: false, status: 403 };
   const execution = await authorizeExecution(executionId || runId, user, { intent });
-  if (!ledger.ok) return execution || { ok: false, status: ledger.status };
+  if (!ledger.ok) {
+    if (execution?.viaAdmin && intent === 'read') {
+      await auditAdminRunRead(runId, user, execution.meta, executionId);
+    }
+    return execution || { ok: false, status: ledger.status };
+  }
   // An admin who triggered the run stops or deletes it as its owner, not as an
   // admin: that is not an entry for the audit log.
   if (execution && !execution.viaAdmin) return { ok: true, meta: ledger.meta };
@@ -592,7 +627,17 @@ export async function authorizeInteraction(interaction, user, opts = {}) {
   const intent = interactionIntent(opts.intent);
   if (!interaction || typeof interaction.runId !== 'string') return false;
   const source = interaction.source || {};
-  if (intent !== 'answer' && isAdmin(user)) return true;
+  if (intent !== 'answer' && isAdmin(user)) {
+    if (intent === 'read') {
+      await auditAdminRunRead(
+        interaction.runId,
+        user,
+        { anonymous: source.anonymous === true },
+        source.executionId
+      );
+    }
+    return true;
+  }
   if (source.anonymous === true) {
     if (intent === 'read') return true;
     // The guest who owns the chat the interaction was raised in, or shown in

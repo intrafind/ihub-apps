@@ -1656,7 +1656,9 @@ export const SECURITY_EVENTS = Object.freeze([
   'guardrail_mode_change',
   'guardrail_confirmation_refused',
   'guardrail_secret_hit',
-  'guardrail_overridden'
+  'guardrail_overridden',
+  // An admin read another person's chat or run (`services/run/adminReadAudit.js`).
+  'admin_content_read'
 ]);
 const SECURITY_SET = new Set(SECURITY_EVENTS);
 

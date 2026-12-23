@@ -1,0 +1,102 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The audit entry of an admin who reads another person's chat or run (#4589).
+ *
+ * No admin page shows the content of other people's chats and runs. The API lets an
+ * admin read them for support cases, and that leaves a trace: an entry `read` with the
+ * admin, the time, the resource and its id. Never a title, a text or an owner.
+ *
+ * The two access checks write it themselves (`chat/chatAccess.js`,
+ * `loop/runAccess.js`), so a route that uses them is covered without a line of its own.
+ *
+ * One entry per admin, resource and clock hour is enough: a page that reads a chat in
+ * parts, or a stream that reconnects, is one read. Each worker counts for itself, so a
+ * cluster can write one entry per worker.
+ *
+ * @module services/run/adminReadAudit
+ */
+import { logAudit } from '../AuditLogService.js';
+import { getContext } from '../../utils/requestContext.js';
+import logger from '../../utils/logger.js';
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Reads remembered per hour. Beyond it a read can get a second entry, never none. */
+const MAX_REMEMBERED = 50_000;
+
+/** What an admin read, in the summary of the entry. */
+const SUMMARIES = Object.freeze({
+  chat: "Admin read another person's chat",
+  run: "Admin read another person's run",
+  interaction: 'Admin read the open questions and approvals of other people'
+});
+
+/** The reads of the current clock hour that have their entry. */
+const recorded = new Set();
+let recordedHour = 0;
+
+/** Forget the reads that have an entry (tests). */
+export function resetAdminReadsForTests() {
+  recorded.clear();
+  recordedHour = 0;
+}
+
+/**
+ * Record that an admin read something of another person, unless this hour has the entry.
+ *
+ * Never throws, and never refuses the read. When `alsoAllowed` cannot answer, the entry
+ * is written: a read too many in the log is better than one that is missing.
+ *
+ * @param {Object} params
+ * @param {Object} params.user - the admin (`req.user`)
+ * @param {'chat'|'run'|'interaction'} params.resource
+ * @param {string} params.resourceId
+ * @param {() => Promise<boolean>} [params.alsoAllowed] - whether the reader could read it
+ *   without being an admin, as a member of its project for example: then there is no entry.
+ *   Asked only when an entry would be written
+ * @param {number} [params.now] - the clock (tests)
+ * @returns {Promise<void>}
+ */
+export async function auditAdminRead({
+  user,
+  resource,
+  resourceId,
+  alsoAllowed,
+  now = Date.now()
+}) {
+  const hour = Math.floor(now / HOUR_MS);
+  if (hour !== recordedHour || recorded.size >= MAX_REMEMBERED) {
+    recorded.clear();
+    recordedHour = hour;
+  }
+  const key = JSON.stringify([String(user?.id), resource, String(resourceId)]);
+  if (recorded.has(key)) return;
+  // Before the question below, so two reads at the same time write one entry.
+  recorded.add(key);
+  if (alsoAllowed) {
+    try {
+      if (await alsoAllowed()) {
+        // Not remembered: the reader can lose that right within the hour.
+        recorded.delete(key);
+        return;
+      }
+    } catch (error) {
+      logger.warn('Whether an admin could read this without admin rights is unknown', {
+        component: 'AdminReadAudit',
+        resource,
+        error: error?.code || error?.name
+      });
+    }
+  }
+  const context = getContext();
+  const entry = logAudit({
+    req: { user, ip: context?.ip, originalUrl: context?.channelPath },
+    action: 'read',
+    resource,
+    resourceId: String(resourceId),
+    summary: SUMMARIES[resource]
+  });
+  if (!entry) recorded.delete(key);
+}

@@ -65,6 +65,7 @@ import { runArtifactScope } from '../../services/workflow/v2/resultArtifacts.js'
 import { ServiceError } from '../../utils/ServiceError.js';
 import { filterByPermissions } from '../../services/workflow/workflowAccess.js';
 import { isAdmin } from '../../utils/authorization.js';
+import { auditAdminRead } from '../../services/run/adminReadAudit.js';
 import {
   assertMayManageContent,
   manageableContent,
@@ -175,10 +176,13 @@ const STREAM_END_EVENTS = Object.freeze({
  *
  * @param {import('express').Request} req
  * @param {string} executionId
+ * @param {Object} [options]
+ * @param {boolean} [options.reads=false] - the route hands out what the run holds: an admin
+ *   who reads another person's run leaves an audit entry
  * @returns {Promise<object>}
  * @throws {ServiceError}
  */
-async function loadOwnedExecution(req, executionId) {
+async function loadOwnedExecution(req, executionId, { reads = false } = {}) {
   const registry = getExecutionRegistry();
   const execution = await registry.get(executionId);
 
@@ -189,6 +193,14 @@ async function loadOwnedExecution(req, executionId) {
   const currentUserId = req.user?.id || req.user?.sub || req.user?.username || 'anonymous';
   if (execution.userId !== currentUserId && !isAdmin(req.user)) {
     throw new ServiceError('FORBIDDEN', 'Insufficient permissions: access execution required');
+  }
+  if (reads && execution.userId !== currentUserId) {
+    await auditAdminRead({
+      user: req.user,
+      resource: 'run',
+      resourceId: executionId,
+      alsoAllowed: async () => execution.triggeredBy?.userId === currentUserId
+    });
   }
 
   return execution;
@@ -1300,7 +1312,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
 
-      await loadOwnedExecution(req, executionId);
+      await loadOwnedExecution(req, executionId, { reads: true });
 
       const state = await workflowEngine.getState(executionId);
 
@@ -1415,7 +1427,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       const { executionId, artifactId } = req.params;
       assertValidId(executionId, 'execution');
       assertValidId(artifactId, 'artifact');
-      await loadOwnedExecution(req, executionId);
+      await loadOwnedExecution(req, executionId, { reads: true });
       const artifact = await getArtifactRepository().get(runArtifactScope(executionId), artifactId);
       if (!artifact) throw new ServiceError('NOT_FOUND', 'File not found');
       const body = artifact.data;
@@ -1485,7 +1497,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       const { executionId, appId } = req.params;
       if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
       assertValidId(appId, 'app');
-      await loadOwnedExecution(req, executionId);
+      await loadOwnedExecution(req, executionId, { reads: true });
 
       // Ids match regardless of case, as `appAccessRequired` matched it.
       const chatApp = findByIdCaseInsensitive(configCache.getApps().data || [], appId);
@@ -1896,7 +1908,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
 
-      await loadOwnedExecution(req, executionId);
+      await loadOwnedExecution(req, executionId, { reads: true });
 
       const state = await workflowEngine.getState(executionId);
 
@@ -2005,7 +2017,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
     async (req, res) => {
       const { executionId } = req.params;
 
-      await loadOwnedExecution(req, executionId);
+      await loadOwnedExecution(req, executionId, { reads: true });
 
       // The execution may run on another cluster worker; watching relays its
       // events here.

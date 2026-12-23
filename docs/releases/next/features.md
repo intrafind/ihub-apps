@@ -1250,7 +1250,7 @@ You can now see every agent of your installation, which agent a run belongs to, 
 - A paused agent starts nothing until you resume it, and everyone who uses it sees your reason.
 - **What it changed** lists every action of an agent that may have changed something, for 12 months: when, where, for whom, and who allowed it. The list stays when the chat or the agent is deleted, and you can export it as CSV.
 
-You never see the instructions, memory or chats of an agent, and no figures of use for private agents. A list of all agents can need the agreement of the works council.
+You never see the instructions, memory or chats of an agent, and no figures of use for private agents. When an administrator reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
 
 ![Admin → Agents with every agent](../../assets/screenshots/releases/admin-agents-overview.png)
 

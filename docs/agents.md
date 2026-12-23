@@ -567,6 +567,9 @@ The list of all agents follows.
 - **Owner:** somebody who signs in through an identity provider and has no entry in **Admin →
   Users** always counts as active.
 
+No page shows you the chats of other people. An administrator can still read a chat or a run through
+the API. Each such read leaves an entry with the action **read** in the audit log.
+
 Select an agent to open its page. There you see what it can reach, how it starts, its versions and
 [what it changed](#see-what-an-agent-changed). You can [pause it](#pause-one-agent). With
 **Withdraw** you take back the permission to
