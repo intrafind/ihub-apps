@@ -4,11 +4,7 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 
-import {
-  applyThemeToDocument,
-  getStoredPreference,
-  resolveIsDark
-} from '../../../client/src/utils/themePreference';
+import { getStoredPreference, resolveIsDark } from '../../../client/src/utils/themePreference';
 import { getStoredLook } from '../../../client/src/utils/look';
 import { FALLBACK_LOOK } from '../../../shared/looks.js';
 
@@ -115,12 +111,11 @@ describe('pre-paint theme script in client/index.html', () => {
 
     const expected = resolveIsDark(getStoredPreference());
     const result = runPrepaint({ osDark, withScheme: true });
-    applyThemeToDocument(expected);
 
     expect(result.theme === 'dark').toBe(expected);
     expect(result.darkClass).toBe(expected);
-    // The sign-in page's colours.
-    expect(result.scheme).toBe(document.documentElement.dataset.ihColorScheme);
+    // The sign-in page: a chosen scheme is fixed, otherwise its CSS follows the system.
+    expect(result.scheme).toBe(['light', 'dark'].includes(stored) ? stored : null);
   });
 
   test.each(['?embed=true', '?mode=light', '?embed=true&mode=light', '?mode=dark'])(

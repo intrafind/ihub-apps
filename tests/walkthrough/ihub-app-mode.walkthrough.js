@@ -50,7 +50,10 @@ function buildPackage() {
   return outDir;
 }
 
-/** The portal page: a header of its own and the element, in the scheme `?mode=` names. */
+/**
+ * The portal page: a bar of its own and the element, in the scheme `?portalMode=` names. Not
+ * `?mode=`: iHub reads that parameter itself, and the journey must show that the attribute works.
+ */
 function portalPage(mode) {
   const dark = mode === 'dark';
   return `<!doctype html>
@@ -99,7 +102,7 @@ function serveHost(dir) {
       fs.createReadStream(file).pipe(response);
     } else if (url.pathname === '/') {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      response.end(portalPage(url.searchParams.get('mode') === 'dark' ? 'dark' : 'light'));
+      response.end(portalPage(url.searchParams.get('portalMode') === 'dark' ? 'dark' : 'light'));
     } else {
       response.writeHead(404).end();
     }
@@ -176,7 +179,7 @@ defineWalkthrough({
 
     // 1 · A light page on a dark system: the sign-in is light.
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto(`${HOST}/?mode=light`);
+    await page.goto(`${HOST}/?portalMode=light`);
     await d.step(1, 'mode="light" on a dark system: a light sign-in');
     await openSignIn();
     await expect.poll(() => backgroundOf(card)).toBe(WHITE);
@@ -191,7 +194,7 @@ defineWalkthrough({
 
     // 2 · A dark page on a light system: the card and its fields are dark.
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(`${HOST}/?mode=dark`);
+    await page.goto(`${HOST}/?portalMode=dark`);
     await d.step(2, 'mode="dark" on a light system: a dark sign-in');
     await openSignIn();
     await expect.poll(() => backgroundOf(card)).toBe(DARK_CARD);
@@ -222,7 +225,7 @@ defineWalkthrough({
 
     // 4 · The same element with mode="light".
     await d.step(4, 'mode="light": the same app in light');
-    await page.goto(`${HOST}/?mode=light`);
+    await page.goto(`${HOST}/?portalMode=light`);
     await expect(app.getByRole('heading').first()).toBeVisible({ timeout: 30_000 });
     await expect(html).not.toHaveAttribute('data-theme', 'dark');
     await d.pause();
