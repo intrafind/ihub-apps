@@ -43,6 +43,11 @@ function dataTextsOf(doc) {
   for (const literal of descendants(doc, 'strLit')) {
     for (const node of descendants(literal, 'v')) add(node);
   }
+  // A name that was typed for a series, not taken from a cell.
+  for (const title of descendants(doc, 'tx')) {
+    const node = firstChild(title, 'v');
+    if (node) add(node);
+  }
   return texts;
 }
 
@@ -67,6 +72,18 @@ function changeable(texts, workbook, markWorkbook) {
   return out;
 }
 
+/** The Excel files of a presentation. Charts can share one, so each is opened once. */
+const openWorkbooks = new WeakMap();
+
+function sharedWorkbook(zip, part) {
+  if (!openWorkbooks.has(zip)) openWorkbooks.set(zip, new Map());
+  const workbooks = openWorkbooks.get(zip);
+  if (!workbooks.has(part)) {
+    workbooks.set(part, zip.file(part).async('nodebuffer').then(openChartWorkbook));
+  }
+  return workbooks.get(part);
+}
+
 /**
  * @param {import('jszip')} zip
  * @param {string} part - The chart.
@@ -87,9 +104,8 @@ export async function openChart(zip, part) {
   const rel = link && rels.find(({ id }) => id === link.getAttribute('r:id'));
   const workbookPart =
     rel?.type === REL_TYPES.package && !rel.external ? resolveTarget(part, rel.target) : null;
-  const file = workbookPart && zip.file(workbookPart);
-  const workbook =
-    file && dataTexts.size ? await openChartWorkbook(await file.async('nodebuffer')) : null;
+  const hasFile = workbookPart && zip.file(workbookPart);
+  const workbook = hasFile && dataTexts.size ? await sharedWorkbook(zip, workbookPart) : null;
   let workbookChanged = false;
 
   // Without a link there is no data to edit: the chart holds the only copy.

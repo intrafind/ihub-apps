@@ -21,6 +21,9 @@ const GROWS_RIGHT = { ctr: 0.5, r: 0 };
 
 const sum = values => values.reduce((total, value) => total + value, 0);
 const sizeOf = paragraphs => paragraphs.reduce((max, item) => Math.max(max, item.size), 0);
+/** The largest text, also when a paragraph starts with a smaller one. */
+const largestOf = paragraphs =>
+  Math.max(...paragraphs.flatMap(({ size, runs }) => [size, ...runs.map(run => run.size)]));
 
 /**
  * Measure a text box.
@@ -129,18 +132,20 @@ export function fitText(measure, before) {
   const now = measure();
   const findings = compareFit(before, now);
   if (!findings.length) return [];
-  const largest = Math.max(...now.paragraphs.map(({ size }) => size));
+  const largest = largestOf(now.paragraphs);
   let last = null;
   for (const step of SHRINK_STEPS) {
     const measured = measure(step);
     last = { measured, findings: compareFit(before, measured) };
     if (!last.findings.length) break;
   }
-  const size = Math.max(...last.measured.paragraphs.map(paragraph => paragraph.size));
+  const size = largestOf(last.measured.paragraphs);
+  const sizes = ({ paragraphs }) => paragraphs.flatMap(({ runs }) => runs.map(run => run.size));
+  const isSameSize = String(sizes(last.measured)) === String(sizes(now));
   // A single word that stays too wide is no reason to make everything smaller.
   const helps =
     last.findings.length < findings.length || findings.some(({ code }) => code !== 'wordTooWide');
-  if (size === largest || !helps) return findings;
+  if (isSameSize || !helps) return findings;
   writeSizes(last.measured.paragraphs);
   return [{ code: 'textSmaller', percent: Math.round((size / largest) * 100) }, ...last.findings];
 }

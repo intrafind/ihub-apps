@@ -248,6 +248,7 @@ function paragraphsOf(
       fontScale,
       runs,
       size,
+      endSize: empty.size,
       family: empty.family,
       indent: (attribute('marL') || 0) / EMU_PER_POINT,
       linePoints: line.points,
@@ -265,7 +266,7 @@ function paragraphsOf(
  * @param {Object[]} paragraphs - Measured with `styles.shrink`.
  */
 export function writeSizes(paragraphs) {
-  for (const { element, fontScale, runs, size } of paragraphs) {
+  for (const { element, fontScale, runs, endSize } of paragraphs) {
     // The program that shows the file makes the text smaller by this once more.
     const setSize = (props, points) =>
       props.setAttribute('sz', String(Math.round((points / fontScale) * 100)));
@@ -283,7 +284,7 @@ export function writeSizes(paragraphs) {
       end = create('endParaRPr');
       element.appendChild(end);
     }
-    if (end) setSize(end, size);
+    if (end) setSize(end, endSize);
   }
 }
 

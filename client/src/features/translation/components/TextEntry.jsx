@@ -157,10 +157,10 @@ function TextEntry({ text, record, draft, repeats, state, canUndo, isSelected, i
   return (
     <li
       ref={entryRef}
+      // A click on it gives it the focus as well.
       tabIndex={-1}
       data-testid="translation-text"
       onFocus={on.onSelect}
-      onClick={on.onSelect}
       className={`rounded-control border px-4 py-3 focus:outline-hidden focus:ring-2 focus:ring-focus ${
         isOpen(text) ? 'border-line-control bg-subtle' : 'border-line'
       } ${isSelected ? 'border-focus ring-1 ring-focus' : ''}`}

@@ -239,6 +239,7 @@ function PagePair({ pages, slide, places, onPlace, isNarrow }) {
       <div
         ref={areaRef}
         // Scrolled with the arrow keys when it has the focus.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs one
         tabIndex={0}
         role="region"
         aria-label={t('documentTranslation.pictures.name')}

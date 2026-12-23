@@ -6325,6 +6325,9 @@
   "GET /api/document-translations/:id": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/document-translations/:id/preview": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/document-translations/:id/result": {
     "skipped": "its parent list has no entry in the seed"
   },

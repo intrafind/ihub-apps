@@ -95,9 +95,9 @@ function distinctTexts(segments) {
  * breaks and fields, which stay where they are.
  */
 function plainPiecesOf({ source, part, index }) {
-  return source.split(/(<x\d+\/>)/).map(part => {
-    const isMarker = /^<x\d+\/>$/.test(part);
-    const words = isMarker ? part : part.replace(/<\/?g\d+>/g, '');
+  return source.split(/(<x\d+\/>)/).map(piece => {
+    const isMarker = /^<x\d+\/>$/.test(piece);
+    const words = isMarker ? piece : piece.replace(/<\/?g\d+>/g, '');
     const text = words.trim();
     return {
       source: text,
@@ -186,22 +186,39 @@ export async function translateSegments(
       .join('\n');
 
   /** Ask for every item once. Sets `target` on those that came back right. */
+  async function askGroup(group) {
+    const texts = group.map(item => item.source);
+    const messages = buildTranslationMessages({
+      texts,
+      before: contextOf(group[0].index - CONTEXT_TEXTS, group[0].index),
+      after: contextOf(group.at(-1).index + 1, group.at(-1).index + 1 + CONTEXT_TEXTS),
+      targetLanguage,
+      sourceLanguage,
+      styleNote
+    });
+    const sourceTokens = estimateTokens(texts.join('\n'));
+    let answer;
+    try {
+      answer = await complete({ messages, sourceTokens });
+    } catch (error) {
+      if (error.code !== 'CONTEXT_WINDOW_EXCEEDED') throw error;
+      // One text that is too long for the model stays as it is; the others go on.
+      if (group.length === 1) return;
+      const half = Math.ceil(group.length / 2);
+      await askGroup(group.slice(0, half));
+      await askGroup(group.slice(half));
+      return;
+    }
+    const answers = parseTranslations(answer, texts.length);
+    group.forEach((item, position) => {
+      if (rejectionOf(item.source, answers[position]) === null) item.target = answers[position];
+    });
+  }
+
+  /** The same for many, in groups. */
   async function ask(pending, maxTexts, onDone = () => {}) {
     await runInParallel(groupTexts(pending, maxTexts), parallelCalls, async group => {
-      const texts = group.map(item => item.source);
-      const messages = buildTranslationMessages({
-        texts,
-        before: contextOf(group[0].index - CONTEXT_TEXTS, group[0].index),
-        after: contextOf(group.at(-1).index + 1, group.at(-1).index + 1 + CONTEXT_TEXTS),
-        targetLanguage,
-        sourceLanguage,
-        styleNote
-      });
-      const sourceTokens = estimateTokens(texts.join('\n'));
-      const answers = parseTranslations(await complete({ messages, sourceTokens }), texts.length);
-      group.forEach((item, position) => {
-        if (rejectionOf(item.source, answers[position]) === null) item.target = answers[position];
-      });
+      await askGroup(group);
       const translated = group.filter(item => item.segments && item.target !== undefined);
       if (translated.length) {
         await onTranslated(translated.map(({ source, target }) => [source, target]));
