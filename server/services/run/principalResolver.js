@@ -260,7 +260,10 @@ export function requestRunContext(
  *   task's webhook started: the run starts tainted (`RunContext.js` `TAINTED_RUN_ORIGINS`)
  * @returns {{ok: true, context: Readonly<Object>} | {ok: false, code: string, message: string}}
  */
-export function scheduledRunContext(owner, { taskId, runId, agent = null, origin = 'schedule' }) {
+export function scheduledRunContext(
+  owner,
+  { taskId, runId, agent = null, origin = 'schedule', taint = false }
+) {
   const resolved = resolveRequestPrincipal(owner, { origin: 'schedule' });
   if (!resolved.ok) return resolved;
   return {
@@ -270,6 +273,9 @@ export function scheduledRunContext(owner, { taskId, runId, agent = null, origin
       principalType: resolved.principalType,
       // `webhook` for a run a webhook call started: it starts tainted.
       origin: origin === 'webhook' ? 'webhook' : 'schedule',
+      // A continuation after a parked call was approved goes on from what the
+      // run read: it stays tainted.
+      ...(taint === true ? { taint: true } : {}),
       schedule: { taskId, runId },
       approvalRoute: 'owner',
       ...agentFields(agent)

@@ -387,8 +387,15 @@ stop, select **Detach** on the task; its next runs use its app again. See
 
 A scheduled run of an agent may read content from outside, such as a web page or an email. That
 content can hide instructions. So once a run has read it, the agent does not send anything out,
-write to a connected system or delete something. It skips that step and goes on; the run's chat
-shows the step as not run. The task's **Always allow for this task** does not change this.
+write to a connected system or delete something on its own. The run stops and asks the task's
+owner first, under **Needs you** and on the task's page. The question shows the action and the
+values it would send, and says that the run read content from outside.
+
+- **Approve** runs the action once, with exactly the values you saw. If the agent then wants to send
+  something else, it asks again.
+- **Reject** tells the agent it may not do it, and the run goes on without it.
+- The task's **Always allow for this task** does not apply to such a step, and the question does not
+  offer it.
 
 If you trust the agent with this, you can let it act without asking:
 
@@ -397,16 +404,16 @@ If you trust the agent with this, you can let it act without asking:
 3. Type the word the dialog shows, and confirm.
 
 The card then says who allowed it and when. It ends when you save the agent with a new tool or
-connected system, or with other skills or another fixed workflow; then the agent skips such steps
-again until you allow it again. Undoing the change does not bring it back. Changing its
+connected system, or with other skills or another fixed workflow; then the agent asks again before
+such steps until you allow it again. Undoing the change does not bring it back. Changing its
 instructions keeps it. If the agent was changed since you opened it, iHub asks you to look at it
 again before you allow it. A run that started before such a
 change is not covered either. Select **Withdraw permission** to withdraw it. For a provided agent, an administrator gives it under **Admin → Agents**.
 
 Your permission covers only your own tasks. When you share the agent, the tasks of the people you
-share with still skip such steps, because their runs use their accounts. An administrator's permission for
+share with still ask before such steps, because their runs use their accounts. An administrator's permission for
 a provided agent covers everyone it is provided for. If a person turns on all skills for themselves,
-their tasks skip such steps again.
+their tasks ask before such steps again.
 
 ![Letting an agent act without asking](assets/screenshots/agents-unattended-consent.png)
 

@@ -29,7 +29,12 @@ import { getAgentChatIndex } from '../services/agents/agentChats.js';
 import { deleteAgentWithData } from '../services/agents/agentDeletion.js';
 import { makeClient, sseResponse, openaiText, captureRunLog } from './loop/helpers/llmFixtures.js';
 import { harnessIntegrations, registerHarnessTools } from './helpers/scheduledTaskHarness.js';
-import { unregisterFixtureTools } from './helpers/integrationToolFixture.js';
+import {
+  fixtureInstallation,
+  fixtureTool,
+  registerFixtureTools,
+  unregisterFixtureTools
+} from './helpers/integrationToolFixture.js';
 
 const MODELS = [
   {
@@ -615,5 +620,149 @@ describe('a scheduled task that runs as an agent', () => {
     assert.equal(stored.status, 'paused');
     assert.equal(stored.statusReason.code, 'AGENT_DELETED');
     await cleanup(user);
+  });
+});
+
+/** A streamed tool call of the model. */
+function toolCall(name, args = {}, id = 'call_1') {
+  return [
+    {
+      choices: [
+        {
+          index: 0,
+          delta: {
+            role: 'assistant',
+            tool_calls: [
+              {
+                index: 0,
+                id,
+                type: 'function',
+                function: { name, arguments: JSON.stringify(args) }
+              }
+            ]
+          },
+          finish_reason: null
+        }
+      ]
+    },
+    { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
+    '[DONE]'
+  ];
+}
+
+describe('a scheduled run of an agent that read content from outside', () => {
+  // `inbox` reads mail (untrusted content); `mailer` sends mail out.
+  const MAIL_TOOLS = [
+    fixtureTool('inbox', { description: 'Read the inbox', extras: { untrustedInput: true } }),
+    fixtureTool('mailer', {
+      description: 'Send a mail',
+      sideEffect: 'write',
+      extras: { dataFlow: 'external' },
+      parameters: { type: 'object', properties: { to: { type: 'string' } } }
+    })
+  ];
+  const withMailTools = async body => {
+    await registerFixtureTools(MAIL_TOOLS);
+    configCache.setCacheEntry('config/integrations.json', {
+      ...harnessIntegrations(),
+      installed: [
+        ...harnessIntegrations().installed,
+        fixtureInstallation('inbox'),
+        fixtureInstallation('mailer')
+      ]
+    });
+    try {
+      await body();
+    } finally {
+      configCache.setCacheEntry('config/integrations.json', harnessIntegrations());
+    }
+  };
+  const mailTask = async user => {
+    const agent = await newAgent(user, {
+      tools: {
+        integrations: [
+          { id: 'inbox', actions: ['inbox'] },
+          { id: 'mailer', actions: ['mailer'] }
+        ]
+      }
+    });
+    const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    return { agent, task, queued: await tasks.requestRun(user, task.id) };
+  };
+  const pausedOnMail = async (user, task, queued, args) => {
+    const first = scriptedChatService([
+      toolCall('inbox', {}, 'call_1'),
+      toolCall('mailer', args, 'call_2')
+    ]);
+    const paused = await executeTaskRun(
+      { taskId: task.id, runId: queued.id },
+      { chatService: first.service }
+    );
+    return { paused, ran: first.ran };
+  };
+
+  it('asks the owner before it sends, and sends exactly what was approved, once', async () => {
+    await withMailTools(async () => {
+      const user = ada();
+      const { task, queued } = await mailTask(user);
+      const { paused, ran } = await pausedOnMail(user, task, queued, { to: 'team@example.com' });
+      assert.equal(paused.status, 'awaiting_approval', JSON.stringify(paused.reason));
+      assert.deepEqual(ran, ['inbox'], 'nothing was sent');
+      assert.equal(paused.approval.toolId, 'mailer');
+      console.log(
+        'DBG',
+        JSON.stringify(paused.approval),
+        JSON.stringify(
+          (await interactionService.get(paused.approval.interactionId)).prompt.displayData
+        )
+      );
+      assert.equal(paused.approval.parked, true);
+      assert.deepEqual(paused.approval.args, { to: 'team@example.com' });
+      const pending = await interactionService.get(paused.approval.interactionId);
+      assert.equal(pending.prompt.displayData.reason.code, 'parked_write', 'worded for Needs you');
+      assert.deepEqual(pending.prompt.displayData.grants, [], 'no "always allow" on the card');
+
+      // "Always allow" does not apply to a parked call.
+      await tasks.answerApproval(user, task.id, queued.id, {
+        decision: 'approve',
+        alwaysAllow: true
+      });
+      const stored = await getScheduledTaskRepository().getTask(task.id);
+      assert.deepEqual(stored.allowedTools || [], []);
+
+      const second = scriptedChatService([
+        toolCall('mailer', { to: 'team@example.com' }, 'call_3'),
+        openaiText(['Sent.'])
+      ]);
+      const done = await executeTaskRun(
+        { taskId: task.id, runId: queued.id },
+        { chatService: second.service }
+      );
+      assert.equal(done.status, 'succeeded', JSON.stringify(done.reason));
+      assert.deepEqual(second.ran, ['mailer']);
+      const asked = second.requests[0].body.messages.filter(m => m.role === 'user').pop();
+      assert.match(asked.content, /exactly the same arguments/);
+      await cleanup(user);
+    });
+  });
+
+  it('asks again when the run then wants to send something else', async () => {
+    await withMailTools(async () => {
+      const user = ada();
+      const { task, queued } = await mailTask(user);
+      await pausedOnMail(user, task, queued, { to: 'team@example.com' });
+      await tasks.answerApproval(user, task.id, queued.id, { decision: 'approve' });
+      const second = scriptedChatService([
+        toolCall('mailer', { to: 'everyone@example.com' }, 'call_3')
+      ]);
+      const again = await executeTaskRun(
+        { taskId: task.id, runId: queued.id },
+        { chatService: second.service }
+      );
+      assert.equal(again.status, 'awaiting_approval', JSON.stringify(again.reason));
+      assert.deepEqual(second.ran, [], 'other arguments are not sent');
+      assert.deepEqual(again.approval.args, { to: 'everyone@example.com' });
+      await cleanup(user);
+    });
   });
 });

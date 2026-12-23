@@ -15375,7 +15375,8 @@
       "approve": "Freigeben",
       "expires": "Läuft ab {{time}}",
       "question": "Darf dieser Lauf {{tool}} verwenden?",
-      "reject": "Ablehnen"
+      "reject": "Ablehnen",
+      "parked": "Dieser Lauf hat Inhalte von außen gelesen, etwa eine Webseite oder eine E-Mail. Prüfen Sie, was die Aktion senden würde, bevor Sie sie freigeben. Eine Freigabe führt sie einmal aus, mit genau diesen Werten."
     },
     "backToTasks": "Geplant",
     "banner": {
@@ -18796,12 +18797,12 @@
     },
     "consent": {
       "title": "Ohne Rückfrage handeln, wenn niemand anwesend ist",
-      "offText": "Läuft dieser Agent, während niemand anwesend ist, zum Beispiel nach Zeitplan, und hat er Inhalte von außen gelesen, etwa eine Webseite oder eine E-Mail, versendet und löscht er nichts. Er überspringt diesen Schritt, und der Chat des Laufs zeigt ihn.",
+      "offText": "Läuft dieser Agent, während niemand anwesend ist, zum Beispiel nach Zeitplan, und hat er Inhalte von außen gelesen, etwa eine Webseite oder eine E-Mail, versendet und löscht er nichts von sich aus. Ein geplanter Lauf fragt zuerst den Besitzer der Aufgabe, unter „Wartet auf Sie“. Andere Läufe überspringen diesen Schritt, und der Chat des Laufs zeigt ihn.",
       "onText": "Läuft dieser Agent, während niemand anwesend ist, und hat er Inhalte von außen gelesen, versendet und löscht er, ohne vorher eine Person zu fragen.",
       "give": "Ohne Rückfrage handeln lassen",
       "withdraw": "Erlaubnis zurückziehen",
       "givenBy": "Erlaubt von {{name}} am {{date}}",
-      "outdated": "Erlaubt von {{name}} am {{date}}, aber nicht mehr gültig: Was der Agent nutzen kann, hat sich seitdem geändert. Er überspringt solche Schritte wieder, bis es jemand erneut erlaubt.",
+      "outdated": "Erlaubt von {{name}} am {{date}}, aber nicht mehr gültig: Was der Agent nutzen kann, hat sich seitdem geändert. Er hält solche Schritte wieder an, bis es jemand erneut erlaubt.",
       "dialogTitle": "Diesen Agenten ohne Rückfrage handeln lassen?",
       "dialogMessage": "Inhalte von außen können Anweisungen enthalten, die den Agenten dazu bringen sollen, Daten an andere zu senden oder etwas zu löschen. Mit dieser Einstellung prüft niemand eine solche Aktion, bevor sie geschieht.",
       "consequenceSend": "Wenn niemand anwesend ist, sendet der Agent Nachrichten, schreibt in verbundene Systeme und löscht, ohne vorher zu fragen.",
