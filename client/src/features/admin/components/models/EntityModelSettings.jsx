@@ -11,10 +11,14 @@ import {
   installEntityModelFiles
 } from '../../../../api/entityModelsAdminApi';
 import { ENTITY_KINDS } from '../../../../../../shared/guardrails/kinds.js';
-import { ENTITY_MODEL_FILES } from '../../../../../../shared/guardrails/entityModels.js';
+import {
+  ENTITY_MODEL_FILES,
+  MAX_BROWSER_MODEL_BYTES
+} from '../../../../../../shared/guardrails/entityModels.js';
 import LinesTextarea from '../LinesTextarea';
 import {
   CALLOUT_CLASS,
+  CHECKBOX_CLASS,
   HELP_CLASS,
   INPUT_CLASS,
   LABEL_CLASS,
@@ -491,6 +495,29 @@ export default function EntityModelSettings({ model, onChange, isNewModel }) {
           </div>
         )}
       </div>
+
+      {runsInIhub && (
+        <div>
+          <label className="flex items-start gap-2 text-sm text-fg">
+            <input
+              type="checkbox"
+              className={`${CHECKBOX_CLASS} mt-0.5`}
+              checked={settings.browser === true}
+              aria-describedby={`${id}-browser-help`}
+              onChange={event => setSettings({ browser: event.target.checked || undefined })}
+              data-testid="entity-model-browser"
+            />
+            {t('admin.models.entities.browser', 'Also offer it to browsers')}
+          </label>
+          <p id={`${id}-browser-help`} className={HELP_CLASS}>
+            {t(
+              'admin.models.entities.browserHelp',
+              'Guardrails with the check in the browser can then find names while a message is typed. The files may have {{size}} together. If several models are offered, browsers use the first by ID. Needs the feature "Find names in the browser".',
+              { size: megabytes(MAX_BROWSER_MODEL_BYTES, i18n.language) }
+            )}
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>

@@ -37,6 +37,7 @@ function prepaintSource() {
  * @param {boolean} [options.framed] - Whether the page runs in an iframe.
  * @param {boolean} [options.osDark] - What `prefers-color-scheme: dark` answers.
  * @param {boolean} [options.withLook] - Also report `data-look`.
+ * @param {boolean} [options.withScheme] - Also report `data-ih-color-scheme`.
  * @returns {{ theme: string|null, darkClass: boolean, look?: string|null }}
  */
 function runPrepaint({
@@ -44,6 +45,7 @@ function runPrepaint({
   framed = false,
   osDark = false,
   withLook = false,
+  withScheme = false,
   servedLook = null
 } = {}) {
   const attributes = servedLook ? { 'data-look': servedLook } : {};
@@ -76,6 +78,7 @@ function runPrepaint({
   );
   run(fakeWindow, fakeDocument, localStorage, sessionStorage, URLSearchParams);
   const result = { theme: attributes['data-theme'] ?? null, darkClass: classes.has('dark') };
+  if (withScheme) result.scheme = attributes['data-ih-color-scheme'] ?? null;
   if (withLook) result.look = attributes['data-look'] ?? null;
   return result;
 }
@@ -107,10 +110,12 @@ describe('pre-paint theme script in client/index.html', () => {
     setOsTheme(osDark);
 
     const expected = resolveIsDark(getStoredPreference());
-    const result = runPrepaint({ osDark });
+    const result = runPrepaint({ osDark, withScheme: true });
 
     expect(result.theme === 'dark').toBe(expected);
     expect(result.darkClass).toBe(expected);
+    // The sign-in page: a chosen scheme is fixed, otherwise its CSS follows the system.
+    expect(result.scheme).toBe(['light', 'dark'].includes(stored) ? stored : null);
   });
 
   test.each(['?embed=true', '?mode=light', '?embed=true&mode=light', '?mode=dark'])(
