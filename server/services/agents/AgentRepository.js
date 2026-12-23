@@ -898,6 +898,7 @@ export class AgentRepository {
       }
       await this.documents.delete(AGENTS_NAMESPACE, agentId);
       await this.directory.forget(agentId);
+      await this.documents.delete(RUNTIME_NAMESPACES.agentHealth, agentId);
       // The agent is gone first, so a marker left by a failure grants nothing.
       await this._removeMarkers(agentId, [...markerKeysOf(agent)]);
       return true;

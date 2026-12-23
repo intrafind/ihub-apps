@@ -547,6 +547,9 @@ memory and settings of it are deleted, and scheduled tasks that ran as it are pa
 Administrators see who has which agent, who is responsible for it, and what it can reach. Open
 **Admin → Agents**. The tab **Overview** lists every agent: provided, shared and private.
 
+At the top, **Needs attention** says [what is wrong and who can solve it](#find-agents-that-need-attention).
+The list of all agents follows.
+
 ![Admin → Agents with every agent, its owner and its reach](assets/screenshots/agents-overview.png)
 
 | Column | What it says |
@@ -585,6 +588,47 @@ their agent what administrators see.
 
 Without `scope`, `GET /api/admin/agents` returns the provided agents, as before. Add `view=overview`
 to get the provided agents in the form of the overview.
+
+### Find agents that need attention
+
+Under **Admin → Agents → Overview**, **Needs attention** lists the agents with a problem, the most
+urgent first.
+
+![Three agents that need attention, with the cause and who can solve it](assets/screenshots/agents-attention.png)
+
+| Problem | It means | Who hears of it first |
+| --- | --- | --- |
+| **Not moving** | The process of a run shows no sign of life | Administrators |
+| **Blocked** | The last run that nobody watched ended because it needs help | The owner |
+| **Failing repeatedly** | 3 runs in a row failed. Runs that a person stopped do not count | The owner |
+| **Going in circles** | A run made the same call 5 times, or used half of its tool rounds without a new result | The owner |
+| **Waiting for a person** | A question or an approval has been open for more than 4 hours | The person who was asked |
+| **Silent** | A planned run is 30 minutes late, or iHub put a scheduled task on hold. A task that a person paused is not listed | The owner |
+
+- **Notices:** with **Admin → Features → Notifications** on, iHub tells the people in the
+  table, once per agent and cause until the problem is solved.
+- **Administrators** hear at once of problems of provided agents. For shared agents they hear when
+  nothing changed for 24 hours.
+- **Private agents** are only counted, and their owner is told. iHub names a private agent only when it
+  is **Not moving**, because its owner cannot solve that.
+- **A problem goes away by itself** when the next run of the agent works. A question that nobody
+  answered for 7 days is no longer listed.
+- **iHub stops nothing.** A run that goes in circles goes on until it reaches a limit or somebody
+  stops it.
+
+iHub finds late and waiting runs with a check every 10 minutes. The other problems show at once.
+
+You can change the numbers in `platform.json`. `0` switches a check off.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `agents.attention.waitingHours` | 4 | Hours a run may wait for a person |
+| `agents.attention.failedRuns` | 3 | Failed runs in a row |
+| `agents.attention.sameCallTimes` | 5 | How often a run may make the same call. `0` also switches off the check for new results |
+| `agents.attention.adminNoticeHours` | 24 | Hours until administrators hear of a problem of a shared agent |
+
+`GET /api/admin/agent-health` returns the list and its figures. To be told by your monitoring, use
+the metrics and alert rules under [Telemetry](telemetry.md).
 
 ### Pause one agent
 

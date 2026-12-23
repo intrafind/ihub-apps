@@ -32,6 +32,17 @@
   "GET /api/admin/access/:type/:id/verdict": {
     "skipped": "its parent path is not a readable list"
   },
+  "GET /api/admin/agent-health": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/admin/agents": {
     "status": 403,
     "shape": {
@@ -3669,6 +3680,7 @@
       "scheduler": {
         "owner": "boolean",
         "sources": {
+          "agent-health": [],
           "follow-ups": "array",
           "goal-continuations": "array",
           "scheduled-tasks": "object",

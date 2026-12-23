@@ -367,6 +367,7 @@ export class Admission {
       pool: run.pool,
       model: run.model || null,
       ...(run.parentRunId ? { parentRunId: run.parentRunId } : {}),
+      ...(run.agentId ? { agentId: run.agentId } : {}),
       queuedAt: new Date(this._now()).toISOString(),
       sightings: 0
     };

@@ -12312,6 +12312,66 @@
         "versions": "Versionen",
         "version": "Version {{number}}",
         "restored": "wiederhergestellt aus Version {{number}}"
+      },
+      "attention": {
+        "title": "Braucht Aufmerksamkeit",
+        "allAgents": "Alle Agenten",
+        "loadError": "Es konnte nicht geprüft werden, welche Agenten Aufmerksamkeit brauchen",
+        "empty": "Kein Agent braucht Aufmerksamkeit",
+        "running_one": "{{count}} Lauf aktiv",
+        "running_other": "{{count}} Läufe aktiv",
+        "waiting_one": "{{count}} Lauf wartet auf eine Person",
+        "waiting_other": "{{count}} Läufe warten auf eine Person",
+        "private_one": "{{count}} privater Agent hat ein Problem, der Besitzer wurde informiert",
+        "private_other": "{{count}} private Agenten haben ein Problem, die Besitzer wurden informiert",
+        "columns": {
+          "problem": "Was ist los",
+          "since": "Seit",
+          "solver": "Wer kann es lösen"
+        },
+        "failedRuns_one": "{{count}} Lauf fehlgeschlagen.",
+        "failedRuns_other": "{{count}} Läufe in Folge fehlgeschlagen.",
+        "sinceAndSolver": "Seit {{when}} · Wer kann es lösen: {{who}}",
+        "kinds": {
+          "not_moving": "Bewegt sich nicht",
+          "blocked": "Blockiert",
+          "failing": "Schlägt wiederholt fehl",
+          "circling": "Dreht sich im Kreis",
+          "waiting": "Wartet auf eine Person",
+          "silent": "Still"
+        },
+        "causes": {
+          "no_sign_of_life": "Der Prozess eines Laufs gibt kein Lebenszeichen.",
+          "needs_input": "Der Agent braucht Informationen, um weiterzumachen.",
+          "needs_decision": "Der Agent braucht eine Entscheidung, um weiterzumachen.",
+          "missing_access": "Dem Agenten fehlt ein Zugriff, den er braucht.",
+          "tool_failed": "Ein Werkzeug oder verbundenes System ist fehlgeschlagen.",
+          "limit_reached": "Der letzte Lauf hat ein Limit erreicht.",
+          "other": "Der Agent hat um Hilfe gebeten.",
+          "input": "Eine Datei, ein Projekt oder eine Suche konnte nicht gelesen werden.",
+          "model": "Das Modell oder sein Anbieter ist ausgefallen.",
+          "tool": "Ein Werkzeug oder verbundenes System ist fehlgeschlagen.",
+          "limit": "Die Läufe haben ein Limit erreicht.",
+          "server": "Der Server wurde während der Läufe beendet.",
+          "needs_attention": "Es ist nicht bekannt, ob der letzte Schritt gewirkt hat.",
+          "step": "Ein Schritt ist fehlgeschlagen.",
+          "same_call": "Ein Lauf macht immer wieder denselben Aufruf.",
+          "no_new_result": "Ein Lauf hat die Hälfte seines Limits ohne neues Ergebnis verbraucht.",
+          "person": "Eine Frage oder Freigabe ist seit zu langer Zeit offen.",
+          "not_started": "Ein geplanter Lauf hat nicht begonnen.",
+          "too_many_failures": "Eine geplante Aufgabe wurde nach zu vielen fehlgeschlagenen Läufen pausiert.",
+          "sign_in_needed": "Eine geplante Aufgabe braucht eine neue Anmeldung bei einem verbundenen System.",
+          "owner_away": "Eine geplante Aufgabe ist pausiert: Ihr Besitzer hat sich lange nicht angemeldet.",
+          "no_permission": "Der Besitzer darf keine geplanten Aufgaben mehr ausführen.",
+          "task_on_hold": "Eine geplante Aufgabe ist angehalten."
+        },
+        "solvers": {
+          "operations": "Die Betreiber des Servers",
+          "administrators": "Administratoren",
+          "owner": "Der Besitzer",
+          "ownerNamed": "Besitzer: {{name}}",
+          "asked": "Die gefragte Person"
+        }
       }
     },
     "agentEditor": {
@@ -18833,7 +18893,8 @@
       "project": "Projekt öffnen",
       "run": "Lauf öffnen",
       "share": "Öffnen",
-      "task": "Aufgabe öffnen"
+      "task": "Aufgabe öffnen",
+      "agent": "Agent öffnen"
     },
     "remove": "Entfernen",
     "retry": "Erneut versuchen",
@@ -18878,6 +18939,14 @@
       "requested": "Jemand bittet um die Freigabe von {{modelName}} für einen Chat",
       "approved": "{{modelName}} wurde für Ihren Chat freigegeben",
       "rejected": "{{modelName}} wurde für Ihren Chat nicht freigegeben"
+    },
+    "agentProblem": {
+      "not_moving": "{{agentName}} gibt kein Lebenszeichen",
+      "blocked": "{{agentName}} konnte nicht fertig werden und braucht Hilfe",
+      "failing": "{{agentName}} ist mehrmals in Folge fehlgeschlagen",
+      "circling": "{{agentName}} wiederholt dieselben Schritte",
+      "waiting": "{{agentName}} wartet schon länger auf eine Antwort",
+      "silent": "{{agentName}} lief nicht wie geplant"
     }
   },
   "agents": {

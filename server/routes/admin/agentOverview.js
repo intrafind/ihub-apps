@@ -9,6 +9,7 @@
  * | Route | Answers |
  * | --- | --- |
  * | `GET /api/admin/agents?scope=all` | `{ items, nextCursor, counts }` (registered in `agentDefinitions.js`) |
+ * | `GET /api/admin/agent-health` | `{ items, nextCursor, figures }`: which agents need attention |
  * | `GET /api/admin/agents/{agentId}/overview` | the page of one agent |
  * | `POST /api/admin/agents/{agentId}/_withdraw-consent` | 204: the agent asks when nobody is present |
  *
@@ -26,6 +27,7 @@ import { getAgentRepository } from '../../services/agents/AgentRepository.js';
 import {
   AGENT_FILTERS,
   AGENT_SCOPES,
+  agentHealthForAdmin,
   describeAgentForAdmin,
   listAgentsForAdmin
 } from '../../services/agents/agentOverview.js';
@@ -102,13 +104,41 @@ export default function registerAdminAgentOverviewRoutes(app) {
 
   /**
    * @swagger
+   * /api/admin/agent-health:
+   *   get:
+   *     summary: Which agents need attention
+   *     description: |
+   *       The problems of the agents, the most urgent first. An item has `agent` (`id`, `name`,
+   *       `kind`), `owner` (null for a provided agent), `kind` (`not_moving`, `blocked`, `failing`,
+   *       `circling`, `waiting`, `silent`), `cause` (a code), `since`, `count` (runs or tasks),
+   *       `runId` (when one run stands for it), `solver` (`operations`, `administrators`, `owner`,
+   *       `asked`) and `adminsToldAt`. `figures` has `needAttention` (agents listed),
+   *       `privateWithProblem` (private agents with a problem: counted, never named), `running`
+   *       and `waiting` (runs of agents), and `withoutAsking` (agents). All problems are on one
+   *       page: `nextCursor` is always null. Nothing of what an agent did is in the answer.
+   *     tags: [Admin - Agents]
+   *     responses:
+   *       200:
+   *         description: The problems and the figures
+   *       403:
+   *         description: Admin access required
+   */
+  app.get(buildServerPath('/api/admin/agent-health'), ...gate, adminAuth, async (req, res) => {
+    const answer = await agentHealthForAdmin();
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(answer);
+  });
+
+  /**
+   * @swagger
    * /api/admin/agents/{agentId}/overview:
    *   get:
    *     summary: One agent for its administration page
    *     description: |
    *       Any agent, a personal one included: an item of the overview, plus `starts`
    *       (`activeTasks`, `pausedTasks`, `webhooks`, `nextRunAt`), `consent` (`givenAt`,
-   *       `givenBy`, `current`; null when there is none) and `versions`
+   *       `givenBy`, `current`; null when there is none), `problems` (as
+   *       `GET /api/admin/agent-health` lists them, without agent and owner) and `versions`
    *       (the last 20: `version`, `savedAt`, `savedBy`, `restoredFrom`). Never the description,
    *       goal, instructions, memory, lessons or chats of the agent, nor the names of its tasks.
    *     tags: [Admin - Agents]

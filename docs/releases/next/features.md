@@ -1239,9 +1239,10 @@ only that group **Use agents** under **Admin → Groups**.
 
 **For:** admins · **Available:** with **Admin → Features → Agents** switched on
 
-You can now see every agent of your installation, which agent a run belongs to, and what an agent changed. You can pause one agent when it does something wrong.
+You can now see every agent of your installation, which agent a run belongs to, and what an agent changed. **Needs attention** says which agents have a problem and who can solve it. You can pause one agent when it does something wrong.
 
 - **Admin → Agents → Overview** lists provided, shared and private agents: owner, state, what each can reach, and the model. Agents without an owner come first.
+- **Needs attention** finds agents that fail repeatedly, go in circles, wait too long for a person, are blocked, or did not run as planned. iHub tells the person who can solve it, once per cause.
 - The page of an agent has **Pause agent**, and **Withdraw** for the permission to act without asking.
 - **Admin → Runs** has a column and a filter **Agent**. The filter also finds the sub-agents an agent started.
 - The details of a run say whether the agent is provided, shared or private.
@@ -1253,9 +1254,11 @@ You never see the instructions, memory or chats of an agent, and no figures of u
 
 ![Admin → Agents with every agent](../../assets/screenshots/releases/admin-agents-overview.png)
 
+![Agents that need attention, with the cause and who can solve it](../../assets/screenshots/releases/admin-agents-attention.png)
+
 ![Admin → Runs with the agent of each run](../../assets/screenshots/releases/admin-runs-agent.png)
 
-**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [The Runs page](../../background-runs.md#the-runs-page) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed)
+**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [Find agents that need attention](../../agents.md#find-agents-that-need-attention) · [The Runs page](../../background-runs.md#the-runs-page) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed)
 
 ## Agents Work Until Your Goal Is Reached (Preview)
 

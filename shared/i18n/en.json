@@ -11755,6 +11755,66 @@
         "versions": "Versions",
         "version": "Version {{number}}",
         "restored": "restored from version {{number}}"
+      },
+      "attention": {
+        "title": "Needs attention",
+        "allAgents": "All agents",
+        "loadError": "Could not check which agents need attention",
+        "empty": "No agent needs attention",
+        "running_one": "{{count}} run in progress",
+        "running_other": "{{count}} runs in progress",
+        "waiting_one": "{{count}} run waits for a person",
+        "waiting_other": "{{count}} runs wait for a person",
+        "private_one": "{{count}} private agent has a problem, and its owner was told",
+        "private_other": "{{count}} private agents have a problem, and their owners were told",
+        "columns": {
+          "problem": "What is wrong",
+          "since": "Since",
+          "solver": "Who can solve it"
+        },
+        "failedRuns_one": "{{count}} failed run in a row.",
+        "failedRuns_other": "{{count}} failed runs in a row.",
+        "sinceAndSolver": "Since {{when}} · Who can solve it: {{who}}",
+        "kinds": {
+          "not_moving": "Not moving",
+          "blocked": "Blocked",
+          "failing": "Failing repeatedly",
+          "circling": "Going in circles",
+          "waiting": "Waiting for a person",
+          "silent": "Silent"
+        },
+        "causes": {
+          "no_sign_of_life": "The process of a run shows no sign of life.",
+          "needs_input": "The agent needs information to go on.",
+          "needs_decision": "The agent needs a decision to go on.",
+          "missing_access": "The agent has no access to something it needs.",
+          "tool_failed": "A tool or connected system failed.",
+          "limit_reached": "The last run reached a limit.",
+          "other": "The agent asked for help.",
+          "input": "A file, project or search could not be read.",
+          "model": "The model or its provider failed.",
+          "tool": "A tool or connected system failed.",
+          "limit": "The runs reached a limit.",
+          "server": "The server stopped during the runs.",
+          "needs_attention": "It is not known whether the last step took effect.",
+          "step": "A step failed.",
+          "same_call": "A run makes the same call again and again.",
+          "no_new_result": "A run used half of its limit without a new result.",
+          "person": "A question or an approval has been open for too long.",
+          "not_started": "A planned run did not start.",
+          "too_many_failures": "A scheduled task was paused after too many failed runs.",
+          "sign_in_needed": "A scheduled task needs a new sign-in to a connected system.",
+          "owner_away": "A scheduled task is paused: its owner has not signed in for a long time.",
+          "no_permission": "The owner is no longer allowed to run scheduled tasks.",
+          "task_on_hold": "A scheduled task is on hold."
+        },
+        "solvers": {
+          "operations": "The people who run the server",
+          "administrators": "Administrators",
+          "owner": "The owner",
+          "ownerNamed": "Owner: {{name}}",
+          "asked": "The person who was asked"
+        }
       }
     },
     "agentEditor": {
@@ -18834,7 +18894,8 @@
       "project": "Open project",
       "run": "Open run",
       "share": "Open",
-      "task": "Open task"
+      "task": "Open task",
+      "agent": "Open agent"
     },
     "remove": "Remove",
     "retry": "Try again",
@@ -18879,6 +18940,14 @@
       "requested": "Someone asked for {{modelName}} to be approved for a chat",
       "approved": "{{modelName}} was approved for your chat",
       "rejected": "{{modelName}} was not approved for your chat"
+    },
+    "agentProblem": {
+      "not_moving": "{{agentName}} shows no sign of life",
+      "blocked": "{{agentName}} could not finish and needs help",
+      "failing": "{{agentName}} failed several times in a row",
+      "circling": "{{agentName}} repeats the same steps",
+      "waiting": "{{agentName}} has been waiting for an answer",
+      "silent": "{{agentName}} did not run as planned"
     }
   },
   "agents": {

@@ -13,6 +13,7 @@ import AdminLoadError from '../components/AdminLoadError';
 import PauseAgentDialog from '../components/PauseAgentDialog';
 import AgentChangesPanel from '../components/agents/AgentChangesPanel';
 import { isOwnerless, kindLabel, ownerLabel } from '../components/agents/agentOverviewFormat';
+import { causeText, problemTone, solverText } from '../components/agents/agentProblemFormat';
 import { SECONDARY_BUTTON_CLASS } from '../components/formStyles';
 import { useConfirmAction } from '../hooks/useConfirmAction';
 import { errorMessage, formatDateTime } from '../../tasks/utils/taskFormat';
@@ -190,6 +191,31 @@ export default function AdminAgentPage() {
             reason: paused.reason
           })}
         </p>
+      )}
+
+      {agent.problems.length > 0 && (
+        <ul
+          className="mb-6 divide-y divide-line rounded-lg border border-l-4 border-line border-l-danger bg-surface"
+          aria-label={t('admin.agents.attention.title')}
+          data-testid="agent-problems"
+        >
+          {agent.problems.map(problem => (
+            <li key={problem.kind} className="p-4 text-sm">
+              <p className="flex flex-wrap items-center gap-2 text-fg">
+                <Badge tone={problemTone(problem)}>
+                  {t(`admin.agents.attention.kinds.${problem.kind}`)}
+                </Badge>
+                {causeText(t, problem)}
+              </p>
+              <p className="mt-1 text-fg-secondary">
+                {t('admin.agents.attention.sinceAndSolver', {
+                  when: formatDateTime(problem.since, language),
+                  who: solverText(t, problem)
+                })}
+              </p>
+            </li>
+          ))}
+        </ul>
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
