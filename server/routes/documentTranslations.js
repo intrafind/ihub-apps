@@ -26,7 +26,7 @@
 import multer from 'multer';
 import { z } from 'zod';
 import {
-  DEFAULT_MAX_FILE_SIZE_MB,
+  HIGHEST_MAX_FILE_SIZE_MB,
   TRANSLATION_FEATURE,
   TRANSLATION_FORMATS
 } from '../../shared/documentTranslation/translation.js';
@@ -127,19 +127,10 @@ function viewOf(record) {
   };
 }
 
-/** The largest file any translation app of this installation takes, in MB. */
-function largestFileSizeMB() {
-  const { data: apps } = configCache.getApps();
-  return Math.max(
-    DEFAULT_MAX_FILE_SIZE_MB,
-    ...(apps || []).map(app => app.translationConfig?.maxFileSizeMB || 0)
-  );
-}
-
 /** The file of the request, in memory: the worker needs it whole anyway. */
 function receiveFile(req, res, next) {
   // The app's own limit is checked when the app is known.
-  const maxMB = largestFileSizeMB();
+  const maxMB = HIGHEST_MAX_FILE_SIZE_MB;
   const upload = multer({
     storage: multer.memoryStorage(),
     // Browsers send file names as UTF-8.
