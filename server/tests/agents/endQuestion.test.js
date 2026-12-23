@@ -129,6 +129,8 @@ describe('the question how a task ended', () => {
     assert.equal(await verdict({ ...DONE, complete: true }), true);
     assert.equal(await verdict({ ...DONE, complete: false }), false);
     assert.equal(await verdict(DONE), false);
+    // An end that is not usable (blocked without an action) does not hide the verdict.
+    assert.equal(await verdict({ ...BLOCKED, action: '', complete: true }), true);
     assert.equal(await verdict(new Error('down')), false);
   });
 
@@ -145,6 +147,20 @@ describe('the question how a task ended', () => {
     await assert.rejects(askWhile(abortReason(abortCause('user_stop'))), { name: 'AbortError' });
     await askWhile(abortReason(abortCause('time_limit')));
     await askWhile(Object.assign(new Error('time'), { providerCode: 'WALL_CLOCK' }));
+  });
+
+  it('reads the request with what the person added meanwhile', () => {
+    const [, { content }] = endQuestionMessages(
+      [
+        { role: 'user', content: 'Earlier question' },
+        { role: 'user', content: 'Book me a flight.' },
+        { role: 'user', content: 'Also give the prices.', _steer: true },
+        { role: 'user', content: 'a checkpoint', _checkpoint: true },
+        { role: 'user', content: 'a nudge', _nudge: true }
+      ],
+      ANSWER
+    );
+    assert.match(content, /<request>\nBook me a flight\.\n\nAlso give the prices\.\n<\/request>/);
   });
 
   it('goes to the model that answers now', async () => {

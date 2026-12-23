@@ -86,6 +86,25 @@ function bothEnds(text, max) {
 }
 
 /**
+ * What the person asked for: their last request, and what they added while the
+ * run worked on it (`_steer`). Notes of the loop and checkpoints are no request.
+ */
+function requestOf(messages) {
+  const said = (messages || []).filter(
+    message =>
+      message?.role === 'user' &&
+      !message._nudge &&
+      !message._checkpoint &&
+      textOf(message.content).trim()
+  );
+  const start = said.findLastIndex(message => !message._steer);
+  return said
+    .slice(Math.max(start, 0))
+    .map(message => textOf(message.content).trim())
+    .join('\n\n');
+}
+
+/**
  * The model messages of the question.
  *
  * @param {Array<Object>} messages - The run's messages, without the answer.
@@ -93,15 +112,12 @@ function bothEnds(text, max) {
  * @returns {Array<{role: string, content: string}>}
  */
 export function endQuestionMessages(messages, answer) {
-  const request = (messages || []).findLast(
-    message => message?.role === 'user' && !message._nudge && textOf(message.content).trim()
-  );
   return [
     { role: 'system', content: END_QUESTION_INSTRUCTIONS },
     {
       role: 'user',
       content:
-        `<request>\n${bothEnds(textOf(request?.content).trim(), REQUEST_CHARS)}\n</request>\n\n` +
+        `<request>\n${bothEnds(requestOf(messages), REQUEST_CHARS)}\n</request>\n\n` +
         `<answer>\n${bothEnds(answer.trim(), ANSWER_CHARS)}\n</answer>`
     }
   ];
@@ -206,7 +222,8 @@ export function endQuestion({ model, user, llm, language, chatId, appId }) {
         // The reply is used; the ledger is best effort here.
       }
     }
-    return end && { end, complete: reply.complete === true };
+    // Whether the text is the whole answer holds also when the end is not usable.
+    return { end, complete: reply?.complete === true };
   };
 
   return {
@@ -214,7 +231,7 @@ export function endQuestion({ model, user, llm, language, chatId, appId }) {
       const runId = ctx?.runId ? String(ctx.runId) : null;
       if (!runId || peekRunEnd(runId) || !answer?.trim() || ctx.signal?.aborted) return;
       const found = await ask(ctx, answer, 'end');
-      if (found) rememberRunEnd(runId, found.end);
+      if (found?.end) rememberRunEnd(runId, found.end);
     },
     async isAnswer(ctx, text) {
       if (!text?.trim() || ctx?.signal?.aborted) return false;
