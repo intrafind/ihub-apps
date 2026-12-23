@@ -86,6 +86,12 @@
       "removal": null
     },
     {
+      "path": "services/guardrails/redaction/modelSearch.js",
+      "rules": ["role user"],
+      "reason": "The redaction app's AI search (#4436): its own model call, not a run. The user message carries only the document's text, fenced between markers with a random delimiter, so the model reads it as data; the task and the answer format are in the system message. No one's voice enters a run.",
+      "removal": null
+    },
+    {
       "path": "services/routing/routingAdmin.js",
       "rules": ["role user"],
       "reason": "The admin's trial of the routing: the sample text is shaped as one message so the level and route checks read it as they read a chat; it is never sent to a model or stored.",
