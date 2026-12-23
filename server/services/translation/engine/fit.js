@@ -45,8 +45,7 @@ export function measureShape(shape, styles) {
     const boxWidth = box.rect.width / EMU_PER_POINT;
     const extra = need.width - boxWidth;
     const share = GROWS_RIGHT[box.align] ?? 1;
-    offSlide =
-      left + boxWidth + extra * share > slideWidth || (extra > 0 && left - extra * (1 - share) < 0);
+    offSlide = left + boxWidth + extra * share > slideWidth || left - extra * (1 - share) < 0;
   }
   return {
     over: Math.max(0, over),

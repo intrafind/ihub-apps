@@ -66,7 +66,7 @@ describe('a model with a small context window', () => {
     const complete = async () => {
       calls += 1;
       if (calls === 2) {
-        setImmediate(release);
+        release();
         throw Object.assign(new Error('blocked'), { code: 'TRANSLATION_BLOCKED' });
       }
       await hasFailed;
