@@ -14,7 +14,7 @@ import {
   pictureShape,
   wrappedLines
 } from './pptxXml.js';
-import { TONES, styleOf, toneName } from '../../../../shared/slideTones.js';
+import { TONES, canvasColour, canvasPaint, styleOf } from '../../../../shared/slideTones.js';
 
 /**
  * The free canvas of a generated slide: shapes the model places itself
@@ -128,9 +128,8 @@ function colourOf(value) {
   if (lower === 'black') return { hex: '000000' };
   if (lower === 'text') return { scheme: 'dk1' };
   if (lower === 'muted') return { muted: true };
-  const pale = /^(?:light-(.+)|(.+)-light)$/.exec(lower);
-  const hue = toneName(pale ? pale[1] || pale[2] : lower);
-  if (hue && !TONES.includes(hue)) return { hue, pale: Boolean(pale) };
+  const named = canvasColour(lower);
+  if (named) return named;
   const hex = cleanHex(v);
   return hex ? { hex } : undefined;
 }
@@ -381,10 +380,8 @@ function paint(colour, ctx) {
     return { xml: solidHex(style.fill), hex: style.fill, textHex: style.text };
   }
   if (colour.hue) {
-    const style = styleOf(ctx.styles, colour.hue);
-    return colour.pale
-      ? { xml: solidHex(style.fill), hex: style.fill, textHex: style.text }
-      : { xml: solidHex(style.rule || style.label), hex: style.rule || style.label };
+    const { fill, text } = canvasPaint(ctx.styles, colour);
+    return { xml: solidHex(fill), hex: fill, textHex: text };
   }
   if (colour.scheme) {
     return {

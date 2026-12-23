@@ -25,7 +25,6 @@ Generated presentations now look more like decks people design by hand.
 - Boxes, arrows, tables and charts use the colours of your template. A chart can highlight the one
   bar that matters.
 - Each slide states its point in the title, and its boxes are sized to fit their text.
-- The assistant is told about slides that leave most of their page empty, so it can fix them first.
 - On some company masters, slide titles did not appear. Every slide now shows its title.
 
 **Learn more:** [Document templates → PowerPoint](../../document-templates.md#powerpoint)

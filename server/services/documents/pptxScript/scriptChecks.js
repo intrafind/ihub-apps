@@ -26,11 +26,17 @@ const TOLERANCE = 0.05;
 const MIN_CONTRAST = 2.8;
 /** The width of an average letter, relative to its size: a careful estimate, so only clear cases are reported. */
 const LETTER = 0.42;
+/**
+ * Shapes are compared with each other only on slides with at most this many: the checks run in
+ * the server process, and a script can draw thousands of shapes on a slide.
+ */
+const MAX_COMPARED = 400;
 /** A text may be this much taller than its box before it is reported. */
 const OVERFLOW = 1.3;
 
 const child = (element, ...path) => path.reduce((e, name) => firstChild(e, name), element);
 const number = (element, name, fallback = 0) => Number(element?.getAttribute(name) || fallback);
+const isOn = (element, name) => ['1', 'true'].includes(element.getAttribute(name));
 const quoted = text => `"${text.replace(/\s+/g, ' ').trim().slice(0, 30)}"`;
 
 const solidFill = element => {
@@ -70,6 +76,8 @@ function shapesOf(doc) {
       w: number(ext, 'cx') / EMU_PER_INCH,
       h: number(ext, 'cy') / EMU_PER_INCH,
       turned: number(xfrm, 'rot') !== 0,
+      // A line flipped one way runs from the lower left to the upper right.
+      rising: isOn(xfrm, 'flipH') !== isOn(xfrm, 'flipV'),
       fill: properties ? solidFill(properties) : null,
       // A gradient or a pattern: its colour is not known.
       filled:
@@ -96,6 +104,7 @@ function shapesOf(doc) {
       anchor: bodyProperties?.getAttribute('anchor') || 't'
     });
   }
+  for (const shape of shapes) shape.area = shape.text ? textRect(shape) : null;
   return shapes;
 }
 
@@ -134,9 +143,7 @@ const inside = (a, b) =>
 /** Lines that run through the text of a box: through its inside, not along an edge or under a heading. */
 function linesAcross(shapes) {
   const lines = shapes.filter(s => s.geometry === 'line' || s.kind === 'cxnSp');
-  const texts = shapes
-    .filter(s => s.text && s.geometry !== 'line')
-    .map(s => ({ ...s, area: textRect(s) }));
+  const texts = shapes.filter(s => s.text && s.geometry !== 'line');
   const hits = [];
   for (const line of lines) {
     const hit = texts.find(({ area }) => {
@@ -145,7 +152,7 @@ function linesAcross(shapes) {
       let points = 0;
       for (let i = 0; i <= 20; i += 1) {
         const x = line.x + (line.w * i) / 20;
-        const y = line.y + (line.h * i) / 20;
+        const y = line.y + (line.h * (line.rising ? 20 - i : i)) / 20;
         if (
           x > area.x + mx &&
           x < area.x + area.w - mx &&
@@ -161,19 +168,27 @@ function linesAcross(shapes) {
   return [...new Set(hits)];
 }
 
+/** The first two texts that lie on top of each other, or null. */
+function overlapping(texts) {
+  for (const [i, a] of texts.entries()) {
+    const b = texts.find((other, j) => j > i && coverage(a.area, other.area) > 0.3);
+    if (b) return [a, b];
+  }
+  return null;
+}
+
 /** Text whose colour does not show on what lies behind it. */
 function unreadable(shapes, background) {
   return shapes.filter((shape, index) => {
     if (!shape.text || !shape.colours.length || shape.filled) return false;
     let { fill } = shape;
     if (!fill) {
-      const behind = shapes
-        .slice(0, index)
-        .filter(
-          other =>
-            (other.fill || other.filled || other.kind === 'pic') && inside(textRect(shape), other)
-        )
-        .at(-1);
+      const behind = shapes.findLast(
+        (other, i) =>
+          i < index &&
+          (other.fill || other.filled || other.kind === 'pic') &&
+          inside(shape.area, other)
+      );
       if (behind && !behind.fill) return false;
       fill = behind?.fill || background;
     }
@@ -183,7 +198,6 @@ function unreadable(shapes, background) {
 
 /** What of the page the content leaves unused, or null: a slide that ends halfway across or down. */
 function unusedRoom(shapes, page) {
-  // Text without a fill (a title) has a box wider than its words, so boxes, pictures and charts count.
   const content = shapes.filter(
     s =>
       (s.fill || s.filled || s.kind === 'pic' || s.kind === 'graphicFrame') &&
@@ -191,8 +205,17 @@ function unusedRoom(shapes, page) {
   );
   // A cover or a chapter slide has no boxes, or one.
   if (content.filter(s => s.text || s.kind !== 'sp').length < 2) return null;
-  const right = Math.max(...content.map(s => s.x + s.w));
-  const bottom = Math.max(...content.map(s => s.y + s.h));
+  // Text without a fill counts beside and below the boxes. A title above them and a footer do
+  // not: they are there on an empty slide too.
+  const top = Math.min(...content.map(s => s.y));
+  const boxes = new Set(content);
+  const texts = shapes
+    .filter(s => s.text && !boxes.has(s))
+    .map(s => s.area)
+    .filter(area => area.y + area.h > top + 0.1 && area.y < page.h * 0.88);
+  const areas = [...content, ...texts];
+  const right = Math.max(...areas.map(s => s.x + s.w));
+  const bottom = Math.max(...areas.map(s => s.y + s.h));
   if (right < page.w * 0.75) return `the right ${Math.round((1 - right / page.w) * 100)} %`;
   if (bottom < page.h * 0.66) return `the lower ${Math.round((1 - bottom / page.h) * 100)} %`;
   return null;
@@ -220,7 +243,8 @@ function slideWarnings(shapes, page, background) {
       `${names.join(', ')} ${outside.length > 1 ? 'reach' : 'reaches'} beyond the slide (${page.w.toFixed(2)} × ${page.h.toFixed(2)} in).`
     );
   }
-  const crossed = linesAcross(shapes);
+  const comparable = shapes.length <= MAX_COMPARED;
+  const crossed = comparable ? linesAcross(shapes) : [];
   if (crossed.length) {
     warnings.push(
       `a line runs across the text ${crossed.slice(0, 3).map(quoted).join(', ')}. Lines and arrows go from the edge of one box to the edge of the next (kit.arrow does that).`
@@ -238,14 +262,11 @@ function slideWarnings(shapes, page, background) {
         .join(', ')}. Shorten it, make the box larger or the text smaller.`
     );
   }
-  const areas = texts.map(s => ({ ...s, area: textRect(s) }));
-  const pair = areas
-    .flatMap((a, i) => areas.slice(i + 1).map(b => [a, b]))
-    .find(([a, b]) => coverage(a.area, b.area) > 0.3);
+  const pair = comparable ? overlapping(texts) : null;
   if (pair) {
     warnings.push(`${quoted(pair[0].text)} and ${quoted(pair[1].text)} lie on top of each other.`);
   }
-  const faint = unreadable(shapes, background);
+  const faint = comparable ? unreadable(shapes, background) : [];
   if (faint.length) {
     warnings.push(
       `${faint

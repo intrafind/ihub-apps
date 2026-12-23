@@ -215,6 +215,39 @@ describe('the checks of a scripted deck', () => {
     assert.match(warnings, /^Slide 1: .*Dark on dark/im);
   });
 
+  it('say nothing about text beside the boxes, or a line that rises past a text', async () => {
+    const { buffer } = await runSlideScript({
+      size: SIZE,
+      script: `
+        const { slide, area } = kit.slide({ title: 'Two columns' });
+        const [left, right] = kit.columns(area, [1, 1]);
+        kit.cards(slide, left, [{ title: 'One', text: 'First point.' }, { title: 'Two', text: 'Second point.' }]);
+        kit.text(slide, right, ['The first reason, in a sentence.', 'The second reason, in a sentence.']);
+        const other = pres.addSlide();
+        other.addText('Upper left corner', { x: 1, y: 1, w: 3, h: 1.2, fontSize: 40 });
+        other.addShape(pres.ShapeType.line, { x: 1, y: 1, w: 8, h: 5, flipV: true, line: { color: '000000', width: 1 } });
+      `
+    });
+    const warnings = (await scriptDeckWarnings(buffer)).join('\n');
+    assert.doesNotMatch(warnings, /of the slide is empty/);
+    assert.doesNotMatch(warnings, /runs across/);
+  });
+
+  it('stay quick on a slide with thousands of texts', async () => {
+    const { buffer } = await runSlideScript({
+      size: SIZE,
+      script: `
+        const s = pres.addSlide();
+        for (let i = 0; i < 4000; i += 1) s.addText('t' + i, { x: (i % 80) / 7, y: Math.floor(i / 80) / 8, w: 0.1, h: 0.1 });
+      `
+    });
+    // Without the limit, the pairs alone take seconds and hundreds of megabytes.
+    const before = process.memoryUsage().heapUsed;
+    const warnings = await scriptDeckWarnings(buffer);
+    assert.ok(process.memoryUsage().heapUsed - before < 400e6);
+    assert.ok(!warnings.some(w => /on top of each other/.test(w)));
+  });
+
   it('report shapes beyond the slide, tiny text and unfinished text', async () => {
     const { buffer } = await runSlideScript({
       size: SIZE,

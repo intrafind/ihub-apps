@@ -251,13 +251,65 @@ export function styleOf(styles, tone) {
   return closest ? styles.hues[closest.role] : styles.light;
 }
 
+/**
+ * The tone a box of the plan names: in `tone`, or in `color` / `colour`, which models write too.
+ *
+ * @param {Object} item - A box, metric, step or chart.
+ * @returns {string|null} See {@link toneName}.
+ */
+export const toneOfItem = item => toneName(item?.tone ?? item?.color ?? item?.colour);
+
+/**
+ * A colour name on the free canvas: `green` is the colour itself, `green-light` (or
+ * `light-green`) its pale tint, `green-solid` the fill of a box in it.
+ *
+ * @param {unknown} value
+ * @returns {{ hue: string, pale: boolean }|null} Null for any other value, tones included.
+ */
+export function canvasColour(value) {
+  if (typeof value !== 'string') return null;
+  const name = value.trim().toLowerCase();
+  const pale = name.startsWith('light-') || name.endsWith('-light');
+  const hue = toneName(pale ? name.replace(/^light-|-light$/, '') : name);
+  return hue && !TONES.includes(hue) ? { hue, pale } : null;
+}
+
+/**
+ * What a colour of the canvas is drawn in.
+ *
+ * @param {Object} styles - From {@link toneStyles}.
+ * @param {{ hue: string, pale: boolean }} colour - From {@link canvasColour}.
+ * @returns {{ fill: string, text?: string }} `text`: the text colour on it, where the tone has one.
+ */
+export function canvasPaint(styles, { hue, pale }) {
+  const style = styleOf(styles, hue);
+  // A solid tone has no rule: its fill is the colour.
+  return pale || !style.rule ? { fill: style.fill, text: style.text } : { fill: style.rule };
+}
+
+/**
+ * The colour of a heading above a part of a slide. It stands on the slide, not in a box, so a
+ * filled tone (`dark`, `blue-solid`) must not give it the text colour of its fill.
+ *
+ * @param {Object} styles - From {@link toneStyles}.
+ * @param {string|null} [tone]
+ * @returns {string}
+ */
+export function headingColour(styles, tone) {
+  const name = toneName(tone)?.replace(SOLID, '');
+  return name && !TONES.includes(name) ? styleOf(styles, name).label : styles.muted;
+}
+
 /** Whether a box of the slide has a colour of its own (`green`), not only light, dark or accent. */
 function usesColours(value) {
   if (Array.isArray(value)) return value.some(usesColours);
   if (!value || typeof value !== 'object') return false;
-  const tone = toneName(value.tone);
+  const tone = toneOfItem(value);
   if (tone && !TONES.includes(tone)) return true;
-  return Object.values(value).some(entry => typeof entry === 'object' && usesColours(entry));
+  // Shapes of the canvas have colours, but are no boxes.
+  return Object.entries(value).some(
+    ([key, entry]) => key !== 'shapes' && typeof entry === 'object' && usesColours(entry)
+  );
 }
 
 /**

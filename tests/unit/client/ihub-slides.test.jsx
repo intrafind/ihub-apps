@@ -30,10 +30,12 @@ import {
   toneStyle
 } from '../../../client/src/features/slides/slideStyle';
 import SlideChart, {
+  chartColors,
   chartData,
   formatValue,
   valueAxis
 } from '../../../client/src/features/slides/SlideChart';
+import { contrast, headingColour, toneStyles } from '../../../shared/slideTones.js';
 import SlideView, { slideKind } from '../../../client/src/features/slides/SlideView';
 import SlideDeck from '../../../client/src/features/slides/SlideDeck';
 import { previewTypeOf } from '../../../client/src/features/chat/utils/artifactFiles';
@@ -138,10 +140,39 @@ describe('text and colours of a slide', () => {
     expect(paint('lt2', colors).text).toBe('#000000');
     expect(paint('#ffff00', colors)).toEqual({ fill: '#FFFF00', text: '#000000' });
     expect(paint('none', colors).none).toBe(true);
-    // A colour name takes the theme's colour closest to it: a pale fill with its rule.
-    expect(paint('red', colors)).toMatchObject({ rule: '#E30613', text: '#112233' });
+    // A colour name takes the theme's colour closest to it: a pale fill with its rule for a box.
+    expect(toneStyle('red', colors)).toMatchObject({ rule: '#E30613', text: '#112233' });
     expect(paint('no-colour', colors)).toBeNull();
     expect(toneStyle('dark', colors).fill).toBe('#112233');
+  });
+
+  it('draws a colour of the canvas as the PowerPoint file does', () => {
+    const colors = { ...parseTheme(THEME_XML).colors };
+    const styles = toneStyles(colors);
+    expect(paint('red', colors).fill).toBe('#E30613');
+    expect(paint('red-solid', colors).fill).toBe('#E30613');
+    expect(paint('red-light', colors).fill).toBe(`#${styles.hues.accent1.fill}`);
+    expect(paint('light-red', colors)).toEqual(paint('red-light', colors));
+    expect(paint('muted', colors).fill).toBe(`#${styles.muted}`);
+    expect(paint('white', colors).fill).toBe('#FFFFFF');
+  });
+
+  it('reads the colour of a chart in "color" too, and ignores an unknown one', () => {
+    const colors = { ...parseTheme(THEME_XML).colors };
+    const data = chartData({ categories: ['a', 'b'], series: [{ values: [1, 2] }] });
+    const main = chart => chartColors(chart, data, colors).palette[0];
+    expect(main({ color: 'dark' })).toBe('#112233');
+    expect(main({ tone: 'sparkly' })).toBe(main({}));
+    expect(chartColors({ highlight: 'b' }, { ...data, type: 'area' }, colors).byCategory).toBe(
+      false
+    );
+  });
+
+  it('keeps a heading readable on the slide, whatever the tone of its part', () => {
+    const styles = toneStyles(parseTheme(THEME_XML).colors);
+    for (const tone of ['light', 'dark', 'accent', 'red', 'red-solid', 'blue-solid', null]) {
+      expect(contrast(headingColour(styles, tone), 'FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('shows only inline pictures, and names icons as Heroicons exports', () => {

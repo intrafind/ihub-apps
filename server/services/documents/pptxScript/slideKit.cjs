@@ -562,7 +562,7 @@ function createKit({ pres, brand, icons = {}, onTemplate = false, warn = () => {
       ],
       {
         shape: shape.rect,
-        fill: { color: colours.fill },
+        ...(colours.fill ? { fill: { color: colours.fill } } : {}),
         x: rect.x,
         y: rect.y,
         w: rect.w,
@@ -763,7 +763,8 @@ function createKit({ pres, brand, icons = {}, onTemplate = false, warn = () => {
   /**
    * A native chart in the template's colours.
    * @param {Object} data - `{ type, title, categories, series: [{ name, values }] or values,
-   *   highlight, tone, format }`; `highlight` is the category (or series) that stands out.
+   *   highlight, tone, format }`; `highlight` is the category (or series) that stands out;
+   *   a line or area chart with one series has none.
    */
   function chart(slide, rect, data = {}) {
     const kind = CHARTS[data.type] || CHARTS.column;
@@ -785,7 +786,9 @@ function createKit({ pres, brand, icons = {}, onTemplate = false, warn = () => {
     let colours = round || series.length > 1 ? palette : [own];
     if (data.highlight !== undefined) {
       const at = list(data.highlight).map(text);
-      if (names.some(name => at.includes(name))) {
+      if (names === categories && ['line', 'area'].includes(kind.type)) {
+        warn('a line or area chart with one series cannot highlight a category.');
+      } else if (names.some(name => at.includes(name))) {
         colours = names.map((name, i) =>
           at.includes(name) ? own : round ? GREYS[i % GREYS.length] : GREY
         );

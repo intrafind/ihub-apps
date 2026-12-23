@@ -18,3 +18,13 @@ export function showsValues(chart) {
   const count = (chart?.categories?.length || 0) * (chart?.series?.length || 1);
   return bars && !chart?.stacked && count > 0 && count <= LABELLED_BARS;
 }
+
+/**
+ * Whether a chart can highlight a category: one series, drawn as one bar or part per category. A
+ * line or an area has one colour.
+ *
+ * @param {{ type: string, series: Array }} chart
+ * @returns {boolean}
+ */
+export const highlightsBars = ({ type, series }) =>
+  series.length === 1 && type !== 'line' && type !== 'area';

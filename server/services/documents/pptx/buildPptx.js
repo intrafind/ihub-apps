@@ -63,7 +63,7 @@ import {
   stepsHeight,
   toneStyles
 } from './pptxShapes.js';
-import { slideStyles, toneName } from '../../../../shared/slideTones.js';
+import { slideStyles, toneName, toneOfItem } from '../../../../shared/slideTones.js';
 import {
   EMU_PER_INCH,
   GROUP_PROPS,
@@ -279,7 +279,7 @@ function markdownOf(value) {
 }
 
 function toneOf(item, fallback) {
-  const tone = toneName(item.tone ?? item.color ?? item.colour);
+  const tone = toneOfItem(item);
   if (tone) return tone;
   if (item.highlight === true || item.current === true) return 'accent';
   return fallback;
@@ -1232,9 +1232,7 @@ class SlideBuilder {
     const textOnly =
       !dense &&
       paragraphs.length > 0 &&
-      Object.keys(block).every(
-        key => !block[key] || ['text', 'heading', 'callout', 'source', 'shapes'].includes(key)
-      );
+      BODY_FIELDS.every(key => !block[key] || ['text', 'callout', 'shapes'].includes(key));
     if (block.heading && textOnly) {
       paragraphs.unshift({ runs: [{ text: block.heading, bold: true }], heading: true });
     } else if (block.heading) rect = this.headingLine(block.heading, whole, block.tone);
@@ -1436,7 +1434,8 @@ class SlideBuilder {
         grows: needs.some(need => need.grows)
       };
     });
-    const heights = rowHeights(placed, rect.cy - gap * (rows.length - 1));
+    // Cards under the rows can leave them no room at all; a height is never negative.
+    const heights = rowHeights(placed, Math.max(rows.length, rect.cy - gap * (rows.length - 1)));
     let { y } = rect;
     placed.forEach((row, r) => {
       let { x } = rect;

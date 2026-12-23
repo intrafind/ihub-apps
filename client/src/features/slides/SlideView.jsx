@@ -15,13 +15,15 @@ import {
   safeImage,
   seriesColors,
   slideWidthPt,
+  headingToneOf,
+  kickerOf,
   stylesFor,
   stylesOf,
   textOf,
   textOn,
   toneStyle
 } from './slideStyle';
-import { toneName } from '../../../../shared/slideTones.js';
+import { toneOfItem } from '../../../../shared/slideTones.js';
 import SlideChart from './SlideChart';
 import TemplateLayer, { JUSTIFY, backgroundStyle, boxStyle } from './TemplateLayer';
 
@@ -101,7 +103,7 @@ export function SlideIcon({ name, color, size = 24 }) {
 
 /** The tone a box is drawn in: its own, or the highlight for a plain one that is marked. */
 const toneOf = (item, fallback) =>
-  toneName(item?.tone) || (item?.highlight || item?.current ? 'accent' : fallback);
+  toneOfItem(item) || (item?.highlight || item?.current ? 'accent' : fallback);
 
 /** An item of a list of boxes: an object, or a text alone. */
 const boxItem = item => (item && typeof item === 'object' ? item : { text: textOf(item) });
@@ -260,7 +262,7 @@ function Metrics({ items, share, colors, fonts }) {
     <Row column={stacked}>
       {items.map((m, i) => {
         const tone = toneStyle(toneOf(m, 'light'), colors);
-        const plain = !m?.tone && !m?.highlight;
+        const plain = !toneOf(m, null);
         return (
           <div
             key={i}
@@ -752,7 +754,7 @@ function Heading({ text, tone, colors }) {
       style={{
         fontSize: pt(15),
         fontWeight: 700,
-        color: tone ? toneStyle(tone, colors).label : inkOf(colors)
+        color: tone ? headingToneOf(tone, colors) : inkOf(colors)
       }}
     >
       <Runs text={text} />
@@ -1058,7 +1060,7 @@ function Kicker({ slide, colors }) {
   const kicker = slide?.slots?.kicker;
   if (typeof kicker !== 'string' || !kicker.trim()) return null;
   return (
-    <div style={{ fontSize: pt(12), fontWeight: 700, color: colors.kicker || highlightOf(colors) }}>
+    <div style={{ fontSize: pt(12), fontWeight: 700, color: colors.kicker || kickerOf(colors) }}>
       {kicker}
     </div>
   );

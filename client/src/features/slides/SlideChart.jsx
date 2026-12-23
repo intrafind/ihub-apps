@@ -3,7 +3,8 @@
 
 /* eslint-disable @eslint-react/no-array-index-key -- a chart is drawn from a fixed plan whose items have no ids */
 import { useEffect, useRef, useState } from 'react';
-import { showsValues } from '../../../../shared/slideCharts.js';
+import { highlightsBars, showsValues } from '../../../../shared/slideCharts.js';
+import { toneOfItem } from '../../../../shared/slideTones.js';
 import { listOf, pt, seriesColors, stylesOf, textOn, toneStyle } from './slideStyle';
 
 /**
@@ -57,7 +58,9 @@ const GREY = '#BFBFBF';
  */
 export function chartColors(chart, data, colors) {
   const palette = seriesColors(colors);
-  const tone = chart?.tone ? toneStyle(chart.tone, colors) : null;
+  // An unknown tone is ignored, as in the PowerPoint file.
+  const name = toneOfItem(chart);
+  const tone = name ? toneStyle(name, colors) : null;
   const main = tone ? tone.rule || tone.fill : palette[0];
   const own = [main, ...palette.filter(color => color !== main)];
   const highlighted = (
@@ -67,7 +70,7 @@ export function chartColors(chart, data, colors) {
   ).map(name => String(name).trim().toLowerCase());
   const names = new Set(highlighted);
   const marked = data.categories.map(name => names.has(name.trim().toLowerCase()));
-  if (data.series.length === 1 && marked.some(Boolean) && data.type !== 'line') {
+  if (highlightsBars(data) && marked.some(Boolean)) {
     return { palette: marked.map(mark => (mark ? main : GREY)), byCategory: true };
   }
   return { palette: own, byCategory: false };

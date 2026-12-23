@@ -4,8 +4,8 @@
 import { createRequire } from 'node:module';
 import JSZip from 'jszip';
 import { INVALID_XML_CHARS, REL_TYPES, readRels, resolveTarget } from '../ooxml/opcPackage.js';
-import { showsValues } from '../../../../shared/slideCharts.js';
-import { isColourfulAccent, styleOf, tint, toneName } from '../../../../shared/slideTones.js';
+import { highlightsBars, showsValues } from '../../../../shared/slideCharts.js';
+import { isColourfulAccent, styleOf, tint, toneOfItem } from '../../../../shared/slideTones.js';
 import { EMU_PER_INCH } from './pptxXml.js';
 
 /**
@@ -64,13 +64,25 @@ export function sanitizeChart(chart, warnings) {
     warnings.push('A chart was skipped: it needs "categories" and at least one series of values.');
     return null;
   }
+  let highlight = highlightsOf(chart.highlight, categories);
+  if (![undefined, null, '', false].includes(chart.highlight)) {
+    const reason = !highlightsBars({ type, series })
+      ? 'only bar, column, pie and doughnut charts with one series can highlight a category'
+      : highlight.length
+        ? null
+        : 'it is not one of the categories';
+    if (reason) {
+      highlight = [];
+      warnings.push(`The "highlight" of a chart was left out: ${reason}.`);
+    }
+  }
   return {
     type,
     title: typeof chart.title === 'string' ? clean(chart.title).slice(0, 200) : undefined,
     categories,
     series: type === 'pie' || type === 'doughnut' ? series.slice(0, 1) : series,
-    highlight: highlightsOf(chart.highlight, categories),
-    tone: toneName(chart.tone ?? chart.color),
+    highlight,
+    tone: toneOfItem(chart),
     stacked: chart.stacked === true && ['bar', 'column', 'area'].includes(type),
     showValues: showsValues(chart),
     numberFormat:
@@ -100,7 +112,7 @@ function colorsOf(chart, { colors, styles }) {
   const style = chart.tone && styles ? styleOf(styles, chart.tone) : null;
   const main = style ? style.rule || style.fill : firstChromatic(colors);
   const quiet = styles ? tint(styles.dark.fill, 0.35) : 'BFBFBF';
-  if (chart.series.length === 1 && chart.highlight.length && chart.type !== 'line') {
+  if (chart.highlight.length) {
     return chart.categories.map((_, i) => (chart.highlight.includes(i) ? main : quiet));
   }
   if (pie) {

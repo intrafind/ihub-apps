@@ -12,7 +12,7 @@ import {
   textLength,
   wrappedLines
 } from './pptxXml.js';
-import { TONES, styleOf, toneStyles } from '../../../../shared/slideTones.js';
+import { TONES, headingColour, styleOf, toneStyles } from '../../../../shared/slideTones.js';
 
 /**
  * Writers for the structured elements of a generated slide: cards, a row of
@@ -706,7 +706,7 @@ export const HEADING_BAND = Math.round(0.36 * EMU_PER_INCH);
 
 /** The heading above one part of a slide: a column, a chart, a row of boxes. */
 export function headingShape({ text, rect, ctx, tone }) {
-  const colour = tone ? styleOf(ctx.styles, tone).label : ctx.styles.muted;
+  const colour = headingColour(ctx.styles, tone);
   const { paragraphs } = markdownToSlideText(text);
   const body = paragraphsXml(paragraphs.slice(0, 1), {
     lang: ctx.lang,

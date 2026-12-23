@@ -8,8 +8,11 @@
  */
 
 import {
+  canvasColour,
+  canvasPaint,
   cleanHex,
   contrast,
+  headingColour,
   isColourfulAccent,
   slideStyles,
   styleOf,
@@ -41,22 +44,41 @@ export function toneStyle(tone, colors) {
   return { fill: css(fill), text: css(text), label: css(label || text), rule: css(rule) };
 }
 
+/** The colour of a heading above a part of a slide. */
+export const headingToneOf = (tone, colors) => css(headingColour(stylesOf(colors), tone));
+
+/** The colour of a kicker: the highlight, or the dark text colour where that would not read. */
+export const kickerOf = colors => css(stylesOf(colors).kicker);
+
 /** The colour that stands out: the first theme accent that is no grey. */
 export const highlightOf = colors => css(stylesOf(colors).rule);
 
+const NAMED_FILLS = { white: '#FFFFFF', black: '#000000' };
 const THEME_COLOR = /^(accent[1-6]|dk[12]|lt[12])$/;
 
 /**
- * A colour of the slide plan (a tone, a theme colour, `none`, `#RRGGBB`) as
- * `{fill, text}`; null when none is given or it is not a colour.
+ * A colour of the slide plan (a tone, a colour name, a theme colour, `none`, `#RRGGBB`) as
+ * `{fill, text}`, as the PowerPoint builder resolves it; null when none is given or it is not a colour.
  */
 export function paint(value, colors) {
   if (value === undefined || value === null || value === '') return null;
   const name = String(value).trim();
   const lower = name.toLowerCase();
-  if (lower === 'none') return { fill: 'transparent', text: colors.dk1, none: true };
-  if (lower === 'muted') return { fill: colors.lt2, text: colors.dk1 };
-  if (THEME_COLOR.test(name)) return { fill: colors[name], text: textOn(colors[name], colors) };
+  const named = NAMED_FILLS[lower];
+  if (named) return { fill: named, text: textOn(named, colors) };
+  if (lower === 'text') return { fill: colors.dk1, text: textOn(colors.dk1, colors) };
+  if (lower === 'none' || lower === 'transparent')
+    return { fill: 'transparent', text: colors.dk1, none: true };
+  if (lower === 'muted') {
+    const muted = css(stylesOf(colors).muted);
+    return { fill: muted, text: textOn(muted, colors) };
+  }
+  if (THEME_COLOR.test(lower)) return { fill: colors[lower], text: textOn(colors[lower], colors) };
+  const colour = canvasColour(lower);
+  if (colour) {
+    const { fill, text } = canvasPaint(stylesOf(colors), colour);
+    return { fill: css(fill), text: css(text) || textOn(css(fill), colors) };
+  }
   if (toneName(lower)) return toneStyle(lower, colors);
   const hex = hexColor(name);
   return hex ? { fill: hex, text: textOn(hex, colors) } : null;

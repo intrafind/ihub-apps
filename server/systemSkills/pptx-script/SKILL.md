@@ -142,7 +142,7 @@ Use `pres` and the slide for what the kit does not have: a hub with spokes, a ma
 - **No gradients**: PptxGenJS cannot write gradient fills; use flat fills.
 - **Speaker notes**: `slide.addNotes('…')`.
 
-- `brand` for your own shapes: `brand.colors` (theme colours as hex **without `#`**: `dk1`, `lt1`, `dk2`, `lt2`, `accent1` … `accent6`; **`accent1` of a template can be a grey**, so take `brand.highlight` for what stands out), `brand.tones` and `brand.hues` by name, each `{ fill, text, label, rule }` (`brand.hues.blue.solid` for the filled one), `brand.muted`, `brand.fonts.heading`, `brand.fonts.body`, `brand.slide` (`width`, `height`). `kit.tone('blue')` gives the same by any tone name.
+- `brand` for your own shapes: `brand.colors` (theme colours as hex **without `#`**: `dk1`, `lt1`, `dk2`, `lt2`, `accent1` … `accent6`; **`accent1` of a template can be a grey**, so take `brand.highlight` for what stands out), `brand.tones` and `brand.hues` by name, each `{ fill, text, label, rule }` (`brand.hues.blue.solid` for the filled one; `brand.hues` is empty when the template has only greys, `kit.tone` always gives colours), `brand.muted`, `brand.fonts.heading`, `brand.fonts.body`, `brand.slide` (`width`, `height`). `kit.tone('blue')` gives the same by any tone name.
 
 ## Design
 

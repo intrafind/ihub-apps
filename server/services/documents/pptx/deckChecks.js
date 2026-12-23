@@ -55,6 +55,7 @@ function onlyText(slide) {
   if (!blocks.some(block => block.text)) return false;
   return !blocks.some(
     block =>
+      block.rows ||
       block.metrics ||
       block.table ||
       block.chart ||
