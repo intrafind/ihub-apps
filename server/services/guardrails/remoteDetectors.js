@@ -230,13 +230,32 @@ export async function addRemoteFindings(checked, request, deps = {}) {
   };
   if (checked.verdict === 'block' && !exhaustive) return checked;
   const sampleKey = context.runId || context.requestId || null;
-  let modelCheckCount = 0;
+  // At most this many model checks for one call: each is a model call. The
+  // ones that may refuse the call go first, so an observing check never
+  // takes the place of one that blocks.
+  const weight = guardrail =>
+    guardrail.action === 'block' ||
+    guardrail.onError === 'closed' ||
+    (unattended && guardrail.action === 'warn' && guardrail.unattended === 'block')
+      ? 0
+      : guardrail.action === 'warn'
+        ? 1
+        : 2;
+  const allowedModelChecks = new Set(
+    (guardrails || [])
+      .filter(
+        guardrail =>
+          hasRemoteDetectors(guardrail, { modelChecks }) && isModelCheckGuardrail(guardrail)
+      )
+      .map((guardrail, index) => ({ guardrail, index }))
+      .sort((a, b) => weight(a.guardrail) - weight(b.guardrail) || a.index - b.index)
+      .slice(0, MAX_MODEL_CHECKS_PER_CALL)
+      .map(entry => entry.guardrail)
+  );
   const asking = (guardrails || []).filter(guardrail => {
     if (!hasRemoteDetectors(guardrail, { modelChecks })) return false;
     if (!isModelCheckGuardrail(guardrail)) return true;
-    // At most this many model checks for one call: each is a model call.
-    if (modelCheckCount >= MAX_MODEL_CHECKS_PER_CALL) return false;
-    modelCheckCount += 1;
+    if (!allowedModelChecks.has(guardrail)) return false;
     if (!sample) return true;
     const rate = Math.min(
       ...guardrail.detectors.map(detector => modelCheckSettings(detector).sampleRate)

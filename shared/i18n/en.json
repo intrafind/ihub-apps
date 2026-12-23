@@ -11533,7 +11533,7 @@
       },
       "modelCheck": {
         "title": "Model check",
-        "help": "A second model reads each message, answer or tool result against a rule you write and says whether it breaks it. Messages are checked while the answer is written, so people barely wait.",
+        "help": "A second model reads each message, answer or tool result against a rule you write and says whether it breaks it. Messages are checked while the answer is written, so people barely wait; a check that warns asks before the message is sent.",
         "remove": "Remove the model check",
         "model": "Checking model",
         "pickModel": "Pick a model",

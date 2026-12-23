@@ -12090,7 +12090,7 @@
       },
       "modelCheck": {
         "title": "Modellprüfung",
-        "help": "Ein zweites Modell prüft jede Nachricht, Antwort oder jedes Werkzeugergebnis gegen eine Regel, die Sie formulieren, und sagt, ob sie verletzt wird. Nachrichten werden geprüft, während die Antwort entsteht, sodass kaum jemand wartet.",
+        "help": "Ein zweites Modell prüft jede Nachricht, Antwort oder jedes Werkzeugergebnis gegen eine Regel, die Sie formulieren, und sagt, ob sie verletzt wird. Nachrichten werden geprüft, während die Antwort entsteht, sodass kaum jemand wartet; eine warnende Prüfung fragt, bevor die Nachricht gesendet wird.",
         "remove": "Modellprüfung entfernen",
         "model": "Prüfendes Modell",
         "pickModel": "Modell wählen",

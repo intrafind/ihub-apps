@@ -11,7 +11,10 @@ import assert from 'node:assert/strict';
 import { guardrailSchema } from '../../validators/guardrailsConfigSchema.js';
 import { compileGuardrail, resolveApplicable } from '../../services/guardrails/guardrailConfig.js';
 import { callModelCheck } from '../../services/guardrails/detectors/modelCheck.js';
-import { resetRemoteAnswers } from '../../services/guardrails/remoteDetectors.js';
+import {
+  addRemoteFindings,
+  resetRemoteAnswers
+} from '../../services/guardrails/remoteDetectors.js';
 import { createContentGuardrails } from '../../services/guardrails/contentGuardrails.js';
 import { gateStream } from '../../services/guardrails/modelCheckGate.js';
 import { precheckChatMessage } from '../../services/guardrails/chatPrecheck.js';
@@ -266,6 +269,116 @@ describe('model check gate', () => {
     assert.equal(out.length, 2);
     assert.equal(checked, 1);
   });
+
+  it('holds what the answer found until no check can refuse it, and drops it on a refusal', async () => {
+    const sources = { items: [{ url: 'https://example.com' }] };
+    const found = () => [
+      chunk('Hello', { sources }),
+      chunk('', { groundingMetadata: { webSearchQueries: ['q'] } }),
+      chunk('', { complete: true })
+    ];
+    const allowed = gateOptions({
+      input: { acting: true, timing: 'interrupt', verdict: Promise.resolve({ block: null }) },
+      answer: {
+        acting: true,
+        timing: 'interrupt',
+        check: async () => ({ block: null, warning: null })
+      }
+    });
+    const out = await collect(gateStream(chunksOf(found()), allowed.options));
+    assert.equal(out[0].content.join(''), 'Hello', 'the text streams');
+    assert.equal(out[0].sources, undefined, 'its sources wait');
+    const end = out.findIndex(item => item.complete);
+    const passedSources = out.findIndex(item => item.sources);
+    const passedGrounding = out.findIndex(item => item.groundingMetadata);
+    assert.ok(passedSources > 0 && passedSources < end, 'sources pass before the end');
+    assert.ok(passedGrounding > 0 && passedGrounding < end, 'grounding passes before the end');
+
+    const blocked = gateOptions({
+      answer: {
+        acting: true,
+        timing: 'interrupt',
+        check: async () => ({ block: { message: 'Withdrawn.' }, warning: null })
+      }
+    });
+    const refused = await collect(gateStream(chunksOf(found()), blocked.options));
+    assert.ok(!refused.some(item => item.sources || item.groundingMetadata));
+    assert.equal(refused.at(-1).content.join(''), 'Withdrawn.');
+  });
+
+  it('a stream that ends without its end still waits for both verdicts', async () => {
+    const input = gateOptions({
+      input: {
+        acting: true,
+        timing: 'interrupt',
+        verdict: new Promise(resolve => setTimeout(() => resolve({ block: { message: 'No.' } }), 5))
+      }
+    });
+    const stopped = await collect(gateStream(chunksOf([chunk('Hello')]), input.options));
+    assert.equal(stopped.at(-1).content.join(''), 'No.', 'the message check refuses');
+
+    let asked = 0;
+    const answer = gateOptions({
+      answer: {
+        acting: true,
+        timing: 'hold',
+        check: async () => {
+          asked += 1;
+          return { block: { message: 'Withdrawn.' }, warning: null };
+        }
+      }
+    });
+    const out = await collect(gateStream(chunksOf([chunk('Hello')]), answer.options));
+    assert.equal(asked, 1, 'the answer is checked');
+    assert.deepEqual(
+      out.map(item => item.content.join('')),
+      ['Withdrawn.']
+    );
+  });
+
+  it('a deadline that ends the wait ends it with its own error', async () => {
+    const controller = new AbortController();
+    const timeout = Object.assign(new Error('timed out'), { name: 'LLMError', timedOut: true });
+    const { options } = gateOptions({
+      signal: controller.signal,
+      stoppedError: () => timeout,
+      answer: { acting: true, timing: 'interrupt', check: () => new Promise(() => {}) }
+    });
+    const gated = gateStream(chunksOf([chunk('Hi'), chunk('', { complete: true })]), options);
+    await gated.next();
+    const end = gated.next();
+    controller.abort();
+    await assert.rejects(end, error => error === timeout);
+  });
+});
+
+describe('model checks: which run when there are many', () => {
+  it('keeps the checks that may refuse when more than three apply', async () => {
+    resetRemoteAnswers();
+    const asked = [];
+    const observing = ['a', 'b', 'c'].map(id =>
+      guardrailOf({ action: 'observe', extra: { id: `observe-${id}` } })
+    );
+    const blocking = guardrailOf({ action: 'block', extra: { id: 'blocks' } });
+    await addRemoteFindings(
+      { verdict: 'pass', results: [] },
+      {
+        guardrails: [...observing, blocking],
+        parts: [{ part: 'userMessage', text: 'hello' }],
+        stage: 'input',
+        modelChecks: true,
+        sample: false
+      },
+      {
+        callModelCheck: async (detector, request) => {
+          asked.push(request.guardrailId);
+          return [];
+        }
+      }
+    );
+    assert.equal(asked.length, 3);
+    assert.ok(asked.includes('blocks'), 'the blocking check is not dropped');
+  });
 });
 
 describe('model check that acts: through LLMClient', () => {
@@ -405,6 +518,10 @@ describe('model check that acts: through LLMClient', () => {
       assert.equal(result.content, 'A safety check stopped this answer.', timing);
       assert.deepEqual(result.images || [], [], timing);
       assert.ok(!result.groundingMetadata, timing);
+      assert.ok(
+        !chunks.some(item => item.groundingMetadata || item.sources),
+        `${timing}: nothing it found reached the reader`
+      );
     }
   });
 

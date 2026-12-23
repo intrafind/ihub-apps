@@ -42,6 +42,8 @@ function shows(chunk) {
  *   check: (answer: string, toolText: string) => Promise<{block: Object|null, warning: Object|null}>}|null} gate.answer
  * @param {boolean} gate.canWithdraw
  * @param {AbortSignal} [gate.signal] - The caller's stop: waiting ends with it
+ * @param {() => Error|null} [gate.stoppedError] - The error a stop ends a wait with
+ *   (a deadline's timeout); null for an abort
  * @param {() => {answer: string, toolText: string}} gate.answerText - The whole answer so far
  * @param {() => boolean} gate.refused - Whether an output guardrail refused the answer already
  * @param {(notice: Object, info: {withdrawn: boolean}) => Object} gate.refuse - The last chunk of a refused answer
@@ -67,8 +69,26 @@ export async function* gateStream(inner, gate) {
   let heldSince = null;
   let shown = false;
   let pending = null;
+  let completed = false;
+  // What the answer found (a provider's sources and grounding) is no text to
+  // take back: it waits until no check can refuse the answer any more, and a
+  // refusal drops it.
+  const heldSources = [];
+  let answerPassed = !answerActing;
+  const sourcesWait = () => !inputDone || !answerPassed;
+  const keepSources = chunk => {
+    if (!(chunk.sources || chunk.groundingMetadata) || !sourcesWait()) return chunk;
+    const { sources, groundingMetadata, ...rest } = chunk;
+    heldSources.push({
+      ...(sources ? { sources } : {}),
+      ...(groundingMetadata ? { groundingMetadata } : {})
+    });
+    return rest;
+  };
 
   const stopped = () => {
+    const own = gate.stoppedError?.();
+    if (own) return own;
     const error = new Error('The operation was aborted');
     error.name = 'AbortError';
     return error;
@@ -104,6 +124,11 @@ export async function* gateStream(inner, gate) {
       yield chunk;
     }
     heldSince = null;
+    if (sourcesWait()) return;
+    while (heldSources.length) {
+      shown = true;
+      yield heldSources.shift();
+    }
   };
   /** The message check's verdict, waited for. Null: it allows the answer. */
   const inputVerdict = async () => {
@@ -145,9 +170,27 @@ export async function* gateStream(inner, gate) {
     }
     return inner.return?.();
   };
+  /**
+   * The answer check of the whole answer so far. An observing check runs
+   * beside and nothing waits for it (null); an acting one is waited for.
+   */
+  const answerVerdict = async () => {
+    const { answer: text, toolText } = gate.answerText();
+    if (!answerActing) {
+      answer.check(text, toolText).catch(() => {});
+      return null;
+    }
+    const since = heldSince ?? performance.now();
+    const verdict = await unlessStopped(
+      answer.check(text, toolText).catch(() => ({ block: null, warning: null }))
+    );
+    waited('output', answerTiming, since);
+    return verdict;
+  };
   const refuse = notice => {
     const chunk = gate.refuse(notice, { withdrawn: shown });
     held.length = 0;
+    heldSources.length = 0;
     return chunk;
   };
 
@@ -164,13 +207,14 @@ export async function* gateStream(inner, gate) {
         continue;
       }
       if (step.done) break;
-      const chunk = step.value;
       // An output guardrail refused the answer already: its refusal passes.
       if (gate.refused()) {
         held.length = 0;
-        yield chunk;
+        heldSources.length = 0;
+        yield step.value;
         continue;
       }
+      const chunk = keepSources(step.value);
       const waitsForInput =
         !inputDone && (inputTiming === 'hold' || chunk.tool_calls?.length || chunk.complete);
       if (waitsForInput) {
@@ -186,21 +230,15 @@ export async function* gateStream(inner, gate) {
         }
         if (answerTiming !== 'hold') yield* release();
       }
+      if (chunk.complete) completed = true;
       if (chunk.complete && answer) {
-        const { answer: text, toolText } = gate.answerText();
-        if (!answerActing) {
-          // Observing only: checked and recorded beside, nothing waits.
-          answer.check(text, toolText).catch(() => {});
-        } else {
-          const since = heldSince ?? performance.now();
-          const verdict = await unlessStopped(
-            answer.check(text, toolText).catch(() => ({ block: null, warning: null }))
-          );
-          waited('output', answerTiming, since);
-          if (verdict?.block) {
-            yield refuse(verdict.block);
-            return;
-          }
+        const verdict = await answerVerdict();
+        if (verdict?.block) {
+          yield refuse(verdict.block);
+          return;
+        }
+        answerPassed = true;
+        if (answerActing) {
           yield* release();
           const warning = verdict?.warning ? gate.warn(verdict.warning) : null;
           if (warning) yield warning;
@@ -214,16 +252,28 @@ export async function* gateStream(inner, gate) {
       if (shows(chunk)) shown = true;
       yield chunk;
     }
-    // A stream that ended without its end: what is held still waits for the
-    // message check.
-    if (held.length) {
-      const block = await inputVerdict();
-      if (block) {
-        yield refuse(block);
+    // A stream that ended without its end (a provider that closes without a
+    // completion): nothing more passes before every verdict the end would
+    // have waited for. The message check, also when nothing is held, then the
+    // answer check.
+    const block = await inputVerdict();
+    if (block) {
+      yield refuse(block);
+      return;
+    }
+    if (!completed && answer && !gate.refused()) {
+      const verdict = await answerVerdict();
+      if (verdict?.block) {
+        yield refuse(verdict.block);
         return;
       }
+      answerPassed = true;
       yield* release();
+      const warning = answerActing && verdict?.warning ? gate.warn(verdict.warning) : null;
+      if (warning) yield warning;
+      return;
     }
+    yield* release();
   } finally {
     await end();
   }

@@ -1087,6 +1087,9 @@ export class LLMClient {
     const guardrailSummary = createGuardrailSummary();
     const guardrailsOn = !!this.contentGuardrails && params.guardrails !== false;
     let guardrailBlocked = false;
+    // The deadline that ended a model check's wait after the answer was
+    // complete (`gateStream`): the call timed out, it did not succeed.
+    let gateExpired = null;
 
     // Usage reporting: exactly one call record per call, however it ends.
     let usageRecorded = false;
@@ -1278,6 +1281,7 @@ export class LLMClient {
               this.contentGuardrails.startModelChecks?.({
                 ...guardrailCall,
                 messages: masking?.messages || messages,
+                sentMessages: messages,
                 precheck: params.guardrails || turnPrecheckOf(guardrailCall.runId),
                 signal: signal || undefined
               }) || null;
@@ -1918,13 +1922,14 @@ export class LLMClient {
           const deadlineWon =
             callSignal?.reason === TIMEOUT_REASON || callSignal?.reason === STREAM_IDLE_REASON;
           const expired =
-            stopped && deadlineWon
+            gateExpired ||
+            (stopped && deadlineWon
               ? toLLMError(callSignal.reason, {
                   ...errCtx(),
                   timedOut: callSignal.reason === TIMEOUT_REASON,
                   streamIdleTimedOut: callSignal.reason === STREAM_IDLE_REASON
                 })
-              : null;
+              : null);
           if (expired) {
             callTelemetry?.fail(expired, { usage: telemetryUsage(accumulator.usage) });
           } else {
@@ -1956,6 +1961,18 @@ export class LLMClient {
             answer: answerModelChecks,
             canWithdraw,
             signal: callSignal,
+            // A deadline that ends the wait is a timeout, as in the stream
+            // itself; the caller's stop stays an abort.
+            stoppedError: () => {
+              const reason = callSignal?.reason;
+              if (reason !== TIMEOUT_REASON && reason !== STREAM_IDLE_REASON) return null;
+              gateExpired = toLLMError(reason, {
+                ...errCtx(),
+                timedOut: reason === TIMEOUT_REASON,
+                streamIdleTimedOut: reason === STREAM_IDLE_REASON
+              });
+              return gateExpired;
+            },
             refused: () => guardrailBlocked,
             answerText: () => ({
               answer: accumulator.content,
@@ -1979,6 +1996,7 @@ export class LLMClient {
               accumulator.images.length = 0;
               accumulator.groundingMetadata = null;
               accumulator.thoughtSignatures.length = 0;
+              delete accumulator.extras.sources;
               // The reader saw part of the answer: it is taken back.
               const shown = { ...notice, ...(withdrawn ? { withdrawn: true } : {}) };
               this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...shown });
