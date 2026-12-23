@@ -29,13 +29,15 @@ import { isValidRunId } from '../services/loop/RunLog.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import {
   recordPendingFinish,
-  buildReplayStepsFromState,
-  chatStepOf
+  chatStepOf,
+  forgetRunningWorkflow,
+  keepRunningWorkflow,
+  runningWorkflowFrames,
+  setRunningWorkflowQuestion
 } from '../services/workflow/chatBridge.js';
 import { actionTracker } from '../actionTracker.js';
 import {
   RunStreamEmitter,
-  streamEmitter,
   bindStreamRun,
   unbindStreamRun,
   checkpointToInteraction,
@@ -136,33 +138,19 @@ export async function replayChatWorkflowProgress(chatId) {
       publish(REPLAY_CHANNEL, { chatId }, { kind: 'workflow', key: chatId });
     return 0;
   }
-  if (!active.engine || !active.executionId) return 0;
-
-  const state = await active.engine.stateManager.get(active.executionId);
-  const workflow = state?.data?._workflowDefinition;
-  if (!state || !workflow) return 0;
-
-  const replayEvents = buildReplayStepsFromState(state, workflow);
-  const replayStream = streamEmitter(chatId);
-  replayEvents.forEach((ev, index) => {
-    replayStream.emit(SSE_V2_EVENTS.PROGRESS_NODE, {
-      executionId: active.executionId,
-      nodeId: String(ev.nodeId || `${active.executionId}:replay:${index + 1}`),
-      ...(ev.nodeName ? { nodeName: String(ev.nodeName) } : {}),
-      ...(ev.nodeType ? { nodeType: String(ev.nodeType) } : {}),
-      status: ev.status || 'running',
-      progress: { workflowName: workflow.name, chatVisible: ev.chatVisible !== false, replay: true }
-    });
-  });
-  if (replayEvents.length > 0) {
+  const frames = await runningWorkflowFrames(chatId);
+  const steps = frames.filter(frame => frame.type === SSE_V2_EVENTS.PROGRESS_NODE).length;
+  const replayStream = new RunStreamEmitter({ streamId: chatId, runId: active.executionId });
+  for (const { type, data } of frames) replayStream.emit(type, data);
+  if (steps > 0) {
     logger.info('Replayed workflow steps on SSE reconnect', {
       component: 'workflowRunner',
       chatId,
       executionId: active.executionId,
-      steps: replayEvents.length
+      steps
     });
   }
-  return replayEvents.length;
+  return steps;
 }
 
 subscribe(REPLAY_CHANNEL, ({ chatId }) => {
@@ -237,6 +225,8 @@ export function chatTextVariable(inputVars) {
  *   agent in planned mode, built by the server (`agents/planTools.js`), never a caller's argument:
  *   the run writes its own plan (`engine.start(…, { planned: true })`), and `onEnd({ status, code })`
  *   hears how it ended
+ * @param {string} [params._messageId] - The message an @mention answers, for a client that
+ *   comes back while the workflow runs
  * @param {string} [params.language] - User language for localized names
  * @returns {Promise<Object>} { status, executionId, output }
  */
@@ -250,6 +240,7 @@ export default async function workflowRunner(params = {}) {
     passthrough,
     runId: chatRunId,
     appConfig: _appConfig,
+    _messageId,
     _chatStored,
     _chatHistory,
     _fileData,
@@ -492,8 +483,8 @@ export default async function workflowRunner(params = {}) {
   // announced the run; inside a chat turn (passthrough tool) the workflow is a
   // child of the chat run: announce it here with the chat run as parent.
   const stream = chatId ? new RunStreamEmitter({ streamId: chatId, runId: executionId }) : null;
+  const parent = stream && !chatRunId ? getStreamRun(chatId) : null;
   if (stream && !chatRunId) {
-    const parent = getStreamRun(chatId);
     stream.emit(SSE_V2_EVENTS.RUN_STARTED, {
       kind: 'workflow',
       ...(parent?.runId ? { parentRunId: parent.runId } : {}),
@@ -576,6 +567,18 @@ export default async function workflowRunner(params = {}) {
   if (chatId) {
     // Register for cancellation support
     activeWorkflowExecutions.set(chatId, { executionId, engine });
+    // For a client that opens the chat again while the workflow runs.
+    keepRunningWorkflow(chatId, {
+      executionId,
+      workflowId,
+      parentRunId: parent?.runId || null,
+      messageId: chatRunId ? _messageId : null,
+      planned,
+      workflow,
+      workflowName,
+      language,
+      engine
+    });
 
     const inputPreview = input
       ? `Starting: "${input.substring(0, 80)}${input.length > 80 ? '...' : ''}"`
@@ -715,6 +718,7 @@ export default async function workflowRunner(params = {}) {
             // run id the answer endpoint expects.
             { runId: executionId, executionId, chatId }
           );
+          setRunningWorkflowQuestion(chatId, executionId, interaction);
           stream.emit(SSE_V2_EVENTS.INTERACTION_RAISED, { interaction });
           stream.emit(SSE_V2_EVENTS.RUN_PAUSED, {
             reason: 'interaction',
@@ -743,6 +747,7 @@ export default async function workflowRunner(params = {}) {
           chatVisible: shown?.chatVisible !== false
         });
         if (stream) {
+          setRunningWorkflowQuestion(chatId, executionId, event.interaction);
           stream.emit(SSE_V2_EVENTS.INTERACTION_RAISED, { interaction: event.interaction });
           stream.emit(SSE_V2_EVENTS.RUN_PAUSED, {
             reason: 'interaction',
@@ -756,6 +761,7 @@ export default async function workflowRunner(params = {}) {
       if (eventType === 'workflow.resumed' && chatId && isPaused) {
         isPaused = false;
         armTimeout();
+        setRunningWorkflowQuestion(chatId, executionId, null);
         stream?.emit(SSE_V2_EVENTS.RUN_RESUMED, {});
         return;
       }
@@ -766,6 +772,7 @@ export default async function workflowRunner(params = {}) {
           isPaused = false;
           armTimeout();
         }
+        setRunningWorkflowQuestion(chatId, executionId, null);
         stream?.emit(SSE_V2_EVENTS.RUN_RESUMED, {
           ...(event.checkpointId || event.checkpoint?.id
             ? { interactionId: String(event.checkpointId || event.checkpoint?.id) }
@@ -923,6 +930,7 @@ export default async function workflowRunner(params = {}) {
     armTimeout();
   });
 
+  if (chatId) forgetRunningWorkflow(chatId, executionId);
   if (chatId && chatRunId) unbindStreamRun(chatId, chatRunId);
 
   logger.info('Workflow execution finished', {

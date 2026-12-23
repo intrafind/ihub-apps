@@ -291,13 +291,14 @@ While the run runs, **Steps** on its execution page shows each step with its kin
 
 - A **For each** shows one progress row however many items it has, for example **180 of 240 done · 3 failed · 4 running**. Items left out by its limit are counted too.
 - **Show the failed items** lists each failed item with its number, its name (a document's title or file name, when it has one), the step it failed at and why. The list shows up to 100 items and counts the rest.
+- Under each step you see what it does: its searches, the documents and pages it opened, the tools and connected systems it used and its sub-agents. The running step is open; a finished one is one line, which you can open. A step with more than 50 entries shows the newest, and an agent step inside a **For each** shows its 10 newest items. A line tells you when something is left out. Only the person who started the run sees this.
 - The list updates every few seconds while the run runs.
 
 A run on the old node types keeps its own view and shows the **Legacy** label next to its status (see [Legacy workflows](#legacy-workflows)).
 
 In a chat, the list of workflow steps under an answer leaves out the **Start** step of a workflow, and the start and end of an old one. A **For each** shows as one line that counts up.
 
-`GET /api/runs/{runId}/plan` returns the same data: every step has `chatVisible`, and a **For each** that listed its items has `progress`, `failedItems` and `failedItemsMore`.
+`GET /api/runs/{runId}/plan` returns the same data: every step has `chatVisible`, and a **For each** that listed its items has `progress`, `failedItems` and `failedItemsMore`. For the person who started the run, a step that did something also has `activity` (`items`, `more`, `moreRuns`, `waitingMs`).
 
 ### What a step read and returned
 

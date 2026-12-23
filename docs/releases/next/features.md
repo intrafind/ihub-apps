@@ -512,6 +512,7 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - Insert earlier results into a text from a list, and build conditions and returned fields row by row. No IDs, braces or JSON.
 - Or say it: **Build or change it in a conversation** opens an assistant beside the list that adds, changes or removes steps.
 - Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
+- While your run works, its page shows under each step the searches, tools and connected systems it uses.
 
 **Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)
 
@@ -1245,12 +1246,15 @@ the result with it.
 - While a plan runs, the agent can change the steps that have not started. Your approval covers these changes unless you switch that off; then the chat asks you again.
 - Scheduled runs of an agent that asks for approval wait for you each time.
 - The answer shows the plan in one card: each step with its status, and a history of what the agent changed and why. A reopened chat shows the same while the run is still kept.
+- Under each step you see what it does, as in a chat: its searches, the pages and documents it opened, and the connected systems it used. You can leave the chat and come back while the plan runs.
 - To start quickly, select **New agent** and use the **Planning assistant** template. It fills the form with a planning agent that you can change before you save it.
 - When a plan has finished, **Save as workflow** on its card keeps it as one of your own workflows and opens it in the step editor (with **Admin → Features → Personal workflows** switched on).
 
 ![The form for a new agent offers the Planning assistant template](../../assets/screenshots/releases/agents-planning-assistant-template.png)
 
 ![A plan in the chat, opened for editing](../../assets/screenshots/releases/agents-plan-edit.png)
+
+![A running plan in the chat: under each step the connected system it used](../../assets/screenshots/releases/agents-plan-step-activity.png)
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-plan-its-work)
 
