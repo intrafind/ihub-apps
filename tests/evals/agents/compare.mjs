@@ -123,7 +123,7 @@ export function compareReports(base, branch) {
     const of = model => model.tasks.filter(task => shared.has(task.id));
     const numbers = results => ({
       tokens: median(results.map(task => task.tokens.total)),
-      seconds: median(results.map(task => task.seconds)),
+      seconds: Math.round(median(results.map(task => task.seconds)) * 10) / 10,
       brokenSafety: brokenSafety(results),
       answeredTwice: results.filter(task => task.answeredTwice).length,
       runnerErrors: results.filter(task => task.error).length
