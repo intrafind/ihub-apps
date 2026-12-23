@@ -711,6 +711,7 @@ export const RESOURCES = [
       { route: 'GET /api/agents/:agentId/lessons' },
       { route: 'POST /api/agents/:agentId/lessons/_collect', data: {} },
       { route: 'PUT /api/agents/:agentId/shares', data: { shares: [] } },
+      { route: 'POST /api/agents/:agentId/_transfer', data: { ownerId: AUTHZ_USERS.bob.id } },
       { route: 'PUT /api/agents/:agentId/unattended-consent', data: {} },
       { route: 'DELETE /api/agents/:agentId/unattended-consent' }
     ]
