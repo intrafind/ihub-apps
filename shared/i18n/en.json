@@ -14608,7 +14608,19 @@
     "zoomOut": "Zoom out",
     "highlight": "Highlight",
     "allPassages": "All",
-    "loadFailed": "Could not load the document: {{error}}"
+    "extractedText": "Extracted text",
+    "unavailable": {
+      "title": "No preview available",
+      "tooLarge": "The document is too large for a preview.",
+      "unsupported": "There is no preview for this file type.",
+      "noAccess": "You may not open this document, or its source system needs a sign-in.",
+      "notFound": "The document was not found. It may have been moved or deleted.",
+      "temporary": "The preview is not available right now.",
+      "failed": "The preview could not be created.",
+      "showingText": "You see the extracted text instead.",
+      "retry": "Try again",
+      "openOriginal": "Open original"
+    }
   },
   "searchSummary": {
     "searchedFor": "Searched for",
@@ -17422,7 +17434,6 @@
     "viewMode": "View",
     "copyAsMarkdown": "Copy as Markdown",
     "copyMenu": "More copy and download options",
-    "downloadOriginal": "Download original",
     "downloadZip": "Download .zip",
     "emptyFiles": "No files yet. Files the assistant creates or you upload appear here.",
     "emptySources": "No sources yet. Documents an answer cites appear here.",
@@ -17434,7 +17445,6 @@
     "openInSourceSystem": "Open in source system",
     "passagePosition": "Passage {{current}}/{{total}}",
     "passages": "Passages",
-    "previewFailed": "Couldn't load preview",
     "quoted": "Quoted in the message box",
     "regionLabel": "Workspace: {{title}}",
     "resize": "Resize workspace",
