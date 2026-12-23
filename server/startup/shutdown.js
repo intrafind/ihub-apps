@@ -50,6 +50,13 @@ export async function shutdown() {
   } catch {
     // Audit flush failures are logged within the service
   }
+  // The entries of agents' changes still being written.
+  try {
+    const { settleAgentToolCallRecords } = await import('../services/run/runAudit.js');
+    await settleAgentToolCallRecords();
+  } catch {
+    // A failed write is logged and counted where it happened
+  }
   // Stop the retention sweeps before storage goes away, so a tick cannot
   // start against a provider that is being torn down.
   stopChatRetentionSweep();

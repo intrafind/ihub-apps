@@ -36,6 +36,7 @@ import { addUsage, normalizeUsage } from './llmUsage.js';
 import { repairToolArguments, applyParameterDefaults, matchTool } from './toolArgs.js';
 import { classifyToolResult } from './toolClassify.js';
 import { isCitationProducing } from '../tools/toolCategory.js';
+import { auditAgentToolCall } from '../run/runAudit.js';
 import { activityOriginOf, startedDisplayOf } from '../../utils/toolDisplay.js';
 import { extractToolOutcome, extractToolSources, finalizeSourceFrame } from '../sources/index.js';
 import { runToolCallScope } from '../sources/toolCallScope.js';
@@ -210,6 +211,30 @@ function seamsMayTakeOver(seams, ctx, item) {
       return true;
     }
   });
+}
+
+/** Codes of a failure after which nobody knows whether the call took effect. */
+const TIMEOUT_CODES = new Set(['TIMEOUT', 'ETIMEDOUT', 'ESOCKETTIMEDOUT', 'TOOL_TIMEOUT']);
+
+/** What the record of an agent's changes says of a call a seam took over. */
+function takenOverChange(handled, info) {
+  if (handled.terminate?.finishReason === 'approval') return { result: 'held' };
+  if (handled.execution === 'passthrough' && !handled.refusal) {
+    return {
+      result: handled.terminate?.status === 'error' ? 'failed' : 'succeeded',
+      allowedBy: info.allowedBy ?? 'not_needed'
+    };
+  }
+  return { result: 'refused' };
+}
+
+/** What it says of a call that returned: a refusal by the tool runner never ran. */
+function endedChange(failure, failed, { allowedBy }) {
+  if (failure?.name === 'ToolCallRefusedError') return { result: 'refused', allowedBy: null };
+  if (failure && (failure.name === 'TimeoutError' || TIMEOUT_CODES.has(failure.code))) {
+    return { result: 'unknown', allowedBy };
+  }
+  return { result: failed ? 'failed' : 'succeeded', allowedBy };
 }
 
 /**
@@ -1605,13 +1630,26 @@ export class AgentLoop {
       callId: item?.call?.id,
       origin: activityOriginOf(item?.toolDef)
     });
+    // What came of the call, filled in as it goes, for the record of what an
+    // agent changed.
+    const change = { result: null, allowedBy: null };
     try {
-      return await span.run(() => this._executeOneTraced(ctx, item, opts, span));
+      return await span.run(() => this._executeOneTraced(ctx, item, opts, span, change));
     } catch (error) {
       span.fail(error);
       throw error;
     } finally {
       span.end();
+      if (change.result) {
+        auditAgentToolCall({
+          run: ctx.meta?.run ?? null,
+          refs: ctx.refs,
+          runId: ctx.runId,
+          toolDef: item.toolDef,
+          toolId,
+          ...change
+        });
+      }
     }
   }
 
@@ -1624,7 +1662,8 @@ export class AgentLoop {
     ctx,
     item,
     { seams, iteration, groupIndex, groupSize = 1, toolExecution, resumed = false },
-    span
+    span,
+    change
   ) {
     const { call, toolDef, argsRepaired, position } = item;
     // A guardrail may put placeholders into the arguments (`preTool`): the
@@ -1691,6 +1730,7 @@ export class AgentLoop {
     args = info.args;
     const masked = info.argsMasked === true ? { argsMasked: true } : {};
     if (handled) {
+      if (toolDef) Object.assign(change, takenOverChange(handled, info));
       const handledCallId = call.id || `${call.index}`;
       this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_CALL, {
         step: iteration,
@@ -1857,6 +1897,8 @@ export class AgentLoop {
           // The call is about to run; for a call that may change something,
           // the ledger holds it.
           killPoint('after-tool-start');
+          // Until it returns, nobody knows whether it took effect.
+          Object.assign(change, { result: 'unknown', allowedBy: info.allowedBy ?? 'not_needed' });
           rawResult = await raceAbort(
             () =>
               runToolCallScope(
@@ -1950,6 +1992,7 @@ export class AgentLoop {
     const callFailed =
       !!failure || classifyToolResult(message).failed || isFailedResult(message.content);
     if (callFailed && call.id) ctx.compaction?.failedCallIds.add(call.id);
+    if (change.result) Object.assign(change, endedChange(failure, callFailed, change));
     const bound = await this._boundToolMessage(ctx, message, { call, toolId, iteration });
     const outcome = {
       rawResult,

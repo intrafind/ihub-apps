@@ -40,6 +40,8 @@
  * a snapshot of the publisher, whom the nightly pass runs as when the agent has
  * no identity of its own.
  *
+ * What an agent changed (`…/{agentId}/changes`) is in `routes/admin/agentChanges.js`.
+ *
  * @module routes/admin/agentDefinitions
  */
 import { z } from 'zod';

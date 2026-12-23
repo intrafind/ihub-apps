@@ -959,9 +959,13 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     const allowedTools = new Set((task.allowedTools || []).map(entry => entry.toolId));
     if (continuation?.approvedToolId) allowedTools.add(continuation.approvedToolId);
     for (const id of run.approvedTools || []) allowedTools.add(id);
+    const approvedTools = new Set(
+      [...allowedTools].filter(id => !task.allowedTools?.some(entry => entry.toolId === id))
+    );
     const integrationIssues = [];
     const { approvalGate, seams } = scheduledRunSeams({
       allowedTools,
+      approvedTools,
       onIntegrationIssue: issue => integrationIssues.push(issue),
       raiseApproval: async (info, ctx) => {
         const expiresAt = new Date(now() + settings.approvalTimeoutHours * 3_600_000).toISOString();
@@ -1151,9 +1155,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
           watched,
           continuation: null,
           continuations: (run.continuations || 0) + 1,
-          approvedTools: [...allowedTools].filter(
-            id => !task.allowedTools?.some(a => a.toolId === id)
-          ),
+          approvedTools: [...approvedTools],
           approval: {
             interactionId: interaction.id,
             ledgerRunId,

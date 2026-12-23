@@ -550,6 +550,45 @@ permission **Provide agents** can pause provided agents.
 
 Both return 204. Each pause and resume is in **Admin → Audit log**, with the reason.
 
+### See what an agent changed
+
+iHub keeps a record of every action of an agent that may have changed something, such as a comment
+in a ticket system or a sent message. The record stays when the chat or the agent is deleted. Only
+administrators can read it.
+
+1. Open **Admin → Agents** and select **What it changed** next to the agent.
+2. Narrow the record by days, system or result.
+3. To keep a copy, select **Export CSV**. The file has the entries the filters leave.
+
+![The record of what an agent changed](assets/screenshots/agents-changes.png)
+
+| Column | What it says |
+| --- | --- |
+| **When** | The time the action ended |
+| **Action** | The name of the action and the connected system |
+| **Result** | **Done**, **Failed**, **Waiting for approval**, **Not allowed**, or **Not known**, for example after a timeout or a restart |
+| **Allowed by** | A person, an approval rule, the permission to act without asking, or **No approval needed** |
+| **On behalf of** | The person whose rights the agent used, or **The agent itself** |
+| **Run** | What started the run, and its id |
+
+- **What is recorded:** actions that write or delete, and actions iHub cannot tell from them. A
+  system that only claims an action is harmless is not trusted. Sub-agents and workflow steps of the
+  agent are included. Actions that only read are not recorded.
+- **What is never recorded:** what was written or sent, what the system returned, and titles or file
+  names.
+- **An action that waits for approval** gets its own entry. When somebody approves it later, the
+  action itself is a second entry.
+- **How long:** 12 months. Change it under **Admin → Platform → Limits & retention**
+  (`agents.changeRetentionDays`; `0` keeps the record forever).
+- **When a person is deleted,** their entries stay and show **Deleted person**.
+
+The record also exists for personal agents and for deleted ones, through the API:
+
+| Call | Returns |
+| --- | --- |
+| `GET /api/admin/agents/{agentId}/changes` | A page of entries, newest first. Filters: `from`, `to`, `integration`, `result` |
+| `GET /api/admin/agents/{agentId}/changes/_export` | The same entries as CSV, at most 100,000 |
+
 ### Let a provided agent run as its own identity
 
 You can let the scheduled tasks of a provided agent run as the agent itself, not as a person. Then

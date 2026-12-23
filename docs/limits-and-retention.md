@@ -55,6 +55,7 @@ disk, "no limit" and "keep forever" are `0` for most keys and a missing key for 
 | Retention | Scheduled task runs | `scheduledTasks.runRetentionDays` | 90 days |
 | Retention | Projects, counted from the last change | `projects.retentionDays` | keep forever |
 | Retention | Run log | `runLog.retentionDays` | 90 days |
+| Retention | What agents changed | `agents.changeRetentionDays` | 365 days |
 | Retention | Longest a group may keep | `chats.groupRetentionMaxDays` | no limit |
 | Runs | Time limit of an answer, tool rounds per answer | `runs.interactive.*` | 60 minutes, 50 |
 | Runs | Scheduled runs at the same time, per person, longest run | `runs.unattended.*` | 4, 1, 30 minutes |

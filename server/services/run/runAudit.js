@@ -11,11 +11,17 @@
  * caller: the audit log swallows its own errors. Each refusal also counts as
  * `access_refused` on `ihub.security.events`.
  *
+ * What the tool calls of agents changed goes to a record of its own
+ * ({@link auditAgentToolCall}, `agents/agentChanges.js`), not to the audit log:
+ * it is kept per agent and for its own period.
+ *
  * @module services/run/runAudit
  */
 
 import { logAudit } from '../AuditLogService.js';
-import { recordSecurityEvent } from '../../telemetry/metrics.js';
+import logger from '../../utils/logger.js';
+import { recordAgentChangeEntry, recordSecurityEvent } from '../../telemetry/metrics.js';
+import { runAgentIdOf } from '../agents/runAgentRef.js';
 
 /**
  * The audit source of a call, by the caller that made it: a person's chat,
@@ -206,4 +212,149 @@ export function auditToolPolicyDecision({
       ...(runOrigin ? { runOrigin } : {})
     }
   });
+}
+
+/** The entries of {@link auditAgentToolCall} still being written. */
+const pendingRecords = new Set();
+
+/** Tools of the loop itself, which reach nothing outside the run. */
+const isLoopTool = toolDef =>
+  toolDef?.interactive === true ||
+  toolDef?.isCompactionRecall === true ||
+  toolDef?.isToolSearch === true;
+
+/** The connected system a tool belongs to, by id and name; null for a tool of iHub. */
+function integrationOf(toolDef, label) {
+  const id = toolDef?._integration?.instanceId || toolDef?._mcp?.serverId || toolDef?._a2a?.agentId;
+  return id ? { id: String(id), name: label || String(id) } : null;
+}
+
+/** The workflow run a step's call belongs to, from the chat id its refs carry. */
+function workflowRunIdOf(refs) {
+  const chatId = typeof refs?.chatId === 'string' ? refs.chatId : '';
+  return chatId.startsWith('workflow:') ? chatId.slice('workflow:'.length) : null;
+}
+
+/** The agent a workflow run belongs to, from its stored refs. */
+async function agentOfWorkflowRun(runId) {
+  const { getRunSummaryRepository } = await import('../runtime/RunSummaryRepository.js');
+  return runAgentIdOf((await getRunSummaryRepository().get(runId))?.refs || {});
+}
+
+async function writeAgentChange({
+  agentId: known,
+  workflowRunId,
+  run,
+  runId,
+  parentRunId,
+  toolDef,
+  toolId,
+  call
+}) {
+  const agentId = known || (await agentOfWorkflowRun(workflowRunId));
+  if (!agentId) return;
+  const [
+    { appendAgentChange },
+    { getAgentRepository },
+    { isIdentityOfAgent },
+    { trustOfTool },
+    { toolDisplayOf }
+  ] = await Promise.all([
+    import('../agents/agentChanges.js'),
+    import('../agents/AgentRepository.js'),
+    import('../agents/runAgent.js'),
+    import('./seams/taintGate.js'),
+    import('../../utils/toolDisplay.js')
+  ]);
+  const sideEffect = toolDef ? (await trustOfTool(toolDef)).sideEffect : 'unknown';
+  if (sideEffect === 'read') return;
+  // The name now: the agent may be renamed or deleted later. Without it the
+  // entry still names the agent by id.
+  const agent = await getAgentRepository()
+    .get(agentId)
+    .catch(() => null);
+  const display = toolDisplayOf(toolDef);
+  const principalId = run?.principal?.id ? String(run.principal.id) : null;
+  const ownIdentity =
+    run?.principal?.agentIdentity?.agentId === agentId || isIdentityOfAgent(principalId, agentId);
+  await appendAgentChange({
+    ...call,
+    agentId,
+    agentVersion: run?.agentVersion ?? null,
+    agentName: agent?.content?.name || null,
+    actsAs: ownIdentity ? 'agent' : 'person',
+    personId: ownIdentity ? null : principalId,
+    integration: integrationOf(toolDef, display.integration),
+    tool: { id: toolId, name: display.title || toolId },
+    sideEffect,
+    runId: runId ?? null,
+    parentRunId: parentRunId ?? null,
+    origin: run?.origin ?? null
+  });
+  recordAgentChangeEntry('recorded');
+}
+
+/**
+ * Record a tool call of an agent's run that may have changed something, once
+ * it ended: the one place the agent loop, a workflow's Action step and a
+ * stopped run write the change record through (`agents/agentChanges.js`).
+ *
+ * A call of a run without an agent, a trusted read and a tool of the loop
+ * itself are not recorded. The entry says what ran where, for whom, who
+ * allowed it and what came of it; the arguments and the result are not taken
+ * here, so they cannot reach it.
+ *
+ * Returns at once and never throws: a write that fails is logged and counted
+ * (`ihub.agent.changes`), and the run goes on.
+ *
+ * @param {Object} params
+ * @param {Readonly<Object>|null} params.run - The run context: agent, version, principal, origin
+ * @param {Object|null} [params.refs] - The refs of the run, for a run whose context names no agent:
+ *   a step of a workflow (`chatId: 'workflow:<runId>'`) belongs to the agent of that run
+ * @param {string|null} [params.runId] - Default the context's
+ * @param {Object|null} params.toolDef - null when it is not known any more (after a restart)
+ * @param {string} params.toolId
+ * @param {string|null} [params.allowedBy] - Of `CHANGE_ALLOWED_BY`; none for a call that did not run
+ * @param {string} params.result - Of `CHANGE_RESULTS`
+ * @returns {void}
+ */
+export function auditAgentToolCall({
+  run,
+  refs = null,
+  runId = run?.runId,
+  toolDef,
+  toolId,
+  allowedBy = null,
+  result
+}) {
+  const agentId = runAgentIdOf({ agentId: run?.agentId }) || runAgentIdOf(refs || {});
+  const workflowRunId = agentId ? null : workflowRunIdOf(refs);
+  if ((!agentId && !workflowRunId) || isLoopTool(toolDef)) return;
+  const record = writeAgentChange({
+    agentId,
+    workflowRunId,
+    run,
+    runId,
+    parentRunId: run?.parentRunId,
+    toolDef,
+    toolId: String(toolId || toolDef?.id || ''),
+    call: { allowedBy, result, at: new Date().toISOString() }
+  })
+    .catch(error => {
+      recordAgentChangeEntry('failed');
+      logger.error('A change of an agent could not be recorded', {
+        component: 'RunAudit',
+        agentId,
+        runId,
+        toolId: toolDef?.id,
+        error: error?.code || error?.name
+      });
+    })
+    .finally(() => pendingRecords.delete(record));
+  pendingRecords.add(record);
+}
+
+/** Wait until every entry handed to {@link auditAgentToolCall} is written or failed. */
+export async function settleAgentToolCallRecords() {
+  while (pendingRecords.size > 0) await Promise.all([...pendingRecords]);
 }

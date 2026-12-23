@@ -49,6 +49,7 @@
  *
  * @module services/workflow/v2/engine
  */
+import { auditAgentToolCall } from '../../run/runAudit.js';
 import { v4 as uuidv4 } from 'uuid';
 import { RUN_LOG_EVENTS } from '../../../../shared/runEvents.js';
 import { actionTracker } from '../../../actionTracker.js';
@@ -1542,6 +1543,7 @@ export class WorkflowEngineV2 {
     if (reopen) await this._reopenLedgerRun(executionId, null);
     const ctx = this._contextOf(executionId, { epoch: latest?.epoch ?? 0 });
     ctx.steps = written.steps;
+    this._auditUnknown(ctx, unknown);
     await this._needsAttention(ctx, await this.stateManager.get(executionId), unknown);
     return true;
   }
@@ -1575,6 +1577,7 @@ export class WorkflowEngineV2 {
     const { steps, unknown } = recoverSteps(record.definition, ctx.steps);
     await this._saveSteps(ctx, steps, { currentNodes: [] });
     if (unknown.length === 0) return null;
+    this._auditUnknown(ctx, unknown);
     await this._needsAttention(ctx, await this.stateManager.get(ctx.executionId), unknown);
     return outcomeOfState(await this.stateManager.get(ctx.executionId));
   }
@@ -2757,6 +2760,26 @@ export class WorkflowEngineV2 {
     });
     await this._cancelOpenQuestions(executionId, 'run_cancelled');
     if (state.job === true) await this._cancelJob(executionId);
+  }
+
+  /**
+   * The steps a stopped server left without an outcome, in the record of what
+   * an agent changed: whether they took effect is not known.
+   * @private
+   */
+  _auditUnknown(ctx, needs) {
+    const { executionId } = ctx;
+    const principal = ctx.principal ?? this.principals.get(executionId) ?? null;
+    for (const { toolId } of needs) {
+      auditAgentToolCall({
+        run: principal ? { principal } : null,
+        refs: { chatId: `workflow:${executionId}` },
+        runId: executionId,
+        toolDef: null,
+        toolId,
+        result: 'unknown'
+      });
+    }
   }
 
   /**

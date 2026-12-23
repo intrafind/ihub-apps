@@ -143,6 +143,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what a completion of an agent's per-person chat index came to: closed set, see
   // AGENT_CHAT_INDEX_OUTCOMES
   'ihub.agent_chat_index.outcome',
+  // whether an entry of the change record of agents was written: closed set, see
+  // AGENT_CHANGE_OUTCOMES
+  'ihub.agent_change.outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
   'ui.theme_source',
@@ -357,6 +360,7 @@ let taskWebhookCallsCounter = null;
 let agentLearningPassesCounter = null;
 let agentLearningDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
+let agentChangesCounter = null;
 let agentChatIndexDurationHistogram = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
@@ -1967,6 +1971,11 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });
+  agentChangesCounter = meter.createCounter('ihub.agent.changes', {
+    description:
+      'Entries of the change record of agents, by whether they were written (per process: sum across workers)',
+    unit: '{entry}'
+  });
   agentChatIndexCompletionsCounter = meter.createCounter('ihub.agent.chat_index.completions', {
     description:
       'Completions of the per-person copy of an agent chat index, by outcome (per process: sum across workers)',
@@ -3099,6 +3108,23 @@ export function recordAgentChatIndexCompletion(outcome, seconds) {
       agentChatIndexDurationHistogram.record(seconds, labels)
     );
   }
+}
+
+/** Whether an entry of the change record was written (`ihub.agent_change.outcome`). */
+export const AGENT_CHANGE_OUTCOMES = Object.freeze(['recorded', 'failed']);
+const AGENT_CHANGE_OUTCOME_SET = new Set(AGENT_CHANGE_OUTCOMES);
+
+/**
+ * One entry of the change record of agents (`ihub.agent.changes`). A `failed`
+ * one is a change an admin will not find: which agent and tool is in the log.
+ *
+ * @param {string} outcome - One of {@link AGENT_CHANGE_OUTCOMES}.
+ */
+export function recordAgentChangeEntry(outcome) {
+  if (!agentChangesCounter || !AGENT_CHANGE_OUTCOME_SET.has(outcome)) return;
+  safely('agent change entry', () =>
+    agentChangesCounter.add(1, { 'ihub.agent_change.outcome': outcome })
+  );
 }
 
 /** The stages of `ihub.guardrail.*`. */

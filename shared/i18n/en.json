@@ -10857,7 +10857,9 @@
         "autonomousMaxContinuations": "New runs per goal",
         "autonomousMaxContinuationsHint": "When a run reaches a limit with its goal open, the agent goes on in a new run, this many times. 0: it stops.",
         "groupMax": "Longest a group may keep",
-        "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever."
+        "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever.",
+        "agentChanges": "What agents changed",
+        "agentChangesHint": "Which agent changed something in a connected system, when, for whom and who allowed it. It stays when the chat or the agent is deleted."
       },
       "cleanupOff": {
         "turnsOn": "Cleanup is off on this installation, so nothing is deleted yet. Saving a period turns it on.",
@@ -11589,7 +11591,8 @@
         "chats_other": "The chats of {{count}} people stay in their chat history.",
         "tasks_one": "{{count}} scheduled task that runs as this agent is paused.",
         "tasks_other": "{{count}} scheduled tasks that run as this agent are paused.",
-        "confirm": "Delete agent"
+        "confirm": "Delete agent",
+        "changes": "The record of what it changed in connected systems stays."
       },
       "ownIdentity_one": "Runs as its own identity · 1 reader",
       "ownIdentity_other": "Runs as its own identity · {{count}} readers",
@@ -11889,6 +11892,73 @@
       "notificationsIndex": "Notifications",
       "statesIndex": "Read and dismissed states",
       "indexNamesHelp": "Leave empty for iFinder's names. Change them only if your iFinder uses other ones."
+    },
+    "agentChanges": {
+      "open": "What it changed",
+      "openNamed": "What {{name}} changed",
+      "title": "What {{name}} changed",
+      "titleUnnamed": "What this agent changed",
+      "intro": "Every action of this agent that may have changed something, newest first. The record says what happened, never what was written or sent. It stays when the chat or the agent is deleted.",
+      "deleted": "Deleted",
+      "loadError": "The record could not be loaded",
+      "runs": "Runs of this agent",
+      "export": "Export CSV",
+      "exporting": "Exporting…",
+      "exportFailed": "The record could not be exported.",
+      "exportTruncated": "The file holds the newest 100,000 entries. Choose fewer days for the rest.",
+      "empty": "This agent has changed nothing yet.",
+      "emptyText": "Actions that only read are not recorded.",
+      "emptyFiltered": "No entry matches the filters.",
+      "filters": {
+        "label": "Filter the record",
+        "from": "From",
+        "to": "To",
+        "integration": "System",
+        "allIntegrations": "All systems",
+        "result": "Result",
+        "allResults": "All results",
+        "clear": "Clear filters"
+      },
+      "columns": {
+        "when": "When",
+        "action": "Action",
+        "for": "On behalf of",
+        "allowedBy": "Allowed by",
+        "result": "Result",
+        "run": "Run"
+      },
+      "ihub": "iHub",
+      "agentItself": "The agent itself",
+      "deletedPerson": "Deleted person",
+      "effect": {
+        "destructive": "Can delete or overwrite",
+        "unknown": "Not known if it changes anything"
+      },
+      "allowed": {
+        "approved": "A person approved it",
+        "rule": "An approval rule",
+        "without_asking": "Allowed to act without asking",
+        "not_needed": "No approval needed",
+        "none": "Nobody",
+        "notYet": "Nobody yet"
+      },
+      "results": {
+        "succeeded": "Done",
+        "failed": "Failed",
+        "held": "Waiting for approval",
+        "refused": "Not allowed",
+        "unknown": "Not known"
+      },
+      "origins": {
+        "person": "Asked by a person",
+        "schedule": "Scheduled task",
+        "webhook": "Webhook",
+        "followup": "Planned follow-up",
+        "child_report": "Report of a sub-agent",
+        "handoff": "Handed over chat"
+      },
+      "shown_one": "{{count}} entry on this page",
+      "shown_other": "{{count}} entries on this page"
     }
   },
   "cloudStorage": {

@@ -921,6 +921,8 @@ export const platformConfigSchema = z
       .object({
         maxAgentsPerUser: z.number().int().min(0).optional(),
         maxVersions: z.number().int().min(0).optional(),
+        // Days the record of what agents changed is kept (0: forever).
+        changeRetentionDays: z.number().int().min(0).optional(),
         // Tokens an agent's own identity may use across all models, per window
         // (-1: unlimited), unless the admin sets its own on the agent.
         identityUsageLimits: z

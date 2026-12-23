@@ -468,6 +468,9 @@ Workflows:
   `ihub.agent_learning.trigger` (`schedule`, `owner`, `other`); `ihub.agent.learning.duration`
   (seconds) with the same labels. Each pass has the span `agent_learning.pass`, a root span for
   the daily job. No agent, person or lesson text is a label or attribute.
+- `ihub.agent.changes` - entries of the record of what agents changed, by
+  `ihub.agent_change.outcome` (`recorded`, `failed` = the entry could not be written; the run goes
+  on). Alert on `failed`: the record has a gap then. No agent, person, tool or system is a label.
 - `ihub.agent.chat_index.completions` - completions of the per-person copy of an agent's chat
   list, by `ihub.agent_chat_index.outcome` (`completed`, `incomplete`: a document was unreadable
   or a copy failed meanwhile, so lists keep reading the whole index; `failed`, `other`);
