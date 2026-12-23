@@ -411,6 +411,21 @@ A guardrail can now find names, addresses, organisations and dates of birth that
 
 **Learn more:** [Content Guardrails](../../guardrails.md#find-names-and-addresses-with-an-entity-model)
 
+## Find Names and Addresses While a Message Is Typed
+
+**For:** admins · **Available:** as a preview, after you switch on **Admin → Features → Find names in the browser**
+
+People now see names and addresses in their message before they send it, and can send placeholders instead. A small entity model does this in the browser: the text is not sent anywhere for the check.
+
+- Install **newmean PII small** under **Admin → Models**. Then tick **Also find names and addresses in the browser** in a guardrail. Start in test mode, which only counts.
+- Each browser downloads about 11 MB once, from your iHub. Weak devices skip the model and use only the patterns.
+- In the German and English sample texts it found all names and addresses. Of what it found, 96 % and 97 % was right.
+- **Usage Reports → Safety** counts how often the model loaded, failed or was skipped.
+
+![The line "Looks like: 1 name and 1 address" under a message that is being typed](../../assets/screenshots/releases/guardrail-browser-names.png)
+
+**Learn more:** [Names and addresses in the browser](../../guardrails.md#names-and-addresses-in-the-browser)
+
 
 ## Measure a Guardrail Before It Warns or Blocks
 
