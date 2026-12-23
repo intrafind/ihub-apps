@@ -400,7 +400,7 @@ values it would send, and says that the run read content from outside.
 
 - **Approve** runs the action once, with exactly the values you saw. If the agent then wants to send
   something else, it asks again.
-- **Reject** tells the agent it may not do it, and the run goes on without it.
+- **Reject** stops the run: it is cancelled, and nothing more of it runs.
 - The task's **Always allow for this task** does not apply to such a step, and the question does not
   offer it.
 
