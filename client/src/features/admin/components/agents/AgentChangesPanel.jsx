@@ -305,7 +305,19 @@ export default function AgentChangesPanel({ agentId, onAgent }) {
   );
 }
 
-/** The filters that are set, as the API names them. */
-function filterParams(filters) {
-  return Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
+/** The filters that are set, as the API names them: the days as times, in the reader's zone. */
+function filterParams({ from, to, ...filters }) {
+  return Object.fromEntries(
+    Object.entries({
+      ...filters,
+      from: timeOfDay(from, '00:00:00.000'),
+      to: timeOfDay(to, '23:59:59.999')
+    }).filter(([, value]) => value)
+  );
+}
+
+/** A time of a local day (`YYYY-MM-DD`) as an ISO time; empty for no or a wrong day. */
+function timeOfDay(day, time) {
+  const at = day ? new Date(`${day}T${time}`) : null;
+  return at && !Number.isNaN(at.getTime()) ? at.toISOString() : '';
 }

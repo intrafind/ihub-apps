@@ -615,6 +615,9 @@ The record also exists for personal agents and for deleted ones, through the API
 | `GET /api/admin/agents/{agentId}/changes` | A page of entries, newest first. Filters: `from`, `to`, `integration`, `result` |
 | `GET /api/admin/agents/{agentId}/changes/_export` | The same entries as CSV, at most 100,000 |
 
+`from` and `to` take a day in UTC (`2026-12-01`) or a time with its zone
+(`2026-12-01T00:00:00+01:00`). The page uses the days of your own time zone.
+
 ### Let a provided agent run as its own identity
 
 You can let the scheduled tasks of a provided agent run as the agent itself, not as a person. Then

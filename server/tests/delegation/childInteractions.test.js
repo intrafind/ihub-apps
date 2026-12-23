@@ -181,11 +181,13 @@ test('a read tool in mode always is asked for even when the parent chat allowed 
     deps
   );
   assert.equal(seam.mayTakeOver({}, approvalInfo('call-c')), true);
-  const pending = seam.preTool({ iteration: 0, messages: [] }, approvalInfo('call-c'));
+  const info = approvalInfo('call-c');
+  const pending = seam.preTool({ iteration: 0, messages: [] }, info);
   await until(() => frames.some(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED));
   const { interaction } = frames.find(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED).data;
   await interactionService.answer(interaction.id, { decision: 'approve' }, { channel: 'chat' });
   assert.equal(await pending, null);
+  assert.equal(info.allowedBy, 'approved', 'the change record says a person allowed it');
   await interactionService.stop();
 });
 
@@ -196,11 +198,10 @@ test('a tool that needs no approval is not asked for', async () => {
     deps
   );
   const tool = { id: 'calc', name: 'Calculator', sideEffect: 'read', approval: 'never' };
-  const result = await seam.preTool(
-    { iteration: 0, messages: [] },
-    { toolDef: tool, toolId: 'calc', name: 'calc', args: {}, call: { id: 'c' } }
-  );
+  const info = { toolDef: tool, toolId: 'calc', name: 'calc', args: {}, call: { id: 'c' } };
+  const result = await seam.preTool({ iteration: 0, messages: [] }, info);
   assert.equal(result, null);
+  assert.equal(info.allowedBy, 'not_needed');
   assert.equal(frames.length, 0);
   await interactionService.stop();
 });
