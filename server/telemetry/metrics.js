@@ -134,6 +134,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.workflow.trigger_kind',
   'ihub.workflow.trigger_outcome',
   'ihub.workflow.webhook_rejection',
+  // what a look into a mailbox for new mail came to: closed set, see WORKFLOW_MAIL_CHECK_OUTCOMES
+  'ihub.workflow.mail_check_outcome',
   // what came of a call of a scheduled task's webhook: closed set, see TASK_WEBHOOK_OUTCOMES
   'ihub.task_webhook.outcome',
   // what a pass of an agent's learning job came to, and what started it: closed sets,
@@ -352,6 +354,7 @@ let projectItemsLinkedCounter = null;
 let projectItemsUnreadableCounter = null;
 let workflowInputSourcesCounter = null;
 let workflowTriggerFiresCounter = null;
+let workflowMailCheckHistogram = null;
 let workflowWebhookRejectionsCounter = null;
 let taskWebhookCallsCounter = null;
 let agentLearningPassesCounter = null;
@@ -1947,6 +1950,11 @@ function initializeOperationsInstruments(meter) {
       'Workflow triggers that came due or were called, by kind and outcome (per process: sum across workers)',
     unit: '{fire}'
   });
+  workflowMailCheckHistogram = meter.createHistogram('ihub.workflow.mail_check.duration', {
+    description:
+      'Looks into a mailbox for new mail that starts a workflow, by outcome (per process: sum across workers)',
+    unit: 's'
+  });
   workflowWebhookRejectionsCounter = meter.createCounter('ihub.workflow.webhook.rejections', {
     description:
       'Calls of a workflow webhook that started nothing, by reason (per process: sum across workers)',
@@ -2929,7 +2937,7 @@ function attachUiThemeObserver() {
 }
 
 /** What started a run without a person (`ihub.workflow.trigger_kind`); else `other`. */
-export const WORKFLOW_TRIGGER_KINDS = Object.freeze(['schedule', 'webhook', 'other']);
+export const WORKFLOW_TRIGGER_KINDS = Object.freeze(['schedule', 'webhook', 'mail', 'other']);
 const WORKFLOW_TRIGGER_KIND_SET = new Set(WORKFLOW_TRIGGER_KINDS);
 
 /**
@@ -2947,6 +2955,38 @@ export const WORKFLOW_TRIGGER_OUTCOMES = Object.freeze([
   'failed'
 ]);
 const WORKFLOW_TRIGGER_OUTCOME_SET = new Set(WORKFLOW_TRIGGER_OUTCOMES);
+
+/**
+ * What a look into a mailbox came to (`ihub.workflow.mail_check_outcome`); else `unavailable`.
+ * `skipped`: the trigger or unattended runs are paused, or the trigger is gone.
+ */
+export const WORKFLOW_MAIL_CHECK_OUTCOMES = Object.freeze([
+  'ok',
+  'skipped',
+  'not_connected',
+  'no_access',
+  'unavailable'
+]);
+const WORKFLOW_MAIL_CHECK_OUTCOME_SET = new Set(WORKFLOW_MAIL_CHECK_OUTCOMES);
+
+/**
+ * One look into a mailbox for new mail (`ihub.workflow.mail_check.duration`).
+ * The outcome only: no mailbox, workflow, trigger or owner.
+ *
+ * @param {{outcome: string, seconds: number}} check
+ */
+export function recordWorkflowMailCheck({ outcome, seconds } = {}) {
+  if (!workflowMailCheckHistogram) return;
+  safely('workflow mail check', () =>
+    workflowMailCheckHistogram.record(seconds, {
+      'ihub.workflow.mail_check_outcome': inSet(
+        outcome,
+        WORKFLOW_MAIL_CHECK_OUTCOME_SET,
+        'unavailable'
+      )
+    })
+  );
+}
 
 /** Why a webhook call started nothing (`ihub.workflow.webhook_rejection`); else `other`. */
 export const WEBHOOK_REJECTION_REASONS = Object.freeze([

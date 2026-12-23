@@ -21,6 +21,12 @@ const PAUSE_LABELS = Object.freeze({
   changed_by_editor: 'Paused: steps changed by someone else'
 });
 
+const MAIL_PROBLEM_LABELS = Object.freeze({
+  not_connected: 'Outlook Mail has to be connected again',
+  no_access: 'No access to the mailbox',
+  unavailable: 'The mailbox could not be reached last time'
+});
+
 const OUTCOME_LABELS = Object.freeze({
   started: 'Started',
   held: 'Held',
@@ -41,7 +47,7 @@ function formatWhen(iso, language) {
 const rowId = row => `${row.workflowId}/${row.triggerId}`;
 
 /**
- * Every schedule and webhook that starts a workflow without a person: of the
+ * Every schedule, webhook and mailbox that starts a workflow without a person: of the
  * workflow files and of personal workflows. Shows whom each runs as, when it
  * runs next, what came of its last fire and whether it is paused and why, and
  * lets an admin pause and resume it.
@@ -125,6 +131,23 @@ function WorkflowTriggersPanel() {
             {!row.hasSecret && (
               <span className="block text-xs text-warning">
                 {t('admin.workflowTriggers.noSecret', 'No secret: every call is refused')}
+              </span>
+            )}
+          </span>
+        ) : row.kind === 'mail' ? (
+          <span>
+            {t('admin.workflowTriggers.mail', 'When a new mail arrives')}
+            <span className="block text-xs text-fg-muted">
+              {row.mailbox === 'me'
+                ? t('admin.workflowTriggers.ownMailbox', 'Own mailbox')
+                : row.mailbox}
+            </span>
+            {row.mailProblem && (
+              <span className="block text-xs text-warning">
+                {t(
+                  `admin.workflowTriggers.mailProblem.${row.mailProblem}`,
+                  MAIL_PROBLEM_LABELS[row.mailProblem] || MAIL_PROBLEM_LABELS.unavailable
+                )}
               </span>
             )}
           </span>
@@ -238,7 +261,7 @@ function WorkflowTriggersPanel() {
       <p className="mt-1 mb-4 text-sm text-fg-muted">
         {t(
           'admin.workflowTriggers.subtitle',
-          'Schedules and webhooks of all workflows, personal ones included. Each run acts as the person shown. A paused trigger starts nothing until you resume it.'
+          'Schedules, webhooks and mailboxes of all workflows, personal ones included. Each run acts as the person shown. A paused trigger starts nothing until you resume it.'
         )}
       </p>
       <div data-testid="workflow-triggers-panel">
@@ -256,7 +279,7 @@ function WorkflowTriggersPanel() {
             title: t('admin.workflowTriggers.empty', 'No workflow runs by itself yet'),
             description: t(
               'admin.workflowTriggers.emptyDescription',
-              'Add a schedule or a webhook under "When it runs" in the workflow editor.'
+              'Add a schedule, a webhook or a mailbox under "When it runs" in the workflow editor.'
             )
           }}
         />

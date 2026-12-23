@@ -111,12 +111,16 @@ export function newTriggerId(triggers, kind, savedIds = []) {
  * A new trigger.
  *
  * @param {Object[]} triggers - The triggers there are.
- * @param {'schedule'|'webhook'} kind
+ * @param {'schedule'|'webhook'|'mail'} kind
  * @param {Iterable<string>} [savedIds] - Ids of the saved triggers, which a new one never reuses.
+ * @param {{id: string, mailboxes: string[]}} [source] - Where a mail trigger looks at first.
  * @returns {Object}
  */
-export function newTrigger(triggers, kind, savedIds = []) {
+export function newTrigger(triggers, kind, savedIds = [], source = null) {
   const id = newTriggerId(triggers, kind, savedIds);
+  if (kind === 'mail') {
+    return { id, type: 'mail', integration: source?.id, mailbox: source?.mailboxes?.[0] };
+  }
   if (kind === 'webhook') return { id, type: 'webhook' };
   return {
     id,
@@ -127,7 +131,58 @@ export function newTrigger(triggers, kind, savedIds = []) {
 }
 
 /** Keys of a trigger a save sends; the server keeps the rest (secret, owner). */
-const SAVED_KEYS = Object.freeze(['id', 'type', 'cron', 'timezone', 'initialData', 'path']);
+const SAVED_KEYS = Object.freeze([
+  'id',
+  'type',
+  'cron',
+  'timezone',
+  'initialData',
+  'path',
+  'integration',
+  'mailbox'
+]);
+
+/**
+ * What a new mail gives the run, as inputs of the Start step. The names are
+ * those the server fills (`mailInput` in `mailInput.js`).
+ */
+export const MAIL_INPUTS = Object.freeze({
+  mailSubject: { type: 'text', label: { en: 'Subject of the mail', de: 'Betreff der Mail' } },
+  mailFrom: { type: 'text', label: { en: 'Sender of the mail', de: 'Absender der Mail' } },
+  mailText: { type: 'text', label: { en: 'Text of the mail', de: 'Text der Mail' } },
+  mailReceivedAt: { type: 'text', label: { en: 'Received at', de: 'Empfangen am' } },
+  mailAttachments: {
+    type: 'text',
+    label: { en: 'Names of the attachments', de: 'Namen der Anhänge' }
+  },
+  mailbox: { type: 'text', label: { en: 'Mailbox', de: 'Postfach' } },
+  mailId: { type: 'text', label: { en: 'ID of the mail', de: 'ID der Mail' } }
+});
+
+const isMail = trigger => trigger?.type === 'mail';
+
+/**
+ * The steps of a workflow with the inputs a new mail fills, when its triggers
+ * gained one that starts it on new mail: a step can use only an input the
+ * Start step has. Inputs there already are stay as they are.
+ *
+ * @param {Object} workflow
+ * @param {Object[]} before - The triggers before the change.
+ * @param {Object[]} after - The triggers after it.
+ * @returns {Object} The same workflow when nothing is missing.
+ */
+export function withMailInputs(workflow, before, after) {
+  if ((after || []).filter(isMail).length <= (before || []).filter(isMail).length) return workflow;
+  const start = workflow?.steps?.find(step => step.kind === 'start');
+  if (!start) return workflow;
+  const missing = Object.entries(MAIL_INPUTS).filter(([name]) => !start.inputs?.[name]);
+  if (missing.length === 0) return workflow;
+  const inputs = { ...start.inputs, ...Object.fromEntries(missing) };
+  return {
+    ...workflow,
+    steps: workflow.steps.map(step => (step === start ? { ...step, inputs } : step))
+  };
+}
 
 /**
  * The triggers as a save sends them: what the server shows beside them

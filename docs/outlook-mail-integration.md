@@ -85,6 +85,12 @@ may use every integration, so narrow them if only some people should use mail.
 Then add the integration to an app, an agent or an **Action** step of a workflow. Each person
 connects their account once under **Settings → Integrations**, or from the **Connect** card in a chat.
 
+## Start a workflow on new mail
+
+A workflow can start by itself for each new mail in one of these mailboxes. In the workflow editor,
+select **Start on new mail** under **When it runs**. See
+[Start on new mail](workflows.md#start-on-new-mail).
+
 ## Who approves what
 
 - **In a chat**, a person sees the answer. To ask before each draft, set it under **Admin → Integrations → Tool approval**.
@@ -110,4 +116,6 @@ connects their account once under **Settings → Integrations**, or from the **C
 | Microsoft says that an administrator must approve the app | Grant admin consent (step 2). |
 | iHub asks a connected person to reconnect | The settings now need another permission, for example after you added the first shared mailbox. The person selects **Reconnect**. |
 | A shared mailbox cannot be opened | Give the person **Full Access** in Exchange. A new permission can take a while to work. |
+| **Start on new mail** is missing in the workflow editor | Your groups must grant the Outlook Mail integration, and it needs at least one mailbox. |
+| New mail starts no run | Open **Admin → Workflows → Runs by themselves**. The row says if the mailbox cannot be read. |
 | A workflow stops with `STEP_ACTION_NOT_CONNECTED` | The person the workflow runs for connects Outlook Mail under **Settings → Integrations**. |

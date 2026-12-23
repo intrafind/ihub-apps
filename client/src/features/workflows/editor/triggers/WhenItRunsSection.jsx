@@ -8,6 +8,7 @@ import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import { writeClipboardText } from '../../../../shared/utils/clipboard';
 import { buildApiUrl } from '../../../../utils/runtimeBasePath';
 import { FIELD_INPUT_CLASS, FIELD_LABEL_CLASS, SMALL_BUTTON_CLASS } from '../steps/stepFields';
+import MailFields, { useMailSources } from './MailFields';
 import {
   SCHEDULE_PRESETS,
   WEEKDAYS,
@@ -54,6 +55,12 @@ const OUTCOME_TEXTS = Object.freeze({
   paused: 'Last time {{when}}: did not start, because the trigger is paused.',
   skipped: 'Last time {{when}}: nothing to start.',
   failed: 'Last time {{when}}: the run could not start.'
+});
+
+const KIND_LABELS = Object.freeze({
+  schedule: 'On a schedule',
+  webhook: 'When another system calls it',
+  mail: 'When a new mail arrives'
 });
 
 /** A date and time in the reader's language. */
@@ -336,8 +343,8 @@ function WebhookFields({ trigger, workflowId, saved, hasSecret, onNewSecret, rea
 }
 
 /**
- * "When it runs": by hand, on a schedule, or when another system calls a
- * webhook. Shared by the step list and flow editors of admin workflows and the
+ * "When it runs": by hand, on a schedule, when another system calls a
+ * webhook, or when a new mail arrives. Shared by the step list and flow editors of admin workflows and the
  * editor of personal workflows. A run a trigger starts acts as the trigger's
  * owner; the section says whom, whether a trigger is paused and why, and what
  * came of its last fire.
@@ -348,7 +355,7 @@ function WebhookFields({ trigger, workflowId, saved, hasSecret, onNewSecret, rea
  * @param {string|null} props.workflowId - The saved workflow's id; null before the first save.
  * @param {'admin'|'personal'} [props.mode='admin']
  * @param {Object<string, Object>} [props.states] - Trigger id → `{ owner, paused, lastOutcome,
- *   lastFiredAt }`, from the server.
+ *   lastFiredAt, mailProblem }`, from the server.
  * @param {Set<string>} [props.savedIds] - Ids of the triggers that are saved: only those get a secret.
  * @param {(triggerId: string) => Promise<string>} [props.onNewSecret] - Mints a secret.
  * @param {number} [props.minIntervalMinutes=0]
@@ -367,13 +374,16 @@ function WhenItRunsSection({
 }) {
   const { t } = useTranslation();
   const [revealed, setRevealed] = useState(null);
+  const mailSources = useMailSources();
   const [minted, setMinted] = useState(() => new Set());
   const readOnly = !onChange;
   const list = Array.isArray(triggers) ? triggers : [];
 
   const update = (id, next) => onChange(list.map(trigger => (trigger.id === id ? next : trigger)));
   const remove = id => onChange(list.filter(trigger => trigger.id !== id));
-  const add = kind => onChange([...list, newTrigger(list, kind, savedIds)]);
+  const add = kind => onChange([...list, newTrigger(list, kind, savedIds, mailSources?.[0])]);
+  const kindLabel = ({ type }) =>
+    t(`workflows.triggers.kinds.${type}`, KIND_LABELS[type] || KIND_LABELS.schedule);
 
   const mintSecret = async triggerId => {
     const secret = await onNewSecret(triggerId);
@@ -394,11 +404,11 @@ function WhenItRunsSection({
         {mode === 'personal'
           ? t(
               'workflows.triggers.introPersonal',
-              'You and the people you share it with start it by hand. It can also run by itself, on a schedule or when another system calls it. Then it runs as you.'
+              'You and the people you share it with start it by hand. It can also run by itself, on a schedule, when another system calls it or when a new mail arrives. Then it runs as you.'
             )
           : t(
               'workflows.triggers.intro',
-              'Anyone who may run it starts it by hand. It can also run by itself, on a schedule or when another system calls it. Then it runs as the administrator who set the trigger.'
+              'Anyone who may run it starts it by hand. It can also run by itself, on a schedule, when another system calls it or when a new mail arrives. Then it runs as the administrator who set the trigger.'
             )}
       </p>
       <ul className="space-y-3">
@@ -412,21 +422,14 @@ function WhenItRunsSection({
             data-testid={`trigger-${trigger.id}`}
           >
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-medium text-fg">
-                {trigger.type === 'webhook'
-                  ? t('workflows.triggers.kinds.webhook', 'When another system calls it')
-                  : t('workflows.triggers.kinds.schedule', 'On a schedule')}
-              </h3>
+              <h3 className="text-sm font-medium text-fg">{kindLabel(trigger)}</h3>
               {!readOnly && (
                 <button
                   type="button"
                   className={SMALL_BUTTON_CLASS}
                   onClick={() => remove(trigger.id)}
                   aria-label={t('workflows.triggers.removeNamed', 'Remove {{kind}}', {
-                    kind:
-                      trigger.type === 'webhook'
-                        ? t('workflows.triggers.kinds.webhook', 'When another system calls it')
-                        : t('workflows.triggers.kinds.schedule', 'On a schedule')
+                    kind: kindLabel(trigger)
                   })}
                 >
                   {t('workflows.triggers.remove', 'Remove')}
@@ -441,6 +444,14 @@ function WhenItRunsSection({
                 hasSecret={trigger.hasSecret === true || minted.has(trigger.id)}
                 onNewSecret={mintSecret}
                 readOnly={readOnly || !onNewSecret}
+              />
+            ) : trigger.type === 'mail' ? (
+              <MailFields
+                trigger={trigger}
+                state={states[trigger.id]}
+                sources={mailSources}
+                onChange={next => update(trigger.id, next)}
+                readOnly={readOnly}
               />
             ) : (
               <ScheduleFields
@@ -473,6 +484,16 @@ function WhenItRunsSection({
           >
             {t('workflows.triggers.addWebhook', 'Add a webhook')}
           </button>
+          {mailSources?.length > 0 && (
+            <button
+              type="button"
+              className={SMALL_BUTTON_CLASS}
+              onClick={() => add('mail')}
+              data-testid="add-mail-trigger"
+            >
+              {t('workflows.triggers.addMail', 'Start on new mail')}
+            </button>
+          )}
         </div>
       )}
       <SecretRevealDialog

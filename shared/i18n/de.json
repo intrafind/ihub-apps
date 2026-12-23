@@ -11225,7 +11225,7 @@
     },
     "workflowTriggers": {
       "title": "Läuft von selbst",
-      "subtitle": "Zeitpläne und Webhooks aller Workflows, auch der persönlichen. Jeder Lauf handelt als die angezeigte Person. Ein angehaltener Auslöser startet nichts, bis Sie ihn fortsetzen.",
+      "subtitle": "Zeitpläne, Webhooks und Postfächer aller Workflows, auch der persönlichen. Jeder Lauf handelt als die angezeigte Person. Ein angehaltener Auslöser startet nichts, bis Sie ihn fortsetzen.",
       "loadError": "Die Auslöser konnten nicht geladen werden",
       "pausedAnnounce": "Auslöser angehalten",
       "resumedAnnounce": "Auslöser fortgesetzt",
@@ -11250,7 +11250,7 @@
       "pause": "Anhalten",
       "resume": "Fortsetzen",
       "empty": "Noch kein Workflow läuft von selbst",
-      "emptyDescription": "Fügen Sie im Workflow-Editor unter „Wann er läuft“ einen Zeitplan oder Webhook hinzu.",
+      "emptyDescription": "Fügen Sie im Workflow-Editor unter „Wann er läuft“ einen Zeitplan, einen Webhook oder ein Postfach hinzu.",
       "paused": {
         "admin": "Von der Administration angehalten",
         "owner_inactive": "Angehalten: Die Person, als die er läuft, ist inaktiv",
@@ -11265,6 +11265,13 @@
         "paused": "Nicht gestartet: angehalten",
         "skipped": "Nichts zu starten",
         "failed": "Konnte nicht starten"
+      },
+      "mail": "Wenn eine neue Mail eintrifft",
+      "ownMailbox": "Eigenes Postfach",
+      "mailProblem": {
+        "not_connected": "Outlook Mail muss neu verbunden werden",
+        "no_access": "Kein Zugriff auf das Postfach",
+        "unavailable": "Das Postfach war zuletzt nicht erreichbar"
       }
     },
     "limits": {
@@ -14053,12 +14060,13 @@
     },
     "triggers": {
       "heading": "Wann er läuft",
-      "intro": "Alle, die ihn ausführen dürfen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan oder wenn ein anderes System ihn aufruft. Dann läuft er als die Administratorin oder der Administrator, die den Auslöser gesetzt haben.",
-      "introPersonal": "Sie und die Personen, mit denen Sie ihn teilen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan oder wenn ein anderes System ihn aufruft. Dann läuft er als Sie.",
+      "intro": "Alle, die ihn ausführen dürfen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan, wenn ein anderes System ihn aufruft oder wenn eine neue Mail eintrifft. Dann läuft er als die Administratorin oder der Administrator, die den Auslöser gesetzt haben.",
+      "introPersonal": "Sie und die Personen, mit denen Sie ihn teilen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan, wenn ein anderes System ihn aufruft oder wenn eine neue Mail eintrifft. Dann läuft er als Sie.",
       "byHand": "Von Hand, über Workflows",
       "kinds": {
         "webhook": "Wenn ein anderes System ihn aufruft",
-        "schedule": "Nach Zeitplan"
+        "schedule": "Nach Zeitplan",
+        "mail": "Wenn eine neue Mail eintrifft"
       },
       "removeNamed": "{{kind}} entfernen",
       "remove": "Entfernen",
@@ -14118,6 +14126,18 @@
         "paused": "Zuletzt {{when}}: nicht gestartet, weil der Auslöser angehalten ist.",
         "skipped": "Zuletzt {{when}}: nichts zu starten.",
         "failed": "Zuletzt {{when}}: Der Lauf konnte nicht starten."
+      },
+      "addMail": "Bei neuer Mail starten",
+      "mailbox": "Postfach",
+      "ownMailbox": "Ihr eigenes Postfach",
+      "ownMailboxOf": "Eigenes Postfach von {{name}}",
+      "mailHint": "iHub sucht alle paar Minuten nach neuen Mails und startet einen Lauf pro Mail. Mails, die schon im Posteingang liegen, starten nichts. Der Start-Schritt enthält Betreff, Absender und Text der Mail, damit die Schritte sie nutzen können.",
+      "mailConnect": "Sie haben Outlook Mail noch nicht verbunden. Bis dahin startet nichts.",
+      "mailConnectLink": "Outlook Mail verbinden",
+      "mailProblem": {
+        "not_connected": "iHub kann nicht in das Postfach sehen: Die Person, als die er läuft, muss Outlook Mail neu verbinden.",
+        "no_access": "iHub kann nicht in das Postfach sehen: Die Person, als die er läuft, hat keinen Zugriff darauf.",
+        "unavailable": "Das Postfach war zuletzt nicht erreichbar. iHub versucht es erneut."
       }
     }
   },

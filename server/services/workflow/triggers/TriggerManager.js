@@ -21,7 +21,8 @@
  * held (one per trigger; it fires once when the runs are resumed, unless the
  * server restarted in between or the trigger was removed from the workflow)
  * and a webhook is refused with 503: a sender that retries on 503 sends it
- * again later, one that does not loses the event. A manual trigger, which a
+ * again later, one that does not loses the event. New mail (`mailCheck.js`)
+ * waits in its mailbox. A manual trigger, which a
  * person starts, is not held.
  *
  * A run a trigger starts belongs to the trigger's owner and acts with the
@@ -71,7 +72,7 @@ import {
 import { adminTriggerRunner, personalTriggerRunner } from './triggerRunner.js';
 
 /** Trigger types that fire without a person: held while unattended runs are paused. */
-const UNATTENDED_TRIGGER_TYPES = new Set(['schedule', 'webhook']);
+const UNATTENDED_TRIGGER_TYPES = new Set(['schedule', 'webhook', 'mail']);
 
 /** @type {TriggerManager|null} */
 let triggerManagerInstance = null;
@@ -425,7 +426,7 @@ export class TriggerManager {
    * @param {string} workflowId - ID of the workflow to execute
    * @param {Object} trigger - Trigger metadata
    * @param {string} trigger.id - Trigger identifier
-   * @param {string} trigger.type - Trigger type ('schedule', 'webhook', 'manual')
+   * @param {string} trigger.type - Trigger type ('schedule', 'webhook', 'mail', 'manual')
    * @param {Object} [trigger.initialData] - Data to pass as initial workflow input
    * @param {Object} [options] - Execution options
    * @param {Object} [options.user] - User to run the workflow as (defaults to the owner)

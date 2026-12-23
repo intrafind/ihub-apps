@@ -586,6 +586,7 @@ async function triggerItems(record) {
     return {
       ...triggerView(trigger),
       owner: { id: String(record.ownerId), name: String(record.ownerName || record.ownerId) },
+      ...(trigger.type === 'mail' ? { mailProblem: state?.mailCheck?.problem || null } : {}),
       paused: state?.paused || null,
       lastFiredAt: state?.lastFiredAt || null,
       lastOutcome: state?.lastOutcome || null,
@@ -1311,7 +1312,7 @@ export default function registerUserWorkflowRoutes(
    *   put:
    *     summary: Replace when a personal workflow runs by itself (owner only)
    *     description: |
-   *       Body `{ triggers }`: `[{ id, type: schedule|webhook, cron?, timezone? }]`.
+   *       Body `{ triggers }`: `[{ id, type: schedule|webhook|mail, cron?, timezone?, integration?, mailbox? }]`.
    *       Needs the permission `userWorkflowTriggers` unless the list is empty
    *       (403 `WORKFLOW_TRIGGER_NOT_ALLOWED`). A schedule runs at most once every
    *       `userWorkflows.triggers.minIntervalMinutes` (400 `WORKFLOW_TRIGGER_TOO_OFTEN`).
