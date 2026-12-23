@@ -51,13 +51,14 @@ const MODEL_FILE_TIMEOUT_MS = 10 * 60_000;
  * @param {AbortSignal} [signal]
  * @returns {Promise<ArrayBuffer>}
  */
-export async function fetchGuardrailModelFile({ name, sha256 }, signal) {
+export async function fetchGuardrailModelFile({ name, sha256 }, signal, { reload = false } = {}) {
   const response = await apiClient.get(
     `/guardrails/browser-model/files/${encodeURIComponent(sha256)}/${encodeURIComponent(name)}`,
     {
       responseType: 'arraybuffer',
       timeout: MODEL_FILE_TIMEOUT_MS,
       signal,
+      ...(reload ? { headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' } } : {}),
       _suppressAuthExpired: true
     }
   );

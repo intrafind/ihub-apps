@@ -11267,6 +11267,7 @@
         "browserModelHelp": "A small model runs in the background of the page. It loads when a person starts to write; weak devices skip it and use only the patterns.",
         "browserModelFeatureOff": "Has no effect yet: the feature \"Find names in the browser\" is off.",
         "browserModelFeatures": "Open Features",
+        "browserModelLoadError": "Could not check which model browsers use.",
         "browserModelMissing": "Has no effect yet: no installed entity model is offered to browsers.",
         "browserModelUses": "Browsers use {{name}}.",
         "browserModelOnly": "Names are then checked only in browsers, where people can get around it. Add an entity model under \"How to detect\" to check them on the server too."

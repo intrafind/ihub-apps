@@ -43,6 +43,7 @@ import {
   getGuardrailSummary,
   queryGuardrailEvents
 } from '../services/guardrails/guardrailStats.js';
+import { flushAuditLog, queryAuditLog } from '../services/AuditLogService.js';
 import { guardrailSchema } from '../validators/guardrailsConfigSchema.js';
 import { modelConfigSchema } from '../validators/modelConfigSchema.js';
 import { initializeMetrics, METRIC_LABEL_KEYS } from '../telemetry/metrics.js';
@@ -232,6 +233,25 @@ test('files over the size limit, or other than the catalogue pins, stay on the s
     model({ entities: { ...TINY_ENTITY_SETTINGS, catalogueId: 'newmean-pii-small' } })
   ]);
   assert.equal(await getBrowserModel(), null);
+  await flushAuditLog();
+  const { entries } = await queryAuditLog({ resource: 'entityModelFiles', limit: 10 });
+  assert.deepEqual(
+    entries.map(entry => [entry.action, entry.result, entry.resourceId, entry.source]),
+    [['verify', 'failure', 'tiny', 'system']]
+  );
+});
+
+test('browsers look for names and addresses only, whatever else the model knows', async () => {
+  const kinds = { ...TINY_ENTITY_SETTINGS.kinds, DOB: 'dateOfBirth' };
+  _setEntityModelConfigsForTests([model({ entities: { ...TINY_ENTITY_SETTINGS, kinds } })]);
+  const browserModel = await getBrowserModel();
+  assert.deepEqual(browserModel.kinds, ['name', 'address']);
+  assert.equal('DOB' in browserModel.settings.kinds, false);
+  const compiled = compileGuardrail(
+    guardrailSchema.parse(guardrail({ detectors: [{ type: 'entities', model: 'tiny' }] }))
+  );
+  const { guardrails } = buildClientConfig({ user: null, guardrails: [compiled], browserModel });
+  assert.deepEqual(guardrails[0].entities.kinds, ['name', 'address']);
 });
 
 test('a changed file gives a new version and a new address', async () => {

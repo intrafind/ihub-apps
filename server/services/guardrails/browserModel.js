@@ -20,10 +20,12 @@ import { pipeline } from 'node:stream/promises';
 import configCache from '../../configCache.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import logger from '../../utils/logger.js';
+import { logAudit } from '../AuditLogService.js';
 import {
   ENTITY_MODEL_FILES,
   MAX_BROWSER_MODEL_BYTES
 } from '../../../shared/guardrails/entityModels.js';
+import { DEFAULT_BROWSER_ENTITY_KINDS } from '../../../shared/guardrails/kinds.js';
 import { catalogueEntry } from './detectors/entities/catalogue.js';
 import {
   entityModelConfigs,
@@ -71,6 +73,15 @@ async function readFiles(model, dir) {
         modelId: model.id,
         file: file.name
       });
+      logAudit({
+        action: 'verify',
+        resource: 'entityModelFiles',
+        resourceId: model.id,
+        summary: `File ${file.name} differs from the catalogue; not sent to browsers`,
+        result: 'failure',
+        source: 'system',
+        actor: { id: 'system', name: 'browser model', groups: [], authenticated: false }
+      });
       return null;
     }
   }
@@ -107,14 +118,18 @@ export async function getBrowserModel({ root = entityModelsDir() } = {}) {
     .sort((a, b) => a.id.localeCompare(b.id));
   for (const model of candidates) {
     const info = entityModelInfo(model);
-    const kinds = [...new Set(Object.values(info.kinds))];
+    // Names and addresses only (#4437): the other kinds were not measured in the browser.
+    const labels = Object.entries(info.kinds).filter(([, kind]) =>
+      DEFAULT_BROWSER_ENTITY_KINDS.includes(kind)
+    );
+    const kinds = [...new Set(labels.map(([, kind]) => kind))];
     if (kinds.length === 0) continue;
     try {
       const found = await modelFiles(model.id, root);
       const files = found && (await currentFiles(model, found.dir));
       if (!files) continue;
       const settings = {
-        kinds: info.kinds,
+        kinds: Object.fromEntries(labels),
         minScore: info.minScore ?? 0,
         ...(info.maxTokens !== undefined ? { maxTokens: info.maxTokens } : {})
       };

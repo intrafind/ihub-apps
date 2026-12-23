@@ -17,6 +17,7 @@ import { useState } from 'react';
 import ChatInput from '../../../client/src/features/chat/components/ChatInput';
 import {
   browserRefusalOf,
+  addEntityFindings,
   checkComposerText,
   maskText
 } from '../../../client/src/features/chat/utils/composerGuardrails';
@@ -30,7 +31,7 @@ import { useGuardrailPrompt } from '../../../client/src/shared/contexts/guardrai
 
 const mockConfig = { guardrails: [], browserModel: null };
 const mockFindEntities = jest.fn();
-const mockModel = { load: jest.fn(), retain: jest.fn(), late: jest.fn() };
+const mockModel = { load: jest.fn(), retain: jest.fn(), late: jest.fn(), drop: jest.fn() };
 const mockReports = [];
 
 jest.mock('../../../client/src/api/endpoints/guardrails', () => ({
@@ -48,6 +49,7 @@ jest.mock('../../../client/src/features/chat/utils/piiModel', () => ({
     mockModel.retain(model);
     return () => {};
   },
+  dropUnusedPiiModel: () => mockModel.drop(),
   loadPiiModel: async () => mockModel.load(),
   findEntities: (...args) => mockFindEntities(...args),
   reportLateModel: () => mockModel.late()
@@ -423,6 +425,8 @@ describe('with the entity model in the browser (#4437)', () => {
     await findingsShown();
     expect(mockModel.retain).not.toHaveBeenCalled();
     expect(mockFindEntities).not.toHaveBeenCalled();
+    // Loaded for another app before: it ends at once.
+    expect(mockModel.drop).toHaveBeenCalled();
   });
 
   test('names count with what the patterns find, and Send masked replaces both', async () => {
@@ -449,6 +453,30 @@ describe('with the entity model in the browser (#4437)', () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(`Ask ${NAME}`));
     expect(mockFindEntities).toHaveBeenCalledWith(`Ask ${NAME}`, { waitMs: 500 });
     expect(mockModel.late).toHaveBeenCalled();
+  });
+
+  test('Send masked is not offered while the model has not read all of the text', async () => {
+    mockFindEntities.mockImplementation(async text => ({
+      ...(await findName(text)),
+      complete: false,
+      unread: true
+    }));
+    renderComposer({ onSubmit: jest.fn(), initial: `Ask ${NAME} and another person` });
+    await findingsShown();
+    send();
+    expect(await screen.findByTestId('guardrail-warning-dialog')).toBeInTheDocument();
+    expect(screen.queryByTestId('guardrail-send-masked')).not.toBeInTheDocument();
+  });
+
+  test('overlapping finds of one kind are one, however many there are', () => {
+    const add = (entities, text = 'Anna Berg') =>
+      addEntityFindings([], text, entities, [people()])[0];
+    const name = (start, end) => ({ kind: 'name', start, end });
+    expect(add([name(0, 4), name(5, 9), name(0, 9)]).kinds).toEqual({ name: 1 });
+    const many = Array.from({ length: 20_000 }, (_, i) => name(i * 5, i * 5 + 4));
+    const started = performance.now();
+    expect(add(many, 'Anna '.repeat(20_000)).kinds).toEqual({ name: 20_000 });
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   test('a name masked before in this chat is found again without the model', async () => {

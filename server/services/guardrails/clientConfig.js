@@ -68,9 +68,9 @@ function choicesOf(guardrail, user) {
 }
 
 /**
- * What the model in the browser looks for in a guardrail (#4437): the kinds
- * and the confidence of its entity model on the server, else names and
- * addresses. `null` when the guardrail does not use the browser's model, or
+ * What the model in the browser looks for in a guardrail (#4437): those of the
+ * kinds of its entity model on the server that browsers find, at its
+ * confidence, else names and addresses. `null` when the guardrail does not use the browser's model, or
  * the model finds none of them.
  */
 function entitiesOf(guardrail, browserModel) {

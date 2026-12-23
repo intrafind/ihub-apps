@@ -14,6 +14,7 @@ import { createHash, webcrypto } from 'node:crypto';
 import createPiiModelWorker from '../../../client/src/features/chat/workers/createPiiModelWorker';
 import {
   _resetPiiModelForTests,
+  dropUnusedPiiModel,
   findEntities,
   loadPiiModel,
   modelObstacle,
@@ -114,6 +115,7 @@ test('loads once, checks the files and reports how long it took', async () => {
   const text = `An ${NAME}.`;
   expect(await findEntities(text)).toEqual({
     complete: true,
+    unread: false,
     found: [{ kind: 'name', start: 3, end: 3 + NAME.length, score: 0.9 }]
   });
 });
@@ -140,6 +142,7 @@ test('a text longer than the model reads counts as read once its first part is',
   const { complete, found } = await findEntities(`${NAME}. ${'word '.repeat(5_000)}${NAME}`);
   expect(complete).toBe(true);
   expect(found).toHaveLength(1);
+  expect((await findEntities(`${NAME} ${'word '.repeat(5_000)}`)).unread).toBe(true);
 });
 
 test('a file with another content never reaches the worker', async () => {
@@ -148,7 +151,36 @@ test('a file with another content never reaches the worker', async () => {
   expect(createPiiModelWorker).not.toHaveBeenCalled();
   await reportsSent();
   expect(outcomes()).toEqual([{ outcome: 'failed', reason: 'integrity' }]);
-  expect(await findEntities(NAME)).toEqual({ found: [], complete: false });
+  // Not one this device can run: the patterns are all there is.
+  expect(await findEntities(NAME)).toEqual({ found: [], complete: false, unread: false });
+});
+
+test('a wrong copy in the browser cache is loaded anew, past the cache', async () => {
+  fetchGuardrailModelFile.mockResolvedValueOnce(new Uint8Array([1, 2, 3]).buffer);
+  retainPiiModel(model());
+  await loadPiiModel();
+  expect(fetchGuardrailModelFile.mock.calls.map(([, , options]) => options)).toEqual([
+    { reload: false },
+    { reload: true }
+  ]);
+  expect((await findEntities(NAME)).complete).toBe(true);
+});
+
+test('ends at once when nothing uses it any more, also while it starts', async () => {
+  const release = retainPiiModel(model());
+  worker.postMessage = data => {
+    worker.loaded = data;
+  };
+  const loading = loadPiiModel();
+  while (!worker.loaded) await reportsSent();
+  dropUnusedPiiModel();
+  expect(worker.terminate).not.toHaveBeenCalled();
+  release();
+  dropUnusedPiiModel();
+  expect(worker.terminate).toHaveBeenCalled();
+  await loading;
+  await reportsSent();
+  expect(outcomes()).toEqual([]);
 });
 
 test('a failed download and a failed start are reported with their reason', async () => {
@@ -222,7 +254,11 @@ test('waits no longer than asked, and answers with what it has', async () => {
   retainPiiModel(model());
   await loadPiiModel();
   const started = Date.now();
-  expect(await findEntities(NAME, { waitMs: 30 })).toEqual({ found: [], complete: false });
+  expect(await findEntities(NAME, { waitMs: 30 })).toEqual({
+    found: [],
+    complete: false,
+    unread: true
+  });
   expect(Date.now() - started).toBeLessThan(1000);
 });
 

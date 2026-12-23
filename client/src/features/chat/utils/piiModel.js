@@ -77,19 +77,28 @@ async function sha256(buffer) {
 
 const fail = reason => Object.assign(new Error('The model did not load'), { reason });
 
+/** A file whose content is the one the client config names. */
+async function loadFile(api, file, signal) {
+  // Kept for good under its address: a wrong copy in the browser's cache would
+  // stay, so a second try goes past the cache.
+  for (const reload of [false, true]) {
+    let buffer;
+    try {
+      buffer = await api.fetchGuardrailModelFile(file, signal, { reload });
+    } catch {
+      throw fail('network');
+    }
+    if ((await sha256(buffer)) === file.sha256) return buffer;
+  }
+  throw fail('integrity');
+}
+
 async function loadFiles(model, signal) {
   const api = await loadApi();
   const files = {};
   await Promise.all(
     model.files.map(async file => {
-      let buffer;
-      try {
-        buffer = await api.fetchGuardrailModelFile(file, signal);
-      } catch {
-        throw fail('network');
-      }
-      if ((await sha256(buffer)) !== file.sha256) throw fail('integrity');
-      files[file.name] = buffer;
+      files[file.name] = await loadFile(api, file, signal);
     })
   );
   return files;
@@ -101,6 +110,7 @@ function startWorker(entry, files, settings) {
   const { worker, runtime } = created;
   entry.worker = worker;
   return new Promise((resolve, reject) => {
+    entry.cancelStart = () => reject(fail('stopped'));
     worker.onmessage = ({ data }) => {
       if (data?.type === 'ready') resolve();
       else if (data?.type === 'failed') reject(fail('runtime'));
@@ -124,6 +134,7 @@ function stop(entry, state = 'stopped') {
   entry.abort.abort();
   entry.worker?.terminate();
   entry.worker = null;
+  entry.cancelStart?.();
   for (const settle of entry.waiting.values()) settle(null);
   entry.waiting.clear();
   entry.known.clear();
@@ -163,6 +174,16 @@ export function retainPiiModel(model) {
     entry.users -= 1;
     if (entry.users === 0) entry.timer = setTimeout(() => stop(entry), RELEASE_AFTER_MS);
   };
+}
+
+/**
+ * Stop the model now, with its download, unless a composer still uses it: the
+ * client config names none any more.
+ */
+export function dropUnusedPiiModel() {
+  if (!current || current.users > 0) return;
+  clearTimeout(current.timer);
+  stop(current);
 }
 
 /**
@@ -231,14 +252,19 @@ function readPiece(entry, text) {
  * @param {Object} [options]
  * @param {number} [options.waitMs=Infinity] - Then it answers with what it has read so far
  * @param {AbortSignal} [options.signal] - Stops reading: the text changed
- * @returns {Promise<{found: Array<{kind: string, start: number, end: number, score: number}>, complete: boolean}>}
+ * @returns {Promise<{found: Array<{kind: string, start: number, end: number, score: number}>, complete: boolean, unread: boolean}>}
  *   `complete` is false when the model had not read the text in time. What comes after
- *   `MAX_MODEL_CHARS` is never read, so it does not count as missing.
+ *   `MAX_MODEL_CHARS` is never read, so it does not count as missing. `unread` is true when a
+ *   model that runs here has not read all of the text, for whichever reason.
  */
 export async function findEntities(text, { waitMs = Infinity, signal } = {}) {
   const entry = current;
   const found = [];
-  if (!entry || entry.state !== 'ready') return { found, complete: false };
+  if (!entry || entry.state !== 'ready') {
+    // A model that cannot run here leaves the patterns alone, for good.
+    return { found, complete: false, unread: Boolean(entry) && entry.state !== 'failed' };
+  }
+  const tooLong = text.length > MAX_MODEL_CHARS;
   const read = (async () => {
     // The end of a text is what the person works on; it is read last anyway.
     for (const piece of textPieces(text.slice(0, MAX_MODEL_CHARS))) {
@@ -251,14 +277,17 @@ export async function findEntities(text, { waitMs = Infinity, signal } = {}) {
     }
     return true;
   })();
-  if (waitMs === Infinity) return { complete: await read, found };
+  if (waitMs === Infinity) {
+    const complete = await read;
+    return { found, complete, unread: tooLong || !complete };
+  }
   let timer;
   const late = new Promise(resolve => {
     timer = setTimeout(() => resolve(false), waitMs);
   });
   const complete = await Promise.race([read, late]);
   clearTimeout(timer);
-  return { found: [...found], complete };
+  return { found: [...found], complete, unread: tooLong || !complete };
 }
 
 /** Count a message that was sent before the model had read all of it. */

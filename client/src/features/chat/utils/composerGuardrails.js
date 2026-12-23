@@ -64,6 +64,44 @@ export function usesEntityModel(guardrail) {
 }
 
 /**
+ * For each of `ranges`, whether one of `others` holds all of it. Sorted once,
+ * so a long text with thousands of finds takes no time that grows with their
+ * square.
+ */
+function containedIn(ranges, others) {
+  const sorted = [...others].sort((a, b) => a.start - b.start);
+  const contained = new Set();
+  let next = 0;
+  let reach = -1;
+  for (const range of [...ranges].sort((a, b) => a.start - b.start)) {
+    while (next < sorted.length && sorted[next].start <= range.start) {
+      reach = Math.max(reach, sorted[next].end);
+      next += 1;
+    }
+    if (range.end <= reach) contained.add(range);
+  }
+  return contained;
+}
+
+/** Findings with every overlap of one kind made one finding; that of a pattern stays its own. */
+function joinOverlaps(findings) {
+  const joined = [];
+  const lastOf = new Map();
+  for (const finding of [...findings].sort((a, b) => a.start - b.start)) {
+    const last = lastOf.get(finding.kind);
+    if (last && finding.start < last.end) {
+      last.end = Math.max(last.end, finding.end);
+      if (last.detector === 'entities') last.detector = finding.detector;
+      continue;
+    }
+    const copy = { ...finding };
+    lastOf.set(finding.kind, copy);
+    joined.push(copy);
+  }
+  return joined;
+}
+
+/**
  * Add what the entity model of the browser found (#4437) to the results of
  * the patterns: per guardrail its kinds, at its confidence. A find inside one
  * of a pattern is dropped, and so is one inside a placeholder such as
@@ -81,36 +119,21 @@ export function addEntityFindings(results, text, entities, guardrails) {
     start: match.index,
     end: match.index + match[0].length
   }));
-  const real = entities.filter(
-    entity => !placeholders.some(each => entity.start >= each.start && entity.end <= each.end)
-  );
+  const inPlaceholder = containedIn(entities, placeholders);
+  const real = entities.filter(entity => !inPlaceholder.has(entity));
   const byId = new Map(results.map(result => [result.id, result]));
   for (const guardrail of guardrails || []) {
     if (!usesEntityModel(guardrail)) continue;
     const { kinds, minScore = 0 } = guardrail.entities;
     const result = byId.get(guardrail.id);
-    const findings = [...(result?.findings || [])];
-    let added = false;
-    for (const { kind, start, end, score = 1 } of real) {
-      if (!kinds.includes(kind) || score < minScore) continue;
-      if (findings.some(other => start >= other.start && end <= other.end)) continue;
-      added = true;
-      const same = findings.findIndex(
-        other => other.kind === kind && start < other.end && end > other.start
-      );
-      if (same < 0) {
-        findings.push({ kind, detector: 'entities', start, end });
-      } else {
-        const other = findings[same];
-        findings[same] = {
-          ...other,
-          start: Math.min(start, other.start),
-          end: Math.max(end, other.end)
-        };
-      }
-    }
-    if (!added) continue;
-    findings.sort((a, b) => a.start - b.start);
+    const patterns = result?.findings || [];
+    const wanted = real.filter(({ kind, score = 1 }) => kinds.includes(kind) && score >= minScore);
+    const known = containedIn(wanted, patterns);
+    const added = wanted
+      .filter(entity => !known.has(entity))
+      .map(({ kind, start, end }) => ({ kind, detector: 'entities', start, end }));
+    if (added.length === 0) continue;
+    const findings = joinOverlaps([...patterns, ...added]);
     byId.set(guardrail.id, {
       id: guardrail.id,
       findings,

@@ -11824,6 +11824,7 @@
         "browserModelHelp": "Ein kleines Modell läuft im Hintergrund der Seite. Es lädt, sobald eine Person zu schreiben beginnt; schwache Geräte überspringen es und nutzen nur die Muster.",
         "browserModelFeatureOff": "Hat noch keine Wirkung: Die Funktion „Namen im Browser finden“ ist aus.",
         "browserModelFeatures": "Funktionen öffnen",
+        "browserModelLoadError": "Welches Modell die Browser nutzen, konnte nicht geprüft werden.",
         "browserModelMissing": "Hat noch keine Wirkung: Kein installiertes Entitätenmodell wird Browsern angeboten.",
         "browserModelUses": "Browser verwenden {{name}}.",
         "browserModelOnly": "Namen werden dann nur in Browsern geprüft, wo Personen die Prüfung umgehen können. Fügen Sie unter „Wie erkannt wird“ ein Entitätenmodell hinzu, um sie auch auf dem Server zu prüfen."

@@ -15,7 +15,13 @@ import {
   hasCustomPattern,
   usesEntityModel
 } from '../utils/composerGuardrails';
-import { findEntities, loadPiiModel, reportLateModel, retainPiiModel } from '../utils/piiModel';
+import {
+  dropUnusedPiiModel,
+  findEntities,
+  loadPiiModel,
+  reportLateModel,
+  retainPiiModel
+} from '../utils/piiModel';
 import { knownValueFindings } from '../utils/browserMasks';
 
 /** Wait after the last key before the text is checked. */
@@ -143,6 +149,11 @@ export default function useComposerGuardrails({
   const modelVersion = browserModel?.version ?? null;
   const browserModelRef = useRef(browserModel);
   browserModelRef.current = browserModel;
+  const configLoaded = loaded.key === key;
+  useEffect(() => {
+    // Switched off, or no guardrail here uses it: it ends now, not a minute later.
+    if (configLoaded && !modelVersion) dropUnusedPiiModel();
+  }, [configLoaded, modelVersion]);
   useEffect(() => {
     if (!modelVersion || !writing) return undefined;
     let cancelled = false;
@@ -207,41 +218,55 @@ export default function useComposerGuardrails({
     [stopWorker]
   );
 
+  /** What the patterns find; `skipped`: an admin's own patterns did not run. */
   const checkPatterns = useCallback(
     async value => {
-      if (guardrails.length === 0 || typeof value !== 'string' || !value.trim()) return [];
-      if (!needsWorker) return checkComposerText(value, guardrails);
+      if (guardrails.length === 0 || typeof value !== 'string' || !value.trim()) {
+        return { results: [], skipped: false };
+      }
+      if (!needsWorker) return { results: checkComposerText(value, guardrails), skipped: false };
       const results = noWorkerRef.current ? null : await checkInWorker(value, guardrails);
-      if (results) return results;
+      if (results) return { results, skipped: false };
       // Without the worker (none in this browser, failed, too slow) an
       // admin's own patterns never run on the page, where one could freeze
-      // it. What the other detectors found is then not all there is: Send
-      // masked is not offered for it (`browserRefusalOf`).
-      return checkComposerText(value, withoutCustomPatterns(guardrails)).map(result =>
-        hasCustomPattern(byId.get(result.id)) ? { ...result, complete: false } : result
-      );
+      // it.
+      return {
+        results: checkComposerText(value, withoutCustomPatterns(guardrails)),
+        skipped: true
+      };
     },
-    [guardrails, needsWorker, checkInWorker, byId]
+    [guardrails, needsWorker, checkInWorker]
   );
 
   /** The patterns and what the entity model finds in time; `complete`: it read all of the text. */
   const checkAll = useCallback(
     async (value, options) => {
-      const [results, entities] = await Promise.all([
+      const [patterns, entities] = await Promise.all([
         checkPatterns(value),
         entityKinds.length > 0 && value?.trim()
           ? findEntities(value, options)
           : { found: [], complete: true }
       ]);
-      if (entityKinds.length === 0) return { results, complete: true };
-      const known = knownValueFindings(value, maskScope, entityKinds);
+      const known = entityKinds.length > 0 ? knownValueFindings(value, maskScope, entityKinds) : [];
+      const results = addEntityFindings(
+        patterns.results,
+        value,
+        [...known, ...entities.found],
+        guardrails
+      );
+      // What was found is then not all there is: Send masked is not offered
+      // for it (`browserRefusalOf`).
+      const partial = guardrail =>
+        (patterns.skipped && hasCustomPattern(guardrail)) ||
+        (entities.unread === true && usesEntityModel(guardrail));
       return {
-        // A value masked before is certain, so it comes first.
-        results: addEntityFindings(results, value, [...known, ...entities.found], guardrails),
+        results: results.map(result =>
+          partial(byId.get(result.id)) ? { ...result, complete: false } : result
+        ),
         complete: entities.complete
       };
     },
-    [checkPatterns, entityKinds, guardrails, maskScope]
+    [checkPatterns, entityKinds, guardrails, maskScope, byId]
   );
 
   const check = useCallback(

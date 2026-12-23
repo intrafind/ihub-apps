@@ -870,6 +870,31 @@ describe('The entity model in the browser (#4437)', () => {
     );
   });
 
+  test('a model browsers never get is not named', async () => {
+    fetchEntityModels.mockResolvedValue([
+      { ...tiny, id: 'a', provider: 'ner-service' },
+      { ...tiny, id: 'b', entityFiles: { state: 'installed', bytes: 50_000_000 } },
+      { ...tiny, id: 'c', entities: { ...tiny.entities, kinds: { DOB: 'dateOfBirth' } } }
+    ]);
+    await show(names);
+    expect(screen.getByTestId('guardrail-browser-model-state')).toHaveTextContent(
+      'no installed entity model is offered to browsers'
+    );
+  });
+
+  test('says when the models could not be loaded, and tries again', async () => {
+    fetchEntityModels.mockRejectedValue(new Error('offline'));
+    await show(names);
+    const state = await screen.findByTestId('guardrail-browser-model-state');
+    expect(state).toHaveTextContent('Could not check which model browsers use.');
+    fetchEntityModels.mockResolvedValue([tiny]);
+    fireEvent.click(within(state).getByRole('button', { name: 'Retry' }));
+    await flush();
+    expect(screen.getByTestId('guardrail-browser-model-state')).toHaveTextContent(
+      'Browsers use Tiny.'
+    );
+  });
+
   test('warns that names are checked only in browsers when the server has no entity model', async () => {
     const onChange = await show(personal);
     expect(checkbox()).not.toBeChecked();

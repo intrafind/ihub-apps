@@ -506,7 +506,8 @@ To turn it on:
 3. In a guardrail, set **Check in the browser** to **Test mode** or **Active** and tick **Also find
    names and addresses in the browser** (`browser.model`).
 
-A guardrail with an entity model looks for the same kinds in the browser as on the server. A
+The browser finds names and addresses only. A guardrail with an entity model looks in the browser for
+those of the two that it looks for on the server; the other kinds are checked on the server. A
 guardrail without one looks for names and addresses in the browser only, where people can get around
 it. Add an entity model under **How to detect** to check them on the server too.
 
@@ -519,6 +520,9 @@ What to expect:
   is read again.
 - **Sending never waits long.** If the model is not ready within half a second, the message goes on
   with what the patterns found. The first 20,000 characters of a message are read.
+- **Send masked needs a full read.** If the model has not read all of the message, the dialog does
+  not offer **Send masked**, because a name could be left in the text. After a moment, sending again
+  offers it. For a message of more than 20,000 characters it is never offered.
 - **Weak devices skip it:** fewer than 4 CPU cores, less than 4 GB of memory, or the browser's data
   saver. So do pages without HTTPS (except `localhost`), the browser extension and the npm package
   `ihub-app`. They use the patterns.
@@ -526,12 +530,13 @@ What to expect:
   and marks some words that are none.
 
 **Usage Reports → Safety** counts how often the model loaded, failed or was skipped, and how many
-messages were sent before it had read them.
+messages people clicked **Send** for before it had read them.
 
 Browsers use one model: of the entity models offered to them, the first by id. The files of an own
 model may have 40 MB together. A file that differs from the catalogue is not sent to browsers. If
-you switch the feature off, browsers load no model any more; files a browser has kept stay in its
-cache until it clears them.
+you switch the feature off, no new page loads the model. A page that is already open may keep using
+it until the person opens another app, picks another model or reloads the page. Files a browser has
+kept stay in its cache until it clears them.
 
 **Without internet access**, place the files of revision `8bc82e6df72c0066f959ebac8e61512500cb69cb`
 from [the model page](https://huggingface.co/newmean-ai/pii-small) in

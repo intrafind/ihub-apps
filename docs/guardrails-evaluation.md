@@ -188,7 +188,9 @@ you use it, name the training data sets as their licences ask (CC-BY-4.0 needs a
 `NOTICE` file does. It is the model iHub offers to install. The Davlan models find no addresses, and
 their training data allows research use only.
 
-**In the browser:** newmean PII small meets the bar for browsers and is the model iHub offers for
+**In the browser:** newmean PII small meets the accuracy and size bars for browsers, but not
+the speed bar: it reads 2,000 characters in about 930 ms on one thread. A typed sentence takes far
+less, and sending never waits longer than half a second, so it is the model iHub offers for
 [names and addresses in the browser](guardrails.md#names-and-addresses-in-the-browser). With its
 tokenizer and the runtime, a browser loads about 11 MB. The numbers are the same when a text is
 read paragraph by paragraph, as the browser does. The sample texts are few and partly synthetic, as
