@@ -320,8 +320,12 @@ Some chats only propose notes, and you approve them on the **Memory** tab:
 - a chat that read content from outside, such as a web page, an email or a handed-over chat;
 - a colleague's chat, when the memory is **Shared by everyone**.
 
-You can edit a proposal before you approve it. Approving replaces the agent's notes. A scheduled
-task that runs as the agent's own identity writes directly, unless it read content from outside.
+You can edit a proposal before you approve it. Approving replaces the agent's notes.
+
+A provided agent that runs as its own identity keeps its notes in the agent's one memory. Its
+publishers find them under **Admin → Agents**, below the agent's form, in **Memory of the agent's own
+identity**. A scheduled run writes directly, unless it read content from outside: then publishers
+decide there.
 
 Notes hold facts. How the agent should work belongs in its instructions or in lessons, see
 [Let an agent learn from its runs](#let-an-agent-learn-from-its-runs).

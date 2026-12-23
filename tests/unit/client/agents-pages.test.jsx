@@ -379,6 +379,26 @@ describe('AgentEditorPage', () => {
     expect(screen.queryByTestId('agent-notes-proposal')).toBeNull();
   });
 
+  it("shows the agent's newer notes when a save of the notes meets a conflict", async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT, ownNotes: true });
+    const base = { body: '', version: 1, scope: 'personal', editable: true, proposals: [] };
+    mockApi.fetchAgentMemory
+      .mockResolvedValueOnce({ ...base, notes: { body: '- Old.', version: 1, updatedAt: null } })
+      .mockResolvedValueOnce({ ...base, notes: { body: '- Newer.', version: 2, updatedAt: null } });
+    mockApi.saveAgentNotes.mockRejectedValue(
+      Object.assign(new Error('conflict'), { code: 'VERSION_CONFLICT' })
+    );
+    await renderAt(`/agents/${AGENT_ID}?tab=memory`);
+    const box = within(screen.getByTestId('agent-notes')).getByRole('textbox');
+    fireEvent.change(box, { target: { value: '- Mine.' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save notes' })));
+    expect(mockApi.saveAgentNotes).toHaveBeenCalledWith(AGENT_ID, '- Mine.', 1);
+    expect(within(screen.getByTestId('agent-notes')).getByRole('textbox')).toHaveValue('- Newer.');
+    expect(screen.getByTestId('agent-notes')).toHaveTextContent(
+      'The agent changed its notes in the meantime.'
+    );
+  });
+
   it('switches the search in earlier chats off, and is on for an agent saved without it', async () => {
     mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
     mockApi.updateAgent.mockResolvedValue({ ...AGENT, version: 4 });

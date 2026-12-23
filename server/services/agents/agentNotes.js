@@ -30,6 +30,7 @@ import {
   getAgentMemoryStore,
   isMemoryShared,
   memoryPlaceFor,
+  IDENTITY_MEMORY_PLACE,
   notesOf,
   proposalsOf
 } from './agentMemory.js';
@@ -62,7 +63,7 @@ function refuse(code, message) {
  */
 export function notesTargetFor(agent, user, permissions) {
   if (hasOwnIdentity(agent) && String(user?.id) === identityIdOf(agent.id)) {
-    return { place: memoryPlaceFor(agent, { isOwner: false, userId: user.id }), direct: true };
+    return { place: IDENTITY_MEMORY_PLACE, direct: true };
   }
   if (!permissions?.isOwner && !permissions?.canUse) return null;
   const isOwner = permissions.isOwner === true;

@@ -94,6 +94,14 @@ export function memoryPlaceFor(agent, { isOwner, userId }) {
   return { memberId: String(userId) };
 }
 
+/**
+ * The memory of the agent's own identity, in its scheduled runs: the agent's one
+ * memory, which its publishers keep under Admin → Agents, whatever `memoryScope`
+ * says for the people who use it. A memory of the identity's own would hold
+ * notes and proposals that nobody could open.
+ */
+export const IDENTITY_MEMORY_PLACE = Object.freeze({});
+
 /** The longest memory, in characters. */
 export const MAX_MEMORY_CHARS = 20_000;
 
@@ -220,6 +228,26 @@ export class AgentMemoryStore {
         if (!lost || attempt >= NOTES_ATTEMPTS) throw error;
       }
     }
+  }
+
+  /**
+   * Remove the notes a person's chats proposed for an agent's one memory: they
+   * hold the person's name and text from their chats. For a deleted person.
+   *
+   * @param {string} agentId
+   * @param {string} userId
+   * @returns {Promise<number>} How many proposals went.
+   */
+  async forgetProposer(agentId, userId) {
+    if (!this.isAvailable() || !isAgentId(agentId) || !userId) return 0;
+    let removed = 0;
+    await this.changeAgentPart(agentId, current => {
+      const proposals = proposalsOf(current);
+      const kept = proposals.filter(item => String(item?.by?.id ?? '') !== String(userId));
+      removed = proposals.length - kept.length;
+      return removed > 0 ? { proposals: kept } : null;
+    });
+    return removed;
   }
 
   /**

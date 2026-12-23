@@ -31,6 +31,7 @@ const { getAgentMemoryStore } = await import('../services/agents/agentMemory.js'
 const { resolveAppForChat } = await import('../services/userApps/resolveApp.js');
 const { runAgentTool } = await import('../services/agents/agentTools.js');
 const { getChatRepository } = await import('../services/chat/ChatRepository.js');
+const { USER_CLEANUP_STEPS } = await import('../services/userDeletion.js');
 
 const ADA = { id: 'user-ada', name: 'Ada Lovelace', groups: ['authenticated', 'research'] };
 const GRACE = { id: 'user-grace', name: 'Grace Hopper', groups: ['authenticated'] };
@@ -404,5 +405,29 @@ describe('agent notes: an agent shared with colleagues', () => {
     assert.equal(saved.saved, true);
     const seen = await drive(route.memory, { user: GRACE, params: { agentId: agent.id } });
     assert.equal(seen.body.notes.body, '- Quarterly reports are due on the 5th.');
+  });
+});
+
+describe('agent notes: deleting a person', () => {
+  it("removes the notes a deleted colleague's chats proposed, with their name", async () => {
+    const member = { id: 'user-gone', name: 'Gone', groups: ['authenticated'] };
+    const agent = await keepingAgent({ memoryScope: 'shared' });
+    await share(agent, [{ type: 'user', id: member.id }]);
+    const created = await drive(route.newChat, { user: member, params: { agentId: agent.id } });
+    assert.equal(created.statusCode, 201, JSON.stringify(created.body));
+    const proposed = await writeNotes(member, await chatOf(agent, member), '- From my chat.');
+    assert.equal(proposed.proposed, true, JSON.stringify(proposed));
+    const own = await writeNotes(ADA, await chatOf(agent, ADA), '- Kept.', { tainted: true });
+    assert.equal(own.proposed, true);
+
+    const step = USER_CLEANUP_STEPS.find(entry => entry.name === 'agents');
+    const result = await step.run(member.id);
+    assert.equal(result.proposalsRemoved, 1);
+    const left = await drive(route.memory, { user: ADA, params: { agentId: agent.id } });
+    assert.deepEqual(
+      left.body.proposals.map(item => item.by.id),
+      [ADA.id],
+      "only the deleted person's proposal goes"
+    );
   });
 });

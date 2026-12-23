@@ -95,10 +95,11 @@ export default function AgentMemoryPanel({
       (memory.notes?.version || 0) > 0 ||
       (Array.isArray(memory.proposals) && memory.proposals.length > 0)) ? (
       <AgentNotesPanel
-        key={memory.notes?.version || 0}
+        key={agentId}
         agentId={agentId}
         memory={memory}
         onChange={setMemory}
+        reload={() => loadMemory(agentId).catch(() => null)}
         {...(notesApi ? { api: notesApi } : {})}
       />
     ) : null;

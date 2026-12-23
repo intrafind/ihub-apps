@@ -12127,7 +12127,9 @@
       "searchGroups": "Gruppen suchen",
       "memory": {
         "title": "Gemeinsames Gedächtnis",
-        "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text, für alle, die ihn nutzen."
+        "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text, für alle, die ihn nutzen.",
+        "identityTitle": "Gedächtnis der eigenen Identität des Agenten",
+        "identityHint": "Die geplanten Läufe des Agenten unter seiner eigenen Identität beginnen mit diesem Text und führen hier ihre Notizen."
       }
     },
     "modelRouting": {

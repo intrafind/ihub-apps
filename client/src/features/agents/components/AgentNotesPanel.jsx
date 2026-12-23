@@ -77,12 +77,13 @@ function Proposal({ proposal, busy, onApprove, onReject }) {
  * @param {string} props.agentId
  * @param {Object} props.memory - The memory as the server returns it (`notes`, `proposals`, `editable`).
  * @param {(memory: Object) => void} props.onChange - Takes the memory after a change.
+ * @param {() => Promise<Object|null>} [props.reload] - Reads the memory again, after a conflict.
  * @param {{save?: Function, approve?: Function, reject?: Function}} [props.api] - A provided
  *   agent's routes under Admin → Agents.
  *
- * The caller keys it by the version of the notes, so a new version starts a new draft.
+ * A new version of the notes, from a save, an approval or a reload, starts a new draft.
  */
-export default function AgentNotesPanel({ agentId, memory, onChange, api = {} }) {
+export default function AgentNotesPanel({ agentId, memory, onChange, reload, api = {} }) {
   const { t, i18n } = useTranslation();
   const announce = useAnnounce();
   const id = useId();
@@ -99,17 +100,29 @@ export default function AgentNotesPanel({ agentId, memory, onChange, api = {} })
     if (error) announce(error);
   }, [error, announce]);
 
+  /** Takes a memory from the server; new notes replace the draft, a rejection keeps it. */
+  function showMemory(next) {
+    const nextNotes = next.notes || { body: '', version: 0 };
+    if (nextNotes.version !== notes.version) setDraft(nextNotes.body);
+    onChange(next);
+  }
+
   async function run(action, done, failed) {
     setBusy(true);
     setError(null);
     try {
       const after = await action();
-      if (after) onChange(after);
+      if (after) showMemory(after);
       announce(done);
     } catch (err) {
-      setError(
-        err?.code === 'VERSION_CONFLICT' ? t('agents.notes.conflict') : errorMessage(err, failed)
-      );
+      if (err?.code === 'VERSION_CONFLICT') {
+        setError(t('agents.notes.conflict'));
+        // Show the newer notes the message speaks of; the next save is made against them.
+        const found = reload ? await reload() : null;
+        if (found) showMemory(found);
+      } else {
+        setError(errorMessage(err, failed));
+      }
     } finally {
       setBusy(false);
     }

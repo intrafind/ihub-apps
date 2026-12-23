@@ -429,8 +429,12 @@ describe('Admin → Agents', () => {
     await renderAt(`/admin/agents/${AGENT_ID}/edit`);
     const section = screen.getByTestId('provided-agent-identity');
     expect(within(section).getByLabelText(/^People/)).toHaveValue('rita');
+    // The identity's memory, with its notes, is kept here too.
+    expect(screen.getByTestId('provided-agent-memory')).toHaveTextContent(
+      'Memory of the agent’s own identity'
+    );
     await act(async () => fireEvent.click(within(section).getByTestId('identity-user')));
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: /Save/ })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
     expect(mockApi.updateProvidedAgent).toHaveBeenCalledWith(
       AGENT_ID,
       expect.objectContaining({ identity: null }),

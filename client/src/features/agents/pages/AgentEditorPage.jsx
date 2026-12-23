@@ -556,6 +556,10 @@ export default function AgentEditorPage({ provided = false }) {
   const [saveError, setSaveError] = useState(null);
   const [saving, setSaving] = useState(false);
   const announce = useAnnounce();
+  // The agent's one memory, as stored: shared with everyone who uses it, or kept
+  // by the agent's own identity for its scheduled runs.
+  const sharedMemory = agent?.memoryScope === 'shared';
+  const identityMemory = agent?.runsAs === 'agent';
 
   // A failed save is said through the page's one live region.
   useEffect(() => {
@@ -975,22 +979,31 @@ export default function AgentEditorPage({ provided = false }) {
             </div>
           </form>
         )}
-        {/* The memory everyone reads when a provided agent's memory is shared. */}
-        {provided && agent && !loading && agent.memoryScope === 'shared' && (
+        {/* The agent's one memory: everyone reads it when it is shared; the agent's own
+            identity reads and writes it in its scheduled runs. */}
+        {provided && agent && !loading && (sharedMemory || identityMemory) && (
           <section
             className="mt-8 space-y-2"
             aria-labelledby={`${baseId}-shared-memory`}
             data-testid="provided-agent-memory"
           >
             <h2 id={`${baseId}-shared-memory`} className="text-base font-semibold text-fg">
-              {t('admin.agentEditor.memory.title')}
+              {t(
+                sharedMemory
+                  ? 'admin.agentEditor.memory.title'
+                  : 'admin.agentEditor.memory.identityTitle'
+              )}
             </h2>
             <AgentMemoryPanel
               key={agent.id}
               agentId={agent.id}
               load={fetchProvidedAgentMemory}
               store={saveProvidedAgentMemory}
-              hint={t('admin.agentEditor.memory.hint')}
+              hint={t(
+                sharedMemory
+                  ? 'admin.agentEditor.memory.hint'
+                  : 'admin.agentEditor.memory.identityHint'
+              )}
               ownNotes={agent.ownNotes === true}
               notesApi={PROVIDED_NOTES_API}
             />

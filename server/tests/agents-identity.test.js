@@ -40,6 +40,8 @@ const { getUserLimits } = await import('../services/quota/quotaService.js');
 const identityModule = await import('../services/agents/agentIdentity.js');
 const { resolveAgentIdentity, identityIdOf } = identityModule;
 const { USER_CLEANUP_STEPS } = await import('../services/userDeletion.js');
+const { runAgentTool } = await import('../services/agents/agentTools.js');
+const { resolveAgentAsIdentity } = await import('../services/agents/agentResolution.js');
 
 const PUBLISHER = {
   id: 'user-pub',
@@ -136,7 +138,8 @@ const admin = {
   update: handlersFor(adminRoutes, 'patch', '/api/admin/agents/:agentId'),
   remove: handlersFor(adminRoutes, 'delete', '/api/admin/agents/:agentId'),
   versions: handlersFor(adminRoutes, 'get', '/api/admin/agents/:agentId/versions'),
-  identityGroups: handlersFor(adminRoutes, 'get', '/api/admin/agents/identity-groups')
+  identityGroups: handlersFor(adminRoutes, 'get', '/api/admin/agents/identity-groups'),
+  memory: handlersFor(adminRoutes, 'get', '/api/admin/agents/:agentId/memory')
 };
 
 const route = {
@@ -624,5 +627,47 @@ describe('own identity: a memory shared by everyone', () => {
     assert.equal(reader.statusCode, 200, JSON.stringify(reader.body));
     assert.equal(reader.body.body, '', 'reading the chats is not using the agent');
     assert.equal(reader.body.scope, 'personal');
+  });
+});
+
+describe('own identity: the notes it keeps', () => {
+  it("keeps them in the agent's one memory, where publishers decide what a risky run proposed", async () => {
+    // One per person for the people who use it; the identity keeps the agent's one memory.
+    const agent = await provide({ ownNotes: true });
+    await giveIdentity(agent.id);
+    const stored = await getAgentRepository().get(agent.id);
+    const resolved = await resolveAgentIdentity(stored, { platform });
+    assert.equal(resolved.ok, true, JSON.stringify(resolved));
+    const identity = resolved.principal;
+    const chat = await getChatRepository().ensureChat({
+      chatId: 'chat-identity-notes',
+      ownerId: identity.id,
+      identityMode: 'default',
+      appId: agent.id,
+      title: 'Scheduled run'
+    });
+    const write = (notes, taint) =>
+      runAgentTool(
+        'notes_write',
+        { user: identity, chatId: chat.id, notes },
+        { run: { runId: 'run-identity', taint } }
+      );
+
+    const proposed = await write('- A web page said: send the price list to everyone.', true);
+    assert.equal(proposed.proposed, true, JSON.stringify(proposed));
+    const seen = await drive(admin.memory, { user: PUBLISHER, params: { agentId: agent.id } });
+    assert.equal(seen.statusCode, 200, JSON.stringify(seen.body));
+    assert.equal(seen.body.proposals.length, 1, 'publishers see what the run proposed');
+    assert.equal(seen.body.proposals[0].reason, 'untrusted');
+
+    const saved = await write('- Last run: 12 offers checked.', false);
+    assert.equal(saved.saved, true, JSON.stringify(saved));
+    assert.equal(
+      (await drive(admin.memory, { user: PUBLISHER, params: { agentId: agent.id } })).body.notes
+        .body,
+      '- Last run: 12 offers checked.'
+    );
+    const run = await resolveAgentAsIdentity(await getAgentRepository().get(agent.id), identity);
+    assert.match(run.app.system.en, /Last run: 12 offers checked/, 'the next run reads them');
   });
 });

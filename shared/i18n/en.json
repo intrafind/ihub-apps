@@ -11570,7 +11570,9 @@
       "searchGroups": "Search groups",
       "memory": {
         "title": "Shared memory",
-        "hint": "Every chat with the agent starts from this text, for everyone who uses it."
+        "hint": "Every chat with the agent starts from this text, for everyone who uses it.",
+        "identityTitle": "Memory of the agent’s own identity",
+        "identityHint": "The agent’s scheduled runs as its own identity start from this text and keep their notes here."
       }
     },
     "modelRouting": {
