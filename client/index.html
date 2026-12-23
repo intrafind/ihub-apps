@@ -135,6 +135,8 @@
             stored === 'dark' ||
             (stored !== 'light' &&
               !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
+          // The sign-in page's colours (auth-gate.css), as in applyThemeToDocument().
+          document.documentElement.setAttribute('data-ih-color-scheme', dark ? 'dark' : 'light');
           if (dark) {
             document.documentElement.setAttribute('data-theme', 'dark');
             document.documentElement.classList.add('dark');

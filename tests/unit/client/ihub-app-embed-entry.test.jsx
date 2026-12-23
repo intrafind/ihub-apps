@@ -141,6 +141,8 @@ describe('the mode attribute', () => {
     html.classList.add('dark');
     expect(applyModeAttribute(value)).toBe('light');
     expect(html.classList.contains('dark')).toBe(false);
+    // The sign-in stays light on a dark system (auth-gate.css).
+    expect(html.dataset.ihColorScheme).toBe('light');
     expect(localStorage.getItem('ih-dark-mode')).toBe('light');
   });
 
