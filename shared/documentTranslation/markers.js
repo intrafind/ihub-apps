@@ -65,7 +65,7 @@ export function sameMarkers(source, target) {
   const listOf = text =>
     [...String(text).matchAll(MARKER)]
       .map(match => match[0])
-      .sort()
+      .sort((a, b) => a.localeCompare(b))
       .join('');
   if (listOf(source) !== listOf(target)) return false;
   let open = null;

@@ -16,6 +16,9 @@ import { measureParagraphs } from './textMeasure.js';
 /** Part of a line a text may be over before it counts: the measure is an estimate. */
 const LINE_TOLERANCE = 0.5;
 
+/** How much of a text that grows without wrapping grows to the right. */
+const GROWS_RIGHT = { ctr: 0.5, r: 0 };
+
 const sizeOf = paragraphs => paragraphs.reduce((max, item) => Math.max(max, item.size), 0);
 
 /**
@@ -36,7 +39,7 @@ export function measureShape(shape, styles) {
     const left = box.rect.x / EMU_PER_POINT;
     const boxWidth = box.rect.width / EMU_PER_POINT;
     const extra = need.width - boxWidth;
-    const share = box.align === 'ctr' ? 0.5 : box.align === 'r' ? 0 : 1;
+    const share = GROWS_RIGHT[box.align] ?? 1;
     offSlide =
       left + boxWidth + extra * share > slideWidth || (extra > 0 && left - extra * (1 - share) < 0);
   }

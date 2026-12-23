@@ -22,11 +22,22 @@ const GROWTH_ALLOWANCE = 40;
 /** Words from which on a text that did not change is worth a look. */
 const UNCHANGED_MIN_WORDS = 4;
 
-const ADDRESSES = /https?:\/\/[^\s<>"')\]]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi;
+const isAddress = word => /^https?:\/\//i.test(word) || /^[^@]+@[^@]+\.[^@.]+$/.test(word);
+const inOrder = list => list.sort((a, b) => a.localeCompare(b));
 
-const digitsOf = text => (text.match(/\p{Nd}/gu) || []).sort().join('');
+const digitsOf = text => inOrder(text.match(/\p{Nd}/gu) || []).join('');
+/** Web and e-mail addresses, without the punctuation of the sentence around them. */
 const addressesOf = text =>
-  (text.match(ADDRESSES) || []).map(address => address.replace(/[.,;:!?]+$/, '')).sort();
+  inOrder(
+    text
+      .split(/[\s<>"'()[\]]/)
+      .map(word => {
+        let end = word.length;
+        while (end > 0 && '.,;:!?'.includes(word[end - 1])) end -= 1;
+        return word.slice(0, end);
+      })
+      .filter(isAddress)
+  );
 
 /**
  * Why a translation cannot be used, or null.

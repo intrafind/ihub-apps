@@ -43,7 +43,8 @@ function lookOf(run) {
   const children = childElements(props).map(child =>
     child.toString().replace(/ xmlns(:\w+)?="[^"]*"/g, '')
   );
-  return `${attributes.sort().join(';')}|${children.join('')}`;
+  attributes.sort((a, b) => a.localeCompare(b));
+  return `${attributes.join(';')}|${children.join('')}`;
 }
 
 /** The content of a paragraph in order: texts with a look, and everything else. */
@@ -81,7 +82,7 @@ function mainLookOf(texts) {
   for (const piece of unlinked.length ? unlinked : texts) {
     lengths.set(piece.look, (lengths.get(piece.look) || 0) + piece.text.length);
   }
-  return [...lengths].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
+  return [...lengths].reduce((best, entry) => (entry[1] > best[1] ? entry : best), ['', 0])[0];
 }
 
 /**

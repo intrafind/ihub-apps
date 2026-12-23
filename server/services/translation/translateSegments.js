@@ -75,6 +75,68 @@ async function runInParallel(items, task) {
   await Promise.all(Array.from({ length: PARALLEL_CALLS }, work));
 }
 
+/** One item per distinct text: the same words get the same translation, and are paid for once. */
+function distinctTexts(segments) {
+  const bySource = new Map();
+  segments.forEach((segment, index) => {
+    const known = bySource.get(segment.source);
+    if (known) known.segments.push(segment);
+    else {
+      const { source, slide } = segment;
+      bySource.set(source, { source, slide, index, segments: [segment] });
+    }
+  });
+  return [...bySource.values()];
+}
+
+/**
+ * A text for the last try, without formatting: only the words between the
+ * breaks and fields, which stay where they are.
+ */
+function plainPiecesOf({ source, slide, index }) {
+  return source.split(/(<x\d+\/>)/).map(part => {
+    const isMarker = /^<x\d+\/>$/.test(part);
+    const words = isMarker ? part : part.replace(/<\/?g\d+>/g, '');
+    const text = words.trim();
+    return {
+      source: text,
+      lead: words.slice(0, words.length - words.trimStart().length),
+      tail: text ? words.slice(words.trimEnd().length) : '',
+      slide,
+      index,
+      isText: !isMarker && LETTERS.test(text)
+    };
+  });
+}
+
+function joinPieces(item, pieces) {
+  if (pieces.some(piece => piece.isText && piece.target === undefined)) return;
+  item.target = pieces
+    .map(({ lead, source, target, tail }) => lead + (target ?? source) + tail)
+    .join('');
+  item.formattingLost = /<g\d+>/.test(item.source);
+}
+
+function codesOf({ source, target, formattingLost }) {
+  if (target === undefined) return ['untranslated'];
+  return [...(formattingLost ? ['formattingLost'] : []), ...warningsOf(source, target)];
+}
+
+/** The result per segment. */
+function collect(items) {
+  const translations = new Map();
+  const findings = [];
+  for (const item of items) {
+    const codes = codesOf(item);
+    for (const { id, slide } of item.segments) {
+      if (item.target !== undefined) translations.set(id, item.target);
+      findings.push(...codes.map(code => ({ id, slide, code })));
+    }
+  }
+  findings.sort((a, b) => a.id - b.id);
+  return { translations, findings };
+}
+
 /**
  * @typedef {Object} TranslationResult
  * @property {Map<number, string>} translations - By segment id; no entry for an untranslated text.
@@ -99,18 +161,7 @@ export async function translateSegments(
   segments,
   { targetLanguage, sourceLanguage, styleNote, complete, onProgress = () => {} }
 ) {
-  // The same words get the same translation, and are paid for once.
-  const items = [];
-  const bySource = new Map();
-  segments.forEach((segment, index) => {
-    const known = bySource.get(segment.source);
-    if (known) known.ids.push(segment);
-    else {
-      const item = { source: segment.source, slide: segment.slide, index, ids: [segment] };
-      bySource.set(segment.source, item);
-      items.push(item);
-    }
-  });
+  const items = distinctTexts(segments);
 
   const contextOf = (from, to) =>
     segments
@@ -143,47 +194,17 @@ export async function translateSegments(
   let done = 0;
   onProgress({ done, total: segments.length });
   await ask(items, MAX_TEXTS, group => {
-    done += group.reduce((sum, item) => sum + item.ids.length, 0);
+    done += group.reduce((sum, item) => sum + item.segments.length, 0);
     onProgress({ done, total: segments.length });
   });
   for (let round = 0; round < REPAIR_ROUNDS && openOf(items).length; round += 1) {
     await ask(openOf(items), MAX_TEXTS_REPAIR);
   }
 
-  // Last try, without formatting: only the words between the breaks and
-  // fields, which stay where they are.
-  const plain = openOf(items).map(item => ({
-    item,
-    pieces: item.source.split(/(<x\d+\/>)/).map(text => {
-      const words = /^<x\d+\/>$/.test(text) ? text : text.replace(/<\/?g\d+>/g, '');
-      const source = words.trim();
-      const lead = words.slice(0, words.length - words.trimStart().length);
-      const tail = source ? words.slice(words.trimEnd().length) : '';
-      const isText = LETTERS.test(source) && !/^<x\d+\/>$/.test(source);
-      return { lead, source, tail, slide: item.slide, index: item.index, isText };
-    })
-  }));
+  const plain = openOf(items).map(item => ({ item, pieces: plainPiecesOf(item) }));
   const plainTexts = plain.flatMap(({ pieces }) => pieces.filter(piece => piece.isText));
   if (plainTexts.length) await ask(plainTexts, MAX_TEXTS_REPAIR);
-  for (const { item, pieces } of plain) {
-    if (pieces.some(piece => piece.isText && piece.target === undefined)) continue;
-    item.target = pieces
-      .map(({ lead, source, target, tail }) => lead + (target ?? source) + tail)
-      .join('');
-    item.formattingLost = /<g\d+>/.test(item.source);
-  }
+  for (const { item, pieces } of plain) joinPieces(item, pieces);
 
-  const translations = new Map();
-  const findings = [];
-  for (const item of items) {
-    const codes =
-      item.target === undefined ? ['untranslated'] : warningsOf(item.source, item.target);
-    if (item.formattingLost) codes.unshift('formattingLost');
-    for (const { id, slide } of item.ids) {
-      if (item.target !== undefined) translations.set(id, item.target);
-      for (const code of codes) findings.push({ id, slide, code });
-    }
-  }
-  findings.sort((a, b) => a.id - b.id);
-  return { translations, findings };
+  return collect(items);
 }

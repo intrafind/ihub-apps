@@ -66,33 +66,34 @@ function fontOf(family) {
  * @property {number} [after]
  */
 
-/** Characters of a line up to the next break, as pieces that must stay together. */
-function wordsOf(runs) {
-  const words = [];
-  let word = null;
-  for (const run of runs) {
-    if (run.isBreak) {
-      word = null;
-      words.push({ isBreak: true, size: run.size, family: run.family });
+/** The words of one run; the first may continue the last word of the run before. */
+function addWords(words, run) {
+  const scale = run.size * fontOf(run.family).width * (run.bold ? BOLD_WIDTH : 1);
+  const start = () => words.push({ width: 0, space: 0, size: run.size, family: run.family });
+  for (const char of run.text) {
+    const advance = advanceOf(char) * scale;
+    const last = words.at(-1);
+    const canContinue = last && !last.isBreak;
+    if (/\s/u.test(char) && char !== '\u00A0') {
+      if (!canContinue) start();
+      words.at(-1).space += advance;
       continue;
     }
-    const { width } = fontOf(run.family);
-    const scale = run.size * width * (run.bold ? BOLD_WIDTH : 1);
-    for (const char of run.text) {
-      const advance = advanceOf(char) * scale;
-      const isSpace = /\s/u.test(char) && char !== '\u00A0';
-      if (isSpace) {
-        if (word) word.space += advance;
-        else words.push((word = { width: 0, space: advance, size: run.size, family: run.family }));
-        continue;
-      }
-      if (!word || word.space > 0 || word.closed || FULL_WIDTH.test(char)) {
-        words.push((word = { width: 0, space: 0, size: run.size, family: run.family }));
-      }
-      word.width += advance;
-      word.size = Math.max(word.size, run.size);
-      word.closed = char === '-' || FULL_WIDTH.test(char);
-    }
+    const isFullWidth = FULL_WIDTH.test(char);
+    if (!canContinue || last.space > 0 || last.closed || isFullWidth) start();
+    const word = words.at(-1);
+    word.width += advance;
+    word.size = Math.max(word.size, run.size);
+    word.closed = char === '-' || isFullWidth;
+  }
+}
+
+/** The text of a paragraph as pieces that must stay on one line, and its breaks. */
+function wordsOf(runs) {
+  const words = [];
+  for (const run of runs) {
+    if (run.isBreak) words.push({ isBreak: true, size: run.size, family: run.family });
+    else addWords(words, run);
   }
   return words;
 }

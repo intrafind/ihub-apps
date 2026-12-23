@@ -31,7 +31,7 @@ import { createDeckStyles, isDrawingText, isInFallback, placeholderOf } from './
 const DIAGRAM_DATA =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData';
 const NEW_CHART = 'http://schemas.microsoft.com/office/2014/relationships/chartEx';
-const COMMENTS = /\/relationships\/comments$/;
+const COMMENTS = '/relationships/comments';
 
 const LETTERS = /\p{L}/u;
 
@@ -96,7 +96,7 @@ async function leftOutOnSlide(zip, part, doc) {
     if (rel.external) continue;
     if (rel.type === REL_TYPES.chart || rel.type === NEW_CHART) left.charts += 1;
     else if (rel.type === DIAGRAM_DATA) left.diagrams += 1;
-    else if (COMMENTS.test(rel.type)) left.comments += 1;
+    else if (rel.type.endsWith(COMMENTS)) left.comments += 1;
     else if (rel.type === REL_TYPES.notesSlide) {
       const notes = await readXmlPart(zip, resolveTarget(part, rel.target));
       const body = notes
@@ -134,7 +134,9 @@ async function walk(zip, mainPart, visitSlide) {
       ...box,
       texts: box.paragraphs.flatMap(paragraph => {
         const read = readParagraph(paragraph);
-        return read ? [{ id: (id += 1), paragraph, read }] : [];
+        if (!read) return [];
+        id += 1;
+        return [{ id, paragraph, read }];
       })
     }));
     await visitSlide({ slide: index + 1, part, doc, boxes });

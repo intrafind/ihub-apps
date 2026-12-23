@@ -161,9 +161,7 @@ function listStylesOf(shape, ancestors, styles) {
   const type = placeholder?.getAttribute('type') || 'obj';
   let masterStyle = null;
   if (placeholder) {
-    const masterType = masterTypeOf(type);
-    const name =
-      masterType === 'title' ? 'titleStyle' : masterType === 'body' ? 'bodyStyle' : 'otherStyle';
+    const name = { title: 'titleStyle', body: 'bodyStyle' }[masterTypeOf(type)] || 'otherStyle';
     masterStyle = firstChild(styles.textStyles, name);
   }
   return [
