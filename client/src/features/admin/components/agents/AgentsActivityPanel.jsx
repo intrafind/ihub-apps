@@ -19,6 +19,26 @@ import { changeText, limitText, reportedDone, setAside } from './agentActivityFo
 
 const DEFAULTS = { range: '30d' };
 
+/** The colours of the bars and of their swatches in the legend. */
+const SERIES = {
+  done: {
+    className: 'fill-indigo-500', // palette-ok: chart series, as in the usage charts
+    swatch: 'bg-indigo-500' // palette-ok: chart series, as in the usage charts
+  },
+  person: {
+    className: 'fill-amber-500', // palette-ok: chart series, as in the usage charts
+    swatch: 'bg-amber-500' // palette-ok: chart series, as in the usage charts
+  },
+  aside: {
+    className: 'fill-gray-400', // palette-ok: chart series, neutral
+    swatch: 'bg-gray-400' // palette-ok: chart series, neutral
+  },
+  failed: {
+    className: 'fill-red-600', // palette-ok: chart series, as in the usage charts
+    swatch: 'bg-red-600' // palette-ok: chart series, as in the usage charts
+  }
+};
+
 /** Rows with a bar: what, how much of it, and its share of the longest. */
 function Bars({ rows, empty }) {
   if (rows.length === 0) return <p className="text-sm text-fg-secondary">{empty}</p>;
@@ -31,9 +51,9 @@ function Bars({ rows, empty }) {
             <span className="min-w-0 text-fg">{row.label}</span>
             <span className="shrink-0 tabular-nums text-fg-secondary">{row.text}</span>
           </div>
-          <div className="mt-1 h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
+          <div className="mt-1 h-2 overflow-hidden rounded-full bg-admin-hover-strong dark:bg-admin-hover-strong-dark">
             <div
-              className="h-full rounded-full bg-indigo-500"
+              className={`h-full rounded-full ${SERIES.done.swatch}`}
               style={{ width: `${(row.value / max) * 100}%` }}
             />
           </div>
@@ -62,29 +82,25 @@ export default function AgentsActivityPanel() {
       key: 'done',
       label: t('admin.agents.activity.ends.done'),
       value: point => reportedDone(point.ends),
-      className: 'fill-indigo-500',
-      swatch: 'bg-indigo-500'
+      ...SERIES.done
     },
     {
       key: 'person',
       label: t('admin.agents.activity.ends.person'),
       value: point => point.ends.person,
-      className: 'fill-amber-500',
-      swatch: 'bg-amber-500'
+      ...SERIES.person
     },
     {
       key: 'aside',
       label: t('admin.agents.activity.ends.aside'),
       value: point => setAside(point.ends),
-      className: 'fill-gray-400',
-      swatch: 'bg-gray-400'
+      ...SERIES.aside
     },
     {
       key: 'failed',
       label: t('admin.agents.activity.ends.failed'),
       value: point => point.ends.failed,
-      className: 'fill-red-600',
-      swatch: 'bg-red-600'
+      ...SERIES.failed
     }
   ];
 
