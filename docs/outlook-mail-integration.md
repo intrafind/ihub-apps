@@ -92,8 +92,9 @@ connects their account once under **Settings → Integrations**, or from the **C
 - **In a workflow**, put an **Ask a person** step before the action that saves the draft.
 
 > [!NOTE]
-> A schedule of a workflow under **Admin → Workflows** runs for no person, so it has no Microsoft
-> sign-in and cannot open a mailbox. A person's own scheduled workflow or agent can.
+> A scheduled run uses the Microsoft sign-in of the person it acts for. For a workflow under
+> **Admin → Workflows**, that is the admin who last saved the schedule. See
+> [Whom a run acts as](workflows.md#whom-a-run-acts-as).
 
 ## Privacy and security
 
