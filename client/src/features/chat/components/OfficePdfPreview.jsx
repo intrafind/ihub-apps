@@ -51,21 +51,19 @@ export default function OfficePdfPreview({ fileId, getPdf, fill = false }) {
 
   const padding = fill ? 'p-4' : '';
   const loading = (
-    <p className={`text-sm text-gray-500 dark:text-gray-400 ${padding}`}>
+    <p className={`text-sm text-fg-muted ${padding}`}>
       {t('chatArtifacts.pdfPreviewLoading', 'Creating the PDF preview…')}
     </p>
   );
   if (state.status === 'loading') return loading;
   if (state.status === 'error') {
-    return <p className={`text-sm text-red-700 dark:text-red-400 ${padding}`}>{failedText}</p>;
+    return <p className={`text-sm text-danger ${padding}`}>{failedText}</p>;
   }
   return (
     <div
       data-testid="office-pdf-preview"
       className={`flex w-full flex-col ${
-        fill
-          ? 'min-h-0 flex-1'
-          : 'h-[65vh] overflow-hidden rounded-md border border-gray-200 dark:border-gray-700'
+        fill ? 'min-h-0 flex-1' : 'h-[65vh] overflow-hidden rounded-md border border-line'
       }`}
     >
       <Suspense fallback={loading}>

@@ -86,7 +86,7 @@ export const INTEGRATION_GROUPS = Object.freeze([
     descriptionDefault:
       'A service that turns Word files and presentations into PDF for the preview.',
     icon: 'document-text',
-    accent: 'bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300'
+    accent: 'bg-danger-subtle text-danger'
   },
   {
     id: 'mcp',
