@@ -11,6 +11,7 @@
  * | Intent      | Owner | Admin who is not the owner      | Anonymous run, id only |
  * | ----------- | ----- | ------------------------------- | ---------------------- |
  * | `read`      | yes   | yes                             | yes                    |
+ * | `values`    | yes   | no                              | no                     |
  * | `stop`      | yes   | no                              | no                     |
  * | `adminStop` | yes   | yes (`viaAdmin`, audited)       | no                     |
  * | `delete`    | yes   | yes (`viaAdmin`, audited)       | no                     |
@@ -35,6 +36,9 @@
  * whoever holds the run id. A run of an anonymous caller without a stored chat
  * has no owner anybody can prove to be, and only an admin stops (through the
  * admin route) or deletes it.
+ *
+ * **Values.** What each step of a workflow run read and returned
+ * (`GET /api/runs/{runId}/plan/steps/{stepId}`) is for the owner alone.
  *
  * **Admin.** An admin reads every run and may delete it; the decision is
  * marked `viaAdmin` so the route writes it to the audit log. An admin stops
@@ -141,6 +145,7 @@ function intentRule({
 
 const RUN_INTENT_RULES = Object.freeze({
   read: intentRule({ admin: true, idHolder: true, triggeredBy: true, agentChatAccess: true }),
+  values: intentRule(),
   stop: intentRule({ triggeredBy: true, agentChatAccess: true }),
   // Only `POST /api/admin/runs/{runId}/_cancel` asks this, behind `adminAuth`.
   adminStop: intentRule({ admin: true, triggeredBy: true }),

@@ -92,7 +92,7 @@ import {
   isStepApp,
   stepApp
 } from './assemble/fromStep.js';
-import { needsApproval } from '../../../shared/toolApproval.js';
+import { needsApproval, stricterMode } from '../../../shared/toolApproval.js';
 import { toolDisplayOf } from '../../utils/toolDisplay.js';
 import { StepHost } from './hosts/StepHost.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
@@ -1152,6 +1152,8 @@ export class RunService {
    * @param {string} params.action - `integration:action`.
    * @param {Object} [params.args] - The arguments, written by the workflow.
    * @param {boolean} [params.approved=false] - A person approved this call.
+   * @param {boolean} [params.confirmWrites=false] - Ask before every call that is not a
+   *   trusted read, whatever the action's policy (a workflow's test run).
    * @param {string} [params.language='en']
    * @param {string} [params.idempotencyKey] - The same for every attempt of the call.
    * @param {AbortSignal} [params.signal]
@@ -1169,6 +1171,7 @@ export class RunService {
       action,
       args = {},
       approved = false,
+      confirmWrites = false,
       language = 'en',
       idempotencyKey,
       signal
@@ -1191,7 +1194,10 @@ export class RunService {
     });
     if (resolved.status === 'error') return resolved;
     const { tool, title, context } = resolved;
-    if (!approved && needsApproval(tool)) {
+    const policy = confirmWrites
+      ? { ...tool, approval: stricterMode(tool.approval, 'writes') }
+      : tool;
+    if (!approved && needsApproval(policy)) {
       return { status: 'approval', title, toolId: tool.id };
     }
     // The call may reach this one tool and nothing else.

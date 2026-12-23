@@ -17,9 +17,12 @@
  * The choice never comes from a request body or from model output: only an
  * author who saved a workflow as version 2 puts an execution on the new
  * engine, and only an author who saved one without a version on the legacy one.
+ * A definition that comes from a request (the test of a draft) therefore goes
+ * through {@link startUnsavedWorkflow}, which knows the new engine only.
  *
  * @module services/workflow/startWorkflow
  */
+import { ServiceError } from '../../utils/ServiceError.js';
 import { getWorkflowEngine } from './WorkflowEngine.js';
 import { getWorkflowEngineV2, isV2State, isV2Workflow } from './v2/engine.js';
 
@@ -98,4 +101,26 @@ export async function engineForExecution(executionId, engines) {
  */
 export function startWorkflow(workflow, initialData = {}, options = {}, engines = {}) {
   return engineForWorkflow(workflow, engines).start(workflow, initialData, options);
+}
+
+/**
+ * Start a workflow whose definition comes from a request instead of the store:
+ * the test of a draft. It runs on the new engine or not at all, so a request
+ * never reaches the legacy engine.
+ *
+ * @param {Object} workflow - A valid version 2 workflow.
+ * @param {Object} [initialData]
+ * @param {Object} [options]
+ * @param {Engines} [engines] - Only `v2` is used.
+ * @returns {Promise<Object>} The started execution state.
+ * @throws {ServiceError} `WORKFLOW_FORMAT_UNSUPPORTED` for a legacy definition
+ */
+export async function startUnsavedWorkflow(workflow, initialData = {}, options = {}, engines = {}) {
+  if (!isV2Workflow(workflow)) {
+    throw new ServiceError(
+      'WORKFLOW_FORMAT_UNSUPPORTED',
+      'Only a workflow of steps (schemaVersion 2) can be tested'
+    );
+  }
+  return (engines.v2 || getWorkflowEngineV2()).start(workflow, initialData, options);
 }

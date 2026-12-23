@@ -12,6 +12,10 @@ import WorkflowEditorPage from '../../../client/src/features/admin/pages/Workflo
  * admin carve-out from the end-user dark rule in App.css.
  */
 
+jest.mock('../../../client/src/shared/components/Icon', () => ({
+  __esModule: true,
+  default: () => <span aria-hidden="true" />
+}));
 jest.mock('../../../client/src/features/workflows/editor/steps/useStepCatalog', () => ({
   __esModule: true,
   default: () => ({ models: null, tools: null })

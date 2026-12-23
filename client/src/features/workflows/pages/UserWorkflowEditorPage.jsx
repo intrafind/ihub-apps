@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -11,10 +11,13 @@ import {
   fetchUserWorkflow,
   fetchUserWorkflowTriggers,
   newUserWorkflowTriggerSecret,
+  testUserWorkflow,
   updateUserWorkflow,
   updateUserWorkflowTriggers
 } from '../../../api';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import Button from '../../../shared/components/Button';
+import Icon from '../../../shared/components/Icon';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import AdminSaveBar from '../../admin/components/AdminSaveBar';
@@ -30,6 +33,9 @@ import { userWorkflowErrorMessage, userWorkflowProblemsByStep } from '../utils/u
 import WhenItRunsSection from '../editor/triggers/WhenItRunsSection';
 import { triggersToSave } from '../editor/triggers/triggerModel';
 import { useUserWorkflowSettings } from '../hooks/useUserWorkflows';
+
+// The run view and its result viewers load when somebody tests.
+const WorkflowTestPanel = lazy(() => import('../components/WorkflowTestPanel'));
 
 /** What a personal workflow sends: its name, description and steps, nothing an admin sets. */
 const SAVED_KEYS = ['name', 'description', 'steps', 'results', 'config', 'delegation'];
@@ -193,6 +199,22 @@ function PersonalWorkflowEditor({ workflowId }) {
   const { blocker, markSaved, isDirty } = useUnsavedChanges(loadedState, editedState);
   const canEdit = record?.permissions?.canEdit === true;
   const showConversation = canEdit && conversing;
+  // The test of the steps as they stand, beside them.
+  const [testing, setTesting] = useState(false);
+  const closeTest = useCallback(() => setTesting(false), []);
+  const startTest = useCallback(
+    request =>
+      testUserWorkflow({
+        ...request,
+        workflow: personalWorkflowBody(request.workflow),
+        workflowId: isNew ? null : workflowId
+      }),
+    [isNew, workflowId]
+  );
+  const showTestProblems = useCallback(
+    error => setProblems(error ? userWorkflowProblemsByStep(error, edited?.steps || []) : {}),
+    [edited]
+  );
   const title = useMemo(
     () =>
       getLocalizedContent(edited?.name, i18n.language) ||
@@ -293,102 +315,132 @@ function PersonalWorkflowEditor({ workflowId }) {
 
   return (
     <div className="h-full min-h-0 flex flex-col">
-      <div className="flex-1 min-h-0 overflow-y-auto bg-bg">
-        <div className={`mx-auto p-4 pb-24 ${showConversation ? 'max-w-6xl' : 'max-w-4xl'}`}>
-          <Link to="/workflows/mine" className="text-sm text-fg-secondary hover:text-fg">
-            &larr; {t('workflows.personal.editor.back', 'Back to my workflows')}
-          </Link>
-          <h1 className="mt-2 mb-1 text-2xl font-semibold text-fg">
-            {isNew ? t('workflows.personal.editor.newHeading', 'New workflow') : title}
-          </h1>
-          <p className="mb-4 text-sm text-fg-muted">
-            {introOf(t, { showConversation, canEdit, isNew })}
-          </p>
-          {canEdit && !conversing && (
-            <OpenConversationButton className="mb-4" onClick={() => setConversing(true)} />
-          )}
-          {canEdit ? (
-            <div
-              className={
-                showConversation
-                  ? 'grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start'
-                  : undefined
-              }
-            >
-              {showConversation && (
-                <div className="lg:sticky lg:top-0">
-                  <WorkflowConversation
-                    key={editorKey}
-                    editing={!isNew}
-                    onSend={conversation.send}
-                    errorMessage={error => userWorkflowErrorMessage(error, t)}
-                    onUndo={conversation.canUndo ? conversation.undo : null}
-                    onBusyChange={conversation.setDrafting}
-                    disabled={saving}
-                    onClose={() => setConversing(false)}
-                  />
-                </div>
+      <div className="flex-1 min-h-0 flex">
+        <div className="flex-1 min-w-0 min-h-0 overflow-y-auto bg-bg">
+          <div className={`mx-auto p-4 pb-24 ${showConversation ? 'max-w-6xl' : 'max-w-4xl'}`}>
+            <Link to="/workflows/mine" className="text-sm text-fg-secondary hover:text-fg">
+              &larr; {t('workflows.personal.editor.back', 'Back to my workflows')}
+            </Link>
+            <div className="mt-2 mb-1 flex items-center justify-between gap-3">
+              <h1 className="min-w-0 text-2xl font-semibold text-fg">
+                {isNew ? t('workflows.personal.editor.newHeading', 'New workflow') : title}
+              </h1>
+              {canEdit && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="shrink-0"
+                  aria-pressed={testing}
+                  onClick={() => setTesting(open => !open)}
+                  data-testid="workflow-test-button"
+                >
+                  <Icon name="beaker" className="h-4 w-4" aria-hidden="true" />
+                  {t('workflows.test.button', 'Test')}
+                </Button>
               )}
-              <StepListEditor
-                key={editorKey}
-                workflow={edited}
-                onChange={conversation.changeByHand}
-                problems={problems}
-                simple
-                catalog={stepCatalog}
-                marks={conversation.marks}
-                // The conversation describes the steps; below the list only without it.
-                onDescribe={
+            </div>
+            <p className="mb-4 text-sm text-fg-muted">
+              {introOf(t, { showConversation, canEdit, isNew })}
+            </p>
+            {canEdit && !conversing && (
+              <OpenConversationButton className="mb-4" onClick={() => setConversing(true)} />
+            )}
+            {canEdit ? (
+              <div
+                className={
                   showConversation
-                    ? null
-                    : text =>
-                        draftUserWorkflowSteps({
-                          text,
-                          workflow: edited,
-                          workflowId: isNew ? null : workflowId,
-                          language: i18n.language
-                        })
+                    ? 'grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start'
+                    : undefined
                 }
-                describeError={error => userWorkflowErrorMessage(error, t)}
-              />
-            </div>
-          ) : (
-            // Someone who may only run it sees the steps, with nothing to change.
-            <section
-              aria-labelledby="user-workflow-steps-heading"
-              className="rounded-lg border border-line bg-surface p-4"
-              data-testid="user-workflow-outline"
-            >
-              <h2 id="user-workflow-steps-heading" className="mb-2 text-sm font-semibold text-fg">
-                {t('workflows.personal.editor.stepsHeading', 'Steps')}
-              </h2>
-              <WorkflowOutline workflow={edited} headingId="user-workflow-steps-heading" />
-            </section>
-          )}
-          {isOwner && editedTriggers && (
-            <div className="mt-8 border-t border-line pt-6">
-              <WhenItRunsSection
-                key={editorKey}
-                triggers={editedTriggers}
-                onChange={setTriggersDraft}
-                workflowId={workflowId}
-                mode="personal"
-                states={triggerStates}
-                savedIds={savedTriggerIds}
-                onNewSecret={handleNewSecret}
-                minIntervalMinutes={settings?.triggers?.minIntervalMinutes || 0}
-                notAllowed={
-                  settings && settings.canSetTriggers === false
-                    ? t(
-                        'workflows.triggers.notAllowed',
-                        'You cannot let workflows run by themselves. Ask your administrator if you need it.'
-                      )
-                    : null
-                }
-              />
-            </div>
-          )}
+              >
+                {showConversation && (
+                  <div className="lg:sticky lg:top-0">
+                    <WorkflowConversation
+                      key={editorKey}
+                      editing={!isNew}
+                      onSend={conversation.send}
+                      errorMessage={error => userWorkflowErrorMessage(error, t)}
+                      onUndo={conversation.canUndo ? conversation.undo : null}
+                      onBusyChange={conversation.setDrafting}
+                      disabled={saving}
+                      onClose={() => setConversing(false)}
+                    />
+                  </div>
+                )}
+                <StepListEditor
+                  key={editorKey}
+                  workflow={edited}
+                  onChange={conversation.changeByHand}
+                  problems={problems}
+                  simple
+                  catalog={stepCatalog}
+                  marks={conversation.marks}
+                  // The conversation describes the steps; below the list only without it.
+                  onDescribe={
+                    showConversation
+                      ? null
+                      : text =>
+                          draftUserWorkflowSteps({
+                            text,
+                            workflow: edited,
+                            workflowId: isNew ? null : workflowId,
+                            language: i18n.language
+                          })
+                  }
+                  describeError={error => userWorkflowErrorMessage(error, t)}
+                />
+              </div>
+            ) : (
+              // Someone who may only run it sees the steps, with nothing to change.
+              <section
+                aria-labelledby="user-workflow-steps-heading"
+                className="rounded-lg border border-line bg-surface p-4"
+                data-testid="user-workflow-outline"
+              >
+                <h2 id="user-workflow-steps-heading" className="mb-2 text-sm font-semibold text-fg">
+                  {t('workflows.personal.editor.stepsHeading', 'Steps')}
+                </h2>
+                <WorkflowOutline workflow={edited} headingId="user-workflow-steps-heading" />
+              </section>
+            )}
+            {isOwner && editedTriggers && (
+              <div className="mt-8 border-t border-line pt-6">
+                <WhenItRunsSection
+                  key={editorKey}
+                  triggers={editedTriggers}
+                  onChange={setTriggersDraft}
+                  workflowId={workflowId}
+                  mode="personal"
+                  states={triggerStates}
+                  savedIds={savedTriggerIds}
+                  onNewSecret={handleNewSecret}
+                  minIntervalMinutes={settings?.triggers?.minIntervalMinutes || 0}
+                  notAllowed={
+                    settings && settings.canSetTriggers === false
+                      ? t(
+                          'workflows.triggers.notAllowed',
+                          'You cannot let workflows run by themselves. Ask your administrator if you need it.'
+                        )
+                      : null
+                  }
+                />
+              </div>
+            )}
+          </div>
         </div>
+        {canEdit && testing && (
+          <Suspense fallback={null}>
+            <WorkflowTestPanel
+              workflow={edited}
+              workflowId={isNew ? null : workflowId}
+              onTest={startTest}
+              errorMessage={error => userWorkflowErrorMessage(error, t)}
+              onProblems={showTestProblems}
+              disabled={drafting}
+              onClose={closeTest}
+            />
+          </Suspense>
+        )}
       </div>
       {canEdit && (
         <AdminSaveBar

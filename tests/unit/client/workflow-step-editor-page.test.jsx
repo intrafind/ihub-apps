@@ -53,6 +53,27 @@ jest.mock('../../../client/src/features/workflows/editor/flow/FlowEditor', () =>
   default: () => <div data-testid="flow-editor" />
 }));
 
+// The test panel has its own test (workflow-test-panel).
+jest.mock('../../../client/src/features/workflows/components/WorkflowTestPanel', () => ({
+  __esModule: true,
+  default: ({ workflow, workflowId, onProblems }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onProblems({
+          originalError: {
+            response: {
+              data: { errors: [{ pointer: '/steps/1/instructions', message: 'Refused' }] }
+            }
+          }
+        })
+      }
+    >
+      {`panel ${workflowId}: ${workflow.steps.length} steps`}
+    </button>
+  )
+}));
+
 /** A hand-written file: the steps out of list order, no `after`. */
 const STORED = {
   id: 'digest',
@@ -106,6 +127,16 @@ describe('the admin editor of a version 2 workflow', () => {
         .map(button => button.textContent)
     ).toEqual(['Step 1: Start', 'Step 2: Agent step', 'Step 3: Write result']);
     expect(screen.queryByText(/unsaved/i)).not.toBeInTheDocument();
+  });
+
+  it('tests the steps as they stand, and shows what the server refused at its step', async () => {
+    renderEditor();
+    await screen.findByTestId('step-list');
+    fireEvent.click(screen.getByTestId('workflow-test-button'));
+    fireEvent.click(await screen.findByRole('button', { name: 'panel digest: 3 steps' }));
+    expect(await screen.findByText(/Refused/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('workflow-test-button'));
+    expect(screen.queryByText(/^panel digest/)).not.toBeInTheDocument();
   });
 
   it('saves the list as the editor keeps it, and shows a refusal at its step', async () => {

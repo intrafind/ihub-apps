@@ -1,5 +1,19 @@
 # Features — Unreleased
 
+## Test a Workflow While You Build It
+
+**For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
+
+Workflows now have a **Test** button, as apps do. Open a workflow in **Admin → Workflows → Edit the steps**, or one of your own under **Workflows → My workflows**, and select **Test**. The steps run as they stand, before you save.
+
+- Each step shows what it read and what it returned, while the test runs.
+- The test is a real run. It asks you before an **Action** step changes something in a connected system.
+- The page of each of your own runs shows the same values. Administrators do not see the values of other people's runs.
+
+![The test panel beside the steps of a workflow, with the input and output of each step](../../assets/screenshots/releases/workflow-test-panel.png)
+
+**Learn more:** [Test a workflow before you save it](../../workflows.md#test-a-workflow-before-you-save-it)
+
 ## Presentations: slides that look designed, not like a draft
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill
