@@ -146,7 +146,7 @@ import {
 } from './taskWebhooks.js';
 import { getRunExecutor, SHUTTING_DOWN } from '../../run/jobs/RunExecutor.js';
 import { scheduledActsAs } from '../../agents/runAgent.js';
-import { pauseRefusalOf } from '../../agents/agentPause.js';
+import { AGENT_PAUSED, pauseRefusalOf } from '../../agents/agentPause.js';
 import { scheduledRunSpec } from '../../run/jobs/recipes.js';
 import { WAITING_FOR_MODEL } from './modelWait.js';
 import { refreshTaskOwners } from '../../run/principalRefresh.js';
@@ -1272,6 +1272,7 @@ export async function requestRun(user, taskId) {
   }
   const now = Date.now();
   let queued = null;
+  let waited = null;
   await repository.mutateTask(taskId, stored => {
     if (stored.ownerId !== ownerId) throw notFound();
     if (stored.status === 'disabled') {
@@ -1291,15 +1292,11 @@ export async function requestRun(user, taskId) {
       now,
       extra: waits ? { supersedes: waits } : {}
     });
+    waited = waits ? stored.activeRun : null;
     attachQueuedRun(stored, queued);
     return stored;
   });
   await repository.putRun(queued);
-  if (queued.supersedes) {
-    const { endSupersededRun } = await import('./taskExecution.js');
-    await endSupersededRun(taskId, queued.supersedes);
-    await endWaitingJob(taskId, queued.supersedes, 'NEWER_RUN_WAITS');
-  }
   // Admitted by the run executor now, so a run over the owner's quota is
   // refused here (429) rather than queued; without an executor in this
   // process the scheduler owner submits it at its next tick.
@@ -1314,7 +1311,7 @@ export async function requestRun(user, taskId) {
       );
     } catch (error) {
       if (error?.code === 'RUN_QUEUE_FULL') {
-        await withdrawQueuedRun(taskId, queued.id);
+        await withdrawQueuedRun(taskId, queued.id, waited);
         throw error;
       }
       // This process is shutting down: the run stays queued, and the
@@ -1326,19 +1323,26 @@ export async function requestRun(user, taskId) {
       });
     }
   }
+  // Only now: a run that is refused leaves the one that waits in its place.
+  if (queued.supersedes) {
+    const { endSupersededRun } = await import('./taskExecution.js');
+    await endSupersededRun(taskId, queued.supersedes);
+    await endWaitingJob(taskId, queued.supersedes, 'NEWER_RUN_WAITS');
+  }
   announceTaskChanged(taskId);
   return queued;
 }
 
 /**
  * Take back a queued run that was not admitted: it was never acknowledged,
- * so it leaves no trace in the history.
+ * so it leaves no trace in the history. The run that waited for its model goes
+ * on waiting (`waited`, its entry on the task).
  */
-async function withdrawQueuedRun(taskId, runId) {
+async function withdrawQueuedRun(taskId, runId, waited = null) {
   const repository = getScheduledTaskRepository();
   await repository.mutateTask(taskId, stored => {
     if (stored.activeRun?.id !== runId) return null;
-    stored.activeRun = null;
+    stored.activeRun = waited;
     stored.runNumber = Math.max(0, (stored.runNumber || 1) - 1);
     return stored;
   });
@@ -2538,6 +2542,10 @@ export async function acceptWebhookCall({
     );
   }
   const paused = await pauseRefusalOf(task.agentId);
+  if (paused && paused.code !== AGENT_PAUSED) {
+    // The agent could not be read: an outage here, not a webhook that is switched off.
+    throw new ServiceError(paused.code, 'Webhook calls cannot be taken now');
+  }
   if (paused) {
     // Before the nonce is taken, so the sender may deliver the call again later. The
     // reason stays inside: the sender is another system.

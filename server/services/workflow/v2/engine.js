@@ -61,6 +61,8 @@ import { runAgentIdOf } from '../../agents/runAgentRef.js';
 import { planApprovalStopOf } from '../../agents/planMode.js';
 import runLog from '../../loop/RunLog.js';
 import { isAnonymousUser } from '../../loop/runIdentity.js';
+import { installedIntegrationById } from '../../integrations/installedRefs.js';
+import { localized } from '../../integrations/definitions/installedValues.js';
 import { principalTypeOf } from '../../run/principalTypes.js';
 import { releasesRun } from '../../run/jobs/abortCodes.js';
 import { WORKFLOW_JOB_KIND, WORKFLOW_SOURCE } from '../../run/jobs/recipes.js';
@@ -382,12 +384,15 @@ export function runsAsJob(user) {
  *
  * @param {Object} definition
  * @param {Object<string, Object>} steps
- * @returns {{steps: Object<string, Object>, unknown: Object[]}} `unknown`: the needs, ids only
+ * @returns {{steps: Object<string, Object>, unknown: Object[], cutOff: Array<Object|null>}}
+ *   `unknown`: the needs, ids only; `cutOff`: the step of each need, null for one the
+ *   definition does not have
  */
 export function recoverSteps(definition, steps) {
   const byId = new Map((definition?.steps || []).map(step => [step.id, step]));
   const out = {};
   const unknown = [];
+  const cutOff = [];
   for (const [id, entry] of Object.entries(steps || {})) {
     if (entry?.status !== STEP_STATUS.RUNNING) {
       out[id] = entry;
@@ -407,6 +412,7 @@ export function recoverSteps(definition, steps) {
           toolId: stepToolIdOf(kinds.get(need.stepId) || { kind: need.kind }),
           action: id
         });
+        cutOff.push(kinds.get(need.stepId) || null);
       }
       continue;
     }
@@ -424,8 +430,25 @@ export function recoverSteps(definition, steps) {
       toolId: stepToolIdOf(step || { kind: 'unknown' }),
       action: id
     });
+    cutOff.push(step || null);
   }
-  return { steps: out, unknown };
+  return { steps: out, unknown, cutOff };
+}
+
+/**
+ * The tool an Action step calls, as far as its definition names it, for the
+ * record of a step a stopped server cut off. Null for a step of another kind.
+ */
+function toolOfActionStep(step) {
+  const [, instanceId, action] = /^([^:.]+)[:.](.+)$/.exec(step?.action || '') || [];
+  if (step?.kind !== 'action' || !action) return null;
+  // The one action that belongs to no installation, and only reads.
+  if (step.action === 'memory.read-section') return { id: step.action, sideEffect: 'read' };
+  const instanceLabel = localized(installedIntegrationById(instanceId)?.label) || instanceId;
+  return {
+    id: `${instanceId}__${action}`,
+    _integration: { instanceId, instanceLabel, action, actionTitle: action }
+  };
 }
 
 /** Whether a value is the artifact of a Write result step. */
@@ -1545,11 +1568,13 @@ export class WorkflowEngineV2 {
     }
     if (recoverSteps(record.definition, current).unknown.length === 0) return false;
     let unknown = [];
+    let cutOff = [];
     const written = await this.stepStates.changeLatest(
       executionId,
       steps => {
         const recovered = recoverSteps(record.definition, steps);
         unknown = recovered.unknown;
+        cutOff = recovered.cutOff;
         return recovered.steps;
       },
       { fallback: state.steps || {}, ownerId: ownerOf(state) }
@@ -1559,7 +1584,7 @@ export class WorkflowEngineV2 {
     if (reopen) await this._reopenLedgerRun(executionId, null);
     const ctx = this._contextOf(executionId, { epoch: latest?.epoch ?? 0 });
     ctx.steps = written.steps;
-    this._auditUnknown(ctx, unknown);
+    this._auditUnknown(ctx, state, unknown, cutOff);
     await this._needsAttention(ctx, await this.stateManager.get(executionId), unknown);
     return true;
   }
@@ -1590,10 +1615,10 @@ export class WorkflowEngineV2 {
       await this._fail(ctx, state, null, error);
       return outcomeOfState(await this.stateManager.get(ctx.executionId));
     }
-    const { steps, unknown } = recoverSteps(record.definition, ctx.steps);
+    const { steps, unknown, cutOff } = recoverSteps(record.definition, ctx.steps);
     await this._saveSteps(ctx, steps, { currentNodes: [] });
     if (unknown.length === 0) return null;
-    this._auditUnknown(ctx, unknown);
+    this._auditUnknown(ctx, state, unknown, cutOff);
     await this._needsAttention(ctx, await this.stateManager.get(ctx.executionId), unknown);
     return outcomeOfState(await this.stateManager.get(ctx.executionId));
   }
@@ -2789,16 +2814,20 @@ export class WorkflowEngineV2 {
    * an agent changed: whether they took effect is not known.
    * @private
    */
-  _auditUnknown(ctx, needs) {
+  _auditUnknown(ctx, state, needs, cutOff) {
     const { executionId } = ctx;
-    const principal = ctx.principal ?? this.principals.get(executionId) ?? null;
-    for (const { toolId } of needs) {
+    // A process that did not start the run knows only who did, by id.
+    const startedBy = ownerOf(state);
+    const principal =
+      ctx.principal ?? this.principals.get(executionId) ?? (startedBy ? { id: startedBy } : null);
+    for (const [index, { toolId }] of needs.entries()) {
+      const toolDef = toolOfActionStep(cutOff[index]);
       auditAgentToolCall({
         run: principal ? { principal } : null,
         refs: { chatId: `workflow:${executionId}` },
         runId: executionId,
-        toolDef: null,
-        toolId,
+        toolDef,
+        toolId: toolDef?.id ?? toolId,
         result: 'unknown'
       });
     }

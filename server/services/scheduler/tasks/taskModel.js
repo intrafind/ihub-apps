@@ -158,6 +158,8 @@ export function newTaskDocument(
     consecutiveFailures: 0,
     lastRunAt: null,
     lastSuccessfulRunAt: null,
+    // The last time a model did not answer a run (`run.outage`).
+    lastOutageAt: null,
     unseenRuns: [],
     createdAt: iso,
     updatedAt: iso,
@@ -521,6 +523,8 @@ export function endedInOutage(run) {
  * @returns {Object} The task.
  */
 export function applyRunOutcome(task, run, { now, settings, notify = true }) {
+  // Tells the list of outages which tasks to read the runs of (`modelOutages.js`).
+  if (run.outage) task.lastOutageAt = run.outage.lastAt || run.outage.at;
   if (run.status === 'awaiting_approval') {
     if (task.activeRun?.id === run.id) task.activeRun.status = 'awaiting_approval';
     if (notify && shouldNotify(task, run)) addUnseenRun(task, run);

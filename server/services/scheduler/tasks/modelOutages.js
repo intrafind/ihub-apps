@@ -35,7 +35,11 @@ const GAP_MS = 2 * HOUR_MS;
 /** Hours a restarted run waits for its model when waiting is switched off. */
 const RESTART_WAIT_HOURS = 1;
 
+/** How long the list of the administration page is reused. */
+const LIST_TTL_MS = 15_000;
+
 const timeOf = run => Date.parse(run.outage.at);
+const lastTimeOf = run => Date.parse(run.outage.lastAt || run.outage.at);
 
 function outageIdOf(modelId, startedAt) {
   const digest = createHash('sha256').update(`${modelId}|${startedAt}`).digest('hex');
@@ -66,6 +70,8 @@ async function outagesWithRuns(repository, now) {
   const from = now - OUTAGE_DAYS * 24 * HOUR_MS;
   const byModel = new Map();
   for await (const task of repository.scanTasks()) {
+    // Most tasks met no outage: their runs are not read.
+    if (!(Date.parse(task.lastOutageAt) >= from)) continue;
     for (const run of await outageRunsOf(repository, task.id, from)) {
       const { modelId } = run.outage;
       if (!byModel.has(modelId)) byModel.set(modelId, []);
@@ -74,15 +80,27 @@ async function outagesWithRuns(repository, now) {
   }
   const outages = [];
   for (const [modelId, hits] of byModel) {
-    hits.sort((a, b) => timeOf(a.run) - timeOf(b.run));
+    // A restarted run keeps the time of the failure it repeats: the later one is newer.
+    hits.sort(
+      (a, b) =>
+        timeOf(a.run) - timeOf(b.run) || Date.parse(a.run.queuedAt) - Date.parse(b.run.queuedAt)
+    );
     let current = null;
     for (const hit of hits) {
       const { at } = hit.run.outage;
       if (!current || Date.parse(at) - Date.parse(current.lastFailureAt) > GAP_MS) {
-        current = { id: outageIdOf(modelId, at), modelId, startedAt: at, hits: [] };
+        current = {
+          id: outageIdOf(modelId, at),
+          modelId,
+          startedAt: at,
+          lastFailureAt: at,
+          hits: []
+        };
         outages.push(current);
       }
-      current.lastFailureAt = at;
+      if (lastTimeOf(hit.run) > Date.parse(current.lastFailureAt)) {
+        current.lastFailureAt = hit.run.outage.lastAt;
+      }
       current.hits.push(hit);
     }
   }
@@ -159,6 +177,28 @@ export async function listModelOutages({
   });
 }
 
+let cached = null;
+
+/**
+ * {@link listModelOutages} for a page that asks often: one read at a time, and
+ * its answer again for {@link LIST_TTL_MS}. A restart always reads anew.
+ *
+ * @param {Object} [options]
+ * @param {number} [options.now]
+ * @param {() => Promise<Object[]>} [options.read]
+ * @returns {Promise<Object[]>}
+ */
+export function recentModelOutages({ now = Date.now(), read = () => listModelOutages() } = {}) {
+  if (cached && now - cached.at < LIST_TTL_MS) return cached.items;
+  const entry = { at: now, items: read() };
+  cached = entry;
+  // A failed read is not kept.
+  entry.items.catch(() => {
+    if (cached === entry) cached = null;
+  });
+  return entry.items;
+}
+
 /** Start one run again. Everything is checked once more under the task's lock. */
 async function restartRun({ task, run }, { repository, now, waitHours }) {
   // The same id for the same failed run: a second click finds the first one.
@@ -181,6 +221,9 @@ async function restartRun({ task, run }, { repository, now, waitHours }) {
       extra: {
         status: WAITING_FOR_MODEL,
         restartOf: run.id,
+        // Still the outage of the first run, until the model answers: a wait
+        // that expires is an outage too, not a failure of the task.
+        outage: { modelId: run.outage.modelId, reason: run.outage.reason, at: run.outage.at },
         waiting: {
           modelId: run.outage.modelId,
           since: new Date(now).toISOString(),
@@ -228,6 +271,7 @@ export async function restartOutage(
     if (reason) reasons.push(reason);
     else started += 1;
   }
+  cached = null;
   const leftOut = countsOf(reasons);
   recordOutageRestart('started', started);
   for (const [reason, count] of Object.entries(leftOut)) recordOutageRestart(reason, count);

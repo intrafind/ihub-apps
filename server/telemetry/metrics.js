@@ -152,6 +152,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.model_wait.outcome',
   'ihub.outage_restart.outcome',
   'ihub.agent_wait.state',
+  // how a daily cleanup of that record ended: closed set, `ok` or `failed`
+  'ihub.agent_change.cleanup_outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
   'ui.theme_source',
@@ -382,6 +384,7 @@ let outageRestartsCounter = null;
 let agentWaitingRunsGauge = null;
 /** The runs of agents that wait for a person; null while another process counts them. */
 let agentWaitingRuns = null;
+let agentChangesCleanupHistogram = null;
 let agentChatIndexDurationHistogram = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
@@ -2090,6 +2093,12 @@ function initializeOperationsInstruments(meter) {
       result.observe(agentWaitingRuns[state], { 'ihub.agent_wait.state': state });
     }
   });
+  agentChangesCleanupHistogram = meter.createHistogram('ihub.agent.changes.cleanup.duration', {
+    description:
+      'How long one daily cleanup of the change record of agents took, by whether it worked',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
   agentChatIndexCompletionsCounter = meter.createCounter('ihub.agent.chat_index.completions', {
     description:
       'Completions of the per-person copy of an agent chat index, by outcome (per process: sum across workers)',
@@ -2873,7 +2882,8 @@ export const RETENTION_KINDS = Object.freeze([
   'chat',
   'original_file',
   'notification',
-  'announcement'
+  'announcement',
+  'agent_change'
 ]);
 
 /** Why it was deleted (`ihub.retention.rule`): too old, over the count, a temporary chat. */
@@ -3320,6 +3330,20 @@ export function recordAgentProblem(kind) {
  */
 export function setAgentWaitingRuns(runs) {
   agentWaitingRuns = runs;
+}
+
+/**
+ * One daily cleanup of the change record of agents
+ * (`ihub.agent.changes.cleanup.duration`). While it fails, entries stay past
+ * their retention.
+ *
+ * @param {'ok'|'failed'} outcome
+ * @param {number} seconds
+ */
+export function recordAgentChangesCleanup(outcome, seconds) {
+  if (!agentChangesCleanupHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  const labels = { 'ihub.agent_change.cleanup_outcome': inSet(outcome, SWEEP_OUTCOME_SET) };
+  safely('agent changes cleanup', () => agentChangesCleanupHistogram.record(seconds, labels));
 }
 
 /** The stages of `ihub.guardrail.*`. */

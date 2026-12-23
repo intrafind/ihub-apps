@@ -1285,7 +1285,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     }
     if (outcome.status === 'error') {
       const info = outcome.errorInfo || {};
-      const outage = outageOf(outcome.error, prepared.model?.id, now());
+      const outage = outageOf(outcome.error, prepared.model?.id, now(), run);
       const waiting = waitAfter(run, outage, { now: now(), waitHours: settings.modelWaitHours });
       if (waiting) {
         recordModelWait('waiting');

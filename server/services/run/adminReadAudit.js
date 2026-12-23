@@ -8,8 +8,8 @@
  * admin read them for support cases, and that leaves a trace: an entry `read` with the
  * admin, the time, the resource and its id. Never a title, a text or an owner.
  *
- * The two access checks write it themselves (`chat/chatAccess.js`,
- * `loop/runAccess.js`), so a route that uses them is covered without a line of its own.
+ * The access checks write it themselves (`chat/chatAccess.js`,
+ * `chat/chatShareAccess.js`, `loop/runAccess.js`), so a route that uses them is covered without a line of its own.
  *
  * One entry per admin, resource and clock hour is enough: a page that reads a chat in
  * parts, or a stream that reconnects, is one read. Each worker counts for itself, so a

@@ -548,6 +548,11 @@ function auditAdminRunRead(runId, user, meta = {}, executionId = runId) {
     resourceId: runId,
     alsoAllowed: async () => {
       if (meta.anonymous) return true;
+      // An interaction outlives the record of its run: its own principal says whose it is.
+      if (meta.principalId) {
+        const mode = meta.identityMode || runLog.identityMode();
+        if ((await resolvePrincipal(user, { mode })).id === meta.principalId) return true;
+      }
       const execution = await authorizeExecution(executionId, user, { intent: 'read' });
       if (execution && !execution.viaAdmin) return true;
       return isGrantedAgentRun(meta, user);
@@ -632,7 +637,12 @@ export async function authorizeInteraction(interaction, user, opts = {}) {
       await auditAdminRunRead(
         interaction.runId,
         user,
-        { anonymous: source.anonymous === true },
+        {
+          anonymous: source.anonymous === true,
+          principalId: source.principalId,
+          identityMode: source.identityMode,
+          refs: { chatId: source.chatId || source.surfaceChatId }
+        },
         source.executionId
       );
     }
