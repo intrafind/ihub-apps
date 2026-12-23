@@ -166,9 +166,10 @@ function FileField({ variable, value, onChange, disabled, label, workflowId, ref
 }
 
 /**
- * Renders a form field based on variable type
+ * Renders a form field based on variable type. Also used by the test panel of
+ * the workflow editors (`WorkflowTestPanel`).
  */
-function FormField({
+export function FormField({
   variable,
   value,
   onChange,

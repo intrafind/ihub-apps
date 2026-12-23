@@ -46,6 +46,7 @@ import {
   engineForState,
   engineForWorkflow,
   engineKindOf,
+  startUnsavedWorkflow,
   startWorkflow
 } from '../services/workflow/startWorkflow.js';
 
@@ -847,6 +848,19 @@ describe('one start function', () => {
     walk(root);
     return files;
   }
+
+  it('a definition from a request never reaches the legacy engine', async () => {
+    const started = [];
+    const engines = {
+      legacy: { start: async () => started.push('legacy') },
+      v2: { start: async () => started.push('v2') }
+    };
+    await assert.rejects(startUnsavedWorkflow(LEGACY_WORKFLOW, {}, {}, engines), {
+      code: 'WORKFLOW_FORMAT_UNSUPPORTED'
+    });
+    await startUnsavedWorkflow(V2_WORKFLOW, {}, {}, engines);
+    assert.deepEqual(started, ['v2']);
+  });
 
   it('no code outside startWorkflow.js calls engine.start(', () => {
     const allowed = new Set(['server/services/workflow/startWorkflow.js']);

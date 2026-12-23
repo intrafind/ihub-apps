@@ -14,7 +14,7 @@ import { jest } from '@jest/globals';
 import request from 'supertest';
 import express from 'express';
 
-const state = { auth: { ok: true, meta: {} }, intent: null };
+const state = { auth: { ok: true, meta: {} }, values: { ok: true, meta: {} }, intent: null };
 
 const realAuth = await import('../middleware/authRequired.js');
 jest.unstable_mockModule('../middleware/authRequired.js', () => ({
@@ -26,6 +26,7 @@ jest.unstable_mockModule('../middleware/authRequired.js', () => ({
 }));
 jest.unstable_mockModule('../services/loop/runAccess.js', () => ({
   authorizeRun: async (_runId, _user, { intent }) => {
+    if (intent === 'values') return state.values;
     state.intent = intent;
     return state.auth;
   },
@@ -92,6 +93,7 @@ app.use(errorHandler);
 
 beforeEach(() => {
   state.auth = { ok: true, meta: {} };
+  state.values = { ok: true, meta: {} };
   state.intent = null;
   stored.state = {
     engine: 'v2',
@@ -109,6 +111,7 @@ describe('GET /api/runs/:runId/plan', () => {
     expect(res.body).toEqual({
       runId: 'run1',
       status: 'running',
+      valuesAvailable: true,
       revision: 1,
       definitionHash: 'sha256:abc',
       locked: true,
@@ -173,6 +176,55 @@ describe('GET /api/runs/:runId/plan', () => {
     stored.record = null;
     const res = await request(app).get('/api/runs/run1/plan').expect(409);
     expect(res.body.code).toBe('WORKFLOW_DEFINITION_MISSING');
+  });
+});
+
+describe('GET /api/runs/:runId/plan/steps/:stepId', () => {
+  it('returns what a step read and returned, not to be cached', async () => {
+    stored.state = {
+      engine: 'v2',
+      status: 'completed',
+      data: { topic: 'Rent' },
+      steps: {
+        start: { status: 'completed', output: { topic: 'Rent' } },
+        report: {
+          status: 'completed',
+          startedAt: '2026-12-22T10:00:01.000Z',
+          completedAt: '2026-12-22T10:00:02.000Z',
+          output: { artifact: { name: 'r.md', text: 'Rent' } }
+        }
+      }
+    };
+    const res = await request(app).get('/api/runs/run1/plan/steps/report?lang=de').expect(200);
+    expect(res.headers['cache-control']).toBe('private, no-store');
+    expect(res.body).toMatchObject({
+      id: 'report',
+      title: 'Bericht',
+      status: 'completed',
+      inputs: [
+        {
+          name: 'topic',
+          from: [{ kind: 'input', title: 'topic' }],
+          value: 'Rent',
+          shortened: false
+        }
+      ],
+      output: { value: { artifact: { name: 'r.md', text: 'Rent' } }, shortened: false },
+      loop: null
+    });
+  });
+
+  it('refuses someone who may read the run but does not own it, such as an admin', async () => {
+    state.values = { ok: false, status: 403 };
+    const plan = await request(app).get('/api/runs/run1/plan').expect(200);
+    expect(plan.body.valuesAvailable).toBe(false);
+    const res = await request(app).get('/api/runs/run1/plan/steps/report').expect(403);
+    expect(res.body.code).toBe('FORBIDDEN');
+  });
+
+  it('answers 404 for an unknown step and 400 for a malformed item', async () => {
+    await request(app).get('/api/runs/run1/plan/steps/nope').expect(404);
+    await request(app).get('/api/runs/run1/plan/steps/report?item=0').expect(400);
   });
 });
 

@@ -228,3 +228,24 @@ export const newUserWorkflowTriggerSecret = async (workflowId, triggerId) =>
       `${workflowPath(workflowId)}/triggers/${encodeURIComponent(triggerId)}/_new-secret`
     )
   );
+
+/**
+ * Test a personal workflow as it stands in the editor, saved or not. It is a
+ * real run with the caller's rights; nothing is saved as a workflow.
+ *
+ * @param {{workflow: Object, workflowId?: string|null, initialData?: Object, language?: string}} request
+ * @returns {Promise<{executionId: string, status: string, workflowId: string, startedAt: string}>}
+ */
+export const testUserWorkflow = async ({ workflow, workflowId = null, initialData, language }) =>
+  call(() =>
+    apiClient.post('/user-workflows/_test', { workflow, workflowId, initialData, language })
+  );
+
+/**
+ * The same for a workflow of the admin editor. Content admins only.
+ *
+ * @param {{workflow: Object, initialData?: Object, language?: string}} request
+ * @returns {Promise<{executionId: string, status: string, workflowId: string, startedAt: string}>}
+ */
+export const testAdminWorkflow = async ({ workflow, initialData, language }) =>
+  call(() => apiClient.post('/workflows/_test', { workflow, initialData, language }));
