@@ -66,8 +66,8 @@ defineWalkthrough({
     await d.click(entry.getByRole('button', { name: t('common.edit') }));
     await entry.getByRole('textbox').fill('Geschlossen');
     await d.click(entry.getByRole('button', { name: t('common.save') }));
-    await expect(page.getByTestId('translation-text')).toHaveCount(1);
-    await expect(page.getByTestId('translation-text')).not.toContainText('Closed');
+    await expect(page.locator('[data-mark="selected"]').last()).toHaveText('Geschlossen');
+    await expect(page.getByText(text('review.left_one', { count: 1 }))).toBeVisible();
     await d.pause();
     await d.shot({
       slug: '03-own-word',
