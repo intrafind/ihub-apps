@@ -268,6 +268,7 @@ describe('Admin → Runs: the list', () => {
     const headers = screen.getAllByRole('columnheader').map(th => th.textContent.trim());
     expect(headers).toEqual([
       'User',
+      'Agent',
       'Chat, task or workflow',
       'Kind',
       'State',
@@ -468,6 +469,64 @@ describe('Admin → Runs: workflow runs', () => {
     expect(server.listCalls.at(-1).get('failedOrStuck')).toBe('true');
     await u.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/admin\/runs$/);
+  });
+});
+
+describe('Admin → Runs: the agent of a run (#4582)', () => {
+  const AGENT = `agt_${'a'.repeat(32)}`;
+  const GONE = `agt_${'b'.repeat(32)}`;
+  const agentChat = {
+    ...runningChat,
+    runId: 'chat-agent',
+    appId: AGENT,
+    agentId: AGENT,
+    agentName: 'Contract watch',
+    agentKind: 'shared',
+    actsAs: null
+  };
+  const ownIdentity = {
+    ...queuedTask,
+    runId: 'st-9.r1',
+    agentId: AGENT,
+    agentName: 'Contract watch',
+    agentKind: 'provided',
+    actsAs: 'agent'
+  };
+  const deleted = {
+    ...queuedTask,
+    runId: 'st-8.r1',
+    agentId: GONE,
+    agentName: null,
+    agentKind: 'deleted',
+    actsAs: null
+  };
+
+  test('names the agent, never its id, and the agent instead of the admin when it runs as itself', async () => {
+    const u = user();
+    server.items = [agentChat, ownIdentity, deleted, doneTask];
+    await renderPage();
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('The agent itself')).toBeInTheDocument();
+    expect(within(table).getByText('Deleted agent')).toBeInTheDocument();
+    expect(within(table).getByText('Chat with an agent')).toBeInTheDocument();
+    expect(table).not.toHaveTextContent('agt_');
+
+    const row = within(table).getByText('The agent itself').closest('tr');
+    await u.click(within(row).getByRole('button', { name: 'Show details' }));
+    expect(await screen.findByTestId('run-detail-agent')).toHaveTextContent(
+      /Contract watch.*Provided/
+    );
+    expect(screen.getByTestId('run-detail-runs-as')).toHaveTextContent(
+      /Contract watch \(the agent itself\).*Set up by user_other/
+    );
+  });
+
+  test('filters by agent, and offers the agents of the runs on screen', async () => {
+    const u = user();
+    server.items = [agentChat, deleted];
+    await renderPage();
+    await u.selectOptions(screen.getByLabelText('Agent'), 'Contract watch');
+    await waitFor(() => expect(server.listCalls.at(-1).get('agentId')).toBe(AGENT));
   });
 });
 

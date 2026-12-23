@@ -241,10 +241,10 @@ user it runs as.
 ### The Runs page
 
 **Observability → Runs** (`/admin/runs`) lists every run of the run service and every workflow run:
-whom it runs as, the chat, scheduled task or workflow it belongs to, its kind, its state, when it started, how long it took or runs
+whom it runs as, its agent, the chat, scheduled task or workflow it belongs to, its kind, its state, when it started, how long it took or runs
 so far, and its last sign of life. It shows only what describes a run, never what was written. The
 list comes in pages; the rows of a page are sorted newest first, but the pages themselves are not in
-time order, so the newest run can be on a later page. To find a run, filter by kind, state, the ID
+time order, so the newest run can be on a later page. To find a run, filter by kind, state, agent, the ID
 of a user, only the runs that need attention, or **Only runs that failed or are stuck**, and go
 through every page with **Next page**. A stuck run is one that runs but has shown no progress for a
 while: a workflow run after 30 minutes without a finished step, any other run when its server
@@ -255,11 +255,19 @@ owner: it lists the runs of all scheduled tasks of that owner, as the page has n
 task. Skipped and missed runs of a task (a slot that did not start) are not runs of the run service
 and are not listed. The list does not refresh by itself: **Refresh** loads it again.
 
+**Runs of agents.** The filter **Agent** shows every run of one agent: chats, scheduled runs, runs
+started by a webhook, continuations and the sub-agents it started. Sub-agents appear only with this
+filter or with the kind **Sub-agent**. An agent with its own identity shows **The agent itself** under
+**User**, and the details say who set up its task. Runs from before this was recorded show no agent,
+except chats with an agent. An administrator sees the name of a private agent, but never its
+instructions, memory or chats.
+
 **Show details** opens a panel with what the server knows about the run, in plain words:
 
 | Field | What it says |
 | ----- | ------------ |
 | **Runs as** | The user whose rights the run uses |
+| **Agent** | For a run of an agent: its name, and whether it is **Provided**, **Shared** or **Private**. A deleted agent shows as **Deleted agent** |
 | **Model** | The model the run uses |
 | **Picked up by** | The server process that runs it ("Server process 0, process ID 4711", with the ID of the server start it belongs to, a random identifier and not a time), or that it waits to start |
 | **Reserved until** | Until when the run is reserved for that process. A process that is alive renews it; if it stops renewing, another process takes the run over after this time |
@@ -267,7 +275,7 @@ and are not listed. The list does not refresh by itself: **Refresh** loads it ag
 | **What went wrong** | For a failed workflow run: a file, project or search could not be read, the AI model failed, a tool or connected system failed, a limit was reached, the server stopped, or a step failed |
 | **Workflow** | For a workflow run: the workflow, linked to its page |
 
-A workflow run has no server process of its own, so its panel leaves out **Picked up by**,
+A workflow run or a sub-agent has no server process of its own, so its panel leaves out **Picked up by**,
 **Reserved until** and **Times started**.
 
 **Stop run…** (on a row or in the panel) asks first, with whom the run runs as, and then stops it as

@@ -186,6 +186,10 @@ async function runningAndQueued() {
 
 /** The keys a row may have: metadata, never content. */
 const ROW_KEYS = [
+  'actsAs',
+  'agentId',
+  'agentKind',
+  'agentName',
   'appId',
   'attempts',
   'cancelRequested',
@@ -352,7 +356,8 @@ describe('GET /api/admin/runs', () => {
       'needsAttention=yes',
       'from=yesterday',
       'user=a%20b',
-      'kind=%01'
+      'kind=%01',
+      'agentId=chat'
     ]) {
       const res = await h.send('get', `/api/admin/runs?${query}`, admin);
       assert.equal(res.status, 400, `${query}: ${JSON.stringify(res.body)}`);
@@ -365,6 +370,144 @@ describe('GET /api/admin/runs', () => {
       const res = await h.send('get', '/api/admin/runs', caller);
       assert.equal(res.status, 403);
     }
+  });
+});
+
+describe('GET /api/admin/runs: the agent of a run (#4582)', () => {
+  let agents;
+  let recipes;
+  let eventSpec;
+  let runLog;
+
+  before(async () => {
+    agents = (await import('../services/agents/AgentRepository.js')).getAgentRepository();
+    recipes = await import('../services/run/jobs/recipes.js');
+    ({ eventTurnJobSpec: eventSpec } = await import('../services/run/events/eventWakeSource.js'));
+    ({ default: runLog } = await import('../services/loop/RunLog.js'));
+  });
+
+  const makeAgent = (name, extra = {}) =>
+    agents.create({
+      owner: { id: 'alice', name: 'Alice' },
+      content: { name, goal: 'secret goal', instructions: 'secret instructions' },
+      ...extra
+    });
+  const list = async query => {
+    const res = await h.send('get', `/api/admin/runs?${query}`, admin);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body.items;
+  };
+  const scheduled = async (agent, trigger, runActsAs = undefined) => {
+    const { scheduledActsAs } = await import('../services/agents/runAgent.js');
+    sequence += 1;
+    const run = { id: `r${sequence}`, trigger, agentId: agent.id };
+    return recipes.scheduledRunSpec(
+      { id: `st-${sequence}`, ownerId: 'alice', owner: { userId: 'alice', groups: ['users'] } },
+      run,
+      { actsAs: runActsAs === undefined ? await scheduledActsAs(run) : runActsAs }
+    );
+  };
+  const woken = (agent, kind, origin) =>
+    eventSpec(
+      {
+        id: `evt-${(sequence += 1)}`,
+        ownerId: 'alice',
+        createdAt: new Date().toISOString(),
+        payload: { owner: { id: 'alice', groups: ['users'] } }
+      },
+      { id: `chat-${sequence}`, appId: agent.id },
+      `wake${sequence}-${Date.now().toString(36)}`,
+      { kind, origin }
+    );
+
+  it('finds every kind of run of one agent, and no other run', async () => {
+    const agent = await makeAgent('Contract watch');
+    const other = await makeAgent('Other agent');
+    const chat = specOf({ kind: 'chat', origin: 'person' });
+    chat.recipe = { source: 'probe', appId: agent.id, chatId: 'chat-1' };
+    const specs = [
+      { ...chat, agentId: agent.id },
+      await scheduled(agent, 'schedule'),
+      await scheduled(agent, 'webhook'),
+      woken(agent, 'followup', 'followup'),
+      woken(agent, 'chat', 'followup')
+    ];
+    for (const spec of [...specs, await scheduled(other, 'schedule'), specOf()]) {
+      await executor.submit(spec, { poke: false });
+    }
+    // A sub-agent has no job: it belongs to the agent of the run that started it.
+    const parentRunId = `parent${sequence}-${Date.now().toString(36)}`;
+    const childRunId = `child${sequence}-${Date.now().toString(36)}`;
+    const user = { id: 'alice' };
+    await runLog.startRun({ runId: parentRunId, kind: 'chat', user, refs: { appId: agent.id } });
+    await runLog.startRun({
+      runId: childRunId,
+      kind: 'subagent',
+      user,
+      parentRunId,
+      refs: { chatId: 'chat-1', appId: 'chat' }
+    });
+    await runLog.flush();
+
+    const rows = await list(`agentId=${agent.id}`);
+    assert.deepEqual(
+      rows.map(row => row.runId).sort(byCodeUnit),
+      [...specs.map(spec => spec.runId), childRunId].sort(byCodeUnit)
+    );
+    for (const row of rows) {
+      assert.deepEqual(
+        [row.agentId, row.agentName, row.agentKind, row.actsAs],
+        [agent.id, 'Contract watch', 'private', null]
+      );
+    }
+    assert.equal(rows.find(row => row.runId === childRunId).kind, 'subagent');
+    assert.doesNotMatch(JSON.stringify(rows), /secret/, 'never what the agent is told');
+
+    const all = await list('limit=200');
+    assert.equal(
+      all.some(row => row.runId === childRunId),
+      false,
+      'sub-agents are listed only when asked for'
+    );
+    assert.equal(all.filter(row => row.agentId === null).length, 1);
+    assert.ok((await list('kind=subagent')).some(row => row.runId === childRunId));
+  });
+
+  it('says whether the agent is provided or shared, and keeps the run of a deleted one', async () => {
+    const provided = await makeAgent('For everyone', {
+      owner: { id: '__provided__', name: 'Provided' },
+      provided: { userSettableFields: [] }
+    });
+    const shared = await makeAgent('For the team');
+    await agents.setShares(shared.id, [{ type: 'user', id: 'bob', name: 'Bob' }], {
+      actor: { id: 'alice' }
+    });
+    const gone = await makeAgent('Gone soon');
+    for (const agent of [provided, shared, gone]) {
+      await executor.submit(await scheduled(agent, 'schedule'), { poke: false });
+    }
+    await agents.delete(gone.id);
+    const byAgent = new Map((await list('limit=200')).map(row => [row.agentId, row]));
+    assert.equal(byAgent.get(provided.id).agentKind, 'provided');
+    assert.equal(byAgent.get(shared.id).agentKind, 'shared');
+    assert.equal(byAgent.get(gone.id).agentKind, 'deleted');
+    assert.equal(byAgent.get(gone.id).agentName, null);
+  });
+
+  it('marks a scheduled run of an agent with its own identity', async () => {
+    const agent = await makeAgent('Market report', {
+      owner: { id: '__provided__', name: 'Provided' },
+      provided: { userSettableFields: [] }
+    });
+    await agents.setIdentity(
+      agent.id,
+      { identity: { mode: 'own', groups: ['users'] } },
+      { actor: { id: 'admin' } }
+    );
+    await executor.submit(await scheduled(agent, 'schedule'), { poke: false });
+    const [row] = await list(`agentId=${agent.id}`);
+    assert.equal(row.actsAs, 'agent');
+    assert.deepEqual(row.principal, { type: 'user', id: 'alice' }, 'who set the task up');
   });
 });
 

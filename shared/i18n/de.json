@@ -8466,7 +8466,9 @@
         "needsAttention": "Nur Läufe, die eine Aktion erfordern",
         "clear": "Filter zurücksetzen",
         "failedOrStuck": "Nur fehlgeschlagene oder hängende Läufe",
-        "workflow": "Nur Läufe des Workflows {{id}}"
+        "workflow": "Nur Läufe des Workflows {{id}}",
+        "agent": "Agent",
+        "allAgents": "Alle Agenten"
       },
       "columns": {
         "user": "Benutzer",
@@ -8475,11 +8477,13 @@
         "state": "Zustand",
         "started": "Gestartet",
         "elapsed": "Dauer",
-        "lastActivity": "Letzte Aktivität"
+        "lastActivity": "Letzte Aktivität",
+        "agent": "Agent"
       },
       "target": {
         "chatInApp": "Chat in {{app}}",
-        "chat": "Chat"
+        "chat": "Chat",
+        "chatWithAgent": "Chat mit einem Agenten"
       },
       "details": {
         "open": "Details anzeigen",
@@ -8528,7 +8532,8 @@
       "kinds": {
         "chat": "Chat-Antwort",
         "scheduled": "Geplante Aufgabe",
-        "workflow": "Workflow"
+        "workflow": "Workflow",
+        "subagent": "Sub-Agent"
       },
       "endReasons": {
         "DONE": "Er wurde abgeschlossen",
@@ -8553,6 +8558,15 @@
         "server": "Der Server hat den Lauf beendet oder verloren",
         "needs_attention": "Ein Schritt hat vielleicht gewirkt, bevor der Server anhielt",
         "step": "Ein Schritt ist fehlgeschlagen"
+      },
+      "agent": {
+        "deleted": "Gelöschter Agent",
+        "provided": "Bereitgestellt",
+        "shared": "Geteilt",
+        "private": "Privat",
+        "itself": "{{agent}} (der Agent selbst)",
+        "setUpBy": "Eingerichtet von {{user}}",
+        "theAgent": "Der Agent selbst"
       }
     },
     "runLimits": {

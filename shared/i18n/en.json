@@ -7909,7 +7909,9 @@
         "needsAttention": "Only runs that need attention",
         "clear": "Clear filters",
         "failedOrStuck": "Only runs that failed or are stuck",
-        "workflow": "Only runs of the workflow {{id}}"
+        "workflow": "Only runs of the workflow {{id}}",
+        "agent": "Agent",
+        "allAgents": "All agents"
       },
       "columns": {
         "user": "User",
@@ -7918,11 +7920,13 @@
         "state": "State",
         "started": "Started",
         "elapsed": "Elapsed",
-        "lastActivity": "Last activity"
+        "lastActivity": "Last activity",
+        "agent": "Agent"
       },
       "target": {
         "chatInApp": "Chat in {{app}}",
-        "chat": "Chat"
+        "chat": "Chat",
+        "chatWithAgent": "Chat with an agent"
       },
       "details": {
         "open": "Show details",
@@ -7971,7 +7975,8 @@
       "kinds": {
         "chat": "Chat answer",
         "scheduled": "Scheduled task",
-        "workflow": "Workflow"
+        "workflow": "Workflow",
+        "subagent": "Sub-agent"
       },
       "endReasons": {
         "DONE": "It finished",
@@ -7996,6 +8001,15 @@
         "server": "The server stopped or lost the run",
         "needs_attention": "A step may have taken effect before the server stopped",
         "step": "A step failed"
+      },
+      "agent": {
+        "deleted": "Deleted agent",
+        "provided": "Provided",
+        "shared": "Shared",
+        "private": "Private",
+        "itself": "{{agent}} (the agent itself)",
+        "setUpBy": "Set up by {{user}}",
+        "theAgent": "The agent itself"
       }
     },
     "runLimits": {

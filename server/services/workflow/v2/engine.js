@@ -56,6 +56,7 @@ import logger from '../../../utils/logger.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import { killPoint } from '../../../utils/killPoint.js';
 import { workflowFormatProblem } from '../../../validators/workflowConfigSchema.js';
+import { runAgentIdOf } from '../../agents/runAgentRef.js';
 import { planApprovalStopOf } from '../../agents/planMode.js';
 import runLog from '../../loop/RunLog.js';
 import { isAnonymousUser } from '../../loop/runIdentity.js';
@@ -746,7 +747,9 @@ export class WorkflowEngineV2 {
     });
 
     if (asJob) {
-      state = await this._submitJob(executionId, options.user, state);
+      state = await this._submitJob(executionId, options.user, state, {
+        agentId: runAgentIdOf({ appId: data._appId })
+      });
     } else {
       this._actFor(executionId, options.user);
       void this._schedule(executionId);
@@ -760,7 +763,7 @@ export class WorkflowEngineV2 {
    * refusal's code; any other failure runs it in this process instead.
    * @private
    */
-  async _submitJob(executionId, user, state) {
+  async _submitJob(executionId, user, state, { agentId = null } = {}) {
     const executor = await this.jobs();
     try {
       await executor.submit({
@@ -770,6 +773,7 @@ export class WorkflowEngineV2 {
         recipe: { source: WORKFLOW_SOURCE, executionId },
         principalRef: personPrincipalRefOf(user),
         principal: user,
+        agentId,
         pool: 'interactive',
         resumable: true
       });

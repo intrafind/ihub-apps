@@ -10,15 +10,18 @@ import { getLocalizedContent } from '../../../../utils/localizeContent';
 import { UNSAVED_WORKFLOW_ID } from '../../../workflows/utils/workflowTest';
 import { CALLOUT_CLASS, DANGER_BUTTON_CLASS } from '../formStyles';
 import {
+  agentKindLabel,
   elapsedMs,
   failureCategoryLabel,
   formatElapsed,
   isStoppable,
   principalLabel,
   processParts,
+  runAgentLabel,
   runBadgeState,
   runEndReasonLabel,
-  runKindLabel
+  runKindLabel,
+  runsAsLabel
 } from './adminRunFormat';
 
 function Section({ title, hint, children, headingRef }) {
@@ -79,7 +82,9 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
   const process = processParts(run?.worker);
   const endReason = runEndReasonLabel(t, run?.endReason);
   const failure = failureCategoryLabel(t, run?.failureCategory);
-  const isWorkflow = run?.kind === 'workflow';
+  // Runs known from their summary only: no server process holds them as a job.
+  const hasNoProcess = run?.kind === 'workflow' || run?.kind === 'subagent';
+  const agentKind = agentKindLabel(t, run?.agentKind);
   const claimAge = Number.isFinite(run?.claimAgeSeconds)
     ? formatElapsed(run.claimAgeSeconds * 1000)
     : '';
@@ -89,6 +94,7 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
       isOpen={Boolean(run)}
       onClose={onClose}
       size="md"
+      bodyClassName="px-5 py-4"
       title={t('admin.runs.details.title', 'Run details')}
       description={run ? <span className="font-mono break-all">{run.runId}</span> : null}
       data-testid="run-detail-drawer"
@@ -161,13 +167,32 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
                 )}
               </Field>
             )}
+            {run.agentId && (
+              <Field label={t('admin.runs.columns.agent', 'Agent')} testId="run-detail-agent">
+                {runAgentLabel(t, run)}
+                {agentKind && (
+                  <span className="block text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+                    {agentKind}
+                  </span>
+                )}
+              </Field>
+            )}
             <Field label={t('admin.runs.details.runsAs', 'Runs as')} testId="run-detail-runs-as">
-              {principalLabel(t, run.principal)}
+              {runsAsLabel(t, run)}
+              {run.actsAs === 'agent' && run.principal?.id && (
+                <span className="block text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+                  {t('admin.runs.agent.setUpBy', 'Set up by {{user}}', {
+                    user: principalLabel(t, run.principal)
+                  })}
+                </span>
+              )}
             </Field>
             <Field label={t('admin.runs.details.model', 'Model')} testId="run-detail-model">
               {run.model}
             </Field>
-            <Field label={t('admin.runs.details.app', 'App')}>{run.appId}</Field>
+            {run.appId !== run.agentId && (
+              <Field label={t('admin.runs.details.app', 'App')}>{run.appId}</Field>
+            )}
             {run.chatId && (
               <Field label={t('admin.runs.details.chat', 'Chat')}>
                 <span className="font-mono text-xs break-all">{run.chatId}</span>
@@ -201,7 +226,7 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
             </Field>
           </Section>
 
-          {!isWorkflow && (
+          {!hasNoProcess && (
             <Section
               title={t('admin.runs.details.processTitle', 'Server process')}
               hint={t(

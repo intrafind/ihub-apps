@@ -22,7 +22,7 @@ export const RUN_LIST_STATES = Object.freeze([
 ]);
 
 /** The kinds of run the list can be filtered by. */
-export const RUN_LIST_KINDS = Object.freeze(['chat', 'scheduled', 'workflow']);
+export const RUN_LIST_KINDS = Object.freeze(['chat', 'scheduled', 'workflow', 'subagent']);
 
 /** States in which a stop can still change something. */
 const STOPPABLE_STATES = new Set(['queued', 'running', 'waiting']);
@@ -78,6 +78,8 @@ export function runKindLabel(t, kind) {
       return t('admin.runs.kinds.scheduled', 'Scheduled task');
     case 'workflow':
       return t('admin.runs.kinds.workflow', 'Workflow');
+    case 'subagent':
+      return t('admin.runs.kinds.subagent', 'Sub-agent');
     default:
       return kind || '—';
   }
@@ -230,6 +232,57 @@ export function elapsedMs(run, now = Date.now()) {
   const end = hasEnded(run) ? Date.parse(run.lastActivityAt || '') : now;
   if (!Number.isFinite(end)) return null;
   return Math.max(0, end - created);
+}
+
+/**
+ * The agent of a run in words: its name, "Deleted agent" for one that is gone,
+ * or its id when its name could not be read. Empty for a run of no agent.
+ *
+ * @param {Function} t
+ * @param {{agentId?: string|null, agentName?: string|null, agentKind?: string|null}|null} run
+ * @returns {string}
+ */
+export function runAgentLabel(t, run) {
+  if (!run?.agentId) return '';
+  if (run.agentKind === 'deleted') return t('admin.runs.agent.deleted', 'Deleted agent');
+  return run.agentName || run.agentId;
+}
+
+/**
+ * Who can use the agent of a run, in words, or null when not known.
+ *
+ * @param {Function} t
+ * @param {string|null|undefined} kind - `agentKind`
+ * @returns {string|null}
+ */
+export function agentKindLabel(t, kind) {
+  switch (kind) {
+    case 'provided':
+      return t('admin.runs.agent.provided', 'Provided');
+    case 'shared':
+      return t('admin.runs.agent.shared', 'Shared');
+    case 'private':
+      return t('admin.runs.agent.private', 'Private');
+    default:
+      return null;
+  }
+}
+
+/**
+ * Who a run acts as: the agent itself when it runs as its own identity, else
+ * the person or account it runs as.
+ *
+ * @param {Function} t
+ * @param {Object} run - A row of the list
+ * @returns {string}
+ */
+export function runsAsLabel(t, run) {
+  if (run?.actsAs === 'agent') {
+    return t('admin.runs.agent.itself', '{{agent}} (the agent itself)', {
+      agent: runAgentLabel(t, run)
+    });
+  }
+  return principalLabel(t, run?.principal);
 }
 
 /**

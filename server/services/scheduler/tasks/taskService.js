@@ -145,6 +145,7 @@ import {
   withoutWebhookBody
 } from './taskWebhooks.js';
 import { getRunExecutor, SHUTTING_DOWN } from '../../run/jobs/RunExecutor.js';
+import { scheduledActsAs } from '../../agents/runAgent.js';
 import { scheduledRunSpec } from '../../run/jobs/recipes.js';
 import { refreshTaskOwners } from '../../run/principalRefresh.js';
 
@@ -1289,7 +1290,11 @@ export async function requestRun(user, taskId) {
   if (executor) {
     const task = await repository.getTask(taskId);
     try {
-      await executor.submit(scheduledRunSpec(task || { id: taskId, ownerId }, queued));
+      await executor.submit(
+        scheduledRunSpec(task || { id: taskId, ownerId }, queued, {
+          actsAs: await scheduledActsAs(queued)
+        })
+      );
     } catch (error) {
       if (error?.code === 'RUN_QUEUE_FULL') {
         await withdrawQueuedRun(taskId, queued.id);
@@ -2411,7 +2416,11 @@ async function admitWebhookRun(taskId, run, lease = null) {
   if (executor) {
     const task = await repository.getTask(taskId);
     try {
-      await executor.submit(scheduledRunSpec(task || { id: taskId, ownerId: run.ownerId }, run));
+      await executor.submit(
+        scheduledRunSpec(task || { id: taskId, ownerId: run.ownerId }, run, {
+          actsAs: await scheduledActsAs(run)
+        })
+      );
     } catch (error) {
       if (error?.code === 'RUN_QUEUE_FULL') {
         if (await stillHolds(lease)) await withdrawQueuedRun(taskId, run.id);
