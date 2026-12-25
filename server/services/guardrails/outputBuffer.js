@@ -36,7 +36,14 @@ const DIGIT_KINDS = new Set([
   'deSocialSecurity',
   'deHealthInsurance',
   'deVatId',
-  'deIdCard'
+  'deIdCard',
+  'deTaxNumber',
+  'deLicensePlate',
+  'deCommercialRegister',
+  'dePostalCode',
+  'ipAddress',
+  'macAddress',
+  'cryptoWallet'
 ]);
 
 const WHITESPACE = /\s/;

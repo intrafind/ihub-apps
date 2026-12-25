@@ -14,6 +14,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BUILTIN_PATTERNS,
+  base58CheckValid,
+  bech32Valid,
   deHealthInsuranceValid,
   deIdCardValid,
   deSocialSecurityValid,
@@ -132,6 +134,58 @@ describe('built-in patterns', () => {
     assert.deepEqual(found('deIdCard', 'Bestellung T22000129 ist da'), []);
     // Letters only (a word in capitals) never count.
     assert.deepEqual(found('deIdCard', 'Reisepass: TRYXCHNGZ'), []);
+  });
+
+  it('finds German tax numbers, postal codes and number plates only next to a naming word', () => {
+    assert.deepEqual(found('deTaxNumber', 'Steuernummer: 181/815/08155'), ['181/815/08155']);
+    assert.deepEqual(found('deTaxNumber', 'St.-Nr. 2181508150'), ['2181508150']);
+    assert.deepEqual(found('deTaxNumber', 'Aktenzeichen 181/815/08155'), []);
+    assert.deepEqual(found('dePostalCode', 'PLZ 80331 München'), ['80331']);
+    assert.deepEqual(found('dePostalCode', 'Postleitzahl: 01067'), ['01067']);
+    assert.deepEqual(found('dePostalCode', 'Rechnung 80331 vom 3.2.'), []);
+    assert.deepEqual(found('deLicensePlate', 'Kennzeichen M-AB 1234'), ['M-AB 1234']);
+    assert.deepEqual(found('deLicensePlate', 'Kfz: B XY 123E'), ['B XY 123E']);
+    assert.deepEqual(found('deLicensePlate', 'Raum M-AB 1234'), []);
+  });
+
+  it('finds commercial register numbers', () => {
+    assert.deepEqual(found('deCommercialRegister', 'Amtsgericht München HRB 12345'), ['HRB 12345']);
+    assert.deepEqual(found('deCommercialRegister', 'HRA1234 und SHRB 5'), ['HRA1234']);
+  });
+
+  it('finds IPv4 and IPv6 addresses but not version numbers or times', () => {
+    assert.deepEqual(found('ipAddress', 'Server 192.0.2.10.'), ['192.0.2.10']);
+    assert.deepEqual(found('ipAddress', 'Host 2001:db8::8a2e:370:7334 and ::1'), [
+      '2001:db8::8a2e:370:7334'
+    ]);
+    assert.deepEqual(found('ipAddress', 'Version 1.2.3.400 at 12:30:45'), []);
+    assert.deepEqual(found('ipAddress', '2001:0db8:85a3:0000:0000:8a2e:0370:7334'), [
+      '2001:0db8:85a3:0000:0000:8a2e:0370:7334'
+    ]);
+  });
+
+  it('finds MAC addresses', () => {
+    assert.deepEqual(found('macAddress', 'MAC 00:1A:2B:3C:4D:5E, 00-1a-2b-3c-4d-5e'), [
+      '00:1A:2B:3C:4D:5E',
+      '00-1a-2b-3c-4d-5e'
+    ]);
+    assert.deepEqual(found('macAddress', 'Cisco 001a.2b3c.4d5e'), ['001a.2b3c.4d5e']);
+    assert.deepEqual(found('macAddress', '00:1A:2B:3C:4D'), []);
+  });
+
+  it('finds Bitcoin addresses only with a valid checksum', () => {
+    assert.equal(base58CheckValid('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'), true);
+    assert.equal(base58CheckValid('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb'), false);
+    assert.equal(bech32Valid('bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'), true);
+    assert.equal(bech32Valid('bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdr'), false);
+    assert.deepEqual(
+      found(
+        'cryptoWallet',
+        'Send to 3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy or bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq.'
+      ),
+      ['3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy', 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq']
+    );
+    assert.deepEqual(found('cryptoWallet', 'Ticket 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb'), []);
   });
 
   it('finds phone numbers but not dates', () => {

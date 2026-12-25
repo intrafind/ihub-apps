@@ -75,7 +75,7 @@ defineWalkthrough({
       slug: '01-patterns',
       title: 'Built-in patterns',
       description:
-        'Under "How to detect" the built-in patterns now list German social security numbers, health insurance numbers, VAT IDs, and ID card and passport numbers, each with an example. This guardrail has them ticked.'
+        'Under "How to detect" the built-in patterns now also list German social security numbers, health insurance numbers, VAT IDs, ID card and passport numbers, tax numbers, number plates, commercial register numbers and postal codes, and IP, MAC and Bitcoin addresses, each with an example. This guardrail has the German numbers with a check digit ticked.'
     });
 
     // 2 · Try it: only numbers with a valid check digit are marked.

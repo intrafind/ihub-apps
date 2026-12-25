@@ -1338,12 +1338,12 @@ Incognito chats keep no notes or results for later messages. Their messages are 
 
 **Learn more:** [Agent loop → Findings digest](../../agent-loop.md)
 
-## Guardrails Find More German Personal Numbers
+## Guardrails Find More Personal Numbers and Addresses
 
 **For:** admins · **Available:** with a guardrail that uses built-in patterns
 
-Guardrails can now find four more kinds of German personal numbers: social security numbers, health insurance numbers, VAT IDs, and the numbers of ID cards and passports. As with tax IDs, a number counts only when its check digit is right, so order numbers and dates that look alike are not reported.
+Guardrails can now find more kinds of personal data: German social security numbers, health insurance numbers, VAT IDs, ID card and passport numbers, tax numbers, number plates, commercial register numbers and postal codes, and also IP addresses, MAC addresses and Bitcoin addresses. Numbers with a check digit count only when it is right. Numbers without one, such as postal codes, count only right after a word that names them.
 
-New installations have them in the **Personal data** guardrail. In an existing guardrail, open it under **Admin → Platform → Guardrails** and tick the new patterns. Masking replaces them with placeholders such as `[SOCIAL_SECURITY_1]`.
+New installations have most of them in the **Personal data** guardrail. In an existing guardrail, open it under **Admin → Platform → Guardrails** and tick the new patterns.
 
 **Learn more:** [Built-in patterns](../../guardrails.md#built-in-patterns)

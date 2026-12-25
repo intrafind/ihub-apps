@@ -15,7 +15,7 @@ iHub ships two guardrails:
 | Guardrail | Starts | What it does |
 | --- | --- | --- |
 | **Secrets of this installation** | On in new installations, off after an update | Blocks a message or an answer that contains an API key, password or signing secret of this iHub installation |
-| **Personal data** | Off | Observes e-mail addresses, phone numbers, IBANs, credit card numbers and German personal numbers (see [Built-in patterns](#built-in-patterns)) |
+| **Personal data** | Off | Observes e-mail addresses, phone numbers, IBANs, credit card numbers and German personal numbers, IP and MAC addresses (see [Built-in patterns](#built-in-patterns)) |
 
 You manage them under **Admin → Platform → Guardrails**. A change applies to the next model call;
 no restart is needed. The guardrails are kept in `contents/config/guardrails.json`.
@@ -77,11 +77,19 @@ an order number that only looks like a tax ID is not reported.
 | `deHealthInsurance` | German health insurance numbers (Krankenversichertennummer, a letter and nine digits) | Check digit |
 | `deVatId` | German VAT IDs (USt-IdNr., `DE` and nine digits) | ISO 7064 check digit |
 | `deIdCard` | Numbers of German ID cards and passports | Ten characters with the check digit of the machine-readable zone; the nine printed characters only right after a word like *Personalausweis*, *Reisepass* or *passport* |
+| `deTaxNumber` | German tax numbers (Steuernummer, such as `181/815/08155`) | Only right after a word like *Steuernummer*, *St.-Nr.* or *Finanzamt* |
+| `deLicensePlate` | German number plates (such as `M-AB 1234`) | Only right after a word like *Kennzeichen*, *Kfz* or *number plate* |
+| `deCommercialRegister` | Commercial register numbers (`HRA` or `HRB` and a number) | Form only |
+| `dePostalCode` | German postal codes | Only right after *PLZ*, *Postleitzahl* or *postal code* |
+| `ipAddress` | IPv4 and IPv6 addresses | Parts in range; not version numbers or times |
+| `macAddress` | MAC addresses of network devices | Form only |
+| `cryptoWallet` | Bitcoin addresses | Checksum of the address |
 | `providerKey` | API keys of common AI and cloud providers | Prefix and length |
 | `privateKey` | The first line of a private key | Form only |
 
-Guardrails you made before keep their list of patterns. To add the new German numbers, open the
-guardrail and tick them.
+New installations have all of them in the **Personal data** guardrail, except commercial register
+numbers and postal codes: tick those when you need them. Guardrails you made before keep their list
+of patterns. To add the new ones, open the guardrail and tick them.
 
 ## What people see
 

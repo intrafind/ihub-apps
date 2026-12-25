@@ -32,6 +32,13 @@ export const BUILTIN_EXAMPLES = Object.freeze({
   deHealthInsurance: 'A123456780',
   deVatId: 'DE136695976',
   deIdCard: 'T220001293',
+  deTaxNumber: 'Steuernummer 181/815/08155',
+  deLicensePlate: 'Kennzeichen M-AB 1234',
+  deCommercialRegister: 'HRB 12345',
+  dePostalCode: 'PLZ 80331',
+  ipAddress: '192.0.2.10',
+  macAddress: '00:1A:2B:3C:4D:5E',
+  cryptoWallet: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq',
   providerKey: 'sk-proj-…',
   privateKey: '-----BEGIN PRIVATE KEY-----'
 });

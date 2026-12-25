@@ -220,6 +220,164 @@ export function deIdCardValid(value) {
 const ID_CARD_CONTEXT =
   /(?:ausweis|reisepass|passnummer|pass-?nr|dokumentennummer|passport|id card|identity card|document number)[^\n]{0,24}$/i;
 
+/**
+ * Whether the text right before a match names what the match is: `words`
+ * within `window` characters, on the same line. Numbers without a check digit
+ * (a tax number, a postal code, a number plate) count only then.
+ *
+ * @param {RegExpExecArray} match
+ * @param {RegExp} words - Anchored at the end (`…$`)
+ * @param {number} [window]
+ * @returns {boolean}
+ */
+function namedBefore(match, words, window = 40) {
+  return words.test(match.input.slice(Math.max(0, match.index - window), match.index));
+}
+
+const TAX_NUMBER_CONTEXT =
+  /(?:steuernummer|steuer-?nr|st\.?-?nr|finanzamt|tax number|tax no)[^\n\d]{0,16}$/i;
+const POSTAL_CODE_CONTEXT = /(?:plz|postleitzahl|postal code|zip code|zip)[^\n\d]{0,8}$/i;
+const LICENSE_PLATE_CONTEXT =
+  /(?:kennzeichen|kfz|fahrzeug|zulassung|nummernschild|licen[cs]e plate|number plate|registration)[^\n]{0,16}$/i;
+
+/** Whether a dotted IPv4 address has four parts of 0 to 255, without leading zeros. */
+function ipv4Valid(value) {
+  const parts = value.split('.');
+  return (
+    parts.length === 4 &&
+    parts.every(part => /^(?:0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255)
+  );
+}
+
+/** Whether a value is an IPv6 address (eight groups, or fewer with one `::`). */
+function ipv6Valid(value) {
+  if (!/^[0-9A-Fa-f:]+$/.test(value) || value.includes(':::')) return false;
+  const halves = value.split('::');
+  if (halves.length > 2) return false;
+  const groups = halves.flatMap(half => (half ? half.split(':') : []));
+  if (!groups.every(group => /^[0-9A-Fa-f]{1,4}$/.test(group))) return false;
+  // A time like "12:30" or a ratio is not an address: at least three groups.
+  if (groups.length < 3) return false;
+  return halves.length === 2 ? groups.length < 8 : groups.length === 8;
+}
+
+const BECH32_CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+
+/** Whether a Bitcoin address in bech32 or bech32m (`bc1…`) passes its checksum. */
+export function bech32Valid(value) {
+  const lower = value.toLowerCase();
+  if (lower !== value && value.toUpperCase() !== value) return false;
+  const separator = lower.lastIndexOf('1');
+  if (separator < 1 || lower.length - separator < 7) return false;
+  const prefix = lower.slice(0, separator);
+  const values = [];
+  for (const char of lower.slice(separator + 1)) {
+    const index = BECH32_CHARSET.indexOf(char);
+    if (index === -1) return false;
+    values.push(index);
+  }
+  const generator = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  let checksum = 1;
+  const expanded = [
+    ...[...prefix].map(char => char.charCodeAt(0) >> 5),
+    0,
+    ...[...prefix].map(char => char.charCodeAt(0) & 31),
+    ...values
+  ];
+  for (const item of expanded) {
+    const top = checksum >>> 25;
+    checksum = ((checksum & 0x1ffffff) << 5) ^ item;
+    for (let i = 0; i < 5; i++) if ((top >>> i) & 1) checksum ^= generator[i];
+  }
+  // bech32 (segwit v0) or bech32m (v1 and later).
+  return checksum === 1 || checksum === 0x2bc830a3;
+}
+
+/** SHA-256 of bytes, for base58check. Small and synchronous; runs in the browser too. */
+function sha256(bytes) {
+  const k = [];
+  const h = [];
+  const frac = x => ((x - Math.floor(x)) * 0x100000000) | 0;
+  for (let n = 2, found = 0; found < 64; n++) {
+    let prime = true;
+    for (let d = 2; d * d <= n; d++) if (n % d === 0) prime = false;
+    if (!prime) continue;
+    if (found < 8) h[found] = frac(Math.sqrt(n));
+    k[found++] = frac(Math.cbrt(n));
+  }
+  const length = bytes.length;
+  const padded = new Uint8Array(((length + 9 + 63) >> 6) << 6);
+  padded.set(bytes);
+  padded[length] = 0x80;
+  const bits = length * 8;
+  for (let i = 0; i < 4; i++) padded[padded.length - 1 - i] = (bits >>> (8 * i)) & 0xff;
+  const w = new Int32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let offset = 0; offset < padded.length; offset += 64) {
+    for (let i = 0; i < 16; i++) {
+      const at = offset + i * 4;
+      w[i] = (padded[at] << 24) | (padded[at + 1] << 16) | (padded[at + 2] << 8) | padded[at + 3];
+    }
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+    }
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 64; i++) {
+      const t1 =
+        (hh + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + k[i] + w[i]) | 0;
+      const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      hh = g;
+      g = f;
+      f = e;
+      e = (d + t1) | 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (t1 + t2) | 0;
+    }
+    h[0] = (h[0] + a) | 0;
+    h[1] = (h[1] + b) | 0;
+    h[2] = (h[2] + c) | 0;
+    h[3] = (h[3] + d) | 0;
+    h[4] = (h[4] + e) | 0;
+    h[5] = (h[5] + f) | 0;
+    h[6] = (h[6] + g) | 0;
+    h[7] = (h[7] + hh) | 0;
+  }
+  const out = new Uint8Array(32);
+  for (let i = 0; i < 8; i++)
+    for (let j = 0; j < 4; j++) out[i * 4 + j] = (h[i] >>> (24 - 8 * j)) & 0xff;
+  return out;
+}
+
+const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+/** Whether a legacy Bitcoin address (`1…` or `3…`) passes its base58check checksum. */
+export function base58CheckValid(value) {
+  // Decode into little-endian bytes, then add a zero byte per leading "1".
+  const bytes = [];
+  for (const char of value) {
+    let carry = BASE58.indexOf(char);
+    if (carry === -1) return false;
+    for (let i = 0; i < bytes.length; i++) {
+      carry += bytes[i] * 58;
+      bytes[i] = carry & 0xff;
+      carry >>= 8;
+    }
+    while (carry > 0) {
+      bytes.push(carry & 0xff);
+      carry >>= 8;
+    }
+  }
+  for (let i = 0; i < value.length && value[i] === '1'; i++) bytes.push(0);
+  bytes.reverse();
+  if (bytes.length !== 25) return false;
+  const check = sha256(sha256(Uint8Array.from(bytes.slice(0, 21))));
+  return bytes.slice(21).every((byte, i) => byte === check[i]);
+}
+
 /** Most ranges one built-in pattern reports for one text. */
 export const MAX_SCAN_RANGES = 1000;
 
@@ -288,6 +446,16 @@ const DE_HEALTH_INSURANCE = /(?<![A-Za-z0-9])[A-Z]\d{9}(?![A-Za-z0-9])/g;
 const DE_VAT_ID = /(?<![A-Za-z0-9])DE ?\d{3} ?\d{3} ?\d{3}(?![A-Za-z0-9])/g;
 const DE_ID_CARD =
   /(?<![A-Za-z0-9])[CFGHJKLMNPRTVWXYZ][CFGHJKLMNPRTVWXYZ0-9]{8}\d?(?![A-Za-z0-9])/g;
+const DE_TAX_NUMBER = /(?<![\d/])(?:\d{2,3}\/\d{3,4}\/\d{4,5}|\d{10,13})(?![\d/])/g;
+const DE_POSTAL_CODE = /(?<![\d.,])(?:0[1-9]|[1-9]\d)\d{3}(?![\d.,])/g;
+const DE_LICENSE_PLATE = /(?<![A-Za-zÄÖÜäöüß])[A-ZÄÖÜ]{1,3}(?: |-| - |- | -)[A-Z]{1,2}[ -]?\d{1,4}[EH]?(?![A-Za-z0-9])/g; // prettier-ignore
+const DE_COMMERCIAL_REGISTER = /(?<![A-Za-z])HR ?[AB] ?\d{1,6}(?![\d])/g;
+const IP_ADDRESS =
+  /(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?!\d|\.\d)|(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Fa-f:])/g;
+const MAC_ADDRESS =
+  /(?<![0-9A-Fa-f:.-])(?:[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4})(?![0-9A-Fa-f:-]|\.[0-9A-Fa-f])/g;
+const CRYPTO_WALLET =
+  /(?<![A-Za-z0-9])(?:[13][1-9A-HJ-NP-Za-km-z]{25,34}|bc1[02-9ac-hj-np-z]{6,87}|BC1[02-9AC-HJ-NP-Z]{6,87})(?![A-Za-z0-9])/g;
 const PROVIDER_KEY = new RegExp(
   [
     'sk-(?:proj-|ant-(?:api\\d{2}-)?)?[A-Za-z0-9_-]{20,200}',
@@ -405,6 +573,41 @@ export const BUILTIN_PATTERNS = Object.freeze({
         const before = match.input.slice(Math.max(0, match.index - 48), match.index);
         return ID_CARD_CONTEXT.test(before);
       })
+  },
+  deTaxNumber: {
+    maxMatchLength: 15,
+    scan: text => scanWith(DE_TAX_NUMBER, text, match => namedBefore(match, TAX_NUMBER_CONTEXT))
+  },
+  deLicensePlate: {
+    maxMatchLength: 14,
+    scan: text =>
+      scanWith(DE_LICENSE_PLATE, text, match => namedBefore(match, LICENSE_PLATE_CONTEXT))
+  },
+  deCommercialRegister: {
+    maxMatchLength: 11,
+    scan: text => scanWith(DE_COMMERCIAL_REGISTER, text)
+  },
+  dePostalCode: {
+    maxMatchLength: 5,
+    scan: text => scanWith(DE_POSTAL_CODE, text, match => namedBefore(match, POSTAL_CODE_CONTEXT))
+  },
+  ipAddress: {
+    maxMatchLength: 39,
+    scan: text =>
+      scanWith(IP_ADDRESS, text, match =>
+        match[0].includes('.') ? ipv4Valid(match[0]) : ipv6Valid(match[0])
+      )
+  },
+  macAddress: {
+    maxMatchLength: 17,
+    scan: text => scanWith(MAC_ADDRESS, text)
+  },
+  cryptoWallet: {
+    maxMatchLength: 90,
+    scan: text =>
+      scanWith(CRYPTO_WALLET, text, match =>
+        /^bc1/i.test(match[0]) ? bech32Valid(match[0]) : base58CheckValid(match[0])
+      )
   },
   providerKey: {
     maxMatchLength: 220,

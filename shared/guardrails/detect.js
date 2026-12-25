@@ -39,8 +39,15 @@ const BUILTIN_PRECEDENCE = [
   'deVatId',
   'deHealthInsurance',
   'deIdCard',
+  'cryptoWallet',
+  'macAddress',
+  'ipAddress',
+  'deCommercialRegister',
+  'deTaxNumber',
+  'deLicensePlate',
   'email',
-  'phone'
+  'phone',
+  'dePostalCode'
 ];
 
 /**

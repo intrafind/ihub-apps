@@ -37,7 +37,12 @@
             "deSocialSecurity",
             "deHealthInsurance",
             "deVatId",
-            "deIdCard"
+            "deIdCard",
+            "deTaxNumber",
+            "deLicensePlate",
+            "ipAddress",
+            "macAddress",
+            "cryptoWallet"
           ]
         }
       ],

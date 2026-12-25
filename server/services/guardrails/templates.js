@@ -36,7 +36,12 @@ export const GUARDRAIL_TEMPLATES = Object.freeze([
             'deSocialSecurity',
             'deHealthInsurance',
             'deVatId',
-            'deIdCard'
+            'deIdCard',
+            'deTaxNumber',
+            'deLicensePlate',
+            'ipAddress',
+            'macAddress',
+            'cryptoWallet'
           ]
         }
       ],
