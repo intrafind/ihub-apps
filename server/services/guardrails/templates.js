@@ -25,7 +25,20 @@ export const GUARDRAIL_TEMPLATES = Object.freeze([
       stages: ['input'],
       scope: ['userMessage', 'attachments'],
       detectors: [
-        { type: 'builtin', patterns: ['email', 'phone', 'iban', 'creditCard', 'deTaxId'] }
+        {
+          type: 'builtin',
+          patterns: [
+            'email',
+            'phone',
+            'iban',
+            'creditCard',
+            'deTaxId',
+            'deSocialSecurity',
+            'deHealthInsurance',
+            'deVatId',
+            'deIdCard'
+          ]
+        }
       ],
       action: 'observe',
       warnChoices: ['edit', 'sendMasked', 'sendAnyway'],

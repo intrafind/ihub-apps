@@ -28,6 +28,10 @@ export const BUILTIN_EXAMPLES = Object.freeze({
   iban: 'DE89 3704 0044 0532 0130 00',
   creditCard: '4111 1111 1111 1111',
   deTaxId: '12 345 678 903',
+  deSocialSecurity: '65 170839 J 003',
+  deHealthInsurance: 'A123456780',
+  deVatId: 'DE136695976',
+  deIdCard: 'T220001293',
   providerKey: 'sk-proj-…',
   privateKey: '-----BEGIN PRIVATE KEY-----'
 });

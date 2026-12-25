@@ -7,7 +7,9 @@
  * A pattern is a cheap candidate regex plus a check that throws out what only
  * looks right: an IBAN must have its country's length and pass mod 97, a card
  * number must pass Luhn and start like a card, a German tax ID must pass its
- * ISO 7064 check digit. That keeps the false alarms of observe mode low.
+ * ISO 7064 check digit, and so must the other German numbers (social
+ * security, health insurance, VAT ID, ID card and passport). That keeps the
+ * false alarms of observe mode low.
  *
  * The same code runs on the server and in the browser, so both find the same
  * thing (concept README, "A check in the browser"). Pure ESM, no Node APIs.
@@ -118,6 +120,106 @@ export function deTaxIdValid(digits) {
   return check === Number(digits[10]);
 }
 
+/** The digit sum of a product of two single digits. */
+function digitSum(value) {
+  return value > 9 ? Math.floor(value / 10) + (value % 10) : value;
+}
+
+/** A letter as its place in the alphabet, two digits: A = 01, Z = 26. */
+function letterDigits(letter) {
+  return String(letter.charCodeAt(0) - 64).padStart(2, '0');
+}
+
+/**
+ * Whether a German pension insurance number (Rentenversicherungsnummer, also
+ * the social security number) is valid: area, date of birth, the first letter
+ * of the birth name, a serial number and the check digit of the Deutsche
+ * Rentenversicherung (weights 2 1 2 5 7 1 2 1 2 1 2 1 over the letter as two
+ * digits, digit sums, modulo 10).
+ *
+ * @param {string} value - Upper case, spaces allowed
+ * @returns {boolean}
+ */
+export function deSocialSecurityValid(value) {
+  const match = /^(\d{2})(\d{2})(\d{2})(\d{2})([A-Z])(\d{2})(\d)$/.exec(value.replace(/ /g, ''));
+  if (!match) return false;
+  const [, area, day, month, year, letter, serial, check] = match;
+  if (area === '00' || Number(month) < 1 || Number(month) > 12) return false;
+  if (Number(day) < 1 || Number(day) > 31) return false;
+  const digits = area + day + month + year + letterDigits(letter) + serial;
+  const weights = [2, 1, 2, 5, 7, 1, 2, 1, 2, 1, 2, 1];
+  let sum = 0;
+  for (let i = 0; i < weights.length; i++) sum += digitSum(Number(digits[i]) * weights[i]);
+  return sum % 10 === Number(check);
+}
+
+/**
+ * Whether a German health insurance number (Krankenversichertennummer, the
+ * lasting part of ten characters) is valid: a letter, eight digits and a check
+ * digit (weights 1 2 1 2 … over the letter as two digits, digit sums,
+ * modulo 10).
+ *
+ * @param {string} value
+ * @returns {boolean}
+ */
+export function deHealthInsuranceValid(value) {
+  const match = /^([A-Z])(\d{8})(\d)$/.exec(value);
+  if (!match) return false;
+  const digits = letterDigits(match[1]) + match[2];
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) sum += digitSum(Number(digits[i]) * (i % 2 ? 2 : 1));
+  return sum % 10 === Number(match[3]);
+}
+
+/**
+ * Whether a German VAT ID (Umsatzsteuer-Identifikationsnummer, `DE` and nine
+ * digits) passes its ISO 7064 MOD 11,10 check digit.
+ *
+ * @param {string} value - Spaces allowed
+ * @returns {boolean}
+ */
+export function deVatIdValid(value) {
+  const match = /^DE(\d{9})$/.exec(value.replace(/ /g, ''));
+  if (!match) return false;
+  const digits = match[1];
+  let product = 10;
+  for (let i = 0; i < 8; i++) {
+    let sum = (Number(digits[i]) + product) % 10;
+    if (sum === 0) sum = 10;
+    product = (sum * 2) % 11;
+  }
+  let check = 11 - product;
+  if (check === 10) check = 0;
+  return check === Number(digits[8]);
+}
+
+/**
+ * Whether the number of a German ID card or passport, with its check digit
+ * (as the machine-readable zone writes it), is valid: nine characters of the
+ * document alphabet and the ICAO 9303 check digit (weights 7 3 1, A = 10).
+ *
+ * @param {string} value - Ten characters
+ * @returns {boolean}
+ */
+export function deIdCardValid(value) {
+  if (!/^[CFGHJKLMNPRTVWXYZ][CFGHJKLMNPRTVWXYZ0-9]{8}\d$/.test(value)) return false;
+  const weights = [7, 3, 1];
+  let sum = 0;
+  for (let i = 0; i < 9; i++) {
+    const char = value[i];
+    const number = char >= '0' && char <= '9' ? Number(char) : char.charCodeAt(0) - 55;
+    sum += number * weights[i % 3];
+  }
+  return sum % 10 === Number(value[9]);
+}
+
+/**
+ * Words that name an ID card or a passport number. The printed number has no
+ * check digit, so nine characters count only right after such a word.
+ */
+const ID_CARD_CONTEXT =
+  /(?:ausweis|reisepass|passnummer|pass-?nr|dokumentennummer|passport|id card|identity card|document number)[^\n]{0,24}$/i;
+
 /** Most ranges one built-in pattern reports for one text. */
 export const MAX_SCAN_RANGES = 1000;
 
@@ -181,6 +283,11 @@ const PHONE = /(?<![\w+])(?:(?:\+|00)[1-9]|0[1-9])[\d \-/().]{5,22}\d(?!\d)/g;
 const IBAN = /(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}/g;
 const CARD = /(?<![\d.,])\d(?:[ -]?\d){12,18}(?![\d])/g;
 const DE_TAX_ID = /(?<![\d.,/-])[1-9]\d(?: ?\d{3}){3}(?![\d])/g;
+const DE_SOCIAL_SECURITY = /(?<![A-Za-z0-9])\d{2} ?\d{6} ?[A-Z] ?\d{2} ?\d(?![A-Za-z0-9])/g;
+const DE_HEALTH_INSURANCE = /(?<![A-Za-z0-9])[A-Z]\d{9}(?![A-Za-z0-9])/g;
+const DE_VAT_ID = /(?<![A-Za-z0-9])DE ?\d{3} ?\d{3} ?\d{3}(?![A-Za-z0-9])/g;
+const DE_ID_CARD =
+  /(?<![A-Za-z0-9])[CFGHJKLMNPRTVWXYZ][CFGHJKLMNPRTVWXYZ0-9]{8}\d?(?![A-Za-z0-9])/g;
 const PROVIDER_KEY = new RegExp(
   [
     'sk-(?:proj-|ant-(?:api\\d{2}-)?)?[A-Za-z0-9_-]{20,200}',
@@ -274,6 +381,30 @@ export const BUILTIN_PATTERNS = Object.freeze({
   deTaxId: {
     maxMatchLength: 14,
     scan: text => scanWith(DE_TAX_ID, text, match => deTaxIdValid(match[0].replace(/ /g, '')))
+  },
+  deSocialSecurity: {
+    maxMatchLength: 15,
+    scan: text => scanWith(DE_SOCIAL_SECURITY, text, match => deSocialSecurityValid(match[0]))
+  },
+  deHealthInsurance: {
+    maxMatchLength: 10,
+    scan: text => scanWith(DE_HEALTH_INSURANCE, text, match => deHealthInsuranceValid(match[0]))
+  },
+  deVatId: {
+    maxMatchLength: 14,
+    scan: text => scanWith(DE_VAT_ID, text, match => deVatIdValid(match[0]))
+  },
+  deIdCard: {
+    maxMatchLength: 10,
+    scan: text =>
+      scanWith(DE_ID_CARD, text, match => {
+        const value = match[0];
+        // A letter and nine digits is a health insurance number first.
+        if (value.length === 10 && deIdCardValid(value)) return true;
+        if (value.length !== 9 || !/\d/.test(value)) return false;
+        const before = match.input.slice(Math.max(0, match.index - 48), match.index);
+        return ID_CARD_CONTEXT.test(before);
+      })
   },
   providerKey: {
     maxMatchLength: 220,

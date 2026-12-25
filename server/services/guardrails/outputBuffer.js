@@ -28,7 +28,16 @@ import { MAX_OUTPUT_MATCH_LENGTH } from '../../validators/guardrailsConfigSchema
 export const MAX_HOLD_BACK = MAX_OUTPUT_MATCH_LENGTH;
 
 /** Built-in kinds whose matches begin at or near a digit. */
-const DIGIT_KINDS = new Set(['phone', 'iban', 'creditCard', 'deTaxId']);
+const DIGIT_KINDS = new Set([
+  'phone',
+  'iban',
+  'creditCard',
+  'deTaxId',
+  'deSocialSecurity',
+  'deHealthInsurance',
+  'deVatId',
+  'deIdCard'
+]);
 
 const WHITESPACE = /\s/;
 

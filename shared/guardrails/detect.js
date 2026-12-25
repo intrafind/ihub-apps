@@ -35,6 +35,10 @@ const BUILTIN_PRECEDENCE = [
   'iban',
   'creditCard',
   'deTaxId',
+  'deSocialSecurity',
+  'deVatId',
+  'deHealthInsurance',
+  'deIdCard',
   'email',
   'phone'
 ];

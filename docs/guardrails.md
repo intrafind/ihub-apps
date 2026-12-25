@@ -15,7 +15,7 @@ iHub ships two guardrails:
 | Guardrail | Starts | What it does |
 | --- | --- | --- |
 | **Secrets of this installation** | On in new installations, off after an update | Blocks a message or an answer that contains an API key, password or signing secret of this iHub installation |
-| **Personal data** | Off | Observes e-mail addresses, phone numbers, IBANs, credit card numbers and German tax IDs |
+| **Personal data** | Off | Observes e-mail addresses, phone numbers, IBANs, credit card numbers and German personal numbers (see [Built-in patterns](#built-in-patterns)) |
 
 You manage them under **Admin → Platform → Guardrails**. A change applies to the next model call;
 no restart is needed. The guardrails are kept in `contents/config/guardrails.json`.
@@ -60,6 +60,28 @@ guardrail that was measured, and the confirmation of a switch to warn or block s
 | `unattended` | What `warn` does where nobody can answer: `observe` (default) or `block` |
 | `onError` | What happens when a check fails: `closed` refuses, `open` lets it through. Default `closed` for `block` |
 | `appliesTo` | `platform: true`, or lists of `models`, `apps` and `groups`; `tools` narrows the tool stages to some tools |
+
+### Built-in patterns
+
+A built-in pattern counts a value only when its check digit is right. That keeps false alarms low:
+an order number that only looks like a tax ID is not reported.
+
+| Pattern | Finds | Check |
+| --- | --- | --- |
+| `email` | E-mail addresses | Form only |
+| `phone` | Phone numbers, not dates or version numbers | Number of digits |
+| `iban` | IBANs, with or without spaces | Length of the country, mod 97 |
+| `creditCard` | Card numbers | Luhn, and a known card start |
+| `deTaxId` | German tax IDs (Steuer-ID, 11 digits) | ISO 7064 check digit |
+| `deSocialSecurity` | German social security numbers (Rentenversicherungsnummer, such as `65 170839 J 003`) | Date of birth and the check digit of the pension insurance |
+| `deHealthInsurance` | German health insurance numbers (Krankenversichertennummer, a letter and nine digits) | Check digit |
+| `deVatId` | German VAT IDs (USt-IdNr., `DE` and nine digits) | ISO 7064 check digit |
+| `deIdCard` | Numbers of German ID cards and passports | Ten characters with the check digit of the machine-readable zone; the nine printed characters only right after a word like *Personalausweis*, *Reisepass* or *passport* |
+| `providerKey` | API keys of common AI and cloud providers | Prefix and length |
+| `privateKey` | The first line of a private key | Form only |
+
+Guardrails you made before keep their list of patterns. To add the new German numbers, open the
+guardrail and tick them.
 
 ## What people see
 

@@ -14,7 +14,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BUILTIN_PATTERNS,
+  deHealthInsuranceValid,
+  deIdCardValid,
+  deSocialSecurityValid,
   deTaxIdValid,
+  deVatIdValid,
   ibanChecksumValid,
   luhnValid
 } from '../../../shared/guardrails/patterns.js';
@@ -87,6 +91,49 @@ describe('built-in patterns', () => {
     assert.deepEqual(found('deTaxId', 'Steuer-ID 86 095 742 719.'), ['86 095 742 719']);
   });
 
+  it('finds German social security numbers only with a valid check digit', () => {
+    assert.equal(deSocialSecurityValid('65170839J003'), true);
+    assert.equal(deSocialSecurityValid('15 070649 C 103'), true);
+    assert.equal(deSocialSecurityValid('12190367K006'), false);
+    assert.equal(deSocialSecurityValid('65171339J003'), false, 'month 13');
+    assert.deepEqual(found('deSocialSecurity', 'RV-Nr. 65 170839 J 003, bitte prüfen'), [
+      '65 170839 J 003'
+    ]);
+    assert.deepEqual(found('deSocialSecurity', 'Auftrag 65170839J004'), []);
+  });
+
+  it('finds German health insurance numbers only with a valid check digit', () => {
+    assert.equal(deHealthInsuranceValid('A123456780'), true);
+    assert.equal(deHealthInsuranceValid('A123456781'), false);
+    assert.deepEqual(found('deHealthInsurance', 'KVNR: A123456780.'), ['A123456780']);
+    assert.deepEqual(found('deHealthInsurance', 'Artikel XA123456780 und A1234567801'), []);
+  });
+
+  it('finds German VAT IDs only with a valid check digit', () => {
+    assert.equal(deVatIdValid('DE136695976'), true);
+    assert.equal(deVatIdValid('DE 811 569 869'), true);
+    assert.equal(deVatIdValid('DE136695977'), false);
+    assert.deepEqual(found('deVatId', 'USt-IdNr. DE136695976 und DE 811 569 869'), [
+      'DE136695976',
+      'DE 811 569 869'
+    ]);
+    assert.deepEqual(found('deVatId', 'DE136695977'), []);
+  });
+
+  it('finds ID card and passport numbers with their check digit, or next to a naming word', () => {
+    assert.equal(deIdCardValid('T220001293'), true);
+    assert.equal(deIdCardValid('C01X00T478'), true);
+    assert.equal(deIdCardValid('T220001294'), false);
+    assert.deepEqual(found('deIdCard', 'IDD<<T220001293<<<<'), ['T220001293']);
+    assert.deepEqual(found('deIdCard', 'Dokument T220001293 liegt vor'), ['T220001293']);
+    // Without the check digit only after a word that names the document.
+    assert.deepEqual(found('deIdCard', 'Personalausweis-Nr.: T22000129'), ['T22000129']);
+    assert.deepEqual(found('deIdCard', 'Passport number C01X00T47'), ['C01X00T47']);
+    assert.deepEqual(found('deIdCard', 'Bestellung T22000129 ist da'), []);
+    // Letters only (a word in capitals) never count.
+    assert.deepEqual(found('deIdCard', 'Reisepass: TRYXCHNGZ'), []);
+  });
+
   it('finds phone numbers but not dates', () => {
     assert.deepEqual(found('phone', 'Call +49 89 1234567 or 089 12345678.'), [
       '+49 89 1234567',
@@ -115,6 +162,19 @@ describe('built-in patterns', () => {
 
 describe('detectPatterns', () => {
   const all = [{ type: 'builtin', patterns: [...BUILTIN_KINDS] }];
+
+  it('reports each German number once, as its own kind', () => {
+    const text =
+      'KVNR A123456780, RV-Nr. 65 170839 J 003, USt-IdNr. DE136695976, Steuer-ID 86 095 742 719, Ausweis T220001293';
+    const { findings } = detectPatterns(text, all);
+    assert.deepEqual(countKinds(findings), {
+      deHealthInsurance: 1,
+      deSocialSecurity: 1,
+      deVatId: 1,
+      deTaxId: 1,
+      deIdCard: 1
+    });
+  });
 
   it('does not report the digits of an IBAN as a phone number too', () => {
     const text = 'IBAN DE89 3704 0044 0532 0130 00 and phone +49 89 1234567';

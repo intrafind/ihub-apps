@@ -1337,3 +1337,13 @@ When a long answer fills the model's context, iHub condenses older search and to
 Incognito chats keep no notes or results for later messages. Their messages are stored only until the chat is deleted or its retention ends.
 
 **Learn more:** [Agent loop → Findings digest](../../agent-loop.md)
+
+## Guardrails Find More German Personal Numbers
+
+**For:** admins · **Available:** with a guardrail that uses built-in patterns
+
+Guardrails can now find four more kinds of German personal numbers: social security numbers, health insurance numbers, VAT IDs, and the numbers of ID cards and passports. As with tax IDs, a number counts only when its check digit is right, so order numbers and dates that look alike are not reported.
+
+New installations have them in the **Personal data** guardrail. In an existing guardrail, open it under **Admin → Platform → Guardrails** and tick the new patterns. Masking replaces them with placeholders such as `[SOCIAL_SECURITY_1]`.
+
+**Learn more:** [Built-in patterns](../../guardrails.md#built-in-patterns)

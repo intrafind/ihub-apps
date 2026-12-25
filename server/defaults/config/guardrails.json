@@ -28,7 +28,17 @@
       "detectors": [
         {
           "type": "builtin",
-          "patterns": ["email", "phone", "iban", "creditCard", "deTaxId"]
+          "patterns": [
+            "email",
+            "phone",
+            "iban",
+            "creditCard",
+            "deTaxId",
+            "deSocialSecurity",
+            "deHealthInsurance",
+            "deVatId",
+            "deIdCard"
+          ]
         }
       ],
       "action": "observe",
