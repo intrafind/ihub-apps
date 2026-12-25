@@ -11656,7 +11656,9 @@
       "searchGroups": "Search groups",
       "memory": {
         "title": "Shared memory",
-        "hint": "Every chat with the agent starts from this text, for everyone who uses it."
+        "hint": "Every chat with the agent starts from this text, for everyone who uses it.",
+        "identityTitle": "Memory of the agent’s own identity",
+        "identityHint": "The agent’s scheduled runs as its own identity start from this text and keep their notes here."
       }
     },
     "modelRouting": {
@@ -18802,6 +18804,10 @@
       "searchModels": "Search models",
       "modelWithoutTools": "This model cannot call tools. While web search or a connected system is on, the agent answers with another model.",
       "modelsLoadFailed": "The models could not be loaded.",
+      "ownNotes": {
+        "label": "Agent keeps its own notes",
+        "hint": "The agent writes down facts and what it did last, for its next chats. A chat that read content from outside, or a colleague’s chat on a memory shared by everyone, only proposes them for you to approve."
+      },
       "memoryScope": {
         "label": "Memory",
         "personal": "One per person",
@@ -18853,6 +18859,26 @@
       "activityEmpty": "Nothing yet. When a chat with the agent ends, you see here what came out of it.",
       "chatsEmpty": "No chats with this agent yet.",
       "scheduledEmpty": "This agent does not run on a schedule yet."
+    },
+    "notes": {
+      "title": "Agent’s notes",
+      "hint": "What the agent keeps itself: facts and what it did last. It never changes your text above. Correct or clear its notes here.",
+      "empty": "No notes yet.",
+      "save": "Save notes",
+      "saved": "Notes saved.",
+      "saveFailed": "The notes could not be saved.",
+      "conflict": "The agent changed its notes in the meantime. The newer notes are shown.",
+      "proposals_one": "{{count}} proposal waiting",
+      "proposals_other": "{{count}} proposals waiting",
+      "proposalsHint": "Approving replaces the agent’s notes with the text below. Edit it first if you want.",
+      "reasonUntrusted": "Proposed in a chat that read content from outside.",
+      "reasonShared": "Proposed in a chat of {{name}}.",
+      "proposedText": "Proposed notes",
+      "approve": "Approve",
+      "reject": "Reject",
+      "approved": "Notes approved.",
+      "rejected": "Proposal rejected.",
+      "decideFailed": "The proposal could not be decided."
     },
     "memory": {
       "label": "Memory",

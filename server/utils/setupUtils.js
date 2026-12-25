@@ -84,6 +84,7 @@ export const IN_PLACE_IHUB_TOOL_FILES = Object.freeze(
     'delegate',
     'finish_run',
     'list_sub_agents',
+    'notes_write',
     'notify_user',
     'plan_close_step',
     'plan_set',

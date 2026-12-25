@@ -431,7 +431,9 @@ describe('agent chats: the routes', () => {
       updatedAt: null,
       updatedBy: null,
       scope: 'personal',
-      editable: true
+      editable: true,
+      notes: { body: '', version: 0, updatedAt: null },
+      proposals: []
     });
     const first = await drive(route.putMemory, {
       user: ADA,

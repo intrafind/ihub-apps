@@ -162,7 +162,8 @@ export const AGENT_CONTENT_KEYS = Object.freeze([
   'planApproval',
   'delegation',
   'learning',
-  'memoryScope'
+  'memoryScope',
+  'ownNotes'
 ]);
 
 const contentShape = {
@@ -180,7 +181,9 @@ const contentShape = {
   planApproval: agentPlanApprovalSchema.nullish().transform(value => value ?? null),
   delegation: z.enum(AGENT_DELEGATION_LEVELS).prefault('normal'),
   learning: agentLearningSchema.nullish().transform(value => value ?? null),
-  memoryScope: z.enum(AGENT_MEMORY_SCOPES).prefault('personal')
+  memoryScope: z.enum(AGENT_MEMORY_SCOPES).prefault('personal'),
+  // The agent keeps notes of its own beside the owner's memory (`services/agents/agentNotes.js`).
+  ownNotes: z.boolean().prefault(false)
 };
 
 /**
@@ -215,6 +218,8 @@ export const agentContentSchema = z
     if (!out.learning) delete out.learning;
     // A memory of each person's own is the default, and is not stored.
     if (out.memoryScope !== 'shared') delete out.memoryScope;
+    // An agent keeps no notes of its own unless the owner turned them on.
+    if (out.ownNotes !== true) delete out.ownNotes;
     return out;
   });
 

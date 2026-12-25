@@ -17,6 +17,9 @@ import {
   fetchProvidedAgentGroups,
   fetchProvidedAgentMemory,
   saveProvidedAgentMemory,
+  saveProvidedAgentNotes,
+  approveProvidedAgentNotes,
+  rejectProvidedAgentNotes,
   fetchIdentityGroups,
   updateAgent,
   updateProvidedAgent
@@ -55,6 +58,13 @@ import { TEMPLATE_PARAM, formOfTemplate, offeredTemplates } from '../utils/agent
 /** The feature that offers planned mode. */
 const PLANNED_MODE_FEATURE = 'agentPlannedMode';
 
+/** The notes routes of a provided agent's shared memory, under Admin → Agents. */
+const PROVIDED_NOTES_API = Object.freeze({
+  save: saveProvidedAgentNotes,
+  approve: approveProvidedAgentNotes,
+  reject: rejectProvidedAgentNotes
+});
+
 const EMPTY = {
   name: '',
   goal: '',
@@ -72,6 +82,7 @@ const EMPTY = {
   procedure: null,
   planApproval: { ...DEFAULT_PLAN_APPROVAL },
   memoryScope: 'personal',
+  ownNotes: false,
   groups: [],
   userSettableFields: [],
   ...identityFormOf(null)
@@ -116,6 +127,7 @@ function formOf(agent) {
     procedure: agent.procedure || null,
     planApproval: { ...DEFAULT_PLAN_APPROVAL, ...agent.planApproval },
     memoryScope: agent.memoryScope === 'shared' ? 'shared' : 'personal',
+    ownNotes: agent.ownNotes === true,
     groups: Array.isArray(agent.access?.groups) ? agent.access.groups.map(group => group.id) : [],
     userSettableFields: Array.isArray(agent.userSettableFields) ? agent.userSettableFields : [],
     ...identityFormOf(agent)
@@ -146,7 +158,8 @@ function contentOf(form, agent) {
     procedure: form.mode === 'fixed' ? form.procedure : null,
     // A planned agent keeps how its plans are approved.
     planApproval: form.mode === 'planned' ? form.planApproval : null,
-    memoryScope: form.memoryScope === 'shared' ? 'shared' : 'personal'
+    memoryScope: form.memoryScope === 'shared' ? 'shared' : 'personal',
+    ownNotes: form.ownNotes === true
   };
 }
 
@@ -543,6 +556,10 @@ export default function AgentEditorPage({ provided = false }) {
   const [saveError, setSaveError] = useState(null);
   const [saving, setSaving] = useState(false);
   const announce = useAnnounce();
+  // The agent's one memory, as stored: shared with everyone who uses it, or kept
+  // by the agent's own identity for its scheduled runs.
+  const sharedMemory = agent?.memoryScope === 'shared';
+  const identityMemory = agent?.runsAs === 'agent';
 
   // A failed save is said through the page's one live region.
   useEffect(() => {
@@ -921,6 +938,13 @@ export default function AgentEditorPage({ provided = false }) {
                     baseId={baseId}
                     provided={provided}
                   />
+                  <Switch
+                    checked={form.ownNotes}
+                    onChange={set('ownNotes')}
+                    label={t('agents.editor.ownNotes.label')}
+                    description={t('agents.editor.ownNotes.hint')}
+                    labelPosition="start"
+                  />
                 </EditorCard>
                 <AgentToolsSection form={form} set={set} provided={provided} />
               </div>
@@ -955,22 +979,33 @@ export default function AgentEditorPage({ provided = false }) {
             </div>
           </form>
         )}
-        {/* The memory everyone reads when a provided agent's memory is shared. */}
-        {provided && agent && !loading && agent.memoryScope === 'shared' && (
+        {/* The agent's one memory: everyone reads it when it is shared; the agent's own
+            identity reads and writes it in its scheduled runs. */}
+        {provided && agent && !loading && (sharedMemory || identityMemory) && (
           <section
             className="mt-8 space-y-2"
             aria-labelledby={`${baseId}-shared-memory`}
             data-testid="provided-agent-memory"
           >
             <h2 id={`${baseId}-shared-memory`} className="text-base font-semibold text-fg">
-              {t('admin.agentEditor.memory.title')}
+              {t(
+                sharedMemory
+                  ? 'admin.agentEditor.memory.title'
+                  : 'admin.agentEditor.memory.identityTitle'
+              )}
             </h2>
             <AgentMemoryPanel
               key={agent.id}
               agentId={agent.id}
               load={fetchProvidedAgentMemory}
               store={saveProvidedAgentMemory}
-              hint={t('admin.agentEditor.memory.hint')}
+              hint={t(
+                sharedMemory
+                  ? 'admin.agentEditor.memory.hint'
+                  : 'admin.agentEditor.memory.identityHint'
+              )}
+              ownNotes={agent.ownNotes === true}
+              notesApi={PROVIDED_NOTES_API}
             />
           </section>
         )}

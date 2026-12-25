@@ -1312,7 +1312,7 @@ agent works better, never a fact: facts are loaded fresh in each run.
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-learn-from-its-runs)
 
-## Choose Whether an Agent Has One Memory per Person or One for Everyone
+## Choose whether an agent has one memory per person or one for everyone
 
 **For:** users · admins · **Available:** on by default, for agents
 
@@ -1327,6 +1327,20 @@ the agent's form whose memory a chat starts from:
 Use a shared memory for what everyone should know, never for one person's data.
 
 **Learn more:** [Agents → Memory](../../agents.md#memory)
+
+## Let an agent keep its own notes
+
+**For:** users · admins · **Available:** off by default, per agent
+
+Switch on **Agent keeps its own notes** in an agent's form, and the agent writes down facts and
+what it did last, for its next chats. Its notes sit beside your memory on the **Memory** tab, where
+you correct or clear them. The agent never changes your own text.
+
+A chat that read content from outside, or a colleague's chat on a memory shared by everyone, only
+proposes notes. You edit, approve or reject them on the **Memory** tab. For a provided agent,
+publishers decide under **Admin → Agents**.
+
+**Learn more:** [Agents → Let the agent keep its own notes](../../agents.md#let-the-agent-keep-its-own-notes)
 
 ## Long Chats Keep What Earlier Turns Found
 

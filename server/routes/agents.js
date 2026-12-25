@@ -111,8 +111,14 @@ import {
   getAgentMemoryStore,
   isMemoryShared,
   MAX_MEMORY_CHARS,
+  MAX_NOTES_CHARS,
   memoryPlaceFor
 } from '../services/agents/agentMemory.js';
+import {
+  agentPartView,
+  decideNotesProposal,
+  replaceAgentNotes
+} from '../services/agents/agentNotes.js';
 import { deleteAgentChat, deleteAgentWithData } from '../services/agents/agentDeletion.js';
 import { getAgentUserSettingsStore } from '../services/agents/agentUserSettings.js';
 import { stripHiddenCharacters } from '../validators/userAppSchema.js';
@@ -499,6 +505,31 @@ const memorySchema = z
   })
   .strict();
 
+/** The body of `PUT /api/agents/{agentId}/memory/notes`. */
+const notesSchema = z
+  .object({
+    body: z
+      .string()
+      .transform(stripHiddenCharacters)
+      .pipe(z.string().max(MAX_NOTES_CHARS, `At most ${MAX_NOTES_CHARS} characters`)),
+    expectedVersion: z.number().int().min(0).optional()
+  })
+  .strict();
+
+/** The body of `POST /api/agents/{agentId}/memory/proposals/{proposalId}/_approve`. */
+const proposalApprovalSchema = z
+  .object({
+    body: z
+      .string()
+      .transform(stripHiddenCharacters)
+      .pipe(z.string().max(MAX_NOTES_CHARS, `At most ${MAX_NOTES_CHARS} characters`))
+      .optional()
+  })
+  .strict();
+
+/** A proposal id as `agentNotes.js` makes it. */
+const PROPOSAL_ID = /^prp_[a-f0-9]{16}$/;
+
 /** `limit` and `cursor` of a list: an opaque cursor over a list read whole. */
 function pageOf(items, query) {
   const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 50, 1), 200);
@@ -569,7 +600,8 @@ function memoryView(memory, { scope = 'personal', editable = true } = {}) {
     // Who changed a shared memory is for those who change it.
     updatedBy: editable ? (memory.updatedBy ?? null) : null,
     scope,
-    editable
+    editable,
+    ...agentPartView(memory, editable)
   };
 }
 
@@ -1073,6 +1105,139 @@ export default function registerAgentRoutes(app) {
     });
     res.json(memoryView(memory, access));
   });
+
+  /**
+   * The memory the caller manages, for a change of the agent's own part: refused for a shared
+   * memory of an agent the caller does not own.
+   */
+  async function managedMemory(req) {
+    const { repo } = requireAgents(req);
+    const { agent, permissions } = await loadVisible(req, repo);
+    const access = memoryAccessOf(agent, permissions);
+    if (!access.editable) {
+      throw new ServiceError('AGENT_READ_ONLY', 'Only the owner changes a shared memory');
+    }
+    if (!getAgentMemoryStore().isAvailable()) {
+      throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
+    }
+    return { agent, permissions, access, place: memoryPlaceOf(req, agent, permissions) };
+  }
+
+  /** The proposal id of the path, or 404. */
+  function proposalIdOf(req) {
+    const id = String(req.params.proposalId || '');
+    if (!PROPOSAL_ID.test(id)) throw new ServiceError('NOT_FOUND', 'Proposal not found');
+    return id;
+  }
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/memory/notes:
+   *   put:
+   *     summary: Replace the notes an agent keeps itself
+   *     description: |
+   *       For correcting or clearing what the agent kept (`ownNotes`). Body: `body` (at most
+   *       8,000 characters) and `expectedVersion`, the version of the notes the change was made
+   *       against. Answers the memory like `GET /api/agents/{agentId}/memory`.
+   *       `VERSION_CONFLICT` (409) when the notes moved on; `AGENT_READ_ONLY` (403) for a shared
+   *       memory of an agent the caller does not own.
+   *     tags:
+   *       - Agents
+   */
+  app.put(buildServerPath(`${base}/:agentId/memory/notes`), ...idGate, async (req, res) => {
+    const body = notesSchema.parse(req.body || {});
+    const { agent, permissions, access, place } = await managedMemory(req);
+    let memory;
+    try {
+      memory = await replaceAgentNotes({
+        agentId: agent.id,
+        place,
+        body: body.body,
+        expectedVersion: body.expectedVersion
+      });
+    } catch (error) {
+      if (error?.code === 'VERSION_CONFLICT' || error?.code === 'ETAG_MISMATCH') {
+        throw new ServiceError('VERSION_CONFLICT', 'The notes were changed in the meantime');
+      }
+      throw error;
+    }
+    logAudit({
+      req,
+      action: 'update',
+      resource: 'agent',
+      resourceId: agent.id,
+      summary: `update the agent's notes in ${permissions.isOwner ? 'memory' : 'own memory'} of agent ${agent.id}`
+    });
+    res.json(memoryView(memory, access));
+  });
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/memory/proposals/{proposalId}/_approve:
+   *   post:
+   *     summary: Approve notes the agent proposed
+   *     description: |
+   *       A run that read content from outside, or a colleague's chat on a memory shared by
+   *       everyone, only proposes the agent's notes. Approving replaces the notes with the
+   *       proposal, or with `body` when the caller edited it. Answers the memory.
+   *       `NOT_FOUND` (404) for a proposal that is gone.
+   *     tags:
+   *       - Agents
+   *   delete:
+   *     summary: Reject notes the agent proposed
+   *     description: The proposal goes; the notes stay as they are. 204.
+   *     tags:
+   *       - Agents
+   */
+  app.post(
+    buildServerPath(`${base}/:agentId/memory/proposals/:proposalId/_approve`),
+    ...idGate,
+    async (req, res) => {
+      const body = proposalApprovalSchema.parse(req.body || {});
+      const proposalId = proposalIdOf(req);
+      const { agent, access, place } = await managedMemory(req);
+      const memory = await decideNotesProposal({
+        agentId: agent.id,
+        place,
+        proposalId,
+        approve: true,
+        body: body.body
+      });
+      if (!memory) throw new ServiceError('NOT_FOUND', 'Proposal not found');
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'agent',
+        resourceId: agent.id,
+        summary: `approve proposed notes ${proposalId} of agent ${agent.id}`
+      });
+      res.json(memoryView(memory, access));
+    }
+  );
+
+  app.delete(
+    buildServerPath(`${base}/:agentId/memory/proposals/:proposalId`),
+    ...idGate,
+    async (req, res) => {
+      const proposalId = proposalIdOf(req);
+      const { agent, place } = await managedMemory(req);
+      const memory = await decideNotesProposal({
+        agentId: agent.id,
+        place,
+        proposalId,
+        approve: false
+      });
+      if (!memory) throw new ServiceError('NOT_FOUND', 'Proposal not found');
+      logAudit({
+        req,
+        action: 'delete',
+        resource: 'agent',
+        resourceId: agent.id,
+        summary: `reject proposed notes ${proposalId} of agent ${agent.id}`
+      });
+      res.status(204).end();
+    }
+  );
 
   /**
    * @swagger

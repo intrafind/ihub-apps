@@ -39,7 +39,20 @@ import { canUserAccessResource } from '../../../utils/authorization.js';
 export const CHARS_PER_TOKEN = 4;
 
 /** The share of the input budget each part may take. */
-export const AGENT_PROMPT_SHARES = Object.freeze({ memory: 0.1, notes: 0.05, openItems: 0.03 });
+export const AGENT_PROMPT_SHARES = Object.freeze({
+  memory: 0.1,
+  ownNotes: 0.05,
+  notes: 0.05,
+  openItems: 0.03
+});
+
+/** What an agent that keeps notes of its own is told about them. */
+export const OWN_NOTES_GUIDANCE = [
+  'Keep your own notes with notes_write: facts that stay true, what you did last, and what is',
+  'still open, for your next chats. Update them when you learned something worth keeping or',
+  'finished a piece of work, once per run at most, and keep them short. Rules about how to work',
+  'belong in your instructions, not in your notes.'
+].join(' ');
 
 /** Context window and answer size assumed when the model names none. */
 const FALLBACK_CONTEXT_WINDOW = 32_000;
@@ -193,6 +206,17 @@ export function agentSystemPrompt({
         memoryBody,
         Math.floor(budget * AGENT_PROMPT_SHARES.memory)
       )}`
+    );
+  }
+
+  if (content.ownNotes === true) {
+    const ownNotes = typeof memory?.notes?.body === 'string' ? memory.notes.body.trim() : '';
+    sections.push(
+      `## Your notes\n${OWN_NOTES_GUIDANCE}\n${
+        ownNotes
+          ? cutTo(ownNotes, Math.floor(budget * AGENT_PROMPT_SHARES.ownNotes))
+          : 'You have no notes yet.'
+      }`
     );
   }
 
@@ -428,6 +452,8 @@ export function assembleAgentApp(
     agentSystemPrompt({ agent, memory, entries, model, planned, approvalRequired, worksFor })
   );
   if (!mayUseEarlierChats(agent)) app.earlierChats = false;
+  // An agent that keeps notes of its own gets `notes_write` (`agents/agentNotes.js`).
+  if (content.ownNotes === true) app.ownNotes = true;
   if (planned) {
     // `approvalRequired`: the chat holds its working tools back until a plan is
     // approved (`services/tools/appTools.js` `beforeThePlan`).

@@ -128,7 +128,12 @@ const admin = {
   remove: handlersFor(adminRoutes, 'delete', '/api/admin/agents/:agentId'),
   versions: handlersFor(adminRoutes, 'get', '/api/admin/agents/:agentId/versions'),
   memory: handlersFor(adminRoutes, 'get', '/api/admin/agents/:agentId/memory'),
-  putMemory: handlersFor(adminRoutes, 'put', '/api/admin/agents/:agentId/memory')
+  putMemory: handlersFor(adminRoutes, 'put', '/api/admin/agents/:agentId/memory'),
+  approveNotes: handlersFor(
+    adminRoutes,
+    'post',
+    '/api/admin/agents/:agentId/memory/proposals/:proposalId/_approve'
+  )
 };
 
 const route = {
@@ -421,6 +426,35 @@ describe('provided agents: the people who use them', () => {
     assert.equal(refused.body.code, 'AGENT_READ_ONLY');
     const read = await drive(admin.memory, { user: PUBLISHER, params: { agentId: agent.id } });
     assert.equal(read.body.body, 'Offers are valid for 30 days.');
+  });
+
+  it("lets publishers decide on notes the agent proposed from a person's chat on its shared memory", async () => {
+    const { runAgentTool } = await import('../services/agents/agentTools.js');
+    const { getChatRepository } = await import('../services/chat/ChatRepository.js');
+    const agent = await provide({ memoryScope: 'shared', ownNotes: true });
+    const chat = await getChatRepository().ensureChat({
+      chatId: 'chat-provided-notes',
+      ownerId: GRACE.id,
+      identityMode: 'default',
+      appId: agent.id,
+      title: 'Notes'
+    });
+    const proposed = await runAgentTool(
+      'notes_write',
+      { user: principal(GRACE), chatId: chat.id, notes: '- Offers to ACME use the old prices.' },
+      { run: { runId: 'run-notes', taint: false } }
+    );
+    assert.equal(proposed.proposed, true, JSON.stringify(proposed));
+    const read = await drive(admin.memory, { user: PUBLISHER, params: { agentId: agent.id } });
+    assert.equal(read.body.proposals.length, 1);
+    const approved = await drive(admin.approveNotes, {
+      user: PUBLISHER,
+      params: { agentId: agent.id, proposalId: read.body.proposals[0].id }
+    });
+    assert.equal(approved.statusCode, 200, JSON.stringify(approved.body));
+    assert.equal(approved.body.notes.body, '- Offers to ACME use the old prices.');
+    const seen = await drive(route.memory, { user: LINUS, params: { agentId: agent.id } });
+    assert.equal(seen.body.notes.body, '- Offers to ACME use the old prices.');
   });
 
   it('lets a person set only the fields left open, and a model only they may use', async () => {

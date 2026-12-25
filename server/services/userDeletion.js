@@ -872,6 +872,17 @@ export const USER_CLEANUP_STEPS = [
       }
       const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
       const memoriesRemoved = await getAgentMemoryStore().removeOfMember(String(userId));
+      // Notes the user's chats proposed for an agent's one memory (`ownNotes`):
+      // only an agent they chatted with, or a provided agent, can hold them.
+      const { PROVIDED_OWNER_ID } = await import('./agents/AgentRepository.js');
+      const providedAgents = await repository.listOwned(PROVIDED_OWNER_ID);
+      let proposalsRemoved = 0;
+      for (const agentId of new Set([
+        ...participations.map(entry => entry.agentId),
+        ...providedAgents.map(agent => agent.id)
+      ])) {
+        proposalsRemoved += await getAgentMemoryStore().forgetProposer(agentId, String(userId));
+      }
       // What the user set on provided agents for themselves.
       const { getAgentUserSettingsStore } = await import('./agents/agentUserSettings.js');
       const settingsRemoved = await getAgentUserSettingsStore().removeOfUser(String(userId));
@@ -882,9 +893,8 @@ export const USER_CLEANUP_STEPS = [
       const actorsForgotten = await repository.forgetActor(String(userId));
       // And of who decided the lessons of a provided agent.
       const { getAgentLessonStore } = await import('./agents/agentLessons.js');
-      const { PROVIDED_OWNER_ID } = await import('./agents/AgentRepository.js');
       let lessonDecidersForgotten = 0;
-      for (const agent of await repository.listOwned(PROVIDED_OWNER_ID)) {
+      for (const agent of providedAgents) {
         lessonDecidersForgotten += await getAgentLessonStore().forgetDecider(
           agent.id,
           String(userId)
@@ -894,6 +904,7 @@ export const USER_CLEANUP_STEPS = [
         removed,
         sharesDropped,
         memoriesRemoved,
+        proposalsRemoved,
         entriesRemoved,
         settingsRemoved,
         chatAccessRemoved,
