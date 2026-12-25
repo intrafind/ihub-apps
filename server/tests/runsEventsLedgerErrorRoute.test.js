@@ -33,7 +33,8 @@ jest.unstable_mockModule('../middleware/adminAuth.js', () => ({
 }));
 jest.unstable_mockModule('../services/loop/runAccess.js', () => ({
   authorizeRun: async () => ({ ok: true, meta: {} }),
-  authorizeInteraction: async () => true
+  authorizeInteraction: async () => true,
+  isInteractionOfNoPerson: async () => false
 }));
 jest.unstable_mockModule('../utils/logger.js', () => ({
   default: {
