@@ -12,9 +12,9 @@
  *   model's `url`; `modelId` is the model the service is asked for. Its API
  *   key is the model's own, or the environment variable of the model.
  * - `provider: "presidio"`: a Presidio analyzer the installation runs, at the
- *   model's `url` (its `/analyze` endpoint). It is asked in each of the
- *   model's `languages` (English when none is set), for the mapped entity
- *   types only.
+ *   model's `url` (its `/analyze` endpoint). It is asked in the first three
+ *   of the model's `languages` (English when none is set), for the mapped
+ *   entity types only.
  *
  * The model's `entities` settings say which of its entity types is which
  * iHub kind, and record its licence, so guardrails, the evaluation page and

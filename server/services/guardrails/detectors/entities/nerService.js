@@ -6,7 +6,8 @@
  *
  * Two contracts. A Presidio analyzer (`protocol: "presidio"`): `{ text,
  * language, entities, score_threshold }` to `/analyze`, `[{ entity_type,
- * start, end, score }]` back, asked once per language of the model. Otherwise
+ * start, end, score }]` back, asked once in each of the first three languages
+ * of the model (English when none is set). Otherwise
  * the `/pooling` contract of the vLLM NER plugin, the one iFinder's
  * NER client uses: `{ model, data: { text } }` in, `{ data: { entities: [{
  * entity, score, text, start, end }] } }` back, offsets in code points of the
@@ -110,8 +111,9 @@ function joinEachKind(spans, text) {
     if (!byKind.has(span.kind)) byKind.set(span.kind, []);
     byKind.get(span.kind).push(span);
   }
-  const joined = [...byKind.values()].flatMap(list => joinSameKind(list, text));
-  return joined.sort((a, b) => a.start - b.start || a.end - b.end);
+  const byText = (a, b) => a.start - b.start || a.end - b.end;
+  const joined = [...byKind.values()].flatMap(list => joinSameKind(list.sort(byText), text));
+  return joined.sort(byText);
 }
 
 /**

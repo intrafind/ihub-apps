@@ -379,6 +379,37 @@ describe('NER service client', () => {
     }
   });
 
+  it('keeps every name when languages answer them in reverse text order', async () => {
+    const answers = {
+      en: [{ entity_type: 'PERSON', start: 10, end: 13, score: 0.9 }],
+      de: [{ entity_type: 'PERSON', start: 0, end: 5, score: 0.9 }]
+    };
+    const service = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', chunk => (body += chunk));
+      req.on('end', () => {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(answers[JSON.parse(body).language]));
+      });
+    });
+    await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
+    try {
+      const text = 'Alice met Bob';
+      const info = {
+        kinds: { PERSON: 'name' },
+        languages: ['en', 'de'],
+        service: { protocol: 'presidio', url: `http://127.0.0.1:${service.address().port}` }
+      };
+      const found = await detectWithService(info, text);
+      assert.deepEqual(
+        found.map(span => text.slice(span.start, span.end)),
+        ['Alice', 'Bob']
+      );
+    } finally {
+      service.close();
+    }
+  });
+
   it('refuses an analyzer answer that is not a list', async () => {
     const service = http.createServer((req, res) => {
       req.resume();
