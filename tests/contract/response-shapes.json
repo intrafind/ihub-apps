@@ -3551,6 +3551,10 @@
     "shape": {
       "items": [
         {
+          "actsAs": "null",
+          "agentId": "null",
+          "agentKind": "null",
+          "agentName": "null",
           "appId": "string",
           "attempts": "number",
           "cancelRequested": "boolean",

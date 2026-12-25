@@ -25,11 +25,14 @@ import {
   formatElapsed,
   isStoppable,
   principalLabel,
+  runAgentLabel,
   runBadgeState,
   runFilterStateLabel,
-  runKindLabel
+  runKindLabel,
+  runsAsLabel
 } from '../components/runs/adminRunFormat';
 import { formatDateTime, formatRelative } from '../../tasks/utils/taskFormat';
+import { isAgentId } from '../../../../../shared/agentDefinition.js';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100, 200];
@@ -40,7 +43,15 @@ const MAX_PAGE_SIZE = Math.max(...PAGE_SIZE_OPTIONS);
 const STALE_RUN_CODES = new Set(['RUN_NOT_ACTIVE', 'NOT_FOUND']);
 
 /** The filters the page keeps in the query string, as the API names them. */
-const FILTER_PARAMS = ['kind', 'state', 'user', 'workflow', 'needsAttention', 'failedOrStuck'];
+const FILTER_PARAMS = [
+  'kind',
+  'state',
+  'user',
+  'workflow',
+  'agentId',
+  'needsAttention',
+  'failedOrStuck'
+];
 
 /** A name the list can be filtered by: no spaces. */
 const isFilterName = value => Boolean(value) && !/\s/.test(value);
@@ -62,6 +73,8 @@ export function runListQuery(get) {
   if (isFilterName(user)) params.set('user', user);
   const workflow = get('workflow').trim();
   if (isFilterName(workflow)) params.set('workflow', workflow);
+  const agentId = get('agentId');
+  if (isAgentId(agentId)) params.set('agentId', agentId);
   if (get('needsAttention') === 'true') params.set('needsAttention', 'true');
   if (get('failedOrStuck') === 'true') params.set('failedOrStuck', 'true');
   return params;
@@ -85,6 +98,7 @@ function AdminRunsPage() {
   const showLegacyLink =
     platformConfig?.admin?.pages?.workflows !== false &&
     new FeatureFlags(platformConfig).isEnabled('workflows', false);
+  const agentsOn = new FeatureFlags(platformConfig).isEnabled('agents', false);
   const headingRef = useRef(null);
   // The element inside the details drawer that gets focus after a stop started there.
   const drawerFocusRef = useRef(null);
@@ -94,6 +108,8 @@ function AdminRunsPage() {
 
   const [items, setItems] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
+  // The agents the filter offers: the provided ones and those of the runs seen so far.
+  const [knownAgents, setKnownAgents] = useState({});
   const [pause, setPause] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -130,7 +146,13 @@ function AdminRunsPage() {
       if (cursor) params.set('cursor', cursor);
       const response = await makeAdminApiCall(`/admin/runs?${params.toString()}`);
       if (!isLatest()) return;
-      setItems(response.data.items || []);
+      const rows = response.data.items || [];
+      setItems(rows);
+      setKnownAgents(known => {
+        const next = { ...known };
+        for (const run of rows) if (run.agentId) next[run.agentId] = runAgentLabel(t, run);
+        return next;
+      });
       setNextCursor(response.data.nextCursor || null);
       setPause(response.data.unattendedPause ?? null);
       setNow(Date.now());
@@ -139,11 +161,29 @@ function AdminRunsPage() {
     } finally {
       if (isLatest()) setLoading(false);
     }
-  }, [filterQuery, pageSize, cursor]);
+  }, [filterQuery, pageSize, cursor, t]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Best effort: without this list the filter offers the agents of the runs on screen.
+  useEffect(() => {
+    if (!agentsOn) return undefined;
+    let current = true;
+    makeAdminApiCall('/admin/agents')
+      .then(response => {
+        if (!current) return;
+        const provided = Object.fromEntries(
+          (response.data?.items || []).map(agent => [agent.id, agent.name])
+        );
+        setKnownAgents(known => ({ ...provided, ...known }));
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [agentsOn]);
 
   // A list call still running when the page goes away is not shown.
   useEffect(
@@ -177,7 +217,7 @@ function AdminRunsPage() {
       setNotice(null);
       requestConfirm({
         title: t('admin.runs.stop.confirmTitle', 'Stop this run of {{user}}?', {
-          user: principalLabel(t, run.principal)
+          user: runsAsLabel(t, run)
         }),
         message: t(
           'admin.runs.stop.confirmMessage',
@@ -259,6 +299,15 @@ function AdminRunsPage() {
     { value: '', label: t('admin.runs.filters.allKinds', 'All kinds') },
     ...RUN_LIST_KINDS.map(kind => ({ value: kind, label: runKindLabel(t, kind) }))
   ];
+  const agentId = isAgentId(get('agentId')) ? get('agentId') : '';
+  const agentOptions = [
+    { value: '', label: t('admin.runs.filters.allAgents', 'All agents') },
+    ...Object.entries(
+      agentId && !knownAgents[agentId] ? { ...knownAgents, [agentId]: agentId } : knownAgents
+    )
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, language))
+  ];
   const stateOptions = [
     { value: '', label: t('admin.runs.filters.allStates', 'All states') },
     ...RUN_LIST_STATES.map(state => ({ value: state, label: runFilterStateLabel(t, state) }))
@@ -272,7 +321,27 @@ function AdminRunsPage() {
       sortAccessor: run => run.principal?.id ?? '',
       maxWidth: 'sm',
       truncate: true,
-      render: run => <span title={run.principal?.id}>{principalLabel(t, run.principal)}</span>
+      render: run => (
+        <span title={run.principal?.id}>
+          {run.actsAs === 'agent'
+            ? // The next column names it.
+              t('admin.runs.agent.theAgent', 'The agent itself')
+            : principalLabel(t, run.principal)}
+        </span>
+      )
+    },
+    {
+      key: 'agent',
+      header: t('admin.runs.columns.agent', 'Agent'),
+      sortable: true,
+      sortAccessor: run => runAgentLabel(t, run),
+      maxWidth: 'sm',
+      truncate: true,
+      hideBelow: 'lg',
+      render: run => {
+        const label = runAgentLabel(t, run);
+        return label ? <span title={label}>{label}</span> : '—';
+      }
     },
     {
       key: 'target',
@@ -298,9 +367,11 @@ function AdminRunsPage() {
         ) : run.chatId ? (
           <div className="min-w-0">
             <span className="block">
-              {run.appId
-                ? t('admin.runs.target.chatInApp', 'Chat in {{app}}', { app: run.appId })
-                : t('admin.runs.target.chat', 'Chat')}
+              {run.agentId
+                ? t('admin.runs.target.chatWithAgent', 'Chat with an agent')
+                : run.appId
+                  ? t('admin.runs.target.chatInApp', 'Chat in {{app}}', { app: run.appId })
+                  : t('admin.runs.target.chat', 'Chat')}
             </span>
             <span className="block truncate font-mono text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
               {run.chatId}
@@ -313,7 +384,8 @@ function AdminRunsPage() {
     {
       key: 'kind',
       header: t('admin.runs.columns.kind', 'Kind'),
-      hideBelow: 'lg',
+      // The column before it says the kind too, and the filter picks it.
+      hideBelow: '2xl',
       render: run => runKindLabel(t, run.kind)
     },
     {
@@ -463,6 +535,14 @@ function AdminRunsPage() {
             onChange={value => setMany({ state: value })}
             options={stateOptions}
           />
+          {(agentsOn || agentOptions.length > 1) && (
+            <FilterSelect
+              label={t('admin.runs.filters.agent', 'Agent')}
+              value={agentId}
+              onChange={value => setMany({ agentId: value })}
+              options={agentOptions}
+            />
+          )}
           <SearchInput
             value={get('user')}
             onChange={value => setMany({ user: value })}
@@ -507,6 +587,7 @@ function AdminRunsPage() {
                   state: null,
                   user: null,
                   workflow: null,
+                  agentId: null,
                   needsAttention: null,
                   failedOrStuck: null
                 })

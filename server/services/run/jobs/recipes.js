@@ -329,9 +329,11 @@ export function scheduledJobRunId(taskId, runId) {
  * @param {number} [options.now] - ms
  * @param {boolean} [options.resumable] - Whether a restart continues the run; default: when
  *   the run ledger records it (`RunLog.isEnabled`)
+ * @param {string|null} [options.actsAs] - `agent` when it runs as the agent's own identity
+ *   (`agents/runAgent.js` `scheduledActsAs`)
  * @returns {Object} For `RunExecutor.submit`
  */
-export function scheduledRunSpec(task, run, { now = Date.now(), resumable } = {}) {
+export function scheduledRunSpec(task, run, { now = Date.now(), resumable, actsAs } = {}) {
   const owner = task.owner || {};
   const capturedAt = owner.capturedAt || new Date(now).toISOString();
   return {
@@ -357,6 +359,8 @@ export function scheduledRunSpec(task, run, { now = Date.now(), resumable } = {}
     },
     principal: { id: owner.userId || task.ownerId, groups: owner.groups || [] },
     ownerId: task.ownerId,
+    agentId: run.agentId || null,
+    actsAs: actsAs || null,
     pool: 'unattended',
     model: task.modelId || null,
     // Continued after a restart from what the run ledger recorded.

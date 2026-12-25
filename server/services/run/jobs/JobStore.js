@@ -452,6 +452,8 @@ export class JobStore {
    * @param {string|Date} [spec.capturedAt]
    * @param {boolean} [spec.recorded]
    * @param {string} [spec.chatId]
+   * @param {string} [spec.agentId] - The agent the run belongs to
+   * @param {string} [spec.actsAs] - `agent` when it acts as the agent's own identity
    * @param {string} [spec.parentRunId]
    * @param {Object} [spec.limits]
    * @param {boolean} [spec.resumable=false]
@@ -485,6 +487,8 @@ export class JobStore {
         recipe,
         principalRef,
         chatId: optional(spec.chatId, id, 'chatId'),
+        agentId: optional(spec.agentId, id, 'agentId'),
+        actsAs: optional(spec.actsAs, token, 'actsAs'),
         parentRunId: optional(spec.parentRunId, id, 'parentRunId'),
         limits: limitsOf(spec.limits),
         resumable: spec.resumable === true,

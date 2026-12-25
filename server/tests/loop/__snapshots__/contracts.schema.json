@@ -119,6 +119,9 @@
                   },
                   "requestId": {
                     "type": "string"
+                  },
+                  "agentId": {
+                    "type": "string"
                   }
                 },
                 "additionalProperties": false

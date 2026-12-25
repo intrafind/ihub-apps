@@ -37,6 +37,7 @@ import { isFeatureEnabled } from '../../featureRegistry.js';
 import { isChatStorageAvailable } from '../chat/chatPersistence.js';
 import logger from '../../utils/logger.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
+import { withRunAgent } from '../agents/runAgentRef.js';
 import { parseRunLogEventData } from './contracts/runLogEvents.js';
 import { markSegment } from './segmentScope.js';
 import { resolvePrincipal, isAnonymousUser } from './runIdentity.js';
@@ -305,16 +306,9 @@ export class RunLog {
    * @returns {Promise<{runId:string, principal:Object, anonymous:boolean}>}
    */
   async startRun(params) {
-    const {
-      kind,
-      user = null,
-      parentRunId,
-      trigger,
-      refs = {},
-      model,
-      language,
-      policies
-    } = params;
+    const { kind, user = null, parentRunId, trigger, model, language, policies } = params;
+    // The agent the run belongs to, also for a run its run started (a sub-agent).
+    const refs = withRunAgent(params.refs, this._runs.get(parentRunId)?.refs);
     const principal =
       params.principal || (await resolvePrincipal(user, { mode: this.identityMode() }));
     const anonymous = principal.anonymous === true || (isAnonymousUser(user) && !params.principal);

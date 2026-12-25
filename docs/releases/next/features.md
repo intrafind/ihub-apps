@@ -1252,6 +1252,22 @@ only that group **Use agents** under **Admin → Groups**.
 
 **Learn more:** [Agents](../../agents.md)
 
+## Keep Track of Agents as an Administrator (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Agents** switched on
+
+You can now see which agent a run belongs to, and find all runs of one agent.
+
+- **Admin → Runs** has a column and a filter **Agent**. The filter also finds the sub-agents an agent started.
+- The details of a run say whether the agent is provided, shared or private.
+- An agent with its own identity is shown as itself, not as the administrator who set up its task.
+
+You see the name of an agent, never its instructions, memory or chats.
+
+![Admin → Runs with the agent of each run](../../assets/screenshots/releases/admin-runs-agent.png)
+
+**Learn more:** [The Runs page](../../background-runs.md#the-runs-page)
+
 ## Agents Work Until Your Goal Is Reached (Preview)
 
 **For:** users · admins · **Available:** with **Admin → Features → Work Until Done** switched on, in chats with an agent
