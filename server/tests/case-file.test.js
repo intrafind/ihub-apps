@@ -227,6 +227,19 @@ describe('the masker', () => {
     assert.ok(text.length <= MAX_TEXT_CHARS);
   });
 
+  it('drops it too when placeholders made the text much shorter', () => {
+    const secret = 'Zq8-installation-key-Xw3Lm-0123456789';
+    const read = MAX_TEXT_CHARS + 10_000;
+    const link = `https://intranet.example.com/${'a'.repeat(100)} `;
+    const links = link.repeat(Math.floor((read - 20) / link.length));
+    // The part that is read ends in the middle of the key.
+    const source = `${links.padEnd(read - 20)}${secret}${' x'.repeat(100)}`;
+    const { text, cut } = createCaseMasker({ secrets: [secret] }).text(source);
+    assert.equal(cut, true);
+    assert.ok(!text.includes('Zq8'));
+    assert.match(text, /^\[URL_1\]/u);
+  });
+
   it('finds more values of a kind than the detectors report at once', () => {
     const mails = Array.from({ length: 2500 }, (_, n) => `p${n}@example.com`).join(' ');
     const { text } = createCaseMasker().text(mails);

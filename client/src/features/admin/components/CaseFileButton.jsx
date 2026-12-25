@@ -35,7 +35,7 @@ export default function CaseFileButton({ runId }) {
       if (saveCaseFile(await fetchAdminCaseFile(runId))) setState('idle');
       else fail('failed');
     } catch (error) {
-      fail(error?.code === 'EVIDENCE_NOT_RECORDED' ? 'missing' : 'failed');
+      fail(error?.response?.data?.code === 'EVIDENCE_NOT_RECORDED' ? 'missing' : 'failed');
     }
   };
 

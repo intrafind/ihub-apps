@@ -114,7 +114,10 @@ export function createCaseMasker({ person, secrets = [] } = {}) {
       if (pass === MAX_PASSES) return { text: '[NOT_CHECKED]', cut: true };
     }
     if (!cut) return { text, cut };
-    const end = text.slice(0, MAX_TEXT_CHARS).replace(/\[[A-Z_]*\d*$/u, '');
+    // The last characters read can be the start of a value cut in two. Counted from
+    // the end: many placeholders can make the masked text shorter than the limit.
+    const checked = Math.max(0, Math.min(MAX_TEXT_CHARS, text.length - CUT_MARGIN));
+    const end = text.slice(0, checked).replace(/\[[A-Z_]*\d*$/u, '');
     return { text: end, cut };
   };
 
