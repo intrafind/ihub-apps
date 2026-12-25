@@ -11,7 +11,7 @@
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { assertValidId } from '../../utils/pathSecurity.js';
-import { logAudit } from '../../services/AuditLogService.js';
+import { logAudit, logAuditDurably } from '../../services/AuditLogService.js';
 import {
   readEvidenceContent,
   readEvidenceRecord,
@@ -24,7 +24,7 @@ import { recordCaseFile } from '../../telemetry/metrics.js';
  * Audit one admin read.
  *
  * @param {import('express').Request} req
- * @param {'chatEvidence'|'runEvidence'|'caseFile'} resource
+ * @param {'chatEvidence'|'runEvidence'} resource
  * @param {string} resourceId
  * @param {string} summary
  */
@@ -167,7 +167,14 @@ export default function registerAdminEvidenceRoutes(app) {
     assertValidId(runId, 'run');
     const content = caseFileContentOf(req.query.content, ['none']);
     const file = await caseFileOfRun({ runId, content });
-    audit(req, 'caseFile', runId, `Saved run ${runId} as a case file without content`);
+    // The file leaves iHub: no file without its audit entry on disk.
+    await logAuditDurably({
+      req,
+      action: 'read',
+      resource: 'caseFile',
+      resourceId: runId,
+      summary: `Saved run ${runId} as a case file without content`
+    });
     recordCaseFile(content, 'admin');
     res.setHeader('Cache-Control', 'private, no-store');
     res.json(file);

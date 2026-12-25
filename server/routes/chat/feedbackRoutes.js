@@ -22,6 +22,7 @@ import iAssistantService from '../../services/integrations/iAssistantService.js'
 import runLog, { isValidRunId } from '../../services/loop/RunLog.js';
 import { resolveActorId } from '../../services/loop/runIdentity.js';
 import { authorizeRun } from '../../services/loop/runAccess.js';
+import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import { toIfinderRating } from '../../utils/ifinderFeedbackRating.js';
 
@@ -194,7 +195,6 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
           const access = await authorizeRun(runId, req.user, { intent: 'feedback' });
           const runChatId = access.meta?.refs?.chatId;
           if (access.ok && access.meta?.kind === 'chat' && runChatId === chatId) {
-            ratedRunId = runId;
             // The run may live on another worker: continue its persisted sequence.
             await runLog.appendRecovered(
               runId,
@@ -211,6 +211,16 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
               },
               { kind: access.meta?.kind || 'chat' }
             );
+            // Not stored with the rating when the message is one of another run.
+            // The page may name an answer by its stored id, by the id of its
+            // question or by one only the page knows, so an unknown id passes.
+            const { messages } = (await getChatRepository()?.getMessages(chatId)) || {};
+            const ofAnotherRun = (messages || []).some(
+              message =>
+                (message.id === messageId || message.clientMessageId === messageId) &&
+                message.runId !== runId
+            );
+            if (!ofAnotherRun) ratedRunId = runId;
           } else {
             logger.debug('Feedback human/event skipped: run not accessible for this chat', {
               component: 'feedbackRoutes',

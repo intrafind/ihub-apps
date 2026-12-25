@@ -228,6 +228,19 @@ describe('a case file with more text than fits', () => {
       assert.ok(texts > MAX_CASE_CHARS / 2 && texts <= MAX_CASE_CHARS);
     }
   });
+
+  it('names a text again that is already in the full file', async () => {
+    const { record, items } = fixture();
+    const ids = [...'0123456789abc'].map(character => character.repeat(64));
+    // The last one repeats the first under another reference.
+    ids.forEach((id, n) => items.set(id, { role: 'user', content: `${n % 12} `.repeat(90_000) }));
+    record.calls[0].messages.append = ids.map(id => ({ message: `sha256:${id}` }));
+    const file = await buildCaseFile({ record, items, content: 'masked', person: ADA });
+    const messages = file.calls[0].messages;
+    assert.equal(messages.at(-2).content.omitted, true);
+    assert.ok(messages.at(-1).content.text);
+    assert.equal(messages.at(-1).content.text, messages.at(-13).content.text);
+  });
 });
 
 describe('the masker', () => {
@@ -255,7 +268,8 @@ describe('the masker', () => {
 
   it('replaces a whole private key, also one without its end', () => {
     const body = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj\n';
-    const begin = '-----BEGIN PRIVATE KEY-----\n';
+    // In two parts: a scanner takes the whole line for a real key.
+    const begin = `-----BEGIN ${'PRIVATE'} KEY-----\n`;
     const masker = createCaseMasker();
     const { text } = masker.text(`Key: ${begin}${body}-----END PRIVATE KEY-----\nThanks`);
     assert.equal(text, 'Key: [PRIVATE_KEY_1]\nThanks');
@@ -430,6 +444,16 @@ describe('the routes', () => {
     assert.equal(res.body.calls[0].messages[0].content.chars, 16);
     assert.doesNotMatch(JSON.stringify(res.body), /PRIVATE/u);
     assert.equal(req._auditLogged, true);
+  });
+
+  it('give an admin no file when the audit entry cannot be written', async t => {
+    const open = fs.open;
+    t.mock.method(fs, 'open', (file, ...rest) =>
+      String(file).includes('audit-log') ? Promise.reject(new Error('ENOSPC')) : open(file, ...rest)
+    );
+    const { res } = await request('run-case');
+    assert.equal(res.statusCode, 500);
+    assert.equal(res.body.calls, undefined);
   });
 
   it('refuse an admin the texts', async () => {

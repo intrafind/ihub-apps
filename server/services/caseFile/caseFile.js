@@ -119,6 +119,8 @@ class Texts {
     this.numbers = new Map();
     /** Masked text → its number. */
     this.written = new Map();
+    /** Text as recorded → what its entry says, so it is masked and counted once. */
+    this.sources = new Map();
   }
 
   /** The item a `sha256:<hex>` reference names; undefined when it was not kept. */
@@ -162,6 +164,10 @@ class Texts {
     // A value that is not a text cannot be cut and stay valid. Asked before the
     // masking: what does not fit is not read at all.
     if (!isText && chars > MAX_TEXT_CHARS) return { omitted: true };
+    // The same text costs nothing the second time, so it is looked up first.
+    const source = isText ? value : JSON.stringify(value);
+    const known = this.sources.get(source);
+    if (known) return known;
     if (Math.min(chars, MAX_TEXT_CHARS) > this.left) return { omitted: true };
     const before = this.masker.cuts();
     const masked = isText ? this.masker.text(value).text : this.masker.value(value);
@@ -177,7 +183,9 @@ class Texts {
       this.content[number] = masked;
       this.left -= key.length;
     }
-    return { text: number, ...(cut ? { cut: true } : {}) };
+    const entry = { text: number, ...(cut ? { cut: true } : {}) };
+    this.sources.set(source, entry);
+    return entry;
   }
 }
 

@@ -219,7 +219,8 @@ export async function readFeedbackPage({ limit = 100, cursor = null } = {}) {
 }
 
 /**
- * The latest rating of the answer a run gave.
+ * The latest rating of the answer a run gave, by the same rule as the list
+ * (`feedbackKey`): a later rating of the message counts, also one without a run.
  *
  * ponytail: reads the whole file for one rating, as the feedback page does.
  *
@@ -239,11 +240,14 @@ export async function feedbackOfRun(runId) {
   } catch {
     return null;
   }
+  const latest = new Map();
   for (const line of content.split('\n').reverse()) {
-    if (!line.includes(runId)) continue;
+    if (!line.trim()) continue;
     try {
       const entry = JSON.parse(line);
-      if (entry.runId === runId) return entry;
+      const key = feedbackKey(entry);
+      if (key && !latest.has(key)) latest.set(key, entry);
+      if (entry.runId === runId) return latest.get(key) ?? entry;
     } catch {
       // Skip a malformed line.
     }

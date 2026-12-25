@@ -176,9 +176,12 @@ describe('feedbackOfRun', () => {
       line({ messageId: 'm1', runId: 'run-1', rating: 5 }),
       line({ messageId: 'm1', runId: 'run-1', rating: 1 }),
       '{ broken run-1',
-      line({ messageId: 'm2', runId: 'run-2', rating: 3, comment: 'like run-1' })
+      line({ messageId: 'm2', runId: 'run-2', rating: 3, comment: 'like run-1' }),
+      // Rated again, without a run.
+      line({ messageId: 'm2', rating: 4 })
     ].join('\n');
     expect((await feedbackOfRun('run-1')).rating).toBe(1);
+    expect((await feedbackOfRun('run-2')).rating).toBe(4);
     expect(await feedbackOfRun('run-3')).toBeNull();
     expect(await feedbackOfRun(null)).toBeNull();
   });
