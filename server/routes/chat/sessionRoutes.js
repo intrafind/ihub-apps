@@ -1262,7 +1262,8 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
       // put the id in the address bar, so ids reach history, referrers and
       // pasted links; without this, anyone reaching the same app who holds
       // another user's id can poll this route as an activity oracle.
-      const access = await authorizeChat(chatId, req.user, { intent: 'read' });
+      // Nothing of the chat is returned, so an admin's poll is no read of it.
+      const access = await authorizeChat(chatId, req.user, { intent: 'read', audit: false });
       // A project member reads the transcript, not the live session state.
       if (!access.ok || access.viaProject)
         throw new ServiceError('NOT_FOUND', 'Chat session not found');

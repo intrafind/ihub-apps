@@ -708,6 +708,7 @@ guessable resource, so `chatAccess.authorizeChat()` now runs on the chat SSE
   an admin opening their own chat is its owner reading it (the unseen badge
   clears), and only a read of somebody else's chat rests on the bypass — that
   one never clears the owner's badge, because the owner has not seen anything.
+  It also leaves an [entry in the audit log](run-ledger.md#an-admins-read-is-recorded).
 
 The owner id is the run principal in `platform.runLog.identityMode` (`default`,
 `full` or `pseudonymized`), resolved once at the start of the turn — or, for an

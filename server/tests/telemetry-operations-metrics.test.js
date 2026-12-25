@@ -419,6 +419,9 @@ describe('security events from audit entries', () => {
     [{ action: 'verify', resource: 'runJob', result: 'failure' }, 'job_integrity'],
     [{ action: 'verify', resource: 'guardrail', result: 'failure' }, 'guardrail_secret_hit'],
     [{ action: 'override', resource: 'guardrail' }, 'guardrail_overridden'],
+    [{ action: 'read', resource: 'chat', result: 'success' }, 'admin_content_read'],
+    [{ action: 'read', resource: 'run', result: 'success' }, 'admin_content_read'],
+    [{ action: 'read', resource: 'projectItem', result: 'success' }, null],
     [{ action: 'update', resource: 'app' }, null],
     [{ action: 'login', resource: 'auth', result: 'success' }, null]
   ])('%j → %s', (entry, event) => {

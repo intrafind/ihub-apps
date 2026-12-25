@@ -19,6 +19,8 @@
 const PERMISSION_RESOURCES = new Set(['group', 'credential', 'agentConsent']);
 /** Audit resources of OAuth clients (iHub as authorization server). */
 const OAUTH_CLIENT_RESOURCES = new Set(['oauthClient', 'oauthCimdClient', 'oauthCimd']);
+/** What an admin reads of another person (`services/run/adminReadAudit.js`). */
+const ADMIN_READ_RESOURCES = new Set(['chat', 'run', 'interaction']);
 /** Audit resources of sharing something with others. */
 const SHARE_RESOURCES = new Set([
   'chatShare',
@@ -45,6 +47,8 @@ export function securityEventOfAudit({ action, resource, result } = {}) {
   // A person sent a message despite a content guardrail ("Send anyway").
   if (resource === 'guardrail' && action === 'override') return 'guardrail_overridden';
   if (result === 'failure') return null;
+  // An admin who read another person's chat or run (`services/run/adminReadAudit.js`).
+  if (action === 'read' && ADMIN_READ_RESOURCES.has(resource)) return 'admin_content_read';
   if (resource === 'telemetryContentCapture') return 'content_capture_change';
   if (resource === 'platform' && action === 'update') return 'admin_config_change';
   if (PERMISSION_RESOURCES.has(resource)) return 'permission_change';

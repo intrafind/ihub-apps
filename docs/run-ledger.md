@@ -403,7 +403,7 @@ are not covered; see [Routes with their own check](#routes-with-their-own-check)
 
 | The caller wants to                              | Owner | Admin who is not the owner | Holds only the id of an anonymous run |
 | ------------------------------------------------ | ----- | -------------------------- | ------------------------------------- |
-| read the run, its events and its interactions    | yes   | yes                        | yes                                   |
+| read the run, its events and its interactions    | yes   | yes, [written to the audit log](#an-admins-read-is-recorded) | yes |
 | stop the run                                     | yes   | yes, through `POST /api/admin/runs/{runId}/_cancel`, written to the audit log | no |
 | delete the run                                   | yes   | yes, written to the audit log | no                                 |
 | rate an answer (`feedback`)                      | yes   | no                         | no                                    |
@@ -442,6 +442,21 @@ is `404 NOT_FOUND` for every caller.
   marker yet for which entries the caller may answer. No page shows this list across runs since
   the Agent Factory's **Pending Approvals & Questions** page was removed; a pending step is
   answered on its run's page or in its chat.
+
+#### An admin's read is recorded
+
+When an admin reads a run or a chat of another person, the audit log gets an entry. The check
+itself writes it, so a new route that uses the check is covered.
+
+- The entry has the action `read`, the resource `run` or `chat`, and its id. It holds no title, no
+  text and no owner.
+- One entry covers one clock hour per admin and run or chat, in each server process.
+- `GET /api/interactions/pending` without `role=approver` lists the open questions of everyone. It
+  leaves an entry with the resource `interaction` when it shows other people's.
+- No entry is written when the reader does not need admin rights. Examples are the owner, a member
+  of the chat's project, the person who started the run, and an anonymous run.
+- The read is never refused because of the entry. When iHub cannot tell whether admin rights were
+  needed, it writes the entry.
 
 #### Routes with their own check
 

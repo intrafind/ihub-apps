@@ -593,6 +593,7 @@ Security:
   (an app or tool call the run service, the tool runner or the MCP/A2A gateway refused),
   `bulk_export`, `share_created`, `job_integrity` (a stored run record that does not verify),
   `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`,
+  `admin_content_read` (an admin read another person's chat or run through the API),
   `tool_parked` (a call of a tainted run nobody watches that the taint gate held: either waiting
   for a person's approval, or refused because nobody could be asked; both audited as a failed
   `execute` with the code `TOOL_PARKED`, the entry's `asked` saying which), `tool_denied` (a

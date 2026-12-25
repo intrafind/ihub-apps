@@ -1162,8 +1162,9 @@ export default function registerChatRoutes(app, deps = {}) {
     const repository = requireRepository();
     // A guest's chat keeps no evidence; the anonymous principal reads none.
     if (isAnonymousUser(req.user)) throw notFound('Chat');
-    const access = await loadOwnedChat(chatId, req.user, repository, 'read');
-    if (!access || access.nonOwner) throw notFound('Chat');
+    // The owner only, as for a write: an admin reads the evidence on the audited admin routes.
+    const access = await loadOwnedChat(chatId, req.user, repository, 'write');
+    if (!access) throw notFound('Chat');
     return chatId;
   }
 
