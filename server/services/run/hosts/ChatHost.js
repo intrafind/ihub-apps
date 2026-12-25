@@ -716,6 +716,7 @@ export function chatFailoverPlan(turn) {
     // "Every time in this chat": the person's choice on an earlier offer. Where
     // nobody is present there is nobody to ask, so `ask` switches on its own.
     autoForChat: turn.failoverAuto === true || startedByNobody(turn),
+    requested: turn.failover?.requested || null,
     // Called once the model that took over answers, not when it is picked.
     onSwitch: ({ to, reason, mode }) => {
       turn.failover = {

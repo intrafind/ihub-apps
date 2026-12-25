@@ -25,7 +25,7 @@
  *
  * @module services/agents/agentProblems
  */
-import { failureCategoryOf } from '../workflow/v2/runHealth.js';
+import { failureCategoryOf } from '../run/failureCategory.js';
 
 /** Every kind, the most urgent first. */
 export const PROBLEM_KINDS = Object.freeze([
@@ -44,6 +44,14 @@ export const LATE_MS = 30 * 60_000;
 
 /** The runs that count as an agent's own: not the small model calls around them. */
 const COUNTED_KINDS = new Set(['chat', 'workflow', 'agent', 'inference']);
+
+/** Whether a run counts as one of its agent: no run another one started, no helper call. */
+export const isCountedRun = ({ kind, parentRunId }) => !parentRunId && COUNTED_KINDS.has(kind);
+
+/** The category of a run that failed, from how it ended. */
+export const categoryOfFailedRun = ({ status, failureCode }) =>
+  failureCategoryOf(failureCode || (status === 'budget_exhausted' ? 'BUDGET_EXHAUSTED' : null)) ||
+  'step';
 
 /** Facts of an agent nothing is known about. */
 export const noFacts = () => ({
@@ -70,7 +78,7 @@ export function isEmpty(facts) {
 /** A run ended for good. What a run stopped by a person did says nothing about the agent. */
 function applyEnd(facts, { runId, status, failureCode, kind, parentRunId, at }) {
   delete facts.waiting[runId];
-  if (parentRunId || !COUNTED_KINDS.has(kind)) return;
+  if (!isCountedRun({ kind, parentRunId })) return;
   if (status === 'aborted') {
     if (facts.circling?.runId === runId) facts.circling = null;
     return;
@@ -82,11 +90,10 @@ function applyEnd(facts, { runId, status, failureCode, kind, parentRunId, at }) 
     if (facts.blocked?.runId !== runId) facts.blocked = null;
     return;
   }
-  const code = failureCode || (status === 'budget_exhausted' ? 'BUDGET_EXHAUSTED' : null);
   facts.failures = {
     count: (facts.failures?.count || 0) + 1,
     since: facts.failures?.since || at,
-    category: failureCategoryOf(code) || 'step',
+    category: categoryOfFailedRun({ status, failureCode }),
     runId
   };
 }

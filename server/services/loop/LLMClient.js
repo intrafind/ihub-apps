@@ -1135,6 +1135,7 @@ export class LLMClient {
           chatId: telemetry.chatId || runMeta?.refs?.chatId || null,
           runId: currentRunScope()?.runId || telemetry.runId || null,
           helper: telemetry.kind === 'utility',
+          backup: Boolean(params.failover?.original) && params.failover.original !== model.id,
           usage,
           outcome: guardrailBlocked ? 'blocked' : outcomeOf(err, { aborted }),
           errorCode: guardrailBlocked ? LLM_ERROR_CODES.GUARDRAIL_BLOCKED : errorCodeOf(err),

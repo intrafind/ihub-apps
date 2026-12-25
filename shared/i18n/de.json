@@ -7734,7 +7734,8 @@
           "app": "App",
           "model": "Modell",
           "provider": "Anbieter",
-          "surface": "Bereich"
+          "surface": "Bereich",
+          "agent": "Agent"
         },
         "col": {
           "requests": "Anfragen",
@@ -7889,7 +7890,8 @@
           "guardrails": "Guardrails",
           "guardrailSummary": "{{checked}} geprüft, {{hits}} mit Fund ({{action}})",
           "showGuardrailEvents": "Guardrail-Ereignisse anzeigen",
-          "guardrailHit": "Eine Guardrail hat etwas gefunden"
+          "guardrailHit": "Eine Guardrail hat etwas gefunden",
+          "agentId": "Agenten-ID"
         }
       },
       "title": "Nutzungsberichte",
@@ -8574,7 +8576,9 @@
         "limit": "Ein Limit oder ein Zeitlimit wurde erreicht",
         "server": "Der Server hat den Lauf beendet oder verloren",
         "needs_attention": "Ein Schritt hat vielleicht gewirkt, bevor der Server anhielt",
-        "step": "Ein Schritt ist fehlgeschlagen"
+        "step": "Ein Schritt ist fehlgeschlagen",
+        "model_unavailable": "Das KI-Modell war überlastet oder nicht erreichbar",
+        "no_access": "Ein Recht oder eine Anmeldung fehlte"
       },
       "agent": {
         "deleted": "Gelöschter Agent",
@@ -12214,7 +12218,8 @@
       "tabs": {
         "label": "Agenten",
         "overview": "Übersicht",
-        "provided": "Bereitgestellte Agenten"
+        "provided": "Bereitgestellte Agenten",
+        "activity": "Aktivität"
       },
       "overview": {
         "subtitle": "Alle Agenten dieser Installation, wer für sie verantwortlich ist und worauf sie zugreifen.",
@@ -12384,7 +12389,9 @@
           "sign_in_needed": "Eine geplante Aufgabe braucht eine neue Anmeldung bei einem verbundenen System.",
           "owner_away": "Eine geplante Aufgabe ist pausiert: Ihr Besitzer hat sich lange nicht angemeldet.",
           "no_permission": "Der Besitzer darf keine geplanten Aufgaben mehr ausführen.",
-          "task_on_hold": "Eine geplante Aufgabe ist angehalten."
+          "task_on_hold": "Eine geplante Aufgabe ist angehalten.",
+          "model_unavailable": "Das Modell war überlastet oder nicht erreichbar.",
+          "no_access": "Ein Recht oder eine Anmeldung fehlte."
         },
         "solvers": {
           "operations": "Die Betreiber des Servers",
@@ -12433,6 +12440,75 @@
         },
         "done_one": "{{count}} Lauf startet, sobald das Modell antwortet.",
         "done_other": "{{count}} Läufe starten, sobald das Modell antwortet."
+      },
+      "activity": {
+        "subtitle": "Was die Agenten in einem Zeitraum getan haben, warum Läufe fehlschlugen und welche Agenten und Modelle die meisten Tokens verbrauchen.",
+        "loadError": "Die Aktivität konnte nicht geladen werden",
+        "last30": "Letzte 30 Tage",
+        "runs": "Läufe",
+        "perDay": "Läufe pro Tag",
+        "perHour": "Läufe pro Stunde",
+        "tiles": {
+          "done": "Als erledigt gemeldet",
+          "person": "Mensch gebraucht",
+          "failed": "Fehlgeschlagen"
+        },
+        "share": "{{percent}} der Läufe",
+        "doneHint": "{{percent}} der Läufe, mit denen, die nichts zu tun hatten",
+        "reportedNote": "„Als erledigt gemeldet“ sagt der Agent über seine eigene Arbeit. Niemand hat es geprüft.",
+        "ends": {
+          "done": "Als erledigt gemeldet oder nichts zu tun",
+          "person": "Mensch gebraucht",
+          "aside": "Angehalten oder in neuem Lauf fortgesetzt",
+          "failed": "Fehlgeschlagen"
+        },
+        "counted": {
+          "done": "als erledigt gemeldet oder nichts zu tun",
+          "person": "brauchten einen Menschen",
+          "aside": "angehalten oder in neuem Lauf fortgesetzt",
+          "failed": "fehlgeschlagen"
+        },
+        "signals": {
+          "label": "Was Menschen getan haben:",
+          "rejected_one": "{{count}} Freigabe abgelehnt",
+          "rejected_other": "{{count}} Freigaben abgelehnt",
+          "stopped_one": "{{count}} Lauf angehalten",
+          "stopped_other": "{{count}} Läufe angehalten",
+          "bad_one": "{{count}} von {{total}} Bewertungen schlecht",
+          "bad_other": "{{count}} von {{total}} Bewertungen schlecht"
+        },
+        "causes": "Warum Läufe fehlschlugen",
+        "noFailures": "Kein Lauf ist fehlgeschlagen.",
+        "runCount_one": "{{count}} Lauf",
+        "runCount_other": "{{count}} Läufe",
+        "noRuns": "Kein Lauf beendet",
+        "byModel": "Tokens nach Modell",
+        "byAgent": "Tokens nach Agent",
+        "byAgentNote": "Private und gelöschte Agenten stehen in einer Zeile. So sieht niemand, was eine Person mit ihrem eigenen Agenten macht. Antwortzeiten und Fehler nach Anbieter stehen in den",
+        "reports": "Nutzungsberichten",
+        "unnamed": "Private und gelöschte Agenten, zusammen",
+        "columns": {
+          "tokens": "Tokens",
+          "perRun": "Pro Lauf",
+          "change": "Änderung zum Zeitraum davor",
+          "limit": "Limit der eigenen Identität"
+        },
+        "noChange": "unverändert",
+        "changeBefore": "{{change}} zu den 30 Tagen davor",
+        "perRunValue": "{{tokens}} pro Lauf",
+        "modelsUsed": "Verwendete Modelle",
+        "backup": "Ersatzmodell",
+        "backupShare": "Beantwortete {{percent}} der Aufrufe",
+        "limit": {
+          "day": "{{percent}} von {{limit}} pro Tag verbraucht",
+          "week": "{{percent}} von {{limit}} pro Woche verbraucht",
+          "month": "{{percent}} von {{limit}} pro Monat verbraucht"
+        },
+        "trackingOff": "Die Nutzungserfassung ist ausgeschaltet. Neue Läufe und Tokens werden nicht gezählt. Administratoren schalten sie unter Admin → Funktionen ein.",
+        "empty": {
+          "title": "In diesem Zeitraum lief kein Agent",
+          "text": "Läufe werden ab der iHub-Version gezählt, die diese Seite gebracht hat. Wählen Sie einen längeren Zeitraum oder kommen Sie wieder, wenn Agenten gelaufen sind."
+        }
       }
     },
     "agentEditor": {

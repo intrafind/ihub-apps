@@ -33,7 +33,7 @@ export const TABS = [
   'limits',
   'storage'
 ];
-export const DIMENSIONS = ['user', 'group', 'app', 'model', 'provider', 'surface'];
+export const DIMENSIONS = ['user', 'group', 'app', 'model', 'provider', 'surface', 'agent'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const DEFAULTS = {
@@ -45,31 +45,36 @@ const DEFAULTS = {
   metric: 'tokens'
 };
 
+const NO_OVERRIDES = Object.freeze({});
+
 /**
  * The usage reports' view state, kept in the URL so a view can be shared and
  * survives a reload: tab, range (with custom from/to), breakdown dimension
  * and sort, chart metric, auto-refresh, request-log and safety-event filters.
+ *
+ * @param {Object} [overrides] - Other defaults of the page (`range`); a stable object
  */
-export default function useUsageReportState() {
+export default function useUsageReportState(overrides = NO_OVERRIDES) {
   const [params, setParams] = useSearchParams();
+  const defaults = useMemo(() => ({ ...DEFAULTS, ...overrides }), [overrides]);
 
   const state = useMemo(() => {
     const get = (key, allowed) => {
       const value = params.get(key);
-      return value && (!allowed || allowed.includes(value)) ? value : DEFAULTS[key];
+      return value && (!allowed || allowed.includes(value)) ? value : defaults[key];
     };
     let range = get('range', RANGES);
     const from = params.get('from');
     const to = params.get('to');
     const customOk = DATE.test(from || '') && DATE.test(to || '') && from <= to;
-    if (range === 'custom' && !customOk) range = DEFAULTS.range;
+    if (range === 'custom' && !customOk) range = defaults.range;
     return {
       tab: get('tab', TABS),
       range,
       from: range === 'custom' ? from : null,
       to: range === 'custom' ? to : null,
       dim: get('dim', DIMENSIONS),
-      sort: params.get('sort') || DEFAULTS.sort,
+      sort: params.get('sort') || defaults.sort,
       order: params.get('order') === 'asc' ? 'asc' : 'desc',
       metric: params.get('metric') === 'requests' ? 'requests' : 'tokens',
       auto: params.get('auto') === '1',
@@ -80,6 +85,7 @@ export default function useUsageReportState() {
         surface: params.get('f_surface') || '',
         outcome: params.get('f_outcome') || '',
         origin: params.get('f_origin') || '',
+        agent: params.get('f_agent') || '',
         requestId: params.get('f_request') || ''
       },
       // The Safety tab's event list.
@@ -89,7 +95,7 @@ export default function useUsageReportState() {
         requestId: params.get('f_request') || ''
       }
     };
-  }, [params]);
+  }, [params, defaults]);
 
   /** Merge changes into the URL; null/'' (or the default) removes a key. */
   const update = useCallback(
@@ -98,7 +104,7 @@ export default function useUsageReportState() {
         prev => {
           const next = new URLSearchParams(prev);
           for (const [key, value] of Object.entries(changes)) {
-            if (value === null || value === undefined || value === '' || value === DEFAULTS[key]) {
+            if (value === null || value === undefined || value === '' || value === defaults[key]) {
               next.delete(key);
             } else {
               next.set(key, String(value));
@@ -109,7 +115,7 @@ export default function useUsageReportState() {
         { replace: true }
       );
     },
-    [setParams]
+    [setParams, defaults]
   );
 
   const rangeParams = useMemo(

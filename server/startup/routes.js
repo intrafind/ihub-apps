@@ -58,6 +58,7 @@ import { getWorkflowEngineV2 } from '../services/workflow/v2/engine.js';
 import { registerChatClarificationLifecycle } from '../services/chat/chatClarificationLifecycle.js';
 import { retryUserCleanupsAtBoot } from '../services/userDeletion.js';
 import interactionService from '../services/loop/InteractionService.js';
+import { countRejectedApprovals } from '../services/agents/agentRunCount.js';
 import { startActionUsageTracking } from '../services/integrations/actionUsage.js';
 import { registerTriggerRoutes } from '../routes/workflow/triggerRoutes.js';
 import registerVoiceRoutes from '../routes/voiceRoutes.js';
@@ -160,6 +161,8 @@ const ROUTE_STEPS = [
   // Approvals, rejections and expiries of integration actions, for the
   // action detail's Usage (#2974).
   () => startActionUsageTracking(interactionService),
+  // What a person refused an agent, for Admin → Agents → Activity.
+  () => countRejectedApprovals(interactionService),
   // Every worker: deletes the journals of the chat and API runs that ended on
   // it 15 minutes ago (the daily cleanup below catches what a dead worker left).
   () => runLog.startJournalSweep(),

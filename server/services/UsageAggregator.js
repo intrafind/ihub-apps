@@ -7,8 +7,10 @@
  * files (services/usage/rollup.js for the shape).
  *
  * Generation is incremental: a day is rebuilt when it is today or yesterday
- * (late flushes from other workers), when it has no rollup yet, or when its
- * event file changed after its rollup was written. History is not re-read.
+ * (late flushes from other workers), when it has no rollup yet, when its
+ * event file changed after its rollup was written, or when its rollup is of an
+ * older version. History is not re-read. A day whose events are gone keeps the
+ * rollup it has.
  * A month is rebuilt when one of its days was.
  *
  * Runs are serialized ({@link runRollups}): each reads the event files and then
@@ -28,7 +30,7 @@ import {
   cleanupEvents,
   flushQueue
 } from './UsageEventLog.js';
-import { buildRollup, mergeRollups, ROLLUP_VERSION } from './usage/rollup.js';
+import { buildRollup, isReadableRollup, mergeRollups, ROLLUP_VERSION } from './usage/rollup.js';
 import { cleanupFeedback } from '../feedbackStorage.js';
 import logger from '../utils/logger.js';
 import { getStorage, readFacet } from '../storage/bootstrap.js';
@@ -112,8 +114,7 @@ export function monthlyRollupFile(month) {
 }
 
 /**
- * Whether a day's stored rollup is current: written after its event file
- * last changed, and of this rollup version.
+ * Whether a day's stored rollup was written after its event file last changed.
  * @param {string} date
  * @returns {Promise<boolean>}
  */
@@ -124,6 +125,18 @@ export async function isDailyRollupFresh(date) {
   ]);
   if (rollupAt === null) return false;
   return eventsAt === null || rollupAt >= eventsAt;
+}
+
+/** Daily rollups this process saw or wrote in the current version. */
+const currentRollups = new Set();
+
+/** Whether a stored rollup is of an older version; each file is read once per process. */
+async function isOldRollup(date) {
+  const file = dailyRollupFile(date);
+  if (currentRollups.has(file)) return false;
+  if ((await readJson(file))?.v !== ROLLUP_VERSION) return true;
+  currentRollups.add(file);
+  return false;
 }
 
 /** Build one day's rollup from its event file (not written). */
@@ -137,21 +150,26 @@ export async function buildDayRollup(date) {
  * @param {number} [opts.now]
  * @param {boolean} [opts.all=false] - rebuild every day that has events
  * @param {Object} [opts.lease] - the rollup lease to check before each write
- * @returns {Promise<{daysGenerated: number, eventsProcessed: number, days: string[]}>}
+ * @returns {Promise<{daysGenerated: number, eventsProcessed: number, days: string[],
+ *   upgraded: string[]}>} `upgraded`: the days rebuilt only for the version of their rollup
  */
 export async function generateDailyRollups({ now = Date.now(), all = false, lease } = {}) {
   const today = utcDay(now);
   const yesterday = utcDay(now - DAY_MS);
   const days = [];
+  const upgraded = [];
   let eventsProcessed = 0;
   for (const date of await listEventDays()) {
     const recent = date === today || date === yesterday;
-    if (!all && !recent && (await isDailyRollupFresh(date))) continue;
+    const fresh = !all && !recent && (await isDailyRollupFresh(date));
+    if (fresh && !(await isOldRollup(date))) continue;
     try {
       const events = await readDayEvents(date);
       eventsProcessed += events.length;
       await writeJsonAtomic(dailyRollupFile(date), buildRollup(events, { date }), lease);
+      currentRollups.add(dailyRollupFile(date));
       days.push(date);
+      if (fresh) upgraded.push(date);
     } catch (error) {
       if (error instanceof RollupLeaseLostError) throw error;
       logger.error('Failed to write daily usage rollup', {
@@ -167,7 +185,7 @@ export async function generateDailyRollups({ now = Date.now(), all = false, leas
       daysGenerated: days.length
     });
   }
-  return { daysGenerated: days.length, eventsProcessed, days };
+  return { daysGenerated: days.length, eventsProcessed, days, upgraded };
 }
 
 /** The `YYYY-MM` of the retention cutoff `retentionDays` before `now`, or '' to keep all. */
@@ -253,7 +271,7 @@ export async function generateMonthlyRollups(
     const rollups = [];
     for (const file of files.filter(f => f.startsWith(month) && f.endsWith('.json')).sort()) {
       const rollup = await readJson(path.join(getDailyDir(), file));
-      if (rollup?.v === ROLLUP_VERSION) rollups.push(rollup);
+      if (isReadableRollup(rollup)) rollups.push(rollup);
     }
     if (!rollups.length) continue;
     try {
@@ -276,12 +294,12 @@ export async function generateMonthlyRollups(
 }
 
 /**
- * The stored daily rollup of a day (current rollup version only), or null.
+ * The stored daily rollup of a day, or null.
  * @param {string} date
  */
 export async function readDailyRollup(date) {
   const rollup = await readJson(dailyRollupFile(date));
-  return rollup?.v === ROLLUP_VERSION ? rollup : null;
+  return isReadableRollup(rollup) ? rollup : null;
 }
 
 /**
@@ -290,7 +308,7 @@ export async function readDailyRollup(date) {
  */
 export async function readMonthlyRollup(month) {
   const rollup = await readJson(monthlyRollupFile(month));
-  return rollup?.v === ROLLUP_VERSION ? rollup : null;
+  return isReadableRollup(rollup) ? rollup : null;
 }
 
 /** Days that have a stored daily rollup. */
@@ -395,8 +413,11 @@ export function runRollups(retentionConfig = {}, opts = {}) {
 /** One rollup run; always called through {@link runRollups}. */
 async function rollUp(retentionConfig, opts) {
   const eventsFlushed = (await flushQueue().catch(() => 0)) || 0;
-  const { daysGenerated, eventsProcessed, days } = await generateDailyRollups(opts);
-  const { monthsGenerated } = await generateMonthlyRollups(days, {
+  const { daysGenerated, eventsProcessed, days, upgraded } = await generateDailyRollups(opts);
+  // The month of an upgraded day is rebuilt only where all its days are left
+  // (`staleMonths`): from the rest, it would lose the days that are gone.
+  const changed = days.filter(day => !upgraded.includes(day));
+  const { monthsGenerated } = await generateMonthlyRollups(changed, {
     lease: opts.lease,
     retentionDays: retentionConfig.monthlyRetentionDays,
     dailyRetentionDays: retentionConfig.dailyRetentionDays,

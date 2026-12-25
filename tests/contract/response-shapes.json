@@ -32,6 +32,17 @@
   "GET /api/admin/access/:type/:id/verdict": {
     "skipped": "its parent path is not a readable list"
   },
+  "GET /api/admin/agent-activity": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/admin/agent-health": {
     "status": 403,
     "shape": {
@@ -4442,6 +4453,7 @@
       "range": "string",
       "rows": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4729,6 +4741,7 @@
       "byError": [],
       "byModel": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4755,6 +4768,7 @@
       },
       "byProvider": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4818,6 +4832,7 @@
       "previous": {
         "activeUsers": "number",
         "averageRating": "null",
+        "backupCalls": "number",
         "cacheHitRate": "number",
         "cacheReadTokens": "number",
         "cacheWriteTokens": "number",
@@ -4856,6 +4871,7 @@
       "to": "string",
       "topApps": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4880,6 +4896,7 @@
       ],
       "topModels": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4904,6 +4921,7 @@
       "totals": {
         "activeUsers": "number",
         "averageRating": "null",
+        "backupCalls": "number",
         "cacheHitRate": "number",
         "cacheReadTokens": "number",
         "cacheWriteTokens": "number",

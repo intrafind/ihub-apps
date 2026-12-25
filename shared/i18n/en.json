@@ -7177,7 +7177,8 @@
           "app": "App",
           "model": "Model",
           "provider": "Provider",
-          "surface": "Surface"
+          "surface": "Surface",
+          "agent": "Agent"
         },
         "col": {
           "requests": "Requests",
@@ -7332,7 +7333,8 @@
           "guardrails": "Guardrails",
           "guardrailSummary": "{{checked}} checked, {{hits}} found something ({{action}})",
           "showGuardrailEvents": "Show the guardrail events",
-          "guardrailHit": "A guardrail found something"
+          "guardrailHit": "A guardrail found something",
+          "agentId": "Agent id"
         }
       },
       "title": "Usage Reports",
@@ -8017,7 +8019,9 @@
         "limit": "A limit or a time limit was reached",
         "server": "The server stopped or lost the run",
         "needs_attention": "A step may have taken effect before the server stopped",
-        "step": "A step failed"
+        "step": "A step failed",
+        "model_unavailable": "The AI model was overloaded or could not be reached",
+        "no_access": "A right or a sign-in was missing"
       },
       "agent": {
         "deleted": "Deleted agent",
@@ -11657,7 +11661,8 @@
       "tabs": {
         "label": "Agents",
         "overview": "Overview",
-        "provided": "Provided agents"
+        "provided": "Provided agents",
+        "activity": "Activity"
       },
       "overview": {
         "subtitle": "Every agent of this installation, who is responsible for it, and what it can reach.",
@@ -11827,7 +11832,9 @@
           "sign_in_needed": "A scheduled task needs a new sign-in to a connected system.",
           "owner_away": "A scheduled task is paused: its owner has not signed in for a long time.",
           "no_permission": "The owner is no longer allowed to run scheduled tasks.",
-          "task_on_hold": "A scheduled task is on hold."
+          "task_on_hold": "A scheduled task is on hold.",
+          "model_unavailable": "The model was overloaded or could not be reached.",
+          "no_access": "A right or a sign-in was missing."
         },
         "solvers": {
           "operations": "The people who run the server",
@@ -11876,6 +11883,75 @@
         },
         "done_one": "{{count}} run starts when the model answers.",
         "done_other": "{{count}} runs start when the model answers."
+      },
+      "activity": {
+        "subtitle": "What the agents did in a period, why runs failed, and which agents and models use the most tokens.",
+        "loadError": "Could not load the activity",
+        "last30": "Last 30 days",
+        "runs": "Runs",
+        "perDay": "Runs per day",
+        "perHour": "Runs per hour",
+        "tiles": {
+          "done": "Reported done",
+          "person": "Needed a person",
+          "failed": "Failed"
+        },
+        "share": "{{percent}} of the runs",
+        "doneHint": "{{percent}} of the runs, with those that had nothing to do",
+        "reportedNote": "“Reported done” is what the agent says about its own work. Nobody checked it.",
+        "ends": {
+          "done": "Reported done or nothing to do",
+          "person": "Needed a person",
+          "aside": "Stopped, or went on in a new run",
+          "failed": "Failed"
+        },
+        "counted": {
+          "done": "reported done or nothing to do",
+          "person": "needed a person",
+          "aside": "stopped or went on in a new run",
+          "failed": "failed"
+        },
+        "signals": {
+          "label": "What people did:",
+          "rejected_one": "refused {{count}} approval",
+          "rejected_other": "refused {{count}} approvals",
+          "stopped_one": "stopped {{count}} run",
+          "stopped_other": "stopped {{count}} runs",
+          "bad_one": "gave {{count}} bad rating out of {{total}}",
+          "bad_other": "gave {{count}} bad ratings out of {{total}}"
+        },
+        "causes": "Why runs failed",
+        "noFailures": "No run failed.",
+        "runCount_one": "{{count}} run",
+        "runCount_other": "{{count}} runs",
+        "noRuns": "No run ended",
+        "byModel": "Tokens by model",
+        "byAgent": "Tokens by agent",
+        "byAgentNote": "Private and deleted agents are one row, so nobody sees what a person does with their own agent. Answer times and errors by provider are in the",
+        "reports": "usage reports",
+        "unnamed": "Private and deleted agents, together",
+        "columns": {
+          "tokens": "Tokens",
+          "perRun": "Per run",
+          "change": "Change to the period before",
+          "limit": "Limit of its identity"
+        },
+        "noChange": "no change",
+        "changeBefore": "{{change}} to the 30 days before",
+        "perRunValue": "{{tokens}} per run",
+        "modelsUsed": "Models used",
+        "backup": "Backup model",
+        "backupShare": "Answered {{percent}} of the calls",
+        "limit": {
+          "day": "{{percent}} of {{limit}} a day used",
+          "week": "{{percent}} of {{limit}} a week used",
+          "month": "{{percent}} of {{limit}} a month used"
+        },
+        "trackingOff": "Usage tracking is switched off, so no new runs and tokens are counted. An administrator can switch it on in Admin → Features.",
+        "empty": {
+          "title": "No agent ran in this period",
+          "text": "Runs are counted from the version of iHub that brought this page. Choose a longer period, or come back when agents have run."
+        }
       }
     },
     "agentEditor": {

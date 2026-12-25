@@ -13,7 +13,7 @@ import {
 
 /**
  * One KPI with its change against the previous equal period. `lowerIsBetter`
- * colours a rise red (error rate, latency).
+ * colours a rise red (error rate, latency); `neutral`: more is neither good nor bad.
  */
 export function Kpi({
   label,
@@ -23,6 +23,7 @@ export function Kpi({
   current,
   previous,
   lowerIsBetter = false,
+  neutral = false,
   // Without a previous period to compare with: no comparison line at all.
   compare = true,
   testId
@@ -30,7 +31,7 @@ export function Kpi({
   const { t, i18n } = useTranslation();
   const change = changeOf(current, previous);
   let tone = 'text-gray-500 dark:text-gray-400';
-  if (change && change.direction !== 'flat') {
+  if (!neutral && change && change.direction !== 'flat') {
     const good = (change.direction === 'down') === lowerIsBetter;
     tone = good ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400';
   }
