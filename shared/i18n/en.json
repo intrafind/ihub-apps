@@ -19026,7 +19026,34 @@
         "approved": "approved",
         "rejected": "rejected"
       },
-      "proposalsNone": "Lessons to review"
+      "proposalsNone": "Lessons to review",
+      "check": {
+        "title": "Check against earlier runs",
+        "none": "Not checked yet.",
+        "hint": "A check answers up to three of these runs again, with and without the lesson, and a model compares the answers. It uses no tools, so it sends and changes nothing. It counts towards your model usage.",
+        "run": "Check now",
+        "again": "Check again",
+        "running": "Checking…",
+        "done": "Check finished",
+        "failedToStart": "The lesson could not be checked.",
+        "verdict": {
+          "better": "Better with this lesson in {{better}} of {{total}} runs.",
+          "same": "About the same with and without this lesson, in {{total}} runs.",
+          "worse": "Worse with this lesson in {{worse}} of {{total}} runs. Look at the runs before you approve it."
+        },
+        "case": {
+          "better": "better",
+          "same": "the same",
+          "worse": "worse"
+        },
+        "notPossible": "None of these runs could be answered again: they read content from outside, or their chats are gone.",
+        "notPossibleProvided": "None of these runs could be answered again: only runs of the agent's own identity are used, never what other people wrote.",
+        "failed": "The check did not finish. Try again.",
+        "checkedAt": "Checked {{when}}",
+        "outdated": "This check was for an earlier text of the lesson.",
+        "busy": "This lesson is being checked already. The result shows here when it is done.",
+        "draftChanged": "The check is of the proposed text, not of your edit."
+      }
     },
     "templates": {
       "title": "Start from a template",

@@ -370,6 +370,25 @@ links the runs it was seen in. Choose **Approve**, **Edit** and then **Approve**
   everyone, cannot approve such a lesson.
 - A rejected lesson comes back only if the agent sees it again in as many new runs.
 
+Before you decide, look at **Check against earlier runs** on the proposal. The agent answers up to
+three of the runs the lesson came from again, once with the lesson and once without it, and a model
+compares the two answers. The proposal then says whether the lesson made the answers better, about
+the same or worse, with a short reason for each run. A worse result is a reason to edit or reject
+the lesson.
+
+- A new proposal is checked at once, for up to three proposals of each look. Select **Check now**
+  for any other proposal, or **Check again**, for example after you changed the agent.
+- A check is always of the proposed text. While you edit the text, the proposal says so, and
+  you can check it only while the text is the proposed one.
+- The check uses no tools, so it sends and changes nothing. It runs on the agent's model and counts
+  towards your model usage. You can start up to 20 checks an hour.
+- Runs that read web pages, documents or other outside content are never answered again, and
+  neither are runs whose chat was deleted. A run is answered only by a model cleared for how
+  sensitive its chat is. If the agent's model is cleared for none of its runs, the proposal says
+  "The check did not finish". Give the agent a model cleared for those chats, then select
+  **Check again**.
+- If the agent changes the text of the proposal later, the check says it was for an earlier text.
+
 Something critical, such as a refused action, lost data or a permission error, is proposed after
 one run. A lesson that was not proposed yet goes away when the agent does not see it again within
 the time window. A proposed lesson waits for your decision.
@@ -600,7 +619,9 @@ its lessons, not the people who use it.
 Like every agent, a provided agent learns only rules for its instructions, and never one about a
 single person. It reads how the runs of the people who use it ended, never what they wrote. From
 the runs of its own identity it also reads the result. A proposal counts the
-runs but links none of them.
+runs but links none of them. Its check answers only runs of the agent's own identity again, so an
+agent without an identity of its own cannot be checked. The check shows whether each run got
+better, the same or worse, without the reason, which comes from what the run was asked.
 
 The daily look runs as the agent's own identity, on its model and limits. Without an identity of
 its own, it runs as the publisher who last saved its learning settings, charged to them, as long
