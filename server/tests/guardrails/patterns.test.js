@@ -143,6 +143,10 @@ describe('built-in patterns', () => {
     assert.deepEqual(found('dePostalCode', 'PLZ 80331 München'), ['80331']);
     assert.deepEqual(found('dePostalCode', 'Postleitzahl: 01067'), ['01067']);
     assert.deepEqual(found('dePostalCode', 'Rechnung 80331 vom 3.2.'), []);
+    // A full stop or a comma may end it; a decimal part may not.
+    assert.deepEqual(found('dePostalCode', 'Die PLZ ist 80331.'), ['80331']);
+    assert.deepEqual(found('dePostalCode', 'PLZ 80331, München'), ['80331']);
+    assert.deepEqual(found('dePostalCode', 'PLZ 80331,50'), []);
     assert.deepEqual(found('deLicensePlate', 'Kennzeichen M-AB 1234'), ['M-AB 1234']);
     assert.deepEqual(found('deLicensePlate', 'Kfz: B XY 123E'), ['B XY 123E']);
     assert.deepEqual(found('deLicensePlate', 'Raum M-AB 1234'), []);

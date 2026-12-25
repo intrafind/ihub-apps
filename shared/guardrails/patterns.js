@@ -447,7 +447,7 @@ const DE_VAT_ID = /(?<![A-Za-z0-9])DE ?\d{3} ?\d{3} ?\d{3}(?![A-Za-z0-9])/g;
 const DE_ID_CARD =
   /(?<![A-Za-z0-9])[CFGHJKLMNPRTVWXYZ][CFGHJKLMNPRTVWXYZ0-9]{8}\d?(?![A-Za-z0-9])/g;
 const DE_TAX_NUMBER = /(?<![\d/])(?:\d{2,3}\/\d{3,4}\/\d{4,5}|\d{10,13})(?![\d/])/g;
-const DE_POSTAL_CODE = /(?<![\d.,])(?:0[1-9]|[1-9]\d)\d{3}(?![\d.,])/g;
+const DE_POSTAL_CODE = /(?<![\d.,])(?:0[1-9]|[1-9]\d)\d{3}(?!\d|[.,]\d)/g;
 const DE_LICENSE_PLATE = /(?<![A-Za-zÄÖÜäöüß])[A-ZÄÖÜ]{1,3}(?: |-| - |- | -)[A-Z]{1,2}[ -]?\d{1,4}[EH]?(?![A-Za-z0-9])/g; // prettier-ignore
 const DE_COMMERCIAL_REGISTER = /(?<![A-Za-z])HR ?[AB] ?\d{1,6}(?![\d])/g;
 const IP_ADDRESS =

@@ -63,8 +63,10 @@ guardrail that was measured, and the confirmation of a switch to warn or block s
 
 ### Built-in patterns
 
-A built-in pattern counts a value only when its check digit is right. That keeps false alarms low:
-an order number that only looks like a tax ID is not reported.
+Where a number has a check digit, a built-in pattern counts it only when the check digit is right.
+That keeps false alarms low: an order number that only looks like a tax ID is not reported. Numbers
+without a check digit count only after a word that names them, or by their form alone; the **Check**
+column says which.
 
 | Pattern | Finds | Check |
 | --- | --- | --- |
