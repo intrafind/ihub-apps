@@ -88,6 +88,8 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   // Keyed by the hash of an AI output and filed under nobody, but a record
   // names who produced it when `provenance.recordUser` says so.
   'provenance-records': { filedUnder: 'system', step: 'provenanceRecords' },
+  // A job of the redaction app, filed under the person who uploaded the document.
+  'redaction-jobs': { filedUnder: 'user', step: 'redactionJobs' },
   'guardrail-eval-runs': {
     filedUnder: 'system',
     exempt:
@@ -213,7 +215,8 @@ export const BLOB_ERASURE_TABLE = Object.freeze({
   'chat-files': { filedUnder: 'chat-files', step: 'chats' },
   'chat-evidence-content': { filedUnder: 'chat-evidence', step: 'chats' },
   'chat-checkpoint-results': { filedUnder: 'chat-checkpoints', step: 'chats' },
-  'run-evidence-content': { filedUnder: 'run-evidence', step: 'runEvidence' }
+  'run-evidence-content': { filedUnder: 'run-evidence', step: 'runEvidence' },
+  'redaction-files': { filedUnder: 'redaction-jobs', step: 'redactionJobs' }
 });
 
 /** Shortest reason an exemption may give: a word or two is not a reason. */

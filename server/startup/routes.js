@@ -24,6 +24,7 @@ import registerUsageRoutes from '../routes/usageRoutes.js';
 import registerAiAcknowledgementRoutes from '../routes/aiAcknowledgementRoutes.js';
 import registerDisclaimerAcknowledgementRoutes from '../routes/disclaimerAcknowledgementRoutes.js';
 import registerGuardrailRoutes from '../routes/guardrails.js';
+import registerRedactionRoutes from '../routes/redactionRoutes.js';
 import registerHelpRoutes from '../routes/help.js';
 import registerProvenanceRoutes from '../routes/provenanceRoutes.js';
 import registerShortLinkRoutes from '../routes/shortLinkRoutes.js';
@@ -123,6 +124,7 @@ const ROUTE_STEPS = [
   app => registerAiAcknowledgementRoutes(app),
   app => registerDisclaimerAcknowledgementRoutes(app),
   app => registerGuardrailRoutes(app),
+  app => registerRedactionRoutes(app),
   app => registerHelpRoutes(app),
   app => registerProvenanceRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>

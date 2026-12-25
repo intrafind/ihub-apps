@@ -181,6 +181,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   'guardrail.entity_priority',
   // how a guardrail evaluation run ended (#4433): GUARDRAIL_EVAL_OUTCOMES
   'guardrail_eval.outcome',
+  // redaction jobs (#4436): REDACTION_JOB_OUTCOMES / REDACTION_FORMATS / REDACTION_STAGES
+  'redaction.outcome',
+  'redaction.format',
+  'redaction.stage',
   // automatic model routing (#2900): ROUTING_METRIC_MODES / ROUTING_METRIC_OUTCOMES / the
   // level's rank (0-7, never the admin's level id) / ROUTING_METRIC_STAGES
   'routing.mode',
@@ -357,6 +361,9 @@ let routingDetectorErrorsCounter = null;
 let guardrailEvalRunsCounter = null;
 let guardrailEvalDurationHistogram = null;
 let guardrailEvalDetectorDurationHistogram = null;
+// redaction app (#4436)
+let redactionJobsCounter = null;
+let redactionDurationHistogram = null;
 let pendingFilesystemProvider = null;
 
 // iFinder browser and project items (#4098, plan 4.8)
@@ -1969,6 +1976,16 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
   });
+  redactionJobsCounter = meter.createCounter('ihub.redaction.jobs', {
+    description:
+      'Redaction jobs by how they ended (ready, failed, rejected at upload, deleted, expired) and format',
+    unit: '{job}'
+  });
+  redactionDurationHistogram = meter.createHistogram('ihub.redaction.duration', {
+    description: 'Time one stage of a redaction job took (analyse, apply), by format',
+    unit: 's',
+    advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
+  });
   guardrailEvalDetectorDurationHistogram = meter.createHistogram(
     'ihub.guardrail_eval.detector.duration',
     {
@@ -3284,6 +3301,68 @@ export function recordGuardrailThreadJob(outcome, seconds) {
     guardrailThreadDurationHistogram.record(seconds, {
       'guardrail.thread_outcome': value,
       ...(value === 'ok' || value === 'cancelled' ? {} : { 'error.type': value })
+    });
+  });
+}
+
+/** How a redaction job ended, or what happened to it (#4436). */
+export const REDACTION_JOB_OUTCOMES = Object.freeze([
+  'ready',
+  'failed',
+  'rejected',
+  'deleted',
+  'expired'
+]);
+const REDACTION_JOB_OUTCOME_SET = new Set(REDACTION_JOB_OUTCOMES);
+
+/** The formats a redaction job has; `other` for an upload refused before it had one. */
+export const REDACTION_METRIC_FORMATS = Object.freeze(['text', 'pdf', 'docx', 'other']);
+const REDACTION_FORMAT_SET = new Set(REDACTION_METRIC_FORMATS);
+
+/** The stages of a redaction job that are timed. */
+export const REDACTION_STAGES = Object.freeze(['analyse', 'apply']);
+const REDACTION_STAGE_SET = new Set(REDACTION_STAGES);
+
+/**
+ * Count a redaction job by how it ended (`ihub.redaction.jobs`). Never the
+ * app, the person or the file.
+ *
+ * @param {string} outcome - One of {@link REDACTION_JOB_OUTCOMES}
+ * @param {string} format - One of {@link REDACTION_METRIC_FORMATS}
+ *
+ * @example
+ * recordRedactionJob('ready', 'text');
+ */
+export function recordRedactionJob(outcome, format) {
+  if (!redactionJobsCounter) return;
+  safely('redaction job', () => {
+    redactionJobsCounter.add(1, {
+      'redaction.outcome': inSet(outcome, REDACTION_JOB_OUTCOME_SET),
+      'redaction.format': inSet(format, REDACTION_FORMAT_SET)
+    });
+  });
+}
+
+/**
+ * Record the time one stage of a redaction job took (`ihub.redaction.duration`).
+ *
+ * @param {string} stage - One of {@link REDACTION_STAGES}
+ * @param {string} format - One of {@link REDACTION_METRIC_FORMATS}
+ * @param {number} seconds
+ * @param {string} [errorType] - `verify_failed` or `error` when the stage failed
+ *
+ * @example
+ * recordRedactionStage('apply', 'text', 0.02);
+ */
+export function recordRedactionStage(stage, format, seconds, errorType) {
+  if (!redactionDurationHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('redaction stage', () => {
+    redactionDurationHistogram.record(seconds, {
+      'redaction.stage': inSet(stage, REDACTION_STAGE_SET),
+      'redaction.format': inSet(format, REDACTION_FORMAT_SET),
+      ...(errorType
+        ? { 'error.type': errorType === 'verify_failed' ? 'verify_failed' : 'error' }
+        : {})
     });
   });
 }

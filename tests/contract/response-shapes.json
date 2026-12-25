@@ -126,7 +126,6 @@
           "iassistant?": "object",
           "icon": "string",
           "id": "string",
-          "iframeConfig?": "object",
           "inheritanceLevel?": "number",
           "inputMode?": "object",
           "integrations?": "object",
@@ -141,6 +140,7 @@
           "preferredStyle?": "string",
           "projects?": "array",
           "prompt?": "object",
+          "redactionConfig?": "object",
           "redirectConfig?": "object",
           "rendererConfig?": "object",
           "requiredFeatures?": "array",
@@ -327,6 +327,7 @@
           "preferredStyle?": "string",
           "projects?": "array",
           "prompt?": "object",
+          "redactionConfig?": "object",
           "redirectConfig?": "object",
           "rendererConfig?": "object",
           "requiredFeatures?": "array",
@@ -3811,6 +3812,7 @@
           "preferredStyle": "object",
           "projects": "object",
           "prompt": "object",
+          "redactionConfig": "object",
           "redirectConfig": "object",
           "rendererConfig": "object",
           "requiredFeatures": "object",
@@ -7355,6 +7357,32 @@
       },
       "status": "string"
     }
+  },
+  "GET /api/redaction-jobs": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/redaction-jobs/:id": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/findings": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/mapping": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/result": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/units": {
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/renderers": {
     "status": 200,

@@ -1,0 +1,25 @@
+{
+  "id": "redact-document",
+  "type": "redaction",
+  "enabled": true,
+  "order": 30,
+  "category": "utility",
+  "name": {
+    "en": "Redact a document",
+    "de": "Dokument schwärzen"
+  },
+  "description": {
+    "en": "Upload a file, review the personal data found, and download it redacted.",
+    "de": "Datei hochladen, gefundene personenbezogene Daten prüfen und geschwärzt herunterladen."
+  },
+  "color": "#1F2937",
+  "icon": "eye-slash",
+  "requiredFeatures": ["redaction"],
+  "redactionConfig": {
+    "engines": ["patterns", "entities"],
+    "outputs": ["blackOut", "labels"],
+    "maxFileSizeMB": 50,
+    "maxPages": 200,
+    "retentionHours": 24
+  }
+}

@@ -338,6 +338,19 @@ export async function seedAlice(alice) {
   ).id;
   ids.agentVersion = 1;
 
+  // A redaction job: only its owner ever reaches it.
+  ids.redactionJobId = (
+    await json(
+      await alice.post('/api/redaction-jobs', {
+        multipart: {
+          file: textFile('alice.txt', `${SECRET} redaction, mail alice@example.com`),
+          appId: 'redact-document'
+        }
+      }),
+      'redaction job'
+    )
+  ).id;
+
   return ids;
 }
 
@@ -375,7 +388,9 @@ export async function aliceSnapshot(alice, ids) {
   const userApp = await read(`/api/apps/${ids.privateUserAppId}`);
   const agent = await read(`/api/agents/${ids.agentId}`);
   const agentMemory = await read(`/api/agents/${ids.agentId}/memory`);
+  const redaction = await read(`/api/redaction-jobs/${ids.redactionJobId}`);
   return {
+    redaction: [redaction.status, redaction.body?.id],
     agent: [agent.status, agent.body?.name, agent.body?.goal, agent.body?.version],
     agentMemory: [agentMemory.status, agentMemory.body?.body, agentMemory.body?.version],
     userApp: [userApp.status, userAppState(userApp.body)],
@@ -960,6 +975,35 @@ export const RESOURCES = [
       { route: 'GET /api/tools-service/jobs/:jobId/progress' },
       { route: 'GET /api/tools-service/jobs/:jobId/download' },
       { route: 'POST /api/tools-service/jobs/:jobId/_cancel', data: {} }
+    ]
+  },
+  {
+    name: 'redaction job (owner only)',
+    routes: [
+      { route: 'GET /api/redaction-jobs/:id', params: { id: 'redactionJobId' } },
+      { route: 'DELETE /api/redaction-jobs/:id', params: { id: 'redactionJobId' } },
+      { route: 'GET /api/redaction-jobs/:id/findings', params: { id: 'redactionJobId' } },
+      {
+        route: 'PATCH /api/redaction-jobs/:id/findings',
+        params: { id: 'redactionJobId' },
+        data: { addText: [{ unit: '0', start: 0, end: 5, kind: 'email' }] }
+      },
+      { route: 'GET /api/redaction-jobs/:id/units', params: { id: 'redactionJobId' } },
+      {
+        route: 'POST /api/redaction-jobs/:id/_apply',
+        params: { id: 'redactionJobId' },
+        data: { output: 'blackOut' }
+      },
+      {
+        route: 'GET /api/redaction-jobs/:id/result',
+        params: { id: 'redactionJobId' },
+        ownerSkip: 'exists only once the job is redacted, which the attack on _apply must not do'
+      },
+      {
+        route: 'GET /api/redaction-jobs/:id/mapping',
+        params: { id: 'redactionJobId' },
+        ownerSkip: 'exists only once the job is redacted, which the attack on _apply must not do'
+      }
     ]
   }
 ];

@@ -427,6 +427,22 @@ People now see names and addresses in their message before they send it, and can
 **Learn more:** [Names and addresses in the browser](../../guardrails.md#names-and-addresses-in-the-browser)
 
 
+## Redact Personal Data in a Document Before You Share It (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Redaction** switched on
+
+The new app **Redact a document** blacks out personal data in a copy of a text file, or replaces it with labels such as `NAME_1`.
+
+- iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. You untick what should stay and add what was missed, in one place or everywhere.
+- Before you can download the copy, iHub checks that none of the redacted values is left in it.
+- Your file is stored encrypted, only you can open it, and it is deleted after 24 hours by default. Your administrator can change this time.
+
+Text files (`.txt`, `.md`, `.csv`) work now; PDF and Word files follow.
+
+![The review: the document with what was found highlighted, and the list of what will be redacted](../../assets/screenshots/releases/redaction-review.png)
+
+**Learn more:** [Redact a Document](../../redaction.md)
+
 ## Measure a Guardrail Before It Warns or Blocks
 
 **For:** admins · **Available:** under **Admin → Platform → Guardrails → Evaluation**

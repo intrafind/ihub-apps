@@ -126,6 +126,28 @@ export const GUARDRAIL_EVAL_ERROR_CODES = Object.freeze({
   GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED: 428
 });
 
+/** Codes of the redaction app (#4436). */
+export const REDACTION_ERROR_CODES = Object.freeze({
+  /** A file type the app does not take (not plain text yet; PDF and Word follow). */
+  REDACTION_UNSUPPORTED_FILE: 415,
+  /** The file is larger than the app's `maxFileSizeMB`. */
+  REDACTION_FILE_TOO_LARGE: 413,
+  /** The file has more pages (or lines, for text) than the app takes. */
+  REDACTION_TOO_MANY_PAGES: 413,
+  /** A password-protected file. */
+  REDACTION_ENCRYPTED_FILE: 400,
+  /** An unknown or expired job, or one of another person: never told apart. */
+  REDACTION_JOB_NOT_FOUND: 404,
+  /** The job is not in the state the request needs (a review while it is being applied). */
+  REDACTION_JOB_NOT_READY: 409,
+  /** An engine the app names cannot run now (its model is not installed or switched off). */
+  REDACTION_ENGINE_UNAVAILABLE: 503,
+  /** The check of the result found a redacted value still in it; the result was deleted. */
+  REDACTION_VERIFY_FAILED: 500,
+  /** The person has a job running already. */
+  REDACTION_LIMIT_REACHED: 429
+});
+
 /** Codes of automatic model routing ("Automatisch", #2900). */
 export const ROUTING_ERROR_CODES = Object.freeze({
   /** The router was asked for, but routing is not in route mode for the app (or a model took its id). */
@@ -850,6 +872,7 @@ export const API_ERROR_CODES = Object.freeze({
   ...LLM_API_ERROR_CODES,
   ...GUARDRAIL_ERROR_CODES,
   ...GUARDRAIL_EVAL_ERROR_CODES,
+  ...REDACTION_ERROR_CODES,
   ...ROUTING_ERROR_CODES,
   ...FEATURE_ERROR_CODES,
   ...SCHEDULED_TASK_ERROR_CODES,
