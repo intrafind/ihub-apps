@@ -837,6 +837,8 @@ describe('Admin → Runs: words and helpers', () => {
     expect(isStoppable({ state: 'waiting' })).toBe(true);
     expect(isStoppable({ state: 'running', cancelRequested: true })).toBe(false);
     expect(isStoppable({ state: 'needs_attention' })).toBe(false);
+    // A sub-agent stops with the run that started it.
+    expect(isStoppable({ kind: 'subagent', state: 'running' })).toBe(false);
     expect(formatElapsed(45_000)).toBe('45 s');
     expect(formatElapsed(125 * 60_000)).toBe('2 h 5 min');
     expect(formatElapsed(26 * 3_600_000)).toBe('1 d 2 h');
