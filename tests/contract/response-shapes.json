@@ -1761,6 +1761,13 @@
           "name": "string",
           "permissions": "object"
         },
+        "chat-governance": {
+          "description": "string",
+          "id": "string",
+          "mappings": [],
+          "name": "string",
+          "permissions": "object"
+        },
         "content-admins": {
           "description": "string",
           "id": "string",
@@ -5408,6 +5415,7 @@
         "groups": ["string"],
         "id": "string",
         "isAdmin": "boolean",
+        "isGovernance": "boolean",
         "isRoutingReviewer": "boolean",
         "name": "string",
         "permissions": {
@@ -5449,6 +5457,7 @@
         "groups": ["string"],
         "id": "string",
         "isAdmin": "boolean",
+        "isGovernance": "boolean",
         "isRoutingReviewer": "boolean",
         "name": "string",
         "permissions": {
