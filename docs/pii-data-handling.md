@@ -470,7 +470,7 @@ waiting to start or to continue, scheduled tasks), then what the user made.
 | `user-apps`, `user-app-shares`, `user-app-revisions` | Personal apps the user owns, with their stored versions; the user is taken off apps of others | Always |
 | `user-skills`, `user-skill-versions`, `user-skill-shares` | The user's skills with their versions; the user is taken off skills others shared with them | Always |
 | `user-workflows`, `user-workflow-versions`, `user-workflow-shares` | Personal workflows the user owns, with their versions; the user is taken off workflows others shared with them | Always |
-| `user-agents`, `agent-versions`, `agent-chats`, `agent-chats-by-person`, `agent-memory`, `agent-chat-text` | The agents the user created: name, goal, instructions, tools, every version of them, the list of their chats (titles, results, open items, also kept per chat owner), the text of their newest messages for the search of earlier chats, and their memory. The chats themselves go with the user's chats. Provided agents stay; the user's name and id as publisher or editor are removed from them and their versions | Always |
+| `user-agents`, `agent-versions`, `agent-chats`, `agent-chats-by-person`, `agent-memory`, `agent-chat-text` | The agents the user created: name, goal, instructions, tools, every version of them, the list of their chats (titles, results, open items, also kept per chat owner), the text of their newest messages for the search of earlier chats, and their memory. The chats themselves go with the user's chats. An agent they shared stays for 30 days without them, see below. Provided agents stay; the user's name and id as publisher or editor are removed from them and their versions | Always |
 | `agent-directory` | The name, owner and tools of the agents the user created, for the list of all agents under **Admin → Agents** | Always |
 | `agent-health` | Which problems the agents the user created have: ids of runs and scheduled tasks, codes and times, no person | Always |
 | `agent-change-people` | Which person a random reference in the record of what agents changed stands for | Always |
@@ -487,6 +487,11 @@ What stays:
 - **Provenance records**: filed under the hash of an output, not under a user, and kept until
   `provenance.retentionDays` ends, without the deleted user's name
   ([Provenance Records](provenance.md#who-a-record-names)).
+- **Agents the user shared**: kept without an owner, paused, for 30 days, or longer when an admin
+  gives them to somebody. Name, description, goal, instructions and settings stay; people can have
+  written personal data into them. Everything else of the user is removed: their name and id, their
+  memory, lessons, projects, personal skills, older versions and consent
+  ([When an owner leaves](agents.md#when-an-owner-leaves)).
 - **What agents changed**: the entries stay until `agents.changeRetentionDays` ends. The link from their
   random reference to the user is deleted, so they name nobody
   ([See what an agent changed](agents.md#see-what-an-agent-changed)).

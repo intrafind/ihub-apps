@@ -6,6 +6,7 @@
  *
  * @module services/agents/agentView
  */
+import { hasNoOwner } from './agentPause.js';
 
 /**
  * The body of an agent: its content, its version, when it changed, and whom
@@ -50,7 +51,10 @@ export function agentView(agent) {
     updatedAt: agent.updatedAt,
     // An agent runs as the person who chats with it: for its owner, as the owner.
     runsAs: 'owner',
-    owner: { id: agent.ownerId, name: agent.ownerName || agent.ownerId }
+    // Nobody, once the owner's account was deleted.
+    owner: hasNoOwner(agent)
+      ? { id: null, name: '' }
+      : { id: agent.ownerId, name: agent.ownerName || agent.ownerId }
   };
 }
 

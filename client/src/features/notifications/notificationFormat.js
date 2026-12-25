@@ -27,7 +27,9 @@ const KIND_LOOKS = {
   'review.requested': { icon: 'clipboard', tone: 'neutral' },
   'review.approved': { icon: 'shield-check', tone: 'success' },
   'review.rejected': { icon: 'shield-exclamation', tone: 'neutral' },
-  'agent.problem': { icon: 'exclamation-triangle', tone: 'maintenance' }
+  'agent.problem': { icon: 'exclamation-triangle', tone: 'maintenance' },
+  'agent.handed_over': { icon: 'user', tone: 'accent' },
+  'agent.no_owner': { icon: 'exclamation-triangle', tone: 'maintenance' }
 };
 
 /** Kinds that report a failure (the "Failures" filter). */
@@ -84,6 +86,8 @@ export function openLabel(t, item) {
     case 'workflow.failed':
       return t('notifications.open.run', 'Open run');
     case 'agent.problem':
+    case 'agent.handed_over':
+    case 'agent.no_owner':
       return t('notifications.open.agent', 'Open agent');
     case 'share.received':
       return t('notifications.open.share', 'Open');

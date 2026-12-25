@@ -80,7 +80,8 @@ import {
   AGENT_CONTENT_KEYS,
   agentContentSchema,
   agentPatchSchema,
-  agentRestoreSchema
+  agentRestoreSchema,
+  transferSchema
 } from '../validators/agentDefinitionSchema.js';
 import { AGENT_MEMORY_SCOPES, isAgentId } from '../../shared/agentDefinition.js';
 import { AGENT_LEARNING_FEATURE, learningOf } from '../../shared/agentLearning.js';
@@ -115,6 +116,7 @@ import {
   memoryPlaceFor
 } from '../services/agents/agentMemory.js';
 import { deleteAgentChat, deleteAgentWithData } from '../services/agents/agentDeletion.js';
+import { giveToNewOwner, newOwnerOf } from '../services/agents/agentOwnership.js';
 import { getAgentUserSettingsStore } from '../services/agents/agentUserSettings.js';
 import { stripHiddenCharacters } from '../validators/userAppSchema.js';
 import {
@@ -1274,6 +1276,52 @@ export default function registerAgentRoutes(app) {
       });
     }
     res.json(viewFor(result.agent, agentAccessFor(result.agent, req.user).permissions));
+  });
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/_transfer:
+   *   post:
+   *     summary: Hand an agent over to another person
+   *     description: |
+   *       Body: `ownerId`, as `GET /api/agents/share-targets` names a user. The agent belongs to
+   *       that person at once, and they get a notification. The caller keeps their chats and their
+   *       memory of the agent and may go on using it as someone it is shared with. The agent then
+   *       runs with the rights and connections of the new owner. Its older versions, its lessons,
+   *       the consent to act without asking, and the caller's projects and personal skills are
+   *       removed. Owner only (someone it is shared with gets 403 `AGENT_READ_ONLY`), with the
+   *       permission `agentSharing`: otherwise 403 `AGENT_SHARING_NOT_ALLOWED`. The new owner has
+   *       to be allowed to use agents, and to share them when the agent is shared:
+   *       otherwise 409 `AGENT_OWNER_NOT_ALLOWED`. 409 `AGENT_OWNER_AT_LIMIT` when they
+   *       have as many agents as `platform.agents.maxAgentsPerUser` allows. Answers 204.
+   *     tags:
+   *       - Agents
+   */
+  app.post(buildServerPath(`${base}/:agentId/_transfer`), ...idGate, async (req, res) => {
+    const { repo } = requireAgents(req);
+    const agent = await loadOwned(req, repo);
+    if (!mayShareAgents(req.user)) {
+      throw new ServiceError('AGENT_SHARING_NOT_ALLOWED', 'You cannot hand this agent over');
+    }
+    const { ownerId } = transferSchema.parse(req.body || {});
+    const owner = newOwnerOf(ownerId, { shared: agent.shares?.length > 0 });
+    await giveToNewOwner(agent, owner, {
+      by: 'owner',
+      repository: repo,
+      authorize: stored => {
+        if (String(stored.ownerId) === String(req.user.id)) return;
+        throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+      }
+    });
+    logAudit({
+      req,
+      action: 'update',
+      resource: 'agent',
+      resourceId: agent.id,
+      summary: `Handed agent ${agent.id} over to a new owner`,
+      details: { newOwnerId: owner.id }
+    });
+    res.status(204).end();
   });
 
   /**

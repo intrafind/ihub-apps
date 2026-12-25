@@ -454,6 +454,7 @@ describe('agents API: user deletion', () => {
     assert.ok(step);
     assert.deepEqual(await step.run(someone.id), {
       removed: 1,
+      leftWithoutOwner: 0,
       sharesDropped: 0,
       memoriesRemoved: 0,
       entriesRemoved: 0,

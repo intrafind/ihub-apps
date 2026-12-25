@@ -1268,6 +1268,7 @@ You can now see every agent of your installation, which agent a run belongs to, 
 - The details of a run say whether the agent is provided, shared or private.
 - An agent with its own identity is shown as itself, not as the administrator who set up its task.
 - A paused agent starts nothing until you resume it, and everyone who uses it sees your reason.
+- You can give a shared agent to a new owner when its owner left, or make it a provided agent. Owners can hand over their agents themselves.
 - **What it changed** lists every action of an agent that may have changed something, for 12 months: when, where, for whom, and who allowed it. The list stays when the chat or the agent is deleted, and you can export it as CSV.
 
 You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When an administrator reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
@@ -1280,7 +1281,9 @@ You never see the instructions, memory or chats of an agent, and private agents 
 
 ![Admin → Runs with the agent of each run](../../assets/screenshots/releases/admin-runs-agent.png)
 
-**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [Find agents that need attention](../../agents.md#find-agents-that-need-attention) · [See what the agents did and what they used](../../agents.md#see-what-the-agents-did-and-what-they-used) · [The Runs page](../../background-runs.md#the-runs-page) · [Start runs again after a model outage](../../agents.md#start-runs-again-after-a-model-outage) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed)
+![An agent without an owner, with the two ways to keep it](../../assets/screenshots/releases/agents-no-owner.png)
+
+**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [Find agents that need attention](../../agents.md#find-agents-that-need-attention) · [See what the agents did and what they used](../../agents.md#see-what-the-agents-did-and-what-they-used) · [The Runs page](../../background-runs.md#the-runs-page) · [Start runs again after a model outage](../../agents.md#start-runs-again-after-a-model-outage) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed) · [When an owner leaves](../../agents.md#when-an-owner-leaves)
 
 ## Scheduled Tasks Get Through a Model Outage
 

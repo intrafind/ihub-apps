@@ -241,3 +241,6 @@ export const agentPatchSchema = z
   .refine(body => AGENT_CONTENT_KEYS.some(key => body[key] !== undefined), {
     message: 'The change names no field of the agent'
   });
+
+/** Who gets an agent: a user id, a user name or an email. */
+export const transferSchema = z.object({ ownerId: z.string().trim().min(1).max(200) }).strict();

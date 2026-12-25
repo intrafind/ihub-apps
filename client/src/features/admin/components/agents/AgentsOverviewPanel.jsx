@@ -13,7 +13,7 @@ import { errorMessage } from '../../../tasks/utils/taskFormat';
 import { adminAgentPath } from '../../../agents/utils/agentRoutes';
 import AgentAttentionPanel from './AgentAttentionPanel';
 import ModelOutagesPanel from './ModelOutagesPanel';
-import { isOwnerless, kindLabel, ownerLabel, reachSummary } from './agentOverviewFormat';
+import { daysUntil, isOwnerless, kindLabel, ownerLabel, reachSummary } from './agentOverviewFormat';
 
 const PAGE_SIZES = [25, 50, 100];
 const DEFAULTS = { pageSize: '50' };
@@ -99,7 +99,7 @@ export default function AgentsOverviewPanel() {
     {
       key: 'owner',
       header: t('admin.agents.overview.columns.owner'),
-      render: agent => ownerLabel(t, agent)
+      render: agent => ownerLabel(t, agent) || '–'
     },
     {
       key: 'state',
@@ -110,6 +110,11 @@ export default function AgentsOverviewPanel() {
             <Badge tone="danger">{t(`admin.agents.overview.owner.${agent.owner.state}`)}</Badge>
           )}
           {agent.paused && <Badge tone="warning">{t('admin.agents.paused')}</Badge>}
+          {agent.paused?.deletesAt && (
+            <span className="w-full text-xs text-fg-secondary">
+              {t('admin.agents.overview.deletedIn', { count: daysUntil(agent.paused.deletesAt) })}
+            </span>
+          )}
           {!agent.paused && !isOwnerless(agent) && (
             <Badge tone="success">{t('admin.agents.overview.active')}</Badge>
           )}

@@ -772,6 +772,17 @@ export const AGENT_ERROR_CODES = Object.freeze({
   AGENT_PROCEDURE_NOT_AVAILABLE: 409,
   /** An administrator paused this agent: it starts nothing until it is resumed. */
   AGENT_PAUSED: 409,
+  /** The agent's owner is gone: it cannot be resumed before it has a new owner. */
+  AGENT_HAS_NO_OWNER: 409,
+  /**
+   * Somebody is still responsible for the agent, or it is private: an administrator cannot
+   * give it to somebody else.
+   */
+  AGENT_HAS_OWNER: 409,
+  /** The person cannot own the agent: deactivated, or not allowed to use (or share) agents. */
+  AGENT_OWNER_NOT_ALLOWED: 409,
+  /** The person has as many agents as they may have (`details.limit`): they cannot take another. */
+  AGENT_OWNER_AT_LIMIT: 409,
   /**
    * The caller may not share this agent: it is not theirs, or they lack the permission
    * `agentSharing`, or they use a personal API key.

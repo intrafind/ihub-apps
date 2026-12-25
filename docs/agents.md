@@ -463,10 +463,31 @@ chat with it as themselves:
 To stop sharing, open **Share** again, remove the person or group, and select **Save**.
 
 An agent is paused for the others when you lose the permission to use or share agents, or when your
-account is removed. They still see it, but cannot chat with it.
+account is deactivated or deleted. They still see it, but cannot chat with it. After your account is
+deleted, the agent is kept for 30 days, so that somebody can take it over. An agent that you did not
+share is deleted with your account.
 
 An administrator can also pause an agent. Its page then shows the reason, and nobody can start
 anything with it, including you. Your chats, its memory and its scheduled tasks stay.
+
+### Hand an agent over
+
+Change your role, or leave the company? Give an agent to a colleague, so that it goes on working.
+You need the permission to share agents.
+
+1. Open the agent and select **Hand over**.
+2. Search for the colleague and select them. Then select **Hand over to** with their name.
+3. Read what it means, and confirm.
+
+![The page of an agent with Hand over](assets/screenshots/agents-hand-over.png)
+
+The colleague is the owner at once and gets a notification. The agent then works with their rights
+and connections, never with yours. Its goal, instructions and the people it is shared with stay. Its
+projects, your personal skills, the lessons, the fixed procedure and the older versions are removed.
+When nobody is present, it asks again before it sends or deletes something.
+
+Your chats and your memory stay yours. You can go on using the agent when the new owner may share
+agents. Only the new owner can give it back. Scheduled tasks stay with the person who set them up.
 
 ## Use an agent your organization provides
 
@@ -497,8 +518,8 @@ chats and memory. A model, tool or connected system works for them only when the
 too, also in the steps of a plan.
 Only the owner changes the agent. If the owner loses **Use agents** or **Share agents**, the agent
 stays listed for the others but they can no longer chat with it until the owner has the permission
-again. If the owner's account is deleted, their agents are deleted too, and the others keep only
-their own past chats in their history. If the owner signs in through an identity provider and has
+again. If the owner's account is deleted, see [When an owner leaves](#when-an-owner-leaves).
+If the owner signs in through an identity provider and has
 not opened their agents for longer than personal apps allow, sharing pauses until they open
 **Agents** again.
 Agents are shared with people and groups, not with everyone and not with the group of every
@@ -595,6 +616,47 @@ the form of their agent what administrators see.
 
 Without `scope`, `GET /api/admin/agents` returns the provided agents, as before. Add `view=overview`
 to get the provided agents in the form of the overview.
+
+### When an owner leaves
+
+When you delete the account of a person, their agents do not all disappear:
+
+- **Agents they did not share** are deleted with the account.
+- **Agents they shared** are paused and stay for 30 days. The people who use them see why, and until
+  when. After 30 days iHub deletes the agent. People keep their chats with it.
+
+Administrators get a notification for each agent that stays. **Admin → Agents** lists agents without
+an owner first, with the days left.
+
+![An agent without an owner, with the two ways to keep it](assets/screenshots/agents-no-owner.png)
+
+To keep an agent, open its page and choose one:
+
+- **Give to a new owner:** search for a person. They are the owner at once and get a notification.
+  They need the permission **Use agents**, and **Share agents** when the agent is shared.
+- **Make it a provided agent:** it then belongs to your organization and reaches the groups it was
+  shared with. People it was shared with by name lose it. Everyone with the permission **Provide
+  agents** can then read and change its goal and instructions.
+
+You have the same two choices for a shared agent whose owner is deactivated. Nothing is deleted then.
+You cannot take an agent away from an active owner. They can [hand it over](#hand-an-agent-over)
+themselves, which is best done before they leave.
+
+**What stays of the old owner:** the agent's name, description, goal, instructions and settings. The
+person's name, memory, lessons, projects, personal skills, fixed procedure, older versions and
+connections are removed, and so is the permission to act without asking.
+
+> **Check with your data protection officer:** people can write personal data into a goal or into
+> instructions. iHub keeps both for up to 30 days, and longer when somebody takes the agent over.
+
+| Call | Does |
+| --- | --- |
+| `POST /api/admin/agents/{agentId}/_transfer` `{ ownerId }` | Gives an agent without an active owner to a user. 409 `AGENT_HAS_OWNER` when somebody is responsible for it, 409 `AGENT_OWNER_NOT_ALLOWED` when the user may not own it, 409 `AGENT_OWNER_AT_LIMIT` when they have as many agents as they may have (`agents.maxAgentsPerUser`) |
+| `POST /api/admin/agents/{agentId}/_provide` | Makes such an agent a provided one |
+| `POST /api/agents/{agentId}/_transfer` `{ ownerId }` | The owner hands their agent over |
+
+All return 204 and are in the audit log. An agent without an owner cannot be resumed:
+`_resume` returns 409 `AGENT_HAS_NO_OWNER`.
 
 ### Find agents that need attention
 
