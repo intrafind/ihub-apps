@@ -20,6 +20,9 @@ export const DARK_MODE_STORAGE_KEY = 'ih-dark-mode';
 
 export const VALID_MODES = new Set(['auto', 'light', 'dark']);
 
+/** The choice `localStorage` refused to keep: it still holds while the page is open. */
+let unsavedPreference = null;
+
 /**
  * The `mode` value of the hosted mode: iHub inside a product of the same family (iFinder), which
  * brings its own app bar. In embed mode it hides iHub's header, brand and account controls and
@@ -66,8 +69,10 @@ export function isHostedModeParam(value) {
  * @returns {'auto'|'light'|'dark'} The saved preference, `auto` when there is none.
  */
 export function getStoredPreference() {
+  const embedded = isEmbedMode();
+  if (!embedded && unsavedPreference) return unsavedPreference;
   try {
-    const stored = isEmbedMode()
+    const stored = embedded
       ? getSessionValue(DARK_MODE_STORAGE_KEY)
       : localStorage.getItem(DARK_MODE_STORAGE_KEY);
     if (stored && VALID_MODES.has(stored)) {
@@ -80,7 +85,8 @@ export function getStoredPreference() {
 }
 
 /**
- * Save the preference where {@link getStoredPreference} reads it.
+ * Save the preference where {@link getStoredPreference} reads it. If the browser cannot store it
+ * (storage blocked or full), it is kept in memory until the page is closed.
  * @param {'auto'|'light'|'dark'} preference
  */
 export function storePreference(preference) {
@@ -90,8 +96,9 @@ export function storePreference(preference) {
   }
   try {
     localStorage.setItem(DARK_MODE_STORAGE_KEY, preference);
+    unsavedPreference = null;
   } catch {
-    // localStorage may be unavailable
+    unsavedPreference = preference;
   }
 }
 
@@ -118,12 +125,15 @@ export function resolveIsDark(preference) {
 
 /**
  * Apply dark or light to the document (`data-theme` for the CSS variables, `dark` class for
- * Tailwind).
+ * Tailwind). `data-ih-color-scheme` names both schemes, so the sign-in page
+ * (`auth-gate/auth-gate.css`) can tell a chosen light from "nothing applied yet", where it follows
+ * the system.
  * @param {boolean} dark
  */
 export function applyThemeToDocument(dark) {
   if (typeof document === 'undefined') return;
   const html = document.documentElement;
+  html.dataset.ihColorScheme = dark ? 'dark' : 'light';
   if (dark) {
     html.dataset.theme = 'dark';
     html.classList.add('dark');

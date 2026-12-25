@@ -648,6 +648,10 @@ iHub product counters & gauges:
   `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`, `agent_change`:
   a day of an agent's change record) and `ihub.retention.rule` (`age`, `count`, `temporary`). A chat counts once with everything it takes along; an original file counts
   when its original is discarded and its text kept. Per process: sum across workers
+- `ihub.agents.end_questions` - counter of the questions how the task of an agent ended, asked when
+  its answer did not say it or stood next to `finish_run`, by `ihub.agent.end_state` (`done`, `no_change`, `blocked`,
+  `needs_attention`, `failed`: no usable reply; the end the agent named itself stays, and without one the task counts as done). Per process: sum across
+  workers
 - `ihub.agents.goal.checks` - counter of the goal checks of agent runs that work until done
   (**Admin → Features → Work Until Done**, `goalRuns`), by `ihub.goal.verdict` (`not_met`, `met`,
   `impossible`, `failed`: the check got no usable verdict). Per process: sum across workers
@@ -751,6 +755,14 @@ iHub product counters & gauges:
   that the message was then sent or changed) and `guardrail.action`
   (the guardrail's action; `observe` for test mode). Kinds and counts go to the guardrail events,
   never text
+- `ihub.guardrail.browser.model.reports` - counter of what became of the entity model of the browser
+  check, as browsers report it, by `guardrail.browser_model_outcome` (`loaded`, `failed`, `skipped`,
+  or `late`: a message was sent before the model had read it) and `guardrail.browser_model_reason`
+  (`none`, `unsupported`, `device`, `save_data`, `network`, `integrity`: a file with another
+  SHA-256, `runtime`). A rising rate of `failed` means names are no longer found while typing; many
+  `late` mean the model loads or reads too slowly for your devices
+- `ihub.guardrail.browser.model.load_duration` - histogram (seconds) of the time a browser took to
+  load that model, download included
 - `ihub.guardrail_eval.runs` + `ihub.guardrail_eval.duration` - counter and histogram (seconds) of
   the guardrail evaluation runs an admin started (**Admin → Platform → Guardrails → Evaluation**), by
   `guardrail_eval.outcome` (`done`, `failed`, `cancelled`, `interrupted`: the worker stopped while
