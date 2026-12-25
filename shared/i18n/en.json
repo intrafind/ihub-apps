@@ -4560,18 +4560,24 @@
           "engines": "Look for personal data with",
           "engine": {
             "patterns": "Patterns",
-            "entities": "Name search"
+            "entities": "Name search",
+            "llm": "AI search"
           },
           "engineHelp": {
             "patterns": "E-mail addresses, phone numbers, IBANs and other fixed formats, plus the word lists and patterns of your guardrails.",
-            "entities": "Names, places and organisations, with an entity model from Admin → Models. Skipped when none is installed."
+            "entities": "Names, places and organisations, with an entity model from Admin → Models. Skipped when none is installed.",
+            "llm": "A language model reads the document and names the personal data it sees, also what has no fixed format. Slower, and it uses tokens."
           },
           "outputs": "Users may replace it with",
           "maxFileSizeMB": "Largest file (MB)",
           "retentionHours": "Keep files for (hours)",
           "retentionHelp": "Files are deleted after this time at the latest, also when the user does not delete them. A higher resolution gives sharper PDF pages and larger files. A text file counts 50 lines as a page.",
           "maxPages": "Most pages per document",
-          "pdfDpi": "Resolution of redacted PDF pages (dpi)"
+          "pdfDpi": "Resolution of redacted PDF pages (dpi)",
+          "llmModel": "Model of the AI search",
+          "pickModel": "Choose a model",
+          "llmModelHelp": "Users see the name of this model before they upload a file. The guardrails of this model only observe: they never mask or block, because personal data is what the search is for.",
+          "cloudWarning": "{{model}} may run outside your organisation. The whole text of every document users redact is sent to it. Pick a model on your own servers, or set its hosting to internal (`dataHandling.hosting`) in Admin → Models if it runs there."
         }
       },
       "reorder": "Reorder",
@@ -7301,7 +7307,8 @@
           "api": "API",
           "magic": "Magic prompt",
           "system": "System",
-          "guardrail": "Guardrails"
+          "guardrail": "Guardrails",
+          "redaction": "Redaction"
         },
         "outcome": {
           "ok": "Succeeded",
@@ -19361,6 +19368,9 @@
     "outputHintsDocx": {
       "blackOut": "Each place becomes {{mark}}, and each ticked picture a grey box. Author names and document properties are removed.",
       "labels": "Each value becomes a label such as NAME_1, and each ticked picture a grey box. You get a table that maps the labels back, once."
-    }
+    },
+    "modelNote": "The AI search reads your file with the model {{model}}.",
+    "modelProgress": "The AI search ({{model}}) has read {{done}} of {{total}} parts.",
+    "engineUsed": "{{engine}} used the model {{model}}."
   }
 }

@@ -315,3 +315,47 @@ test('a tool call whose restored keys collide is refused', async () => {
     error => error.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
   );
 });
+
+test('a call whose guardrails only observe sends the values and records an observation', async () => {
+  // The redaction app's own model call (#4436, Q3): personal data is what it is for.
+  const { client, calls, recorded } = setup({ events: openaiText(['ok']) });
+  const { chunks } = await drain(
+    await client.execute({
+      modelId: 'oa',
+      messages: [{ role: 'user', content: `Mail an ${EMAIL}` }],
+      guardrailMode: 'observe'
+    })
+  );
+  assert.ok(sent(calls).includes(EMAIL), 'nothing is masked');
+  assert.equal(chunks.filter(c => c.guardrail).length, 0, 'the chat is told nothing');
+  assert.equal(recorded[0].action, 'observe');
+});
+
+test('a guardrail that blocks lets an observe-only call through', async () => {
+  const { client, calls, recorded } = setup({
+    overrides: { action: 'block' },
+    events: openaiText(['ok'])
+  });
+  const { text } = await drain(
+    await client.execute({
+      modelId: 'oa',
+      messages: [{ role: 'user', content: `IBAN ${IBAN}` }],
+      guardrailMode: 'observe'
+    })
+  );
+  assert.equal(text, 'ok');
+  assert.ok(sent(calls).includes('DE89'));
+  assert.equal(recorded[0].action, 'observe');
+  // Without the mode the same guardrail refuses the call.
+  const { client: strict } = setup({ overrides: { action: 'block' }, events: openaiText(['ok']) });
+  await assert.rejects(
+    async () =>
+      drain(
+        await strict.execute({
+          modelId: 'oa',
+          messages: [{ role: 'user', content: `IBAN ${IBAN}` }]
+        })
+      ),
+    error => error.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
+  );
+});
