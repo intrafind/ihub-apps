@@ -164,6 +164,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the goal checks of agent runs ("Work until done"): closed sets, see GOAL_VERDICTS / GOAL_OUTCOMES
   'ihub.goal.verdict',
   'ihub.goal.outcome',
+  // how agent tasks ended, when the model was asked: closed set, see AGENT_END_ANSWERS
+  'ihub.agent.end_state',
   // the plan changes of planned runs: closed set, see PLAN_AMEND_OUTCOMES
   'ihub.plan.outcome',
   // content guardrails (#4432): closed sets, see GUARDRAIL_STAGES / GUARDRAIL_DETECTORS /
@@ -176,6 +178,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'guardrail.thread_outcome',
   // what a person did after the browser check: GUARDRAIL_BROWSER_EVENTS
   'guardrail.browser_event',
+  // the model of the browser check (#4437): GUARDRAIL_BROWSER_MODEL_OUTCOMES / _REASONS
+  'guardrail.browser_model_outcome',
+  'guardrail.browser_model_reason',
   'guardrail.webhook_outcome',
   // what one model check came to (#4435): GUARDRAIL_MODEL_CHECK_OUTCOMES
   'guardrail.model_check_outcome',
@@ -332,6 +337,8 @@ let guardrailDurationHistogram = null;
 let guardrailThreadJobsCounter = null;
 let guardrailThreadDurationHistogram = null;
 let guardrailBrowserEventsCounter = null;
+let guardrailBrowserModelCounter = null;
+let guardrailBrowserModelLoadHistogram = null;
 // masking (#4434)
 let guardrailMaskedCounter = null;
 let guardrailWebhookCounter = null;
@@ -384,6 +391,7 @@ let agentChangesCleanupHistogram = null;
 let agentChatIndexDurationHistogram = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
+let agentEndQuestionsCounter = null;
 let goalRunsCounter = null;
 let planAmendsCounter = null;
 
@@ -1850,6 +1858,19 @@ function initializeOperationsInstruments(meter) {
       'What the browser check of the content guardrails reported: a warning in test mode, a message masked or edited after a warning, by event and the guardrail action',
     unit: '{event}'
   });
+  guardrailBrowserModelCounter = meter.createCounter('ihub.guardrail.browser.model.reports', {
+    description:
+      'Whether the entity model of the browser check ran in a browser, as browsers report it: loaded, failed or skipped, with the reason; late counts messages sent before it had read them',
+    unit: '{report}'
+  });
+  guardrailBrowserModelLoadHistogram = meter.createHistogram(
+    'ihub.guardrail.browser.model.load_duration',
+    {
+      description:
+        'Time a browser took to load the entity model of the browser check, download included, as browsers report it',
+      unit: 's'
+    }
+  );
   guardrailMaskedCounter = meter.createCounter('ihub.guardrail.masked', {
     description:
       'Values sent to a model as placeholders by a guardrail that masks, counted once per model call, by stage',
@@ -2012,6 +2033,11 @@ function initializeOperationsInstruments(meter) {
     description:
       'Goal checks of agent runs that work until done, by verdict (per process: sum across workers)',
     unit: '{check}'
+  });
+  agentEndQuestionsCounter = meter.createCounter('ihub.agents.end_questions', {
+    description:
+      'Questions how the task of an agent ended, by end state (per process: sum across workers)',
+    unit: '{question}'
   });
   goalRunsCounter = meter.createCounter('ihub.agents.goal.runs', {
     description:
@@ -2900,6 +2926,34 @@ export function recordRetentionDeleted(kind, rule, count = 1) {
   );
 }
 
+// ---- how agent tasks ended ---------------------------------------------------
+
+/** What the question found (`ihub.agent.end_state`); `failed`: it got no usable reply. */
+export const AGENT_END_ANSWERS = Object.freeze([
+  'done',
+  'no_change',
+  'blocked',
+  'needs_attention',
+  'failed'
+]);
+
+const AGENT_END_SET = new Set(AGENT_END_ANSWERS);
+
+/**
+ * Count one question how the task of an agent ended (`ihub.agents.end_questions`).
+ *
+ * @param {string} endState - One of {@link AGENT_END_ANSWERS}; else `other`
+ *
+ * @example
+ * recordAgentEndQuestion('blocked');
+ */
+export function recordAgentEndQuestion(endState) {
+  if (!agentEndQuestionsCounter) return;
+  safely('agent end question', () =>
+    agentEndQuestionsCounter.add(1, { 'ihub.agent.end_state': inSet(endState, AGENT_END_SET) })
+  );
+}
+
 // ---- goal checks of agent runs ("Work until done") --------------------------
 
 /** What a goal check found (`ihub.goal.verdict`); `failed`: the check got no usable verdict. */
@@ -3676,6 +3730,54 @@ export function recordGuardrailBrowserEvent(event, action) {
       'guardrail.action': inSet(action, GUARDRAIL_ACTION_SET)
     })
   );
+}
+
+/** What became of the model of the browser check in one browser (#4437). */
+export const GUARDRAIL_BROWSER_MODEL_OUTCOMES = Object.freeze([
+  'loaded',
+  'failed',
+  'skipped',
+  'late'
+]);
+/** Why it did not run: `none` for a model that loaded. */
+export const GUARDRAIL_BROWSER_MODEL_REASONS = Object.freeze([
+  'none',
+  'unsupported',
+  'device',
+  'save_data',
+  'network',
+  'integrity',
+  'runtime'
+]);
+const GUARDRAIL_BROWSER_MODEL_OUTCOME_SET = new Set(GUARDRAIL_BROWSER_MODEL_OUTCOMES);
+const GUARDRAIL_BROWSER_MODEL_REASON_SET = new Set(GUARDRAIL_BROWSER_MODEL_REASONS);
+
+/**
+ * Record whether the model of the browser check ran in one browser
+ * (`ihub.guardrail.browser.model.reports`, `ihub.guardrail.browser.model.load_duration`).
+ *
+ * @param {Object} report
+ * @param {string} report.outcome - One of {@link GUARDRAIL_BROWSER_MODEL_OUTCOMES}
+ * @param {string} [report.reason] - One of {@link GUARDRAIL_BROWSER_MODEL_REASONS}
+ * @param {number} [report.seconds] - How long the load took
+ *
+ * @example
+ * recordGuardrailBrowserModel({ outcome: 'loaded', seconds: 2.4 });
+ */
+export function recordGuardrailBrowserModel({ outcome, reason = 'none', seconds }) {
+  if (guardrailBrowserModelCounter) {
+    safely('guardrail browser model', () =>
+      guardrailBrowserModelCounter.add(1, {
+        'guardrail.browser_model_outcome': inSet(outcome, GUARDRAIL_BROWSER_MODEL_OUTCOME_SET),
+        'guardrail.browser_model_reason': inSet(reason, GUARDRAIL_BROWSER_MODEL_REASON_SET)
+      })
+    );
+  }
+  if (guardrailBrowserModelLoadHistogram && outcome === 'loaded' && seconds >= 0) {
+    safely('guardrail browser model load', () =>
+      guardrailBrowserModelLoadHistogram.record(seconds, {})
+    );
+  }
 }
 
 /**

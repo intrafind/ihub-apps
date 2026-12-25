@@ -294,6 +294,9 @@ When a chat ends, the agent says how it went:
 | **Blocked**          | The agent cannot go on without you, for example an access. |
 | **Needs attention**  | The agent needs an answer or a decision from you.          |
 
+When the answer does not say how the task ended, iHub asks the model in one short, hidden question.
+It costs a few tokens and never changes the answer.
+
 The agent page shows:
 
 - At the top, the chats that wait for you, with what the agent needs and a link to the chat.
