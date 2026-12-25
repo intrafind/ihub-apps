@@ -308,6 +308,18 @@ function useChatMessages(chatId = 'default', { hydrates = true } = {}) {
 
   const [messages, setMessages] = useState([]);
 
+  // The transcript as of the last change, for the readers between two renders
+  // (`messagesRef`). It moves with every change, not after the render that
+  // paints it: a read of the chat that comes back in between has to see a turn
+  // that was just added, or it replaces the transcript and takes it off again.
+  const messagesRef = useRef(messages);
+
+  const changeMessages = useCallback(update => {
+    const next = typeof update === 'function' ? update(messagesRef.current) : update;
+    messagesRef.current = next;
+    setMessages(next);
+  }, []);
+
   // True while the stored transcript is still on its way. Callers need it to
   // hold back the greeting: an empty `messages` is indistinguishable from "not
   // fetched yet", so an async hydrate otherwise flashes the empty state and
@@ -335,19 +347,11 @@ function useChatMessages(chatId = 'default', { hydrates = true } = {}) {
   useEffect(() => {
     if (prevChatIdRef.current !== chatId && prevChatIdRef.current !== null) {
       debugLog('[useChatMessages] ChatId changed from', prevChatIdRef.current, 'to', chatId);
-      setMessages([]);
+      changeMessages([]);
       if (hydrates) setHydrated(false);
     }
     prevChatIdRef.current = chatId;
-  }, [chatId, hydrates]);
-
-  // Use a ref to store a copy of messages for read-only operations
-  const messagesRef = useRef(messages);
-
-  // Update the ref whenever state changes
-  useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
+  }, [chatId, hydrates, changeMessages]);
 
   /**
    * Add a user message to the chat
@@ -355,51 +359,57 @@ function useChatMessages(chatId = 'default', { hydrates = true } = {}) {
    * @param {Object} metadata - Additional metadata for the message
    * @returns {string} The ID of the created message
    */
-  const addUserMessage = useCallback((content, metadata = {}) => {
-    const { rawContent, imageData, fileData, audioData, ...rest } = metadata;
-    const id = `user-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    // `imageData` / `fileData` / `audioData` stay on the message for resending and for the
-    // context estimate; what the bubble shows of them is `attachments`.
-    const attachments = toAttachmentViews({ live: { fileData, imageData, audioData } });
-    const userMessage = {
-      id,
-      role: 'user',
-      content,
-      imageData,
-      fileData,
-      audioData,
-      ...(attachments.length > 0 ? { attachments } : {}),
-      ...rest
-    };
+  const addUserMessage = useCallback(
+    (content, metadata = {}) => {
+      const { rawContent, imageData, fileData, audioData, ...rest } = metadata;
+      const id = `user-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      // `imageData` / `fileData` / `audioData` stay on the message for resending and for the
+      // context estimate; what the bubble shows of them is `attachments`.
+      const attachments = toAttachmentViews({ live: { fileData, imageData, audioData } });
+      const userMessage = {
+        id,
+        role: 'user',
+        content,
+        imageData,
+        fileData,
+        audioData,
+        ...(attachments.length > 0 ? { attachments } : {}),
+        ...rest
+      };
 
-    if (rawContent !== undefined) {
-      userMessage.rawContent = rawContent;
-    }
+      if (rawContent !== undefined) {
+        userMessage.rawContent = rawContent;
+      }
 
-    setMessages(prev => [...prev, userMessage]);
-    return id;
-  }, []);
+      changeMessages(prev => [...prev, userMessage]);
+      return id;
+    },
+    [changeMessages]
+  );
 
   /**
    * Add a placeholder for an assistant message
    * @param {string} exchangeId - Optional ID to use for the message
    * @returns {string} The ID of the created message
    */
-  const addAssistantMessage = useCallback((exchangeId = null) => {
-    const id = exchangeId || `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const addAssistantMessage = useCallback(
+    (exchangeId = null) => {
+      const id = exchangeId || `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
-    setMessages(prev => [
-      ...prev,
-      {
-        id,
-        role: 'assistant',
-        content: '',
-        loading: true
-      }
-    ]);
+      changeMessages(prev => [
+        ...prev,
+        {
+          id,
+          role: 'assistant',
+          content: '',
+          loading: true
+        }
+      ]);
 
-    return id;
-  }, []);
+      return id;
+    },
+    [changeMessages]
+  );
 
   /**
    * Update an assistant message with new content
@@ -407,45 +417,48 @@ function useChatMessages(chatId = 'default', { hydrates = true } = {}) {
    * @param {string} content - The new content
    * @param {boolean} isLoading - Whether the message is still loading
    */
-  const updateAssistantMessage = useCallback((id, content, isLoading = true, extra = {}) => {
-    if (isLoading === false) {
-      debugLog('✅ Setting message to completed state:', {
-        id,
-        contentLength: content?.length || 0,
-        hasImages: !!extra.images,
-        imageCount: extra.images?.length || 0
-      });
-    }
-
-    setMessages(prev => {
-      const currentMsg = prev.find(m => m.id === id);
-      const updatedMessages = prev.map(msg =>
-        msg.id === id
-          ? {
-              ...msg,
-              content,
-              loading: isLoading,
-              ...extra,
-              _timestamp: Date.now(), // Add timestamp to force new object reference
-              _contentLength: content.length // Track content length to ensure React detects changes
-            }
-          : msg
-      );
-
-      // Debug logging to track image persistence
-      const updatedMsg = updatedMessages.find(m => m.id === id);
-      if (currentMsg?.images || extra.images || updatedMsg?.images) {
-        debugLog('🖼️ Image update for message', id, ':', {
-          previousImages: currentMsg?.images?.length || 0,
-          extraImages: extra.images?.length || 0,
-          resultImages: updatedMsg?.images?.length || 0,
-          isLoading
+  const updateAssistantMessage = useCallback(
+    (id, content, isLoading = true, extra = {}) => {
+      if (isLoading === false) {
+        debugLog('✅ Setting message to completed state:', {
+          id,
+          contentLength: content?.length || 0,
+          hasImages: !!extra.images,
+          imageCount: extra.images?.length || 0
         });
       }
 
-      return updatedMessages;
-    });
-  }, []);
+      changeMessages(prev => {
+        const currentMsg = prev.find(m => m.id === id);
+        const updatedMessages = prev.map(msg =>
+          msg.id === id
+            ? {
+                ...msg,
+                content,
+                loading: isLoading,
+                ...extra,
+                _timestamp: Date.now(), // Add timestamp to force new object reference
+                _contentLength: content.length // Track content length to ensure React detects changes
+              }
+            : msg
+        );
+
+        // Debug logging to track image persistence
+        const updatedMsg = updatedMessages.find(m => m.id === id);
+        if (currentMsg?.images || extra.images || updatedMsg?.images) {
+          debugLog('🖼️ Image update for message', id, ':', {
+            previousImages: currentMsg?.images?.length || 0,
+            extraImages: extra.images?.length || 0,
+            resultImages: updatedMsg?.images?.length || 0,
+            isLoading
+          });
+        }
+
+        return updatedMessages;
+      });
+    },
+    [changeMessages]
+  );
 
   /**
    * Append text to an assistant message's content using a functional state
@@ -458,21 +471,24 @@ function useChatMessages(chatId = 'default', { hydrates = true } = {}) {
    * @param {string} suffix - Text to append (the caller is responsible for any leading separator)
    * @param {Object} [extra] - Extra fields to merge (e.g. `loading: false`)
    */
-  const appendToAssistantMessage = useCallback((id, suffix, extra = {}) => {
-    setMessages(prev =>
-      prev.map(msg =>
-        msg.id === id
-          ? {
-              ...msg,
-              content: (msg.content || '') + suffix,
-              ...extra,
-              _timestamp: Date.now(),
-              _contentLength: ((msg.content || '') + suffix).length
-            }
-          : msg
-      )
-    );
-  }, []);
+  const appendToAssistantMessage = useCallback(
+    (id, suffix, extra = {}) => {
+      changeMessages(prev =>
+        prev.map(msg =>
+          msg.id === id
+            ? {
+                ...msg,
+                content: (msg.content || '') + suffix,
+                ...extra,
+                _timestamp: Date.now(),
+                _contentLength: ((msg.content || '') + suffix).length
+              }
+            : msg
+        )
+      );
+    },
+    [changeMessages]
+  );
 
   /**
    * Append (or update) a workflow step on a message using a functional
@@ -484,7 +500,7 @@ function useChatMessages(chatId = 'default', { hydrates = true } = {}) {
    * emits ten "Skipped (already searched): …" events back-to-back), every
    * event after the first sees the same stale snapshot and overwrites the
    * prior accumulation — dropping steps silently. Moving the merge inside
-   * `setMessages(prev => …)` guarantees each event reads the latest live
+   * `changeMessages(prev => …)` guarantees each event reads the latest live
    * state, so no step is lost regardless of how fast they arrive.
    *
    * Semantics match the old in-line handler:
@@ -496,32 +512,35 @@ function useChatMessages(chatId = 'default', { hydrates = true } = {}) {
    * @param {Object} step - The step to append/update (nodeName, status, etc.)
    * @param {Object} [extra] - Additional message fields to merge (e.g. workflowStep)
    */
-  const appendWorkflowStep = useCallback((id, step, extra = {}) => {
-    setMessages(prev =>
-      prev.map(msg => {
-        if (msg.id !== id) return msg;
-        const prevSteps = msg.workflowSteps || [];
-        let updatedSteps;
-        if (step?.status === 'running') {
-          updatedSteps = prevSteps.map(s =>
-            s.status === 'running' ? { ...s, status: 'completed' } : s
-          );
-          updatedSteps = [...updatedSteps, step];
-        } else {
-          const exists = prevSteps.some(s => s.nodeName === step.nodeName);
-          updatedSteps = exists
-            ? prevSteps.map(s => (s.nodeName === step.nodeName ? step : s))
-            : [...prevSteps, step];
-        }
-        return {
-          ...msg,
-          workflowSteps: updatedSteps,
-          ...extra,
-          _timestamp: Date.now()
-        };
-      })
-    );
-  }, []);
+  const appendWorkflowStep = useCallback(
+    (id, step, extra = {}) => {
+      changeMessages(prev =>
+        prev.map(msg => {
+          if (msg.id !== id) return msg;
+          const prevSteps = msg.workflowSteps || [];
+          let updatedSteps;
+          if (step?.status === 'running') {
+            updatedSteps = prevSteps.map(s =>
+              s.status === 'running' ? { ...s, status: 'completed' } : s
+            );
+            updatedSteps = [...updatedSteps, step];
+          } else {
+            const exists = prevSteps.some(s => s.nodeName === step.nodeName);
+            updatedSteps = exists
+              ? prevSteps.map(s => (s.nodeName === step.nodeName ? step : s))
+              : [...prevSteps, step];
+          }
+          return {
+            ...msg,
+            workflowSteps: updatedSteps,
+            ...extra,
+            _timestamp: Date.now()
+          };
+        })
+      );
+    },
+    [changeMessages]
+  );
 
   /**
    * Set an error on a message
@@ -529,36 +548,42 @@ function useChatMessages(chatId = 'default', { hydrates = true } = {}) {
    * @param {string} errorMessage - The error message
    * @param {boolean} preserveContent - Whether to preserve existing content (default: true)
    */
-  const setMessageError = useCallback((id, errorMessage, preserveContent = true) => {
-    setMessages(prev =>
-      prev.map(msg =>
-        msg.id === id
-          ? {
-              ...msg,
-              content:
-                preserveContent && msg.content && !msg.content.includes(errorMessage)
-                  ? `${msg.content}\n\n${errorMessage}`
-                  : errorMessage,
-              loading: false,
-              error: true
-            }
-          : msg
-      )
-    );
-  }, []);
+  const setMessageError = useCallback(
+    (id, errorMessage, preserveContent = true) => {
+      changeMessages(prev =>
+        prev.map(msg =>
+          msg.id === id
+            ? {
+                ...msg,
+                content:
+                  preserveContent && msg.content && !msg.content.includes(errorMessage)
+                    ? `${msg.content}\n\n${errorMessage}`
+                    : errorMessage,
+                loading: false,
+                error: true
+              }
+            : msg
+        )
+      );
+    },
+    [changeMessages]
+  );
 
   /**
    * Delete a message and all subsequent messages
    * @param {string} messageId - The ID of the message to delete
    */
-  const deleteMessage = useCallback(messageId => {
-    // Using messagesRef instead of messages dependency
-    const messageIndex = messagesRef.current.findIndex(msg => msg.id === messageId);
-    if (messageIndex !== -1) {
-      const newMessages = messagesRef.current.slice(0, messageIndex);
-      setMessages(newMessages);
-    }
-  }, []); // No dependency on messages anymore
+  const deleteMessage = useCallback(
+    messageId => {
+      // Using messagesRef instead of messages dependency
+      const messageIndex = messagesRef.current.findIndex(msg => msg.id === messageId);
+      if (messageIndex !== -1) {
+        const newMessages = messagesRef.current.slice(0, messageIndex);
+        changeMessages(newMessages);
+      }
+    },
+    [changeMessages]
+  ); // No dependency on messages anymore
 
   /**
    * Remove one message, leaving the ones after it in place. Unlike
@@ -566,24 +591,30 @@ function useChatMessages(chatId = 'default', { hydrates = true } = {}) {
    * added in the same tick.
    * @param {string} messageId - The ID of the message to remove
    */
-  const removeMessage = useCallback(messageId => {
-    setMessages(prev => prev.filter(message => message.id !== messageId));
-  }, []);
+  const removeMessage = useCallback(
+    messageId => {
+      changeMessages(prev => prev.filter(message => message.id !== messageId));
+    },
+    [changeMessages]
+  );
 
   /**
    * Edit a message's content
    * @param {string} messageId - The ID of the message to edit
    * @param {string} newContent - The new content for the message
    */
-  const editMessage = useCallback((messageId, newContent) => {
-    setMessages(prev =>
-      prev.map(message =>
-        message.id === messageId
-          ? { ...message, content: newContent, rawContent: newContent }
-          : message
-      )
-    );
-  }, []);
+  const editMessage = useCallback(
+    (messageId, newContent) => {
+      changeMessages(prev =>
+        prev.map(message =>
+          message.id === messageId
+            ? { ...message, content: newContent, rawContent: newContent }
+            : message
+        )
+      );
+    },
+    [changeMessages]
+  );
 
   /**
    * Add a system message (for errors, notifications, etc.)
@@ -591,29 +622,32 @@ function useChatMessages(chatId = 'default', { hydrates = true } = {}) {
    * @param {boolean} isError - Whether this is an error message
    * @returns {string} The ID of the created message
    */
-  const addSystemMessage = useCallback((content, isError = false) => {
-    const id = `system-${Date.now()}`;
+  const addSystemMessage = useCallback(
+    (content, isError = false) => {
+      const id = `system-${Date.now()}`;
 
-    setMessages(prev => [
-      ...prev,
-      {
-        id,
-        role: 'system',
-        content,
-        error: isError,
-        isErrorMessage: isError
-      }
-    ]);
+      changeMessages(prev => [
+        ...prev,
+        {
+          id,
+          role: 'system',
+          content,
+          error: isError,
+          isErrorMessage: isError
+        }
+      ]);
 
-    return id;
-  }, []);
+      return id;
+    },
+    [changeMessages]
+  );
 
   /**
    * Clear all messages
    */
   const clearMessages = useCallback(() => {
-    setMessages([]);
-  }, []);
+    changeMessages([]);
+  }, [changeMessages]);
 
   /**
    * Replace the whole transcript with one loaded from the server, and end
@@ -639,14 +673,14 @@ function useChatMessages(chatId = 'default', { hydrates = true } = {}) {
       const lastAssistantId =
         [...transformed].reverse().find(message => message.role === 'assistant')?.id ?? null;
 
-      setMessages(prev => {
+      changeMessages(prev => {
         if (!preserveLocal || prev.length === 0) return transformed;
         const loaded = new Set(transformed.map(message => message.id));
         return [...transformed, ...prev.filter(message => !loaded.has(message.id))];
       });
       return lastAssistantId;
     },
-    []
+    [changeMessages]
   );
 
   /**
