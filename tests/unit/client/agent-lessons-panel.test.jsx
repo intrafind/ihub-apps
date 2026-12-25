@@ -568,4 +568,41 @@ describe('AgentLessonsPanel', () => {
       jest.useRealTimers();
     }
   });
+  it('keeps a later decision when the reload after an earlier one comes back late', async () => {
+    const second = {
+      ...PROPOSAL,
+      id: 'lsn_0000000000000003',
+      text: 'Name the quarter in the title.'
+    };
+    fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL, second]));
+    rejectAgentLesson.mockImplementation(async (agentId, lessonId) => ({
+      lesson: { ...(lessonId === PROPOSAL.id ? PROPOSAL : second), status: 'rejected' }
+    }));
+    renderPanel();
+    await screen.findByText(second.text);
+    let answerFirstReload;
+    fetchAgentLessons.mockReturnValueOnce(
+      new Promise(resolve => {
+        answerFirstReload = resolve;
+      })
+    );
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: 'Reject' })[0]);
+    });
+    fetchAgentLessons.mockResolvedValue(
+      lessonsWith([
+        { ...PROPOSAL, status: 'rejected' },
+        { ...second, status: 'rejected' }
+      ])
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    });
+    expect(await screen.findByText('2 decided lessons')).toBeInTheDocument();
+    await act(async () => {
+      answerFirstReload(lessonsWith([{ ...PROPOSAL, status: 'rejected' }, second]));
+    });
+    expect(screen.getByText('2 decided lessons')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+  });
 });

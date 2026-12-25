@@ -351,11 +351,18 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
     if (error) announce(error);
   }, [error, announce]);
 
+  // Counts decisions: a look (a reload or a watch) that began before one is
+  // not shown over it; the reload after the decision shows the list.
+  const decisionsRef = useRef(0);
   const load = useCallback(async () => {
+    const decisions = decisionsRef.current;
     try {
-      setData(await api.fetch(agent.id));
+      const fresh = await api.fetch(agent.id);
+      if (decisions !== decisionsRef.current) return;
+      setData(fresh);
       setError(null);
     } catch (err) {
+      if (decisions !== decisionsRef.current) return;
       setError(errorMessage(err, t('agents.lessons.loadFailed')));
     }
   }, [agent.id, api, t]);
@@ -383,8 +390,6 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
       stopWatching();
     };
   }, [agent.id, stopWatching]);
-  // Counts decisions: a look that began before one is not shown over it.
-  const decisionsRef = useRef(0);
   // `watched` ({id, checkedAt}): a check another tab started on that lesson;
   // the watch goes on until its check is newer than `checkedAt`.
   const watchChecks = useCallback(
