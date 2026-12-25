@@ -44,8 +44,13 @@ const SCANNED_BELOW = 3;
 const PICTURE_PAGE = 0.6;
 const STAMPED_BELOW = 200;
 
-/** Whether a page's text is mostly in pictures, so the search cannot see it. */
-export function isScannedPage({ text, imageShare = 0 }) {
+/**
+ * Whether a page's text is mostly in pictures, so the search cannot see it.
+ * A page whose text was read with text recognition is not: its text is now
+ * the text of the picture.
+ */
+export function isScannedPage({ text, imageShare = 0, ocr = false }) {
+  if (ocr) return false;
   const visible = text.replace(/\s/gu, '').length;
   return visible < SCANNED_BELOW || (imageShare >= PICTURE_PAGE && visible < STAMPED_BELOW);
 }
@@ -69,7 +74,8 @@ export function joinLayout(layout) {
       height: page.height,
       start: length,
       end: length + page.text.length,
-      scanned: isScannedPage(page)
+      scanned: isScannedPage(page),
+      ...(page.ocr ? { ocr: true } : {})
     });
     parts.push(page.text);
     length += page.text.length;

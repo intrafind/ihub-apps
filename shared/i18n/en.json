@@ -4577,7 +4577,9 @@
           "llmModel": "Model of the AI search",
           "pickModel": "Choose a model",
           "llmModelHelp": "Users see the name of this model before they upload a file. The guardrails of this model only observe: they never mask or block, because personal data is what the search is for.",
-          "cloudWarning": "{{model}} may run outside your organisation. The whole text of every document users redact is sent to it. Pick a model on your own servers, or set its hosting to internal (`dataHandling.hosting`) in Admin → Models if it runs there."
+          "cloudWarning": "{{model}} may run outside your organisation. The whole text of every document users redact is sent to it. Pick a model on your own servers, or set its hosting to internal (`dataHandling.hosting`) in Admin → Models if it runs there.",
+          "ocr": "Read scanned pages with text recognition",
+          "ocrHelp": "Pages without text are read on this server, in English and German. This takes a few seconds per page, and the user should check those pages carefully."
         }
       },
       "reorder": "Reorder",
@@ -19356,7 +19358,9 @@
       "scannedPages_other": "Pages {{pages}} are mostly pictures, so their text could not be searched. They are probably scans: draw boxes over what must be hidden.",
       "signatureRemoved": "The document is digitally signed. The redacted copy has no signature, because any change breaks it.",
       "trackedChangesAccepted": "The document had tracked changes. They were accepted, so deleted text is not in the redacted copy.",
-      "embeddedRemoved": "The document had embedded objects, such as a spreadsheet. They were removed, because they cannot be checked."
+      "embeddedRemoved": "The document had embedded objects, such as a spreadsheet. They were removed, because they cannot be checked.",
+      "ocrPages_one": "Page {{pages}} is a scan. Its text was read with text recognition, which can misread letters: check this page carefully and draw boxes over anything that was missed.",
+      "ocrPages_other": "Pages {{pages}} are scans. Their text was read with text recognition, which can misread letters: check these pages carefully and draw boxes over anything that was missed."
     },
     "outputHintsPdf": {
       "blackOut": "Each place becomes a black box. Every page becomes a picture, so no hidden text stays behind.",
@@ -19371,6 +19375,7 @@
     },
     "modelNote": "The AI search reads your file with the model {{model}}.",
     "modelProgress": "The AI search ({{model}}) has read {{done}} of {{total}} parts.",
-    "engineUsed": "{{engine}} used the model {{model}}."
+    "engineUsed": "{{engine}} used the model {{model}}.",
+    "ocrProgress": "Reading scanned page {{done}} of {{total}}…"
   }
 }

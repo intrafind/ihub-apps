@@ -58,6 +58,7 @@ import {
   boxesToBytes,
   buildRedactedPdf,
   inkOfRange,
+  isScannedPage,
   joinLayout,
   pageIndexAt
 } from './pdfDocument.js';
@@ -104,6 +105,9 @@ const RUNNING_STATES = new Set(['analysing', 'applying']);
 
 /** How long one call on a Word file may take in the pool. */
 const DOCX_TIMEOUT_MS = 2 * 60 * 1000;
+
+/** How long text recognition of one scanned page may take in the pool. */
+const OCR_PAGE_TIMEOUT_MS = 90 * 1000;
 
 /** How long reading the layout of a whole PDF may take in the pool. */
 const PDF_LAYOUT_TIMEOUT_MS = 5 * 60 * 1000;
@@ -463,7 +467,9 @@ export async function createRedactionJob({ user, app, file }, deps = {}) {
     size: file.buffer.length,
     lines,
     pageCount,
-    ...(format === 'pdf' ? { pdfDpi: config.pdfDpi ?? 150, maxPages } : {}),
+    ...(format === 'pdf'
+      ? { pdfDpi: config.pdfDpi ?? 150, maxPages, ocr: config.ocr !== false }
+      : {}),
     state: 'analysing',
     createdAt: new Date(now).toISOString(),
     stateSince: new Date(now).toISOString(),
@@ -518,12 +524,14 @@ export async function analyseJob(jobId, app, deps = {}) {
     });
     let outcome = 'review';
     try {
-      const { text, layoutRefs, pages, warnings, pictures } =
+      const read =
         job.format === 'pdf'
-          ? await readPdfOnce(job)
+          ? await readPdfOnce(job, deps)
           : job.format === 'docx'
             ? await readDocxOnce(job)
             : await readOriginalText(job);
+      if (read.stopped) return;
+      const { text, layoutRefs, pages, warnings, pictures } = read;
       const raw = [];
       const engines = [];
       for (const { engine } of job.engines) {
@@ -680,7 +688,7 @@ async function searchWithModel(job, app, text, deps) {
  *
  * @returns {Promise<{text: string, layoutRefs: Object, pages: Object[], warnings: Object[]}>}
  */
-async function readPdfOnce(job) {
+async function readPdfOnce(job, deps = {}) {
   const original = await getJobFile(job, 'original');
   if (!original) throw notReady('without its original');
   let layout;
@@ -694,6 +702,9 @@ async function readPdfOnce(job) {
   } catch (error) {
     throw pdfError(error);
   }
+  const read =
+    job.ocr === false ? { stopped: false } : await recognisePages(job, original, layout, deps);
+  if (read.stopped) return { stopped: true };
   const joined = joinLayout(layout);
   const layoutRefs = {
     layout: await putJobFile(
@@ -706,7 +717,11 @@ async function readPdfOnce(job) {
   const scanned = joined.pages
     .map((page, index) => (page.scanned ? index + 1 : null))
     .filter(Boolean);
+  const recognised = joined.pages
+    .map((page, index) => (page.ocr && !page.scanned ? index + 1 : null))
+    .filter(Boolean);
   const warnings = [
+    ...(recognised.length ? [{ code: 'ocrPages', pages: recognised.slice(0, 50) }] : []),
     ...(scanned.length ? [{ code: 'scannedPages', pages: scanned.slice(0, 50) }] : []),
     ...(layout.signatures > 0 ? [{ code: 'signatureRemoved' }] : [])
   ];
@@ -716,10 +731,54 @@ async function readPdfOnce(job) {
     pages: joined.pages.map(page => ({
       width: Math.round(page.width * 100) / 100,
       height: Math.round(page.height * 100) / 100,
-      scanned: page.scanned
+      scanned: page.scanned,
+      ...(page.ocr ? { ocr: true } : {})
     })),
     warnings
   };
+}
+
+/**
+ * Read each page without text with text recognition (slice 5, tesseract.js),
+ * one page per call in the pool. A page it reads gets the recognised text
+ * and boxes in the layout; a page it cannot read stays a scan. Each page
+ * moves the job's progress on; a job the person deleted in the meantime
+ * stops it.
+ *
+ * @returns {Promise<{stopped: boolean}>}
+ */
+async function recognisePages(job, original, layout, deps) {
+  const scans = layout.pages
+    .map((page, index) => (isScannedPage(page) ? index : null))
+    .filter(index => index !== null);
+  const recognise =
+    deps.recognisePage ??
+    ((bytes, request) =>
+      runRedactionPdf('ocr', bytes, request, { timeoutMs: OCR_PAGE_TIMEOUT_MS }));
+  for (const [done, index] of scans.entries()) {
+    const stored = await updateJob(job.id, current =>
+      current.state === 'analysing'
+        ? {
+            ...current,
+            stateSince: new Date().toISOString(),
+            progress: { engine: 'ocr', done, total: scans.length }
+          }
+        : null
+    ).catch(() => null);
+    if (stored?.state !== 'analysing') return { stopped: true };
+    try {
+      const page = layout.pages[index];
+      const read = await recognise(original, { page: index, pageWidth: page.width });
+      if (read.text.trim()) Object.assign(page, { text: read.text, boxes: read.boxes, ocr: true });
+    } catch (error) {
+      logger.warn('Redaction text recognition failed on a page', {
+        component: COMPONENT,
+        jobId: job.id,
+        error: error?.code || errorTypeOf(error)
+      });
+    }
+  }
+  return { stopped: false };
 }
 
 /**
