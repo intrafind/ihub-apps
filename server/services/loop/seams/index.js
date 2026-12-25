@@ -20,7 +20,8 @@
  *   filterResult(ctx, info, result)      after a tool ran, before its result is bounded and spilled;
  *                                        may replace `result.message`, `result.rawResult`, `result.lifted`
  *   postTool(ctx, info, outcome)         after a tool ran; may mutate `outcome.message`, set
- *                                        `outcome.knowledgeSource`
+ *                                        `outcome.knowledgeSource`, or `outcome.terminate` (as in
+ *                                        `preTool`) to end the turn with this call
  *   stepEnd(ctx, step)                   after each model response was consumed
  *   onChunk(ctx, chunk)                  every streamed chunk
  *   onHallucinated(ctx, info)            the model called an unregistered tool
