@@ -10,6 +10,7 @@ import { ServiceError } from '../../utils/ServiceError.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { assertUserChangeKeepsAdmin } from '../../utils/adminGuards.js';
 import { withAdminInvariantLock } from '../../utils/adminInvariantLock.js';
+import { auditGovernanceMembers } from '../../utils/governanceGuards.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import logger from '../../utils/logger.js';
 import { userLogFields } from '../../telemetry/identity.js';
@@ -187,8 +188,12 @@ export default function registerAdminGroupMemberRoutes(app) {
     await assertGroupExists(groupId);
 
     const added = [];
+    let usersBefore;
+    let usersAfter;
     await configStore.updateJson(USERS_FILE, usersData => {
       const users = usersData?.users || {};
+      usersBefore = structuredClone(users);
+      usersAfter = users;
       const missing = userIds.filter(id => !Object.hasOwn(users, id));
       if (missing.length > 0) {
         throw new ServiceError('NOT_FOUND', `User not found: ${missing.join(', ')}`, {
@@ -230,6 +235,7 @@ export default function registerAdminGroupMemberRoutes(app) {
           .map(member => member.username)
           .join(', ')}`
       });
+      auditGovernanceMembers(req, usersBefore, usersAfter);
     }
 
     sendCreated(res, membersPath(groupId), { items: added });
@@ -277,6 +283,8 @@ export default function registerAdminGroupMemberRoutes(app) {
       await assertGroupExists(groupId);
 
       let username;
+      let userBefore;
+      let userAfter;
       await withAdminInvariantLock(() =>
         configStore.updateJson(USERS_FILE, async usersData => {
           if (!usersData?.users || !Object.hasOwn(usersData.users, userId)) {
@@ -290,6 +298,8 @@ export default function registerAdminGroupMemberRoutes(app) {
           const usersBefore = structuredClone(usersData);
           target.internalGroups = target.internalGroups.filter(id => id !== groupId);
           username = target.username;
+          userBefore = usersBefore.users[userId];
+          userAfter = target;
 
           // Removing the group that made someone an administrator must not leave
           // the platform without one: 409 LAST_ADMIN.
@@ -318,6 +328,7 @@ export default function registerAdminGroupMemberRoutes(app) {
         resourceId: groupId,
         summary: `Removed user "${username}" from group ${groupId}`
       });
+      auditGovernanceMembers(req, { [userId]: userBefore }, { [userId]: userAfter });
 
       res.status(204).end();
     }

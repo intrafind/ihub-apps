@@ -16,7 +16,8 @@ import { parseGroupRetentionInput } from '../../validators/groupRetentionSchema.
 import { forgetGroupInSnapshots } from '../../utils/userManager.js';
 import { localUsersFile } from '../../utils/contentsPath.js';
 import { resolveGroupInheritance } from '../../utils/authorization.js';
-import { PROTECTED_GROUP_IDS } from '../../utils/protectedGroups.js';
+import { UNDELETABLE_GROUP_IDS } from '../../utils/protectedGroups.js';
+import { GOVERNANCE_GROUP_ID } from '../../../shared/governance.js';
 import {
   assertGroupChangeKeepsAdmin,
   assertGroupNotInherited,
@@ -102,6 +103,45 @@ function countAdminAccessGroups(groups, excludeGroupId = null) {
   return Object.entries(groups || {}).filter(
     ([groupId, group]) => groupId !== excludeGroupId && group?.permissions?.adminAccess === true
   ).length;
+}
+
+/**
+ * Keep the governance right with single people: refuse a group change that would hand it
+ * to a group. Reading other people's chats belongs to the governance group alone, whose
+ * members an admin adds one by one.
+ *
+ * - No other group carries the permission or inherits from the governance group.
+ * - The governance group takes nobody in by itself: no mapped identity-provider groups,
+ *   and no parents.
+ * - It carries no admin rights: the two are held apart, a person can have both.
+ *
+ * The access check would ignore every one of these anyway (`isGovernance`); refusing them
+ * tells the admin instead of saving a setting without effect.
+ *
+ * @param {string} groupId
+ * @param {{permissions?: Object, mappings?: unknown, inherits?: unknown}} change - As sent
+ * @throws {ServiceError} `BAD_REQUEST`
+ */
+function assertGovernanceStaysPersonal(groupId, { permissions, mappings, inherits }) {
+  const has = list => Array.isArray(list) && list.length > 0;
+  if (groupId !== GOVERNANCE_GROUP_ID) {
+    if (permissions?.governance === true || inherits?.includes?.(GOVERNANCE_GROUP_ID)) {
+      throw new ServiceError(
+        'BAD_REQUEST',
+        "The right to read other people's chats is given to single people, not to a group. Add them to the Governance group."
+      );
+    }
+    return;
+  }
+  if (has(mappings) || has(inherits)) {
+    throw new ServiceError(
+      'BAD_REQUEST',
+      'The Governance group has no mapped groups and no parent groups: its members are added one by one.'
+    );
+  }
+  if (permissions?.adminAccess === true || permissions?.contentAdmin === true) {
+    throw new ServiceError('BAD_REQUEST', 'The Governance group cannot carry admin rights.');
+  }
 }
 
 /**
@@ -246,11 +286,10 @@ function applyGroupPermissionUpdate(groups, groupId, permissions) {
     }
   }
 
-  group.permissions = normalizeGroupPermissions(
-    permissions,
-    group.permissions || {},
-    newAdminAccess
-  );
+  group.permissions = {
+    ...normalizeGroupPermissions(permissions, group.permissions || {}, newAdminAccess),
+    ...(groupId === GOVERNANCE_GROUP_ID ? { governance: true } : {})
+  };
 }
 
 /**
@@ -320,6 +359,12 @@ function applyGroupPermissionUpdate(groups, groupId, permissions) {
  *           type: boolean
  *           description: Whether members may create agents and chat with them (feature `agents`)
  *           example: true
+ *         governance:
+ *           type: boolean
+ *           description: >
+ *             Members may read other people's chats and runs. Only the built-in group
+ *             `chat-governance` has it; refused on any other group.
+ *           example: false
  *         publishAgents:
  *           type: boolean
  *           description: Whether members may provide agents for other users; implied by adminAccess
@@ -728,6 +773,7 @@ export default function registerAdminGroupRoutes(app) {
 
     // Validate group ID for security
     assertValidId(id, 'group');
+    assertGovernanceStaysPersonal(id, { permissions, mappings, inherits });
 
     // Validate permissions structure
     if (!permissions || typeof permissions !== 'object') {
@@ -887,6 +933,7 @@ export default function registerAdminGroupRoutes(app) {
     assertValidId(groupId, 'group');
 
     const { name, description, permissions, mappings, inherits, usageLimits } = req.body;
+    assertGovernanceStaysPersonal(groupId, { permissions, mappings, inherits });
     const limits = usageLimits === undefined ? null : parseUsageLimitsInput(usageLimits);
     if (limits && !limits.ok) throw new ServiceError('BAD_REQUEST', limits.error);
     const runLimits = runLimitsOf(req.body);
@@ -1042,7 +1089,7 @@ export default function registerAdminGroupRoutes(app) {
     assertValidId(groupId, 'group');
 
     // Prevent deletion of core system groups
-    if (PROTECTED_GROUP_IDS.includes(groupId)) {
+    if (UNDELETABLE_GROUP_IDS.includes(groupId)) {
       throw new ServiceError('BAD_REQUEST', `Cannot delete protected system group: ${groupId}`);
     }
 

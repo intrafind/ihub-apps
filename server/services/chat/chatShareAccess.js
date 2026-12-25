@@ -19,14 +19,14 @@
  *    login page and back to the link.
  *
  * The owner may always open their own link, in every mode — it is how they
- * check what they are about to send — and an admin may read it the way they
+ * check what they are about to send — and a member of the governance group may read it the way they
  * may read every chat, which leaves an audit entry when the link names other
  * people only. Neither of those opens counts as a view.
  *
  * @module services/chat/chatShareAccess
  */
 import { isAnonymousUser, resolvePrincipal } from '../loop/runIdentity.js';
-import { isAdmin } from '../../utils/authorization.js';
+import { isGovernance } from '../../utils/authorization.js';
 import { auditAdminRead } from '../run/adminReadAudit.js';
 import { isShareActive, isWithinArtifactGrace } from './chatSharing.js';
 
@@ -44,10 +44,10 @@ import { isShareActive, isWithinArtifactGrace } from './chatSharing.js';
  *   viewer's page fetching the pictures the transcript it was just served
  *   names; see `SHARE_ARTIFACT_GRACE_MS`.
  * @returns {Promise<{ok: true, viewerId: string|null, counts: boolean, viaOwner: boolean,
- *   viaAdmin: boolean}|{ok: false, status: 401|404}>}
+ *   viaGovernance: boolean}|{ok: false, status: 401|404}>}
  *   `viewerId` is the signed-in caller's id (null for an anonymous viewer of a
  *   public share); `counts` says whether this open is a view the owner asked
- *   to have tracked — the owner's and an admin's own opens are not.
+ *   to have tracked — the owner's and a governance member's opens are not.
  */
 export async function authorizeShareView(
   share,
@@ -64,30 +64,28 @@ export async function authorizeShareView(
   if (!anonymous) {
     const me = await resolvePrincipal(user, { mode: share.identityMode || 'default' });
     if (me.id === share.ownerId) {
-      return { ok: true, viewerId, counts: false, viaOwner: true, viaAdmin: false };
+      return { ok: true, viewerId, counts: false, viaOwner: true, viaGovernance: false };
     }
-    // Group membership alone is not admin here: a personal API key or an
-    // add-in token minted by an administrator carries their groups but is a
-    // delegated principal, and `enhanceUserWithPermissions` denies it admin
-    // rights everywhere else.
-    if (isAdmin(user)) {
+    // Reading what was not shared with you is governance, not admin rights. A
+    // delegated token (a personal API key, an add-in) never has it.
+    if (isGovernance(user)) {
       if (share.mode === 'users' && !recipientsOf(share).includes(viewerId)) {
         await auditAdminRead({ user, resource: 'chat', resourceId: share.chatId });
       }
-      return { ok: true, viewerId, counts: false, viaOwner: false, viaAdmin: true };
+      return { ok: true, viewerId, counts: false, viaOwner: false, viaGovernance: true };
     }
   }
 
   switch (share.mode) {
     case 'public':
-      return { ok: true, viewerId, counts: true, viaOwner: false, viaAdmin: false };
+      return { ok: true, viewerId, counts: true, viaOwner: false, viaGovernance: false };
     case 'authenticated':
       if (anonymous) return { ok: false, status: 401 };
-      return { ok: true, viewerId, counts: true, viaOwner: false, viaAdmin: false };
+      return { ok: true, viewerId, counts: true, viaOwner: false, viaGovernance: false };
     case 'users': {
       if (anonymous) return { ok: false, status: 401 };
       if (!recipientsOf(share).includes(viewerId)) return { ok: false, status: 404 };
-      return { ok: true, viewerId, counts: true, viaOwner: false, viaAdmin: false };
+      return { ok: true, viewerId, counts: true, viaOwner: false, viaGovernance: false };
     }
     default:
       return { ok: false, status: 404 };

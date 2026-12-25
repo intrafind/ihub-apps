@@ -3513,12 +3513,6 @@
       "copyError": "Fehler beim Kopieren in die Zwischenablage",
       "backupTitle": "Konfigurations-Backup & Import",
       "backupDesc": "Exportieren Sie Ihre vollständige Konfiguration als ZIP-Datei für die Notfallwiederherstellung oder importieren Sie ein Konfigurations-Backup, um Ihr System wiederherzustellen. Dies umfasst alle Apps, Modelle, Gruppen, benutzerdefinierte Seiten und Frontend-Anpassungen (CSS, HTML usw.).",
-      "backupInfoTitle": "Was ist in Backups enthalten",
-      "backupInfo1": "Alle Konfigurationsdateien (Plattform, Apps, Modelle, Gruppen, UI)",
-      "backupInfo2": "Benutzerdefinierte Seiten und React-Komponenten",
-      "backupInfo3": "Prompt-Vorlagen und Lokalisierungsdateien",
-      "backupInfo4": "Frontend-Anpassungen (CSS, HTML, Bilder)",
-      "backupInfo5": "Alle Daten und Quelldateien",
       "exportConfig": "Konfiguration exportieren",
       "exporting": "Backup wird erstellt...",
       "exportError": "Fehler beim Exportieren der Konfiguration: {{error}}",
@@ -7387,6 +7381,13 @@
         "chatsUnit": "Chats",
         "capNote": "Diese Installation erlaubt höchstens {{value}}.",
         "fixErrors": "Geben Sie für jeden eingestellten Aufbewahrungswert eine Zahl ein oder wählen Sie Standard."
+      },
+      "governance": {
+        "badge": "Liest Chats anderer",
+        "title": "Mitglieder können Chats anderer Personen lesen",
+        "people": "Fügen Sie unten einzelne Personen hinzu. Eine ganze Gruppe kann dieses Recht nicht bekommen, auch nicht die Administratoren.",
+        "admins": "Administratoren, die nicht Mitglied sind, sehen keine Chats anderer Personen. Ein Administrator kann sich selbst hinzufügen.",
+        "audit": "Jedes hinzugefügte oder entfernte Mitglied und jeder Chat, den ein Mitglied liest, steht im Audit-Protokoll."
       }
     },
     "contentAccess": {
@@ -10455,18 +10456,45 @@
     "backup": {
       "sensitivity": {
         "title": "Bewahren Sie den Export wie einen Schlüssel auf",
-        "body": "Der Export ist nicht verschlüsselt. Er enthält den Schlüssel für gespeicherte Geheimnisse, die JWT-Signaturschlüssel und die Passwort-Hashes der Benutzer. Wer die Datei hat, kann jedes gespeicherte Geheimnis entschlüsseln und gültige Anmelde-Token erzeugen. Bewahren Sie sie so auf, dass nur Administratoren sie lesen können, und löschen Sie Kopien, die Sie nicht mehr brauchen."
+        "body": "Der Export ist nicht verschlüsselt. Er enthält den Schlüssel für gespeicherte Geheimnisse, die JWT-Signaturschlüssel und die Passwort-Hashes der Benutzer. Wer die Datei hat, kann jedes gespeicherte Geheimnis entschlüsseln und gültige Anmelde-Token erzeugen. Bewahren Sie sie so auf, dass nur Administratoren sie lesen können, und löschen Sie Kopien, die Sie nicht mehr brauchen.",
+        "bodyWithoutKeys": "Die Datei ist nicht verschlüsselt. Bewahren Sie sie dort auf, wo nur Administratoren sie lesen können, und löschen Sie Kopien, die Sie nicht mehr brauchen."
       },
       "importConfirm": {
         "title": "Gesamten Inhalt durch „{{name}}“ ersetzen?",
-        "message": "Der Import ersetzt alles in contents/ auf diesem Server: Konfiguration, Benutzer und Gruppen, Schlüssel, Chats und hochgeladene Daten.",
+        "message": "Der Import ersetzt, was die Datei enthält, zum Beispiel Konfiguration, Benutzer oder Schlüssel. Eine Sicherung aus einer früheren Version enthält alles: Auch Chats und hochgeladene Daten werden dann ersetzt.",
         "file": "Datei: {{name}} ({{size}})",
         "preImportCopy": "Der aktuelle Inhalt bleibt als Kopie vor dem Import in contents/.backups erhalten (die letzten 3 werden aufbewahrt).",
         "signIn": "Benutzer, Passwörter und Schlüssel stammen aus der Datei: Möglicherweise müssen Sie sich neu anmelden.",
         "typeHost": "Geben Sie zur Bestätigung die Adresse dieses Servers ein:",
         "action": "Importieren und ersetzen"
       },
-      "description": "Plattformkonfiguration exportieren und importieren"
+      "description": "Plattformkonfiguration exportieren und importieren",
+      "sections": {
+        "title": "Inhalt der Sicherung",
+        "restoreNote": "Beim Wiederherstellen wird nur ersetzt, was in der Sicherung enthalten ist. Was Sie hier weglassen, bleibt auf dem Server unverändert.",
+        "configuration": {
+          "label": "Konfiguration",
+          "hint": "Einstellungen, Gruppen, Apps, Modelle, Prompts, Workflows, Skills, Seiten und das Aussehen der Plattform."
+        },
+        "users": {
+          "label": "Benutzerkonten",
+          "hint": "Namen, Gruppen und Passwort-Hashes."
+        },
+        "keys": {
+          "label": "Schlüssel",
+          "hint": "Der Verschlüsselungsschlüssel und die Schlüssel für die Anmeldung. Ohne sie kann ein anderer Server die gespeicherten Passwörter und API-Schlüssel dieser Konfiguration nicht lesen."
+        },
+        "logs": {
+          "label": "Nutzung und Protokolle",
+          "hint": "Nutzungszahlen, das Audit-Protokoll und der Verlauf der Einstellungsänderungen."
+        },
+        "content": {
+          "label": "Chats, Dateien und andere Inhalte",
+          "hint": "Alles, was Personen geschrieben oder erstellt haben: Chats, Läufe, Dateien, Projekte, persönliche Apps und Agenten, Bewertungen.",
+          "locked": "Nur Mitglieder der Gruppe „Governance“ können das einschließen.",
+          "openGroup": "Gruppe öffnen"
+        }
+      }
     },
     "credentials": {
       "usageUnknown": "Es konnte nicht geprüft werden, welche Integrationen „{{id}}“ verwenden.",

@@ -8,6 +8,8 @@ import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import UploadConfigButton from '../components/UploadConfigButton';
 import { makeAdminApiCall } from '../../../api/adminApi';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
+import { useAuth } from '../../../shared/contexts/AuthContext';
+import BackupSectionsField, { DEFAULT_BACKUP_SECTIONS } from '../components/BackupSectionsField';
 import { formatBytes } from '../utils/systemResourcesFormat';
 
 /**
@@ -37,8 +39,8 @@ export function importConfirmationToken() {
 }
 
 /**
- * Admin → Backup & Restore. Export downloads the whole `contents/` folder as a
- * ZIP; Import replaces it from such a ZIP.
+ * Admin → Backup & Restore. Export downloads the chosen parts of the `contents/`
+ * folder as a ZIP; Import replaces the parts such a ZIP contains.
  *
  * Choosing a file never uploads it (PL-B1): it opens a type-to-confirm dialog
  * naming the file, its size and what happens to the current contents; only
@@ -46,6 +48,10 @@ export function importConfirmationToken() {
  */
 function AdminBackupPage() {
   const { t } = useTranslation();
+  const { user } = useAuth();
+  // Only a member of the Governance group exports what other people wrote.
+  const mayIncludeContent = user?.isGovernance === true;
+  const [sections, setSections] = useState(DEFAULT_BACKUP_SECTIONS);
   const [exportLoading, setExportLoading] = useState(false);
   const [importLoading, setImportLoading] = useState(false);
   const [importMessage, setImportMessage] = useState('');
@@ -56,7 +62,8 @@ function AdminBackupPage() {
   const handleExportConfig = async () => {
     setExportLoading(true);
     try {
-      const response = await makeAdminApiCall('/admin/backup/export', {
+      const include = encodeURIComponent(sections.join(','));
+      const response = await makeAdminApiCall(`/admin/backup/export?include=${include}`, {
         method: 'GET',
         responseType: 'blob'
       });
@@ -202,44 +209,20 @@ function AdminBackupPage() {
                       {t('admin.backup.sensitivity.title', 'Store the export like a key')}
                     </h4>
                     <p className="text-sm text-amber-900 dark:text-amber-200 mt-1">
-                      {t(
-                        'admin.backup.sensitivity.body',
-                        "The export is not encrypted. It contains the encryption key for stored secrets, the JWT signing keys and the users' password hashes. Anyone who has the file can decrypt every stored secret and create valid sign-in tokens. Keep it where only administrators can read it, and delete copies you no longer need."
-                      )}
+                      {sections.includes('keys')
+                        ? t('admin.backup.sensitivity.body')
+                        : t('admin.backup.sensitivity.bodyWithoutKeys')}
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-md p-4 mb-4">
-                <div className="flex">
-                  <Icon name="information-circle" size="md" className="text-blue-500 mt-0.5 mr-3" />
-                  <div>
-                    <h4 className="text-sm font-medium text-blue-800 dark:text-blue-200">
-                      {t('admin.system.backupInfoTitle', "What's included in backups")}
-                    </h4>
-                    <ul className="text-sm text-blue-700 dark:text-blue-300 mt-1 list-disc list-inside space-y-1">
-                      <li>
-                        {t(
-                          'admin.system.backupInfo1',
-                          'All configuration files (platform, apps, models, groups, UI)'
-                        )}
-                      </li>
-                      <li>{t('admin.system.backupInfo2', 'Custom pages and React components')}</li>
-                      <li>
-                        {t('admin.system.backupInfo3', 'Prompt templates and localization files')}
-                      </li>
-                      <li>
-                        {t(
-                          'admin.system.backupInfo4',
-                          'Frontend customizations (CSS, HTML, images)'
-                        )}
-                      </li>
-                      <li>{t('admin.system.backupInfo5', 'All data and source files')}</li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
+              <BackupSectionsField
+                value={sections}
+                onChange={setSections}
+                mayIncludeContent={mayIncludeContent}
+                disabled={exportLoading}
+              />
 
               {importMessage && (
                 <div
@@ -267,9 +250,9 @@ function AdminBackupPage() {
               <div className="flex flex-col sm:flex-row gap-4">
                 <button
                   onClick={handleExportConfig}
-                  disabled={exportLoading}
+                  disabled={exportLoading || sections.length === 0}
                   className={`inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white ${
-                    exportLoading
+                    exportLoading || sections.length === 0
                       ? 'bg-gray-400 cursor-not-allowed'
                       : 'bg-green-700 hover:bg-green-800 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-green-500'
                   }`}
@@ -334,10 +317,7 @@ function AdminBackupPage() {
           name: pendingFile?.name || '',
           defaultValue: 'Replace all contents with "{{name}}"?'
         })}
-        message={t(
-          'admin.backup.importConfirm.message',
-          'Importing replaces everything in contents/ on this server: configuration, users and groups, keys, chats and uploaded data.'
-        )}
+        message={t('admin.backup.importConfirm.message')}
         consequences={
           pendingFile
             ? [

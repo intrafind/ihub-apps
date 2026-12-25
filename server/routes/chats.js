@@ -441,26 +441,26 @@ function zipNameFor(chat) {
  * @param {Object} user - `req.user`.
  * @param {import('../services/chat/ChatRepository.js').ChatRepository} repository - Repository.
  * @param {'read'|'write'} [intent='read'] - What the caller is about to do.
- *   The admin bypass covers reads only, so a rename or a delete of someone
- *   else's chat is refused even for an admin.
- * @returns {Promise<{chat: Object, viaAdmin: boolean, viaProject: boolean, nonOwner: boolean}|null>}
+ *   The governance bypass covers reads only, so a rename or a delete of someone
+ *   else's chat is refused for everyone.
+ * @returns {Promise<{chat: Object, viaGovernance: boolean, viaProject: boolean, nonOwner: boolean}|null>}
  *   The chat and how it was authorized, or null once a 404 is due. `nonOwner`
- *   is set for every read that does not rest on ownership (an admin's, a
+ *   is set for every read that does not rest on ownership (governance, a
  *   project member's, or one granted by an agent's chat access), so the
  *   owner's side effects can be skipped.
  */
 async function loadOwnedChat(chatId, user, repository, intent = 'read') {
   const auth = await authorizeChat(chatId, user, { repository, intent });
   if (!auth.ok || !auth.chat) return null;
-  const viaAdmin = auth.viaAdmin === true;
+  const viaGovernance = auth.viaGovernance === true;
   const viaProject = auth.viaProject === true;
   // A user named in the chat access of an agent's own identity reads its chats, as nobody's owner.
   const viaAgentAccess = auth.viaAgentAccess === true;
   return {
     chat: auth.chat,
-    viaAdmin,
+    viaGovernance,
     viaProject,
-    nonOwner: viaAdmin || viaProject || viaAgentAccess
+    nonOwner: viaGovernance || viaProject || viaAgentAccess
   };
 }
 
@@ -676,7 +676,7 @@ export default function registerChatRoutes(app, deps = {}) {
     // Opening a chat is what "seen" means — for its owner. Only write when
     // the flag is actually set: the clear is a locked read-modify-write, and
     // a plain read should not contend with a turn that is producing into
-    // this chat. An admin or a project member reading someone else's chat
+    // this chat. A governance or project member reading someone else's chat
     // clears nothing: the owner has not seen the answer, and another's read
     // should not tell them they have.
     const seen = chat.hasUnseenActivity && !nonOwner ? await repository.clearUnseen(chatId) : null;
@@ -1149,7 +1149,7 @@ export default function registerChatRoutes(app, deps = {}) {
   );
 
   /**
-   * Authorize an evidence read: the chat's owner only. An admin reads through
+   * Authorize an evidence read: the chat's owner only. Governance reads through
    * `/api/admin/chats/...` (audited), a project member and a share recipient
    * never (#3687).
    *
@@ -1162,7 +1162,7 @@ export default function registerChatRoutes(app, deps = {}) {
     const repository = requireRepository();
     // A guest's chat keeps no evidence; the anonymous principal reads none.
     if (isAnonymousUser(req.user)) throw notFound('Chat');
-    // The owner only, as for a write: an admin reads the evidence on the audited admin routes.
+    // The owner only, as for a write: governance reads the evidence on the audited admin routes.
     const access = await loadOwnedChat(chatId, req.user, repository, 'write');
     if (!access) throw notFound('Chat');
     return chatId;

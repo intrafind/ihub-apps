@@ -16,6 +16,7 @@ import { userLogFields } from '../../telemetry/identity.js';
 import { assertUserChangeKeepsAdmin } from '../../utils/adminGuards.js';
 import { withAdminInvariantLock } from '../../utils/adminInvariantLock.js';
 import { logAudit } from '../../services/AuditLogService.js';
+import { assertMaySetPassword, auditGovernanceMembers } from '../../utils/governanceGuards.js';
 import { startUserCleanup } from '../../services/userDeletion.js';
 import { deleteLoginTokens } from '../../services/integrations/iFinderTokenProvider.js';
 import { clearFailedLogins, lockoutKey } from '../../utils/loginLockout.js';
@@ -484,6 +485,7 @@ export default function registerAdminAuthRoutes(app) {
       resourceId: userId,
       summary: `Created user "${username}"`
     });
+    auditGovernanceMembers(req, {}, { [userId]: newUser });
 
     // Return user without password hash
     const { passwordHash: _passwordHash, ...userResponse } = newUser;
@@ -584,6 +586,7 @@ export default function registerAdminAuthRoutes(app) {
     // Read, change and write run under the file lock; see the create route.
     let user;
     let deactivated = false;
+    let userBefore;
     await withAdminInvariantLock(() =>
       configStore.updateJson(USERS_FILE, async usersData => {
         if (!usersData) {
@@ -597,6 +600,8 @@ export default function registerAdminAuthRoutes(app) {
 
         const usersBefore = structuredClone(usersData);
         const target = usersData.users[userId];
+        userBefore = usersBefore.users[userId];
+        if (newPasswordHash) assertMaySetPassword(req.user, userId, userBefore);
         deactivated = active === false && target.active !== false;
 
         // Update fields
@@ -657,6 +662,7 @@ export default function registerAdminAuthRoutes(app) {
       resourceId: userId,
       summary: `Updated user "${user.username}"`
     });
+    auditGovernanceMembers(req, { [userId]: userBefore }, { [userId]: user });
 
     // Return user without password hash
 

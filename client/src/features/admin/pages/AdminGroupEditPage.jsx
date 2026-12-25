@@ -20,6 +20,7 @@ import AdminSaveBar from '../components/AdminSaveBar';
 import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
 import useSaveAttempts from '../hooks/useSaveAttempts';
 import { FIELD_KEYS } from '../utils/fieldErrors';
+import { GOVERNANCE_GROUP_ID } from '../../../../../shared/governance.js';
 import { groupCloneDraft } from '../utils/groupClone';
 
 function AdminGroupEditPage() {
@@ -411,34 +412,38 @@ function AdminGroupEditPage() {
           />
         )}
 
-        <UsageLimitsEditor
-          key={editorGeneration}
-          level="group"
-          value={group?.usageLimits}
-          modelIds={group?.permissions?.models}
-          onChange={usageLimits =>
-            setGroup(prev => {
-              const next = { ...prev };
-              if (usageLimits) next.usageLimits = usageLimits;
-              else delete next.usageLimits;
-              return next;
-            })
-          }
-        />
+        {groupId !== GOVERNANCE_GROUP_ID && (
+          <>
+            <UsageLimitsEditor
+              key={editorGeneration}
+              level="group"
+              value={group?.usageLimits}
+              modelIds={group?.permissions?.models}
+              onChange={usageLimits =>
+                setGroup(prev => {
+                  const next = { ...prev };
+                  if (usageLimits) next.usageLimits = usageLimits;
+                  else delete next.usageLimits;
+                  return next;
+                })
+              }
+            />
 
-        <GroupRetentionEditor
-          key={`retention-${editorGeneration}`}
-          value={group?.retention}
-          onValidityChange={valid => setRetentionInvalid(!valid)}
-          onChange={retention =>
-            setGroup(prev => {
-              const next = { ...prev };
-              if (retention) next.retention = retention;
-              else delete next.retention;
-              return next;
-            })
-          }
-        />
+            <GroupRetentionEditor
+              key={`retention-${editorGeneration}`}
+              value={group?.retention}
+              onValidityChange={valid => setRetentionInvalid(!valid)}
+              onChange={retention =>
+                setGroup(prev => {
+                  const next = { ...prev };
+                  if (retention) next.retention = retention;
+                  else delete next.retention;
+                  return next;
+                })
+              }
+            />
+          </>
+        )}
       </form>
 
       <AdminSaveBar

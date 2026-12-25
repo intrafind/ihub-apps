@@ -64,7 +64,7 @@ import { servedMediaType } from '../../services/artifacts/artifactPolicy.js';
 import { runArtifactScope } from '../../services/workflow/v2/resultArtifacts.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { filterByPermissions } from '../../services/workflow/workflowAccess.js';
-import { isAdmin } from '../../utils/authorization.js';
+import { isAdmin, isGovernance } from '../../utils/authorization.js';
 import { auditAdminRead } from '../../services/run/adminReadAudit.js';
 import {
   assertMayManageContent,
@@ -168,7 +168,8 @@ const STREAM_END_EVENTS = Object.freeze({
  * Authorizes the requesting user against a specific execution instance.
  * `filterByPermissions` only checks whether the caller may access the
  * *workflow definition* — this additionally verifies the caller owns the
- * specific *execution* (or is an admin), so per-execution endpoints don't
+ * specific *execution* (or may act on it as an admin, or read it as a member of the
+ * governance group), so per-execution endpoints don't
  * leak or accept control input from anyone who merely learns an executionId.
  *
  * Returns the execution record when access is allowed. When denied it throws a
@@ -177,8 +178,9 @@ const STREAM_END_EVENTS = Object.freeze({
  * @param {import('express').Request} req
  * @param {string} executionId
  * @param {Object} [options]
- * @param {boolean} [options.reads=false] - the route hands out what the run holds: an admin
- *   who reads another person's run leaves an audit entry
+ * @param {boolean} [options.reads=false] - the route hands out what the run holds. Reading
+ *   another person's run takes governance (an admin reads only runs of no person), and
+ *   leaves an audit entry
  * @returns {Promise<object>}
  * @throws {ServiceError}
  */
@@ -191,7 +193,13 @@ async function loadOwnedExecution(req, executionId, { reads = false } = {}) {
   }
 
   const currentUserId = req.user?.id || req.user?.sub || req.user?.username || 'anonymous';
-  if (execution.userId !== currentUserId && !isAdmin(req.user)) {
+  // A run of no person: a triggered workflow, or an agent's own identity.
+  const ofNoPerson =
+    execution.userId === 'system' || String(execution.userId ?? '').startsWith('agent:');
+  const allowed = reads
+    ? isGovernance(req.user) || (isAdmin(req.user) && ofNoPerson)
+    : isAdmin(req.user);
+  if (execution.userId !== currentUserId && !allowed) {
     throw new ServiceError('FORBIDDEN', 'Insufficient permissions: access execution required');
   }
   if (reads && execution.userId !== currentUserId) {

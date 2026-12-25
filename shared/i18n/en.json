@@ -2956,12 +2956,6 @@
       "copyError": "Failed to copy to clipboard",
       "backupTitle": "Configuration Backup & Import",
       "backupDesc": "Export your complete configuration as a ZIP file for disaster recovery, or import a configuration backup to restore your system. This includes all apps, models, groups, custom pages, and frontend customizations (CSS, HTML, etc.).",
-      "backupInfoTitle": "What's included in backups",
-      "backupInfo1": "All configuration files (platform, apps, models, groups, UI)",
-      "backupInfo2": "Custom pages and React components",
-      "backupInfo3": "Prompt templates and localization files",
-      "backupInfo4": "Frontend customizations (CSS, HTML, images)",
-      "backupInfo5": "All data and source files",
       "exportConfig": "Export Configuration",
       "exporting": "Creating Backup...",
       "exportError": "Failed to export configuration: {{error}}",
@@ -6830,6 +6824,13 @@
         "chatsUnit": "chats",
         "capNote": "This installation allows at most {{value}}.",
         "fixErrors": "Enter a number for each retention value you set, or choose Default."
+      },
+      "governance": {
+        "badge": "Reads chats of others",
+        "title": "Members can read other people's chats",
+        "people": "Add single people below. A whole group cannot get this right, not even the administrators.",
+        "admins": "Administrators who are not members do not see other people's chats. An administrator can add themselves.",
+        "audit": "Every added or removed member and every chat a member reads is written to the audit log."
       }
     },
     "contentAccess": {
@@ -9898,18 +9899,45 @@
     "backup": {
       "sensitivity": {
         "title": "Store the export like a key",
-        "body": "The export is not encrypted. It contains the encryption key for stored secrets, the JWT signing keys and the users' password hashes. Anyone who has the file can decrypt every stored secret and create valid sign-in tokens. Keep it where only administrators can read it, and delete copies you no longer need."
+        "body": "The export is not encrypted. It contains the encryption key for stored secrets, the JWT signing keys and the users' password hashes. Anyone who has the file can decrypt every stored secret and create valid sign-in tokens. Keep it where only administrators can read it, and delete copies you no longer need.",
+        "bodyWithoutKeys": "The file is not encrypted. Keep it where only administrators can read it, and delete copies you no longer need."
       },
       "importConfirm": {
         "title": "Replace all contents with \"{{name}}\"?",
-        "message": "Importing replaces everything in contents/ on this server: configuration, users and groups, keys, chats and uploaded data.",
+        "message": "Importing replaces what the file contains, for example configuration, users or keys. A backup from an earlier version contains everything: chats and uploaded data are replaced as well.",
         "file": "File: {{name}} ({{size}})",
         "preImportCopy": "Current contents are kept as a pre-import copy in contents/.backups (the last 3 are kept).",
         "signIn": "Users, passwords and keys come from the file: you may have to sign in again.",
         "typeHost": "To confirm, type this server's address",
         "action": "Import and replace"
       },
-      "description": "Export and import your platform configuration"
+      "description": "Export and import your platform configuration",
+      "sections": {
+        "title": "What goes into the backup",
+        "restoreNote": "Restoring a backup replaces only what is in it. Everything you leave out here stays on the server as it is.",
+        "configuration": {
+          "label": "Configuration",
+          "hint": "Settings, groups, apps, models, prompts, workflows, skills, pages and the look of the platform."
+        },
+        "users": {
+          "label": "User accounts",
+          "hint": "Names, groups and password hashes."
+        },
+        "keys": {
+          "label": "Keys",
+          "hint": "The encryption key and the sign-in keys. Without them, another server cannot read the stored passwords and API keys of this configuration."
+        },
+        "logs": {
+          "label": "Usage and logs",
+          "hint": "Usage figures, the audit log and the history of settings changes."
+        },
+        "content": {
+          "label": "Chats, files and other content",
+          "hint": "Everything people wrote or made: chats, runs, files, projects, personal apps and agents, ratings.",
+          "locked": "Only members of the Governance group can include this.",
+          "openGroup": "Open the group"
+        }
+      }
     },
     "credentials": {
       "usageUnknown": "Couldn't check which integrations use \"{{id}}\".",

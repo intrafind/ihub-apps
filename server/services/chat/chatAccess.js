@@ -18,23 +18,26 @@
  * mode configured right now. An admin switching `platform.runLog.identityMode`
  * would otherwise orphan every chat written before the switch.
  *
- * **The admin bypass is read-only.** It is documented and tested as a read
- * affordance — admins see every run — but the decision it returns used to be a
+ * **Governance reads, an admin does not.** The members of the governance group
+ * (`isGovernance`) may read a chat that is not theirs; admin rights alone open
+ * nothing here.
+ *
+ * **That bypass is read-only.** The decision it returns used to be a
  * single verb-less boolean, and every write path authorizes through the same
- * call. That meant an admin holding a chat id from a support ticket or a
+ * call. That meant an admin (who had the bypass then) holding a chat id from a support ticket or a
  * shared link could append a turn to someone else's conversation (stored with
  * no record of who actually sent it), rename it, or delete it and cascade its
  * ledger, with no audit entry anywhere. Callers now declare their intent and
  * a write by a non-owner is refused like any other.
  *
- * **An admin's read leaves an audit entry** (`run/adminReadAudit.js`) when it rests on
+ * **Such a read leaves an audit entry** (`run/adminReadAudit.js`) when it rests on
  * the bypass alone, written here so that no route can forget it. A caller that only
  * asks, and hands out nothing of the chat, says `audit: false`.
  *
  * @module services/chat/chatAccess
  */
 import { isAnonymousUser } from '../loop/runIdentity.js';
-import { isAdmin } from '../../utils/authorization.js';
+import { isGovernance } from '../../utils/authorization.js';
 import { resolveChatOwner } from './chatOwner.js';
 import { getChatRepository, isPersistableChatId } from './ChatRepository.js';
 import { auditAdminRead } from '../run/adminReadAudit.js';
@@ -127,14 +130,14 @@ async function isGrantedIdentityChat(chat, user) {
  * @param {import('./ChatRepository.js').ChatRepository} [options.repository] -
  *   Repository to read through; defaults to the process-wide one.
  * @param {'read'|'write'} [options.intent='read'] - What the caller is about to
- *   do. The admin bypass applies to `read` only; an admin acting on a chat
+ *   do. The governance bypass applies to `read` only; a member acting on a chat
  *   they do not own is refused a `write` exactly as any other non-owner is.
  * @param {boolean} [options.audit=true] - `false` for a caller that hands out nothing of
- *   the chat (another check, a status): an admin's read then leaves no audit entry.
- * @returns {Promise<{ok: true, chat: Object|null, viaAdmin?: boolean, viaProject?: boolean,
+ *   the chat (another check, a status): a governance read then leaves no audit entry.
+ * @returns {Promise<{ok: true, chat: Object|null, viaGovernance?: boolean, viaProject?: boolean,
  *   viaAgentAccess?: boolean}|{ok: false, status: 404}>}
  *   `chat` is null when nothing is stored for this id — storage is down, the
- *   id is not storable, or the chat is new. `viaAdmin` marks a decision
+ *   id is not storable, or the chat is new. `viaGovernance` marks a decision
  *   that rests on the bypass rather than on ownership, so a caller can skip
  *   the side effects that belong to the owner reading their own chat.
  */
@@ -150,7 +153,7 @@ export async function authorizeChat(
   const chat = await repository.getChat(chatId);
   if (!chat) return { ok: true, chat: null };
 
-  // Ownership first: an admin reading their own chat is its owner reading it,
+  // Ownership first: a governance member reading their own chat is its owner reading it,
   // with the owner's side effects (the unseen badge clears). The bypass only
   // marks a read that rests on it. An anonymous caller owns the chats of its
   // guest identity, and nothing at all without one.
@@ -159,14 +162,14 @@ export async function authorizeChat(
   if (isAnonymousUser(user)) return { ok: false, status: 404 };
   // A chat of an agent's own identity is readable by the users its admin named
   // in the agent's chat access (`viaAgentAccess`). Never a write: the chat
-  // speaks for the identity, not for them. Before the admin bypass: an admin
+  // speaks for the identity, not for them. Before the governance bypass: someone
   // named there reads it as a reader, who may answer and stop its runs.
   if (intent === 'read' && (await isGrantedIdentityChat(chat, user))) {
     return { ok: true, chat, viaAgentAccess: true };
   }
-  // An admin who is not the owner may read, never write — a write gets the
-  // same 404 as anyone else.
-  if (isAdmin(user) && intent === 'read') {
+  // Someone of the governance group may read, never write: a write gets the
+  // same 404 as anyone else. An admin without that membership is anyone else.
+  if (isGovernance(user) && intent === 'read') {
     if (audit) {
       await auditAdminRead({
         user,
@@ -175,7 +178,7 @@ export async function authorizeChat(
         alsoAllowed: () => isReadableInProject(chat, user)
       });
     }
-    return { ok: true, chat, viaAdmin: true };
+    return { ok: true, chat, viaGovernance: true };
   }
   // A chat inside a project is readable by the project's members (#1036,
   // spec 1 §6.4): the project page lists them, and a member opens another's

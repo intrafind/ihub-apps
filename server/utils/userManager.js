@@ -10,7 +10,8 @@ import { withFileLock } from './fileLock.js';
 import configStore from '../services/config/ConfigStore.js';
 import configCache from '../configCache.js';
 import { announceConfigChange } from '../configSync.js';
-import { mapExternalGroups } from './authorization.js';
+import { hasAdminAccess, mapExternalGroups } from './authorization.js';
+import { GOVERNANCE_GROUP_ID } from '../../shared/governance.js';
 import { manualOnlyGroups } from './sessionGroups.js';
 import logger from './logger.js';
 import { ensureFirstUserIsAdmin } from './adminRescue.js';
@@ -769,6 +770,55 @@ export async function forgetGroupInSnapshots(groupId, usersFilePath) {
 }
 
 /**
+ * Decide once whether an external user was an admin when the governance group arrived.
+ *
+ * Migration V291 put every admin it could name into that group. It could not name an
+ * external user whose admin group comes from the identity provider and whose last sign-in
+ * was not remembered, and marked the record instead (`governancePending`). The first
+ * sign-in after the update answers it: an admin becomes a member, and the mark goes
+ * either way.
+ *
+ * @param {Object} persistedUser - The user's record, as the sign-in left it
+ * @param {string[]} grantedGroups - The groups this sign-in grants
+ * @param {string} usersFilePath
+ * @param {{complete: boolean}} options - `complete: false` for a group list the provider
+ *   cut short: without an admin group in it the question stays open
+ * @returns {Promise<boolean>} Whether the user became a member
+ */
+async function settleGovernancePending(persistedUser, grantedGroups, usersFilePath, { complete }) {
+  if (persistedUser.governancePending !== true) return false;
+  const admin = hasAdminAccess(grantedGroups);
+  if (!admin && !complete) return false;
+  let joined = false;
+  await updateUsersFile(usersFilePath, usersConfig => {
+    // Runs again when another writer was faster.
+    joined = false;
+    const users = usersConfig.users || {};
+    const record = Object.hasOwn(users, persistedUser.id) ? users[persistedUser.id] : null;
+    if (record?.governancePending !== true) return false;
+    delete record.governancePending;
+    const groups = Array.isArray(record.internalGroups) ? record.internalGroups : [];
+    if (admin && !groups.includes(GOVERNANCE_GROUP_ID)) {
+      record.internalGroups = [...groups, GOVERNANCE_GROUP_ID];
+      joined = true;
+    }
+    return true;
+  });
+  if (joined) {
+    // Loaded here: the audit log is not needed by the many callers of this module.
+    const { logAudit } = await import('../services/AuditLogService.js');
+    logAudit({
+      req: { user: { id: 'system', username: 'system' } },
+      action: 'update',
+      resource: 'governance',
+      resourceId: GOVERNANCE_GROUP_ID,
+      summary: `May now read other people's chats (Governance), as an admin from before the update: ${persistedUser.username || persistedUser.id}`
+    });
+  }
+  return joined;
+}
+
+/**
  * {@link rememberGrantedGroups} for a sign-in: a failure is logged and never
  * stops the sign-in, since the snapshot only serves background jobs.
  */
@@ -922,7 +972,14 @@ export async function validateAndPersistExternalUser(externalUser, platformConfi
 
     // Include automatic internal groups (authenticated, provider defaults) + manual internal groups
     const automaticInternalGroups = externalUser.groups || []; // These include authenticated, provider defaults
-    const manualInternalGroups = persistedUser.internalGroups || []; // Manual groups from users.json
+    const manualInternalGroups = [...(persistedUser.internalGroups || [])]; // Manual groups from users.json
+    const joinedGovernance = await settleGovernancePending(
+      persistedUser,
+      [...mappedExternalGroups, ...automaticInternalGroups, ...manualInternalGroups],
+      usersFilePath,
+      { complete: externalUser.groupsIncomplete !== true }
+    );
+    if (joinedGovernance) manualInternalGroups.push(GOVERNANCE_GROUP_ID);
 
     // Merge all three: mapped external + automatic internal + manual internal
     const allGroups = new Set();

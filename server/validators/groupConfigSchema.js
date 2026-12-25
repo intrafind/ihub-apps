@@ -51,7 +51,10 @@ export const groupConfigSchema = z
         // implies it (utils/authorization.js).
         publishAgents: z.boolean().prefault(false),
         // May share the agents they own with other users or groups (feature `agents`).
-        agentSharing: z.boolean().prefault(false)
+        agentSharing: z.boolean().prefault(false),
+        // May read other people's chats and runs. Only the group `chat-governance`
+        // holds it (shared/governance.js); on any other group it has no effect.
+        governance: z.boolean().optional()
       })
       .prefault({}),
     mappings: z.array(z.string()).prefault([]),

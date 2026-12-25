@@ -242,7 +242,7 @@ function collectionStubPermissions(project, user, { isAdmin = false } = {}) {
     canShare: false,
     canDelete: true,
     canTransfer: false,
-    readsAllChats: true,
+    readsAllChats: isOwner,
     canHoldChats: isOwner,
     isOwner,
     role: isOwner ? 'owner' : 'admin',
@@ -347,9 +347,9 @@ export function projectPermissions(
     canShare: canEdit,
     canDelete: isOwner || isAdmin,
     canTransfer: isOwner || isAdmin,
-    // Someone who only took the project from the catalog is no member: the
-    // members' chats stay among the members.
-    readsAllChats: role !== 'catalog',
+    // Someone who only took the project from the catalog is no member, and neither
+    // is an admin nobody added: the members' chats stay among the members.
+    readsAllChats: isOwner || (role !== null && role !== 'catalog'),
     // Someone who only took the project from the catalog holds chats inside it
     // too, but theirs are private to them: the chat records it
     // (`projectPrivate`) and the members never read it (`readsAllChats`).
