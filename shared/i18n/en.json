@@ -11594,6 +11594,18 @@
           "hold": "Nothing of a flagged answer is ever shown. People wait for the check, about as long as it takes."
         },
         "timingAlwaysHold": "Where shown text cannot be taken back (the API, voice mode, scheduled tasks), the answer always waits."
+      },
+      "rule": {
+        "show": "Show the rule",
+        "copy": "Copy as own pattern",
+        "tooLong": "Too long to copy: an own pattern has at most {{max}} characters.",
+        "check": {
+          "checksum": "Beyond this regex, a match counts only when its check digit is right. A copy does not check it.",
+          "context": "Beyond this regex, a match counts only right after a word that names it, such as \"PLZ\" or \"Steuernummer\". A copy does not check it.",
+          "length": "Beyond this regex, the number of digits must fit a phone number, and dates are left out. A copy does not check it.",
+          "range": "Beyond this regex, each part must be in range (0 to 255 for IPv4). A copy does not check it.",
+          "form": "The regex is the whole rule."
+        }
       }
     },
     "agents": {

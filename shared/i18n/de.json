@@ -12151,6 +12151,18 @@
           "hold": "Von einer markierten Antwort wird nie etwas gezeigt. Personen warten auf die Prüfung, so lange sie dauert."
         },
         "timingAlwaysHold": "Wo gezeigter Text nicht zurückgenommen werden kann (API, Sprachmodus, geplante Aufgaben), wartet die Antwort immer."
+      },
+      "rule": {
+        "show": "Regel anzeigen",
+        "copy": "Als eigenes Muster kopieren",
+        "tooLong": "Zu lang zum Kopieren: Ein eigenes Muster hat höchstens {{max}} Zeichen.",
+        "check": {
+          "checksum": "Über diesen regulären Ausdruck hinaus zählt ein Treffer nur mit richtiger Prüfziffer. Eine Kopie prüft sie nicht.",
+          "context": "Über diesen regulären Ausdruck hinaus zählt ein Treffer nur direkt nach einem Wort, das ihn benennt, etwa „PLZ“ oder „Steuernummer“. Eine Kopie prüft das nicht.",
+          "length": "Über diesen regulären Ausdruck hinaus muss die Zahl der Ziffern zu einer Telefonnummer passen, und Datumsangaben zählen nicht. Eine Kopie prüft das nicht.",
+          "range": "Über diesen regulären Ausdruck hinaus muss jeder Teil im gültigen Bereich liegen (0 bis 255 bei IPv4). Eine Kopie prüft das nicht.",
+          "form": "Der reguläre Ausdruck ist die ganze Regel."
+        }
       }
     },
     "agents": {

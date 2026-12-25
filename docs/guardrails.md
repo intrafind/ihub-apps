@@ -87,6 +87,11 @@ an order number that only looks like a tax ID is not reported.
 | `providerKey` | API keys of common AI and cloud providers | Prefix and length |
 | `privateKey` | The first line of a private key | Form only |
 
+To see what a pattern looks for, select **Show the rule** under it in the guardrail. It shows the
+regular expression and what is checked beyond it. **Copy as own pattern** adds that expression as
+a pattern of the guardrail, where you can change it. The copy keeps only the expression, not the
+check digit or the word before it. The rule of API keys is too long to copy.
+
 New installations have all of them in the **Personal data** guardrail, except commercial register
 numbers and postal codes: tick those when you need them. Guardrails you made before keep their list
 of patterns. To add the new ones, open the guardrail and tick them.

@@ -475,14 +475,21 @@ const PRIVATE_KEY = /-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVA
 /**
  * The built-in patterns, by kind.
  *
- * @type {Readonly<Record<string, {maxMatchLength: number, scan: (text: string) => Array<{start: number, end: number}>}>>}
+ * `rule` shows admins what a pattern looks for, so they can copy it into a
+ * pattern of their own (Admin → Guardrails): the candidate regex, and what is
+ * checked beyond it (`checksum`, `context` words before it, number `length`,
+ * `range` of the parts, or the `form` alone). A copy keeps only the regex.
+ *
+ * @type {Readonly<Record<string, {rule: {pattern: string, check: string}, maxMatchLength: number, scan: (text: string) => Array<{start: number, end: number}>}>>}
  */
 export const BUILTIN_PATTERNS = Object.freeze({
   email: {
+    rule: { pattern: EMAIL.source, check: 'form' },
     maxMatchLength: 254,
     scan: text => scanWith(EMAIL, text)
   },
   phone: {
+    rule: { pattern: PHONE.source, check: 'length' },
     maxMatchLength: 30,
     scan: text =>
       scanWith(PHONE, text, match => {
@@ -504,6 +511,7 @@ export const BUILTIN_PATTERNS = Object.freeze({
       })
   },
   iban: {
+    rule: { pattern: IBAN.source, check: 'checksum' },
     maxMatchLength: 42,
     scan: text =>
       scanWith(IBAN, text, match => {
@@ -526,6 +534,7 @@ export const BUILTIN_PATTERNS = Object.freeze({
       })
   },
   creditCard: {
+    rule: { pattern: CARD.source, check: 'checksum' },
     maxMatchLength: 23,
     scan: text =>
       scanWith(CARD, text, match => {
@@ -547,22 +556,27 @@ export const BUILTIN_PATTERNS = Object.freeze({
       })
   },
   deTaxId: {
+    rule: { pattern: DE_TAX_ID.source, check: 'checksum' },
     maxMatchLength: 14,
     scan: text => scanWith(DE_TAX_ID, text, match => deTaxIdValid(match[0].replace(/ /g, '')))
   },
   deSocialSecurity: {
+    rule: { pattern: DE_SOCIAL_SECURITY.source, check: 'checksum' },
     maxMatchLength: 15,
     scan: text => scanWith(DE_SOCIAL_SECURITY, text, match => deSocialSecurityValid(match[0]))
   },
   deHealthInsurance: {
+    rule: { pattern: DE_HEALTH_INSURANCE.source, check: 'checksum' },
     maxMatchLength: 10,
     scan: text => scanWith(DE_HEALTH_INSURANCE, text, match => deHealthInsuranceValid(match[0]))
   },
   deVatId: {
+    rule: { pattern: DE_VAT_ID.source, check: 'checksum' },
     maxMatchLength: 14,
     scan: text => scanWith(DE_VAT_ID, text, match => deVatIdValid(match[0]))
   },
   deIdCard: {
+    rule: { pattern: DE_ID_CARD.source, check: 'checksum' },
     maxMatchLength: 10,
     scan: text =>
       scanWith(DE_ID_CARD, text, match => {
@@ -575,23 +589,28 @@ export const BUILTIN_PATTERNS = Object.freeze({
       })
   },
   deTaxNumber: {
+    rule: { pattern: DE_TAX_NUMBER.source, check: 'context' },
     maxMatchLength: 15,
     scan: text => scanWith(DE_TAX_NUMBER, text, match => namedBefore(match, TAX_NUMBER_CONTEXT))
   },
   deLicensePlate: {
+    rule: { pattern: DE_LICENSE_PLATE.source, check: 'context' },
     maxMatchLength: 14,
     scan: text =>
       scanWith(DE_LICENSE_PLATE, text, match => namedBefore(match, LICENSE_PLATE_CONTEXT))
   },
   deCommercialRegister: {
+    rule: { pattern: DE_COMMERCIAL_REGISTER.source, check: 'form' },
     maxMatchLength: 11,
     scan: text => scanWith(DE_COMMERCIAL_REGISTER, text)
   },
   dePostalCode: {
+    rule: { pattern: DE_POSTAL_CODE.source, check: 'context' },
     maxMatchLength: 5,
     scan: text => scanWith(DE_POSTAL_CODE, text, match => namedBefore(match, POSTAL_CODE_CONTEXT))
   },
   ipAddress: {
+    rule: { pattern: IP_ADDRESS.source, check: 'range' },
     maxMatchLength: 39,
     scan: text =>
       scanWith(IP_ADDRESS, text, match =>
@@ -599,10 +618,12 @@ export const BUILTIN_PATTERNS = Object.freeze({
       )
   },
   macAddress: {
+    rule: { pattern: MAC_ADDRESS.source, check: 'form' },
     maxMatchLength: 17,
     scan: text => scanWith(MAC_ADDRESS, text)
   },
   cryptoWallet: {
+    rule: { pattern: CRYPTO_WALLET.source, check: 'checksum' },
     maxMatchLength: 90,
     scan: text =>
       scanWith(CRYPTO_WALLET, text, match =>
@@ -610,10 +631,12 @@ export const BUILTIN_PATTERNS = Object.freeze({
       )
   },
   providerKey: {
+    rule: { pattern: PROVIDER_KEY.source, check: 'form' },
     maxMatchLength: 220,
     scan: text => scanWith(PROVIDER_KEY, text)
   },
   privateKey: {
+    rule: { pattern: PRIVATE_KEY.source, check: 'form' },
     maxMatchLength: 48,
     scan: text => scanWith(PRIVATE_KEY, text)
   }

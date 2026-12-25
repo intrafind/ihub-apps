@@ -97,5 +97,20 @@ defineWalkthrough({
       description:
         'The social security, health insurance, VAT and passport numbers are marked with their kind. The order number looks like a health insurance number, but its check digit is wrong, so it is not marked. The passport number has no check digit and counts because the word "passport" stands right before it.'
     });
+
+    // 3 · Each built-in pattern shows its rule, and can be copied to change it.
+    const rule = page.getByTestId('guardrail-rule-deTaxNumber');
+    await rule.scrollIntoViewIfNeeded();
+    await d.step(3, 'Show a rule and copy it as an own pattern');
+    await d.click(rule.locator('summary'));
+    await expect(rule.getByRole('button', { name: t('admin.guardrails.rule.copy') })).toBeVisible();
+    await d.click(rule.getByRole('button', { name: t('admin.guardrails.rule.copy') }));
+    await d.point(rule);
+    await d.shot({
+      slug: '03-rule',
+      title: 'The rule of a built-in pattern',
+      description:
+        'Show the rule opens the regex of the pattern and says what is checked beyond it, here the word before a tax number. Copy as own pattern adds the regex as a pattern of this guardrail, to change it there; the copy keeps only the regex.'
+    });
   }
 });
