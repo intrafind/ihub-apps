@@ -431,11 +431,16 @@ describe('lesson check: a proposal', () => {
     assert.equal(stored.check.better, 2);
     assert.equal(stored.check.text, lesson.text);
     assert.equal(llm.calls.length, 6, 'two answers and a grade per run');
-    assert.deepEqual(
-      llm.calls.map(call => call.contentLevel ?? '-').sort(),
-      ['-', '-', '-', 'confidential', 'confidential', 'confidential'],
-      "every call about a run carries its chat's level, so an uncleared model refuses it"
-    );
+    // Each call is about one run: its level must be that run's own.
+    const runOf = call => (call.messages[1].content.includes('Report please') ? 'c-1' : 'c-2');
+    for (const call of llm.calls) {
+      assert.equal(
+        call.contentLevel ?? null,
+        runOf(call) === 'c-1' ? 'confidential' : null,
+        "every call about a run carries its chat's level, so an uncleared model refuses it"
+      );
+    }
+    assert.equal(llm.calls.filter(call => runOf(call) === 'c-1').length, 3);
     assert.equal(stored.check.proposedAt, lesson.proposedAt || null);
     for (const call of llm.calls) {
       assert.equal(call.options.user.id, ADA.id, "on the owner's quota");
