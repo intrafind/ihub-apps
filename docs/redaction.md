@@ -43,14 +43,21 @@ This is a preview feature. It is off until you switch it on. It takes PDF files,
 - The redacted PDF has a picture of each page and nothing else: no text, links, form fields,
   comments or attachments are left. The pages keep their size. People can no longer select or
   search text in it.
-- iHub checks the result twice: every hidden character must be black in the picture, and the
-  redacted values must not be readable in it.
+- iHub checks the result before anyone can download it. Each redacted character must have a place
+  on the page, that place must show the character's ink, and it must be black in the result. The
+  redacted values must also not be readable in the result's text. If one check fails, nobody gets
+  the file.
+- On a phone or tablet, a swipe scrolls through the pages. To draw a box with a finger, people tap
+  **Draw boxes with your finger** first.
+- A very long scan at a high resolution can be too large to keep. The page then says so. People
+  upload fewer pages, or an admin lowers **Resolution of redacted PDF pages** for the app.
 - With **Labels**, the label is written in white inside the black box.
 - Values of form fields and comments are searched like the rest of the page.
-- **Scanned pages** have no text of their own. iHub reads them with text recognition, in English
-  and German, and searches them like other pages. Text recognition can misread letters, so the
-  review names these pages and asks people to check them. People draw boxes over anything that
-  was missed. A page where recognition finds no text, such as a photo, is named too.
+- **Scanned pages** have their text in a picture. This includes a scan with a few words printed on
+  it, such as a fax header or a page number. iHub reads them with text recognition, in English and
+  German, and searches them like other pages. Text recognition can misread letters, so the review
+  names these pages and asks people to check them. People draw boxes over anything that was missed.
+  A page where recognition finds no text, such as a photo, is named too.
 - **Signed PDFs** lose their signature, because any change breaks it. The review says so.
 - PDFs protected by a password are refused. People remove the password and upload the file again.
 

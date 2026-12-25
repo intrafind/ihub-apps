@@ -17524,7 +17524,8 @@
     "REVIEW_CONFLICT": "Die Freigabeanfrage hat sich inzwischen geändert. Versuchen Sie es erneut.",
     "REVIEW_OWN_REQUEST": "Über Ihre eigene Freigabeanfrage muss jemand anderes entscheiden.",
     "REVIEW_UNAVAILABLE": "Für diese Nachricht können Sie keine Freigabe anfragen.",
-    "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben."
+    "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben.",
+    "REDACTION_RESULT_TOO_LARGE": "Das geschwärzte PDF wäre zu groß, um es zu behalten. Laden Sie weniger Seiten hoch, oder bitten Sie Ihren Administrator, die Auflösung des Ergebnisses zu senken."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -19352,8 +19353,8 @@
     "untickMark": "„{{text}}“ behalten",
     "tickMark": "„{{text}}“ schwärzen",
     "warnings": {
-      "scannedPages_one": "Seite {{pages}} hat keinen lesbaren Text und wurde daher nicht durchsucht. Vermutlich ist sie gescannt: Zeichnen Sie Bereiche über alles, was verborgen werden muss.",
-      "scannedPages_other": "Die Seiten {{pages}} haben keinen lesbaren Text und wurden daher nicht durchsucht. Vermutlich sind sie gescannt: Zeichnen Sie Bereiche über alles, was verborgen werden muss.",
+      "scannedPages_one": "Seite {{pages}} besteht vor allem aus einem Bild, daher konnte ihr Text nicht durchsucht werden. Vermutlich ist sie gescannt: Zeichnen Sie Bereiche über alles, was verborgen werden muss.",
+      "scannedPages_other": "Die Seiten {{pages}} bestehen vor allem aus Bildern, daher konnte ihr Text nicht durchsucht werden. Vermutlich sind sie gescannt: Zeichnen Sie Bereiche über alles, was verborgen werden muss.",
       "signatureRemoved": "Das Dokument ist digital signiert. Die geschwärzte Kopie hat keine Signatur, weil jede Änderung sie ungültig macht.",
       "trackedChangesAccepted": "Das Dokument hatte nachverfolgte Änderungen. Sie wurden angenommen, gelöschter Text ist also nicht in der geschwärzten Kopie.",
       "embeddedRemoved": "Das Dokument enthielt eingebettete Objekte, etwa eine Tabelle. Sie wurden entfernt, weil sie nicht geprüft werden können.",
@@ -19365,6 +19366,8 @@
       "labels": "Jede Stelle wird ein schwarzer Balken mit einer Bezeichnung wie NAME_1. Sie erhalten einmalig eine Tabelle, die die Bezeichnungen zurückführt."
     },
     "cancelAndDelete": "Abbrechen und löschen",
+    "touchDrawOff": "Bereiche mit dem Finger zeichnen",
+    "touchDrawOn": "Zeichnen beenden",
     "outputHintsDocx": {
       "blackOut": "Jede Stelle wird zu {{mark}}, jedes angehakte Bild zu einem grauen Kasten. Namen von Autoren und Dokumenteigenschaften werden entfernt.",
       "labels": "Jeder Wert wird zu einem Platzhalter wie NAME_1, jedes angehakte Bild zu einem grauen Kasten. Sie erhalten einmalig eine Tabelle, die die Platzhalter zuordnet."

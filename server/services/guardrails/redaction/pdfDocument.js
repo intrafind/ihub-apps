@@ -36,16 +36,30 @@ const BOX_GRID = 60000;
 const NO_BOX = 0xffff;
 /** A page with fewer characters than this has no text layer worth reading (a scan). */
 const SCANNED_BELOW = 3;
+/**
+ * A page whose pictures cover at least this share of it, and that has fewer
+ * characters than `STAMPED_BELOW`, is a scan with a few words stamped on it
+ * (a fax header, a page number, a filing stamp): its text is in the picture.
+ */
+const PICTURE_PAGE = 0.6;
+const STAMPED_BELOW = 200;
 
-/** Whether a page has (almost) no text of its own: probably a scan. */
-export function isScannedPage(page) {
-  return page.text.replace(/\s/gu, '').length < SCANNED_BELOW;
+/**
+ * Whether a page's text is mostly in pictures, so the search cannot see it.
+ * A page whose text was read with text recognition is not: its text is now
+ * the text of the picture.
+ */
+export function isScannedPage({ text, imageShare = 0, ocr = false }) {
+  if (ocr) return false;
+  const visible = text.replace(/\s/gu, '').length;
+  return visible < SCANNED_BELOW || (imageShare >= PICTURE_PAGE && visible < STAMPED_BELOW);
 }
 
 /**
  * Join the pages of a layout into one text.
  *
- * @param {{pages: Array<{width: number, height: number, text: string, boxes: Array<number[]|null>}>}} layout
+ * @param {{pages: Array<{width: number, height: number, text: string, boxes: Array<number[]|null>,
+ *   imageShare?: number}>}} layout
  * @returns {{text: string, pages: Array<{width: number, height: number, start: number, end: number, scanned: boolean}>, boxes: Uint16Array}}
  *   `boxes`: four corners per offset of `text`, `NO_BOX` where there is none
  */
@@ -144,6 +158,30 @@ export function boxesOfRange(doc, start, end) {
   return byPage;
 }
 
+/**
+ * The boxes of the characters from `start` to `end` that are not spaces, by
+ * page, and how many such characters have no box at all. A character without
+ * a box cannot be painted over, so the check of the result counts it.
+ *
+ * @returns {{byPage: Map<number, number[][]>, missing: number}}
+ */
+export function inkOfRange(doc, text, start, end) {
+  const byPage = new Map();
+  let missing = 0;
+  for (let offset = start; offset < end; offset += 1) {
+    if (/\s/u.test(text[offset] ?? ' ')) continue;
+    const box = boxAt(doc.boxes, offset);
+    if (!box) {
+      missing += 1;
+      continue;
+    }
+    const page = pageIndexAt(doc.pages, offset);
+    if (!byPage.has(page)) byPage.set(page, []);
+    byPage.get(page).push(box);
+  }
+  return { byPage, missing };
+}
+
 /** Whether a character continues a line box: it overlaps it in height and is near it. */
 function sameLine(rect, box) {
   const overlap = Math.min(rect[3], box[3]) - Math.max(rect[1], box[1]);
@@ -163,7 +201,7 @@ function sameLine(rect, box) {
  *
  * @param {Array<{width: number, height: number, pageWidth: number, pageHeight: number,
  *   pixels: Uint8Array, labels?: Array<{text: string, box: number[]}>}>} drawn
- *   `pixels`: deflated RGB rows, as `drawRedactedPage` gives them
+ *   `pixels`: deflated rows, as `drawRedactedPage` gives them (grey when `gray`)
  * @returns {Promise<Buffer>}
  */
 export async function buildRedactedPdf(drawn) {
@@ -180,7 +218,7 @@ export async function buildRedactedPdf(drawn) {
         Subtype: 'Image',
         Width: page.width,
         Height: page.height,
-        ColorSpace: 'DeviceRGB',
+        ColorSpace: page.gray ? 'DeviceGray' : 'DeviceRGB',
         BitsPerComponent: 8,
         Filter: 'FlateDecode',
         Length: PDFNumber.of(page.pixels.byteLength)

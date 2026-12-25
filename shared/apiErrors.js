@@ -144,6 +144,7 @@ export const REDACTION_ERROR_CODES = Object.freeze({
   REDACTION_ENGINE_UNAVAILABLE: 503,
   /** The check of the result found a redacted value still in it; the result was deleted. */
   REDACTION_VERIFY_FAILED: 500,
+  REDACTION_RESULT_TOO_LARGE: 413,
   /** The person has a job running already. */
   REDACTION_LIMIT_REACHED: 429
 });

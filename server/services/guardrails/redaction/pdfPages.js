@@ -191,6 +191,7 @@ function readPage(m, doc, index, rect) {
   const size = sizeOf(m, page);
   const textPage = m._FPDFText_LoadPage(page);
   const project = projector(m, page, size);
+  const imageShare = Math.round(imageShareOf(m, page, size) * 1000) / 1000;
   let text = '';
   const boxes = [];
   try {
@@ -218,7 +219,36 @@ function readPage(m, doc, index, rect) {
     if (textPage) m._FPDFText_ClosePage(textPage);
     m._FPDF_ClosePage(page);
   }
-  return { width: size.width, height: size.height, text, boxes };
+  return { width: size.width, height: size.height, text, boxes, imageShare };
+}
+
+/** pdfium's type of an image object on a page. */
+const FPDF_PAGEOBJ_IMAGE = 3;
+
+/**
+ * How much of a page its pictures cover, from 0 to 1: the area of every
+ * image object's bounds, added up. A scan has one picture over the whole
+ * page, even when a scanner or a filing system stamped a few words of text
+ * on it.
+ */
+function imageShareOf(m, page, size) {
+  const area = size.width * size.height;
+  if (!(area > 0) || !m._FPDFPage_CountObjects) return 0;
+  const bounds = m._malloc(16);
+  let covered = 0;
+  try {
+    const count = m._FPDFPage_CountObjects(page);
+    for (let i = 0; i < count; i += 1) {
+      const object = m._FPDFPage_GetObject(page, i);
+      if (!object || m._FPDFPageObj_GetType(object) !== FPDF_PAGEOBJ_IMAGE) continue;
+      if (!m._FPDFPageObj_GetBounds(object, bounds, bounds + 4, bounds + 8, bounds + 12)) continue;
+      const [left, bottom, right, top] = m.HEAPF32.subarray(bounds >> 2, (bounds >> 2) + 4);
+      covered += Math.max(0, right - left) * Math.max(0, top - bottom);
+    }
+  } finally {
+    m._free(bounds);
+  }
+  return Math.min(1, covered / area);
 }
 
 /**
@@ -255,6 +285,35 @@ function pixelBox(box, width, height, pad = 0) {
   return { x0, y0, x1, y1 };
 }
 
+/**
+ * Pixels from pdfium's BGRx rows to tight rows: grey (one byte a pixel) when
+ * no pixel has a colour, which is a third of the size, else RGB.
+ */
+function pixelsOf(drawn) {
+  const { m, width, height, stride, pointer } = drawn;
+  const source = m.HEAPU8.subarray(pointer, pointer + stride * height);
+  for (let y = 0; y < height; y += 1) {
+    let from = y * stride;
+    for (let x = 0; x < width; x += 1) {
+      if (source[from] !== source[from + 1] || source[from + 1] !== source[from + 2]) {
+        return { gray: false, raw: rgbOf(drawn) };
+      }
+      from += 4;
+    }
+  }
+  const gray = Buffer.alloc(width * height);
+  for (let y = 0; y < height; y += 1) {
+    let from = y * stride;
+    let to = y * width;
+    for (let x = 0; x < width; x += 1) {
+      gray[to] = source[from];
+      from += 4;
+      to += 1;
+    }
+  }
+  return { gray: true, raw: gray };
+}
+
 /** Pixels from pdfium's BGRx rows to tight RGB rows. */
 function rgbOf({ m, width, height, stride, pointer }) {
   const source = m.HEAPU8.subarray(pointer, pointer + stride * height);
@@ -273,21 +332,31 @@ function rgbOf({ m, width, height, stride, pointer }) {
   return rgb;
 }
 
+/** A pixel lighter than this in every channel counts as paper, not ink. */
+const PAPER = 0xf0;
+
 /**
  * Draw one page with black boxes burned in.
  *
  * `cover` are the boxes to paint black (findings, grown a little); `hidden`
- * are the boxes of every character that must not be seen. After painting,
- * each pixel of each `hidden` box is read back: one that is not black makes
- * `uncovered` count it, and the caller fails the job.
+ * are the boxes of every character that must not be seen; `inked` are the
+ * boxes of the hidden characters that are not spaces.
+ *
+ * Two checks, and the caller fails the job when either counts anything:
+ * - Before painting, each `inked` box must hold some ink of the page as
+ *   drawn. A box over blank paper is not where its character is drawn, so
+ *   the character would stay visible somewhere else (`blank`).
+ * - After painting, each pixel of each `hidden` box must be black
+ *   (`uncovered`).
  *
  * @param {Uint8Array} bytes
- * @param {{page: number, dpi: number, cover: number[][], hidden: number[][], pad?: number}} request
- *   `page` from 0
+ * @param {{page: number, dpi: number, cover: number[][], hidden: number[][],
+ *   inked?: number[][], pad?: number}} request - `page` from 0
  * @returns {Promise<{width: number, height: number, pageWidth: number, pageHeight: number,
- *   pixels: Uint8Array, uncovered: number}>} `pixels`: the RGB rows, deflated
+ *   pixels: Uint8Array, gray: boolean, uncovered: number, blank: number}>}
+ *   `pixels`: the rows, deflated; grey when `gray`, else RGB
  */
-export async function drawRedactedPage(bytes, { page, dpi, cover, hidden, pad = 2 }) {
+export async function drawRedactedPage(bytes, { page, dpi, cover, hidden, inked = [], pad = 2 }) {
   return withDocument(bytes, (m, doc) =>
     withBitmap(
       m,
@@ -299,13 +368,28 @@ export async function drawRedactedPage(bytes, { page, dpi, cover, hidden, pad = 
       }),
       drawn => {
         const { width, height, bitmap, stride, pointer, size } = drawn;
+        const pixels = m.HEAPU8.subarray(pointer, pointer + stride * height);
+        let blank = 0;
+        for (const box of inked) {
+          const { x0, y0, x1, y1 } = pixelBox(box, width, height);
+          let ink = false;
+          for (let y = y0; y < y1 && !ink; y += 1) {
+            for (let x = x0; x < x1; x += 1) {
+              const at = y * stride + x * 4;
+              if (pixels[at] < PAPER || pixels[at + 1] < PAPER || pixels[at + 2] < PAPER) {
+                ink = true;
+                break;
+              }
+            }
+          }
+          if (!ink) blank += 1;
+        }
         for (const box of cover) {
           const { x0, y0, x1, y1 } = pixelBox(box, width, height, pad);
           if (x1 > x0 && y1 > y0) {
             m._FPDFBitmap_FillRect(bitmap, x0, y0, x1 - x0, y1 - y0, 0xff000000);
           }
         }
-        const pixels = m.HEAPU8.subarray(pointer, pointer + stride * height);
         let uncovered = 0;
         for (const box of hidden) {
           const { x0, y0, x1, y1 } = pixelBox(box, width, height);
@@ -321,13 +405,16 @@ export async function drawRedactedPage(bytes, { page, dpi, cover, hidden, pad = 
           }
           if (!black) uncovered += 1;
         }
+        const { gray, raw } = pixelsOf(drawn);
         return {
           width,
           height,
           pageWidth: size.width,
           pageHeight: size.height,
-          pixels: deflateSync(rgbOf(drawn)),
-          uncovered
+          pixels: deflateSync(raw),
+          gray,
+          uncovered,
+          blank
         };
       }
     )
