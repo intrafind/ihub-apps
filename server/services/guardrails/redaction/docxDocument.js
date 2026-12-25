@@ -12,8 +12,12 @@
  * Before the file is read, and again before it is written, it is cleaned the
  * same way: tracked changes are accepted (deleted text is dropped, so it can
  * never come back), embedded objects are removed, and the names of authors
- * and the document properties are emptied. Pictures are listed; a ticked one
- * is replaced by a grey picture shown at the same size.
+ * and the document properties are emptied. The preview picture of the first
+ * page, the custom XML data store (which bound content controls fill
+ * themselves from when Word opens the file) and the path of the attached
+ * template go too. Pictures are listed; a ticked one is replaced by a grey
+ * picture shown at the same size, with every image it showed (an SVG
+ * version, the original kept for an effect) and its name and alt text.
  *
  * @module services/guardrails/redaction/docxDocument
  */
@@ -37,7 +41,7 @@ const TEXT_PARTS = [
 const XML_PART = /^(word|docProps|customXml)\/.*\.xml$/;
 
 /** Elements that hold text of a tracked deletion or a moved-away range: dropped. */
-const DROPPED = ['w:del', 'w:moveFrom', 'w:object'];
+const DROPPED = ['w:del', 'w:moveFrom', 'w:object', 'c:externalData'];
 
 /** Elements of a tracked insertion: their content stays, the wrapper goes. */
 const UNWRAPPED = ['w:ins', 'w:moveTo'];
@@ -167,7 +171,7 @@ export async function openDocx(bytes) {
     const doc = parseXml(await entry.async('string'));
     for (const tag of DROPPED) {
       for (const node of elements(doc, tag)) {
-        if (tag === 'w:object') removed.objects += 1;
+        if (tag === 'w:object' || tag === 'c:externalData') removed.objects += 1;
         else removed.revisions += 1;
         removeElement(node);
       }
@@ -179,6 +183,11 @@ export async function openDocx(bytes) {
       }
     }
     for (const tag of CHANGE_RECORDS) for (const node of elements(doc, tag)) removeElement(node);
+    // A bound content control would refill itself from the data store; the
+    // attached template names a path, often with the author's account in it.
+    for (const tag of ['w:dataBinding', 'w:attachedTemplate']) {
+      for (const node of elements(doc, tag)) removeElement(node);
+    }
     for (const attribute of PERSON_ATTRIBUTES) {
       for (const node of elements(doc, '*')) {
         if (node.hasAttribute(attribute)) node.setAttribute(attribute, '');
@@ -200,6 +209,19 @@ function cleanProperties(zip, parts) {
   const app = parts.get('docProps/app.xml');
   if (app) {
     for (const tag of APP_PROPERTIES) for (const node of elements(app, tag)) node.textContent = '';
+    // Word writes the title here a second time.
+    for (const list of elements(app, 'TitlesOfParts')) {
+      for (const node of elements(list, 'vt:lpstr')) node.textContent = '';
+    }
+  }
+  // The preview of the first page (Word for Mac, "Save preview picture",
+  // templates) shows the text as it was; the custom XML data store holds
+  // the values bound content controls show, and SharePoint columns.
+  for (const name of Object.keys(zip.files)) {
+    if (/^docProps\/thumbnail\./i.test(name) || name.startsWith('customXml/')) {
+      parts.delete(name);
+      zip.remove(name);
+    }
   }
   // Custom properties are free text and names: the part goes.
   if (parts.has('docProps/custom.xml')) {
@@ -318,12 +340,19 @@ function pictureNodesOf(doc) {
   );
 }
 
-/** The relationship ids a picture element shows (`a:blip r:embed`, `v:imagedata r:id`). */
+/**
+ * The relationship ids a picture element shows: `a:blip r:embed`, and the
+ * other images of the same picture Word keeps in the blip's extensions (an
+ * SVG version, `asvg:svgBlip`; the original under an effect, `a14:imgLayer`),
+ * and `v:imagedata r:id`.
+ */
 function imageRefsOf(node) {
   const refs = [];
-  for (const blip of elements(node, 'a:blip')) {
-    const id = blip.getAttribute('r:embed') || blip.getAttributeNS(NS_R, 'embed');
-    if (id) refs.push({ node: blip, attribute: 'r:embed', id });
+  for (const tag of ['a:blip', 'asvg:svgBlip', 'a14:imgLayer']) {
+    for (const blip of elements(node, tag)) {
+      const id = blip.getAttribute('r:embed') || blip.getAttributeNS(NS_R, 'embed');
+      if (id) refs.push({ node: blip, attribute: 'r:embed', id });
+    }
   }
   for (const image of elements(node, 'v:imagedata')) {
     const id = image.getAttribute('r:id') || image.getAttributeNS(NS_R, 'id');
@@ -433,6 +462,14 @@ const HIDDEN_ATTRIBUTES = Object.freeze({
   'w:hyperlink': ['w:tooltip']
 });
 
+/** The attributes of a picture that describe it. */
+const PICTURE_TEXT = Object.freeze({
+  'wp:docPr': ['descr', 'title', 'name'],
+  'pic:cNvPr': ['descr', 'title', 'name'],
+  'v:shape': ['alt', 'o:title'],
+  'v:imagedata': ['o:title']
+});
+
 function* hiddenAttributesOf(doc) {
   for (const [tag, attributes] of Object.entries(HIDDEN_ATTRIBUTES)) {
     for (const node of elements(doc, tag)) {
@@ -492,6 +529,16 @@ async function replacePictures(docx, pictures) {
     rels.documentElement.appendChild(relationship);
     zip.file(`word/${target}`, GREY_PNG);
     for (const ref of imageRefsOf(node)) ref.node.setAttribute(ref.attribute, id);
+    // A linked picture names its file; the grey one stands for it.
+    for (const blip of elements(node, 'a:blip')) blip.removeAttribute('r:link');
+    // Its name, title and alt text describe what it showed.
+    for (const [tag, attributes] of Object.entries(PICTURE_TEXT)) {
+      for (const element of elements(node, tag)) {
+        for (const attribute of attributes) {
+          if (element.hasAttribute(attribute)) element.setAttribute(attribute, BLACK_OUT_TEXT);
+        }
+      }
+    }
   }
   if (grey > 0) await ensurePngType(zip);
   // Every relationships part of word/: external targets scrubbed, image
@@ -556,16 +603,24 @@ async function dropDanglingReferences(zip) {
     }
     zip.file('[Content_Types].xml', serialize(doc));
   }
-  const root = zip.file('_rels/.rels');
-  if (root) {
-    const doc = parseXml(await root.async('string'));
+  // Every relationships part: a relationship to a removed part goes (the
+  // data store items a document names, a thumbnail, a chart's workbook).
+  for (const name of Object.keys(zip.files)) {
+    if (!/(^|\/)_rels\/[^/]*\.rels$/.test(name) || zip.files[name].dir) continue;
+    const doc = parseXml(await zip.file(name).async('string'));
+    let changed = false;
     for (const node of elements(doc, 'Relationship')) {
-      if (node.getAttribute('TargetMode') === 'External') continue;
-      if (!exists(resolveTarget('_rels/.rels', node.getAttribute('Target') || ''))) {
+      const type = node.getAttribute('Type') || '';
+      // The attached template's path can hold the author's account name.
+      const template = type.endsWith('/attachedTemplate');
+      if (node.getAttribute('TargetMode') === 'External' && !template) continue;
+      const target = resolveTarget(name, node.getAttribute('Target') || '');
+      if (template || !(exists(target) || exists(decodeURIComponentSafe(target)))) {
         removeElement(node);
+        changed = true;
       }
     }
-    zip.file('_rels/.rels', serialize(doc));
+    if (changed) zip.file(name, serialize(doc));
   }
 }
 
