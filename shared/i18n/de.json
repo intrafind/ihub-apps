@@ -5126,7 +5126,9 @@
           "outputs": "Benutzer dürfen ersetzen durch",
           "maxFileSizeMB": "Größte Datei (MB)",
           "retentionHours": "Dateien aufbewahren (Stunden)",
-          "retentionHelp": "Dateien werden spätestens nach dieser Zeit gelöscht, auch wenn der Benutzer sie nicht löscht."
+          "retentionHelp": "Dateien werden spätestens nach dieser Zeit gelöscht, auch wenn der Benutzer sie nicht löscht. Eine höhere Auflösung ergibt schärfere PDF-Seiten und größere Dateien. Eine Textdatei zählt 50 Zeilen als Seite.",
+          "maxPages": "Höchstens Seiten je Dokument",
+          "pdfDpi": "Auflösung geschwärzter PDF-Seiten (dpi)"
         }
       },
       "reorder": "Reihenfolge",
@@ -17493,7 +17495,7 @@
     "GUARDRAIL_EVAL_SET_CHANGED": "Jemand hat diese Beispieltexte inzwischen geändert. Öffnen Sie sie erneut, um die Änderungen zu sehen.",
     "GUARDRAIL_EVAL_SET_IN_USE": "Eine Auswertung wartet auf diese Beispieltexte oder misst sie gerade. Warten Sie, bis sie endet, oder brechen Sie sie ab.",
     "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Geben Sie die Version der Beispieltexte an, die Sie geändert haben (If-Match).",
-    "REDACTION_UNSUPPORTED_FILE": "Dieser Dateityp kann hier nicht geschwärzt werden. Verwenden Sie eine Textdatei (.txt, .md oder .csv).",
+    "REDACTION_UNSUPPORTED_FILE": "Dieser Dateityp kann hier nicht geschwärzt werden. Verwenden Sie eine PDF- oder Textdatei (.txt, .md oder .csv).",
     "REDACTION_FILE_TOO_LARGE": "Die Datei ist zu groß, um sie hier zu schwärzen.",
     "REDACTION_TOO_MANY_PAGES": "Das Dokument ist zu lang, um es hier zu schwärzen.",
     "REDACTION_ENCRYPTED_FILE": "Die Datei ist mit einem Passwort geschützt. Entfernen Sie das Passwort und laden Sie sie erneut hoch.",
@@ -17513,7 +17515,8 @@
     "REVIEW_CONFLICT": "Die Freigabeanfrage hat sich inzwischen geändert. Versuchen Sie es erneut.",
     "REVIEW_OWN_REQUEST": "Über Ihre eigene Freigabeanfrage muss jemand anderes entscheiden.",
     "REVIEW_UNAVAILABLE": "Für diese Nachricht können Sie keine Freigabe anfragen.",
-    "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben."
+    "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben.",
+    "REDACTION_RESULT_TOO_LARGE": "Das geschwärzte PDF wäre zu groß, um es zu behalten. Laden Sie weniger Seiten hoch, oder bitten Sie Ihren Administrator, die Auflösung des Ergebnisses zu senken."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -19250,7 +19253,7 @@
   "redaction": {
     "uploadTitle": "Dokument hochladen",
     "dropHere": "Datei hier ablegen oder auswählen",
-    "fileHint": "Textdateien ({{types}}), bis {{size}} MB",
+    "fileHint": "PDF- und Textdateien ({{types}}), bis {{size}} MB",
     "uploading": "Wird hochgeladen…",
     "privacyNote": "Ihre Datei wird verschlüsselt gespeichert und nur Sie können sie öffnen. Sie wird spätestens nach {{hours}} Stunden gelöscht oder früher, wenn Sie sie löschen.",
     "analysing": "Personenbezogene Daten in {{name}} werden gesucht…",
@@ -19333,6 +19336,23 @@
       "custom": "Eigener Begriff",
       "other": "Sonstiges"
     },
-    "cancelAndDelete": "Abbrechen und löschen"
+    "pageN": "Seite {{n}}",
+    "pageOf": "Seite {{n}} von {{count}}",
+    "area": "Von Ihnen gezeichneter Bereich",
+    "drawHint": "Ziehen Sie über eine Seite, um einen Bereich zu schwärzen, etwa eine Unterschrift oder einen Stempel. Klicken Sie auf eine markierte Stelle, um sie abzuwählen, und noch einmal, um sie wieder auszuwählen.",
+    "untickMark": "„{{text}}“ behalten",
+    "tickMark": "„{{text}}“ schwärzen",
+    "warnings": {
+      "scannedPages_one": "Seite {{pages}} besteht vor allem aus einem Bild, daher konnte ihr Text nicht durchsucht werden. Vermutlich ist sie gescannt: Zeichnen Sie Bereiche über alles, was verborgen werden muss.",
+      "scannedPages_other": "Die Seiten {{pages}} bestehen vor allem aus Bildern, daher konnte ihr Text nicht durchsucht werden. Vermutlich sind sie gescannt: Zeichnen Sie Bereiche über alles, was verborgen werden muss.",
+      "signatureRemoved": "Das Dokument ist digital signiert. Die geschwärzte Kopie hat keine Signatur, weil jede Änderung sie ungültig macht."
+    },
+    "outputHintsPdf": {
+      "blackOut": "Jede Stelle wird ein schwarzer Balken. Jede Seite wird ein Bild, sodass kein verborgener Text zurückbleibt.",
+      "labels": "Jede Stelle wird ein schwarzer Balken mit einer Bezeichnung wie NAME_1. Sie erhalten einmalig eine Tabelle, die die Bezeichnungen zurückführt."
+    },
+    "cancelAndDelete": "Abbrechen und löschen",
+    "touchDrawOff": "Bereiche mit dem Finger zeichnen",
+    "touchDrawOn": "Zeichnen beenden"
   }
 }

@@ -11,6 +11,8 @@ const DEFAULTS = {
   engines: ['patterns', 'entities'],
   outputs: ['blackOut', 'labels'],
   maxFileSizeMB: 50,
+  maxPages: 200,
+  pdfDpi: 150,
   retentionHours: 24
 };
 
@@ -112,6 +114,8 @@ function RedactionConfigSection({ app, onChange, t }) {
           </fieldset>
           <div className="grid gap-4 sm:grid-cols-2">
             {number('maxFileSizeMB', 1, 200)}
+            {number('maxPages', 1, 500)}
+            {number('pdfDpi', 100, 300)}
             {number('retentionHours', 1, 168)}
           </div>
           <p className={HELP_CLASS}>{t('admin.apps.edit.redaction.retentionHelp')}</p>

@@ -35,7 +35,15 @@ export const JOBS_NAMESPACE = RUNTIME_NAMESPACES.redactionJobs;
 export const FILES_NAMESPACE = BLOB_NAMESPACES.redactionFiles;
 
 /** The files a job can have. */
-export const JOB_FILES = Object.freeze(['original', 'findings', 'result', 'mapping']);
+export const JOB_FILES = Object.freeze([
+  'original',
+  'findings',
+  'result',
+  'mapping',
+  // PDF: the text of the pages and the box of each character (both hold the values).
+  'layout',
+  'boxes'
+]);
 
 let facetsForTests = null;
 

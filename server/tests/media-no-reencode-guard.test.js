@@ -8,8 +8,9 @@
  * SynthID, and would make this installation the party that removed the mark.
  *
  * The server has no image library today. This fails when one is imported on the
- * server's request path; `pngjs` stays allowed in the OCR and PDF-page files
- * (it rasterises documents there, it never touches a generated image).
+ * server's request path; `pngjs` stays allowed in the OCR, PDF-page and
+ * redaction files (it rasterises documents there, it never touches a generated
+ * image).
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -24,7 +25,9 @@ const PNGJS = /['"]pngjs['"]/;
 const PNGJS_ALLOWED = [
   'services/documents/pdf/PdfService.js',
   // PDF page rendering for OCR (the OCR tool and text recognition at upload).
-  'services/ocr/pageRecognition.js'
+  'services/ocr/pageRecognition.js',
+  // Page pictures of an uploaded PDF in the redaction app (review and result).
+  'services/guardrails/redaction/pdfPages.js'
 ];
 
 function* sources(dir) {

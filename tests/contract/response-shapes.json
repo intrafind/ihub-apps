@@ -7378,6 +7378,9 @@
   "GET /api/redaction-jobs/:id/mapping": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/redaction-jobs/:id/pages/:page/image": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/redaction-jobs/:id/result": {
     "skipped": "its parent list has no entry in the seed"
   },
