@@ -2458,7 +2458,7 @@
         "nerServiceModel": "Das Modell, nach dem der NER-Dienst gefragt wird, so wie er es bereitstellt (zum Beispiel Davlan/xlm-roberta-base-ner-hrl).",
         "nerServiceUrl": "Adresse des NER-Dienstes (der /pooling-Endpunkt des vLLM-NER-Plugins; /pooling wird ergänzt, wenn es fehlt). Texte werden dorthin zum Lesen geschickt.",
         "nerServiceApiKey": "Optional. Wird als Bearer-Token an den NER-Dienst gesendet. Ist das Feld leer, wird die Umgebungsvariable {{modelEnv}} verwendet, wenn sie gesetzt ist. Schlüssel werden verschlüsselt gespeichert.",
-        "presidioUrl": "Adresse des Presidio-Analyzers, den Sie betreiben (sein Endpunkt /analyze; /analyze wird ergänzt, wenn es fehlt). Er wird in jeder unten genannten Sprache gefragt, auf Englisch, wenn keine genannt ist. Texte werden dorthin zum Lesen gesendet."
+        "presidioUrl": "Adresse des Presidio-Analyzers, den Sie betreiben (sein Endpunkt /analyze; /analyze wird ergänzt, wenn es fehlt). Er wird in den ersten drei unten genannten Sprachen gefragt, auf Englisch, wenn keine genannt ist. Texte werden dorthin zum Lesen gesendet."
       },
       "placeholders": {
         "maxOutputTokens": "Standard: {{value}}",

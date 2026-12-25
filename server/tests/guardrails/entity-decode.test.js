@@ -351,6 +351,34 @@ describe('NER service client', () => {
     }
   });
 
+  it('keeps one name when languages disagree on the kind, and asks at most three', async () => {
+    const languages = [];
+    const answers = { en: 'PERSON', de: 'LOCATION', fr: 'PERSON', es: 'PERSON' };
+    const service = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', chunk => (body += chunk));
+      req.on('end', () => {
+        const { language } = JSON.parse(body);
+        languages.push(language);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify([{ entity_type: answers[language], start: 0, end: 6, score: 0.9 }]));
+      });
+    });
+    await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
+    try {
+      const info = {
+        kinds: { PERSON: 'name', LOCATION: 'address' },
+        languages: ['en', 'de', 'fr', 'es'],
+        service: { protocol: 'presidio', url: `http://127.0.0.1:${service.address().port}` }
+      };
+      const found = await detectWithService(info, 'Jordan kam.');
+      assert.deepEqual(languages, ['en', 'de', 'fr']);
+      assert.deepEqual(found.map(span => span.kind).sort(), ['address', 'name']);
+    } finally {
+      service.close();
+    }
+  });
+
   it('refuses an analyzer answer that is not a list', async () => {
     const service = http.createServer((req, res) => {
       req.resume();

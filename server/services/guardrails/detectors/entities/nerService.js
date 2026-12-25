@@ -25,6 +25,7 @@
 import { httpFetch } from '../../../../utils/httpConfig.js';
 import { joinSameKind, parseLabel } from '../../../../../shared/guardrails/entities/decode.js';
 import { dropCommonNouns } from '../../../../../shared/guardrails/entities/postprocess.js';
+import { startSpan, SpanKind } from '../../../../telemetry/spans.js';
 
 const DEFAULT_MAX_CHARS = 2000;
 const TIMEOUT_MS = 30_000;
@@ -95,7 +96,23 @@ function analyzerLanguages(info) {
   return (languages.length ? languages : ['en']).slice(0, 3);
 }
 
-const serviceError = code => Object.assign(new Error('NER service failed'), { code });
+const serviceError = (code, status) =>
+  Object.assign(new Error('NER service failed'), { code, ...(status ? { status } : {}) });
+
+/**
+ * Join overlapping or touching passages of the same kind, kind by kind, so a
+ * name that several languages of an analyzer found, with another kind found
+ * in between, is still one passage. Passages of different kinds stay apart.
+ */
+function joinEachKind(spans, text) {
+  const byKind = new Map();
+  for (const span of spans) {
+    if (!byKind.has(span.kind)) byKind.set(span.kind, []);
+    byKind.get(span.kind).push(span);
+  }
+  const joined = [...byKind.values()].flatMap(list => joinSameKind(list, text));
+  return joined.sort((a, b) => a.start - b.start || a.end - b.end);
+}
 
 /**
  * @param {Object} info - The model's settings (`entityModelInfo`), with `service`
@@ -111,20 +128,32 @@ export async function detectWithService(info, text, { signal, apiKey = null } = 
   const analyzer = protocol === 'presidio';
   const endpoint = analyzer ? analyzeUrl(url) : poolingUrl(url);
   const post = async body => {
-    const response = await httpFetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
-      },
-      body: JSON.stringify(body),
-      dependency: 'other',
-      timeout: TIMEOUT_MS,
-      signal
+    // One CLIENT span per call: the service and its protocol, never the text.
+    const span = startSpan('guardrail_entity_service', {
+      kind: SpanKind.CLIENT,
+      attributes: { 'ihub.guardrail.entity_protocol': analyzer ? 'presidio' : 'pooling' }
     });
-    if (!response.ok) throw serviceError(`SERVICE_HTTP_${response.status}`);
-    return response.json().catch(() => null);
+    try {
+      const response = await httpFetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
+        },
+        body: JSON.stringify(body),
+        dependency: 'other',
+        timeout: TIMEOUT_MS,
+        signal
+      });
+      if (!response.ok) throw serviceError(`SERVICE_HTTP_${response.status}`, response.status);
+      return await response.json().catch(() => null);
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      span.end();
+    }
   };
   // The analyzer answers entity types as they are (`PERSON`); the pooling
   // service in BIO labels (`B-PER`), which `parseLabel` takes apart.
@@ -170,6 +199,5 @@ export async function detectWithService(info, text, { signal, apiKey = null } = 
       });
     }
   }
-  spans.sort((a, b) => a.start - b.start || a.end - b.end);
-  return dropCommonNouns(text, joinSameKind(spans, text));
+  return dropCommonNouns(text, joinEachKind(spans, text));
 }

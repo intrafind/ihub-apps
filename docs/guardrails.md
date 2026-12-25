@@ -278,7 +278,8 @@ limit and in no routing. It is one of three kinds:
 - **Presidio analyzer**: a [Presidio](https://github.com/data-privacy-stack/presidio) analyzer you
   run reads the text. Enter its address under **URL** (such as `http://presidio-analyzer:3000`;
   iHub adds `/analyze`). Under **Languages**, list the languages to ask it in, such as `de` and
-  `en`: iHub asks once per language and joins the results. Without languages it asks in English.
+  `en`: iHub asks once per language, for the first three languages, and joins the results. Without
+  languages it asks in English.
   The entity types start as `PERSON` for names and `LOCATION` for addresses; add more, such as
   `ORGANIZATION`, if your analyzer finds them. iHub asks only for the types you map.
 

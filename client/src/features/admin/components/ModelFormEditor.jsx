@@ -479,7 +479,11 @@ function ModelFormEditor({
 
   const handleProviderSelect = e => {
     const value = e.target.value;
-    const custom = customProviders.find(p => p.id === value);
+    // An entity provider is never a custom LLM provider, even one saved with the same id.
+    const custom =
+      isEntities && ENTITY_PROVIDERS.includes(value)
+        ? null
+        : customProviders.find(p => p.id === value);
     // The URL's endpoint follows the API (`…/chat/completions` ↔ `…/responses`, #3974).
     if (custom) {
       onChange({
@@ -1083,7 +1087,7 @@ function ModelFormEditor({
                       <p className="mt-2 text-sm text-fg-muted">
                         {t(
                           'admin.models.hints.presidioUrl',
-                          'Address of the Presidio analyzer you run (its /analyze endpoint; /analyze is added when missing). It is asked in each language listed below, English when none is. Texts go there to be read.'
+                          'Address of the Presidio analyzer you run (its /analyze endpoint; /analyze is added when missing). It is asked in the first three languages listed below, English when none is. Texts go there to be read.'
                         )}
                       </p>
                     )}

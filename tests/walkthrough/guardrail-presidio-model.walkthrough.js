@@ -40,7 +40,7 @@ defineWalkthrough({
       slug: '02-entity-types',
       title: 'Entity types of the analyzer',
       description:
-        'The entity types start as PERSON for names and LOCATION for addresses. Add more if your analyzer finds them, and list the languages to ask it in; iHub asks once per language.'
+        'The entity types start as PERSON for names and LOCATION for addresses. Add more if your analyzer finds them, and list the languages to ask it in; iHub asks once per language, for up to three languages.'
     });
   }
 });
