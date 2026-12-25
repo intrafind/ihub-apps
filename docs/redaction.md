@@ -57,13 +57,16 @@ This is a preview feature. It is off until you switch it on. It takes PDF files,
 - People see the text of the document, one paragraph per line: the body, then the headers,
   footers, footnotes, endnotes and comments.
 - **Pictures** are listed as findings named **Picture** and are ticked. A ticked picture becomes a
-  grey box of the same size. People untick a picture to keep it, such as a logo.
+  grey box of the same size, and loses its name and alt text. People untick a picture to keep it,
+  such as a logo.
 - The redacted Word file keeps its layout and formatting. Only the redacted text changes.
 - **Tracked changes** are accepted first, so deleted text never comes back. The review says so.
-- **Embedded objects**, such as a spreadsheet inside the document, are removed, because iHub cannot
-  check them. The review says so.
+- **Embedded objects**, such as a spreadsheet inside the document or the data behind a chart, are
+  removed, because iHub cannot check them. The review says so.
 - Author names of comments and changes, and the document properties (author, title, subject,
-  keywords, company, custom properties), are removed.
+  keywords, company, custom properties), are removed. So are the preview picture of the first page,
+  the path of the attached template, and the data that content controls and SharePoint columns keep
+  in the file.
 - Redacted values are also taken out of link targets, field codes and picture descriptions.
 - iHub checks the result: none of the redacted values may be left in its text, links, field codes,
   picture descriptions or properties.

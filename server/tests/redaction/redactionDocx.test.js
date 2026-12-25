@@ -347,7 +347,113 @@ describe('Word text', () => {
     assert.ok(!all.includes('oleObject1'), 'the part, its relationship and its type are gone');
     assert.ok(!all.includes(EMAIL.split('@')[0] + '@example.com secret'));
   });
+
+  it('removes the preview, the data store, the title copy, the template path and the SVG of a ticked picture', async () => {
+    const bytes = await withHiddenParts(await contractDocx());
+    const before = await everything(bytes);
+    assert.ok(before.includes('svgBlip'), 'the fixture has an SVG version');
+    const docx = await docxDocument.openDocx(bytes);
+    const { pictures } = docxDocument.readDocxText(docx);
+    const written = await docxDocument.writeRedactedDocx(
+      bytes,
+      [],
+      [{ part: pictures[0].part, index: pictures[0].index }],
+      'blackOut'
+    );
+    const all = await everything(written.bytes);
+    for (const copy of [
+      `preview ${EMAIL}`,
+      `<CompanyEmail>${EMAIL}`,
+      `Contract ${EMAIL}`,
+      `<text>${EMAIL}`
+    ]) {
+      assert.ok(!all.includes(copy), `${copy} is gone`);
+    }
+    assert.ok(!all.includes('thumbnail'), 'the preview and its relationship are gone');
+    assert.ok(!all.includes('customXml'), 'the data store and the references to it are gone');
+    assert.ok(!all.includes('anna.schmidt/Templates'), 'the template path is gone');
+    assert.ok(!all.includes('Passport'), 'the ticked picture has no name or alt text left');
+    assert.ok(all.includes('Logo'), 'the unticked picture keeps its name');
+    const zip = await JSZip.loadAsync(written.bytes);
+    assert.equal(zip.file('word/media/passport.svg'), null, 'the SVG version is gone');
+    // The text check reads the properties: the title copy must not fail it.
+    const visible = await docxDocument.visibleTextOfDocx(written.bytes);
+    assert.ok(!visible.includes(`Contract ${EMAIL}`));
+  });
 });
+
+/**
+ * Add what Word writes beside the text: a preview of page 1, a data store
+ * item a cover page binds to, the title in app.xml, an attached template
+ * with the author's account in its path, and an SVG version of the first
+ * picture.
+ */
+async function withHiddenParts(bytes) {
+  const zip = await JSZip.loadAsync(bytes);
+  zip.file('docProps/thumbnail.jpeg', Buffer.from(`preview ${EMAIL}`));
+  const rootRels = await zip.file('_rels/.rels').async('string');
+  zip.file(
+    '_rels/.rels',
+    rootRels.replace(
+      '</Relationships>',
+      '<Relationship Id="rIdThumb" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail" Target="docProps/thumbnail.jpeg"/></Relationships>'
+    )
+  );
+  zip.file(
+    'customXml/item1.xml',
+    `<CoverPageProperties xmlns="http://schemas.microsoft.com/office/2006/coverPageProps"><CompanyEmail>${EMAIL}</CompanyEmail></CoverPageProperties>`
+  );
+  zip.file(
+    'customXml/_rels/item1.xml.rels',
+    '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps" Target="itemProps1.xml"/></Relationships>'
+  );
+  zip.file(
+    'customXml/itemProps1.xml',
+    '<ds:datastoreItem xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml" ds:itemID="{55AF091B-3C7A-41E3-B477-F2FDAA23CFDA}"/>'
+  );
+  const appXml = (await zip.file('docProps/app.xml')?.async('string')) || '';
+  zip.file(
+    'docProps/app.xml',
+    appXml.includes('</Properties>')
+      ? appXml.replace(
+          '</Properties>',
+          `<TitlesOfParts><vt:vector xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes" size="1" baseType="lpstr"><vt:lpstr>Contract ${EMAIL}</vt:lpstr></vt:vector></TitlesOfParts></Properties>`
+        )
+      : `<Properties xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><TitlesOfParts><vt:vector size="1" baseType="lpstr"><vt:lpstr>Contract ${EMAIL}</vt:lpstr></vt:vector></TitlesOfParts></Properties>`
+  );
+  const docRels = await zip.file('word/_rels/document.xml.rels').async('string');
+  zip.file(
+    'word/_rels/document.xml.rels',
+    docRels.replace(
+      '</Relationships>',
+      '<Relationship Id="rIdItem1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../customXml/item1.xml"/><Relationship Id="rIdSvg1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/passport.svg"/></Relationships>'
+    )
+  );
+  zip.file(
+    'word/media/passport.svg',
+    `<svg xmlns="http://www.w3.org/2000/svg"><text>${EMAIL}</text></svg>`
+  );
+  zip.file(
+    'word/_rels/settings.xml.rels',
+    '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdTpl" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate" Target="file:///C:/Users/anna.schmidt/Templates/Contract.dotx" TargetMode="External"/></Relationships>'
+  );
+  const settings = await zip.file('word/settings.xml').async('string');
+  zip.file(
+    'word/settings.xml',
+    settings.replace(/(<w:settings[^>]*>)/, '$1<w:attachedTemplate r:id="rIdTpl"/>')
+  );
+  const body = await zip.file('word/document.xml').async('string');
+  // The first picture gets an SVG version, as Word writes one for an icon.
+  zip.file(
+    'word/document.xml',
+    body.replace(
+      /(<a:blip [^>]*r:embed="[^"]+"[^>]*)(\/>|>)/,
+      (match, open, close) =>
+        `${open}><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rIdSvg1"/></a:ext></a:extLst>${close === '/>' ? '</a:blip>' : ''}`
+    )
+  );
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
 
 describe('a Word file from upload to download', () => {
   it('finds, lists pictures ticked, and writes a file without the values', async () => {
