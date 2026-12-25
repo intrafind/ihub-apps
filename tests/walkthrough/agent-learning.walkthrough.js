@@ -153,7 +153,13 @@ defineWalkthrough({
     const again = page
       .getByTestId('lesson-check')
       .getByRole('button', { name: t('agents.lessons.check.again') });
+    const checked = page.waitForResponse(
+      response =>
+        response.request().method() === 'POST' && /\/lessons\/[^/]+\/_check$/.test(response.url()),
+      { timeout: 60_000 }
+    );
     await d.click(again);
+    expect((await checked).ok(), 'the second check succeeds').toBe(true);
     await expect(again).toBeEnabled({ timeout: 30_000 });
     await expect(verdict).toHaveText(better);
     await page.getByTestId('lesson-check').evaluate(box => box.scrollIntoView({ block: 'center' }));

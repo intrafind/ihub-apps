@@ -538,7 +538,7 @@ export function learningModelOf(agent, user) {
   return own || selectGuideModel(models, mayUse) || null;
 }
 
-/** The ids of the lessons a pass proposed; not part of its answer. */
+/** The lessons a pass proposed, as `{id, proposedAt}`; not part of its answer. */
 const PROPOSED_IDS = Symbol('proposedIds');
 
 /** The promise of a pass's checks on its result, for tests: the pass does not wait for them. */
@@ -561,12 +561,25 @@ function sharedDeps(deps) {
   return shared;
 }
 
-async function checkProposals(agent, ids, user, deps) {
-  if (!ids?.length || deps.checkProposals === false) return;
+async function checkProposals(agent, proposals, user, deps) {
+  if (!proposals?.length || deps.checkProposals === false) return;
   const { checkLesson } = await import('./lessonCheck.js');
-  for (const id of ids.slice(0, MAX_CHECKS_PER_PASS)) {
+  const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();
+  for (const { id, proposedAt } of proposals.slice(0, MAX_CHECKS_PER_PASS)) {
     try {
-      await checkLesson(agent, id, { user, trigger: 'proposal' }, deps.check || sharedDeps(deps));
+      // The agent as it is now, not as the pass read it: an identity removed
+      // while an earlier check ran has no runs to answer again, and a deleted
+      // agent gets no more checks.
+      const current = await repo.get(agent.id);
+      if (!current) return;
+      await checkLesson(
+        current,
+        id,
+        // Only the proposal this pass made: a lesson rejected and proposed
+        // again meanwhile is another proposal, checked by its own pass.
+        { user, trigger: 'proposal', proposedAt },
+        deps.check || sharedDeps(deps)
+      );
     } catch (error) {
       logger.warn('The check of a proposed lesson failed', {
         component: COMPONENT,
@@ -808,7 +821,10 @@ async function pass(agent, { user, trigger, now }, deps) {
     proposed: merged.proposed.length,
     found: findings.length,
     runs: runs.length,
-    [PROPOSED_IDS]: merged.proposed
+    [PROPOSED_IDS]: merged.proposed.map(id => ({
+      id,
+      proposedAt: merged.lessons.find(lesson => lesson.id === id)?.proposedAt ?? null
+    }))
   };
 }
 

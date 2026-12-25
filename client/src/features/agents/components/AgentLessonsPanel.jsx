@@ -80,12 +80,17 @@ function LessonCheck({ agentId, lesson, draft, api, provided, onChecked, onRunni
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const check = lesson.check;
+  const checkedAt = check?.checkedAt ?? null;
+  // "Being checked already": shown until a newer check than the one on screen comes in.
+  const [runningSince, setRunningSince] = useState(undefined);
+  const running = runningSince !== undefined && runningSince === checkedAt;
   const total = check ? (check.better || 0) + (check.same || 0) + (check.worse || 0) : 0;
   const edited = typeof draft === 'string' && draft.trim() !== lesson.text;
 
   async function run() {
     setBusy(true);
     setError(null);
+    setRunningSince(undefined);
     try {
       const result = await api.check(agentId, lesson.id);
       announce(t('agents.lessons.check.done'));
@@ -94,8 +99,8 @@ function LessonCheck({ agentId, lesson, draft, api, provided, onChecked, onRunni
       const code = err?.code || responseData(err)?.code;
       if (code === 'LEARNING_BUSY') {
         // A check started with the proposal is still running: its result comes by itself.
-        setError(t('agents.lessons.check.busy'));
-        onRunning?.();
+        setRunningSince(checkedAt);
+        onRunning?.({ id: lesson.id, checkedAt });
       } else {
         setError(errorMessage(err, t('agents.lessons.check.failedToStart')));
       }
@@ -168,6 +173,9 @@ function LessonCheck({ agentId, lesson, draft, api, provided, onChecked, onRunni
         <p className="mt-1 text-xs text-warning">{t('agents.lessons.check.draftChanged')}</p>
       )}
       <p className="mt-1 text-xs text-fg-tertiary">{t('agents.lessons.check.hint')}</p>
+      {running && (
+        <p className="mt-1 text-xs text-fg-secondary">{t('agents.lessons.check.busy')}</p>
+      )}
       {error && <p className="mt-1 text-xs text-danger-strong">{error}</p>}
       <button
         type="button"
@@ -367,44 +375,59 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
     if (watchRef.current.timer) clearTimeout(watchRef.current.timer);
     watchRef.current = { timer: null, token: null };
   }, []);
+  // Another agent in the same panel ends the watch of the last one too.
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       stopWatching();
     };
-  }, [stopWatching]);
-  const watchChecks = useCallback(() => {
-    stopWatching();
-    if (!mountedRef.current) return;
-    const token = {};
-    const until = Date.now() + CHECK_WATCH_FOR_MS;
-    const active = () => watchRef.current.token === token;
-    const next = delay => {
-      watchRef.current = {
-        token,
-        timer: setTimeout(async () => {
-          let fresh = null;
-          try {
-            fresh = await api.fetch(agent.id);
-          } catch {
-            // The next look may work; the list on screen stays.
-          }
-          if (!active()) return;
-          if (fresh) setData(fresh);
-          const waiting = (fresh?.items || []).some(
-            item => item.status === 'proposed' && !item.check
-          );
-          if ((waiting || !fresh) && Date.now() < until) {
-            next(Math.min(delay * 2, CHECK_WATCH_MAX_MS));
-          } else {
-            watchRef.current = { timer: null, token: null };
-          }
-        }, delay)
+  }, [agent.id, stopWatching]);
+  // Counts decisions: a look that began before one is not shown over it.
+  const decisionsRef = useRef(0);
+  // `watched` ({id, checkedAt}): a check another tab started on that lesson;
+  // the watch goes on until its check is newer than `checkedAt`.
+  const watchChecks = useCallback(
+    (watched = null) => {
+      stopWatching();
+      if (!mountedRef.current) return;
+      const token = {};
+      const until = Date.now() + CHECK_WATCH_FOR_MS;
+      const active = () => watchRef.current.token === token;
+      const next = delay => {
+        watchRef.current = {
+          token,
+          timer: setTimeout(async () => {
+            let fresh = null;
+            const decisions = decisionsRef.current;
+            try {
+              fresh = await api.fetch(agent.id);
+            } catch {
+              // The next look may work; the list on screen stays.
+            }
+            if (!active()) return;
+            if (decisions !== decisionsRef.current) fresh = null;
+            if (fresh) setData(fresh);
+            const items = fresh?.items || [];
+            const watchedItem = watched ? items.find(item => item.id === watched.id) : null;
+            const waiting =
+              items.some(item => item.status === 'proposed' && !item.check) ||
+              Boolean(
+                watchedItem?.status === 'proposed' &&
+                (watchedItem.check?.checkedAt ?? null) === (watched.checkedAt ?? null)
+              );
+            if ((waiting || !fresh) && Date.now() < until) {
+              next(Math.min(delay * 2, CHECK_WATCH_MAX_MS));
+            } else {
+              watchRef.current = { timer: null, token: null };
+            }
+          }, delay)
+        };
       };
-    };
-    next(CHECK_WATCH_FIRST_MS);
-  }, [agent.id, api, stopWatching]);
+      next(CHECK_WATCH_FIRST_MS);
+    },
+    [agent.id, api, stopWatching]
+  );
 
   async function saveSettings(next) {
     setSaving(true);
@@ -433,7 +456,7 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
       setNotice(message);
       announce(message);
       await load();
-      if (result.proposed > 0) watchChecks();
+      if (result.proposed > 0) watchChecks(null);
     } catch (err) {
       setError(errorMessage(err, t('agents.lessons.collectFailed')));
       // The pass may have ended on the server after all.
@@ -580,7 +603,9 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
                         ? {
                             ...prev,
                             items: (prev.items || []).map(item =>
-                              item.id === checked.id && item.status === 'proposed'
+                              item.id === checked.id &&
+                              item.status === 'proposed' &&
+                              (item.proposedAt ?? null) === (checked.proposedAt ?? null)
                                 ? { ...item, check: checked.check }
                                 : item
                             )
@@ -590,6 +615,7 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
                   }}
                   onDecided={result => {
                     setNotice(null);
+                    decisionsRef.current += 1;
                     if (result?.agentVersion) onApplied?.(result);
                     // The decision is saved: show it now, whether or not the reload works.
                     const decided = result?.lesson;

@@ -352,16 +352,25 @@ describe('lesson check: the parts', () => {
       mine: { request: 'Report on Q3' },
       'since-gone': { request: 'Report on Q2' }
     });
+    const scopes = [];
     const index = {
-      list: async () => [
-        { chatId: 'mine', ownerId: 'owner-now' },
-        { chatId: 'since-gone', ownerId: 'identity-removed' }
-      ]
+      list: async (agentId, scope) => {
+        scopes.push(scope);
+        return [
+          { chatId: 'mine', ownerId: 'owner-now' },
+          { chatId: 'since-gone', ownerId: 'identity-removed' }
+        ];
+      }
     };
     const now = await casesOf(lesson, { agentId: 'agt_x', chats, index, ownerIds: ['owner-now'] });
     assert.deepEqual(
       now.map(entry => entry.chatId),
       ['mine']
+    );
+    assert.deepEqual(
+      scopes,
+      [{ ownerIds: ['owner-now'] }],
+      "the index is read for the owners only, so other people's chats do not use up its scan"
     );
     const none = await casesOf(lesson, { agentId: 'agt_x', chats, index, ownerIds: [] });
     assert.deepEqual(none, [], 'a provided agent without an identity has no own runs');
@@ -485,6 +494,64 @@ describe('lesson check: a proposal', () => {
       () => checkLesson(agent, lesson.id, { user: ADA }, { llm: checkLlm(), model: MODEL }),
       error => error.code === 'LESSON_DECIDED'
     );
+  });
+
+  it('checks only the proposal it was asked for, not one made again since', async () => {
+    const agent = await newAgent();
+    const lesson = await proposedLesson(agent, [ev('d-2')]);
+    const llm = checkLlm();
+    await assert.rejects(
+      () =>
+        checkLesson(
+          agent,
+          lesson.id,
+          { user: ADA, trigger: 'proposal', proposedAt: '2026-12-01T00:00:00.000Z' },
+          { llm, model: MODEL, index: null, chats: checkChats({ 'd-2': { request: 'Go' } }) }
+        ),
+      error => error.code === 'LESSON_DECIDED'
+    );
+    assert.equal(llm.calls.length, 0);
+  });
+
+  it("reads the chat's sensitivity again before each model call", async () => {
+    const agent = await newAgent();
+    const lesson = await proposedLesson(agent, [ev('s-1')]);
+    const byId = { 's-1': { request: 'Report please' } };
+    const llm = checkLlm();
+    const inner = llm.complete;
+    llm.complete = async params => {
+      // Made more sensitive while the answers are written.
+      byId['s-1'].level = 'restricted';
+      return inner(params);
+    };
+    await checkLesson(
+      agent,
+      lesson.id,
+      { user: ADA },
+      { llm, chats: checkChats(byId), index: null, model: MODEL }
+    );
+    const grade = llm.calls.find(call => call.options?.responseFormat === 'json');
+    assert.equal(grade.contentLevel, 'restricted', 'the grader gets the new level');
+  });
+
+  it('keeps no reason of a run whose chat was deleted while it was checked', async () => {
+    const agent = await newAgent();
+    const lesson = await proposedLesson(agent, [ev('del-1')]);
+    const byId = { 'del-1': { request: 'Report please' } };
+    const llm = checkLlm();
+    const inner = llm.complete;
+    llm.complete = async params => {
+      if (params.options?.responseFormat === 'json') delete byId['del-1'];
+      return inner(params);
+    };
+    const stored = await checkLesson(
+      agent,
+      lesson.id,
+      { user: ADA },
+      { llm, chats: checkChats(byId), index: null, model: MODEL }
+    );
+    assert.equal(stored.check.status, 'failed');
+    assert.equal(stored.check.cases, undefined);
   });
 
   it('drops the result when the lesson was decided while it was checked', async () => {
@@ -621,6 +688,60 @@ describe('lesson check: after a pass', () => {
     );
     assert.equal(lesson.check?.status, 'done');
     assert.equal(lesson.check.better, 3);
+  });
+});
+
+describe('lesson check: queued after a pass', () => {
+  it('reads the agent again before a queued check, and checks nothing for an agent gone since', async () => {
+    const agent = await newAgent();
+    await turnLearningOn(agent);
+    const real = getAgentRepository();
+    const repoAgent = await real.get(agent.id);
+    for (const [i, chatId] of ['q-1', 'q-2', 'q-3'].entries()) {
+      await endedRun(agent.id, chatId, { at: NOW - (i + 1) * DAY, tainted: false });
+    }
+    let gone = false;
+    const repo = { get: async id => (gone ? null : real.get(id)) };
+    const checks = [];
+    const llm = {
+      async complete(params) {
+        if (params.options?.responseSchema?.properties?.lessons) {
+          return {
+            content: JSON.stringify({
+              lessons: [
+                {
+                  kind: 'instruction',
+                  text: 'Name the quarter in the title of every report.',
+                  why: 'Every run was asked for it.',
+                  runs: ['r1', 'r2', 'r3'],
+                  critical: false
+                }
+              ]
+            })
+          };
+        }
+        checks.push(params);
+        return checkLlm('lesson').complete(params);
+      }
+    };
+    const chats = {
+      async getChat(chatId) {
+        return { id: chatId };
+      },
+      async getMessages(chatId) {
+        return { messages: [{ role: 'user', content: `Report ${chatId}` }] };
+      }
+    };
+    const result = await runLearningPass(
+      repoAgent,
+      { user: ADA, trigger: 'schedule', now: NOW },
+      { llm, chats, model: MODEL, ownerIds: [ADA.id], repo }
+    );
+    assert.equal(result.proposed, 1);
+    // Deleted (or its identity removed) after the pass, before its check began.
+    gone = true;
+    await result[learning.PROPOSAL_CHECKS];
+    assert.equal(checks.length, 0, 'no run is answered again for an agent that is gone');
   });
 });
 

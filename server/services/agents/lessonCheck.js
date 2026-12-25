@@ -158,7 +158,7 @@ export async function casesOf(lesson, { chats, index = null, agentId, ownerIds =
     if (seen.has(entry.chatId)) continue;
     seen.add(entry.chatId);
     if (owners) {
-      if (entries === null) entries = await indexEntries(index, agentId);
+      if (entries === null) entries = await indexEntries(index, agentId, ownerIds);
       const indexed = entries.find(item => item.chatId === entry.chatId);
       if (!owners.has(String(indexed?.ownerId ?? ''))) continue;
     }
@@ -179,7 +179,7 @@ export async function casesOf(lesson, { chats, index = null, agentId, ownerIds =
       request = '';
     }
     if (!request) continue;
-    if (entries === null) entries = await indexEntries(index, agentId);
+    if (entries === null) entries = await indexEntries(index, agentId, ownerIds);
     const indexed = entries.find(item => item.chatId === entry.chatId);
     cases.push({
       chatId: entry.chatId,
@@ -192,11 +192,16 @@ export async function casesOf(lesson, { chats, index = null, agentId, ownerIds =
   return cases;
 }
 
-/** The entries of the agent's chat index; none without an index or when it cannot be read. */
-async function indexEntries(index, agentId) {
+/**
+ * The entries of the agent's chat index, only of the given owners when there
+ * are some (other people's chats then do not use up the scan); none without an
+ * index or when it cannot be read.
+ */
+async function indexEntries(index, agentId, ownerIds = null) {
   if (!index) return [];
   try {
-    return (await index.list(agentId)) || [];
+    const scope = Array.isArray(ownerIds) ? { ownerIds } : undefined;
+    return (await (scope ? index.list(agentId, scope) : index.list(agentId))) || [];
   } catch {
     return [];
   }
@@ -233,17 +238,39 @@ export function summaryOf(cases) {
   return { verdict, better, same, worse };
 }
 
+/**
+ * How sensitive the run's chat is right now; throws when it is gone or tainted
+ * since the cases were chosen, so nothing more of it goes to the model.
+ */
+async function levelNow(chats, chatId) {
+  const chat = await chats.getChat(chatId);
+  if (!chat || chatIsTainted(chat)) throw new CaseWithdrawn();
+  return typeof chat.sensitivity?.level === 'string' ? chat.sensitivity.level : null;
+}
+
+/** A run whose chat was deleted or tainted while it was checked. */
+class CaseWithdrawn extends Error {
+  constructor() {
+    super('The chat of this run changed during the check');
+    this.name = 'CaseWithdrawn';
+  }
+}
+
 /** One case: both answers, then the grader with the answers in a random order. */
-async function checkCase(agent, lesson, entry, { llm, model, user, random }) {
-  const call = (messages, extra = {}) =>
-    llm.complete({
+async function checkCase(agent, lesson, entry, { llm, model, user, random, chats }) {
+  // The level is read again before each call: a chat made more sensitive
+  // during the check goes only to a model cleared for its new level.
+  const call = async (messages, extra = {}) => {
+    const level = chats ? await levelNow(chats, entry.chatId) : entry.level;
+    return llm.complete({
       model,
       messages,
-      ...(entry.level ? { contentLevel: entry.level } : {}),
+      ...(level ? { contentLevel: level } : {}),
       options: { thinkingEnabled: false, user, ...extra },
       timeoutMs: CHECK_TIMEOUT_MS,
       telemetry: { autoRun: false, kind: 'utility', purpose: 'agent-lesson-check', user }
     });
+  };
   const answer = async lessonText =>
     plain(
       textOfContent(
@@ -296,12 +323,19 @@ const checking = new Set();
  * @param {Object} params
  * @param {Object} params.user - Who the check runs for: model and quota are theirs.
  * @param {'proposal'|'owner'} [params.trigger]
+ * @param {string|null} [params.proposedAt] - Only this proposal of the lesson: one proposed
+ *   again since is refused as decided.
  * @param {Object} [deps] - `store`, `chats`, `index`, `llm`, `model`, `random`, `now` (tests).
  * @returns {Promise<Object>} The stored lesson.
  * @throws {ServiceError} `LESSON_NOT_FOUND`; `LESSON_DECIDED` when it is no proposal;
  *   `LEARNING_BUSY` while it is checked; `LEARNING_NO_MODEL`.
  */
-export async function checkLesson(agent, lessonId, { user, trigger = 'owner' }, deps = {}) {
+export async function checkLesson(
+  agent,
+  lessonId,
+  { user, trigger = 'owner', proposedAt },
+  deps = {}
+) {
   const key = `${agent.id}:${lessonId}`;
   if (checking.has(key)) {
     throw new ServiceError('LEARNING_BUSY', 'This lesson is being checked already');
@@ -314,23 +348,30 @@ export async function checkLesson(agent, lessonId, { user, trigger = 'owner' }, 
       'agent_learning.check',
       { attributes: { 'ihub.agent_learning.check_trigger': trigger } },
       async span => {
-        const result = await check(agent, lessonId, { user }, deps);
+        const result = await check(agent, lessonId, { user, proposedAt }, deps);
         outcome = result.check?.status === 'done' ? result.check.verdict : result.check?.status;
         span.setAttributes({ 'ihub.agent_learning.check_outcome': outcome || 'failed' });
         return result;
       }
     );
+  } catch (error) {
+    // A lesson decided or gone is no failed check.
+    if (error?.code === 'LESSON_DECIDED' || error?.code === 'LESSON_NOT_FOUND') outcome = 'other';
+    throw error;
   } finally {
     checking.delete(key);
     recordAgentLessonCheck(outcome, trigger, (Date.now() - started) / 1000);
   }
 }
 
-async function check(agent, lessonId, { user }, deps) {
+async function check(agent, lessonId, { user, proposedAt }, deps) {
   const store = deps.store || getAgentLessonStore();
   const lesson = await store.get(agent.id, lessonId);
   if (!lesson) throw new ServiceError('LESSON_NOT_FOUND', 'Lesson not found');
-  if (lesson.status !== 'proposed') {
+  if (
+    lesson.status !== 'proposed' ||
+    (proposedAt !== undefined && (lesson.proposedAt ?? null) !== (proposedAt ?? null))
+  ) {
     throw new ServiceError('LESSON_DECIDED', 'Only a proposed lesson can be checked');
   }
   const { learningModelOf, ownRunOwnerIds } = await import('./learningJob.js');
@@ -355,7 +396,7 @@ async function check(agent, lessonId, { user }, deps) {
     const graded = [];
     for (const entry of cases) {
       try {
-        const one = await checkCase(agent, lesson, entry, { llm, model, user, random });
+        const one = await checkCase(agent, lesson, entry, { llm, model, user, random, chats });
         if (one) graded.push(one);
       } catch (error) {
         logger.warn('A case of a lesson check failed', {
@@ -364,6 +405,18 @@ async function check(agent, lessonId, { user }, deps) {
         });
       }
     }
+    // A run whose chat was deleted meanwhile leaves no reason behind.
+    const kept = [];
+    for (const one of graded) {
+      try {
+        const chat = await chats.getChat(one.chatId);
+        if (chat && !chatIsTainted(chat)) kept.push(one);
+      } catch {
+        // Not known to exist: not kept.
+      }
+    }
+    graded.length = 0;
+    graded.push(...kept);
     result =
       graded.length === 0
         ? { status: 'failed' }

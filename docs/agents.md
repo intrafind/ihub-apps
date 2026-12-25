@@ -384,7 +384,9 @@ the lesson.
   towards your model usage. You can start up to 20 checks an hour.
 - Runs that read web pages, documents or other outside content are never answered again, and
   neither are runs whose chat was deleted. A run is answered only by a model cleared for how
-  sensitive its chat is. If none is left, the proposal says so.
+  sensitive its chat is. If the agent's model is cleared for none of its runs, the proposal says
+  "The check did not finish". Give the agent a model cleared for those chats, then select
+  **Check again**.
 - If the agent changes the text of the proposal later, the check says it was for an earlier text.
 
 Something critical, such as a refused action, lost data or a permission error, is proposed after
