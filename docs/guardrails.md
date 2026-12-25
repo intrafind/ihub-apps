@@ -268,13 +268,20 @@ An entity model on this server reads the text and marks those passages.
 
 An entity model is a model of the type **Entity model (guardrails)** on **Admin → Models**, next
 to the chat models. Nobody chats with it: it appears in no model list of the chat, in no usage
-limit and in no routing. It is one of two kinds:
+limit and in no routing. It is one of three kinds:
 
 - **Model files in iHub (ONNX)**: iHub runs the model on this server. Its files are in
   `contents/data/entity-models/<model id>/`.
 - **NER service**: a service you run reads the text. Enter its address under **URL**, the model it
   serves under **Model**, and an API key if it needs one. See
   [Evaluate a Guardrail](guardrails-evaluation.md#measure-an-entity-model-or-an-ner-service).
+- **Presidio analyzer**: a [Presidio](https://github.com/data-privacy-stack/presidio) analyzer you
+  run reads the text. Enter its address under **URL** (such as `http://presidio-analyzer:3000`;
+  iHub adds `/analyze`). Under **Languages**, list the languages to ask it in, such as `de` and
+  `en`: iHub asks once per language, for the first three languages, and joins the results. Without
+  languages it asks in English.
+  The entity types start as `PERSON` for names and `LOCATION` for addresses; add more, such as
+  `ORGANIZATION`, if your analyzer finds them. iHub asks only for the types you map.
 
 Under **Entity types**, you say which of the model's types counts as which kind, for example
 `PERSON` as a name. You also set its minimum confidence and record its licence. **Test** in the

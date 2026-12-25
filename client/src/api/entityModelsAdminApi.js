@@ -20,7 +20,11 @@ const enc = encodeURIComponent;
  */
 export function isEntityModelReady(model) {
   if (!model || model.modelType !== 'entities' || model.enabled === false) return false;
-  return model.provider === 'ner-service' || model.entityFiles?.state === 'installed';
+  return (
+    model.provider === 'ner-service' ||
+    model.provider === 'presidio' ||
+    model.entityFiles?.state === 'installed'
+  );
 }
 
 /**

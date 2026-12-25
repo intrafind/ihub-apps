@@ -1337,3 +1337,11 @@ When a long answer fills the model's context, iHub condenses older search and to
 Incognito chats keep no notes or results for later messages. Their messages are stored only until the chat is deleted or its retention ends.
 
 **Learn more:** [Agent loop → Findings digest](../../agent-loop.md)
+
+## Use a Presidio Analyzer as an Entity Model
+
+**For:** admins · **Available:** on by default
+
+If you already run a Presidio analyzer, guardrails can use it to find names, addresses and other personal data. Add it on **Admin → Models** as an entity model with the provider **Presidio analyzer**, enter its address and the languages to ask it in. Then choose it in a guardrail as you would any entity model.
+
+**Learn more:** [Find names and addresses with an entity model](../../guardrails.md#find-names-and-addresses-with-an-entity-model)

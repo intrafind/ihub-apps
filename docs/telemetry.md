@@ -683,6 +683,10 @@ iHub product counters & gauges:
   CLIENT span `guardrail_webhook` with `ihub.guardrail.stage`, and an
   `ihub.outbound.request.duration` entry with `ihub.dependency.kind` `guardrail`. The text, the
   address and the guardrail id are on none of them
+- Each call of an NER service or analyzer that an entity model uses is a CLIENT span
+  `guardrail_entity_service` with `ihub.guardrail.entity_protocol` (`pooling` or `presidio`) and,
+  when it fails, `error.type`, and an `ihub.outbound.request.duration` entry with
+  `ihub.dependency.kind` `other`. The text and the address are on neither
 - `ihub.guardrail.model_check.calls` - counter of the model checks of a guardrail (a detector of
   type `modelCheck`, #4435), by `guardrail.stage` (`input`, `output`, `toolResult`) and
   `guardrail.model_check_outcome`: `allow`, `flag`, `timeout`, `unparseable` (the model gave no

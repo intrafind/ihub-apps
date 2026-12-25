@@ -4,7 +4,11 @@
 /**
  * Finds entities with an NER service the installation runs (#4433 slice 3).
  *
- * Speaks the `/pooling` contract of the vLLM NER plugin, the one iFinder's
+ * Two contracts. A Presidio analyzer (`protocol: "presidio"`): `{ text,
+ * language, entities, score_threshold }` to `/analyze`, `[{ entity_type,
+ * start, end, score }]` back, asked once in each of the first three languages
+ * of the model (English when none is set). Otherwise
+ * the `/pooling` contract of the vLLM NER plugin, the one iFinder's
  * NER client uses: `{ model, data: { text } }` in, `{ data: { entities: [{
  * entity, score, text, start, end }] } }` back, offsets in code points of the
  * text sent (the service is Python), turned into JavaScript string offsets here. Long texts are sent in pieces of at most `maxChars` characters
@@ -22,6 +26,7 @@
 import { httpFetch } from '../../../../utils/httpConfig.js';
 import { joinSameKind, parseLabel } from '../../../../../shared/guardrails/entities/decode.js';
 import { dropCommonNouns } from '../../../../../shared/guardrails/entities/postprocess.js';
+import { startSpan, SpanKind } from '../../../../telemetry/spans.js';
 
 const DEFAULT_MAX_CHARS = 2000;
 const TIMEOUT_MS = 30_000;
@@ -78,7 +83,38 @@ export function codePointOffsets(text) {
   return offsets;
 }
 
-const serviceError = code => Object.assign(new Error('NER service failed'), { code });
+/** The analyzer URL with the `/analyze` path. */
+export function analyzeUrl(url) {
+  const parsed = new URL(url);
+  const trimmed = parsed.pathname.replace(/\/+$/u, '');
+  parsed.pathname = trimmed.endsWith('/analyze') ? trimmed : `${trimmed}/analyze`;
+  return parsed.toString();
+}
+
+/** The languages an analyzer is asked in: the model's, else English; at most three. */
+function analyzerLanguages(info) {
+  const languages = (info.languages || []).filter(language => /^[a-z]{2}$/u.test(language));
+  return (languages.length ? languages : ['en']).slice(0, 3);
+}
+
+const serviceError = (code, status) =>
+  Object.assign(new Error('NER service failed'), { code, ...(status ? { status } : {}) });
+
+/**
+ * Join overlapping or touching passages of the same kind, kind by kind, so a
+ * name that several languages of an analyzer found, with another kind found
+ * in between, is still one passage. Passages of different kinds stay apart.
+ */
+function joinEachKind(spans, text) {
+  const byKind = new Map();
+  for (const span of spans) {
+    if (!byKind.has(span.kind)) byKind.set(span.kind, []);
+    byKind.get(span.kind).push(span);
+  }
+  const byText = (a, b) => a.start - b.start || a.end - b.end;
+  const joined = [...byKind.values()].flatMap(list => joinSameKind(list.sort(byText), text));
+  return joined.sort(byText);
+}
 
 /**
  * @param {Object} info - The model's settings (`entityModelInfo`), with `service`
@@ -90,29 +126,64 @@ const serviceError = code => Object.assign(new Error('NER service failed'), { co
  * @throws {Error} With `code` `SERVICE_HTTP_<status>`, `SERVICE_INVALID` or the fetch error's code
  */
 export async function detectWithService(info, text, { signal, apiKey = null } = {}) {
-  const { url, model, maxChars = DEFAULT_MAX_CHARS } = info.service;
-  const endpoint = poolingUrl(url);
+  const { url, model, maxChars = DEFAULT_MAX_CHARS, protocol = 'pooling' } = info.service;
+  const analyzer = protocol === 'presidio';
+  const endpoint = analyzer ? analyzeUrl(url) : poolingUrl(url);
+  const post = async body => {
+    // One CLIENT span per call: the service and its protocol, never the text.
+    const span = startSpan('guardrail_entity_service', {
+      kind: SpanKind.CLIENT,
+      attributes: { 'ihub.guardrail.entity_protocol': analyzer ? 'presidio' : 'pooling' }
+    });
+    try {
+      const response = await httpFetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
+        },
+        body: JSON.stringify(body),
+        dependency: 'other',
+        timeout: TIMEOUT_MS,
+        signal
+      });
+      if (!response.ok) throw serviceError(`SERVICE_HTTP_${response.status}`, response.status);
+      return await response.json().catch(() => null);
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      span.end();
+    }
+  };
+  // The analyzer answers entity types as they are (`PERSON`); the pooling
+  // service in BIO labels (`B-PER`), which `parseLabel` takes apart.
+  const typeOf = entity =>
+    analyzer ? String(entity?.entity_type ?? '') : parseLabel(String(entity?.entity ?? '')).type;
   const spans = [];
   for (const piece of pieces(text, maxChars)) {
-    const response = await httpFetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
-      },
-      body: JSON.stringify({ model, data: { text: piece.text } }),
-      dependency: 'other',
-      timeout: TIMEOUT_MS,
-      signal
-    });
-    if (!response.ok) throw serviceError(`SERVICE_HTTP_${response.status}`);
-    const body = await response.json().catch(() => null);
-    const entities = body?.data?.entities ?? body?.entities;
-    if (!Array.isArray(entities)) throw serviceError('SERVICE_INVALID');
+    const entities = [];
+    if (analyzer) {
+      for (const language of analyzerLanguages(info)) {
+        const body = await post({
+          text: piece.text,
+          language,
+          entities: Object.keys(info.kinds),
+          ...(info.minScore != null ? { score_threshold: info.minScore } : {})
+        });
+        if (!Array.isArray(body)) throw serviceError('SERVICE_INVALID');
+        entities.push(...body);
+      }
+    } else {
+      const body = await post({ model, data: { text: piece.text } });
+      const found = body?.data?.entities ?? body?.entities;
+      if (!Array.isArray(found)) throw serviceError('SERVICE_INVALID');
+      entities.push(...found);
+    }
     const offsets = codePointOffsets(piece.text);
     for (const entity of entities) {
-      const { type } = parseLabel(String(entity?.entity ?? ''));
+      const type = typeOf(entity);
       const kind = type && Object.hasOwn(info.kinds, type) ? info.kinds[type] : undefined;
       const startPoint = Number(entity?.start);
       const endPoint = Number(entity?.end);
@@ -130,6 +201,5 @@ export async function detectWithService(info, text, { signal, apiKey = null } = 
       });
     }
   }
-  spans.sort((a, b) => a.start - b.start || a.end - b.end);
-  return dropCommonNouns(text, joinSameKind(spans, text));
+  return dropCommonNouns(text, joinEachKind(spans, text));
 }

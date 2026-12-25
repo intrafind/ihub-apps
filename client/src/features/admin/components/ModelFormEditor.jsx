@@ -40,7 +40,10 @@ import EuAiActStateNote from './euAiAct/EuAiActStateNote';
 import GatewaySyncDialog from './GatewaySyncDialog';
 import ModelHintSection from './ModelHintSection';
 import EntityModelSettings from './models/EntityModelSettings';
-import { ENTITY_PROVIDERS } from '../../../../../shared/guardrails/entityModels.js';
+import {
+  ENTITY_PROVIDERS,
+  PRESIDIO_DEFAULT_KINDS
+} from '../../../../../shared/guardrails/entityModels.js';
 import { CHECKBOX_CLASS, INPUT_CLASS, MONO_INPUT_CLASS } from './formStyles';
 import { urlForProvider } from '../utils/modelEndpointUrl';
 
@@ -476,7 +479,11 @@ function ModelFormEditor({
 
   const handleProviderSelect = e => {
     const value = e.target.value;
-    const custom = customProviders.find(p => p.id === value);
+    // An entity provider is never a custom LLM provider, even one saved with the same id.
+    const custom =
+      isEntities && ENTITY_PROVIDERS.includes(value)
+        ? null
+        : customProviders.find(p => p.id === value);
     // The URL's endpoint follows the API (`…/chat/completions` ↔ `…/responses`, #3974).
     if (custom) {
       onChange({
@@ -488,7 +495,12 @@ function ModelFormEditor({
       return;
     }
     const { providerId: _unlinked, ...rest } = data;
-    onChange({ ...rest, provider: value, url: urlForProvider(data.url, value) });
+    const next = { ...rest, provider: value, url: urlForProvider(data.url, value) };
+    // An analyzer names its entity types itself: start from those for names and places.
+    if (value === 'presidio' && !Object.keys(data.entities?.kinds || {}).length) {
+      next.entities = { ...data.entities, kinds: { ...PRESIDIO_DEFAULT_KINDS } };
+    }
+    onChange(next);
   };
 
   const handleChange = (field, value) => {
@@ -616,6 +628,8 @@ function ModelFormEditor({
   const isEntities = data.modelType === 'entities';
   // Model files that run in iHub: no URL, no key, no remote model name.
   const runsInIhub = isEntities && data.provider === 'onnx';
+  // A Presidio analyzer serves no models by name.
+  const isAnalyzer = isEntities && data.provider === 'presidio';
   // Chat-only settings (context window, reasoning, …) mean nothing to a model
   // that turns audio into text or text into audio, or that finds entities.
   const isChat = !isTranscription && !isTts && !isEntities;
@@ -691,7 +705,11 @@ function ModelFormEditor({
       value: 'onnx',
       label: t('admin.providers.apiTypes.onnx', 'Model files in iHub (ONNX)')
     },
-    { value: 'ner-service', label: t('admin.providers.apiTypes.ner-service', 'NER service') }
+    { value: 'ner-service', label: t('admin.providers.apiTypes.ner-service', 'NER service') },
+    {
+      value: 'presidio',
+      label: t('admin.providers.apiTypes.presidio', 'Presidio analyzer')
+    }
   ];
   const providerOptions = allProviderOptions.filter(
     option => ENTITY_PROVIDERS.includes(option.value) === isEntities
@@ -970,7 +988,7 @@ function ModelFormEditor({
                   )}
                 </div>
 
-                {!runsInIhub && (
+                {!runsInIhub && !isAnalyzer && (
                   <div className="col-span-6 sm:col-span-3">
                     <label
                       htmlFor="modelId"
@@ -1065,7 +1083,15 @@ function ModelFormEditor({
                         )}
                       </p>
                     )}
-                    {isEntities && (
+                    {isAnalyzer && (
+                      <p className="mt-2 text-sm text-fg-muted">
+                        {t(
+                          'admin.models.hints.presidioUrl',
+                          'Address of the Presidio analyzer you run (its /analyze endpoint; /analyze is added when missing). It is asked in the first three languages listed below, English when none is. Texts go there to be read.'
+                        )}
+                      </p>
+                    )}
+                    {isEntities && !isAnalyzer && (
                       <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
                         {t(
                           'admin.models.hints.nerServiceUrl',

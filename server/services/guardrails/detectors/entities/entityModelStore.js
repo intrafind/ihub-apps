@@ -296,7 +296,9 @@ export async function modelFileState(
   model,
   { root = entityModelsDir(), catalogue = ENTITY_MODEL_CATALOGUE } = {}
 ) {
-  if (model.provider === 'ner-service') return { state: 'service' };
+  if (model.provider === 'ner-service' || model.provider === 'presidio') {
+    return { state: 'service' };
+  }
   const entry = entryOf(model, catalogue);
   const installable = Boolean(entry);
   const totalBytes = entry ? entry.files.reduce((sum, file) => sum + file.size, 0) : null;

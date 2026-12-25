@@ -8,8 +8,17 @@
  * @module shared/guardrails/entityModels
  */
 
-/** The providers of an entity model: model files run in iHub, or an NER service. */
-export const ENTITY_PROVIDERS = Object.freeze(['onnx', 'ner-service']);
+/**
+ * The providers of an entity model: model files run in iHub, an NER service
+ * (the `/pooling` contract), or a Presidio analyzer the installation runs.
+ */
+export const ENTITY_PROVIDERS = Object.freeze(['onnx', 'ner-service', 'presidio']);
+
+/** The model id a Presidio analyzer is saved with: it serves one analyzer, not models by name. */
+export const PRESIDIO_MODEL_ID = 'presidio-analyzer';
+
+/** What a new Presidio analyzer model starts with: its entity types for names and places. */
+export const PRESIDIO_DEFAULT_KINDS = Object.freeze({ PERSON: 'name', LOCATION: 'address' });
 
 /** An entity model's id: also the name of its folder, so no leading dot and at most 64 characters. */
 export const ENTITY_MODEL_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
