@@ -713,6 +713,17 @@ export default function registerAdminModelsRoutes(app) {
         // expiration or race conditions.
         const storedModel = await configStore.readJson(await modelPath(modelId));
         if (storedModel?.apiKey) {
+          // The key was given for one service: it does not follow the model to
+          // another address or provider unless the admin enters it again.
+          if (
+            (storedModel.url || '') !== (updatedModel.url || '') ||
+            storedModel.provider !== updatedModel.provider
+          ) {
+            throw new ServiceError(
+              'VALIDATION_FAILED',
+              'The address or provider changed: enter the API key again, or remove it'
+            );
+          }
           // Preserve the existing encrypted API key
           updatedModel.apiKey = storedModel.apiKey;
         } else {

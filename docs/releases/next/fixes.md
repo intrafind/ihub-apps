@@ -1,5 +1,13 @@
 # Fixes — Unreleased
 
+## Models: a saved API key stays with its service
+
+**For:** admins
+
+When you changed a model's address or provider and left its API key as it was, iHub kept the saved
+key and sent it to the new address. Now the save stops and asks you to enter the key again, or to
+remove it. A key you enter is saved as before.
+
 ## Chat: the "+" menu opens next to the "+"
 
 **For:** users
