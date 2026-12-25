@@ -52,9 +52,17 @@ export function runBadgeState(run, pause = null) {
   return run.state;
 }
 
-/** Whether a stop of the run can still change something. */
+/**
+ * Whether a stop of the run can still change something. A sub-agent has nothing of its own to
+ * stop: it runs inside the run that started it and stops with that one.
+ */
 export function isStoppable(run) {
-  return Boolean(run) && STOPPABLE_STATES.has(run.state) && !run.cancelRequested;
+  return (
+    Boolean(run) &&
+    run.kind !== 'subagent' &&
+    STOPPABLE_STATES.has(run.state) &&
+    !run.cancelRequested
+  );
 }
 
 /** Whether the run has ended. */
