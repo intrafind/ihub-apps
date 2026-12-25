@@ -367,3 +367,48 @@ describe('RedactionReview with a word found more than 200 times', () => {
     expect(sizes).toEqual([200, 200, 50]);
   });
 });
+
+describe('RedactionReview of a Word file', () => {
+  const picture = {
+    id: 'f_2',
+    kind: 'picture',
+    text: 'Passport',
+    unit: 'l2',
+    unitStart: 0,
+    start: 24,
+    end: 24,
+    state: 'proposed',
+    engines: ['document'],
+    added: false,
+    label: null,
+    picture: true
+  };
+  const WORD_JOB = {
+    ...JOB,
+    fileName: 'contract.docx',
+    format: 'docx',
+    warnings: [{ code: 'trackedChangesAccepted' }]
+  };
+
+  it('lists a picture ticked, without "every occurrence", and says what happens to it', async () => {
+    mockApi.fetchRedactionFindings.mockResolvedValue([...FINDINGS, picture]);
+    render(
+      <RedactionReview job={WORD_JOB} busy={false} onApply={jest.fn()} onCancel={jest.fn()} />
+    );
+    const list = await screen.findByTestId('redaction-findings');
+    const box = within(list).getByRole('checkbox', { name: /Passport/ });
+    expect(box).toBeChecked();
+    expect(within(list).getByText(/^Picture · line 2$/)).toBeInTheDocument();
+    expect(
+      within(list).queryByRole('button', { name: 'Redact “Passport” everywhere in the document' })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Author names and document properties are removed/)
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('redaction-warning-trackedChangesAccepted')).toBeInTheDocument();
+    // A picture is never a kind to pick for text.
+    expect(
+      within(screen.getByLabelText('Kind')).queryByRole('option', { name: 'Picture' })
+    ).toBeNull();
+  });
+});

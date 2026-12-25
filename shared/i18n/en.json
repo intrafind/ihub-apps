@@ -19254,7 +19254,7 @@
   "redaction": {
     "uploadTitle": "Upload a document",
     "dropHere": "Drop a file here or choose one",
-    "fileHint": "PDF and text files ({{types}}), up to {{size}} MB",
+    "fileHint": "PDF, Word and text files ({{types}}), up to {{size}} MB",
     "uploading": "Uploading…",
     "privacyNote": "Your file is stored encrypted and only you can open it. It is deleted after {{hours}} hours at the latest, or sooner when you delete it.",
     "analysing": "Looking for personal data in {{name}}…",
@@ -19335,7 +19335,8 @@
       "organisation": "Organisation",
       "dateOfBirth": "Date of birth",
       "custom": "Own term",
-      "other": "Other"
+      "other": "Other",
+      "picture": "Picture"
     },
     "pageN": "page {{n}}",
     "pageOf": "Page {{n}} of {{count}}",
@@ -19346,7 +19347,9 @@
     "warnings": {
       "scannedPages_one": "Page {{pages}} is mostly a picture, so its text could not be searched. It is probably a scan: draw boxes over what must be hidden.",
       "scannedPages_other": "Pages {{pages}} are mostly pictures, so their text could not be searched. They are probably scans: draw boxes over what must be hidden.",
-      "signatureRemoved": "The document is digitally signed. The redacted copy has no signature, because any change breaks it."
+      "signatureRemoved": "The document is digitally signed. The redacted copy has no signature, because any change breaks it.",
+      "trackedChangesAccepted": "The document had tracked changes. They were accepted, so deleted text is not in the redacted copy.",
+      "embeddedRemoved": "The document had embedded objects, such as a spreadsheet. They were removed, because they cannot be checked."
     },
     "outputHintsPdf": {
       "blackOut": "Each place becomes a black box. Every page becomes a picture, so no hidden text stays behind.",
@@ -19354,6 +19357,10 @@
     },
     "cancelAndDelete": "Stop and delete",
     "touchDrawOff": "Draw boxes with your finger",
-    "touchDrawOn": "Stop drawing"
+    "touchDrawOn": "Stop drawing",
+    "outputHintsDocx": {
+      "blackOut": "Each place becomes {{mark}}, and each ticked picture a grey box. Author names and document properties are removed.",
+      "labels": "Each value becomes a label such as NAME_1, and each ticked picture a grey box. You get a table that maps the labels back, once."
+    }
   }
 }

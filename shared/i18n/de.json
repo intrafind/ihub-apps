@@ -19253,7 +19253,7 @@
   "redaction": {
     "uploadTitle": "Dokument hochladen",
     "dropHere": "Datei hier ablegen oder auswählen",
-    "fileHint": "PDF- und Textdateien ({{types}}), bis {{size}} MB",
+    "fileHint": "PDF-, Word- und Textdateien ({{types}}), bis {{size}} MB",
     "uploading": "Wird hochgeladen…",
     "privacyNote": "Ihre Datei wird verschlüsselt gespeichert und nur Sie können sie öffnen. Sie wird spätestens nach {{hours}} Stunden gelöscht oder früher, wenn Sie sie löschen.",
     "analysing": "Personenbezogene Daten in {{name}} werden gesucht…",
@@ -19334,7 +19334,8 @@
       "organisation": "Organisation",
       "dateOfBirth": "Geburtsdatum",
       "custom": "Eigener Begriff",
-      "other": "Sonstiges"
+      "other": "Sonstiges",
+      "picture": "Bild"
     },
     "pageN": "Seite {{n}}",
     "pageOf": "Seite {{n}} von {{count}}",
@@ -19345,7 +19346,9 @@
     "warnings": {
       "scannedPages_one": "Seite {{pages}} besteht vor allem aus einem Bild, daher konnte ihr Text nicht durchsucht werden. Vermutlich ist sie gescannt: Zeichnen Sie Bereiche über alles, was verborgen werden muss.",
       "scannedPages_other": "Die Seiten {{pages}} bestehen vor allem aus Bildern, daher konnte ihr Text nicht durchsucht werden. Vermutlich sind sie gescannt: Zeichnen Sie Bereiche über alles, was verborgen werden muss.",
-      "signatureRemoved": "Das Dokument ist digital signiert. Die geschwärzte Kopie hat keine Signatur, weil jede Änderung sie ungültig macht."
+      "signatureRemoved": "Das Dokument ist digital signiert. Die geschwärzte Kopie hat keine Signatur, weil jede Änderung sie ungültig macht.",
+      "trackedChangesAccepted": "Das Dokument hatte nachverfolgte Änderungen. Sie wurden angenommen, gelöschter Text ist also nicht in der geschwärzten Kopie.",
+      "embeddedRemoved": "Das Dokument enthielt eingebettete Objekte, etwa eine Tabelle. Sie wurden entfernt, weil sie nicht geprüft werden können."
     },
     "outputHintsPdf": {
       "blackOut": "Jede Stelle wird ein schwarzer Balken. Jede Seite wird ein Bild, sodass kein verborgener Text zurückbleibt.",
@@ -19353,6 +19356,10 @@
     },
     "cancelAndDelete": "Abbrechen und löschen",
     "touchDrawOff": "Bereiche mit dem Finger zeichnen",
-    "touchDrawOn": "Zeichnen beenden"
+    "touchDrawOn": "Zeichnen beenden",
+    "outputHintsDocx": {
+      "blackOut": "Jede Stelle wird zu {{mark}}, jedes angehakte Bild zu einem grauen Kasten. Namen von Autoren und Dokumenteigenschaften werden entfernt.",
+      "labels": "Jeder Wert wird zu einem Platzhalter wie NAME_1, jedes angehakte Bild zu einem grauen Kasten. Sie erhalten einmalig eine Tabelle, die die Platzhalter zuordnet."
+    }
   }
 }
