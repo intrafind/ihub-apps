@@ -1578,6 +1578,9 @@ export class LLMClient {
     // a streamed `/v1` client would otherwise get them unchecked, and so would
     // a structured answer lifted from the `json` tool after this filter.
     const heldToolCalls = [];
+    // Images of the answer no guardrail can read (`nonTextAnswers`): counted,
+    // and held until the end when a guardrail may refuse an answer with them.
+    const heldImages = [];
     const refuseAnswer = (notice, source = null) => {
       guardrailBlocked = true;
       filterDone = true;
@@ -1588,7 +1591,9 @@ export class LLMClient {
         heldToolCalls.reduce((sum, call) => sum + (call.function?.arguments?.length || 0), 0);
       accumulator.content = '';
       accumulator.toolCalls.length = 0;
+      accumulator.images.length = 0;
       heldToolCalls.length = 0;
+      heldImages.length = 0;
       this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...notice });
       guardController.abort(GUARDRAIL_REASON);
       return normalizeChunk({
@@ -1602,6 +1607,14 @@ export class LLMClient {
     const filterChunk = chunk => {
       if (filterDone) return chunk;
       if (chunk.tool_calls.length) mergeToolCallDeltas(heldToolCalls, chunk.tool_calls);
+      let images = Array.isArray(chunk.images) ? chunk.images : [];
+      if (images.length) {
+        outputFilter.addNonText(images.length);
+        if (outputFilter.holdsNonText) {
+          heldImages.push(...images);
+          images = [];
+        }
+      }
       const pushed = outputFilter.push(chunk.content.join(''));
       let release = pushed.release;
       if (pushed.blocked) return refuseAnswer(pushed.blocked, chunk);
@@ -1620,12 +1633,15 @@ export class LLMClient {
         release += end.release;
         notice = end.notice;
         toolCalls = heldToolCalls.map(call => ({ ...call, function: { ...call.function } }));
+        images = [...heldImages, ...images];
+        heldImages.length = 0;
       }
       if (notice) this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...notice });
       return {
         ...chunk,
         content: release ? [release] : [],
         tool_calls: toolCalls,
+        ...(Array.isArray(chunk.images) ? { images } : {}),
         ...(notice ? { guardrail: notice } : {})
       };
     };

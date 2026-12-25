@@ -56,6 +56,7 @@ guardrail that was measured, and the confirmation of a switch to warn or block s
 | `action` | `observe`, `mask`, `warn` or `block` |
 | `restore` | Only for `mask`: put the real values back into the answer. Default `true` |
 | `nonText` | Only for `mask`: what happens to images and files that are sent as they are, which cannot be masked: `pass` (default) or `block` |
+| `nonTextAnswers` | Only for the stage `output`: what happens to images in an answer, which no detector can read: `pass` (default), `record` or `block`. See [Images in answers](#images-in-answers) |
 | `restoreFor` | Only for `mask` on `toolArguments`: tool patterns of tools outside iHub that still get the real values |
 | `unattended` | What `warn` does where nobody can answer: `observe` (default) or `block` |
 | `onError` | What happens when a check fails: `closed` refuses, `open` lets it through. Default `closed` for `block` |
@@ -575,6 +576,21 @@ word, so a listed word is not found at the end of a longer word.
 When the model calls a tool, the arguments of the call are checked with the answer before the tool
 runs. Tool calls are sent on only after that check. A blocked finding there withdraws the answer,
 and no tool runs.
+
+### Images in answers
+
+Some models create images in their answer. A guardrail reads only the text, so it cannot check an
+image. Under **What to do → Images in answers**, choose what happens when an answer has images:
+
+- **Let them through**: the default, and how it was before.
+- **Let them through and record it in the Safety report**: the event shows the kind *Images it
+  could not read*.
+- **Refuse the answer**: the images are held until the answer ends and are never shown. The answer
+  is replaced with the guardrail's message.
+
+The setting is `nonTextAnswers` (`pass`, `record` or `block`) and exists only for guardrails that
+check answers. Choose by your company's policy: a model that only draws diagrams may be fine, while a
+model that could copy a scanned document into an image may not.
 
 ## What is recorded
 

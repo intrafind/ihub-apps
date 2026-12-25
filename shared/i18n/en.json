@@ -11063,7 +11063,8 @@
         "word": "Listed words",
         "custom": "Own patterns",
         "secret": "Keys and passwords of this installation",
-        "flagged": "Flagged by the check service"
+        "flagged": "Flagged by the check service",
+        "unreadable": "Images it could not read"
       },
       "scope": {
         "systemPrompt": "System prompt of the app",
@@ -11270,7 +11271,12 @@
         "browserModelLoadError": "Could not check which model browsers use.",
         "browserModelMissing": "Has no effect yet: no installed entity model is offered to browsers.",
         "browserModelUses": "Browsers use {{name}}.",
-        "browserModelOnly": "Names are then checked only in browsers, where people can get around it. Add an entity model under \"How to detect\" to check them on the server too."
+        "browserModelOnly": "Names are then checked only in browsers, where people can get around it. Add an entity model under \"How to detect\" to check them on the server too.",
+        "nonTextAnswers": "Images in answers",
+        "nonTextAnswersHint": "A guardrail reads the text of an answer. It cannot read images a model creates.",
+        "nonTextAnswers_pass": "Let them through",
+        "nonTextAnswers_record": "Let them through and record it in the Safety report",
+        "nonTextAnswers_block": "Refuse the answer"
       },
       "tryIt": {
         "sample": "Sample text",
@@ -16964,7 +16970,8 @@
       "name": "a person's name",
       "address": "an address",
       "organisation": "the name of an organisation",
-      "dateOfBirth": "a date of birth"
+      "dateOfBirth": "a date of birth",
+      "unreadable": "an image it could not read"
     },
     "dialog": {
       "warningTitle": "Check your message before you send it",
@@ -17017,7 +17024,9 @@
       "organisation_one": "{{count}} organisation",
       "organisation_other": "{{count}} organisations",
       "dateOfBirth_one": "{{count}} date of birth",
-      "dateOfBirth_other": "{{count}} dates of birth"
+      "dateOfBirth_other": "{{count}} dates of birth",
+      "unreadable_one": "{{count}} image it could not read",
+      "unreadable_other": "{{count}} images it could not read"
     },
     "composer": {
       "found": "Looks like: {{found}}"
@@ -17037,7 +17046,8 @@
       "name": "names of people",
       "address": "addresses",
       "organisation": "names of organisations",
-      "dateOfBirth": "dates of birth"
+      "dateOfBirth": "dates of birth",
+      "unreadable": "Images it could not read"
     }
   },
   "apiErrors": {

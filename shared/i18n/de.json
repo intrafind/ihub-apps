@@ -11620,7 +11620,8 @@
         "word": "Gelistete Wörter",
         "custom": "Eigene Muster",
         "secret": "Schlüssel und Passwörter dieser Installation",
-        "flagged": "Vom Prüfdienst gemeldet"
+        "flagged": "Vom Prüfdienst gemeldet",
+        "unreadable": "Nicht lesbare Bilder"
       },
       "scope": {
         "systemPrompt": "Systemprompt der App",
@@ -11827,7 +11828,12 @@
         "browserModelLoadError": "Welches Modell die Browser nutzen, konnte nicht geprüft werden.",
         "browserModelMissing": "Hat noch keine Wirkung: Kein installiertes Entitätenmodell wird Browsern angeboten.",
         "browserModelUses": "Browser verwenden {{name}}.",
-        "browserModelOnly": "Namen werden dann nur in Browsern geprüft, wo Personen die Prüfung umgehen können. Fügen Sie unter „Wie erkannt wird“ ein Entitätenmodell hinzu, um sie auch auf dem Server zu prüfen."
+        "browserModelOnly": "Namen werden dann nur in Browsern geprüft, wo Personen die Prüfung umgehen können. Fügen Sie unter „Wie erkannt wird“ ein Entitätenmodell hinzu, um sie auch auf dem Server zu prüfen.",
+        "nonTextAnswers": "Bilder in Antworten",
+        "nonTextAnswersHint": "Eine Guardrail liest den Text einer Antwort. Bilder, die ein Modell erzeugt, kann sie nicht lesen.",
+        "nonTextAnswers_pass": "Durchlassen",
+        "nonTextAnswers_record": "Durchlassen und im Sicherheitsbericht festhalten",
+        "nonTextAnswers_block": "Antwort ablehnen"
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -16963,7 +16969,8 @@
       "name": "einen Personennamen",
       "address": "eine Adresse",
       "organisation": "den Namen einer Organisation",
-      "dateOfBirth": "ein Geburtsdatum"
+      "dateOfBirth": "ein Geburtsdatum",
+      "unreadable": "ein Bild, das sie nicht lesen konnte"
     },
     "dialog": {
       "warningTitle": "Prüfen Sie Ihre Nachricht vor dem Senden",
@@ -17016,7 +17023,9 @@
       "organisation_one": "{{count}} Organisation",
       "organisation_other": "{{count}} Organisationen",
       "dateOfBirth_one": "{{count}} Geburtsdatum",
-      "dateOfBirth_other": "{{count}} Geburtsdaten"
+      "dateOfBirth_other": "{{count}} Geburtsdaten",
+      "unreadable_one": "{{count}} Bild, das sie nicht lesen konnte",
+      "unreadable_other": "{{count}} Bilder, die sie nicht lesen konnte"
     },
     "composer": {
       "found": "Sieht aus wie: {{found}}"
@@ -17036,7 +17045,8 @@
       "name": "Personennamen",
       "address": "Adressen",
       "organisation": "Namen von Organisationen",
-      "dateOfBirth": "Geburtsdaten"
+      "dateOfBirth": "Geburtsdaten",
+      "unreadable": "Nicht lesbare Bilder"
     }
   },
   "apiErrors": {
