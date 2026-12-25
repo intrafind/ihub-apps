@@ -42,6 +42,8 @@ jest.unstable_mockModule('../services/ChangeHistoryService.js', () => ({
 }));
 
 const { default: registerAdminGroupRoutes } = await import('../routes/admin/groups.js');
+const { assertGovernanceGroupUnchanged } = await import('../utils/governanceGuards.js');
+const { resolveManageableGroups } = await import('../utils/contentAccess.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 
 const ADMIN = { id: 'a', username: 'a', groups: ['admins'], authMode: 'local', isAdmin: true };
@@ -120,28 +122,37 @@ describe('the governance right', () => {
     expect(await readGroups()).toEqual(before);
   });
 
-  test.each([
-    ['mapped groups', { mappings: ['entra-staff'] }],
-    ['parent groups', { inherits: ['admins'] }],
-    ['admin rights', { permissions: { adminAccess: true } }],
-    ['content admin rights', { permissions: { contentAdmin: true } }]
-  ])('its group takes no %s', async (_, change) => {
+  test('its group is read-only: no change, no deletion', async () => {
     const before = await readGroups();
-    expect((await put(ID, change)).status).toBe(400);
+    for (const res of [
+      await put(ID, { name: 'Compliance' }),
+      await put(ID, { mappings: ['entra-staff'] }),
+      await put(ID, { permissions: { adminAccess: true } }),
+      await create({ id: ID, name: 'Mine', permissions: {} }),
+      await request(app()).delete(`/api/admin/groups/${ID}`)
+    ]) {
+      expect(res.status).toBe(403);
+      expect(res.body.detail).toMatch(/Admin → Governance/);
+    }
     expect(await readGroups()).toEqual(before);
   });
 
-  test('its group keeps the right when its texts are changed', async () => {
-    const res = await put(ID, { name: 'Compliance', permissions: { models: [] } });
-    expect(res.status).toBe(200);
-    const group = (await readGroups())[ID];
-    expect(group.name).toBe('Compliance');
-    expect(group.permissions.governance).toBe(true);
+  test('a change of several groups at once leaves it as it is', () => {
+    const changed = structuredClone(GROUPS);
+    changed.groups.team.permissions.models.push('b');
+    expect(() => assertGovernanceGroupUnchanged(GROUPS, changed)).not.toThrow();
+    changed.groups[ID].permissions.apps = ['chat'];
+    expect(() => assertGovernanceGroupUnchanged(GROUPS, changed)).toThrow(/Admin → Governance/);
+    delete changed.groups[ID];
+    expect(() => assertGovernanceGroupUnchanged(GROUPS, changed)).toThrow(/Admin → Governance/);
   });
 
-  test('its group cannot be deleted', async () => {
-    const res = await request(app()).delete(`/api/admin/groups/${ID}`);
-    expect(res.status).toBeGreaterThanOrEqual(400);
-    expect((await readGroups())[ID]).toBeDefined();
+  test('no content can be granted to it, not even by an administrator', () => {
+    const { groupIds } = resolveManageableGroups({
+      groups: GROUPS.groups,
+      user: ADMIN,
+      fullAdmin: true
+    });
+    expect(groupIds).toEqual(['admins', 'authenticated', 'team']);
   });
 });

@@ -17,7 +17,6 @@ import {
 import useAdminFormErrors from '../hooks/useAdminFormErrors';
 import RequiredMark from './RequiredMark';
 import AdminFormErrorFrame from './AdminFormErrorFrame';
-import GovernanceGroupForm from './GovernanceGroupForm';
 import { GOVERNANCE_GROUP_ID } from '../../../../../shared/governance.js';
 import { CHECKBOX_CLASS, INPUT_CLASS } from './formStyles';
 import { DEFAULT_MODEL_TOKEN } from '../../../../../shared/modelPermissions.js';
@@ -180,26 +179,16 @@ function GroupFormEditor({
     description: t('admin.groups.fields.description', 'Description')
   };
 
-  const frameProps = {
-    className: 'group-form-editor space-y-6',
-    errors: validationErrors,
-    controlHandlers,
-    showSummary: showAllErrors,
-    labels: errorLabels,
-    title: t('admin.groups.edit.fixErrors', 'Please fix the following errors'),
-    focusKey: summaryFocusKey
-  };
-
-  if (group.id === GOVERNANCE_GROUP_ID) {
-    return (
-      <AdminFormErrorFrame {...frameProps}>
-        <GovernanceGroupForm group={group} errors={validationErrors} onChange={handleInputChange} />
-      </AdminFormErrorFrame>
-    );
-  }
-
   return (
-    <AdminFormErrorFrame {...frameProps}>
+    <AdminFormErrorFrame
+      className="group-form-editor space-y-6"
+      errors={validationErrors}
+      controlHandlers={controlHandlers}
+      showSummary={showAllErrors}
+      labels={errorLabels}
+      title={t('admin.groups.edit.fixErrors', 'Please fix the following errors')}
+      focusKey={summaryFocusKey}
+    >
       {/* Basic Information */}
       <div className="bg-white dark:bg-gray-800 shadow-sm dark:shadow-gray-900/20 px-4 py-5 sm:rounded-lg sm:p-6">
         <div className="md:grid md:grid-cols-3 md:gap-6">

@@ -53,7 +53,8 @@ Three rules decide what a user may use:
 | **Agent Operators** (`agent-operators`) | Authenticated | All (\*) | All (\*) | All (\*) |
 
 The group **Governance** (`chat-governance`) grants no content. Its members can read other people's
-chats: see [Who may read other people's chats](governance.md).
+chats. You manage it on **Admin → Governance** only: see
+[Who may read other people's chats](governance.md).
 
 The installation also has groups for the browser extension, the Nextcloud embedding and agents.
 They inherit from **Users** or **Authenticated** and add no apps of their own.

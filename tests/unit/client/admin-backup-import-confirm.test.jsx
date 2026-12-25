@@ -181,9 +181,9 @@ describe('What goes into the backup', () => {
     expect(box('Usage and logs')).toBeChecked();
     expect(box('Chats, files and other content')).not.toBeChecked();
     expect(box('Chats, files and other content')).toBeDisabled();
-    expect(screen.getByRole('link', { name: 'Open the group' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Governance' })).toHaveAttribute(
       'href',
-      '/admin/groups/chat-governance'
+      '/admin/governance'
     );
     expect(await exportUrl()).toBe(
       '/admin/backup/export?include=configuration%2Cusers%2Ckeys%2Clogs'
@@ -192,7 +192,7 @@ describe('What goes into the backup', () => {
 
   it('lets a governance member add them', async () => {
     render(<AdminBackupPage user={{ id: 'gwen', isAdmin: true, isGovernance: true }} />);
-    expect(screen.queryByRole('link', { name: 'Open the group' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open Governance' })).not.toBeInTheDocument();
     fireEvent.click(box('Chats, files and other content'));
     fireEvent.click(box('Usage and logs'));
     expect(await exportUrl()).toBe(

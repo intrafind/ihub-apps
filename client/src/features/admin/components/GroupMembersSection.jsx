@@ -43,11 +43,23 @@ function UserLine({ user }) {
  * both write the same `internalGroups` of the user.
  *
  * @param {Object} props
- * @param {string} props.groupId - An existing group
+ * @param {string} [props.groupId] - An existing group
+ * @param {string} [props.membersPath] - Where its members are read and changed, when not
+ *   under the group (the Governance page)
+ * @param {string} [props.description] - Text under the title, instead of the usual one
+ * @param {string} [props.emptyText] - Text when nobody is a member, instead of the usual one
+ * @param {() => void} [props.onChanged] - Called after people were added or removed
  * @param {boolean} [props.hasExternalMappings] - The group maps external provider groups,
  *   whose users are not listed here
  */
-function GroupMembersSection({ groupId, hasExternalMappings = false }) {
+function GroupMembersSection({
+  groupId,
+  membersPath = `/admin/groups/${encodeURIComponent(groupId)}/members`,
+  description,
+  emptyText,
+  onChanged,
+  hasExternalMappings = false
+}) {
   const { t } = useTranslation();
   const auth = useOptionalAuth();
   const searchId = useId();
@@ -69,7 +81,7 @@ function GroupMembersSection({ groupId, hasExternalMappings = false }) {
       setLoadError(null);
       try {
         const [membersResponse, usersResponse] = await Promise.all([
-          makeAdminApiCall(`/admin/groups/${encodeURIComponent(groupId)}/members`),
+          makeAdminApiCall(membersPath),
           makeAdminApiCall('/admin/auth/users')
         ]);
         setMembers(membersResponse.data?.items || []);
@@ -86,7 +98,7 @@ function GroupMembersSection({ groupId, hasExternalMappings = false }) {
         setLoading(false);
       }
     },
-    [groupId, t]
+    [membersPath, t]
   );
 
   useEffect(() => {
@@ -136,7 +148,7 @@ function GroupMembersSection({ groupId, hasExternalMappings = false }) {
     if (userIds.length === 0) return;
     const ok = await runAction(
       () =>
-        makeAdminApiCall(`/admin/groups/${encodeURIComponent(groupId)}/members`, {
+        makeAdminApiCall(membersPath, {
           method: 'POST',
           body: { userIds }
         }),
@@ -144,6 +156,7 @@ function GroupMembersSection({ groupId, hasExternalMappings = false }) {
     );
     if (ok) {
       refreshOwnRights(userIds);
+      onChanged?.();
       setSelected(new Set());
       setQuery('');
       await load({ showLoading: false });
@@ -154,14 +167,12 @@ function GroupMembersSection({ groupId, hasExternalMappings = false }) {
   const removeMember = async member => {
     const ok = await runAction(
       () =>
-        makeAdminApiCall(
-          `/admin/groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(member.id)}`,
-          { method: 'DELETE' }
-        ),
+        makeAdminApiCall(`${membersPath}/${encodeURIComponent(member.id)}`, { method: 'DELETE' }),
       t('admin.groups.members.removeError', 'The user could not be removed.')
     );
     if (ok) {
       refreshOwnRights([member.id]);
+      onChanged?.();
       await load({ showLoading: false });
       // The removed row's button is gone: keep the keyboard where the admin works.
       searchRef.current?.focus();
@@ -187,10 +198,11 @@ function GroupMembersSection({ groupId, hasExternalMappings = false }) {
           )}
         </h2>
         <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-          {t(
-            'admin.groups.members.description',
-            'Users that belong to this group. Adding or removing a user takes effect immediately; you do not need to save the group.'
-          )}
+          {description ||
+            t(
+              'admin.groups.members.description',
+              'Users that belong to this group. Adding or removing a user takes effect immediately; you do not need to save the group.'
+            )}
         </p>
         {hasExternalMappings && (
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
@@ -238,7 +250,7 @@ function GroupMembersSection({ groupId, hasExternalMappings = false }) {
                 className="text-sm text-gray-500 dark:text-gray-400"
                 data-testid="group-members-empty"
               >
-                {t('admin.groups.members.empty', 'This group has no members yet.')}
+                {emptyText || t('admin.groups.members.empty', 'This group has no members yet.')}
               </p>
             ) : (
               <ul

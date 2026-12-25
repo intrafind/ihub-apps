@@ -10,7 +10,7 @@ import { ServiceError } from '../../utils/ServiceError.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { assertUserChangeKeepsAdmin } from '../../utils/adminGuards.js';
 import { withAdminInvariantLock } from '../../utils/adminInvariantLock.js';
-import { auditGovernanceMembers } from '../../utils/governanceGuards.js';
+import { assertNotGovernanceGroup, auditGovernanceMembers } from '../../utils/governanceGuards.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import logger from '../../utils/logger.js';
 import { userLogFields } from '../../telemetry/identity.js';
@@ -87,6 +87,150 @@ function parseUserIds(body) {
 }
 
 /**
+ * The members of a group, sorted by display name.
+ *
+ * @param {string} groupId
+ * @returns {Promise<Object[]>}
+ */
+export async function listGroupMembers(groupId) {
+  await assertGroupExists(groupId);
+
+  const usersData = await configStore.readJson(USERS_FILE);
+  return Object.entries(usersData?.users || {})
+    .filter(([, user]) => isMember(user, groupId))
+    .map(([id, user]) => toMember(id, user))
+    .sort((a, b) =>
+      (a.name || a.username || a.id).localeCompare(b.name || b.username || b.id, undefined, {
+        sensitivity: 'base'
+      })
+    );
+}
+
+/**
+ * Add the users of `req.body.userIds` to a group: all of them, or none when one is unknown.
+ *
+ * @param {import('express').Request} req
+ * @param {string} groupId
+ * @returns {Promise<Object[]>} Who was added; people who were members already are left out
+ */
+export async function addGroupMembers(req, groupId) {
+  const userIds = parseUserIds(req.body);
+  await assertGroupExists(groupId);
+
+  const added = [];
+  let usersBefore;
+  let usersAfter;
+  await configStore.updateJson(USERS_FILE, usersData => {
+    const users = usersData?.users || {};
+    usersBefore = structuredClone(users);
+    usersAfter = users;
+    const missing = userIds.filter(id => !Object.hasOwn(users, id));
+    if (missing.length > 0) {
+      throw new ServiceError('NOT_FOUND', `User not found: ${missing.join(', ')}`, {
+        details: { userIds: missing }
+      });
+    }
+
+    const now = new Date().toISOString();
+    for (const id of userIds) {
+      const user = users[id];
+      if (isMember(user, groupId)) continue;
+      user.internalGroups = [
+        ...(Array.isArray(user.internalGroups) ? user.internalGroups : []),
+        groupId
+      ];
+      user.updatedAt = now;
+      added.push(toMember(id, user));
+    }
+    if (added.length === 0) return usersData;
+
+    if (!usersData.metadata) usersData.metadata = { version: '2.0.0' };
+    usersData.metadata.lastUpdated = now;
+    return usersData;
+  });
+
+  if (added.length > 0) {
+    await configCache.refreshCacheEntry(USERS_FILE);
+    logger.info('Added users to group', {
+      component: 'AdminGroups',
+      groupId,
+      count: added.length
+    });
+    await logAudit({
+      req,
+      action: 'update',
+      resource: 'group',
+      resourceId: groupId,
+      summary: `Added ${added.length} user(s) to group ${groupId}: ${added
+        .map(member => member.username)
+        .join(', ')}`
+    });
+    auditGovernanceMembers(req, usersBefore, usersAfter);
+  }
+  return added;
+}
+
+/**
+ * Take one user out of a group.
+ *
+ * @param {import('express').Request} req
+ * @param {string} groupId
+ * @param {string} userId
+ */
+export async function removeGroupMember(req, groupId, userId) {
+  assertValidId(userId, 'user');
+  await assertGroupExists(groupId);
+
+  let username;
+  let userBefore;
+  let userAfter;
+  await withAdminInvariantLock(() =>
+    configStore.updateJson(USERS_FILE, async usersData => {
+      if (!usersData?.users || !Object.hasOwn(usersData.users, userId)) {
+        throw new ServiceError('NOT_FOUND', 'User not found');
+      }
+      const target = usersData.users[userId];
+      if (!isMember(target, groupId)) {
+        throw new ServiceError('NOT_FOUND', 'The user is not a member of this group');
+      }
+
+      const usersBefore = structuredClone(usersData);
+      target.internalGroups = target.internalGroups.filter(id => id !== groupId);
+      username = target.username;
+      userBefore = usersBefore.users[userId];
+      userAfter = target;
+
+      // Removing the group that made someone an administrator must not leave
+      // the platform without one: 409 LAST_ADMIN.
+      await assertUserChangeKeepsAdmin(req.user, usersBefore, usersData, {
+        userId,
+        action: 'update'
+      });
+
+      target.updatedAt = new Date().toISOString();
+      if (!usersData.metadata) usersData.metadata = { version: '2.0.0' };
+      usersData.metadata.lastUpdated = target.updatedAt;
+      return usersData;
+    })
+  );
+
+  await configCache.refreshCacheEntry(USERS_FILE);
+  logger.info('Removed user from group', {
+    component: 'AdminGroups',
+    groupId,
+    ...userLogFields(userId, 'target')
+  });
+  await logAudit({
+    req,
+    action: 'update',
+    resource: 'group',
+    resourceId: groupId,
+    summary: `Removed user "${username}" from group ${groupId}`
+  });
+  auditGovernanceMembers(req, { [userId]: userBefore }, { [userId]: userAfter });
+}
+
+/**
  * Admin routes for the members of a group.
  *
  * A local user belongs to a group through `internalGroups` in `users.json`.
@@ -95,6 +239,8 @@ function parseUserIds(body) {
  * provider (OIDC, LDAP, proxy, …) can be listed too once they have a user
  * record; groups they get from the provider's own group claims, through
  * `mappings`, are not stored and not listed here.
+ *
+ * The members of the governance group are read-only here (`routes/admin/governance.js`).
  */
 export default function registerAdminGroupMemberRoutes(app) {
   const membersPath = groupId => `/api/admin/groups/${segment(groupId)}/members`;
@@ -127,18 +273,7 @@ export default function registerAdminGroupMemberRoutes(app) {
   app.get(buildServerPath('/api/admin/groups/:groupId/members'), adminAuth, async (req, res) => {
     const { groupId } = req.params;
     assertValidId(groupId, 'group');
-    await assertGroupExists(groupId);
-
-    const usersData = await configStore.readJson(USERS_FILE);
-    const items = Object.entries(usersData?.users || {})
-      .filter(([, user]) => isMember(user, groupId))
-      .map(([id, user]) => toMember(id, user))
-      .sort((a, b) =>
-        (a.name || a.username || a.id).localeCompare(b.name || b.username || b.id, undefined, {
-          sensitivity: 'base'
-        })
-      );
-
+    const items = await listGroupMembers(groupId);
     res.json({ items });
   });
 
@@ -178,66 +313,16 @@ export default function registerAdminGroupMemberRoutes(app) {
    *         description: The users that were added, as `{ items }`; `Location` is the member list
    *       400:
    *         description: The `userIds` list is missing, empty or malformed
+   *       403:
+   *         description: The Governance group, whose members only `/api/admin/governance/members` changes
    *       404:
    *         description: The group, or one of the users, does not exist
    */
   app.post(buildServerPath('/api/admin/groups/:groupId/members'), adminAuth, async (req, res) => {
     const { groupId } = req.params;
     assertValidId(groupId, 'group');
-    const userIds = parseUserIds(req.body);
-    await assertGroupExists(groupId);
-
-    const added = [];
-    let usersBefore;
-    let usersAfter;
-    await configStore.updateJson(USERS_FILE, usersData => {
-      const users = usersData?.users || {};
-      usersBefore = structuredClone(users);
-      usersAfter = users;
-      const missing = userIds.filter(id => !Object.hasOwn(users, id));
-      if (missing.length > 0) {
-        throw new ServiceError('NOT_FOUND', `User not found: ${missing.join(', ')}`, {
-          details: { userIds: missing }
-        });
-      }
-
-      const now = new Date().toISOString();
-      for (const id of userIds) {
-        const user = users[id];
-        if (isMember(user, groupId)) continue;
-        user.internalGroups = [
-          ...(Array.isArray(user.internalGroups) ? user.internalGroups : []),
-          groupId
-        ];
-        user.updatedAt = now;
-        added.push(toMember(id, user));
-      }
-      if (added.length === 0) return usersData;
-
-      if (!usersData.metadata) usersData.metadata = { version: '2.0.0' };
-      usersData.metadata.lastUpdated = now;
-      return usersData;
-    });
-
-    if (added.length > 0) {
-      await configCache.refreshCacheEntry(USERS_FILE);
-      logger.info('Added users to group', {
-        component: 'AdminGroups',
-        groupId,
-        count: added.length
-      });
-      await logAudit({
-        req,
-        action: 'update',
-        resource: 'group',
-        resourceId: groupId,
-        summary: `Added ${added.length} user(s) to group ${groupId}: ${added
-          .map(member => member.username)
-          .join(', ')}`
-      });
-      auditGovernanceMembers(req, usersBefore, usersAfter);
-    }
-
+    assertNotGovernanceGroup(groupId);
+    const added = await addGroupMembers(req, groupId);
     sendCreated(res, membersPath(groupId), { items: added });
   });
 
@@ -268,6 +353,8 @@ export default function registerAdminGroupMemberRoutes(app) {
    *     responses:
    *       204:
    *         description: The user is no longer a member
+   *       403:
+   *         description: The Governance group, whose members only `/api/admin/governance/members` changes
    *       404:
    *         description: The group does not exist, or the user is not a member of it
    *       409:
@@ -279,57 +366,8 @@ export default function registerAdminGroupMemberRoutes(app) {
     async (req, res) => {
       const { groupId, userId } = req.params;
       assertValidId(groupId, 'group');
-      assertValidId(userId, 'user');
-      await assertGroupExists(groupId);
-
-      let username;
-      let userBefore;
-      let userAfter;
-      await withAdminInvariantLock(() =>
-        configStore.updateJson(USERS_FILE, async usersData => {
-          if (!usersData?.users || !Object.hasOwn(usersData.users, userId)) {
-            throw new ServiceError('NOT_FOUND', 'User not found');
-          }
-          const target = usersData.users[userId];
-          if (!isMember(target, groupId)) {
-            throw new ServiceError('NOT_FOUND', 'The user is not a member of this group');
-          }
-
-          const usersBefore = structuredClone(usersData);
-          target.internalGroups = target.internalGroups.filter(id => id !== groupId);
-          username = target.username;
-          userBefore = usersBefore.users[userId];
-          userAfter = target;
-
-          // Removing the group that made someone an administrator must not leave
-          // the platform without one: 409 LAST_ADMIN.
-          await assertUserChangeKeepsAdmin(req.user, usersBefore, usersData, {
-            userId,
-            action: 'update'
-          });
-
-          target.updatedAt = new Date().toISOString();
-          if (!usersData.metadata) usersData.metadata = { version: '2.0.0' };
-          usersData.metadata.lastUpdated = target.updatedAt;
-          return usersData;
-        })
-      );
-
-      await configCache.refreshCacheEntry(USERS_FILE);
-      logger.info('Removed user from group', {
-        component: 'AdminGroups',
-        groupId,
-        ...userLogFields(userId, 'target')
-      });
-      await logAudit({
-        req,
-        action: 'update',
-        resource: 'group',
-        resourceId: groupId,
-        summary: `Removed user "${username}" from group ${groupId}`
-      });
-      auditGovernanceMembers(req, { [userId]: userBefore }, { [userId]: userAfter });
-
+      assertNotGovernanceGroup(groupId);
+      await removeGroupMember(req, groupId, userId);
       res.status(204).end();
     }
   );

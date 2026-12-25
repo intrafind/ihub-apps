@@ -29,6 +29,7 @@ import { useAuth } from '../../../shared/contexts/AuthContext';
 import QuotaBar from '../../../shared/components/QuotaBar';
 import { windowLabel, localizedName } from '../../../shared/utils/usageFormat';
 import useSaveAttempts from '../hooks/useSaveAttempts';
+import { assignableGroups } from '../utils/assignableGroups';
 
 /**
  * Bytes as "12.3 MB" for the file storage bar.
@@ -346,8 +347,7 @@ function AdminUserEditPage() {
   const loadGroups = async () => {
     try {
       const response = await makeAdminApiCall('/admin/groups');
-      const groups = response.data?.groups || {};
-      setAvailableGroups(Object.values(groups));
+      setAvailableGroups(Object.values(assignableGroups(response.data?.groups)));
     } catch (error) {
       console.error('Failed to load groups:', error);
     }

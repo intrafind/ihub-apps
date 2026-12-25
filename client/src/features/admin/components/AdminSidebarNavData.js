@@ -35,6 +35,7 @@ import {
   StarIcon,
   ChatBubbleLeftRightIcon,
   ServerStackIcon,
+  EyeIcon,
   CircleStackIcon,
   ShieldExclamationIcon
 } from '@heroicons/react/24/outline';
@@ -178,6 +179,13 @@ export function getAdminNavSections({ t, showAdminPage, featureFlags, badges = {
           href: '/admin/groups',
           icon: UserGroupIcon,
           visible: showAdminPage('groups')
+        },
+        {
+          key: 'governance',
+          label: t('admin.nav.governance', 'Governance'),
+          href: '/admin/governance',
+          icon: EyeIcon,
+          visible: showAdminPage('governance')
         },
         {
           key: 'auth',

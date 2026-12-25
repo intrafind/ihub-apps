@@ -18,6 +18,7 @@ import { localUsersFile } from '../../utils/contentsPath.js';
 import { resolveGroupInheritance } from '../../utils/authorization.js';
 import { UNDELETABLE_GROUP_IDS } from '../../utils/protectedGroups.js';
 import { GOVERNANCE_GROUP_ID } from '../../../shared/governance.js';
+import { assertNotGovernanceGroup } from '../../utils/governanceGuards.js';
 import {
   assertGroupChangeKeepsAdmin,
   assertGroupNotInherited,
@@ -106,41 +107,22 @@ function countAdminAccessGroups(groups, excludeGroupId = null) {
 }
 
 /**
- * Keep the governance right with single people: refuse a group change that would hand it
- * to a group. Reading other people's chats belongs to the governance group alone, whose
- * members an admin adds one by one.
- *
- * - No other group carries the permission or inherits from the governance group.
- * - The governance group takes nobody in by itself: no mapped identity-provider groups,
- *   and no parents.
- * - It carries no admin rights: the two are held apart, a person can have both.
- *
- * The access check would ignore every one of these anyway (`isGovernance`); refusing them
- * tells the admin instead of saving a setting without effect.
+ * Keep the governance right with single people. The governance group itself is read-only
+ * here, and no other group carries its permission or inherits from it. The access check
+ * would ignore both anyway (`isGovernance`); refusing them tells the admin instead of saving
+ * a setting without effect.
  *
  * @param {string} groupId
- * @param {{permissions?: Object, mappings?: unknown, inherits?: unknown}} change - As sent
- * @throws {ServiceError} `BAD_REQUEST`
+ * @param {{permissions?: Object, inherits?: unknown}} change - As sent
+ * @throws {ServiceError} `FORBIDDEN` or `BAD_REQUEST`
  */
-function assertGovernanceStaysPersonal(groupId, { permissions, mappings, inherits }) {
-  const has = list => Array.isArray(list) && list.length > 0;
-  if (groupId !== GOVERNANCE_GROUP_ID) {
-    if (permissions?.governance === true || inherits?.includes?.(GOVERNANCE_GROUP_ID)) {
-      throw new ServiceError(
-        'BAD_REQUEST',
-        "The right to read other people's chats is given to single people, not to a group. Add them to the Governance group."
-      );
-    }
-    return;
-  }
-  if (has(mappings) || has(inherits)) {
+function assertGovernanceStaysPersonal(groupId, { permissions, inherits }) {
+  assertNotGovernanceGroup(groupId);
+  if (permissions?.governance === true || inherits?.includes?.(GOVERNANCE_GROUP_ID)) {
     throw new ServiceError(
       'BAD_REQUEST',
-      'The Governance group has no mapped groups and no parent groups: its members are added one by one.'
+      "The right to read other people's chats is given to single people, not to a group. Add them on the page Admin → Governance."
     );
-  }
-  if (permissions?.adminAccess === true || permissions?.contentAdmin === true) {
-    throw new ServiceError('BAD_REQUEST', 'The Governance group cannot carry admin rights.');
   }
 }
 
@@ -773,7 +755,7 @@ export default function registerAdminGroupRoutes(app) {
 
     // Validate group ID for security
     assertValidId(id, 'group');
-    assertGovernanceStaysPersonal(id, { permissions, mappings, inherits });
+    assertGovernanceStaysPersonal(id, { permissions, inherits });
 
     // Validate permissions structure
     if (!permissions || typeof permissions !== 'object') {
@@ -933,7 +915,7 @@ export default function registerAdminGroupRoutes(app) {
     assertValidId(groupId, 'group');
 
     const { name, description, permissions, mappings, inherits, usageLimits } = req.body;
-    assertGovernanceStaysPersonal(groupId, { permissions, mappings, inherits });
+    assertGovernanceStaysPersonal(groupId, { permissions, inherits });
     const limits = usageLimits === undefined ? null : parseUsageLimitsInput(usageLimits);
     if (limits && !limits.ok) throw new ServiceError('BAD_REQUEST', limits.error);
     const runLimits = runLimitsOf(req.body);
@@ -1087,6 +1069,8 @@ export default function registerAdminGroupRoutes(app) {
 
     // Validate groupId for security (prevents prototype pollution)
     assertValidId(groupId, 'group');
+
+    assertNotGovernanceGroup(groupId);
 
     // Prevent deletion of core system groups
     if (UNDELETABLE_GROUP_IDS.includes(groupId)) {

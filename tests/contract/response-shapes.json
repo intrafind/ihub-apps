@@ -1710,6 +1710,21 @@
       "nextCursor": "null"
     }
   },
+  "GET /api/admin/governance/members": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "active": "boolean",
+          "authMethods": "array",
+          "email": "string",
+          "id": "string",
+          "name": "string",
+          "username": "string"
+        }
+      ]
+    }
+  },
   "GET /api/admin/groups": {
     "status": 200,
     "shape": {

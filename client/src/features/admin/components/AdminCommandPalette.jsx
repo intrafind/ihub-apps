@@ -23,6 +23,7 @@ const ADMIN_PAGES = [
   { labelKey: 'admin.nav.marketplace', label: 'Marketplace', href: '/admin/marketplace' },
   { labelKey: 'admin.nav.users', label: 'Users', href: '/admin/users' },
   { labelKey: 'admin.nav.groups', label: 'Groups', href: '/admin/groups' },
+  { labelKey: 'admin.nav.governance', label: 'Governance', href: '/admin/governance' },
   { labelKey: 'admin.nav.authentication', label: 'Authentication', href: '/admin/auth' },
   { labelKey: 'admin.nav.oauth', label: 'OAuth', href: '/admin/oauth' },
   { labelKey: 'admin.nav.integrations', label: 'Integrations', href: '/admin/integrations' },

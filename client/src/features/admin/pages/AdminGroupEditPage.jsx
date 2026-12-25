@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { Navigate, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import DualModeEditor from '../../../shared/components/DualModeEditor';
@@ -23,7 +23,7 @@ import { FIELD_KEYS } from '../utils/fieldErrors';
 import { GOVERNANCE_GROUP_ID } from '../../../../../shared/governance.js';
 import { groupCloneDraft } from '../utils/groupClone';
 
-function AdminGroupEditPage() {
+function GroupEditor() {
   const { t } = useTranslation();
   const { groupId } = useParams();
   const navigate = useNavigate();
@@ -412,38 +412,34 @@ function AdminGroupEditPage() {
           />
         )}
 
-        {groupId !== GOVERNANCE_GROUP_ID && (
-          <>
-            <UsageLimitsEditor
-              key={editorGeneration}
-              level="group"
-              value={group?.usageLimits}
-              modelIds={group?.permissions?.models}
-              onChange={usageLimits =>
-                setGroup(prev => {
-                  const next = { ...prev };
-                  if (usageLimits) next.usageLimits = usageLimits;
-                  else delete next.usageLimits;
-                  return next;
-                })
-              }
-            />
+        <UsageLimitsEditor
+          key={editorGeneration}
+          level="group"
+          value={group?.usageLimits}
+          modelIds={group?.permissions?.models}
+          onChange={usageLimits =>
+            setGroup(prev => {
+              const next = { ...prev };
+              if (usageLimits) next.usageLimits = usageLimits;
+              else delete next.usageLimits;
+              return next;
+            })
+          }
+        />
 
-            <GroupRetentionEditor
-              key={`retention-${editorGeneration}`}
-              value={group?.retention}
-              onValidityChange={valid => setRetentionInvalid(!valid)}
-              onChange={retention =>
-                setGroup(prev => {
-                  const next = { ...prev };
-                  if (retention) next.retention = retention;
-                  else delete next.retention;
-                  return next;
-                })
-              }
-            />
-          </>
-        )}
+        <GroupRetentionEditor
+          key={`retention-${editorGeneration}`}
+          value={group?.retention}
+          onValidityChange={valid => setRetentionInvalid(!valid)}
+          onChange={retention =>
+            setGroup(prev => {
+              const next = { ...prev };
+              if (retention) next.retention = retention;
+              else delete next.retention;
+              return next;
+            })
+          }
+        />
       </form>
 
       <AdminSaveBar
@@ -454,6 +450,13 @@ function AdminGroupEditPage() {
       />
     </AdminEditPageShell>
   );
+}
+
+/** The Governance group has a page of its own; every other group opens in the editor. */
+function AdminGroupEditPage() {
+  const { groupId } = useParams();
+  if (groupId === GOVERNANCE_GROUP_ID) return <Navigate to="/admin/governance" replace />;
+  return <GroupEditor />;
 }
 
 export default AdminGroupEditPage;

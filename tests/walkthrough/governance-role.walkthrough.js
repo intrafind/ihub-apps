@@ -5,12 +5,12 @@ import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
 
 /**
- * Admin → Groups → Governance and Admin → Backup & Restore: an admin gives themselves the
+ * Admin → Governance and Admin → Backup & Restore: an admin gives themselves the
  * right to read other people's chats, person by person, and can then include chats in a
- * backup. The admin leaves the group again afterwards.
+ * backup. The list of groups only leads to the page. The admin leaves the group again afterwards.
  */
 
-const MEMBERS = '/api/admin/groups/chat-governance/members';
+const MEMBERS = '/api/admin/governance/members';
 const ADMIN_ID = 'user_demo_admin';
 
 defineWalkthrough({
@@ -40,18 +40,17 @@ defineWalkthrough({
         'An admin chooses the parts of a backup. Chats and files are locked: they take the Governance group.'
     });
 
-    // 2 · The group behind it.
-    await d.step(2, 'Open the Governance group');
+    // 2 · The page that decides it.
+    await d.step(2, 'Open the Governance page');
     await sections.getByRole('link').click();
-    const notice = page.getByTestId('governance-group-notice');
+    const notice = page.getByTestId('governance-right');
     await expect(notice).toBeVisible({ timeout: 20_000 });
     await d.point(notice);
     await d.pause();
     await d.shot({
-      slug: '02-governance-group',
-      title: 'The Governance group',
-      description:
-        'The page says what members may do. It has no permissions to tick and no groups to connect.'
+      slug: '02-governance-page',
+      title: 'The Governance page',
+      description: 'What members may do, who they are, and the record of every change.'
     });
 
     // 3 · One person joins.
@@ -67,13 +66,26 @@ defineWalkthrough({
     await d.pause();
     await d.shot({
       slug: '03-member-added',
-      title: 'A member of the group',
-      description:
-        'The admin is in the group now. The change applies at once and is in the audit log.'
+      title: 'A member of Governance',
+      description: 'The admin may read now. The change applies at once and is on record below.'
     });
 
-    // 4 · With the role, chats can go into the backup.
-    await d.step(4, 'Include chats and files in the backup');
+    // 4 · The list of groups shows it and changes nothing.
+    await d.step(4, 'Find it among the groups');
+    await page.goto('/admin/groups');
+    const open = page.getByRole('button', { name: t('admin.governance.open') }).first();
+    await expect(open).toBeVisible({ timeout: 20_000 });
+    await open.scrollIntoViewIfNeeded();
+    await d.point(open);
+    await d.pause();
+    await d.shot({
+      slug: '04-groups-list',
+      title: 'Governance in the list of groups',
+      description: 'The group cannot be edited, cloned or deleted here. The row leads to its page.'
+    });
+
+    // 5 · With the role, chats can go into the backup.
+    await d.step(5, 'Include chats and files in the backup');
     await page.goto('/admin/backup');
     await expect(content).toBeEnabled({ timeout: 20_000 });
     await content.check();
@@ -81,20 +93,20 @@ defineWalkthrough({
     await d.point(content);
     await d.pause();
     await d.shot({
-      slug: '04-backup-with-chats',
+      slug: '05-backup-with-chats',
       title: 'A backup with chats',
       description: 'A member of the Governance group can include chats, files and other content.'
     });
 
-    // 5 · The audit log names the change.
-    await d.step(5, 'See the change in the audit log');
+    // 6 · The audit log names the change.
+    await d.step(6, 'See the change in the audit log');
     await page.goto('/admin/audit-log');
     const entry = page.getByText(/May now read other people's chats/).first();
     await expect(entry).toBeVisible({ timeout: 20_000 });
     await d.point(entry);
     await d.pause();
     await d.shot({
-      slug: '05-audit-log',
+      slug: '06-audit-log',
       title: 'The entry in the audit log',
       description: 'Who may read other people’s chats, and since when, is on record.'
     });

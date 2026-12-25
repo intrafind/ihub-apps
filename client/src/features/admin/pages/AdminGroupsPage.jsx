@@ -224,7 +224,17 @@ function AdminGroupsPage() {
       label: t('common.edit', 'Edit'),
       icon: 'pencil',
       priority: 'primary',
+      hidden: g => g.id === GOVERNANCE_GROUP_ID,
       onClick: g => navigate(`/admin/groups/${g.id}`)
+    },
+    {
+      // Read-only here: the group and its members are managed on their own page.
+      id: 'governance',
+      label: t('admin.governance.open'),
+      icon: 'arrow-right',
+      priority: 'primary',
+      hidden: g => g.id !== GOVERNANCE_GROUP_ID,
+      onClick: () => navigate('/admin/governance')
     },
     {
       id: 'clone',

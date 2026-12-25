@@ -8,7 +8,7 @@
 chats or runs. Until now every administrator could read every chat through the API. Now this takes
 membership in the new group **Governance**, which holds single people only.
 
-**What to do:** open **Admin → Groups → Governance** and remove everyone who does not need the right.
+**What to do:** open **Admin → Governance** and remove everyone who does not need the right.
 The update adds all existing administrators, so nobody loses access at first. People who are signed
 in with single sign-on (SSO) sign out and in again to use the right. In a script that calls
 `GET /api/admin/backup/export` as another administrator, add
@@ -18,7 +18,7 @@ in with single sign-on (SSO) sign out and in again to use the right. In a script
 Administrators you add later cannot, and their backups hold no chats and files. A full export
 without the right returns `403`.
 
-![The Governance group with the notice what its members can do](../../assets/screenshots/releases/governance-group.png)
+![The Governance page: what members can do, and the list of members](../../assets/screenshots/releases/governance-page.png)
 
 **Learn more:** [Who may read other people's chats](../../governance.md)
 

@@ -41,6 +41,7 @@ jest.unstable_mockModule('../services/AuditLogService.js', () => ({
 }));
 
 const { default: registerAdminGroupMemberRoutes } = await import('../routes/admin/groupMembers.js');
+const { default: registerAdminGovernanceRoutes } = await import('../routes/admin/governance.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 
 const ADMIN = { id: 'a', username: 'a', groups: ['admins'], authMode: 'local', isAdmin: true };
@@ -97,6 +98,7 @@ function appFor(user = ADMIN) {
     next();
   });
   registerAdminGroupMemberRoutes(app);
+  registerAdminGovernanceRoutes(app);
   app.use(errorHandler);
   return app;
 }
@@ -272,15 +274,44 @@ describe('the members of the governance group', () => {
     })
   );
 
+  const members = '/api/admin/governance/members';
+
   test('an admin adds and removes people, themselves included, each on record', async () => {
-    expect((await add(ID, { userIds: ['a', 'b'] })).status).toBe(201);
+    const res = await request(appFor())
+      .post(members)
+      .send({ userIds: ['a', 'b'] });
+    expect(res.status).toBe(201);
+    expect(res.headers.location).toMatch(/\/api\/admin\/governance\/members$/);
     expect((await readUsers()).users.a.internalGroups).toEqual(['admins', ID]);
     expect(entries()).toHaveLength(1);
     expect(entries()[0].summary).toMatch(/May now read other people's chats.*: a, bob$/);
 
-    expect((await remove(ID, 'b')).status).toBe(204);
+    const listed = await request(appFor()).get(members);
+    expect(listed.body.items.map(member => member.id)).toEqual(['a', 'b']);
+
+    expect((await request(appFor()).delete(`${members}/b`)).status).toBe(204);
     expect(entries()).toHaveLength(2);
     expect(entries()[1].summary).toMatch(/May no longer read other people's chats.*: bob$/);
+  });
+
+  test('the group routes show them and change nothing', async () => {
+    await request(appFor())
+      .post(members)
+      .send({ userIds: ['a'] });
+    expect((await list(ID)).body.items.map(member => member.id)).toEqual(['a']);
+    for (const res of [await add(ID, { userIds: ['b'] }), await remove(ID, 'a')]) {
+      expect(res.status).toBe(403);
+      expect(res.body.detail).toMatch(/Admin → Governance/);
+    }
+    expect((await list(ID)).body.items.map(member => member.id)).toEqual(['a']);
+  });
+
+  test('a person who is no administrator changes nobody', async () => {
+    const user = { id: 'b', username: 'bob', groups: [ID], authMode: 'local', isGovernance: true };
+    const res = await request(appFor(user))
+      .post(members)
+      .send({ userIds: ['b'] });
+    expect(res.status).toBe(403);
   });
 
   test('the other groups write no such entry', async () => {

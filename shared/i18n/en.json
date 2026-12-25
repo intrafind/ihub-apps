@@ -3466,6 +3466,7 @@
       "workflows": "Workflows",
       "users": "Users",
       "groups": "Groups",
+      "governance": "Governance",
       "authentication": "Authentication",
       "oauth": "OAuth",
       "credentials": "Credentials",
@@ -6638,6 +6639,32 @@
       "noMatches": "No matching groups",
       "startTyping": "Start typing to search groups…"
     },
+    "governance": {
+      "title": "Governance",
+      "open": "Open Governance",
+      "subtitle": "Decide who may read other people's chats, and see who did.",
+      "userIsMember": "Also a member of Governance: this person may read other people's chats.",
+      "right": {
+        "title": "Members can read other people's chats",
+        "reads": "They read the chats, files and runs of other people through the API. They cannot change them.",
+        "backup": "Members who are administrators can include chats and files in a backup.",
+        "openBackup": "Open Backup & Restore",
+        "admins": "Administrators who are not members do not see other people's chats. An administrator can add themselves.",
+        "people": "The right goes to single people. A whole group cannot get it, not even the administrators."
+      },
+      "members": {
+        "description": "Adding or removing a person takes effect immediately and is written to the audit log.",
+        "empty": "Nobody can read other people's chats."
+      },
+      "record": {
+        "title": "On record",
+        "description": "Every added or removed member and every chat a member reads is written to the audit log.",
+        "loadError": "The latest changes could not be loaded.",
+        "empty": "No member was added or removed yet.",
+        "allChanges": "All changes of the members",
+        "reads": "Who read what"
+      }
+    },
     "groups": {
       "externalMappings": "External Group Mappings",
       "externalMappingsDescription": "Map external groups from OIDC, LDAP, or other providers to this internal group",
@@ -6826,11 +6853,7 @@
         "fixErrors": "Enter a number for each retention value you set, or choose Default."
       },
       "governance": {
-        "badge": "Reads chats of others",
-        "title": "Members can read other people's chats",
-        "people": "Add single people below. A whole group cannot get this right, not even the administrators.",
-        "admins": "Administrators who are not members do not see other people's chats. An administrator can add themselves.",
-        "audit": "Every added or removed member and every chat a member reads is written to the audit log."
+        "badge": "Reads chats of others"
       }
     },
     "contentAccess": {
@@ -9934,8 +9957,7 @@
         "content": {
           "label": "Chats, files and other content",
           "hint": "Everything people wrote or made: chats, runs, files, projects, personal apps and agents, ratings.",
-          "locked": "Only members of the Governance group can include this.",
-          "openGroup": "Open the group"
+          "locked": "Only members of the Governance group can include this."
         }
       }
     },

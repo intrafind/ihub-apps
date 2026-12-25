@@ -3,6 +3,7 @@
 
 import { hasIdCaseInsensitive } from './resourceLookup.js';
 import { ServiceError } from './ServiceError.js';
+import { GOVERNANCE_GROUP_ID } from '../../shared/governance.js';
 import { grantsAsDefaultModel } from '../../shared/modelPermissions.js';
 
 /**
@@ -275,7 +276,8 @@ export function resolveManageableGroups({
   fullAdmin,
   implicitGroups = ['authenticated', 'anonymous']
 }) {
-  const allIds = Object.keys(groups || {});
+  // The governance group grants no content: it is managed on its own page only.
+  const allIds = Object.keys(groups || {}).filter(id => id !== GOVERNANCE_GROUP_ID);
   if (fullAdmin) {
     return { scope: 'all', groupIds: allIds };
   }

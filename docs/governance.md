@@ -2,24 +2,27 @@
 description: "Decide who may read other people's chats, and see who did."
 audience: admin
 type: how-to
-adminPage: /admin/groups
+adminPage: /admin/governance
 ---
 
 # Who may read other people's chats
 
 Only members of the group **Governance** can read the chats and runs of other people. Being an
-administrator is not enough. You add single people to the group, and the audit log records each
-change and each read.
+administrator is not enough. You add single people on the page **Admin → Governance**, and the audit
+log records each change and each read.
 
-![The Governance group: a notice says that members can read other people's chats, then the name and the description](assets/screenshots/governance-group.png)
+![The Governance page: what members can do, and the list of members](assets/screenshots/governance-page.png)
 
 ## Add or remove a person
 
-1. Open **Admin → Groups** and select **Governance**.
+1. Open **Admin → Governance**.
 2. Under **Add users**, select the person. Administrators can select themselves.
 3. Select **Add 1 selected**.
 
 The change applies at once. To take the right away, select **Remove** next to the person.
+The section **On record** shows the latest changes.
+
+The page is part of the admin area. A member who is no administrator does not see it.
 
 A person who signs in with single sign-on (SSO) and was signed in before the update to this version
 must sign out and in again.
@@ -47,10 +50,20 @@ iHub keeps the right with single people, so that nobody gets it by accident:
   other group.
 - No group can inherit from Governance.
 - You cannot connect Governance to a group of your identity provider.
+- You add and remove members on **Admin → Governance** only. The group pages, the user pages and the
+  change history cannot change the group or its members.
 - A visitor, an agent, a personal API key and a connected program never have the right, even when
   they act for a member.
 
-You can change the name and the description of the group. You cannot delete it.
+## What other pages show
+
+Governance is a group like the others, so everything that checks groups can check it. Other pages only
+show it:
+
+- **Admin → Groups** lists the group. **Open Governance** leads to its page.
+- **Admin → Users** says on the page of a member that the person belongs to Governance.
+- The API returns the group and its members with the other groups. A change there returns
+  `403`; use `/api/admin/governance/members`.
 
 ## After an update
 

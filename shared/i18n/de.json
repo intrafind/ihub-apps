@@ -4023,6 +4023,7 @@
       "workflows": "Workflows",
       "users": "Benutzer",
       "groups": "Gruppen",
+      "governance": "Governance",
       "authentication": "Authentifizierung",
       "oauth": "OAuth",
       "credentials": "Zugangsdaten",
@@ -7195,6 +7196,32 @@
       "noMatches": "Keine passenden Gruppen",
       "startTyping": "Zum Suchen von Gruppen tippen…"
     },
+    "governance": {
+      "title": "Governance",
+      "open": "Governance öffnen",
+      "subtitle": "Legen Sie fest, wer Chats anderer Personen lesen darf, und sehen Sie, wer es getan hat.",
+      "userIsMember": "Auch Mitglied von Governance: Diese Person darf Chats anderer Personen lesen.",
+      "right": {
+        "title": "Mitglieder können Chats anderer Personen lesen",
+        "reads": "Sie lesen Chats, Dateien und Läufe anderer Personen über die API. Ändern können sie nichts.",
+        "backup": "Mitglieder, die Administrator sind, können Chats und Dateien in eine Sicherung aufnehmen.",
+        "openBackup": "Backup & Wiederherstellung öffnen",
+        "admins": "Administratoren, die nicht Mitglied sind, sehen keine Chats anderer Personen. Ein Administrator kann sich selbst hinzufügen.",
+        "people": "Das Recht bekommen einzelne Personen. Eine ganze Gruppe kann es nicht bekommen, auch nicht die Administratoren."
+      },
+      "members": {
+        "description": "Hinzufügen und Entfernen wirken sofort und stehen im Audit-Protokoll.",
+        "empty": "Niemand kann Chats anderer Personen lesen."
+      },
+      "record": {
+        "title": "Im Protokoll",
+        "description": "Jedes hinzugefügte oder entfernte Mitglied und jeder Chat, den ein Mitglied liest, steht im Audit-Protokoll.",
+        "loadError": "Die letzten Änderungen konnten nicht geladen werden.",
+        "empty": "Es wurde noch kein Mitglied hinzugefügt oder entfernt.",
+        "allChanges": "Alle Änderungen der Mitglieder",
+        "reads": "Wer was gelesen hat"
+      }
+    },
     "groups": {
       "externalMappings": "Externe Gruppenzuordnungen",
       "externalMappingsDescription": "Externe Gruppen von OIDC, LDAP oder anderen Anbietern dieser internen Gruppe zuordnen",
@@ -7383,11 +7410,7 @@
         "fixErrors": "Geben Sie für jeden eingestellten Aufbewahrungswert eine Zahl ein oder wählen Sie Standard."
       },
       "governance": {
-        "badge": "Liest Chats anderer",
-        "title": "Mitglieder können Chats anderer Personen lesen",
-        "people": "Fügen Sie unten einzelne Personen hinzu. Eine ganze Gruppe kann dieses Recht nicht bekommen, auch nicht die Administratoren.",
-        "admins": "Administratoren, die nicht Mitglied sind, sehen keine Chats anderer Personen. Ein Administrator kann sich selbst hinzufügen.",
-        "audit": "Jedes hinzugefügte oder entfernte Mitglied und jeder Chat, den ein Mitglied liest, steht im Audit-Protokoll."
+        "badge": "Liest Chats anderer"
       }
     },
     "contentAccess": {
@@ -10491,8 +10514,7 @@
         "content": {
           "label": "Chats, Dateien und andere Inhalte",
           "hint": "Alles, was Personen geschrieben oder erstellt haben: Chats, Läufe, Dateien, Projekte, persönliche Apps und Agenten, Bewertungen.",
-          "locked": "Nur Mitglieder der Gruppe „Governance“ können das einschließen.",
-          "openGroup": "Gruppe öffnen"
+          "locked": "Nur Mitglieder der Gruppe „Governance“ können das einschließen."
         }
       }
     },

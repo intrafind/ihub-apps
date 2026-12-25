@@ -4,7 +4,6 @@
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { GOVERNANCE_GROUP_ID } from '../../../../../shared/governance.js';
 import { CHECKBOX_CLASS } from './formStyles';
 
 /** What a backup can hold, in the order of the server (`backupSections.js`). */
@@ -69,10 +68,10 @@ function BackupSectionsField({ value, onChange, mayIncludeContent, disabled = fa
                     <p className="mt-1">
                       {t('admin.backup.sections.content.locked')}{' '}
                       <Link
-                        to={`/admin/groups/${GOVERNANCE_GROUP_ID}`}
+                        to="/admin/governance"
                         className="underline font-medium text-admin-fg dark:text-admin-fg-dark"
                       >
-                        {t('admin.backup.sections.content.openGroup')}
+                        {t('admin.governance.open')}
                       </Link>
                     </p>
                   )}

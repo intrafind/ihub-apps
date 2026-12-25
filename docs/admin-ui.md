@@ -27,7 +27,7 @@ The admin UI uses a **collapsible left-rail sidebar** with these sections. Click
 | **Overview** | Dashboard |
 | **What's New & Docs** | Documentation, What's New |
 | **AI Workspace** | Agents (provided agents, with the feature **Agents**), Apps, Models (tabs **Models** and **Providers**), Prompts, Skills, Projects, Workflows, Marketplace |
-| **Access & Identity** | Users, Groups, Authentication, OAuth |
+| **Access & Identity** | Users, Groups, [Governance](governance.md), Authentication, OAuth |
 | **Integrations** | Integrations (tabs **Installed**, **Catalog**, **Requests** and **Inbound**, plus **Add manually** for the integration builder: iFinder, iAssistant, web search, people directories, storage providers, MCP servers, remote A2A agents, catalog integrations; Outlook add-in, browser extension, Microsoft 365 Copilot, Nextcloud embed, MCP gateway), MCP gateway, Credentials |
 | **Customization** | UI Customization, Disclaimer, Localization, Pages, Document templates, Short Links |
 | **Observability** | Usage Reports, Feedback, Logging, Telemetry, System Resources, Chat History, Runs, Scheduled Tasks, Audit Log |
@@ -433,6 +433,9 @@ Deleting cannot be undone. To stop someone from signing in while keeping what th
 Groups control what users can access. Go to **Access & Identity → Groups**. For step-by-step
 tasks, such as limiting an app to one department, see
 [Who can use apps, models and prompts](access-control.md).
+
+The group **Governance** is read-only here. You manage it on **Admin → Governance**, see
+[Who may read other people's chats](governance.md).
 
 **Group inheritance:** Groups can inherit permissions from parent groups. Pick the parents in the **Group Inheritance** card of the group form (**Inherits From**); inheritance is optional and a group can have several parents. A group cannot inherit itself, and a parent that does not exist or a circular chain is refused with an error when you save. For example, the built-in `users` group inherits from `authenticated`, which inherits from `anonymous`. A user's effective permissions are the union of their group's permissions and all inherited parent groups.
 

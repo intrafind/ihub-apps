@@ -5,13 +5,63 @@
  * The rules around who is in the governance group, whose members may read other people's
  * chats (`isGovernance` in utils/authorization.js).
  *
- * An admin adds and removes single people, themselves included. Every such change has an
- * audit entry of its own, so it is not hidden in "Updated user".
+ * An admin adds and removes single people, themselves included, on **Admin → Governance**
+ * only (`routes/admin/governance.js`). The group stays an ordinary entry in `groups.json`,
+ * so everything that checks a group sees it, but no other route changes it or its members.
+ * Every change of the members has an audit entry of its own.
  */
 import { GOVERNANCE_GROUP_ID, isGovernanceMember } from '../../shared/governance.js';
 import { logAudit } from '../services/AuditLogService.js';
 import { isGovernance } from './authorization.js';
 import { ServiceError } from './ServiceError.js';
+
+/** Where an admin changes the group, named in every refusal. */
+const MANAGED_THERE = 'It is managed on the page Admin → Governance only.';
+
+/**
+ * Refuse a change of the governance group through a route that changes groups.
+ *
+ * @param {string} groupId - The group the request names
+ * @throws {ServiceError} `FORBIDDEN`
+ */
+export function assertNotGovernanceGroup(groupId) {
+  if (groupId !== GOVERNANCE_GROUP_ID) return;
+  throw new ServiceError(
+    'FORBIDDEN',
+    `The Governance group cannot be changed here. ${MANAGED_THERE}`
+  );
+}
+
+/**
+ * Refuse a `groups.json` body that changes the governance group, for the routes that change
+ * several groups at once or bring an older version back.
+ *
+ * @param {Object|null} before - The body as read under the lock (unchanged copy)
+ * @param {Object} after - The body about to be stored
+ * @throws {ServiceError} `FORBIDDEN`
+ */
+export function assertGovernanceGroupUnchanged(before, after) {
+  const stored = data => JSON.stringify(data?.groups?.[GOVERNANCE_GROUP_ID]);
+  if (stored(before) !== stored(after)) {
+    assertNotGovernanceGroup(GOVERNANCE_GROUP_ID);
+  }
+}
+
+/**
+ * Refuse a change of a user that adds them to the governance group or takes them out.
+ * A body that sends the membership back as it is passes.
+ *
+ * @param {Object|null} before - The stored record, or null for a new user
+ * @param {Object} after - The record about to be stored
+ * @throws {ServiceError} `FORBIDDEN`
+ */
+export function assertGovernanceMembershipUnchanged(before, after) {
+  if (isGovernanceMember(before) === isGovernanceMember(after)) return;
+  throw new ServiceError(
+    'FORBIDDEN',
+    `Who is in the Governance group cannot be changed here. ${MANAGED_THERE}`
+  );
+}
 
 /**
  * Refuse a new password for a governance member set by an admin who is none: signing in as

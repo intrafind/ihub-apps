@@ -32,6 +32,7 @@ const RESOURCE_ROUTES = {
   skills: detail('/admin/skills'),
   group: detail('/admin/groups'),
   groups: detail('/admin/groups'),
+  governance: list('/admin/governance'),
   user: id => `/admin/users/${encodeURIComponent(id)}/view`,
   users: id => `/admin/users/${encodeURIComponent(id)}/view`,
   project: detail('/admin/projects'),

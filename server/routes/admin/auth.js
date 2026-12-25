@@ -16,7 +16,10 @@ import { userLogFields } from '../../telemetry/identity.js';
 import { assertUserChangeKeepsAdmin } from '../../utils/adminGuards.js';
 import { withAdminInvariantLock } from '../../utils/adminInvariantLock.js';
 import { logAudit } from '../../services/AuditLogService.js';
-import { assertMaySetPassword, auditGovernanceMembers } from '../../utils/governanceGuards.js';
+import {
+  assertGovernanceMembershipUnchanged,
+  assertMaySetPassword
+} from '../../utils/governanceGuards.js';
 import { startUserCleanup } from '../../services/userDeletion.js';
 import { deleteLoginTokens } from '../../services/integrations/iFinderTokenProvider.js';
 import { clearFailedLogins, lockoutKey } from '../../utils/loginLockout.js';
@@ -435,6 +438,8 @@ export default function registerAdminAuthRoutes(app) {
       updatedAt: now
     };
 
+    assertGovernanceMembershipUnchanged(null, newUser);
+
     // Only add password hash for local auth users. Hashed before the lock: the
     // hash is slow and must not hold up every other writer of users.json.
     if (isLocalAuth && password) {
@@ -485,7 +490,6 @@ export default function registerAdminAuthRoutes(app) {
       resourceId: userId,
       summary: `Created user "${username}"`
     });
-    auditGovernanceMembers(req, {}, { [userId]: newUser });
 
     // Return user without password hash
     const { passwordHash: _passwordHash, ...userResponse } = newUser;
@@ -609,6 +613,7 @@ export default function registerAdminAuthRoutes(app) {
         if (name !== undefined) target.name = name;
         if (internalGroups !== undefined)
           target.internalGroups = Array.isArray(internalGroups) ? internalGroups : [];
+        assertGovernanceMembershipUnchanged(userBefore, target);
         if (active !== undefined) target.active = active;
         if (limits) {
           if (limits.value) target.usageLimits = limits.value;
@@ -662,7 +667,6 @@ export default function registerAdminAuthRoutes(app) {
       resourceId: userId,
       summary: `Updated user "${user.username}"`
     });
-    auditGovernanceMembers(req, { [userId]: userBefore }, { [userId]: user });
 
     // Return user without password hash
 

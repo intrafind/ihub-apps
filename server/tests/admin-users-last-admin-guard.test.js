@@ -397,3 +397,40 @@ describe('user guard edge cases', () => {
     expect(refused.body.code).toBe('LAST_ADMIN');
   });
 });
+
+describe('the governance membership of a user', () => {
+  const ID = 'chat-governance';
+
+  test.each([
+    ['given', ['admins'], ['admins', ID]],
+    ['taken', ['admins', ID], ['admins']]
+  ])('is not %s with an edit of the user', async (_, stored, sent) => {
+    await seedUsers({ a: localAdmin('a', { internalGroups: stored }), b: localAdmin('b') });
+
+    const res = await put(caller('b'), 'a', { name: 'New', internalGroups: sent });
+
+    expect(res.status).toBe(403);
+    expect(res.body.detail).toMatch(/Admin → Governance/);
+    expect((await readUsers()).users.a.internalGroups).toEqual(stored);
+  });
+
+  test('stays when the user is saved with it', async () => {
+    await seedUsers({ a: localAdmin('a', { internalGroups: ['admins', ID] }) });
+
+    const res = await put(caller('a'), 'a', { name: 'New', internalGroups: [ID, 'admins'] });
+
+    expect(res.status).toBe(200);
+    expect((await readUsers()).users.a.internalGroups).toEqual([ID, 'admins']);
+  });
+
+  test('is not given to a new user', async () => {
+    await seedUsers({ a: localAdmin('a') });
+
+    const res = await request(appFor(caller('a')))
+      .post('/api/admin/auth/users')
+      .send({ username: 'new', password: 'secret123', internalGroups: ['users', ID] });
+
+    expect(res.status).toBe(403);
+    expect(Object.keys((await readUsers()).users)).toEqual(['a']);
+  });
+});
