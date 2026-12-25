@@ -1066,7 +1066,7 @@ describe('the project catalog', () => {
     assert.equal(chat.projectPrivate, true, 'the chat records that it is private');
 
     // Her chat is hers alone: not the owner's, not a member's, not another subscriber's;
-    // a full admin keeps the compliance read.
+    // only the governance group reads it as well.
     assert.equal((await authorizeChat(chat.id, CAROL, { repository: chats })).ok, true);
     for (const reader of [ADA, GRACE, { id: 'user-dan', name: 'Dan', groups: ['authenticated'] }]) {
       assert.equal(
@@ -1075,9 +1075,11 @@ describe('the project catalog', () => {
         `${reader.name} reads no private chat`
       );
     }
-    const asAdmin = await authorizeChat(chat.id, ROOT, { repository: chats });
-    assert.equal(asAdmin.ok, true);
-    assert.equal(asAdmin.viaAdmin, true);
+    assert.equal((await authorizeChat(chat.id, ROOT, { repository: chats })).ok, false);
+    const reader = { ...ROOT, isGovernance: true };
+    const viaRole = await authorizeChat(chat.id, reader, { repository: chats });
+    assert.equal(viaRole.ok, true);
+    assert.equal(viaRole.viaGovernance, true);
 
     // A member's chat in the same project stays open to the members, and is not private.
     const { chat: memberChat } = await startChatIn(GRACE, project.id, 'chat-member-1');
@@ -1233,13 +1235,13 @@ describe('the project catalog', () => {
     assert.deepEqual(asOwner.body.items, []);
   });
 
-  it('lets a full admin keep the compliance view and take any project out', async () => {
+  it('lets a full admin take any project out, and shows them no chats of the members', async () => {
     setProjectSettings({ sharing: { allowCatalog: true } });
     const project = await create(ADA, { name: 'Left behind' });
     await publish(ADA, project.id);
     const asAdmin = await drive(route.get, { user: ROOT, params: { projectId: project.id } });
     assert.equal(asAdmin.body.role, 'admin');
-    assert.equal(asAdmin.body.permissions.readsAllChats, true);
+    assert.equal(asAdmin.body.permissions.readsAllChats, false);
 
     const republish = await publish(ROOT, project.id, true);
     assert.equal(republish.statusCode, 403);

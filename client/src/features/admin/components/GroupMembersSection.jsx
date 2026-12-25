@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { getAdminApiErrorMessage, makeAdminApiCall } from '../../../api/adminApi';
@@ -48,6 +49,7 @@ function UserLine({ user }) {
  */
 function GroupMembersSection({ groupId, hasExternalMappings = false }) {
   const { t } = useTranslation();
+  const auth = useOptionalAuth();
   const searchId = useId();
   const searchRef = useRef(null);
   const [members, setMembers] = useState([]);
@@ -124,6 +126,11 @@ function GroupMembersSection({ groupId, hasExternalMappings = false }) {
     }
   };
 
+  // An admin who adds or removes themselves sees at once what that changes for them.
+  const refreshOwnRights = userIds => {
+    if (auth?.user?.id && userIds.includes(auth.user.id)) void auth.refreshUser();
+  };
+
   const addSelected = async () => {
     const userIds = [...selected];
     if (userIds.length === 0) return;
@@ -136,6 +143,7 @@ function GroupMembersSection({ groupId, hasExternalMappings = false }) {
       t('admin.groups.members.addError', 'The users could not be added.')
     );
     if (ok) {
+      refreshOwnRights(userIds);
       setSelected(new Set());
       setQuery('');
       await load({ showLoading: false });
@@ -153,6 +161,7 @@ function GroupMembersSection({ groupId, hasExternalMappings = false }) {
       t('admin.groups.members.removeError', 'The user could not be removed.')
     );
     if (ok) {
+      refreshOwnRights([member.id]);
       await load({ showLoading: false });
       // The removed row's button is gone: keep the keyboard where the admin works.
       searchRef.current?.focus();

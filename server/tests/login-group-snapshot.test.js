@@ -26,7 +26,13 @@ const GROUPS = {
     users: { id: 'users', name: 'Users', mappings: ['entra-staff-guid'] },
     legal: { id: 'legal', name: 'Legal', mappings: ['entra-legal-guid'] },
     authenticated: { id: 'authenticated', name: 'Authenticated', mappings: [] },
-    finance: { id: 'finance', name: 'Finance', mappings: [] }
+    finance: { id: 'finance', name: 'Finance', mappings: [] },
+    admins: {
+      id: 'admins',
+      name: 'Admins',
+      mappings: ['entra-admins-guid'],
+      permissions: { adminAccess: true }
+    }
   }
 };
 
@@ -133,5 +139,60 @@ describe('the groups of an external sign-in', () => {
     const file = seed({ user_2: admin });
     const user = await login(file, ['entra-legal-guid']);
     assert.deepEqual(stored(file)[user.id].groupSnapshot.groups, ['authenticated', 'legal']);
+  });
+});
+
+describe('an external user the update could not judge (governancePending)', () => {
+  const pending = {
+    id: 'user_1',
+    username: 'alice@example.com',
+    email: 'alice@example.com',
+    name: 'Alice',
+    active: true,
+    authMethods: ['oidc'],
+    internalGroups: ['finance'],
+    oidcData: { subject: 'alice-sub', provider: 'entra' },
+    governancePending: true
+  };
+  const admin = {
+    id: 'user_2',
+    username: 'root',
+    active: true,
+    authMethods: ['local'],
+    internalGroups: ['admins']
+  };
+  const GOVERNANCE = 'chat-governance';
+
+  it('joins the governance group at the first sign-in as an admin, with this session', async () => {
+    const file = seed({ user_1: pending, user_2: admin });
+    const user = await login(file, ['entra-admins-guid']);
+    assert.ok(user.manualGroups.includes(GOVERNANCE));
+    const record = stored(file).user_1;
+    assert.deepEqual(record.internalGroups, ['finance', GOVERNANCE]);
+    assert.equal(record.governancePending, undefined);
+  });
+
+  it('is decided once: who is no admin then does not join by becoming one later', async () => {
+    const file = seed({ user_1: pending, user_2: admin });
+    await login(file, ['entra-staff-guid']);
+    assert.equal(stored(file).user_1.governancePending, undefined);
+    const later = await login(file, ['entra-admins-guid']);
+    assert.ok(!later.manualGroups.includes(GOVERNANCE));
+    assert.deepEqual(stored(file).user_1.internalGroups, ['finance']);
+  });
+
+  it('stays open while the provider sends only a part of the groups', async () => {
+    const file = seed({ user_1: pending, user_2: admin });
+    await login(file, ['entra-staff-guid'], { groupsIncomplete: true });
+    assert.equal(stored(file).user_1.governancePending, true);
+    await login(file, ['entra-admins-guid'], { groupsIncomplete: true });
+    assert.deepEqual(stored(file).user_1.internalGroups, ['finance', GOVERNANCE]);
+  });
+
+  it('does not touch an admin without the mark, whom the update left out on purpose', async () => {
+    const { governancePending: _pending, ...settled } = pending;
+    const file = seed({ user_1: settled, user_2: admin });
+    await login(file, ['entra-admins-guid']);
+    assert.deepEqual(stored(file).user_1.internalGroups, ['finance']);
   });
 });

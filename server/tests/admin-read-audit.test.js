@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * An admin who reads another person's chat or run leaves an audit entry (#4589), and
+ * A member of the governance group who reads another person's chat or run leaves an audit entry (#4589), and
  * nobody else does.
  *
- * Every route of the route inventory that lets an admin read through one of the two access
- * checks is asked here, as an admin and as the owner. A new one without a case fails the
+ * Every route of the route inventory that lets such a member read through one of the two
+ * access checks is asked here, as that member and as the owner. A new one without a case fails the
  * first test.
  */
 import { EventEmitter } from 'node:events';
@@ -118,14 +118,14 @@ const STREAM_ROUTE = 'GET /api/apps/:appId/chat/:chatId';
 /** Says whether an answer is running, and nothing of the chat. */
 const STATUS_ROUTE = 'GET /api/apps/:appId/chat/:chatId/status';
 
-describe('an admin reads another person’s content', () => {
-  it('has a case for every route that lets an admin read', () => {
+describe('a governance member reads another person’s content', () => {
+  it('has a case for every route that lets a governance member read', () => {
     const readable = ROUTE_INVENTORY.filter(row =>
       row.cases.some(
         entry =>
           /authorizeRun|authorizeChat/.test(entry.check) &&
           entry.intent === 'read' &&
-          entry.expect.admin === 200
+          entry.expect.governance === 200
       )
     ).map(row => row.route);
     assert.deepEqual(
@@ -135,7 +135,7 @@ describe('an admin reads another person’s content', () => {
   });
 
   for (const route of [...RUN_ROUTES, ...CHAT_ROUTES]) {
-    it(`${route}: one entry for the admin, none for the owner`, async () => {
+    it(`${route}: one entry for the reader, none for the owner`, async () => {
       const [method, template] = route.split(' ');
       const { runId, chatId } = await h.seedUserRun();
       const url = template
@@ -150,12 +150,12 @@ describe('an admin reads another person’s content', () => {
       assert.deepEqual(await readsOf(id), []);
       await h.send(method.toLowerCase(), url, { user: USERS.otherUser }, body);
       assert.deepEqual(await readsOf(id), []);
-      const res = await h.send(method.toLowerCase(), url, { user: USERS.admin }, body);
+      const res = await h.send(method.toLowerCase(), url, { user: USERS.governance }, body);
       assert.ok(![403, 500].includes(res.status), JSON.stringify(res.body));
-      await h.send(method.toLowerCase(), url, { user: USERS.admin }, body);
+      await h.send(method.toLowerCase(), url, { user: USERS.governance }, body);
       const entries = await readsOf(id);
       assert.equal(entries.length, 1, 'one entry for two reads');
-      assert.equal(entries[0].actor.id, USERS.admin.id);
+      assert.equal(entries[0].actor.id, USERS.governance.id);
       assert.equal(entries[0].resource, template.includes(':runId') ? 'run' : 'chat');
       assert.equal(entries[0].details, undefined);
       assert.ok(!JSON.stringify(entries[0]).includes(TITLE), 'no title of the chat');
@@ -165,35 +165,37 @@ describe('an admin reads another person’s content', () => {
 
   it('the live stream leaves an entry, the status of the stream none', async () => {
     const chatId = await h.seedChat('alice');
-    await askSessionRoute(STATUS_ROUTE, chatId, USERS.admin);
+    await askSessionRoute(STATUS_ROUTE, chatId, USERS.governance);
     await askSessionRoute(STREAM_ROUTE, chatId, USERS.owner);
     assert.deepEqual(await readsOf(chatId), []);
-    await askSessionRoute(STREAM_ROUTE, chatId, USERS.admin);
+    await askSessionRoute(STREAM_ROUTE, chatId, USERS.governance);
     assert.equal((await readsOf(chatId)).length, 1);
   });
 
-  it('writes none where admin rights are not needed: an anonymous run, a run the admin triggered', async () => {
+  it('writes none where the role is not needed: an anonymous run, a run the reader triggered', async () => {
     const guest = await h.seedGuestRun();
     assert.equal(
-      (await h.send('get', `/api/runs/${guest.runId}`, { user: USERS.admin })).status,
+      (await h.send('get', `/api/runs/${guest.runId}`, { user: USERS.governance })).status,
       200
     );
     assert.deepEqual(await readsOf(guest.runId), []);
 
     const { getRunSummaryRepository } = await import('../services/runtime/RunSummaryRepository.js');
     await getRunSummaryRepository().put({
-      runId: 'run-triggered-by-root',
+      runId: 'run-triggered-by-reader',
       kind: 'agent',
       ownerId: 'agent:old-profile',
       identityMode: 'default',
       status: 'running',
       startedAt: new Date().toISOString(),
-      triggeredBy: { userId: USERS.admin.id },
+      triggeredBy: { userId: USERS.governance.id },
       refs: {}
     });
-    const res = await h.send('get', '/api/runs/run-triggered-by-root', { user: USERS.admin });
+    const res = await h.send('get', '/api/runs/run-triggered-by-reader', {
+      user: USERS.governance
+    });
     assert.equal(res.status, 200);
-    assert.deepEqual(await readsOf('run-triggered-by-root'), []);
+    assert.deepEqual(await readsOf('run-triggered-by-reader'), []);
   });
 
   it('writes none when an admin deletes the run: the deletion has its own entry', async () => {
@@ -202,20 +204,20 @@ describe('an admin reads another person’s content', () => {
     assert.deepEqual(await readsOf(runId), []);
   });
 
-  it('writes none for the admin’s own question when the record of the run is gone', async () => {
+  it('writes none for the reader’s own question when the record of the run is gone', async () => {
     const { authorizeInteraction } = await import('../services/loop/runAccess.js');
     const interaction = (runId, principalId) => ({
       runId,
       source: { principalId, identityMode: 'default' }
     });
-    const read = one => authorizeInteraction(one, USERS.admin, { intent: 'read' });
-    assert.equal(await read(interaction('run-gone-mine', USERS.admin.id)), true);
+    const read = one => authorizeInteraction(one, USERS.governance, { intent: 'read' });
+    assert.equal(await read(interaction('run-gone-mine', USERS.governance.id)), true);
     assert.deepEqual(await readsOf('run-gone-mine'), []);
     assert.equal(await read(interaction('run-gone-other', USERS.owner.id)), true);
     assert.equal((await readsOf('run-gone-other')).length, 1);
   });
 
-  it('a share that names other people leaves an entry, one that lets the admin in none', async () => {
+  it('a share that names other people leaves an entry, one that lets the reader in none', async () => {
     const { authorizeShareView } = await import('../services/chat/chatShareAccess.js');
     const share = (chatId, extra) => ({
       chatId,
@@ -228,22 +230,22 @@ describe('an admin reads another person’s content', () => {
     for (const [chatId, extra] of [
       ['shared-with-all', { mode: 'authenticated' }],
       ['shared-by-link', { mode: 'public' }],
-      ['shared-with-root', { mode: 'users', recipients: [USERS.admin.id] }]
+      ['shared-with-reader', { mode: 'users', recipients: [USERS.governance.id] }]
     ]) {
-      assert.equal(await open(share(chatId, extra), USERS.admin), true, chatId);
+      assert.equal(await open(share(chatId, extra), USERS.governance), true, chatId);
       assert.deepEqual(await readsOf(chatId), [], chatId);
     }
     const others = share('shared-with-others', { mode: 'users', recipients: ['somebody'] });
     assert.equal(await open(others, USERS.owner), true);
     assert.deepEqual(await readsOf('shared-with-others'), []);
-    assert.equal(await open(others, USERS.admin), true);
+    assert.equal(await open(others, USERS.governance), true);
     const entries = await readsOf('shared-with-others');
     assert.equal(entries.length, 1);
     assert.equal(entries[0].resource, 'chat');
   });
 
   it('the list of all open questions leaves one entry when it shows other people’s', async () => {
-    const mine = await h.seedUserRun(USERS.admin);
+    const mine = await h.seedUserRun(USERS.governance);
     const raise = run =>
       h.interactionService.raise({
         runId: run.runId,
@@ -253,12 +255,12 @@ describe('an admin reads another person’s content', () => {
         source: { chatId: run.chatId, principalId: run.principalId, identityMode: 'default' }
       });
     await raise(mine);
-    await h.send('get', '/api/interactions/pending', { user: USERS.admin });
+    await h.send('get', '/api/interactions/pending', { user: USERS.governance });
     assert.deepEqual(await readsOf('pending'), []);
     await raise(await h.seedUserRun());
-    await h.send('get', '/api/interactions/pending?role=approver', { user: USERS.admin });
+    await h.send('get', '/api/interactions/pending?role=approver', { user: USERS.governance });
     assert.deepEqual(await readsOf('pending'), []);
-    await h.send('get', '/api/interactions/pending', { user: USERS.admin });
+    await h.send('get', '/api/interactions/pending', { user: USERS.governance });
     const entries = await readsOf('pending');
     assert.equal(entries.length, 1);
     assert.equal(entries[0].resource, 'interaction');
@@ -292,7 +294,7 @@ describe('the workflow run routes with their own check', () => {
     'GET /api/workflows/executions/:executionId/artifacts/:artifactId',
     'GET /api/workflows/executions/:executionId/export'
   ]) {
-    it(`${route}: one entry for the admin, none for the owner`, async () => {
+    it(`${route}: one entry for the reader, none for the owner`, async () => {
       const id = `exec-${executions.size}`;
       executions.set(id, { userId: USERS.owner.id });
       const ask = user =>
@@ -304,15 +306,15 @@ describe('the workflow run routes with their own check', () => {
           .catch(error => assert.equal(error.code, 'NOT_FOUND', error.message));
       await ask(USERS.owner);
       assert.deepEqual(await readsOf(id), []);
-      await ask(USERS.admin);
-      await ask(USERS.admin);
+      await ask(USERS.governance);
+      await ask(USERS.governance);
       assert.equal((await readsOf(id)).length, 1);
     });
   }
 });
 
 describe('auditAdminRead', () => {
-  const read = { user: USERS.admin, resource: 'chat', resourceId: 'chat-hour' };
+  const read = { user: USERS.governance, resource: 'chat', resourceId: 'chat-hour' };
 
   it('writes one entry per hour, also for two reads at the same time', async () => {
     const now = Date.parse('2026-12-23T10:00:00Z');
@@ -326,7 +328,7 @@ describe('auditAdminRead', () => {
     assert.equal((await readsOf('chat-hour')).length, 2);
   });
 
-  it('asks each time whether the reader needs admin rights, and writes when nobody knows', async () => {
+  it('asks each time whether the reader needs the role, and writes when nobody knows', async () => {
     const other = { ...read, resourceId: 'chat-member' };
     await reads.auditAdminRead({ ...other, alsoAllowed: async () => true });
     assert.deepEqual(await readsOf('chat-member'), []);

@@ -238,7 +238,7 @@ describe('route inventory: the table and the router list the same routes', () =>
 describe('route inventory: the probed rows are true', () => {
   /**
    * The run a caller addresses, and who the caller is. `owner`, `otherUser`
-   * and `admin` address a signed-in user's run; the two anonymous callers the
+   * `governance` and `admin` address a signed-in user's run; the two anonymous callers the
    * run of an anonymous visitor.
    */
   async function sceneFor(caller, probe) {
@@ -261,6 +261,7 @@ describe('route inventory: the probed rows are true', () => {
       owner: { user: USERS.owner },
       otherUser: { user: USERS.otherUser },
       admin: { user: USERS.admin },
+      governance: { user: USERS.governance },
       guestWithCookie: { cookie: run.cookie },
       idHolder: {}
     }[caller];

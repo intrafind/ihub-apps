@@ -8,7 +8,7 @@ import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import UploadConfigButton from '../components/UploadConfigButton';
 import { makeAdminApiCall } from '../../../api/adminApi';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
-import { useAuth } from '../../../shared/contexts/AuthContext';
+import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
 import BackupSectionsField, { DEFAULT_BACKUP_SECTIONS } from '../components/BackupSectionsField';
 import { formatBytes } from '../utils/systemResourcesFormat';
 
@@ -48,7 +48,7 @@ export function importConfirmationToken() {
  */
 function AdminBackupPage() {
   const { t } = useTranslation();
-  const { user } = useAuth();
+  const user = useOptionalAuth()?.user;
   // Only a member of the Governance group exports what other people wrote.
   const mayIncludeContent = user?.isGovernance === true;
   const [sections, setSections] = useState(DEFAULT_BACKUP_SECTIONS);

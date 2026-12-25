@@ -123,12 +123,12 @@ describe('a run that stopped at a call whose outcome is unknown', () => {
       ['leaveAsIs', 'runAgain']
     );
 
-    const admin = await h.send('get', `/api/runs/${run.runId}`, { user: USERS.admin });
-    assert.equal(admin.status, 200);
-    const [seen] = admin.body.attention;
-    assert.deepEqual(seen.actions, [], 'an admin is offered nothing');
+    const reader = await h.send('get', `/api/runs/${run.runId}`, { user: USERS.governance });
+    assert.equal(reader.status, 200);
+    const [seen] = reader.body.attention;
+    assert.deepEqual(seen.actions, [], 'another reader is offered nothing');
     assert.equal(seen.expectedAction.labelKey, 'needsAttention.notOwner', 'and told why');
-    assert.equal(JSON.stringify(admin.body).includes(PASSWORD), false, 'nor the password');
+    assert.equal(JSON.stringify(reader.body).includes(PASSWORD), false, 'nor the password');
   });
 
   it('is run again by its owner only, once, in a new run of the same chat', async () => {

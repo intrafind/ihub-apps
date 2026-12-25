@@ -19,7 +19,7 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 
-const state = { rootDir: os.tmpdir(), refreshes: [] };
+const state = { rootDir: os.tmpdir(), refreshes: [], audit: [] };
 
 jest.unstable_mockModule('../pathUtils.js', () => ({ getRootDir: () => state.rootDir }));
 jest.unstable_mockModule('../storage/bootstrap.js', () => ({ getStorage: () => null }));
@@ -34,7 +34,11 @@ jest.unstable_mockModule('../configCache.js', () => ({
     setCacheEntry: () => undefined
   }
 }));
-jest.unstable_mockModule('../services/AuditLogService.js', () => ({ logAudit: async () => {} }));
+jest.unstable_mockModule('../services/AuditLogService.js', () => ({
+  logAudit: async entry => {
+    state.audit.push(entry);
+  }
+}));
 
 const { default: registerAdminGroupMemberRoutes } = await import('../routes/admin/groupMembers.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
@@ -105,6 +109,7 @@ const remove = (id, userId) =>
 beforeEach(async () => {
   state.rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-group-members-'));
   state.refreshes = [];
+  state.audit = [];
   await fs.mkdir(path.join(state.rootDir, 'contents', 'config'), { recursive: true });
   await writeConfig('groups.json', GROUPS);
   await writeConfig('platform.json', { localAuth: { enabled: true } });
@@ -253,5 +258,33 @@ describe('DELETE /api/admin/groups/:groupId/members/:userId', () => {
 
     expect(res.status).toBe(204);
     expect((await readUsers()).users.b.internalGroups).toEqual([]);
+  });
+});
+
+describe('the members of the governance group', () => {
+  const ID = 'chat-governance';
+  const entries = () => state.audit.filter(entry => entry.resource === 'governance');
+
+  beforeEach(() =>
+    writeConfig('groups.json', {
+      ...GROUPS,
+      groups: { ...GROUPS.groups, [ID]: { id: ID, permissions: { governance: true } } }
+    })
+  );
+
+  test('an admin adds and removes people, themselves included, each on record', async () => {
+    expect((await add(ID, { userIds: ['a', 'b'] })).status).toBe(201);
+    expect((await readUsers()).users.a.internalGroups).toEqual(['admins', ID]);
+    expect(entries()).toHaveLength(1);
+    expect(entries()[0].summary).toMatch(/May now read other people's chats.*: a, bob$/);
+
+    expect((await remove(ID, 'b')).status).toBe(204);
+    expect(entries()).toHaveLength(2);
+    expect(entries()[1].summary).toMatch(/May no longer read other people's chats.*: bob$/);
+  });
+
+  test('the other groups write no such entry', async () => {
+    await add('team', { userIds: ['c'] });
+    expect(entries()).toEqual([]);
   });
 });

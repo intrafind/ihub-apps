@@ -52,6 +52,8 @@ const ADA = { id: 'user-ada', name: 'Ada Lovelace', email: 'ada@example.com' };
 const GRACE = { id: 'user-grace', name: 'Grace Hopper', email: 'grace@example.com' };
 const LINUS = { id: 'user-linus', name: 'Linus Torvalds', email: 'linus@example.com' };
 const ROOT = { id: 'user-root', name: 'Root', isAdmin: true, groups: ['admins'] };
+/** A member of the governance group. */
+const GWEN = { id: 'user-gwen', name: 'Gwen', isGovernance: true, groups: ['authenticated'] };
 const ANONYMOUS = undefined;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -554,10 +556,12 @@ describe('who may open a link', () => {
     assert.equal(stored.recipientViews[GRACE.id].count, 1);
   });
 
-  it('an admin may read any link, without counting', async () => {
+  it('the governance group may read any link, without counting; an admin alone may not', async () => {
     const chatId = await seedChat(ADA);
     const share = (await createShare(ADA, chatId, { mode: 'users', recipients: [GRACE.id] })).body;
-    const res = await drive(openHandlers, { params: { shareId: share.id }, user: ROOT });
+    const refused = await drive(openHandlers, { params: { shareId: share.id }, user: ROOT });
+    assert.equal(refused.statusCode, 404);
+    const res = await drive(openHandlers, { params: { shareId: share.id }, user: GWEN });
     assert.equal(res.statusCode, 200);
     assert.equal((await getChatShareRepository().getShare(share.id)).viewCount, 0);
   });
