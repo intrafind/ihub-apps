@@ -51,7 +51,7 @@ import {
 } from './taskModel.js';
 import { onTaskChanged, announceTaskChanged } from './taskEvents.js';
 import { currentPolicy, failAwaitingRun, pruneTaskRuns } from './taskService.js';
-import { closeTaskRun, PRINCIPAL_STALE_MESSAGE } from './taskExecution.js';
+import { closeTaskRun, endSupersededRun, PRINCIPAL_STALE_MESSAGE } from './taskExecution.js';
 import { getRunExecutor, SHUTTING_DOWN } from '../../run/jobs/RunExecutor.js';
 import { scheduledActsAs } from '../../agents/runAgent.js';
 import { scheduledRunSpec } from '../../run/jobs/recipes.js';
@@ -59,6 +59,8 @@ import { isFinalState } from '../../run/jobs/lease.js';
 import { isOwnerSnapshotStale } from './ownerPrincipal.js';
 import { runLimitSettings } from '../../run/limits.js';
 import { RUN_QUEUE_FULL } from '../../run/jobs/admission.js';
+import { recordModelWait } from '../../../telemetry/metrics.js';
+import { ModelRecovery, WAITING_FOR_MODEL } from './modelWait.js';
 
 const COMPONENT = 'ScheduledTaskSource';
 
@@ -71,6 +73,8 @@ export const SCHEDULED_TASK_SOURCE_ID = 'scheduled-tasks';
 const RETENTION_SWEEP_MS = 24 * 60 * 60_000;
 /** How often the nonces of webhook calls that are too old are deleted. */
 const NONCE_SWEEP_MS = 10 * 60_000;
+/** Runs started per tick and model after an outage. */
+const STARTS_PER_TICK = 2;
 
 /**
  * Whether a task's owner has not been seen for longer than
@@ -117,19 +121,22 @@ export class ScheduledTaskSource {
    * @param {() => (import('../../run/jobs/RunExecutor.js').RunExecutor|null)} [options.executor]
    * @param {() => ReturnType<typeof currentPolicy>} [options.policy]
    * @param {() => void} [options.poke] - Ask the scheduler for a tick soon.
+   * @param {ModelRecovery} [options.recovery] - Which models answer again.
    */
   constructor({
     repository = () => getScheduledTaskRepository(),
     executor = () => getRunExecutor(),
     policy = currentPolicy,
-    poke = () => {}
+    poke = () => {},
+    recovery = new ModelRecovery({ onReady: () => poke() })
   } = {}) {
     this.id = SCHEDULED_TASK_SOURCE_ID;
     this.repository = repository;
     this.executor = executor;
     this.policy = policy;
     this.poke = poke;
-    /** @type {Map<string, {nextRunAt: number|null, queuedRunId: string|null, ownerId: string}>} */
+    this.recovery = recovery;
+    /** @type {Map<string, {nextRunAt: number|null, queuedRunId: string|null, waiting: Object|null, ownerId: string}>} */
     this.index = new Map();
     /** Queued runs handed to the executor since the task last changed. */
     this.handed = new Set();
@@ -161,13 +168,18 @@ export class ScheduledTaskSource {
     const queuedRunId = task.activeRun?.status === 'queued' ? task.activeRun.id : null;
     const nextRunAt =
       task.status === 'active' && task.nextRunAt ? Date.parse(task.nextRunAt) : null;
-    if (!queuedRunId && (nextRunAt === null || !Number.isFinite(nextRunAt))) {
+    const waiting =
+      task.activeRun?.status === WAITING_FOR_MODEL && task.activeRun.waiting
+        ? { runId: task.activeRun.id, ...task.activeRun.waiting }
+        : null;
+    if (!queuedRunId && !waiting && (nextRunAt === null || !Number.isFinite(nextRunAt))) {
       this.index.delete(task.id);
       return;
     }
     this.index.set(task.id, {
       nextRunAt: Number.isFinite(nextRunAt) ? nextRunAt : null,
       queuedRunId,
+      waiting,
       ownerId: task.ownerId
     });
   }
@@ -360,6 +372,7 @@ export class ScheduledTaskSource {
     // at the next periodic rebuild.
     if (!this.active) await this.rebuild({ now, reason: 'enabled' });
     if (!this.active) return;
+    await this._startWaiting(now);
     for (const [taskId, entry] of [...this.index]) {
       if (entry.queuedRunId && !this.handed.has(taskId)) {
         try {
@@ -402,6 +415,93 @@ export class ScheduledTaskSource {
         })
       );
     }
+  }
+
+  /**
+   * The runs that wait for their model: end those whose time ran out, and
+   * start those whose model answers again. A few per model and tick, so that
+   * a model that just came back is not overloaded again.
+   *
+   * @param {number} now
+   */
+  async _startWaiting(now) {
+    const waiting = [...this.index]
+      .filter(([, entry]) => entry.waiting)
+      .sort(([, a], [, b]) => Date.parse(a.waiting.since) - Date.parse(b.waiting.since));
+    this.recovery.keepOnly(new Set(waiting.map(([, entry]) => entry.waiting.modelId)));
+    const started = new Map();
+    for (const [taskId, { waiting: wait }] of waiting) {
+      const { runId, modelId, until, notBefore } = wait;
+      try {
+        if (Date.parse(until) <= now) {
+          await this._endWait(taskId, runId, now);
+          continue;
+        }
+        if (Date.parse(notBefore) > now || !this.recovery.isReady(modelId)) continue;
+        const count = started.get(modelId) || 0;
+        if (count >= STARTS_PER_TICK) continue;
+        started.set(modelId, count + 1);
+        await this._endOfWait(taskId, runId);
+      } catch (error) {
+        logger.error('Could not go on with a scheduled run that waits for its model', {
+          component: COMPONENT,
+          taskId,
+          error: error.message
+        });
+      }
+    }
+  }
+
+  /** The model answers: the run goes back into the line, from its beginning. */
+  async _endOfWait(taskId, runId) {
+    const repository = this.repository();
+    let queued = false;
+    const run = await repository.mutateRun(taskId, runId, stored => {
+      if (stored.status !== WAITING_FOR_MODEL) return null;
+      queued = true;
+      return {
+        ...stored,
+        status: 'queued',
+        reason: null,
+        ...(stored.outage ? { outage: { ...stored.outage, passed: true } } : {}),
+        startedAt: null,
+        jobRunId: stored.jobRunId || jobRunIdOf(taskId, runId)
+      };
+    });
+    if (queued) recordModelWait('started');
+    if (run?.status !== 'queued') return;
+    await repository.mutateTask(taskId, stored => {
+      if (stored.activeRun?.id !== runId) return null;
+      const { waiting: _waited, ...active } = stored.activeRun;
+      stored.activeRun = { ...active, status: 'queued', startedAt: null };
+      return stored;
+    });
+    // Handed over by this tick, which goes through the index next.
+    await this.refresh(taskId);
+    announceTaskChanged(taskId);
+  }
+
+  /** The model did not answer in time: the run ends as failed. */
+  async _endWait(taskId, runId, now) {
+    const repository = this.repository();
+    await closeTaskRun(
+      taskId,
+      runId,
+      {
+        status: 'failed',
+        code: 'MODEL_WAIT_EXPIRED',
+        message: 'The model did not answer again in time'
+      },
+      { repository, now: () => now }
+    );
+    recordModelWait('expired');
+    await this._endJob(taskId, runId, 'MODEL_WAIT_EXPIRED');
+    await this.refresh(taskId);
+  }
+
+  /** End the job of a run that waited and will not start. */
+  async _endJob(taskId, runId, code) {
+    await this.executor()?.cancel(jobRunIdOf(taskId, runId), { by: 'system', code });
   }
 
   /**
@@ -560,6 +660,11 @@ export class ScheduledTaskSource {
       // stall finds the run (with its chat, its start and maybe its end) and
       // leaves it alone.
       for (const run of plan.runs) await repository.createRun(run);
+      if (plan.queued?.supersedes) {
+        const waited = plan.queued.supersedes;
+        await endSupersededRun(taskId, waited, { repository, now: () => now });
+        await this._endJob(taskId, waited, 'NEWER_RUN_WAITS');
+      }
       if (plan.queued) {
         logger.info('Scheduled task run queued', {
           component: COMPONENT,

@@ -1323,6 +1323,23 @@ describe('failures while ending and sweeping', () => {
     assert.deepEqual(await slotsOf(executor), []);
   });
 
+  it('runs that wait for their model are not ended by maxWaitingPerUser', async () => {
+    platform.runs.maxWaitingPerUser = 1;
+    const hosts = probe();
+    hosts.host.execute = async () => ({ wait: { kind: 'model' } });
+    const executor = executorOf(A, { hosts });
+    const specs = [specOf(), specOf(), specOf()];
+    for (const spec of specs) {
+      await executor.submit(spec);
+      await until(async () => (await stateOf(executor, spec.runId)) === 'waiting', 'the wait');
+    }
+    await until(
+      async () => (await entriesOf(executor)).filter(entry => entry.forModel === true).length === 3,
+      'the entries'
+    );
+    assert.deepEqual(hosts.ended, []);
+  });
+
   it("a group's lower maxWaitingPerUser applies to its member's run at the wait", async () => {
     // The installation allows 50 waiting runs; the group `interns` allows one.
     const hosts = probe();

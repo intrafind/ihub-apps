@@ -158,6 +158,7 @@ again. Set the mode to `auto`, and iHub switches on its own and says so in **Abo
 - A model is offered only when the user's usage limit and the guardrails for it let the message
   through.
 - Users can tick **Every time in this chat**, and later failovers in that chat happen on their own.
+- Scheduled runs switch without asking, because nobody is there to answer.
 - Models that keep failing are skipped for a minute.
 
 **Automatic** switches among the models it may pick, with no list. For a model picked by hand,
@@ -1261,6 +1262,7 @@ You can now see every agent of your installation, which agent a run belongs to, 
 - **Admin → Agents → Overview** lists provided, shared and private agents: owner, state, what each can reach, and the model. Agents without an owner come first.
 - **Needs attention** finds agents that fail repeatedly, go in circles, wait too long for a person, are blocked, or did not run as planned. iHub tells the person who can solve it, once per cause.
 - The page of an agent has **Pause agent**, and **Withdraw** for the permission to act without asking.
+- **Model outages** counts the scheduled runs that failed because a model did not answer. One button starts those again that changed nothing.
 - **Admin → Runs** has a column and a filter **Agent**. The filter also finds the sub-agents an agent started.
 - The details of a run say whether the agent is provided, shared or private.
 - An agent with its own identity is shown as itself, not as the administrator who set up its task.
@@ -1275,7 +1277,20 @@ You never see the instructions, memory or chats of an agent, and no figures of u
 
 ![Admin → Runs with the agent of each run](../../assets/screenshots/releases/admin-runs-agent.png)
 
-**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [Find agents that need attention](../../agents.md#find-agents-that-need-attention) · [The Runs page](../../background-runs.md#the-runs-page) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed)
+**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [Find agents that need attention](../../agents.md#find-agents-that-need-attention) · [The Runs page](../../background-runs.md#the-runs-page) · [Start runs again after a model outage](../../agents.md#start-runs-again-after-a-model-outage) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed)
+
+## Scheduled Tasks Get Through a Model Outage
+
+**For:** users · admins · **Available:** on by default
+
+A scheduled task no longer fails when its model is overloaded or unreachable for a while. The run uses a backup model when there is one. Without a backup, it waits up to 24 hours and starts when the model answers.
+
+- The run history shows **Waiting for the model**. You can cancel the run.
+- A run that may have changed something, such as sent a mail, does not wait. It fails, so that nothing happens twice.
+- Failures during an outage no longer pause the task.
+- Admins change the time under **Admin → Scheduled Tasks → Settings** (`scheduledTasks.modelWaitHours`). `0` switches waiting off.
+
+**Learn more:** [When the model does not answer](../../scheduled-tasks.md#when-the-model-does-not-answer)
 
 ## Agents Work Until Your Goal Is Reached (Preview)
 

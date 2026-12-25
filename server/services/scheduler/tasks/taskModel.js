@@ -31,6 +31,8 @@ export const RUN_STATUSES = Object.freeze([
   'queued',
   'running',
   'awaiting_approval',
+  // Its model is overloaded or unreachable (`modelWait.js`).
+  'waiting_for_model',
   'succeeded',
   'failed',
   'skipped',
@@ -38,10 +40,11 @@ export const RUN_STATUSES = Object.freeze([
 ]);
 export const FINAL_RUN_STATUSES = Object.freeze(['succeeded', 'failed', 'skipped', 'cancelled']);
 // `webhook`: a signed call to the task's webhook (`taskWebhooks.js`).
-export const RUN_TRIGGERS = Object.freeze(['schedule', 'manual', 'catch-up', 'webhook']);
+// `restart`: an admin started a run again that failed in a model outage (`modelOutages.js`).
+export const RUN_TRIGGERS = Object.freeze(['schedule', 'manual', 'catch-up', 'webhook', 'restart']);
 
 /** Runs that are not slots of the schedule: they do not count towards its runs. */
-const OFF_SCHEDULE_TRIGGERS = new Set(['manual', 'webhook']);
+const OFF_SCHEDULE_TRIGGERS = new Set(['manual', 'webhook', 'restart']);
 /**
  * When the owner is told about a run: after every one (`always`), only a failed
  * one (`failure`), never, or only when something changed (`changes`: a failed
@@ -155,6 +158,8 @@ export function newTaskDocument(
     consecutiveFailures: 0,
     lastRunAt: null,
     lastSuccessfulRunAt: null,
+    // The last time a model did not answer a run (`run.outage`).
+    lastOutageAt: null,
     unseenRuns: [],
     createdAt: iso,
     updatedAt: iso,
@@ -283,6 +288,8 @@ export function attachQueuedRun(task, run) {
  *     (`catch-up`) when it is inside the catch-up window; the others are
  *     recorded as one `skipped` run with the count.
  *   - A slot that comes while the previous run is still in flight is skipped.
+ *   - A slot that comes while the previous run waits for its model takes its
+ *     place: only the newest run of a task waits (`supersedes`).
  *
  * @param {Object} task - Stored task (not mutated).
  * @param {Object} options
@@ -348,7 +355,8 @@ export function planDueSlot(task, { now, settings }) {
 
   if (runSlot !== null) {
     const scheduledFor = new Date(runSlot).toISOString();
-    if (next.activeRun) {
+    const waits = next.activeRun?.status === 'waiting_for_model' ? next.activeRun.id : null;
+    if (next.activeRun && !waits) {
       runs.push(
         newRunDocument(next, {
           trigger,
@@ -370,7 +378,8 @@ export function planDueSlot(task, { now, settings }) {
         status: 'queued',
         now,
         scheduledFor,
-        id: slotRunId(task.id, runSlot, 'run')
+        id: slotRunId(task.id, runSlot, 'run'),
+        extra: waits ? { supersedes: waits } : {}
       });
       attachQueuedRun(next, queued);
       runs.push(queued);
@@ -491,6 +500,17 @@ export function addUnseenRun(task, run) {
 }
 
 /**
+ * Whether a run ended because its model did not answer. A run that waited and
+ * started again keeps the outage it met (`passed`), but no longer ends in it.
+ *
+ * @param {Object} run
+ * @returns {boolean}
+ */
+export function endedInOutage(run) {
+  return run.status === 'failed' && Boolean(run.outage) && run.outage.passed !== true;
+}
+
+/**
  * Apply the end of a run to its task: counters, last run, notification,
  * completion, and the auto-pause after repeated failures.
  *
@@ -503,9 +523,17 @@ export function addUnseenRun(task, run) {
  * @returns {Object} The task.
  */
 export function applyRunOutcome(task, run, { now, settings, notify = true }) {
+  // Tells the list of outages which tasks to read the runs of (`modelOutages.js`).
+  if (run.outage) task.lastOutageAt = run.outage.lastAt || run.outage.at;
   if (run.status === 'awaiting_approval') {
     if (task.activeRun?.id === run.id) task.activeRun.status = 'awaiting_approval';
     if (notify && shouldNotify(task, run)) addUnseenRun(task, run);
+    return task;
+  }
+  if (run.status === 'waiting_for_model') {
+    if (task.activeRun?.id === run.id) {
+      task.activeRun = { ...task.activeRun, status: run.status, waiting: run.waiting };
+    }
     return task;
   }
   if (task.activeRun?.id === run.id) task.activeRun = null;
@@ -514,14 +542,21 @@ export function applyRunOutcome(task, run, { now, settings, notify = true }) {
   if (run.status === 'succeeded') {
     task.lastSuccessfulRunAt = run.startedAt || run.finishedAt;
     task.consecutiveFailures = 0;
-  } else if (run.status === 'failed') {
+  } else if (run.status === 'failed' && !endedInOutage(run)) {
+    // A model that did not answer says nothing about the task: it neither
+    // counts nor clears the count.
     task.consecutiveFailures = (task.consecutiveFailures || 0) + 1;
   }
   if (notify && shouldNotify(task, run)) addUnseenRun(task, run);
 
   if (task.status === 'active') {
     const max = settings.maxConsecutiveFailures || 0;
-    if (run.status === 'failed' && max > 0 && task.consecutiveFailures >= max) {
+    if (
+      run.status === 'failed' &&
+      !endedInOutage(run) &&
+      max > 0 &&
+      task.consecutiveFailures >= max
+    ) {
       holdTask(
         task,
         'paused',

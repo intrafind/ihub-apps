@@ -35,6 +35,7 @@ const NUMBER_SETTINGS = [
   ['catchUpWindowHours', 0, 744],
   ['maxConsecutiveFailures', 0, 1000],
   ['approvalTimeoutHours', 1, 744],
+  ['modelWaitHours', 0, 168],
   ['maxRunsPerTask', 0, 10000],
   ['maxRunChatsPerTask', 0, 10000],
   ['maxInstructionLength', 100, 100000],

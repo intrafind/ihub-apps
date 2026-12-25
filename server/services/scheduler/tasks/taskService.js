@@ -148,6 +148,7 @@ import { getRunExecutor, SHUTTING_DOWN } from '../../run/jobs/RunExecutor.js';
 import { scheduledActsAs } from '../../agents/runAgent.js';
 import { AGENT_PAUSED, pauseRefusalOf } from '../../agents/agentPause.js';
 import { scheduledRunSpec } from '../../run/jobs/recipes.js';
+import { WAITING_FOR_MODEL } from './modelWait.js';
 import { refreshTaskOwners } from '../../run/principalRefresh.js';
 import { isParkedApproval } from '../../run/seams/taintGate.js';
 
@@ -715,7 +716,8 @@ export function toPublicTask(task, { language = 'en', settings, admin = false, n
           runCount: task.scheduledRunCount || 0
         }).map(slot => new Date(slot.getTime() + stagger).toISOString())
       : [];
-  const { owner, managed, webhook, ...rest } = task;
+  // `lastOutageAt` only tells the server which runs to read (`modelOutages.js`).
+  const { owner, managed, webhook, lastOutageAt: _lastOutageAt, ...rest } = task;
   return {
     ...rest,
     ...(managed ? { managed: publicManaged(managed, { admin }) } : {}),
@@ -1271,6 +1273,7 @@ export async function requestRun(user, taskId) {
   }
   const now = Date.now();
   let queued = null;
+  let waited = null;
   await repository.mutateTask(taskId, stored => {
     if (stored.ownerId !== ownerId) throw notFound();
     if (stored.status === 'disabled') {
@@ -1279,10 +1282,18 @@ export async function requestRun(user, taskId) {
         stored.statusReason?.message || 'This task is disabled and cannot run'
       );
     }
-    if (stored.activeRun) {
+    // A run that waits for its model gives way: the owner wants one now.
+    const waits = stored.activeRun?.status === WAITING_FOR_MODEL ? stored.activeRun.id : null;
+    if (stored.activeRun && !waits) {
       throw new ServiceError('RUN_IN_PROGRESS', 'The task is already running');
     }
-    queued = newRunDocument(stored, { trigger: 'manual', status: 'queued', now });
+    queued = newRunDocument(stored, {
+      trigger: 'manual',
+      status: 'queued',
+      now,
+      extra: waits ? { supersedes: waits } : {}
+    });
+    waited = waits ? stored.activeRun : null;
     attachQueuedRun(stored, queued);
     return stored;
   });
@@ -1301,7 +1312,7 @@ export async function requestRun(user, taskId) {
       );
     } catch (error) {
       if (error?.code === 'RUN_QUEUE_FULL') {
-        await withdrawQueuedRun(taskId, queued.id);
+        await withdrawQueuedRun(taskId, queued.id, waited);
         throw error;
       }
       // This process is shutting down: the run stays queued, and the
@@ -1313,19 +1324,26 @@ export async function requestRun(user, taskId) {
       });
     }
   }
+  // Only now: a run that is refused leaves the one that waits in its place.
+  if (queued.supersedes) {
+    const { endSupersededRun } = await import('./taskExecution.js');
+    await endSupersededRun(taskId, queued.supersedes);
+    await endWaitingJob(taskId, queued.supersedes, 'NEWER_RUN_WAITS');
+  }
   announceTaskChanged(taskId);
   return queued;
 }
 
 /**
  * Take back a queued run that was not admitted: it was never acknowledged,
- * so it leaves no trace in the history.
+ * so it leaves no trace in the history. The run that waited for its model goes
+ * on waiting (`waited`, its entry on the task).
  */
-async function withdrawQueuedRun(taskId, runId) {
+async function withdrawQueuedRun(taskId, runId, waited = null) {
   const repository = getScheduledTaskRepository();
   await repository.mutateTask(taskId, stored => {
     if (stored.activeRun?.id !== runId) return null;
-    stored.activeRun = null;
+    stored.activeRun = waited;
     stored.runNumber = Math.max(0, (stored.runNumber || 1) - 1);
     return stored;
   });

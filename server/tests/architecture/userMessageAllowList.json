@@ -312,6 +312,12 @@
       "rules": ["role user"],
       "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript: the review before asking (#4485) quotes the tool call and the person's last messages, fenced as untrusted data, and asks only for run or ask.",
       "removal": null
+    },
+    {
+      "path": "services/scheduler/tasks/modelWait.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with a fixed text, not a message of a run's transcript: it asks a model that was unavailable for one word, to see whether it answers again. The answer is thrown away.",
+      "removal": null
     }
   ]
 }

@@ -478,6 +478,15 @@ Workflows:
   (`within`, `overdue` = longer than `agents.attention.waitingHours`). Reported every 10 minutes by
   the one process that holds the scheduler lock: use the maximum across workers. The check that
   counts them has the root span `agent_health.check`.
+- `ihub.scheduled_task.model_waits` - scheduled runs whose model does not answer, by
+  `ihub.model_wait.outcome` (`waiting` = began to wait, `started` = the model answered,
+  `expired` = it did not in time, `superseded` = a newer run took its place). Alert on `expired`:
+  add a backup model, or wait longer. The short questions to a model that is down are LLM calls of
+  their own, at most one per model and minute. No model, task or agent is a label.
+- `ihub.scheduled_task.outage_restarts` - runs an administrator started again after an outage, by
+  `ihub.outage_restart.outcome` (`started`, or why a run was left out: `may_have_changed`,
+  `newer_run`, `later_success`, `already_restarted`, `not_active`, `busy`). The restart is in the
+  audit log too.
 - `ihub.agent.changes.cleanup.duration` - how long one daily cleanup of that record took (seconds),
   by `ihub.agent_change.cleanup_outcome` (`ok`, `failed`, `other`). Alert on `failed`: entries stay
   longer than `agents.changeRetentionDays` then. Each cleanup has the root span

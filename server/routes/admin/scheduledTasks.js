@@ -56,6 +56,7 @@ const settingsBodySchema = z
     catchUpWindowHours: int(0, 24 * 31),
     maxConsecutiveFailures: int(0, 1000),
     approvalTimeoutHours: int(1, 24 * 31),
+    modelWaitHours: int(0, 24 * 7),
     runRetentionDays: int(0, 3650),
     maxRunsPerTask: int(0, 10_000),
     maxRunChatsPerTask: int(0, 10_000),
