@@ -9,6 +9,7 @@
  * | --- | --- | --- |
  * | `maxAgentsPerUser` | 20 | Agents one person may have; 0 means no limit |
  * | `maxVersions` | 50 | Versions kept per agent, the oldest go first; 0 keeps all |
+ * | `changeRetentionDays` | 365 | Days the change record of agents is kept; 0 keeps it |
  *
  * @module services/agents/agentSettings
  */
@@ -17,7 +18,8 @@ import configCache from '../../configCache.js';
 /** Built-in `platform.agents` values. */
 export const DEFAULT_AGENT_SETTINGS = Object.freeze({
   maxAgentsPerUser: 20,
-  maxVersions: 50
+  maxVersions: 50,
+  changeRetentionDays: 365
 });
 
 /** A whole number of at least zero, or the fallback. */
@@ -30,7 +32,7 @@ function readWhole(value, fallback) {
  * The settings of agents from a platform configuration.
  *
  * @param {Object} [platform] - `platform.json`.
- * @returns {{maxAgentsPerUser: number, maxVersions: number}}
+ * @returns {{maxAgentsPerUser: number, maxVersions: number, changeRetentionDays: number}}
  */
 export function agentSettings(platform = {}) {
   const block =
@@ -39,7 +41,11 @@ export function agentSettings(platform = {}) {
       : {};
   return {
     maxAgentsPerUser: readWhole(block.maxAgentsPerUser, DEFAULT_AGENT_SETTINGS.maxAgentsPerUser),
-    maxVersions: readWhole(block.maxVersions, DEFAULT_AGENT_SETTINGS.maxVersions)
+    maxVersions: readWhole(block.maxVersions, DEFAULT_AGENT_SETTINGS.maxVersions),
+    changeRetentionDays: readWhole(
+      block.changeRetentionDays,
+      DEFAULT_AGENT_SETTINGS.changeRetentionDays
+    )
   };
 }
 

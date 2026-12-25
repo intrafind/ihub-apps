@@ -100,7 +100,8 @@ import { withSegment } from '../loop/segmentScope.js';
 import { recordStepCall } from './stepCall.js';
 import { StepHost } from './hosts/StepHost.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
-import { auditRefusal } from './runAudit.js';
+import { auditAgentToolCall, auditRefusal, isTimeout } from './runAudit.js';
+import { isAbortError } from '../loop/contracts/errors.js';
 import { agentRunRefusal } from '../agents/agentAccess.js';
 import { AGENT_PAUSED, pauseRefusalOf } from '../agents/agentPause.js';
 import { endToolSpan, endTurnSpan, startToolSpan, startTurnSpan } from '../../telemetry/traces.js';
@@ -1236,11 +1237,13 @@ export class RunService {
     }
     // The call may reach this one tool and nothing else.
     const run = withToolGrant(context, [tool.id]);
-    const { toolRunner } = await import('./ToolRunner.js');
+    const { toolRunner, ToolCallRefusedError } = await import('./ToolRunner.js');
     // The call is a tool call like one of a chat: `execute_tool` span, its
     // duration and the tool call counter, with the origin `integration`.
     const span = startToolSpan({ toolDef: tool, toolId: tool.id, origin: 'integration' });
     let failed = true;
+    // Until the call returns, nobody knows whether it took effect.
+    let change = 'unknown';
     // The run shows the call as a chat does.
     const endCall = recordStepCall(
       controllerRunId,
@@ -1265,6 +1268,7 @@ export class RunService {
         }
       });
       failed = Boolean(result && typeof result === 'object' && result.error === true);
+      change = failed ? 'failed' : 'succeeded';
       const found = { toolId: tool.id, toolDef: tool, args, result, failed };
       endCall({
         result,
@@ -1274,9 +1278,21 @@ export class RunService {
       });
       return { status: 'ok', result, title };
     } catch (error) {
+      if (error instanceof ToolCallRefusedError) change = 'refused';
+      else if (change === 'unknown' && !isAbortError(error) && !isTimeout(error)) {
+        change = 'failed';
+      }
       endCall({ error });
       throw error;
     } finally {
+      auditAgentToolCall({
+        run,
+        refs: { chatId: `workflow:${controllerRunId}` },
+        toolDef: tool,
+        toolId: tool.id,
+        allowedBy: change === 'refused' ? null : approved ? 'approved' : 'not_needed',
+        result: change
+      });
       const outcome = failed ? 'error' : 'results';
       endToolSpan(span, { origin: 'integration', outcome, failed });
       recordToolCall('integration', outcome);

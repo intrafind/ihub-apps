@@ -12,6 +12,9 @@
  *   approvalSeam({
  *     resolvePolicy(toolDef, ctx)  → { approval, sideEffect, sideEffectSource, dataFlow, approvalSource }
  *     isGranted(info, ctx, policy) → boolean   per-chat grant, task allowlist, the approved call
+ *     grantedAs(info, ctx, policy) → `approved` (default: a person approved the call) or
+ *                                    `without_asking` (asking was switched off before), for the
+ *                                    record of what agents changed
  *     raise(info, ctx, policy)     → interaction   omit when no person can answer here
  *     headless                     → no person can answer (inference API, MCP, A2A, embeds)
  *     fallback                     → 'park' | 'deny' | 'fail'; default: `ctx.policies.interactions.headlessFallback`
@@ -227,6 +230,7 @@ function defaultResolvePolicy(toolDef) {
 export function approvalSeam({
   resolvePolicy = defaultResolvePolicy,
   isGranted = () => false,
+  grantedAs = () => 'approved',
   raise = null,
   headless = false,
   fallback = null,
@@ -253,8 +257,15 @@ export function approvalSeam({
       // instead of running.
       if (!toolDef || toolDef.interactive === true) return null;
       const policy = forcedPolicy(resolvePolicy(toolDef, ctx), info);
-      if (!needsApproval(policy)) return null;
-      if (await isGranted(info, ctx, policy)) return null;
+      if (!needsApproval(policy)) {
+        // A gate in front (the taint gate) may have said already who allowed it.
+        info.allowedBy ??= policy.rule?.decision === 'allow' ? 'rule' : 'not_needed';
+        return null;
+      }
+      if (await isGranted(info, ctx, policy)) {
+        info.allowedBy = grantedAs(info, ctx, policy);
+        return null;
+      }
 
       const toolMessage = payload => ({
         role: 'tool',
@@ -264,7 +275,10 @@ export function approvalSeam({
       });
       const canAsk = typeof raise === 'function' && !headless;
       // A person could be asked: the admin's review model may answer first.
-      if (canAsk && typeof review === 'function' && (await review(info, ctx, policy))) return null;
+      if (canAsk && typeof review === 'function' && (await review(info, ctx, policy))) {
+        info.allowedBy = 'without_asking';
+        return null;
+      }
       // Stopped while the review ran: no card for a call of a stopped turn.
       if (ctx?.signal?.aborted) {
         throw new LLMError('Agent loop aborted (cancelled or timed out)', {

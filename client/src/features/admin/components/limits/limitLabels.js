@@ -157,6 +157,13 @@ export function limitFieldText(t, id) {
       t('admin.limits.fields.runLogHint', 'The step-by-step record of every run.')
     ],
     'retention.auditLog': [t('admin.limits.fields.auditLog', 'Audit log'), ''],
+    'retention.agentChanges': [
+      t('admin.limits.fields.agentChanges', 'What agents changed'),
+      t(
+        'admin.limits.fields.agentChangesHint',
+        'Which agent changed something in a connected system, when, for whom and who allowed it. It stays when the chat or the agent is deleted.'
+      )
+    ],
     'retention.provenance': [t('admin.limits.fields.provenance', 'Provenance records'), ''],
     'runs.interactive.maxWallClockMinutes': [
       t('admin.limits.fields.interactiveMaxWallClockMinutes', 'Time limit of an answer'),

@@ -893,6 +893,11 @@ export function chatApprovalOptions({
       // The call a person approved runs once, with exactly those arguments.
       return approvedOnce(info);
     },
+    // "Allow for this chat" switched asking off; else a person approved this call.
+    grantedAs: (info, _ctx, policy) =>
+      policy?.noGrant !== true && granted.has(String(info.toolId || info.toolDef?.id))
+        ? 'without_asking'
+        : 'approved',
     async raise(info, ctx, policy) {
       const runId = ctx.runId || chatId;
       const runMeta = runLog?.getRunMeta?.(runId) || null;

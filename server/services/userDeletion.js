@@ -741,6 +741,15 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // The record of what agents changed stays; it no longer names the user.
+    name: 'agentChanges',
+    kind: 'content',
+    run: async userId => {
+      const { forgetPersonInAgentChanges } = await import('./agents/agentChanges.js');
+      return { removed: await forgetPersonInAgentChanges(await ownerIdsOf(userId)) };
+    }
+  },
+  {
     // What the user's new chats start with, per app (#2923).
     name: 'integrationPreferences',
     kind: 'content',
