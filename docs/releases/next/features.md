@@ -389,7 +389,7 @@ A guardrail can now ask a second model whether a message, an answer or a tool re
 
 - Start from the **Prompt injection** template, or from templates for confidential subjects, off-topic requests and harmful content. Pick any chat model that can answer in JSON; a small one in your network is enough.
 - The check can observe, warn or block. A blocking check stops the answer and takes back what was shown, or holds the answer until it is checked.
-- Messages are checked while the model answers. Tool results are checked before the model reads them.
+- Messages are checked while the model answers; a check that warns asks before the message is sent. Tool results are checked before the model reads them.
 - **Usage Reports → Safety** has a **Model checks** panel with flags, failures and check times. The text is never stored.
 - A verdict written into the checked text never counts.
 - Each check is its own model call, listed under **Guardrails** in the usage report and never charged to a person's usage limit.

@@ -485,14 +485,19 @@ export function createContentGuardrails(deps = {}) {
      * guardrail's `unattended` action, and a guardrail the person overruled
      * for this message lets it through.
      *
-     * @param {Object} call - As for `checkInput`, plus `guardrailCall`
+     * @param {Object} fullCall - As for `checkInput`, plus `guardrailCall`, and
+     *   `sentMessages`: the messages before masking, for what the person confirmed
      * @returns {{acting: boolean, timing: 'interrupt'|'hold',
      *   verdict: Promise<{block: Object|null}>}|null} null when nothing was started
      */
-    startModelChecks(call) {
+    startModelChecks(fullCall) {
       // The check's own model call starts none: no check of a check.
-      if (call.guardrailCall || call.record === false) return null;
+      if (fullCall.guardrailCall || fullCall.record === false) return null;
+      // What the person confirmed is matched against the message they sent,
+      // not its masked form; the checks read only what is sent.
+      const { sentMessages, ...call } = fullCall;
       const { messages, model, user = null, appId = null, runId = null } = call;
+      const confirmable = sentMessages || messages;
       const guardrails = resolve('input', {
         user,
         appId,
@@ -514,9 +519,9 @@ export function createContentGuardrails(deps = {}) {
       const key = runId ? `${runId}|${identityOf()}|${applied}|${hashParts(parts)}` : null;
       const started = key ? modelCheckStarted.get(key) : undefined;
       if (started) return started;
-      const confirmed = lastUserIsSteer(messages)
+      const confirmed = lastUserIsSteer(confirmable)
         ? new Set()
-        : confirmedFor(call.precheck, allParts);
+        : confirmedFor(call.precheck, partsFromMessages(confirmable));
       const acting = guardrails.filter(guardrail => mayRefuse(guardrail, true));
       const verdict = runModelChecks(call, {
         stage: 'input',

@@ -405,7 +405,7 @@ a model check to an empty guardrail with **Add a model check**. Then:
 | --- | --- | --- |
 | A message (stage **Message**), observe or block | At the same time as the model answers | See **Answer while checking** |
 | A message, warn | Before the message is sent, with the other warnings | The person, for the check's time limit at most |
-| An answer (stage **Answer**) | When the answer is complete | Only a blocking check: see **Answer while checking** |
+| An answer (stage **Answer**) | When the answer is complete | A blocking check: see **Answer while checking**. A warning check: the end of the answer, for the check's time limit at most |
 | A tool result (stage **Tool result**) | When the tool returns, before the model reads it | The run, for the check's time limit at most |
 
 **Answer while checking.** A model check that blocks has a timing:
@@ -420,7 +420,8 @@ a model check to an empty guardrail with **Add a model check**. Then:
 A message is checked once per chat turn, also when an agent run sends it again in later steps.
 Chat titles, the routing judge and other helper calls are not checked again. A model check stands
 alone in its guardrail. It does not check tool arguments, and it does not run in the browser. At
-most three model checks run for one model call.
+most three model checks run for one model call. Checks that block go first, then checks that warn,
+then checks that only log.
 
 **Settings.**
 

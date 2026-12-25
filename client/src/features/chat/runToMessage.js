@@ -311,8 +311,9 @@ export function projectRunToMessage(run, options = {}) {
   const content = contentOf(run, extras, fallbackErrorMessage, options.errorMessageFor);
 
   // ── reasoning / media ────────────────────────────────────────────────
-  if (run.thinking?.length) extras.thoughts = run.thinking;
-  if (run.images?.length) extras.images = run.images;
+  // After a withdrawal (#4435) an empty list replaces what the message showed.
+  if (run.thinking?.length || run.withdrawn) extras.thoughts = run.thinking || [];
+  if (run.images?.length || run.withdrawn) extras.images = run.images || [];
 
   const awaitingQuestion = addClarification(extras, interactions);
   const awaitingApproval = addToolApproval(extras, interactions);

@@ -13,6 +13,7 @@ import {
   getStreamProgress,
   isRunFinished
 } from '../../../shared/run/runReducer.js';
+import { projectRunToMessage } from '../../../client/src/features/chat/runToMessage.js';
 
 const ts = seq => `2026-09-02T10:00:${String(seq).padStart(2, '0')}.000Z`;
 const env = (seq, runId, type, data = {}) => ({ v: 2, seq, runId, ts: ts(seq), type, data });
@@ -862,6 +863,10 @@ describe('runReducer — an answer a model check withdrew (#4435)', () => {
     expect(run.steps[0].thinking).toEqual([]);
     expect(run.thinking).toEqual([]);
     expect(run.guardrailNotices).toHaveLength(1);
+    // The live message loses what it showed: empty lists, not left-out fields.
+    const message = projectRunToMessage(run);
+    expect(message.extras.thoughts).toEqual([]);
+    expect(message.extras.images).toEqual([]);
   });
 
   it('keeps the text of an answer a notice did not withdraw', () => {
