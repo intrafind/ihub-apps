@@ -21,6 +21,9 @@
 const PRIVAITE_REVISION = 'e5f6a01d465c9a2489a74a95ff1151359b759213';
 const PRIVAITE_BASE = `https://huggingface.co/crp4222/privaite-pii-minilm/resolve/${PRIVAITE_REVISION}`;
 
+const NEWMEAN_REVISION = '8bc82e6df72c0066f959ebac8e61512500cb69cb';
+const NEWMEAN_BASE = `https://huggingface.co/newmean-ai/pii-small/resolve/${NEWMEAN_REVISION}`;
+
 /**
  * @typedef {Object} CatalogueFile
  * @property {string} url - Pinned to a revision
@@ -120,6 +123,72 @@ export const ENTITY_MODEL_CATALOGUE = Object.freeze([
           'WNUT-17 Emerging Entities (CC-BY-4.0)'
         ],
         note: 'Base model: Microsoft Multilingual-MiniLM (MIT). The CC-BY-4.0 data sets ask for attribution: the NOTICE file in the model folder gives it.'
+      }
+    })
+  }),
+  // Small enough for the browser (#4437); also runs on the server.
+  Object.freeze({
+    id: 'newmean-pii-small',
+    name: 'newmean PII small (4-bit)',
+    description: Object.freeze({
+      en: 'Finds names, addresses and dates of birth in 54 languages. Small enough to run in the browser too.',
+      de: 'Findet Namen, Adressen und Geburtsdaten in 54 Sprachen. Klein genug, um auch im Browser zu laufen.'
+    }),
+    source: 'https://huggingface.co/newmean-ai/pii-small',
+    revision: NEWMEAN_REVISION,
+    files: Object.freeze([
+      {
+        url: `${NEWMEAN_BASE}/onnx/model_q4.onnx`,
+        as: 'model.onnx',
+        size: 7112241,
+        sha256: '1cbd7e8e4d840db3d919838fc9dc4496a324af40016508faf71ba2d001ad9e4d'
+      },
+      {
+        url: `${NEWMEAN_BASE}/tokenizer.json`,
+        as: 'tokenizer.json',
+        size: 2554906,
+        sha256: '547c77a3f8f9ef1373006affb044bc8d487868a11e3cd199e72e6ba2266969fa'
+      },
+      {
+        url: `${NEWMEAN_BASE}/config.json`,
+        as: 'config.json',
+        size: 1345,
+        sha256: '2edd6c489a50d444a7362f17252e0ade2a71786279fa267dec85b58aa2e2b391'
+      },
+      {
+        url: `${NEWMEAN_BASE}/tokenizer_config.json`,
+        as: 'tokenizer_config.json',
+        size: 340,
+        sha256: 'e7d65c11cae92e4995e5a41f7c78593ab90096cbc35f3e0e7f96120bb1080d76'
+      },
+      {
+        url: `${NEWMEAN_BASE}/NOTICE`,
+        as: 'NOTICE',
+        size: 4013,
+        sha256: '53b56986ca2a82e84b5a389df228e942d5c0dee1c6b30dee82c51988a9b99e19'
+      }
+    ]),
+    settings: Object.freeze({
+      source: 'https://huggingface.co/newmean-ai/pii-small',
+      // Measured on German and English (docs/guardrails-evaluation.md).
+      languages: ['de', 'en'],
+      kinds: {
+        PERSON: 'name',
+        // A person named indirectly, such as by first name only.
+        PERSON_L2: 'name',
+        ADDRESS: 'address',
+        DATE_OF_BIRTH: 'dateOfBirth'
+      },
+      minScore: 0.5,
+      maxTokens: 256,
+      browser: true,
+      runtime: { engine: 'auto', device: 'cpu', threads: 2 },
+      licence: {
+        model: 'Apache-2.0',
+        trainingData: [
+          'Synthetic texts the publisher generated with Claude models; no third-party data set'
+        ],
+        note: 'Base model: Microsoft mMiniLMv2 (MIT), with the XLM-R tokenizer (MIT). The NOTICE file in the model folder has the attributions.'
       }
     })
   })
