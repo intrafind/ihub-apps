@@ -182,7 +182,7 @@ export function parseXml(xml, name = 'part') {
     onError: (level, message) => {
       if (level !== 'warning') errors.push(message);
     }
-  }).parseFromString(String(xml), 'application/xml');
+  }).parseFromString(String(xml).replace(/^\uFEFF/, ''), 'application/xml');
   if (errors.length || !doc?.documentElement) {
     throw new PackageError(`The Office document has a malformed part (${name}).`);
   }
@@ -200,6 +200,18 @@ export function serializeXml(doc) {
   return XML_DECLARATION + xml;
 }
 
+/** The text of a part: UTF-8, or UTF-16 as SharePoint writes the parts it adds. */
+async function xmlTextOf(entry) {
+  const bytes = await entry.async('nodebuffer');
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return bytes.toString('utf16le');
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return Buffer.from(bytes.subarray(0, bytes.length & ~1))
+      .swap16()
+      .toString('utf16le');
+  }
+  return bytes.toString('utf8');
+}
+
 /**
  * Read and parse a part, or null when the package has no such part.
  *
@@ -210,7 +222,7 @@ export function serializeXml(doc) {
 export async function readXmlPart(zip, partPath) {
   const file = zip.file(partPath);
   if (!file) return null;
-  return parseXml(await file.async('string'), partPath);
+  return parseXml(await xmlTextOf(file), partPath);
 }
 
 /**
@@ -264,8 +276,9 @@ export function descendants(root, localName) {
  */
 export async function assertWellFormed(zip) {
   for (const entry of Object.values(zip.files)) {
-    if (entry.dir || !/\.(xml|rels)$/i.test(entry.name)) continue;
-    parseXml(await entry.async('string'), entry.name);
+    // A Mac adds notes about the files to an archive; they are no part of the document.
+    if (entry.dir || entry.name.startsWith('__MACOSX/')) continue;
+    if (/\.(xml|rels)$/i.test(entry.name)) parseXml(await xmlTextOf(entry), entry.name);
   }
 }
 
