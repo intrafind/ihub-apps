@@ -311,6 +311,7 @@ const browserSchema = z
   .object({
     enabled: z.boolean().default(false),
     mode: z.enum(BROWSER_MODES).default('test'),
+    // The entity model that runs in the browser also reads the text (#4437).
     model: z.boolean().optional()
   })
   .strict();
@@ -440,18 +441,22 @@ export const guardrailSchema = z
     const onlyServer = guardrail.detectors.every(detector =>
       SERVER_ONLY_DETECTORS.includes(detector.type)
     );
+    // An entity model on the server has a counterpart in the browser (#4437).
+    const usesBrowserModel =
+      guardrail.browser?.model === true &&
+      guardrail.detectors.some(detector => detector.type === 'entities');
     if (guardrail.browser?.enabled && onlySecrets) {
       ctx.addIssue({
         code: 'custom',
         path: ['browser', 'enabled'],
         message: 'Secrets of the installation are never sent to a browser'
       });
-    } else if (guardrail.browser?.enabled && onlyServer) {
+    } else if (guardrail.browser?.enabled && onlyServer && !usesBrowserModel) {
       ctx.addIssue({
         code: 'custom',
         path: ['browser', 'enabled'],
         message:
-          'Check services, entity models and model checks run on the server only: add patterns or word lists for the browser'
+          'Check services and model checks run on the server only: add patterns or word lists for the browser, or let the entity model of the browser check too'
       });
     }
     const entityModels = guardrail.detectors.filter(detector => detector.type === 'entities');

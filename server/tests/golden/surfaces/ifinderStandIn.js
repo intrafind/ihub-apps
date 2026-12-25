@@ -33,7 +33,7 @@
  * - several search profiles, each with its own documents; an unknown one is 404;
  * - per-user ACL: a document with `readers` is found only by a token whose
  *   `sub` is one of them (iHub signs the e-mail address as `sub` in the tests);
- * - the query: one the result set lists under `queries`, `*` for all, an
+ * - the query: one the result set lists under `queries`, `*` or `*:*` for all, an
  *   `_id:("a" OR "b" …)` or `_id:"a" OR _id:"b" …` lookup for exactly those ids (still under the ACL
  *   and the profile), else
  *   every word of it in the title, the content or a teaser; a query with an
@@ -292,7 +292,7 @@ export function idsOfLookup(query) {
 function idsOfQuery(resultSet, query) {
   if (Object.hasOwn(resultSet.queries ?? {}, query)) return resultSet.queries[query];
   const all = resultSet.documents.map(document => document.id);
-  if (query === '*') return all;
+  if (query === '*' || query === '*:*') return all;
   // In the result set's order, not the order asked: iFinder ranks the hits.
   const named = idsOfLookup(query);
   if (named) return all.filter(id => named.has(id));

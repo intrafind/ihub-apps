@@ -134,6 +134,28 @@ describe('shared theme store', () => {
     unsubscribe();
   });
 
+  test('a choice the browser cannot store holds until one can be stored', () => {
+    installSystemTheme(false);
+    localStorage.setItem('ih-dark-mode', 'light');
+    const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    try {
+      // Before any subscriber, as the `mode` attribute of <ihub-app> does.
+      setThemePreference('dark');
+      const { result } = renderHook(() => useDarkMode());
+      expect(result.current.preference).toBe('dark');
+      expect(html().getAttribute('data-theme')).toBe('dark');
+    } finally {
+      setItem.mockRestore();
+    }
+    cleanup();
+
+    setThemePreference('light');
+    localStorage.setItem('ih-dark-mode', 'dark');
+    expect(getThemeSnapshot().preference).toBe('dark');
+  });
+
   test('an invalid preference changes nothing', () => {
     installSystemTheme(false);
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});

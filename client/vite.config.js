@@ -78,6 +78,20 @@ export default defineConfig({
   plugins: [react(), authGatePlugin(), vadAssetsPlugin()],
   base: './', // Use relative paths for all assets - works with dynamic base tag
   envDir: '../',
+  // The browser check's entity model runs in a module worker (features/chat/workers/).
+  worker: { format: 'es' },
+  resolve: {
+    alias: [
+      {
+        // The build of `onnxruntime-web/wasm` that takes its WebAssembly from
+        // `vad/` (vite-plugin-vad-assets.js), for the worker. The package's own
+        // entry would put a second copy of the 14 MB file into `assets/`. A name
+        // of its own, so voice mode keeps the entry it uses.
+        find: 'ort-wasm-separate-files',
+        replacement: resolve(__dirname, 'node_modules/onnxruntime-web/dist/ort.wasm.min.mjs')
+      }
+    ]
+  },
   build: {
     modulePreload: {
       resolveDependencies: (_filename, deps) => {
