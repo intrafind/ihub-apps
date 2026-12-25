@@ -19235,7 +19235,7 @@
     "withoutTexts": "Without texts",
     "withoutTextsHint": "The steps, tools, times and errors of this answer. No questions, answers or documents.",
     "withTexts": "With texts",
-    "withTextsHint": "Also this chat up to the answer, the documents it used and the instructions of the app. E-mail addresses, numbers, links, keys and your own name are replaced.",
+    "withTextsHint": "Also this chat up to the answer, the documents it used and the instructions of the app. E-mail addresses, phone, bank, card and tax numbers, links, keys and your own name are replaced.",
     "warning": "Names of other people, addresses and business secrets are not found automatically. Read the file before you give it to anyone.",
     "preview": "The whole file",
     "loading": "Creating the file…",

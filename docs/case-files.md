@@ -48,11 +48,12 @@ Tool ids and model ids are in the file as you named them. Do not use names there
 The same value gets the same placeholder in the whole file, for example `[EMAIL_1]`.
 
 - E-mail addresses, phone numbers, IBANs, credit card numbers and German tax ids
-- API keys and private keys, and every key and password of your iHub installation
+- API keys and private keys
+- Keys and passwords of your iHub installation that have 16 characters or more and look random
 - Web addresses, IPv4 addresses, network paths such as `\\server\folder`, and server names that end in `.local`, `.internal`, `.intern`, `.intranet`, `.corp` or `.lan`
 - The name, the user name and the user id of the person who saves the file
 
-**iHub does not find** the names of other people, postal addresses, business secrets, or server names under a public domain that stand alone in a text. Read the file before you give it to anyone.
+**iHub does not find** the names of other people, postal addresses, business secrets, short passwords or passwords made of words, or server names under a public domain that stand alone in a text. Read the file before you give it to anyone.
 
 Pictures are never in the file. iHub cuts a text after 200,000 characters. It leaves out what goes beyond 2 million characters in total, and marks both in the file.
 
@@ -61,7 +62,7 @@ Pictures are never in the file. iHub cuts a text after 200,000 characters. It le
 A case file is made from the [record of the answer](chat-evidence.md). iHub returns `EVIDENCE_NOT_RECORDED` when there is none:
 
 - The records are turned off (`chats.evidence.enabled`).
-- The chat history is off, or the person was not signed in.
+- The person was not signed in.
 - The chat or the answer was deleted.
 - The answer is not finished yet.
 

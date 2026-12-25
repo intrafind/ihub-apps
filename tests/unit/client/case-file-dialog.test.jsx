@@ -54,6 +54,18 @@ describe('CaseFileDialog', () => {
     expect(save()).toBeDisabled();
   });
 
+  it('does not show an earlier file while the next one is made', async () => {
+    render(<CaseFileDialog runId="run-1" onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'With texts' }));
+    await screen.findByRole('checkbox');
+    fetchCaseFile.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(screen.getByRole('radio', { name: 'Without texts' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'With texts' }));
+    expect(screen.queryByTestId('case-file-preview')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(save()).toBeDisabled();
+  });
+
   it('says when no record was kept', async () => {
     fetchCaseFile.mockRejectedValue(
       Object.assign(new Error('x'), { code: 'EVIDENCE_NOT_RECORDED' })

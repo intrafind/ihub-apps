@@ -101,6 +101,13 @@ export async function seedAlice(alice) {
   );
   ids.runId = chat.chat.runIds[0];
   ids.messageId = chat.messages.find(message => message.role === 'assistant').id;
+  // The evidence record is written after the answer, in the background.
+  await waitFor(
+    async () => (await alice.get(`/api/runs/${ids.runId}/case-file`)).status() === 200,
+    {
+      what: 'the evidence record of the answer'
+    }
+  );
 
   // A chat share addressed to carol only (`users` mode).
   ids.shareId = (

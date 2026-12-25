@@ -32,6 +32,13 @@ const PATTERNS = [{ type: 'builtin', patterns: [...BUILTIN_KINDS] }];
 
 /** Where a value starts and ends; `kind` names its placeholder (`shared/guardrails/mask.js`). */
 const EXTRA_PATTERNS = Object.freeze([
+  {
+    // The whole key; the built-in pattern finds its first line only. Without an end
+    // marker (the text was cut there) everything after the first line goes.
+    kind: 'privateKey',
+    regex:
+      /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----|$)/gu
+  },
   // The whole address: its path and query name people, projects and keys too.
   { kind: 'url', regex: /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s"'<>\\)\]}]+/giu },
   { kind: 'host', regex: /\\\\[\w.-]+(?:\\[^\s"'<>|]*)?/gu },
@@ -46,6 +53,9 @@ const EXTRA_PATTERNS = Object.freeze([
 
 /** A part of a name shorter than this is too common a word to look for. */
 const MIN_NAME_LENGTH = 3;
+
+/** The shortest whole name or account to look for: `Li`. */
+const MIN_WHOLE_LENGTH = 2;
 
 /** Parts of names that are common words. */
 const NAME_PARTICLES = new Set(
@@ -63,22 +73,55 @@ const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  */
 function personRegex(person) {
   const words = new Set();
-  const add = value => {
-    if (typeof value === 'string' && value.trim().length >= MIN_NAME_LENGTH)
-      words.add(value.trim());
+  const add = (value, shortest) => {
+    if (typeof value === 'string' && value.trim().length >= shortest) words.add(value.trim());
   };
   const emailName = String(person?.email ?? '').split('@')[0];
   for (const value of [person?.name, person?.username, emailName]) {
-    add(value);
+    add(value, MIN_WHOLE_LENGTH);
     for (const part of String(value ?? '').split(/[\s,._@\\/-]+/u)) {
-      if (!NAME_PARTICLES.has(part.toLowerCase())) add(part);
+      if (!NAME_PARTICLES.has(part.toLowerCase())) add(part, MIN_NAME_LENGTH);
     }
   }
   // Whole: an id is often made of common words (`user-1`).
-  add(person?.id);
+  add(person?.id, MIN_WHOLE_LENGTH);
   if (words.size === 0) return null;
   const longestFirst = [...words].sort((a, b) => b.length - a.length).map(escapeRegex);
   return new RegExp(`(?<![\\p{L}\\p{N}])(?:${longestFirst.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+}
+
+/** Starts like a JSON object or list; `[Page 1]` does not. */
+const JSON_START = /^\s*(?:\{\s*"|\[\s*[[{"])/u;
+const JSON_ESCAPES = { b: ' ', f: ' ', n: '\n', r: '\r', t: '\t' };
+/** JSON in JSON in JSON: more levels than any record has. */
+const MAX_JSON_LEVELS = 5;
+
+/**
+ * `\\u0040` is an @ and `\\/` a slash, however many levels of JSON are around them.
+ * The number of backslashes is bounded, for a text with a long run of them.
+ */
+const withoutCodes = text =>
+  text
+    .replace(/\\{1,32}u([0-9a-f]{4})/giu, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\{1,32}\//gu, '/');
+
+/**
+ * A text without the escapes of JSON, for one that cannot be parsed (cut, too long,
+ * JSON inside other text): behind an escape an address or a name is not found.
+ *
+ * @param {string} source
+ * @returns {string}
+ */
+function withoutEscapes(source) {
+  let text = source;
+  for (
+    let level = 0;
+    level < MAX_JSON_LEVELS && (text.includes('\\"') || (level === 0 && JSON_START.test(text)));
+    level += 1
+  ) {
+    text = text.replace(/\\(["\\/bfnrt])/gu, (_, char) => JSON_ESCAPES[char] ?? char);
+  }
+  return text;
 }
 
 /**
@@ -86,7 +129,7 @@ function personRegex(person) {
  * @param {Object} [params.person] - Who saves the file (`req.user`)
  * @param {string[]} [params.secrets] - Keys and passwords of this installation
  * @returns {{text: (value: string) => {text: string, cut: boolean}, value: (value: any) => any,
- *   counts: () => Record<string, number>}}
+ *   cuts: () => number, counts: () => Record<string, number>}}
  */
 export function createCaseMasker({ person, secrets = [] } = {}) {
   const numbering = { byValue: new Map(), byToken: new Map(), next: new Map(), taken: new Set() };
@@ -103,22 +146,47 @@ export function createCaseMasker({ person, secrets = [] } = {}) {
     return { findings: [...findings, ...findSecrets(text, secrets)], truncated };
   };
 
-  const mask = source => {
-    const cut = source.length > MAX_TEXT_CHARS;
-    let text = cut ? source.slice(0, MAX_TEXT_CHARS + CUT_MARGIN) : source;
-    for (let pass = 0; ; pass += 1) {
+  /** How many texts were cut, also inside a JSON value. */
+  let cuts = 0;
+
+  /** The text with every value replaced; null when there were too many to look at all. */
+  const replaceAll = source => {
+    let text = source;
+    for (let pass = 0; pass <= MAX_PASSES; pass += 1) {
       const { findings, truncated } = find(text);
       text = maskText(text, findings, numbering);
-      if (truncated === 0) break;
-      // Still too many: what was not looked at must not leave.
-      if (pass === MAX_PASSES) return { text: '[NOT_CHECKED]', cut: true };
+      if (truncated === 0) return text;
     }
-    if (!cut) return { text, cut };
+    return null;
+  };
+
+  /**
+   * @param {string} source
+   * @param {boolean} [isJson] - It is valid JSON with masked values: its escapes stay
+   */
+  const mask = (source, isJson = false) => {
+    const tooLong = source.length > MAX_TEXT_CHARS;
+    const read = tooLong ? source.slice(0, MAX_TEXT_CHARS + CUT_MARGIN) : source;
+    let text = replaceAll(isJson ? read : withoutCodes(read));
+    if (text !== null && !isJson) {
+      // As written first (a path has backslashes, too), then without escapes.
+      const plain = withoutEscapes(text);
+      if (plain !== text) text = replaceAll(plain);
+    }
+    // What was not looked at must not leave.
+    if (text === null) {
+      cuts += 1;
+      return { text: '[NOT_CHECKED]', cut: true };
+    }
+    // Placeholders can make a text longer than the limit, too.
+    if (!tooLong && text.length <= MAX_TEXT_CHARS) return { text, cut: false };
+    cuts += 1;
     // The last characters read can be the start of a value cut in two. Counted from
     // the end: many placeholders can make the masked text shorter than the limit.
-    const checked = Math.max(0, Math.min(MAX_TEXT_CHARS, text.length - CUT_MARGIN));
-    const end = text.slice(0, checked).replace(/\[[A-Z_]*\d*$/u, '');
-    return { text: end, cut };
+    const checked = tooLong
+      ? Math.max(0, Math.min(MAX_TEXT_CHARS, text.length - CUT_MARGIN))
+      : MAX_TEXT_CHARS;
+    return { text: text.slice(0, checked).replace(/\[[A-Z_]*\d*$/u, ''), cut: true };
   };
 
   /** A text; one that is JSON (arguments, many tool results) is read as JSON, without its escapes. */
@@ -126,7 +194,9 @@ export function createCaseMasker({ person, secrets = [] } = {}) {
     const start = source.length <= MAX_TEXT_CHARS ? source.trimStart()[0] : '';
     if (start === '{' || start === '[') {
       try {
-        return mask(JSON.stringify(value(JSON.parse(source))));
+        const before = cuts;
+        const { text: masked } = mask(JSON.stringify(value(JSON.parse(source))), true);
+        return { text: masked, cut: cuts > before };
       } catch {
         /* not JSON: a text like any other */
       }
@@ -153,6 +223,7 @@ export function createCaseMasker({ person, secrets = [] } = {}) {
   return {
     text,
     value,
+    cuts: () => cuts,
     /** How many different values were replaced, by placeholder word. */
     counts() {
       const counts = {};

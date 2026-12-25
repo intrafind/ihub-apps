@@ -19234,7 +19234,7 @@
     "withoutTexts": "Ohne Texte",
     "withoutTextsHint": "Die Schritte, Werkzeuge, Zeiten und Fehler dieser Antwort. Keine Fragen, Antworten oder Dokumente.",
     "withTexts": "Mit Texten",
-    "withTextsHint": "Zusätzlich dieser Chat bis zur Antwort, die verwendeten Dokumente und die Anweisungen der App. E-Mail-Adressen, Nummern, Links, Schlüssel und Ihr eigener Name werden ersetzt.",
+    "withTextsHint": "Zusätzlich dieser Chat bis zur Antwort, die verwendeten Dokumente und die Anweisungen der App. E-Mail-Adressen, Telefon-, Bank-, Karten- und Steuernummern, Links, Schlüssel und Ihr eigener Name werden ersetzt.",
     "warning": "Namen anderer Personen, Anschriften und Geschäftsgeheimnisse werden nicht automatisch gefunden. Lesen Sie die Datei, bevor Sie sie weitergeben.",
     "preview": "Die ganze Datei",
     "loading": "Die Datei wird erstellt…",

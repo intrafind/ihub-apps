@@ -163,13 +163,15 @@ class Texts {
     // masking: what does not fit is not read at all.
     if (!isText && chars > MAX_TEXT_CHARS) return { omitted: true };
     if (Math.min(chars, MAX_TEXT_CHARS) > this.left) return { omitted: true };
-    const { text: masked, cut } = isText
-      ? this.masker.text(value)
-      : { text: this.masker.value(value), cut: false };
+    const before = this.masker.cuts();
+    const masked = isText ? this.masker.text(value).text : this.masker.value(value);
+    const cut = this.masker.cuts() > before;
     // A tool result is also the message the model read: written once.
     const key = typeof masked === 'string' ? masked : JSON.stringify(masked);
     let number = this.written.get(key);
     if (!number) {
+      // Placeholders can be longer than what they replace.
+      if (key.length > this.left) return { omitted: true };
       number = `t${this.written.size + 1}`;
       this.written.set(key, number);
       this.content[number] = masked;

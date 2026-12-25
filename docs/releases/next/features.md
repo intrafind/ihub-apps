@@ -21,7 +21,7 @@ Workflows now have a **Test** button, as apps do. Open a workflow in **Admin →
 When an answer goes wrong, you can now save how it was made as one file and give it to support. The file shows the steps, tools, times, token counts and errors. iHub sends nothing by itself.
 
 - **Admins** select **Save case file** in **Admin → Runs** or **Admin → Feedback**. Their file never holds a text of the chat, and the download is in the audit log.
-- **Users** select **More actions → Save for support** below their own answer. They can include the texts. iHub then replaces e-mail addresses, numbers, links and keys, and shows the whole file first.
+- **Users** select **More actions → Save for support** below their own answer. They can include the texts. iHub then replaces e-mail addresses, phone and account numbers, links and keys, and shows the whole file first.
 
 iHub does not find names of other people. Read a file with texts before you give it to anyone.
 

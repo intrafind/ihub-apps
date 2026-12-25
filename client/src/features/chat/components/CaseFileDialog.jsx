@@ -71,7 +71,7 @@ export default function CaseFileDialog({ runId, onClose }) {
       label: t('caseFile.withTexts', 'With texts'),
       hint: t(
         'caseFile.withTextsHint',
-        'Also this chat up to the answer, the documents it used and the instructions of the app. E-mail addresses, numbers, links, keys and your own name are replaced.'
+        'Also this chat up to the answer, the documents it used and the instructions of the app. E-mail addresses, phone, bank, card and tax numbers, links, keys and your own name are replaced.'
       )
     }
   ];
@@ -114,6 +114,8 @@ export default function CaseFileDialog({ runId, onClose }) {
                 onChange={() => {
                   setContent(choice.id);
                   setChecked(false);
+                  // What was read before is not the file that comes now.
+                  setLoaded({ content: null });
                 }}
                 aria-describedby={`${baseId}-${choice.id}`}
               />

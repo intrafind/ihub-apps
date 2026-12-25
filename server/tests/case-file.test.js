@@ -215,6 +215,19 @@ describe('a case file with more text than fits', () => {
     assert.ok(texts <= MAX_CASE_CHARS);
     assert.equal(file.calls[0].messages.at(-1).content.omitted, true);
   });
+
+  it('counts the texts as they are written, with their placeholders', async () => {
+    const { record, items } = fixture();
+    const letters = [...'0123456789abc'].map(character => character.repeat(64));
+    letters.forEach((id, n) => items.set(id, { role: 'user', content: n + ' Ada'.repeat(49_000) }));
+    record.calls[0].messages.append = letters.map(id => ({ message: `sha256:${id}` }));
+    // Each name grows from three to eight characters.
+    for (const person of [ADA, { name: 'Ada' }]) {
+      const file = await buildCaseFile({ record, items, content: 'masked', person });
+      const texts = Object.values(file.texts).reduce((sum, text) => sum + (text.length ?? 0), 0);
+      assert.ok(texts > MAX_CASE_CHARS / 2 && texts <= MAX_CASE_CHARS);
+    }
+  });
 });
 
 describe('the masker', () => {
@@ -238,6 +251,47 @@ describe('the masker', () => {
     assert.equal(cut, true);
     assert.ok(!text.includes('Zq8'));
     assert.match(text, /^\[URL_1\]/u);
+  });
+
+  it('replaces a whole private key, also one without its end', () => {
+    const body = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj\n';
+    const begin = '-----BEGIN PRIVATE KEY-----\n';
+    const masker = createCaseMasker();
+    const { text } = masker.text(`Key: ${begin}${body}-----END PRIVATE KEY-----\nThanks`);
+    assert.equal(text, 'Key: [PRIVATE_KEY_1]\nThanks');
+    assert.ok(!masker.text(`Key: ${begin}${body}`).text.includes('MII'));
+  });
+
+  it('replaces a short name and account of the person', () => {
+    const { text } = createCaseMasker({ person: { name: 'Li', username: 'xy' } }).text(
+      'Li (xy) likes lists.'
+    );
+    assert.equal(text, '[NAME_1] ([NAME_2]) likes lists.');
+  });
+
+  it('reads JSON that cannot be parsed without its escapes', () => {
+    const start =
+      '{"email":"grace\\u0040example.com","note":"one\\nAda","url":"https:\\/\\/a.example.com\\/x",' +
+      '"path":"\\\\\\\\srv7\\\\new\\\\pay.xls","inner":"{\\"mail\\":\\"linus\\\\u0040example.com\\"}"';
+    const long = `${start},"rest":"${'x '.repeat(MAX_TEXT_CHARS / 2)}"}`;
+    for (const source of [start, `The tool said: ${start}`, long]) {
+      const { text } = createCaseMasker({ person: ADA }).text(source);
+      assert.doesNotMatch(text, /grace|linus|Ada|a\.example|srv7|pay\.xls/u);
+    }
+  });
+
+  it('leaves a text with backslashes as it is', () => {
+    const source = 'Match \\d+ in C:\\temp\\new, see [1].';
+    assert.equal(createCaseMasker().text(source).text, source);
+    assert.ok(createCaseMasker().text('\\'.repeat(MAX_TEXT_CHARS)).text.length > 0);
+  });
+
+  it('counts the length after the masking', () => {
+    const source = 'Ada '.repeat(MAX_TEXT_CHARS / 4);
+    const { text, cut } = createCaseMasker({ person: ADA }).text(source);
+    assert.equal(cut, true);
+    assert.ok(text.length <= MAX_TEXT_CHARS);
+    assert.match(text, /\[NAME_1\] $/u);
   });
 
   it('finds more values of a kind than the detectors report at once', () => {
