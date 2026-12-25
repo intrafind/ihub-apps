@@ -218,7 +218,7 @@ describe('the layout of a slide with text slots', () => {
 // --- Fallbacks ------------------------------------------------------------------
 
 describe("slots a slide's layout does not have", () => {
-  it('become a label above the content, or the first paragraph of the text, as the slot says', async () => {
+  it('become a label above the title, or the first paragraph of the text, as the slot says', async () => {
     const { slideXml, warnings } = await render([
       {
         title: 'T',
@@ -235,8 +235,11 @@ describe("slots a slide's layout does not have", () => {
       { layout: 'title-only', title: 'Only', slots: { lead: 'No place for it.' } },
       { layout: 'title', title: 'Deck', slots: { lead: 'Becomes the subtitle' } }
     ]);
-    assert.deepEqual(warnings, []);
-    // A kicker is a small label at the top of the content area; the content starts below it.
+    assert.deepEqual(
+      warnings.filter(w => !/most of the page empty/.test(w)),
+      []
+    );
+    // A kicker is a small label above the title; the content starts right below the title.
     const kicker =
       /name="Kicker"[^]*?<a:off x="\d+" y="(\d+)"\/><a:ext cx="\d+" cy="(\d+)"\/>[^]*?<a:t>Vision 2027<\/a:t>/.exec(
         slideXml[0]
@@ -244,10 +247,12 @@ describe("slots a slide's layout does not have", () => {
     assert.ok(kicker, 'the kicker is drawn');
     const content = /name="Content \d+"[^]*?<a:off x="\d+" y="(\d+)"\/>/.exec(slideXml[0]);
     assert.ok(Number(content[1]) >= Number(kicker[1]) + Number(kicker[2]));
+    const heading = /type="title"[^]*?<a:off x="\d+" y="(\d+)"\/>/.exec(slideXml[0]);
+    assert.ok(Number(heading[1]) >= Number(kicker[1]) + Number(kicker[2]));
     const texts = textsOf(slideXml[0]);
-    assert.deepEqual(texts.slice(texts.indexOf('T'), texts.indexOf('T') + 5), [
-      'T',
+    assert.deepEqual(texts.slice(texts.indexOf('Vision 2027'), texts.indexOf('T') + 4), [
       'Vision 2027',
+      'T',
       'The lead sentence.',
       'One',
       'Two'

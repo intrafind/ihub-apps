@@ -5,6 +5,17 @@ import { Lexer } from 'marked';
 import { xmlEscape } from '../ooxml/opcPackage.js';
 import { decodeEntities, stripTags } from '../pdf/markdownToPdfmake.js';
 import { safeLink } from '../pdf/validators.js';
+import {
+  cleanHex,
+  contrast,
+  isColourfulAccent,
+  luminance,
+  styleOf,
+  toneName,
+  toneStyles
+} from '../../../../shared/slideTones.js';
+
+export { cleanHex, contrast, isColourfulAccent, luminance };
 
 /**
  * PresentationML/DrawingML writers for generated slides: text bodies from
@@ -259,7 +270,14 @@ export function runXml(run, { lang, linkId, rPr = {} }) {
   attrs.push('dirty="0"');
   let children = rPr.fill || '';
   if (run.code) children += '<a:latin typeface="Consolas"/><a:cs typeface="Consolas"/>';
-  if (run.link && linkId) children += `<a:hlinkClick r:id="${linkId(run.link)}"/>`;
+  // With a colour of its own the text keeps it as a link: the theme's link colour can be
+  // unreadable on a filled box.
+  if (run.link && linkId) {
+    const link = `r:id="${linkId(run.link)}"`;
+    children += rPr.fill
+      ? `<a:hlinkClick ${link}><a:extLst><a:ext uri="{A12FA001-AC4F-418D-AE19-62706E023703}"><ahyp:hlinkClr xmlns:ahyp="http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor" val="tx"/></a:ext></a:extLst></a:hlinkClick>`
+      : `<a:hlinkClick ${link}/>`;
+  }
   const parts = run.text.split('\v');
   return parts
     .map((part, index) => {
@@ -285,12 +303,14 @@ export function runXml(run, { lang, linkId, rPr = {} }) {
  *
  * @param {TextParagraph[]} paragraphs
  * @param {Object} options - `lang`, `linkId`, `bullets`, `align`, `rPr`,
- *   `sizes` (hundredths of a point per level, for explicit bullets).
+ *   `sizes` (hundredths of a point per level, for explicit bullets),
+ *   `listIndent` (EMU per level) and `listSpace` (space after a list item, in
+ *   hundredths of a point), both for explicit bullets.
  * @returns {string}
  */
 export function paragraphsXml(
   paragraphs,
-  { lang, linkId, bullets = true, align, rPr = {}, sizes = [] }
+  { lang, linkId, bullets = true, align, rPr = {}, sizes = [], listIndent = 285750, listSpace = 0 }
 ) {
   if (!paragraphs.length) return `<a:p><a:endParaRPr lang="${xmlEscape(lang)}" dirty="0"/></a:p>`;
   const explicit = bullets === 'explicit';
@@ -303,13 +323,16 @@ export function paragraphsXml(
       const isItem = !paragraph.heading && Boolean(paragraph.list);
       let bullet = '';
       if (explicit) {
-        const marL = isItem || paragraph.list === null ? 285750 * (level + 1) : 0;
-        attrs.push(`marL="${marL}"`, `indent="${isItem ? -285750 : 0}"`);
+        const marL = isItem || paragraph.list === null ? listIndent * (level + 1) : 0;
+        attrs.push(`marL="${marL}"`, `indent="${isItem ? -listIndent : 0}"`);
         if (paragraph.list === 'bullet' && isItem) {
           bullet = `<a:buFont typeface="Arial"/><a:buChar char="${level % 2 ? '–' : '•'}"/>`;
         } else if (paragraph.list === 'number' && isItem) {
           bullet = '<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"/>';
         } else bullet = '<a:buNone/>';
+        if (listSpace && isItem) {
+          bullet = `<a:spcAft><a:spcPts val="${listSpace}"/></a:spcAft>${bullet}`;
+        }
       } else if (!bullets || !isItem) {
         bullet = '<a:buNone/>';
         // A plain paragraph starts at the margin; a further paragraph of a
@@ -374,16 +397,8 @@ export function pictureShape({ id, name, rect, relId, description = '' }) {
   return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${xmlEscape(name)}" descr="${xmlEscape(description)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${relId}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${rect.x}" y="${rect.y}"/><a:ext cx="${rect.cx}" cy="${rect.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
 }
 
-/** Relative luminance of a hex colour (0 dark … 1 light). */
-export function luminance(hex) {
-  const value = String(hex || '').replace('#', '');
-  if (!/^[0-9a-f]{6}$/i.test(value)) return 0.3;
-  const channel = i => {
-    const c = Number.parseInt(value.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
-}
+/** The width of the rule in a box's colour (EMU, 3 pt). */
+export const RULE = 38100;
 
 /** Column alignments; a `Map`, as the value comes from the model. */
 const TABLE_ALIGN = new Map([
@@ -391,94 +406,84 @@ const TABLE_ALIGN = new Map([
   ['center', 'ctr']
 ]);
 
+/** The index of the row (by its first cell) and the column (by its header) `highlight` names. */
+function highlighted(table) {
+  const wanted = String(table.highlight || '')
+    .trim()
+    .toLowerCase();
+  if (!wanted) return { row: -1, column: -1 };
+  const same = value =>
+    String(value ?? '')
+      .replace(/[*_]/g, '')
+      .trim()
+      .toLowerCase() === wanted;
+  return { row: table.rows.findIndex(row => same(row[0])), column: table.header.findIndex(same) };
+}
+
 /**
- * A table in the template's accent colour: header row filled with accent 1,
- * banded rows in a light tint of it, white rules — "Medium Style 2", written
- * out cell by cell so every viewer draws it the same.
+ * A table in the template's colours: a dark header row, body rows on white and
+ * a light tint in turn, thin rules between them and the first column in bold.
+ * The row or column named by `highlight` stands out in the highlight colour.
+ * Written out cell by cell so every viewer draws it the same.
  *
  * @param {Object} params
  * @param {number} params.id
  * @param {Object} params.rect
- * @param {{ header: string[], rows: string[][], align?: string[] }} params.table
+ * @param {{ header: string[], rows: string[][], align?: string[], highlight?: string }} params.table
  * @param {string} params.lang
- * @param {string} params.accent - Accent 1 as hex (for contrast).
+ * @param {Object} params.styles - The template's tones (`toneStyles`).
  * @param {number} params.fontSize - Points.
  * @param {number[]} params.columnWidths - EMU.
  * @param {number} params.rowHeight - EMU.
  */
-export function tableFrame({ id, rect, table, lang, accent, fontSize, columnWidths, rowHeight }) {
-  const headerText = luminance(accent) > 0.55 ? 'tx1' : 'bg1';
+export function tableFrame({ id, rect, table, lang, styles, fontSize, columnWidths, rowHeight }) {
   const sz = Math.round(fontSize * 100);
-  const line = side =>
-    `<a:${side} w="12700" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="bg1"/></a:solidFill><a:prstDash val="solid"/></a:${side}>`;
-  const borders = ['lnL', 'lnR', 'lnT', 'lnB'].map(line).join('');
-  const cell = (text, column, header, band) => {
+  const mark = highlighted(table);
+  const markTone = styles.hues[Object.keys(styles.hues)[0]] || styles.light;
+  const solid = hex => `<a:solidFill><a:srgbClr val="${hex}"/></a:solidFill>`;
+  const none = side => `<a:${side} w="0"><a:noFill/></a:${side}>`;
+  const rule = side =>
+    `<a:${side} w="6350" cap="flat" cmpd="sng" algn="ctr">${solid('D9D9D9')}<a:prstDash val="solid"/></a:${side}>`;
+  const borders = `${none('lnL')}${none('lnR')}${none('lnT')}${rule('lnB')}`;
+  // First columns of names are bold; a first column of numbers is data like the others.
+  const names =
+    table.header.length > 1 && !table.rows.every(row => /^[\d\s.,%€$+-]*$/.test(row[0]));
+  const cell = (text, column, row) => {
+    const header = row < 0;
+    const marked = !header && (row === mark.row || column === mark.column);
     const align = TABLE_ALIGN.get(table.align?.[column]) || 'l';
-    const fill = header
-      ? '<a:solidFill><a:schemeClr val="accent1"/></a:solidFill>'
-      : band
-        ? '<a:solidFill><a:schemeClr val="accent1"><a:lumMod val="20000"/><a:lumOff val="80000"/></a:schemeClr></a:solidFill>'
-        : '<a:solidFill><a:schemeClr val="accent1"><a:lumMod val="10000"/><a:lumOff val="90000"/></a:schemeClr></a:solidFill>';
-    const runFill = header ? `<a:solidFill><a:schemeClr val="${headerText}"/></a:solidFill>` : '';
+    const tone = header
+      ? column === mark.column
+        ? styles.accent
+        : styles.dark
+      : marked
+        ? markTone
+        : { fill: row % 2 ? styles.light.fill : 'FFFFFF', text: styles.light.text };
     const runs = inlineRuns(new Lexer({ gfm: true }).inlineTokens(String(text ?? '')));
     const body = paragraphsXml([{ runs: runs.length ? runs : [{ text: '' }] }], {
       lang,
       bullets: false,
       align,
-      rPr: { sz, bold: header, fill: runFill }
+      rPr: {
+        sz,
+        bold: header || (names && column === 0) || row === mark.row,
+        fill: solid(tone.text)
+      }
     });
-    return `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${body}</a:txBody><a:tcPr marL="91440" marR="91440" marT="45720" marB="45720" anchor="ctr">${borders}${fill}</a:tcPr></a:tc>`;
+    return `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${body}</a:txBody><a:tcPr marL="109728" marR="109728" marT="45720" marB="45720" anchor="ctr">${borders}${solid(tone.fill)}</a:tcPr></a:tc>`;
   };
-  const rows = [
-    `<a:tr h="${rowHeight}">${table.header.map((text, c) => cell(text, c, true, false)).join('')}</a:tr>`,
-    ...table.rows.map(
-      (row, r) =>
-        `<a:tr h="${rowHeight}">${table.header.map((_, c) => cell(row[c], c, false, r % 2 === 1)).join('')}</a:tr>`
-    )
-  ];
+  const rows = [table.header, ...table.rows].map(
+    (row, r) =>
+      `<a:tr h="${rowHeight}">${table.header.map((_, c) => cell(row[c], c, r - 1)).join('')}</a:tr>`
+  );
   const width = columnWidths.reduce((a, b) => a + b, 0);
-  return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Table ${id}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${rect.x}" y="${rect.y}"/><a:ext cx="${width}" cy="${rowHeight * rows.length}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1" bandRow="1"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr><a:tblGrid>${columnWidths.map(w => `<a:gridCol w="${w}"/>`).join('')}</a:tblGrid>${rows.join('')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
+  return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Table ${id}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${Math.round(rect.x)}" y="${Math.round(rect.y)}"/><a:ext cx="${width}" cy="${rowHeight * rows.length}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1" bandRow="1"/><a:tblGrid>${columnWidths.map(w => `<a:gridCol w="${w}"/>`).join('')}</a:tblGrid>${rows.join('')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
 }
 
 /** Fill and text a metric card falls back to when the template's own colours do not suit it. */
 const METRIC_FALLBACK_FILL = 'F2F2F2';
 const METRIC_FALLBACK_TEXT = '262626';
-/** Accents less saturated than this are greys: they do not make a good highlight colour. */
-const NEUTRAL_SATURATION = 0.25;
 const ACCENT_ROLES = ['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'];
-
-export function cleanHex(value) {
-  const hex = String(value || '').replace('#', '');
-  return /^[0-9a-f]{6}$/i.test(hex) ? hex.toUpperCase() : null;
-}
-
-/** HSL saturation of a hex colour (0 grey … 1 fully saturated). */
-function saturation(hex) {
-  const [r, g, b] = [0, 2, 4].map(i => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const d = max - min;
-  const l = (max + min) / 2;
-  return d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
-}
-
-/**
- * Whether a theme colour is a real colour and not a grey, so it makes a good
- * highlight, primary or chart colour.
- *
- * @param {string} value - A hex colour, with or without `#`.
- * @returns {boolean}
- */
-export function isColourfulAccent(value) {
-  const hex = cleanHex(value);
-  return Boolean(hex) && saturation(hex) >= NEUTRAL_SATURATION;
-}
-
-/** WCAG contrast ratio of two hex colours. */
-export function contrast(a, b) {
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (light + 0.05) / (dark + 0.05);
-}
 
 /**
  * How a metric card looks in a template: a light neutral card (the theme's
@@ -492,7 +497,9 @@ export function contrast(a, b) {
  */
 export function metricCardStyle(colors = {}) {
   const lt2 = cleanHex(colors.lt2);
-  const fill = lt2 && luminance(lt2) > 0.8 ? lt2 : METRIC_FALLBACK_FILL;
+  const light = lt2 && luminance(lt2) > 0.8 ? lt2 : METRIC_FALLBACK_FILL;
+  // A white card would not show on a white slide.
+  const fill = luminance(light) > 0.95 ? toneStyles(colors).light.fill : light;
   const dk2 = cleanHex(colors.dk2);
   const text = dk2 && contrast(dk2, fill) >= 4.5 ? dk2 : METRIC_FALLBACK_TEXT;
   const role = ACCENT_ROLES.find(name => isColourfulAccent(colors[name])) || 'accent1';
@@ -529,44 +536,79 @@ export function unbreakable(value) {
     .replace(/(\d)\s+(?=\S{1,4}$)/, '$1\u00a0');
 }
 
-export function metricCards({ nextId, rect, metrics, lang, colors }) {
+/** The narrowest metric card; cards that would be narrower are stacked. */
+const MIN_METRIC_WIDTH = Math.round(1.5 * EMU_PER_INCH);
+
+/** The colours of one metric card: of the template's highlight, or of its own `tone`. */
+function metricColours(metric, style, tones) {
+  const name = toneName(metric.tone);
+  if (!name || name === 'light') {
+    const accent = `<a:schemeClr val="${style.accent}"/>`;
+    return { fill: style.fill, text: style.text, value: style.valueFill, rule: accent };
+  }
+  const tone = styleOf(tones, name);
+  return {
+    fill: tone.fill,
+    text: tone.text,
+    value: `<a:srgbClr val="${tone.label}"/>`,
+    rule: tone.rule ? `<a:srgbClr val="${tone.rule}"/>` : null
+  };
+}
+
+export function metricCards({ nextId, rect, metrics, lang, colors, stretch = false }) {
   const count = metrics.length;
   if (!count) return [];
   const gap = Math.round((rect.cx < 5 * EMU_PER_INCH ? 0.16 : 0.22) * EMU_PER_INCH);
-  const cardWidth = Math.max(1, Math.floor((rect.cx - gap * (count - 1)) / count));
+  // Side by side, or stacked in a narrow column that is tall enough for them.
+  const stacked =
+    count > 1 &&
+    (rect.cx - gap * (count - 1)) / count < MIN_METRIC_WIDTH &&
+    (rect.cy - gap * (count - 1)) / count >= 0.7 * EMU_PER_INCH;
+  const cardWidth = stacked
+    ? rect.cx
+    : Math.max(1, Math.floor((rect.cx - gap * (count - 1)) / count));
+  const room = stacked ? (rect.cy - gap * (count - 1)) / count : rect.cy;
   // Metrics alone on a slide get taller cards: they are the slide's message.
-  const cardHeight = Math.min(
-    rect.cy,
-    Math.round((rect.cy > 2.6 * EMU_PER_INCH ? 3 : 2.2) * EMU_PER_INCH)
-  );
-  const cardY = Math.round(rect.y + Math.max(0, (rect.cy - cardHeight) / 2));
-  const ruleHeight = Math.min(cardHeight, 38100);
+  const cap = Math.round((rect.cy > 2.6 * EMU_PER_INCH ? 3 : 2.2) * EMU_PER_INCH);
+  const cardHeight = Math.round(stretch || stacked ? room : Math.min(room, cap));
+  const used = stacked ? cardHeight * count + gap * (count - 1) : cardHeight;
+  const cardY = Math.round(rect.y + Math.max(0, (rect.cy - used) / 2));
   const compact = cardHeight < Math.round(1.4 * EMU_PER_INCH);
   // The value is the number to remember: as large as the card's width (by its length) and
   // height allow, between 24 and 80 pt.
   const longest = Math.max(1, ...metrics.map(metric => String(metric.value).length));
   const byWidth = ((cardWidth - 2 * 137160) / EMU_PER_INCH) * (130 / longest);
-  const byHeight = (cardHeight / EMU_PER_INCH) * 72 * (compact ? 0.38 : 0.42);
-  const valSz = Math.round(Math.max(24, Math.min(80, byWidth, byHeight))) * 100;
+  const byHeight = (cardHeight / EMU_PER_INCH) * 72 * (compact ? 0.34 : 0.42);
+  const valSz = Math.round(Math.max(22, Math.min(80, byWidth, byHeight))) * 100;
   const labelSz = compact ? 1200 : 1400;
   const noteSz = 1100;
   const safeLang = xmlEscape(lang);
   const style = metricCardStyle(colors);
-  const textFill = `<a:solidFill><a:srgbClr val="${style.text}"/></a:solidFill>`;
+  const tones = toneStyles(colors);
 
   return metrics.map((metric, idx) => {
     const groupId = nextId();
     const cardId = nextId();
     const ruleId = nextId();
-    const x = rect.x + idx * (cardWidth + gap);
-    const valPara = `<a:p><a:pPr algn="l"><a:spcAft><a:spcPts val="300"/></a:spcAft><a:buNone/></a:pPr><a:r><a:rPr lang="${safeLang}" sz="${valSz}" b="1" dirty="0"><a:solidFill>${style.valueFill}</a:solidFill></a:rPr><a:t>${xmlEscape(unbreakable(metric.value))}</a:t></a:r><a:endParaRPr lang="${safeLang}" dirty="0"/></a:p>`;
+    const x = Math.round(stacked ? rect.x : rect.x + idx * (cardWidth + gap));
+    const y = stacked ? cardY + idx * (cardHeight + gap) : cardY;
+    const colours = metricColours(metric, style, tones);
+    const textFill = `<a:solidFill><a:srgbClr val="${colours.text}"/></a:solidFill>`;
+    const valPara = `<a:p><a:pPr algn="l"><a:spcAft><a:spcPts val="${compact ? 100 : 300}"/></a:spcAft><a:buNone/></a:pPr><a:r><a:rPr lang="${safeLang}" sz="${valSz}" b="1" dirty="0"><a:solidFill>${colours.value}</a:solidFill></a:rPr><a:t>${xmlEscape(unbreakable(metric.value))}</a:t></a:r><a:endParaRPr lang="${safeLang}" dirty="0"/></a:p>`;
     const labelPara = `<a:p><a:pPr algn="l"><a:buNone/></a:pPr><a:r><a:rPr lang="${safeLang}" sz="${labelSz}" b="1" dirty="0">${textFill}</a:rPr><a:t>${xmlEscape(metric.label)}</a:t></a:r><a:endParaRPr lang="${safeLang}" dirty="0"/></a:p>`;
     const notePara = metric.note
       ? `<a:p><a:pPr algn="l"><a:spcBef><a:spcPts val="200"/></a:spcBef><a:buNone/></a:pPr><a:r><a:rPr lang="${safeLang}" sz="${noteSz}" dirty="0">${textFill}</a:rPr><a:t>${xmlEscape(metric.note)}</a:t></a:r><a:endParaRPr lang="${safeLang}" dirty="0"/></a:p>`
       : '';
-    const frame = `<a:off x="${x}" y="${cardY}"/><a:ext cx="${cardWidth}" cy="${cardHeight}"/>`;
-    const card = `<p:sp><p:nvSpPr><p:cNvPr id="${cardId}" name="Metric ${cardId}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>${frame}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${style.fill}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="137160" tIns="137160" rIns="137160" bIns="91440" rtlCol="0" anchor="${compact ? 't' : 'ctr'}"><a:normAutofit/></a:bodyPr><a:lstStyle/>${valPara}${labelPara}${notePara}</p:txBody></p:sp>`;
-    const rule = `<p:sp><p:nvSpPr><p:cNvPr id="${ruleId}" name="Metric rule ${ruleId}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${cardY}"/><a:ext cx="${cardWidth}" cy="${ruleHeight}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:schemeClr val="${style.accent}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr rtlCol="0" anchor="ctr"/><a:lstStyle/><a:p><a:endParaRPr lang="${safeLang}" dirty="0"/></a:p></p:txBody></p:sp>`;
-    return `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="${groupId}" name="Metric card ${groupId}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>${frame}<a:chOff x="${x}" y="${cardY}"/><a:chExt cx="${cardWidth}" cy="${cardHeight}"/></a:xfrm></p:grpSpPr>${card}${rule}</p:grpSp>`;
+    const frame = `<a:off x="${x}" y="${y}"/><a:ext cx="${cardWidth}" cy="${cardHeight}"/>`;
+    const inset = compact ? 91440 : 137160;
+    const card = `<p:sp><p:nvSpPr><p:cNvPr id="${cardId}" name="Metric ${cardId}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>${frame}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${colours.fill}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="137160" tIns="${inset}" rIns="137160" bIns="${Math.min(inset, 91440)}" rtlCol="0" anchor="ctr"><a:normAutofit/></a:bodyPr><a:lstStyle/>${valPara}${labelPara}${notePara}</p:txBody></p:sp>`;
+    // The rule runs across the top of cards side by side, and down the left of stacked ones.
+    const ruleSize = stacked
+      ? `cx="${RULE}" cy="${cardHeight}"`
+      : `cx="${cardWidth}" cy="${Math.min(cardHeight, RULE)}"`;
+    const rule = colours.rule
+      ? `<p:sp><p:nvSpPr><p:cNvPr id="${ruleId}" name="Metric rule ${ruleId}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext ${ruleSize}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill>${colours.rule}</a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr rtlCol="0" anchor="ctr"/><a:lstStyle/><a:p><a:endParaRPr lang="${safeLang}" dirty="0"/></a:p></p:txBody></p:sp>`
+      : '';
+    return `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="${groupId}" name="Metric card ${groupId}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>${frame}<a:chOff x="${x}" y="${y}"/><a:chExt cx="${cardWidth}" cy="${cardHeight}"/></a:xfrm></p:grpSpPr>${card}${rule}</p:grpSp>`;
   });
 }

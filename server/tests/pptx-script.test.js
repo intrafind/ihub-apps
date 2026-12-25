@@ -132,7 +132,122 @@ describe('the script host', () => {
   });
 });
 
+describe('what the host puts right in a script', () => {
+  const slideOf = async (script, options = {}) => {
+    const { buffer, warnings } = await runSlideScript({ size: SIZE, script, ...options });
+    const zip = await JSZip.loadAsync(buffer);
+    return { buffer, warnings, xml: await zip.file('ppt/slides/slide1.xml').async('string') };
+  };
+  const box = xml => {
+    const m = /<a:xfrm([^>]*)><a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"/.exec(
+      xml.slice(xml.indexOf('<p:cxnSp>') < 0 ? xml.indexOf('<p:sp>') : xml.indexOf('<p:cxnSp>'))
+    );
+    return { flips: m[1], rect: m.slice(2).map(v => Number(v) / 914400) };
+  };
+
+  it('draws a line with an end point there, not across the slide', async () => {
+    const flat = box(
+      (
+        await slideOf(`pres.addSlide().addShape(pres.ShapeType.line,
+        { x: 1, y: 2, x2: 5, y2: 2, line: { color: '333333', width: 1 } });`)
+      ).xml
+    );
+    assert.deepEqual(flat.rect, [1, 2, 4, 0]);
+    const up = box(
+      (
+        await slideOf(`pres.addSlide().addShape(pres.ShapeType.line,
+        { x: 1, y: 4, x2: 3, y2: 3, line: { color: '333333', width: 1 } });`)
+      ).xml
+    );
+    assert.deepEqual(up.rect, [1, 3, 2, 1]);
+    assert.match(up.flips, /flipV="1"/);
+  });
+
+  it('makes typed bullets real ones, with one set of paragraph properties', async () => {
+    const { xml } = await slideOf(`pres.addSlide().addText([
+      { text: '• First ', options: {} },
+      { text: 'point', options: { bold: true, breakLine: true } },
+      { text: '• Second' }
+    ], { x: 1, y: 1, w: 6, h: 2 });`);
+    assert.match(xml, /<a:buChar/);
+    assert.ok(!/<a:t>•/.test(xml));
+    for (const paragraph of xml.match(/<a:p>.*?<\/a:p>/gs)) {
+      assert.ok((paragraph.match(/<a:pPr/g) || []).length <= 1);
+    }
+  });
+
+  it('gives the script a kit that lays out whole slides without a warning', async () => {
+    const { brand } = await scriptBrandFor({}, undefined);
+    const { buffer, warnings, xml } = await slideOf(
+      `
+        const { slide, area } = kit.slide({ kicker: 'Plan', title: 'The library opens in three steps' });
+        const [top, bottom] = kit.rows(area, [2, 1]);
+        const [cards, chart] = kit.columns(top, [3, 2]);
+        kit.chart(slide, chart, { type: 'column', categories: ['2025', '2026'], values: [378, 412] });
+        kit.cards(slide, cards, [
+          { title: 'Build', text: 'The walls and the roof stand by the end of June, one month before the first move.', icon: 'home', tone: 'green' },
+          { title: 'Fill', text: 'Forty thousand books move in over the summer, sorted by floor and by subject.', icon: 'book-open' },
+          { title: 'Open', text: 'Doors open in September, with longer hours in the evening and on Saturdays.', tone: 'dark' }
+        ]);
+        kit.banner(slide, bottom, { title: 'Next', text: 'Approve the plan in March.' });
+      `,
+      { brand }
+    );
+    assert.deepEqual(warnings, []);
+    assert.match(xml, /The library opens in three steps/);
+    assert.deepEqual(await scriptDeckWarnings(buffer), []);
+  });
+});
+
 describe('the checks of a scripted deck', () => {
+  it('report a line through text and text that cannot be read on its box', async () => {
+    const { buffer } = await runSlideScript({
+      size: SIZE,
+      script: `
+        const s = pres.addSlide();
+        s.addText('A sentence that fills this box from left to right', { x: 1, y: 1, w: 5, h: 1, fontSize: 18 });
+        s.addShape(pres.ShapeType.line, { x: 0.8, y: 1.5, w: 6, h: 0, line: { color: '333333', width: 1 } });
+        s.addText('Dark on dark', { x: 1, y: 4, w: 5, h: 1, fontSize: 18, color: '8B0000', fill: { color: '1E1E1E' } });
+      `
+    });
+    const warnings = (await scriptDeckWarnings(buffer)).join('\n');
+    assert.match(warnings, /^Slide 1: .*line.*A sentence/im);
+    assert.match(warnings, /^Slide 1: .*Dark on dark/im);
+  });
+
+  it('say nothing about text beside the boxes, or a line that rises past a text', async () => {
+    const { buffer } = await runSlideScript({
+      size: SIZE,
+      script: `
+        const { slide, area } = kit.slide({ title: 'Two columns' });
+        const [left, right] = kit.columns(area, [1, 1]);
+        kit.cards(slide, left, [{ title: 'One', text: 'First point.' }, { title: 'Two', text: 'Second point.' }]);
+        kit.text(slide, right, ['The first reason, in a sentence.', 'The second reason, in a sentence.']);
+        const other = pres.addSlide();
+        other.addText('Upper left corner', { x: 1, y: 1, w: 3, h: 1.2, fontSize: 40 });
+        other.addShape(pres.ShapeType.line, { x: 1, y: 1, w: 8, h: 5, flipV: true, line: { color: '000000', width: 1 } });
+      `
+    });
+    const warnings = (await scriptDeckWarnings(buffer)).join('\n');
+    assert.doesNotMatch(warnings, /of the slide is empty/);
+    assert.doesNotMatch(warnings, /runs across/);
+  });
+
+  it('stay quick on a slide with thousands of texts', async () => {
+    const { buffer } = await runSlideScript({
+      size: SIZE,
+      script: `
+        const s = pres.addSlide();
+        for (let i = 0; i < 4000; i += 1) s.addText('t' + i, { x: (i % 80) / 7, y: Math.floor(i / 80) / 8, w: 0.1, h: 0.1 });
+      `
+    });
+    // Without the limit, the pairs alone take seconds and hundreds of megabytes.
+    const before = process.memoryUsage().heapUsed;
+    const warnings = await scriptDeckWarnings(buffer);
+    assert.ok(process.memoryUsage().heapUsed - before < 400e6);
+    assert.ok(!warnings.some(w => /on top of each other/.test(w)));
+  });
+
   it('report shapes beyond the slide, tiny text and unfinished text', async () => {
     const { buffer } = await runSlideScript({
       size: SIZE,
@@ -158,6 +273,8 @@ describe('the brand a script gets', () => {
     assert.equal(size.height, 7.5);
     assert.match(brand.colors.accent1, /^[0-9A-F]{6}$/);
     assert.ok(brand.fonts.heading && brand.fonts.body);
+    assert.match(brand.highlight, /^[0-9A-F]{6}$/);
+    assert.ok(Object.keys(brand.hues).length > 0);
     for (const tone of ['light', 'dark', 'accent']) {
       assert.match(brand.tones[tone].fill, /^[0-9A-F]{6}$/);
       assert.match(brand.tones[tone].text, /^[0-9A-F]{6}$/);
