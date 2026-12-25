@@ -6,7 +6,7 @@ import { supportedAuthModesOf } from '../../services/integrations/protocols/inde
 /**
  * The sign-in modes the install form offers (IN-B5, review R8). A native or
  * script connector is offered the modes it declares that iHub has a flow for:
- * `oauth-user` only for Jira and the storage providers, which iHub signs each
+ * `oauth-user` only for Jira, Outlook mail and the storage providers, which iHub signs each
  * user into, and never `oauth-client`, for which iHub obtains no token.
  */
 
@@ -19,6 +19,7 @@ const definition = (id, type, modes) => ({
 describe('supportedAuthModesOf', () => {
   test.each([
     'com.intrafind/jira',
+    'com.intrafind/outlook-mail',
     'com.intrafind/office365',
     'com.intrafind/google-drive',
     'com.intrafind/nextcloud'

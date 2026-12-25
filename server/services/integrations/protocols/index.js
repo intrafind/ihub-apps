@@ -38,6 +38,7 @@ import * as a2a from './a2a/A2aAdapter.js';
 import * as http from './http/HttpAdapter.js';
 import logger from '../../../utils/logger.js';
 import { JIRA_DEFINITION_ID } from '../jiraConfig.js';
+import { OUTLOOK_MAIL_DEFINITION_ID } from '../outlookMailConfig.js';
 import { cloudStorageTypeOfDefinition } from '../cloudStorageConfig.js';
 
 // `script` is the native adapter with the connector loaded from the folder.
@@ -82,8 +83,8 @@ export function getProtocolAdapter(protocolType) {
 const DEFAULT_SUPPORTED_AUTH_MODES = ['none', 'service-account'];
 
 /**
- * Whether iHub runs a per-user OAuth sign-in for `definition`: Jira and the
- * cloud storage providers (Office 365, Google Drive, Nextcloud), see
+ * Whether iHub runs a per-user OAuth sign-in for `definition`: Jira, Outlook
+ * mail and the cloud storage providers (Office 365, Google Drive, Nextcloud), see
  * `auth/connectionProviders.js`. Any other native or script connector has no
  * such flow, so `oauth-user` is not offered for it.
  *
@@ -92,7 +93,9 @@ const DEFAULT_SUPPORTED_AUTH_MODES = ['none', 'service-account'];
  */
 function hasPerUserSignIn(definition) {
   return (
-    definition?.id === JIRA_DEFINITION_ID || cloudStorageTypeOfDefinition(definition?.id) !== null
+    definition?.id === JIRA_DEFINITION_ID ||
+    definition?.id === OUTLOOK_MAIL_DEFINITION_ID ||
+    cloudStorageTypeOfDefinition(definition?.id) !== null
   );
 }
 
@@ -104,8 +107,8 @@ function hasPerUserSignIn(definition) {
  * - for a `native` or `script` connector, the modes the definition declares
  *   that iHub has a flow for: `none` and `service-account` (the module gets
  *   the installation's values and credential), and `oauth-user` only where
- *   iHub signs each user in itself (`hasPerUserSignIn`: Jira and the storage
- *   providers). iHub obtains no `oauth-client` token for these connectors, so
+ *   iHub signs each user in itself (`hasPerUserSignIn`: Jira, Outlook
+ *   mail and the storage providers). iHub obtains no `oauth-client` token for these connectors, so
  *   that mode is never offered for them;
  * - otherwise `none` and `service-account`, the modes the OpenAPI runner applies.
  *

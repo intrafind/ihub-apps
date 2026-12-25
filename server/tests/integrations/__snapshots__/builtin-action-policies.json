@@ -161,6 +161,32 @@
       "dataFlow": "internal"
     }
   },
+  "com.intrafind/outlook-mail": {
+    "list_messages": {
+      "sideEffect": "read",
+      "dataFlow": "external"
+    },
+    "search_messages": {
+      "sideEffect": "read",
+      "dataFlow": "external"
+    },
+    "read_message": {
+      "sideEffect": "read",
+      "dataFlow": "external"
+    },
+    "set_categories": {
+      "sideEffect": "write",
+      "dataFlow": "internal"
+    },
+    "create_reply_draft": {
+      "sideEffect": "write",
+      "dataFlow": "external"
+    },
+    "create_draft": {
+      "sideEffect": "write",
+      "dataFlow": "external"
+    }
+  },
   "com.intrafind/searxng-search": {
     "search": {
       "sideEffect": "read",

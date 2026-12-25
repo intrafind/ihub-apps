@@ -10,6 +10,7 @@
  *   | --------------------------------------------- | --------------- | --------------- |
  *   | `jira` (com.intrafind/jira)                   | `jira`          | `oauth-user`    |
  *   | an Office 365 / Google Drive / Nextcloud one  | `cloud-storage` | `oauth-user`    |
+ *   | an Outlook mail one (com.intrafind/outlook-mail) | `outlook-mail` | `oauth-user`  |
  *   | an MCP server with `auth.type: oauthUser`     | `mcp`           | `oauth-user`    |
  *   | `ifinder` / `iassistant`                      | `sso`           | `sso`           |
  *   | any other with `auth.mode: service-account`   | `shared`        | `service-account` |
@@ -41,6 +42,14 @@ import {
   providerFromInstance,
   resolveCloudStorageRedirectUri
 } from '../cloudStorageConfig.js';
+import {
+  OUTLOOK_MAIL_TOKEN_SERVICE,
+  getOutlookMailInstallation,
+  isOutlookMailConfigured,
+  outlookMailConfigFromInstance,
+  resolveOutlookMailRedirectUri
+} from '../outlookMailConfig.js';
+import { mayUseIntegration } from '../integrationAccess.js';
 import { IASSISTANT_DEFINITION_ID, IFINDER_DEFINITION_ID } from '../ifinderConfig.js';
 import { settingsFingerprint, tokenSecretRef, tokenStorageIdFor } from './tokenSecrets.js';
 import { integrationConnectPath } from './integrationAuthRequired.js';
@@ -62,7 +71,7 @@ export const SETTINGS_INTEGRATIONS_PATH = '/settings/integrations';
 /**
  * @typedef {Object} ConnectionDescriptor
  * @property {string} installationId
- * @property {'jira'|'cloud-storage'|'mcp'|'sso'|'shared'} stack
+ * @property {'jira'|'cloud-storage'|'outlook-mail'|'mcp'|'sso'|'shared'} stack
  * @property {'oauth-user'|'sso'|'service-account'} kind
  * @property {string} displayName
  * @property {boolean} enabled
@@ -361,6 +370,47 @@ function cloudDescriptor(instance) {
   };
 }
 
+/**
+ * An Outlook mail installation: the tenant's Microsoft identity platform, one
+ * token file per user and installation. A changed tenant or client ends the
+ * connections; a changed mailbox list does not (the service asks for a
+ * reconnect when the granted permission no longer covers it).
+ */
+function outlookMailDescriptor(instance) {
+  const cfg = outlookMailConfigFromInstance(instance);
+  const loadService = async () => (await import('../OutlookMailService.js')).default;
+  return {
+    installationId: cfg.id,
+    stack: 'outlook-mail',
+    kind: 'oauth-user',
+    displayName: 'Outlook Mail',
+    enabled: cfg.enabled,
+    configured: isOutlookMailConfigured(cfg),
+    issuer: `https://login.microsoftonline.com/${cfg.tenantId}/v2.0`,
+    fingerprint: settingsFingerprint({
+      stack: 'outlook-mail',
+      tenantId: cfg.tenantId,
+      clientId: cfg.clientId
+    }),
+    service: OUTLOOK_MAIL_TOKEN_SERVICE,
+    resultKey: cfg.id,
+    connectUrl: integrationConnectPath(cfg.id),
+    secret: tokenStoreSecret({ service: OUTLOOK_MAIL_TOKEN_SERVICE, providerId: cfg.id }),
+    async strategy() {
+      return (await loadService()).oauthStrategy(cfg.id);
+    },
+    redirectUri(req) {
+      return resolveOutlookMailRedirectUri(req, cfg);
+    },
+    async mayConnect(user) {
+      return mayUseIntegration(instance, user);
+    },
+    async accountLabel(userId) {
+      return (await loadService()).getAccountLabel(userId, cfg.id);
+    }
+  };
+}
+
 /** Token store access for per-user MCP tokens (snake_case payload with a binding). */
 function mcpSecretStore(serverConfig, tokens) {
   const serverId = serverConfig.id;
@@ -528,6 +578,9 @@ export async function describeInstallation(installationId) {
   }
   const cloud = getCloudStorageInstallation(installationId);
   if (cloud && cloudStorageTypeOfDefinition(cloud.definition)) return cloudDescriptor(cloud);
+
+  const mail = getOutlookMailInstallation(installationId);
+  if (mail) return outlookMailDescriptor(mail);
 
   const instance = installedList().find(entry => entry?.id === installationId) || null;
   if (

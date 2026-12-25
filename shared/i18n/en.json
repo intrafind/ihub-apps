@@ -5380,7 +5380,9 @@
         "directory": "Directory",
         "browseBase": "Browse base",
         "account": "Account",
-        "noSources": "none"
+        "noSources": "none",
+        "ownMailbox": "Own mailbox",
+        "sharedMailboxes": "Shared mailboxes"
       },
       "groups": {
         "clients": {

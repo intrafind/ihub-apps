@@ -20,6 +20,7 @@ import configCache from '../../configCache.js';
 import credentialService from '../../services/CredentialService.js';
 import GoogleDriveService from '../../services/integrations/GoogleDriveService.js';
 import NextcloudService from '../../services/integrations/NextcloudService.js';
+import OutlookMailService from '../../services/integrations/OutlookMailService.js';
 import {
   IntegrationConnectionService,
   connectionIdFor,
@@ -118,6 +119,7 @@ after(() => {
   credentialService.resolveSecret = saved.resolveSecret;
   delete GoogleDriveService.oauthStrategy;
   delete NextcloudService.oauthStrategy;
+  delete OutlookMailService.oauthStrategy;
   rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -125,6 +127,7 @@ beforeEach(async () => {
   await scratch.reset();
   rmSync(path.join(tmp, 'googledrive'), { recursive: true, force: true });
   rmSync(path.join(tmp, 'nextcloud'), { recursive: true, force: true });
+  rmSync(path.join(tmp, 'outlookmail'), { recursive: true, force: true });
   resetInstallations();
   service = newService();
 });
@@ -176,6 +179,33 @@ describe('resolve', () => {
     assert.equal(forAlice.connection.secretRef, 'credential:ckan-key');
     assert.deepEqual(forAlice.connection.principal, { type: 'shared', groups: [] });
     assert.equal(forAlice.connection.id, forBob.connection.id);
+  });
+
+  it('signs a person in to Outlook mail without permission to send, and ends it when the tenant changes', async () => {
+    const values = { tenantId: 'tenant-1', sharedMailboxes: ['support@example.com'] };
+    installed.push(installation('mail', 'com.intrafind/outlook-mail', values));
+    const endpoint = answer(OutlookMailService, [{ scope: 'User.Read Mail.ReadWrite.Shared' }]);
+    const { authorizationUrl } = await connect('mail', 'alice');
+    assert.equal(
+      authorizationUrl.origin + authorizationUrl.pathname,
+      'https://login.microsoftonline.com/tenant-1/oauth2/v2.0/authorize'
+    );
+    assert.equal(
+      authorizationUrl.searchParams.get('redirect_uri'),
+      'https://ihub.example/api/integrations/oauth/callback'
+    );
+    const asked = authorizationUrl.searchParams.get('scope').split(' ');
+    assert.ok(asked.includes('Mail.ReadWrite.Shared'));
+    assert.ok(!asked.some(scope => scope.startsWith('Mail.Send')));
+    assert.ok(endpoint.calls[0].url.includes('/tenant-1/'));
+    assert.equal((await service.resolve(user('alice'), 'mail')).ok, true);
+    assert.equal((await service.resolve(user('bob'), 'mail')).ok, false);
+
+    installed[installed.length - 1] = installation('mail', 'com.intrafind/outlook-mail', {
+      ...values,
+      tenantId: 'tenant-2'
+    });
+    assert.equal((await service.resolve(user('alice'), 'mail')).error.reason, 'expired');
   });
 
   it('invalidates a connection whose installation was repointed (another server URL)', async () => {
