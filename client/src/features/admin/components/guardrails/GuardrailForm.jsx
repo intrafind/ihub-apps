@@ -888,6 +888,29 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
             }
           />
         </fieldset>
+        {(value.stages || []).includes('output') && (
+          <fieldset className="space-y-2" data-testid="guardrail-non-text-answers">
+            <legend className={LABEL_CLASS}>
+              {t('admin.guardrails.edit.nonTextAnswers', 'Images in answers')}
+            </legend>
+            <p className="text-sm text-fg-muted">
+              {t(
+                'admin.guardrails.edit.nonTextAnswersHint',
+                'A guardrail reads the text of an answer. It cannot read images a model creates.'
+              )}
+            </p>
+            {['pass', 'record', 'block'].map(policy => (
+              <Radio
+                key={policy}
+                name={`${formId}-non-text-answers`}
+                value={policy}
+                current={value.nonTextAnswers || 'pass'}
+                onChange={next => set({ nonTextAnswers: next })}
+                label={t(`admin.guardrails.edit.nonTextAnswers_${policy}`, policy)}
+              />
+            ))}
+          </fieldset>
+        )}
         {value.action !== 'mask' && (
           <fieldset className="space-y-2">
             <legend className={LABEL_CLASS}>

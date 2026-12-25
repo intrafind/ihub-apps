@@ -1068,6 +1068,10 @@ export class OutputFilter {
     this.answer = '';
     this.blocked = null;
     this.ms = 0;
+    // Images of the answer: no detector reads them (`nonTextAnswers`).
+    this.nonText = 0;
+    // Held until the answer ends when a guardrail may refuse an answer with images.
+    this.holdsNonText = guardrails.some(guardrail => guardrail.nonTextAnswers === 'block');
     // Open while the answer streams; ended by `flush()`, a block or `close()`.
     this.span = startSpan('guardrail output', {
       attributes: { 'ihub.guardrail.stage': 'output' }
@@ -1084,6 +1088,48 @@ export class OutputFilter {
     });
     this.span.end();
     this.span = null;
+  }
+
+  /**
+   * Count images of the answer, which no guardrail can read.
+   *
+   * @param {number} count
+   */
+  addNonText(count) {
+    if (Number.isInteger(count) && count > 0) this.nonText += count;
+  }
+
+  /**
+   * The results of the final check with what the guardrails that record or
+   * refuse images say about them: kind `unreadable`, one per image. Merged
+   * into the guardrail's own result, the stricter action wins.
+   */
+  _withNonText(results) {
+    if (this.nonText === 0) return results;
+    const merged = results.map(result => ({ ...result }));
+    for (const guardrail of this.guardrails) {
+      const policy = guardrail.nonTextAnswers;
+      if (policy !== 'record' && policy !== 'block') continue;
+      const action = policy === 'block' ? 'block' : 'observe';
+      let result = merged.find(entry => entry.guardrailId === guardrail.id);
+      if (!result) {
+        result = {
+          guardrailId: guardrail.id,
+          configured: guardrail.action,
+          action: 'pass',
+          kinds: {},
+          findings: [],
+          detectors: [],
+          failure: null,
+          unconfirmed: false,
+          ms: 0
+        };
+        merged.push(result);
+      }
+      result.kinds = { ...result.kinds, unreadable: this.nonText };
+      result.action = stricterVerdict(result.action, action);
+    }
+    return merged;
   }
 
   /** The answer ended without `flush()` (an error, a stop): end the span. */
@@ -1172,8 +1218,12 @@ export class OutputFilter {
    */
   flush(toolText = '') {
     if (this.blocked) return { release: '', blocked: null, notice: null };
-    const whole = this._check(this.answer, true, toolText);
-    if (whole.block) return { ...this._refuse(whole.block), notice: null };
+    const checked = this._check(this.answer, true, toolText);
+    if (checked.block) return { ...this._refuse(checked.block), notice: null };
+    const whole = { results: this._withNonText(checked.results) };
+    if (whole.results.some(result => result.action === 'block')) {
+      return { ...this._refuse({ verdict: 'block', results: whole.results }), notice: null };
+    }
     this.summary?.add(whole.results);
     this.onResults?.(whole.results);
     const release = this.pending;

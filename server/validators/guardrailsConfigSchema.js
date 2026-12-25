@@ -24,6 +24,7 @@ import {
   MODEL_CHECK_STAGES,
   MODEL_CHECK_TIMINGS,
   NON_TEXT_POLICIES,
+  NON_TEXT_ANSWER_POLICIES,
   MAX_WEBHOOKS,
   ON_ERROR,
   SCOPES,
@@ -346,6 +347,8 @@ export const guardrailSchema = z
     restore: z.boolean().optional(),
     // `mask` only: what happens to images, audio and files, which cannot be masked.
     nonText: z.enum(NON_TEXT_POLICIES).optional(),
+    // `output` only: what happens to images in an answer, which no detector can read.
+    nonTextAnswers: z.enum(NON_TEXT_ANSWER_POLICIES).optional(),
     // `mask` at `toolArguments` only: external tools that still get the real values.
     restoreFor: toolPatterns.optional(),
     warnChoices: z.array(z.enum(WARN_CHOICES)).min(1).optional(),
@@ -425,6 +428,13 @@ export const guardrailSchema = z
           });
         }
       }
+    }
+    if (guardrail.nonTextAnswers !== undefined && !guardrail.stages.includes('output')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['nonTextAnswers'],
+        message: 'Belongs to a guardrail that checks answers'
+      });
     }
     if (guardrail.stages.includes('output')) {
       guardrail.detectors.forEach((detector, index) => {

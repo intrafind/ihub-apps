@@ -124,7 +124,8 @@ const KIND_NAMES = {
   secret: 'keys or passwords of this installation',
   word: 'listed words',
   custom: 'values that match a rule',
-  flagged: 'passages your check service flagged'
+  flagged: 'passages your check service flagged',
+  unreadable: 'images it could not read'
 };
 
 /**

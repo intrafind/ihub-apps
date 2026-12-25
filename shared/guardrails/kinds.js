@@ -30,10 +30,11 @@ export const BUILTIN_KINDS = Object.freeze([
 export const ENTITY_KINDS = Object.freeze(['name', 'address', 'organisation', 'dateOfBirth']);
 
 /**
- * Kinds that only the server finds: values of this installation and passages
- * a check service flagged. The browser check never reports them.
+ * Kinds that only the server finds: values of this installation, passages
+ * a check service flagged, and images in an answer no guardrail can read
+ * (`unreadable`, see `nonTextAnswers`). The browser check never reports them.
  */
-export const SERVER_ONLY_KINDS = Object.freeze(['secret', 'flagged']);
+export const SERVER_ONLY_KINDS = Object.freeze(['secret', 'flagged', 'unreadable']);
 
 /**
  * What the model in the browser looks for (#4437) in a guardrail that has no
@@ -54,6 +55,7 @@ export const FINDING_KINDS = Object.freeze([
   'word',
   'custom',
   'flagged',
+  'unreadable',
   ...ENTITY_KINDS
 ]);
 
@@ -151,6 +153,13 @@ export const ACTIONS = Object.freeze(['observe', 'mask', 'warn', 'block']);
 
 /** What a masking guardrail does with images, audio and files, which it cannot mask. */
 export const NON_TEXT_POLICIES = Object.freeze(['pass', 'block']);
+
+/**
+ * What a guardrail on answers does with the images of an answer, which it
+ * cannot read: let them through (`pass`, as before), let them through and
+ * record an event (`record`), or refuse the answer (`block`).
+ */
+export const NON_TEXT_ANSWER_POLICIES = Object.freeze(['pass', 'record', 'block']);
 
 /** Choices a warning may offer the person. */
 export const WARN_CHOICES = Object.freeze(['edit', 'sendMasked', 'sendAnyway']);
