@@ -240,7 +240,7 @@ describe('RedactionReview of a PDF', () => {
       0
     );
     expect(screen.getByTestId('redaction-warning-scannedPages')).toHaveTextContent(
-      'Page 2 has no readable text'
+      'Page 2 is mostly a picture'
     );
     expect(screen.getByTestId('redaction-warning-signatureRemoved')).toBeInTheDocument();
     const list = screen.getByTestId('redaction-findings');
@@ -285,6 +285,56 @@ describe('RedactionReview of a PDF', () => {
     });
     const list = screen.getByTestId('redaction-findings');
     expect(await within(list).findByText('Box you drew')).toBeInTheDocument();
+  });
+
+  describe('on a touch screen', () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+      mockApi.fetchRedactionFindings.mockResolvedValue(PDF_FINDINGS);
+      mockApi.fetchRedactionPageImage.mockResolvedValue(new Blob(['png']));
+      window.matchMedia = jest.fn(query => ({ matches: query === '(any-pointer: coarse)' }));
+    });
+    afterEach(() => {
+      delete window.matchMedia;
+    });
+
+    const swipe = (page, pointerType) => {
+      const { createEvent, fireEvent } = require('@testing-library/react');
+      // jsdom has no PointerEvent, so the pointer type is set on the event.
+      const send = (name, x, y) => {
+        const event = createEvent[name](page, {
+          button: 0,
+          clientX: x,
+          clientY: y,
+          pointerId: 1
+        });
+        Object.defineProperty(event, 'pointerType', { value: pointerType });
+        fireEvent(page, event);
+      };
+      send('pointerDown', 100, 20);
+      send('pointerMove', 110, 180);
+      send('pointerUp', 110, 180);
+    };
+
+    it('scrolls with a swipe, and draws with a finger only once drawing is switched on', async () => {
+      mockApi.changeRedactionFindings.mockResolvedValue([]);
+      render(
+        <RedactionReview job={PDF_JOB} busy={false} onApply={jest.fn()} onCancel={jest.fn()} />
+      );
+      const page = await screen.findByTestId('redaction-page-2');
+      page.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 200 });
+      expect(page).toHaveClass('touch-pan-y');
+      swipe(page, 'touch');
+      expect(mockApi.changeRedactionFindings).not.toHaveBeenCalled();
+      const toggle = screen.getByRole('button', { name: 'Draw boxes with your finger' });
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      expect(page).toHaveClass('touch-none');
+      swipe(page, 'touch');
+      expect(mockApi.changeRedactionFindings).toHaveBeenCalledWith('rdj_test', {
+        addArea: [{ page: 2, box: [0.25, 0.1, 0.275, 0.9] }]
+      });
+    });
   });
 });
 

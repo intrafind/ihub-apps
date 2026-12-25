@@ -87,11 +87,16 @@ function PageImage({ jobId, page, alt }) {
   );
 }
 
+/** Whether the device has a touch screen, where a swipe must scroll. */
+const hasTouch = () =>
+  typeof window !== 'undefined' && Boolean(window.matchMedia?.('(any-pointer: coarse)').matches);
+
 /**
  * The pages of a PDF in the review: each page's picture with what will be
  * redacted marked on it. A click on a mark unticks it or ticks it again; a
- * drag across a page adds a box. The findings list next to it does the same
- * from the keyboard.
+ * drag across a page with the mouse or a pen adds a box. On a touch screen a
+ * swipe scrolls, and a finger draws only after "Draw boxes" is switched on.
+ * The findings list next to it does the same from the keyboard.
  */
 export default function PdfPages({
   job,
@@ -104,6 +109,8 @@ export default function PdfPages({
 }) {
   const { t } = useTranslation();
   const [drawing, setDrawing] = useState(null);
+  const [touchDraws, setTouchDraws] = useState(false);
+  const [touchScreen] = useState(hasTouch);
   const pages = job.pages || [];
 
   const titleOf = finding => {
@@ -120,6 +127,7 @@ export default function PdfPages({
 
   const start = (pageNumber, event) => {
     if (saving || event.button !== 0) return;
+    if (event.pointerType === 'touch' && !touchDraws) return;
     event.preventDefault();
     const from = pointIn(event.currentTarget, event);
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -141,6 +149,23 @@ export default function PdfPages({
 
   return (
     <div className="space-y-4" data-testid="redaction-pages">
+      {touchScreen && (
+        <div className="sticky top-0 z-10 flex justify-end">
+          <button
+            type="button"
+            aria-pressed={touchDraws}
+            onClick={() => setTouchDraws(on => !on)}
+            className={`px-3 py-1.5 text-sm rounded-md border shadow-sm ${
+              touchDraws
+                ? 'bg-primary text-white border-primary'
+                : 'bg-button-secondary text-button-secondary-fg border-button-secondary-border'
+            }`}
+            data-testid="redaction-touch-draw"
+          >
+            {t(touchDraws ? 'redaction.touchDrawOn' : 'redaction.touchDrawOff')}
+          </button>
+        </div>
+      )}
       {pages.map((page, index) => {
         const pageNumber = index + 1;
         const label = t('redaction.pageOf', { n: pageNumber, count: pages.length });
@@ -149,7 +174,9 @@ export default function PdfPages({
             <figcaption className="mb-1 text-xs text-fg-muted">{label}</figcaption>
             {/* Drawing is an extra for the mouse: the list and the form are the keyboard way. */}
             <div
-              className="relative w-full border border-line bg-white shadow-sm cursor-crosshair touch-none"
+              className={`relative w-full border border-line bg-white shadow-sm cursor-crosshair ${
+                touchDraws ? 'touch-none' : 'touch-pan-y'
+              }`}
               style={{ aspectRatio: `${page.width} / ${page.height}` }}
               onPointerDown={event => start(pageNumber, event)}
               onPointerMove={event => move(pageNumber, event)}
