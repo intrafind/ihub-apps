@@ -154,6 +154,7 @@
 
 - [Troubleshooting](troubleshooting.md)
 - [Getting Support](support.md)
+- [Case Files](case-files.md)
 - [FAQ (English)](ihub-faq-en.md)
 - [FAQ (Deutsch)](ihub-faq-de.md)
 - [Error Responses](error-responses.md)

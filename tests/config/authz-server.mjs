@@ -65,6 +65,7 @@ await prepareE2eContents({ root, contentsDir: CONTENTS_DIR, llmPort: LLM_PORT })
 const featuresPath = contents('config', 'features.json');
 writeJson(featuresPath, {
   ...(fs.existsSync(featuresPath) ? readJson(featuresPath) : {}),
+  caseFiles: true,
   skills: true,
   workflows: true,
   promptsLibrary: true,

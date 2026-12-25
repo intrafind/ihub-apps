@@ -22,6 +22,7 @@ import iAssistantService from '../../services/integrations/iAssistantService.js'
 import runLog, { isValidRunId } from '../../services/loop/RunLog.js';
 import { resolveActorId } from '../../services/loop/runIdentity.js';
 import { authorizeRun } from '../../services/loop/runAccess.js';
+import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import { toIfinderRating } from '../../utils/ifinderFeedbackRating.js';
 
@@ -188,6 +189,7 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
       // an admin reading somebody else's chat writes nothing into its run) and
       // only when that run belongs to this chat. Anything else is ignored;
       // the feedback itself is still stored below.
+      let ratedRunId = null;
       if (runId && isValidRunId(runId)) {
         try {
           const access = await authorizeRun(runId, req.user, { intent: 'feedback' });
@@ -209,6 +211,16 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
               },
               { kind: access.meta?.kind || 'chat' }
             );
+            // Not stored with the rating when the message is one of another run.
+            // The page may name an answer by its stored id, by the id of its
+            // question or by one only the page knows, so an unknown id passes.
+            const { messages } = (await getChatRepository()?.getMessages(chatId)) || {};
+            const ofAnotherRun = (messages || []).some(
+              message =>
+                (message.id === messageId || message.clientMessageId === messageId) &&
+                message.runId !== runId
+            );
+            if (!ofAnotherRun) ratedRunId = runId;
           } else {
             logger.debug('Feedback human/event skipped: run not accessible for this chat', {
               component: 'feedbackRoutes',
@@ -308,7 +320,8 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
         conversationId,
         ifinderMessageId,
         baseUrl: conversationState?.baseUrl || iAssistantService.getConfig()?.baseUrl,
-        scale: scale || null
+        scale: scale || null,
+        runId: ratedRunId
       });
       await recordFeedbackUsage({
         user: req.user,

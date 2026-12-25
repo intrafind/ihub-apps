@@ -423,6 +423,16 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'caseFiles',
+    name: { en: 'Case Files', de: 'Falldateien' },
+    description: {
+      en: 'Signed-in people can save one of their own answers as a file for support (More actions → Save for support). The file shows what iHub did, step by step. The person chooses whether it holds the texts too, with personal data and keys replaced, and reads it before saving. Nothing is sent. Administrators can save files without texts in Admin → Runs and Admin → Feedback whether this is on or off',
+      de: 'Angemeldete Personen können eine ihrer eigenen Antworten als Datei für den Support speichern (Weitere Aktionen → Für den Support speichern). Die Datei zeigt Schritt für Schritt, was iHub getan hat. Die Person entscheidet, ob sie auch die Texte enthält, in denen personenbezogene Daten und Schlüssel ersetzt sind, und liest sie vor dem Speichern. Es wird nichts versendet. Administratoren können Dateien ohne Texte unter Admin → Läufe und Admin → Feedback speichern, auch wenn dies aus ist'
+    },
+    category: 'content',
+    default: false
+  },
+  {
     id: 'activity',
     name: {
       en: 'Activity',

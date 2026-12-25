@@ -1716,6 +1716,17 @@ export const fetchAdminFeedbackEntries = async (limit = 100, cursor = null) => {
   return response.data;
 };
 
+/**
+ * A run as a case file without texts (`docs/case-files.md`).
+ *
+ * @param {string} runId
+ * @returns {Promise<Object>}
+ */
+export const fetchAdminCaseFile = async runId => {
+  const response = await makeAdminApiCall(`/admin/runs/${encodeURIComponent(runId)}/case-file`);
+  return response.data;
+};
+
 // --- Personal apps (feature `userApps`) ---------------------------------------
 // The routes of `server/routes/admin/userApps.js`. Full admins only; they work
 // with the feature off.

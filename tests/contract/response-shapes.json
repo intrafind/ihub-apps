@@ -3610,6 +3610,9 @@
       }
     }
   },
+  "GET /api/admin/runs/:runId/case-file": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/admin/runs/:runId/evidence": {
     "skipped": "its parent list has no entry in the seed"
   },
@@ -7431,6 +7434,9 @@
   },
   "GET /api/runs/:runId/events": {
     "skipped": "streams"
+  },
+  "GET /api/runs/:runId/case-file": {
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/runs/:runId/evidence": {
     "skipped": "its parent list has no entry in the seed"
