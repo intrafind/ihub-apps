@@ -37,9 +37,10 @@ const guardrail = {
   appliesTo: { platform: true }
 };
 
+// Short: the video types key by key, and a step must finish within 15 s.
 const SAMPLES = {
-  en: 'Social security 65 170839 J 003, health insurance A123456780, VAT ID DE136695976, passport number C01X00T47. Order A123456781 is not a number of a person.',
-  de: 'Rentenversicherung 65 170839 J 003, KVNR A123456780, USt-IdNr. DE136695976, Reisepass C01X00T47. Bestellung A123456781 ist keine Personennummer.'
+  en: 'SSN 65 170839 J 003, KVNR A123456780, VAT DE136695976, passport C01X00T47, order A123456781',
+  de: 'RV-Nr. 65 170839 J 003, KVNR A123456780, USt DE136695976, Reisepass C01X00T47, Bestellung A123456781'
 };
 
 async function putGuardrail(request) {
