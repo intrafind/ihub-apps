@@ -317,16 +317,17 @@ function ChatInput({
   // The browser check of the content guardrails (#4432): what the guardrails
   // whose browser check is on find while the text is typed, and a question
   // before a message with such a finding is sent. The server checks anyway.
+  // The chat whose "Send masked" values this tab keeps (#4434 Q5).
+  const maskScope = useBrowserMaskScope();
   const composerGuardrails = useComposerGuardrails({
     appId: app?.id || null,
     modelId: selectedModel || null,
     language: currentLanguage,
     text: value,
-    enabled: !disabled
+    enabled: !disabled,
+    maskScope
   });
   const guardrailPrompt = useGuardrailPrompt();
-  // The chat whose "Send masked" values this tab keeps (#4434 Q5).
-  const maskScope = useBrowserMaskScope();
   const announce = useAnnounce();
   const guardrailFound = composerGuardrails.found
     ? foundCounts(t, i18n.language, composerGuardrails.found)
@@ -1380,6 +1381,8 @@ function ChatInput({
               value={value}
               onChange={handleInputChange}
               onKeyDown={handleKeyDown}
+              // Not on focus: a chat page focuses the field by itself.
+              onPointerDown={composerGuardrails.prepare}
               // While a turn runs with `whileRunning`, the field stays open; with a
               // question above, read-only and still focusable.
               disabled={

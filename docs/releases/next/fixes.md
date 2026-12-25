@@ -342,3 +342,11 @@ The URL now follows the provider: `…/chat/completions` becomes `…/responses`
 
 When you opened an app and typed at once, the message box could empty itself a moment later. This
 happened when the texts of your language arrived after the page. The page now keeps what you typed.
+
+## Sign-in: the page follows your light or dark choice
+
+**For:** users
+
+The sign-in page always followed the light or dark setting of your computer, also when you had
+chosen another one in iHub. It could then show dark fields on a light card. The page and its fields
+now use the scheme you chose. If you chose none, they still follow your computer.

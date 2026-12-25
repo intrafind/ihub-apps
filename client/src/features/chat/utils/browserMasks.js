@@ -123,6 +123,36 @@ export function maskForChat(text, findings, scope, chatTexts = []) {
   return masked;
 }
 
+/** Whether the character at `index` of `text` is part of a word. */
+const inWord = (text, index) => /[\p{L}\p{N}_]/u.test(text[index] ?? '');
+
+/**
+ * Where a text repeats values "Send masked" replaced earlier in this chat
+ * (#4437): the model in the browser may find a name once and miss it later.
+ *
+ * @param {string} text
+ * @param {string|null} scope - The chat
+ * @param {string[]} kinds - Only values of these kinds
+ * @returns {Array<{kind: string, detector: string, start: number, end: number}>}
+ */
+export function knownValueFindings(text, scope, kinds) {
+  if (!scope || !text) return [];
+  const findings = [];
+  for (const key of numberingOf(scope).byValue.keys()) {
+    const cut = key.indexOf('\u0000');
+    const kind = key.slice(0, cut);
+    const value = key.slice(cut + 1);
+    if (!value || !kinds.includes(kind)) continue;
+    for (let at = text.indexOf(value); at >= 0; at = text.indexOf(value, at + value.length)) {
+      const end = at + value.length;
+      if (!inWord(text, at - 1) && !inWord(text, end)) {
+        findings.push({ kind, detector: 'entities', start: at, end });
+      }
+    }
+  }
+  return findings;
+}
+
 /**
  * Parts of a message the browser loads or opens by itself: link and image
  * targets in Markdown and HTML, and bare web addresses. A value restored there
