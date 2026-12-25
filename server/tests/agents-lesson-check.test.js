@@ -32,6 +32,7 @@ const { getAgentChatIndex } = await import('../services/agents/agentChats.js');
 const { getAgentLessonStore } = await import('../services/agents/agentLessons.js');
 const learning = await import('../services/agents/learningJob.js');
 const { getChatRepository } = await import('../services/chat/ChatRepository.js');
+const { checkView } = await import('../services/agents/lessonView.js');
 
 const { runLearningPass } = learning;
 const { casesOf, checkLesson, summaryOf, parseVerdict, agentSystemOf } =
@@ -249,7 +250,11 @@ const checkChats = byId => ({
   async getChat(chatId) {
     const chat = byId[chatId];
     if (!chat) return null;
-    return { id: chatId, ...(chat.tainted ? { taintedAt: '2026-12-20T00:00:00.000Z' } : {}) };
+    return {
+      id: chatId,
+      ...(chat.tainted ? { taintedAt: '2026-12-20T00:00:00.000Z' } : {}),
+      ...(chat.level ? { sensitivity: { level: chat.level } } : {})
+    };
   },
   async getMessages(chatId) {
     const chat = byId[chatId];
@@ -362,6 +367,29 @@ describe('lesson check: the parts', () => {
     assert.deepEqual(none, [], 'a provided agent without an identity has no own runs');
   });
 
+  it('shows a check as current only for the same text of the same proposal, and reasons only with links', () => {
+    const check = {
+      status: 'done',
+      text: 'Ask first.',
+      proposedAt: '2026-12-20T00:00:00.000Z',
+      verdict: 'better',
+      better: 1,
+      cases: [{ verdict: 'better', reason: 'It asks.', chatId: 'c-1' }]
+    };
+    const lesson = { text: 'Ask first.', proposedAt: '2026-12-20T00:00:00.000Z', check };
+    assert.equal(checkView(lesson).current, true);
+    assert.deepEqual(checkView(lesson).cases, [
+      { verdict: 'better', reason: 'It asks.', chatId: 'c-1' }
+    ]);
+    assert.equal(checkView({ ...lesson, proposedAt: '2026-12-22T00:00:00.000Z' }).current, false);
+    assert.equal(checkView({ ...lesson, text: 'Ask twice.' }).current, false);
+    assert.deepEqual(
+      checkView(lesson, { links: false }).cases,
+      [{ verdict: 'better' }],
+      "a publisher gets no grader's words about a run"
+    );
+  });
+
   it('keeps the whole lesson and the same instructions in both answers', () => {
     const lessonText = 'Ask which quarter is meant before you build a report.';
     const agent = { content: { name: 'Weekly', instructions: 'x'.repeat(20000) } };
@@ -378,7 +406,10 @@ describe('lesson check: a proposal', () => {
     const agent = await newAgent();
     const lesson = await proposedLesson(agent, [ev('c-1'), ev('c-2', true, 2)]);
     const llm = checkLlm('lesson');
-    const chats = checkChats({ 'c-1': { request: 'Report please' }, 'c-2': { request: 'Again' } });
+    const chats = checkChats({
+      'c-1': { request: 'Report please', level: 'confidential' },
+      'c-2': { request: 'Again' }
+    });
     let flip = 0;
     const stored = await checkLesson(
       agent,
@@ -391,6 +422,12 @@ describe('lesson check: a proposal', () => {
     assert.equal(stored.check.better, 2);
     assert.equal(stored.check.text, lesson.text);
     assert.equal(llm.calls.length, 6, 'two answers and a grade per run');
+    assert.deepEqual(
+      llm.calls.map(call => call.contentLevel ?? '-').sort(),
+      ['-', '-', '-', 'confidential', 'confidential', 'confidential'],
+      "every call about a run carries its chat's level, so an uncleared model refuses it"
+    );
+    assert.equal(stored.check.proposedAt, lesson.proposedAt || null);
     for (const call of llm.calls) {
       assert.equal(call.options.user.id, ADA.id, "on the owner's quota");
       assert.equal(call.tools, undefined, 'no tools');
@@ -577,6 +614,7 @@ describe('lesson check: after a pass', () => {
       { llm, chats, model: MODEL, ownerIds: [ADA.id] }
     );
     assert.equal(result.proposed, 1);
+    await result[learning.PROPOSAL_CHECKS];
     assert.equal(Object.keys(result).includes('proposedIds'), false);
     const [lesson] = (await getAgentLessonStore().list(agent.id)).filter(
       entry => entry.status === 'proposed'

@@ -485,6 +485,8 @@ export function mergeFindings({
         lesson.proposedAt = nowIso;
         delete lesson.decidedAt;
         delete lesson.decidedBy;
+        // A check of the earlier proposal is not a check of this one.
+        delete lesson.check;
         proposed.push(lesson.id);
         changed.add(lesson.id);
       }
@@ -538,6 +540,9 @@ export function learningModelOf(agent, user) {
 
 /** The ids of the lessons a pass proposed; not part of its answer. */
 const PROPOSED_IDS = Symbol('proposedIds');
+
+/** The promise of a pass's checks on its result, for tests: the pass does not wait for them. */
+export const PROPOSAL_CHECKS = Symbol('proposalChecks');
 
 /** Lessons the learning job checks after one pass: the first it proposed. */
 export const MAX_CHECKS_PER_PASS = 3;
@@ -619,11 +624,16 @@ export async function runLearningPass(agent, { user, trigger = 'schedule', now }
     running.delete(agent.id);
     recordAgentLearningPass(outcome, trigger, (Date.now() - started) / 1000);
   }
-  // The new proposals are checked after the pass, outside its lease. A pass
-  // the owner started answers first; its checks follow in the background.
-  const checks = checkProposals(agent, result[PROPOSED_IDS], user, deps);
-  if (trigger === 'owner') void checks;
-  else await checks;
+  // The new proposals are checked after the pass, outside its lease and in the
+  // background: a check is advice, so the owner's answer and the nightly job's
+  // next agent do not wait for it. A check lost to a restart can be run again.
+  const checks = checkProposals(agent, result[PROPOSED_IDS], user, deps).catch(error => {
+    logger.warn('The checks of a pass failed', {
+      component: COMPONENT,
+      error: error?.code || error?.name || 'error'
+    });
+  });
+  Object.defineProperty(result, PROPOSAL_CHECKS, { value: checks });
   return result;
 }
 
@@ -770,7 +780,15 @@ async function pass(agent, { user, trigger, now }, deps) {
       const { lesson: stored, etag } = await store.getVersioned(agent.id, lesson.id);
       if (decidedMeanwhile(stored, before.get(lesson.id))) continue;
       if (!(await holds())) return false;
-      await store.putIfUnchanged(lesson, stored ? etag : null);
+      // A check that finished while the pass ran is kept, while it is still of this proposal.
+      const check =
+        stored?.check &&
+        stored.text === lesson.text &&
+        lesson.status === 'proposed' &&
+        (stored.check.proposedAt ?? null) === (lesson.proposedAt ?? null)
+          ? stored.check
+          : lesson.check;
+      await store.putIfUnchanged(check ? { ...lesson, check } : lesson, stored ? etag : null);
     }
     // The watermark only moves forward: a pass that resumes after a newer one
     // finished does not send the next pass back over runs it already read.

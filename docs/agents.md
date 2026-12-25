@@ -383,7 +383,8 @@ the lesson.
 - The check uses no tools, so it sends and changes nothing. It runs on the agent's model and counts
   towards your model usage. You can start up to 20 checks an hour.
 - Runs that read web pages, documents or other outside content are never answered again, and
-  neither are runs whose chat was deleted. If none is left, the proposal says so.
+  neither are runs whose chat was deleted. A run is answered only by a model cleared for how
+  sensitive its chat is. If none is left, the proposal says so.
 - If the agent changes the text of the proposal later, the check says it was for an earlier text.
 
 Something critical, such as a refused action, lost data or a permission error, is proposed after
@@ -617,7 +618,8 @@ Like every agent, a provided agent learns only rules for its instructions, and n
 single person. It reads how the runs of the people who use it ended, never what they wrote. From
 the runs of its own identity it also reads the result. A proposal counts the
 runs but links none of them. Its check answers only runs of the agent's own identity again, so an
-agent without an identity of its own cannot be checked.
+agent without an identity of its own cannot be checked. The check shows whether each run got
+better, the same or worse, without the reason, which comes from what the run was asked.
 
 The daily look runs as the agent's own identity, on its model and limits. Without an identity of
 its own, it runs as the publisher who last saved its learning settings, charged to them, as long

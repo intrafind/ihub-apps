@@ -69,16 +69,20 @@ export function checkView(lesson, { links = true } = {}) {
   return {
     status: check.status,
     checkedAt: check.checkedAt || null,
-    current: check.text === lesson.text,
+    current:
+      check.text === lesson.text &&
+      (check.proposedAt === undefined || check.proposedAt === (lesson.proposedAt || null)),
     ...(check.status === 'done'
       ? {
           verdict: check.verdict,
           better: check.better || 0,
           same: check.same || 0,
           worse: check.worse || 0,
+          // The reasons are the grader's words about a run's request and answers: only
+          // for whoever may open the run (`links`). Publishers get the verdicts.
           cases: (check.cases || []).map(entry => ({
             verdict: entry.verdict,
-            reason: entry.reason || '',
+            ...(links ? { reason: entry.reason || '' } : {}),
             ...(links && entry.chatId ? { chatId: entry.chatId } : {})
           }))
         }

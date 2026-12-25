@@ -181,7 +181,13 @@ export async function casesOf(lesson, { chats, index = null, agentId, ownerIds =
     if (!request) continue;
     if (entries === null) entries = await indexEntries(index, agentId);
     const indexed = entries.find(item => item.chatId === entry.chatId);
-    cases.push({ chatId: entry.chatId, request, endState: indexed?.endState || null });
+    cases.push({
+      chatId: entry.chatId,
+      request,
+      endState: indexed?.endState || null,
+      // How sensitive the chat is: its request and the answers go only to a model cleared for it.
+      level: typeof chat.sensitivity?.level === 'string' ? chat.sensitivity.level : null
+    });
   }
   return cases;
 }
@@ -233,6 +239,7 @@ async function checkCase(agent, lesson, entry, { llm, model, user, random }) {
     llm.complete({
       model,
       messages,
+      ...(entry.level ? { contentLevel: entry.level } : {}),
       options: { thinkingEnabled: false, user, ...extra },
       timeoutMs: CHECK_TIMEOUT_MS,
       telemetry: { autoRun: false, kind: 'utility', purpose: 'agent-lesson-check', user }
@@ -365,6 +372,7 @@ async function check(agent, lessonId, { user }, deps) {
   const stored = {
     ...result,
     text: lesson.text,
+    proposedAt: lesson.proposedAt || null,
     model: model.id || null,
     checkedAt: new Date(now).toISOString()
   };
@@ -372,7 +380,12 @@ async function check(agent, lessonId, { user }, deps) {
   // changed it meanwhile wins, and the check is dropped.
   return withAgentLearningLock('lessons', agent.id, async () => {
     const { lesson: current, etag } = await store.getVersioned(agent.id, lessonId);
-    if (!current || current.status !== 'proposed' || current.text !== lesson.text) {
+    if (
+      !current ||
+      current.status !== 'proposed' ||
+      current.text !== lesson.text ||
+      (current.proposedAt || null) !== (lesson.proposedAt || null)
+    ) {
       return current || lesson;
     }
     const next = { ...current, check: stored };
