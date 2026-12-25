@@ -499,6 +499,10 @@ export class AgentLoop {
     // Whether the loop forces the final answer (a limit was reached): a seam's
     // `preStep` adds no instruction to go on then (`agents/todoList.js`).
     Object.defineProperty(ctx, 'forceFinish', { get: () => forceFinish });
+    // For a seam that makes a model call of its own (`agents/endQuestion.js`): whether the run's
+    // token budget is used up, and the model that answers now (another one after a failover).
+    Object.defineProperty(ctx, 'tokensUsedUp', { get: tokensUsedUp });
+    Object.defineProperty(ctx, 'answeringModel', { get: () => request.failover?.current || model });
     /** The token budget is used up: the next call is the last, without tools. */
     const closeTokenBudget = step => {
       forceFinish = true;
@@ -2052,7 +2056,12 @@ export class AgentLoop {
     // The circuit breaker runs after the batch, in the model's call order
     // (`_applyCircuitBreaker`), so whether a tool is disabled does not depend
     // on which call of a batch finishes first.
-    return { position, messages, terminate: null, breaker: { toolId, toolDef, verdict } };
+    return {
+      position,
+      messages,
+      terminate: outcome.terminate || null,
+      breaker: { toolId, toolDef, verdict }
+    };
   }
 
   /**

@@ -55,6 +55,95 @@ export function checkComposerText(text, guardrails, { compiled } = {}) {
   return results;
 }
 
+/** A placeholder of a masked value, as the server looks for it (`runChain.js`). */
+const PLACEHOLDER = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
+
+/** Whether a guardrail also looks with the entity model in the browser (#4437). */
+export function usesEntityModel(guardrail) {
+  return (guardrail?.entities?.kinds?.length ?? 0) > 0;
+}
+
+/**
+ * For each of `ranges`, whether one of `others` holds all of it. Sorted once,
+ * so a long text with thousands of finds takes no time that grows with their
+ * square.
+ */
+function containedIn(ranges, others) {
+  const sorted = [...others].sort((a, b) => a.start - b.start);
+  const contained = new Set();
+  let next = 0;
+  let reach = -1;
+  for (const range of [...ranges].sort((a, b) => a.start - b.start)) {
+    while (next < sorted.length && sorted[next].start <= range.start) {
+      reach = Math.max(reach, sorted[next].end);
+      next += 1;
+    }
+    if (range.end <= reach) contained.add(range);
+  }
+  return contained;
+}
+
+/** Findings with every overlap of one kind made one finding; that of a pattern stays its own. */
+function joinOverlaps(findings) {
+  const joined = [];
+  const lastOf = new Map();
+  for (const finding of [...findings].sort((a, b) => a.start - b.start)) {
+    const last = lastOf.get(finding.kind);
+    if (last && finding.start < last.end) {
+      last.end = Math.max(last.end, finding.end);
+      if (last.detector === 'entities') last.detector = finding.detector;
+      continue;
+    }
+    const copy = { ...finding };
+    lastOf.set(finding.kind, copy);
+    joined.push(copy);
+  }
+  return joined;
+}
+
+/**
+ * Add what the entity model of the browser found (#4437) to the results of
+ * the patterns: per guardrail its kinds, at its confidence. A find inside one
+ * of a pattern is dropped, and so is one inside a placeholder such as
+ * `[NAME_1]`. Overlapping finds of one kind are one find.
+ *
+ * @param {ReturnType<typeof checkComposerText>} results
+ * @param {string} text
+ * @param {Array<{kind: string, start: number, end: number, score?: number}>} entities
+ * @param {Object[]} guardrails - From the client config
+ * @returns {ReturnType<typeof checkComposerText>} In the order of the guardrails
+ */
+export function addEntityFindings(results, text, entities, guardrails) {
+  if (!entities?.length) return results;
+  const placeholders = [...text.matchAll(PLACEHOLDER)].map(match => ({
+    start: match.index,
+    end: match.index + match[0].length
+  }));
+  const inPlaceholder = containedIn(entities, placeholders);
+  const real = entities.filter(entity => !inPlaceholder.has(entity));
+  const byId = new Map(results.map(result => [result.id, result]));
+  for (const guardrail of guardrails || []) {
+    if (!usesEntityModel(guardrail)) continue;
+    const { kinds, minScore = 0 } = guardrail.entities;
+    const result = byId.get(guardrail.id);
+    const patterns = result?.findings || [];
+    const wanted = real.filter(({ kind, score = 1 }) => kinds.includes(kind) && score >= minScore);
+    const known = containedIn(wanted, patterns);
+    const added = wanted
+      .filter(entity => !known.has(entity))
+      .map(({ kind, start, end }) => ({ kind, detector: 'entities', start, end }));
+    if (added.length === 0) continue;
+    const findings = joinOverlaps([...patterns, ...added]);
+    byId.set(guardrail.id, {
+      id: guardrail.id,
+      findings,
+      kinds: countKinds(findings),
+      complete: result ? result.complete : text.length <= MAX_BROWSER_CHECK_CHARS
+    });
+  }
+  return (guardrails || []).map(guardrail => byId.get(guardrail.id)).filter(Boolean);
+}
+
 /**
  * The kinds of several results added up.
  *
