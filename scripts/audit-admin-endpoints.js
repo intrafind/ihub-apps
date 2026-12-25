@@ -35,6 +35,8 @@ const ADMIN_ROUTES_DIR = join(__dirname, '../server/routes/admin');
 const ADMIN_GUARDS = new Set([
   'adminAuth',
   'contentAdminAuth',
+  // Members of the governance group: what other people wrote. Refuses admins outside it.
+  'governanceAuth',
   'publishAgentsAuth',
   'routingReviewerAuth'
 ]);
