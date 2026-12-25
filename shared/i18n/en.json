@@ -17523,7 +17523,8 @@
     "REVIEW_CONFLICT": "The approval request changed meanwhile. Try again.",
     "REVIEW_OWN_REQUEST": "Someone else must decide your own approval request.",
     "REVIEW_UNAVAILABLE": "You cannot ask for approval for this message.",
-    "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released."
+    "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released.",
+    "REDACTION_RESULT_TOO_LARGE": "The redacted PDF would be too large to keep. Upload fewer pages, or ask your administrator to lower the resolution of the result."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -19351,8 +19352,8 @@
     "untickMark": "Keep “{{text}}”",
     "tickMark": "Redact “{{text}}”",
     "warnings": {
-      "scannedPages_one": "Page {{pages}} has no readable text, so it was not searched. It is probably a scan: draw boxes over what must be hidden.",
-      "scannedPages_other": "Pages {{pages}} have no readable text, so they were not searched. They are probably scans: draw boxes over what must be hidden.",
+      "scannedPages_one": "Page {{pages}} is mostly a picture, so its text could not be searched. It is probably a scan: draw boxes over what must be hidden.",
+      "scannedPages_other": "Pages {{pages}} are mostly pictures, so their text could not be searched. They are probably scans: draw boxes over what must be hidden.",
       "signatureRemoved": "The document is digitally signed. The redacted copy has no signature, because any change breaks it.",
       "trackedChangesAccepted": "The document had tracked changes. They were accepted, so deleted text is not in the redacted copy.",
       "embeddedRemoved": "The document had embedded objects, such as a spreadsheet. They were removed, because they cannot be checked."
@@ -19362,6 +19363,8 @@
       "labels": "Each place becomes a black box with a label such as NAME_1. You get a table that maps the labels back, once."
     },
     "cancelAndDelete": "Stop and delete",
+    "touchDrawOff": "Draw boxes with your finger",
+    "touchDrawOn": "Stop drawing",
     "outputHintsDocx": {
       "blackOut": "Each place becomes {{mark}}, and each ticked picture a grey box. Author names and document properties are removed.",
       "labels": "Each value becomes a label such as NAME_1, and each ticked picture a grey box. You get a table that maps the labels back, once."

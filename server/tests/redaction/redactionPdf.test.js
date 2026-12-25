@@ -17,7 +17,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
+import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
+import { PNG } from 'pngjs';
 import { runHandler } from '../helpers/runHandler.js';
 import { startTestStorage } from '../helpers/testStorage.js';
 
@@ -286,6 +287,82 @@ describe('PDF pages', () => {
     assert.equal(places.get(0).chars.length, EMAIL.length);
     const stored = pdfDocument.boxesFromBytes(pdfDocument.boxesToBytes(doc.boxes));
     assert.deepEqual([...stored.slice(0, 40)], [...doc.boxes.slice(0, 40)]);
+  });
+});
+
+describe('the check of a PDF result', () => {
+  it('counts a box that lies over blank paper, not over its character', async () => {
+    const pdf = await contractPdf({ pages: 1 });
+    const page = (await pdfPages.readPdfLayout(pdf)).pages[0];
+    const start = page.text.indexOf(EMAIL);
+    const chars = page.boxes.slice(start, start + EMAIL.length).filter(Boolean);
+    const inPlace = await pdfPages.drawRedactedPage(pdf, {
+      page: 0,
+      dpi: 100,
+      cover: chars,
+      hidden: chars,
+      inked: chars
+    });
+    assert.equal(inPlace.blank, 0);
+    // The same boxes half a page lower: painted black, but over nothing.
+    const moved = chars.map(([x0, y0, x1, y1]) => [x0, y0 + 0.5, x1, y1 + 0.5]);
+    const misplaced = await pdfPages.drawRedactedPage(pdf, {
+      page: 0,
+      dpi: 100,
+      cover: moved,
+      hidden: moved,
+      inked: moved
+    });
+    assert.equal(misplaced.uncovered, 0, 'the black read-back alone would pass');
+    assert.equal(misplaced.blank, moved.length);
+  });
+
+  it('counts the characters of a finding that have no box', async () => {
+    const doc = pdfDocument.joinLayout(await pdfPages.readPdfLayout(await contractPdf()));
+    const start = doc.text.indexOf(EMAIL);
+    const end = start + EMAIL.length;
+    assert.equal(pdfDocument.inkOfRange(doc, doc.text, start, end).missing, 0);
+    // Two characters lose their box, as when pdfium has none for a glyph.
+    doc.boxes.fill(0xffff, (start + 3) * 4, (start + 5) * 4);
+    const ink = pdfDocument.inkOfRange(doc, doc.text, start, end);
+    assert.equal(ink.missing, 2);
+    assert.equal(ink.byPage.get(0).length, EMAIL.length - 2);
+  });
+
+  it('writes a page without colour in grey', async () => {
+    const pdf = await contractPdf({ pages: 1 });
+    const grey = await pdfPages.drawRedactedPage(pdf, { page: 0, dpi: 50, cover: [], hidden: [] });
+    assert.equal(grey.gray, true);
+    const doc = await PDFDocument.create();
+    doc
+      .addPage([200, 200])
+      .drawRectangle({ x: 10, y: 10, width: 50, height: 50, color: rgb(1, 0, 0) });
+    const red = await pdfPages.drawRedactedPage(Buffer.from(await doc.save()), {
+      page: 0,
+      dpi: 50,
+      cover: [],
+      hidden: []
+    });
+    assert.equal(red.gray, false);
+    const built = await pdfDocument.buildRedactedPdf([grey, red]);
+    const read = await pdfPages.readPdfLayout(built);
+    assert.equal(read.pageCount, 2);
+  });
+
+  it('takes a picture of a page with a few stamped words for a scan', async () => {
+    const png = new PNG({ width: 20, height: 20 });
+    png.data.fill(128);
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const image = await doc.embedPng(PNG.sync.write(png));
+    const scan = doc.addPage([595, 842]);
+    scan.drawImage(image, { x: 0, y: 0, width: 595, height: 842 });
+    scan.drawText('Fax 089 1234 - Seite 1 von 2', { x: 20, y: 820, size: 8, font });
+    const layout = await pdfPages.readPdfLayout(Buffer.from(await doc.save()));
+    assert.ok(layout.pages[0].imageShare > 0.9, String(layout.pages[0].imageShare));
+    assert.equal(pdfDocument.joinLayout(layout).pages[0].scanned, true);
+    const text = pdfDocument.joinLayout(await pdfPages.readPdfLayout(await contractPdf()));
+    assert.equal(text.pages[0].scanned, false);
   });
 });
 

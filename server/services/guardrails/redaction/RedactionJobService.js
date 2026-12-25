@@ -57,6 +57,7 @@ import {
   boxesOfRange,
   boxesToBytes,
   buildRedactedPdf,
+  inkOfRange,
   joinLayout,
   pageIndexAt
 } from './pdfDocument.js';
@@ -106,6 +107,14 @@ const DOCX_TIMEOUT_MS = 2 * 60 * 1000;
 
 /** How long reading the layout of a whole PDF may take in the pool. */
 const PDF_LAYOUT_TIMEOUT_MS = 5 * 60 * 1000;
+
+/**
+ * The most a PDF result's drawn pages may take, compressed. The server holds
+ * the result a few times over while it builds, encrypts and checks it, and a
+ * scanned page compresses badly, so a long scan at a high resolution stops
+ * here with a clear error instead of running the server out of memory.
+ */
+export const MAX_PDF_RESULT_BYTES = 256 * 1024 * 1024;
 
 /** Widths the review may ask a page picture in. */
 export const PAGE_IMAGE_WIDTHS = Object.freeze({ min: 300, max: 1600, default: 1000 });
@@ -1104,18 +1113,15 @@ async function writeResult(jobId) {
     let outcome = 'ready';
     try {
       const findings = await readFindings(job);
-      const verifySpan = startSpan('redaction.verify', { parentContext: span.context });
       const {
         bytes: resultBytes,
         mapping,
         check
       } = job.format === 'pdf'
-        ? await writePdfResult(job, findings)
+        ? await writePdfResult(job, findings, span)
         : job.format === 'docx'
-          ? await writeDocxResult(job, findings)
-          : await writeTextResult(job, findings);
-      verifySpan.setAttributes({ 'redaction.verify.ok': check.ok });
-      verifySpan.end();
+          ? await writeDocxResult(job, findings, span)
+          : await writeTextResult(job, findings, span);
       if (!check.ok) {
         outcome = 'verify_failed';
         await failJob(jobId, 'REDACTION_VERIFY_FAILED');
@@ -1158,6 +1164,11 @@ async function writeResult(jobId) {
     } catch (error) {
       outcome = 'failed';
       span.fail(error);
+      if (error?.code === 'REDACTION_RESULT_TOO_LARGE') {
+        await failJob(jobId, error.code);
+        logger.warn('A redacted PDF was too large to keep', { component: COMPONENT, jobId });
+        return;
+      }
       await failJob(jobId, 'INTERNAL_ERROR');
       throw error;
     } finally {
@@ -1173,34 +1184,62 @@ async function writeResult(jobId) {
   });
 }
 
+/**
+ * Run the check of a result in its own span (`redaction.verify`), a child of
+ * the job's apply span, ended whatever happens.
+ */
+async function verifying(parent, check) {
+  const span = startSpan('redaction.verify', { parentContext: parent.context });
+  try {
+    const result = await check();
+    span.setAttributes({ 'redaction.verify.ok': result.ok });
+    return result;
+  } catch (error) {
+    span.fail(error);
+    throw error;
+  } finally {
+    span.end();
+  }
+}
+
 /** The result of a text job, and its check. */
-async function writeTextResult(job, findings) {
+async function writeTextResult(job, findings, parent) {
   const { text, bom } = await readOriginalText(job);
   const accepted = acceptedTextOf(findings);
   const { text: result, mapping } = applyToText(text, accepted, job.output);
-  const check = verifyText(
-    text,
-    result,
-    accepted,
-    mapping.map(entry => entry.label)
+  const check = await verifying(parent, async () =>
+    verifyText(
+      text,
+      result,
+      accepted,
+      mapping.map(entry => entry.label)
+    )
   );
   return { bytes: encodeText(result, bom), mapping, check };
 }
 
 /**
- * The result of a PDF job: every page drawn with its boxes burned in, then
- * two checks. Each character of each accepted finding must be black in the
- * drawn page (read back from the pixels), and the text of the result must not
- * hold a redacted value (it holds the labels at most).
+ * The result of a PDF job: every page drawn with its boxes burned in, and
+ * its check. The check counts, and fails the job on, any of:
+ * - a character of an accepted finding, other than a space, that has no box,
+ *   so nothing could be painted over it;
+ * - such a character whose box holds no ink on the page as drawn, so the box
+ *   is not where the character is shown;
+ * - a pixel of a hidden box that is not black after painting;
+ * - a redacted value in the text of the result (it holds the labels at most).
  */
-async function writePdfResult(job, findings) {
+async function writePdfResult(job, findings, parent) {
   const original = await getJobFile(job, 'original');
   if (!original) throw notReady('without its original');
   const { text, doc } = await readDocument(job);
   const accepted = acceptedTextOf(findings);
   const labels = job.output === 'labels' ? labelsOf(accepted) : null;
-  const perPage = doc.pages.map(() => ({ cover: [], hidden: [], labels: [] }));
+  const perPage = doc.pages.map(() => ({ cover: [], hidden: [], inked: [], labels: [] }));
+  let unplaced = 0;
   for (const finding of accepted) {
+    const ink = inkOfRange(doc, text, finding.start, finding.end);
+    unplaced += ink.missing;
+    for (const [page, boxes] of ink.byPage) perPage[page].inked.push(...boxes);
     let labelled = false;
     for (const [page, { chars, rects }] of boxesOfRange(doc, finding.start, finding.end)) {
       perPage[page].cover.push(...rects);
@@ -1219,14 +1258,21 @@ async function writePdfResult(job, findings) {
   }
   const drawn = [];
   let uncovered = 0;
-  for (const [page, { cover, hidden, labels: pageLabels }] of perPage.entries()) {
+  let size = 0;
+  for (const [page, { cover, hidden, inked, labels: pageLabels }] of perPage.entries()) {
     const result = await runRedactionPdf('draw', original, {
       page,
       dpi: job.pdfDpi ?? 150,
       cover,
-      hidden
+      hidden,
+      inked
     });
     uncovered += result.uncovered;
+    unplaced += result.blank;
+    size += result.pixels.byteLength;
+    if (size > MAX_PDF_RESULT_BYTES) {
+      throw new ServiceError('REDACTION_RESULT_TOO_LARGE', 'The redacted PDF is too large');
+    }
     drawn.push({ ...result, labels: pageLabels });
   }
   const bytes = await buildRedactedPdf(drawn);
@@ -1236,17 +1282,20 @@ async function writePdfResult(job, findings) {
         return { label, kind, value };
       })
     : [];
-  // What the result's own text layer says: only the labels, if anything.
-  const read = await runRedactionPdf('layout', bytes, {}, { timeoutMs: PDF_LAYOUT_TIMEOUT_MS });
-  const resultText = read.pages.map(page => page.text).join('\n');
-  const textCheck = verifyText(
-    text,
-    resultText,
-    accepted,
-    mapping.map(entry => entry.label)
-  );
-  const leaked = textCheck.leaked + uncovered;
-  return { bytes, mapping, check: { ok: leaked === 0, leaked } };
+  const check = await verifying(parent, async () => {
+    // What the result's own text layer says: only the labels, if anything.
+    const read = await runRedactionPdf('layout', bytes, {}, { timeoutMs: PDF_LAYOUT_TIMEOUT_MS });
+    const resultText = read.pages.map(page => page.text).join('\n');
+    const textCheck = verifyText(
+      text,
+      resultText,
+      accepted,
+      mapping.map(entry => entry.label)
+    );
+    const leaked = textCheck.leaked + uncovered + unplaced;
+    return { ok: leaked === 0, leaked };
+  });
+  return { bytes, mapping, check };
 }
 
 /**
@@ -1256,7 +1305,7 @@ async function writePdfResult(job, findings) {
  * targets, field codes, picture descriptions, properties), and looks for the
  * redacted values there.
  */
-async function writeDocxResult(job, findings) {
+async function writeDocxResult(job, findings, parent) {
   const original = await getJobFile(job, 'original');
   if (!original) throw notReady('without its original');
   const { text } = await readDocument(job);
@@ -1277,18 +1326,20 @@ async function writeDocxResult(job, findings) {
     { timeoutMs: DOCX_TIMEOUT_MS }
   );
   const bytes = Buffer.from(written.bytes);
-  const { text: seen } = await runRedactionDocx(
-    'visible',
-    bytes,
-    {},
-    { timeoutMs: DOCX_TIMEOUT_MS }
-  );
-  const check = verifyText(
-    text,
-    seen,
-    accepted,
-    written.mapping.map(entry => entry.label)
-  );
+  const check = await verifying(parent, async () => {
+    const { text: seen } = await runRedactionDocx(
+      'visible',
+      bytes,
+      {},
+      { timeoutMs: DOCX_TIMEOUT_MS }
+    );
+    return verifyText(
+      text,
+      seen,
+      accepted,
+      written.mapping.map(entry => entry.label)
+    );
+  });
   return { bytes, mapping: written.mapping, check };
 }
 
