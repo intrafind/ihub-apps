@@ -58,9 +58,14 @@ const VERDICT_CLASS = {
   worse: 'text-warning'
 };
 
-/** How often and how long the panel looks for checks that run on the server. */
-const CHECK_WATCH_MS = 5000;
-const CHECK_WATCH_TRIES = 24;
+/**
+ * How the panel looks for checks that run on the server: first every 5 s, then
+ * less often, for as long as up to three checks of three runs can take (each
+ * model call has two minutes).
+ */
+const CHECK_WATCH_FIRST_MS = 5000;
+const CHECK_WATCH_MAX_MS = 30_000;
+const CHECK_WATCH_FOR_MS = 20 * 60 * 1000;
 
 /**
  * The check of a proposal: whether the agent answered its earlier runs better
@@ -352,33 +357,43 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
 
   // A check runs on the server after a look for lessons, or after another
   // click: look again for a while until every proposal shows one.
-  const watchRef = useRef(null);
+  // Each watch has its own token: a look that comes back after the watch was
+  // stopped (the tab closed, or a newer watch began) neither shows nor goes on.
+  const watchRef = useRef({ timer: null, token: null });
   const stopWatching = useCallback(() => {
-    if (watchRef.current) clearTimeout(watchRef.current);
-    watchRef.current = null;
+    if (watchRef.current.timer) clearTimeout(watchRef.current.timer);
+    watchRef.current = { timer: null, token: null };
   }, []);
   useEffect(() => stopWatching, [stopWatching]);
   const watchChecks = useCallback(() => {
     stopWatching();
-    let tries = 0;
-    const next = () => {
-      watchRef.current = setTimeout(async () => {
-        tries += 1;
-        let fresh = null;
-        try {
-          fresh = await api.fetch(agent.id);
-          setData(fresh);
-        } catch {
-          // The next look may work; the list on screen stays.
-        }
-        const waiting = (fresh?.items || []).some(
-          item => item.status === 'proposed' && !item.check
-        );
-        if ((waiting || !fresh) && tries < CHECK_WATCH_TRIES) next();
-        else watchRef.current = null;
-      }, CHECK_WATCH_MS);
+    const token = {};
+    const until = Date.now() + CHECK_WATCH_FOR_MS;
+    const active = () => watchRef.current.token === token;
+    const next = delay => {
+      watchRef.current = {
+        token,
+        timer: setTimeout(async () => {
+          let fresh = null;
+          try {
+            fresh = await api.fetch(agent.id);
+          } catch {
+            // The next look may work; the list on screen stays.
+          }
+          if (!active()) return;
+          if (fresh) setData(fresh);
+          const waiting = (fresh?.items || []).some(
+            item => item.status === 'proposed' && !item.check
+          );
+          if ((waiting || !fresh) && Date.now() < until) {
+            next(Math.min(delay * 2, CHECK_WATCH_MAX_MS));
+          } else {
+            watchRef.current = { timer: null, token: null };
+          }
+        }, delay)
+      };
     };
-    next();
+    next(CHECK_WATCH_FIRST_MS);
   }, [agent.id, api, stopWatching]);
 
   async function saveSettings(next) {
