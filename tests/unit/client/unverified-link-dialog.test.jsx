@@ -161,3 +161,40 @@ describe('unverified links in an answer', () => {
     expect(screen.getByRole('link', { name: 'verify' })).toHaveAttribute('href', PLANTED);
   });
 });
+
+describe('a link in an answer that is still being written', () => {
+  const start = `[verify](${PLANTED})`;
+  const more = `${start}\n\nMore text.`;
+  const answer = (content, streaming = true) => (
+    <StreamingMarkdown content={content} links={links} streaming={streaming} />
+  );
+
+  test('a click is not lost when text arrives between press and release', async () => {
+    const { rerender } = render(answer(start));
+    const link = plantedButton();
+
+    fireEvent.pointerDown(link);
+    // The message field loses the focus with the press; that ends nothing.
+    fireEvent.blur(document.body);
+    rerender(answer(more));
+    expect(plantedButton()).toBe(link);
+    fireEvent.pointerUp(link);
+    fireEvent.click(link);
+
+    expect(screen.getByRole('alertdialog', { name: /^Open link to/ })).toBeInTheDocument();
+    // The held text shows right after the click.
+    expect(await screen.findByText('More text.')).toBeInTheDocument();
+  });
+
+  test('text is not held back without a press, nor after a press that was cancelled', async () => {
+    const { rerender } = render(answer(start));
+    rerender(answer(more));
+    expect(screen.getByText('More text.')).toBeInTheDocument();
+
+    fireEvent.pointerDown(plantedButton());
+    rerender(answer(`${more}\n\nThe end.`));
+    expect(screen.queryByText('The end.')).not.toBeInTheDocument();
+    fireEvent.pointerCancel(window);
+    expect(await screen.findByText('The end.')).toBeInTheDocument();
+  });
+});

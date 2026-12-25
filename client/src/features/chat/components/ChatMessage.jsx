@@ -1024,12 +1024,18 @@ function ChatMessage({
         }
         mdContent = `\u0060\u0060\u0060json\n${jsonString}\n\u0060\u0060\u0060`;
       }
+      // The same place in the tree as while the answer streamed (a div, then this
+      // component): the finished answer keeps its instance, so a link dialog the
+      // person opened while iHub was still writing stays open, and a click made
+      // in the moment the answer ends still finds its link.
       return (
-        <StreamingMarkdown
-          content={mdContent}
-          citations={effectiveOutputFormat === 'json' ? null : citations}
-          links={isUser ? null : linkPolicy}
-        />
+        <div>
+          <StreamingMarkdown
+            content={mdContent}
+            citations={effectiveOutputFormat === 'json' ? null : citations}
+            links={isUser ? null : linkPolicy}
+          />
+        </div>
       );
     }
 
