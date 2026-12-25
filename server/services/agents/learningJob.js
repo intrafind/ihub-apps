@@ -563,7 +563,7 @@ function sharedDeps(deps) {
 
 async function checkProposals(agent, proposals, user, deps) {
   if (!proposals?.length || deps.checkProposals === false) return;
-  const { checkLesson } = await import('./lessonCheck.js');
+  const checkLesson = deps.checkLesson || (await import('./lessonCheck.js')).checkLesson;
   const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();
   for (const { id, proposedAt } of proposals.slice(0, MAX_CHECKS_PER_PASS)) {
     try {

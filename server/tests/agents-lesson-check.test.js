@@ -750,6 +750,81 @@ describe('lesson check: queued after a pass', () => {
   });
 });
 
+describe('lesson check: identity removed between queued checks', () => {
+  it('checks the second proposal with the agent as it is then, without the removed identity', async () => {
+    const agent = await newAgent();
+    await turnLearningOn(agent);
+    const repoAgent = await getAgentRepository().get(agent.id);
+    for (const [i, chatId] of ['i-1', 'i-2', 'i-3'].entries()) {
+      await endedRun(agent.id, chatId, { at: NOW - (i + 1) * DAY, tainted: false });
+    }
+    // As the queued checks read it: provided with its own identity, which an
+    // admin removes while the first check runs.
+    const provided = { ...repoAgent, provided: true, ownerId: '__provided__' };
+    let identity = { mode: 'own', groups: ['sales'] };
+    const repo = {
+      get: async id => (id === agent.id ? { ...provided, ...(identity ? { identity } : {}) } : null)
+    };
+    const checked = [];
+    const checkLesson = async (current, lessonId, params) => {
+      checked.push({ current, lessonId, params });
+      identity = null;
+      return null;
+    };
+    const llm = {
+      async complete(params) {
+        if (params.options?.responseSchema?.properties?.lessons) {
+          return {
+            content: JSON.stringify({
+              lessons: [
+                {
+                  kind: 'instruction',
+                  text: 'Name the customer in the first line of every answer.',
+                  why: 'Every run was asked for it.',
+                  runs: ['r1', 'r2', 'r3'],
+                  critical: false
+                },
+                {
+                  kind: 'instruction',
+                  text: 'Give prices without tax and say so.',
+                  why: 'Every run was asked about tax.',
+                  runs: ['r1', 'r2', 'r3'],
+                  critical: false
+                }
+              ]
+            })
+          };
+        }
+        throw new Error('no check model call expected');
+      }
+    };
+    const chats = {
+      async getChat(chatId) {
+        return { id: chatId };
+      },
+      async getMessages(chatId) {
+        return { messages: [{ role: 'user', content: `Offer ${chatId}` }] };
+      }
+    };
+    const result = await runLearningPass(
+      repoAgent,
+      { user: ADA, trigger: 'schedule', now: NOW },
+      { llm, chats, model: MODEL, ownerIds: [ADA.id], checkLesson, repo }
+    );
+    assert.equal(result.proposed, 2);
+    await result[learning.PROPOSAL_CHECKS];
+    assert.equal(checked.length, 2);
+    assert.equal(checked[0].current.identity?.mode, 'own', 'the first check sees the identity');
+    assert.equal(checked[1].current.identity, undefined, 'the second sees it removed');
+    assert.deepEqual(
+      await learning.ownRunOwnerIds(checked[1].current, ADA),
+      [],
+      'so the second check has no own runs to answer again'
+    );
+    for (const { params } of checked) assert.ok(params.proposedAt, 'each names its proposal');
+  });
+});
+
 describe('lesson check: signals', () => {
   it('labels a check by outcome and trigger only, from closed sets', async () => {
     const { METRIC_LABEL_KEYS, AGENT_LESSON_CHECK_OUTCOMES, AGENT_LESSON_CHECK_TRIGGERS } =
