@@ -266,6 +266,16 @@ describe('the masker', () => {
     assert.match(text, /^\[URL_1\]/u);
   });
 
+  it('decodes a code that is written as a code itself, or drops the text', () => {
+    const masker = createCaseMasker();
+    const pad = 'x'.repeat(MAX_TEXT_CHARS);
+    const nested = levels =>
+      `{"data":"{\\"email\\":\\"grace\\${'u005c'.repeat(levels)}u0040example.com`;
+    const { text } = masker.text(`${nested(1)}\\"}","pad":"${pad}"}`);
+    assert.match(text, /\[EMAIL_1\]/u);
+    assert.equal(masker.text(`${nested(9)}\\"}","pad":"${pad}"}`).text, '[NOT_CHECKED]');
+  });
+
   it('replaces a whole private key, also one without its end', () => {
     const body = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj\n';
     // In two parts: a scanner takes the whole line for a real key.

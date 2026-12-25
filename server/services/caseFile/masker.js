@@ -99,11 +99,23 @@ const MAX_JSON_LEVELS = 5;
 /**
  * `\\u0040` is an @ and `\\/` a slash, however many levels of JSON are around them.
  * The number of backslashes is bounded, for a text with a long run of them.
+ * A code can stand for the backslash of the next code (`\\u005cu0040`), so it is
+ * repeated until nothing is left to decode.
+ *
+ * @param {string} source
+ * @returns {string|null} Null when there are more levels than are looked at
  */
-const withoutCodes = text =>
-  text
-    .replace(/\\{1,32}u([0-9a-f]{4})/giu, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-    .replace(/\\{1,32}\//gu, '/');
+function withoutCodes(source) {
+  let text = source;
+  for (let level = 0; level <= MAX_JSON_LEVELS; level += 1) {
+    const decoded = text
+      .replace(/\\{1,32}u([0-9a-f]{4})/giu, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+      .replace(/\\{1,32}\//gu, '/');
+    if (decoded === text) return text;
+    text = decoded;
+  }
+  return null;
+}
 
 /**
  * A text without the escapes of JSON, for one that cannot be parsed (cut, too long,
@@ -167,7 +179,8 @@ export function createCaseMasker({ person, secrets = [] } = {}) {
   const mask = (source, isJson = false) => {
     const tooLong = source.length > MAX_TEXT_CHARS;
     const read = tooLong ? source.slice(0, MAX_TEXT_CHARS + CUT_MARGIN) : source;
-    let text = replaceAll(isJson ? read : withoutCodes(read));
+    const readable = isJson ? read : withoutCodes(read);
+    let text = readable === null ? null : replaceAll(readable);
     if (text !== null && !isJson) {
       // As written first (a path has backslashes, too), then without escapes.
       const plain = withoutEscapes(text);
