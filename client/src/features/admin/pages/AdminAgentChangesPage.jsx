@@ -7,7 +7,7 @@ import { Link, useParams } from 'react-router-dom';
 import Badge from '../../../shared/components/Badge';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
 import AgentChangesPanel from '../components/agents/AgentChangesPanel';
-import { PROVIDED_AGENTS_PATH } from '../../agents/utils/agentRoutes';
+import { ADMIN_AGENTS_PATH } from '../../agents/utils/agentRoutes';
 
 /**
  * Admin → Agents → What it changed (`/admin/agents/:agentId/changes`): the
@@ -26,7 +26,7 @@ export default function AdminAgentChangesPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <AdminBreadcrumb
         crumbs={[
-          { label: t('admin.agents.title'), href: PROVIDED_AGENTS_PATH },
+          { label: t('admin.agents.title'), href: ADMIN_AGENTS_PATH },
           { label: t('admin.agentChanges.open') }
         ]}
       />

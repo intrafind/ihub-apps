@@ -11651,6 +11651,122 @@
         "title": "Resume the agent \"{{name}}\"?",
         "text": "People can chat with it again, and its scheduled tasks run at their next time. What it missed meanwhile is not made up for.",
         "confirm": "Resume agent"
+      },
+      "tabs": {
+        "label": "Agents",
+        "overview": "Overview",
+        "provided": "Provided agents"
+      },
+      "overview": {
+        "subtitle": "Every agent of this installation, who is responsible for it, and what it can reach.",
+        "kinds": {
+          "provided": "Provided",
+          "shared": "Shared",
+          "private": "Private"
+        },
+        "sharedWith": "Shared with {{who}}",
+        "people_one": "{{count}} person",
+        "people_other": "{{count}} people",
+        "groups_one": "{{count}} group",
+        "groups_other": "{{count}} groups",
+        "admins": "Administrators",
+        "active": "Active",
+        "owner": {
+          "gone": "No owner",
+          "deactivated": "Owner deactivated"
+        },
+        "effects": {
+          "none": "Changes nothing",
+          "read": "Reads only",
+          "write": "Can change data",
+          "destructive": "Can change and delete data",
+          "unknown": "May change data"
+        },
+        "outside": "reads content from outside",
+        "withoutAsking": "Acts without asking",
+        "noSystems": "No connected system",
+        "defaultModel": "Default model",
+        "columns": {
+          "agent": "Agent",
+          "owner": "Owner",
+          "state": "State",
+          "reach": "Reach",
+          "model": "Model"
+        },
+        "cards": {
+          "noOwner": "Without an owner",
+          "noOwnerHint": "The account is deleted or deactivated",
+          "canChange": "Can change other systems",
+          "canChangeHint": "Through a connected system",
+          "withoutAsking": "May act without asking",
+          "withoutAskingHint_one": "{{count}} of them reads content from outside",
+          "withoutAskingHint_other": "{{count}} of them read content from outside",
+          "paused": "Paused",
+          "pausedHint": "Start nothing until resumed"
+        },
+        "filters": {
+          "label": "Filters",
+          "search": "Name or owner",
+          "kind": "Kind",
+          "allKinds": "All kinds",
+          "show": "Show",
+          "all": "All agents",
+          "noOwner": "Without an owner",
+          "canChange": "Can change other systems",
+          "withoutAsking": "May act without asking",
+          "outside": "Read content from outside",
+          "paused": "Paused"
+        },
+        "shown_one": "{{shown}} of {{count}} agent",
+        "shown_other": "{{shown}} of {{count}} agents",
+        "empty": "No agents yet",
+        "emptyFiltered": "No agent matches these filters",
+        "privacy": "Agents without an owner come first, then those that can change other systems. Instructions, memory and chats are never shown."
+      },
+      "page": {
+        "loadError": "The agent could not be loaded.",
+        "reloadError": "The page may show an older state.",
+        "owner": "Owner: {{name}}",
+        "ownIdentity": "Runs as its own identity",
+        "reach": "What it can reach",
+        "about": "About this agent",
+        "systems": "Connected systems",
+        "outsideContent": "Outside content",
+        "unavailable": "Not available: it is removed, switched off or needs an update",
+        "webSearch": "Web search",
+        "projects": "Projects",
+        "subAgents": "Sub-agents",
+        "on": "On",
+        "off": "Off",
+        "starts": "Starts",
+        "byPerson": "When a person writes to it",
+        "tasks_one": "{{count}} scheduled task",
+        "tasks_other": "{{count}} scheduled tasks",
+        "webhooks_one": "{{count}} webhook",
+        "webhooks_other": "{{count}} webhooks",
+        "pausedTasks_one": "{{count}} paused task",
+        "pausedTasks_other": "{{count}} paused tasks",
+        "nextRun": "Next run {{when}}",
+        "asking": "When nobody is present",
+        "asks": "Asks a person before a step that sends something out or deletes something",
+        "withoutAsking": "Acts without asking since {{when}}",
+        "withoutAskingBy": "Acts without asking, allowed by {{name}} on {{when}}",
+        "withdraw": {
+          "action": "Withdraw",
+          "title": "Make \"{{name}}\" ask again?",
+          "text": "When nobody is present, the agent asks a person again before a step that sends something out or deletes something. This also counts for a run that is under way.",
+          "againOwner": "Only its owner can allow it again.",
+          "againAdmin": "Only an administrator can allow it again.",
+          "confirm": "Withdraw permission",
+          "done": "The agent asks again when nobody is present."
+        },
+        "modelMissing": "Not available",
+        "created": "Created",
+        "use": "Use",
+        "usePrivate": "Not shown for private agents",
+        "versions": "Versions",
+        "version": "Version {{number}}",
+        "restored": "restored from version {{number}}"
       }
     },
     "agentEditor": {
@@ -18917,7 +19033,8 @@
         "shared": "Shared by everyone",
         "sharedHint": "Everyone who uses the agent reads the same memory, and only you change it. Use it for what all of them should know, never for one person’s data.",
         "sharedHintProvided": "Everyone who uses the agent reads the same memory, and only publishers change it, here. Use it for what all of them should know, never for one person’s data."
-      }
+      },
+      "adminsSee": "Administrators can see that this agent exists: its name, its owner, its model, what it can reach and what it changed in other systems. They never see its instructions, memory or chats here."
     },
     "endState": {
       "done": "Done",

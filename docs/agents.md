@@ -545,11 +545,55 @@ A provided agent belongs to your installation, not to you: it stays when the per
 is deleted. When you delete it, the chats people had with it stay in their chat history. Their
 memory and settings of it are deleted, and scheduled tasks that ran as it are paused.
 
+### See every agent of your installation
+
+Administrators see who has which agent, who is responsible for it, and what it can reach. Open
+**Admin → Agents**. The tab **Overview** lists every agent: provided, shared and private.
+
+![Admin → Agents with every agent, its owner and its reach](assets/screenshots/agents-overview.png)
+
+| Column | What it says |
+| --- | --- |
+| **Agent** | The name, and whether the agent is provided, shared or private |
+| **Owner** | The person who made it. Provided agents belong to the administrators |
+| **State** | **Active**, **Paused**, **No owner** (the account is deleted) or **Owner deactivated** |
+| **Reach** | The connected systems, whether the agent can change data there, and whether it reads content from outside |
+| **Model** | The model the agent uses |
+
+- Agents without an owner come first, then agents that can change other systems.
+- Select a figure above the list to see only the agents it counts.
+- **May change data** means that iHub does not know what an action does. It counts as one that can
+  change something.
+- **Owner:** somebody who signs in through an identity provider and has no entry in **Admin →
+  Users** always counts as active.
+
+Select an agent to open its page. There you see what it can reach, how it starts, its versions and
+[what it changed](#see-what-an-agent-changed). You can [pause it](#pause-one-agent). With
+**Withdraw** you take back the permission to
+[act without asking when nobody is present](#when-the-agent-reads-content-from-outside).
+Only the owner can give it again; for a provided agent, an administrator.
+
+**What you never see:** the description, goal, instructions, memory, lessons and chats of an agent
+that somebody made. For private agents you also see no figures of use. People read in the form of
+their agent what administrators see.
+
+> **Before you switch on agents:** a list of all agents says who works with which systems. In some
+> countries this needs the agreement of the works council or a data protection check.
+
+| Call | Does |
+| --- | --- |
+| `GET /api/admin/agents?scope=all` | A page of agents with `counts`. `scope`: `provided`, `shared`, `private`, `all`. Filters: `q`, `filter` (`noOwner`, `canChange`, `withoutAsking`, `outside`, `paused`) |
+| `GET /api/admin/agents/{agentId}/overview` | One agent |
+| `POST /api/admin/agents/{agentId}/_withdraw-consent` | Takes back the permission to act without asking. Returns 204, and is in the audit log |
+
+Without `scope`, `GET /api/admin/agents` returns the provided agents, as before. Add `view=overview`
+to get the provided agents in the form of the overview.
+
 ### Pause one agent
 
 When an agent does something wrong, you can pause it without switching off all agents.
 
-1. Open **Admin → Agents** and select **Pause** next to the agent.
+1. Open the agent under **Admin → Agents** and select **Pause agent**.
 2. Enter the reason. Everyone who uses the agent reads it.
 3. To stop what the agent is doing now, select **Also stop what it is doing now**. Without it, work
    that has started goes on to its end, unless a server restart interrupts it: it does not start
@@ -569,8 +613,8 @@ A paused agent starts nothing:
 The pause stays when somebody changes the agent, restores an earlier version or restarts the server.
 Select **Resume** to end it. The agent does not make up for what it missed.
 
-An administrator can pause every agent, also a personal one, through the API. Someone with the
-permission **Provide agents** can pause provided agents.
+An administrator can pause every agent, also a personal one. Someone with the permission **Provide
+agents** can pause provided agents.
 
 | Call | Does |
 | --- | --- |
@@ -585,7 +629,7 @@ iHub keeps a record of every action of an agent that may have changed something,
 in a ticket system or a sent message. The record stays when the chat or the agent is deleted. Only
 administrators can read it.
 
-1. Open **Admin → Agents** and select **What it changed** next to the agent.
+1. Open the agent under **Admin → Agents** and go to **What it changed**.
 2. Narrow the record by days, system or result.
 3. To keep a copy, select **Export CSV**. The file has the entries the filters leave.
 

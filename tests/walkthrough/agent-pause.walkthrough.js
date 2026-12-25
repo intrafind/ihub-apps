@@ -60,7 +60,7 @@ defineWalkthrough({
     made.push(id);
 
     // 1 · A reason is needed.
-    await page.goto('/admin/agents');
+    await page.goto('/admin/agents?tab=provided');
     const row = page.getByTestId('provided-agent-row').filter({ hasText: text.name });
     await expect(row).toBeVisible({ timeout: 20_000 });
     await d.step(1, 'Open Admin → Agents and pause the agent');
@@ -114,7 +114,7 @@ defineWalkthrough({
     });
 
     // 5 · Resume.
-    await page.goto('/admin/agents');
+    await page.goto('/admin/agents?tab=provided');
     await d.click(
       row.getByRole('button', { name: t('admin.agents.resume.named', { name: text.name }) })
     );

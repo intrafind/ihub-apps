@@ -109,7 +109,7 @@ defineWalkthrough({
     });
 
     // 1 · From the agent's row to its record.
-    await page.goto('/admin/agents');
+    await page.goto('/admin/agents?tab=provided');
     await d.step(1, 'Open Admin → Agents and choose What it changed');
     const open = page.getByRole('link', {
       name: t('admin.agentChanges.openNamed', { name: text.name })
