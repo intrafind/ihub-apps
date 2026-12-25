@@ -1080,7 +1080,7 @@ function ModelFormEditor({
                       </p>
                     )}
                     {isAnalyzer && (
-                      <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                      <p className="mt-2 text-sm text-fg-muted">
                         {t(
                           'admin.models.hints.presidioUrl',
                           'Address of the Presidio analyzer you run (its /analyze endpoint; /analyze is added when missing). It is asked in each language listed below, English when none is. Texts go there to be read.'
