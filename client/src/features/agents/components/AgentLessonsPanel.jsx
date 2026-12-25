@@ -60,12 +60,13 @@ const VERDICT_CLASS = {
 
 /**
  * How the panel looks for checks that run on the server: first every 5 s, then
- * less often, for as long as up to three checks of three runs can take (each
- * model call has two minutes).
+ * less often, for as long as up to three checks of three runs can take: the
+ * runs go one after the other, and each takes two answers side by side and a
+ * grading, each with two minutes (3 x 3 x 4 min = 36 min), plus some slack.
  */
 const CHECK_WATCH_FIRST_MS = 5000;
 const CHECK_WATCH_MAX_MS = 30_000;
-const CHECK_WATCH_FOR_MS = 20 * 60 * 1000;
+const CHECK_WATCH_FOR_MS = 40 * 60 * 1000;
 
 /**
  * The check of a proposal: whether the agent answered its earlier runs better
@@ -359,14 +360,23 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
   // click: look again for a while until every proposal shows one.
   // Each watch has its own token: a look that comes back after the watch was
   // stopped (the tab closed, or a newer watch began) neither shows nor goes on.
+  // A look for lessons that ends after the tab closed starts no watch.
   const watchRef = useRef({ timer: null, token: null });
+  const mountedRef = useRef(true);
   const stopWatching = useCallback(() => {
     if (watchRef.current.timer) clearTimeout(watchRef.current.timer);
     watchRef.current = { timer: null, token: null };
   }, []);
-  useEffect(() => stopWatching, [stopWatching]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopWatching();
+    };
+  }, [stopWatching]);
   const watchChecks = useCallback(() => {
     stopWatching();
+    if (!mountedRef.current) return;
     const token = {};
     const until = Date.now() + CHECK_WATCH_FOR_MS;
     const active = () => watchRef.current.token === token;

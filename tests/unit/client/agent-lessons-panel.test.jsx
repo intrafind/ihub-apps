@@ -416,4 +416,37 @@ describe('AgentLessonsPanel', () => {
       jest.useRealTimers();
     }
   });
+  it('starts no watch when a look for lessons ends after the tab closed', async () => {
+    jest.useFakeTimers();
+    try {
+      fetchAgentLessons.mockResolvedValue(lessonsWith([]));
+      let answerCollect;
+      collectAgentLessons.mockReturnValue(
+        new Promise(resolve => {
+          answerCollect = resolve;
+        })
+      );
+      const { unmount } = render(
+        <MemoryRouter>
+          <AgentLessonsPanel agent={AGENT} onAgentChange={jest.fn()} />
+        </MemoryRouter>
+      );
+      await screen.findByText(/Nothing to review/);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Look for lessons now' }));
+      });
+      unmount();
+      await act(async () => {
+        answerCollect({ outcome: 'proposed', proposed: 1, found: 1, runs: 3 });
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      const looks = fetchAgentLessons.mock.calls.length;
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(60_000);
+      });
+      expect(fetchAgentLessons.mock.calls.length).toBe(looks);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
