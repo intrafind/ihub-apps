@@ -11887,6 +11887,11 @@
       "notificationsIndex": "Notifications",
       "statesIndex": "Read and dismissed states",
       "indexNamesHelp": "Leave empty for iFinder's names. Change them only if your iFinder uses other ones."
+    },
+    "caseFile": {
+      "save": "Save case file",
+      "hint": "A file for support with the steps, times and errors, without any text of the chat",
+      "missing": "iHub kept no record of this run."
     }
   },
   "cloudStorage": {
@@ -19221,5 +19226,22 @@
     "noMatches": "Nothing matches.",
     "empty": "There is nothing to choose.",
     "remove": "Remove {{name}}"
+  },
+  "caseFile": {
+    "action": "Save for support…",
+    "title": "Save for support",
+    "subtitle": "Saves this answer as a file on your device, so that somebody can find out what went wrong. Nothing is sent.",
+    "choice": "What the file holds",
+    "withoutTexts": "Without texts",
+    "withoutTextsHint": "The steps, tools, times and errors of this answer. No questions, answers or documents.",
+    "withTexts": "With texts",
+    "withTextsHint": "Also this chat up to the answer, the documents it used and the instructions of the app. E-mail addresses, numbers, links, keys and your own name are replaced.",
+    "warning": "Names of other people, addresses and business secrets are not found automatically. Read the file before you give it to anyone.",
+    "preview": "The whole file",
+    "loading": "Creating the file…",
+    "missing": "iHub kept no record of how this answer was made, so it cannot be saved.",
+    "failed": "The file could not be created. Please try again.",
+    "confirm": "I have read the file, and it holds nothing that must stay here.",
+    "save": "Save file"
   }
 }

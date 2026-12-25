@@ -25,6 +25,9 @@ const PLACEHOLDER = Object.freeze({
   address: 'ADDRESS',
   organisation: 'ORGANISATION',
   dateOfBirth: 'DATE_OF_BIRTH',
+  secret: 'SECRET',
+  url: 'URL',
+  host: 'HOST',
   word: 'TERM',
   custom: 'REDACTED'
 });

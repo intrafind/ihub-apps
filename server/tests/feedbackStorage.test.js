@@ -56,7 +56,8 @@ jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { error: () => {}, warn: () => {}, info: () => {}, debug: () => {} }
 }));
 
-const { storeFeedback, cleanupFeedback, readFeedbackPage } = await import('../feedbackStorage.js');
+const { storeFeedback, cleanupFeedback, readFeedbackPage, feedbackOfRun } =
+  await import('../feedbackStorage.js');
 
 function feedback(overrides = {}) {
   return {
@@ -165,5 +166,20 @@ describe('thumbs: the scale and the latest rating per message', () => {
     const second = await readFeedbackPage({ limit: 2, cursor: first.nextCursor });
     expect(second.items.map(i => `${i.chatId}/${i.messageId}/${i.rating}`)).toEqual(['c1/b/5']);
     expect(second.nextCursor).toBeNull();
+  });
+});
+
+describe('feedbackOfRun', () => {
+  it('returns the latest rating of the run, and null without one', async () => {
+    const line = entry => JSON.stringify(entry);
+    fileContents = [
+      line({ messageId: 'm1', runId: 'run-1', rating: 5 }),
+      line({ messageId: 'm1', runId: 'run-1', rating: 1 }),
+      '{ broken run-1',
+      line({ messageId: 'm2', runId: 'run-2', rating: 3, comment: 'like run-1' })
+    ].join('\n');
+    expect((await feedbackOfRun('run-1')).rating).toBe(1);
+    expect(await feedbackOfRun('run-3')).toBeNull();
+    expect(await feedbackOfRun(null)).toBeNull();
   });
 });

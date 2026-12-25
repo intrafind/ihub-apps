@@ -193,6 +193,10 @@ export const ROUTE_INVENTORY = Object.freeze([
     ]
   },
   {
+    route: 'GET /api/runs/:runId/case-file',
+    cases: [{ check: 'authorizeRun', intent: 'values', expect: RUN_OWNER_ONLY, probe: {} }]
+  },
+  {
     // The harness reads every probed run as a version 2 workflow run.
     route: 'GET /api/runs/:runId/plan',
     cases: [{ check: 'authorizeRun', intent: 'read', expect: RUN_READ, probe: {} }]

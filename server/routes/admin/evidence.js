@@ -17,12 +17,14 @@ import {
   readEvidenceRecord,
   sendEvidence
 } from '../../services/chat/evidenceRecord.js';
+import { caseFileContentOf, caseFileOfRun } from '../../services/caseFile/caseFile.js';
+import { recordCaseFile } from '../../telemetry/metrics.js';
 
 /**
  * Audit one admin read.
  *
  * @param {import('express').Request} req
- * @param {'chatEvidence'|'runEvidence'} resource
+ * @param {'chatEvidence'|'runEvidence'|'caseFile'} resource
  * @param {string} resourceId
  * @param {string} summary
  */
@@ -141,4 +143,33 @@ export default function registerAdminEvidenceRoutes(app) {
       sendEvidence(res, content);
     }
   );
+
+  /**
+   * @swagger
+   * /api/admin/runs/{runId}/case-file:
+   *   get:
+   *     summary: Any run as a case file without content (admin)
+   *     description: >-
+   *       What the run did, step by step, with the size of every text and none of the texts.
+   *       Only the run's owner can save a file with content. The read is written to the audit
+   *       log. See docs/case-files.md.
+   *     tags: [Admin]
+   *     parameters:
+   *       - { in: path, name: runId, required: true, schema: { type: string } }
+   *       - { in: query, name: content, schema: { type: string, enum: [none], default: none } }
+   *     responses:
+   *       200: { description: The case file }
+   *       400: { description: Another value of `content` (VALIDATION_FAILED) }
+   *       404: { description: No record was kept for the run (EVIDENCE_NOT_RECORDED) }
+   */
+  app.get(buildServerPath('/api/admin/runs/:runId/case-file'), adminAuth, async (req, res) => {
+    const { runId } = req.params;
+    assertValidId(runId, 'run');
+    const content = caseFileContentOf(req.query.content, ['none']);
+    const file = await caseFileOfRun({ runId, content });
+    audit(req, 'caseFile', runId, `Saved run ${runId} as a case file without content`);
+    recordCaseFile(content, 'admin');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(file);
+  });
 }

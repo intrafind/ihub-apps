@@ -188,11 +188,13 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
       // an admin reading somebody else's chat writes nothing into its run) and
       // only when that run belongs to this chat. Anything else is ignored;
       // the feedback itself is still stored below.
+      let ratedRunId = null;
       if (runId && isValidRunId(runId)) {
         try {
           const access = await authorizeRun(runId, req.user, { intent: 'feedback' });
           const runChatId = access.meta?.refs?.chatId;
           if (access.ok && access.meta?.kind === 'chat' && runChatId === chatId) {
+            ratedRunId = runId;
             // The run may live on another worker: continue its persisted sequence.
             await runLog.appendRecovered(
               runId,
@@ -308,7 +310,8 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
         conversationId,
         ifinderMessageId,
         baseUrl: conversationState?.baseUrl || iAssistantService.getConfig()?.baseUrl,
-        scale: scale || null
+        scale: scale || null,
+        runId: ratedRunId
       });
       await recordFeedbackUsage({
         user: req.user,
