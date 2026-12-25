@@ -4523,6 +4523,12 @@
       "browser": {
         "edited": "number",
         "masked": "number",
+        "model": {
+          "failed": "number",
+          "late": "number",
+          "loaded": "number",
+          "skipped": "number"
+        },
         "people": "number",
         "wouldWarn": "number"
       },
@@ -6322,9 +6328,13 @@
       "requiredVersion": "number"
     }
   },
+  "GET /api/guardrails/browser-model/files/:sha256/:fileName": {
+    "skipped": "its parent path is not a readable list"
+  },
   "GET /api/guardrails/client-config": {
     "status": 200,
     "shape": {
+      "browserModel": "null",
       "etag": "string",
       "guardrails": []
     }
