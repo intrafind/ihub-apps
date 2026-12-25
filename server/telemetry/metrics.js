@@ -146,6 +146,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   // whether an entry of the change record of agents was written: closed set, see
   // AGENT_CHANGE_OUTCOMES
   'ihub.agent_change.outcome',
+  // what is wrong with an agent, and whether a run waits longer than allowed: closed sets, see
+  // AGENT_PROBLEM_KINDS / AGENT_WAITS
+  'ihub.agent_problem.kind',
+  'ihub.agent_wait.state',
   // how a daily cleanup of that record ended: closed set, `ok` or `failed`
   'ihub.agent_change.cleanup_outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
@@ -379,6 +383,10 @@ let agentLearningPassesCounter = null;
 let agentLearningDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
 let agentChangesCounter = null;
+let agentProblemsCounter = null;
+let agentWaitingRunsGauge = null;
+/** The runs of agents that wait for a person; null while another process counts them. */
+let agentWaitingRuns = null;
 let agentChangesCleanupHistogram = null;
 let agentChatIndexDurationHistogram = null;
 let retentionDeletedCounter = null;
@@ -2079,6 +2087,22 @@ function initializeOperationsInstruments(meter) {
       'Entries of the change record of agents, by whether they were written (per process: sum across workers)',
     unit: '{entry}'
   });
+  agentProblemsCounter = meter.createCounter('ihub.agent.problems', {
+    description:
+      'Problems of agents that began, by kind (per process: sum across workers). One count per agent and kind until it is solved',
+    unit: '{problem}'
+  });
+  agentWaitingRunsGauge = meter.createObservableGauge('ihub.agent.runs.waiting', {
+    description:
+      'Runs of agents that wait for a person, by whether they wait longer than allowed (reported by the process that holds the scheduler lock: max across workers)',
+    unit: '{run}'
+  });
+  agentWaitingRunsGauge.addCallback(result => {
+    if (!agentWaitingRuns) return;
+    for (const state of AGENT_WAITS) {
+      result.observe(agentWaitingRuns[state], { 'ihub.agent_wait.state': state });
+    }
+  });
   agentChangesCleanupHistogram = meter.createHistogram('ihub.agent.changes.cleanup.duration', {
     description:
       'How long one daily cleanup of the change record of agents took, by whether it worked',
@@ -3263,6 +3287,39 @@ export function recordAgentChangeEntry(outcome) {
   safely('agent change entry', () =>
     agentChangesCounter.add(1, { 'ihub.agent_change.outcome': outcome })
   );
+}
+
+/** What can be wrong with an agent (`ihub.agent_problem.kind`; `agents/agentProblems.js`). */
+export const AGENT_PROBLEM_KINDS = Object.freeze([
+  'not_moving',
+  'blocked',
+  'failing',
+  'circling',
+  'waiting',
+  'silent'
+]);
+const AGENT_PROBLEM_KIND_SET = new Set(AGENT_PROBLEM_KINDS);
+
+/** How long a run waits for a person (`ihub.agent_wait.state`): as allowed, or longer. */
+export const AGENT_WAITS = Object.freeze(['within', 'overdue']);
+
+/**
+ * Count a problem of an agent that began.
+ *
+ * @param {string} kind - One of {@link AGENT_PROBLEM_KINDS}.
+ */
+export function recordAgentProblem(kind) {
+  if (!agentProblemsCounter || !AGENT_PROBLEM_KIND_SET.has(kind)) return;
+  safely('agent problem', () => agentProblemsCounter.add(1, { 'ihub.agent_problem.kind': kind }));
+}
+
+/**
+ * Set how many runs of agents wait for a person.
+ *
+ * @param {{within: number, overdue: number}|null} runs - null: this process no longer counts them.
+ */
+export function setAgentWaitingRuns(runs) {
+  agentWaitingRuns = runs;
 }
 
 /**

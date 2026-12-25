@@ -471,6 +471,13 @@ Workflows:
 - `ihub.agent.changes` - entries of the record of what agents changed, by
   `ihub.agent_change.outcome` (`recorded`, `failed` = the entry could not be written; the run goes
   on). Alert on `failed`: the record has a gap then. No agent, person, tool or system is a label.
+- `ihub.agent.problems` - problems of agents that began, by `ihub.agent_problem.kind`
+  (`not_moving`, `blocked`, `failing`, `circling`, `waiting`, `silent`). One count per agent and
+  kind until the problem is solved. **Admin → Agents** names the agents; no agent is a label.
+- `ihub.agent.runs.waiting` - runs of agents that wait for a person, by `ihub.agent_wait.state`
+  (`within`, `overdue` = longer than `agents.attention.waitingHours`). Reported every 10 minutes by
+  the one process that holds the scheduler lock: use the maximum across workers. The check that
+  counts them has the root span `agent_health.check`.
 - `ihub.agent.changes.cleanup.duration` - how long one daily cleanup of that record took (seconds),
   by `ihub.agent_change.cleanup_outcome` (`ok`, `failed`, `other`). Alert on `failed`: entries stay
   longer than `agents.changeRetentionDays` then. Each cleanup has the root span
@@ -505,7 +512,7 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
   `ihub.notification.kind` (`run.finished`, `run.failed`, `workflow.finished`, `workflow.failed`,
   `subagent.reported`, `followup.woke`, `notice`, `chat.answered`, `share.received`,
   `project.added`, `project.documents_changed`, `project.default_app_changed`, `review.requested`, `review.approved`,
-  `review.rejected`) and
+  `review.rejected`, `agent.problem`) and
   `ihub.notification.outcome`: `created`, `duplicate` (another worker already told the person about
   the same event), `muted` (the person muted the task, chat or project), `disabled` (the feature is
   off), `invalid` (a producer sent a malformed notification: a bug) and `error` (storage failed; the

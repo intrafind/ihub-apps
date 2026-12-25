@@ -239,6 +239,12 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   agentDirectory: 'agent-directory',
   /**
+   * What is known of the runs and tasks of an agent that has, or may get, a
+   * problem (`agents/agentHealth.js`): run and task ids, codes and times. One
+   * document per agent, keyed and filed under its id; it goes with the agent.
+   */
+  agentHealth: 'agent-health',
+  /**
    * The memory of an agent: what it keeps from one chat to the next, loaded
    * into every run. One document per agent, keyed and filed under its id.
    */

@@ -183,6 +183,43 @@ defineWalkthrough({
         }
       });
     });
+    const problem = (kind, cause, since, solver, count = 1) => ({
+      kind,
+      cause,
+      since,
+      count,
+      runId: null,
+      solver,
+      adminsToldAt: null
+    });
+    const failing = problem('failing', 'tool', '2026-12-20T06:00:00.000Z', 'administrators', 3);
+    const listed = ({ id, name, kind, owner }, found) => ({
+      agent: { id, name, kind },
+      owner,
+      ...found
+    });
+    await page.route('**/api/admin/agent-health', route =>
+      route.fulfill({
+        json: {
+          items: [
+            listed(rows[3], failing),
+            listed(rows[1], problem('waiting', 'person', '2026-12-19T13:00:00.000Z', 'asked')),
+            listed(
+              rows[0],
+              problem('silent', 'sign_in_needed', '2026-12-18T07:00:00.000Z', 'owner')
+            )
+          ],
+          nextCursor: null,
+          figures: {
+            needAttention: 3,
+            privateWithProblem: 1,
+            running: 7,
+            waiting: 3,
+            withoutAsking: 1
+          }
+        }
+      })
+    );
     // The real answers, with the systems the demo server does not have.
     for (const [id, systems] of [
       [provided, [mail]],
@@ -193,6 +230,7 @@ defineWalkthrough({
         await route.fulfill({
           json: {
             ...answer,
+            ...(id === provided ? { problems: [failing] } : {}),
             reach: { ...reachOf(systems), withoutAsking: Boolean(answer.consent) }
           }
         });
@@ -202,16 +240,18 @@ defineWalkthrough({
     // 1 · Every agent.
     await page.goto('/admin/agents');
     const overview = page.getByTestId('agents-overview');
-    await expect(overview.getByRole('link', { name: text.provided })).toBeVisible({
+    const attention = page.getByTestId('agents-attention');
+    await expect(attention.getByRole('link', { name: text.provided })).toBeVisible({
       timeout: 20_000
     });
-    await d.step(1, 'Admin → Agents lists every agent, with its owner and reach');
+    await expect(overview.getByRole('link', { name: text.own })).toBeVisible();
+    await d.step(1, 'Admin → Agents says what needs attention, and lists every agent');
     await d.pause();
     await d.shot({
       slug: '01-overview',
-      title: 'Every agent',
+      title: 'What needs attention, and every agent',
       description:
-        'Provided, shared and private agents with their owner, state, reach and model. Agents without an owner come first. Instructions, memory and chats are never shown.'
+        'First the agents with a problem: what is wrong, since when, and who can solve it. Then provided, shared and private agents with their owner, state, reach and model. Agents without an owner come first. Instructions, memory and chats are never shown.'
     });
 
     // 2 · Only those that can change something.
@@ -226,15 +266,15 @@ defineWalkthrough({
     });
 
     // 3 · The page of a provided agent.
-    await d.click(overview.getByRole('link', { name: text.provided }));
+    await d.click(attention.getByRole('link', { name: text.provided }));
     await expect(page.getByTestId('agent-reach').getByText(text.mail)).toBeVisible();
     await d.step(3, 'Open an agent: what it can reach, how it starts, what it changed');
     await d.pause();
     await d.shot({
       slug: '03-provided-agent',
-      title: 'The page of a provided agent',
+      title: 'The page of a provided agent with a problem',
       description:
-        'What the agent can reach, how it starts, its versions and what it changed, with Edit and Pause agent.'
+        'The problem first, then what the agent can reach, how it starts, its versions and what it changed, with Edit and Pause agent.'
     });
 
     // 4 · A private agent: no use, and the permission can be withdrawn.

@@ -480,6 +480,51 @@ export function notifyRoutingReviewRequested(review, reviewerIds, { modelName } 
   );
 }
 
+/** The English text of each kind of problem (`services/agents/agentProblems.js`). */
+const AGENT_PROBLEM_TEXTS = {
+  not_moving: name => `${name} shows no sign of life`,
+  blocked: name => `${name} could not finish and needs help`,
+  failing: name => `${name} failed several times in a row`,
+  circling: name => `${name} repeats the same steps`,
+  waiting: name => `${name} has been waiting for an answer`,
+  silent: name => `${name} did not run as planned`
+};
+
+/**
+ * An agent has a problem: to the people who can solve it. The kind and the
+ * agent's name only, nothing of what the agent did or was asked.
+ *
+ * @param {Object} params
+ * @param {{id: string, name: string}} params.agent
+ * @param {{kind: string, cause: string, since: string}} params.problem
+ * @param {string} params.link - Where the reader solves it.
+ * @param {string[]} params.recipients
+ * @param {Object} [deps]
+ */
+export function notifyAgentProblem({ agent, problem, link, recipients }, deps) {
+  const textOf = AGENT_PROBLEM_TEXTS[problem?.kind];
+  if (!textOf || !agent?.id) return Promise.resolve([]);
+  const agentName = short(agent.name) || agent.id;
+  return Promise.all(
+    [...new Set((recipients || []).filter(Boolean).map(String))].map(ownerId =>
+      notify(
+        {
+          ownerId,
+          kind: 'agent.problem',
+          textKey: `notifications.agentProblem.${problem.kind}`,
+          params: { agentName },
+          fallback: textOf(agentName),
+          link,
+          source: { type: 'agent', id: agent.id },
+          groupKey: `agent:${agent.id}`,
+          dedupeKey: `agent-problem:${agent.id}:${problem.kind}:${problem.cause}:${problem.since}:${ownerId}`
+        },
+        deps
+      )
+    )
+  );
+}
+
 /**
  * An admin decided the approval request a person sent for a chat whose model
  * was blocked by automatic model routing. It is about the chat, like the

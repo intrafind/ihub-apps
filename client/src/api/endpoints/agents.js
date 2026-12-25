@@ -297,6 +297,13 @@ export const fetchAllAgents = params =>
   );
 
 /**
+ * Which agents need attention, and how many runs run or wait (administrators).
+ *
+ * @returns {Promise<{items: Object[], nextCursor: null, figures: Object}>}
+ */
+export const fetchAgentHealth = () => call(() => apiClient.get('/admin/agent-health'));
+
+/**
  * One agent for its administration page, a personal one included.
  *
  * @param {string} agentId
