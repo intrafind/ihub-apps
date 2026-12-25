@@ -1,0 +1,100 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { expect } from '@playwright/test';
+import { defineWalkthrough } from './kit.js';
+
+/**
+ * Admin → Guardrails: the built-in patterns for German personal numbers
+ * (social security, health insurance, VAT ID, ID card and passport). An
+ * administrator ticks them in a guardrail and tries a sample: only the
+ * numbers with a valid check digit are marked.
+ *
+ * All numbers are documented test values; the order number next to them
+ * looks like a health insurance number but fails its check digit.
+ */
+
+const GUARDRAIL_ID = 'walkthrough-german-numbers';
+
+const guardrail = {
+  id: GUARDRAIL_ID,
+  name: { en: 'German personal numbers', de: 'Deutsche Personennummern' },
+  enabled: true,
+  stages: ['input'],
+  scope: ['userMessage', 'attachments'],
+  detectors: [
+    {
+      type: 'builtin',
+      patterns: ['deTaxId', 'deSocialSecurity', 'deHealthInsurance', 'deVatId', 'deIdCard']
+    }
+  ],
+  action: 'observe',
+  unattended: 'observe',
+  message: {
+    en: 'Personal numbers may not be sent to an AI model.',
+    de: 'Personennummern dürfen nicht an ein KI-Modell gesendet werden.'
+  },
+  appliesTo: { platform: true }
+};
+
+const SAMPLES = {
+  en: 'Social security 65 170839 J 003, health insurance A123456780, VAT ID DE136695976, passport number C01X00T47. Order A123456781 is not a number of a person.',
+  de: 'Rentenversicherung 65 170839 J 003, KVNR A123456780, USt-IdNr. DE136695976, Reisepass C01X00T47. Bestellung A123456781 ist keine Personennummer.'
+};
+
+async function putGuardrail(request) {
+  const existing = await request.get(`/api/admin/guardrails/${GUARDRAIL_ID}`);
+  const response = existing.ok()
+    ? await request.put(`/api/admin/guardrails/${GUARDRAIL_ID}`, { data: guardrail })
+    : await request.post('/api/admin/guardrails', { data: guardrail });
+  if (!response.ok()) throw new Error(`Saving the guardrail failed: HTTP ${response.status()}`);
+}
+
+defineWalkthrough({
+  name: 'guardrail-german-numbers',
+  title: 'Guardrails: find German social security, health insurance, VAT and ID card numbers',
+  looks: ['de'],
+  cleanup: async ({ request }) => {
+    const removed = await request.delete(`/api/admin/guardrails/${GUARDRAIL_ID}`);
+    if (!removed.ok() && removed.status() !== 404) {
+      throw new Error(`Deleting the guardrail failed: HTTP ${removed.status()}`);
+    }
+  },
+  journey: async ({ page, d, look, t }) => {
+    await putGuardrail(page.request);
+
+    // 1 · The built-in patterns, with the new German numbers ticked.
+    await page.goto(`/admin/guardrails/${GUARDRAIL_ID}`);
+    const detect = page.getByTestId('guardrail-section-detect');
+    await expect(detect).toBeVisible();
+    await detect.scrollIntoViewIfNeeded();
+    await d.step(1, 'The German numbers among the built-in patterns');
+    await d.point(detect.getByText(t('admin.guardrails.kind.deIdCard')));
+    await d.shot({
+      slug: '01-patterns',
+      title: 'Built-in patterns',
+      description:
+        'Under "How to detect" the built-in patterns now list German social security numbers, health insurance numbers, VAT IDs, and ID card and passport numbers, each with an example. This guardrail has them ticked.'
+    });
+
+    // 2 · Try it: only numbers with a valid check digit are marked.
+    const tryIt = page.getByTestId('guardrail-try-it');
+    await tryIt.scrollIntoViewIfNeeded();
+    await d.step(2, 'Only numbers with a valid check digit count');
+    await d.type(
+      tryIt.getByRole('textbox', { name: t('admin.guardrails.tryIt.sample') }),
+      SAMPLES[look.language]
+    );
+    await d.click(tryIt.getByRole('button', { name: t('admin.guardrails.tryIt.run') }));
+    const marked = page.getByTestId('guardrail-try-it-text');
+    await expect(marked).toBeVisible();
+    await marked.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await d.point(marked);
+    await d.shot({
+      slug: '02-try-it',
+      title: 'Try it',
+      description:
+        'The social security, health insurance, VAT and passport numbers are marked with their kind. The order number looks like a health insurance number, but its check digit is wrong, so it is not marked. The passport number has no check digit and counts because the word "passport" stands right before it.'
+    });
+  }
+});
