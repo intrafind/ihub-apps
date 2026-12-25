@@ -1304,8 +1304,8 @@ instructions when it saw the same thing in at least 3 runs within 30 days. A les
 agent works better, never a fact: facts are loaded fresh in each run.
 
 - You approve, edit or reject every lesson. Nothing changes the agent without you.
-- Each proposal is checked first: up to three of the runs it came from are answered again with and
-  without the lesson, and the proposal says whether it made the answers better, the same or worse.
+- New proposals are checked first: up to three of the runs a lesson came from are answered again
+  with and without it, and the proposal says whether it made the answers better, the same or worse.
 - An approved rule is a new version of the agent, so the version history undoes it.
 - Something critical is proposed after one run.
 - Chats that read web pages, documents or other outside content are never used.

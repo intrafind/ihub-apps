@@ -19050,7 +19050,9 @@
         "notPossibleProvided": "None of these runs could be answered again: only runs of the agent's own identity are used, never what other people wrote.",
         "failed": "The check did not finish. Try again.",
         "checkedAt": "Checked {{when}}",
-        "outdated": "This check was for an earlier text of the lesson."
+        "outdated": "This check was for an earlier text of the lesson.",
+        "busy": "This lesson is being checked already. The result shows here when it is done.",
+        "draftChanged": "The check is of the proposed text, not of your edit."
       }
     },
     "templates": {

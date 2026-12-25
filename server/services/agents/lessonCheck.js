@@ -101,20 +101,29 @@ function textOfContent(content) {
 /**
  * The system message of the agent for one answer: its goal and instructions,
  * with the lesson added as a paragraph of its own when `lessonText` is given,
- * the way an approved lesson is added.
+ * the way an approved lesson is added. The lesson is always whole: the
+ * instructions give way for it, and by the same amount in the answer without
+ * it (`reserve`, the lesson's length), so both answers see the same
+ * instructions and differ only by the lesson.
  *
  * @param {Object} agent
  * @param {string|null} lessonText
+ * @param {string} [reserve] - The lesson the room is kept for; `lessonText` when omitted.
  * @returns {string}
  */
-export function agentSystemOf(agent, lessonText = null) {
+export function agentSystemOf(agent, lessonText = null, reserve = lessonText) {
   const content = agent.content || {};
-  const base = String(content.instructions || '').trim();
-  const instructions = lessonText ? [base, lessonText.trim()].filter(Boolean).join('\n\n') : base;
+  const lesson = typeof lessonText === 'string' ? lessonText.trim() : '';
+  const kept = typeof reserve === 'string' ? reserve.trim().length : 0;
+  const room = Math.max(0, INSTRUCTIONS_CHARS - (kept ? kept + 2 : 0));
+  const base = String(content.instructions || '')
+    .trim()
+    .slice(0, room);
+  const instructions = lesson ? [base, lesson].filter(Boolean).join('\n\n') : base;
   return [
     content.name ? `You are the agent "${content.name}".` : 'You are an AI agent.',
     content.goal ? `Your goal: ${content.goal}` : '',
-    instructions.slice(0, INSTRUCTIONS_CHARS),
+    instructions,
     NO_TOOLS_NOTE
   ]
     .filter(Boolean)
@@ -133,7 +142,11 @@ export function agentSystemOf(agent, lessonText = null) {
  * @param {string} params.agentId
  * @returns {Promise<Array<{chatId: string, request: string, endState: string|null}>>}
  */
-export async function casesOf(lesson, { chats, index = null, agentId }) {
+export async function casesOf(lesson, { chats, index = null, agentId, ownerIds = null }) {
+  // Whose runs count as own is decided now, not when the evidence was kept: a
+  // provided agent whose identity was removed since has none.
+  const owners = Array.isArray(ownerIds) ? new Set(ownerIds.map(String)) : null;
+  if (owners && owners.size === 0) return [];
   const own = (lesson.evidence || [])
     .filter(entry => entry?.own === true && entry.chatId)
     .sort((a, b) => String(b.endedAt).localeCompare(String(a.endedAt)));
@@ -144,6 +157,11 @@ export async function casesOf(lesson, { chats, index = null, agentId }) {
     if (cases.length >= MAX_CHECK_CASES) break;
     if (seen.has(entry.chatId)) continue;
     seen.add(entry.chatId);
+    if (owners) {
+      if (entries === null) entries = await indexEntries(index, agentId);
+      const indexed = entries.find(item => item.chatId === entry.chatId);
+      if (!owners.has(String(indexed?.ownerId ?? ''))) continue;
+    }
     let chat = null;
     try {
       chat = await chats.getChat(entry.chatId);
@@ -161,17 +179,21 @@ export async function casesOf(lesson, { chats, index = null, agentId }) {
       request = '';
     }
     if (!request) continue;
-    if (entries === null && index) {
-      try {
-        entries = await index.list(agentId);
-      } catch {
-        entries = [];
-      }
-    }
-    const indexed = (entries || []).find(item => item.chatId === entry.chatId);
+    if (entries === null) entries = await indexEntries(index, agentId);
+    const indexed = entries.find(item => item.chatId === entry.chatId);
     cases.push({ chatId: entry.chatId, request, endState: indexed?.endState || null });
   }
   return cases;
+}
+
+/** The entries of the agent's chat index; none without an index or when it cannot be read. */
+async function indexEntries(index, agentId) {
+  if (!index) return [];
+  try {
+    return (await index.list(agentId)) || [];
+  } catch {
+    return [];
+  }
 }
 
 /** The grader's verdict from its answer; null when it holds none. */
@@ -220,7 +242,7 @@ async function checkCase(agent, lesson, entry, { llm, model, user, random }) {
       textOfContent(
         (
           await call([
-            { role: 'system', content: agentSystemOf(agent, lessonText) },
+            { role: 'system', content: agentSystemOf(agent, lessonText, lesson.text) },
             { role: 'user', content: entry.request }
           ])
         )?.content
@@ -304,7 +326,7 @@ async function check(agent, lessonId, { user }, deps) {
   if (lesson.status !== 'proposed') {
     throw new ServiceError('LESSON_DECIDED', 'Only a proposed lesson can be checked');
   }
-  const { learningModelOf } = await import('./learningJob.js');
+  const { learningModelOf, ownRunOwnerIds } = await import('./learningJob.js');
   const model = deps.model || learningModelOf(agent, user);
   if (!model) throw new ServiceError('LEARNING_NO_MODEL', 'No model can check this lesson');
   let chats = deps.chats;
@@ -312,7 +334,9 @@ async function check(agent, lessonId, { user }, deps) {
   let index = deps.index;
   if (index === undefined) index = (await import('./agentChats.js')).getAgentChatIndex();
   const now = deps.now ?? Date.now();
-  const cases = await casesOf(lesson, { chats, index, agentId: agent.id });
+  let ownerIds = deps.ownerIds;
+  if (ownerIds === undefined && index) ownerIds = await ownRunOwnerIds(agent, user);
+  const cases = await casesOf(lesson, { chats, index, agentId: agent.id, ownerIds });
 
   let result;
   if (cases.length === 0) {

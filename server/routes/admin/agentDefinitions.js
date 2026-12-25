@@ -42,6 +42,7 @@
  */
 import { z } from 'zod';
 import configCache from '../../configCache.js';
+import { lessonCheckLimiter } from '../../middleware/rateLimiting.js';
 import { requireFeature } from '../../featureRegistry.js';
 import { publishAgentsAuth } from '../../middleware/publishAgentsAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
@@ -894,6 +895,7 @@ export default function registerAdminAgentDefinitionRoutes(app) {
     buildServerPath(`${base}/:agentId/lessons/:lessonId/_check`),
     ...learningGate,
     publishAgentsAuth,
+    lessonCheckLimiter(configCache.getPlatform() || {}),
     async (req, res) => {
       const { repo } = requirePublisher(req);
       const agent = await loadProvided(req, repo);

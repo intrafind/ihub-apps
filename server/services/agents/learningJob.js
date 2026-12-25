@@ -550,7 +550,7 @@ export const MAX_CHECKS_PER_PASS = 3;
 /** What a check shares with the pass that proposed the lesson (tests). */
 function sharedDeps(deps) {
   const shared = {};
-  for (const key of ['store', 'chats', 'index', 'llm', 'model']) {
+  for (const key of ['store', 'chats', 'index', 'llm', 'model', 'ownerIds']) {
     if (deps[key] !== undefined) shared[key] = deps[key];
   }
   return shared;
@@ -625,6 +625,19 @@ export async function runLearningPass(agent, { user, trigger = 'schedule', now }
   if (trigger === 'owner') void checks;
   else await checks;
   return result;
+}
+
+/**
+ * The chat owner ids whose runs of the agent count as its own now: the
+ * person's for a personal agent, the own identity's for a provided agent
+ * (none without one).
+ *
+ * @param {Object} agent
+ * @param {Object} user - Who the work runs for.
+ * @returns {Promise<string[]>}
+ */
+export async function ownRunOwnerIds(agent, user) {
+  return isProvidedAgent(agent) ? identityOwnerIds(agent) : ownerIdsOf(user);
 }
 
 /** The chat owner ids of a person: their runs are read with words. */

@@ -376,13 +376,15 @@ compares the two answers. The proposal then says whether the lesson made the ans
 the same or worse, with a short reason for each run. A worse result is a reason to edit or reject
 the lesson.
 
-- A new proposal is checked at once. Select **Check now** or **Check again** to run it yourself,
-  for example after you changed the agent.
+- A new proposal is checked at once, for up to three proposals of each look. Select **Check now**
+  for any other proposal, or **Check again**, for example after you changed the agent.
+- A check is always of the proposed text. While you edit the text, the proposal says so, and
+  you can check it only while the text is the proposed one.
 - The check uses no tools, so it sends and changes nothing. It runs on the agent's model and counts
-  towards your model usage.
+  towards your model usage. You can start up to 20 checks an hour.
 - Runs that read web pages, documents or other outside content are never answered again, and
   neither are runs whose chat was deleted. If none is left, the proposal says so.
-- If you edit the lesson's text, the check says it was for an earlier text.
+- If the agent changes the text of the proposal later, the check says it was for an earlier text.
 
 Something critical, such as a refused action, lost data or a permission error, is proposed after
 one run. A lesson that was not proposed yet goes away when the agent does not see it again within

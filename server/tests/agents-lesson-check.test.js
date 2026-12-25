@@ -340,6 +340,37 @@ describe('lesson check: the parts', () => {
     );
     assert.equal(cases[0].request, 'Report on Q3');
   });
+
+  it('decides whose runs are own now, not when the evidence was kept', async () => {
+    const lesson = { evidence: [ev('mine', true, 1), ev('since-gone', true, 2)] };
+    const chats = checkChats({
+      mine: { request: 'Report on Q3' },
+      'since-gone': { request: 'Report on Q2' }
+    });
+    const index = {
+      list: async () => [
+        { chatId: 'mine', ownerId: 'owner-now' },
+        { chatId: 'since-gone', ownerId: 'identity-removed' }
+      ]
+    };
+    const now = await casesOf(lesson, { agentId: 'agt_x', chats, index, ownerIds: ['owner-now'] });
+    assert.deepEqual(
+      now.map(entry => entry.chatId),
+      ['mine']
+    );
+    const none = await casesOf(lesson, { agentId: 'agt_x', chats, index, ownerIds: [] });
+    assert.deepEqual(none, [], 'a provided agent without an identity has no own runs');
+  });
+
+  it('keeps the whole lesson and the same instructions in both answers', () => {
+    const lessonText = 'Ask which quarter is meant before you build a report.';
+    const agent = { content: { name: 'Weekly', instructions: 'x'.repeat(20000) } };
+    const without = agentSystemOf(agent, null, lessonText);
+    const withLesson = agentSystemOf(agent, lessonText);
+    assert.ok(withLesson.includes(lessonText), 'the lesson is not cut off');
+    const base = text => /\n\n(x+)/.exec(text)[1];
+    assert.equal(base(without), base(withLesson), 'both see the same instructions');
+  });
 });
 
 describe('lesson check: a proposal', () => {
@@ -444,6 +475,23 @@ describe('lesson check: a proposal', () => {
 });
 
 describe('lesson check: the route', () => {
+  it('refuses a person more than 20 checks an hour', async () => {
+    const agent = await newAgent();
+    await turnLearningOn(agent);
+    const params = { agentId: agent.id, lessonId: 'lsn_00000000000000ff' };
+    const statuses = [];
+    for (let i = 0; i < 21; i++) {
+      const res = await drive(route.check, { user: { ...ADA, id: 'rate-limited-ada' }, params });
+      statuses.push(res.statusCode);
+      if (res.statusCode === 429) {
+        assert.equal(res.body.code, 'RATE_LIMITED');
+        assert.deepEqual(res.body.details, { limiter: 'lessonCheck' });
+      }
+    }
+    assert.equal(statuses.filter(status => status === 429).length, 1, statuses.join(','));
+    assert.equal(statuses.at(-1), 429);
+  });
+
   it('lets only the owner check, and shows the result with links to their runs', async () => {
     const agent = await newAgent();
     await turnLearningOn(agent);
@@ -453,6 +501,7 @@ describe('lesson check: the route', () => {
     llmClient.complete = params => llm.complete(params);
     const repo = getChatRepository();
     await repo.ensureChat({ chatId: 'route-1', ownerId: ADA.id, appId: agent.id });
+    await endedRun(agent.id, 'route-1');
     const chats = repo;
     const originalGetMessages = chats.getMessages.bind(chats);
     chats.getMessages = async chatId =>

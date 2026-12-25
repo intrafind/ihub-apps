@@ -58,6 +58,7 @@
  */
 import { isFeatureEnabled, requireFeature } from '../featureRegistry.js';
 import configCache from '../configCache.js';
+import { lessonCheckLimiter } from '../middleware/rateLimiting.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import logger from '../utils/logger.js';
@@ -1471,6 +1472,7 @@ export default function registerAgentRoutes(app) {
   app.post(
     buildServerPath(`${base}/:agentId/lessons/:lessonId/_check`),
     ...learningGate,
+    lessonCheckLimiter(configCache.getPlatform() || {}),
     async (req, res) => {
       const { repo } = requireAgents(req);
       const agent = await loadOwned(req, repo);

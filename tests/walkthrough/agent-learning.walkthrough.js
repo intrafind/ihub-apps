@@ -143,24 +143,26 @@ defineWalkthrough({
         'The agent proposes a rule for its instructions, says why, and links the runs it saw it in. Nothing changes until the owner approves.'
     });
 
-    // 3 · Check the lesson: the runs are answered again with and without it.
+    // 3 · The new proposal is checked at once: its runs are answered again with
+    // and without it. The panel shows the result when the check is done; the
+    // owner can check again, for example after changing the agent.
     await d.step(3, 'Check the lesson against earlier runs');
-    const check = page.getByTestId('lesson-check').getByRole('button', {
-      name: new RegExp(`^(${t('agents.lessons.check.run')}|${t('agents.lessons.check.again')})$`)
-    });
-    await d.click(check);
     const verdict = page.getByTestId('lesson-check-verdict');
-    await expect(verdict).toHaveText(
-      t('agents.lessons.check.verdict.better', { better: 3, total: 3 }),
-      { timeout: 30_000 }
-    );
+    const better = t('agents.lessons.check.verdict.better', { better: 3, total: 3 });
+    await expect(verdict).toHaveText(better, { timeout: 60_000 });
+    const again = page
+      .getByTestId('lesson-check')
+      .getByRole('button', { name: t('agents.lessons.check.again') });
+    await d.click(again);
+    await expect(again).toBeEnabled({ timeout: 30_000 });
+    await expect(verdict).toHaveText(better);
     await page.getByTestId('lesson-check').evaluate(box => box.scrollIntoView({ block: 'center' }));
     await d.pause();
     await d.shot({
       slug: '03-checked',
       title: 'The lesson is checked',
       description:
-        'The agent answered the three runs again, with and without the lesson, without tools. The lesson made every answer better, with a reason for each run.'
+        'The new proposal was checked at once: the agent answered the three runs again, with and without the lesson, without tools. The lesson made every answer better, with a reason for each run.'
     });
 
     // 4 · Edit the text and approve: the rule goes into the instructions.

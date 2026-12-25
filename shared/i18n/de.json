@@ -19049,7 +19049,9 @@
         "notPossibleProvided": "Keiner dieser Läufe konnte noch einmal beantwortet werden: Es zählen nur Läufe der eigenen Identität des Agenten, nie was andere geschrieben haben.",
         "failed": "Die Prüfung wurde nicht abgeschlossen. Versuchen Sie es erneut.",
         "checkedAt": "Geprüft {{when}}",
-        "outdated": "Diese Prüfung galt einem früheren Text der Lektion."
+        "outdated": "Diese Prüfung galt einem früheren Text der Lektion.",
+        "busy": "Diese Lektion wird schon geprüft. Das Ergebnis erscheint hier, wenn es fertig ist.",
+        "draftChanged": "Die Prüfung gilt dem vorgeschlagenen Text, nicht Ihrer Änderung."
       }
     },
     "templates": {
