@@ -84,6 +84,7 @@
 # Users and sign-in
 
 - [Who can use apps, models and prompts](access-control.md)
+- [Who may read other people's chats](governance.md)
 - [Authentication Quick Start](AUTHENTICATION_QUICK_START.md)
 - [OIDC Authentication](oidc-authentication.md)
   - [ADFS Authentication](ADFS-AUTHENTICATION-GUIDE.md)

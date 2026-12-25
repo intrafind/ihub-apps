@@ -73,7 +73,7 @@ describe('Backup import', () => {
     chooseFile('prod-backup.zip', 2048);
 
     const dialog = screen.getByRole('alertdialog', {
-      name: 'Replace all contents with "prod-backup.zip"?'
+      name: 'Replace the contents of this server with "prod-backup.zip"?'
     });
     expect(dialog).toHaveTextContent('File: prod-backup.zip (2.0 KB)');
     expect(dialog).toHaveTextContent(

@@ -1,5 +1,27 @@
 # Breaking Changes — Unreleased
 
+## Administrators Need the Governance Group to Read Other People's Chats
+
+**For:** admins · **Action:** review the members after upgrading
+
+**Affects you if:** you have administrators, or a script that exports a backup or reads other people's
+chats or runs. Until now every administrator could read every chat through the API. Now this takes
+membership in the new group **Governance**, which holds single people only.
+
+**What to do:** open **Admin → Groups → Governance** and remove everyone who does not need the right.
+The update adds all existing administrators, so nobody loses access at first. People who are signed
+in with single sign-on (SSO) sign out and in again to use the right. In a script that calls
+`GET /api/admin/backup/export` as another administrator, add
+`?include=configuration,users,keys,logs`.
+
+**If you do nothing:** your existing administrators can still read other people's chats.
+Administrators you add later cannot, and their backups hold no chats and files. A full export
+without the right returns `403`.
+
+![The Governance group with the notice what its members can do](../../assets/screenshots/releases/governance-group.png)
+
+**Learn more:** [Who may read other people's chats](../../governance.md)
+
 ## Update Every Server of a Cluster at Once
 
 **For:** operators · **Action:** required before upgrading, only if several iHub servers share one

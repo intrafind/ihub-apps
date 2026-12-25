@@ -1,0 +1,95 @@
+---
+description: "Decide who may read other people's chats, and see who did."
+audience: admin
+type: how-to
+adminPage: /admin/groups
+---
+
+# Who may read other people's chats
+
+Only members of the group **Governance** can read the chats and runs of other people. Being an
+administrator is not enough. You add single people to the group, and the audit log records each
+change and each read.
+
+![The Governance group: a notice says that members can read other people's chats, then the name and the description](assets/screenshots/governance-group.png)
+
+## Add or remove a person
+
+1. Open **Admin → Groups** and select **Governance**.
+2. Under **Add users**, select the person. Administrators can select themselves.
+3. Select **Add 1 selected**.
+
+The change applies at once. To take the right away, select **Remove** next to the person.
+
+A person who signs in with single sign-on (SSO) and was signed in before the update to this version
+must sign out and in again.
+
+## What a member can do
+
+| Member of Governance | Administrator who is no member |
+| --- | --- |
+| Reads the chats of other people, their files and shared links, through the API | Gets the answer "not found" for these chats |
+| Reads the runs of other people and what waits for their answer, through the API | Sees in **Admin → Runs** that a run exists, its status and its figures, and can stop it |
+| Reads the [evidence record](chat-evidence.md) of any answer | Saves a [case file](case-files.md) without texts |
+| With administrator rights: includes chats and files in a [backup](admin-ui.md#backup--restore) | Makes a backup without chats and files |
+
+- No page shows other people's chats. Members read them through the API.
+- A member only reads. They cannot write into a chat, answer for the person or delete anything.
+- The group gives no administrator rights. A person can be in both groups.
+- Administrators still read the runs that belong to no person, such as a workflow that a schedule
+  started.
+
+## The right belongs to people, not to groups
+
+iHub keeps the right with single people, so that nobody gets it by accident:
+
+- The permission `governance` works only on the group `chat-governance`. iHub refuses it on every
+  other group.
+- No group can inherit from Governance.
+- You cannot connect Governance to a group of your identity provider.
+- A visitor, an agent, a personal API key and a connected program never have the right, even when
+  they act for a member.
+
+You can change the name and the description of the group. You cannot delete it.
+
+## After an update
+
+An update from an earlier version adds every existing administrator to the group, so nobody loses
+access. Review the members and remove everyone who does not need the right.
+
+- iHub finds administrators by their groups on the **Users** page, and by the groups of their last
+  sign-in.
+- iHub cannot judge some SSO users yet, because it has not stored their groups. Their next sign-in
+  decides once: who is an administrator then becomes a member.
+- When the user file is outside the `contents` folder, iHub adds nobody and writes a warning to the
+  log. Add the members by hand.
+
+A new installation starts with an empty group.
+
+## See who read what
+
+Open **Admin → Audit Log**:
+
+- **Resource `governance`:** who joined or left the group, who changed it and when.
+- **Action `read`:** who read a chat or run of another person. The entry names the reader and the
+  id, never the title, the text or the owner. One entry covers one hour per reader and chat.
+- **Resource `backup`:** who made or restored a backup, and which parts it held.
+
+## What this does not prevent
+
+Administrators run the platform, so they can still reach a chat in other ways. Each of them leaves an
+entry in the audit log:
+
+- They can add themselves to Governance.
+- They can set a new password for a local user and sign in as that person. For a member of
+  Governance, only another member can do that.
+- They can join a group that a chat or project is shared with.
+
+Whoever can read the server's disk can read the `contents` folder. Turn on
+[encryption of stored files](stored-files.md) and limit who has access to the server.
+
+## Related pages
+
+- [Who can use apps, models and prompts](access-control.md)
+- [Backup & Restore](admin-ui.md#backup--restore)
+- [Who may do what with a run](run-ledger.md#who-may-do-what-with-a-run)

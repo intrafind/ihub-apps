@@ -248,7 +248,7 @@ refused rather than let through.
 
 ## Reading it
 
-Only the owner and admins. A shared chat does not share it (its messages name no record), and
+Only the owner and members of the [Governance group](governance.md). A shared chat does not share it (its messages name no record), and
 project members cannot read it.
 
 | Endpoint | Who |
@@ -257,8 +257,8 @@ project members cannot read it.
 | `GET /api/chats/{chatId}/evidence/{messageId}/content/{sha256}` | the chat owner |
 | `GET /api/runs/{runId}/evidence` | the run's caller |
 | `GET /api/runs/{runId}/evidence/content/{sha256}` | the run's caller |
-| `GET /api/admin/chats/{chatId}/evidence/{messageId}` (and `…/content/{sha256}`) | admins, audited (`chatEvidence`) |
-| `GET /api/admin/runs/{runId}/evidence` (and `…/content/{sha256}`) | admins, audited (`runEvidence`) |
+| `GET /api/admin/chats/{chatId}/evidence/{messageId}` (and `…/content/{sha256}`) | members of the Governance group, audited (`chatEvidence`) |
+| `GET /api/admin/runs/{runId}/evidence` (and `…/content/{sha256}`) | members of the Governance group, audited (`runEvidence`) |
 | `GET /api/runs/{runId}/case-file` | the run's caller, feature `caseFiles`: a file built from the record, see [Case Files](case-files.md) |
 | `GET /api/admin/runs/{runId}/case-file` | admins, audited (`caseFile`), never with texts |
 

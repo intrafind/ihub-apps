@@ -2955,7 +2955,7 @@
       "copiedToClipboard": "Copied to clipboard!",
       "copyError": "Failed to copy to clipboard",
       "backupTitle": "Configuration Backup & Import",
-      "backupDesc": "Export your complete configuration as a ZIP file for disaster recovery, or import a configuration backup to restore your system. This includes all apps, models, groups, custom pages, and frontend customizations (CSS, HTML, etc.).",
+      "backupDesc": "Save the parts you choose as a ZIP file, for example for disaster recovery, or restore them from such a file.",
       "exportConfig": "Export Configuration",
       "exporting": "Creating Backup...",
       "exportError": "Failed to export configuration: {{error}}",
@@ -9903,7 +9903,7 @@
         "bodyWithoutKeys": "The file is not encrypted. Keep it where only administrators can read it, and delete copies you no longer need."
       },
       "importConfirm": {
-        "title": "Replace all contents with \"{{name}}\"?",
+        "title": "Replace the contents of this server with \"{{name}}\"?",
         "message": "Importing replaces what the file contains, for example configuration, users or keys. A backup from an earlier version contains everything: chats and uploaded data are replaced as well.",
         "file": "File: {{name}} ({{size}})",
         "preImportCopy": "Current contents are kept as a pre-import copy in contents/.backups (the last 3 are kept).",

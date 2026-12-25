@@ -851,26 +851,43 @@ Where you have to type a value to confirm, it is shown next to the field with a 
 
 ## Backup & Restore
 
-Go to **Platform → Backup & Restore** to export and import the full platform configuration.
+Go to **Platform → Backup & Restore** to save the platform to a ZIP file and to restore it.
 
-**Export:** Downloads a ZIP file of everything in `contents/` except `.backups`: configuration, users, chats and uploaded data. The filename includes the current timestamp.
+![The parts of a backup: configuration, user accounts, keys, usage and logs are selected; chats, files and other content are locked](assets/screenshots/backup-sections.png)
 
-> **Store the export like a key.** The ZIP is not encrypted. It contains the encryption key for stored secrets (`.encryption-key`), the JWT signing keys (`.jwt-private-key.pem`, `.jwt-secret`) and the users' password hashes (`config/users.json`). Anyone who has the file can decrypt every stored secret and create valid sign-in tokens. Keep it where only administrators can read it and delete copies you no longer need. The page shows the same warning.
+**Export:** Select what goes into the backup, then select **Export Configuration**. The filename includes the current timestamp.
+
+| Part | `include` | What it holds |
+| --- | --- | --- |
+| **Configuration** | `configuration` | Settings, groups, apps, models, prompts, workflows, skills, pages and the look of the platform |
+| **User accounts** | `users` | Names, groups and password hashes |
+| **Keys** | `keys` | The encryption key and the sign-in keys. Another server needs them to read the stored passwords and API keys of the configuration |
+| **Usage and logs** | `logs` | Usage figures, the audit log and the history of settings changes |
+| **Chats, files and other content** | `content` | Everything people wrote or made: chats, runs, files, projects, personal apps and agents, ratings |
+
+- Only members of the [Governance group](governance.md) can include **Chats, files and other content**.
+- A complete backup for disaster recovery needs all five parts. Without the keys, encrypted files and secrets cannot be read on a new server.
+- A script calls `GET /api/admin/backup/export?include=configuration,users,keys,logs`. Without `include`, iHub exports everything, or returns `403` when the caller is not in the Governance group. It never leaves a part out silently.
+- The import page takes files up to 100 MB. For a large installation, back up the `contents` folder with the tools of your server.
+
+> **Store the export like a key.** The ZIP is not encrypted. With the part **Keys** and **User accounts**, it contains the encryption key for stored secrets (`.encryption-key`), the JWT signing keys (`.jwt-private-key.pem`, `.jwt-secret`) and the users' password hashes (`config/users.json`). Anyone who has the file can decrypt every stored secret and create valid sign-in tokens. Keep it where only administrators can read it and delete copies you no longer need. The page shows the same warning.
 
 **Import:**
 
 1. Select **Import Configuration** and choose a previously exported ZIP. Choosing the file uploads nothing yet.
-2. A dialog names the file and its size, says that everything in `contents/` is replaced, and that the current contents are kept as a pre-import copy in `contents/.backups`.
+2. A dialog names the file and its size, says that what the file contains is replaced, and that the current contents are kept as a pre-import copy in `contents/.backups`.
 3. Type the address of this server (shown in the dialog, for example `ihub.example.com`) and select **Import and replace**. Cancel or Escape leaves everything as it is.
+
+The import replaces the parts the file holds and leaves the others as they are. After restoring only the configuration, for example, your users and chats are still there. A backup made by an earlier version holds everything and replaces everything.
 
 If the import fails, the dialog stays open and its error says what happened to the current configuration. After an import, the server applies any pending configuration migrations automatically. Users, passwords and keys come from the file, so you may have to sign in again.
 
-The replaced configuration is kept in `contents/.backups/<timestamp>/`; the three newest backups are kept and older ones are removed. `.backups` is never exported and never restored from an archive. Only one import runs at a time; a second one started meanwhile is refused and can be retried once the first has finished.
+The replaced files are kept in `contents/.backups/<timestamp>/`; the three newest backups are kept and older ones are removed. `.backups` is never exported and never restored from an archive. Only one import runs at a time; a second one started meanwhile is refused and can be retried once the first has finished.
 
 To roll back an import, the simplest way is to import a ZIP exported before it. To restore a backup folder by hand instead:
 
 1. Stop every iHub server instance (all containers or pods), so nothing writes to `contents/` meanwhile.
-2. Move the current entries of `contents/` aside, except `.backups`, so that nothing the import added stays behind. Copying the backup over them would merge the two configurations.
+2. Move the current entries of `contents/` aside, except `.backups`, so that nothing the import added stays behind. After an import of only some parts, move aside only the files of those parts. Copying the backup over them would merge the two configurations.
 3. Move the entries of `contents/.backups/<timestamp>/` into `contents/`, including hidden files such as `.encryption-key` and `.migration-history.json`.
 4. Start the servers again.
 

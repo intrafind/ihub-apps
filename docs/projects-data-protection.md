@@ -143,7 +143,7 @@ document. Uploading files into a smart collection is not available.
   private to the person who started them.
 - An admin project is used by everyone who may use an app, workflow or agent that links it.
 - Full administrators may read, delete and transfer any user project for compliance; they cannot
-  edit it.
+  edit it. They do not see the chats in it: that takes the [Governance group](governance.md).
 - A document marked **Not for AI** (`excludedFromAi`) is never given to a model; see
   [Knowledge modes](projects.md#knowledge-modes).
 - Linked documents are checked against the reading user's own rights each time. An iFinder document

@@ -188,10 +188,7 @@ function AdminBackupPage() {
                 {t('admin.system.backupTitle', 'Configuration Backup & Import')}
               </h3>
               <p className="text-gray-600 dark:text-gray-400 mb-4">
-                {t(
-                  'admin.system.backupDesc',
-                  'Export your complete configuration as a ZIP file for disaster recovery, or import a configuration backup to restore your system. This includes all apps, models, groups, custom pages, and frontend customizations (CSS, HTML, etc.).'
-                )}
+                {t('admin.system.backupDesc')}
               </p>
 
               <div
@@ -315,7 +312,7 @@ function AdminBackupPage() {
         isOpen={Boolean(pendingFile)}
         title={t('admin.backup.importConfirm.title', {
           name: pendingFile?.name || '',
-          defaultValue: 'Replace all contents with "{{name}}"?'
+          defaultValue: 'Replace the contents of this server with "{{name}}"?'
         })}
         message={t('admin.backup.importConfirm.message')}
         consequences={
