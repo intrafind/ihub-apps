@@ -28,13 +28,19 @@
   --ag-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
+/*
+ * Dark follows the system until the app or the pre-paint script has applied a
+ * scheme (`data-ih-color-scheme` on <html>, utils/themePreference.js); then that
+ * scheme counts. The two dark blocks hold the same values. `:where()` keeps the
+ * specificity of `:root`, so the look below still wins.
+ */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:where(:not([data-ih-color-scheme])) {
     --ag-bg: #111827;
     --ag-card-bg: #1f2937;
     --ag-text: #f9fafb;
     --ag-text-secondary: #9ca3af;
-    --ag-text-muted: #6b7280;
+    --ag-text-muted: #9ca3af;
     --ag-border: #374151;
     --ag-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
     --ag-error-bg: #451a1a;
@@ -42,6 +48,20 @@
     --ag-error-text: #fca5a5;
     --ag-primary-light: #1e3a5f;
   }
+}
+
+:root:where([data-ih-color-scheme='dark']) {
+  --ag-bg: #111827;
+  --ag-card-bg: #1f2937;
+  --ag-text: #f9fafb;
+  --ag-text-secondary: #9ca3af;
+  --ag-text-muted: #9ca3af;
+  --ag-border: #374151;
+  --ag-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  --ag-error-bg: #451a1a;
+  --ag-error-border: #7f1d1d;
+  --ag-error-text: #fca5a5;
+  --ag-primary-light: #1e3a5f;
 }
 
 /*
@@ -58,10 +78,15 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  [data-look='intrafind'] {
+  [data-look='intrafind']:where(:not([data-ih-color-scheme])) {
     --ag-primary-light: #1b2b22;
     --ag-border-focus: #5ab9e2;
   }
+}
+
+[data-look='intrafind']:where([data-ih-color-scheme='dark']) {
+  --ag-primary-light: #1b2b22;
+  --ag-border-focus: #5ab9e2;
 }
 
 #auth-gate-root {
@@ -215,7 +240,8 @@
   line-height: 1.4;
 }
 
-/* Form elements */
+/* Form elements. The gate's root in the selector outranks the app's own dark
+   field colours (`[data-theme='dark'] input[type='text']` in App.css). */
 .ag-form-group {
   margin-bottom: 16px;
 }
@@ -228,8 +254,7 @@
   margin-bottom: 6px;
 }
 
-.ag-input,
-.ag-select {
+:is(#auth-gate-root, .ag-embedded) :is(.ag-input, .ag-select) {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--ag-border);
@@ -245,14 +270,12 @@
   box-sizing: border-box;
 }
 
-.ag-input:focus,
-.ag-select:focus {
+:is(#auth-gate-root, .ag-embedded) :is(.ag-input, .ag-select):focus {
   border-color: var(--ag-border-focus);
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
 }
 
-.ag-input:disabled,
-.ag-select:disabled {
+:is(#auth-gate-root, .ag-embedded) :is(.ag-input, .ag-select):disabled {
   background: var(--ag-bg);
   cursor: not-allowed;
   opacity: 0.7;
@@ -473,13 +496,11 @@
     border: 1px solid ButtonText;
   }
 
-  .ag-input,
-  .ag-select {
+  :is(#auth-gate-root, .ag-embedded) :is(.ag-input, .ag-select) {
     border: 1px solid ButtonText;
   }
 
-  .ag-input:focus,
-  .ag-select:focus {
+  :is(#auth-gate-root, .ag-embedded) :is(.ag-input, .ag-select):focus {
     outline: 2px solid Highlight;
   }
 }
