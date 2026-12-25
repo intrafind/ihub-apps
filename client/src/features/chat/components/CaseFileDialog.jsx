@@ -78,15 +78,12 @@ export default function CaseFileDialog({ runId, onClose }) {
 
   return (
     <Modal isOpen onClose={onClose} labelledBy={`${baseId}-title`} zIndexClassName="z-[70]">
-      <div className="flex items-start justify-between gap-4 border-b border-gray-200 px-6 py-4 dark:border-gray-700">
+      <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
         <div className="min-w-0">
-          <h2
-            id={`${baseId}-title`}
-            className="text-lg font-semibold text-gray-900 dark:text-gray-100"
-          >
+          <h2 id={`${baseId}-title`} className="text-lg font-semibold text-fg">
             {t('caseFile.title', 'Save for support')}
           </h2>
-          <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+          <p className="mt-1 text-sm text-fg-secondary">
             {t(
               'caseFile.subtitle',
               'Saves this answer as a file on your device, so that somebody can find out what went wrong. Nothing is sent.'
@@ -97,7 +94,7 @@ export default function CaseFileDialog({ runId, onClose }) {
           type="button"
           onClick={onClose}
           aria-label={t('common.close', 'Close')}
-          className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+          className="rounded-lg p-1.5 text-fg-muted hover:bg-surface-muted hover:text-fg"
         >
           <Icon name="x" size="sm" />
         </button>
@@ -112,7 +109,7 @@ export default function CaseFileDialog({ runId, onClose }) {
                 id={`${baseId}-${choice.id}-input`}
                 type="radio"
                 name={`${baseId}-content`}
-                className="mt-1 accent-indigo-600"
+                className="mt-1 accent-primary"
                 checked={content === choice.id}
                 onChange={() => {
                   setContent(choice.id);
@@ -123,14 +120,11 @@ export default function CaseFileDialog({ runId, onClose }) {
               <div>
                 <label
                   htmlFor={`${baseId}-${choice.id}-input`}
-                  className="block cursor-pointer text-sm font-medium text-gray-900 dark:text-gray-100"
+                  className="block cursor-pointer text-sm font-medium text-fg"
                 >
                   {choice.label}
                 </label>
-                <p
-                  id={`${baseId}-${choice.id}`}
-                  className="text-sm text-gray-600 dark:text-gray-300"
-                >
+                <p id={`${baseId}-${choice.id}`} className="text-sm text-fg-secondary">
                   {choice.hint}
                 </p>
               </div>
@@ -139,7 +133,7 @@ export default function CaseFileDialog({ runId, onClose }) {
         </fieldset>
 
         {withTexts && (
-          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-100">
+          <p className="rounded-lg border border-warning bg-warning-subtle px-3 py-2 text-sm text-warning">
             {t(
               'caseFile.warning',
               'Names of other people, addresses and business secrets are not found automatically. Read the file before you give it to anyone.'
@@ -148,36 +142,34 @@ export default function CaseFileDialog({ runId, onClose }) {
         )}
 
         <div>
-          <h3
-            id={`${baseId}-preview`}
-            className="mb-1 text-sm font-medium text-gray-900 dark:text-gray-100"
-          >
+          <h3 id={`${baseId}-preview`} className="mb-1 text-sm font-medium text-fg">
             {t('caseFile.preview', 'The whole file')}
           </h3>
           {error ? (
-            <p className="text-sm text-red-700 dark:text-red-300">{errorText}</p>
+            <p className="text-sm text-danger">{errorText}</p>
           ) : file ? (
             <pre
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region must be keyboard reachable
               tabIndex={0}
               role="region"
               aria-labelledby={`${baseId}-preview`}
               data-testid="case-file-preview"
-              className="h-64 overflow-auto rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs whitespace-pre-wrap break-words text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+              className="h-64 overflow-auto rounded-lg border border-line bg-surface-muted p-3 text-xs whitespace-pre-wrap break-words text-fg"
             >
               {caseFileText(file)}
             </pre>
           ) : (
-            <p className="h-64 text-sm text-gray-600 dark:text-gray-300">
+            <p className="h-64 text-sm text-fg-secondary">
               {t('caseFile.loading', 'Creating the file…')}
             </p>
           )}
         </div>
 
         {withTexts && file && (
-          <label className="flex cursor-pointer items-start gap-3 text-sm text-gray-900 dark:text-gray-100">
+          <label className="flex cursor-pointer items-start gap-3 text-sm text-fg">
             <input
               type="checkbox"
-              className="mt-0.5 accent-indigo-600"
+              className="mt-0.5 accent-primary"
               checked={checked}
               onChange={event => setChecked(event.target.checked)}
             />
@@ -189,11 +181,11 @@ export default function CaseFileDialog({ runId, onClose }) {
         )}
       </div>
 
-      <div className="flex justify-end gap-2 border-t border-gray-200 px-6 py-4 dark:border-gray-700">
+      <div className="flex justify-end gap-2 border-t border-line px-6 py-4">
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700"
+          className="rounded-lg px-4 py-2 text-sm font-medium text-fg hover:bg-surface-muted"
         >
           {t('common.cancel', 'Cancel')}
         </button>
@@ -204,7 +196,7 @@ export default function CaseFileDialog({ runId, onClose }) {
             if (saveCaseFile(file)) onClose();
             else setLoaded({ content, error: 'failed' });
           }}
-          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {t('caseFile.save', 'Save file')}
         </button>

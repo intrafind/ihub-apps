@@ -552,6 +552,7 @@ export const RESOURCES = [
         params: { sha256: 'fakeSha256' },
         ownerSkip: 'no evidence is recorded for a stub answer'
       },
+      { route: 'GET /api/runs/:runId/case-file' },
       { route: 'GET /api/runs/:runId/interactions', params: { runId: 'executionId' } },
       {
         route: 'GET /api/runs/:runId/plan',

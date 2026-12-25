@@ -53,9 +53,7 @@ export default function CaseFileButton({ runId }) {
       >
         {t('admin.caseFile.save', 'Save case file')}
       </button>
-      {errorTexts[state] && (
-        <span className="text-sm text-red-700 dark:text-red-300">{errorTexts[state]}</span>
-      )}
+      {errorTexts[state] && <span className="text-sm text-danger">{errorTexts[state]}</span>}
     </div>
   );
 }
