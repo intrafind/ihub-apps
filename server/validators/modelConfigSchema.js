@@ -313,7 +313,7 @@ const baseModelConfigSchema = z
       ],
       {
         error:
-          'Provider must be one of: openai, openai-responses, anthropic, google, mistral, local, iassistant-conversation, bedrock, vllm-realtime, google-live, google-transcribe, onnx, ner-service'
+          'Provider must be one of: openai, openai-responses, anthropic, google, mistral, local, iassistant-conversation, bedrock, vllm-realtime, google-live, google-transcribe, onnx, ner-service, presidio'
       }
     ),
     // Provider entry (config/providers.json) the API key comes from, when it is
@@ -564,7 +564,7 @@ function refineEntityModel(data, ctx) {
       path: ['id']
     });
   }
-  if (data.provider === 'ner-service' && !data.url) {
+  if ((data.provider === 'ner-service' || data.provider === 'presidio') && !data.url) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: 'An NER service needs its URL',

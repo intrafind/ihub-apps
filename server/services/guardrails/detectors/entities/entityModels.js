@@ -11,6 +11,10 @@
  * - `provider: "ner-service"`: an NER service the installation runs, at the
  *   model's `url`; `modelId` is the model the service is asked for. Its API
  *   key is the model's own, or the environment variable of the model.
+ * - `provider: "presidio"`: a Presidio analyzer the installation runs, at the
+ *   model's `url` (its `/analyze` endpoint). It is asked in each of the
+ *   model's `languages` (English when none is set), for the mapped entity
+ *   types only.
  *
  * The model's `entities` settings say which of its entity types is which
  * iHub kind, and record its licence, so guardrails, the evaluation page and
@@ -75,8 +79,10 @@ export function entityModelInfo(model) {
     ...(settings.runtime ? { runtime: settings.runtime } : {}),
     ...(settings.licence ? { licence: settings.licence } : {})
   };
-  if (model.provider === 'ner-service') {
+  if (model.provider === 'ner-service' || model.provider === 'presidio') {
     info.service = {
+      // Only an analyzer says so: an NER service's settings (and their hash) stay as they were.
+      ...(model.provider === 'presidio' ? { protocol: 'presidio' } : {}),
       url: model.url,
       model: model.modelId,
       ...(settings.maxChars !== undefined ? { maxChars: settings.maxChars } : {})
@@ -122,7 +128,7 @@ export async function listEntityModels({ root = entityModelsDir() } = {}) {
     const info = entityModelInfo(config);
     if (Object.keys(info.kinds).length === 0) continue;
     if (info.service) {
-      if (info.service.url && info.service.model) {
+      if (info.service.url && (info.service.model || info.service.protocol === 'presidio')) {
         models.push({ id: config.id, dir: null, info, bytes: null, config });
       }
       continue;

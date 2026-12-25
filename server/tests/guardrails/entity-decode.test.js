@@ -30,6 +30,7 @@ import {
   parseLabel
 } from '../../../shared/guardrails/entities/decode.js';
 import {
+  analyzeUrl,
   detectWithService,
   pieces,
   poolingUrl
@@ -290,6 +291,81 @@ describe('NER service client', () => {
           score: 0.98
         }
       ]);
+    } finally {
+      service.close();
+    }
+  });
+
+  it('asks a Presidio analyzer at /analyze in each language, for the mapped types only', async () => {
+    assert.equal(analyzeUrl('http://pii:3000'), 'http://pii:3000/analyze');
+    assert.equal(analyzeUrl('http://pii:3000/analyze/'), 'http://pii:3000/analyze');
+    const requests = [];
+    const service = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', chunk => (body += chunk));
+      req.on('end', () => {
+        const request = JSON.parse(body);
+        requests.push({ path: req.url, ...request, text: undefined });
+        // Python counts the emoji as one character.
+        const chars = [...request.text];
+        const at = chars.indexOf('A');
+        const found =
+          request.language === 'de'
+            ? [
+                { entity_type: 'PERSON', start: at, end: at + 9, score: 0.85 },
+                { entity_type: 'DE_PLZ', start: 0, end: 2, score: 0.9 }
+              ]
+            : [{ entity_type: 'PERSON', start: at, end: at + 4, score: 0.6 }];
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(found));
+      });
+    });
+    await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
+    try {
+      const text = 'Hi 😀 Anna Berg kam.';
+      const info = {
+        kinds: { PERSON: 'name' },
+        languages: ['de', 'en'],
+        minScore: 0.5,
+        service: { protocol: 'presidio', url: `http://127.0.0.1:${service.address().port}` }
+      };
+      const found = await detectWithService(info, text);
+      assert.deepEqual(
+        requests.map(({ path, language, entities, score_threshold: threshold }) => ({
+          path,
+          language,
+          entities,
+          threshold
+        })),
+        [
+          { path: '/analyze', language: 'de', entities: ['PERSON'], threshold: 0.5 },
+          { path: '/analyze', language: 'en', entities: ['PERSON'], threshold: 0.5 }
+        ]
+      );
+      // Both languages found the name; the passages join into one.
+      assert.equal(found.length, 1);
+      assert.equal(text.slice(found[0].start, found[0].end), 'Anna Berg');
+      assert.equal(found[0].kind, 'name');
+    } finally {
+      service.close();
+    }
+  });
+
+  it('refuses an analyzer answer that is not a list', async () => {
+    const service = http.createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'nope' }));
+      });
+    });
+    await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
+    try {
+      const info = {
+        kinds: { PERSON: 'name' },
+        service: { protocol: 'presidio', url: `http://127.0.0.1:${service.address().port}` }
+      };
+      await assert.rejects(detectWithService(info, 'Anna Berg'), { code: 'SERVICE_INVALID' });
     } finally {
       service.close();
     }

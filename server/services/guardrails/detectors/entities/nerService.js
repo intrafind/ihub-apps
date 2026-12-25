@@ -4,7 +4,10 @@
 /**
  * Finds entities with an NER service the installation runs (#4433 slice 3).
  *
- * Speaks the `/pooling` contract of the vLLM NER plugin, the one iFinder's
+ * Two contracts. A Presidio analyzer (`protocol: "presidio"`): `{ text,
+ * language, entities, score_threshold }` to `/analyze`, `[{ entity_type,
+ * start, end, score }]` back, asked once per language of the model. Otherwise
+ * the `/pooling` contract of the vLLM NER plugin, the one iFinder's
  * NER client uses: `{ model, data: { text } }` in, `{ data: { entities: [{
  * entity, score, text, start, end }] } }` back, offsets in code points of the
  * text sent (the service is Python), turned into JavaScript string offsets here. Long texts are sent in pieces of at most `maxChars` characters
@@ -78,6 +81,20 @@ export function codePointOffsets(text) {
   return offsets;
 }
 
+/** The analyzer URL with the `/analyze` path. */
+export function analyzeUrl(url) {
+  const parsed = new URL(url);
+  const trimmed = parsed.pathname.replace(/\/+$/u, '');
+  parsed.pathname = trimmed.endsWith('/analyze') ? trimmed : `${trimmed}/analyze`;
+  return parsed.toString();
+}
+
+/** The languages an analyzer is asked in: the model's, else English; at most three. */
+function analyzerLanguages(info) {
+  const languages = (info.languages || []).filter(language => /^[a-z]{2}$/u.test(language));
+  return (languages.length ? languages : ['en']).slice(0, 3);
+}
+
 const serviceError = code => Object.assign(new Error('NER service failed'), { code });
 
 /**
@@ -90,10 +107,10 @@ const serviceError = code => Object.assign(new Error('NER service failed'), { co
  * @throws {Error} With `code` `SERVICE_HTTP_<status>`, `SERVICE_INVALID` or the fetch error's code
  */
 export async function detectWithService(info, text, { signal, apiKey = null } = {}) {
-  const { url, model, maxChars = DEFAULT_MAX_CHARS } = info.service;
-  const endpoint = poolingUrl(url);
-  const spans = [];
-  for (const piece of pieces(text, maxChars)) {
+  const { url, model, maxChars = DEFAULT_MAX_CHARS, protocol = 'pooling' } = info.service;
+  const analyzer = protocol === 'presidio';
+  const endpoint = analyzer ? analyzeUrl(url) : poolingUrl(url);
+  const post = async body => {
     const response = await httpFetch(endpoint, {
       method: 'POST',
       headers: {
@@ -101,18 +118,41 @@ export async function detectWithService(info, text, { signal, apiKey = null } = 
         Accept: 'application/json',
         ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
       },
-      body: JSON.stringify({ model, data: { text: piece.text } }),
+      body: JSON.stringify(body),
       dependency: 'other',
       timeout: TIMEOUT_MS,
       signal
     });
     if (!response.ok) throw serviceError(`SERVICE_HTTP_${response.status}`);
-    const body = await response.json().catch(() => null);
-    const entities = body?.data?.entities ?? body?.entities;
-    if (!Array.isArray(entities)) throw serviceError('SERVICE_INVALID');
+    return response.json().catch(() => null);
+  };
+  // The analyzer answers entity types as they are (`PERSON`); the pooling
+  // service in BIO labels (`B-PER`), which `parseLabel` takes apart.
+  const typeOf = entity =>
+    analyzer ? String(entity?.entity_type ?? '') : parseLabel(String(entity?.entity ?? '')).type;
+  const spans = [];
+  for (const piece of pieces(text, maxChars)) {
+    const entities = [];
+    if (analyzer) {
+      for (const language of analyzerLanguages(info)) {
+        const body = await post({
+          text: piece.text,
+          language,
+          entities: Object.keys(info.kinds),
+          ...(info.minScore != null ? { score_threshold: info.minScore } : {})
+        });
+        if (!Array.isArray(body)) throw serviceError('SERVICE_INVALID');
+        entities.push(...body);
+      }
+    } else {
+      const body = await post({ model, data: { text: piece.text } });
+      const found = body?.data?.entities ?? body?.entities;
+      if (!Array.isArray(found)) throw serviceError('SERVICE_INVALID');
+      entities.push(...found);
+    }
     const offsets = codePointOffsets(piece.text);
     for (const entity of entities) {
-      const { type } = parseLabel(String(entity?.entity ?? ''));
+      const type = typeOf(entity);
       const kind = type && Object.hasOwn(info.kinds, type) ? info.kinds[type] : undefined;
       const startPoint = Number(entity?.start);
       const endPoint = Number(entity?.end);

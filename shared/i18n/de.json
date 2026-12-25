@@ -2052,7 +2052,8 @@
         "google": "Google Gemini",
         "bedrock": "AWS Bedrock",
         "onnx": "Modelldateien in iHub (ONNX)",
-        "ner-service": "NER-Dienst"
+        "ner-service": "NER-Dienst",
+        "presidio": "Presidio-Analyzer"
       },
       "linkedModels": {
         "title": "Verknüpfte Modelle",
@@ -2456,7 +2457,8 @@
         "apiKeyLookupOrder": "Optional. Ist das Feld leer, verwendet der Server den ersten Schlüssel, den er findet, in dieser Reihenfolge: den Schlüssel dieses Modells, den Schlüssel seines Anbieters, die Umgebungsvariable {{modelEnv}}, die Umgebungsvariable {{providerEnv}}. Ein lokaler Server (vLLM, LM Studio, Jan.ai, Ollama) braucht keinen Schlüssel. Schlüssel werden verschlüsselt gespeichert.",
         "nerServiceModel": "Das Modell, nach dem der NER-Dienst gefragt wird, so wie er es bereitstellt (zum Beispiel Davlan/xlm-roberta-base-ner-hrl).",
         "nerServiceUrl": "Adresse des NER-Dienstes (der /pooling-Endpunkt des vLLM-NER-Plugins; /pooling wird ergänzt, wenn es fehlt). Texte werden dorthin zum Lesen geschickt.",
-        "nerServiceApiKey": "Optional. Wird als Bearer-Token an den NER-Dienst gesendet. Ist das Feld leer, wird die Umgebungsvariable {{modelEnv}} verwendet, wenn sie gesetzt ist. Schlüssel werden verschlüsselt gespeichert."
+        "nerServiceApiKey": "Optional. Wird als Bearer-Token an den NER-Dienst gesendet. Ist das Feld leer, wird die Umgebungsvariable {{modelEnv}} verwendet, wenn sie gesetzt ist. Schlüssel werden verschlüsselt gespeichert.",
+        "presidioUrl": "Adresse des Presidio-Analyzers, den Sie betreiben (sein Endpunkt /analyze; /analyze wird ergänzt, wenn es fehlt). Er wird in jeder unten genannten Sprache gefragt, auf Englisch, wenn keine genannt ist. Texte werden dorthin zum Lesen gesendet."
       },
       "placeholders": {
         "maxOutputTokens": "Standard: {{value}}",

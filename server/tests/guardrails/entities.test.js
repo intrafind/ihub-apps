@@ -448,15 +448,27 @@ describe('entity models on the Models page', () => {
           url: 'http://ner:8000',
           modelId: 'ner'
         },
+        {
+          ...base,
+          id: 'analyzer',
+          provider: 'presidio',
+          url: 'http://presidio:3000',
+          modelId: 'presidio-analyzer'
+        },
         { ...base, id: 'chat-model', modelType: 'chat', provider: 'openai' }
       ]);
       const models = await listEntityModels({ root });
       assert.deepEqual(
         models.map(model => model.id),
-        ['people-ner', 'service']
+        ['analyzer', 'people-ner', 'service']
       );
-      assert.deepEqual(models[1].info.service, { url: 'http://ner:8000', model: 'ner' });
-      assert.equal(models[0].bytes, 1);
+      assert.deepEqual(models[2].info.service, { url: 'http://ner:8000', model: 'ner' });
+      assert.deepEqual(models[0].info.service, {
+        protocol: 'presidio',
+        url: 'http://presidio:3000',
+        model: 'presidio-analyzer'
+      });
+      assert.equal(models[1].bytes, 1);
     } finally {
       _setEntityModelConfigsForTests(null);
       await fs.rm(root, { recursive: true, force: true });
