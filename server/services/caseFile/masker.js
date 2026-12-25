@@ -94,11 +94,11 @@ function personRegex(person) {
 const JSON_START = /^\s*(?:\{\s*"|\[\s*[[{"])/u;
 const JSON_ESCAPES = { b: ' ', f: ' ', n: '\n', r: '\r', t: '\t' };
 /** JSON in JSON in JSON: more levels than any record has. */
-const MAX_JSON_LEVELS = 5;
+const MAX_JSON_LEVELS = 10;
 
 /**
  * `\\u0040` is an @ and `\\/` a slash, however many levels of JSON are around them.
- * The number of backslashes is bounded, for a text with a long run of them.
+ * The lookbehind lets a long run of backslashes be tried once, not at each of them.
  * A code can stand for the backslash of the next code (`\\u005cu0040`), so it is
  * repeated until nothing is left to decode.
  *
@@ -109,8 +109,8 @@ function withoutCodes(source) {
   let text = source;
   for (let level = 0; level <= MAX_JSON_LEVELS; level += 1) {
     const decoded = text
-      .replace(/\\{1,32}u([0-9a-f]{4})/giu, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-      .replace(/\\{1,32}\//gu, '/');
+      .replace(/(?<!\\)\\+u([0-9a-f]{4})/giu, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+      .replace(/(?<!\\)\\+\//gu, '/');
     if (decoded === text) return text;
     text = decoded;
   }
@@ -122,7 +122,7 @@ function withoutCodes(source) {
  * JSON inside other text): behind an escape an address or a name is not found.
  *
  * @param {string} source
- * @returns {string}
+ * @returns {string|null} Null when there are more levels than are looked at
  */
 function withoutEscapes(source) {
   let text = source;
@@ -133,7 +133,7 @@ function withoutEscapes(source) {
   ) {
     text = text.replace(/\\(["\\/bfnrt])/gu, (_, char) => JSON_ESCAPES[char] ?? char);
   }
-  return text;
+  return text.includes('\\"') ? null : text;
 }
 
 /**
@@ -184,7 +184,7 @@ export function createCaseMasker({ person, secrets = [] } = {}) {
     if (text !== null && !isJson) {
       // As written first (a path has backslashes, too), then without escapes.
       const plain = withoutEscapes(text);
-      if (plain !== text) text = replaceAll(plain);
+      if (plain !== text) text = plain === null ? null : replaceAll(plain);
     }
     // What was not looked at must not leave.
     if (text === null) {

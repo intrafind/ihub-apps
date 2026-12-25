@@ -273,7 +273,27 @@ describe('the masker', () => {
       `{"data":"{\\"email\\":\\"grace\\${'u005c'.repeat(levels)}u0040example.com`;
     const { text } = masker.text(`${nested(1)}\\"}","pad":"${pad}"}`);
     assert.match(text, /\[EMAIL_1\]/u);
-    assert.equal(masker.text(`${nested(9)}\\"}","pad":"${pad}"}`).text, '[NOT_CHECKED]');
+    assert.equal(masker.text(`${nested(19)}\\"}","pad":"${pad}"}`).text, '[NOT_CHECKED]');
+  });
+
+  it('finds an address in JSON inside JSON, or drops the text', () => {
+    const inside = levels => {
+      let json = '{"email":"grace\\u0040example.com"}';
+      for (let level = 0; level < levels; level += 1) json = JSON.stringify({ json });
+      return JSON.stringify({ json, pad: 'x'.repeat(MAX_TEXT_CHARS) });
+    };
+    for (const levels of [1, 4, 8]) {
+      const { text } = createCaseMasker().text(inside(levels));
+      assert.match(text, /\[EMAIL_1\]/u);
+      assert.ok(!text.includes('grace'));
+    }
+    assert.equal(createCaseMasker().text(inside(12)).text, '[NOT_CHECKED]');
+  });
+
+  it('is quick with a long run of backslashes', () => {
+    const start = performance.now();
+    createCaseMasker().text(`${'\\'.repeat(MAX_TEXT_CHARS)}x`);
+    assert.ok(performance.now() - start < 5000);
   });
 
   it('replaces a whole private key, also one without its end', () => {
