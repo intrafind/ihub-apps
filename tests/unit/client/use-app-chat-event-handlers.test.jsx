@@ -372,3 +372,55 @@ test('workflow progress and result on the chat stream project steps and workflow
   expect(msg.outputFormat).toBe('html'); // workflow output format wins over the app default
   expect(msg.content).toBe('Report');
 });
+
+describe('a send whose reply arrives after another chat was opened', () => {
+  async function leaveBeforeTheReply() {
+    let reply;
+    sendAppChatMessage.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          reply = { resolve, reject };
+        })
+    );
+    const hook = renderHook(({ chatId }) => useAppChat({ appId: 'app1', chatId }), {
+      initialProps: { chatId: 'chat-left' }
+    });
+    startAssistantMessage(hook.result);
+    // Not awaited: the handler waits for the reply this test holds back.
+    const connected = envelope(
+      'stream/connected',
+      { runId: 'chat-left', lastSeq: 0, protocol: 2 },
+      'chat-left'
+    );
+    await act(async () => {
+      void capturedOnEvent({ type: connected.type, envelope: connected });
+    });
+    expect(sendAppChatMessage).toHaveBeenCalledTimes(1);
+
+    hook.rerender({ chatId: 'chat-new' });
+    startAssistantMessage(hook.result);
+    return { ...hook, reply };
+  }
+  const connectNewChat = () =>
+    deliver('stream/connected', { runId: 'chat-new', lastSeq: 0, protocol: 2 }, 'chat-new');
+
+  test('does not drop the message of the chat opened since', async () => {
+    const { reply } = await leaveBeforeTheReply();
+    await act(async () => reply.resolve({}));
+    await connectNewChat();
+
+    expect(sendAppChatMessage).toHaveBeenCalledTimes(2);
+    expect(sendAppChatMessage.mock.calls[1][1]).toBe('chat-new');
+  });
+
+  test('does not report its failure in the chat opened since', async () => {
+    const { result, reply } = await leaveBeforeTheReply();
+    await act(async () => reply.reject(new Error('refused')));
+
+    const answer = result.current.messages.find(m => m.role === 'assistant');
+    expect(answer.loading).toBe(true);
+    expect(answer.error).toBeFalsy();
+    await connectNewChat();
+    expect(sendAppChatMessage).toHaveBeenCalledTimes(2);
+  });
+});

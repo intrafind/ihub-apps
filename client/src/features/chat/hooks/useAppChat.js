@@ -1035,7 +1035,9 @@ function useAppChat({
         toolApprovals ? { ...params, toolApprovalCapable: true } : params,
         { messagesRoute: messagesRouteRef.current }
       );
-      pendingMessageDataRef.current = null;
+      // The reply can come after another chat was opened and written in: that
+      // message still waits for its own stream and must not be dropped.
+      if (pendingMessageDataRef.current === pending) pendingMessageDataRef.current = null;
       // The server has the turn — the chat is in the store from here on.
       onMessageAcceptedRef.current?.(chatId);
     } catch (error) {
@@ -1056,6 +1058,8 @@ function useAppChat({
         // into the wrong answer and close a stream that is not this turn's.
         if (turn === 'left') return;
       }
+      // The failure belongs to a chat that is no longer open.
+      if (currentChatIdRef.current !== chatId) return;
       handleSendError(error);
     }
   }, [toolApprovals, handleSendError, findLostTurn]);
