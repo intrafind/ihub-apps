@@ -102,6 +102,7 @@ import { StepHost } from './hosts/StepHost.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
 import { auditRefusal } from './runAudit.js';
 import { agentRunRefusal } from '../agents/agentAccess.js';
+import { AGENT_PAUSED, pauseRefusalOf } from '../agents/agentPause.js';
 import { endToolSpan, endTurnSpan, startToolSpan, startTurnSpan } from '../../telemetry/traces.js';
 import { currentClientChannel } from '../../telemetry/channel.js';
 
@@ -128,7 +129,9 @@ export const RUN_REFUSAL_CODES = Object.freeze({
   /** The run belongs to an agent and the principal may not use agents. */
   AGENTS_NOT_ALLOWED: 'AGENTS_NOT_ALLOWED',
   /** The run of an agent starts with nobody present, and the principal may not run unattended work. */
-  AGENT_UNATTENDED_NOT_ALLOWED: 'AGENT_UNATTENDED_NOT_ALLOWED'
+  AGENT_UNATTENDED_NOT_ALLOWED: 'AGENT_UNATTENDED_NOT_ALLOWED',
+  /** The run belongs to an agent an administrator paused (`agents/agentPause.js`). */
+  AGENT_PAUSED
 });
 
 let bypassLogged = false;
@@ -670,6 +673,11 @@ export class RunService {
     }
     const agentRefusal = refusalOfAgentRun(spec.context);
     if (agentRefusal) return this._refuse({ host, runId, spec, ...agentRefusal });
+    // A step belongs to a workflow that runs already, which a pause lets finish.
+    if (spec.kind !== 'step') {
+      const paused = await pauseRefusalOf(spec.context.agentId);
+      if (paused) return this._refuse({ host, runId, spec, ...paused });
+    }
     // A step runs as the step app, not as an app of the configuration: the
     // workflow it belongs to was checked when the person started it.
     // A sub-agent of a step runs as the step app too.
@@ -1434,6 +1442,9 @@ export class RunService {
     }
     const agentRefusal = refusalOfAgentRun(spec.context);
     if (agentRefusal) return refuse(agentRefusal.code, agentRefusal.message);
+    // Asked again after `chatTurnStart`: the agent may be paused meanwhile.
+    const paused = await pauseRefusalOf(spec.context.agentId);
+    if (paused) return refuse(paused.code, paused.message);
     // The app was checked by the caller, with the same rule (the chat route's
     // `chatAuthRequired`, `authorizeRun` of a scheduled run, the inference API's
     // target resolution), before the question was stored.

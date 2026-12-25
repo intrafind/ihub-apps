@@ -518,6 +518,39 @@ describe('a scheduled task that runs as an agent', () => {
     await cleanup(user);
   });
 
+  it('skips a run while the agent is paused, without pausing the task or counting a failure', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    const queued = await tasks.requestRun(user, task.id);
+    await getAgentRepository().setPause(agent.id, { reason: 'Wrong numbers' }, { actor: ida() });
+    // The run waited in line when the agent was paused.
+    const { service, requests } = scriptedChatService([openaiText(['Again.'])]);
+    const run = await executeTaskRun(
+      { taskId: task.id, runId: queued.id },
+      { chatService: service }
+    );
+    assert.equal(run.status, 'skipped');
+    assert.equal(run.reason.code, 'AGENT_PAUSED');
+    assert.match(run.reason.message, /Wrong numbers/);
+    assert.equal(requests.length, 0);
+    const stored = await getScheduledTaskRepository().getTask(task.id);
+    assert.equal(stored.status, 'active');
+    assert.equal(stored.consecutiveFailures || 0, 0);
+    // "Run now" says why instead of queueing a run that is skipped.
+    await assert.rejects(tasks.requestRun(user, task.id), error => error.code === 'AGENT_PAUSED');
+    assert.equal((await getScheduledTaskRepository().getTask(task.id)).activeRun || null, null);
+
+    await getAgentRepository().setPause(agent.id, null);
+    const next = await tasks.requestRun(user, task.id);
+    const again = await executeTaskRun(
+      { taskId: task.id, runId: next.id },
+      { chatService: service }
+    );
+    assert.equal(again.status, 'succeeded', JSON.stringify(again.reason));
+    await cleanup(user);
+  });
+
   it('refuses a fixed agent, and pauses a task whose agent became fixed', async () => {
     const user = ada();
     const procedure = { workflowId: 'uwf_0123456789abcdef01234567', revision: 1 };

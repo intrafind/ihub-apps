@@ -487,6 +487,9 @@ next to **Agent**, then pick the agent.
   with the reason (`AGENTS_OFF`, `AGENT_NOT_AVAILABLE`); it never runs with
   its app instead. Deleting the agent detaches and pauses its tasks
   (`AGENT_DELETED`); the delete dialog says how many.
+- While an administrator has paused the agent, a run that comes due is skipped
+  with the reason `AGENT_PAUSED`. The task stays active and goes on at its next
+  time once the agent is resumed. **Run now** says that the agent is paused.
 - Once a run of the agent has read content from outside, it asks you before
   any step that sends something out or deletes something. Approving runs that
   step once, with exactly the values shown; **Always allow for this task** does

@@ -53,6 +53,7 @@ import ComposerDock from '../../workspace/components/ComposerDock';
 import WorkspaceLayout from '../../workspace/components/WorkspaceLayout';
 import { composeQuotedMessage } from '../../workspace/utils/quote';
 import AiFirstTurnNotice from '../../chat/components/AiFirstTurnNotice';
+import AgentPausedNotice from '../../agents/components/AgentPausedNotice';
 import AiAcknowledgementNote from '../../chat/components/AiAcknowledgementNote';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
@@ -427,6 +428,7 @@ function AppChat({
   // and the projects ticked in the start page's chat input.
   const attachProjectParams = searchParams.getAll(ATTACH_PROJECT_QUERY_PARAM);
   const [app, setApp] = useState(preloadedApp);
+  const agentPaused = Boolean(app?.agent?.paused);
   const [input, setInput] = useState(prefillMessage);
   // Work until done (feature `goalRuns`): the next message of an agent chat goes
   // as a goal. A task started from the agent's page may ask for it (`?goal=1`).
@@ -3617,6 +3619,8 @@ function AppChat({
 
     const commonProps = {
       app,
+      // A paused agent takes no message; the notice above says why.
+      disabled: agentPaused,
       value: input,
       onChange: handleInputChange,
       onSubmit: handleSubmit,
@@ -3725,6 +3729,7 @@ function AppChat({
     return (
       <>
         <AiAcknowledgementNote />
+        <AgentPausedNotice paused={app?.agent?.paused} className="mb-3" />
         <ChatInput
           {...commonProps}
           // `@agent`: hand the chat over to the agent, with what was typed as its task.
@@ -3800,6 +3805,7 @@ function AppChat({
       <div className="min-h-full flex items-center justify-center p-4">
         <div className="w-full max-w-2xl">
           <AiFirstTurnNotice app={app} />
+          <AgentPausedNotice paused={app?.agent?.paused} className="my-3" />
           <ChatStartForm
             app={app}
             localizedVariables={localizedVariables}
@@ -3821,9 +3827,10 @@ function AppChat({
             onAttachmentProcessingChange={fileUploadHandler.setAttachmentProcessing}
             onSubmit={handleStartFormSubmit}
             canSubmit={
-              startFormMessage.trim() !== '' ||
-              fileUploadHandler.selectedFile !== null ||
-              app?.allowEmptyContent === true
+              !agentPaused &&
+              (startFormMessage.trim() !== '' ||
+                fileUploadHandler.selectedFile !== null ||
+                app?.allowEmptyContent === true)
             }
             isProcessing={(compareModeActive ? compareIsProcessing : processing) || isTranscribing}
             welcomeMessage={welcomeMessage}

@@ -114,6 +114,16 @@ function claimsOf(workerId, { pause } = {}) {
   });
 }
 
+/** An agent store with one paused agent. */
+const PAUSED_AGENT = 'agt_0123456789abcdef0123456789abcdef';
+const pausedAgents = {
+  isAvailable: () => true,
+  get: async id =>
+    id === PAUSED_AGENT
+      ? { id, pause: { pausedAt: '2026-12-15T07:00:00.000Z', reason: 'x' } }
+      : null
+};
+
 function source(overrides = {}) {
   return new ReportWakeSource({
     queue: overrides.queue || queue,
@@ -122,6 +132,7 @@ function source(overrides = {}) {
     executor: () => executor,
     wakes: overrides.wakes || new WakeCounter({ now: () => clock }),
     configured: () => true,
+    agents: overrides.agents,
     platform: () => overrides.platform || PLATFORM
   });
 }
@@ -291,6 +302,17 @@ describe('reports that cannot wake their chat', () => {
     assert.equal(entry.state, 'cancelled');
     assert.equal(entry.claim.reason, 'WAKE_GENERATION_LIMIT');
     assert.equal((await claims.state(chat.id)).busy, false);
+  });
+
+  it('wake nothing while the agent of the chat is paused', async () => {
+    const chat = parentChat();
+    await report(chat, 1);
+    chats.set(chat.id, { ...chat, appId: PAUSED_AGENT });
+    await source({ agents: pausedAgents }).runDue({ now: clock });
+    assert.equal(executor.submits.length, 0);
+    const [entry] = await queue.entries(chat.id);
+    assert.equal(entry.state, 'cancelled');
+    assert.equal(entry.claim.reason, 'AGENT_PAUSED');
   });
 
   it('end cancelled when the chat is gone', async () => {

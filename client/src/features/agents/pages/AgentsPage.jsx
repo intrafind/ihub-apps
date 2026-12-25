@@ -126,6 +126,15 @@ export default function AgentsPage() {
               </>
             )}
           </p>
+          {agent.paused && (
+            <p
+              className="mt-2 inline-flex items-center gap-1 rounded-full bg-warning-subtle text-warning px-2 py-0.5 text-xs font-medium"
+              data-testid="agent-paused-badge"
+            >
+              <Icon name="pause" size="xs" />
+              {t('agents.paused.badge')}
+            </p>
+          )}
           {agent.suspended && (
             <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-subtle text-fg-tertiary px-2 py-0.5 text-xs font-medium">
               <Icon name="pause" size="xs" />

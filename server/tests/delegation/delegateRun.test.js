@@ -48,6 +48,7 @@ import {
   unbindStreamRun
 } from '../../services/loop/RunStream.js';
 import interactionService from '../../services/loop/InteractionService.js';
+import { getAgentRepository } from '../../services/agents/AgentRepository.js';
 
 const TASK = 'Look up the record claims-2024 and report what it says about open claims.';
 const REPORT = [
@@ -153,6 +154,32 @@ describe('a blocking sub-agent', () => {
     assert.equal(artifacts.length, 1);
     assert.equal(artifacts[0].mimeType, 'text/markdown');
     assert.match(result, new RegExp(`report="${artifacts[0].id}"`));
+  });
+
+  it('is refused as the result of the call while its agent is paused', async t => {
+    const model = env.script(t, []);
+    const agents = getAgentRepository();
+    const agent = await agents.create({
+      owner: user,
+      content: { name: 'Paused', goal: 'Look things up' }
+    });
+    const features = env.configCache.getFeatures();
+    env.configCache.setCacheEntry('config/features.json', { ...features, agents: true });
+    t.after(() => env.configCache.setCacheEntry('config/features.json', features));
+    const parent = await parentTurn();
+    const run = withToolGrant(
+      createRunContext({
+        principal: { ...user, permissions: { ...user.permissions, agents: true } },
+        agentId: agent.id
+      }),
+      ['lookup', 'delegate'],
+      { runId: parent.runId }
+    );
+    await agents.setPause(agent.id, { reason: 'Wrong answers' }, { actor: user });
+    const result = await callDelegate({ ...parent, run });
+    assert.equal(result.code, 'AGENT_PAUSED');
+    assert.match(result.error, /Wrong answers/);
+    assert.equal(model.requests.length, 0);
   });
 
   it('stores a complete report for a child that failed', async t => {

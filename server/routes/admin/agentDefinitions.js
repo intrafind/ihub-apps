@@ -20,6 +20,8 @@
  * | `GET /api/admin/agents/{agentId}` | the agent, with what goes when it is deleted (`counts`) |
  * | `PATCH /api/admin/agents/{agentId}` | the agent after the change |
  * | `DELETE /api/admin/agents/{agentId}` | 204 |
+ * | `POST /api/admin/agents/{agentId}/_pause` | 204; `{ reason, stopRunningRuns }`: the agent starts nothing |
+ * | `POST /api/admin/agents/{agentId}/_resume` | 204 |
  * | `GET /api/admin/agents/{agentId}/versions` | `{ items, nextCursor }`, newest first |
  *
  * Only an admin (`adminAccess`) sets `identity` (the agent's scheduled runs
@@ -62,6 +64,9 @@ import {
 } from '../../services/agents/AgentRepository.js';
 import { currentAgentSettings } from '../../services/agents/agentSettings.js';
 import { agentView } from '../../services/agents/agentView.js';
+import { MAX_PAUSE_REASON_CHARS, adminPauseView } from '../../services/agents/agentPause.js';
+import { agentKindOf } from '../../services/agents/runAgent.js';
+import { stopRunsOfAgent } from './runs.js';
 import { getAgentChatIndex } from '../../services/agents/agentChats.js';
 import { deleteAgentChat, deleteAgentWithData } from '../../services/agents/agentDeletion.js';
 import { USER_SETTABLE_FIELDS } from '../../services/agents/agentUserSettings.js';
@@ -175,6 +180,35 @@ async function loadProvided(req, repo) {
   const agent = await repo.get(agentId);
   if (!isProvidedAgent(agent)) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
   return agent;
+}
+
+/** The agent a caller may pause: any agent for an admin, a provided one for a publisher. */
+async function loadPausable(req, repo) {
+  if (!isAdmin(req.user)) return loadProvided(req, repo);
+  const { agentId } = req.params;
+  const agent = isAgentId(agentId) ? await repo.get(agentId) : null;
+  if (!agent) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+  return agent;
+}
+
+/** The body of a pause. */
+const pauseSchema = z
+  .object({
+    reason: z.string().trim().min(1).max(MAX_PAUSE_REASON_CHARS),
+    stopRunningRuns: z.boolean().default(false)
+  })
+  .strict();
+
+/** A pause or its end in the audit log, for an agent of any kind; no name, as it may be private. */
+function auditPauseChange(req, event, agent, details) {
+  logAudit({
+    req,
+    action: 'update',
+    resource: 'agent',
+    resourceId: agent.id,
+    summary: `${event} agent ${agent.id}`,
+    details: { event, kind: agentKindOf(agent), ...details }
+  });
 }
 
 function refuse(path, message) {
@@ -404,7 +438,8 @@ function providedView(agent) {
     },
     userSettableFields: [...(agent.userSettableFields || [])],
     unattendedConsent: consentView(agent),
-    createdBy: agent.createdBy || null
+    createdBy: agent.createdBy || null,
+    paused: adminPauseView(agent)
   };
 }
 
@@ -708,6 +743,64 @@ export default function registerAdminAgentDefinitionRoutes(app) {
     audit(req, 'delete', agent);
     res.status(204).end();
   });
+
+  /**
+   * @swagger
+   * /api/admin/agents/{agentId}/_pause:
+   *   post:
+   *     summary: Pause one agent
+   *     description: |
+   *       Body: `reason` (1 to 500 characters, shown to the people who use the agent) and
+   *       `stopRunningRuns` (default false: runs that work already finish). A paused agent starts
+   *       nothing: no message, scheduled run, webhook call, follow-up or sub-agent; each is refused
+   *       with `AGENT_PAUSED` (409). An administrator pauses every agent, a publisher
+   *       (`publishAgents`) the provided ones; only an administrator stops runs. A new or restored
+   *       version stays paused. A pause of a paused agent replaces its reason. Answers 204.
+   *     tags:
+   *       - Admin - Agents
+   * /api/admin/agents/{agentId}/_resume:
+   *   post:
+   *     summary: Resume a paused agent
+   *     description: >-
+   *       The agent starts runs again. What it missed while it was paused is not made up for. Answers 204, also for an agent that is not paused.
+   *     tags:
+   *       - Admin - Agents
+   */
+  app.post(
+    buildServerPath(`${base}/:agentId/_pause`),
+    ...gate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const agent = await loadPausable(req, repo);
+      const { reason, stopRunningRuns } = pauseSchema.parse(req.body || {});
+      if (stopRunningRuns && !isAdmin(req.user)) {
+        throw new ServiceError('FORBIDDEN', 'Only an administrator stops the runs of an agent');
+      }
+      const result = await repo.setPause(agent.id, { reason }, { actor: actorOf(req.user) });
+      if (!result) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+      // On record before the runs are stopped: the agent is paused whatever comes of them.
+      auditPauseChange(req, 'pause', result.agent, { reason, stopRunningRuns });
+      if (stopRunningRuns) {
+        await stopRunsOfAgent(req, agent.id, { via: 'POST /api/admin/agents/:agentId/_pause' });
+      }
+      res.status(204).end();
+    }
+  );
+
+  app.post(
+    buildServerPath(`${base}/:agentId/_resume`),
+    ...gate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const agent = await loadPausable(req, repo);
+      const result = await repo.setPause(agent.id, null);
+      if (!result) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+      if (result.before) auditPauseChange(req, 'resume', result.agent);
+      res.status(204).end();
+    }
+  );
 
   /**
    * @swagger

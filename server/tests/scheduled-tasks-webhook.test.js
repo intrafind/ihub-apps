@@ -744,6 +744,51 @@ describe('task webhooks: a call', () => {
     await cleanup(admin);
   });
 
+  it('refuses a call while the agent is paused, and takes the same call once it is resumed', async () => {
+    const { task, webhook, secret, agent } = await webhookTask();
+    const headers = signed(secret, '{}');
+    await getAgentRepository().setPause(agent.id, { reason: 'Internal reason' }, { actor: ida() });
+    const error = await refusal(call(task, webhook, headers, '{}'));
+    assert.equal(error.code, 'AGENT_PAUSED');
+    assert.equal(error.status, 409);
+    assert.doesNotMatch(
+      error.message,
+      /Internal reason/,
+      'another system does not read the reason'
+    );
+    assert.equal((await runsOf(task)).length, 0);
+    await getAgentRepository().setPause(agent.id, null);
+    assert.equal((await call(task, webhook, headers, '{}')).outcome, 'accepted');
+    await settle(task);
+  });
+
+  it('does not call the agent paused when it could not be read', async () => {
+    const { admin, task, webhook, secret } = await webhookTask();
+    const repository = getAgentRepository();
+    const read = repository.get;
+    let reads = 0;
+    // The first read finds its identity, the second one looks for a pause.
+    repository.get = async function (...args) {
+      reads += 1;
+      if (reads === 2) throw new Error('store unavailable');
+      return read.apply(this, args);
+    };
+    try {
+      const error = await refusal(call(task, webhook, signed(secret, '{}'), '{}'));
+      assert.equal(error.code, 'AGENTS_UNAVAILABLE');
+      assert.equal(error.status, 503);
+      assert.doesNotMatch(error.message, /paused/);
+      assert.equal(
+        error.webhookOutcome,
+        undefined,
+        'not counted as a webhook that is switched off'
+      );
+    } finally {
+      delete repository.get;
+    }
+    await cleanup(admin);
+  });
+
   it('refuses a call once the agent has no identity of its own', async () => {
     const { admin, agent, task, webhook, secret } = await webhookTask();
     await getAgentRepository().setIdentity(agent.id, { identity: null, chatAccess: null });

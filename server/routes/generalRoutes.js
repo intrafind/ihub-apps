@@ -24,6 +24,7 @@ import {
   readUserAppFor,
   resolveAppForChat
 } from '../services/userApps/resolveApp.js';
+import { pauseView } from '../services/agents/agentPause.js';
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import { getContentsPath } from '../utils/contentsPath.js';
 
@@ -470,13 +471,16 @@ export default function registerGeneralRoutes(app, { getLocalizedError }) {
       res.setHeader('Cache-Control', 'no-store');
       const { system: _system, ...body } = found.app;
       const availability = await describeWebSearchAvailability(body, req.user);
+      const paused = pauseView(found.agent.record);
       return res.json({
         ...body,
         agent: {
           id: found.agent.record.id,
           version: found.agent.version,
           // A fixed agent follows its workflow: the chat offers no "Work until done".
-          mode: found.agent.record.content?.mode === 'fixed' ? 'fixed' : 'free'
+          mode: found.agent.record.content?.mode === 'fixed' ? 'fixed' : 'free',
+          // Paused by an administrator: the chat shows why and takes no message.
+          ...(paused ? { paused } : {})
         },
         ...(availability ? { websearchAvailability: availability } : {})
       });

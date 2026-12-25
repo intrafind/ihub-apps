@@ -24,7 +24,8 @@ import { getLocalizedContent } from '../../../utils/localizeContent';
  */
 export function handoffTargets(agents) {
   return (agents || []).filter(
-    agent => agent.access !== 'chatAccess' && !agent.suspended && agent.mode !== 'fixed'
+    agent =>
+      agent.access !== 'chatAccess' && !agent.suspended && !agent.paused && agent.mode !== 'fixed'
   );
 }
 

@@ -11626,7 +11626,29 @@
         "confirm": "Delete agent"
       },
       "ownIdentity_one": "Runs as its own identity · 1 reader",
-      "ownIdentity_other": "Runs as its own identity · {{count}} readers"
+      "ownIdentity_other": "Runs as its own identity · {{count}} readers",
+      "paused": "Paused",
+      "pausedBy": "Paused by {{name}} on {{when}}: {{reason}}",
+      "pausedOn": "Paused on {{when}}: {{reason}}",
+      "pause": {
+        "action": "Pause",
+        "named": "Pause {{name}}",
+        "title": "Pause the agent \"{{name}}\"?",
+        "text": "A paused agent starts nothing: no chat message, scheduled task, webhook call or sub-agent. Its chats, memory and tasks stay.",
+        "reason": "Reason",
+        "reasonHelp": "Everyone who uses the agent reads this.",
+        "stopRuns": "Also stop what it is doing now",
+        "stopRunsHelp": "Without this, work that has started goes on to its end.",
+        "confirm": "Pause agent",
+        "failed": "The agent could not be paused."
+      },
+      "resume": {
+        "action": "Resume",
+        "named": "Resume {{name}}",
+        "title": "Resume the agent \"{{name}}\"?",
+        "text": "People can chat with it again, and its scheduled tasks run at their next time. What it missed meanwhile is not made up for.",
+        "confirm": "Resume agent"
+      }
     },
     "agentEditor": {
       "newTitle": "Provide an agent",
@@ -15708,6 +15730,7 @@
       "task_name": "the name of the task"
     },
     "reasons": {
+      "AGENT_PAUSED": "The agent of this task is paused",
       "ABORTED": "The run was stopped",
       "APP_NOT_ACCESSIBLE": "You no longer have access to the app of this task",
       "APP_NOT_AVAILABLE": "The app of this task no longer exists or is disabled",
@@ -17469,6 +17492,7 @@
     "AGENT_NOT_FOUND": "This agent does not exist, or you cannot open it.",
     "GOAL_NOT_AVAILABLE": "This chat cannot work until done: it must be a chat with an agent, have a message, and the feature must be on.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "An agent with a fixed procedure starts its workflow only from a new message.",
+    "AGENT_PAUSED": "This agent is paused by an administrator. It starts nothing until it is resumed.",
     "AGENT_LIMIT_REACHED": "You have as many agents as you may have ({{limit}}). Delete one to create another.",
     "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later.",
     "AGENT_SHARING_NOT_ALLOWED": "You cannot share this agent. Ask your administrator for the permission Share agents.",
@@ -19053,6 +19077,11 @@
         "goal": "Carry out the tasks I give you from start to finish and end with a usable result.",
         "instructions": "Work like this:\n\n1. Read the task and decide what a finished result looks like. If something you need is missing and you cannot find it yourself, ask once, briefly.\n2. For a task of more than one step, write a plan first: a few clear steps, each with what it delivers.\n3. Carry out the plan step by step. Use web search, uploaded files and your projects when they help, and say where a fact comes from.\n4. Check the result against the task before you finish. Fix what is missing.\n5. End with the result itself, not a description of what you did. When the task cannot be done, say why and what would make it possible.\n\nNever claim to have done something you could not do, such as booking, sending or buying."
       }
+    },
+    "paused": {
+      "badge": "Paused",
+      "title": "This agent is paused",
+      "text": "An administrator paused it on {{when}}. It starts nothing until it is resumed."
     }
   },
   "plan": {

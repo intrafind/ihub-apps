@@ -46,6 +46,7 @@
  * @module services/delegation/childRun
  */
 
+import { pauseRefusalOf } from '../agents/agentPause.js';
 import configCache from '../../configCache.js';
 import logger from '../../utils/logger.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
@@ -386,6 +387,9 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
       `The task is too short. Describe in at least ${MIN_TASK_CHARS} characters what the sub-agent should find out and what it should report.`
     );
   }
+  // The run goes on without a sub-agent once its agent is paused.
+  const paused = await pauseRefusalOf(run.agentId);
+  if (paused) return refusal(paused.code, `${paused.message}. Do the task yourself.`);
   const normalized = normalizedTask(task);
   if (entry.tasks.has(normalized)) {
     return refusal(
