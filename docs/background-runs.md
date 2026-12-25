@@ -281,6 +281,8 @@ A workflow run or a sub-agent has no server process of its own, so its panel lea
 **Stop run…** (on a row or in the panel) asks first, with whom the run runs as, and then stops it as
 described under [Stop](#stop). A run that has ended offers no stop.
 
+A sub-agent has no **Stop run…**: it stops with the run that started it, which its details name.
+
 The **Unattended runs** card at the top shows whether unattended runs are paused, since when, and
 how much of the drain time is left. **Pause unattended runs…** takes the drain time in minutes
 (default 15, 0 to 1440) and asks first; **Resume unattended runs…** asks too. The card shows the
