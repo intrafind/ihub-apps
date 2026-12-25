@@ -19,6 +19,17 @@ export const BUILTIN_KINDS = Object.freeze([
   'iban',
   'creditCard',
   'deTaxId',
+  'deSocialSecurity',
+  'deHealthInsurance',
+  'deVatId',
+  'deIdCard',
+  'deTaxNumber',
+  'deLicensePlate',
+  'deCommercialRegister',
+  'dePostalCode',
+  'ipAddress',
+  'macAddress',
+  'cryptoWallet',
   'providerKey',
   'privateKey'
 ]);

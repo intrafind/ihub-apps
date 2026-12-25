@@ -1337,3 +1337,15 @@ When a long answer fills the model's context, iHub condenses older search and to
 Incognito chats keep no notes or results for later messages. Their messages are stored only until the chat is deleted or its retention ends.
 
 **Learn more:** [Agent loop → Findings digest](../../agent-loop.md)
+
+## Guardrails Find More Personal Numbers and Addresses
+
+**For:** admins · **Available:** with a guardrail that uses built-in patterns
+
+Guardrails can now find more kinds of personal data: German social security numbers, health insurance numbers, VAT IDs, ID card and passport numbers, tax numbers, number plates, commercial register numbers and postal codes, and also IP addresses, MAC addresses and Bitcoin addresses. Numbers with a check digit count only when it is right. Numbers without one, such as postal codes, count only right after a word that names them.
+
+Each built-in pattern now shows its rule, and you can copy it as a pattern of your own to change it.
+
+New installations have most of them in the **Personal data** guardrail. In an existing guardrail, open it under **Admin → Platform → Guardrails** and tick the new patterns.
+
+**Learn more:** [Built-in patterns](../../guardrails.md#built-in-patterns)
