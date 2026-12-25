@@ -88,12 +88,12 @@ export function sectionOf(
     if (LOG_ENTRIES.has(entry)) return 'logs';
     return CONFIGURATION_ENTRIES.has(entry) ? 'configuration' : 'content';
   }
-  const [top, second] = relativePath.split('/');
+  const [top, ...below] = relativePath.split('/');
   if (top.startsWith('.')) return CONFIGURATION_DOTFILES.test(top) ? 'configuration' : 'keys';
   // The look of the platform is configuration; anything else uploaded is somebody's file.
-  if (top === 'uploads' && second !== undefined && second !== 'assets') return 'content';
+  if (top === 'uploads' && below.length > 0 && below[0] !== 'assets') return 'content';
   // What agents remember about people, next to the agent profiles an admin writes.
-  if (top === 'agents' && second !== undefined && second !== 'profiles') return 'content';
+  if (top === 'agents' && below.length > 0 && below[0] !== 'profiles') return 'content';
   return 'configuration';
 }
 

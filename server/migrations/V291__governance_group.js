@@ -32,7 +32,7 @@ async function usersFileOf(ctx) {
   const platform = await ctx.readJson('config/platform.json');
   const configured = platform?.localAuth?.usersFile;
   if (typeof configured !== 'string' || configured.trim() === '') return fallback;
-  const normalized = configured.replace(/\\/g, '/').replace(/^\.\//, '');
+  const normalized = configured.replaceAll('\\', '/').replace(/^\.\//, '');
   if (normalized.startsWith('contents/')) return normalized.slice('contents/'.length);
   if (normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) return null;
   return normalized;

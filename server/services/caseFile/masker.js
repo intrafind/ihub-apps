@@ -109,7 +109,9 @@ function withoutCodes(source) {
   let text = source;
   for (let level = 0; level <= MAX_JSON_LEVELS; level += 1) {
     const decoded = text
-      .replace(/(?<!\\)\\+u([0-9a-f]{4})/giu, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+      .replace(/(?<!\\)\\+u([0-9a-f]{4})/giu, (_, hex) =>
+        String.fromCharCode(Number.parseInt(hex, 16))
+      )
       .replace(/(?<!\\)\\+\//gu, '/');
     if (decoded === text) return text;
     text = decoded;

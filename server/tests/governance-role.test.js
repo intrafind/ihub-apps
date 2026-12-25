@@ -117,7 +117,8 @@ describe('the password of a member', () => {
   });
 
   it('of anybody else is set by every admin', () => {
-    assertMaySetPassword({ id: 'root', isAdmin: true }, 'bob', { internalGroups: ['users'] });
-    assertMaySetPassword({ id: 'root', isAdmin: true }, 'bob', {});
+    const root = { id: 'root', isAdmin: true };
+    assert.doesNotThrow(() => assertMaySetPassword(root, 'bob', { internalGroups: ['users'] }));
+    assert.doesNotThrow(() => assertMaySetPassword(root, 'bob', {}));
   });
 });
