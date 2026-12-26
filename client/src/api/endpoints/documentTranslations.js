@@ -4,7 +4,7 @@
 import { saveBlobAs } from '../../utils/externalNavigation';
 import { apiClient } from '../client';
 
-const PATH = '/document-translations';
+const PATH = '/services/documents/translations';
 const of = (id, rest = '') => `${PATH}/${encodeURIComponent(id)}${rest}`;
 /** Reading a large file, and writing it again before a download, takes its time. */
 const FILE_TIMEOUT_MS = 180_000;

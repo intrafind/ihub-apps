@@ -78,10 +78,10 @@ async function publish(request, enabled) {
 
 /** Remove what an earlier look translated. */
 async function removeTranslations(request) {
-  const list = await request.get('/api/document-translations');
+  const list = await request.get('/api/services/documents/translations');
   if (!list.ok()) return;
   for (const { id } of (await list.json()).items) {
-    await request.delete(`/api/document-translations/${id}`);
+    await request.delete(`/api/services/documents/translations/${id}`);
   }
 }
 

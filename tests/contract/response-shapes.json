@@ -6311,32 +6311,6 @@
       "pinned": "null"
     }
   },
-  "GET /api/document-translations": {
-    "status": 403,
-    "shape": {
-      "code": "string",
-      "detail": "string",
-      "requestId": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
-    }
-  },
-  "GET /api/document-translations/:id": {
-    "skipped": "its parent list has no entry in the seed"
-  },
-  "GET /api/document-translations/:id/preview": {
-    "skipped": "its parent list has no entry in the seed"
-  },
-  "GET /api/document-translations/:id/result": {
-    "skipped": "its parent list has no entry in the seed"
-  },
-  "GET /api/document-translations/:id/segments": {
-    "skipped": "its parent list has no entry in the seed"
-  },
-  "GET /api/document-translations/:id/sheets/:part": {
-    "skipped": "its parent list has no entry in the seed"
-  },
   "GET /api/eu-ai-act/acknowledgements/me": {
     "status": 200,
     "shape": {
@@ -7617,6 +7591,32 @@
       "items": [],
       "nextCursor": "null"
     }
+  },
+  "GET /api/services/documents/translations": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/services/documents/translations/:id": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/translations/:id/preview": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/translations/:id/result": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/translations/:id/segments": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/translations/:id/sheets/:part": {
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/setup/status": {
     "status": 200,
