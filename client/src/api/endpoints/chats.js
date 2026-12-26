@@ -111,7 +111,8 @@ export const fetchChatArtifactAsPptx = async (chatId, artifactId) => {
 
   const response = await apiClient.get(
     `/chats/${encodeURIComponent(chatId)}/artifacts/${encodeURIComponent(artifactId)}`,
-    { responseType: 'blob', params: { format: 'pptx' } }
+    // The server ends a conversion that takes too long; the client's own limit would repeat it.
+    { responseType: 'blob', params: { format: 'pptx' }, timeout: 0 }
   );
   return response.data;
 };

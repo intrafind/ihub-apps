@@ -65,7 +65,7 @@ export const isWebDeck = artifact => artifact?.mimeType === WEB_SLIDES_MEDIA_TYP
 
 /**
  * The name a file is saved under: its last path segment (`src/index.js` →
- * `index.js`). A web deck is saved as a web page (`downloadableArtifactBlob`).
+ * `index.js`).
  *
  * @param {unknown} name
  * @returns {string}
@@ -74,7 +74,19 @@ export function saveName(name) {
   const base = String(name || '')
     .split('/')
     .pop();
-  return base ? base.replace(/\.slides$/i, '.html') : 'file';
+  return base || 'file';
+}
+
+/**
+ * The name an artifact is saved under. A web deck is saved as a web page
+ * (`savedArtifactBlob`).
+ *
+ * @param {Object} artifact
+ * @returns {string}
+ */
+export function savedArtifactName(artifact) {
+  const name = saveName(artifactDisplayName(artifact));
+  return isWebDeck(artifact) ? `${name.replace(/\.slides$/i, '')}.html` : name;
 }
 
 const PPTX_MEDIA_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';

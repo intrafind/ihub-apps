@@ -162,6 +162,7 @@ export function webDeckOf(text) {
   const slides = args.slides
     .filter(slide => slide && typeof slide === 'object')
     .map(slide => ({ ...slide, reveal: (slide.reveal ?? args.reveal) === true }));
+  if (!slides.length) return null;
   return {
     web: true,
     title: typeof args.title === 'string' ? args.title : '',

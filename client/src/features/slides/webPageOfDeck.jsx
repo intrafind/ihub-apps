@@ -87,6 +87,8 @@ body { min-height: 100vh; }
 #bar button:focus-visible { outline: 2px solid #fff; }
 #notes { position: fixed; inset: auto 0 3rem 0; max-height: 30vh; overflow: auto; white-space: pre-line; background: rgba(0,0,0,0.85); padding: 1rem 10vw; font-size: 0.95rem; }
 #notes:empty { display: none; }
+${SHOW_CSS}
+/* After the rules above, so that a page printed in the middle of a slide shows all of it. */
 @media print {
   @page { size: 13.333in 7.5in; margin: 0; }
   #bar, #notes { display: none; }
@@ -94,7 +96,7 @@ body { min-height: 100vh; }
   .page { display: block; width: 100%; break-after: page; }
   [data-part-hidden] { opacity: 1 !important; visibility: visible !important; }
 }
-${SHOW_CSS}`;
+`;
 
 /** The page's presenter: plain JavaScript, written into the page as it stands. */
 const PRESENTER = `

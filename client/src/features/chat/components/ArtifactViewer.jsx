@@ -7,7 +7,7 @@ import Icon from '../../../shared/components/Icon';
 import { GHOST_BUTTON } from '../../../shared/utils/buttonTokens';
 import { saveBlobAs } from '../../../utils/externalNavigation';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
-import { downloadableArtifactBlob, libraryKitOf } from '../utils/artifactLibraryKit';
+import { libraryKitOf, savedArtifactBlob } from '../utils/artifactLibraryKit';
 import PaneHeader from '../../workspace/components/PaneHeader';
 import SelectionScope from '../../workspace/components/SelectionScope';
 import ArtifactPreview from './ArtifactPreview';
@@ -19,7 +19,8 @@ import {
   isTextArtifact,
   isWebDeck,
   previewTypeOf,
-  saveName
+  saveName,
+  savedArtifactName
 } from '../utils/artifactFiles';
 import { writeClipboardText } from '../../../shared/utils/clipboard';
 
@@ -152,11 +153,11 @@ export default function ArtifactViewer({
 
   const readText = async () => (await getBlob(artifact)).text();
   // What leaves as a file: an HTML artifact with its library-kit libraries inlined.
-  const savedBlob = async () => downloadableArtifactBlob(await getBlob(artifact), name, kit);
+  const savedBlob = async () => savedArtifactBlob(await getBlob(artifact), artifact, kit);
 
   const download = async () => {
     try {
-      if (!saveBlobAs(await savedBlob(), saveName(name))) throw new Error('save');
+      if (!saveBlobAs(await savedBlob(), savedArtifactName(artifact))) throw new Error('save');
     } catch {
       say('error', t('chatArtifacts.downloadFailed', 'The download failed. Please try again.'));
     }
@@ -198,7 +199,7 @@ export default function ArtifactViewer({
   const exportAs = async format => {
     try {
       if (type === 'html' && format === 'html') {
-        if (!saveBlobAs(await savedBlob(), saveName(name))) throw new Error('save');
+        if (!saveBlobAs(await savedBlob(), savedArtifactName(artifact))) throw new Error('save');
         return;
       }
       const text = await readText();

@@ -115,7 +115,9 @@ async function webDeckToEdit(params) {
       'invalid'
     );
   }
-  return { name, args: deck.args };
+  // The template the deck was laid out on, also when it was only the default at that time.
+  const args = deck.template ? { ...deck.args, template: deck.template } : deck.args;
+  return { name, args };
 }
 
 /**

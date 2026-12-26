@@ -131,6 +131,26 @@ describe('edit_web_slides', () => {
     assert.equal(deck.language, 'en-US');
   });
 
+  it('keeps the template the deck was made on when another one becomes the default', async () => {
+    const { deleteTemplate, saveTemplate } =
+      await import('../services/documents/templates/DocumentTemplateService.js');
+    const template = id => ({ id, name: { en: id }, enabled: true, default: true });
+    await saveTemplate('first', template('first'), { create: true });
+    try {
+      assert.equal((await create()).template, 'first');
+      await saveTemplate('second', template('second'), { create: true });
+      const result = await runEditWebSlides({
+        filename: 'library-2027.slides',
+        set: { footer: 'x' },
+        ...trusted
+      });
+      assert.equal(result.template, 'first', result.error);
+    } finally {
+      await deleteTemplate('first');
+      await deleteTemplate('second');
+    }
+  });
+
   it('refuses an edit that changes nothing, or a file that is no web deck', async () => {
     await create();
     const same = await runEditWebSlides({

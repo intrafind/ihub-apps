@@ -39,14 +39,20 @@ export const SHOW_CSS = `
  */
 export function showParts(root, step) {
   let count = 0;
+  let arrows = [];
   if (!root) return count;
   root.querySelectorAll('[data-reveal], [data-reveal-with]').forEach(element => {
     // A part inside another one appears with it.
     if (element.parentElement.closest('[data-reveal]')) return;
     let place = count;
-    if (element.hasAttribute('data-reveal')) count += 1;
-    else if (element.getAttribute('data-reveal-with') === 'previous') place = count - 1;
+    if (element.hasAttribute('data-reveal')) {
+      count += 1;
+      arrows = [];
+    } else if (element.getAttribute('data-reveal-with') === 'previous') place = count - 1;
+    else arrows.push(element);
     element.toggleAttribute('data-part-hidden', place >= step);
   });
+  // An arrow no part comes after belongs to the part before it.
+  arrows.forEach(arrow => arrow.toggleAttribute('data-part-hidden', count - 1 >= step));
   return count;
 }

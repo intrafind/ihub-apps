@@ -18,9 +18,9 @@ import { SLIDE_CLASSES, pageOfDeck } from '../../../client/src/features/slides/w
 import {
   artifactBadge,
   previewTypeOf,
-  saveName
+  savedArtifactName
 } from '../../../client/src/features/chat/utils/artifactFiles';
-import { downloadableArtifactBlob } from '../../../client/src/features/chat/utils/artifactLibraryKit';
+import { savedArtifactBlob } from '../../../client/src/features/chat/utils/artifactLibraryKit';
 import { canUseArtifactInApp } from '../../../client/src/features/chat/utils/useInApp';
 import { canCopyArtifactToProject } from '../../../client/src/features/projects/utils/projectImport';
 import {
@@ -148,9 +148,15 @@ describe('a web deck file', () => {
     };
     expect(previewTypeOf(file)).toBe('slides');
     expect(artifactBadge(file)).toBe('SLIDES');
-    expect(saveName(file.name)).toBe('plan.html');
+    expect(savedArtifactName(file)).toBe('plan.html');
+    // A text file that only has the extension is saved as it is.
+    expect(savedArtifactName({ ...file, mimeType: 'text/plain' })).toBe('plan.slides');
     expect(canUseArtifactInApp(file)).toBe(false);
     expect(canCopyArtifactToProject(file)).toBe(false);
+  });
+
+  it('is no deck without a slide that can be shown', () => {
+    expect(webDeckOf(fileOf([null]))).toBeNull();
   });
 });
 
@@ -184,6 +190,26 @@ describe('presenting a web deck', () => {
     expect(hidden(presenter)).toBe(0);
     press('ArrowLeft');
     expect(hidden(presenter)).toBe(2);
+  });
+
+  it('shows an arrow no part comes after with the part before it', () => {
+    const columns = [{ text: 'A' }, { quote: { text: 'B' } }, { quote: { text: 'C' } }];
+    render(
+      <SlideDeck
+        deck={webDeckOf(
+          fileOf([
+            { title: 'Row', reveal: true, rows: [{ arrows: true, columns }] },
+            { title: 'E' }
+          ])
+        )}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Present' }));
+    const presenter = screen.getByTestId('slide-presenter');
+    expect(hidden(presenter)).toBe(3);
+    press('ArrowRight');
+    expect(hidden(presenter)).toBe(0);
+    expect(within(presenter).getByText('1 / 2')).toBeInTheDocument();
   });
 });
 
@@ -253,7 +279,17 @@ describe('a web deck as a web page', () => {
     const text = fileOf([{ title: 'A' }]);
     const blob = { arrayBuffer: async () => new TextEncoder().encode(text).buffer };
     Object.setPrototypeOf(blob, Blob.prototype);
-    const saved = await downloadableArtifactBlob(blob, 'plan.slides', { enabled: false });
+    const deck = { name: 'plan.slides', mimeType: WEB_SLIDES_MEDIA_TYPE };
+    const saved = await savedArtifactBlob(blob, deck, { enabled: false });
     expect(saved.type).toBe('text/html');
+    const text2 = { name: 'notes.slides', mimeType: 'text/plain' };
+    expect(await savedArtifactBlob(blob, text2, { enabled: false })).toBe(blob);
+  });
+
+  it('prints the parts that were not shown yet', async () => {
+    const html = await pageOfDeck(webDeckOf(fileOf([{ title: 'A' }])));
+    expect(html.indexOf('[data-part-hidden] { opacity: 1')).toBeGreaterThan(
+      html.indexOf('[data-part-hidden] { opacity: 0')
+    );
   });
 });

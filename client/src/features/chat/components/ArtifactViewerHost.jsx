@@ -48,10 +48,10 @@ import {
   blobOfBase64,
   collectOpenableArtifacts,
   isLiveArtifact,
-  saveName,
+  savedArtifactName,
   storedCounterpart
 } from '../utils/artifactFiles';
-import { downloadableArtifactBlob, libraryKitOf } from '../utils/artifactLibraryKit';
+import { libraryKitOf, savedArtifactBlob } from '../utils/artifactLibraryKit';
 import { canCopyArtifactToProject } from '../../projects/utils/projectImport';
 import { canUseArtifactInApp } from '../utils/useInApp';
 import useImageTextRecognition from '../hooks/useImageTextRecognition';
@@ -894,14 +894,10 @@ export default function ArtifactViewerHost({
             prominent: outlook,
             run: () =>
               mailAttach.attach({
-                file: { name: saveName(artifactDisplayName(descriptor)), bytes: descriptor.bytes },
+                file: { name: savedArtifactName(descriptor), bytes: descriptor.bytes },
                 // An HTML file is attached with its library-kit libraries inlined.
                 fetchBlob: async () =>
-                  downloadableArtifactBlob(
-                    await getBlob(descriptor),
-                    artifactDisplayName(descriptor),
-                    libraryKit
-                  )
+                  savedArtifactBlob(await getBlob(descriptor), descriptor, libraryKit)
               })
           }
         : null;
