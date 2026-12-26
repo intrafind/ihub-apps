@@ -28,6 +28,8 @@ export default function OfficePdfPreview({ fileId, getPdf, onFailed, fill = fals
   const { t } = useTranslation();
   const announce = useAnnounce();
   const [state, setState] = useState({ status: 'loading' });
+  // pdf.js still reads the PDF the server sent.
+  const [drawing, setDrawing] = useState(true);
   const failedText = t(
     'chatArtifacts.pdfPreviewFailed',
     'The PDF preview could not be created. Download the file to open it.'
@@ -43,7 +45,8 @@ export default function OfficePdfPreview({ fileId, getPdf, onFailed, fill = fals
   }, []);
   // The server checks only that the bytes start like a PDF; pdf.js may still refuse them.
   const handleViewerState = useCallback(
-    ({ error }) => {
+    ({ loading, error }) => {
+      setDrawing(loading);
       if (error) fail();
     },
     [fail]
@@ -52,6 +55,7 @@ export default function OfficePdfPreview({ fileId, getPdf, onFailed, fill = fals
   useEffect(() => {
     const left = new AbortController();
     setState({ status: 'loading' });
+    setDrawing(true);
     getPdf(fileId, { signal: left.signal })
       .then(blob => blob.arrayBuffer())
       .then(data => {
@@ -68,12 +72,12 @@ export default function OfficePdfPreview({ fileId, getPdf, onFailed, fill = fals
   }, [state.status, failedText, announce]);
 
   const padding = fill ? 'p-4' : '';
-  const loading = (
+  const loadingText = (
     <p className={`text-sm text-fg-muted ${padding}`}>
       {t('chatArtifacts.pdfPreviewLoading', 'Creating the PDF preview…')}
     </p>
   );
-  if (state.status === 'loading') return loading;
+  if (state.status === 'loading') return loadingText;
   if (state.status === 'error') {
     return <p className={`text-sm text-danger ${padding}`}>{failedText}</p>;
   }
@@ -84,7 +88,8 @@ export default function OfficePdfPreview({ fileId, getPdf, onFailed, fill = fals
         fill ? 'min-h-0 flex-1' : 'h-[65vh] overflow-hidden rounded-md border border-line'
       }`}
     >
-      <Suspense fallback={loading}>
+      {drawing && loadingText}
+      <Suspense fallback={null}>
         <PdfPassageViewer
           data={state.data}
           passages={NO_PASSAGES}

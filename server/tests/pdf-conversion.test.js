@@ -464,7 +464,7 @@ describe('PDF conversion against a live local service', () => {
       res.set = res.setHeader;
       const connection = new EventEmitter();
       res.once = connection.once.bind(connection);
-      onResponse(connection);
+      onResponse(connection, res);
       for (const handler of handlers.slice(1)) {
         try {
           await handler(req, res, () => {});
@@ -571,6 +571,33 @@ describe('PDF conversion against a live local service', () => {
       assert.equal((await second).body, null);
       answer.held[0]();
       assert.deepEqual((await first).body, PDF);
+      assert.equal(received.length, 1);
+    });
+
+    it('sends nothing for a waiting file once the integration is off, or the user was gone', async () => {
+      install({ values: { serviceUrl: plainUrl, maxParallel: 1 } });
+      const { chatId, fileId } = await seedFile();
+      const left = await get(
+        '/api/chats/:chatId/files/:fileId',
+        { chatId, fileId },
+        ADA,
+        undefined,
+        (connection, res) => (res.destroyed = true)
+      );
+      assert.equal(left.body, null);
+      assert.equal(received.length, 0);
+
+      answer.held = [];
+      const first = getFile(chatId, fileId);
+      while (received.length < 1) await tick();
+      let connection;
+      const second = getFile(chatId, fileId, ADA, opened => (connection = opened));
+      while (!connection?.listenerCount('close')) await tick();
+      for (let i = 0; i < 5; i += 1) await tick();
+      install({ enabled: false });
+      answer.held[0]();
+      assert.deepEqual((await first).body, PDF);
+      assert.equal((await second).body.code, 'PDF_CONVERSION_UNAVAILABLE');
       assert.equal(received.length, 1);
     });
 

@@ -100,6 +100,22 @@ function conversionError(error, id) {
 }
 
 /**
+ * The installation that converts, resolved with its `convert` action.
+ * @throws {ServiceError} `PDF_CONVERSION_UNAVAILABLE`
+ */
+async function activeConverter() {
+  const id = activeInstallationId();
+  if (!id) throw unavailable('no integration for it is installed and switched on');
+  const resolved = await installedIntegrationService.resolve(id, 'en');
+  if (!resolved?.definition || resolved.incompatible || resolved.blocked) {
+    throw unavailable('its integration cannot run, see Admin → Integrations');
+  }
+  const action = resolved.definition.actions.find(entry => entry.name === CONVERT_ACTION);
+  if (!action) throw unavailable(`its integration has no ${CONVERT_ACTION} action`);
+  return { id, resolved, action };
+}
+
+/**
  * Convert an Office file to PDF.
  *
  * The admin set the service up for the whole installation, so it runs for
@@ -125,16 +141,11 @@ export async function convertToPdf(bytes, file, { user, signal } = {}) {
   if (!mimeType) {
     throw new ServiceError('UNSUPPORTED_MEDIA_TYPE', 'This type of file is not converted to PDF');
   }
-  const id = activeInstallationId();
-  if (!id) throw unavailable('no integration for it is installed and switched on');
-  const resolved = await installedIntegrationService.resolve(id, 'en');
-  if (!resolved?.definition || resolved.incompatible || resolved.blocked) {
-    throw unavailable('its integration cannot run, see Admin → Integrations');
-  }
-  const action = resolved.definition.actions.find(entry => entry.name === CONVERT_ACTION);
-  if (!action) throw unavailable(`its integration has no ${CONVERT_ACTION} action`);
+  const { values } = (await activeConverter()).resolved;
 
   const convert = async () => {
+    // Read again: an admin may have switched it off or moved it while the file waited.
+    const { id, resolved, action } = await activeConverter();
     recordActionEvent(id, CONVERT_ACTION, 'call');
     try {
       const result = await getProtocolAdapter(resolved.definition.protocol.type).run({
@@ -153,7 +164,7 @@ export async function convertToPdf(bytes, file, { user, signal } = {}) {
     }
   };
   return runInConversionSlot(convert, {
-    maxParallel: Number(resolved.values?.maxParallel),
+    maxParallel: Number(values?.maxParallel),
     signal
   });
 }
@@ -184,6 +195,8 @@ export async function sendAsPdf(req, res, file) {
   if (file.mimeType !== 'application/pdf') {
     const gone = new AbortController();
     res.once('close', () => gone.abort());
+    // The user may have left while the file was read from the storage.
+    if (res.destroyed) gone.abort();
     try {
       pdf = await convertToPdf(file.data, file, { user: req.user, signal: gone.signal });
     } catch (error) {

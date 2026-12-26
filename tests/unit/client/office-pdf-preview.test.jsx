@@ -6,12 +6,16 @@ import { act, render, screen } from '@testing-library/react';
 
 jest.mock('../../../client/src/features/documentPreview/components/PdfPassageViewer', () => ({
   __esModule: true,
-  default: function MockPdfPassageViewer({ onStateChange }) {
+  default: function MockPdfPassageViewer({ data, onStateChange }) {
     const { useEffect } = require('react');
+    // An empty buffer stands for a PDF that pdf.js is still reading.
+    const reading = data.byteLength === 0;
     useEffect(() => {
-      onStateChange?.({ loading: false, error: 'Invalid PDF structure' });
-    }, [onStateChange]);
-    return <p>Invalid PDF structure</p>;
+      onStateChange?.(
+        reading ? { loading: true } : { loading: false, error: 'Invalid PDF structure' }
+      );
+    }, [onStateChange, reading]);
+    return <p>{reading ? 'viewer' : 'Invalid PDF structure'}</p>;
   }
 }));
 
@@ -19,6 +23,13 @@ const OfficePdfPreview =
   require('../../../client/src/features/chat/components/OfficePdfPreview').default;
 
 describe('OfficePdfPreview', () => {
+  test('says that it loads until pdf.js has read the PDF', async () => {
+    const getPdf = async () => ({ arrayBuffer: async () => new ArrayBuffer(0) });
+    render(<OfficePdfPreview fileId="a" getPdf={getPdf} />);
+    expect(await screen.findByText('viewer')).toBeInTheDocument();
+    expect(screen.getByText('Creating the PDF preview…')).toBeInTheDocument();
+  });
+
   test('says so itself when pdf.js cannot open the PDF and the caller has nothing else', async () => {
     const getPdf = async () => ({ arrayBuffer: async () => new ArrayBuffer(4) });
     render(<OfficePdfPreview fileId="a" getPdf={getPdf} />);

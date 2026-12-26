@@ -47,7 +47,7 @@ export default function ArtifactPage() {
   );
   const artifact = openable.find(item => item.id === artifactId) || null;
   const getBlob = useCallback(item => fetchChatArtifact(chatId, item.id), [chatId]);
-  const getPdf = useCallback(id => fetchChatArtifactPdf(chatId, id), [chatId]);
+  const getPdf = useCallback((id, options) => fetchChatArtifactPdf(chatId, id, options), [chatId]);
 
   if (state.status === 'loading') {
     return (
