@@ -201,6 +201,19 @@ describe('resolve', () => {
     assert.equal((await service.resolve(user('alice'), 'mail')).ok, true);
     assert.equal((await service.resolve(user('bob'), 'mail')).ok, false);
 
+    const alice = { id: 'alice', groups: ['users'], permissions: { integrations: ['*'] } };
+    const again = await service.reconnect({
+      installationId: 'mail',
+      user: alice,
+      req: fakeRequest({ user: alice }),
+      scopes: ['Mail.Send']
+    });
+    assert.deepEqual(
+      again.authorizationUrl.searchParams.get('scope').split(' ').sort(),
+      asked.sort(),
+      'a reconnect asks for no more than the settings need'
+    );
+
     installed[installed.length - 1] = installation('mail', 'com.intrafind/outlook-mail', {
       ...values,
       tenantId: 'tenant-2'
@@ -441,6 +454,34 @@ describe('review fixes (#3140)', () => {
     const tokens = await forceRefresh();
     assert.equal(tokens.accessToken, 'from-worker-2');
     assert.ok(existsSync(file), 'nothing deleted');
+  });
+
+  it('keeps what a reconnect or a disconnect stored while a refresh was under way', async () => {
+    const file = path.join(tmp, 'googledrive', 'alice__gdrive.json');
+    answer(GoogleDriveService, [
+      {},
+      async () => {
+        await tokenStorage.storeUserTokens(
+          'alice',
+          'googledrive',
+          { accessToken: 'account-b', refreshToken: 'refresh-b', providerId: 'gdrive' },
+          'gdrive'
+        );
+        return { access_token: 'account-a', refresh_token: 'refresh-a' };
+      },
+      async () => {
+        rmSync(file);
+        return { access_token: 'account-b2', refresh_token: 'refresh-b2' };
+      }
+    ]);
+    await connect('gdrive', 'alice');
+    assert.equal((await forceRefresh()).accessToken, 'account-b');
+    assert.equal(
+      (await tokenStorage.getUserTokens('alice', 'googledrive', 'gdrive')).accessToken,
+      'account-b'
+    );
+    assert.equal((await forceRefresh()).reason, 'not_connected');
+    assert.ok(!existsSync(file), 'a disconnected account does not come back');
   });
 
   it('does not send tokens to a server or client they were not issued to on disconnect', async () => {

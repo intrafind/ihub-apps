@@ -127,7 +127,7 @@ function action(method, properties, required = []) {
           ...args,
           installationId: ctx.instance.id,
           user: ctx.user ?? ctx.params?.user,
-          signal: ctx.params?.signal
+          signal: ctx.signal
         });
       } catch (error) {
         return failureResult(error, ctx.instance.id);

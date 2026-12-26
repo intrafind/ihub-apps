@@ -383,6 +383,8 @@ function outlookMailDescriptor(instance) {
     installationId: cfg.id,
     stack: 'outlook-mail',
     kind: 'oauth-user',
+    // A reconnect asks for what the settings need, never for more.
+    fixedScopes: true,
     displayName: 'Outlook Mail',
     enabled: cfg.enabled,
     configured: isOutlookMailConfigured(cfg),
