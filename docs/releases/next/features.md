@@ -1360,9 +1360,9 @@ Incognito chats keep no notes or results for later messages. Their messages are 
 
 **Learn more:** [Agent loop → Findings digest](../../agent-loop.md)
 
-## Read, Sort and Draft Mail in Outlook
+## Read, sort and draft mail in Outlook
 
-**For:** admins · **Available:** after an admin installs it under **Admin → Integrations**
+**For:** admins · **Available:** off by default; install it under **Admin → Integrations**
 
 Apps, agents and workflows can now work with Outlook mail in Microsoft 365. They read and search
 mail, set categories and save answers as drafts. iHub never sends mail: a person sends the draft

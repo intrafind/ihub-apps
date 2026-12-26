@@ -330,6 +330,25 @@ describe('writing', () => {
     expect(sent()[2].body).toEqual({ categories: ['Invoice'] });
   });
 
+  it('keeps a category someone adds meanwhile, and writes in any case on the last try', async () => {
+    const read = (etag, ...categories) => answer(200, { '@odata.etag': etag, categories });
+    httpFetch
+      .mockResolvedValueOnce(read('e1', 'Red'))
+      .mockResolvedValueOnce(answer(412, {}))
+      .mockResolvedValueOnce(read('e2', 'Red', 'Urgent'))
+      .mockResolvedValueOnce(answer(412, {}))
+      .mockResolvedValueOnce(read('e3', 'Red', 'Urgent'))
+      .mockResolvedValueOnce(answer(200, { id: ID, categories: ['Red', 'Urgent', 'Invoice'] }));
+    const result = await run('set_categories', { messageId: ID, categories: ['Invoice'] });
+    expect(result.categories).toEqual(['Red', 'Urgent', 'Invoice']);
+    expect(
+      sent()
+        .filter(({ method }) => method === 'PATCH')
+        .map(({ headers }) => headers['If-Match'])
+    ).toEqual(['e1', 'e2', undefined]);
+    expect(sent()[5].body.categories).toEqual(['Red', 'Urgent', 'Invoice']);
+  });
+
   it('saves a reply above the quoted mail, in the mailbox of the message, and sends nothing', async () => {
     httpFetch
       .mockResolvedValueOnce(
@@ -371,6 +390,33 @@ describe('writing', () => {
       code: 'MAIL_REQUEST_FAILED'
     });
     expect(sent()[2]).toMatchObject({ method: 'DELETE', url: '/me/messages/DRAFT-0000000001' });
+  });
+
+  it('names the draft that could not be removed', async () => {
+    httpFetch
+      .mockResolvedValueOnce(answer(201, { id: 'DRAFT-0000000001', body: {} }))
+      .mockResolvedValue(answer(503, {}));
+    const result = await run('create_reply_draft', { messageId: ID, text: 'Hi' });
+    expect(result.code).toBe('MAIL_REQUEST_FAILED');
+    expect(result.message).toContain('DRAFT-0000000001');
+  });
+
+  it('starts no write after a stop, and cleans up a draft it had begun', async () => {
+    const stop = new AbortController();
+    httpFetch.mockImplementationOnce(async () => {
+      stop.abort();
+      return answer(201, { id: 'DRAFT-0000000001', body: {} });
+    });
+    httpFetch.mockResolvedValue(answer(204));
+    const call = () =>
+      connector.actions.create_reply_draft.run(
+        { messageId: ID, text: 'Hi' },
+        { instance: installed[0], user: USER, params: {}, signal: stop.signal }
+      );
+    expect(await call()).toMatchObject({ error: true, code: 'CANCELLED' });
+    expect(sent().map(({ method }) => method)).toEqual(['POST', 'DELETE']);
+    expect(await call()).toMatchObject({ code: 'CANCELLED' });
+    expect(httpFetch).toHaveBeenCalledTimes(2);
   });
 
   it('saves a new draft and refuses what is no address', async () => {

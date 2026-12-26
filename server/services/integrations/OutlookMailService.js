@@ -45,6 +45,8 @@ const DEFAULT_MESSAGES = 20;
 export const MAX_BODY_CHARS = 50_000;
 const MAX_RECIPIENTS = 50;
 const MAX_CATEGORIES = 25;
+/** How often adding categories reads and writes again when the mail changed in between. */
+const MAX_CATEGORY_TRIES = 3;
 
 /** Well-known folder names Graph takes in a path. */
 export const MAIL_FOLDERS = Object.freeze(['inbox', 'archive', 'sentitems', 'drafts']);
@@ -227,6 +229,9 @@ function graphFailure(status, shared) {
       'The mail was not found; it may have been deleted'
     );
   }
+  if (status === 412) {
+    return new OutlookMailError('MAIL_CHANGED', 'The mail was changed by someone else meanwhile');
+  }
   if (status === 429) {
     return new OutlookMailError('MAIL_BUSY', 'Microsoft asks to wait before the next request');
   }
@@ -292,13 +297,24 @@ class OutlookMailService {
 
   /**
    * One Graph call as the user. A 401 refreshes the token and tries once more.
+   * A stop ends a read at once. A write is not started after a stop, but one
+   * that is on its way is waited for: ended halfway, nobody would know whether
+   * the mailbox has the draft.
    *
    * @returns {Promise<Object|null>} the JSON answer, null without content
    */
-  async _graph(installationId, userId, path, { method = 'GET', body, shared, signal } = {}) {
+  async _graph(
+    installationId,
+    userId,
+    path,
+    { method = 'GET', body, ifMatch, shared, signal } = {}
+  ) {
+    const stopped = () => new OutlookMailError('CANCELLED', 'The call was stopped');
+    const reads = method === 'GET';
     const connections = getIntegrationConnectionService();
     let tokens = await connections.getUserTokens({ installationId, userId });
     for (let attempt = 0; ; attempt += 1) {
+      if (signal?.aborted) throw stopped();
       const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
       let response;
       try {
@@ -308,17 +324,17 @@ class OutlookMailService {
             Authorization: `Bearer ${tokens.accessToken}`,
             Accept: 'application/json',
             // Ids that survive a move to another folder.
-            Prefer:
-              method === 'GET'
-                ? 'IdType="ImmutableId", outlook.body-content-type="text"'
-                : 'IdType="ImmutableId"',
+            Prefer: reads
+              ? 'IdType="ImmutableId", outlook.body-content-type="text"'
+              : 'IdType="ImmutableId"',
+            ...(ifMatch ? { 'If-Match': ifMatch } : {}),
             ...(body ? { 'Content-Type': 'application/json' } : {})
           },
           ...(body ? { body: JSON.stringify(body) } : {}),
-          signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+          signal: signal && reads ? AbortSignal.any([signal, timeout]) : timeout
         });
       } catch {
-        if (signal?.aborted) throw new OutlookMailError('CANCELLED', 'The call was stopped');
+        if (signal?.aborted && reads) throw stopped();
         logger.warn('Outlook mail request got no answer', { component: COMPONENT, installationId });
         throw new OutlookMailError('MAIL_UNREACHABLE', 'Microsoft Graph could not be reached');
       }
@@ -385,7 +401,7 @@ class OutlookMailService {
     return {
       mailbox: wanted,
       call: (path, options = {}) =>
-        this._graph(installationId, userId, `${root}${path}`, { ...options, shared, signal })
+        this._graph(installationId, userId, `${root}${path}`, { signal, ...options, shared })
     };
   }
 
@@ -488,7 +504,11 @@ class OutlookMailService {
     };
   }
 
-  /** Set a message's categories: added to those it has, or in their place. */
+  /**
+   * Set a message's categories: added to those it has, or in their place.
+   * Adding writes only when the message is still the one that was read, so a
+   * category someone sets meanwhile stays. The last try writes in any case.
+   */
   async setCategories({ messageId, categories, replace = false, markAsRead = false, ...where }) {
     const id = messageIdOf(messageId);
     const wanted = [
@@ -500,14 +520,25 @@ class OutlookMailService {
     }
     const { mailbox, call } = await this._open({ ...where, write: true });
     let next = wanted;
-    if (replace !== true) {
-      const current = await call(`/messages/${id}?$select=categories`);
-      next = [...new Set([...(current?.categories || []), ...wanted])];
+    let message;
+    for (let tryNo = 1; ; tryNo += 1) {
+      let ifMatch;
+      if (replace !== true) {
+        const current = await call(`/messages/${id}?$select=categories`);
+        next = [...new Set([...(current?.categories || []), ...wanted])];
+        if (tryNo < MAX_CATEGORY_TRIES) ifMatch = current?.['@odata.etag'];
+      }
+      try {
+        message = await call(`/messages/${id}`, {
+          method: 'PATCH',
+          ifMatch,
+          body: { categories: next, ...(markAsRead === true ? { isRead: true } : {}) }
+        });
+        break;
+      } catch (error) {
+        if (error.code !== 'MAIL_CHANGED' || !ifMatch) throw error;
+      }
     }
-    const message = await call(`/messages/${id}`, {
-      method: 'PATCH',
-      body: { categories: next, ...(markAsRead === true ? { isRead: true } : {}) }
-    });
     return {
       mailbox,
       id: message?.id ?? messageId,
@@ -519,7 +550,8 @@ class OutlookMailService {
   /**
    * Save an answer to a message as a draft in the mailbox of that message.
    * Outlook creates the draft with the quoted mail; the answer goes above it.
-   * When the answer cannot be written, the empty draft is deleted again.
+   * When the answer cannot be written, the empty draft is deleted again, also
+   * after a stop; one that cannot be deleted is named in the failure.
    */
   async createReplyDraft({ messageId, text, replyAll = false, ...where }) {
     const id = messageIdOf(messageId);
@@ -537,7 +569,16 @@ class OutlookMailService {
         body: { body: replyBody(draft.body, answer) }
       });
     } catch (error) {
-      await call(draftPath, { method: 'DELETE' }).catch(() => {});
+      const removed = await call(draftPath, { method: 'DELETE', signal: undefined }).then(
+        () => true,
+        () => false
+      );
+      if (!removed && error instanceof OutlookMailError) {
+        throw new OutlookMailError(
+          error.code,
+          `${error.message}. A reply draft without the answer stayed in the mailbox (draft id ${draft.id}); delete it in Outlook`
+        );
+      }
       throw error;
     }
     return draftResult(mailbox, { ...draft, ...saved });

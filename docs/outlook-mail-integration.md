@@ -20,7 +20,7 @@ open. You decide whether people may use their own mailbox, and which shared mail
 | --- | --- |
 | List mail | Lists the newest messages of a folder, for example only unread ones |
 | Search mail | Searches a whole mailbox |
-| Read a mail | Reads the full text and the names of the attachments, not their content |
+| Read a mail | Reads the text, up to 50,000 characters, and the names of the attachments, not their content. Open a longer mail in Outlook to read the rest |
 | Set categories | Sets the Outlook categories of a message |
 | Save a reply draft | Saves an answer as a draft, with the original mail quoted below |
 | Save a new draft | Saves a new mail as a draft |
@@ -110,7 +110,7 @@ or rejects the answer. iHub saves an approved answer as a draft.
 
 ## Who approves what
 
-- **In a chat**, iHub asks the person before it sets categories or saves a draft. To change this, set **Ask before an action runs** on the installation under **Admin → Integrations**.
+- **In a chat**, iHub asks the person before it sets categories or saves a draft. To change this, set **Ask before an action runs** under **Admin → Integrations → Outlook Mail → Overview**, for all actions or for one.
 - **In a scheduled agent run**, setting categories runs by itself if the installation is set to **Never ask**. Saving a draft always waits for a person, because the run has read mail from outside.
 - **In a workflow**, put an **Ask a person** step before the action that saves the draft. Choose **A text to approve**, so the person can change the answer first. See [A text to approve](workflow-steps.md#a-text-to-approve).
 
