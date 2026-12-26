@@ -10,7 +10,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { resolveSkillText } from '../utils/skillText.js';
+import { includeSkillSections, resolveSkillText } from '../utils/skillText.js';
 import { createTurnSkillLog } from '../services/chat/turnSkillLog.js';
 
 const text = [
@@ -85,5 +85,29 @@ describe('createTurnSkillLog', () => {
     assert.equal(log.has('dashboard'), true);
     assert.equal(log.has('pdf'), false);
     assert.equal(createTurnSkillLog().has('dashboard'), false, 'a new turn starts empty');
+  });
+});
+
+describe('includeSkillSections', () => {
+  const other = '# Deck\n\n## Slides\n\nA slide.\n\n### Deeper\n\nMore.\n\n## Rules\n\nOne rule.\n';
+  const read = async name => (name === 'deck' ? other : null);
+
+  it('puts the named sections of the other skill in place of the comment', async () => {
+    assert.equal(
+      await includeSkillSections(
+        'Mine.\n\n<!-- include-sections deck | Rules | Slides -->\n\nEnd.',
+        read
+      ),
+      'Mine.\n\n## Rules\n\nOne rule.\n\n## Slides\n\nA slide.\n\n### Deeper\n\nMore.\n\nEnd.'
+    );
+    assert.equal(await includeSkillSections('Nothing.', read), 'Nothing.');
+  });
+
+  it('refuses a section or a skill that does not exist', async () => {
+    await assert.rejects(
+      includeSkillSections('<!-- include-sections deck | Gone -->', read),
+      /has no section "Gone"/
+    );
+    await assert.rejects(includeSkillSections('<!-- include-sections none | Slides -->', read));
   });
 });

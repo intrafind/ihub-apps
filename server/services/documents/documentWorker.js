@@ -29,6 +29,10 @@ const RENDERERS = {
     const { renderPptxRestyle } = await import('./pptx/renderPptx.js');
     return renderPptxRestyle(spec, assets);
   },
+  webSlides: async ({ spec, assets }) => {
+    const { renderWebSlides } = await import('./webSlides/renderWebSlides.js');
+    return renderWebSlides(spec, assets);
+  },
   xlsx: async ({ spec, assets }) => {
     const { renderXlsx } = await import('./xlsx/renderXlsx.js');
     return renderXlsx(spec, assets);

@@ -8,19 +8,11 @@ import {
   parseStructured,
   toolFailure
 } from '../documentToolHelpers.js';
-import {
-  applySettings,
-  applyTextEditsToStrings,
-  editableSourceOf,
-  editResultOf,
-  embedSource,
-  textEditsOf,
-  toolArgsOf
-} from '../editableSource.js';
+import { editableSourceOf, editResultOf, embedSource, toolArgsOf } from '../editableSource.js';
 import { GeneratedFileError, holdGeneratedFile } from '../generatedFiles.js';
 import { DocumentGenerationError, renderInWorker } from '../renderService.js';
 import { CREATE_PPTX_TOOL } from './pptxToolDefinitions.js';
-import { applySlideChanges } from './pptxEdit.js';
+import { changedDeck } from './pptxEdit.js';
 import { applyTemplateToPptxSpec, templateBundleFor } from '../templates/applyTemplate.js';
 import {
   loadUploadedFileOriginal,
@@ -275,42 +267,24 @@ const SETTINGS = Object.keys(CREATE_PPTX_TOOL.parameters.properties).filter(
  */
 export async function runEditPptx(params) {
   try {
-    const edits = textEditsOf(params.edits, {
-      required: false,
-      rewriteHint: 'use "changes" or create the deck again with create_pptx'
-    });
-    if (params.changes === undefined && !edits.length && params.set === undefined) {
-      throw new GeneratedFileError(
-        'Give "changes" (slide operations), "edits" (text replacements), "set" (settings), or a combination.',
-        'invalid'
-      );
-    }
-    const { name, args } = await editableSourceOf(params, {
+    const { name, args, edited } = await changedDeck(params, {
       tool: CREATE_PPTX_TOOL.id,
-      extension: /\.pptx$/i,
-      what: 'presentation'
+      settings: SETTINGS,
+      load: () =>
+        editableSourceOf(params, {
+          tool: CREATE_PPTX_TOOL.id,
+          extension: /\.pptx$/i,
+          what: 'presentation'
+        })
     });
-    const next = applySettings(args, params.set, SETTINGS);
-    const current = parseStructured(args.slides, 'slides', 'a JSON array') || [];
-    let slides = applySlideChanges(current, params.changes);
-    if (edits.length) {
-      slides = applyTextEditsToStrings(slides, edits, {
-        readHint: 'read the deck with chat_artifacts_read, which returns its slides as JSON'
-      });
-    }
-    next.slides = slides;
-    if (JSON.stringify(next) === JSON.stringify({ ...args, slides: current })) {
-      throw new GeneratedFileError('The changes change nothing.', 'invalid');
-    }
     const result = await runCreatePptx({
-      ...next,
+      ...args,
       filename: name,
       user: params.user,
       chatId: params.chatId,
       appConfig: params.appConfig
     });
-    const parsedChanges = parseStructured(params.changes, 'changes', 'a list') || [];
-    return editResultOf(result, parsedChanges.length + edits.length + (params.set ? 1 : 0));
+    return editResultOf(result, edited);
   } catch (error) {
     return toolFailure(error, 'The presentation could not be changed.');
   }

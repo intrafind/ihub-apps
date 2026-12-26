@@ -25,7 +25,8 @@ const FORMAT_LABELS = {
   pdf: 'PDF',
   docx: 'Word document',
   pptx: 'presentation',
-  pptxRestyle: 'presentation'
+  pptxRestyle: 'presentation',
+  webSlides: 'web presentation'
 };
 
 export class DocumentGenerationError extends Error {
@@ -132,7 +133,7 @@ function runWorker(format, payload, timeoutMs) {
 /**
  * Render a document in a worker thread.
  *
- * @param {'pdf'|'docx'|'pptx'|'pptxRestyle'} format
+ * @param {'pdf'|'docx'|'pptx'|'pptxRestyle'|'webSlides'} format
  * @param {{ spec: Object, assets?: Object }} payload - Plain data; template
  *   files travel as buffers in `assets`.
  * @param {Object} [options]

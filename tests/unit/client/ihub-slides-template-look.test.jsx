@@ -15,7 +15,7 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   default: () => null
 }));
 import { readDeck } from '../../../client/src/features/slides/readDeck';
-import { resolvePart } from '../../../client/src/features/slides/readTemplateLook';
+import { resolvePart } from '../../../shared/templateLook.js';
 import SlideView from '../../../client/src/features/slides/SlideView';
 
 const NS =

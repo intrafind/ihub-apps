@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { fetchChatArtifact, fetchChatArtifacts } from '../../../api';
+import { fetchChatArtifact, fetchChatArtifactAsPptx, fetchChatArtifacts } from '../../../api';
 import ArtifactViewer from '../components/ArtifactViewer';
 import { isOpenable } from '../utils/artifactFiles';
 
@@ -68,6 +68,7 @@ export default function ArtifactPage() {
         })
       }
       getBlob={getBlob}
+      getPptx={item => fetchChatArtifactAsPptx(chatId, item.id)}
     />
   );
 }

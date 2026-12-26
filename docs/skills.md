@@ -86,7 +86,9 @@ A system skill that points the model to another skill does so only in an app tha
 its `SKILL.md` marks such text with `<!-- if-skill name -->…<!-- else -->…<!-- /if-skill -->`
 blocks, which are resolved against the app's skills when the instructions are loaded
 (`web-artifacts` sends dashboards of figures to `dashboard` only where `dashboard` is enabled).
-Only system skills use these blocks.
+Only system skills use these blocks. A system skill can also take sections over from another one:
+`<!-- include-sections pptx | Slides | Design rules -->` puts those `##` sections in its place, so
+`web-slides` follows the slide rules of `pptx`.
 
 Limits in `platform.json` (see [Skills configuration](platform.md#skills-configuration)):
 

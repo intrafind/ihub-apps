@@ -41,6 +41,7 @@ The shipped system skills:
 | `pdf` | `create_pdf`, `preview_pdf` | Create PDF documents on request |
 | `docx` | `create_docx`, `edit_docx` | Create editable Word documents on request, and change them in place |
 | `pptx` | `create_pptx`, `restyle_pptx`, `edit_pptx`, `view_pdf_pages` | Create PowerPoint presentations on request, and change them slide by slide; move an uploaded deck into the company design |
+| `web-slides` | `create_web_slides`, `edit_web_slides` | Create presentations that are shown and presented in the browser, without a PowerPoint file, and change them slide by slide (see [Web slides](artifacts.md#web-slides)) |
 | `xlsx` | `create_xlsx`, `edit_xlsx` | Create formatted Excel workbooks with live formulas on request, and change cells, rows and sheets |
 | `web-artifacts` | `create_web_artifact`, `edit_web_artifact` | Build interactive HTML pages (calculators, simulators, prototypes) and SVG graphics that run in the chat's workspace pane, and change them in place |
 | `dashboard` | `create_dashboard`, `edit_dashboard` | Turn figures from tools or from the user into a dashboard page (headline, KPI tiles, bar and line charts, tables, method and sources) in the chat's workspace pane |
@@ -48,7 +49,7 @@ The shipped system skills:
 
 ### Skill access checks
 
-System skills go through the same access check as every other skill (`server/services/skillAccess.js`): `activate_skill`, `read_skill_resource`, `requestedSkills` and `/name` only load a skill that the app (or agent node) lists and the user's groups grant. The tools a system skill brings (`create_pdf`, `preview_pdf`, `create_docx`, `edit_docx`, `create_pptx`, `restyle_pptx`, `edit_pptx`, `create_xlsx`, `edit_xlsx`, `create_web_artifact`, `edit_web_artifact`, `create_file`, `create_zip`) are offered under the same condition.
+System skills go through the same access check as every other skill (`server/services/skillAccess.js`): `activate_skill`, `read_skill_resource`, `requestedSkills` and `/name` only load a skill that the app (or agent node) lists and the user's groups grant. The tools a system skill brings (`create_pdf`, `preview_pdf`, `create_docx`, `edit_docx`, `create_pptx`, `restyle_pptx`, `edit_pptx`, `create_web_slides`, `edit_web_slides`, `create_xlsx`, `edit_xlsx`, `create_web_artifact`, `edit_web_artifact`, `create_file`, `create_zip`) are offered under the same condition.
 
 ### Document templates and the tools
 
@@ -223,6 +224,7 @@ A change to a document the chat made is an edit, not the whole document written 
 | `edit_web_artifact` | Exact text replacements in the HTML or SVG (see above) |
 | `edit_docx` | Exact text replacements in the Markdown (`edits`), settings such as `title`, `toc`, `coverPage`, `header`, `footer` (`set`) |
 | `edit_pptx` | Slide operations (`changes`: `update`, `replace`, `insert`, `delete`, `move`), text replacements in the slide texts (`edits`), deck settings (`set`) |
+| `edit_web_slides` | As `edit_pptx`, with the settings `transition` and `reveal` |
 | `edit_xlsx` | Sheet operations (`changes`: `setCells`, `appendRows`, `insertRows`, `deleteRows`, `replaceSheet`, `addSheet`, `deleteSheet`, `renameSheet`), text replacements in cell texts and formulas (`edits`), workbook settings (`set`) |
 
 Every edit works on the newest version of the file in the chat, applies all its changes or none, keeps the file name, template and date, and stores the result as the file's new version; the earlier version stays in the Files list. An `oldText` must occur exactly once, so a replacement never lands in the wrong place. In Excel, formulas are not adjusted when rows move; the tool says so and the model updates the references in the same call.

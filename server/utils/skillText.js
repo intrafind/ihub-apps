@@ -20,6 +20,11 @@
  * takes the place of the whole block; blank lines the block leaves behind are
  * collapsed. Blocks do not nest.
  *
+ * Two skills that share rules keep them in one place: a system skill takes whole
+ * `##` sections over from another one, named by their headings:
+ *
+ *     <!-- include-sections pptx | Slides | Design rules -->
+ *
  * @module utils/skillText
  */
 
@@ -43,4 +48,41 @@ export function resolveSkillText(text, available) {
     return (names.has(name) ? present : (absent ?? '')).trim();
   });
   return resolved ? result.replace(/\n{3,}/g, '\n\n') : source;
+}
+
+const INCLUDE_RE = /<!--\s*include-sections\s+([a-z0-9-]+)\s*\|([^\n]*?)-->/g;
+
+/** The `##` sections of a Markdown text by heading, each with its heading line. */
+function sectionsOf(text) {
+  const sections = new Map();
+  for (const part of text.split(/^(?=## )/m)) {
+    const heading = /^## (.+)$/m.exec(part)?.[1].trim();
+    if (part.startsWith('## ') && heading) sections.set(heading, part.trim());
+  }
+  return sections;
+}
+
+/**
+ * The text with each `include-sections` comment replaced by the sections it names.
+ *
+ * @param {string} text - Skill instructions
+ * @param {(skill: string) => Promise<string|null>} read - The instructions of a system skill
+ * @returns {Promise<string>}
+ * @throws {Error} when the skill or a heading does not exist: a mistake in the skill's own text
+ */
+export async function includeSkillSections(text, read) {
+  let result = '';
+  let from = 0;
+  for (const match of text.matchAll(INCLUDE_RE)) {
+    const [comment, skill, names] = match;
+    const sections = sectionsOf((await read(skill)) || '');
+    const parts = names.split('|').map(name => {
+      const section = sections.get(name.trim());
+      if (!section) throw new Error(`Skill "${skill}" has no section "${name.trim()}"`);
+      return section;
+    });
+    result += text.slice(from, match.index) + parts.join('\n\n');
+    from = match.index + comment.length;
+  }
+  return result + text.slice(from);
 }

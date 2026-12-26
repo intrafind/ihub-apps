@@ -37,6 +37,23 @@ A presentation the assistant makes now opens in the file pane as slides, in the 
 
 **Learn more:** [Artifacts → iHub Slides](../../artifacts.md#ihub-slides)
 
+## Web Slides: Presentations Without a PowerPoint File (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Agent Skills** switched on, in apps with the `web-slides` skill
+
+The assistant can now make a presentation that lives in the browser, in the look of your company template.
+
+- Present it on the whole screen. The parts of a slide can appear one after another.
+- Ask for a change, and the assistant changes that slide only.
+- Share it with a link, or download it as a web page that also works offline.
+- **Download as PowerPoint** still gives you a file to edit. Steps and transitions are left out there.
+
+The PowerPoint skills stay as they are. Administrators add the new skill to an app under **Admin → Apps → Skills**.
+
+![A web presentation in the file pane, with the Present button](../../assets/screenshots/releases/web-slides.png)
+
+**Learn more:** [Artifacts → Web slides](../../artifacts.md#web-slides)
+
 ## Presentations Use All the Layouts of Your Slide Template
 
 **For:** admins · **Available:** on by default, with a PowerPoint template

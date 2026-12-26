@@ -16,6 +16,7 @@
 import { PassThrough } from 'node:stream';
 import { ZipArchive } from 'archiver';
 import { safeArchivePath } from '../documents/generatedFiles.js';
+import { WEB_SLIDES_EXTENSION, WEB_SLIDES_MEDIA_TYPE } from '../../../shared/webSlides.js';
 import { artifactPolicy } from './artifactPolicy.js';
 import { withKitLibraries } from './artifactLibraryKit.js';
 import { buildContentDisposition } from '../../utils/safeContentDisposition.js';
@@ -206,6 +207,7 @@ export function downloadName(artifact) {
       'application/pdf': 'pdf',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
       'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+      [WEB_SLIDES_MEDIA_TYPE]: WEB_SLIDES_EXTENSION,
       'text/plain': 'txt',
       'text/markdown': 'md',
       'text/csv': 'csv',

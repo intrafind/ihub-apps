@@ -14,7 +14,7 @@ import {
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { fetchChatArtifact } from '../../../api';
+import { fetchChatArtifact, fetchChatArtifactAsPptx } from '../../../api';
 import Icon from '../../../shared/components/Icon';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
 import SkipLink from '../../../shared/components/SkipLink';
@@ -900,6 +900,11 @@ export default function ArtifactViewerHost({
         <ArtifactViewer
           artifact={descriptor}
           getBlob={getBlob}
+          getPptx={
+            stored && chatId && !fetchBlob && !customFetch
+              ? item => fetchChatArtifactAsPptx(chatId, item.id)
+              : null
+          }
           chrome={chrome}
           onShare={shareArtifact}
           extraMore={reuseMenu}

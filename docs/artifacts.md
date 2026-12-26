@@ -341,7 +341,7 @@ Today the surface is the chat's, because chats are the only producer:
 | Method & path                                  | Purpose                                              |
 | ---------------------------------------------- | ---------------------------------------------------- |
 | `GET /api/chats/:chatId/artifacts`             | What this chat produced, newest first, as descriptors |
-| `GET /api/chats/:chatId/artifacts/:artifactId` | The bytes of one, as its own media type              |
+| `GET /api/chats/:chatId/artifacts/:artifactId` | The bytes of one, as its own media type; `?format=pptx` returns [web slides](#web-slides) as a PowerPoint file |
 | `GET /api/chats/:chatId/artifacts/:artifactId/provenance` | What the provider embedded in a generated image (its Content Credentials), from its [provenance record](provenance.md#images-provider-marks-3328); `404` when none was kept |
 | `GET /api/shares/:shareId/artifacts`           | Through a [share](chat-sharing.md): the ones its snapshot named |
 | `GET /api/shares/:shareId/artifacts/:artifactId` | The bytes of one of those; `?download=1` attaches    |
@@ -486,7 +486,8 @@ One header for every kind of item:
 Pictures, Markdown (rendered and sanitized), JSON (pretty-printed) and every other `code`
 artifact as highlighted text. PDFs open in an embedded viewer. HTML runs in a sandboxed frame,
 SVG is sanitized and drawn, CSV/TSV is a table (first 200 rows) and a notebook shows its
-cells. A PowerPoint file iHub made opens as [iHub Slides](#ihub-slides). Word, Excel, other
+cells. A PowerPoint file iHub made and [web slides](#web-slides) open as
+[iHub Slides](#ihub-slides). Word, Excel, other
 PowerPoint files and archives have no preview: download them. A text preview
 reads at most 512 KB. The HTML preview never touches the server's `text/plain` serving
 described under [Kinds](#kinds): the browser gets the text through the API client.
@@ -514,8 +515,35 @@ takes. A file without a slide plan (uploaded, made from a script, or made before
 kept) says that it can only be downloaded.
 
 Code: `client/src/features/slides/` (`readDeck.js` reads the plan and the theme,
-`readTemplateLook.js` the template's look, `TemplateLayer.jsx` draws it, `SlideView.jsx` a slide, `SlideChart.jsx` its chart, `SlideDeck.jsx` the list and the
+`shared/templateLook.js` the template's look, `TemplateLayer.jsx` draws it, `SlideView.jsx` a slide, `SlideChart.jsx` its chart, `SlideDeck.jsx` the list and the
 presenter), loaded on demand from `ArtifactPreview.jsx`.
+
+### Web slides
+
+A web deck is a presentation without a PowerPoint file. The assistant makes it with
+`create_web_slides` in apps that list the `web-slides` skill, and changes it with
+`edit_web_slides`. It opens as [iHub Slides](#ihub-slides) in the look of the company template,
+and you can do more with it than with a PowerPoint file:
+
+- **Step by step.** The parts of a slide can appear one after another while you present: the
+  arrow keys, the space bar or a click show the next part, then the next slide.
+- **Transitions.** Slides fade or slide in, or change without motion. A reader whose system asks
+  for less motion sees none.
+- **Download** saves a web page (`.html`). It presents the slides in any browser, also offline,
+  and prints one slide per page.
+- **⋯ → Download as PowerPoint** builds a `.pptx` on the same template. Steps and transitions are
+  left out. Only the owner of the chat has this item.
+- **Share** gives others a link that opens the slides in the browser, as for every file.
+
+A ZIP download packs the deck as it is stored (`.slides`), not as a web page. Web slides cannot be
+copied to a project or used in another app.
+
+**For developers.** The file is JSON (`application/vnd.ihub.slides+json`, `shared/webSlides.js`):
+the slide plan the model wrote, and the theme and the template's look for each slide. The server
+lays the slides out once on the PowerPoint template, in memory, so the warnings about texts that
+do not fit are the same as for `create_pptx`; it keeps the look and drops the file. Code:
+`server/services/documents/webSlides/`, and in `client/src/features/slides/` `slideShow.js` (steps
+and transitions) and `webPageOfDeck.jsx` (the web page).
 
 ### Keep chatting
 
