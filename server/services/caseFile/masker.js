@@ -17,6 +17,7 @@
 import { detectPatterns } from '../../../shared/guardrails/detect.js';
 import { BUILTIN_KINDS } from '../../../shared/guardrails/kinds.js';
 import { maskText } from '../../../shared/guardrails/mask.js';
+import { normalizeForMatching, toOriginalRange } from '../../../shared/guardrails/normalize.js';
 import { findSecrets } from '../guardrails/runChain.js';
 
 /** The most characters of one text that go into a case file. */
@@ -150,9 +151,14 @@ export function createCaseMasker({ person, secrets = [] } = {}) {
 
   const find = text => {
     const { findings, truncated } = detectPatterns(text, PATTERNS, { maxPerDetector: 1000 });
-    for (const { kind, regex } of extra) {
-      for (const match of text.matchAll(regex)) {
-        findings.push({ kind, start: match.index, end: match.index + match[0].length });
+    // As written, and as the built-in patterns read it: without invisible characters.
+    const readings = [{ text, starts: null, ends: null }, normalizeForMatching(text)];
+    for (const reading of readings[1].starts ? readings : readings.slice(0, 1)) {
+      for (const { kind, regex } of extra) {
+        for (const match of reading.text.matchAll(regex)) {
+          const range = toOriginalRange(reading, match.index, match.index + match[0].length);
+          findings.push({ kind, ...range });
+        }
       }
     }
     return { findings: [...findings, ...findSecrets(text, secrets)], truncated };
@@ -179,7 +185,10 @@ export function createCaseMasker({ person, secrets = [] } = {}) {
   const mask = (source, isJson = false) => {
     const tooLong = source.length > MAX_TEXT_CHARS;
     const read = tooLong ? source.slice(0, MAX_TEXT_CHARS + CUT_MARGIN) : source;
-    const readable = isJson ? read : withoutCodes(read);
+    // A key of this installation can hold such a code itself, so keys are looked for first.
+    const readable = isJson
+      ? read
+      : withoutCodes(maskText(read, findSecrets(read, secrets), numbering));
     let text = readable === null ? null : replaceAll(readable);
     if (text !== null && !isJson) {
       // As written first (a path has backslashes, too), then without escapes.

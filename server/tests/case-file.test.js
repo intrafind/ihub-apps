@@ -304,6 +304,21 @@ describe('the masker', () => {
     const { text } = masker.text(`Key: ${begin}${body}-----END PRIVATE KEY-----\nThanks`);
     assert.equal(text, 'Key: [PRIVATE_KEY_1]\nThanks');
     assert.ok(!masker.text(`Key: ${begin}${body}`).text.includes('MII'));
+    // An invisible character in the first line hides nothing.
+    const hidden = begin.replace('PRI', 'PRI\u200b');
+    for (const end of ['-----END PRIVATE KEY-----', '']) {
+      assert.ok(!masker.text(`Key: ${hidden}${body}${end}`).text.includes('MII'));
+    }
+  });
+
+  it('replaces a key of the installation that looks like an escape', () => {
+    const secret = String.raw`Tr0ub4\u0041dor\/x9`;
+    const masker = createCaseMasker({ secrets: [secret] });
+    for (const source of [`It is ${secret} here`, JSON.stringify({ key: secret })]) {
+      const { text } = masker.text(source);
+      assert.match(text, /\[SECRET_1\]/u);
+      assert.ok(!text.includes('Tr0ub4'));
+    }
   });
 
   it('replaces a short name and account of the person', () => {
