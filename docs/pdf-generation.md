@@ -40,7 +40,7 @@ The shipped system skills:
 |---|---|---|
 | `pdf` | `create_pdf`, `preview_pdf` | Create PDF documents on request |
 | `docx` | `create_docx`, `edit_docx` | Create editable Word documents on request, and change them in place |
-| `pptx` | `create_pptx`, `restyle_pptx`, `edit_pptx`, `view_pdf_pages` | Create PowerPoint presentations on request, and change them slide by slide; move an uploaded deck into the company design |
+| `pptx` | `create_pptx`, `restyle_pptx`, `edit_pptx`, `view_pdf_pages`, `view_slides` | Create PowerPoint presentations on request, and change them slide by slide; move an uploaded deck into the company design |
 | `web-slides` | `create_web_slides`, `edit_web_slides` | Create presentations that are shown and presented in the browser, without a PowerPoint file, and change them slide by slide (see [Web slides](artifacts.md#web-slides)) |
 | `xlsx` | `create_xlsx`, `edit_xlsx` | Create formatted Excel workbooks with live formulas on request, and change cells, rows and sheets |
 | `web-artifacts` | `create_web_artifact`, `edit_web_artifact` | Build interactive HTML pages (calculators, simulators, prototypes) and SVG graphics that run in the chat's workspace pane, and change them in place |
@@ -148,7 +148,14 @@ Enable it like the `pdf` skill: add `docx` to the app's skills.
 - Text that would overflow is shrunk (as PowerPoint's "shrink text on overflow"), and the tool warns the model when a slide is overloaded, a table was cut or an image was skipped.
 - Limits: 60 slides, 30 table rows and 12 columns per slide, 12 chart series with 60 categories, 15 MB of images.
 
-There is no slide preview for the model: rendering slides would need Office or LibreOffice on the server.
+### `view_slides`: the model looks at its own slides
+
+With a [PDF conversion service](pdf-preview.md), the model sees the deck it made and corrects it before it answers. `view_slides` (parameters `filename` and `slides`, such as `"1-4"`) shows up to four slides in one picture, two a row. The model finds what no check finds, such as crowded slides, and changes them with `edit_pptx` or a corrected script. The skills tell it to stop after two rounds of corrections.
+
+- Offered only to models that read images, and only while an integration of type `pdf-conversion` is switched on. Without them, the skills work as before.
+- A deck takes longer: the service draws it once per version, and each picture costs the model input tokens.
+- iHub sends the deck and its type to the service, never its name or who asked. The PDF stays in memory for up to five minutes and is not stored.
+- If the service fails, the user still gets the deck. The model goes on without the look.
 
 ### `view_pdf_pages`: the pages of an uploaded PDF as a picture
 
