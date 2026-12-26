@@ -507,6 +507,13 @@ test('an evaluating result set answers an _id:(…) lookup with those ids in its
   assert.equal(evaluate(resultSet, { query: lookup }).body.metadata.total_hits, 1);
 });
 
+test('an evaluating result set finds every document of the profile for * and *:*', () => {
+  const resultSet = evaluating();
+  const all = idsOf(evaluate(resultSet, { query: '*', subject: ADA }));
+  assert.ok(all.length > 1);
+  assert.deepEqual(idsOf(evaluate(resultSet, { query: '*:*', subject: ADA })), all);
+});
+
 test('an evaluating result set answers the configuration and the field catalog it holds verbatim', () => {
   const resultSet = {
     ...evaluating(),
