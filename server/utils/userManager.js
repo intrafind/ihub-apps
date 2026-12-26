@@ -975,7 +975,9 @@ export async function validateAndPersistExternalUser(externalUser, platformConfi
     const manualInternalGroups = [...(persistedUser.internalGroups || [])]; // Manual groups from users.json
     const joinedGovernance = await settleGovernancePending(
       persistedUser,
-      [...mappedExternalGroups, ...automaticInternalGroups, ...manualInternalGroups],
+      // Not the hand-assigned ones: the update already went by them, so an admin group
+      // among them now was given after it.
+      [...mappedExternalGroups, ...automaticInternalGroups],
       usersFilePath,
       { complete: externalUser.groupsIncomplete !== true }
     );

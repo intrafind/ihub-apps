@@ -20,22 +20,29 @@
  * A fresh installation has the group from the defaults, without members: nothing to do.
  */
 
+import path from 'node:path';
+import { getRootDir } from '../pathUtils.js';
+
 export const version = '291';
 export const description = 'governance_group';
 
 export const GROUP_ID = 'chat-governance';
 
-/** Where users.json lives below contents/; null when it is outside. See V117. */
+/**
+ * Where users.json lives below contents/; null when it is outside. The setting is relative to
+ * the installation root, as the server reads it. See V255.
+ */
 async function usersFileOf(ctx) {
   const fallback = 'config/users.json';
   if (!(await ctx.fileExists('config/platform.json'))) return fallback;
   const platform = await ctx.readJson('config/platform.json');
   const configured = platform?.localAuth?.usersFile;
   if (typeof configured !== 'string' || configured.trim() === '') return fallback;
-  const normalized = configured.replaceAll('\\', '/').replace(/^\.\//, '');
-  if (normalized.startsWith('contents/')) return normalized.slice('contents/'.length);
-  if (normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) return null;
-  return normalized;
+  const fullPath = path.isAbsolute(configured) ? configured : path.join(getRootDir(), configured);
+  const fromContents = path.relative(ctx.contentsDir, fullPath);
+  const contained =
+    !!fromContents && !path.isAbsolute(fromContents) && !fromContents.startsWith('..');
+  return contained ? fromContents.split(path.sep).join('/') : null;
 }
 
 /** The ids of the groups that have admin access, of their own or from a parent. */

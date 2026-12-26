@@ -39,6 +39,7 @@ must sign out and in again.
 - No page shows other people's chats. Members read them through the API.
 - A member only reads. They cannot write into a chat, answer for the person or delete anything.
 - The group gives no administrator rights. A person can be in both groups.
+- The list of workflow runs for administrators leaves out what the person entered.
 - Administrators still read the runs that belong to no person, such as a workflow that a schedule
   started.
 
@@ -74,6 +75,7 @@ access. Review the members and remove everyone who does not need the right.
   sign-in.
 - iHub cannot judge some SSO users yet, because it has not stored their groups. Their next sign-in
   decides once: who is an administrator then becomes a member.
+- An administrator whom you appoint after the update does not become a member.
 - When the user file is outside the `contents` folder, iHub adds nobody and writes a warning to the
   log. Add the members by hand.
 
@@ -95,7 +97,11 @@ entry in the audit log:
 
 - They can add themselves to Governance.
 - They can set a new password for a local user and sign in as that person. For a member of
-  Governance, only another member can do that.
+  Governance, only another member can change the password or the email address. A restored backup
+  cannot change them either.
+- They can export the part **Keys** of a backup. Whoever has the sign-in keys can create a sign-in
+  for any person, also for a member.
+- They can restore a backup that contains chats. It replaces the chats on the server.
 - They can join a group that a chat or project is shared with.
 
 Whoever can read the server's disk can read the `contents` folder. Turn on

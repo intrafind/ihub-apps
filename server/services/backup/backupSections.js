@@ -8,9 +8,9 @@
  * records its sections (`backup-metadata.json`), and an import replaces those and leaves
  * the others on the server as they are.
  *
- * The rule for a path nobody thought of: below the data directory it is `content`, the
- * section only the governance group may export. A new store is therefore never handed out
- * by accident; it is moved to another section here on purpose.
+ * The rule for a path nobody thought of: it is `content`, the section only the governance
+ * group may export. A new store or folder is therefore never handed out by accident; it is
+ * moved to another section here on purpose.
  *
  * @module services/backup/backupSections
  */
@@ -19,6 +19,7 @@ import config from '../../config.js';
 import configCache from '../../configCache.js';
 import { getContentsPath, localUsersFile } from '../../utils/contentsPath.js';
 import { locateConfigFile } from '../../utils/configFileLocation.js';
+import { resolveFilesystemBaseDir } from '../../storage/providers/filesystem/FilesystemStorageProvider.js';
 
 /** The sections, in the order they are shown. */
 export const BACKUP_SECTIONS = Object.freeze([
@@ -52,20 +53,54 @@ const LOG_ENTRIES = new Set([
 /** Entries of the data directory that belong to the installation itself. */
 const CONFIGURATION_ENTRIES = new Set(['.gitkeep', 'entity-models', 'installed-version.json']);
 
+/**
+ * The top-level folders an admin writes. `agents` and `uploads` are here for a part of what
+ * they hold (`sectionOf`).
+ */
+const CONFIGURATION_FOLDERS = new Set([
+  'agents',
+  'apps',
+  'config',
+  'document-templates',
+  'integration-definitions',
+  'integrations',
+  'locales',
+  'models',
+  'pages',
+  'projects',
+  'prompts',
+  'renderers',
+  'skills',
+  'sources',
+  'tools',
+  'uploads',
+  'workflows'
+]);
+
 /** Hidden entries at the top that go with the configuration, not with the keys. */
 const CONFIGURATION_DOTFILES = /^\.(migration|gitkeep$|gitignore$)/;
 
 /**
- * Where the data directory and the user file are, relative to `contents/`. Both can be moved.
+ * Where the data directories and the user file are, relative to `contents/`. All can be
+ * moved. The stores do not agree on one data directory: some follow `DATA_DIR`, the chat
+ * store has a setting of its own (`storage.filesystem`), and others always use `data`.
  *
- * @returns {{dataDir: string, usersFile: string}} `/`-separated
+ * @returns {{dataDirs: string[], usersFile: string}} `/`-separated
  */
 export function backupLayout() {
   const root = getContentsPath();
   const below = target => path.relative(root, target).split(path.sep).join('/');
-  const { relPath } = locateConfigFile(localUsersFile(configCache.getPlatform()?.localAuth));
+  const platform = configCache.getPlatform();
+  const { relPath } = locateConfigFile(localUsersFile(platform?.localAuth));
+  const dataDirs = [
+    getContentsPath('data'),
+    getContentsPath(config.DATA_DIR || 'data'),
+    resolveFilesystemBaseDir(platform?.storage?.filesystem)
+  ].map(below);
   return {
-    dataDir: below(getContentsPath(config.DATA_DIR || 'data')),
+    // One outside `contents/` is in no backup. One that is `contents/` itself needs no
+    // entry: a folder that is not configuration is content anyway.
+    dataDirs: [...new Set(dataDirs)].filter(dir => dir && dir !== '..' && !dir.startsWith('../')),
     // Outside `contents/` it is in no backup.
     usersFile: relPath ?? 'config/users.json'
   };
@@ -75,15 +110,19 @@ export function backupLayout() {
  * The section of one file or folder.
  *
  * @param {string} relativePath - Below `contents/`, `/`-separated
- * @param {{dataDir?: string, usersFile?: string}} [layout]
+ * @param {{dataDirs?: string[], usersFile?: string}} [layout]
  * @returns {string} One of {@link BACKUP_SECTIONS}
  */
 export function sectionOf(
   relativePath,
-  { dataDir = 'data', usersFile = 'config/users.json' } = {}
+  { dataDirs = ['data'], usersFile = 'config/users.json' } = {}
 ) {
   if (relativePath === usersFile || relativePath === 'config/users.json') return 'users';
-  if (relativePath.startsWith(`${dataDir}/`)) {
+  // The innermost one, when one data directory is inside another.
+  const dataDir = dataDirs
+    .filter(dir => relativePath.startsWith(`${dir}/`))
+    .toSorted((a, b) => b.length - a.length)[0];
+  if (dataDir) {
     const entry = relativePath.slice(dataDir.length + 1).split('/')[0];
     if (LOG_ENTRIES.has(entry)) return 'logs';
     return CONFIGURATION_ENTRIES.has(entry) ? 'configuration' : 'content';
@@ -94,18 +133,18 @@ export function sectionOf(
   if (top === 'uploads' && below.length > 0 && below[0] !== 'assets') return 'content';
   // What agents remember about people, next to the agent profiles an admin writes.
   if (top === 'agents' && below.length > 0 && below[0] !== 'profiles') return 'content';
-  return 'configuration';
+  return CONFIGURATION_FOLDERS.has(top) ? 'configuration' : 'content';
 }
 
 /**
  * The folders whose entries belong to different sections, so an import looks inside them.
  *
- * @param {{dataDir?: string, usersFile?: string}} [layout]
+ * @param {{dataDirs?: string[], usersFile?: string}} [layout]
  * @returns {Set<string>}
  */
-export function mixedFolders({ dataDir = 'data', usersFile = 'config/users.json' } = {}) {
+export function mixedFolders({ dataDirs = ['data'], usersFile = 'config/users.json' } = {}) {
   const folders = new Set(['config', 'uploads', 'agents']);
-  for (const inner of [`${dataDir}/x`, usersFile]) {
+  for (const inner of [...dataDirs.map(dir => `${dir}/x`), usersFile]) {
     const parts = inner.split('/').slice(0, -1);
     parts.forEach((_, index) => folders.add(parts.slice(0, index + 1).join('/')));
   }

@@ -17,9 +17,10 @@ import { tryCreateExclusive, readJsonMarker, removeIfExists } from '../../utils/
 import { ServiceError } from '../../utils/ServiceError.js';
 import { runConfigMigrations } from '../../migrations/runner.js';
 import { logAudit } from '../../services/AuditLogService.js';
-import { getContentsPath } from '../../utils/contentsPath.js';
+import { getContentsPath, localUsersFile } from '../../utils/contentsPath.js';
+import { locateConfigFile } from '../../utils/configFileLocation.js';
 import { isGovernance } from '../../utils/authorization.js';
-import { auditGovernanceMembers } from '../../utils/governanceGuards.js';
+import { assertMayChangeSignIn, auditGovernanceMembers } from '../../utils/governanceGuards.js';
 import {
   BACKUP_SECTIONS,
   GOVERNANCE_SECTIONS,
@@ -882,14 +883,43 @@ export async function releaseImportLock(lockPath) {
   }
 }
 
-/** The user accounts on disk, by id; none when there is no readable file. */
-async function usersOf(contentsPath) {
+/** A JSON file of an archive or of the live contents; null when it cannot be read. */
+async function readJsonIfThere(file) {
   try {
-    const file = path.join(contentsPath, ...backupLayout().usersFile.split('/'));
-    return JSON.parse(await fs.readFile(file, 'utf8')).users || {};
+    return JSON.parse(await fs.readFile(file, 'utf8'));
   } catch {
-    return {};
+    return null;
   }
+}
+
+/** The user accounts on disk, by id; none when there is no readable file. */
+async function usersNow() {
+  const { fullPath } = locateConfigFile(localUsersFile(configCache.getPlatform()?.localAuth));
+  return (await readJsonIfThere(fullPath))?.users || {};
+}
+
+/**
+ * The user accounts the server would have after an import. The archive's configuration can
+ * name another user file, and that file can be in the archive or on the server.
+ *
+ * @param {string} contentsPath - Live contents directory
+ * @param {string} extractedContentsPath - `contents/` of the archive
+ * @param {string[]} sections - What the import replaces
+ * @returns {Promise<Object<string, Object>>} Users by id
+ */
+async function usersAfterImport(contentsPath, extractedContentsPath, sections) {
+  const { takes } = importScope(sections);
+  const inEffect = async relativePath =>
+    readJsonIfThere(
+      path.join(
+        takes(relativePath) ? extractedContentsPath : contentsPath,
+        ...relativePath.split('/')
+      )
+    );
+  const platform = await inEffect('config/platform.json');
+  const { relPath, fullPath } = locateConfigFile(localUsersFile(platform?.localAuth));
+  const file = relPath ? await inEffect(relPath) : await readJsonIfThere(fullPath);
+  return file?.users || {};
 }
 
 /**
@@ -966,7 +996,16 @@ export async function importConfig(req, res) {
       backupName
     });
 
-    const usersBefore = await usersOf(contentsPath);
+    const usersBefore = await usersNow();
+    const usersNext = await usersAfterImport(contentsPath, extractedContentsPath, sections);
+    for (const [id, record] of Object.entries(usersBefore)) {
+      assertMayChangeSignIn(
+        req.user,
+        id,
+        record,
+        Object.hasOwn(usersNext, id) ? usersNext[id] : undefined
+      );
+    }
     try {
       await stageAndSwapContents({
         contentsPath,
@@ -1021,7 +1060,7 @@ export async function importConfig(req, res) {
       summary: `Imported configuration backup (${importedFiles.length} files): ${sections.join(', ')}`
     });
     // Who may read other people's chats can change with the user accounts of the file.
-    auditGovernanceMembers(req, usersBefore, await usersOf(contentsPath), 'Backup import');
+    auditGovernanceMembers(req, usersBefore, await usersNow(), 'Backup import');
     res.json({
       message: migrationError
         ? 'Configuration imported, but one or more migrations failed. See server logs and the migrations field for details.'

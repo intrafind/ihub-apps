@@ -15,7 +15,7 @@ import {
   resolveGroupInheritance
 } from '../utils/authorization.js';
 import { governanceAuth } from '../middleware/governanceAuth.js';
-import { assertMaySetPassword } from '../utils/governanceGuards.js';
+import { assertMayChangeSignIn } from '../utils/governanceGuards.js';
 import { GOVERNANCE_GROUP_ID } from '../../shared/governance.js';
 
 const defaults = JSON.parse(
@@ -105,20 +105,44 @@ describe('the governance role', () => {
   });
 });
 
-describe('the password of a member', () => {
-  const member = { internalGroups: [GOVERNANCE_GROUP_ID] };
+describe('how a member signs in', () => {
+  const member = {
+    username: 'gwen',
+    email: 'gwen@example.com',
+    passwordHash: 'old',
+    oidcData: { subject: 'gwen-sub', lastProvider: 'entra' },
+    internalGroups: [GOVERNANCE_GROUP_ID]
+  };
+  const root = { id: 'root', isAdmin: true };
+  const changes = {
+    password: { passwordHash: 'new' },
+    email: { email: 'root@example.com' },
+    'login name': { username: 'root2' },
+    'provider account': { oidcData: { subject: 'root-sub' } },
+    'account of another provider': { ldapData: { subject: 'root-ldap' } }
+  };
 
-  it('is set by the member or another member, not by an admin who is none', () => {
-    assert.throws(() => assertMaySetPassword({ id: 'root', isAdmin: true }, 'gwen', member), {
-      code: 'FORBIDDEN'
+  for (const [what, change] of Object.entries(changes)) {
+    it(`(${what}) is changed by the member or another member, not by an admin who is none`, () => {
+      const after = { ...member, ...change };
+      assert.throws(() => assertMayChangeSignIn(root, 'gwen', member, after), {
+        code: 'FORBIDDEN'
+      });
+      // Leaving the group in the same step does not open the way.
+      assert.throws(
+        () => assertMayChangeSignIn(root, 'gwen', member, { ...after, internalGroups: [] }),
+        { code: 'FORBIDDEN' }
+      );
+      assertMayChangeSignIn({ id: 'gwen', isAdmin: true }, 'gwen', member, after);
+      assertMayChangeSignIn({ ...root, isGovernance: true }, 'gwen', member, after);
+      assertMayChangeSignIn(root, 'bob', { ...member, internalGroups: ['users'] }, after);
     });
-    assertMaySetPassword({ id: 'gwen', isAdmin: true }, 'gwen', member);
-    assertMaySetPassword({ id: 'root', isAdmin: true, isGovernance: true }, 'gwen', member);
-  });
+  }
 
-  it('of anybody else is set by every admin', () => {
-    const root = { id: 'root', isAdmin: true };
-    assert.doesNotThrow(() => assertMaySetPassword(root, 'bob', { internalGroups: ['users'] }));
-    assert.doesNotThrow(() => assertMaySetPassword(root, 'bob', {}));
+  it('says nothing about other fields, and about an account that is deleted', () => {
+    const after = { ...member, name: 'Gwen B.', active: false, email: 'Gwen@example.com' };
+    after.oidcData = { ...member.oidcData, lastProvider: 'okta' };
+    assertMayChangeSignIn(root, 'gwen', member, after);
+    assertMayChangeSignIn(root, 'gwen', member, undefined);
   });
 });

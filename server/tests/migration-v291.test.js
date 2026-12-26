@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { GROUP_ID, up, precondition } from '../migrations/V291__governance_group.js';
+import { getRootDir } from '../pathUtils.js';
 import { GOVERNANCE_GROUP_ID } from '../../shared/governance.js';
 
 const DEFAULTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../defaults');
@@ -40,6 +41,7 @@ async function migrate({ groups = GROUPS, users, platform, usersFile = 'config/u
   };
   const messages = [];
   const ctx = {
+    contentsDir: dir,
     readJson,
     writeJson,
     fileExists: rel =>
@@ -52,7 +54,7 @@ async function migrate({ groups = GROUPS, users, platform, usersFile = 'config/u
     warn: message => messages.push(message)
   };
   await writeJson('config/groups.json', { groups });
-  if (platform) await writeJson('config/platform.json', platform);
+  if (platform) await writeJson('config/platform.json', platform(dir));
   if (users) await writeJson(usersFile, { users });
   assert.equal(await precondition(ctx), true);
   const run = async () => {
@@ -119,15 +121,22 @@ describe('migration V291', () => {
   });
 
   it('finds a moved user file, and says so when it cannot reach it', async () => {
-    const moved = await migrate({
-      platform: { localAuth: { usersFile: 'contents/people/users.json' } },
-      usersFile: 'people/users.json',
-      users: { direct: local('admins') }
-    });
-    assert.deepEqual(moved.users.direct.internalGroups, ['admins', GROUP_ID]);
+    const target = dir => path.join(dir, 'people/users.json');
+    // Relative to the installation root, or absolute.
+    for (const usersFileOf of [dir => path.relative(getRootDir(), target(dir)), target]) {
+      const moved = await migrate({
+        platform: dir => ({ localAuth: { usersFile: usersFileOf(dir) } }),
+        usersFile: 'people/users.json',
+        users: { direct: local('admins') }
+      });
+      assert.deepEqual(moved.users.direct.internalGroups, ['admins', GROUP_ID]);
+    }
 
-    const outside = await migrate({ platform: { localAuth: { usersFile: '/etc/users.json' } } });
-    assert.equal(outside.messages.length, 1);
-    assert.equal(outside.groups[GROUP_ID].permissions.governance, true);
+    // `people/users.json` is next to the contents directory, not in it.
+    for (const usersFile of ['/etc/users.json', 'people/users.json']) {
+      const outside = await migrate({ platform: () => ({ localAuth: { usersFile } }) });
+      assert.equal(outside.messages.length, 1, usersFile);
+      assert.equal(outside.groups[GROUP_ID].permissions.governance, true);
+    }
   });
 });

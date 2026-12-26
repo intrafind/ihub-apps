@@ -18,7 +18,8 @@ import { withAdminInvariantLock } from '../../utils/adminInvariantLock.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import {
   assertGovernanceMembershipUnchanged,
-  assertMaySetPassword
+  assertMayChangeSignIn,
+  auditGovernanceMembers
 } from '../../utils/governanceGuards.js';
 import { startUserCleanup } from '../../services/userDeletion.js';
 import { deleteLoginTokens } from '../../services/integrations/iFinderTokenProvider.js';
@@ -605,7 +606,6 @@ export default function registerAdminAuthRoutes(app) {
         const usersBefore = structuredClone(usersData);
         const target = usersData.users[userId];
         userBefore = usersBefore.users[userId];
-        if (newPasswordHash) assertMaySetPassword(req.user, userId, userBefore);
         deactivated = active === false && target.active !== false;
 
         // Update fields
@@ -620,6 +620,7 @@ export default function registerAdminAuthRoutes(app) {
           else delete target.usageLimits;
         }
         if (newPasswordHash) target.passwordHash = newPasswordHash;
+        assertMayChangeSignIn(req.user, userId, userBefore, target);
 
         // On the body held under the lock, so two admins demoting the last two
         // administrators at once cannot both succeed: 409 SELF_LOCKOUT for
@@ -728,6 +729,7 @@ export default function registerAdminAuthRoutes(app) {
 
     // Read, change and write run under the file lock; see the create route.
     let username;
+    let deleted;
     await withAdminInvariantLock(() =>
       configStore.updateJson(USERS_FILE, async usersData => {
         if (!usersData) {
@@ -741,6 +743,7 @@ export default function registerAdminAuthRoutes(app) {
 
         username = usersData.users[userId].username;
         const usersBefore = structuredClone(usersData);
+        deleted = usersBefore.users[userId];
 
         // Remove user
         delete usersData.users[userId];
@@ -769,6 +772,7 @@ export default function registerAdminAuthRoutes(app) {
       resourceId: userId,
       summary: `Deleted user "${username}"`
     });
+    auditGovernanceMembers(req, { [userId]: deleted }, {}, 'User deleted');
 
     // The record is gone, which is what ended the user's access. What acts
     // as them and what they made (USER_CLEANUP_STEPS in services/userDeletion.js)

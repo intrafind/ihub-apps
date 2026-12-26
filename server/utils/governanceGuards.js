@@ -63,21 +63,39 @@ export function assertGovernanceMembershipUnchanged(before, after) {
   );
 }
 
+/** What decides which sign-in lands on an account (`findUserByIdentifier` in userManager.js). */
+function signInOf(record) {
+  const subjects = ['oidcData', 'proxyData', 'teamsData', 'ntlmData', 'ldapData'].map(
+    data => record?.[data]?.subject ?? null
+  );
+  const text = value => (value ? String(value).toLowerCase() : null);
+  return JSON.stringify([
+    record?.passwordHash || null,
+    text(record?.username),
+    text(record?.email),
+    ...subjects
+  ]);
+}
+
 /**
- * Refuse a new password for a governance member set by an admin who is none: signing in as
- * that person would put their name on the reads in the audit log. An admin who needs it can
- * join the group first, which is on record.
+ * Refuse a change of how a governance member signs in (password, email, login name, account
+ * at an identity provider) by an admin who is no member: signing in as that person would put
+ * their name on the reads in the audit log. An admin who needs it can join the group first,
+ * which is on record.
  *
  * @param {Object} actor - `req.user`
- * @param {string} userId - The account that gets the password
- * @param {Object} record - Its stored record, before the change
+ * @param {string} userId - The account that changes
+ * @param {Object} before - Its stored record
+ * @param {Object|undefined} after - The record about to be stored; an account that goes away
+ *   can no longer sign in and passes
  * @throws {ServiceError} `FORBIDDEN`
  */
-export function assertMaySetPassword(actor, userId, record) {
-  if (!isGovernanceMember(record) || isGovernance(actor) || String(actor?.id) === userId) return;
+export function assertMayChangeSignIn(actor, userId, before, after) {
+  if (!isGovernanceMember(before) || isGovernance(actor) || String(actor?.id) === userId) return;
+  if (!after || signInOf(before) === signInOf(after)) return;
   throw new ServiceError(
     'FORBIDDEN',
-    'Only a member of the Governance group can set the password of another member. Join the group first, or remove this person from it.'
+    `Only a member of the Governance group can change how another member signs in (password, email, account): ${before.username || userId}. Join the group first, or remove this person from it.`
   );
 }
 

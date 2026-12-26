@@ -79,14 +79,14 @@ function GovernanceRecord({ version }) {
         {!error && entries?.length > 0 && (
           <ul className="divide-y divide-admin-divider dark:divide-admin-divider-dark">
             {entries.map(entry => (
-              <li key={entry.id || `${entry.timestamp}-${entry.summary}`} className="py-2">
+              <li key={entry.id || `${entry.ts}-${entry.summary}`} className="py-2">
                 <p className="text-sm text-admin-fg dark:text-admin-fg-dark break-words">
                   {entry.summary}
                 </p>
                 <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
-                  {new Date(entry.timestamp).toLocaleString(i18n.language)}
+                  {new Date(entry.ts).toLocaleString(i18n.language)}
                   {' · '}
-                  {entry.actor?.displayName || entry.actor?.username || entry.actor?.id}
+                  {entry.actor?.name || entry.actor?.username || entry.actor?.id}
                 </p>
               </li>
             ))}

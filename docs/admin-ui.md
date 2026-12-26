@@ -866,9 +866,10 @@ Go to **Platform → Backup & Restore** to save the platform to a ZIP file and t
 | **User accounts** | `users` | Names, groups and password hashes |
 | **Keys** | `keys` | The encryption key and the sign-in keys. Another server needs them to read the stored passwords and API keys of the configuration |
 | **Usage and logs** | `logs` | Usage figures, the audit log and the history of settings changes |
-| **Chats, files and other content** | `content` | Everything people wrote or made: chats, runs, files, projects, personal apps and agents, ratings |
+| **Chats, files and other content** | `content` | Everything people wrote or made: chats, runs, files, projects, personal apps and agents, ratings. Also every folder in `contents` that iHub does not know |
 
 - Only members of the [Governance group](governance.md) can include **Chats, files and other content**.
+- A restore by somebody outside the group is refused when it changes the password, email or account of a group member. Join the group first, or remove the person from it.
 - A complete backup for disaster recovery needs all five parts. Without the keys, encrypted files and secrets cannot be read on a new server.
 - A script calls `GET /api/admin/backup/export?include=configuration,users,keys,logs`. Without `include`, iHub exports everything, or returns `403` when the caller is not in the Governance group. It never leaves a part out silently.
 - The import page takes files up to 100 MB. For a large installation, back up the `contents` folder with the tools of your server.

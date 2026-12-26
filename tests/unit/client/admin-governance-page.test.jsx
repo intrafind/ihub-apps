@@ -66,9 +66,9 @@ beforeEach(() => {
       members = options.body.userIds.map(id => USERS[id]);
       entries = [
         {
-          timestamp: '2026-12-25T10:00:00Z',
+          ts: '2026-12-25T10:00:00Z',
           summary: "May now read other people's chats (Governance): bob",
-          actor: { username: 'ada' }
+          actor: { id: 'a', username: 'ada', name: 'Ada Lovelace' }
         }
       ];
       return { status: 201, data: { items: members } };
@@ -111,6 +111,8 @@ describe('Admin → Governance', () => {
     expect(
       await within(screen.getByTestId('governance-record')).findByText(/\(Governance\): bob$/)
     ).toBeInTheDocument();
+    const when = within(screen.getByTestId('governance-record')).getByText(/Ada Lovelace$/);
+    expect(when).toHaveTextContent(/2026/);
   });
 
   test('is in German', async () => {

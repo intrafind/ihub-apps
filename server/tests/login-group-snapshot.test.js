@@ -181,6 +181,16 @@ describe('an external user the update could not judge (governancePending)', () =
     assert.deepEqual(stored(file).user_1.internalGroups, ['finance']);
   });
 
+  it('does not go by an admin group somebody gave the person after the update', async () => {
+    const file = seed({
+      user_1: { ...pending, internalGroups: ['finance', 'admins'] },
+      user_2: admin
+    });
+    const user = await login(file, ['entra-staff-guid']);
+    assert.ok(!user.manualGroups.includes(GOVERNANCE));
+    assert.deepEqual(stored(file).user_1.internalGroups, ['finance', 'admins']);
+  });
+
   it('stays open while the provider sends only a part of the groups', async () => {
     const file = seed({ user_1: pending, user_2: admin });
     await login(file, ['entra-staff-guid'], { groupsIncomplete: true });
