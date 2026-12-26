@@ -11,7 +11,9 @@ import assert from 'node:assert/strict';
 import { startTestStorage } from './helpers/testStorage.js';
 import { NUMBERED_HEADINGS, buildDocx as docxFile, p } from './helpers/docxFile.js';
 import { paragraph, presentation, run, shape } from './helpers/pptxFixture.js';
+import { pdf, textsOf as pdfTextsOf } from './helpers/pdfFixture.js';
 import { workbook } from './helpers/xlsxFixture.js';
+import configCache from '../configCache.js';
 import { readPptx } from '../services/translation/engine/pptxAdapter.js';
 import { TranslationService } from '../services/translation/TranslationService.js';
 import {
@@ -380,6 +382,41 @@ describe('a translation', () => {
     await assert.rejects(service.sheet(BOB, id, 1), { code: 'TRANSLATION_NOT_FOUND' });
     // There are no pages to make of a table.
     await assert.rejects(service.pages(ADA, id, 'original'));
+  });
+
+  it('takes a PDF only where that is switched on, and shows the file as it is', async () => {
+    const file = {
+      name: 'Report.pdf',
+      data: await pdf([(page, { write }) => write('Costs went down', 60, 700)])
+    };
+    const create = () => service.create(ADA, { app: APP, file });
+    configCache.setCacheEntry('config/features.json', { documentTranslation: true });
+    await assert.rejects(create(), error => {
+      assert.equal(error.code, 'TRANSLATION_FORMAT_UNSUPPORTED');
+      assert.ok(!error.details.formats.includes('pdf'));
+      return true;
+    });
+    configCache.setCacheEntry('config/features.json', {
+      documentTranslation: true,
+      documentTranslationPdf: true
+    });
+    try {
+      const { id } = await create();
+      // The fonts that are put into a PDF have no Arabic letters.
+      await assert.rejects(service.start(ADA, id, { app: APP, targetLanguage: 'ar' }), {
+        code: 'TRANSLATION_LANGUAGE_UNSUPPORTED'
+      });
+      await service.start(ADA, id, { app: APP, targetLanguage: 'de' });
+      await executor.jobs.at(-1).ended;
+      // No service that converts files is needed to look at it.
+      assert.deepEqual(await service.pages(ADA, id, 'original'), file.data);
+      const [page] = await pdfTextsOf(await service.pages(ADA, id, 'translation'));
+      assert.ok(page.all.includes('DE Costs went down'));
+      assert.equal((await service.result(ADA, id)).name, 'Report.de.pdf');
+      await assert.rejects(service.pages(BOB, id, 'original'), { code: 'TRANSLATION_NOT_FOUND' });
+    } finally {
+      configCache.setCacheEntry('config/features.json', {});
+    }
   });
 
   it('goes when its time is over, but not while it is worked on', async () => {

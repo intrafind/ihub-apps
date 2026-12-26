@@ -1,0 +1,151 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The fonts a translated PDF is written with.
+ *
+ * The fonts in a PDF hold only the characters its text needs, so `ü` is
+ * missing in most English files. The text is set again in a free font as wide
+ * as the usual one: Arimo for Arial, Tinos for Times New Roman, Carlito for
+ * Calibri, Cousine for Courier New. DejaVu has what these do not have.
+ *
+ * @module services/translation/engine/pdfFonts
+ */
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import * as fontkit from 'fontkit';
+
+const require = createRequire(import.meta.url);
+const folderOf = name => path.dirname(require.resolve(`${name}/package.json`));
+
+const FACES = ['400Regular', '700Bold', '400Regular_Italic', '700Bold_Italic'];
+const DEJAVU = { Arimo: 'DejaVuSans', Carlito: 'DejaVuSans', Tinos: 'DejaVuSerif' };
+const DEJAVU_FACES = ['', '-Bold', '-Oblique', '-BoldOblique'];
+const SERIF_FACES = ['', '-Bold', '-Italic', '-BoldItalic'];
+
+/** The family for code. */
+export const CODE = 'Cousine';
+
+const FAMILIES = [
+  [/courier|consol|mono|menlo|typewriter|cousine|^(cm|lm|sf|t1x)tt/i, CODE],
+  [/calibri|carlito|lato|corbel|candara/i, 'Carlito'],
+  [/arial|helvet|arimo|sans|verdana|tahoma|segoe|roboto|inter|gothic|frutiger|univers/i, 'Arimo'],
+  [/futura|myriad|avenir|gill|meta|trebuchet|lucida|optima|franklin|nimbussan|^cmss/i, 'Arimo'],
+  [/times|tinos|serif|georgia|garamond|cambria|caladea|bookman|bookantiqua|minion|palat/i, 'Tinos'],
+  [/newroman|lmroman|nimbusrom|palladio|termes|stix|century|schlbk|bodoni|baskerville/i, 'Tinos'],
+  [/caslon|didot|^cm(r|bx|ti|mi|sl|csc)\d|^sf(rm|ti|bx|sl)\d/i, 'Tinos']
+];
+
+/**
+ * For `PDFDocument.registerFontkit`. The copy of fontkit that belongs to pdf-lib
+ * loses letters when it cuts these fonts down to the characters in use; the
+ * current one does not, but hands its result over in another way.
+ */
+export const fontMaker = {
+  create(bytes) {
+    const font = fontkit.create(Buffer.from(bytes));
+    const createSubset = font.createSubset.bind(font);
+    font.createSubset = () => {
+      const subset = createSubset();
+      subset.encodeStream = () => {
+        const stream = {
+          on(event, listener) {
+            if (event === 'data') listener(subset.encode());
+            if (event === 'end') listener();
+            return stream;
+          }
+        };
+        return stream;
+      };
+      return subset;
+    };
+    return font;
+  }
+};
+
+const files = new Map();
+const fonts = new Map();
+
+function fileOf(family, face) {
+  if (family.startsWith('DejaVu')) {
+    const suffix = (family === 'DejaVuSerif' ? SERIF_FACES : DEJAVU_FACES)[face];
+    return path.join(folderOf('dejavu-fonts-ttf'), 'ttf', `${family}${suffix}.ttf`);
+  }
+  const folder = folderOf(`@expo-google-fonts/${family.toLowerCase()}`);
+  return path.join(folder, FACES[face], `${family}_${FACES[face]}.ttf`);
+}
+
+/** The bytes of a font, to put it into a file. */
+export function bytesOf(key) {
+  if (!files.has(key)) {
+    const [family, face] = key.split(':');
+    files.set(key, readFileSync(fileOf(family, Number(face))));
+  }
+  return files.get(key);
+}
+
+function fontOf(key) {
+  if (!fonts.has(key)) {
+    const font = fontkit.create(bytesOf(key));
+    fonts.set(key, { font, widths: new Map() });
+  }
+  return fonts.get(key);
+}
+
+/** @returns {number|null} The width for a font size of 1, or null when the font lacks the character. */
+function widthIn(key, code) {
+  const { font, widths } = fontOf(key);
+  if (!widths.has(code)) {
+    widths.set(
+      code,
+      font.hasGlyphForCodePoint(code)
+        ? font.glyphForCodePoint(code).advanceWidth / font.unitsPerEm
+        : null
+    );
+  }
+  return widths.get(code);
+}
+
+/** The family that stands in for a font of the file. */
+export function familyFor({ name, isSerif, isFixed }) {
+  const known = FAMILIES.find(([pattern]) => pattern.test(name));
+  if (known) return known[1];
+  if (isFixed) return CODE;
+  return isSerif ? 'Tinos' : 'Arimo';
+}
+
+/**
+ * A text as pieces that one font can write.
+ *
+ * @param {string} text
+ * @param {{ family: string, isBold: boolean, isItalic: boolean }} style
+ * @returns {Array<{ key: string, text: string, width: number }>} `key` names the font, `width` is for
+ *   a font size of 1. A character no font has is left out of them, and `isMissing` is set.
+ */
+export function shape(text, { family, isBold, isItalic }) {
+  const face = (isBold ? 1 : 0) + (isItalic ? 2 : 0);
+  const keys = [`${family}:${face}`, `${DEJAVU[family] || 'DejaVuSans'}:${face}`, 'DejaVuSans:0'];
+  const pieces = [];
+  for (const char of text) {
+    const code = char.codePointAt(0);
+    const key = keys.find(candidate => widthIn(candidate, code) !== null);
+    if (!key) {
+      pieces.isMissing = true;
+      continue;
+    }
+    const width = widthIn(key, code);
+    const before = pieces[pieces.length - 1];
+    if (before?.key === key) {
+      before.text += char;
+      before.width += width;
+    } else {
+      pieces.push({ key, text: char, width });
+    }
+  }
+  return pieces;
+}
+
+/** @returns {number} The width of a text for a font size of 1. */
+export const widthOf = (text, style) =>
+  shape(text, style).reduce((sum, { width }) => sum + width, 0);

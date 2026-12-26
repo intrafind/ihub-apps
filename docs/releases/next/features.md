@@ -105,6 +105,7 @@ Upload a PowerPoint, Word or Excel file and get it back in another language. The
 - In Excel, a word is the same in cells, lists and formulas, so sums keep working. Compare the results before you use the numbers.
 - Stop a translation and ask again later: it goes on where it stopped.
 - Agents and scheduled tasks can translate files too. Agents and personal apps now take PowerPoint and Excel files.
+- PDF files are possible too, for reading: switch on **Admin → Features → Document translation: PDF files**. The result looks similar, not the same.
 - In a workflow, tick the skill under **Options → Skills it works with** of an **Agent step**. The run hands the file back as a download.
 
 Add the skill `translate-document` to the apps that should offer it. A person has to read a translation before it is used.

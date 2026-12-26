@@ -12577,7 +12577,8 @@
       "missing": "Choose the language to translate into.",
       "model": "The text is translated by the model {{model}}.",
       "anyModel": "The text is translated by an AI model of this installation.",
-      "start": "Translate"
+      "start": "Translate",
+      "pdf": "In a PDF, text cannot move to the next page. The translated PDF looks similar, not the same. If you have the Word or PowerPoint file, use it: the result is better."
     },
     "progress": {
       "title": "Translating",
@@ -12643,7 +12644,15 @@
       "pivotTables_one": "{{count}} pivot table",
       "pivotTables_other": "{{count}} pivot tables",
       "keptTexts_one": "{{count}} text that a formula or pivot table needs as it is",
-      "keptTexts_other": "{{count}} texts that formulas or pivot tables need as they are"
+      "keptTexts_other": "{{count}} texts that formulas or pivot tables need as they are",
+      "scannedPages_one": "{{count}} scanned page",
+      "scannedPages_other": "{{count}} scanned pages",
+      "unreadableTexts_one": "{{count}} text the PDF does not let us change",
+      "unreadableTexts_other": "{{count}} texts the PDF does not let us change",
+      "formFields_one": "{{count}} form field",
+      "formFields_other": "{{count}} form fields",
+      "signatures_one": "{{count}} signature (removed, it is not valid for the translation)",
+      "signatures_other": "{{count}} signatures (removed, they are not valid for the translation)"
     },
     "delete": {
       "on": "Deleted automatically on {{date}}",
@@ -12723,7 +12732,8 @@
       "sameAsAnother": "Another text has the same translation, and formulas compare texts. This text stays in the original. Choose a different translation.",
       "textDoesNotFit": "The translation cannot stand in a list, a formula or a column title. This text stays in the original. Use a shorter one without commas, or a title no other column has.",
       "columnTooNarrow_one": "The column is too narrow: the translation is cut off in {{cell}}.",
-      "columnTooNarrow_other": "The column is too narrow: {{count}} translations are cut off, for example in {{cell}}."
+      "columnTooNarrow_other": "The column is too narrow: {{count}} translations are cut off, for example in {{cell}}.",
+      "textNotSet": "This text could not be set in the PDF. It stays in the original."
     },
     "slide": {
       "count_one": "{{count}} slide",
@@ -12775,6 +12785,20 @@
       "noCells": "This sheet has no cells to show.",
       "failed": "The sheet could not be loaded.",
       "retry": "Load again"
+    },
+    "page": {
+      "count_one": "{{count}} page",
+      "count_other": "{{count}} pages",
+      "list": "Pages",
+      "name": "Page {{number}}",
+      "of": "{{name}} of {{total}}",
+      "previous": "Previous page",
+      "next": "Next page",
+      "done": "Nothing to check on this page.",
+      "empty": "This page has no text to translate.",
+      "noPictures": "Open the download to see the pages.",
+      "pictures": "Pictures of the page",
+      "otherProgram": "In a PDF, text cannot move to the next page. The translated PDF looks similar, not the same, and uses similar fonts."
     }
   },
   "disclaimer": {
@@ -17326,7 +17350,7 @@
     "TRANSLATION_MACROS": "Files with macros are not translated. Save the file without macros.",
     "TRANSLATION_STRICT_FORMAT": "The file is saved as \"Strict Open XML\". Save it as a normal .pptx, .docx or .xlsx.",
     "TRANSLATION_TRACKED_CHANGES": "The document has tracked changes. Accept or reject them in Word, save the file and try again.",
-    "TRANSLATION_FILE_DAMAGED": "The file cannot be read. Open it in Office, save it again and try once more.",
+    "TRANSLATION_FILE_DAMAGED": "The file cannot be read. Open it in the program it was made with, save it again and try once more.",
     "TRANSLATION_BLOCKED": "A safety rule of this installation blocked a text of this file.",
     "TRANSLATION_LANGUAGE_UNSUPPORTED": "This language is not offered here.",
     "TRANSLATION_TEXT_UNUSABLE": "This text cannot be used: it is empty, much too long, or formatting is missing.",
@@ -17786,7 +17810,9 @@
     "REVIEW_CONFLICT": "The approval request changed meanwhile. Try again.",
     "REVIEW_OWN_REQUEST": "Someone else must decide your own approval request.",
     "REVIEW_UNAVAILABLE": "You cannot ask for approval for this message.",
-    "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released."
+    "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released.",
+    "TRANSLATION_PDF_PROTECTED": "The PDF is protected. Save a copy without protection and try again.",
+    "TRANSLATION_PDF_SCANNED": "The PDF is a scan: pictures of pages without text. Recognize the text first (OCR) and try again."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
