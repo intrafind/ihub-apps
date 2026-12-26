@@ -5,17 +5,17 @@
  * Translated documents: upload a file, translate it, look at what was found,
  * change texts, and fetch the file.
  *
- *   POST   /api/document-translations                              upload a file (`file`, `appId`); it is read, not translated yet
- *   POST   /api/document-translations/{id}/_start                  translate it, or go on after a stop
- *   POST   /api/document-translations/{id}/_duplicate              the same file again, for another language
- *   GET    /api/document-translations                              the caller's translations, newest first
- *   GET    /api/document-translations/{id}                         one of them, with its progress
- *   POST   /api/document-translations/{id}/_cancel                 stop it; what is translated is kept
- *   DELETE /api/document-translations/{id}                         remove it with all its files
- *   GET    /api/document-translations/{id}/segments                the texts beside their translations
- *   PATCH  /api/document-translations/{id}/segments/{segmentId}    change a text, or mark it as checked
- *   GET    /api/document-translations/{id}/result                  the translated file
- *   GET    /api/document-translations/{id}/preview                 the original or the translated file as PDF, to look at
+ *   POST   /api/services/documents/translations                              upload a file (`file`, `appId`); it is read, not translated yet
+ *   POST   /api/services/documents/translations/{id}/_start                  translate it, or go on after a stop
+ *   POST   /api/services/documents/translations/{id}/_duplicate              the same file again, for another language
+ *   GET    /api/services/documents/translations                              the caller's translations, newest first
+ *   GET    /api/services/documents/translations/{id}                         one of them, with its progress
+ *   POST   /api/services/documents/translations/{id}/_cancel                 stop it; what is translated is kept
+ *   DELETE /api/services/documents/translations/{id}                         remove it with all its files
+ *   GET    /api/services/documents/translations/{id}/segments                the texts beside their translations
+ *   PATCH  /api/services/documents/translations/{id}/segments/{segmentId}    change a text, or mark it as checked
+ *   GET    /api/services/documents/translations/{id}/result                  the translated file
+ *   GET    /api/services/documents/translations/{id}/preview                 the original or the translated file as PDF, to look at
  *
  * Signed-in people only, behind the feature `documentTranslation`. A
  * translation belongs to one person: for everybody else, admins included, it
@@ -165,11 +165,11 @@ export default function registerDocumentTranslationRoutes(
   { service = getTranslationService() } = {}
 ) {
   const guards = [authenticatedOnly, requireFeature(TRANSLATION_FEATURE), needsStorage];
-  const path = suffix => buildServerPath(`/api/document-translations${suffix}`);
+  const path = suffix => buildServerPath(`/api/services/documents/translations${suffix}`);
 
   /**
    * @swagger
-   * /api/document-translations:
+   * /api/services/documents/translations:
    *   post:
    *     summary: Upload a file to translate
    *     description: Reads the file and answers what it holds. Nothing is sent to a model yet.
@@ -201,12 +201,16 @@ export default function registerDocumentTranslationRoutes(
       file: { name: req.file.originalname || 'document', data: req.file.buffer }
     });
     recordUpload('translation', 'success', req.file.size);
-    return sendCreated(res, `/api/document-translations/${segment(record.id)}`, viewOf(record));
+    return sendCreated(
+      res,
+      `/api/services/documents/translations/${segment(record.id)}`,
+      viewOf(record)
+    );
   });
 
   /**
    * @swagger
-   * /api/document-translations/{id}/_start:
+   * /api/services/documents/translations/{id}/_start:
    *   post:
    *     summary: Translate an uploaded file
    *     description: Also continues one that was stopped, paused by a usage limit, or failed.
@@ -233,14 +237,14 @@ export default function registerDocumentTranslationRoutes(
     return sendWithLocation(
       res,
       202,
-      `/api/document-translations/${segment(record.id)}`,
+      `/api/services/documents/translations/${segment(record.id)}`,
       viewOf(record)
     );
   });
 
   /**
    * @swagger
-   * /api/document-translations:
+   * /api/services/documents/translations:
    *   get:
    *     summary: The caller's translations, the newest first
    *     tags: [Document translations]
@@ -263,7 +267,7 @@ export default function registerDocumentTranslationRoutes(
 
   /**
    * @swagger
-   * /api/document-translations/{id}:
+   * /api/services/documents/translations/{id}:
    *   get:
    *     summary: One translation with its progress
    *     tags: [Document translations]
@@ -287,7 +291,7 @@ export default function registerDocumentTranslationRoutes(
 
   /**
    * @swagger
-   * /api/document-translations/{id}/_cancel:
+   * /api/services/documents/translations/{id}/_cancel:
    *   post:
    *     summary: Stop a translation
    *     description: What is translated is kept; `_start` goes on with it.
@@ -301,7 +305,7 @@ export default function registerDocumentTranslationRoutes(
 
   /**
    * @swagger
-   * /api/document-translations/{id}/_duplicate:
+   * /api/services/documents/translations/{id}/_duplicate:
    *   post:
    *     summary: Take the same file again, to translate it into another language
    *     tags: [Document translations]
@@ -312,12 +316,16 @@ export default function registerDocumentTranslationRoutes(
     const { appId } = await service.get(req.user, req.params.id);
     const translationApp = await appFor(req.user, appId);
     const record = await service.duplicate(req.user, req.params.id, { app: translationApp });
-    return sendCreated(res, `/api/document-translations/${segment(record.id)}`, viewOf(record));
+    return sendCreated(
+      res,
+      `/api/services/documents/translations/${segment(record.id)}`,
+      viewOf(record)
+    );
   });
 
   /**
    * @swagger
-   * /api/document-translations/{id}/segments:
+   * /api/services/documents/translations/{id}/segments:
    *   get:
    *     summary: The texts of a finished translation beside their originals
    *     tags: [Document translations]
@@ -345,7 +353,7 @@ export default function registerDocumentTranslationRoutes(
 
   /**
    * @swagger
-   * /api/document-translations/{id}/segments/{segmentId}:
+   * /api/services/documents/translations/{id}/segments/{segmentId}:
    *   patch:
    *     summary: Change a translated text, or mark it as checked
    *     description: Saved at once. The file is written again in the background.
@@ -374,7 +382,7 @@ export default function registerDocumentTranslationRoutes(
 
   /**
    * @swagger
-   * /api/document-translations/{id}/result:
+   * /api/services/documents/translations/{id}/result:
    *   get:
    *     summary: The translated file
    *     tags: [Document translations]
@@ -393,7 +401,7 @@ export default function registerDocumentTranslationRoutes(
 
   /**
    * @swagger
-   * /api/document-translations/{id}/preview:
+   * /api/services/documents/translations/{id}/preview:
    *   get:
    *     summary: The original or the translated file as PDF
    *     description: Only to look at. Needs an installed PDF conversion integration.
