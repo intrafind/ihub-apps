@@ -133,6 +133,8 @@ const SYSTEM_SKILL = {
   restyle_pptx: ['write', 'creates a changed version of a file of the chat'],
   edit_pptx: ['write', 'creates a changed version of a file of the chat'],
   view_pdf_pages: ['read', 'renders pages of a PDF the chat already holds as an image'],
+  create_web_slides: ['write', 'creates a file of the chat'],
+  edit_web_slides: ['write', 'creates a changed version of a file of the chat'],
   create_xlsx: ['write', 'creates a file of the chat'],
   edit_xlsx: ['write', 'creates a changed version of a file of the chat'],
   create_web_artifact: ['write', 'creates a web page of the chat'],

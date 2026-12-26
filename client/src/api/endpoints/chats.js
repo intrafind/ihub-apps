@@ -98,6 +98,25 @@ export const fetchChatArtifact = async (chatId, artifactId) => {
 };
 
 /**
+ * A web deck of the user's chat as a PowerPoint file, built by the server.
+ *
+ * @param {string} chatId
+ * @param {string} artifactId - The deck's artifact id.
+ * @returns {Promise<Blob>}
+ */
+export const fetchChatArtifactAsPptx = async (chatId, artifactId) => {
+  if (!chatId || !artifactId) {
+    throw new Error('Missing required parameters');
+  }
+
+  const response = await apiClient.get(
+    `/chats/${encodeURIComponent(chatId)}/artifacts/${encodeURIComponent(artifactId)}`,
+    { responseType: 'blob', params: { format: 'pptx' } }
+  );
+  return response.data;
+};
+
+/**
  * Save a draw.io diagram edited in the draw.io editor as a new version of a
  * chat file (Edit in draw.io). The original stays; the answer gets a new file
  * next to it.

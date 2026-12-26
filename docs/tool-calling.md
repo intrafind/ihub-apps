@@ -448,7 +448,7 @@ iHub's own tools:
 | Tools | Side effect |
 |-------|-------------|
 | `ask_user`, `read_url`, `knowledge_search`, `knowledge_read`, `knowledge_list`, `chat_sources_*`, `chat_files_*`, `chat_artifacts_*`, `iFinder_*`, `read_memory`, `read_inbox`, `list_tasks`, `list_scheduled_tasks`, `list_task_runs`, `get_task_run`, `evidence_collect`, `evidence_validateQuotesFastPath`, `preview_pdf`, `activate_skill`, `read_skill_resource`, `find_skill`, `search_tools`, `recall_tool_result` | `read` |
-| `write_memory`, `write_inbox`, `write_artifact`, `create_task`, `mark_task_done`, `evidence_composeReport`, `schedule_task`, `update_scheduled_task`, `run_scheduled_task_now`, the document tools (`create_pdf`, `create_docx`, `edit_docx`, `create_pptx`, `edit_pptx`, `restyle_pptx`, `create_xlsx`, `edit_xlsx`, `create_file`, `create_zip`, `create_web_artifact`, `edit_web_artifact`, `create_dashboard`, `edit_dashboard`) | `write` |
+| `write_memory`, `write_inbox`, `write_artifact`, `create_task`, `mark_task_done`, `evidence_composeReport`, `schedule_task`, `update_scheduled_task`, `run_scheduled_task_now`, the document tools (`create_pdf`, `create_docx`, `edit_docx`, `create_pptx`, `edit_pptx`, `restyle_pptx`, `create_web_slides`, `edit_web_slides`, `create_xlsx`, `edit_xlsx`, `create_file`, `create_zip`, `create_web_artifact`, `edit_web_artifact`, `create_dashboard`, `edit_dashboard`) | `write` |
 | `delete_scheduled_task` | `destructive` |
 | A workflow offered as a tool (`workflow_<id>`) | none: what it does depends on its steps, so it counts as `unknown` |
 

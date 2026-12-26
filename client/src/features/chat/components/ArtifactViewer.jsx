@@ -16,6 +16,7 @@ import {
   artifactDisplayName,
   codeLanguageOf,
   isTextArtifact,
+  isWebDeck,
   previewTypeOf,
   saveName
 } from '../utils/artifactFiles';
@@ -53,6 +54,8 @@ function fenced(text, language) {
  * @param {Object} props
  * @param {Object} props.artifact - The descriptor shown: `{ id, name?, kind?, mimeType, bytes?, data? }`.
  * @param {(artifact: Object) => Promise<Blob>} props.getBlob - The bytes of an artifact.
+ * @param {(artifact: Object) => Promise<Blob>} [props.getPptx] - A web deck as a PowerPoint file;
+ *   adds "Download as PowerPoint". Only where the viewer owns the chat.
  * @param {(artifact: Object) => void} [props.onShare] - Adds Share. Absent where sharing is off.
  * @param {(artifact: Object) => void} [props.onShowInFiles] - Adds "Show in Files".
  * @param {(artifact: Object) => void} [props.onOpenInNewTab] - Adds "Open in new tab".
@@ -71,6 +74,7 @@ function fenced(text, language) {
 export default function ArtifactViewer({
   artifact,
   getBlob,
+  getPptx = null,
   onShare = null,
   onShowInFiles = null,
   onOpenInNewTab = null,
@@ -150,6 +154,20 @@ export default function ArtifactViewer({
   const download = async () => {
     try {
       if (!saveBlobAs(await savedBlob(), saveName(name))) throw new Error('save');
+    } catch {
+      say('error', t('chatArtifacts.downloadFailed', 'The download failed. Please try again.'));
+    }
+  };
+
+  const downloadPptx = async () => {
+    say('info', t('chatArtifacts.pptxPreparing', 'Preparing the PowerPoint file…'));
+    try {
+      const file = await getPptx(artifact);
+      const pptxName = name
+        .split('/')
+        .pop()
+        .replace(/\.slides$/i, '');
+      if (!saveBlobAs(file, `${pptxName}.pptx`)) throw new Error('save');
     } catch {
       say('error', t('chatArtifacts.downloadFailed', 'The download failed. Please try again.'));
     }
@@ -267,6 +285,17 @@ export default function ArtifactViewer({
   ];
 
   const more = [
+    ...(getPptx && isWebDeck(artifact)
+      ? [
+          {
+            key: 'download-pptx',
+            icon: 'presentation-chart-bar',
+            label: t('chatArtifacts.downloadPptx', 'Download as PowerPoint'),
+            onClick: downloadPptx,
+            testId: 'artifact-viewer-download-pptx'
+          }
+        ]
+      : []),
     ...(onOpenInNewTab
       ? [
           {

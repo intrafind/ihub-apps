@@ -96,7 +96,8 @@ export async function withArtifactLibraries(html, kit) {
 /**
  * A file as the user saves or attaches it: an `.html` file with kit markers
  * gets the libraries inlined, so it works opened from disk. Every other file
- * is the blob it was. Unlike the preview, a file is never handed over with a
+ * is the blob it was, but a web deck becomes a web page of its own that any browser
+ * presents without iHub. Unlike the preview, a file is never handed over with a
  * library missing: that throws {@link ArtifactLibraryUnavailableError}, and
  * the action can be tried again.
  *
@@ -108,6 +109,10 @@ export async function withArtifactLibraries(html, kit) {
  */
 export async function downloadableArtifactBlob(blob, name, kit) {
   const fileName = String(name || '').trim();
+  if (blob && /\.slides$/i.test(fileName)) {
+    const { webPageOfDeck } = await import('../../slides/webPageOfDeck');
+    return webPageOfDeck(blob);
+  }
   if (!blob || kit?.enabled === false || !/\.html?$/i.test(fileName)) return blob;
   const text = await blob.text();
   if (!hasArtifactLibraryMarker(text)) return blob;

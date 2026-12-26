@@ -16745,6 +16745,8 @@
     "fromAnswer": "Antwort {{number}}",
     "download": "Herunterladen",
     "downloadNamed": "{{name}} herunterladen",
+    "downloadPptx": "Als PowerPoint herunterladen",
+    "pptxPreparing": "PowerPoint-Datei wird vorbereitet…",
     "downloadFailed": "Der Download ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
     "downloadSelected": "Auswahl herunterladen (.zip)",
     "downloadAll": "Alle herunterladen (.zip)",

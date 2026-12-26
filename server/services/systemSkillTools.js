@@ -22,6 +22,10 @@ import {
   CREATE_WEB_ARTIFACT_TOOL,
   EDIT_WEB_ARTIFACT_TOOL
 } from './documents/webArtifacts/webArtifactToolDefinitions.js';
+import {
+  CREATE_WEB_SLIDES_TOOL,
+  EDIT_WEB_SLIDES_TOOL
+} from './documents/webSlides/webSlidesToolDefinitions.js';
 import { CREATE_XLSX_TOOL, EDIT_XLSX_TOOL } from './documents/xlsx/xlsxToolDefinitions.js';
 
 /**
@@ -44,6 +48,7 @@ const pptxScriptTools = () => import('./documents/pptxScript/pptxScriptTools.js'
 const xlsxTools = () => import('./documents/xlsx/xlsxTools.js');
 const webArtifactTools = () => import('./documents/webArtifacts/webArtifactTools.js');
 const dashboardTools = () => import('./documents/webArtifacts/dashboardTools.js');
+const webSlidesTools = () => import('./documents/webSlides/webSlidesTools.js');
 const fileTools = () => import('./documents/files/fileTools.js');
 
 const REGISTRY = new Map([
@@ -126,6 +131,20 @@ const REGISTRY = new Map([
     {
       definition: EDIT_DASHBOARD_TOOL,
       run: async params => (await dashboardTools()).runEditDashboard(params)
+    }
+  ],
+  [
+    CREATE_WEB_SLIDES_TOOL.id,
+    {
+      definition: CREATE_WEB_SLIDES_TOOL,
+      run: async params => (await webSlidesTools()).runCreateWebSlides(params)
+    }
+  ],
+  [
+    EDIT_WEB_SLIDES_TOOL.id,
+    {
+      definition: EDIT_WEB_SLIDES_TOOL,
+      run: async params => (await webSlidesTools()).runEditWebSlides(params)
     }
   ],
   [

@@ -16746,6 +16746,8 @@
     "fromAnswer": "Answer {{number}}",
     "download": "Download",
     "downloadNamed": "Download {{name}}",
+    "downloadPptx": "Download as PowerPoint",
+    "pptxPreparing": "Preparing the PowerPoint file…",
     "downloadFailed": "The download failed. Please try again.",
     "downloadSelected": "Download selected (.zip)",
     "downloadAll": "Download all (.zip)",

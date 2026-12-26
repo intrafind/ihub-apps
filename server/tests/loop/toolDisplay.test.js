@@ -275,6 +275,7 @@ test('the built-in creators say what they produce; the server decides, not the i
     create_docx: 'document',
     create_pptx: 'presentation',
     restyle_pptx: 'presentation',
+    create_web_slides: 'presentation',
     create_xlsx: 'workbook',
     create_web_artifact: 'webArtifact',
     create_dashboard: 'dashboard',
@@ -284,6 +285,7 @@ test('the built-in creators say what they produce; the server decides, not the i
     edit_dashboard: undefined,
     edit_docx: undefined,
     edit_pptx: undefined,
+    edit_web_slides: undefined,
     // Shows the model pages of an uploaded PDF; it makes no file.
     view_pdf_pages: undefined,
     edit_xlsx: undefined,

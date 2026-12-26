@@ -385,7 +385,8 @@ export function applySettings(args, set, allowed) {
 const SOURCE_VIEWS = Object.freeze({
   create_docx: { field: 'markdown', format: 'markdown', editTool: 'edit_docx' },
   create_pptx: { field: 'slides', format: 'json', editTool: 'edit_pptx' },
-  create_xlsx: { field: 'sheets', format: 'json', editTool: 'edit_xlsx' }
+  create_xlsx: { field: 'sheets', format: 'json', editTool: 'edit_xlsx' },
+  create_web_slides: { field: 'slides', format: 'json', editTool: 'edit_web_slides' }
 });
 
 /**

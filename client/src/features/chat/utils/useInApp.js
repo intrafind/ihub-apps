@@ -18,6 +18,7 @@
  * @module features/chat/utils/useInApp
  */
 
+import { WEB_SLIDES_MEDIA_TYPE } from '../../../../../shared/webSlides.js';
 import { appUploadAccepts } from '../../upload/utils/uploadFormats';
 import {
   appRecognizesImages,
@@ -78,7 +79,8 @@ export function canUseArtifactInApp(artifact, { textRecognition = false, imageTy
   if (artifact.kind === 'image' || type.startsWith('image/')) {
     return textRecognition === true && isRecognizableImage(type, artifact.name, imageTypes);
   }
-  if (ARCHIVE_TYPES.has(type)) return false;
+  // A web deck is shown, not read: the chat file store has no text extraction for it.
+  if (ARCHIVE_TYPES.has(type) || type === WEB_SLIDES_MEDIA_TYPE) return false;
   return !/\.zip$/i.test(String(artifact.name || ''));
 }
 
