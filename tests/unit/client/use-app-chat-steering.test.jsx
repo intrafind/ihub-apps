@@ -1472,6 +1472,90 @@ test('a chat reopened while a message waits for the next turn keeps that turn’
   }
 });
 
+test('a chat read that comes back before the next turn’s question is painted does not take it off the screen', async () => {
+  const useStoredChatHydration =
+    require('../../../client/src/features/chat/hooks/useStoredChatHydration').default;
+  const question = { id: 'm1', role: 'user', content: 'Write the report' };
+  const answer = { id: 'm2', role: 'assistant', content: 'The report.', runId: RUN };
+  const next = { id: 'm3', role: 'user', content: 'Then a summary', runId: 'chat-run-2' };
+  const nextAnswer = { id: 'm4', role: 'assistant', content: 'Summary.', runId: 'chat-run-2' };
+  jest.useFakeTimers();
+  try {
+    const reopened = {
+      chat: { status: 'running', activeRunId: RUN },
+      maySteer: true,
+      pending: [{ id: 'later-1', runId: RUN, kind: 'send_after', text: 'Then a summary' }],
+      messages: [question]
+    };
+    fetchChat.mockReset().mockResolvedValue(reopened);
+    const { result } = renderHook(() => {
+      const chat = useAppChat({ appId: 'app', chatId: 'chat-1' });
+      useStoredChatHydration({ chat, chatId: 'chat-1' });
+      return chat;
+    });
+    await flush();
+    act(() => {
+      result.current.steering.adopt(reopened);
+    });
+    const emit = mockEmitters.at(-1);
+    await act(async () => {
+      emit('stream/connected', frame('chat-1', 'stream/connected', {}));
+      emit('run/started', frame(RUN, 'run/started', { kind: 'chat' }));
+    });
+
+    // The answer ends; the read for it is served before the next question is stored.
+    const reads = [];
+    fetchChat.mockImplementation(() => new Promise(resolve => reads.push(resolve)));
+    await act(async () => {
+      emit('run/ended', frame(RUN, 'run/ended', { status: 'completed', finishReason: 'stop' }));
+    });
+    expect(reads).toHaveLength(1);
+    // All of it between two renders (`act` renders at its end): the frame that
+    // places the next question, the late read, and a next turn that ends at once.
+    await act(async () => {
+      emit(
+        'steer/applied',
+        frame(RUN, 'steer/applied', {
+          id: 'later-1',
+          kind: 'send_after',
+          text: 'Then a summary',
+          nextRunId: 'chat-run-2'
+        })
+      );
+      reads.shift()({
+        chat: { status: 'running', activeRunId: 'chat-run-2' },
+        messages: [question, answer]
+      });
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      emit(
+        'run/started',
+        frame('chat-run-2', 'run/started', { kind: 'chat', refs: { messageId: 'later-1' } })
+      );
+      emit(
+        'run/ended',
+        frame('chat-run-2', 'run/ended', { status: 'completed', finishReason: 'stop' })
+      );
+    });
+    expect(result.current.messages.map(m => m.content)).toContain('Then a summary');
+
+    // The read after the next turn has its answer.
+    await act(async () => {
+      for (const respond of reads.splice(0)) {
+        respond({ chat: { status: 'active' }, messages: [question, answer, next, nextAnswer] });
+      }
+    });
+    await flush();
+    expect(result.current.messages.map(({ role, content }) => ({ role, content }))).toEqual([
+      { role: 'user', content: 'Write the report' },
+      { role: 'assistant', content: 'The report.' },
+      { role: 'user', content: 'Then a summary' },
+      { role: 'assistant', content: 'Summary.' }
+    ]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test('a chat reopened while a message waits follows the next turn when its stream connects after the answer ended', async () => {
   const useStoredChatHydration =
     require('../../../client/src/features/chat/hooks/useStoredChatHydration').default;
@@ -1603,6 +1687,61 @@ test('a chat reopened while a message waits follows the next turn when its strea
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('a chat reopened while its answer ends follows the next turn whose answer is not stored yet', async () => {
+  const useStoredChatHydration =
+    require('../../../client/src/features/chat/hooks/useStoredChatHydration').default;
+  const { fetchWithAuthRetry } = require('../../../client/src/shared/utils/openSseStream');
+  const question = { id: 'm1', role: 'user', content: 'Write the report' };
+  const answer = { id: 'm2', role: 'assistant', content: 'The report.', runId: RUN };
+  const next = { id: 'm3', role: 'user', content: 'Then a summary', runId: 'chat-run-2' };
+  const nextAnswer = { id: 'm4', role: 'assistant', content: 'Summary.', runId: 'chat-run-2' };
+  // The answer ended while the page reopened: its ledger, replayed first, has the end.
+  const ledger = [
+    frame(RUN, 'run/started', { kind: 'chat' }),
+    frame(RUN, 'run/ended', { status: 'completed', finishReason: 'stop' })
+  ];
+  fetchWithAuthRetry.mockImplementationOnce(async () => ({
+    ok: true,
+    json: async () => ({ items: ledger, nextCursor: null })
+  }));
+  fetchChat
+    .mockReset()
+    .mockResolvedValueOnce({
+      chat: { status: 'running', activeRunId: RUN },
+      messages: [question]
+    })
+    // The read after the end: the next turn has its question stored, not its answer.
+    .mockResolvedValueOnce({
+      chat: { status: 'running', activeRunId: 'chat-run-2' },
+      messages: [question, answer, next]
+    })
+    .mockResolvedValue({
+      chat: { status: 'active' },
+      messages: [question, answer, next, nextAnswer]
+    });
+  const { result } = renderHook(() => {
+    const chat = useAppChat({ appId: 'app', chatId: 'chat-1' });
+    useStoredChatHydration({ chat, chatId: 'chat-1' });
+    return chat;
+  });
+  await flush();
+  await flush();
+  expect(mockOpenCalls).toEqual([expect.stringContaining('resumeRun=chat-run-2')]);
+
+  // The next turn ended before that stream connected: the chat is asked.
+  await act(async () => {
+    mockEmitters.at(-1)('stream/connected', frame('chat-1', 'stream/connected', {}));
+  });
+  await flush();
+  expect(result.current.messages.map(({ role, content }) => ({ role, content }))).toEqual([
+    { role: 'user', content: 'Write the report' },
+    { role: 'assistant', content: 'The report.' },
+    { role: 'user', content: 'Then a summary' },
+    { role: 'assistant', content: 'Summary.' }
+  ]);
+  expect(result.current.processing).toBe(false);
 });
 
 describe('a turn this page sends after reopening a running chat', () => {
