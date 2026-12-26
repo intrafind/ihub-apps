@@ -155,6 +155,35 @@ describe('a web deck file', () => {
     expect(canCopyArtifactToProject(file)).toBe(false);
   });
 
+  it('loads nothing from elsewhere, whoever wrote the file', async () => {
+    const far = 'https://evil.example/x.png';
+    const look = packLook(lookFor(1));
+    const file = JSON.parse(fileOf([{ title: 'A', text: 'b' }]));
+    file.theme = {
+      colors: { ...DEFAULT_THEME.colors, lt1: `url(${far})`, styles: { x: far } },
+      fonts: DEFAULT_THEME.fonts
+    };
+    file.look = {
+      ...look,
+      images: [far],
+      layouts: [
+        {
+          ...look.layouts[0],
+          background: { gradient: `u\\72l(${far})` },
+          decorations: [
+            { kind: 'image', box: {}, src: far },
+            { kind: 'image', box: {}, src: { image: 0 } },
+            { kind: 'image', box: {}, src: '\\\\evil.example/x.png' },
+            { kind: 'shape', box: {}, fill: { image: far, color: `url(${far})` }, text: far }
+          ]
+        }
+      ]
+    };
+    const html = await pageOfDeck(webDeckOf(JSON.stringify(file)));
+    // Only the fixed text of the template still has the address.
+    expect(html.match(/evil\.example/g)).toHaveLength(1);
+  });
+
   it('is no deck without a slide that can be shown', () => {
     expect(webDeckOf(fileOf([null]))).toBeNull();
   });

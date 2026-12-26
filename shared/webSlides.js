@@ -10,6 +10,8 @@
  * be shown. The server writes the file and the browser reads it, hence shared.
  */
 
+import { DEFAULT_THEME, hexColor } from './slideTheme.js';
+
 /** Media type of a web deck. */
 export const WEB_SLIDES_MEDIA_TYPE = 'application/vnd.ihub.slides+json';
 
@@ -27,6 +29,9 @@ const FORMAT_VERSION = 1;
 
 const EMU_PER_POINT = 12700;
 const PICTURE = /^data:image\//;
+const INLINE_PICTURE = /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/;
+/** What a CSS value could load something with, also written with an escape. */
+const LOADS = /\\|(url|image|image-set|src|cross-fade)\s*\(/i;
 
 /** The width in points and the ratio of the slides of a look. */
 export function deckSizeOf(look) {
@@ -74,7 +79,39 @@ export function packLook(look) {
   return { size: look.size, slides, layouts, images };
 }
 
-/** The look `packLook` stored. */
+/**
+ * A layout without anything the browser would load from elsewhere. A web deck need not come from
+ * iHub (an MCP App can save one), and whoever opens it, or the web page made from it, must not
+ * tell another server so. Pictures are inline or left out, and only `text` is free text.
+ */
+function selfContained(value, key) {
+  if (typeof value === 'string') {
+    if (key === 'text') return value;
+    if (key === 'src' || key === 'image') return INLINE_PICTURE.test(value) ? value : '';
+    return LOADS.test(value) ? '' : value;
+  }
+  if (Array.isArray(value)) return value.map(item => selfContained(item, key));
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([name, item]) => [name, selfContained(item, name)])
+  );
+}
+
+/** The theme with its colours as `#RRGGBB`; a colour that is none is the default's. */
+function safeTheme({ colors, fonts }) {
+  const font = name => (typeof fonts[name] === 'string' ? fonts[name] : DEFAULT_THEME.fonts[name]);
+  return {
+    colors: Object.fromEntries(
+      Object.entries(DEFAULT_THEME.colors).map(([name, fallback]) => [
+        name,
+        hexColor(colors[name]) || fallback
+      ])
+    ),
+    fonts: { heading: font('heading'), body: font('body') }
+  };
+}
+
+/** The look `packLook` stored, safe to draw. */
 export function unpackLook(packed) {
   if (!packed?.size?.cx || !packed.size.cy || !Array.isArray(packed.slides)) return null;
   const images = Array.isArray(packed.images) ? packed.images : [];
@@ -84,13 +121,13 @@ export function unpackLook(packed) {
     return typeof stored === 'string' && PICTURE.test(stored) ? stored : '';
   };
   const layouts = (Array.isArray(packed.layouts) ? packed.layouts : []).map(layout =>
-    mapValues(layout, picture)
+    selfContained(mapValues(layout, picture))
   );
   return {
     size: packed.size,
     slides: packed.slides.map(slide =>
       slide && layouts[slide.layout]
-        ? { ...layouts[slide.layout], header: slide.header || null }
+        ? { ...layouts[slide.layout], header: selfContained(slide.header) || null }
         : null
     )
   };
@@ -157,7 +194,7 @@ export function parseWebSlides(text) {
 export function webDeckOf(text) {
   const file = parseWebSlides(text);
   if (!file) return null;
-  const { args, theme } = file;
+  const { args } = file;
   const look = unpackLook(file.look);
   const slides = args.slides
     .filter(slide => slide && typeof slide === 'object')
@@ -175,7 +212,7 @@ export function webDeckOf(text) {
       : SLIDE_TRANSITIONS[0],
     // The builder lays out at most as many slides as the look has.
     slides: look ? slides.slice(0, look.slides.length) : slides,
-    theme,
+    theme: safeTheme(file.theme),
     ...(look ? { look, size: deckSizeOf(look) } : {})
   };
 }

@@ -57,7 +57,7 @@ function fenced(text, language) {
  * @param {Object} props.artifact - The descriptor shown: `{ id, name?, kind?, mimeType, bytes?, data? }`.
  * @param {(artifact: Object) => Promise<Blob>} props.getBlob - The bytes of an artifact.
  * @param {(artifact: Object) => Promise<Blob>} [props.getPptx] - A web deck as a PowerPoint file;
- *   adds "Download as PowerPoint". Only where the viewer owns the chat.
+ *   adds "Download as PowerPoint". Absent behind a share link.
  * @param {((id: string) => Promise<Blob>)|null} [props.getPdf] - A stored Office file as PDF.
  * @param {(artifact: Object) => void} [props.onShare] - Adds Share. Absent where sharing is off.
  * @param {(artifact: Object) => void} [props.onShowInFiles] - Adds "Show in Files".

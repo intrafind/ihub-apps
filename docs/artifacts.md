@@ -533,8 +533,9 @@ and you can do more with it than with a PowerPoint file:
   for less motion sees none.
 - **Download** saves a web page (`.html`). It presents the slides in any browser, also offline,
   and prints one slide per page.
-- **⋯ → Download as PowerPoint** builds a `.pptx` on the same template. Steps and transitions are
-  left out. Only the owner of the chat has this item.
+- **⋯ → Download as PowerPoint** builds a `.pptx` on the same template, or on the default one when
+  that template no longer exists. Steps and transitions are left out. Everyone who can open the
+  chat has this item, people with only a share link do not.
 - **Share** gives others a link that opens the slides in the browser, as for every file.
 
 A ZIP download packs the deck as it is stored (`.slides`), not as a web page. Web slides cannot be
