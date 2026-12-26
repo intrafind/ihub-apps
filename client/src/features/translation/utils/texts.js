@@ -10,8 +10,8 @@ import {
 export const isOpen = text =>
   !text.checked && text.findings.some(({ code }) => isOpenFinding(code));
 
-/** How many texts need a look, by slide. */
-export function openBySlide(texts) {
+/** How many texts need a look, by part of the file. */
+export function openByPart(texts) {
   const counts = new Map();
   for (const text of texts) {
     if (isOpen(text)) counts.set(text.part, (counts.get(text.part) || 0) + 1);

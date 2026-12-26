@@ -1,117 +1,29 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import http from 'node:http';
-import path from 'node:path';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
+import { APP, cleanUpTranslation, fixture, prepareTranslation } from './translationApp.js';
 
 /**
  * The app "Translate documents": an admin publishes it, a person uploads a
  * PowerPoint file, translates it into German, checks the one place where a
  * number differs, and downloads the file. The model is the local stub of the
  * end-to-end stack (`tests/config/e2e-translations.mjs`), the job is the real one.
- *
- * The service that turns a presentation into PDF is a stub in this process. It
- * looks at the slides it gets and answers with what LibreOffice made of them.
  */
 
-// A dependency of the server.
-const JSZip = createRequire(new URL('../../server/package.json', import.meta.url))('jszip');
-const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
-const fixture = name => readFileSync(path.join(FIXTURES, name));
-const INSTALLED = '/api/admin/integrations/installed';
-const HOST = '127.0.0.1';
-
-const APP = 'translate-documents';
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const DECK = 'City Library.pptx';
 const WRONG_NUMBER = 'Loans grew by 12 % in one year';
-
-let service = null;
-
-async function pdfOf(deck) {
-  const xml = await (await JSZip.loadAsync(deck)).file('ppt/slides/slide2.xml').async('string');
-  if (xml.includes('13 %')) return fixture('city-library-translated.pdf');
-  return fixture(`city-library-${xml.includes('gestiegen') ? 'corrected' : 'original'}.pdf`);
-}
-
-async function startService() {
-  service = http.createServer(async (req, res) => {
-    const body = [];
-    for await (const chunk of req) body.push(chunk);
-    try {
-      const pdf = await pdfOf(Buffer.concat(body));
-      res.writeHead(200, { 'Content-Type': 'application/pdf' }).end(pdf);
-    } catch {
-      res.writeHead(500).end();
-    }
-  });
-  await new Promise(resolve => service.listen(0, HOST, resolve));
-  return `http://${HOST}:${service.address().port}/access-api`;
-}
-
-/** A loopback service needs its host on the list of allowed hosts. */
-async function setAllowedHosts(request, change) {
-  const read = await request.get('/api/admin/ssrf/config');
-  if (!read.ok()) return;
-  const { allowedHosts = [] } = await read.json();
-  await request.put('/api/admin/ssrf/config', { data: { allowedHosts: change(allowedHosts) } });
-}
-
-async function connectPictures(request) {
-  await request.delete(`${INSTALLED}/pdf-conversion`);
-  await setAllowedHosts(request, hosts => [...new Set([...hosts, HOST])]);
-  const installed = await request.post(INSTALLED, {
-    data: {
-      id: 'pdf-conversion',
-      definition: 'com.intrafind/pdf-conversion',
-      enabled: true,
-      values: { serviceUrl: await startService() }
-    }
-  });
-  expect(installed.ok(), 'install the PDF conversion').toBe(true);
-}
-
-/** Publish the app, or take it back; it is shipped unpublished. */
-async function publish(request, enabled) {
-  const read = await request.get(`/api/admin/apps/${APP}`);
-  if (!read.ok()) return read;
-  return request.put(`/api/admin/apps/${APP}`, { data: { ...(await read.json()), enabled } });
-}
-
-/** Remove what an earlier look translated. */
-async function removeTranslations(request) {
-  const list = await request.get('/api/services/documents/translations');
-  if (!list.ok()) return;
-  for (const { id } of (await list.json()).items) {
-    await request.delete(`/api/services/documents/translations/${id}`);
-  }
-}
 
 defineWalkthrough({
   name: 'translate-documents-app',
   title: 'Translate a presentation and check it',
   looks: ['de', 'phone', 'dark'],
-  cleanup: async ({ request }) => {
-    await removeTranslations(request);
-    await publish(request, false);
-    await request.delete(`${INSTALLED}/pdf-conversion`);
-    await setAllowedHosts(request, hosts => hosts.filter(host => host !== HOST));
-    service?.close();
-    await request.put('/api/admin/features', { data: { documentTranslation: false } });
-  },
+  cleanup: cleanUpTranslation,
   journey: async ({ page, d, t }) => {
     await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
-    const { request } = page;
-    const on = await request.put('/api/admin/features', { data: { documentTranslation: true } });
-    expect(on.ok(), 'switch on document translation').toBe(true);
-    expect((await publish(request, true)).ok(), 'publish the app').toBe(true);
-    await removeTranslations(request);
-    await connectPictures(request);
+    await prepareTranslation(page.request, { name: 'city-library', part: 'ppt/slides/slide2.xml' });
     const text = (key, values) => t(`documentTranslation.${key}`, values);
 
     // 1 · What the app offers is set in its editor.
@@ -136,7 +48,8 @@ defineWalkthrough({
     await d.shot({
       slug: '02-start',
       title: 'Add a file',
-      description: 'A person drops a PowerPoint file here or picks one. Earlier ones stand below.'
+      description:
+        'A person drops a PowerPoint or Word file here or picks one. Earlier ones stand below.'
     });
     await page.locator('input[type=file]').setInputFiles({
       name: DECK,

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import Button from '../../../shared/components/Button';
 import Icon from '../../../shared/components/Icon';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
+import { partKey } from '../utils/parts';
 import PageCanvas from './PageCanvas';
 
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.5, 2, 3];
@@ -24,6 +25,8 @@ const MARK = {
   open: { border: '2px solid #c2410c', boxShadow: '0 0 0 1.5px #fff, inset 0 0 0 1.5px #fff' },
   other: { border: '2px solid transparent' }
 };
+
+const MARK_GAP_PX = 3;
 
 const percent = part => `${part * 100}%`;
 
@@ -65,10 +68,11 @@ function Marks({ places, side, onPlace }) {
         className="absolute cursor-pointer rounded-xs"
         style={{
           ...MARK[look],
-          left: percent(box[0]),
-          top: percent(box[1]),
-          width: percent(box[2]),
-          height: percent(box[3])
+          // Around the text, not over it: a line of a page is only a few pixels high.
+          left: `calc(${percent(box[0])} - ${MARK_GAP_PX}px)`,
+          top: `calc(${percent(box[1])} - ${MARK_GAP_PX}px)`,
+          width: `calc(${percent(box[2])} + ${2 * MARK_GAP_PX}px)`,
+          height: `calc(${percent(box[3])} + ${2 * MARK_GAP_PX}px)`
         }}
       />
     );
@@ -92,7 +96,7 @@ function UpdateLine({ hasFailed, onRetry }) {
   );
 }
 
-function Picture({ side, pages, slide, width, places, onPlace }) {
+function Picture({ side, pages, view, width, onPlace }) {
   const { t } = useTranslation();
   const name = t(`documentTranslation.review.${side}`);
   return (
@@ -106,13 +110,13 @@ function Picture({ side, pages, slide, width, places, onPlace }) {
       <div className="relative overflow-hidden ring-1 ring-line-control">
         <PageCanvas
           document={pages.document}
-          page={slide}
+          page={view.page}
           width={width}
-          ratio={pages.ratio}
-          label={`${t('documentTranslation.review.slide', { number: slide })}, ${name}`}
+          ratio={view.ratio}
+          label={`${view.name}, ${name}`}
         />
         {pages.document ? (
-          <Marks places={places} side={side} onPlace={onPlace} />
+          <Marks places={view.places} side={side} onPlace={onPlace} />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center">
             {pages.hasFailed ? (
@@ -156,31 +160,69 @@ function Choice({ options, value, label, onChange }) {
   );
 }
 
+function Pager({ page, total, onPage }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-center">
+      <Button
+        variant="ghost"
+        size="icon"
+        disabled={page <= 1}
+        aria-label={t('documentTranslation.pictures.previousPage')}
+        onClick={() => onPage(page - 1)}
+      >
+        <Icon name="chevron-left" size="sm" />
+      </Button>
+      <span className="whitespace-nowrap text-sm text-fg">
+        {t('documentTranslation.pictures.pageOf', { number: page, total })}
+      </span>
+      <Button
+        variant="ghost"
+        size="icon"
+        disabled={page >= total}
+        aria-label={t('documentTranslation.pictures.nextPage')}
+        onClick={() => onPage(page + 1)}
+      >
+        <Icon name="chevron-right" size="sm" />
+      </Button>
+    </div>
+  );
+}
+
 /**
- * A page of the original and the same page of the translation, with frames
- * around the texts that need a look.
+ * A page of the original and the page of the translation with the same text,
+ * with frames around the texts that need a look.
  *
  * @param {Object} props
  * @param {{ original: Object, translation: Object }} props.pages - From `usePages`.
- * @param {number} props.slide - From 1.
- * @param {Object[]} props.places - From `placesOf`.
+ * @param {{ original: Object, translation: Object }} props.views - What each side shows:
+ *   `{ page, name, ratio, places }`, with places from `placesOf`.
+ * @param {string} props.format - Of the file.
+ * @param {{ total: number, onPage: (page: number) => void }} [props.pager] - To turn the pages
+ *   of the translation, where the parts of the file are not its pages.
  * @param {(text: Object) => void} props.onPlace - A text was clicked in a picture.
  * @param {boolean} props.isNarrow - Room for one picture only.
  */
-function PagePair({ pages, slide, places, onPlace, isNarrow }) {
+function PagePair({ format, pages, views, pager, onPlace, isNarrow }) {
   const { t } = useTranslation();
-  const [chosen, setChosen] = useState('stacked');
+  const [chosen, setChosen] = useState(pager ? 'sideBySide' : 'stacked');
   const [single, setSingle] = useState('translation');
   const [zoom, setZoom] = useState(FIT);
   const [areaRef, size] = useInnerSize();
   const arrangement = isNarrow ? 'single' : chosen;
   const shown = arrangement === 'single' ? [single] : SIDES;
-  const width = fittingWidth(size, pages.translation.ratio, arrangement) * zoom;
+  const width = fittingWidth(size, views.translation.ratio, arrangement) * zoom;
+  const selectedKey = views.translation.places.find(place => place.isSelected)?.key;
+  useEffect(() => {
+    if (zoom <= FIT || !selectedKey) return;
+    const marks = areaRef.current?.querySelectorAll('[data-mark="selected"]') || [];
+    [...marks].at(-1)?.scrollIntoView({ block: 'center', inline: 'center' });
+  }, [zoom, selectedKey, areaRef]);
   const step = by => setZoom(ZOOM_STEPS[ZOOM_STEPS.indexOf(zoom) + by]);
 
   return (
     <section
-      aria-label={t('documentTranslation.pictures.name')}
+      aria-label={t(partKey(format, 'pictures'))}
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-subtle"
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-2">
@@ -189,10 +231,12 @@ function PagePair({ pages, slide, places, onPlace, isNarrow }) {
             label={t('documentTranslation.pictures.arrangement')}
             value={chosen}
             onChange={setChosen}
-            options={['stacked', 'sideBySide', 'single'].map(value => ({
-              value,
-              label: t(`documentTranslation.pictures.${value}`)
-            }))}
+            options={(pager ? ['sideBySide', 'single'] : ['stacked', 'sideBySide', 'single']).map(
+              value => ({
+                value,
+                label: t(`documentTranslation.pictures.${value}`)
+              })
+            )}
           />
         )}
         {arrangement === 'single' && (
@@ -206,6 +250,7 @@ function PagePair({ pages, slide, places, onPlace, isNarrow }) {
             }))}
           />
         )}
+        {pager && <Pager page={views.translation.page} {...pager} />}
         <div className="flex items-center">
           <Button
             variant="ghost"
@@ -242,7 +287,7 @@ function PagePair({ pages, slide, places, onPlace, isNarrow }) {
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs one
         tabIndex={0}
         role="region"
-        aria-label={t('documentTranslation.pictures.name')}
+        aria-label={t(partKey(format, 'pictures'))}
         className="min-h-0 flex-1 overflow-auto focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
         style={{ padding: SPACE.edge }}
       >
@@ -256,9 +301,8 @@ function PagePair({ pages, slide, places, onPlace, isNarrow }) {
                 key={side}
                 side={side}
                 pages={pages[side]}
-                slide={slide}
+                view={views[side]}
                 width={width}
-                places={places}
                 onPlace={onPlace}
               />
             ))}
@@ -266,7 +310,7 @@ function PagePair({ pages, slide, places, onPlace, isNarrow }) {
         )}
       </div>
       <p className="hidden border-t border-line bg-surface px-4 py-2 text-xs text-fg-muted xl:block">
-        {t('documentTranslation.pictures.otherProgram')}
+        {t(partKey(format, 'otherProgram'))}
       </p>
     </section>
   );

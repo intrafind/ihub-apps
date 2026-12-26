@@ -11,6 +11,7 @@ import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement
 import { languageNamer } from '../../../shared/utils/languageName';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { getLocalizedContent } from '../../../utils/localizeContent';
+import { partKey } from '../utils/parts';
 import DeleteLine from './DeleteLine';
 import AnnouncedError from '../../../shared/components/AnnouncedError';
 
@@ -131,7 +132,7 @@ function TranslationOptions({ app, record, onChange, onDelete }) {
     <form onSubmit={start} noValidate className="mx-auto w-full max-w-3xl px-4 py-8">
       <p className="text-fg" data-testid="translation-holds">
         {[
-          t('documentTranslation.slides', { count: record.parts }),
+          t(partKey(record.format, 'count'), { count: record.parts }),
           t('documentTranslation.texts', { count: record.segments }),
           t('documentTranslation.words', { count: record.words })
         ].join(' · ')}

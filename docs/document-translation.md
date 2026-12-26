@@ -1,5 +1,5 @@
 ---
-description: "Translate PowerPoint files into other languages and keep their design, with your own models."
+description: "Translate PowerPoint and Word files into other languages and keep their design, with your own models."
 audience: admin
 type: how-to
 adminPage: /admin/features
@@ -7,11 +7,12 @@ adminPage: /admin/features
 
 # Document Translation
 
-People translate a whole PowerPoint file and get a PowerPoint file back: same layouts, pictures,
-charts, tables and speaker notes, in another language. The texts go to the models you configured in
+People translate a whole PowerPoint or Word file and get the same kind of file back: same layout,
+pictures, charts, tables and notes, in another language. The texts go to the models you configured in
 iHub and to no translation service.
 
-Document translation is a preview feature and off by default. It translates `.pptx` files.
+Document translation is a preview feature and off by default. It translates `.pptx`
+and `.docx` files.
 
 ## Switch It On
 
@@ -23,7 +24,7 @@ Document translation is a preview feature and off by default. It translates `.pp
 
 ## Use the App
 
-1. Open **Translate documents** and drop a PowerPoint file on the page, or select **Choose file**.
+1. Open **Translate documents** and drop a PowerPoint or Word file on the page, or select **Choose file**.
 2. Under **To**, pick the language. The page names the model that gets the text and the day the files
    are deleted.
 3. Select **Translate**. You can leave the page. The translation goes on, and it stands in the list of
@@ -32,56 +33,62 @@ Document translation is a preview feature and off by default. It translates `.pp
 
 ![The check of a translation: the slides, the original above its translation, and the text with the wrong number](assets/screenshots/document-translation-check.png)
 
-**The check** goes slide by slide. **To check** shows the texts where iHub found something, for example
-a number that differs. **All texts** shows every text of the slide.
+**The check** goes slide by slide, and in a Word file section by section: a section starts at each
+heading. **To check** shows the texts where iHub found something, for example a number that differs.
+**All texts** shows every text of the slide or section.
 
 - **Edit** changes a translation. Formatted words stand between signs such as `⟨1⟩` and `⟨/1⟩`. Keep the
   signs, and the formatting stays.
 - **Fine as it is** takes a text off the list.
 - **Next place** goes to the next open text. On the keyboard, use Alt + ↓ and Alt + ↑.
 
-**Pictures of the slides** stand beside the texts when your installation converts files to PDF
-(see [Show pictures of the slides](#show-pictures-of-the-slides)). A red frame marks a text to check, a
+**Pictures of the slides or pages** stand beside the texts when your installation converts files to PDF
+(see [Show Pictures of Slides and Pages](#show-pictures-of-slides-and-pages)). A red frame marks a text to check, a
 blue frame the text you selected. Select a text in a picture to go to it. After a change, the picture
 follows within seconds.
 
+A translated Word file can have more pages than the original. The check shows the page with the same text
+on both sides. Turn the pages with the arrows, or select a section or a text.
+
+![The check of a Word file: the original page beside the translated page, and the text with the wrong number](assets/screenshots/document-translation-check-word.png)
+
 Every change is in the next download. **Translate into another language** takes the same file again.
 
-## Show Pictures of the Slides
+## Show Pictures of Slides and Pages
 
-Without pictures, people check the texts and open the download in PowerPoint. With them, they see the
-slide before and after.
+Without pictures, people check the texts and open the download in Office. With them, they see the
+slide or page before and after.
 
 1. Connect a service that converts files to PDF, as described in
    [PDF Preview of Office Files](pdf-preview.md). It is one integration for chats and translations.
-2. Install the fonts of your presentations on that service. With other fonts, lines break differently.
+2. Install the fonts of your files on that service. With other fonts, lines break differently.
 3. Reload the page. The check shows the pictures.
 
 A translation never waits for the pictures, and never fails because of them. The PDF files are deleted
-together with the translation. The service gets the slides, but not the file name or the person.
+together with the translation. The service gets the content of the file, but not the file name or the person.
 
-The pictures are not made by PowerPoint. What counts are the places iHub found in the file itself.
+The pictures are not made by Office: lines and pages can break differently there. What counts are the places iHub found in the file itself.
 
 ## Use It in Chats
 
 Translation comes as the system skill `translate-document`. Add the skill to an app under
-**Admin → Apps → (app) → Skills**, and allow PowerPoint files in the app's upload settings. The app
+**Admin → Apps → (app) → Skills**, and allow PowerPoint and Word files in the app's upload settings. The app
 needs a model that can call tools.
 
-Then a person uploads a deck and writes "Translate this into German". The assistant starts the
+Then a person uploads a file and writes "Translate this into German". The assistant starts the
 translation, shows how far it is, and hands the file back in its answer. People see neither the
 skill nor the job behind it.
 
-- **Any deck of the chat works:** one the person uploaded, or one the assistant made.
+- **Any PowerPoint or Word file of the chat works:** one the person uploaded, or one the assistant made.
 - **Stop keeps the work.** Asked again, the translation goes on where it stopped. The texts that are
   done are not translated and paid for a second time. The same holds after a restart of the server
   and after a reached usage limit.
-- **The assistant names what needs a look,** for example a slide where a number differs from the
-  original.
+- **The assistant names what needs a look,** for example a slide or a section where a number
+  differs from the original.
 
 ## Use It in Agents and Scheduled Tasks
 
-An agent that may use skills translates decks too, also in a [scheduled task](scheduled-tasks.md)
+An agent that may use skills translates files too, also in a [scheduled task](scheduled-tasks.md)
 with an attached file. A scheduled task runs as its owner, with the owner's usage limits.
 
 The agent asks before it creates the file, as before every file it writes. Select **Approve & allow for
@@ -94,7 +101,7 @@ this chat** to be asked only once.
 3. Add an **Agent step**. Under **Options → Skills it works with**, tick `translate-document`.
 4. Write what the step does, for example "Translate the presentation into German".
 
-The person who starts the workflow adds a `.pptx` file in the start dialog. The translated file is a
+The person who starts the workflow adds a `.pptx` or `.docx` file in the start dialog. The translated file is a
 download on the page of the run. Started from a chat, it is part of the answer.
 
 Later steps can use the file too. The files of a run are deleted with the run.
@@ -103,14 +110,21 @@ Later steps can use the file too. The files of a run are deleted with the run.
 
 | Part of the file | Translated |
 | --- | --- |
-| Titles, texts, tables, grouped shapes | Yes |
-| Speaker notes | Yes |
+| Titles, texts, tables, grouped shapes, text boxes | Yes |
+| Speaker notes in PowerPoint | Yes |
+| Headers, footers, footnotes and endnotes in Word | Yes |
+| Table of contents in Word | Yes. Word asks to update it when the file is opened; that brings the page numbers up to date |
+| Links | The words, not the address |
+| Descriptions of pictures in Word | Yes |
 | Titles, axes and labels of charts, with the data behind them | Yes |
 | Texts of SmartArt diagrams | Yes |
-| Texts inside pictures, comments, texts of the slide design | No. The assistant names them |
+| Texts inside pictures, comments, texts of the slide design, fields that Word fills from the document properties | No. iHub names them |
 
-A translated text is often longer. iHub makes the letters of a text box smaller when the text would
-not fit, down to a readable size. Below that size it leaves the text as it is and marks the slide.
+In PowerPoint, a translated text is often too long for its box. iHub makes the letters of a text box smaller when the text would
+not fit, down to a readable size. Below that size it leaves the text as it is and marks the slide. In Word, the text moves to the next line or page.
+
+**Not accepted:** files with macros or a password, old `.ppt` and `.doc` files, and Word files with
+tracked changes. Accept or reject the changes in Word first.
 
 iHub checks every translation: numbers, addresses, lost formatting, texts that stayed in the original
 language and texts that do not fit. The checks do not judge the wording. **A person has to read a
@@ -123,6 +137,7 @@ also be created a second time, for example with other languages for another grou
 
 | Setting | Key in `translationConfig` | Default |
 | --- | --- | --- |
+| File types | `formats` | `pptx`, `docx` |
 | Languages people can translate into | `targetLanguages` | English, German, French, Spanish, Italian, Dutch, Polish, Portuguese |
 | Extra instructions for the model | `styleNote` | none |
 | Largest file | `maxFileSizeMB` | 25 MB |
@@ -164,10 +179,10 @@ returns `404` for a translation of another person.
 | `GET /api/services/documents/translations` | Lists your translations, with `limit`, `cursor` and `appId` |
 | `GET /api/services/documents/translations/{id}` | Status, progress and what needs a look |
 | `POST /api/services/documents/translations/{id}/_cancel` | Stops it and keeps the finished texts |
-| `GET /api/services/documents/translations/{id}/segments` | The texts with their translation. `open=true` lists only those to check, `part` those of one slide |
+| `GET /api/services/documents/translations/{id}/segments` | The texts with their translation. `open=true` lists only those to check, `part` those of one slide or section |
 | `PATCH /api/services/documents/translations/{id}/segments/{segmentId}` | Changes a text (`text`, `applyToAll`) or marks it as checked (`checked`) |
 | `GET /api/services/documents/translations/{id}/result` | Downloads the translated file |
-| `GET /api/services/documents/translations/{id}/preview?side=…` | The original (`original`) or the translated file (`translation`) as PDF, one page per slide. Returns `503` when no service converts files |
+| `GET /api/services/documents/translations/{id}/preview?side=…` | The original (`original`) or the translated file (`translation`) as PDF. Returns `503` when no service converts files |
 | `DELETE /api/services/documents/translations/{id}` | Deletes the translation and its files. Returns `204` |
 
 ## Check That It Works

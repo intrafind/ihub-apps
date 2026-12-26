@@ -673,11 +673,18 @@ async function remapRelationships(ctx, nodes) {
   }
 }
 
-async function enableFieldUpdate(ctx) {
-  const rel = ctx.tplRels.find(r => r.type === SETTINGS_REL);
+/**
+ * Ask Word to update the fields of a document, such as the table of contents, when it is opened.
+ *
+ * @param {import('jszip')} zip
+ * @param {string} mainPart
+ * @param {Array<{ type: string, target: string }>} rels - Of the main part.
+ */
+export async function enableFieldUpdate(zip, mainPart, rels) {
+  const rel = rels.find(r => r.type === SETTINGS_REL);
   if (!rel) return;
-  const partPath = resolveTarget(ctx.tplMain, rel.target);
-  const doc = await readXmlPart(ctx.tpl, partPath);
+  const partPath = resolveTarget(mainPart, rel.target);
+  const doc = await readXmlPart(zip, partPath);
   if (!doc) return;
   const root = doc.documentElement;
   if (firstChild(root, 'updateFields')) return;
@@ -686,7 +693,7 @@ async function enableFieldUpdate(ctx) {
   const before = childElements(root).find(child => AFTER_UPDATE_FIELDS.has(child.localName));
   if (before) root.insertBefore(element, before);
   else root.appendChild(element);
-  writeXmlPart(ctx.tpl, partPath, doc);
+  writeXmlPart(zip, partPath, doc);
 }
 
 /**
@@ -840,7 +847,7 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
   }
   options.onUnresolved?.([...unresolved]);
 
-  if (options.updateFields) await enableFieldUpdate(ctx);
+  if (options.updateFields) await enableFieldUpdate(ctx.tpl, ctx.tplMain, ctx.tplRels);
   writeRels(tpl, tplMain, ctx.tplRels);
   await setCoreProperties(tpl, ctx.types, options.properties || {});
   await removeUnreachableParts(tpl, ctx.types);

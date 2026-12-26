@@ -12542,8 +12542,6 @@
     "failed": "That did not work. Try again.",
     "download": "Download",
     "downloadFailed": "The file could not be downloaded. Try again.",
-    "slides_one": "{{count}} slide",
-    "slides_other": "{{count}} slides",
     "texts_one": "{{count}} text",
     "texts_other": "{{count}} texts",
     "words_one": "{{count}} word",
@@ -12553,7 +12551,7 @@
       "drop": "Drop a file here or choose one",
       "reading": "Reading the file…",
       "choose": "Choose file",
-      "limits": "PowerPoint (.pptx) · up to {{maxMB}} MB"
+      "limits": "{{formats}} · up to {{maxMB}} MB"
     },
     "list": {
       "title": "Your translations",
@@ -12586,7 +12584,7 @@
       "waiting": "Waiting for its turn",
       "read": "Read the file",
       "translate": "Translate the texts",
-      "write": "Fit the texts to the layout and check them",
+      "write": "Write the new file and check it",
       "count": "{{done}} of {{total}} texts",
       "leave": "You can leave this page. The translation goes on, and you find it in the list of this app.",
       "stop": "Stop",
@@ -12612,12 +12610,14 @@
       "some": "{{done}} of {{total}} texts are translated",
       "open_one": "{{count}} place to check",
       "open_other": "{{count}} places to check",
-      "openHint": "For example a text that does not fit, or a number that differs.",
+      "openHint": "For example a number that differs, or a text that does not fit.",
       "smaller_one": "{{count}} text was made smaller to fit",
       "smaller_other": "{{count}} texts were made smaller to fit",
       "leftOut": "Stays as it is in the original",
       "byAi": "Translated by AI. Read it before you send it to others.",
-      "again": "Translate into another language"
+      "again": "Translate into another language",
+      "contents": "The table of contents is translated",
+      "contentsHint": "Word asks whether to update the fields when you open the file. Choose Yes to get the new page numbers."
     },
     "leftOut": {
       "pictures_one": "text in {{count}} picture",
@@ -12633,7 +12633,11 @@
       "altTexts_one": "{{count}} picture description",
       "altTexts_other": "{{count}} picture descriptions",
       "masterTexts_one": "{{count}} text of the slide design",
-      "masterTexts_other": "{{count}} texts of the slide design"
+      "masterTexts_other": "{{count}} texts of the slide design",
+      "documentComments_one": "{{count}} comment",
+      "documentComments_other": "{{count}} comments",
+      "boundTexts_one": "{{count}} field that is filled automatically",
+      "boundTexts_other": "{{count}} fields that are filled automatically"
     },
     "delete": {
       "on": "Deleted automatically on {{date}}",
@@ -12646,21 +12650,12 @@
       "left_one": "{{count}} left to check",
       "left_other": "{{count}} left to check",
       "none": "No open places",
-      "slides": "Slides",
-      "slide": "Slide {{number}}",
-      "slideOf": "Slide {{number}} of {{total}}",
-      "previousSlide": "Previous slide",
-      "nextSlide": "Next slide",
       "show": "Which texts to show",
       "toCheck": "To check ({{count}})",
       "allTexts": "All texts ({{count}})",
       "next": "Next place",
-      "noPictures": "The places are measured from the file. Open the download in PowerPoint to see the slides.",
-      "slideDone": "Nothing to check on this slide.",
-      "slideEmpty": "This slide has no text.",
       "original": "Original",
       "translation": "Translation",
-      "notes": "Speaker notes",
       "edited": "Edited by you",
       "checked": "Checked",
       "fine": "Fine as it is",
@@ -12671,10 +12666,18 @@
       "applyToAll_one": "Change the same text in {{count}} other place too",
       "applyToAll_other": "Change the same text in {{count}} other places too",
       "saved_one": "Saved. {{count}} left to check.",
-      "saved_other": "Saved. {{count}} left to check."
+      "saved_other": "Saved. {{count}} left to check.",
+      "kinds": {
+        "notes": "Speaker notes",
+        "header": "Header",
+        "footer": "Footer",
+        "footnote": "Footnote",
+        "altText": "Picture description",
+        "chart": "Chart",
+        "diagram": "SmartArt"
+      }
     },
     "pictures": {
-      "name": "Pictures of the slide",
       "arrangement": "Arrangement",
       "side": "Which picture to show",
       "stacked": "Below each other",
@@ -12687,7 +12690,9 @@
       "updateFailed": "The picture could not be updated. Your text is saved.",
       "update": "Update picture",
       "updated": "Picture updated.",
-      "otherProgram": "The pictures are not made by PowerPoint. In PowerPoint, lines can break differently."
+      "pageOf": "Page {{number}} of {{total}}",
+      "previousPage": "Previous page",
+      "nextPage": "Next page"
     },
     "findings": {
       "untranslated": "Not translated: the model gave no usable answer.",
@@ -12699,6 +12704,35 @@
       "formattingLost": "Formatting such as bold was lost.",
       "unchanged": "The text is the same as in the original.",
       "textSmaller": "Made smaller to fit: {{percent}} % of the original size."
+    },
+    "slide": {
+      "count_one": "{{count}} slide",
+      "count_other": "{{count}} slides",
+      "list": "Slides",
+      "name": "Slide {{number}}",
+      "of": "{{name}} of {{total}}",
+      "previous": "Previous slide",
+      "next": "Next slide",
+      "done": "Nothing to check on this slide.",
+      "empty": "This slide has no text.",
+      "noPictures": "The places are measured from the file. Open the download in PowerPoint to see the slides.",
+      "pictures": "Pictures of the slide",
+      "otherProgram": "The pictures are not made by PowerPoint. In PowerPoint, lines can break differently."
+    },
+    "section": {
+      "count_one": "{{count}} section",
+      "count_other": "{{count}} sections",
+      "list": "Sections",
+      "name": "Section {{number}}",
+      "beside": "Headers, notes and pictures",
+      "of": "{{name}} ({{number}} of {{total}})",
+      "previous": "Previous section",
+      "next": "Next section",
+      "done": "Nothing to check in this section.",
+      "empty": "This section has no text.",
+      "noPictures": "Open the download in Word to see the pages.",
+      "pictures": "Pictures of the page",
+      "otherProgram": "The pictures are not made by Word. In Word, lines and pages can break differently."
     }
   },
   "disclaimer": {
@@ -17246,9 +17280,10 @@
     "TRANSLATION_TOO_MANY_WORDS": "The file has {{words}} words. Up to {{maxWords}} are possible. Split the file and translate the parts.",
     "TRANSLATION_FILE_TOO_COMPLEX": "The file is too large or too complex. Split it and try again.",
     "TRANSLATION_NOTHING_TO_TRANSLATE": "No text to translate was found in this file. Text in pictures cannot be translated.",
-    "TRANSLATION_OLD_OR_PROTECTED": "The file is protected with a password or has the old format. Remove the password, or save it as .pptx.",
+    "TRANSLATION_OLD_OR_PROTECTED": "The file is protected with a password or has the old format. Remove the password, or save it in the current format (.pptx or .docx).",
     "TRANSLATION_MACROS": "Files with macros are not translated. Save the file without macros.",
-    "TRANSLATION_STRICT_FORMAT": "The file is saved as \"Strict Open XML\". Save it as a normal PowerPoint presentation.",
+    "TRANSLATION_STRICT_FORMAT": "The file is saved as \"Strict Open XML\". Save it as a normal .pptx or .docx.",
+    "TRANSLATION_TRACKED_CHANGES": "The document has tracked changes. Accept or reject them in Word, save the file and try again.",
     "TRANSLATION_FILE_DAMAGED": "The file cannot be read. Open it in Office, save it again and try once more.",
     "TRANSLATION_BLOCKED": "A safety rule of this installation blocked a text of this file.",
     "TRANSLATION_LANGUAGE_UNSUPPORTED": "This language is not offered here.",

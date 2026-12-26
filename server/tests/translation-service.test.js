@@ -9,6 +9,7 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestStorage } from './helpers/testStorage.js';
+import { NUMBERED_HEADINGS, buildDocx as docxFile, p } from './helpers/docxFile.js';
 import { paragraph, presentation, run, shape } from './helpers/pptxFixture.js';
 import { readPptx } from '../services/translation/engine/pptxAdapter.js';
 import { TranslationService } from '../services/translation/TranslationService.js';
@@ -362,7 +363,7 @@ describe('a translation', () => {
   });
 
   describe('through the tool of a chat', () => {
-    const tool = (overrides = {}, options = {}) =>
+    const tool = (overrides = {}, options = {}, deps = {}) =>
       runTranslateDocument(
         {
           user: ADA,
@@ -373,7 +374,7 @@ describe('a translation', () => {
           ...overrides
         },
         options,
-        { service, pollMs: 5, loadFile: async () => ({ name: 'Sales.pptx', data: deck }) }
+        { service, pollMs: 5, loadFile: async () => ({ name: 'Sales.pptx', data: deck }), ...deps }
       );
     it('hands the translated file over, and does the same work once', async () => {
       const result = await tool();
@@ -407,6 +408,22 @@ describe('a translation', () => {
       assert.equal(result.textsToCheck, 1);
       assert.deepEqual(result.places, [{ slide: 1, reasons: ['numbersDiffer'] }]);
       assert.ok(!JSON.stringify(result).includes('Sales grew'));
+    });
+
+    it('names the sections of a Word file by their translated heading', async () => {
+      setUp({ translate: text => `DE ${text.replace('12', '13')}` });
+      const report = await docxFile({
+        ...NUMBERED_HEADINGS,
+        body: p('Preface') + p('Costs', '<w:pStyle w:val="Heading1"/>') + p('Up by 12 %')
+      });
+      const result = await tool(
+        {},
+        {},
+        { loadFile: async () => ({ name: 'Report.docx', data: report }) }
+      );
+      assert.equal(result.files[0].name, 'Report.de.docx');
+      assert.equal(result.sections, 2);
+      assert.deepEqual(result.places, [{ section: 'DE Costs', reasons: ['numbersDiffer'] }]);
     });
 
     it('needs a signed-in person', async () => {
