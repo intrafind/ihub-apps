@@ -46,9 +46,10 @@ const NUMBERED = /^(\(?(\d{1,3}|[a-zA-Z]|[ivx]{1,5})[.)]|\d+(\.\d+)+\.?|§+\s?\d
 const HAS_WORD =
   /\p{L}[\p{L}\p{M}]|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 /** A line that is a mail address or a link and nothing else. */
-const ADDRESS = /^(\S+\s?@\S+\.\w{2,}|(https?:\/\/|www\.)\S+)$/i;
-/** pdfium's sign for a hyphen at the end of a line. */
-const HYPHENS = /[-\u00AD\u0002\u2010]$/;
+const ADDRESS = /^([^\s@]+\s?@[^\s@]+|(https?:\/\/|www\.)\S+)$/i;
+/** Hyphens; `\u0002` is pdfium's sign for one at the end of a line. */
+const HYPHENS = new Set(['-', '\u00AD', '\u0002', '\u2010']);
+const endsWithHyphen = text => HYPHENS.has(text.at(-1));
 
 const last = list => list[list.length - 1];
 const widest = lines => Math.max(...lines.map(({ u1 }) => u1));
@@ -192,7 +193,10 @@ function measured(fragment) {
   const { letters } = fragment;
   const lengths = new Map();
   for (const { size } of letters) lengths.set(size, (lengths.get(size) || 0) + 1);
-  const size = [...lengths].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
+  const size = [...lengths].reduce(
+    (best, entry) => (entry[1] > best[1] ? entry : best),
+    [undefined, 0]
+  )[0];
   return {
     ...fragment,
     size,
@@ -353,7 +357,7 @@ function goesOn({ lines, leading }, next, right, rules) {
       isShort &&
       !isCentred &&
       /^[\p{Lu}\p{N}+]/u.test(text) &&
-      !HYPHENS.test(last(line.letters).char)
+      !endsWithHyphen(last(line.letters).char)
     ) {
       const isOpen = /[,;&/(]$/.test(last(line.letters).char);
       if (!isOpen && !rules.isBoxed(line)) return false;
@@ -536,7 +540,10 @@ function usualLook(lines) {
       counts.set(look, (counts.get(look) || 0) + 1);
     }
   }
-  return [...counts].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
+  return [...counts].reduce(
+    (best, entry) => (entry[1] > best[1] ? entry : best),
+    [undefined, 0]
+  )[0];
 }
 
 /** Pieces with a look, for `markText`; a line end is a space, a split word is one again. */
@@ -553,7 +560,7 @@ function piecesOf(lines) {
     const before = last(pieces);
     if (index > 0) {
       const isSplit =
-        HYPHENS.test(before.text) &&
+        endsWithHyphen(before.text) &&
         /\p{L}.$/u.test(before.text) &&
         /^\p{Ll}/u.test(letters[0].char);
       if (isSplit) before.text = before.text.slice(0, -1);

@@ -13,12 +13,12 @@
  */
 
 const SPACE = new Set([0, 9, 10, 12, 13, 32]);
-const DELIMITER = new Set([...'()<>[]{}/%'].map(char => char.charCodeAt(0)));
+const DELIMITER = new Set([...'()<>[]{}/%'].map(char => char.codePointAt(0)));
 const isRegular = byte => byte !== undefined && !SPACE.has(byte) && !DELIMITER.has(byte);
 
 const [OPEN_PAREN, CLOSE_PAREN, LESS, GREATER, OPEN_LIST, CLOSE_LIST, SLASH, PERCENT, BACKSLASH] = [
   ...'()<>[]/%\\'
-].map(char => char.charCodeAt(0));
+].map(char => char.codePointAt(0));
 
 /** Instructions after which text starts at a place of its own, wherever the text before ended. */
 const PLACING = new Set(['Td', 'TD', 'Tm', 'T*', 'BT', 'ET', "'", '"']);
