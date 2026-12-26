@@ -2955,13 +2955,7 @@
       "copiedToClipboard": "Copied to clipboard!",
       "copyError": "Failed to copy to clipboard",
       "backupTitle": "Configuration Backup & Import",
-      "backupDesc": "Export your complete configuration as a ZIP file for disaster recovery, or import a configuration backup to restore your system. This includes all apps, models, groups, custom pages, and frontend customizations (CSS, HTML, etc.).",
-      "backupInfoTitle": "What's included in backups",
-      "backupInfo1": "All configuration files (platform, apps, models, groups, UI)",
-      "backupInfo2": "Custom pages and React components",
-      "backupInfo3": "Prompt templates and localization files",
-      "backupInfo4": "Frontend customizations (CSS, HTML, images)",
-      "backupInfo5": "All data and source files",
+      "backupDesc": "Save the parts you choose as a ZIP file, for example for disaster recovery, or restore them from such a file.",
       "exportConfig": "Export Configuration",
       "exporting": "Creating Backup...",
       "exportError": "Failed to export configuration: {{error}}",
@@ -3472,6 +3466,7 @@
       "workflows": "Workflows",
       "users": "Users",
       "groups": "Groups",
+      "governance": "Governance",
       "authentication": "Authentication",
       "oauth": "OAuth",
       "credentials": "Credentials",
@@ -6644,6 +6639,32 @@
       "noMatches": "No matching groups",
       "startTyping": "Start typing to search groups…"
     },
+    "governance": {
+      "title": "Governance",
+      "open": "Open Governance",
+      "subtitle": "Decide who may read other people's chats, and see who did.",
+      "userIsMember": "Also a member of Governance: this person may read other people's chats.",
+      "right": {
+        "title": "Members can read other people's chats",
+        "reads": "They read the chats, files and runs of other people through the API. They cannot change them.",
+        "backup": "Members who are administrators can include chats and files in a backup.",
+        "openBackup": "Open Backup & Restore",
+        "admins": "Administrators who are not members do not see other people's chats. An administrator can add themselves.",
+        "people": "The right goes to single people. A whole group cannot get it, not even the administrators."
+      },
+      "members": {
+        "description": "Adding or removing a person takes effect immediately and is written to the audit log.",
+        "empty": "Nobody can read other people's chats."
+      },
+      "record": {
+        "title": "On record",
+        "description": "Every added or removed member and every chat a member reads is written to the audit log.",
+        "loadError": "The latest changes could not be loaded.",
+        "empty": "No member was added or removed yet.",
+        "allChanges": "All changes of the members",
+        "reads": "Who read what"
+      }
+    },
     "groups": {
       "externalMappings": "External Group Mappings",
       "externalMappingsDescription": "Map external groups from OIDC, LDAP, or other providers to this internal group",
@@ -6830,6 +6851,9 @@
         "chatsUnit": "chats",
         "capNote": "This installation allows at most {{value}}.",
         "fixErrors": "Enter a number for each retention value you set, or choose Default."
+      },
+      "governance": {
+        "badge": "Reads chats of others"
       }
     },
     "contentAccess": {
@@ -9898,18 +9922,44 @@
     "backup": {
       "sensitivity": {
         "title": "Store the export like a key",
-        "body": "The export is not encrypted. It contains the encryption key for stored secrets, the JWT signing keys and the users' password hashes. Anyone who has the file can decrypt every stored secret and create valid sign-in tokens. Keep it where only administrators can read it, and delete copies you no longer need."
+        "body": "The export is not encrypted. It contains the encryption key for stored secrets, the JWT signing keys and the users' password hashes. Anyone who has the file can decrypt every stored secret and create valid sign-in tokens. Keep it where only administrators can read it, and delete copies you no longer need.",
+        "bodyWithoutKeys": "The file is not encrypted. Keep it where only administrators can read it, and delete copies you no longer need."
       },
       "importConfirm": {
-        "title": "Replace all contents with \"{{name}}\"?",
-        "message": "Importing replaces everything in contents/ on this server: configuration, users and groups, keys, chats and uploaded data.",
+        "title": "Replace the contents of this server with \"{{name}}\"?",
+        "message": "Importing replaces what the file contains, for example configuration, users or keys. A backup from an earlier version contains everything: chats and uploaded data are replaced as well.",
         "file": "File: {{name}} ({{size}})",
         "preImportCopy": "Current contents are kept as a pre-import copy in contents/.backups (the last 3 are kept).",
         "signIn": "Users, passwords and keys come from the file: you may have to sign in again.",
         "typeHost": "To confirm, type this server's address",
         "action": "Import and replace"
       },
-      "description": "Export and import your platform configuration"
+      "description": "Export and import your platform configuration",
+      "sections": {
+        "title": "What goes into the backup",
+        "restoreNote": "Restoring a backup replaces only what is in it. Everything you leave out here stays on the server as it is.",
+        "configuration": {
+          "label": "Configuration",
+          "hint": "Settings, groups, apps, models, prompts, workflows, skills, pages and the look of the platform."
+        },
+        "users": {
+          "label": "User accounts",
+          "hint": "Names, groups and password hashes."
+        },
+        "keys": {
+          "label": "Keys",
+          "hint": "The encryption key and the sign-in keys. Without them, another server cannot read the stored passwords and API keys of this configuration."
+        },
+        "logs": {
+          "label": "Usage and logs",
+          "hint": "Usage figures, the audit log and the history of settings changes."
+        },
+        "content": {
+          "label": "Chats, files and other content",
+          "hint": "Everything people wrote or made: chats, runs, files, projects, personal apps and agents, ratings.",
+          "locked": "Only members of the Governance group can include this."
+        }
+      }
     },
     "credentials": {
       "usageUnknown": "Couldn't check which integrations use \"{{id}}\".",
@@ -12176,6 +12226,11 @@
       },
       "shown_one": "{{count}} entry on this page",
       "shown_other": "{{count}} entries on this page"
+    },
+    "caseFile": {
+      "save": "Save case file",
+      "hint": "A file for support with the steps, times and errors, without any text of the chat",
+      "missing": "iHub kept no record of this run."
     }
   },
   "cloudStorage": {
@@ -19527,5 +19582,22 @@
     "noMatches": "Nothing matches.",
     "empty": "There is nothing to choose.",
     "remove": "Remove {{name}}"
+  },
+  "caseFile": {
+    "action": "Save for support…",
+    "title": "Save for support",
+    "subtitle": "Saves this answer as a file on your device, so that somebody can find out what went wrong. Nothing is sent.",
+    "choice": "What the file holds",
+    "withoutTexts": "Without texts",
+    "withoutTextsHint": "The steps, tools, times and errors of this answer. No questions, answers or documents.",
+    "withTexts": "With texts",
+    "withTextsHint": "Also this chat up to the answer, the documents it used and the instructions of the app. E-mail addresses, phone, bank, card and tax numbers, links, keys and your own name are replaced.",
+    "warning": "Names of other people, addresses and business secrets are not found automatically. Read the file before you give it to anyone.",
+    "preview": "The whole file",
+    "loading": "Creating the file…",
+    "missing": "iHub kept no record of how this answer was made, so it cannot be saved.",
+    "failed": "The file could not be created. Please try again.",
+    "confirm": "I have read the file, and it holds nothing that must stay here.",
+    "save": "Save file"
   }
 }

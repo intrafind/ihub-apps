@@ -195,7 +195,7 @@ test.describe('Admin confirmations', () => {
     });
 
     const dialog = page.getByRole('alertdialog', {
-      name: 'Replace all contents with "e2e-backup.zip"?'
+      name: 'Replace the contents of this server with "e2e-backup.zip"?'
     });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('contents/.backups');

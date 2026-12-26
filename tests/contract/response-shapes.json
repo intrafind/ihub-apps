@@ -1710,6 +1710,12 @@
       "nextCursor": "null"
     }
   },
+  "GET /api/admin/governance/members": {
+    "status": 200,
+    "shape": {
+      "items": []
+    }
+  },
   "GET /api/admin/groups": {
     "status": 200,
     "shape": {
@@ -1757,6 +1763,13 @@
           "description": "string",
           "id": "string",
           "inherits": "array",
+          "mappings": [],
+          "name": "string",
+          "permissions": "object"
+        },
+        "chat-governance": {
+          "description": "string",
+          "id": "string",
           "mappings": [],
           "name": "string",
           "permissions": "object"
@@ -3610,6 +3623,9 @@
       }
     }
   },
+  "GET /api/admin/runs/:runId/case-file": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/admin/runs/:runId/evidence": {
     "skipped": "its parent list has no entry in the seed"
   },
@@ -5405,6 +5421,7 @@
         "groups": ["string"],
         "id": "string",
         "isAdmin": "boolean",
+        "isGovernance": "boolean",
         "isRoutingReviewer": "boolean",
         "name": "string",
         "permissions": {
@@ -5446,6 +5463,7 @@
         "groups": ["string"],
         "id": "string",
         "isAdmin": "boolean",
+        "isGovernance": "boolean",
         "isRoutingReviewer": "boolean",
         "name": "string",
         "permissions": {
@@ -7431,6 +7449,9 @@
   },
   "GET /api/runs/:runId/events": {
     "skipped": "streams"
+  },
+  "GET /api/runs/:runId/case-file": {
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/runs/:runId/evidence": {
     "skipped": "its parent list has no entry in the seed"

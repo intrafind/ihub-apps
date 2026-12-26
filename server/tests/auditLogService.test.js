@@ -212,6 +212,14 @@ describe('AuditLogService.logAudit', () => {
       handle.appendFile.mockRejectedValueOnce(new Error('ENOSPC'));
       await expect(record('r2')).rejects.toThrow('ENOSPC');
     });
+
+    test('rejects when the full queue dropped its entry before the write', async () => {
+      const recorded = record('r3');
+      for (let i = 0; i < 10_000; i += 1) {
+        logAudit({ req: {}, action: 'update', resource: 'app', resourceId: `other-${i}` });
+      }
+      await expect(recorded).rejects.toThrow('dropped');
+    });
   });
 
   test('stores IP verbatim by default', () => {

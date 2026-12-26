@@ -130,6 +130,20 @@ describe('DELETE /api/admin/auth/users/:userId', () => {
     expect(Object.keys(state.written.users)).toEqual(['user_bob']);
   });
 
+  test('says in the governance record when a member of the group is deleted', async () => {
+    await del('user_bob');
+    expect(state.audits.filter(entry => entry.resource === 'governance')).toEqual([]);
+
+    state.users.users.user_alice.internalGroups = ['chat-governance'];
+    await del('user_alice');
+    expect(state.audits).toContainEqual(
+      expect.objectContaining({
+        resource: 'governance',
+        summary: "User deleted: May no longer read other people's chats (Governance): alice"
+      })
+    );
+  });
+
   test('starts the cleanup of what the user owned, for that user', async () => {
     await del('user_alice');
 

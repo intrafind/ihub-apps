@@ -423,8 +423,10 @@ is `404 NOT_FOUND` for every caller.
   with. Whoever holds the run id can still read the run and see that it waits for an answer, and
   nothing more. A run of an anonymous caller that has no stored chat has no owner; only an admin
   stops or deletes it.
-- **An admin** reads every run, and stops or deletes it; both are written to the audit log
-  (Admin → Audit Log, resource `run`) when the run is not the admin's own. An admin stops another
+- **A member of the [Governance group](governance.md)** reads every run, and nothing more.
+- **An admin** stops or deletes every run; both are written to the audit log
+  (Admin → Audit Log, resource `run`) when the run is not the admin's own. Admin rights alone do
+  not read a person's run, only a run that belongs to no person. An admin stops another
   user's run only through `POST /api/admin/runs/{runId}/_cancel` (also the runs it started), where
   every call is audited; `human-events` with `kind: 'stop'` answers them `403`. The entry of a stop
   says whether anything was stopped: a stop sent to a run that had already ended is recorded as
@@ -437,25 +439,25 @@ is `404 NOT_FOUND` for every caller.
   else could answer the latter, and the answer continues the run with that identity's rights, not
   with a user's. (Runs of the removed Agent Factory, which ran under the agent's own identity, no
   longer continue: see [Agent Factory (Removed)](agent-factory-removed.md).)
-  `GET /api/interactions/pending` still lists every pending interaction for an admin, also those
-  only their owner answers; the answer to such a one is `403 FORBIDDEN`. The list carries no
-  marker yet for which entries the caller may answer. No page shows this list across runs since
+  `GET /api/interactions/pending` lists for an admin their own pending interactions and those an
+  admin may answer. A member of the Governance group gets every pending interaction, also those only
+  their owner answers; the answer to such a one is `403 FORBIDDEN`. No page shows this list across runs since
   the Agent Factory's **Pending Approvals & Questions** page was removed; a pending step is
   answered on its run's page or in its chat.
 
-#### An admin's read is recorded
+#### A read of another person's chat is recorded
 
-When an admin reads a run or a chat of another person, the audit log gets an entry. The check
+When a member of the Governance group reads a run or a chat of another person, the audit log gets an entry. The check
 itself writes it, so a new route that uses the check is covered.
 
 - The entry has the action `read`, the resource `run` or `chat`, and its id. It holds no title, no
   text and no owner.
-- One entry covers one clock hour per admin and run or chat, in each server process.
-- `GET /api/interactions/pending` without `role=approver` lists the open questions of everyone. It
+- One entry covers one clock hour per reader and run or chat, in each server process.
+- `GET /api/interactions/pending` without `role=approver` lists the open questions of everyone for a member. It
   leaves an entry with the resource `interaction` when it shows other people's.
-- No entry is written when the reader does not need admin rights. Examples are the owner, a member
+- No entry is written when the reader does not need the role. Examples are the owner, a member
   of the chat's project, the person who started the run, and an anonymous run.
-- The read is never refused because of the entry. When iHub cannot tell whether admin rights were
+- The read is never refused because of the entry. When iHub cannot tell whether the role was
   needed, it writes the entry.
 
 #### Routes with their own check

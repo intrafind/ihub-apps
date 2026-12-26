@@ -347,6 +347,35 @@ export class ChatEvidenceRepository {
   }
 
   /**
+   * Every item a record names, each pack read once (a case file needs them all).
+   *
+   * @param {'chat'|'run'} kind
+   * @param {string} id - Chat id or run id.
+   * @param {Object} record - The record's data, as `getRecord` returned it.
+   * @returns {Promise<Map<string, any>>} sha256 → item. An item whose pack is gone is missing.
+   */
+  async getAllContent(kind, id, record) {
+    const items = new Map();
+    if (!this.isAvailable() || !NAMESPACES[kind] || !id) return items;
+    if (record?.v !== EVIDENCE_VERSION) return items;
+    const wanted = Object.entries(record.content || {});
+    for (const packId of new Set(wanted.map(([, pack]) => pack))) {
+      const blob = await this.blobs.get(NAMESPACES[kind].content, this._packKey(id, packId));
+      let pack = null;
+      try {
+        pack = blob?.data ? JSON.parse(blob.data.toString('utf8')) : null;
+      } catch {
+        this.logger.error('Evidence pack is not valid JSON', { kind, id, packId });
+      }
+      if (!pack || typeof pack !== 'object') continue;
+      for (const [sha256, from] of wanted) {
+        if (from === packId && Object.hasOwn(pack, sha256)) items.set(sha256, pack[sha256]);
+      }
+    }
+    return items;
+  }
+
+  /**
    * Remove the records of some answers of a chat (an edit or resend dropped
    * them), then the packs no remaining record of the chat points into.
    *

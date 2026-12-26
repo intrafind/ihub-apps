@@ -17,6 +17,7 @@ import {
 import useAdminFormErrors from '../hooks/useAdminFormErrors';
 import RequiredMark from './RequiredMark';
 import AdminFormErrorFrame from './AdminFormErrorFrame';
+import { GOVERNANCE_GROUP_ID } from '../../../../../shared/governance.js';
 import { CHECKBOX_CLASS, INPUT_CLASS } from './formStyles';
 import { DEFAULT_MODEL_TOKEN } from '../../../../../shared/modelPermissions.js';
 
@@ -149,7 +150,10 @@ function GroupFormEditor({
   };
 
   // Parent candidates: every group except this one, so a group cannot inherit itself.
-  const parentCandidates = Object.values(groups || {}).filter(g => g && g.id && g.id !== group?.id);
+  // Nothing inherits from the Governance group: its right goes to single people only.
+  const parentCandidates = Object.values(groups || {}).filter(
+    g => g?.id && g.id !== group?.id && g.id !== GOVERNANCE_GROUP_ID
+  );
 
   const isProtectedGroup = groupId => {
     return ['admins', 'users', 'anonymous', 'authenticated'].includes(groupId);

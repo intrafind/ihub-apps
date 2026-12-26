@@ -1035,7 +1035,9 @@ function useAppChat({
         toolApprovals ? { ...params, toolApprovalCapable: true } : params,
         { messagesRoute: messagesRouteRef.current }
       );
-      pendingMessageDataRef.current = null;
+      // The reply can come after another chat was opened and written in: that
+      // message still waits for its own stream and must not be dropped.
+      if (pendingMessageDataRef.current === pending) pendingMessageDataRef.current = null;
       // The server has the turn — the chat is in the store from here on.
       onMessageAcceptedRef.current?.(chatId);
     } catch (error) {
@@ -1056,6 +1058,8 @@ function useAppChat({
         // into the wrong answer and close a stream that is not this turn's.
         if (turn === 'left') return;
       }
+      // The failure belongs to a chat that is no longer open.
+      if (currentChatIdRef.current !== chatId) return;
       handleSendError(error);
     }
   }, [toolApprovals, handleSendError, findLostTurn]);
@@ -1313,6 +1317,45 @@ function useAppChat({
   );
 
   /**
+   * After the turn `runId` settled: when the chat runs another turn by now (the
+   * next one, which a message that waited made), it is followed like a turn
+   * re-attached to on reopening. No frame of the turn that ended tells this page
+   * about it, and its question may be stored already and its answer not yet.
+   *
+   * @param {string} runId - The turn that settled
+   * @param {Object|null} body - The chat as read after its end
+   * @param {number} takeovers - `takeoverCountRef` when the settling began
+   */
+  const followTurnAfter = useCallback(
+    (runId, body, takeovers) => {
+      const nextRunId = body?.chat?.status === 'running' ? body.chat.activeRunId : null;
+      if (!nextRunId || nextRunId === runId) return;
+      const answered = (Array.isArray(body?.messages) ? body.messages : []).some(
+        message => message.role === 'assistant' && message.runId === nextRunId
+      );
+      if (
+        answered ||
+        currentChatIdRef.current !== chatId ||
+        takeoverCountRef.current !== takeovers ||
+        reattachedRunRef.current
+      ) {
+        return;
+      }
+      // What of it came on the stream it was never bound on is drawn again from its ledger.
+      const runs = { ...streamStateRef.current.runs };
+      for (const [id, run] of Object.entries(runs)) {
+        if (id === nextRunId || run.parentRunId === nextRunId) delete runs[id];
+      }
+      streamStateRef.current = { ...streamStateRef.current, runs };
+      followCheckRef.current = nextRunId;
+      void reattachToRunRef.current?.(nextRunId, {
+        onSettled: () => rereadStoredChatRef.current?.()
+      });
+    },
+    [chatId]
+  );
+
+  /**
    * Once the stream of a followed next turn is open: a turn that ended before
    * that (the stub of a model can be that fast) sends nothing more on it, so the
    * chat is asked. Not running that turn any more, and nothing of it arrived:
@@ -1354,33 +1397,9 @@ function useAppChat({
       reattachedRunRef.current = null;
       // The transcript is read first: the answer of the next run goes after it.
       await pending?.onSettled?.();
-      // The chat runs another turn now (the next one a message that waited
-      // made): it is followed like a turn re-attached to on reopening.
-      const nextRunId = body?.chat?.status === 'running' ? body.chat.activeRunId : null;
-      if (!nextRunId || nextRunId === runId) return;
-      const answered = (Array.isArray(body?.messages) ? body.messages : []).some(
-        message => message.role === 'assistant' && message.runId === nextRunId
-      );
-      if (
-        answered ||
-        currentChatIdRef.current !== chatId ||
-        takeoverCountRef.current !== takeovers ||
-        reattachedRunRef.current
-      ) {
-        return;
-      }
-      // What of it came on the stream it was never bound on is drawn again from its ledger.
-      const runs = { ...streamStateRef.current.runs };
-      for (const [id, run] of Object.entries(runs)) {
-        if (id === nextRunId || run.parentRunId === nextRunId) delete runs[id];
-      }
-      streamStateRef.current = { ...streamStateRef.current, runs };
-      followCheckRef.current = nextRunId;
-      void reattachToRunRef.current?.(nextRunId, {
-        onSettled: () => rereadStoredChatRef.current?.()
-      });
+      followTurnAfter(runId, body, takeovers);
     },
-    [chatId, markRunningRun]
+    [chatId, markRunningRun, followTurnAfter]
   );
 
   /**
@@ -2598,7 +2617,14 @@ function useAppChat({
         // It finished between the chat document being read and this replay.
         // Nothing to attach to, and the store already has the answer.
         setProcessing(false);
-        onSettled?.();
+        const readsBefore = storedReadRef.current;
+        void (async () => {
+          await onSettled?.();
+          // The server may already run the next turn of a message that waited:
+          // the transcript just read then has its question and no answer.
+          if (storedReadRef.current === readsBefore) return;
+          followTurnAfter(runId, await latestStoredReadRef.current, takeoversAtStart);
+        })();
         return false;
       }
 
@@ -2627,7 +2653,7 @@ function useAppChat({
       );
       return true;
     },
-    [appId, chatId, addAssistantMessage, handleEvent, initEventSource]
+    [appId, chatId, addAssistantMessage, handleEvent, initEventSource, followTurnAfter]
   );
   reattachToRunRef.current = reattachToRun;
 

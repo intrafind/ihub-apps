@@ -342,12 +342,12 @@ describe('GET /api/chats/{chatId}: what waits for the running answer', () => {
       }
     ]);
 
-    // An admin reads the chat (audited elsewhere) but never steers it.
-    const admin = await h.send('get', `/api/chats/${chat.chatId}`, { user: USERS.admin });
-    assert.equal(admin.status, 200, JSON.stringify(admin.body));
-    assert.equal(admin.body.maySteer, false);
+    // The governance group reads the chat (audited elsewhere) but never steers it.
+    const reader = await h.send('get', `/api/chats/${chat.chatId}`, { user: USERS.governance });
+    assert.equal(reader.status, 200, JSON.stringify(reader.body));
+    assert.equal(reader.body.maySteer, false);
     assert.deepEqual(
-      admin.body.pending.map(p => [p.id, p.actions]),
+      reader.body.pending.map(p => [p.id, p.actions]),
       [[chat.steerId, []]]
     );
 

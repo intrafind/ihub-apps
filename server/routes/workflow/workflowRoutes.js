@@ -64,7 +64,7 @@ import { servedMediaType } from '../../services/artifacts/artifactPolicy.js';
 import { runArtifactScope } from '../../services/workflow/v2/resultArtifacts.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { filterByPermissions } from '../../services/workflow/workflowAccess.js';
-import { isAdmin } from '../../utils/authorization.js';
+import { isAdmin, isGovernance } from '../../utils/authorization.js';
 import { auditAdminRead } from '../../services/run/adminReadAudit.js';
 import {
   assertMayManageContent,
@@ -164,11 +164,28 @@ const STREAM_END_EVENTS = Object.freeze({
   cancelled: 'workflow.cancelled'
 });
 
+/** Whether a run belongs to no person: a triggered workflow, or an agent's own identity. */
+function isOfNoPerson(execution) {
+  return execution.userId === 'system' || String(execution.userId ?? '').startsWith('agent:');
+}
+
+/**
+ * An execution as the admin list shows it: the run of a person without what they entered and
+ * without the question it waits with. Governance members read those with the run itself,
+ * which is audited.
+ */
+function withoutContent(execution) {
+  if (isOfNoPerson(execution)) return execution;
+  const { inputPreview: _input, pendingCheckpoint: _question, ...summary } = execution;
+  return summary;
+}
+
 /**
  * Authorizes the requesting user against a specific execution instance.
  * `filterByPermissions` only checks whether the caller may access the
  * *workflow definition* — this additionally verifies the caller owns the
- * specific *execution* (or is an admin), so per-execution endpoints don't
+ * specific *execution* (or may act on it as an admin, or read it as a member of the
+ * governance group), so per-execution endpoints don't
  * leak or accept control input from anyone who merely learns an executionId.
  *
  * Returns the execution record when access is allowed. When denied it throws a
@@ -177,8 +194,9 @@ const STREAM_END_EVENTS = Object.freeze({
  * @param {import('express').Request} req
  * @param {string} executionId
  * @param {Object} [options]
- * @param {boolean} [options.reads=false] - the route hands out what the run holds: an admin
- *   who reads another person's run leaves an audit entry
+ * @param {boolean} [options.reads=false] - the route hands out what the run holds. Reading
+ *   another person's run takes governance (an admin reads only runs of no person), and
+ *   leaves an audit entry
  * @returns {Promise<object>}
  * @throws {ServiceError}
  */
@@ -191,7 +209,10 @@ async function loadOwnedExecution(req, executionId, { reads = false } = {}) {
   }
 
   const currentUserId = req.user?.id || req.user?.sub || req.user?.username || 'anonymous';
-  if (execution.userId !== currentUserId && !isAdmin(req.user)) {
+  const allowed = reads
+    ? isGovernance(req.user) || (isAdmin(req.user) && isOfNoPerson(execution))
+    : isAdmin(req.user);
+  if (execution.userId !== currentUserId && !allowed) {
     throw new ServiceError('FORBIDDEN', 'Insufficient permissions: access execution required');
   }
   if (reads && execution.userId !== currentUserId) {
@@ -1825,7 +1846,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *                 type: boolean
    *     responses:
    *       200:
-   *         description: Updated execution metadata
+   *         description: "`{ executionId, archived, updatedAt }`"
    *       403:
    *         description: Not the owner and not an admin
    *       404:
@@ -1857,7 +1878,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         ...userLogFields(execution.userId, 'owner')
       });
 
-      res.json(updated);
+      // Not the whole record: an admin may archive a run they may not read.
+      res.json({ executionId, archived, updatedAt: updated?.updatedAt ?? null });
     }
   );
 
@@ -2360,7 +2382,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *         description: The `nextCursor` of the previous page
    *     responses:
    *       200:
-   *         description: "`{ items, nextCursor, total, stats }`: execution summaries"
+   *         description: |
+   *           `{ items, nextCursor, total, stats }`: execution summaries. The run of a person
+   *           comes without `inputPreview` and `pendingCheckpoint`.
    *       401:
    *         description: Authentication required
    *       403:
@@ -2391,7 +2415,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         });
 
         res.json({
-          items: withLegacyRunLabel(executions, await loadWorkflows(true)),
+          items: withLegacyRunLabel(executions.map(withoutContent), await loadWorkflows(true)),
           nextCursor: nextOffsetCursor({ offset: parsedOffset, limit: parsedLimit, total }),
           total,
           stats

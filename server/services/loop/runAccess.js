@@ -10,7 +10,7 @@
  *
  * | Intent      | Owner | Admin who is not the owner      | Anonymous run, id only |
  * | ----------- | ----- | ------------------------------- | ---------------------- |
- * | `read`      | yes   | yes                             | yes                    |
+ * | `read`      | yes   | only a run of no person         | yes                    |
  * | `values`    | yes   | no                              | no                     |
  * | `stop`      | yes   | no                              | no                     |
  * | `adminStop` | yes   | yes (`viaAdmin`, audited)       | no                     |
@@ -18,7 +18,8 @@
  * | `feedback`  | yes   | no                              | no                     |
  * | `answer`    | yes   | only for a run of no person     | no                     |
  *
- * `read`, `stop` and `answer` also let through a user named in the chat access
+ * `read` also lets through a member of the governance group (`viaGovernance`,
+ * audited); see "Governance" below. `read`, `stop` and `answer` also let through a user named in the chat access
  * of an agent's own identity, for a run of that identity (`viaAgentAccess`,
  * below).
  * | `steer`     | yes   | no                              | no                     |
@@ -40,8 +41,14 @@
  * **Values.** What each step of a workflow run read and returned
  * (`GET /api/runs/{runId}/plan/steps/{stepId}`) is for the owner alone.
  *
- * **Admin.** An admin reads every run, and a read that rests on nothing else leaves an
- * audit entry, written here (`run/adminReadAudit.js`). An admin may delete it; the decision is
+ * **Governance.** Reading a run of somebody else takes membership in the
+ * governance group (`isGovernance`), not admin rights. Such a read leaves an audit
+ * entry, written here (`run/adminReadAudit.js`). It lets nobody stop, delete,
+ * steer or answer.
+ *
+ * **Admin.** An admin sees the list of runs without their content
+ * (`GET /api/admin/runs`), and reads the content of a run of no person (audited, like a
+ * governance read). An admin may delete every run; the decision is
  * marked `viaAdmin` so the route writes it to the audit log. An admin stops
  * somebody else's run only through `POST /api/admin/runs/{runId}/_cancel`
  * (`adminStop`, behind `adminAuth`, every call audited); the owner's `stop`
@@ -69,8 +76,8 @@
  * access (directly or through a group, as it reads at the time of the call)
  * read the run, stop it and answer its questions; the answer is theirs in the
  * audit and the run goes on with the identity's rights. Nobody else does: no
- * admin outside the grant (an admin still reads, stops through the admin route
- * and cancels an interaction), not the admin who made the agent, not a holder
+ * admin outside the grant (an admin still stops through the admin route
+ * and cancels an interaction; governance reads), not the admin who made the agent, not a holder
  * of the run id. The grant is decided through the run's chat
  * (`authorizeChat`, `viaAgentAccess`), and only where the run's principal is
  * that chat's owner.
@@ -99,7 +106,7 @@
 import logger from '../../utils/logger.js';
 import runLog from './RunLog.js';
 import { resolvePrincipal, isAnonymousUser } from './runIdentity.js';
-import { isAdmin } from '../../utils/authorization.js';
+import { isAdmin, isGovernance } from '../../utils/authorization.js';
 import { getExecutionRegistry } from '../workflow/ExecutionRegistry.js';
 import { getRunSummaryRepository } from '../runtime/RunSummaryRepository.js';
 import { authorizeChat } from '../chat/chatAccess.js';
@@ -117,6 +124,8 @@ const AGENT_PRINCIPAL_PREFIX = 'agent:';
  *
  * @param {Object} [allow]
  * @param {boolean} [allow.admin] - an admin who is not the owner passes (marked `viaAdmin`)
+ * @param {boolean} [allow.governance] - a member of the governance group who is not the owner
+ *   passes (marked `viaGovernance`)
  * @param {boolean} [allow.adminOfNoPerson] - an admin passes for a run that belongs to no
  *   person (an agent's own identity, the system principal of a triggered run)
  * @param {boolean} [allow.idHolder] - whoever holds the id of an anonymous run passes
@@ -124,11 +133,12 @@ const AGENT_PRINCIPAL_PREFIX = 'agent:';
  * @param {boolean} [allow.chatWrite] - the owner also needs the write right on the run's chat
  * @param {boolean} [allow.agentChatAccess] - a user granted the chat access of the agent
  *   identity the run acts as passes (marked `viaAgentAccess`)
- * @returns {Readonly<{admin: boolean, adminOfNoPerson: boolean, idHolder: boolean,
+ * @returns {Readonly<{admin: boolean, governance: boolean, adminOfNoPerson: boolean, idHolder: boolean,
  *   triggeredBy: boolean, chatWrite: boolean, agentChatAccess: boolean}>}
  */
 function intentRule({
   admin = false,
+  governance = false,
   adminOfNoPerson = false,
   idHolder = false,
   triggeredBy = false,
@@ -137,6 +147,7 @@ function intentRule({
 } = {}) {
   return Object.freeze({
     admin,
+    governance,
     adminOfNoPerson,
     idHolder,
     triggeredBy,
@@ -146,7 +157,13 @@ function intentRule({
 }
 
 const RUN_INTENT_RULES = Object.freeze({
-  read: intentRule({ admin: true, idHolder: true, triggeredBy: true, agentChatAccess: true }),
+  read: intentRule({
+    governance: true,
+    adminOfNoPerson: true,
+    idHolder: true,
+    triggeredBy: true,
+    agentChatAccess: true
+  }),
   values: intentRule(),
   stop: intentRule({ triggeredBy: true, agentChatAccess: true }),
   // Only `POST /api/admin/runs/{runId}/_cancel` asks this, behind `adminAuth`.
@@ -392,7 +409,7 @@ async function resolveExecutionRecord(executionId) {
  * @param {Object} user - req.user
  * @param {Object} opts
  * @param {string} opts.intent - one of {@link RUN_INTENTS}; mandatory
- * @returns {Promise<{ok:boolean, meta:Object, viaAdmin?:boolean}|null>} null when no execution
+ * @returns {Promise<{ok:boolean, meta:Object, viaAdmin?:boolean, viaGovernance?:boolean}|null>} null when no execution
  *   record can decide
  */
 export async function authorizeExecution(executionId, user, { intent } = {}) {
@@ -426,10 +443,12 @@ export async function authorizeExecution(executionId, user, { intent } = {}) {
   // as it is, so an agent's own identity and the system principal show.
   const ofNoPerson = isAgentRun || ownerId === SYSTEM_PRINCIPAL_ID;
   const viaAdmin = !owner && isAdmin(user) && (rule.admin || (rule.adminOfNoPerson && ofNoPerson));
-  if (!owner && !viaAdmin) return null;
+  const viaGovernance = !owner && !viaAdmin && rule.governance && isGovernance(user);
+  if (!owner && !viaAdmin && !viaGovernance) return null;
   return {
     ok: true,
     ...(viaAdmin ? { viaAdmin: true } : {}),
+    ...(viaGovernance ? { viaGovernance: true } : {}),
     meta: {
       runId: executionId,
       kind: execution.kind || (isAgentRun ? 'agent' : 'workflow'),
@@ -508,6 +527,7 @@ async function decideLedgerRun(runId, user, rule) {
   if (rule.agentChatAccess && (await isGrantedAgentRun(meta, user))) {
     return { ok: true, meta, viaAgentAccess: true };
   }
+  if (rule.governance && isGovernance(user)) return { ok: true, meta, viaGovernance: true };
   // Reading an anonymous run stays possible for whoever holds its random id.
   if (rule.idHolder && anonymous) return { ok: true, meta };
   return { ok: false, status: 403, final: ownership.final };
@@ -523,15 +543,19 @@ async function decideLedgerRun(runId, user, rule) {
  * @param {Object} opts
  * @param {string} opts.intent - one of {@link RUN_INTENTS}; mandatory
  * @returns {Promise<{ok:boolean, status?:number, meta?:Object, viaAdmin?:boolean}>}
- *   `viaAdmin` marks a decision that rests on admin rights and not on ownership.
+ *   `viaAdmin` marks a decision that rests on admin rights and not on ownership,
+ *   `viaGovernance` one that rests on membership in the governance group.
  */
 export async function authorizeLedgerRun(runId, user, { intent } = {}) {
   const decision = await decideLedgerRun(runId, user, runIntentRule(intent));
   return decision.ok ? decision : { ok: false, status: decision.status };
 }
 
+/** Whether a decision rests on admin rights or governance alone. */
+const viaBypass = decision => decision.viaAdmin === true || decision.viaGovernance === true;
+
 /**
- * Record the read of an admin who has no other right to read the run: who
+ * Record the read of someone (governance, or an admin) who has no other right to read the run: who
  * triggered it, who is named in the chat access of its agent, and whoever holds the id
  * of an anonymous run read it anyway.
  *
@@ -554,7 +578,7 @@ function auditAdminRunRead(runId, user, meta = {}, executionId = runId) {
         if ((await resolvePrincipal(user, { mode })).id === meta.principalId) return true;
       }
       const execution = await authorizeExecution(executionId, user, { intent: 'read' });
-      if (execution && !execution.viaAdmin) return true;
+      if (execution && !viaBypass(execution)) return true;
       return isGrantedAgentRun(meta, user);
     }
   });
@@ -575,10 +599,10 @@ function auditAdminRunRead(runId, user, meta = {}, executionId = runId) {
  */
 export async function authorizeRun(runId, user, { intent, executionId } = {}) {
   const ledger = await decideLedgerRun(runId, user, runIntentRule(intent));
-  // A read that rests on admin rights has no side effect to tell apart, so it
+  // A read that rests on a bypass has no side effect to tell apart, so it
   // is not worth the second lookup below, but it leaves an audit entry.
-  if (ledger.ok && (!ledger.viaAdmin || intent === 'read')) {
-    if (ledger.viaAdmin) await auditAdminRunRead(runId, user, ledger.meta, executionId);
+  if (ledger.ok && (!viaBypass(ledger) || intent === 'read')) {
+    if (viaBypass(ledger)) await auditAdminRunRead(runId, user, ledger.meta, executionId);
     return ledger;
   }
   // The execution record adds callers: who launched a run, who triggered it.
@@ -588,7 +612,7 @@ export async function authorizeRun(runId, user, { intent, executionId } = {}) {
   if (ledger.final) return { ok: false, status: 403 };
   const execution = await authorizeExecution(executionId || runId, user, { intent });
   if (!ledger.ok) {
-    if (execution?.viaAdmin && intent === 'read') {
+    if (execution && viaBypass(execution) && intent === 'read') {
       await auditAdminRunRead(runId, user, execution.meta, executionId);
     }
     return execution || { ok: false, status: ledger.status };
@@ -600,9 +624,26 @@ export async function authorizeRun(runId, user, { intent, executionId } = {}) {
 }
 
 /**
+ * Whether an interaction was raised by a run of no person (an agent's own identity, the
+ * system principal of a triggered workflow), going by its own record. An admin reads and
+ * answers those.
+ *
+ * @param {Object} interaction
+ * @returns {Promise<boolean>}
+ */
+export async function isInteractionOfNoPerson(interaction) {
+  const source = interaction?.source || {};
+  if (source.anonymous === true) return false;
+  return isPrincipalOfNoPerson(source.principalId, {
+    identityMode: source.identityMode,
+    profileId: source.profileId
+  });
+}
+
+/**
  * Decide whether `user` may do `intent` with an interaction.
  *
- * - `read`: admins; the principal recorded on the interaction's `source`
+ * - `read`: the governance group; an admin for a run of no person; the principal recorded on the interaction's `source`
  *   (resolved in that source's identity mode, so this works without the ledger
  *   and across workers); whoever holds the ids of an anonymous run's
  *   interaction; otherwise whoever may read the interaction's run.
@@ -632,20 +673,22 @@ export async function authorizeInteraction(interaction, user, opts = {}) {
   const intent = interactionIntent(opts.intent);
   if (!interaction || typeof interaction.runId !== 'string') return false;
   const source = interaction.source || {};
-  if (intent !== 'answer' && isAdmin(user)) {
-    if (intent === 'read') {
-      await auditAdminRunRead(
-        interaction.runId,
-        user,
-        {
-          anonymous: source.anonymous === true,
-          principalId: source.principalId,
-          identityMode: source.identityMode,
-          refs: { chatId: source.chatId || source.surfaceChatId }
-        },
-        source.executionId
-      );
-    }
+  if (intent === 'cancel' && isAdmin(user)) return true;
+  // An admin reads and answers what belongs to a run of no person. The interaction
+  // outlives the run's record, so what it says about its run decides here as well.
+  const ofNoPerson = isAdmin(user) && (await isInteractionOfNoPerson(interaction));
+  if (intent === 'read' && (isGovernance(user) || ofNoPerson)) {
+    await auditAdminRunRead(
+      interaction.runId,
+      user,
+      {
+        anonymous: source.anonymous === true,
+        principalId: source.principalId,
+        identityMode: source.identityMode,
+        refs: { chatId: source.chatId || source.surfaceChatId }
+      },
+      source.executionId
+    );
     return true;
   }
   if (source.anonymous === true) {
@@ -661,18 +704,7 @@ export async function authorizeInteraction(interaction, user, opts = {}) {
       mode: source.identityMode || runLog.identityMode()
     });
     if (me.id === source.principalId) return true;
-    // The interaction outlives the run's record, so what it says about its
-    // run decides here as well: a run of no person is answered by an admin.
-    if (
-      intent === 'answer' &&
-      isAdmin(user) &&
-      (await isPrincipalOfNoPerson(source.principalId, {
-        identityMode: source.identityMode,
-        profileId: source.profileId
-      }))
-    ) {
-      return true;
-    }
+    if (ofNoPerson) return true;
   }
   const access = await authorizeRun(interaction.runId, user, {
     intent: intent === 'read' ? 'read' : 'answer',

@@ -61,7 +61,7 @@ describe('backup export hygiene', () => {
   it('answers with Cache-Control: no-store and logs each file at debug only', async () => {
     const res = streamingResponse();
     let forwarded;
-    await exportConfig({ headers: {}, user: { id: 'admin' } }, res, error => {
+    await exportConfig({ headers: {}, user: { id: 'admin', isGovernance: true } }, res, error => {
       forwarded = error;
     });
 

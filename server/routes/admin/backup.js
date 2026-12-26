@@ -17,7 +17,22 @@ import { tryCreateExclusive, readJsonMarker, removeIfExists } from '../../utils/
 import { ServiceError } from '../../utils/ServiceError.js';
 import { runConfigMigrations } from '../../migrations/runner.js';
 import { logAudit } from '../../services/AuditLogService.js';
-import { getContentsPath } from '../../utils/contentsPath.js';
+import { getContentsPath, localUsersFile } from '../../utils/contentsPath.js';
+import { locateConfigFile } from '../../utils/configFileLocation.js';
+import { isGovernance } from '../../utils/authorization.js';
+import { assertMayChangeSignIn, auditGovernanceMembers } from '../../utils/governanceGuards.js';
+import {
+  BACKUP_SECTIONS,
+  GOVERNANCE_SECTIONS,
+  backupLayout,
+  mixedFolders,
+  parseSections,
+  sectionOf,
+  sectionsOfArchive
+} from '../../services/backup/backupSections.js';
+
+/** The description of the archive, next to its `contents/` folder. */
+const METADATA_FILE = 'backup-metadata.json';
 
 /**
  * The directory name the backup archive files the contents under.
@@ -199,8 +214,10 @@ function extractZip(zipPath, extractPath) {
         }
 
         // Check if this is a contents file (either direct contents/ or nested */contents/)
+        // or the description of the archive, which says what was left out of it.
+        const isMetadata = /^(?:[^/]+\/)?backup-metadata\.json$/.test(entry.fileName);
         const contentsMatch = entry.fileName.match(/(?:^|.*\/)contents\/(.+)$/);
-        if (!contentsMatch) {
+        if (!contentsMatch && !isMetadata) {
           logger.info('Skipping non-contents file', {
             component: 'AdminBackup',
             fileName: entry.fileName
@@ -210,8 +227,10 @@ function extractZip(zipPath, extractPath) {
         }
 
         // Extract the relative path within contents/
-        const relativePath = contentsMatch[1];
-        const entryPath = await resolveAndValidatePath(relativePath, contentsBase);
+        const relativePath = isMetadata ? METADATA_FILE : contentsMatch[1];
+        const entryPath = isMetadata
+          ? path.join(extractPath, METADATA_FILE)
+          : await resolveAndValidatePath(relativePath, contentsBase);
 
         // Prevent ZIP slip: skip entries that would escape the extract directory
         if (!entryPath) {
@@ -243,7 +262,7 @@ function extractZip(zipPath, extractPath) {
           readStream.pipe(writeStream);
 
           writeStream.on('close', () => {
-            extractedCount++;
+            if (!isMetadata) extractedCount++;
             zipfile.readEntry();
           });
 
@@ -276,11 +295,40 @@ function removeArchiveHeaders(res) {
 }
 
 /**
- * Export configuration as ZIP file
+ * The sections an export was asked for (`?include=configuration,users`), all without the
+ * parameter.
+ *
+ * @param {import('express').Request} req
+ * @returns {string[]}
+ * @throws {ServiceError} `BAD_REQUEST` for an unknown section, `FORBIDDEN` when it includes
+ *   what other people wrote and the caller is not in the governance group. Never a smaller
+ *   archive instead: a backup must not turn out to be incomplete on the day it is needed.
+ */
+function requestedSections(req) {
+  const sections = parseSections(req.query?.include);
+  if (!sections) {
+    throw new ServiceError(
+      'BAD_REQUEST',
+      `include must be a list of ${BACKUP_SECTIONS.join(', ')}, separated by commas`
+    );
+  }
+  if (sections.some(name => GOVERNANCE_SECTIONS.includes(name)) && !isGovernance(req.user)) {
+    throw new ServiceError(
+      'FORBIDDEN',
+      'A backup with chats and files can only be made by a member of the Governance group. Leave them out with include=configuration,users,keys,logs.'
+    );
+  }
+  return sections;
+}
+
+/**
+ * Export the chosen parts of the contents as ZIP file
  */
 export async function exportConfig(req, res, next) {
   try {
-    logger.info('Starting configuration export', { component: 'AdminBackup' });
+    const sections = requestedSections(req);
+    const layout = backupLayout();
+    logger.info('Starting configuration export', { component: 'AdminBackup', sections });
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const filename = `ihub-config-backup-${timestamp}.zip`;
@@ -323,6 +371,12 @@ export async function exportConfig(req, res, next) {
           ...path.relative(contentsPath, filePath).split(path.sep)
         );
 
+        const section = sectionOf(
+          path.relative(contentsPath, filePath).split(path.sep).join('/'),
+          layout
+        );
+        if (!sections.includes(section)) continue;
+
         // One line per file (user ids in the paths): debug only.
         logger.debug('Adding to archive', { component: 'AdminBackup', relativePath, filePath });
 
@@ -343,13 +397,15 @@ export async function exportConfig(req, res, next) {
     // Add metadata file with backup information
     const metadata = {
       backupDate: new Date().toISOString(),
-      version: '1.0',
+      version: '1.1',
       description: 'iHub Apps Configuration Backup',
       fileCount: fileCount,
-      note: 'This backup includes all configuration files, custom pages, apps, models, and frontend customizations (CSS, HTML, etc.)'
+      // An import replaces these and leaves the others on the server alone.
+      sections,
+      leftOut: BACKUP_SECTIONS.filter(name => !sections.includes(name))
     };
 
-    archive.append(JSON.stringify(metadata, null, 2), { name: 'backup-metadata.json' });
+    archive.append(JSON.stringify(metadata, null, 2), { name: METADATA_FILE });
 
     await archive.finalize();
     await logAudit({
@@ -357,7 +413,7 @@ export async function exportConfig(req, res, next) {
       action: 'export',
       resource: 'backup',
       resourceId: 'backup',
-      summary: `Exported configuration backup (${fileCount} files)`
+      summary: `Exported configuration backup (${fileCount} files): ${sections.join(', ')}`
     });
     logger.info('Configuration export completed', { component: 'AdminBackup' });
   } catch (error) {
@@ -423,9 +479,11 @@ function importStepError(outcome, cause, mountPoint) {
  */
 async function findMountPointEntry(contentsPath, error) {
   for (const candidate of [error?.path, error?.dest]) {
-    if (candidate && path.dirname(candidate) === contentsPath && (await isMountPoint(candidate))) {
-      return path.basename(candidate);
-    }
+    if (!candidate) continue;
+    // A partial import moves entries inside a folder: the folder can be the mount point.
+    const name = path.relative(contentsPath, candidate).split(path.sep)[0];
+    if (!name || name === '..' || name === IMPORT_BACKUPS_DIR) continue;
+    if (await isMountPoint(path.join(contentsPath, name))) return name;
   }
   return undefined;
 }
@@ -550,24 +608,64 @@ async function stageImport({ extractRoot, extractedContentsPath, stagingPath, ba
 }
 
 /**
- * Move every top-level entry of the live contents (except the backups folder)
- * into the backup folder, then every staged entry into the live contents.
+ * The entries below `root` that move as one: the top-level entries, and inside a folder whose
+ * entries belong to different sections, those entries.
+ *
+ * @param {string} root
+ * @param {{mixed: Set<string>, takes: (relativePath: string) => boolean}} scope
+ * @param {string} [folder] - Below `root`, `/`-separated; empty for the top
+ * @returns {Promise<string[]>} Paths below `root` of the entries the import takes
+ */
+async function entriesInScope(root, scope, folder = '') {
+  const found = [];
+  for (const entry of await fs.readdir(path.join(root, folder), { withFileTypes: true })) {
+    const relativePath = folder ? `${folder}/${entry.name}` : entry.name;
+    if (relativePath === IMPORT_BACKUPS_DIR) continue;
+    if (scope.mixed.has(relativePath) && !entry.isFile()) {
+      found.push(...(await entriesInScope(root, scope, relativePath)));
+    } else if (scope.takes(relativePath)) {
+      found.push(relativePath);
+    }
+  }
+  return found;
+}
+
+/**
+ * What an import replaces. A complete archive replaces every top-level entry, whatever it
+ * is called. A partial one replaces the files of its sections and leaves the others alone,
+ * on the server as well as in the archive.
+ *
+ * @param {string[]} sections
+ * @returns {{mixed: Set<string>, takes: (relativePath: string) => boolean}}
+ */
+function importScope(sections) {
+  if (sections.length === BACKUP_SECTIONS.length) return { mixed: new Set(), takes: () => true };
+  const layout = backupLayout();
+  return {
+    mixed: mixedFolders(layout),
+    takes: relativePath => sections.includes(sectionOf(relativePath, layout))
+  };
+}
+
+/**
+ * Move the entries of the live contents the import replaces into the backup folder, then
+ * the staged ones into the live contents.
  *
  * @returns {Promise<Array<[string, string]>>} The renames done, in order.
  * @throws The rename error, with `moves` set to the renames done before it.
  */
-async function swapEntries({ liveContentsPath, stagingPath, backupPath }) {
+async function swapEntries({ liveContentsPath, stagingPath, backupPath, scope }) {
   const moves = [];
   const move = async (from, to) => {
+    await fs.mkdir(path.dirname(to), { recursive: true });
     await fs.rename(from, to);
     moves.push([from, to]);
   };
   try {
-    const liveEntries = await fs.readdir(liveContentsPath);
-    for (const name of liveEntries.filter(entry => entry !== IMPORT_BACKUPS_DIR)) {
+    for (const name of await entriesInScope(liveContentsPath, scope)) {
       await move(path.join(liveContentsPath, name), path.join(backupPath, name));
     }
-    for (const name of await fs.readdir(stagingPath)) {
+    for (const name of await entriesInScope(stagingPath, scope)) {
       await move(path.join(stagingPath, name), path.join(liveContentsPath, name));
     }
   } catch (error) {
@@ -575,6 +673,19 @@ async function swapEntries({ liveContentsPath, stagingPath, backupPath }) {
     throw error;
   }
   return moves;
+}
+
+/**
+ * Remove a folder that holds nothing but empty folders. Anything else stays.
+ *
+ * @param {string} target
+ */
+async function removeEmptyFolders(target) {
+  const entries = await fs.readdir(target, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries.filter(item => item.isDirectory())) {
+    await removeEmptyFolders(path.join(target, entry.name));
+  }
+  await removeImportFolder(target, { onlyIfEmpty: true });
 }
 
 /**
@@ -594,13 +705,16 @@ async function swapEntries({ liveContentsPath, stagingPath, backupPath }) {
  * @param {string} params.extractRoot - Directory extractedContentsPath must resolve within
  *   (the temp extraction directory) — validated to guard against a tainted/traversal path.
  * @param {string} params.backupName - Folder name for the replaced configuration.
+ * @param {string[]} [params.sections] - What the archive holds (`backupSections.js`); the
+ *   live files of every other section stay where they are.
  * @returns {Promise<string>} Absolute path of the backup folder.
  */
 export async function stageAndSwapContents({
   contentsPath: liveContentsPath,
   extractedContentsPath,
   extractRoot,
-  backupName
+  backupName,
+  sections = BACKUP_SECTIONS
 }) {
   assertPlainBackupName(backupName);
 
@@ -611,7 +725,12 @@ export async function stageAndSwapContents({
   await stageImport({ extractRoot, extractedContentsPath, stagingPath, backupPath });
 
   try {
-    await swapEntries({ liveContentsPath, stagingPath, backupPath });
+    await swapEntries({
+      liveContentsPath,
+      stagingPath,
+      backupPath,
+      scope: importScope(sections)
+    });
   } catch (error) {
     const undoError = await undoMoves(error.moves);
     const mountPoint = await findMountPointEntry(liveContentsPath, error);
@@ -624,7 +743,7 @@ export async function stageAndSwapContents({
       );
     }
     await removeImportFolder(stagingPath);
-    await removeImportFolder(backupPath, { onlyIfEmpty: true });
+    await removeEmptyFolders(backupPath);
     throw importStepError(
       'Failed to activate the imported configuration; rolled back to the previous configuration',
       error,
@@ -764,6 +883,45 @@ export async function releaseImportLock(lockPath) {
   }
 }
 
+/** A JSON file of an archive or of the live contents; null when it cannot be read. */
+async function readJsonIfThere(file) {
+  try {
+    return JSON.parse(await fs.readFile(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** The user accounts on disk, by id; none when there is no readable file. */
+async function usersNow() {
+  const { fullPath } = locateConfigFile(localUsersFile(configCache.getPlatform()?.localAuth));
+  return (await readJsonIfThere(fullPath))?.users || {};
+}
+
+/**
+ * The user accounts the server would have after an import. The archive's configuration can
+ * name another user file, and that file can be in the archive or on the server.
+ *
+ * @param {string} contentsPath - Live contents directory
+ * @param {string} extractedContentsPath - `contents/` of the archive
+ * @param {string[]} sections - What the import replaces
+ * @returns {Promise<Object<string, Object>>} Users by id
+ */
+async function usersAfterImport(contentsPath, extractedContentsPath, sections) {
+  const { takes } = importScope(sections);
+  const inEffect = async relativePath =>
+    readJsonIfThere(
+      path.join(
+        takes(relativePath) ? extractedContentsPath : contentsPath,
+        ...relativePath.split('/')
+      )
+    );
+  const platform = await inEffect('config/platform.json');
+  const { relPath, fullPath } = locateConfigFile(localUsersFile(platform?.localAuth));
+  const file = relPath ? await inEffect(relPath) : await readJsonIfThere(fullPath);
+  return file?.users || {};
+}
+
 /**
  * Import configuration from uploaded ZIP file
  */
@@ -812,7 +970,7 @@ export async function importConfig(req, res) {
     // Get backup metadata if available
     let metadata = null;
     try {
-      const metadataPath = path.join(tempExtractPath, 'backup-metadata.json');
+      const metadataPath = path.join(tempExtractPath, METADATA_FILE);
       const metadataContent = await fs.readFile(metadataPath, 'utf-8');
       metadata = JSON.parse(metadataContent);
       logger.info('Backup metadata loaded', { component: 'AdminBackup', metadata });
@@ -820,6 +978,14 @@ export async function importConfig(req, res) {
       logger.info('No metadata found in backup (this is normal for manual backups)', {
         component: 'AdminBackup'
       });
+    }
+
+    const sections = sectionsOfArchive(metadata);
+    if (!sections) {
+      throw new ServiceError(
+        'BAD_REQUEST',
+        'Invalid backup file: the list of what it contains cannot be read'
+      );
     }
 
     // Milliseconds included so two imports in the same second get their own backup.
@@ -830,12 +996,23 @@ export async function importConfig(req, res) {
       backupName
     });
 
+    const usersBefore = await usersNow();
+    const usersNext = await usersAfterImport(contentsPath, extractedContentsPath, sections);
+    for (const [id, record] of Object.entries(usersBefore)) {
+      assertMayChangeSignIn(
+        req.user,
+        id,
+        record,
+        Object.hasOwn(usersNext, id) ? usersNext[id] : undefined
+      );
+    }
     try {
       await stageAndSwapContents({
         contentsPath,
         extractedContentsPath,
         extractRoot: tempExtractPath,
-        backupName
+        backupName,
+        sections
       });
     } catch (error) {
       logger.error('Failed to swap in imported configuration', { component: 'AdminBackup', error });
@@ -880,8 +1057,10 @@ export async function importConfig(req, res) {
       action: 'import',
       resource: 'backup',
       resourceId: 'backup',
-      summary: `Imported configuration backup (${importedFiles.length} files)`
+      summary: `Imported configuration backup (${importedFiles.length} files): ${sections.join(', ')}`
     });
+    // Who may read other people's chats can change with the user accounts of the file.
+    auditGovernanceMembers(req, usersBefore, await usersNow(), 'Backup import');
     res.json({
       message: migrationError
         ? 'Configuration imported, but one or more migrations failed. See server logs and the migrations field for details.'
@@ -889,9 +1068,10 @@ export async function importConfig(req, res) {
       importedFiles: importedFiles.length,
       backupPath: `${IMPORT_BACKUPS_DIR}/${backupName}`,
       metadata: metadata,
+      sections,
       migrations: migrationResult,
       migrationError,
-      note: 'All configurations have been replaced and cache has been reloaded. Frontend customizations (CSS, HTML, etc.) are included if they were in the backup.'
+      note: 'What the backup contains has been replaced and the cache has been reloaded. What it leaves out stays as it was.'
     });
 
     logger.info('Configuration import completed', {

@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The audit entry of an admin who reads another person's chat or run (#4589).
+ * The audit entry of someone who reads another person's chat or run (#4589).
  *
- * No admin page shows the content of other people's chats and runs. The API lets an
- * admin read them for support cases, and that leaves a trace: an entry `read` with the
- * admin, the time, the resource and its id. Never a title, a text or an owner.
+ * Only members of the governance group may do that (`isGovernance`); an admin reads
+ * runs that belong to no person (an agent's own identity, a triggered workflow). Both
+ * leave a trace: an entry `read` with the reader, the time, the resource and its id.
+ * Never a title, a text or an owner.
  *
  * The access checks write it themselves (`chat/chatAccess.js`,
  * `chat/chatShareAccess.js`, `loop/runAccess.js`), so a route that uses them is covered without a line of its own.
  *
- * One entry per admin, resource and clock hour is enough: a page that reads a chat in
+ * One entry per reader, resource and clock hour is enough: a page that reads a chat in
  * parts, or a stream that reconnects, is one read. Each worker counts for itself, so a
  * cluster can write one entry per worker.
  *
@@ -26,11 +27,11 @@ const HOUR_MS = 60 * 60 * 1000;
 /** Reads remembered per hour. Beyond it a read can get a second entry, never none. */
 const MAX_REMEMBERED = 50_000;
 
-/** What an admin read, in the summary of the entry. */
+/** What was read, in the summary of the entry. */
 const SUMMARIES = Object.freeze({
-  chat: "Admin read another person's chat",
-  run: "Admin read another person's run",
-  interaction: 'Admin read the open questions and approvals of other people'
+  chat: "Read another person's chat",
+  run: 'Read a run of someone else',
+  interaction: 'Read the open questions and approvals of other people'
 });
 
 /** The reads of the current clock hour that have their entry. */
@@ -44,17 +45,17 @@ export function resetAdminReadsForTests() {
 }
 
 /**
- * Record that an admin read something of another person, unless this hour has the entry.
+ * Record that a governance member or an admin read something that is not theirs, unless this hour has the entry.
  *
  * Never throws, and never refuses the read. When `alsoAllowed` cannot answer, the entry
  * is written: a read too many in the log is better than one that is missing.
  *
  * @param {Object} params
- * @param {Object} params.user - the admin (`req.user`)
+ * @param {Object} params.user - the reader (`req.user`)
  * @param {'chat'|'run'|'interaction'} params.resource
  * @param {string} params.resourceId
  * @param {() => Promise<boolean>} [params.alsoAllowed] - whether the reader could read it
- *   without being an admin, as a member of its project for example: then there is no entry.
+ *   without governance or admin rights, as a member of its project for example: then there is no entry.
  *   Asked only when an entry would be written
  * @param {number} [params.now] - the clock (tests)
  * @returns {Promise<void>}
@@ -83,11 +84,14 @@ export async function auditAdminRead({
         return;
       }
     } catch (error) {
-      logger.warn('Whether an admin could read this without admin rights is unknown', {
-        component: 'AdminReadAudit',
-        resource,
-        error: error?.code || error?.name
-      });
+      logger.warn(
+        'Whether the reader could read this without governance or admin rights is unknown',
+        {
+          component: 'AdminReadAudit',
+          resource,
+          error: error?.code || error?.name
+        }
+      );
     }
   }
   const context = getContext();

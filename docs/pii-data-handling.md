@@ -201,9 +201,9 @@ and page reads are explicitly **excluded** from the audit log
 (`server/middleware/auditLogger.js`). Email-shaped actor identifiers are
 masked by default (`audit.includeEmail: false`).
 
-There is one exception: an admin who reads another person's chat or run through the API leaves a
-`read` entry. It names the admin and the id of the chat or run, never its owner, title or text. See
-[An admin's read is recorded](run-ledger.md#an-admins-read-is-recorded).
+There is one exception: a member of the [Governance group](governance.md) who reads another
+person's chat or run through the API leaves a `read` entry. It names the reader and the id of the chat or run, never its owner, title or text. See
+[A read of another person's chat is recorded](run-ledger.md#a-read-of-another-persons-chat-is-recorded).
 
 Sign-ins through an external identity provider (OIDC, LDAP, NTLM) add a
 `details.groups` object: the group names the provider sent (capped at 200,

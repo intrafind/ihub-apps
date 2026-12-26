@@ -397,3 +397,63 @@ describe('user guard edge cases', () => {
     expect(refused.body.code).toBe('LAST_ADMIN');
   });
 });
+
+describe('the governance membership of a user', () => {
+  const ID = 'chat-governance';
+
+  test.each([
+    ['given', ['admins'], ['admins', ID]],
+    ['taken', ['admins', ID], ['admins']]
+  ])('is not %s with an edit of the user', async (_, stored, sent) => {
+    await seedUsers({ a: localAdmin('a', { internalGroups: stored }), b: localAdmin('b') });
+
+    const res = await put(caller('b'), 'a', { name: 'New', internalGroups: sent });
+
+    expect(res.status).toBe(403);
+    expect(res.body.detail).toMatch(/Admin → Governance/);
+    expect((await readUsers()).users.a.internalGroups).toEqual(stored);
+  });
+
+  test('stays when the user is saved with it', async () => {
+    await seedUsers({ a: localAdmin('a', { internalGroups: ['admins', ID] }) });
+
+    const res = await put(caller('a'), 'a', { name: 'New', internalGroups: [ID, 'admins'] });
+
+    expect(res.status).toBe(200);
+    expect((await readUsers()).users.a.internalGroups).toEqual([ID, 'admins']);
+  });
+
+  test('is not given to a new user', async () => {
+    await seedUsers({ a: localAdmin('a') });
+
+    const res = await request(appFor(caller('a')))
+      .post('/api/admin/auth/users')
+      .send({ username: 'new', password: 'secret123', internalGroups: ['users', ID] });
+
+    expect(res.status).toBe(403);
+    expect(Object.keys((await readUsers()).users)).toEqual(['a']);
+  });
+});
+
+describe('PUT /api/admin/auth/users/:id for a member of Governance', () => {
+  test('an admin who is no member changes neither password nor email', async () => {
+    await seedUsers({
+      a: localAdmin('a'),
+      g: localAdmin('g', {
+        authMethods: ['oidc'],
+        email: 'g@example.com',
+        internalGroups: ['users', 'chat-governance']
+      })
+    });
+    const before = (await readUsers()).users.g;
+
+    for (const change of [{ email: 'a2@example.com' }, { password: 'secret-1' }]) {
+      const res = await put(caller('a'), 'g', change);
+      expect(res.status).toBe(403);
+      expect((await readUsers()).users.g).toEqual(before);
+    }
+    // The form sends the email along with every change.
+    const res = await put(caller('a'), 'g', { name: 'Gwen', email: 'g@example.com' });
+    expect(res.status).toBe(200);
+  });
+});

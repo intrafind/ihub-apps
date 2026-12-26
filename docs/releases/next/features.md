@@ -14,6 +14,35 @@ Workflows now have a **Test** button, as apps do. Open a workflow in **Admin →
 
 **Learn more:** [Test a workflow before you save it](../../workflows.md#test-a-workflow-before-you-save-it)
 
+## Chat: save an answer as a file for support
+
+**For:** users · admins · **Available:** off by default
+
+When an answer goes wrong, you can now save how it was made as one file and give it to support. The file shows the steps, tools, times, token counts and errors. iHub sends nothing by itself.
+
+- **Admins** can do this at once: they select **Save case file** in **Admin → Runs** or **Admin → Feedback**. Their file never holds a text of the chat, and the download is in the audit log.
+- **Users** can do this after an admin switches on **Admin → Features → Case Files**. They select **More actions → Save for support** below their own answer. They can include the texts. iHub then replaces e-mail addresses, phone and account numbers, links and keys, and shows the whole file first.
+
+iHub does not find names of other people. Read a file with texts before you give it to anyone.
+
+![The dialog with the choice between a file with and without texts, and the preview of the file](../../assets/screenshots/releases/case-file-dialog.png)
+
+**Learn more:** [Case Files](../../case-files.md)
+
+## Admin: choose what goes into a backup
+
+**For:** admins · **Available:** on by default
+
+You now decide which parts of iHub a backup holds. Select configuration, user accounts, keys, usage and logs, or chats and files in **Admin → Backup & Restore**. You can, for example, move only the configuration from a test system to production.
+
+- A restore replaces only the parts in the file. Your users and chats stay when you restore a configuration.
+- Chats and files are not selected at first. Only members of the Governance group can include them.
+- The audit log records which parts a backup held.
+
+![The parts of a backup with their descriptions; chats and files are locked](../../assets/screenshots/releases/backup-sections.png)
+
+**Learn more:** [Backup & Restore](../../admin-ui.md#backup--restore)
+
 ## Presentations: slides that look designed, not like a draft
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill
@@ -1267,7 +1296,7 @@ You can now see every agent of your installation, which agent a run belongs to, 
 - A paused agent starts nothing until you resume it, and everyone who uses it sees your reason.
 - **What it changed** lists every action of an agent that may have changed something, for 12 months: when, where, for whom, and who allowed it. The list stays when the chat or the agent is deleted, and you can export it as CSV.
 
-You never see the instructions, memory or chats of an agent, and no figures of use for private agents. When an administrator reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
+You never see the instructions, memory or chats of an agent, and no figures of use for private agents. When a member of the Governance group reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
 
 ![Admin → Agents with every agent](../../assets/screenshots/releases/admin-agents-overview.png)
 

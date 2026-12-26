@@ -34,7 +34,8 @@ jest.unstable_mockModule('../middleware/adminAuth.js', () => ({
 }));
 jest.unstable_mockModule('../services/loop/runAccess.js', () => ({
   authorizeRun: async () => state.auth,
-  authorizeInteraction: async () => state.interactionAllowed
+  authorizeInteraction: async () => state.interactionAllowed,
+  isInteractionOfNoPerson: async () => false
 }));
 const realInteraction = await import('../services/loop/InteractionService.js');
 jest.unstable_mockModule('../services/loop/InteractionService.js', () => ({

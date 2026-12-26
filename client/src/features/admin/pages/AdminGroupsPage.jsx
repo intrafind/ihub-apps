@@ -10,8 +10,15 @@ import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import { DataTable } from '../components/data-table';
 import { copyId } from '../utils/copyId';
+import { GOVERNANCE_GROUP_ID } from '../../../../../shared/governance.js';
 
-const PROTECTED_GROUP_IDS = new Set(['admins', 'users', 'anonymous', 'authenticated']);
+const PROTECTED_GROUP_IDS = new Set([
+  'admins',
+  'users',
+  'anonymous',
+  'authenticated',
+  GOVERNANCE_GROUP_ID
+]);
 
 function GroupCell({ group }) {
   return (
@@ -67,6 +74,13 @@ function PermissionsCell({ group, t }) {
         <div>
           <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 dark:bg-red-900/50 text-red-800 dark:text-red-300">
             {t('admin.groups.adminAccess', 'Admin Access')}
+          </span>
+        </div>
+      )}
+      {group.id === GOVERNANCE_GROUP_ID && (
+        <div>
+          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-warning-subtle text-warning">
+            {t('admin.groups.governance.badge')}
           </span>
         </div>
       )}
@@ -210,12 +224,24 @@ function AdminGroupsPage() {
       label: t('common.edit', 'Edit'),
       icon: 'pencil',
       priority: 'primary',
+      hidden: g => g.id === GOVERNANCE_GROUP_ID,
       onClick: g => navigate(`/admin/groups/${g.id}`)
+    },
+    {
+      // Read-only here: the group and its members are managed on their own page.
+      id: 'governance',
+      label: t('admin.governance.open'),
+      icon: 'arrow-right',
+      priority: 'primary',
+      hidden: g => g.id !== GOVERNANCE_GROUP_ID,
+      onClick: () => navigate('/admin/governance')
     },
     {
       id: 'clone',
       label: t('admin.groups.clone', 'Clone'),
       icon: 'copy',
+      // The right it carries cannot be copied to another group.
+      hidden: g => g.id === GOVERNANCE_GROUP_ID,
       onClick: g => handleCloneGroup(g)
     },
     {

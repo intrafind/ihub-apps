@@ -215,3 +215,18 @@ export const fetchMyActivity = async (options = {}) => {
  */
 export const fetchUpcomingRuns = async () =>
   handleApiResponse(() => apiClient.get('/upcoming-runs'), null, null, false);
+
+/**
+ * One of the caller's own runs as a case file (`docs/case-files.md`).
+ *
+ * @param {string} runId
+ * @param {'none'|'masked'} [content='none'] - Without the texts, or with them and personal data replaced
+ * @returns {Promise<Object>} the case file
+ */
+export const fetchCaseFile = async (runId, content = 'none') =>
+  handleApiResponse(
+    () => apiClient.get(`/runs/${encodeURIComponent(runId)}/case-file`, { params: { content } }),
+    null,
+    null,
+    false
+  );

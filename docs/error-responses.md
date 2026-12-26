@@ -95,7 +95,7 @@ Values a client can act on are in `details`; field problems are in `errors`.
 | Models: `/api/admin/models*` | `DISCOVERY_FAILED` (`details.messageKey`, `details.remediation`, `details.upstreamStatus`), text-to-speech voices: `NOT_TTS_MODEL`, `VOICES_UNSUPPORTED`, `INVALID_AUDIO`, `NO_AUDIO`; a failed model test returns the model's code with `details.remediation` and `details.messageKey` |
 | Providers: `/api/admin/providers*` | `PROVIDER_IN_USE` (409, `details.linkedModels`) |
 | Read aloud: `/api/voice/speech`, `/api/voice/azure/token` | `INVALID_TEXT`, `TEXT_TOO_LONG`, `INVALID_MODEL`, `INVALID_LANGUAGE`, `INVALID_VOICE`, `NO_SPEAKABLE_TEXT`, `NO_AUDIO`, `TTS_NOT_CONFIGURED`, `MODEL_NOT_FOUND`, `MODEL_DISABLED`, `MODEL_ACCESS_DENIED` |
-| Backup: `/api/admin/backup/*` | `IMPORT_IN_PROGRESS` (409), `IMPORT_FAILED` (500, `details.hint`, `details.reason`) |
+| Backup: `/api/admin/backup/*` | `IMPORT_IN_PROGRESS` (409), `IMPORT_FAILED` (500, `details.hint`, `details.reason`), `FORBIDDEN` (403, an export with chats by someone who is not in the Governance group) |
 | In-place update: `/api/admin/update*` | `DISK_SPACE`, `CONFIG_SNAPSHOT_FAILED` (507), `UPDATE_PENDING`, `CONFIRM_DOWNGRADE`, `CONFIRM_UNSIGNED`, `STAGED_CHANGED` (409), `UNSIGNED_NOT_ALLOWED` (403), `ARCHIVE_REJECTED` (422, `details.summary`) |
 | Users, groups and platform settings: `/api/admin/auth/users*`, `/api/admin/groups*`, `/api/admin/configs/platform` | `AUTH_LOCKOUT`, `SELF_LOCKOUT`, `LAST_ADMIN`, `GROUP_IN_USE` (409, `details.dependants`), `ADMIN_CHECK_FAILED` (503) |
 | Copilot agent administration | `COPILOT_AGENT_DISABLED`, `COPILOT_REFERENCE_ID_MISSING`, `COPILOT_PUBLIC_HTTPS_REQUIRED` |

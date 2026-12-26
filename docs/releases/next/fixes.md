@@ -1,5 +1,13 @@
 # Fixes — Unreleased
 
+## Chat: the first message after "New Chat" is no longer lost
+
+**For:** users
+
+If you opened a new chat while an answer was still starting, your first message there could stay
+unanswered. iHub showed the message but never sent it. It is now always sent. A late error from the
+chat you left no longer appears in the new chat either.
+
 ## Chat: the "+" menu opens next to the "+"
 
 **For:** users

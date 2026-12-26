@@ -3,14 +3,15 @@
 
 import crypto from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { chatTurn, counter, signedIn, stub } from './helpers.mjs';
+import { chatTurn, counter, signedIn, stub, withGovernance } from './helpers.mjs';
 import { ADMIN, APPROVAL_APP, MODELS, OTHER, USER } from '../config/agents-scenario.mjs';
 
 /**
  * Run access by intent (#3785, #3191), against the running server: a message
  * into a running answer and the answer to an approval are the owner's alone.
- * An admin reads the run and can stop it through the audited admin route
- * (`POST /api/admin/runs/{runId}/_cancel`), and nothing more.
+ * An admin can stop the run through the audited admin route
+ * (`POST /api/admin/runs/{runId}/_cancel`), and nothing more; reading it takes the
+ * governance role.
  *
  * No page is opened: the rule is the API's, and the composer that sends such a
  * message comes later.
@@ -29,7 +30,7 @@ test.describe('Run access by intent', () => {
   });
 
   test(
-    'only the owner sends a message into a running answer; an admin reads and stops it',
+    'only the owner sends a message into a running answer; an admin stops it, and reads it with the governance role',
     { tag: '@gate' },
     async () => {
       const user = await signedIn(USER);
@@ -71,9 +72,14 @@ test.describe('Run access by intent', () => {
         expect(refused.body.code, who).toBe('RUN_STEER_FORBIDDEN');
         expect(refused.type, who).toMatch(/^application\/problem\+json/);
       }
-      // The admin still reads the run; the other user does not even that.
-      expect((await admin.get(`/api/runs/${runId}`)).status()).toBe(200);
+      // Neither reads the run. The admin does as a member of the governance group.
       expect((await other.get(`/api/runs/${runId}`)).status()).toBe(403);
+      expect((await admin.get(`/api/runs/${runId}`)).status()).toBe(403);
+      await withGovernance(admin, ADMIN.id, async () => {
+        for (let read = 0; read < 2; read += 1) {
+          expect((await admin.get(`/api/runs/${runId}`)).status()).toBe(200);
+        }
+      });
 
       const accepted = await humanEvent(user, runId, steer);
       expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
@@ -94,7 +100,7 @@ test.describe('Run access by intent', () => {
       // This run has ended, so the admin's stop stops nothing and says so. A stored run
       // (`platform.runs.chatJobs`, on by default) is final a moment after its stream ended.
       await expect
-        .poll(async () => (await (await admin.get(`/api/runs/${runId}`)).json()).state, {
+        .poll(async () => (await (await user.get(`/api/runs/${runId}`)).json()).state, {
           message: 'the run to have ended',
           timeout: 20_000
         })
@@ -108,11 +114,11 @@ test.describe('Run access by intent', () => {
       expect(audit.status()).toBe(200);
       const entries = (await audit.json()).items.filter(entry => entry.resourceId === runId);
       // The entry says that nothing was stopped: the audit log shows no
-      // intervention that did not happen. The admin's read of the run is one entry,
+      // intervention that did not happen. The read of the run is one entry,
       // however often the run was read.
       expect(entries.map(entry => entry.summary)).toEqual([
         'Admin sent a stop to a run; nothing was running',
-        "Admin read another person's run"
+        'Read a run of someone else'
       ]);
       expect(entries[0].details.stoppedSomething).toBe(false);
     }

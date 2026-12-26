@@ -29,6 +29,7 @@ import { cloudStorageStatus } from '../services/integrations/cloudStorageConfig.
 import { isSearchUiOffered } from '../services/integrations/iFinderSearchUi.js';
 import { buildServerPath } from '../utils/basePath.js';
 import logger from '../utils/logger.js';
+import { isGovernance } from '../utils/authorization.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { codeOfStatus } from '../utils/errorResponse.js';
 import { recordAuthEvent } from '../telemetry/metrics.js';
@@ -685,6 +686,8 @@ export default function registerAuthRoutes(app) {
         groups: req.user.groups,
         permissions: req.user.permissions,
         isAdmin: req.user.isAdmin,
+        // May read other people's chats: a member of the governance group.
+        isGovernance: isGovernance(req.user),
         // May review approval requests of model routing (#4515): true for
         // admins too, who review every request.
         isRoutingReviewer: isRoutingReviewer(req.user, configCache.getModelRouting?.() || null),
@@ -958,6 +961,7 @@ export default function registerAuthRoutes(app) {
               // content-admin-only users (issue #1923). Mirrors /api/auth/user.
               permissions: req.user.permissions,
               isAdmin: req.user.isAdmin,
+              isGovernance: isGovernance(req.user),
               // May review approval requests of model routing (#4515); true for
               // admins too. Without other admin rights the admin area shows
               // Approval requests and nothing else.

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { Navigate, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import DualModeEditor from '../../../shared/components/DualModeEditor';
@@ -20,9 +20,10 @@ import AdminSaveBar from '../components/AdminSaveBar';
 import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
 import useSaveAttempts from '../hooks/useSaveAttempts';
 import { FIELD_KEYS } from '../utils/fieldErrors';
+import { GOVERNANCE_GROUP_ID } from '../../../../../shared/governance.js';
 import { groupCloneDraft } from '../utils/groupClone';
 
-function AdminGroupEditPage() {
+function GroupEditor() {
   const { t } = useTranslation();
   const { groupId } = useParams();
   const navigate = useNavigate();
@@ -449,6 +450,13 @@ function AdminGroupEditPage() {
       />
     </AdminEditPageShell>
   );
+}
+
+/** The Governance group has a page of its own; every other group opens in the editor. */
+function AdminGroupEditPage() {
+  const { groupId } = useParams();
+  if (groupId === GOVERNANCE_GROUP_ID) return <Navigate to="/admin/governance" replace />;
+  return <GroupEditor />;
 }
 
 export default AdminGroupEditPage;

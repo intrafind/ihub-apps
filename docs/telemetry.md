@@ -593,7 +593,7 @@ Security:
   (an app or tool call the run service, the tool runner or the MCP/A2A gateway refused),
   `bulk_export`, `share_created`, `job_integrity` (a stored run record that does not verify),
   `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`,
-  `admin_content_read` (an admin read another person's chat or run through the API),
+  `admin_content_read` (a member of the Governance group read another person's chat or run through the API),
   `tool_parked` (a call of a tainted run nobody watches that the taint gate held: either waiting
   for a person's approval, or refused because nobody could be asked; both audited as a failed
   `execute` with the code `TOOL_PARKED`, the entry's `asked` saying which), `tool_denied` (a
@@ -643,6 +643,9 @@ iHub product counters & gauges:
   its answer did not say it or stood next to `finish_run`, by `ihub.agent.end_state` (`done`, `no_change`, `blocked`,
   `needs_attention`, `failed`: no usable reply; the end the agent named itself stays, and without one the task counts as done). Per process: sum across
   workers
+- `ihub.case_files` - counter of the [case files](case-files.md) made of a run, by
+  `ihub.case_file.content` (`none`, `masked`) and `ihub.case_file.reader` (`owner`, `admin`).
+  A file counts when iHub builds it, also for the preview. Per process: sum across workers
 - `ihub.agents.goal.checks` - counter of the goal checks of agent runs that work until done
   (**Admin → Features → Work Until Done**, `goalRuns`), by `ihub.goal.verdict` (`not_met`, `met`,
   `impossible`, `failed`: the check got no usable verdict). Per process: sum across workers

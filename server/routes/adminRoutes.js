@@ -19,6 +19,7 @@ import registerAdminUserAppPublishRoutes from './admin/userAppPublish.js';
 import registerAdminUserAppRoutes from './admin/userApps.js';
 import registerAdminGroupRoutes from './admin/groups.js';
 import registerAdminGroupMemberRoutes from './admin/groupMembers.js';
+import registerAdminGovernanceRoutes from './admin/governance.js';
 import registerAdminContentAccessRoutes from './admin/contentAccess.js';
 import registerAdminItemAccessRoutes from './admin/itemAccess.js';
 import registerAdminTranslateRoute from './admin/translate.js';
@@ -111,6 +112,7 @@ export default async function registerAdminRoutes(app) {
   registerAdminUserAppRoutes(app);
   registerAdminGroupRoutes(app);
   registerAdminGroupMemberRoutes(app);
+  registerAdminGovernanceRoutes(app);
   registerAdminContentAccessRoutes(app);
   registerAdminItemAccessRoutes(app);
   registerAdminTranslateRoute(app);

@@ -200,7 +200,12 @@ beforeEach(() => {
           name: 'Authenticated',
           permissions: { apps: ['chat'], models: ['house-model'], agents: true }
         },
-        admins: { id: 'admins', name: 'Admins', permissions: { adminAccess: true } }
+        admins: { id: 'admins', name: 'Admins', permissions: { adminAccess: true } },
+        'chat-governance': {
+          id: 'chat-governance',
+          name: 'Governance',
+          permissions: { governance: true }
+        }
       }
     })
   );
@@ -395,10 +400,20 @@ describe('handing a chat over', () => {
     });
     assert.equal(unreadable.statusCode, 404);
 
-    // An admin may read the chat, but only its owner hands it over.
+    // The governance group may read the chat, but only its owner hands it over.
     const adminAgent = await newAgent(ADMIN);
-    const notOwner = await drive(route.newChat, {
+    const asAdmin = await drive(route.newChat, {
       user: ADMIN,
+      params: { agentId: adminAgent.id },
+      body: { handoff: { chatId: adasChat } }
+    });
+    assert.equal(asAdmin.statusCode, 404);
+    const notOwner = await drive(route.newChat, {
+      user: {
+        ...ADMIN,
+        groups: [...ADMIN.groups, 'chat-governance'],
+        manualGroups: ['chat-governance']
+      },
       params: { agentId: adminAgent.id },
       body: { handoff: { chatId: adasChat } }
     });

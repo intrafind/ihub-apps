@@ -704,11 +704,12 @@ guessable resource, so `chatAccess.authorizeChat()` now runs on the chat SSE
   existence oracle.
 - **An absent chat is authorized.** A chat nobody has stored yet is not somebody
   else's chat — the caller is about to create it.
-- Admins may read any chat, matching `runAccess`. Ownership is checked first:
-  an admin opening their own chat is its owner reading it (the unseen badge
+- Members of the [Governance group](governance.md) may read any chat, matching
+  `runAccess`; admin rights alone do not include it. Ownership is checked first:
+  a member opening their own chat is its owner reading it (the unseen badge
   clears), and only a read of somebody else's chat rests on the bypass — that
   one never clears the owner's badge, because the owner has not seen anything.
-  It also leaves an [entry in the audit log](run-ledger.md#an-admins-read-is-recorded).
+  It also leaves an [entry in the audit log](run-ledger.md#a-read-of-another-persons-chat-is-recorded).
 
 The owner id is the run principal in `platform.runLog.identityMode` (`default`,
 `full` or `pseudonymized`), resolved once at the start of the turn — or, for an
