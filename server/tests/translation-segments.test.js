@@ -17,7 +17,7 @@ import { rejectionOf, warningsOf } from '../services/translation/checks.js';
 import { fakeLlmClient } from './helpers/fakeLlmClient.js';
 
 const segmentsOf = (...sources) =>
-  sources.map((source, index) => ({ id: index + 1, slide: 1, source }));
+  sources.map((source, index) => ({ id: index + 1, part: 1, source }));
 
 /** A model that answers with `change(text, call)` per text; null leaves the text out. */
 function modelWith(change, wrap = answer => answer) {
@@ -66,7 +66,7 @@ describe('a model with a small context window', () => {
     const complete = async () => {
       calls += 1;
       if (calls === 2) {
-        setImmediate(release);
+        release();
         throw Object.assign(new Error('blocked'), { code: 'TRANSLATION_BLOCKED' });
       }
       await hasFailed;
@@ -84,20 +84,20 @@ describe('grouping', () => {
   it('keeps every text once, in order, and slides together', () => {
     const items = Array.from({ length: 130 }, (_, i) => ({
       source: `Text ${i}`,
-      slide: Math.floor(i / 7)
+      part: Math.floor(i / 7)
     }));
     const groups = groupTexts(items);
     assert.deepEqual(groups.flat(), items);
     assert.ok(groups.every(group => group.length <= 40));
     for (let i = 1; i < groups.length; i += 1) {
-      assert.notEqual(groups[i][0].slide, groups[i - 1].at(-1).slide);
+      assert.notEqual(groups[i][0].part, groups[i - 1].at(-1).part);
     }
   });
 
   it('puts a text that is longer than a group in a group of its own', () => {
-    const long = { source: 'word '.repeat(4000), slide: 1 };
+    const long = { source: 'word '.repeat(4000), part: 1 };
     assert.deepEqual(
-      groupTexts([{ source: 'a', slide: 1 }, long, { source: 'b', slide: 1 }]).map(g => g.length),
+      groupTexts([{ source: 'a', part: 1 }, long, { source: 'b', part: 1 }]).map(g => g.length),
       [1, 1, 1]
     );
   });
@@ -200,7 +200,7 @@ describe('translating with models that get things wrong', () => {
       model
     );
     assert.equal(translations.get(1), 'The big oneen<x1/>and moreen');
-    assert.deepEqual(findings, [{ id: 1, slide: 1, code: 'formattingLost' }]);
+    assert.deepEqual(findings, [{ id: 1, part: 1, code: 'formattingLost' }]);
   });
 
   it('keeps the original when no answer can be used', async () => {
@@ -230,7 +230,7 @@ describe('translating with models that get things wrong', () => {
       calls += 1;
       throw Object.assign(new Error('no quota'), { code: 'QUOTA_EXCEEDED' });
     };
-    const segments = Array.from({ length: 400 }, (_, i) => ({ id: i, slide: i, source: `T ${i}` }));
+    const segments = Array.from({ length: 400 }, (_, i) => ({ id: i, part: i, source: `T ${i}` }));
     await assert.rejects(translateSegments(segments, { targetLanguage: 'de', complete }), {
       code: 'QUOTA_EXCEEDED'
     });
@@ -247,7 +247,7 @@ describe('translating with models that get things wrong', () => {
       ended += 1;
       return '';
     };
-    const segments = Array.from({ length: 80 }, (_, i) => ({ id: i, slide: i, source: `T ${i}` }));
+    const segments = Array.from({ length: 80 }, (_, i) => ({ id: i, part: i, source: `T ${i}` }));
     await assert.rejects(translateSegments(segments, { targetLanguage: 'de', complete }), {
       code: 'QUOTA_EXCEEDED'
     });

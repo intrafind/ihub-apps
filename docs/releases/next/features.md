@@ -34,6 +34,22 @@ A presentation the assistant makes now opens in the file pane as slides, in the 
 
 **Learn more:** [Artifacts → iHub Slides](../../artifacts.md#ihub-slides)
 
+## Chat: Word files and presentations open with their layout
+
+**For:** admins · **Available:** off by default; connect a conversion service to switch it on
+
+Users can now read Word files and presentations in a chat as they look in Office, with pages, tables
+and pictures. Before, iHub showed only the text of an uploaded file.
+
+![A Word report next to the chat, with its heading, table and list](../../assets/screenshots/releases/chat-word-file-as-pdf.png)
+
+The access service of iFinder 6.10 or later turns the files into PDF. Another service with the same
+endpoint works too, for example one that runs LibreOffice. Install **PDF conversion** under
+**Admin → Integrations → Catalog** and enter the address of the service. Your files go only to that
+service, without their name.
+
+**Learn more:** [PDF Preview of Office Files](../../pdf-preview.md)
+
 ## Presentations Use All the Layouts of Your Slide Template
 
 **For:** admins · **Available:** on by default, with a PowerPoint template
@@ -71,6 +87,28 @@ the assistant also checks it for unfinished text, repeated titles and long runs 
 ![Generated slides with icons on cards, a matrix, a timeline and shapes with arrows](../../assets/screenshots/releases/pptx-diagrams-shapes-icons.png)
 
 **Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
+
+## Translate a whole presentation and check it (Preview)
+
+**For:** admins · users · **Available:** with **Admin → Features → Document translation** and **Agent Skills** switched on
+
+Upload a PowerPoint file and get it back in another language. The design stays: layouts, pictures, charts, tables and speaker notes.
+
+![Checking a translated slide: original, translation and the number that differs](../../assets/screenshots/releases/document-translation-check.png)
+
+- **In the new app Translate documents:** pick a language, download the file, and check and correct single texts. The app is not published until you publish it.
+- **With pictures:** connect a service that converts files to PDF, and the check shows each slide before and after.
+- **In a chat, an agent or a workflow:** write "Translate this into German" with the file.
+
+- The texts go only to the models you configured, not to a translation service.
+- iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides that need a look.
+- Stop a translation and ask again later: it goes on where it stopped.
+- Agents and scheduled tasks can translate files too. Agents and personal apps now take PowerPoint and Excel files.
+- In a workflow, tick the skill under **Options → Skills it works with** of an **Agent step**. The run hands the file back as a download.
+
+Add the skill `translate-document` to the apps that should offer it. A person has to read a translation before it is used.
+
+**Learn more:** [Document Translation](../../document-translation.md)
 
 ## Test Presentations Built From Scripts
 

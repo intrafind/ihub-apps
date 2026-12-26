@@ -4,10 +4,8 @@
 import { useEffect, useState } from 'react';
 import { fetchPlatformConfig } from '../../../api';
 
-const SIGNED_OUT = Object.freeze({ persistence: false, resolving: false });
-const RESOLVING = Object.freeze({ persistence: false, resolving: true });
-const STORED = Object.freeze({ persistence: true, resolving: false });
-const NOT_STORED = Object.freeze({ persistence: false, resolving: false });
+const SIGNED_OUT = Object.freeze({ persistence: false, pdfPreview: false, resolving: false });
+const RESOLVING = Object.freeze({ persistence: false, pdfPreview: false, resolving: true });
 
 /**
  * Whether the task pane's chats are kept in the chat history. Every chat is
@@ -25,10 +23,13 @@ const NOT_STORED = Object.freeze({ persistence: false, resolving: false });
  * decides whether a new chat is kept or temporary, and whether the history is
  * offered.
  *
- * A failed read answers "no history": every chat is then temporary.
+ * `pdfPreview` comes from the same config: whether the server shows Word files and
+ * presentations as PDF.
+ *
+ * A failed read answers "no history" and no PDF preview: every chat is then temporary.
  *
  * @param {boolean} signedIn - Whether the pane has a signed-in user.
- * @returns {{ persistence: boolean, resolving: boolean }}
+ * @returns {{ persistence: boolean, pdfPreview: boolean, resolving: boolean }}
  */
 export default function useOfficeChatPersistence(signedIn) {
   // The answer for the current sign-in; null until it has been read. Reset on
@@ -43,10 +44,15 @@ export default function useOfficeChatPersistence(signedIn) {
     let live = true;
     fetchPlatformConfig()
       .then(config => {
-        if (live) setStored(config?.chats?.persistence === true);
+        if (live)
+          setStored({
+            persistence: config?.chats?.persistence === true,
+            pdfPreview: config?.pdfPreview?.enabled === true,
+            resolving: false
+          });
       })
       .catch(() => {
-        if (live) setStored(false);
+        if (live) setStored(SIGNED_OUT);
       });
     return () => {
       live = false;
@@ -54,6 +60,5 @@ export default function useOfficeChatPersistence(signedIn) {
   }, [signedIn]);
 
   if (!signedIn) return SIGNED_OUT;
-  if (stored === null) return RESOLVING;
-  return stored ? STORED : NOT_STORED;
+  return stored ?? RESOLVING;
 }

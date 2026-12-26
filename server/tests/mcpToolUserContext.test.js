@@ -27,7 +27,8 @@ jest.unstable_mockModule('../services/tools/appTools.js', () => ({
 jest.unstable_mockModule('../services/tools/catalog.js', () => ({
   loadTools: jest.fn(async () => []),
   discoverMcpTools: jest.fn(async () => []),
-  localizeTools: jest.fn(tools => tools)
+  localizeTools: jest.fn(tools => tools),
+  ACTIVATE_SKILL_TOOL_ID: 'activate_skill'
 }));
 jest.unstable_mockModule('../services/tools/runTool.js', () => ({
   runTool

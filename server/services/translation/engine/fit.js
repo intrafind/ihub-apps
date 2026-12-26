@@ -10,7 +10,7 @@
  *
  * @module services/translation/engine/fit
  */
-import { EMU_PER_POINT, boxOf, tableRowsOf, tableTopOf, writeSizes } from './slideStyles.js';
+import { EMU_PER_POINT, boxOf, frameRectOf, tableRowsOf, writeSizes } from './slideStyles.js';
 import { measureParagraphs } from './textMeasure.js';
 
 /** Part of a line a text may be over before it counts: the measure is an estimate. */
@@ -45,8 +45,7 @@ export function measureShape(shape, styles) {
     const boxWidth = box.rect.width / EMU_PER_POINT;
     const extra = need.width - boxWidth;
     const share = GROWS_RIGHT[box.align] ?? 1;
-    offSlide =
-      left + boxWidth + extra * share > slideWidth || (extra > 0 && left - extra * (1 - share) < 0);
+    offSlide = left + boxWidth + extra * share > slideWidth || left - extra * (1 - share) < 0;
   }
   return {
     over: Math.max(0, over),
@@ -62,8 +61,9 @@ export function measureShape(shape, styles) {
  * its end is still on the slide.
  */
 export function measureTable(table, frame, styles) {
-  const top = tableTopOf(frame);
-  if (top === null) return null;
+  const rect = frameRectOf(frame);
+  if (!rect) return null;
+  const top = rect.y / EMU_PER_POINT;
   const heights = [];
   const spanning = [];
   const paragraphs = [];

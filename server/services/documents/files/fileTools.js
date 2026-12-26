@@ -19,6 +19,8 @@ import {
 import { artifactPolicy } from '../../artifacts/artifactPolicy.js';
 import { withKitLibraries } from '../../artifacts/artifactLibraryKit.js';
 import { getArtifactRepository } from '../../artifacts/ArtifactRepository.js';
+import { runArtifactScope } from '../../workflow/v2/resultArtifacts.js';
+import { runOfStepChat } from '../../workflow/v2/runFiles.js';
 import { ZipLimitError, planZipEntries, zipToBuffer } from '../../artifacts/artifactZip.js';
 
 /**
@@ -88,6 +90,20 @@ export async function runCreateFile(params) {
 /** Lower-cased lookup key of a path. */
 const keyOf = path => path.toLowerCase();
 
+/** The stored files of a scope the caller may read. */
+async function storedCandidates(repository, scope) {
+  return (await repository.list(scope)).map(artifact => ({
+    id: artifact.id,
+    name: artifact.name || '',
+    kind: artifact.kind,
+    mimeType: artifact.mimeType,
+    bytes: artifact.bytes,
+    createdAt: artifact.createdAt,
+    ...(artifact.runId ? { runId: artifact.runId } : {}),
+    load: async () => (await repository.get(scope, artifact.id))?.data || null
+  }));
+}
+
 /**
  * The files the turns of this chat produced, newest first: those still held
  * (this turn's included, before they are stored) and the stored artifacts of
@@ -115,7 +131,12 @@ export async function chatArtifactCandidates({ user, chatId, intent = 'write' })
     held: true,
     load: async () => file.data
   }));
-  if (typeof chatId === 'string' && chatId) {
+  const executionId = runOfStepChat(chatId);
+  if (executionId) {
+    // The steps of a workflow run work on the files of that run. The run service made this chat id.
+    const repository = getArtifactRepository();
+    candidates.push(...(await storedCandidates(repository, runArtifactScope(executionId))));
+  } else if (typeof chatId === 'string' && chatId) {
     try {
       const [{ authorizeChat }, { getChatRepository }] = await Promise.all([
         import('../../chat/chatAccess.js'),
@@ -125,20 +146,8 @@ export async function chatArtifactCandidates({ user, chatId, intent = 'write' })
       // A chat that is not stored has nothing stored.
       const access = await authorizeChat(chatId, user, { repository: chats, intent });
       if (access.ok && access.chat) {
-        const scope = chats.artifactScope(chatId);
         const repository = getArtifactRepository();
-        for (const artifact of await repository.list(scope)) {
-          candidates.push({
-            id: artifact.id,
-            name: artifact.name || '',
-            kind: artifact.kind,
-            mimeType: artifact.mimeType,
-            bytes: artifact.bytes,
-            createdAt: artifact.createdAt,
-            ...(artifact.runId ? { runId: artifact.runId } : {}),
-            load: async () => (await repository.get(scope, artifact.id))?.data || null
-          });
-        }
+        candidates.push(...(await storedCandidates(repository, chats.artifactScope(chatId))));
       }
     } catch (error) {
       logger.warn('Could not list the chat artifacts', {

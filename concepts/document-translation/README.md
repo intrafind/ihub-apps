@@ -200,9 +200,6 @@ The engine is in `server/services/translation/`. It differs from the engineering
 the paragraph code is `engine/paragraphs.js`, and the last attempt without formatting translates the
 pieces between breaks and fields, so these stay in place.
 
-For slice 3: `LLMClient` saves the body of a request a provider refuses under
-`contents/data/debug`. The script turns this off; the server needs the same for these calls.
-
 Not covered: languages written from right to left (the paragraphs keep their direction).
 
 ### Slice 2 as built
@@ -226,6 +223,36 @@ Speaker notes, charts and SmartArt are translated, and text that no longer fits 
 
 Checked with LibreOffice, and with a sample deck in Microsoft PowerPoint: the translated text stays
 after *Edit data* in a chart and a click into the SmartArt.
+
+### Slice 3 as built
+
+A translation is a record with its files, and a job of the run service translates it. The app, the
+API and the chats use the same service (`server/services/translation/TranslationService.js`).
+
+- **API.** The paths start with `/api/services/documents/translations`, not `/api/translations` as in the
+  engineering paper: that path already serves the texts of the user interface, and the longer one has
+  room for other services for documents.
+- **Chats and agents.** The system skill `translate-document` brings the tool `translate_document`.
+  It starts the same job, shows the progress in the chat and hands the file back. The user sees
+  neither the skill nor the job. One file of a chat and one language make one translation, so the
+  same question after a stop goes on where it ended.
+- **Nothing stays behind.** Translation calls are `confidential`: a request a provider refuses is
+  not saved for diagnosis, and its words do not reach the log. Backups leave translated files out.
+- **Workflows.** An Agent step has a list of skills (`skills`). The run keeps the Office files it was
+  started with and the files its steps make, and hands the made files back as results. They are
+  deleted with the run.
+- **Screens (slice 4).** Start, options, progress, result, stopped and check, each with its address
+  (`?translation=…&view=review`). Not built from the design: form of address, own terms and the
+  switch for speaker notes (no part of the engine yet), and the sketch of the boxes, because the
+  pictures take its place.
+- **Pictures (slice 5).** The browser draws the pages of a PDF, instead of images made by the server:
+  one request per file, sharp at every zoom. The PDF comes from the shared integration `pdf-conversion`,
+  not from an own renderer. It is made of a copy with fixed text sizes in which hidden slides are shown,
+  or the pages would not match the slides. It is made when somebody opens the check, and again after a
+  change. Not built: naming the missing fonts (a general note stands below the pictures).
+- **Formatting in the text field.** A person sees `⟨1⟩bold⟨/1⟩`. A text that lost a sign cannot be saved.
+- **A changed text is not checked by itself.** What iHub finds in the new text is an open place again.
+- **Agents ask first.** The tool writes a file, so an agent asks before the call, as for every file.
 
 ## Decisions for the owner
 

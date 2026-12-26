@@ -112,6 +112,8 @@ function buildParamsFromApp(app) {
  *   the popped-out chat, which offers to go back.
  * @param {(options: { returnChatId: string|null }) => void} [props.onOpenHistory] -
  *   Go to the chat history; `returnChatId` is the chat to come back to.
+ * @param {boolean} [props.officePdf=false] - Whether the server shows Word files and
+ *   presentations as PDF.
  */
 function OfficeChatPanel({
   authData,
@@ -123,7 +125,8 @@ function OfficeChatPanel({
   openChatId = null,
   restoredChat = null,
   popout = null,
-  onOpenHistory
+  onOpenHistory,
+  officePdf = false
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -1232,6 +1235,7 @@ function OfficeChatPanel({
                   chatId={chatIdRef.current}
                   messages={adapter.messages}
                   zipName={appName || undefined}
+                  officePdf={officePdf}
                 >
                   <ChatMessageList
                     messages={adapter.messages}

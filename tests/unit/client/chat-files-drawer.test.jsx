@@ -31,6 +31,18 @@ jest.mock('../../../client/src/utils/externalNavigation', () => ({
 
 const { saveBlobAs } = require('../../../client/src/utils/externalNavigation');
 jest.mock('../../../client/src/api', () => ({ fetchChatArtifact: jest.fn() }));
+jest.mock('../../../client/src/features/documentPreview/components/PdfPassageViewer', () => ({
+  __esModule: true,
+  default: function MockPdfPassageViewer({ data, onStateChange }) {
+    const { useEffect } = require('react');
+    // An empty buffer stands for a file pdf.js cannot open.
+    const error = data.byteLength === 0 ? 'Invalid PDF structure' : null;
+    useEffect(() => {
+      onStateChange?.({ loading: false, error });
+    }, [error, onStateChange]);
+    return <div data-testid="pdf-pages">{data.byteLength} bytes</div>;
+  }
+}));
 jest.mock('../../../client/src/config/marked.config', () => ({
   highlightCode: code => code,
   renderMarkdown: text => `<p>${text}</p>`
@@ -165,6 +177,15 @@ describe('uploaded file helpers', () => {
     expect(helpers.uploadedViewKind({ mimeType: DOCX, hasOriginal: true })).toBe('text');
   });
 
+  it('shows Office files as PDF only where the server converts them and the original is there', () => {
+    const officePdf = { officePdf: true };
+    const kind = file => helpers.uploadedViewKind({ hasOriginal: true, ...file }, officePdf);
+    expect(kind({ mimeType: DOCX })).toBe('office');
+    expect(kind({ name: 'talk.odp', mimeType: '' })).toBe('office');
+    expect(kind({ mimeType: DOCX, hasOriginal: false })).toBe('text');
+    expect(kind({ mimeType: 'application/vnd.ms-excel', name: 'a.xls' })).toBe('text');
+  });
+
   it('tells what is stored: original, text only, or an original that expired', () => {
     expect(helpers.uploadedStorageState({ hasOriginal: true })).toBe('original');
     expect(helpers.uploadedStorageState({ hasOriginal: false })).toBe('text_only');
@@ -272,6 +293,63 @@ function mount({
   );
   return { ...utils, files, uploaded, artifacts };
 }
+
+/** The pane on one stored Word file, in an installation that converts to PDF or not. */
+function mountDocx({ fetchPdf }) {
+  const file = {
+    id: 'file_word',
+    name: 'report.docx',
+    mimeType: DOCX,
+    bytes: 9,
+    hasOriginal: true
+  };
+  const uploaded = makeUploaded({ list: jest.fn(async () => ({ items: [file] })), fetchPdf });
+  return render(
+    <MemoryRouter initialEntries={['/c?file=file_word']}>
+      <ArtifactViewerHost
+        messages={[]}
+        chatId="c1"
+        files={{ artifacts: makeSource(), uploaded, zipName: 'chat' }}
+      >
+        <span />
+      </ArtifactViewerHost>
+    </MemoryRouter>
+  );
+}
+
+describe('an uploaded Word file', () => {
+  it('is shown as the PDF the server makes of it', async () => {
+    // jsdom's Blob has no arrayBuffer().
+    const fetchPdf = jest.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(8) }));
+    mountDocx({ fetchPdf });
+    expect(await screen.findByTestId('pdf-pages')).toHaveTextContent('8 bytes');
+    expect(fetchPdf).toHaveBeenCalledWith('file_word');
+  });
+
+  it('falls back to its text when the conversion fails', async () => {
+    const fetchPdf = jest.fn(async () => {
+      throw new Error('502');
+    });
+    mountDocx({ fetchPdf });
+    expect(await screen.findByText(/The PDF preview could not be created/)).toBeInTheDocument();
+    expect(await screen.findByText(/Launch in March/)).toBeInTheDocument();
+    expect(fetchPdf).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to its text when the PDF cannot be opened', async () => {
+    const fetchPdf = jest.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(0) }));
+    mountDocx({ fetchPdf });
+    expect(await screen.findByText(/The PDF preview could not be created/)).toBeInTheDocument();
+    expect(await screen.findByText(/Launch in March/)).toBeInTheDocument();
+    expect(screen.queryByTestId('pdf-pages')).not.toBeInTheDocument();
+  });
+
+  it('is shown as text, without asking for a PDF, where nothing converts', async () => {
+    mountDocx({});
+    expect(await screen.findByText(/Launch in March/)).toBeInTheDocument();
+    expect(screen.queryByText(/The PDF preview could not be created/)).not.toBeInTheDocument();
+  });
+});
 
 const tab = name => screen.getByRole('tab', { name: new RegExp(`^${name}`) });
 

@@ -22,6 +22,7 @@ import { chatStartData, takesChatProject } from '../services/workflow/v2/chatInp
 import { readChatContext } from '../services/workflow/v2/chatContext.js';
 import { usesChat } from '../services/workflow/v2/steps/AgentStep.js';
 import { resultFilesForChat } from '../services/workflow/v2/resultArtifacts.js';
+import { runFilesForChat } from '../services/workflow/v2/runFiles.js';
 import { withRunLanguage } from '../services/workflow/v2/runLanguage.js';
 import { storeGeneratedFilesNow } from '../services/chat/turnArtifacts.js';
 import { getArtifactRepository } from '../services/artifacts/ArtifactRepository.js';
@@ -542,14 +543,18 @@ export default async function workflowRunner(params = {}) {
   // turns and go with the chat; an unstored one gets their bytes on the card.
   const chatFilesOf = async output => {
     if (!chatId || passthrough) return [];
-    const files = resultFilesForChat(output?.results);
-    if (files.length === 0) return [];
     try {
+      const store = getArtifactRepository();
+      const files = [
+        ...resultFilesForChat(output?.results),
+        ...(await runFilesForChat({ executionId, results: output?.results, store }))
+      ];
+      if (files.length === 0) return [];
       const kept = await storeGeneratedFilesNow({
         chatId,
         runId: executionId,
         files,
-        store: chatRefs ? getArtifactRepository() : null
+        store: chatRefs ? store : null
       });
       return kept.files;
     } catch (error) {

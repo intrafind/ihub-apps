@@ -26,7 +26,8 @@ jest.unstable_mockModule('../../services/tools/catalog.js', () => ({
   discoverMcpTools: jest.fn(async () => []),
   localizeTools: jest.fn(tools => tools),
   // The rest of the exports: ESM link-checks every name an importer asks for.
-  discoverA2aTools: jest.fn(async () => [])
+  discoverA2aTools: jest.fn(async () => []),
+  ACTIVATE_SKILL_TOOL_ID: 'activate_skill'
 }));
 jest.unstable_mockModule('../../services/tools/runTool.js', () => ({
   runTool

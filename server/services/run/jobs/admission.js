@@ -22,7 +22,8 @@
  *   slots held, each `{ runId, epoch, model, sightings }`, so a slot belongs
  *   to one claim and freeing it cannot free the slot of a later claim. The
  *   pool's cap and its cap per model are decided by the same record. There are
- *   two pools: `interactive` (a person waits) and `unattended` (nobody does).
+ *   three pools: `interactive` (a person waits), `unattended` (nobody does) and
+ *   `translation` (translating a file: a long job a person started).
  *
  * Every change of a record is a compare-and-swap made of a create-only write
  * (claim by create, section 2.8 of the implementation plan): a record is a
@@ -62,7 +63,7 @@ export const POOL_NAMESPACE = RUNTIME_NAMESPACES.runPools;
 export const ADMISSION_RECORD_VERSION = 1;
 
 /** The pools runs execute in. */
-export const POOLS = Object.freeze(['interactive', 'unattended']);
+export const POOLS = Object.freeze(['interactive', 'unattended', 'translation']);
 
 /** States of a quota entry. */
 export const ENTRY_STATES = Object.freeze(['reserved', 'queued', 'running', 'waiting']);

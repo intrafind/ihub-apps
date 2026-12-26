@@ -15,6 +15,7 @@ import {
   artifactBadge,
   artifactDisplayName,
   codeLanguageOf,
+  isLiveArtifact,
   isTextArtifact,
   previewTypeOf,
   saveName
@@ -53,6 +54,7 @@ function fenced(text, language) {
  * @param {Object} props
  * @param {Object} props.artifact - The descriptor shown: `{ id, name?, kind?, mimeType, bytes?, data? }`.
  * @param {(artifact: Object) => Promise<Blob>} props.getBlob - The bytes of an artifact.
+ * @param {((id: string) => Promise<Blob>)|null} [props.getPdf] - A stored Office file as PDF.
  * @param {(artifact: Object) => void} [props.onShare] - Adds Share. Absent where sharing is off.
  * @param {(artifact: Object) => void} [props.onShowInFiles] - Adds "Show in Files".
  * @param {(artifact: Object) => void} [props.onOpenInNewTab] - Adds "Open in new tab".
@@ -71,6 +73,7 @@ function fenced(text, language) {
 export default function ArtifactViewer({
   artifact,
   getBlob,
+  getPdf = null,
   onShare = null,
   onShowInFiles = null,
   onOpenInNewTab = null,
@@ -440,6 +443,7 @@ export default function ArtifactViewer({
           key={artifact.id}
           artifact={artifact}
           getBlob={previewGetBlob}
+          getPdf={isLiveArtifact(artifact) ? null : getPdf}
           mode="fill"
           viewMode={viewMode}
           onViewModeChange={setViewMode}

@@ -9,7 +9,11 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPptx, readPptx } from '../services/translation/engine/pptxAdapter.js';
+import {
+  buildPptx,
+  copyPptxForPictures,
+  readPptx
+} from '../services/translation/engine/pptxAdapter.js';
 import { readParagraph, writeParagraph } from '../services/translation/engine/paragraphs.js';
 import { openPackage, parseXml } from '../services/documents/ooxml/opcPackage.js';
 import { sameMarkers } from '../../shared/documentTranslation/markers.js';
@@ -148,11 +152,11 @@ describe('a deck', () => {
       ])
     );
     assert.deepEqual(deck.segments, [
-      { id: 1, slide: 1, kind: 'title', source: 'First' },
-      { id: 2, slide: 2, kind: 'text', source: 'Two words' },
-      { id: 3, slide: 2, kind: 'table', source: 'Region' }
+      { id: 1, part: 1, kind: 'title', source: 'First', box: [0.0556, 0.037, 0.8889, 0.1667] },
+      { id: 2, part: 2, kind: 'text', source: 'Two words', box: [0, 0, 0.2778, 0.0926] },
+      { id: 3, part: 2, kind: 'table', source: 'Region', box: [0, 0, 0, 0] }
     ]);
-    assert.equal(deck.slides, 2);
+    assert.equal(deck.parts, 2);
     assert.equal(deck.words, 4);
   });
 
@@ -224,6 +228,34 @@ describe('a deck', () => {
       segments.map(({ source }) => source),
       ['Erste & <beste>', 'Second', 'Untouched']
     );
+  });
+});
+
+describe('a copy to make pictures from', () => {
+  const slidesOf = async buffer => {
+    const zip = await openPackage(buffer);
+    return Promise.all([2, 1].map(n => zip.file(`ppt/slides/slide${n}.xml`).async('string')));
+  };
+
+  it('has the text size PowerPoint shows, and every slide', async () => {
+    const shrunk = shape({ ph: 'body', paragraphs: [paragraph('Small')] }).replace(
+      '<a:bodyPr/>',
+      '<a:bodyPr><a:normAutofit fontScale="50000" lnSpcReduction="20000"/></a:bodyPr>'
+    );
+    const hidden = '<p:sld show="0" ';
+    const deck = await presentation([[shrunk], [textBox([paragraph('Plain')], [0, 0, 200, 50])]]);
+    const zip = await openPackage(deck);
+    const last = await zip.file('ppt/slides/slide1.xml').async('string');
+    zip.file('ppt/slides/slide1.xml', last.replace('<p:sld ', hidden));
+    const { buffer } = await copyPptxForPictures(await zip.generateAsync({ type: 'nodebuffer' }));
+
+    const [first, second] = await slidesOf(buffer);
+    // 20 pt from the master, at half size.
+    assert.match(first, /<a:rPr sz="1000"/);
+    assert.match(first, /<a:spcPct val="80000"/);
+    assert.match(first, /<a:bodyPr><a:noAutofit\/><\/a:bodyPr>/);
+    assert.doesNotMatch(first, /normAutofit/);
+    assert.doesNotMatch(second, /show=|sz=|noAutofit/);
   });
 });
 
@@ -314,6 +346,13 @@ describe('whether the text still fits', () => {
   it('reports a word that is wider than its box', async () => {
     const box = textBox([paragraph('Risk')], [0, 0, 100, 200]);
     assert.deepEqual(await findingsFor(box, 'Risikoeinschätzung'), ['wordTooWide']);
+  });
+
+  it('reports a centered line that leaves the slide on the left and is narrower than its box', async () => {
+    const line = paragraph('<a:pPr algn="ctr"/>', 'Go');
+    const box = textBox([line], [-50, 0, 140, 30], ' wrap="none"');
+    assert.deepEqual(await findingsFor(box, 'Gut'), []);
+    assert.deepEqual(await findingsFor(box, 'Los geht es'), ['textSmaller', 'textOffSlide']);
   });
 
   it('reports a line without wrapping that leaves the slide', async () => {

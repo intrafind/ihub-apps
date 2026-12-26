@@ -23,6 +23,7 @@ import {
   EDIT_WEB_ARTIFACT_TOOL
 } from './documents/webArtifacts/webArtifactToolDefinitions.js';
 import { CREATE_XLSX_TOOL, EDIT_XLSX_TOOL } from './documents/xlsx/xlsxToolDefinitions.js';
+import { TRANSLATE_DOCUMENT_TOOL } from './translation/translateDocumentToolDefinition.js';
 
 /**
  * Built-in tools that system skills bring with them.
@@ -45,6 +46,7 @@ const xlsxTools = () => import('./documents/xlsx/xlsxTools.js');
 const webArtifactTools = () => import('./documents/webArtifacts/webArtifactTools.js');
 const dashboardTools = () => import('./documents/webArtifacts/dashboardTools.js');
 const fileTools = () => import('./documents/files/fileTools.js');
+const translationTool = () => import('./translation/translateDocumentTool.js');
 
 const REGISTRY = new Map([
   [
@@ -135,6 +137,14 @@ const REGISTRY = new Map([
   [
     CREATE_ZIP_TOOL.id,
     { definition: CREATE_ZIP_TOOL, run: async params => (await fileTools()).runCreateZip(params) }
+  ],
+  [
+    TRANSLATE_DOCUMENT_TOOL.id,
+    {
+      definition: TRANSLATE_DOCUMENT_TOOL,
+      run: async (params, options) =>
+        (await translationTool()).runTranslateDocument(params, options)
+    }
   ]
 ]);
 
@@ -342,10 +352,11 @@ function toolOfDefinition(definition, skillName, { templates, language }) {
  * @param {string} toolId
  * @param {Object} params - Model arguments plus the trusted context (`user`,
  *   `chatId`, `appConfig`).
+ * @param {{ signal?: AbortSignal }} [options] - `signal`: the turn was stopped.
  * @returns {Promise<Object>}
  */
-export async function runSystemSkillTool(toolId, params) {
+export async function runSystemSkillTool(toolId, params, options = {}) {
   const entry = REGISTRY.get(toolId);
   if (!entry) throw new Error(`Unknown system skill tool: ${toolId}`);
-  return entry.run(params);
+  return entry.run(params, options);
 }

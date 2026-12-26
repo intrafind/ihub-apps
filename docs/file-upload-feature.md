@@ -156,7 +156,7 @@ many formats, e.g. `.log`, `.yaml`, `.srt`). With it enabled:
 ("Any text file").
 
 > [!NOTE]
-> `.xlsx`, `.xls`, `.pptx`, and `.ppt` are fully supported by the processing engine but are not included in the default `supportedFormats` list. Add their MIME types explicitly to enable them.
+> `.xlsx`, `.xls`, `.pptx`, and `.ppt` are fully supported by the processing engine but are not included in the default `supportedFormats` list. Add their MIME types explicitly to enable them. Agents and personal apps with uploads on take `.xlsx` and `.pptx` without a setting.
 
 ### Images
 

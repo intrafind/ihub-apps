@@ -1,0 +1,271 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { MemoryRouter } from 'react-router-dom';
+
+const mockApi = {
+  fetchTranslation: jest.fn(),
+  fetchDocumentTranslations: jest.fn(),
+  fetchTranslationTexts: jest.fn(),
+  changeTranslationText: jest.fn(),
+  startTranslation: jest.fn(),
+  uploadForTranslation: jest.fn(),
+  fetchTranslationPages: jest.fn()
+};
+jest.mock('../../../client/src/api/endpoints/documentTranslations', () =>
+  Object.fromEntries(
+    [
+      'fetchTranslation',
+      'fetchDocumentTranslations',
+      'fetchTranslationTexts',
+      'changeTranslationText',
+      'startTranslation',
+      'uploadForTranslation',
+      'fetchTranslationPages'
+    ].map(name => [name, (...args) => mockApi[name](...args)])
+  )
+);
+jest.mock('../../../client/src/api/endpoints/models', () => ({ fetchModels: async () => [] }));
+const mockPlatform = { pdfPreview: { enabled: false } };
+jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
+  usePlatformConfig: () => ({ platformConfig: mockPlatform })
+}));
+const mockPdf = () => ({
+  getPage: async () => ({
+    getViewport: ({ scale }) => ({ width: 160 * scale, height: 90 * scale }),
+    render: () => ({ promise: Promise.resolve(), cancel: () => {} })
+  }),
+  loadingTask: { destroy: jest.fn() }
+});
+jest.mock('../../../client/src/features/upload/utils/fileProcessing', () => ({
+  loadPdfjs: async () => ({ getDocument: () => ({ promise: Promise.resolve(mockPdf()) }) })
+}));
+jest.mock('react-i18next', () => {
+  const t = (key, values) => (values?.count === undefined ? key : `${key}:${values.count}`);
+  const i18n = { language: 'en' };
+  return { useTranslation: () => ({ t, i18n }) };
+});
+
+import {
+  fromField,
+  hasMarks,
+  keepsMarks,
+  toField
+} from '../../../client/src/features/translation/utils/marks';
+import {
+  isOpen,
+  nextOpen,
+  openBySlide,
+  previousOpen
+} from '../../../client/src/features/translation/utils/texts';
+import { placesOf } from '../../../client/src/features/translation/utils/places';
+import TranslationApp from '../../../client/src/features/translation/TranslationApp';
+
+const APP = { id: 'translate-documents', name: { en: 'Translate documents' }, type: 'translation' };
+const RECORD = {
+  id: 'tr_1',
+  name: 'Plan.pptx',
+  format: 'pptx',
+  status: 'done',
+  isBuilt: true,
+  parts: 2,
+  segments: 3,
+  words: 9,
+  counts: { open: 1, findings: { numbersDiffer: 1 } },
+  leftOut: {},
+  targetLanguage: 'de',
+  updatedAt: '2026-12-23T10:00:00.000Z',
+  expiresAt: '2026-12-30T10:00:00.000Z'
+};
+const text = (id, part, source, translated, findings = []) => ({
+  id,
+  part,
+  source,
+  text: translated,
+  kind: 'text',
+  edited: false,
+  checked: false,
+  findings: findings.map(code => ({ code }))
+});
+const TEXTS = [
+  text(1, 1, 'Welcome', 'Willkommen'),
+  text(2, 2, 'Up by <g1>12 %</g1>', 'Plus <g1>13 %</g1>', ['numbersDiffer']),
+  text(3, 2, 'Welcome', 'Willkommen', ['textSmaller'])
+];
+
+const open = address =>
+  render(
+    <MemoryRouter initialEntries={[address]}>
+      <TranslationApp app={APP} />
+    </MemoryRouter>
+  );
+
+/** Everything is in view, and an area of 900 × 700. */
+class Observer {
+  constructor(callback) {
+    this.callback = callback;
+  }
+  observe() {
+    this.callback([{ isIntersecting: true, contentRect: { width: 900, height: 700 } }]);
+  }
+  disconnect() {}
+}
+globalThis.IntersectionObserver = Observer;
+globalThis.ResizeObserver = Observer;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockPlatform.pdfPreview.enabled = false;
+  mockApi.fetchTranslationPages.mockResolvedValue(new ArrayBuffer(8));
+  mockApi.fetchTranslation.mockResolvedValue(RECORD);
+  mockApi.fetchDocumentTranslations.mockResolvedValue([]);
+  mockApi.fetchTranslationTexts.mockResolvedValue(TEXTS);
+});
+
+describe('formatting in the text field', () => {
+  test('markers become short signs and come back the same', () => {
+    const source = 'The launch is in <g1>March</g1><x2/>';
+    expect(toField(source)).toBe('The launch is in ⟨1⟩March⟨/1⟩⟨•2⟩');
+    expect(fromField(toField(source))).toBe(source);
+    expect(hasMarks(source)).toBe(true);
+    expect(hasMarks('a <b> c')).toBe(false);
+  });
+
+  test('a sign that is gone or stands twice is noticed', () => {
+    const source = 'In <g1>March</g1>';
+    expect(keepsMarks(source, 'Im ⟨1⟩März⟨/1⟩')).toBe(true);
+    expect(keepsMarks(source, 'Im März')).toBe(false);
+    expect(keepsMarks(source, '⟨1⟩Im⟨/1⟩ ⟨1⟩März⟨/1⟩')).toBe(false);
+  });
+});
+
+describe('open places', () => {
+  test('a fact or a checked text is none', () => {
+    expect(TEXTS.map(isOpen)).toEqual([false, true, false]);
+    expect(isOpen({ ...TEXTS[1], checked: true })).toBe(false);
+    expect([...openBySlide(TEXTS)]).toEqual([[2, 1]]);
+  });
+
+  test('next and previous go around the end', () => {
+    const texts = [
+      text(1, 1, 'a', 'a', ['unchanged']),
+      text(2, 1, 'b', 'b'),
+      text(3, 2, 'c', 'c', ['unchanged'])
+    ];
+    expect(nextOpen(texts, 1).id).toBe(3);
+    expect(nextOpen(texts, 3).id).toBe(1);
+    expect(previousOpen(texts, 1).id).toBe(3);
+    expect(nextOpen([texts[1]], 2)).toBeNull();
+  });
+});
+
+describe('the app', () => {
+  test('a file over the limit is refused before it is sent', async () => {
+    const { container } = open('/apps/x');
+    await screen.findByText('documentTranslation.list.empty');
+    const file = new File(['x'], 'big.pptx');
+    Object.defineProperty(file, 'size', { value: 26 * 1024 * 1024 });
+    fireEvent.change(container.querySelector('input[type=file]'), { target: { files: [file] } });
+    expect(screen.getByText('apiErrors.TRANSLATION_FILE_TOO_LARGE')).toBeInTheDocument();
+    expect(mockApi.uploadForTranslation).not.toHaveBeenCalled();
+  });
+
+  test('nothing starts without a language', async () => {
+    mockApi.fetchTranslation.mockResolvedValue({ ...RECORD, status: 'ready' });
+    open('/apps/x?translation=tr_1');
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'documentTranslation.options.start' })
+    );
+    expect(screen.getByText('documentTranslation.options.missing')).toBeInTheDocument();
+    expect(mockApi.startTranslation).not.toHaveBeenCalled();
+  });
+
+  test('the check opens on the first open place; a changed text keeps its formatting', async () => {
+    const changed = {
+      ...RECORD,
+      counts: { open: 0, findings: {} },
+      updatedAt: '2026-12-23T10:01:00.000Z'
+    };
+    mockApi.changeTranslationText.mockResolvedValue(changed);
+    open('/apps/x?translation=tr_1&view=review');
+    const entry = await screen.findByTestId('translation-text');
+    expect(entry).toHaveTextContent('documentTranslation.findings.numbersDiffer');
+
+    fireEvent.click(within(entry).getByRole('button', { name: 'common.edit' }));
+    const field = within(entry).getByRole('textbox');
+    expect(field).toHaveValue('Plus ⟨1⟩13 %⟨/1⟩');
+    const save = within(entry).getByRole('button', { name: 'common.save' });
+    fireEvent.change(field, { target: { value: 'Plus 12 %' } });
+    expect(save).toBeDisabled();
+    fireEvent.change(field, { target: { value: 'Plus ⟨1⟩12 %⟨/1⟩' } });
+    mockApi.fetchTranslationTexts.mockResolvedValue([
+      TEXTS[0],
+      { ...TEXTS[1], text: 'Plus <g1>12 %</g1>', findings: [], edited: true },
+      TEXTS[2]
+    ]);
+    await act(async () => fireEvent.click(save));
+
+    expect(mockApi.changeTranslationText).toHaveBeenCalledWith('tr_1', 2, {
+      text: 'Plus <g1>12 %</g1>',
+      checked: false,
+      applyToAll: false
+    });
+    // It stays in the list, so nothing jumps away.
+    await waitFor(() =>
+      expect(screen.getByTestId('translation-text')).toHaveTextContent('Plus 12 %')
+    );
+    expect(screen.getByText('documentTranslation.review.none')).toBeInTheDocument();
+  });
+
+  test('a translation that is gone says so', async () => {
+    mockApi.fetchTranslation.mockRejectedValue({
+      response: { status: 404, data: { code: 'TRANSLATION_NOT_FOUND', detail: 'gone' } }
+    });
+    open('/apps/x?translation=tr_1');
+    expect(await screen.findByText('gone')).toBeInTheDocument();
+  });
+});
+
+describe('pictures of the slides', () => {
+  const placed = TEXTS.map(entry => ({
+    ...entry,
+    box: entry.id === 1 ? null : [0.1, 0.2, 0.5, 0.1]
+  }));
+
+  test('texts of one box are one place, and it leads to the open one', () => {
+    const [place, ...others] = placesOf(placed, 3);
+    expect(others).toEqual([]);
+    expect(place).toMatchObject({ isOpen: true, isSelected: true, text: { id: 2 } });
+  });
+
+  test('without a service there are none, and nothing is asked for', async () => {
+    open('/apps/x?translation=tr_1&view=review');
+    expect(await screen.findByText('documentTranslation.review.noPictures')).toBeInTheDocument();
+    expect(mockApi.fetchTranslationPages).not.toHaveBeenCalled();
+  });
+
+  test('a click in a picture goes to its text', async () => {
+    mockPlatform.pdfPreview.enabled = true;
+    mockApi.fetchTranslationTexts.mockResolvedValue(placed);
+    const { container } = open('/apps/x?translation=tr_1&view=review');
+    await waitFor(() => expect(container.querySelector('[data-mark="open"]')).toBeTruthy());
+    fireEvent.click(container.querySelector('[data-mark="open"]'));
+    expect(container.querySelector('[data-mark="selected"]')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByTestId('translation-text'));
+  });
+
+  test('pictures that cannot be made leave the texts, and can be asked for again', async () => {
+    mockPlatform.pdfPreview.enabled = true;
+    mockApi.fetchTranslationPages.mockRejectedValue(new Error('no'));
+    open('/apps/x?translation=tr_1&view=review');
+    const [again] = await screen.findAllByText('documentTranslation.pictures.update');
+    expect(screen.getByTestId('translation-text')).toBeInTheDocument();
+    const calls = mockApi.fetchTranslationPages.mock.calls.length;
+    fireEvent.click(again);
+    await waitFor(() =>
+      expect(mockApi.fetchTranslationPages.mock.calls.length).toBeGreaterThan(calls)
+    );
+  });
+});

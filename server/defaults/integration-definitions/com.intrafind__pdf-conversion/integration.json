@@ -1,0 +1,120 @@
+{
+  "id": "com.intrafind/pdf-conversion",
+  "version": "1.0.0",
+  "compatibility": {
+    "ihub": ">=5.7.12"
+  },
+  "releases": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-23",
+      "summary": {
+        "en": "First version: Word files and presentations as PDF through the access service of iFinder or another service with the same API, installed as pdf-conversion.",
+        "de": "Erste Version: Word-Dateien und Präsentationen als PDF über den Access-Service von iFinder oder einen anderen Dienst mit derselben API, installiert als pdf-conversion."
+      },
+      "notes": {
+        "features": "releases/1.0.0/features.md"
+      }
+    }
+  ],
+  "name": {
+    "en": "PDF conversion",
+    "de": "PDF-Umwandlung"
+  },
+  "description": {
+    "en": "Show Word files and presentations of a chat as PDF, with their layout. The access service of iFinder converts them; another service with the same API works too. The files stay on your own servers.",
+    "de": "Word-Dateien und Präsentationen eines Chats als PDF anzeigen, mit ihrem Layout. Der Access-Service von iFinder wandelt sie um; ein anderer Dienst mit derselben API geht ebenso. Die Dateien bleiben auf Ihren eigenen Servern."
+  },
+  "publisher": {
+    "name": "IntraFind Software AG",
+    "verification": "intrafind"
+  },
+  "categories": ["documents"],
+  "type": "pdf-conversion",
+  "docsUrl": "https://github.com/intrafind/ihub-apps/blob/main/docs/pdf-preview.md",
+  "builtIn": true,
+  "singleton": {
+    "instanceId": "pdf-conversion"
+  },
+  "protocol": {
+    "type": "native",
+    "module": "pdfConversion"
+  },
+  "auth": {
+    "modes": ["none"]
+  },
+  "install": [
+    {
+      "key": "serviceUrl",
+      "type": "url",
+      "required": true,
+      "title": {
+        "en": "Service URL",
+        "de": "Dienst-URL"
+      },
+      "description": {
+        "en": "The address of the service with its API path, e.g. http://if-access:9611/access-api. A URL without a path gets /access-api; a trailing /v1/pdf is removed.",
+        "de": "Die Adresse des Dienstes mit seinem API-Pfad, z. B. http://if-access:9611/access-api. Eine URL ohne Pfad bekommt /access-api; ein angehängtes /v1/pdf wird entfernt."
+      }
+    },
+    {
+      "key": "authorizationRef",
+      "type": "credential",
+      "credentialTypes": ["secret"],
+      "title": {
+        "en": "Authorization (optional)",
+        "de": "Autorisierung (optional)"
+      },
+      "description": {
+        "en": "The access service accepts every request in its default setup. When your service needs a sign-in, pick a credential of type secret: the service URL must then start with https://. It is sent as \"Authorization: Bearer <secret>\"; a secret that starts with \"Basic \" is sent as it is.",
+        "de": "Der Access-Service nimmt in seiner Standardeinrichtung jede Anfrage an. Verlangt Ihr Dienst eine Anmeldung, einen Zugangsdaten-Eintrag vom Typ Secret wählen; die Service-URL muss dann mit https:// beginnen. Er wird als „Authorization: Bearer <Secret>“ gesendet; ein Secret, das mit „Basic “ beginnt, unverändert."
+      }
+    },
+    {
+      "key": "timeoutMs",
+      "type": "number",
+      "title": {
+        "en": "Timeout per file (ms)",
+        "de": "Zeitlimit pro Datei (ms)"
+      },
+      "description": {
+        "en": "How long the conversion of one file may take, with the time it waits for its turn in the service.",
+        "de": "Wie lange die Umwandlung einer Datei dauern darf, einschließlich der Wartezeit im Dienst."
+      },
+      "default": 60000,
+      "min": 5000,
+      "max": 600000,
+      "advanced": true
+    }
+  ],
+  "capabilities": [],
+  "actions": [
+    {
+      "name": "convert",
+      "title": {
+        "en": "Convert to PDF",
+        "de": "In PDF umwandeln"
+      },
+      "description": {
+        "en": "Convert one Word file or presentation to PDF. iHub calls it for a preview; it is not offered to models as a tool.",
+        "de": "Eine Word-Datei oder Präsentation in PDF umwandeln. iHub ruft die Aktion für eine Vorschau auf; Modellen wird sie nicht als Werkzeug angeboten."
+      },
+      "sideEffect": "read",
+      "dataFlow": "internal",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "The file, base64-encoded."
+          },
+          "mimeType": {
+            "type": "string",
+            "description": "The media type of the file."
+          }
+        },
+        "required": ["content", "mimeType"]
+      }
+    }
+  ]
+}

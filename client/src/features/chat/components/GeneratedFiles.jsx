@@ -41,9 +41,14 @@ function GeneratedFileCard({ file, chatId }) {
   const [state, setState] = useState(file.unavailable ? 'missing' : 'idle');
   const canFetch = Boolean(file.data || (file.stored && file.id && chatId));
   const viewer = useArtifactViewer();
-  // A file with a preview opens in the viewer; the others (Office documents,
-  // archives) keep the download button as their only action.
-  const openable = Boolean(viewer && canFetch && state !== 'missing' && isOpenable(file));
+  // A file with a preview opens in the viewer; the others (archives, and
+  // Office documents the server cannot show as PDF) keep the download button as their only action.
+  const openable = Boolean(
+    viewer &&
+    canFetch &&
+    state !== 'missing' &&
+    isOpenable(file, { officePdf: viewer.officePdf === true })
+  );
   // Only a file the chat has stored can be shared; a live one has no id yet.
   const storedHere = Boolean(file.stored && file.id && chatId && state !== 'missing');
   const shareable = Boolean(viewer?.shareArtifact && storedHere);

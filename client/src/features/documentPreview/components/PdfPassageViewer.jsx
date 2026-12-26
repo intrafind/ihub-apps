@@ -182,6 +182,9 @@ function PdfPage({ page, scale, matches, selectedMatchIdx, onHighlightsPainted, 
   );
 }
 
+/** Largest scale of `fitWidth`: a page never gets wider than a reader needs. */
+const MAX_FIT_SCALE = 1.6;
+
 /**
  * A page slot that only mounts the real {@link PdfPage} while it is near the
  * viewport. Unrendered slots keep the page's layout height so scroll offsets
@@ -234,6 +237,7 @@ function PdfPageSlot({ page, scale, scrollRoot, ...pageProps }) {
  * @param {ArrayBuffer} props.data raw PDF bytes.
  * @param {string[]} props.passages passage texts to highlight.
  * @param {number} [props.scale] render scale.
+ * @param {boolean} [props.fitWidth] scale the widest page to the viewer's width instead of `scale`.
  * @param {Function} [props.onStateChange] called with
  *   `{ loading, numPages, totalMatches, currentMatch, error }`.
  * @param {Object} [props.controlRef] receives `{ nextMatch, previousMatch, goToPage }`.
@@ -242,7 +246,15 @@ function PdfPageSlot({ page, scale, scrollRoot, ...pageProps }) {
  *   text"), so the keyboard can scroll it and Enter / Shift+Enter step through
  *   the highlights while it has focus; the preview focuses it once loaded.
  */
-function PdfPassageViewer({ data, passages, scale = 1.2, onStateChange, controlRef, regionRef }) {
+function PdfPassageViewer({
+  data,
+  passages,
+  scale: fixedScale = 1.2,
+  fitWidth = false,
+  onStateChange,
+  controlRef,
+  regionRef
+}) {
   const { t } = useTranslation();
   const scrollRef = useRef(null);
   const setScrollContainer = useCallback(
@@ -253,6 +265,7 @@ function PdfPassageViewer({ data, passages, scale = 1.2, onStateChange, controlR
     [regionRef]
   );
   const [pages, setPages] = useState([]);
+  const [availableWidth, setAvailableWidth] = useState(0);
   // Taken from the lazily imported pdf.js rather than a static import: the
   // `pdf` bundle chunk is deliberately on-demand (see vite.config.js), and a
   // static import would pull it into the chat bundle for every user.
@@ -263,6 +276,21 @@ function PdfPassageViewer({ data, passages, scale = 1.2, onStateChange, controlR
   const [loading, setLoading] = useState(true);
   const pendingScrollRef = useRef(null);
   const pendingInitialJumpRef = useRef(false);
+
+  // The width the pages may take, without the padding (`p-4`).
+  useEffect(() => {
+    const node = scrollRef.current;
+    if (!fitWidth || !node) return undefined;
+    const observer = new ResizeObserver(() => setAvailableWidth(node.clientWidth - 32));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [fitWidth]);
+
+  const widestPage = pages.reduce((widest, page) => Math.max(widest, page.width), 0);
+  const scale =
+    fitWidth && availableWidth > 0 && widestPage > 0
+      ? Math.min(availableWidth / widestPage, MAX_FIT_SCALE)
+      : fixedScale;
 
   // Load the document and extract all page text.
   useEffect(() => {

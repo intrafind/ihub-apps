@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { renderMarkdown } from '../../../config/marked.config';
 import { saveBlobAs } from '../../../utils/externalNavigation';
 import { isOriginalDiscarded } from '../../../api/utils/fileErrors';
@@ -57,13 +58,22 @@ function StructuredItem({ text, kind }) {
 /**
  * The preview of one uploaded file: the structured viewers for e-mails,
  * meetings and pages, the original for what a browser can show (PDF, picture,
- * CSV, notebook, code), the extracted text for the rest.
+ * CSV, notebook, code), a PDF the server makes of a Word file or presentation
+ * (`getPdf`, absent where it cannot), the extracted text for the rest.
  */
-function UploadedPreview({ file, source, getBlob }) {
+function UploadedPreview({ file, source, getBlob, getPdf }) {
   const { t } = useTranslation();
-  const kind = uploadedViewKind(file);
+  // Without a PDF, the text stands in for it.
+  const [pdfFailed, setPdfFailed] = useState(false);
+  const announce = useAnnounce();
+  const pdfFailedText = t('chatFiles.pdfPreviewFailed', 'The PDF preview could not be created.');
+  const kind = uploadedViewKind(file, { officePdf: Boolean(getPdf) && !pdfFailed });
+  const showTextInstead = useCallback(() => {
+    setPdfFailed(true);
+    announce(pdfFailedText);
+  }, [announce, pdfFailedText]);
   const [text, setText] = useState({ status: 'idle' });
-  const needsText = !['pdf', 'image', 'csv', 'ipynb', 'code'].includes(kind);
+  const needsText = !['pdf', 'image', 'csv', 'ipynb', 'code', 'office'].includes(kind);
 
   useEffect(() => {
     if (!needsText) return undefined;
@@ -112,12 +122,15 @@ function UploadedPreview({ file, source, getBlob }) {
         key={file.id}
         artifact={{ id: file.id, name: file.name, mimeType: file.mimeType }}
         getBlob={getBlob}
+        getPdf={kind === 'office' ? getPdf : null}
+        onPdfFailed={showTextInstead}
       />
     );
   }
   return (
     <>
       <p className="mb-2 text-xs text-gray-600 dark:text-gray-300">
+        {pdfFailed && <span>{pdfFailedText} </span>}
         {t('chatFiles.textPreviewNote', 'Showing the text the assistant reads from this file.')}
       </p>
       <ArtifactPreview key={`${file.id}:text`} artifact={textArtifact} getBlob={getTextBlob} />
@@ -139,6 +152,8 @@ function UploadedPreview({ file, source, getBlob }) {
  * @param {Object} props.source
  * @param {(id: string) => Promise<{ text: string }>} props.source.fetchText
  * @param {(id: string) => Promise<Blob>} props.source.fetchBlob
+ * @param {(id: string) => Promise<Blob>} [props.source.fetchPdf] - An Office file as PDF;
+ *   absent where the server converts none.
  * @param {(id: string) => Promise<unknown>} [props.source.remove] - Absent: read-only (a shared chat).
  * @param {() => void} [props.onDeleted] - After the file was deleted.
  * @param {{ available: boolean, attach: (params: Object) => Promise<Object> }|null} [props.mailAttach]
@@ -157,6 +172,7 @@ export default function UploadedFileDetail({
   chrome
 }) {
   const { t, i18n } = useTranslation();
+  const getPdf = source?.fetchPdf || null;
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -444,7 +460,13 @@ export default function UploadedFileDetail({
             </span>
           )}
         </p>
-        <UploadedPreview key={file.id} file={file} source={source} getBlob={getBlob} />
+        <UploadedPreview
+          key={file.id}
+          file={file}
+          source={source}
+          getBlob={getBlob}
+          getPdf={getPdf}
+        />
       </SelectionScope>
     </div>
   );
