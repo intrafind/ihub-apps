@@ -89,15 +89,15 @@ async function removeTranslations(request) {
  * Switch the feature on, publish the app and connect the pictures.
  *
  * @param {Object} request - Of Playwright.
- * @param {{ name: string, part: string }} sample - `name` of the fixtures, and the part of the
- *   file that holds the text with the number.
+ * @param {{ name: string, part: string }} [sample] - `name` of the fixtures, and the part of the
+ *   file that holds the text with the number. Without one, no pictures are connected.
  */
 export async function prepareTranslation(request, sample) {
   const on = await request.put('/api/admin/features', { data: { documentTranslation: true } });
   expect(on.ok(), 'switch on document translation').toBe(true);
   expect((await publish(request, true)).ok(), 'publish the app').toBe(true);
   await removeTranslations(request);
-  await connectPictures(request, sample);
+  if (sample) await connectPictures(request, sample);
 }
 
 /** Put everything back. */

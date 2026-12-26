@@ -7615,6 +7615,9 @@
   "GET /api/services/documents/translations/:id/segments": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/services/documents/translations/:id/sheets/:part": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/setup/status": {
     "status": 200,
     "shape": {

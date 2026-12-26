@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { startTestStorage } from './helpers/testStorage.js';
 import { NUMBERED_HEADINGS, buildDocx as docxFile, p } from './helpers/docxFile.js';
 import { paragraph, presentation, run, shape } from './helpers/pptxFixture.js';
+import { workbook } from './helpers/xlsxFixture.js';
 import { readPptx } from '../services/translation/engine/pptxAdapter.js';
 import { TranslationService } from '../services/translation/TranslationService.js';
 import {
@@ -30,6 +31,12 @@ const ADA = { id: 'ada', groups: ['users'], permissions: { models: new Set(['*']
 const BOB = { ...ADA, id: 'bob' };
 
 const box = (...texts) => shape({ paragraphs: texts.map(text => paragraph(run(text))) });
+
+const costs = () =>
+  workbook([
+    { name: 'Costs', cells: { A1: 'Open', B1: 5, A3: 'Up by 12 %' } },
+    { name: 'Sums', cells: { A1: 'Open', B1: { f: 'SUMIF(Costs!A:A,"Open",Costs!B:B)', v: 5 } } }
+  ]);
 
 /** Answers every text in German with `translate`; `before(call)` can throw or wait. */
 function modelClient({ translate = text => `DE ${text}`, before = () => {} } = {}) {
@@ -353,6 +360,28 @@ describe('a translation', () => {
     assert.ok((await service.result(ADA, id)).data.length > 0);
   });
 
+  it('shows an Excel file as tables, to its owner only', async () => {
+    const { id } = await service.create(ADA, {
+      app: APP,
+      file: { name: 'Costs.xlsx', data: await costs() }
+    });
+    await service.start(ADA, id, { app: APP, targetLanguage: 'de' });
+    await executor.jobs.at(-1).ended;
+    assert.deepEqual((await service.get(ADA, id)).partNames, ['Costs', 'Sums']);
+    const [open] = await service.segments(ADA, id);
+    assert.deepEqual([open.source, open.cell, open.cells, open.alsoIn], ['Open', 'A1', 2, [2]]);
+    // A text of the whole file is a text of every sheet it stands in.
+    assert.ok((await service.segments(ADA, id, { part: 2 })).some(text => text.id === open.id));
+    const sheet = await service.sheet(ADA, id, 1);
+    assert.equal(sheet.name, 'Costs');
+    assert.equal(sheet.rows[0].cells[0].id, open.id);
+    assert.equal(sheet.rows[0].cells[1].text, '5');
+    await assert.rejects(service.sheet(ADA, id, 3), { code: 'NOT_FOUND' });
+    await assert.rejects(service.sheet(BOB, id, 1), { code: 'TRANSLATION_NOT_FOUND' });
+    // There are no pages to make of a table.
+    await assert.rejects(service.pages(ADA, id, 'original'));
+  });
+
   it('goes when its time is over, but not while it is worked on', async () => {
     const { id } = await translate();
     const now = Date.now();
@@ -424,6 +453,20 @@ describe('a translation', () => {
       assert.equal(result.files[0].name, 'Report.de.docx');
       assert.equal(result.sections, 2);
       assert.deepEqual(result.places, [{ section: 'DE Costs', reasons: ['numbersDiffer'] }]);
+    });
+
+    it('names the sheet and the cell of an Excel file, and what to do with its formulas', async () => {
+      setUp({ translate: text => `DE ${text.replace('12', '13')}` });
+      const result = await tool(
+        {},
+        {},
+        { loadFile: async () => ({ name: 'Costs.xlsx', data: await costs() }) }
+      );
+      assert.equal(result.files[0].name, 'Costs.de.xlsx');
+      assert.equal(result.sheets, 2);
+      assert.deepEqual(result.places, [{ sheet: 'Costs', cell: 'A3', reasons: ['numbersDiffer'] }]);
+      assert.match(result.message, /formulas in this file compare texts/);
+      assert.ok(!('comparedTexts' in result.notTranslated));
     });
 
     it('needs a signed-in person', async () => {

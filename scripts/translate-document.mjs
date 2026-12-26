@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Translate a PowerPoint or Word file with a model of this installation, and list
+ * Translate a PowerPoint, Word or Excel file with a model of this installation, and list
  * what a person should look at. For trying the translation on real decks
  * before the app exists; there is no server and no user interface.
  *
@@ -28,7 +28,7 @@ import {
 } from '../server/storage/commands/commandSupport.js';
 
 const USAGE =
-  'Usage: node scripts/translate-document.mjs <file.pptx|file.docx> --to=<language> --model=<id> [--from=<language>] [--style=<text>] [--out=<file>] [--dry-run]';
+  'Usage: node scripts/translate-document.mjs <file.pptx|file.docx|file.xlsx> --to=<language> --model=<id> [--from=<language>] [--style=<text>] [--out=<file>] [--dry-run]';
 
 const LEFT_OUT = {
   charts: 'charts (names of series and categories, or the whole chart)',
@@ -38,6 +38,8 @@ const LEFT_OUT = {
   comments: 'slides with comments',
   documentComments: 'comments',
   boundTexts: 'fields filled from somewhere else',
+  keptTexts: 'texts that formulas or pivot tables need as they are',
+  pivotTables: 'pivot tables',
   altTexts: 'descriptions of pictures for screen readers',
   masterTexts: 'texts in the slide design'
 };
@@ -50,7 +52,11 @@ const FINDINGS = {
   unchanged: 'came back unchanged',
   textTooLong: 'the text no longer fits its box',
   wordTooWide: 'a word is wider than its box',
-  textOffSlide: 'the text runs off the slide'
+  textOffSlide: 'the text runs off the slide',
+  sameAsAnother:
+    'another text has the same translation, and formulas compare texts; the original stayed',
+  textDoesNotFit: 'cannot stand in a list, a formula or a column name; the original stayed',
+  columnTooNarrow: 'the column is too narrow'
 };
 
 /** Bring up what a model call needs: configuration, storage and the key for secrets. */
@@ -126,6 +132,9 @@ async function main() {
   );
   if (leftOut.length) console.log('Not translated:');
   for (const [kind, count] of leftOut) console.log(`  ${count} ${LEFT_OUT[kind]}`);
+  if (document.leftOut.comparedTexts) {
+    console.log('Formulas compare texts: compare their results with the original.');
+  }
   if (flags['dry-run']) return 0;
 
   const out = flags.out || path.join(dir, `${name}.${flags.to}.${format}`);
@@ -163,10 +172,14 @@ async function main() {
   console.log(all.length ? `To check (${all.length}):` : 'Nothing found to check.');
   const { plainText } = await import('../shared/documentTranslation/markers.js');
   const sources = new Map(document.segments.map(({ id, source }) => [id, plainText(source)]));
-  for (const { part, id, code, percent } of all) {
+  const placeOf = ({ part, cell }) =>
+    document.sheets
+      ? `${partName} "${document.sheets[part - 1].name}"${cell ? `, ${cell}` : ''}`
+      : `${partName} ${part}`;
+  for (const { part, id, code, percent, cell } of all) {
     const used = percent ? ` (${percent} % of the room)` : '';
     console.log(
-      `  ${partName} ${part}: ${FINDINGS[code]}${used}: "${sources.get(id).slice(0, 60)}"`
+      `  ${placeOf({ part, cell })}: ${FINDINGS[code]}${used}: "${sources.get(id).slice(0, 60)}"`
     );
   }
   if (smaller.length) console.log(`Made smaller to fit (${smaller.length}):`);

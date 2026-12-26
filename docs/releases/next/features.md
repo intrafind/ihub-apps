@@ -88,20 +88,21 @@ the assistant also checks it for unfinished text, repeated titles and long runs 
 
 **Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
 
-## Translate whole PowerPoint and Word files and check them (Preview)
+## Translate whole PowerPoint, Word and Excel files and check them (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Document translation** and **Agent Skills** switched on
 
-Upload a PowerPoint or Word file and get it back in another language. The design stays: layout, pictures, charts, tables, links and notes.
+Upload a PowerPoint, Word or Excel file and get it back in another language. The design stays: layout, pictures, charts, tables, links and notes.
 
 ![Checking a translated slide: original, translation and the number that differs](../../assets/screenshots/releases/document-translation-check.png)
 
 - **In the new app Translate documents:** pick a language, download the file, and check and correct single texts. The app is not published until you publish it.
-- **With pictures:** connect a service that converts files to PDF, and the check shows each slide or page before and after.
+- **With pictures:** connect a service that converts files to PDF, and the check shows each slide or page before and after. Excel sheets are shown as tables, without a service.
 - **In a chat, an agent or a workflow:** write "Translate this into German" with the file.
 
 - The texts go only to the models you configured, not to a translation service.
 - iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides or sections that need a look.
+- In Excel, a word is the same in cells, lists and formulas, so sums keep working. Compare the results before you use the numbers.
 - Stop a translation and ask again later: it goes on where it stopped.
 - Agents and scheduled tasks can translate files too. Agents and personal apps now take PowerPoint and Excel files.
 - In a workflow, tick the skill under **Options → Skills it works with** of an **Agent step**. The run hands the file back as a download.

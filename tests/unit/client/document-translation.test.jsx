@@ -12,7 +12,8 @@ const mockApi = {
   changeTranslationText: jest.fn(),
   startTranslation: jest.fn(),
   uploadForTranslation: jest.fn(),
-  fetchTranslationPages: jest.fn()
+  fetchTranslationPages: jest.fn(),
+  fetchTranslationSheet: jest.fn()
 };
 jest.mock('../../../client/src/api/endpoints/documentTranslations', () =>
   Object.fromEntries(
@@ -23,7 +24,8 @@ jest.mock('../../../client/src/api/endpoints/documentTranslations', () =>
       'changeTranslationText',
       'startTranslation',
       'uploadForTranslation',
-      'fetchTranslationPages'
+      'fetchTranslationPages',
+      'fetchTranslationSheet'
     ].map(name => [name, (...args) => mockApi[name](...args)])
   )
 );
@@ -62,6 +64,11 @@ import {
 } from '../../../client/src/features/translation/utils/texts';
 import { findTexts } from '../../../client/src/features/translation/utils/textPlaces';
 import { placesOf } from '../../../client/src/features/translation/utils/places';
+import {
+  pageOfText,
+  rowsOf,
+  ROWS_PER_PAGE
+} from '../../../client/src/features/translation/utils/sheetRows';
 import TranslationApp from '../../../client/src/features/translation/TranslationApp';
 
 const APP = { id: 'translate-documents', name: { en: 'Translate documents' }, type: 'translation' };
@@ -322,5 +329,99 @@ describe('the pages of a Word file', () => {
       screen.getByRole('button', { name: /^documentTranslation\.section\.name/ })
     ).toHaveAttribute('aria-current', 'true');
     expect(screen.getByText('documentTranslation.section.noPictures')).toBeInTheDocument();
+  });
+});
+
+describe('the sheets of an Excel file', () => {
+  const cell = (id, address, cells, alsoIn, ...rest) => ({
+    ...text(id, 1, ...rest),
+    kind: 'cell',
+    cell: address,
+    cells,
+    alsoIn
+  });
+  const ITEMS = [
+    cell(1, 'A1', 1, [], 'City Library', 'Stadtbibliothek'),
+    cell(2, 'A2', 3, [2], 'Closed', 'Abgeschlossen', ['sameAsAnother'])
+  ];
+  const SHEET = {
+    name: 'Costs',
+    columns: [
+      { number: 1, name: 'A', width: 20 },
+      { number: 3, name: 'C', width: 10 }
+    ],
+    rows: [
+      { number: 1, cells: [{ column: 1, id: 1, span: 3 }] },
+      {
+        number: 2,
+        cells: [
+          { column: 1, id: 2 },
+          { column: 3, text: '52,000 €', isNumber: true }
+        ]
+      }
+    ]
+  };
+
+  test('a row shows what is in the file: a text taken back stays the original', () => {
+    const [first, second] = rowsOf(SHEET, new Map(ITEMS.map(item => [item.id, item])), 1);
+    expect(first.cells[0]).toMatchObject({ original: 'City Library', span: 2 });
+    expect(first.cells[0].translation).toBe('Stadtbibliothek');
+    expect(second.cells.map(({ translation }) => translation)).toEqual(['Closed', '52,000 €']);
+  });
+
+  test('a long sheet has pages', () => {
+    const rows = Array.from({ length: ROWS_PER_PAGE + 1 }, (_, index) => ({
+      number: index + 1,
+      cells: [{ column: 1, id: index }]
+    }));
+    expect(pageOfText({ ...SHEET, rows }, ROWS_PER_PAGE)).toBe(2);
+    expect(pageOfText({ ...SHEET, rows }, 9999)).toBeNull();
+    expect(rowsOf({ ...SHEET, rows }, new Map(), 2)).toHaveLength(1);
+  });
+
+  test('the check opens at the first open cell, and a click in the table goes to a text', async () => {
+    mockApi.fetchTranslation.mockResolvedValue({
+      ...RECORD,
+      name: 'Costs.xlsx',
+      format: 'xlsx',
+      partNames: ['Costs', 'Sums']
+    });
+    mockApi.fetchTranslationTexts.mockResolvedValue(ITEMS);
+    mockApi.fetchTranslationSheet.mockResolvedValue(SHEET);
+    const { container } = open('/apps/x?translation=tr_1&view=review');
+    const table = await screen.findByRole('region', {
+      name: 'Costs, documentTranslation.review.translation'
+    });
+    expect(mockApi.fetchTranslationSheet).toHaveBeenCalledWith('tr_1', 1, expect.anything());
+    expect(within(table).getByRole('columnheader', { name: 'C' })).toBeInTheDocument();
+    expect(table.querySelector('[data-mark="selected"]')).toHaveTextContent('Closed');
+    expect(screen.getByText('documentTranslation.review.cells:2')).toBeInTheDocument();
+
+    fireEvent.click(within(table).getByText('Stadtbibliothek'));
+    await waitFor(() =>
+      expect(container.querySelector('[data-mark="selected"]')).toHaveTextContent('Stadtbibliothek')
+    );
+    expect(mockApi.fetchTranslationPages).not.toHaveBeenCalled();
+
+    // The same text is open on the other sheet, and says where it stands first.
+    fireEvent.click(screen.getByRole('button', { name: /^Sums/ }));
+    await waitFor(() =>
+      expect(mockApi.fetchTranslationSheet).toHaveBeenCalledWith('tr_1', 2, expect.anything())
+    );
+  });
+
+  test('a table that cannot be loaded leaves the texts, and can be asked for again', async () => {
+    mockApi.fetchTranslation.mockResolvedValue({
+      ...RECORD,
+      format: 'xlsx',
+      partNames: ['Costs']
+    });
+    mockApi.fetchTranslationTexts.mockResolvedValue(ITEMS);
+    mockApi.fetchTranslationSheet.mockRejectedValueOnce(new Error('no'));
+    mockApi.fetchTranslationSheet.mockResolvedValue(SHEET);
+    open('/apps/x?translation=tr_1&view=review');
+    fireEvent.click(await screen.findByRole('button', { name: 'documentTranslation.sheet.retry' }));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(screen.getByTestId('translation-text')).toBeInTheDocument();
   });
 });

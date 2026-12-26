@@ -11,13 +11,16 @@ import useMediaQuery from '../../../shared/hooks/useMediaQuery';
 import Icon from '../../../shared/components/Icon';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
+import { isInPart, isTableFormat } from '../../../../../shared/documentTranslation/translation.js';
 import { usePageViews } from '../hooks/usePageViews';
 import { usePages } from '../hooks/usePages';
+import { useSheet } from '../hooks/useSheet';
 import { useTextChanges } from '../hooks/useTextChanges';
 import { isPagePerPart, partKey, partNamesOf } from '../utils/parts';
 import { isOpen, nextOpen, openByPart, previousOpen } from '../utils/texts';
 import PagePair from './PagePair';
 import PartStrip from './PartStrip';
+import SheetPair from './SheetPair';
 import TextEntry from './TextEntry';
 import AnnouncedError from '../../../shared/components/AnnouncedError';
 
@@ -45,11 +48,11 @@ function useTexts({ id, updatedAt }) {
 }
 
 /** The pages of both files, when this installation can make them; else null. */
-function usePagePair({ id, revision }) {
+function usePagePair({ id, format, revision }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
   const { platformConfig } = usePlatformConfig();
-  const isEnabled = platformConfig?.pdfPreview?.enabled === true;
+  const isEnabled = platformConfig?.pdfPreview?.enabled === true && !isTableFormat(format);
   const original = usePages({ id, side: 'original', revision: 0, isEnabled });
   const translation = usePages({
     id,
@@ -90,7 +93,10 @@ function ReviewPanel({ record, texts, onChange }) {
   const [showsAll, setShowsAll] = useState(() => !texts.some(isOpen));
   // Where the focus goes, and what is framed in the pictures.
   const [targetId, setTargetId] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(() =>
+    // A sheet is larger than the screen: start where something is to do.
+    isTableFormat(record.format) ? (texts.find(isOpen)?.id ?? null) : null
+  );
   // What was dealt with on this part stays in the list, so nothing jumps away.
   const [handled, setHandled] = useState(() => new Set());
   const repeatsOf = useMemo(() => {
@@ -99,7 +105,10 @@ function ReviewPanel({ record, texts, onChange }) {
     return counts;
   }, [texts]);
 
-  const inPart = texts.filter(text => text.part === part);
+  const hasTables = isTableFormat(record.format);
+  const sheet = useSheet({ id: record.id, part, isEnabled: hasTables });
+  const isPictured = Boolean(pages) || hasTables;
+  const inPart = texts.filter(text => isInPart(text, part));
   const shown = inPart.filter(
     text => showsAll || isOpen(text) || handled.has(text.id) || text.id in changes.drafts
   );
@@ -129,7 +138,7 @@ function ReviewPanel({ record, texts, onChange }) {
   };
   const goToPlace = place => {
     if (!place) return;
-    if (place.part !== part) goToPart(place.part);
+    if (!isInPart(place, part)) goToPart(place.part);
     setTargetId(place.id);
     select(place);
   };
@@ -178,9 +187,20 @@ function ReviewPanel({ record, texts, onChange }) {
             isNarrow={!isWide}
           />
         )}
+        {hasTables && (
+          <SheetPair
+            format={record.format}
+            record={record}
+            source={sheet}
+            texts={texts}
+            selectedId={selectedId}
+            onPlace={goToText}
+            isNarrow={!isWide}
+          />
+        )}
         <div
           className={
-            pages
+            isPictured
               ? 'min-h-0 min-w-0 flex-1 overflow-y-auto border-t border-line xl:w-80 xl:flex-none xl:border-s xl:border-t-0 2xl:w-96'
               : 'min-w-0 flex-1 overflow-y-auto'
           }
@@ -203,7 +223,7 @@ function ReviewPanel({ record, texts, onChange }) {
             </Button>
           </div>
           <div className="mx-auto max-w-4xl px-4 py-4">
-            {!pages && (
+            {!isPictured && (
               <p className="mb-4 flex items-start gap-2 text-sm text-fg-muted">
                 <Icon name="information-circle" size="sm" className="mt-0.5 shrink-0" />
                 {t(partKey(record.format, 'noPictures'))}
@@ -221,12 +241,13 @@ function ReviewPanel({ record, texts, onChange }) {
                     key={text.id}
                     text={text}
                     record={record}
+                    sheetName={text.part === part ? undefined : names[text.part - 1]}
                     draft={changes.drafts[text.id]}
                     state={changes.states[text.id]}
                     repeats={repeatsOf.get(text.source) - 1}
                     canUndo={changes.canUndo(text.id)}
                     onSelect={() => select(text)}
-                    isSelected={Boolean(pages) && selectedId === text.id}
+                    isSelected={isPictured && selectedId === text.id}
                     isTarget={targetId === text.id && !changes.drafts[text.id]}
                     onEdit={() => changes.edit(text)}
                     onDraft={draft => changes.setDraft(text.id, draft)}

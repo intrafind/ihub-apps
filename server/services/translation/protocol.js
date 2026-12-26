@@ -27,6 +27,10 @@ const KINDS = {
   docx: {
     kind: 'Word document',
     room: '- Keep headings, list items and table cells in their form.'
+  },
+  xlsx: {
+    kind: 'Excel workbook',
+    room: '- The texts are cells, column titles and entries of lists. Columns are narrow: be as short as the original where the language allows it. Two different texts need two different translations. Codes and abbreviations of units stay.'
   }
 };
 

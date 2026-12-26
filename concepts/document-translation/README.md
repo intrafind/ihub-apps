@@ -275,6 +275,31 @@ Tried on 19 Word files from Word, LibreOffice and generators: apart from the boo
 edit, the same elements stand in the file before and after. Not tried yet: a real model, and the
 result in real Word.
 
+### Slice 7 as built
+
+Excel files go through the same job, screens and chat tool. The engine is `engine/xlsxAdapter.js`.
+
+- **A text is an entry of a dictionary, not a cell.** Each text is translated once for the whole file,
+  and capitals make no difference, as in Excel. The same word stands in cells, lists, column names,
+  conditions and formulas.
+- **Formulas are read, not searched.** Each formula becomes a tree. A text that is only shown or
+  compared as a whole is translated with the dictionary, also when it stands only in formulas. A text
+  that is taken apart, sorted or compared letter by letter (`LEFT`, `SEARCH`, `<`, `EXACT`, wildcards,
+  approximate lookups, unknown functions) stays, with every cell it can come from.
+- **Two texts must not become one.** When formulas compare texts and two get the same translation, one
+  stays and is an open place.
+- **Results.** Saved results of formulas are changed or taken out, and Excel calculates again when it
+  opens the file.
+- **Number comparison.** It is a check of the development, not a step of each translation: that would
+  need a program that calculates Excel files. The user gets a warning instead when formulas compare
+  texts.
+- **The check** shows the sheet as two tables, drawn from the file itself. It needs no PDF service.
+
+Checked with LibreOffice, which calculated the files before and after: 510 made-up workbooks with 2,542
+results, no difference (when only the cells were translated: 10 differences in the first 120), and about
+310 files of public test collections, where only random numbers differed. Not tried yet: a real model, and
+the result in real Excel.
+
 ## Decisions for the owner
 
 Work goes on with the default until somebody objects.
