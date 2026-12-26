@@ -3,8 +3,8 @@ name: pptx
 description: Create PowerPoint presentations (.pptx) on demand — pitch decks, status updates, board and project reviews, trainings, workshop agendas, results summaries — on the company's slide template, with cards, process steps, callouts, KPI metrics, tables, native editable charts, diagrams (matrix, timeline, funnel, agenda, quote), icons, freely placed shapes and arrows, pictures, section slides and speaker notes. Use whenever the user asks for slides, a deck, a presentation or a PowerPoint file, also to recreate a deck from an uploaded PDF or presentation in the company design. Also use it to change a deck this chat already made. Do not activate only to summarize or answer questions about an uploaded .pptx (its extracted text is already in the conversation).
 metadata:
   author: IntraFind
-  version: '2.0'
-allowed-tools: create_pptx restyle_pptx edit_pptx view_pdf_pages
+  version: '2.1'
+allowed-tools: create_pptx restyle_pptx edit_pptx view_pdf_pages view_slides
 ---
 
 # Creating presentations
@@ -177,7 +177,8 @@ An architecture is one row of columns with a `heading`, stacked `cards` each and
    Look at the plan as a whole before you write: no form three times in a row, at least two slides with figures or a chart when the sources have numbers, one colour per topic.
 3. **Write the slides** as a JSON array and call `create_pptx` with `filename`, `title`, `language` (`en-US`, `de-DE`, …) and `slides`.
 4. **Read the `warnings`** and fix every one with `edit_pptx`: text that does not fit, a field that was left out, unfinished text, slides with the same title, a long run of bullet slides.
-5. **Answer briefly**: the file name, the number of slides, the storyline in a sentence. No link: the chat shows a download card.
+5. **Look at your slides** when `view_slides` is offered: call it with the file name and `slides: "1-4"`, then `"5-8"` and so on. Correct with `edit_pptx` what you see: text that is cut off or overlaps, crowded slides, boxes that are mostly empty, a run of slides that look alike. Then look at the changed slides again. Stop after two rounds of corrections, or as soon as nothing serious is left. If the tool fails, go on without it.
+6. **Answer briefly**: the file name, the number of slides, the storyline in a sentence. No link: the chat shows a download card.
 
 ## Changing a deck: `edit_pptx`
 

@@ -15,13 +15,15 @@ import {
   CREATE_PPTX_TOOL,
   EDIT_PPTX_TOOL,
   RESTYLE_PPTX_TOOL,
-  VIEW_PDF_PAGES_TOOL
+  VIEW_PDF_PAGES_TOOL,
+  VIEW_SLIDES_TOOL
 } from './documents/pptx/pptxToolDefinitions.js';
 import { CREATE_PPTX_SCRIPT_TOOL } from './documents/pptxScript/pptxScriptToolDefinitions.js';
 import {
   CREATE_WEB_ARTIFACT_TOOL,
   EDIT_WEB_ARTIFACT_TOOL
 } from './documents/webArtifacts/webArtifactToolDefinitions.js';
+import { isPdfConversionAvailable } from './pdfConversion/pdfConversion.js';
 import { CREATE_XLSX_TOOL, EDIT_XLSX_TOOL } from './documents/xlsx/xlsxToolDefinitions.js';
 
 /**
@@ -40,6 +42,7 @@ import { CREATE_XLSX_TOOL, EDIT_XLSX_TOOL } from './documents/xlsx/xlsxToolDefin
 const pdfTools = () => import('./documents/pdf/pdfTools.js');
 const docxTools = () => import('./documents/docx/docxTools.js');
 const pptxTools = () => import('./documents/pptx/pptxTools.js');
+const viewSlides = () => import('./documents/pptx/viewSlides.js');
 const pptxScriptTools = () => import('./documents/pptxScript/pptxScriptTools.js');
 const xlsxTools = () => import('./documents/xlsx/xlsxTools.js');
 const webArtifactTools = () => import('./documents/webArtifacts/webArtifactTools.js');
@@ -90,6 +93,13 @@ const REGISTRY = new Map([
     {
       definition: VIEW_PDF_PAGES_TOOL,
       run: async params => (await pptxTools()).runViewPdfPages(params)
+    }
+  ],
+  [
+    VIEW_SLIDES_TOOL.id,
+    {
+      definition: VIEW_SLIDES_TOOL,
+      run: async params => (await viewSlides()).runViewSlides(params)
     }
   ],
   [
@@ -295,8 +305,8 @@ function featureOn(featureId) {
 
 /**
  * The registered tools a system skill provides that are still to be offered:
- * not offered through an earlier skill, and not one that needs image input for
- * a model that cannot see images. Marks what it returns in `seen`.
+ * not offered through an earlier skill, not one that needs image input for a
+ * model that cannot see images, and not one whose feature or service is missing. Marks what it returns in `seen`.
  *
  * @param {{ isSystem?: boolean, providedTools?: string[] }} skill
  * @param {Set<string>} seen - tool ids already offered (mutated)
@@ -311,6 +321,7 @@ function providedEntries(skill, seen, acceptsImages) {
     if (!entry || seen.has(toolId)) continue;
     if (entry.definition.requiresImageInput && !acceptsImages) continue;
     if (entry.definition.requiresFeature && !featureOn(entry.definition.requiresFeature)) continue;
+    if (entry.definition.requiresPdfConversion && !isPdfConversionAvailable()) continue;
     seen.add(toolId);
     entries.push(entry);
   }
