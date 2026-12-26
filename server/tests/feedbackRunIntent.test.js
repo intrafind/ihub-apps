@@ -117,6 +117,17 @@ describe('POST /api/feedback: who writes a rating into the run', () => {
     }
   });
 
+  it('keeps the run with the rating when the ledger cannot be written', async t => {
+    const { feedbackOfRun } = await import('../feedbackStorage.js');
+    const run = await h.seedUserRun();
+    t.mock.method(h.runLog, 'appendRecovered', async () => {
+      throw new Error('disk full');
+    });
+    const res = await h.send('post', '/api/feedback', { user: USERS.owner }, rating(run));
+    assert.equal(res.status, 204);
+    assert.equal((await feedbackOfRun(run.runId))?.rating, 4);
+  });
+
   it('writes nothing when the run belongs to another chat than the one named', async () => {
     const run = await h.seedUserRun();
     const other = await h.seedUserRun();

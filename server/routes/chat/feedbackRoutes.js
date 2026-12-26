@@ -195,6 +195,25 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
           const access = await authorizeRun(runId, req.user, { intent: 'feedback' });
           const runChatId = access.meta?.refs?.chatId;
           if (access.ok && access.meta?.kind === 'chat' && runChatId === chatId) {
+            // Apart from the entry in the ledger: neither depends on the other.
+            try {
+              // Not stored with the rating when the message is one of another run.
+              // The page may name an answer by its stored id, by the id of its
+              // question or by one only the page knows, so an unknown id passes.
+              const { messages } = (await getChatRepository()?.getMessages(chatId)) || {};
+              const ofAnotherRun = (messages || []).some(
+                message =>
+                  (message.id === messageId || message.clientMessageId === messageId) &&
+                  message.runId !== runId
+              );
+              if (!ofAnotherRun) ratedRunId = runId;
+            } catch (error) {
+              logger.debug('Feedback stored without its run', {
+                component: 'feedbackRoutes',
+                runId,
+                error: error.message
+              });
+            }
             // The run may live on another worker: continue its persisted sequence.
             await runLog.appendRecovered(
               runId,
@@ -211,16 +230,6 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
               },
               { kind: access.meta?.kind || 'chat' }
             );
-            // Not stored with the rating when the message is one of another run.
-            // The page may name an answer by its stored id, by the id of its
-            // question or by one only the page knows, so an unknown id passes.
-            const { messages } = (await getChatRepository()?.getMessages(chatId)) || {};
-            const ofAnotherRun = (messages || []).some(
-              message =>
-                (message.id === messageId || message.clientMessageId === messageId) &&
-                message.runId !== runId
-            );
-            if (!ofAnotherRun) ratedRunId = runId;
           } else {
             logger.debug('Feedback human/event skipped: run not accessible for this chat', {
               component: 'feedbackRoutes',
