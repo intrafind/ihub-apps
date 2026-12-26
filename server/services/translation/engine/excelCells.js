@@ -14,7 +14,7 @@ const LETTERS = /\p{L}/u;
 /** Excel writes some characters as their number: `_x000D_`. */
 const ENCODED = /_x([0-9A-Fa-f]{4})_/g;
 /** What ends a line in a cell. */
-const LINE_END = /((?:_x000[Dd]_|\r)*(?:\n|_x000[Aa]_))/;
+const LINE_END = /((?:_x000[Dd]_|\r){0,2}(?:\n|_x000[Aa]_))/;
 
 /** A text as the person sees it in the cell. */
 export const decoded = text =>
