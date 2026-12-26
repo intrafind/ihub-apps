@@ -143,6 +143,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what a completion of an agent's per-person chat index came to: closed set, see
   // AGENT_CHAT_INDEX_OUTCOMES
   'ihub.agent_chat_index.outcome',
+  // how the wait of a PDF conversion for a place ended: PDF_CONVERSION_WAIT_OUTCOMES
+  'ihub.pdf_conversion.wait_outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
   'ui.theme_source',
@@ -155,6 +157,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the goal checks of agent runs ("Work until done"): closed sets, see GOAL_VERDICTS / GOAL_OUTCOMES
   'ihub.goal.verdict',
   'ihub.goal.outcome',
+  // how agent tasks ended, when the model was asked: closed set, see AGENT_END_ANSWERS
+  'ihub.agent.end_state',
   // the plan changes of planned runs: closed set, see PLAN_AMEND_OUTCOMES
   'ihub.plan.outcome',
   // content guardrails (#4432): closed sets, see GUARDRAIL_STAGES / GUARDRAIL_DETECTORS /
@@ -167,9 +171,14 @@ const ALLOWED_METRIC_LABELS = new Set([
   'guardrail.thread_outcome',
   // what a person did after the browser check: GUARDRAIL_BROWSER_EVENTS
   'guardrail.browser_event',
+  // the model of the browser check (#4437): GUARDRAIL_BROWSER_MODEL_OUTCOMES / _REASONS
+  'guardrail.browser_model_outcome',
+  'guardrail.browser_model_reason',
   'guardrail.webhook_outcome',
   // what one model check came to (#4435): GUARDRAIL_MODEL_CHECK_OUTCOMES
   'guardrail.model_check_outcome',
+  // how an answer waited for a model check (#4435): GUARDRAIL_MODEL_CHECK_TIMINGS
+  'guardrail.timing',
   'guardrail.entity_outcome',
   'guardrail.entity_priority',
   // how a guardrail evaluation run ended (#4433): GUARDRAIL_EVAL_OUTCOMES
@@ -260,6 +269,12 @@ let indexCacheMissesCounter = null;
 let indexCacheEvictionsCounter = null;
 let indexCacheEntriesGauge = null;
 let indexCacheCharsGauge = null;
+let stepActivityCacheHitsCounter = null;
+let stepActivityCacheMissesCounter = null;
+let stepActivityCacheEvictionsCounter = null;
+let stepActivityCacheGauge = null;
+/** Step-activity cache registered before telemetry was initialised. */
+let pendingStepActivityCacheProvider = null;
 let indexBuildDurationHistogram = null;
 let extractionDurationHistogram = null;
 let extractionQueueHistogram = null;
@@ -315,11 +330,14 @@ let guardrailDurationHistogram = null;
 let guardrailThreadJobsCounter = null;
 let guardrailThreadDurationHistogram = null;
 let guardrailBrowserEventsCounter = null;
+let guardrailBrowserModelCounter = null;
+let guardrailBrowserModelLoadHistogram = null;
 // masking (#4434)
 let guardrailMaskedCounter = null;
 let guardrailWebhookCounter = null;
 let guardrailModelCheckCounter = null;
 let guardrailModelCheckDurationHistogram = null;
+let guardrailModelCheckWaitHistogram = null;
 let guardrailEntityDetectionsCounter = null;
 let guardrailEntityWaitHistogram = null;
 let guardrailEntityLoadHistogram = null;
@@ -358,8 +376,11 @@ let agentLearningPassesCounter = null;
 let agentLearningDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
 let agentChatIndexDurationHistogram = null;
+let pdfConversionQueuedCounter = null;
+let pdfConversionWaitHistogram = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
+let agentEndQuestionsCounter = null;
 let goalRunsCounter = null;
 let planAmendsCounter = null;
 
@@ -563,6 +584,33 @@ export function initializeMetrics(meterSource) {
     unit: '{character}'
   });
 
+  stepActivityCacheHitsCounter = meter.createCounter('ihub.workflow.step_activity.cache.hits', {
+    description: 'Lookups of what the steps of a run did, served from the cache (per process)',
+    unit: '{lookup}'
+  });
+
+  stepActivityCacheMissesCounter = meter.createCounter('ihub.workflow.step_activity.cache.misses', {
+    description: 'Lookups of what the steps of a run did that read the run ledgers (per process)',
+    unit: '{lookup}'
+  });
+
+  stepActivityCacheEvictionsCounter = meter.createCounter(
+    'ihub.workflow.step_activity.cache.evictions',
+    {
+      description:
+        'Runs dropped from the step-activity cache to stay within its limit (per process)',
+      unit: '{run}'
+    }
+  );
+
+  stepActivityCacheGauge = meter.createObservableGauge(
+    'ihub.workflow.step_activity.cache.entries',
+    {
+      description: 'Runs whose step activity is currently cached (per process)',
+      unit: '{run}'
+    }
+  );
+
   indexBuildDurationHistogram = meter.createHistogram('ihub.knowledge.index.build.duration', {
     description: 'Time to build a knowledge search index (blocks the event loop)',
     unit: 's',
@@ -607,6 +655,7 @@ export function initializeMetrics(meterSource) {
 
   initializeOperationsInstruments(meter);
 
+  attachStepActivityCacheObserver();
   attachIndexCacheObservers();
   attachRunsObserver();
   attachTelemetryStatusObservers();
@@ -755,6 +804,37 @@ function attachRunsObserver() {
       });
     }
   });
+}
+
+/**
+ * Register the size of the step-activity cache of the plan route.
+ *
+ * @param {{getSize: () => number}} provider
+ */
+export function registerStepActivityCacheObserver(provider) {
+  if (!provider) return;
+  pendingStepActivityCacheProvider = provider;
+  attachStepActivityCacheObserver();
+}
+
+function attachStepActivityCacheObserver() {
+  const provider = pendingStepActivityCacheProvider;
+  if (!provider || !stepActivityCacheGauge) return;
+  pendingStepActivityCacheProvider = null;
+  stepActivityCacheGauge.addCallback(result => result.observe(provider.getSize()));
+}
+
+/**
+ * Count a lookup in the step-activity cache or an eviction from it.
+ * @param {'hit'|'miss'|'eviction'} outcome
+ */
+export function recordStepActivityCacheEvent(outcome) {
+  const counters = {
+    hit: stepActivityCacheHitsCounter,
+    miss: stepActivityCacheMissesCounter,
+    eviction: stepActivityCacheEvictionsCounter
+  };
+  counters[outcome]?.add(1);
 }
 
 /**
@@ -1524,6 +1604,8 @@ export const DEPENDENCY_KINDS = Object.freeze([
   'integration',
   'smtp',
   'ocr',
+  // Office files to PDF (`services/pdfConversion/pdfConversion.js`)
+  'pdf_conversion',
   'transcription',
   'storage',
   'watermark',
@@ -1765,6 +1847,19 @@ function initializeOperationsInstruments(meter) {
       'What the browser check of the content guardrails reported: a warning in test mode, a message masked or edited after a warning, by event and the guardrail action',
     unit: '{event}'
   });
+  guardrailBrowserModelCounter = meter.createCounter('ihub.guardrail.browser.model.reports', {
+    description:
+      'Whether the entity model of the browser check ran in a browser, as browsers report it: loaded, failed or skipped, with the reason; late counts messages sent before it had read them',
+    unit: '{report}'
+  });
+  guardrailBrowserModelLoadHistogram = meter.createHistogram(
+    'ihub.guardrail.browser.model.load_duration',
+    {
+      description:
+        'Time a browser took to load the entity model of the browser check, download included, as browsers report it',
+      unit: 's'
+    }
+  );
   guardrailMaskedCounter = meter.createCounter('ihub.guardrail.masked', {
     description:
       'Values sent to a model as placeholders by a guardrail that masks, counted once per model call, by stage',
@@ -1789,6 +1884,12 @@ function initializeOperationsInstruments(meter) {
       advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
     }
   );
+  guardrailModelCheckWaitHistogram = meter.createHistogram('ihub.guardrail.model_check.wait', {
+    description:
+      'Time an answer was held back for a model check of a guardrail: what the reader waits (#4435)',
+    unit: 's',
+    advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
+  });
   guardrailEntityDetectionsCounter = meter.createCounter('ihub.guardrail.entities.detections', {
     description:
       'Texts a guardrail had an entity model read, by outcome: ok, cached (answered from the cache), error, timeout or unavailable (no such model)',
@@ -1922,6 +2023,11 @@ function initializeOperationsInstruments(meter) {
       'Goal checks of agent runs that work until done, by verdict (per process: sum across workers)',
     unit: '{check}'
   });
+  agentEndQuestionsCounter = meter.createCounter('ihub.agents.end_questions', {
+    description:
+      'Questions how the task of an agent ended, by end state (per process: sum across workers)',
+    unit: '{question}'
+  });
   goalRunsCounter = meter.createCounter('ihub.agents.goal.runs', {
     description:
       'Agent runs that worked until done, by how the goal ended (per process: sum across workers)',
@@ -1971,6 +2077,15 @@ function initializeOperationsInstruments(meter) {
     description:
       'Completions of the per-person copy of an agent chat index, by outcome (per process: sum across workers)',
     unit: '{completion}'
+  });
+  pdfConversionQueuedCounter = meter.createUpDownCounter('ihub.pdf_conversion.queued', {
+    description: 'PDF conversions waiting for a place (per process: sum across workers)',
+    unit: '{conversion}'
+  });
+  pdfConversionWaitHistogram = meter.createHistogram('ihub.pdf_conversion.wait.duration', {
+    description: 'Time a PDF conversion waited for a place, by how the wait ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: WORK_DURATION_BUCKETS }
   });
   agentChatIndexDurationHistogram = meter.createHistogram('ihub.agent.chat_index.duration', {
     description: 'How long one completion of the per-person copy of an agent chat index took',
@@ -2781,6 +2896,34 @@ export function recordRetentionDeleted(kind, rule, count = 1) {
   );
 }
 
+// ---- how agent tasks ended ---------------------------------------------------
+
+/** What the question found (`ihub.agent.end_state`); `failed`: it got no usable reply. */
+export const AGENT_END_ANSWERS = Object.freeze([
+  'done',
+  'no_change',
+  'blocked',
+  'needs_attention',
+  'failed'
+]);
+
+const AGENT_END_SET = new Set(AGENT_END_ANSWERS);
+
+/**
+ * Count one question how the task of an agent ended (`ihub.agents.end_questions`).
+ *
+ * @param {string} endState - One of {@link AGENT_END_ANSWERS}; else `other`
+ *
+ * @example
+ * recordAgentEndQuestion('blocked');
+ */
+export function recordAgentEndQuestion(endState) {
+  if (!agentEndQuestionsCounter) return;
+  safely('agent end question', () =>
+    agentEndQuestionsCounter.add(1, { 'ihub.agent.end_state': inSet(endState, AGENT_END_SET) })
+  );
+}
+
 // ---- goal checks of agent runs ("Work until done") --------------------------
 
 /** What a goal check found (`ihub.goal.verdict`); `failed`: the check got no usable verdict. */
@@ -3310,6 +3453,35 @@ export function recordGuardrailModelCheck({ stage, outcome, seconds }) {
   });
 }
 
+/** How an answer waits for a model check that may refuse it (#4435). */
+export const GUARDRAIL_MODEL_CHECK_TIMINGS = Object.freeze(['interrupt', 'hold']);
+const GUARDRAIL_MODEL_CHECK_TIMING_SET = new Set(GUARDRAIL_MODEL_CHECK_TIMINGS);
+
+/**
+ * Record how long an answer was held back for a model check (#4435): with
+ * `hold`, from the first chunk held to the verdict; with `interrupt`, how
+ * long the end of the answer (or a tool call) waited.
+ *
+ * @param {Object} wait
+ * @param {string} wait.stage - `input` or `output`
+ * @param {string} wait.timing - GUARDRAIL_MODEL_CHECK_TIMINGS
+ * @param {number} wait.seconds
+ *
+ * @example
+ * recordGuardrailModelCheckWait({ stage: 'input', timing: 'hold', seconds: 0.4 });
+ */
+export function recordGuardrailModelCheckWait({ stage, timing, seconds }) {
+  if (!guardrailModelCheckWaitHistogram) return;
+  if (!(Number.isFinite(seconds) && seconds >= 0)) return;
+  const labels = {
+    'guardrail.stage': inSet(stage, GUARDRAIL_STAGE_SET),
+    'guardrail.timing': inSet(timing, GUARDRAIL_MODEL_CHECK_TIMING_SET)
+  };
+  safely('guardrail model check wait', () =>
+    guardrailModelCheckWaitHistogram.record(seconds, labels)
+  );
+}
+
 /** How reading a text with an entity model for a guardrail ended (#4434). */
 export const GUARDRAIL_ENTITY_OUTCOMES = Object.freeze([
   'ok',
@@ -3464,6 +3636,54 @@ export function recordGuardrailBrowserEvent(event, action) {
       'guardrail.action': inSet(action, GUARDRAIL_ACTION_SET)
     })
   );
+}
+
+/** What became of the model of the browser check in one browser (#4437). */
+export const GUARDRAIL_BROWSER_MODEL_OUTCOMES = Object.freeze([
+  'loaded',
+  'failed',
+  'skipped',
+  'late'
+]);
+/** Why it did not run: `none` for a model that loaded. */
+export const GUARDRAIL_BROWSER_MODEL_REASONS = Object.freeze([
+  'none',
+  'unsupported',
+  'device',
+  'save_data',
+  'network',
+  'integrity',
+  'runtime'
+]);
+const GUARDRAIL_BROWSER_MODEL_OUTCOME_SET = new Set(GUARDRAIL_BROWSER_MODEL_OUTCOMES);
+const GUARDRAIL_BROWSER_MODEL_REASON_SET = new Set(GUARDRAIL_BROWSER_MODEL_REASONS);
+
+/**
+ * Record whether the model of the browser check ran in one browser
+ * (`ihub.guardrail.browser.model.reports`, `ihub.guardrail.browser.model.load_duration`).
+ *
+ * @param {Object} report
+ * @param {string} report.outcome - One of {@link GUARDRAIL_BROWSER_MODEL_OUTCOMES}
+ * @param {string} [report.reason] - One of {@link GUARDRAIL_BROWSER_MODEL_REASONS}
+ * @param {number} [report.seconds] - How long the load took
+ *
+ * @example
+ * recordGuardrailBrowserModel({ outcome: 'loaded', seconds: 2.4 });
+ */
+export function recordGuardrailBrowserModel({ outcome, reason = 'none', seconds }) {
+  if (guardrailBrowserModelCounter) {
+    safely('guardrail browser model', () =>
+      guardrailBrowserModelCounter.add(1, {
+        'guardrail.browser_model_outcome': inSet(outcome, GUARDRAIL_BROWSER_MODEL_OUTCOME_SET),
+        'guardrail.browser_model_reason': inSet(reason, GUARDRAIL_BROWSER_MODEL_REASON_SET)
+      })
+    );
+  }
+  if (guardrailBrowserModelLoadHistogram && outcome === 'loaded' && seconds >= 0) {
+    safely('guardrail browser model load', () =>
+      guardrailBrowserModelLoadHistogram.record(seconds, {})
+    );
+  }
 }
 
 /**
@@ -3678,4 +3898,42 @@ export function recordRoutingAssessment({ mode, outcome, levelRank, detectorErro
       });
     }
   });
+}
+
+/**
+ * A PDF conversion started (+1) or stopped (-1) waiting for a place
+ * (`services/pdfConversion/conversionSlots.js`).
+ *
+ * @param {number} delta
+ */
+export function recordPdfConversionQueued(delta) {
+  if (!pdfConversionQueuedCounter) return;
+  safely('queued PDF conversions', () => pdfConversionQueuedCounter.add(delta));
+}
+
+/**
+ * How the wait of a PDF conversion for a place ended: it started, was refused
+ * because no place got free in time, or nobody waited for the PDF any more.
+ */
+export const PDF_CONVERSION_WAIT_OUTCOMES = Object.freeze([
+  'started',
+  'refused',
+  'cancelled',
+  'other'
+]);
+const PDF_CONVERSION_WAIT_OUTCOME_SET = new Set(PDF_CONVERSION_WAIT_OUTCOMES);
+
+/**
+ * Record how long a PDF conversion waited for a place.
+ *
+ * @param {string} outcome - One of {@link PDF_CONVERSION_WAIT_OUTCOMES}
+ * @param {number} seconds
+ */
+export function recordPdfConversionWait(outcome, seconds) {
+  if (!pdfConversionWaitHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('PDF conversion wait', () =>
+    pdfConversionWaitHistogram.record(seconds, {
+      'ihub.pdf_conversion.wait_outcome': inSet(outcome, PDF_CONVERSION_WAIT_OUTCOME_SET)
+    })
+  );
 }

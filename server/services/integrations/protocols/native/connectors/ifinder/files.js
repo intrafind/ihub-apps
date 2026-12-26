@@ -238,7 +238,7 @@ function askableProfiles(listing, defaultProfile) {
  * progress event under it would reach every listener of that name, other
  * users included. So none is emitted (`progress: false`).
  */
-async function textContent({ ref, user, signal }) {
+async function textContent({ ref, user, signal, maxTextLength }) {
   try {
     const result = await iFinderService.getContent({
       documentId: ref.id,
@@ -246,6 +246,7 @@ async function textContent({ ref, user, signal }) {
       user,
       searchProfile: ref.scope || undefined,
       progress: false,
+      ...(maxTextLength ? { maxLength: maxTextLength } : {}),
       ...(signal ? { signal } : {})
     });
     const title = result.metadata?.title || ref.id;
@@ -260,14 +261,45 @@ async function textContent({ ref, user, signal }) {
 }
 
 /**
+ * Least time a PDF rendition gets, in milliseconds. iFinder converts the
+ * document (or prints the web page) before it sends any header and gives up
+ * after 60 seconds itself (`DocFetcher.MAX_SECONDS_TO_WAIT`), so iHub waits a
+ * little longer and passes on iFinder's own answer.
+ */
+export const PDF_DEADLINE_MS = 70_000;
+
+/**
+ * How long a download waits for iFinder's response headers: the installation's
+ * timeout, for a PDF at least {@link PDF_DEADLINE_MS}.
+ *
+ * @param {unknown} timeout - The installation's timeout; not a positive number: no deadline.
+ * @param {'original'|'pdf'} format
+ * @returns {number|null}
+ */
+export function downloadDeadlineMs(timeout, format) {
+  const configured = deadlineMsOf(timeout);
+  if (configured === null || format !== 'pdf') return configured;
+  return Math.max(configured, PDF_DEADLINE_MS);
+}
+
+/**
  * @param {{ref: {id: string, scope?: string}, user: Object, format?: 'original'|'pdf'|'text',
  *   appId?: string, signal?: AbortSignal}} request - `appId`: the app the request is made for
- *   (see {@link checkedRef}); `signal`: the caller's, which ends the reads it starts.
+ *   (see {@link checkedRef}); `signal`: the caller's, which ends the reads it starts;
+ *   `maxTextLength`: characters of a `text` answer (`iFinderService.getContent` cuts it, by
+ *   default to what a model is given).
  * @returns {Promise<Object>} see `services/sources/providers.js`
  */
-async function content({ ref: requested, user, format = 'original', appId, signal }) {
+async function content({
+  ref: requested,
+  user,
+  format = 'original',
+  appId,
+  signal,
+  maxTextLength
+}) {
   const ref = await checkedRef(requested, user, { appId });
-  if (format === 'text') return textContent({ ref, user, signal });
+  if (format === 'text') return textContent({ ref, user, signal, maxTextLength });
   let documentUrl;
   try {
     // The real download link carries an opaque access token.
@@ -293,14 +325,14 @@ async function content({ ref: requested, user, format = 'original', appId, signa
   });
   const authorization = await iFinderTokenProvider.getAuthorizationHeader(user);
   // Counted as an iFinder call (`ihub.outbound.request.duration{kind=ifinder}`).
-  // The deadline (the installation's timeout) covers the wait for the
+  // The deadline (`downloadDeadlineMs`) covers the wait for the
   // response headers only: the body is streamed to the browser, and a large
   // file on a slow line must not be cut off half way. A timeout that is not a
   // positive number sets no deadline (a timer of 0 would cut off every
   // download at once); one past the timer's limit is cut to that limit
   // (`deadlineMsOf`), else the timer fires after 1 ms.
   const headersDeadline = new AbortController();
-  const deadlineMs = deadlineMsOf(iFinderService.getConfig().timeout);
+  const deadlineMs = downloadDeadlineMs(iFinderService.getConfig().timeout, format);
   const timer =
     deadlineMs === null
       ? null

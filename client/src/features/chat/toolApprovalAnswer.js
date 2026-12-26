@@ -11,10 +11,12 @@
 /**
  * @param {Object} answer - from `ApprovalCard`'s `onDecide`
  * @param {string} answer.interactionId
- * @param {'approve'|'reject'} answer.decision
+ * @param {'approve'|'reject'|'changes'} answer.decision - `changes`: an agent's plan goes back
  * @param {'chat'} [answer.grant] - allow the tool for the rest of the chat (approve only)
  * @param {Object} [answer.args] - the arguments as the person edited them (approve only)
- * @returns {{outcome: 'approved'|'approvedForChat'|'rejected',
+ * @param {string} [answer.feedback] - what to change in the plan (changes only): it is the text of
+ *   the next message
+ * @returns {{outcome: 'approved'|'approvedForChat'|'rejected'|'changes', feedback?: string,
  *   approvalResponse: {interactionId: string, decision: string, grant?: 'chat', args?: Object}}|null}
  *   null for an answer that is not one
  * @example toolApprovalAnswer({ interactionId: 'a-1', decision: 'approve', grant: 'chat' })
@@ -23,7 +25,13 @@
 export function toolApprovalAnswer(answer) {
   const interactionId = typeof answer?.interactionId === 'string' ? answer.interactionId : '';
   const decision = answer?.decision;
-  if (!interactionId || (decision !== 'approve' && decision !== 'reject')) return null;
+  if (!interactionId) return null;
+  if (decision === 'changes') {
+    const feedback = typeof answer.feedback === 'string' ? answer.feedback.trim() : '';
+    if (!feedback) return null;
+    return { outcome: 'changes', feedback, approvalResponse: { interactionId, decision } };
+  }
+  if (decision !== 'approve' && decision !== 'reject') return null;
   const forChat = decision === 'approve' && answer?.grant === 'chat';
   let outcome = 'approved';
   if (decision === 'reject') outcome = 'rejected';

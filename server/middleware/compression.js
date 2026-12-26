@@ -16,7 +16,9 @@ const COMPRESSIBLE_TYPES = new Set([
   'text/html',
   'text/plain',
   'image/svg+xml',
-  'application/manifest+json'
+  'application/manifest+json',
+  // The ONNX runtime of voice mode and of the browser check: 14 MB, 4 MB compressed.
+  'application/wasm'
 ]);
 
 /**

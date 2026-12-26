@@ -92,6 +92,12 @@ Open **Admin → Workflows → New workflow** to build a workflow from steps. It
 - **Insert a value…** above a text, such as the instructions of an Agent step or the text of a **Write result** step, puts the result of an earlier step where the cursor is. **Values it uses** below lists what the text uses.
 - **What the person starting it fills in**, in **Start**: write the label of an input, and the editor makes the internal name from it. Pick the type, and set a default value, a help text or the file types it takes. When you rename an input, the steps that use it follow.
 - **Fields it returns** of an **Agent step** and the fields of **Extract data** are rows with a name, a type and what the field holds. Later steps can use each field on its own.
+- **Collect from each entry** of a **For each** is a list of what the steps inside return, down to a single field. The steps below get what you pick; without a choice, they get everything the last step inside returns.
+- **Repeat the steps inside for each entry** runs the steps of a **For each** again, round by round. **Stop after a round when** takes a condition on their results, and **At most this many rounds** ends it in any case. While it repeats, a step inside can also use the results of the round before.
+- **Where to search** of **Find documents**: with **A project**, pick a project input of **Start** (**Asked at the start**) or one of your projects, which every run then searches. With **iFinder**, **Options → Search profile** picks the profile. Whoever runs the workflow needs access to the project or the profile.
+- **Search again for what is missing** (**Find documents → Options**) lets the model read the titles found and add searches, for at most five rounds.
+- **Stop after this many seconds** and **Longest answer, in tokens** limit an **Agent step**, **Extract data** or **Check**. A step that takes longer fails.
+- **Text shown while it runs** appears below the step on the page of the run, for example "This can take a few minutes."
 - **Condition** of a **Branch** compares a result with a value. Where the possible values are known, you pick one. **Add another condition** joins several: all of them must hold, or at least one.
 - Every **Write result** step at the top level is a result of the workflow: the run returns its file.
 - **Workflow** at the top sets the name, the description and **Sub-agents**: how much the Agent steps may hand to sub-agents (`delegation`).
@@ -291,13 +297,14 @@ While the run runs, **Steps** on its execution page shows each step with its kin
 
 - A **For each** shows one progress row however many items it has, for example **180 of 240 done · 3 failed · 4 running**. Items left out by its limit are counted too.
 - **Show the failed items** lists each failed item with its number, its name (a document's title or file name, when it has one), the step it failed at and why. The list shows up to 100 items and counts the rest.
+- Under each step you see what it does: its searches, the documents and pages it opened, the tools and connected systems it used and its sub-agents. The running step is open; a finished one is one line, which you can open. A step with more than 50 entries shows the newest, and an agent step inside a **For each** shows its 10 newest items. A line tells you when something is left out. Only the person who started the run sees this.
 - The list updates every few seconds while the run runs.
 
 A run on the old node types keeps its own view and shows the **Legacy** label next to its status (see [Legacy workflows](#legacy-workflows)).
 
 In a chat, the list of workflow steps under an answer leaves out the **Start** step of a workflow, and the start and end of an old one. A **For each** shows as one line that counts up.
 
-`GET /api/runs/{runId}/plan` returns the same data: every step has `chatVisible`, and a **For each** that listed its items has `progress`, `failedItems` and `failedItemsMore`.
+`GET /api/runs/{runId}/plan` returns the same data: every step has `chatVisible`, and a **For each** that listed its items has `progress`, `failedItems` and `failedItemsMore`. For the person who started the run, a step that did something also has `activity` (`items`, `more`, `moreRuns`, `waitingMs`).
 
 ### What a step read and returned
 

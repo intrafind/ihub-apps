@@ -34,6 +34,37 @@ function nameList(language, guardrails) {
  */
 function blockedLine(t, language, notice) {
   const names = nameList(language, notice.guardrails);
+  // A model check (#4435) read the message beside the answer, or the answer
+  // itself: what it named are the admin's categories.
+  if (notice.checkedBy === 'modelCheck') {
+    const categories = Array.isArray(notice.categories) ? notice.categories.join(', ') : '';
+    const options = {
+      names,
+      categories,
+      count: notice.guardrails?.length || 1,
+      interpolation: { escapeValue: false }
+    };
+    if (notice.stage === 'input') {
+      return categories
+        ? t(
+            'guardrails.notice.modelCheckMessage',
+            'Answer stopped: a safety check of {{names}} flagged the message ({{categories}}).',
+            options
+          )
+        : t(
+            'guardrails.notice.modelCheckMessagePlain',
+            'Answer stopped by a safety check of your organization.',
+            options
+          );
+    }
+    return categories
+      ? t(
+          'guardrails.notice.modelCheckAnswer',
+          'Withdrawn: a safety check of {{names}} flagged the answer ({{categories}}).',
+          options
+        )
+      : t('guardrails.notice.withdrawn', 'Withdrawn by a content rule of your organization');
+  }
   const found = foundList(t, language, notice.kinds);
   const input = notice.stage === 'input';
   if (names && found) {

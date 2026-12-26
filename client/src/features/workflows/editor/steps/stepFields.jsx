@@ -185,12 +185,26 @@ export function SelectField({ label, value, onChange, options, groups = [], hint
 }
 
 /** On or off. */
-export function CheckboxField({ label, value, onChange }) {
+export function CheckboxField({ label, value, onChange, hint, disabled }) {
+  const hintId = useId();
   return (
-    <label className="flex items-center gap-2 text-sm text-fg">
-      <input type="checkbox" checked={!!value} onChange={event => onChange(event.target.checked)} />
-      {label}
-    </label>
+    <div>
+      <label className="flex items-center gap-2 text-sm text-fg">
+        <input
+          type="checkbox"
+          checked={!!value}
+          disabled={disabled}
+          aria-describedby={hint ? hintId : undefined}
+          onChange={event => onChange(event.target.checked)}
+        />
+        {label}
+      </label>
+      {hint && (
+        <p id={hintId} className="mt-0.5 ml-6 text-xs text-fg-muted">
+          {hint}
+        </p>
+      )}
+    </div>
   );
 }
 

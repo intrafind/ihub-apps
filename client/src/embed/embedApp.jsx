@@ -13,6 +13,7 @@ import { setPackageAssets } from '../utils/packageAssets';
 import { startAuthGate } from './authGate';
 import { createPackageAssets } from './packageAssets';
 import { routeFromPathAttribute } from './route';
+import { applyModeAttribute } from './mode';
 
 let started;
 
@@ -54,6 +55,8 @@ function mountEmbeddedApp(element) {
   if (route) {
     window.history.replaceState(window.history.state, '', `#${route}`);
   }
+  // `mode` sets the colour scheme, also each time the app mounts.
+  applyModeAttribute(element.getAttribute('mode'));
   // The sign-in (auth gate) covers the element, not the host page.
   startAuthGate(element, getApiBaseUrlOverride());
   const container = document.createElement('div');

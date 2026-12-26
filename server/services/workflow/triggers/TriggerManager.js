@@ -580,6 +580,7 @@ export class TriggerManager {
             workflowId: workflow.id,
             workflowName: workflow.name,
             status: state.status,
+            engine: state.engine,
             startedAt: state.createdAt,
             source: UNATTENDED_TRIGGER_TYPES.has(kind) ? kind : 'manual'
           });

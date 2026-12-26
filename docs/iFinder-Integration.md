@@ -115,7 +115,7 @@ Advanced fields are folded away in the wizard.
 | Complete iFinder web UI configuration | `searchUiConfig` | empty | The whole config.json of the search page, as JSON; used instead of loading one from iFinder (advanced), see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
 | iFinder web UI settings | `searchUiConfigOverrides` | `[]` | Settings that override that config.json, one `key=value` per line (advanced), see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
 | Search profile application | `searchProfileApplication` | `ifinder` | The iFinder application whose profile assignments are read for a user (advanced) |
-| Request timeout (ms) | `timeout` | `30000` | Bounds every iFinder request; reading a document's text gets 30 seconds more. The iFinder browser of a project waits at most 10 seconds whatever the value (advanced) |
+| Request timeout (ms) | `timeout` | `30000` | Bounds every iFinder request; reading a document's text gets 30 seconds more, and a PDF preview at least 70 seconds. The iFinder browser of a project waits at most 10 seconds whatever the value (advanced) |
 | Download directory | `downloadDir` | `contents/data/ifinder-downloads` | Where fetched files are stored (advanced) |
 | Search, Document, Fields, Facets endpoint path | `searchEndpoint`, `documentEndpoint`, `fieldsEndpoint`, `facetsEndpoint` | the iFinder public API paths | Advanced; change only for a non-standard deployment |
 
@@ -823,6 +823,29 @@ digits only (Unicode-normalised, case-insensitive):
 - A passage interrupted by a header or footer is split into fragments and highlighted partially.
 - Trailing punctuation is not highlighted.
 - A passage that is not in the generated PDF opens the preview with "Passage not found".
+
+### Documents without a PDF preview
+
+iFinder cannot turn every document or web page into a PDF. The preview then shows the document's
+extracted text, with the cited passages highlighted, and says why there is no PDF. The text is read
+with the user's own permissions and cut at one million characters.
+
+Without a text either, the preview gives the reason and offers what can work: **Try again** (only
+for a reason that can pass), **Open original** (when the document has a web address) and
+**Download**.
+
+| Answer from iFinder | Reason shown |
+|---|---|
+| `413` | The document is too large for a preview |
+| `415` | There is no preview for this file type |
+| `403` | You may not open this document, or its source system needs a sign-in |
+| `404` | The document was not found |
+| `429`, `502`, `503`, `504`, no answer | The preview is not available right now |
+| any other failure, such as `500` | The preview could not be created |
+
+Many failed conversions arrive as `500`, whatever the cause; look in the log of iFinder's Access
+Service. iHub waits at least 70 seconds for a PDF, also when **Request timeout (ms)** is lower,
+because iFinder itself converts for up to 60 seconds.
 
 ### Attach from iFinder in a chat
 

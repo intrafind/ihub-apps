@@ -34,6 +34,9 @@
  * @module services/workflow/v2/steps/FindDocumentsStep
  */
 import { resolveValue } from '../references.js';
+import { finalizeSourceFrame } from '../../../sources/index.js';
+import { recordStepCall } from '../../../run/stepCall.js';
+import { MAX_PLACE_NAME } from '../../../../../shared/run/places.js';
 
 /** The largest page the iFinder search returns. */
 export const PAGE_SIZE = 100;
@@ -68,6 +71,25 @@ const MESSAGES = Object.freeze({
     enough: round => `Runde ${round}: die gefundenen Dokumente reichen aus`
   }
 });
+
+/** The documents of a search its row on the run page lists. */
+const MAX_LISTED_DOCUMENTS = 20;
+
+/** Where a search of the step looked, as the activity rows name it (`utils/toolDisplay.js`). */
+const SEARCH_ORIGINS = Object.freeze({ ifinder: 'ifinder', project: 'project' });
+
+/** The documents a search found, as the sources of its row. */
+function sourcesOfSearch(found, source, profile) {
+  const items = found.slice(0, MAX_LISTED_DOCUMENTS).map(document => ({
+    title: document.title,
+    ...(document.url ? { url: document.url } : {}),
+    ...(source === 'ifinder' && profile
+      ? { ref: { id: document.id, scope: profile } }
+      : { id: document.id })
+  }));
+  return finalizeSourceFrame({ items }, { provider: source, kind: 'document', private: true })
+    ?.items;
+}
 
 /** An error with a code. */
 function stepError(code, message) {
@@ -386,9 +408,14 @@ const SOURCES = Object.freeze({
  * @param {Object} [deps]
  * @param {Object<string, {search: Function, content?: Function, searchScope?: Function}>} [deps.sources]
  * @param {Function} [deps.judge] - `({prompt, round, queries, documents, model, user, executionId, stepId, language, signal}) => string[]`
+ * @param {Function} [deps.recordCall] - Records a search for the run page (`run/stepCall.js`)
  * @returns {Function} The executor of `find-documents`
  */
-export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge } = {}) {
+export function createFindDocumentsStep({
+  sources = SOURCES,
+  judge = modelJudge,
+  recordCall = recordStepCall
+} = {}) {
   return async function runFindDocumentsStep({
     step,
     scope,
@@ -479,40 +506,66 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
         let hits = 0;
         let total = null;
         let added = 0;
+        const found = [];
+        const endCall = recordCall(executionId, {
+          stepId: step.id,
+          toolId: `find-documents:${step.source}`,
+          name: 'find-documents',
+          display: {
+            activityKind: 'search',
+            ...(Object.hasOwn(SEARCH_ORIGINS, step.source)
+              ? { activityOrigin: SEARCH_ORIGINS[step.source] }
+              : {})
+          },
+          args: query === ALL_DOCUMENTS_QUERY ? {} : { query }
+        });
         // The picked search is the work scope: every document of it, up to `limit`.
         const cap = query === pickedQuery ? Infinity : perQueryLimit;
-        for (;;) {
-          const want = Math.min(PAGE_SIZE, cap - hits);
-          if (want <= 0) break;
-          const page = await source.search({
-            query,
-            opened,
-            user,
-            chatId: executionId,
-            profile,
-            filters,
-            ...(sort ? { sort } : {}),
-            from,
-            size: want,
-            signal
-          });
-          const results = Array.isArray(page?.results) ? page.results : [];
-          if (typeof page?.totalFound === 'number') total = page.totalFound;
-          for (const hit of results) {
-            hits += 1;
-            const document = documentOf(hit, query, content);
-            if (!document || seen.has(document.id)) continue;
-            if (seen.size >= limit) {
-              truncated = true;
-              break;
+        try {
+          for (;;) {
+            const want = Math.min(PAGE_SIZE, cap - hits);
+            if (want <= 0) break;
+            const page = await source.search({
+              query,
+              opened,
+              user,
+              chatId: executionId,
+              profile,
+              filters,
+              ...(sort ? { sort } : {}),
+              from,
+              size: want,
+              signal
+            });
+            const results = Array.isArray(page?.results) ? page.results : [];
+            if (typeof page?.totalFound === 'number') total = page.totalFound;
+            for (const hit of results) {
+              hits += 1;
+              const document = documentOf(hit, query, content);
+              if (!document || seen.has(document.id)) continue;
+              if (seen.size >= limit) {
+                truncated = true;
+                break;
+              }
+              seen.set(document.id, document);
+              if (found.length < MAX_LISTED_DOCUMENTS) found.push(document);
+              added += 1;
             }
-            seen.set(document.id, document);
-            added += 1;
+            from += results.length;
+            if (truncated || results.length < want) break;
+            if (total !== null && from >= total) break;
           }
-          from += results.length;
-          if (truncated || results.length < want) break;
-          if (total !== null && from >= total) break;
+        } catch (error) {
+          endCall({ error });
+          throw error;
         }
+        endCall({
+          resultCount: total ?? hits,
+          ...(opened?.name
+            ? { places: [{ name: String(opened.name).slice(0, MAX_PLACE_NAME) }] }
+            : {}),
+          sources: sourcesOfSearch(found, step.source, profile)
+        });
         perQuery.push({ query, hits, total, added });
       }
       return ranNow;

@@ -112,6 +112,7 @@ export async function startMcpAppStub(port) {
     server.registerTool(
       'draw_flow',
       {
+        title: 'Draw a flow',
         description: 'Draws a small flow diagram in an interactive view.',
         _meta: { ui: { resourceUri: MCP_APP_STUB_VIEW } }
       },

@@ -546,7 +546,8 @@ Capacity and dependencies:
 - `ihub.outbound.request.duration` - histogram (seconds, until the response headers) of every
   outbound request through `httpFetch`, by `ihub.dependency.kind` (`llm`, `ifinder`, `iassistant`,
   `idp`, `search`, `web`, `integration`, `watermark` (text watermark detection at the model image
-  or a Model Gateway), `tool_hook` (an admin's tool hook), `guardrail` (a guardrail's check service), …, `other`) and `error.type` (`http_<status>`, `tls`,
+  or a Model Gateway), `tool_hook` (an admin's tool hook), `guardrail` (a guardrail's check service), `ocr` (an OCR service), `pdf_conversion` (the
+  [PDF preview](pdf-preview.md)), …, `other`) and `error.type` (`http_<status>`, `tls`,
   `connection_refused`, `dns`, `timeout`, `network`). Requests to the S3 blob storage are kind
   `storage`. For an object read the measurement ends at the response headers: a body that stalls
   or breaks after them fails the blob call, not this measurement. A listing includes its XML body. Their `error.type` is the lower-case operator code of
@@ -624,6 +625,10 @@ iHub product counters & gauges:
   `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`) and `ihub.retention.rule` (`age`, `count`,
   `temporary`). A chat counts once with everything it takes along; an original file counts
   when its original is discarded and its text kept. Per process: sum across workers
+- `ihub.agents.end_questions` - counter of the questions how the task of an agent ended, asked when
+  its answer did not say it or stood next to `finish_run`, by `ihub.agent.end_state` (`done`, `no_change`, `blocked`,
+  `needs_attention`, `failed`: no usable reply; the end the agent named itself stays, and without one the task counts as done). Per process: sum across
+  workers
 - `ihub.agents.goal.checks` - counter of the goal checks of agent runs that work until done
   (**Admin → Features → Work Until Done**, `goalRuns`), by `ihub.goal.verdict` (`not_met`, `met`,
   `impossible`, `failed`: the check got no usable verdict). Per process: sum across workers
@@ -680,7 +685,7 @@ iHub product counters & gauges:
   `ihub.outbound.request.duration` entry with `ihub.dependency.kind` `guardrail`. The text, the
   address and the guardrail id are on none of them
 - `ihub.guardrail.model_check.calls` - counter of the model checks of a guardrail (a detector of
-  type `modelCheck`, #4435), by `guardrail.stage` (`input`, `toolResult`) and
+  type `modelCheck`, #4435), by `guardrail.stage` (`input`, `output`, `toolResult`) and
   `guardrail.model_check_outcome`: `allow`, `flag`, `timeout`, `unparseable` (the model gave no
   valid verdict), `unavailable` (the checking model is missing, off or cannot answer in JSON),
   `refused` (a guardrail of the checking model refused the call) or `error`. The checking model's
@@ -689,6 +694,11 @@ iHub product counters & gauges:
   its verdict, with the same labels. On messages it runs beside the model call; a tool result waits
   for it. The text, the rule, the checking model's answer and the guardrail id are on no metric,
   span or log line
+- `ihub.guardrail.model_check.wait` - histogram (seconds) of how long a model check that blocks
+  held the answer back: from the moment the answer had to wait (a tool call, the end of the
+  answer, or its start with `hold`) to the verdict. By `guardrail.stage` (`input`, `output`) and
+  `guardrail.timing`: `interrupt` (the answer streamed while checked) or `hold` (nothing was shown
+  before the verdict)
 - `ihub.guardrail.entities.detections` - counter of the texts a guardrail had an entity model
   read (a detector of type `entities`), by `guardrail.entity_outcome`: `ok`, `cached` (read before,
   answered from the 30-minute cache), `error`, `timeout` (longer than the detector's time limit)
@@ -722,6 +732,14 @@ iHub product counters & gauges:
   that the message was then sent or changed) and `guardrail.action`
   (the guardrail's action; `observe` for test mode). Kinds and counts go to the guardrail events,
   never text
+- `ihub.guardrail.browser.model.reports` - counter of what became of the entity model of the browser
+  check, as browsers report it, by `guardrail.browser_model_outcome` (`loaded`, `failed`, `skipped`,
+  or `late`: a message was sent before the model had read it) and `guardrail.browser_model_reason`
+  (`none`, `unsupported`, `device`, `save_data`, `network`, `integrity`: a file with another
+  SHA-256, `runtime`). A rising rate of `failed` means names are no longer found while typing; many
+  `late` mean the model loads or reads too slowly for your devices
+- `ihub.guardrail.browser.model.load_duration` - histogram (seconds) of the time a browser took to
+  load that model, download included
 - `ihub.guardrail_eval.runs` + `ihub.guardrail_eval.duration` - counter and histogram (seconds) of
   the guardrail evaluation runs an admin started (**Admin → Platform → Guardrails → Evaluation**), by
   `guardrail_eval.outcome` (`done`, `failed`, `cancelled`, `interrupted`: the worker stopped while
@@ -849,6 +867,10 @@ iHub product counters & gauges:
   invalidated because a project changed). Sum over workers for the pod total, or
   keep the per-worker series
 - `ihub.knowledge.index.cache.entries` / `.chars` - gauges of what the cache holds now
+- `ihub.workflow.step_activity.cache.hits` / `.misses` / `.evictions` - counters of the
+  per-process cache behind the steps of a running plan, without labels. A miss reads the ledgers
+  of the run. Many misses with few hits mean that open plan pages load the disk
+- `ihub.workflow.step_activity.cache.entries` - gauge of the runs this cache holds now
 - `ihub.knowledge.index.build.duration` - histogram (seconds) of index builds; a
   build blocks the event loop
 - `ihub.extraction.duration` - histogram (seconds) of text extraction from a file,
@@ -856,6 +878,12 @@ iHub product counters & gauges:
   `eml`, `msg`, `text`). It is the time of the extraction itself, failures included:
   measured in the extraction thread (not counting the wait for it). A file stopped at the time budget is
   recorded with the budget under `format="unknown"`
+- `ihub.pdf_conversion.queued` - up-down counter of the [PDF conversions](pdf-preview.md) that wait
+  for their turn, per process (sum across workers)
+- `ihub.pdf_conversion.wait.duration` - histogram (seconds) of that wait, by
+  `ihub.pdf_conversion.wait_outcome`: `started`, `refused` (no place in time, or too many files
+  waited) or `cancelled` (the user left the file). Many `refused` mean that **Conversions at the
+  same time** is too low for the demand
 - `ihub.extraction.queue.duration` - histogram (seconds) of the time a file waited for a
   free extraction thread; rising values mean a server process gets more files than one thread reads; add `WORKERS`
 - `ihub.stream.outcome` - streaming chat outcomes (`completed`, `aborted`, `error`)
@@ -992,7 +1020,7 @@ How to aggregate across workers:
 | --- | --- |
 | Counters and histograms (`ihub.*`, `gen_ai.*`) | `sum` |
 | `ihub.active.users`, `ihub.active.chats`, `ihub.projects.active*` (cluster union) | `max` |
-| `ihub.knowledge.index.cache.entries` / `.chars`, process gauges | `sum` (or per worker) |
+| `ihub.knowledge.index.cache.entries` / `.chars`, `ihub.workflow.step_activity.cache.entries`, process gauges | `sum` (or per worker) |
 | `ihub.telemetry.export.last_success` | `max` |
 | `ihub.workers.count` | `sum` |
 | `ihub.llm.requests.inflight` / `.queued` | `sum` |

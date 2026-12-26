@@ -30,6 +30,7 @@
 import crypto from 'node:crypto';
 import { checkText } from './GuardrailChain.js';
 import { mayOverride, resolveApplicable } from './guardrailConfig.js';
+import { isModelCheckGuardrail } from '../../../shared/guardrails/kinds.js';
 import { recordGuardrailResults } from './guardrailEvents.js';
 import { getInstallationSecrets } from './detectors/secrets.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
@@ -120,10 +121,12 @@ async function runCheck(params, deps) {
         requestId: params.requestId,
         appId: params.appId,
         modelId: params.modelId,
-        user: params.user
-      }
+        user: params.user,
+        language: params.language
+      },
+      modelChecks: true
     },
-    { call: deps.callWebhook }
+    { call: deps.callWebhook, callModelCheck: deps.callModelCheck }
   );
 }
 
@@ -213,9 +216,12 @@ export async function precheckChatMessage(
 ) {
   const none = { precheck: null, overrides: [] };
   const resolve = deps.resolve || (call => resolveApplicable(call));
-  const guardrails = resolve({ stage: 'input', user, appId, modelId }).filter(guardrail =>
-    guardrail.scope.some(part => PRECHECK_PARTS.has(part))
-  );
+  // A model check that warns is asked here (#4435): a warning needs the
+  // person's answer before the turn starts. One that observes or blocks runs
+  // beside the model call instead (`LLMClient`).
+  const guardrails = resolve({ stage: 'input', user, appId, modelId, modelChecks: 'include' })
+    .filter(guardrail => !isModelCheckGuardrail(guardrail) || guardrail.action === 'warn')
+    .filter(guardrail => guardrail.scope.some(part => PRECHECK_PARTS.has(part)));
   if (guardrails.length === 0) return none;
   const parts = [
     { part: 'userMessage', text: typeof content === 'string' ? content : '' },
@@ -224,7 +230,7 @@ export async function precheckChatMessage(
   if (parts.length === 0) return none;
 
   const checked = await runCheck(
-    { guardrails, parts, user, appId, modelId, signal, requestId },
+    { guardrails, parts, user, appId, modelId, signal, requestId, language },
     deps
   );
   const acting = checked.results.filter(

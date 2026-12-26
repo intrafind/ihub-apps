@@ -22,6 +22,7 @@ import {
   ENTITY_KINDS,
   MODEL_CHECK_ACTIONS,
   MODEL_CHECK_STAGES,
+  MODEL_CHECK_TIMINGS,
   NON_TEXT_POLICIES,
   MAX_WEBHOOKS,
   ON_ERROR,
@@ -237,7 +238,9 @@ const modelCheckDetector = z
       .max(MODEL_CHECK_LIMITS.maxInputChars.max)
       .optional(),
     // The app's name and description go with the rule, as the admin's context.
-    includeAppContext: z.boolean().optional()
+    includeAppContext: z.boolean().optional(),
+    // A blocking check: show the answer and withdraw it on a flag, or hold it.
+    timing: z.enum(MODEL_CHECK_TIMINGS).optional()
   })
   .strict();
 
@@ -308,6 +311,7 @@ const browserSchema = z
   .object({
     enabled: z.boolean().default(false),
     mode: z.enum(BROWSER_MODES).default('test'),
+    // The entity model that runs in the browser also reads the text (#4437).
     model: z.boolean().optional()
   })
   .strict();
@@ -437,18 +441,22 @@ export const guardrailSchema = z
     const onlyServer = guardrail.detectors.every(detector =>
       SERVER_ONLY_DETECTORS.includes(detector.type)
     );
+    // An entity model on the server has a counterpart in the browser (#4437).
+    const usesBrowserModel =
+      guardrail.browser?.model === true &&
+      guardrail.detectors.some(detector => detector.type === 'entities');
     if (guardrail.browser?.enabled && onlySecrets) {
       ctx.addIssue({
         code: 'custom',
         path: ['browser', 'enabled'],
         message: 'Secrets of the installation are never sent to a browser'
       });
-    } else if (guardrail.browser?.enabled && onlyServer) {
+    } else if (guardrail.browser?.enabled && onlyServer && !usesBrowserModel) {
       ctx.addIssue({
         code: 'custom',
         path: ['browser', 'enabled'],
         message:
-          'Check services, entity models and model checks run on the server only: add patterns or word lists for the browser'
+          'Check services and model checks run on the server only: add patterns or word lists for the browser, or let the entity model of the browser check too'
       });
     }
     const entityModels = guardrail.detectors.filter(detector => detector.type === 'entities');
@@ -486,23 +494,44 @@ export const guardrailSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['stages'],
-          message: 'A model check reads messages and tool results: not answers or tool arguments'
+          message: 'A model check reads messages, answers and tool results: not tool arguments'
         });
       }
       if (!MODEL_CHECK_ACTIONS.includes(guardrail.action)) {
         ctx.addIssue({
           code: 'custom',
           path: ['action'],
-          message: 'A model check observes for now: warning and blocking follow'
+          message:
+            'A model check judges a text as a whole: it observes, warns or blocks, never masks'
         });
       }
+      modelChecks.forEach(detector => {
+        const at = ['detectors', guardrail.detectors.indexOf(detector)];
+        if (detector.timing && guardrail.action !== 'block') {
+          ctx.addIssue({
+            code: 'custom',
+            path: [...at, 'timing'],
+            message: 'Only a model check that blocks has a timing'
+          });
+        }
+        // An acting check that skips some runs would let those through.
+        if (detector.sampleRate !== undefined && detector.sampleRate < 1) {
+          if (guardrail.action !== 'observe') {
+            ctx.addIssue({
+              code: 'custom',
+              path: [...at, 'sampleRate'],
+              message: 'Only an observing model check may check a share of the chats'
+            });
+          }
+        }
+      });
       // Observing refuses nothing, also when the check fails: a closed
       // guardrail would withhold tool results on a timeout.
-      if (guardrail.onError === 'closed') {
+      if (guardrail.onError === 'closed' && guardrail.action === 'observe') {
         ctx.addIssue({
           code: 'custom',
           path: ['onError'],
-          message: 'A model check observes for now: a failed check lets the message through'
+          message: 'An observing model check lets the message through when it fails'
         });
       }
     }

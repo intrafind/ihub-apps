@@ -76,7 +76,7 @@ defineWalkthrough({
       slug: '03-try-it',
       title: 'Try it with an attack',
       description:
-        'The checking model flags the sample as injection and says how sure it is. In a chat, the guardrail records this in the safety report; for now it does not stop the answer.'
+        'The checking model flags the sample as injection and says how sure it is. In a chat, the guardrail records this in the safety report, and warns or stops the answer when its action says so.'
     });
   }
 });

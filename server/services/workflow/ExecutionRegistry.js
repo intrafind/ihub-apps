@@ -618,6 +618,8 @@ export class ExecutionRegistry {
    * @param {string} [metadata.inputPreview] - Sanitized preview of the input
    * @param {string[]} [metadata.models] - Models the workflow may use
    * @param {Object} [metadata.triggeredBy] - Human who initiated the run
+   * @param {string} [metadata.engine] - `v2` for a run of the new engine; without it the
+   *   workflow id decides, and an id nobody stores (a plan, a personal workflow) reads as legacy
    * @param {string} [metadata.chatId] - Chat a chat-launched run belongs to
    * @param {string} [metadata.appId] - App of that chat
    * @returns {Object} The registered execution metadata
@@ -643,7 +645,8 @@ export class ExecutionRegistry {
       models,
       triggeredBy,
       chatId,
-      appId
+      appId,
+      engine
     } = metadata;
 
     if (!executionId) {
@@ -680,6 +683,9 @@ export class ExecutionRegistry {
       // run's `refs` (see `fromSummary`).
       chatId: typeof chatId === 'string' && chatId ? chatId : null,
       appId: typeof appId === 'string' && appId ? appId : null,
+      // The engine that runs it. Not stored: a stored run is told by the
+      // definition hash the ledger keeps (see `fromSummary`).
+      engine: engine === 'v2' ? 'v2' : null,
       archived: false
     };
 

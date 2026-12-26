@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { listOf, referencesFor } from './stepListModel';
+import { bodyReferencesFor, listOf, referencesFor } from './stepListModel';
 
 /**
  * What the values of a workflow look like: the type of each result a step can
@@ -37,6 +37,11 @@ export function typeOfSchema(schema) {
     type => type && type !== 'null'
   );
   return types.length === 1 ? types[0] : null;
+}
+
+/** Whether a stored value is a reference: `{ ref }`, or a plain string where only references are stored. */
+export function isRefValue(value, plain = false) {
+  return plain ? typeof value === 'string' : !!value && typeof value === 'object' && 'ref' in value;
 }
 
 /** What a Start input gives, or null when its shape is not known here. */
@@ -189,6 +194,32 @@ function fieldsBelow(schema, depth = MAX_FIELD_DEPTH) {
     ]);
 }
 
+/** References with what they hold, and below a result whose shape is known one choice per field. */
+function choicesOf(workflow, references, reader) {
+  const choices = [];
+  const add = (choice, schema) => {
+    choices.push({ ...choice, schema });
+    for (const [path, field] of fieldsBelow(schema)) {
+      choices.push({ ...choice, ref: [choice.ref, ...path].join('.'), path, schema: field });
+    }
+  };
+  for (const choice of references) {
+    add(choice, schemaOfReference(workflow, choice.ref, reader));
+    // The structured answer of an Agent step stands beside its text.
+    const source = choice.stepId && workflow.steps.find(entry => entry.id === choice.stepId);
+    if (source?.kind === 'agent-step' && source.outputSchema) {
+      const data = choice.ref.replace(/\.text$/, '.data');
+      add({ ...choice, ref: data }, schemaOfReference(workflow, data, reader));
+    }
+  }
+  return choices;
+}
+
+/** The number of the entry and how many there are. */
+const ENTRY_NUMBERS = Object.freeze(
+  ['number', 'total'].map(ref => ({ ref, kind: 'item', schema: NUMBER }))
+);
+
 /**
  * What a step can use, with the fields of each result: `referencesFor`, and
  * below a result whose shape is known one choice per field.
@@ -200,26 +231,29 @@ function fieldsBelow(schema, depth = MAX_FIELD_DEPTH) {
  */
 export function valueChoicesFor(workflow, id) {
   const step = (workflow.steps || []).find(entry => entry.id === id);
-  const choices = [];
-  const add = (choice, schema) => {
-    choices.push({ ...choice, schema });
-    for (const [path, field] of fieldsBelow(schema)) {
-      choices.push({ ...choice, ref: [choice.ref, ...path].join('.'), path, schema: field });
-    }
-  };
-  for (const choice of referencesFor(workflow, id)) {
-    add(choice, schemaOfReference(workflow, choice.ref, step));
-    // The structured answer of an Agent step stands beside its text.
-    const source = choice.stepId && workflow.steps.find(entry => entry.id === choice.stepId);
-    if (source?.kind === 'agent-step' && source.outputSchema) {
-      const data = choice.ref.replace(/\.text$/, '.data');
-      add({ ...choice, ref: data }, schemaOfReference(workflow, data, step));
-    }
-  }
-  if (step?.parent) {
-    for (const ref of ['number', 'total']) choices.push({ ref, kind: 'item', schema: NUMBER });
-  }
-  return choices;
+  const choices = choicesOf(workflow, referencesFor(workflow, id), step);
+  return step?.parent ? [...choices, ...ENTRY_NUMBERS] : choices;
+}
+
+/**
+ * What a For each can read of its own body, with the fields of each result.
+ *
+ * @param {Object} workflow
+ * @param {Object} loop - The For each.
+ * @returns {ReturnType<typeof valueChoicesFor>}
+ */
+export function bodyChoicesFor(workflow, loop) {
+  return choicesOf(workflow, bodyReferencesFor(workflow, loop.id), loop);
+}
+
+/** What the condition that ends the repeating of a For each can compare. */
+export function untilChoicesFor(workflow, loop) {
+  return [
+    ...bodyChoicesFor(workflow, loop),
+    ...choicesOf(workflow, [{ ref: 'item', kind: 'item' }], loop),
+    { ref: 'round', kind: 'item', schema: NUMBER },
+    ...ENTRY_NUMBERS
+  ];
 }
 
 /** Whether a value can be gone through: a list, or a shape not known here. */
@@ -320,10 +354,11 @@ export function nameOfReference(reference) {
   const parts = String(reference).split('.');
   if (parts[0] === 'input') return parts.at(-1);
   if (parts[0] === 'item') return parts.length > 1 ? parts.at(-1) : 'entry';
-  if (parts[0] === 'steps') {
+  if (parts[0] === 'steps' || parts[0] === 'previous') {
     const field = parts.slice(3);
     // The plain result of a step is named after the step, a field after itself.
-    return field.length > 1 ? field.at(-1) : parts[1];
+    const name = field.length > 1 ? field.at(-1) : parts[1];
+    return parts[0] === 'previous' ? `previous_${name}` : name;
   }
   return parts.at(-1);
 }
