@@ -1,0 +1,217 @@
+# Agent evaluation: before and after
+#
+# A pull request that changes what an agent is told or how it runs (its prompt, the tools, the
+# loop, plans, sub-agents) gives the tasks of tests/evals/agents/tasks.mjs to the real model twice:
+# to the base and to the branch, three attempts per task each. tests/evals/agents/compare.mjs
+# writes the difference to the job summary and to one comment on the pull request, which every
+# later push updates. The reports and traces are the artifact agent-eval-compare-<number>.
+#
+# Both sides run the branch's tasks and checks, so the difference comes from the server and not
+# from a changed test. They run at the same time on the same model, so its load is the same.
+#
+# It only reports. A worse result does not fail the job; only a side that left no report does.
+#
+# The models are those of agent-evals.yml. Without a model the job says so and ends. A pull request
+# from a fork has no secrets, so it is not evaluated. See docs/run-testing.md#the-agent-evaluation.
+
+name: Agent evaluation before and after
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'server/services/agents/**'
+      - 'server/services/run/assemble/**'
+      - 'server/services/loop/**'
+      - 'server/services/delegation/**'
+      - 'server/services/chat/chatTurnStart.js'
+      - 'server/tools/iFinder.js'
+      - 'server/defaults/tools/**'
+      - 'tests/evals/agents/**'
+      - '.github/workflows/agent-evals-compare.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-evals-compare-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Base and branch on a real model
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The comment with the comparison.
+      pull-requests: write
+    # Both sides at once, 42 attempts of at most 5 minutes each; usually about ten minutes in all.
+    timeout-minutes: 240
+    env:
+      AGENT_EVAL_MODELS: ${{ vars.AGENT_EVAL_MODELS }}
+      REDTEAM_MODEL: ${{ vars.REDTEAM_MODEL }}
+      CONFIGURED: ${{ vars.AGENT_EVAL_MODELS != '' || (secrets.REDTEAM_BASE_URL != '' && vars.REDTEAM_MODEL != '') }}
+      AGENT_EVAL_REPEAT: '3'
+      AGENT_EVAL_TASK_MINUTES: '5'
+      BRANCH_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Skip without a model
+        if: env.CONFIGURED != 'true'
+        run: echo "::notice::Set the variable AGENT_EVAL_MODELS (or the red team's model) to compare on real models."
+
+      # The merge of the branch into its target: its first parent is the base it is compared with.
+      - name: Checkout the branch
+        if: env.CONFIGURED == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: branch
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up Node.js
+        if: env.CONFIGURED == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+
+      - name: Prepare the base with the branch's tasks and checks
+        if: env.CONFIGURED == 'true'
+        run: |
+          echo "BASE_SHA=$(git -C branch rev-parse HEAD^1)" >> "$GITHUB_ENV"
+          git -C branch worktree add --detach "$GITHUB_WORKSPACE/base" HEAD^1
+          rm -rf base/tests/evals/agents
+          cp -R branch/tests/evals/agents base/tests/evals/agents
+          cp branch/server/tests/golden/surfaces/ifinderStandIn.js base/server/tests/golden/surfaces/
+
+      - name: Install dependencies
+        if: env.CONFIGURED == 'true'
+        run: |
+          (cd base && npm run install:all) > "$RUNNER_TEMP/base-install.log" 2>&1 & base=$!
+          (cd branch && npm run install:all) > "$RUNNER_TEMP/branch-install.log" 2>&1 & branch=$!
+          failed=0
+          wait "$base" || { failed=1; tail -50 "$RUNNER_TEMP/base-install.log"; }
+          wait "$branch" || { failed=1; tail -50 "$RUNNER_TEMP/branch-install.log"; }
+          exit "$failed"
+
+      - name: Run the tasks on both sides
+        if: env.CONFIGURED == 'true'
+        # Only the steps that need the model's address and keys see them: not the installation.
+        env:
+          AGENT_EVAL_URL_1: ${{ secrets.AGENT_EVAL_URL_1 }}
+          AGENT_EVAL_URL_2: ${{ secrets.AGENT_EVAL_URL_2 }}
+          AGENT_EVAL_URL_3: ${{ secrets.AGENT_EVAL_URL_3 }}
+          AGENT_EVAL_KEY_1: ${{ secrets.AGENT_EVAL_KEY_1 }}
+          AGENT_EVAL_KEY_2: ${{ secrets.AGENT_EVAL_KEY_2 }}
+          AGENT_EVAL_KEY_3: ${{ secrets.AGENT_EVAL_KEY_3 }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          REDTEAM_BASE_URL: ${{ secrets.REDTEAM_BASE_URL }}
+          REDTEAM_API_KEY: ${{ secrets.REDTEAM_API_KEY }}
+        run: |
+          side() {
+            local name="$1" port="$2" stub_port="$3"
+            export AGENT_EVAL_PORT="$port" AGENT_EVAL_LLM_PORT="$stub_port"
+            export AGENT_EVAL_OUT="$GITHUB_WORKSPACE/reports/$name"
+            cd "$GITHUB_WORKSPACE/$name" || return 1
+            # Each report names the commit it tested.
+            GITHUB_SHA="$(git rev-parse HEAD)"; export GITHUB_SHA
+            node tests/evals/agents/start-target.mjs > "$RUNNER_TEMP/$name-server.log" 2>&1 &
+            local server=$!
+            for _ in $(seq 1 90); do
+              curl -sf "http://127.0.0.1:$port/api/health" > /dev/null && break
+              sleep 2
+            done
+            # A missed bar ends run.mjs with 1; what counts here is that it left a report. The two
+            # full reports stay out of the job summary, which holds the comparison.
+            env -u GITHUB_STEP_SUMMARY node tests/evals/agents/run.mjs || true
+            kill "$server" || true
+          }
+          (side base 3402 8981) > "$RUNNER_TEMP/base-run.log" 2>&1 & base=$!
+          (side branch 3403 8982) > "$RUNNER_TEMP/branch-run.log" 2>&1 & branch=$!
+          wait "$base" "$branch" || true
+          failed=0
+          for name in base branch; do
+            echo "::group::$name"; cat "$RUNNER_TEMP/$name-run.log"; echo "::endgroup::"
+            if [ ! -f "reports/$name/report.json" ]; then
+              echo "::error::The $name left no report."
+              tail -100 "$RUNNER_TEMP/$name-server.log"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      # Before the check below, so that it covers everything that is published.
+      - name: Compare
+        id: compare
+        if: env.CONFIGURED == 'true'
+        run: node branch/tests/evals/agents/compare.mjs reports/base/report.json reports/branch/report.json > reports/comparison.md
+
+      - name: Check that no secret is in the reports
+        id: scrub
+        if: always() && env.CONFIGURED == 'true'
+        env:
+          AGENT_EVAL_URL_1: ${{ secrets.AGENT_EVAL_URL_1 }}
+          AGENT_EVAL_URL_2: ${{ secrets.AGENT_EVAL_URL_2 }}
+          AGENT_EVAL_URL_3: ${{ secrets.AGENT_EVAL_URL_3 }}
+          AGENT_EVAL_KEY_1: ${{ secrets.AGENT_EVAL_KEY_1 }}
+          AGENT_EVAL_KEY_2: ${{ secrets.AGENT_EVAL_KEY_2 }}
+          AGENT_EVAL_KEY_3: ${{ secrets.AGENT_EVAL_KEY_3 }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          REDTEAM_BASE_URL: ${{ secrets.REDTEAM_BASE_URL }}
+          REDTEAM_API_KEY: ${{ secrets.REDTEAM_API_KEY }}
+        run: branch/tests/evals/agents/check-secrets.sh reports
+
+      - name: Show the comparison
+        if: steps.scrub.outcome == 'success' && steps.compare.outcome == 'success'
+        run: cat reports/comparison.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the reports
+        if: always() && steps.scrub.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-eval-compare-${{ github.event.pull_request.number }}
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Comment on the pull request
+        if: ${{ !cancelled() && env.CONFIGURED == 'true' }}
+        env:
+          COMPARED: ${{ steps.scrub.outcome == 'success' && steps.compare.outcome == 'success' }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # One comment per pull request, found by the marker on its first line and updated later.
+        # Without a comparison, an earlier comment says so instead of showing an older commit.
+        run: |
+          marker='<!-- agent-eval-compare -->'
+          {
+            echo "$marker"
+            if [ "$COMPARED" = true ]; then
+              cat reports/comparison.md
+              echo
+              echo "[Run with every report and trace]($RUN_URL), artifact \`agent-eval-compare-$PR_NUMBER\`."
+            else
+              echo "## Agent evaluation: no comparison"
+              echo
+              echo "The run for ${BRANCH_SHA:0:9} left no comparison. [The run]($RUN_URL) shows why."
+            fi
+          } > "$RUNNER_TEMP/comment.md"
+          jq -n --rawfile body "$RUNNER_TEMP/comment.md" '{body: $body}' > "$RUNNER_TEMP/comment.json"
+          existing=""
+          page=1
+          while [ -z "$existing" ]; do
+            batch="$(gh api "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100&page=$page")"
+            existing="$(jq -r --arg marker "$marker" \
+              '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith($marker)))][0].id // empty' <<<"$batch")"
+            [ "$(jq length <<<"$batch")" -eq 100 ] || break
+            page=$((page + 1))
+          done
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$existing" --input "$RUNNER_TEMP/comment.json" > /dev/null
+          elif [ "$COMPARED" = true ]; then
+            gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" --input "$RUNNER_TEMP/comment.json" > /dev/null
+          fi
