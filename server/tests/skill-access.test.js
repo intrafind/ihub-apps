@@ -98,7 +98,7 @@ describe('getSkillsForUser', () => {
 
   test('a wildcard grant sees every skill', async () => {
     const { data } = await configCache.getSkillsForUser(userWith(['*']));
-    // The installed skills, and the system skills iHub ships (`pdf`, `docx`, `pptx`, `dashboard`, `web-artifacts`, `xlsx`).
+    // The installed skills, and the system skills iHub ships (`pdf`, `docx`, `pptx`, `dashboard`, `web-artifacts`, `web-slides`, `xlsx`).
     assert.deepEqual(names(data), [
       'alpha',
       'beta',
@@ -109,6 +109,7 @@ describe('getSkillsForUser', () => {
       'pdf',
       'pptx',
       'web-artifacts',
+      'web-slides',
       'xlsx'
     ]);
   });
