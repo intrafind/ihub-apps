@@ -18,13 +18,16 @@ Workflows now have a **Test** button, as apps do. Open a workflow in **Admin →
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill
 
-Generated presentations now look more like decks people design by hand. Each slide states its
-point in the title, adds a short lead sentence and shows one form: cards with real sentences,
-steps, big numbers or a one-colour chart. Content fills the slide instead of its top half, key
-numbers are drawn large, and the model uses only the facts you gave it.
+Generated presentations now look more like decks people design by hand.
 
-On templates whose slide titles did not appear (some company masters), every slide now shows its
-title.
+- One slide can combine several forms: figures on top, a chart beside cards, and the decision in a
+  banner at the foot.
+- Boxes, arrows, tables and charts use the colours of your template. A chart can highlight the one
+  bar that matters.
+- Each slide states its point in the title, and its boxes are sized to fit their text.
+- On some company masters, slide titles did not appear. Every slide now shows its title.
+
+**Learn more:** [Document templates → PowerPoint](../../document-templates.md#powerpoint)
 
 ## Look Through and Present Generated Presentations in the Browser
 
@@ -80,8 +83,11 @@ To compare a freer way of building decks, switch on **Admin → Features → Pre
 scripts** (`pptxScripts`) and add the `pptx-script` skill to a test app. The model then writes a
 PptxGenJS script that places every shape itself, in your template's colours and fonts.
 
-The script runs on the iHub server in its own Node.js process, without file writes, programs or
-network, for at most 60 seconds. This is no full sandbox: use it only with models and users you trust.
+The script can use ready-made cards, steps, figures, charts and banners. iHub draws lines where the
+script means them, and reports lines across text, unreadable text and empty areas.
+
+The script runs on the iHub server in its own process, without file writes or network. This is no
+full sandbox: use it only with models and users you trust.
 
 For decks in the company design, the model moves the slides onto your template: the first slide
 becomes the template's cover, and the others fill the room between its frame, logo and footer.
