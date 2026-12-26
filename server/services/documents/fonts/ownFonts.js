@@ -43,7 +43,7 @@ const refused = message => new ServiceError('BAD_REQUEST', message);
  * @property {number} size - In bytes.
  */
 
-/** What a font file says about itself; refuses what cannot or must not go into a PDF. */
+/** What a font file says about itself; refuses what cannot go into a PDF. Its licence is up to who uploads it. */
 function describe(bytes) {
   let font;
   let records;
@@ -63,13 +63,6 @@ function describe(bytes) {
   }
   if (Object.keys(font.variationAxes || {}).length) {
     throw refused('This is a variable font. Upload one file for each style instead.');
-  }
-  const rights = os2?.fsType || {};
-  if (rights.noEmbedding && !rights.viewOnly && !rights.editable) {
-    throw refused('The maker of this font does not allow it to be put into documents.');
-  }
-  if (rights.noSubsetting || rights.bitmapOnly) {
-    throw refused('The maker of this font allows it in documents only as a whole, not in parts.');
   }
   const nameOf = record => record?.en || Object.values(record || {})[0];
   const family = nameOf(records.preferredFamily) || font.familyName;

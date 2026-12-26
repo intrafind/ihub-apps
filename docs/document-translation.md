@@ -196,8 +196,7 @@ A translated PDF file keeps the font of your company when you upload that font.
 ![The section Company fonts with an uploaded font, two of its styles, and the note which styles are not there](assets/screenshots/company-fonts.png)
 
 - iHub finds the font by the name inside the PDF file. A letter that the font does not have is written in a free font.
-- **Check the licence.** It must allow the font on a server and inside PDF files. iHub refuses a font file that says it must
-  not go into documents. It cannot check your contract.
+- **Licence.** iHub does not check it. You decide which fonts you upload.
 - **Not accepted:** web fonts (`.woff`, `.woff2`), font collections (`.ttc`) and variable fonts. Ask for the single styles.
 - **Where they are kept:** with the other stored files, on disk or [in S3](stored-files.md), encrypted when that is switched
   on. When you move to S3 later, copy the stored files as described there.

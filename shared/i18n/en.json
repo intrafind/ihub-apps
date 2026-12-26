@@ -8829,7 +8829,7 @@
     "fonts": {
       "title": "Company fonts",
       "subtitle": "A translated PDF file keeps its font when the font is uploaded here. Other fonts are replaced by a similar free one.",
-      "help": "Files of the type .ttf or .otf, one for each style. Upload only fonts whose licence allows them on a server and inside PDF files.",
+      "help": "Files of the type .ttf or .otf, one for each style.",
       "upload": "Upload fonts",
       "uploaded_one": "{{count}} font uploaded.",
       "uploaded_other": "{{count}} fonts uploaded.",

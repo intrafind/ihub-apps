@@ -103,20 +103,17 @@ export default function CompanyFonts() {
     <section aria-labelledby="company-fonts" className="mt-10" data-testid="company-fonts">
       <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 id="company-fonts" className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+          <h2 id="company-fonts" className="text-lg font-semibold text-fg">
             {t('admin.fonts.title', 'Company fonts')}
           </h2>
-          <p className="mt-1 max-w-3xl text-sm text-gray-600 dark:text-gray-400">
+          <p className="mt-1 max-w-3xl text-sm text-fg-muted">
             {t(
               'admin.fonts.subtitle',
               'A translated PDF file keeps its font when the font is uploaded here. Other fonts are replaced by a similar free one.'
             )}
           </p>
           <p className={`${HELP_CLASS} max-w-3xl`}>
-            {t(
-              'admin.fonts.help',
-              'Files of the type .ttf or .otf, one for each style. Upload only fonts whose licence allows them on a server and inside PDF files.'
-            )}
+            {t('admin.fonts.help', 'Files of the type .ttf or .otf, one for each style.')}
           </p>
         </div>
         <input
@@ -162,12 +159,12 @@ export default function CompanyFonts() {
       )}
 
       {fonts?.length > 0 && (
-        <ul className="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white dark:divide-gray-700 dark:border-gray-700 dark:bg-gray-800">
+        <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
           {familiesOf(fonts).map(([family, styles]) => {
             const missing = missingStyles(styles, t);
             return (
               <li key={family} className="p-4">
-                <p className="font-medium text-gray-900 dark:text-gray-100">{family}</p>
+                <p className="font-medium text-fg">{family}</p>
                 {missing.length > 0 && (
                   <p className={HELP_CLASS}>
                     {t(
@@ -182,9 +179,9 @@ export default function CompanyFonts() {
                 <ul className="mt-2 space-y-1">
                   {styles.map(font => (
                     <li key={font.id} className="flex items-center justify-between gap-3">
-                      <span className="min-w-0 text-sm text-gray-700 dark:text-gray-300">
+                      <span className="min-w-0 text-sm text-fg">
                         {font.style}{' '}
-                        <span className="break-all font-mono text-xs text-gray-500 dark:text-gray-400">
+                        <span className="break-all font-mono text-xs text-fg-muted">
                           {font.postscriptName}
                         </span>
                       </span>

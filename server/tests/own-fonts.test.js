@@ -37,7 +37,7 @@ const MEDIUM = file('roboto', '500Medium');
 const LIGHT = file('open-sans', '300Light');
 const refusedWith = code => error => error.code === code;
 
-/** The same file with other rights: `fsType` of its OS/2 table. */
+/** The same file with other rights of use: `fsType` of its OS/2 table. */
 function withRights(bytes, fsType) {
   const copy = Buffer.from(bytes);
   const tables = copy.readUInt16BE(4);
@@ -143,16 +143,14 @@ for (const backend of ['disk', 'S3']) {
       await assert.rejects(deleteOwnFont('../x'), refusedWith('NOT_FOUND'));
     });
 
-    it('refuses what is no font or must not go into a document', async () => {
+    it('refuses what is no font, and leaves the licence to who uploads it', async () => {
       const damaged = Buffer.concat([MEDIUM.subarray(0, 200), Buffer.alloc(500)]);
       for (const bytes of [Buffer.from('wOF2 and more'), Buffer.from('%PDF-1.7'), damaged]) {
         await assert.rejects(addOwnFont(bytes), refusedWith('BAD_REQUEST'));
       }
-      await assert.rejects(addOwnFont(withRights(LIGHT, 0x0002)), /does not allow/);
-      await assert.rejects(addOwnFont(withRights(LIGHT, 0x0100)), /only as a whole/);
       assert.deepEqual(await listOwnFonts(), []);
-      const readOnly = await addOwnFont(withRights(LIGHT, 0x0004));
-      assert.equal(readOnly.family, 'Open Sans');
+      const restricted = await addOwnFont(withRights(LIGHT, 0x0102));
+      assert.equal(restricted.family, 'Open Sans');
     });
   });
 }
