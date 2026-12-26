@@ -25,6 +25,7 @@ import {
   fileServiceSettingsStep,
   normalizeFileServiceUrl,
   requestError,
+  sendsCredentialInClear,
   resolveFileServiceSettings
 } from '../support/fileService.js';
 
@@ -96,17 +97,25 @@ export function createPdfConversionConnector({
     if (!extension) {
       throw requestError(`Files of type ${mimeType} are not converted`, { status: 415 });
     }
-    const { lookup } = await targetGuard(settings.baseUrl);
     const query = new URLSearchParams({
       filename: `document.${extension}`,
       content_type: mimeType
     });
+    const url = `${settings.baseUrl}/v1/pdf?${query}`;
+    // The whole URL: `proxy.urlPatterns` may match its path only.
+    if (settings.authorization && sendsCredentialInClear(url)) {
+      throw requestError(
+        `The ${SERVICE_NAME} needs an https:// URL when a credential is set: plain http would show it to anyone on the network path`,
+        { status: 400 }
+      );
+    }
+    const { lookup } = await targetGuard(settings.baseUrl);
     const headers = {
       'Content-Type': 'application/octet-stream',
       Accept: 'application/pdf, application/problem+json, application/json'
     };
     if (settings.authorization) headers.Authorization = settings.authorization;
-    const response = await fetchImpl(`${settings.baseUrl}/v1/pdf?${query}`, {
+    const response = await fetchImpl(url, {
       method: 'POST',
       headers,
       body: bytes,
@@ -148,7 +157,8 @@ export function createPdfConversionConnector({
       const settings = settingsResolver(values || {});
       const step = fileServiceSettingsStep(
         settings,
-        'Enter the address of the service, e.g. http://if-access:9611/access-api'
+        'Enter the address of the service, e.g. http://if-access:9611/access-api',
+        { refusesClearCredential: true }
       );
       if (step.status === 'fail') return [step];
       return [step, await conversionStep(settings)];
@@ -196,7 +206,7 @@ function hintsFor(error) {
   if (!status) {
     return [
       'Check that the service runs and that iHub reaches its host and port (9611 by default)',
-      'A service with a certificate from a private CA needs its host on ssl.domainWhitelist'
+      'For a certificate from a private CA, add the CA to the certificate store of the iHub server'
     ];
   }
   return [];

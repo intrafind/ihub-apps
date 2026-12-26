@@ -11,7 +11,7 @@
  * tab shows the counts and links an event to its request; the request log
  * marks a call a guardrail fired on and links back.
  */
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 import AdminGuardrailsPage from '../../../client/src/features/admin/pages/AdminGuardrailsPage';
@@ -31,11 +31,22 @@ import {
   fetchGuardrailTemplates,
   saveGuardrail
 } from '../../../client/src/api/guardrailsAdminApi';
+import { fetchEntityModels } from '../../../client/src/api/entityModelsAdminApi';
 import {
   fetchGuardrailEvents,
   fetchGuardrailSummary,
   fetchUsageCalls
 } from '../../../client/src/api/usageReportsAdminApi';
+
+jest.mock('../../../client/src/api/entityModelsAdminApi', () => ({
+  ...jest.requireActual('../../../client/src/api/entityModelsAdminApi'),
+  fetchEntityModels: jest.fn(async () => [])
+}));
+let mockFlags = {};
+jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
+  __esModule: true,
+  default: () => ({ isEnabled: (id, fallback) => mockFlags[id] ?? fallback })
+}));
 
 jest.mock('react-i18next', () => {
   const interpolate = (text, values = {}) =>
@@ -125,6 +136,7 @@ const row = (key, over = {}) => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  fetchEntityModels.mockResolvedValue([]);
   fetchGuardrails.mockResolvedValue({ items: [secrets, personal], etag: '"r1"' });
   fetchGuardrailTemplates.mockResolvedValue([]);
   saveGuardrail.mockResolvedValue({ guardrail: {}, etag: '"r2"' });
@@ -469,7 +481,13 @@ describe('Usage Reports → Safety', () => {
       byModel: [],
       bySurface: [],
       byKind: [row('iban', { events: 3 })],
-      browser: { wouldWarn: 7, masked: 2, edited: 1, people: 3 }
+      browser: {
+        wouldWarn: 7,
+        masked: 2,
+        edited: 1,
+        people: 3,
+        model: { loaded: 12, failed: 1, skipped: 4, late: 2 }
+      }
     });
     fetchGuardrailEvents.mockResolvedValue({
       items: [
@@ -508,6 +526,9 @@ describe('Usage Reports → Safety', () => {
       within(screen.getByTestId('safety-browser-wouldWarn')).getByText('7')
     ).toBeInTheDocument();
     expect(within(screen.getByTestId('safety-browser-masked')).getByText('2')).toBeInTheDocument();
+    expect(screen.getByTestId('safety-browser-model')).toHaveTextContent(
+      'loaded 12 times, failed 1 times, skipped 4 times. 2 messages'
+    );
     expect(
       within(screen.getByTestId('safety-guardrails')).getByText('Personal data')
     ).toBeInTheDocument();
@@ -774,6 +795,116 @@ describe('Check in the browser', () => {
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ browser: expect.objectContaining({ enabled: false }) })
     );
+  });
+});
+
+describe('The entity model in the browser (#4437)', () => {
+  const choices = { apps: [], models: [], groups: {} };
+  const names = {
+    ...personal,
+    detectors: [{ type: 'entities', model: 'tiny' }],
+    browser: { enabled: true, mode: 'active', model: true }
+  };
+  const tiny = {
+    id: 'tiny',
+    modelType: 'entities',
+    provider: 'onnx',
+    name: { en: 'Tiny' },
+    enabled: true,
+    entities: { kinds: { PER: 'name' }, browser: true },
+    entityFiles: { state: 'installed' }
+  };
+  const show = async (value, onChange = jest.fn()) => {
+    render(
+      <MemoryRouter>
+        <GuardrailForm value={value} onChange={onChange} isNew={false} choices={choices} />
+      </MemoryRouter>
+    );
+    await flush();
+    return onChange;
+  };
+  const checkbox = () =>
+    screen.getByRole('checkbox', { name: 'Also find names and addresses in the browser' });
+
+  beforeEach(() => {
+    mockFlags = { guardrailBrowserModel: true };
+    fetchEntityModels.mockResolvedValue([tiny]);
+  });
+  afterEach(() => {
+    mockFlags = {};
+  });
+
+  test('a guardrail with only an entity model uses it as soon as the browser check is on', async () => {
+    const onChange = await show({ ...names, browser: undefined });
+    fireEvent.click(
+      within(screen.getByTestId('guardrail-section-browser')).getByLabelText('Active')
+    );
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ browser: { enabled: true, mode: 'active', model: true } })
+    );
+  });
+
+  test('says which model browsers use, and cannot be taken from a guardrail without patterns', async () => {
+    await show(names);
+    expect(checkbox()).toBeChecked();
+    expect(checkbox()).toBeDisabled();
+    expect(screen.getByTestId('guardrail-browser-model-state')).toHaveTextContent(
+      'Browsers use Tiny.'
+    );
+    // No word lists or patterns to read.
+    expect(screen.queryByTestId('guardrail-browser-exposed')).not.toBeInTheDocument();
+  });
+
+  test('says what is missing: the feature, or a model offered to browsers', async () => {
+    mockFlags = {};
+    await show(names);
+    expect(screen.getByTestId('guardrail-browser-model-state')).toHaveTextContent(
+      'the feature "Find names in the browser" is off'
+    );
+    cleanup();
+    mockFlags = { guardrailBrowserModel: true };
+    fetchEntityModels.mockResolvedValue([{ ...tiny, entities: { kinds: { PER: 'name' } } }]);
+    await show(names);
+    expect(screen.getByTestId('guardrail-browser-model-state')).toHaveTextContent(
+      'no installed entity model is offered to browsers'
+    );
+  });
+
+  test('a model browsers never get is not named', async () => {
+    fetchEntityModels.mockResolvedValue([
+      { ...tiny, id: 'a', provider: 'ner-service' },
+      { ...tiny, id: 'b', entityFiles: { state: 'installed', bytes: 50_000_000 } },
+      { ...tiny, id: 'c', entities: { ...tiny.entities, kinds: { DOB: 'dateOfBirth' } } }
+    ]);
+    await show(names);
+    expect(screen.getByTestId('guardrail-browser-model-state')).toHaveTextContent(
+      'no installed entity model is offered to browsers'
+    );
+  });
+
+  test('says when the models could not be loaded, and tries again', async () => {
+    fetchEntityModels.mockRejectedValue(new Error('offline'));
+    await show(names);
+    const state = await screen.findByTestId('guardrail-browser-model-state');
+    expect(state).toHaveTextContent('Could not check which model browsers use.');
+    fetchEntityModels.mockResolvedValue([tiny]);
+    fireEvent.click(within(state).getByRole('button', { name: 'Retry' }));
+    await flush();
+    expect(screen.getByTestId('guardrail-browser-model-state')).toHaveTextContent(
+      'Browsers use Tiny.'
+    );
+  });
+
+  test('warns that names are checked only in browsers when the server has no entity model', async () => {
+    const onChange = await show(personal);
+    expect(checkbox()).not.toBeChecked();
+    fireEvent.click(checkbox());
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ browser: { enabled: true, mode: 'test', model: true } })
+    );
+    cleanup();
+    await show({ ...personal, browser: { ...personal.browser, model: true } });
+    expect(screen.getByTestId('guardrail-browser-model-only')).toBeInTheDocument();
   });
 });
 

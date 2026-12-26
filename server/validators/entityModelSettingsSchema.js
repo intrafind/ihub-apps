@@ -38,6 +38,8 @@ export const entityModelSettingsSchema = z
     maxTokens: z.number().int().min(16).max(4096).optional(),
     /** The longest piece of text sent to the service at once (`ner-service`). */
     maxChars: z.number().int().min(200).max(100_000).optional(),
+    /** Browsers may load and run the model too (`onnx`, #4437); see `browserModel.js`. */
+    browser: z.boolean().optional(),
     /** Languages the model was measured on. */
     languages: z
       .array(z.string().regex(/^[a-z]{2}$/u))

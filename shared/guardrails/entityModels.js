@@ -21,3 +21,6 @@ export const ENTITY_MODEL_FILES = Object.freeze([
   'tokenizer_config.json',
   'model.onnx'
 ]);
+
+/** The most bytes all files of a model may have to be sent to browsers (#4437). */
+export const MAX_BROWSER_MODEL_BYTES = 40 * 1000 * 1000;

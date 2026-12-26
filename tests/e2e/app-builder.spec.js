@@ -1210,7 +1210,10 @@ test.describe('Without a model', () => {
       for (const model of STUB_MODELS) {
         try {
           const response = await adminApi.post(`/api/admin/models/${model}/_toggle`, {
-            data: { enabled }
+            data: { enabled },
+            // The kept connection sits idle for about five seconds in between, which is when
+            // the server closes it: a request sent at that moment ends in ECONNRESET.
+            maxRetries: 2
           });
           if (!response.ok())
             failures.push(`${model}: ${response.status()} ${await response.text()}`);

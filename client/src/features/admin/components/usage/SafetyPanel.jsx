@@ -399,6 +399,10 @@ export default function SafetyPanel({ state }) {
     ['people', t('admin.usage.safety.kpi.people', 'People')]
   ];
 
+  // Whether the entity model of the browser check ran (#4437).
+  const browserModel = browser?.model || {};
+  const browserModelReports = Object.values(browserModel).reduce((sum, count) => sum + count, 0);
+
   const guardrailHeaders = [
     t('admin.usage.safety.col.guardrail', 'Guardrail'),
     t('admin.usage.safety.kpi.events', 'Events'),
@@ -607,7 +611,7 @@ export default function SafetyPanel({ state }) {
         />
       </Panel>
 
-      {browser && browser.wouldWarn + browser.masked + browser.edited > 0 && (
+      {browser && browser.wouldWarn + browser.masked + browser.edited + browserModelReports > 0 && (
         <Panel
           title={t('admin.usage.safety.browser.title', 'Browser check')}
           subtitle={t(
@@ -630,6 +634,20 @@ export default function SafetyPanel({ state }) {
               />
             ))}
           </div>
+          {browserModelReports > 0 && (
+            <p className="mt-4 text-sm text-fg-muted" data-testid="safety-browser-model">
+              {t(
+                'admin.usage.safety.browser.model',
+                'Entity model in the browser: loaded {{loaded}} times, failed {{failed}} times, skipped {{skipped}} times. {{late}} messages were sent before it had read them.',
+                {
+                  loaded: formatNumber(browserModel.loaded || 0, lang),
+                  failed: formatNumber(browserModel.failed || 0, lang),
+                  skipped: formatNumber(browserModel.skipped || 0, lang),
+                  late: formatNumber(browserModel.late || 0, lang)
+                }
+              )}
+            </p>
+          )}
         </Panel>
       )}
 

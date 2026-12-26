@@ -17,6 +17,8 @@
 import crypto from 'node:crypto';
 import { mayOverride, resolveApplicable } from './guardrailConfig.js';
 import { guardrailMessage } from './contentGuardrails.js';
+import { browserModelForClient } from './browserModel.js';
+import { DEFAULT_BROWSER_ENTITY_KINDS } from '../../../shared/guardrails/kinds.js';
 
 /** The detector fields the browser runs; nothing else of a detector is sent. */
 function browserDetector(detector) {
@@ -66,6 +68,21 @@ function choicesOf(guardrail, user) {
 }
 
 /**
+ * What the model in the browser looks for in a guardrail (#4437): those of the
+ * kinds of its entity model on the server that browsers find, at its
+ * confidence, else names and addresses. `null` when the guardrail does not use the browser's model, or
+ * the model finds none of them.
+ */
+function entitiesOf(guardrail, browserModel) {
+  if (!browserModel || guardrail.browser.model !== true) return null;
+  const server = guardrail.detectors.find(detector => detector.type === 'entities');
+  const wanted = server ? server.kinds || browserModel.kinds : DEFAULT_BROWSER_ENTITY_KINDS;
+  const kinds = wanted.filter(kind => browserModel.kinds.includes(kind));
+  if (kinds.length === 0) return null;
+  return { kinds, ...(server?.minScore !== undefined ? { minScore: server.minScore } : {}) };
+}
+
+/**
  * The browser config of one person, app and model.
  *
  * @param {Object} params
@@ -74,14 +91,17 @@ function choicesOf(guardrail, user) {
  * @param {string|null} [params.modelId]
  * @param {string|null} [params.language]
  * @param {Object[]} [params.guardrails] - Compiled guardrails (tests)
- * @returns {{guardrails: Object[], etag: string}}
+ * @param {Object|null} [params.browserModel] - From `getBrowserModel`
+ * @returns {{guardrails: Object[], browserModel: Object|null, etag: string}} `browserModel` only
+ *   when one of the guardrails uses it
  */
 export function buildClientConfig({
   user,
   appId = null,
   modelId = null,
   language = null,
-  guardrails
+  guardrails,
+  browserModel = null
 }) {
   const items = [];
   for (const guardrail of resolveApplicable({
@@ -95,7 +115,8 @@ export function buildClientConfig({
     // The browser sees what the person types: nothing else of the request.
     if (!guardrail.scope.includes('userMessage')) continue;
     const detectors = guardrail.detectors.map(browserDetector).filter(Boolean);
-    if (detectors.length === 0) continue;
+    const entities = entitiesOf(guardrail, browserModel);
+    if (detectors.length === 0 && !entities) continue;
     items.push({
       id: guardrail.id,
       name: nameOf(guardrail, language),
@@ -104,9 +125,14 @@ export function buildClientConfig({
       action: guardrail.action,
       choices: choicesOf(guardrail, user),
       ...(guardrail.override?.reasonRequired ? { reasonRequired: true } : {}),
-      detectors
+      detectors,
+      ...(entities ? { entities } : {})
     });
   }
-  const etag = crypto.createHash('sha256').update(JSON.stringify(items)).digest('base64url');
-  return { guardrails: items, etag: `"${etag.slice(0, 27)}"` };
+  const model = items.some(item => item.entities) ? browserModelForClient(browserModel) : null;
+  const etag = crypto
+    .createHash('sha256')
+    .update(JSON.stringify([items, model]))
+    .digest('base64url');
+  return { guardrails: items, browserModel: model, etag: `"${etag.slice(0, 27)}"` };
 }

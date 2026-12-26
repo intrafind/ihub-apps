@@ -66,8 +66,8 @@
         "de": "Autorisierung (optional)"
       },
       "description": {
-        "en": "The access service accepts every request in its default setup. When your service needs a sign-in, pick a credential of type secret: it is sent as \"Authorization: Bearer <secret>\"; a secret that starts with \"Basic \" is sent as it is.",
-        "de": "Der Access-Service nimmt in seiner Standardeinrichtung jede Anfrage an. Verlangt Ihr Dienst eine Anmeldung, einen Zugangsdaten-Eintrag vom Typ Secret wählen: Er wird als „Authorization: Bearer <Secret>“ gesendet; ein Secret, das mit „Basic “ beginnt, unverändert."
+        "en": "The access service accepts every request in its default setup. When your service needs a sign-in, pick a credential of type secret: the service URL must then start with https://. It is sent as \"Authorization: Bearer <secret>\"; a secret that starts with \"Basic \" is sent as it is.",
+        "de": "Der Access-Service nimmt in seiner Standardeinrichtung jede Anfrage an. Verlangt Ihr Dienst eine Anmeldung, einen Zugangsdaten-Eintrag vom Typ Secret wählen; die Service-URL muss dann mit https:// beginnen. Er wird als „Authorization: Bearer <Secret>“ gesendet; ein Secret, das mit „Basic “ beginnt, unverändert."
       }
     },
     {
@@ -84,6 +84,22 @@
       "default": 60000,
       "min": 5000,
       "max": 600000,
+      "advanced": true
+    },
+    {
+      "key": "maxParallel",
+      "type": "number",
+      "title": {
+        "en": "Conversions at the same time",
+        "de": "Gleichzeitige Umwandlungen"
+      },
+      "description": {
+        "en": "How many files iHub has converted at once. More files wait up to 30 seconds for their turn. Each running conversion needs memory in iHub and in the service.",
+        "de": "Wie viele Dateien iHub gleichzeitig umwandeln lässt. Weitere Dateien warten bis zu 30 Sekunden. Jede laufende Umwandlung braucht Speicher in iHub und im Dienst."
+      },
+      "default": 4,
+      "min": 1,
+      "max": 50,
       "advanced": true
     }
   ],

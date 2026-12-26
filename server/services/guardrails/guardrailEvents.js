@@ -49,6 +49,7 @@ export const GUARDRAIL_EVENT_TYPES = Object.freeze([
   'masked_in_browser',
   'edited',
   'browser_would_warn',
+  'browser_model',
   // A model check that ran and allowed the text (#4435): only the Safety tab's
   // model check panel counts it, as the base of its flag rate.
   'checked'

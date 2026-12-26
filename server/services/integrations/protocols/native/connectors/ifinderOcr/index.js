@@ -236,7 +236,7 @@ function hintsFor(error) {
   if (!status) {
     return [
       'Check that the service runs and that iHub reaches its host and port (9618 by default)',
-      'A service with a certificate from a private CA needs its host on ssl.domainWhitelist'
+      'For a certificate from a private CA, add the CA to the certificate store of the iHub server'
     ];
   }
   return [];

@@ -232,7 +232,7 @@ export default function ArtifactViewerHost({
 
   // A stored Word file or presentation as PDF, where the server can convert it.
   const { platformConfig } = usePlatformConfig();
-  const getPdf = (platformConfig?.pdfPreview?.enabled && files?.artifacts?.fetchPdf) || null;
+  const getPdf = files?.artifacts?.fetchPdf || null;
   const officePdf = Boolean(getPdf);
   const collected = useMemo(
     () => collectOpenableArtifacts(messages, { officePdf }),

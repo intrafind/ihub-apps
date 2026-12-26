@@ -512,7 +512,8 @@ WebP or SVG are drawn (up to 4 MB each); other formats, such as EMF, and freely 
 are left out. A template that cannot be read leaves iHub's own layout. The model's text is only ever
 shown as text, and pictures only as the inline `data:image/…` URIs the PowerPoint builder
 takes. A file without a slide plan (uploaded, made from a script, or made before the plan was
-kept) says that it can only be downloaded.
+kept) opens as PDF when a [PDF conversion service](pdf-preview.md) is connected. Without one, it says
+that it can only be downloaded.
 
 Code: `client/src/features/slides/` (`readDeck.js` reads the plan and the theme,
 `readTemplateLook.js` the template's look, `TemplateLayer.jsx` draws it, `SlideView.jsx` a slide, `SlideChart.jsx` its chart, `SlideDeck.jsx` the list and the
@@ -565,7 +566,7 @@ requested on the viewer's container, never inside the frame, so the frame has no
 ### Not included yet
 
 Versions of an artifact, revising it in place, a diff between versions, share links pinned to
-a version, Word and Excel previews, editing slides in the browser, and an admin setting to turn the pane or its auto-open off. These
+a version, Excel previews, editing slides in the browser, and an admin setting to turn the pane or its auto-open off. These
 are Phase 2 of the concept.
 
 Code: `client/src/features/workspace/` (pane, divider, header, selection chip, composer dock,

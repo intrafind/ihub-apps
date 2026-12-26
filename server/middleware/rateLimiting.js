@@ -711,6 +711,36 @@ export function createGuardrailBrowserEventsLimiter(config = {}) {
 }
 
 /**
+ * The files of the browser's entity model (#4437): a page loads four of them
+ * once and keeps them, so this allows 60 first loads a minute, also for
+ * anonymous visitors who share an address.
+ */
+const GUARDRAIL_MODEL_FILES_RATE_LIMIT = Object.freeze({ limit: 240, windowMs: 60 * 1000 });
+
+/**
+ * The limiter of `GET /api/guardrails/browser-model/files/…`, counted as
+ * {@link createGuardrailBrowserEventsLimiter} does.
+ *
+ * @param {{limit?: number, windowMs?: number}} [config] - Overrides for tests.
+ * @returns {Function} Express rate limiter middleware
+ */
+export function createGuardrailModelFilesLimiter(config = {}) {
+  const settings = { ...GUARDRAIL_MODEL_FILES_RATE_LIMIT, ...config };
+  return createRateLimiter(
+    {
+      ...settings,
+      message: 'Too many downloads',
+      skipSuccessfulRequests: false,
+      skipFailedRequests: false
+    },
+    {},
+    'guardrail model files',
+    undefined,
+    { shared: true, keyGenerator: userKeyOptions(settings).keyGenerator }
+  );
+}
+
+/**
  * The limiter of the sign-in for iHub in a frame of another site: the popup page and the two code
  * endpoints. The route file mounts it itself, one instance for all three, so they spend one
  * budget per address, counted across cluster workers. Limit and window are code defaults

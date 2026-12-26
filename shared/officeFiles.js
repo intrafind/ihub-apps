@@ -46,5 +46,7 @@ export function officeMediaTypeOf(file) {
   if (declared === 'text/rtf') return 'application/rtf';
   if (declared && declared !== 'application/octet-stream') return null;
   const extension = /\.([a-z]+)$/i.exec(String(file?.name || ''))?.[1].toLowerCase();
-  return (extension && MEDIA_TYPE_BY_EXTENSION[extension]) || null;
+  return extension && Object.hasOwn(MEDIA_TYPE_BY_EXTENSION, extension)
+    ? MEDIA_TYPE_BY_EXTENSION[extension]
+    : null;
 }

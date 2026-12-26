@@ -728,6 +728,14 @@ iHub product counters & gauges:
   that the message was then sent or changed) and `guardrail.action`
   (the guardrail's action; `observe` for test mode). Kinds and counts go to the guardrail events,
   never text
+- `ihub.guardrail.browser.model.reports` - counter of what became of the entity model of the browser
+  check, as browsers report it, by `guardrail.browser_model_outcome` (`loaded`, `failed`, `skipped`,
+  or `late`: a message was sent before the model had read it) and `guardrail.browser_model_reason`
+  (`none`, `unsupported`, `device`, `save_data`, `network`, `integrity`: a file with another
+  SHA-256, `runtime`). A rising rate of `failed` means names are no longer found while typing; many
+  `late` mean the model loads or reads too slowly for your devices
+- `ihub.guardrail.browser.model.load_duration` - histogram (seconds) of the time a browser took to
+  load that model, download included
 - `ihub.guardrail_eval.runs` + `ihub.guardrail_eval.duration` - counter and histogram (seconds) of
   the guardrail evaluation runs an admin started (**Admin → Platform → Guardrails → Evaluation**), by
   `guardrail_eval.outcome` (`done`, `failed`, `cancelled`, `interrupted`: the worker stopped while
@@ -866,6 +874,12 @@ iHub product counters & gauges:
   `eml`, `msg`, `text`). It is the time of the extraction itself, failures included:
   measured in the extraction thread (not counting the wait for it). A file stopped at the time budget is
   recorded with the budget under `format="unknown"`
+- `ihub.pdf_conversion.queued` - up-down counter of the [PDF conversions](pdf-preview.md) that wait
+  for their turn, per process (sum across workers)
+- `ihub.pdf_conversion.wait.duration` - histogram (seconds) of that wait, by
+  `ihub.pdf_conversion.wait_outcome`: `started`, `refused` (no place in time, or too many files
+  waited) or `cancelled` (the user left the file). Many `refused` mean that **Conversions at the
+  same time** is too low for the demand
 - `ihub.extraction.queue.duration` - histogram (seconds) of the time a file waited for a
   free extraction thread; rising values mean a server process gets more files than one thread reads; add `WORKERS`
 - `ihub.stream.outcome` - streaming chat outcomes (`completed`, `aborted`, `error`)

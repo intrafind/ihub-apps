@@ -13,8 +13,9 @@
  *
  * @module services/integrations/protocols/native/connectors/support/fileService
  */
+import net from 'node:net';
 import credentialService from '../../../../../CredentialService.js';
-import { isSsrfTrustedHost } from '../../../../../../utils/httpConfig.js';
+import { describeProxyRouting, isSsrfTrustedHost } from '../../../../../../utils/httpConfig.js';
 import { assertPublicTarget, createPinnedLookup } from '../../../../../../utils/ssrfGuard.js';
 import logger from '../../../../../../utils/logger.js';
 
@@ -163,11 +164,23 @@ export async function assertFileServiceAnswer(response, name) {
   }
 }
 
-/** Whether a credential travels in clear text: plain http to a host that is not loopback. */
-function sendsCredentialInClear(baseUrl) {
-  const { protocol, hostname } = new URL(baseUrl);
+/**
+ * Whether a credential would leave this machine in clear text: plain http, unless it goes
+ * straight to a loopback address. A name such as `127.example.com` is no loopback address, and
+ * a request a proxy handles leaves the machine whatever its host is.
+ *
+ * @param {string} url - Of the request; the service URL alone does not decide the proxy when
+ *   `proxy.urlPatterns` names a path.
+ * @returns {boolean}
+ */
+export function sendsCredentialInClear(url) {
+  const { protocol, hostname } = new URL(url);
   if (protocol !== 'http:') return false;
-  return !(hostname === 'localhost' || hostname === '[::1]' || /^127\./.test(hostname));
+  const loopback =
+    hostname === 'localhost' ||
+    hostname === '[::1]' ||
+    (net.isIPv4(hostname) && hostname.startsWith('127.'));
+  return !loopback || describeProxyRouting(url).decision === 'proxied';
 }
 
 /**
@@ -175,8 +188,14 @@ function sendsCredentialInClear(baseUrl) {
  *
  * @param {Object} settings - {@link resolveFileServiceSettings}
  * @param {string} urlHint - What to enter when there is no valid URL.
+ * @param {{refusesClearCredential?: boolean}} [options] - Whether the connector refuses to send a
+ *   credential over plain http: the step then fails instead of warning.
  */
-export function fileServiceSettingsStep(settings, urlHint) {
+export function fileServiceSettingsStep(
+  settings,
+  urlHint,
+  { refusesClearCredential = false } = {}
+) {
   const step = { id: 'service', label: 'Service' };
   if (!settings.baseUrl) {
     return {
@@ -199,8 +218,10 @@ export function fileServiceSettingsStep(settings, urlHint) {
   if (settings.authorization && sendsCredentialInClear(settings.baseUrl)) {
     return {
       ...step,
-      status: 'warn',
-      message: `${settings.baseUrl}: the Authorization header from credential "${settings.ref}" is sent over plain http, so anyone on the network path can read it`,
+      status: refusesClearCredential ? 'fail' : 'warn',
+      message: refusesClearCredential
+        ? `${settings.baseUrl}: credential "${settings.ref}" is not sent over plain http, where anyone on the network path can read it`
+        : `${settings.baseUrl}: the Authorization header from credential "${settings.ref}" is sent over plain http, so anyone on the network path can read it`,
       hints: ['Use an https:// service URL when the service needs a credential']
     };
   }

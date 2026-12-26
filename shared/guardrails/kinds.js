@@ -30,11 +30,16 @@ export const BUILTIN_KINDS = Object.freeze([
 export const ENTITY_KINDS = Object.freeze(['name', 'address', 'organisation', 'dateOfBirth']);
 
 /**
- * Kinds that only the server finds: values of this installation, passages a
- * check service flagged, and what an entity model found (the browser's own
- * model is #4437). The browser check never reports them.
+ * Kinds that only the server finds: values of this installation and passages
+ * a check service flagged. The browser check never reports them.
  */
-export const SERVER_ONLY_KINDS = Object.freeze(['secret', 'flagged', ...ENTITY_KINDS]);
+export const SERVER_ONLY_KINDS = Object.freeze(['secret', 'flagged']);
+
+/**
+ * What the model in the browser looks for (#4437) in a guardrail that has no
+ * entity model on the server to say it.
+ */
+export const DEFAULT_BROWSER_ENTITY_KINDS = Object.freeze(['name', 'address']);
 
 /**
  * Every kind a finding can carry: the built-in patterns, this installation's
@@ -74,7 +79,10 @@ export const DETECTOR_TYPES = Object.freeze([
   'modelCheck'
 ]);
 
-/** Detector types that only run on the server. Never sent to a browser. */
+/**
+ * Detector types that only run on the server. Never sent to a browser: the
+ * browser's own entity model is `browser.model` of the guardrail (#4437).
+ */
 export const SERVER_ONLY_DETECTORS = Object.freeze([
   'secrets',
   'webhook',
