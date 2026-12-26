@@ -5403,6 +5403,10 @@
           "title": "Text recognition",
           "description": "OCR services that read uploaded images and scanned PDF pages; pick one under Chat history → Text recognition."
         },
+        "pdfConversion": {
+          "title": "PDF conversion",
+          "description": "A service that turns Word files and presentations into PDF for the preview."
+        },
         "mcp": {
           "title": "MCP servers",
           "description": "Model Context Protocol servers; their tools are the actions."
@@ -16757,6 +16761,8 @@
     "zipTooLarge": "The files are too large for one ZIP archive. Select fewer files.",
     "zipFailed": "The ZIP archive could not be created. Please try again.",
     "shareNotStored": "This file is still being saved to the chat. Try again in a moment.",
+    "pdfPreviewLoading": "Creating the PDF preview…",
+    "pdfPreviewFailed": "The PDF preview could not be created. Download the file to open it.",
     "previewLoading": "Loading preview…",
     "previewFailed": "The preview could not be loaded.",
     "previewTruncated": "Showing the first {{size}}. Download the file to see all of it.",
@@ -16819,6 +16825,7 @@
     "openInDrawer": "Open {{name}} in the Files panel",
     "fileGone": "This file is no longer in the chat.",
     "emptyBody": "(no text)",
+    "pdfPreviewFailed": "The PDF preview could not be created.",
     "textPreviewNote": "Showing the text the assistant reads from this file.",
     "originalDiscarded": "The original file is no longer stored; only its text is kept. You can download the text instead.",
     "deleteFailed": "The file could not be deleted. Please try again.",
@@ -17429,6 +17436,8 @@
     "USER_WORKFLOW_CAPABILITY_DENIED": "A step uses something that is not available here.",
     "USER_WORKFLOW_ACCESS_CHANGED": "Your access to this workflow changed. Reload the page.",
     "WORKFLOW_DRAFT_INVALID_ANSWER": "The assistant could not turn the description into steps. Try again or describe it differently.",
+    "PDF_CONVERSION_UNAVAILABLE": "The PDF preview is not available. An administrator needs to set up a PDF conversion service.",
+    "PDF_CONVERSION_FAILED": "The file could not be converted to PDF.",
     "OCR_UNAVAILABLE": "Text recognition is not available. An administrator needs to set up a text recognition model or OCR integration.",
     "OCR_FAILED": "The text could not be recognized. Try again later.",
     "OCR_NO_TEXT": "No text was found in the image or the scanned pages.",

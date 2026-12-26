@@ -235,6 +235,21 @@ function iFinderSigningKeyFact(values) {
   return secretFact('signingKey', label('privateKey', 'Private key'), values.privateKeyRef);
 }
 
+/** A service iHub sends files to: its URL, and whether a credential is set. */
+const fileServiceFacts = (item, context) => [
+  fieldFact(item, 'serviceUrl', 'serviceUrl', label('serviceUrl', 'Service URL'), {
+    mono: true,
+    context
+  }),
+  hasValue(item.values?.authorizationRef)
+    ? secretFact(
+        'authorization',
+        label('authorization', 'Authorization'),
+        item.values.authorizationRef
+      )
+    : null
+];
+
 /**
  * Fact builders per definition id: `(item, context) => Array<InstallationFact|null>`.
  * Order matters: the first `limit` non-null facts are shown.
@@ -405,19 +420,8 @@ const FACTS_BY_DEFINITION = {
         )
       : null
   ],
-  'com.intrafind/ifinder-ocr': (item, context) => [
-    fieldFact(item, 'serviceUrl', 'serviceUrl', label('serviceUrl', 'Service URL'), {
-      mono: true,
-      context
-    }),
-    hasValue(item.values?.authorizationRef)
-      ? secretFact(
-          'authorization',
-          label('authorization', 'Authorization'),
-          item.values.authorizationRef
-        )
-      : null
-  ],
+  'com.intrafind/ifinder-ocr': fileServiceFacts,
+  'com.intrafind/pdf-conversion': fileServiceFacts,
   'com.intrafind/office365': (item, context) => [
     fieldFact(item, 'tenantId', 'tenantId', label('tenantId', 'Tenant ID'), {
       mono: true,

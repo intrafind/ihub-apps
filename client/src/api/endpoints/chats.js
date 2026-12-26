@@ -3,7 +3,7 @@
 
 import { apiClient } from '../client';
 import { handleApiResponse } from '../utils/requestHandler';
-import { createFileApi } from '../utils/fileApi';
+import { createFileApi, PDF_REQUEST } from '../utils/fileApi';
 
 /**
  * Durable chats (`/api/chats/*`) — list, open, rename and erase the chats the
@@ -93,6 +93,26 @@ export const fetchChatArtifact = async (chatId, artifactId) => {
   const response = await apiClient.get(
     `/chats/${encodeURIComponent(chatId)}/artifacts/${encodeURIComponent(artifactId)}`,
     { responseType: 'blob' }
+  );
+  return response.data;
+};
+
+/**
+ * A Word file or presentation a turn produced, as PDF. Rejects when the server cannot convert it.
+ *
+ * @param {string} chatId - Chat the artifact belongs to.
+ * @param {string} artifactId - Artifact id from a message descriptor.
+ * @param {{ signal?: AbortSignal }} [options]
+ * @returns {Promise<Blob>}
+ */
+export const fetchChatArtifactPdf = async (chatId, artifactId, { signal } = {}) => {
+  if (!chatId || !artifactId) {
+    throw new Error('Missing required parameters');
+  }
+
+  const response = await apiClient.get(
+    `/chats/${encodeURIComponent(chatId)}/artifacts/${encodeURIComponent(artifactId)}`,
+    { ...PDF_REQUEST, signal }
   );
   return response.data;
 };
@@ -371,6 +391,9 @@ export const fetchChatFileText = (chatId, fileId) => chatFiles.text(chatId, file
 
 /** The original binary of an uploaded file (rejects with 410 once it was discarded). */
 export const fetchChatFileBlob = (chatId, fileId) => chatFiles.blob(chatId, fileId);
+
+/** An uploaded Word file or presentation as PDF. */
+export const fetchChatFilePdf = (chatId, fileId, options) => chatFiles.pdf(chatId, fileId, options);
 
 /** Delete an uploaded file; `onlyOriginal` drops just its binary and keeps the text. */
 export const deleteChatFile = (chatId, fileId, options) =>

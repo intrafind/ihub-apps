@@ -5,6 +5,16 @@ import { apiClient } from '../client';
 import { handleApiResponse } from './requestHandler';
 
 /**
+ * The request options of a file as PDF. The server ends a conversion that takes too long,
+ * so the client's shorter default does not apply.
+ */
+export const PDF_REQUEST = Object.freeze({
+  params: { format: 'pdf' },
+  responseType: 'blob',
+  timeout: 0
+});
+
+/**
  * The file endpoints a chat, a scheduled task and a share all have in the same
  * shape: `<prefix>/:id/files[/:fileId]`.
  *
@@ -98,6 +108,17 @@ export function createFileApi(prefix, requestOptions = {}) {
       const response = await apiClient.get(fileOf(id, fileId), {
         ...requestOptions,
         responseType: 'blob'
+      });
+      return response.data;
+    },
+
+    /** A Word file or presentation as PDF (`platformConfig.pdfPreview.enabled`). */
+    async pdf(id, fileId, { signal } = {}) {
+      need(id, fileId);
+      const response = await apiClient.get(fileOf(id, fileId), {
+        ...requestOptions,
+        ...PDF_REQUEST,
+        signal
       });
       return response.data;
     },

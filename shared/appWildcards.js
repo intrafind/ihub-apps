@@ -46,7 +46,7 @@ export const ALL_INTEGRATIONS_OPTIONS = Object.freeze([
 ]);
 
 /** Installation types that `"*"` never covers (they have panels of their own). */
-const UNCOVERED_TYPES = new Set(['web-search', 'storage', 'ocr']);
+const UNCOVERED_TYPES = new Set(['web-search', 'storage', 'ocr', 'pdf-conversion']);
 
 /** Installation ids that `"*"` never covers: iAssistant is reached through the model. */
 const UNCOVERED_INSTANCE_IDS = new Set(['iassistant']);

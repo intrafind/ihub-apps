@@ -5960,6 +5960,10 @@
           "title": "Texterkennung",
           "description": "OCR-Dienste, die hochgeladene Bilder und gescannte PDF-Seiten lesen; die Auswahl erfolgt unter Chatverlauf → Texterkennung."
         },
+        "pdfConversion": {
+          "title": "PDF-Umwandlung",
+          "description": "Ein Dienst, der Word-Dateien und Präsentationen für die Vorschau in PDF umwandelt."
+        },
         "mcp": {
           "title": "MCP-Server",
           "description": "Server des Model Context Protocol; ihre Tools sind die Aktionen."
@@ -16756,6 +16760,8 @@
     "zipTooLarge": "Die Dateien sind zu groß für ein ZIP-Archiv. Bitte weniger Dateien auswählen.",
     "zipFailed": "Das ZIP-Archiv konnte nicht erstellt werden. Bitte versuchen Sie es erneut.",
     "shareNotStored": "Diese Datei wird noch im Chat gespeichert. Bitte versuchen Sie es gleich noch einmal.",
+    "pdfPreviewLoading": "PDF-Vorschau wird erstellt…",
+    "pdfPreviewFailed": "Die PDF-Vorschau konnte nicht erstellt werden. Laden Sie die Datei herunter, um sie zu öffnen.",
     "previewLoading": "Vorschau wird geladen…",
     "previewFailed": "Die Vorschau konnte nicht geladen werden.",
     "previewTruncated": "Angezeigt werden die ersten {{size}}. Laden Sie die Datei herunter, um alles zu sehen.",
@@ -16818,6 +16824,7 @@
     "openInDrawer": "{{name}} im Dateien-Bereich öffnen",
     "fileGone": "Diese Datei ist nicht mehr im Chat.",
     "emptyBody": "(kein Text)",
+    "pdfPreviewFailed": "Die PDF-Vorschau konnte nicht erstellt werden.",
     "textPreviewNote": "Angezeigt wird der Text, den der Assistent aus dieser Datei liest.",
     "originalDiscarded": "Die Originaldatei ist nicht mehr gespeichert; nur ihr Text wird aufbewahrt. Sie können stattdessen den Text herunterladen.",
     "deleteFailed": "Die Datei konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.",
@@ -17428,6 +17435,8 @@
     "USER_WORKFLOW_CAPABILITY_DENIED": "Ein Schritt nutzt etwas, das hier nicht verfügbar ist.",
     "USER_WORKFLOW_ACCESS_CHANGED": "Ihr Zugriff auf diesen Workflow hat sich geändert. Laden Sie die Seite neu.",
     "WORKFLOW_DRAFT_INVALID_ANSWER": "Der Assistent konnte aus der Beschreibung keine Schritte machen. Versuchen Sie es erneut oder beschreiben Sie es anders.",
+    "PDF_CONVERSION_UNAVAILABLE": "Die PDF-Vorschau ist nicht verfügbar. Ein Administrator muss einen Dienst zur PDF-Umwandlung einrichten.",
+    "PDF_CONVERSION_FAILED": "Die Datei konnte nicht in PDF umgewandelt werden.",
     "OCR_UNAVAILABLE": "Die Texterkennung ist nicht verfügbar. Ein Administrator muss ein Texterkennungsmodell oder eine OCR-Integration einrichten.",
     "OCR_FAILED": "Der Text konnte nicht erkannt werden. Versuchen Sie es später erneut.",
     "OCR_NO_TEXT": "Im Bild oder auf den gescannten Seiten wurde kein Text gefunden.",
