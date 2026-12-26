@@ -219,13 +219,14 @@ export async function readFeedbackPage({ limit = 100, cursor = null } = {}) {
 }
 
 /**
- * The latest rating of the answer a run gave, by the same rule as the list
- * (`feedbackKey`): a later rating of the message counts, also one without a run.
+ * The latest rating of the answer a run gave. Only an entry with the id of the run counts:
+ * it is stored for the owner of the run alone, while anybody who sees the answer in a shared
+ * chat can rate the same message.
  *
  * ponytail: reads the whole file for one rating, as the feedback page does.
  *
  * @param {string} runId
- * @returns {Promise<Object|null>} The stored entry; null when the answer was not rated
+ * @returns {Promise<Object|null>} The stored entry; null when the owner did not rate it
  */
 export async function feedbackOfRun(runId) {
   if (!runId) return null;
@@ -240,14 +241,11 @@ export async function feedbackOfRun(runId) {
   } catch {
     return null;
   }
-  const latest = new Map();
   for (const line of content.split('\n').reverse()) {
     if (!line.trim()) continue;
     try {
       const entry = JSON.parse(line);
-      const key = feedbackKey(entry);
-      if (key && !latest.has(key)) latest.set(key, entry);
-      if (entry.runId === runId) return latest.get(key) ?? entry;
+      if (entry.runId === runId) return entry;
     } catch {
       // Skip a malformed line.
     }
