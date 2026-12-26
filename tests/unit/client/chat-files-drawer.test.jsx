@@ -323,7 +323,7 @@ describe('an uploaded Word file', () => {
     const fetchPdf = jest.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(8) }));
     mountDocx({ fetchPdf });
     expect(await screen.findByTestId('pdf-pages')).toHaveTextContent('8 bytes');
-    expect(fetchPdf).toHaveBeenCalledWith('file_word');
+    expect(fetchPdf).toHaveBeenCalledWith('file_word', { signal: expect.any(AbortSignal) });
   });
 
   it('falls back to its text when the conversion fails', async () => {

@@ -432,7 +432,7 @@ A service with the endpoint of iFinder's access service needs no integration of 
 | Result | `{ content }`: the PDF, base64-encoded. Anything that is not a PDF counts as a failure |
 | Errors | throw, or return `{ error: true, status?, message }`. iHub returns `413` as `PAYLOAD_TOO_LARGE`, `415` as `UNSUPPORTED_MEDIA_TYPE`, `429` and `503` as `SERVICE_UNAVAILABLE` (HTTP `503`), a timeout as `TIMEOUT` (HTTP `504`), and anything else as `PDF_CONVERSION_FAILED` (HTTP `502`). The message goes to the admin's test, not to users |
 | Access | runs while the installation is enabled, for every user who may open the file, whatever the groups grant |
-| Parallel calls | iHub does not limit them: the service queues, or refuses with `429` |
+| Parallel calls | four at once for the whole iHub server; more wait up to 30 seconds. An install field **`maxParallel`** (a number) lets admins change the limit |
 
 ## Checklist
 

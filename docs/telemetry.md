@@ -636,6 +636,10 @@ iHub product counters & gauges:
   `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`) and `ihub.retention.rule` (`age`, `count`,
   `temporary`). A chat counts once with everything it takes along; an original file counts
   when its original is discarded and its text kept. Per process: sum across workers
+- `ihub.agents.end_questions` - counter of the questions how the task of an agent ended, asked when
+  its answer did not say it or stood next to `finish_run`, by `ihub.agent.end_state` (`done`, `no_change`, `blocked`,
+  `needs_attention`, `failed`: no usable reply; the end the agent named itself stays, and without one the task counts as done). Per process: sum across
+  workers
 - `ihub.agents.goal.checks` - counter of the goal checks of agent runs that work until done
   (**Admin → Features → Work Until Done**, `goalRuns`), by `ihub.goal.verdict` (`not_met`, `met`,
   `impossible`, `failed`: the check got no usable verdict). Per process: sum across workers
@@ -885,6 +889,12 @@ iHub product counters & gauges:
   `eml`, `msg`, `text`). It is the time of the extraction itself, failures included:
   measured in the extraction thread (not counting the wait for it). A file stopped at the time budget is
   recorded with the budget under `format="unknown"`
+- `ihub.pdf_conversion.queued` - up-down counter of the [PDF conversions](pdf-preview.md) that wait
+  for their turn, per process (sum across workers)
+- `ihub.pdf_conversion.wait.duration` - histogram (seconds) of that wait, by
+  `ihub.pdf_conversion.wait_outcome`: `started`, `refused` (no place in time, or too many files
+  waited) or `cancelled` (the user left the file). Many `refused` mean that **Conversions at the
+  same time** is too low for the demand
 - `ihub.extraction.queue.duration` - histogram (seconds) of the time a file waited for a
   free extraction thread; rising values mean a server process gets more files than one thread reads; add `WORKERS`
 - `ihub.stream.outcome` - streaming chat outcomes (`completed`, `aborted`, `error`)
