@@ -128,8 +128,10 @@ describe('OfficeFilesView', () => {
     expect(lastPanel().files.artifacts.fetchPdf).toBeUndefined();
 
     rerender(view(true));
-    await expect(lastPanel().files.uploaded.fetchPdf('file_1')).resolves.toEqual(['c1', 'file_1']);
-    await expect(lastPanel().files.artifacts.fetchPdf('art_1')).resolves.toEqual(['c1', 'art_1']);
+    const options = { signal: new AbortController().signal };
+    const { uploaded, artifacts } = lastPanel().files;
+    await expect(uploaded.fetchPdf('file_1', options)).resolves.toEqual(['c1', 'file_1', options]);
+    await expect(artifacts.fetchPdf('art_1', options)).resolves.toEqual(['c1', 'art_1', options]);
   });
 
   test('closing the drawer puts the chat back', async () => {

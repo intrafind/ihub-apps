@@ -64,7 +64,9 @@ export default function OfficeFilesView({
       list: () => emptyWhenMissing(fetchChatFiles(chatId)),
       fetchText: fileId => fetchChatFileText(chatId, fileId),
       fetchBlob: fileId => fetchChatFileBlob(chatId, fileId),
-      fetchPdf: officePdf ? fileId => fetchChatFilePdf(chatId, fileId) : undefined,
+      fetchPdf: officePdf
+        ? (fileId, options) => fetchChatFilePdf(chatId, fileId, options)
+        : undefined,
       remove: fileId => deleteChatFile(chatId, fileId)
     }),
     [chatId, officePdf]
@@ -73,7 +75,9 @@ export default function OfficeFilesView({
     () => ({
       list: () => emptyWhenMissing(fetchChatArtifacts(chatId)),
       fetchBlob: artifactId => fetchChatArtifact(chatId, artifactId),
-      fetchPdf: officePdf ? artifactId => fetchChatArtifactPdf(chatId, artifactId) : undefined,
+      fetchPdf: officePdf
+        ? (artifactId, options) => fetchChatArtifactPdf(chatId, artifactId, options)
+        : undefined,
       zip: artifactIds => downloadChatArtifactsZip(chatId, artifactIds)
     }),
     [chatId, officePdf]

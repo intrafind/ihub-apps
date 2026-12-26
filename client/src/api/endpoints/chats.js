@@ -102,16 +102,17 @@ export const fetchChatArtifact = async (chatId, artifactId) => {
  *
  * @param {string} chatId - Chat the artifact belongs to.
  * @param {string} artifactId - Artifact id from a message descriptor.
+ * @param {{ signal?: AbortSignal }} [options]
  * @returns {Promise<Blob>}
  */
-export const fetchChatArtifactPdf = async (chatId, artifactId) => {
+export const fetchChatArtifactPdf = async (chatId, artifactId, { signal } = {}) => {
   if (!chatId || !artifactId) {
     throw new Error('Missing required parameters');
   }
 
   const response = await apiClient.get(
     `/chats/${encodeURIComponent(chatId)}/artifacts/${encodeURIComponent(artifactId)}`,
-    PDF_REQUEST
+    { ...PDF_REQUEST, signal }
   );
   return response.data;
 };
@@ -392,7 +393,7 @@ export const fetchChatFileText = (chatId, fileId) => chatFiles.text(chatId, file
 export const fetchChatFileBlob = (chatId, fileId) => chatFiles.blob(chatId, fileId);
 
 /** An uploaded Word file or presentation as PDF. */
-export const fetchChatFilePdf = (chatId, fileId) => chatFiles.pdf(chatId, fileId);
+export const fetchChatFilePdf = (chatId, fileId, options) => chatFiles.pdf(chatId, fileId, options);
 
 /** Delete an uploaded file; `onlyOriginal` drops just its binary and keeps the text. */
 export const deleteChatFile = (chatId, fileId, options) =>

@@ -85,6 +85,22 @@
       "min": 5000,
       "max": 600000,
       "advanced": true
+    },
+    {
+      "key": "maxParallel",
+      "type": "number",
+      "title": {
+        "en": "Conversions at the same time",
+        "de": "Gleichzeitige Umwandlungen"
+      },
+      "description": {
+        "en": "How many files iHub has converted at once. More files wait up to 30 seconds for their turn. Each running conversion needs memory in iHub and in the service.",
+        "de": "Wie viele Dateien iHub gleichzeitig umwandeln lässt. Weitere Dateien warten bis zu 30 Sekunden. Jede laufende Umwandlung braucht Speicher in iHub und im Dienst."
+      },
+      "default": 4,
+      "min": 1,
+      "max": 50,
+      "advanced": true
     }
   ],
   "capabilities": [],
