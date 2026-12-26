@@ -9648,6 +9648,26 @@
         "node-does-not-start": "Das mitgelieferte Node.js startet auf diesem Server nicht ({{error}}); prüfen Sie die Quarantäne des Virenscanners oder macOS Gatekeeper."
       }
     },
+    "fonts": {
+      "title": "Schriften des Unternehmens",
+      "subtitle": "Eine übersetzte PDF-Datei behält ihre Schrift, wenn die Schrift hier hochgeladen ist. Andere Schriften werden durch eine ähnliche freie ersetzt.",
+      "help": "Dateien vom Typ .ttf oder .otf, eine je Schnitt. Laden Sie nur Schriften hoch, deren Lizenz den Einsatz auf einem Server und in PDF-Dateien erlaubt.",
+      "upload": "Schriften hochladen",
+      "uploaded_one": "{{count}} Schrift hochgeladen.",
+      "uploaded_other": "{{count}} Schriften hochgeladen.",
+      "empty": "Noch keine Schriften. Übersetzte PDF-Dateien verwenden ähnliche freie Schriften.",
+      "missing": "Nicht hochgeladen: {{styles}}. Dort wird eine freie Schrift verwendet.",
+      "styles": {
+        "regular": "normal",
+        "bold": "fett",
+        "italic": "kursiv",
+        "boldItalic": "fett kursiv"
+      },
+      "deleteNamed": "{{name}} löschen",
+      "deleteTitle": "Schrift löschen",
+      "deleteConfirm": "„{{name}}“ löschen? Neue Übersetzungen verwenden dann eine ähnliche freie Schrift. Fertige Dateien behalten sie.",
+      "deleted": "„{{name}}“ gelöscht."
+    },
     "documentTemplates": {
       "edit": {
         "fixErrors": "Bitte zuerst die markierten Felder korrigieren.",

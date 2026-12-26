@@ -27,7 +27,7 @@ import { plainText } from '../../../../shared/documentTranslation/markers.js';
 import { TranslationError } from '../errors.js';
 import { markText, piecesFor, splitAtReserved } from './markedText.js';
 import { openStates, outlineOf, withoutTexts } from './pdfContent.js';
-import { bytesOf, fontMaker, shape } from './pdfFonts.js';
+import { bytesOf, fontMaker, shape, useOwnFonts } from './pdfFonts.js';
 import { layOut, NOTICEABLE, styleOf } from './pdfLayout.js';
 import { readPages } from './pdfPages.js';
 import { boxAlong, paragraphsOf } from './pdfParagraphs.js';
@@ -35,6 +35,8 @@ import { roomFinder } from './pdfRoom.js';
 
 const isLink = () => false;
 const DEEPEST = 8;
+/** Fonts of a file that are looked up among the uploaded ones. */
+const MOST_FONTS = 300;
 const name = value => PDFName.of(value);
 
 async function openPdf(bytes) {
@@ -301,11 +303,15 @@ async function textsOf(bytes, onPage) {
  */
 export async function readPdf(bytes) {
   const segments = [];
+  const fonts = new Set();
   const { bookmarks, leftOut, total } = await openTexts(bytes, ({ page, pageBox, texts }) => {
     const rotation = page.getRotation().angle;
     for (const { id, part, paragraph, read } of texts) {
       const box = partOfPage(paragraph, pageBox, rotation);
       segments.push({ id, part, kind: 'text', source: read.source, box });
+      for (const { letters } of paragraph.lines) {
+        for (const { text } of letters) if (fonts.size < MOST_FONTS) fonts.add(text.font.name);
+      }
     }
   });
   for (const { id, part, read } of bookmarks) {
@@ -315,7 +321,7 @@ export async function readPdf(bytes) {
     (sum, { source }) => sum + (plainText(source).match(/\S+/g)?.length || 0),
     0
   );
-  return { segments, parts: total, words, leftOut };
+  return { segments, parts: total, words, leftOut, fonts: [...fonts] };
 }
 
 /** The fonts of the new text, each put into the file once. */
@@ -504,10 +510,11 @@ function sharedTexts(pages) {
  *
  * @param {Buffer|Uint8Array} bytes - The same file `readPdf` read.
  * @param {Map<number, string>} translations - By segment id.
- * @param {{ language?: string }} [options]
+ * @param {{ language?: string, fonts?: Object[] }} [options] - `fonts` are the uploaded ones.
  * @returns {Promise<{ buffer: Buffer, findings: Array<{ code: string, part: number, id: number }> }>}
  */
-export async function buildPdf(bytes, translations, { language } = {}) {
+export async function buildPdf(bytes, translations, { language, fonts: own = [] } = {}) {
+  useOwnFonts(own);
   const pages = [];
   const { doc, bookmarks } = await openTexts(bytes, page => pages.push(page));
   const findings = [];

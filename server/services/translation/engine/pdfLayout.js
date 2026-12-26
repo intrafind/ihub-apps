@@ -9,7 +9,7 @@
  *
  * @module services/translation/engine/pdfLayout
  */
-import { familyFor, shape, widthOf } from './pdfFonts.js';
+import { familyFor, ownFontFor, shape, widthOf } from './pdfFonts.js';
 
 /** How much smaller a text may get, step by step. */
 const STEPS = [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7];
@@ -22,10 +22,13 @@ const NOT_SET =
   /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Thai}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Khmer}\p{Script=Lao}]/u;
 
 export function styleOf({ text, isRaised, size, line }) {
+  const { isBold } = text;
+  const { name, isItalic } = text.font;
   return {
     family: familyFor(text.font),
-    isBold: text.isBold,
-    isItalic: text.font.isItalic,
+    own: ownFontFor({ name, isBold, isItalic }),
+    isBold,
+    isItalic,
     color: text.color,
     alpha: text.alpha,
     rise: isRaised ? isRaised * 0.33 : 0,

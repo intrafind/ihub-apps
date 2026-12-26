@@ -175,7 +175,8 @@ The check shows both pages beside each other. It needs no service that converts 
 - **Longer texts** first take the free room beside and below them. Then the letters get smaller, down to 70 %. Places with
   clearly smaller letters, or with text that still does not fit, are listed.
 - **Fonts.** The translation uses free fonts with the same widths as Arial, Times New Roman, Calibri, Cambria, Georgia
-  and Courier New. Open Sans and Roboto stay the same. Other fonts are replaced by the nearest one.
+  and Courier New. Open Sans and Roboto stay the same. Other fonts are replaced by the nearest one, unless you
+  [upload them](#upload-the-fonts-of-your-company).
 - **Languages.** iHub writes PDF files only in languages with Latin, Greek or Cyrillic letters. Other languages are not offered.
 - **What stays in the original language:** scanned pages, texts inside pictures, comments and form fields. The result
   page names them.
@@ -183,6 +184,24 @@ The check shows both pages beside each other. It needs no service that converts 
   publish a translated PDF where accessible files are required.
 
 **Not accepted:** PDF files with a password or a protection against changes, and files that have only scanned pages.
+
+### Upload the Fonts of Your Company
+
+A translated PDF file keeps the font of your company when you upload that font.
+
+1. Open **Admin → Document templates**. The section **Company fonts** is there when PDF translation is switched on.
+2. Select **Upload fonts** and choose the files: `.ttf` or `.otf`, one for each style, up to 20 MB each and 100 in total.
+3. Look at the list. It names the usual styles that are not uploaded. A free font is used for them.
+
+![The section Company fonts with an uploaded font, two of its styles, and the note which styles are not there](assets/screenshots/company-fonts.png)
+
+- iHub finds the font by the name inside the PDF file. A letter that the font does not have is written in a free font.
+- **Check the licence.** It must allow the font on a server and inside PDF files. iHub refuses a font file that says it must
+  not go into documents. It cannot check your contract.
+- **Not accepted:** web fonts (`.woff`, `.woff2`), font collections (`.ttc`) and variable fonts. Ask for the single styles.
+- **Where they are kept:** with the other stored files, on disk or [in S3](stored-files.md), encrypted when that is switched
+  on. When you move to S3 later, copy the stored files as described there.
+- After you delete a font, new translations use a free font. Finished files stay as they are.
 
 ## Settings of the App
 

@@ -313,6 +313,9 @@ engine is `engine/pdfAdapter.js`.
 - **Longer text** takes free room first, then gets smaller in steps down to 70 %. Below 90 % it is named.
 - **Fonts** are Arimo, Tinos, Carlito, Caladea, Gelasio and Cousine, free and with the usual widths, and Open
   Sans and Roboto. They are embedded.
+- **Fonts of the company** can be uploaded (`server/services/documents/fonts/`, `/api/admin/fonts`). The files
+  are blobs of the shared storage, so S3 and encryption apply. A font is found by its name in the PDF. A style
+  that is not uploaded stays with the free font, so bold text stays bold.
 - **The check** draws the two PDF files directly, and needs no service that converts files.
 - **Removed:** the tags for screen readers, which would describe the old text, and signatures.
 

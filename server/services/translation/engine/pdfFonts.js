@@ -10,12 +10,15 @@
  * Calibri, Cousine for Courier New, Caladea for Cambria, Gelasio for Georgia.
  * Open Sans and Roboto are free themselves. DejaVu has what these do not have.
  *
+ * A font an admin uploaded comes before all of these where the file names it.
+ *
  * @module services/translation/engine/pdfFonts
  */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import * as fontkit from 'fontkit';
+import { findFont } from '../../documents/fonts/fontNames.js';
 
 const require = createRequire(import.meta.url);
 const folderOf = name => path.dirname(require.resolve(`${name}/package.json`));
@@ -82,6 +85,31 @@ export const fontMaker = {
 const files = new Map();
 const fonts = new Map();
 
+let ownFonts = [];
+const ownKeys = new Map();
+
+/**
+ * The uploaded fonts for the file that is written now. A worker writes one file.
+ *
+ * @param {Array<Object>} list - As `ownFontsFor` returns them, with their `bytes`.
+ */
+export function useOwnFonts(list) {
+  ownFonts = list;
+  ownKeys.clear();
+  for (const { id, bytes } of list) files.set(`own:${id}`, Buffer.from(bytes));
+}
+
+/** @returns {string|null} The key of the uploaded font for a font of the file. */
+export function ownFontFor({ name, isBold, isItalic }) {
+  if (!ownFonts.length) return null;
+  const wanted = `${name}|${Boolean(isBold)}|${Boolean(isItalic)}`;
+  if (!ownKeys.has(wanted)) {
+    const font = findFont(ownFonts, { name, isBold, isItalic });
+    ownKeys.set(wanted, font && `own:${font.id}`);
+  }
+  return ownKeys.get(wanted);
+}
+
 function fileOf(family, face) {
   if (family.startsWith('DejaVu')) {
     const suffix = (family === 'DejaVuSerif' ? SERIF_FACES : DEJAVU_FACES)[face];
@@ -134,15 +162,17 @@ export function familyFor({ name, isSerif, isFixed }) {
  * A text as pieces that one font can write.
  *
  * @param {string} text
- * @param {{ family: string, isBold: boolean, isItalic: boolean }} style
+ * @param {{ family: string, isBold: boolean, isItalic: boolean, own?: string|null }} style - `own`
+ *   is the key of an uploaded font, which comes first.
  * @returns {Array<{ key: string, text: string, width: number }>} `key` names the font, `width` is for
  *   a font size of 1. A character no font has is left out of them, and `isMissing` is set.
  */
-export function shape(text, { family, isBold, isItalic }) {
+export function shape(text, { family, isBold, isItalic, own }) {
   const face = (isBold ? 1 : 0) + (isItalic ? 2 : 0);
   const families = [family, ...(FALLBACKS[family] || ['DejaVuSans'])];
   const keys = [...families.map(name => `${name}:${face}`), 'DejaVuSans:0'];
-  const otherKeys = LATIN_ONLY.has(family) ? keys.slice(1) : keys;
+  if (own) keys.unshift(own);
+  const otherKeys = LATIN_ONLY.has(family) ? keys.filter(key => key !== `${family}:${face}`) : keys;
   const pieces = [];
   for (const char of text) {
     const code = char.codePointAt(0);

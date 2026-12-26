@@ -8826,6 +8826,26 @@
         "node-does-not-start": "The bundled Node.js binary does not start on this server ({{error}}); check antivirus quarantine or macOS Gatekeeper."
       }
     },
+    "fonts": {
+      "title": "Company fonts",
+      "subtitle": "A translated PDF file keeps its font when the font is uploaded here. Other fonts are replaced by a similar free one.",
+      "help": "Files of the type .ttf or .otf, one for each style. Upload only fonts whose licence allows them on a server and inside PDF files.",
+      "upload": "Upload fonts",
+      "uploaded_one": "{{count}} font uploaded.",
+      "uploaded_other": "{{count}} fonts uploaded.",
+      "empty": "No fonts yet. Translated PDF files use similar free fonts.",
+      "missing": "Not uploaded: {{styles}}. A free font is used there.",
+      "styles": {
+        "regular": "regular",
+        "bold": "bold",
+        "italic": "italic",
+        "boldItalic": "bold italic"
+      },
+      "deleteNamed": "Delete {{name}}",
+      "deleteTitle": "Delete font",
+      "deleteConfirm": "Delete \"{{name}}\"? New translations use a similar free font instead. Finished files keep it.",
+      "deleted": "\"{{name}}\" deleted."
+    },
     "documentTemplates": {
       "edit": {
         "fixErrors": "Fix the marked fields first.",

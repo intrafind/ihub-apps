@@ -15,7 +15,8 @@ need a server restart.
 - files uploaded to chats, scheduled tasks and projects, and the text extracted from them;
 - artifacts that agents create;
 - the evidence behind answers (the pages and documents a run read);
-- website corpora.
+- website corpora;
+- uploaded [company fonts](document-translation.md#upload-the-fonts-of-your-company).
 
 Configuration, chats, run history and logs stay where they are (`contents/`). Agent artifacts of
 the older agent runtime (`contents/data/agent-artifacts`) are not covered yet.

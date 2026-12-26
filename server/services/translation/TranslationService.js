@@ -133,7 +133,7 @@ export class TranslationService {
     // The person sees which model gets the text before anything is sent to it.
     const model = await this._modelFor(user, app.preferredModel);
     await this._makeRoom(user);
-    const { sheets, ...document } = await readDocument(format, file.data).catch(error => {
+    const { sheets, fonts, ...document } = await readDocument(format, file.data).catch(error => {
       throw asServiceError(error);
     });
     if (!document.segments.length) {
@@ -163,6 +163,7 @@ export class TranslationService {
         status: 'ready',
         parts: document.parts,
         ...(sheets ? { partNames: sheets.map(({ name }) => name) } : {}),
+        ...(fonts ? { fonts } : {}),
         words: document.words,
         segments: document.segments.length,
         leftOut: document.leftOut,
@@ -459,7 +460,8 @@ export class TranslationService {
         record.format,
         original,
         translations,
-        record.targetLanguage
+        record.targetLanguage,
+        record.fonts
       ).catch(error => {
         throw asServiceError(error);
       });

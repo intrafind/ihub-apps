@@ -1690,6 +1690,12 @@
       "nextCursor": "null"
     }
   },
+  "GET /api/admin/fonts": {
+    "status": 200,
+    "shape": {
+      "items": []
+    }
+  },
   "GET /api/admin/groups": {
     "status": 200,
     "shape": {
