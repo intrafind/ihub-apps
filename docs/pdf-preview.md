@@ -68,7 +68,8 @@ If you run LibreOffice behind this endpoint:
 
 - **Give each conversion its own profile folder** (`-env:UserInstallation=file:///tmp/<unique>`). Two
   conversions with the same profile block each other.
-- **Limit how many run at once** and return `429` when the queue is full. iHub does not limit them.
+- **Match the limits.** Set **Conversions at the same time** in iHub to what the container can take. If
+  other systems use it too, return `429` when it is full.
 - **Plan memory for large presentations.** In our test, 60 photos took 18 seconds and 1.2 GB.
 - **Expect small differences.** LibreOffice ignores the stored size of text that PowerPoint shrank to
   fit, so such text can look larger. Install the fonts your files use.
@@ -80,6 +81,11 @@ If you run LibreOffice behind this endpoint:
 - Only people who may open the file in the chat can get its PDF.
 - **Timeout per file** in the integration's settings is 60 seconds, including the wait in the
   service.
+- **Conversions at the same time** in the integration's settings is 4, for the whole iHub server. More
+  files wait up to 30 seconds for their turn. After that, or when too many files wait, iHub shows the
+  text of an uploaded file instead, and a message for a generated file.
+- Raise the number only if iHub and the service have the memory for it. One running conversion of a
+  large presentation can take several hundred megabytes in iHub.
 
 ## Check that it works
 
@@ -87,6 +93,8 @@ If you run LibreOffice behind this endpoint:
 - The metric `ihub.outbound.request.duration` with `ihub.dependency.kind` = `pdf_conversion` has the
   number, duration and errors of the requests to the service, up to its first answer (see
   [Telemetry](telemetry.md)).
+- The metric `ihub.pdf_conversion.wait.duration` shows how long files wait for their turn. Many
+  entries with the outcome `refused` mean that the limit is too low for the demand.
 - The server log has a warning of the component `PdfConversion` for every failed conversion, also
   when the service answers `200` without a usable PDF. The metric counts no error then.
 
@@ -103,7 +111,7 @@ If you run LibreOffice behind this endpoint:
 | 413 | `PAYLOAD_TOO_LARGE` | the file is too large for the service |
 | 502 | `PDF_CONVERSION_FAILED` | the service failed or returned no PDF |
 | 503 | `PDF_CONVERSION_UNAVAILABLE` | no service is connected |
-| 503 | `SERVICE_UNAVAILABLE` | the service is busy |
+| 503 | `SERVICE_UNAVAILABLE` | the service is busy, or too many conversions run at the same time |
 | 504 | `TIMEOUT` | the conversion took too long |
 
 To connect a service with a different endpoint, write an integration of type `pdf-conversion`: see

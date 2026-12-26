@@ -17,7 +17,8 @@ const NO_PASSAGES = [];
  *
  * @param {Object} props
  * @param {string} props.fileId
- * @param {(id: string) => Promise<Blob>} props.getPdf - Asks the server for the PDF.
+ * @param {(id: string, options: { signal: AbortSignal }) => Promise<Blob>} props.getPdf - Asks the
+ *   server for the PDF. The signal aborts when the user leaves the file.
  * @param {() => void} [props.onFailed] - There is no PDF, or pdf.js cannot open it: the caller
  *   shows something else. Without it, the preview says so itself. Must not be called after the
  *   preview is gone, so a slow answer for a file the user has left stays silent.
@@ -49,19 +50,17 @@ export default function OfficePdfPreview({ fileId, getPdf, onFailed, fill = fals
   );
 
   useEffect(() => {
-    let active = true;
+    const left = new AbortController();
     setState({ status: 'loading' });
-    getPdf(fileId)
+    getPdf(fileId, { signal: left.signal })
       .then(blob => blob.arrayBuffer())
       .then(data => {
-        if (active) setState({ status: 'ready', data });
+        if (!left.signal.aborted) setState({ status: 'ready', data });
       })
       .catch(() => {
-        if (active) fail();
+        if (!left.signal.aborted) fail();
       });
-    return () => {
-      active = false;
-    };
+    return () => left.abort();
   }, [fileId, getPdf, fail]);
 
   useEffect(() => {

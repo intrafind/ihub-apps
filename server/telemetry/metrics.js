@@ -143,6 +143,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what a completion of an agent's per-person chat index came to: closed set, see
   // AGENT_CHAT_INDEX_OUTCOMES
   'ihub.agent_chat_index.outcome',
+  // how the wait of a PDF conversion for a place ended: PDF_CONVERSION_WAIT_OUTCOMES
+  'ihub.pdf_conversion.wait_outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
   'ui.theme_source',
@@ -372,6 +374,8 @@ let agentLearningPassesCounter = null;
 let agentLearningDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
 let agentChatIndexDurationHistogram = null;
+let pdfConversionQueuedCounter = null;
+let pdfConversionWaitHistogram = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
 let goalRunsCounter = null;
@@ -2065,6 +2069,15 @@ function initializeOperationsInstruments(meter) {
     description:
       'Completions of the per-person copy of an agent chat index, by outcome (per process: sum across workers)',
     unit: '{completion}'
+  });
+  pdfConversionQueuedCounter = meter.createUpDownCounter('ihub.pdf_conversion.queued', {
+    description: 'PDF conversions waiting for a place (per process: sum across workers)',
+    unit: '{conversion}'
+  });
+  pdfConversionWaitHistogram = meter.createHistogram('ihub.pdf_conversion.wait.duration', {
+    description: 'Time a PDF conversion waited for a place, by how the wait ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: WORK_DURATION_BUCKETS }
   });
   agentChatIndexDurationHistogram = meter.createHistogram('ihub.agent.chat_index.duration', {
     description: 'How long one completion of the per-person copy of an agent chat index took',
@@ -3849,4 +3862,42 @@ export function recordRoutingAssessment({ mode, outcome, levelRank, detectorErro
       });
     }
   });
+}
+
+/**
+ * A PDF conversion started (+1) or stopped (-1) waiting for a place
+ * (`services/pdfConversion/conversionSlots.js`).
+ *
+ * @param {number} delta
+ */
+export function recordPdfConversionQueued(delta) {
+  if (!pdfConversionQueuedCounter) return;
+  safely('queued PDF conversions', () => pdfConversionQueuedCounter.add(delta));
+}
+
+/**
+ * How the wait of a PDF conversion for a place ended: it started, was refused
+ * because no place got free in time, or nobody waited for the PDF any more.
+ */
+export const PDF_CONVERSION_WAIT_OUTCOMES = Object.freeze([
+  'started',
+  'refused',
+  'cancelled',
+  'other'
+]);
+const PDF_CONVERSION_WAIT_OUTCOME_SET = new Set(PDF_CONVERSION_WAIT_OUTCOMES);
+
+/**
+ * Record how long a PDF conversion waited for a place.
+ *
+ * @param {string} outcome - One of {@link PDF_CONVERSION_WAIT_OUTCOMES}
+ * @param {number} seconds
+ */
+export function recordPdfConversionWait(outcome, seconds) {
+  if (!pdfConversionWaitHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('PDF conversion wait', () =>
+    pdfConversionWaitHistogram.record(seconds, {
+      'ihub.pdf_conversion.wait_outcome': inSet(outcome, PDF_CONVERSION_WAIT_OUTCOME_SET)
+    })
+  );
 }

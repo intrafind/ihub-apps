@@ -9,6 +9,7 @@
  */
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -24,6 +25,8 @@ import {
 import { validateIntegrationDefinition } from '../validators/integrationDefinitionSchema.js';
 import { officeMediaTypeOf } from '../../shared/officeFiles.js';
 import { isPdfConversionAvailable } from '../services/pdfConversion/pdfConversion.js';
+import { runInConversionSlot } from '../services/pdfConversion/conversionSlots.js';
+import { initializeMetrics } from '../telemetry/metrics.js';
 import '../services/integrations/protocols/native/connectors/register.js';
 import integrationRegistry from '../services/integrations/definitions/IntegrationRegistry.js';
 import { bootstrapStorage, shutdownStorageBootstrap } from '../storage/bootstrap.js';
@@ -44,6 +47,8 @@ const GRACE = { id: 'user-grace', name: 'Grace' };
 
 const setPlatform = (platform = {}) =>
   configCache.setCacheEntry('config/platform.json', { chats: { enabled: true }, ...platform });
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
 
 const settings = (extra = {}) => ({
   baseUrl: 'http://if-access:9611/access-api',
@@ -231,6 +236,97 @@ describe('PDF conversion installation test', () => {
   });
 });
 
+/** A conversion that runs until `finish` is called. */
+function heldConversion() {
+  const held = { started: false };
+  held.convert = () => {
+    held.started = true;
+    return new Promise(resolve => (held.finish = resolve));
+  };
+  return held;
+}
+
+describe('PDF conversions at the same time', () => {
+  const waits = [];
+  let queued = 0;
+
+  before(() => {
+    const instrument = name => ({
+      add: value => {
+        if (name === 'ihub.pdf_conversion.queued') queued += value;
+      },
+      record: (value, labels) => {
+        if (name === 'ihub.pdf_conversion.wait.duration') waits.push(labels);
+      },
+      addCallback: () => {}
+    });
+    const meter = new Proxy({}, { get: () => name => instrument(name) });
+    initializeMetrics({ getMeter: () => meter });
+  });
+  beforeEach(() => {
+    waits.length = 0;
+  });
+  const outcomes = () => waits.map(labels => labels['ihub.pdf_conversion.wait_outcome']);
+
+  it('starts the next one when a place gets free', async () => {
+    const [first, second] = [heldConversion(), heldConversion()];
+    const one = runInConversionSlot(first.convert, { maxParallel: 1 });
+    const two = runInConversionSlot(second.convert, { maxParallel: 1 });
+    await tick();
+    assert.deepEqual([first.started, second.started, queued], [true, false, 1]);
+    first.finish('a');
+    assert.equal(await one, 'a');
+    await tick();
+    assert.deepEqual([second.started, queued], [true, 0]);
+    second.finish('b');
+    assert.equal(await two, 'b');
+    assert.deepEqual(outcomes(), ['started', 'started']);
+  });
+
+  it('refuses one that waits too long or was given up, and never runs it later', async () => {
+    const running = heldConversion();
+    const one = runInConversionSlot(running.convert, { maxParallel: 1 });
+    const late = heldConversion();
+    await assert.rejects(runInConversionSlot(late.convert, { maxParallel: 1, maxWaitMs: 5 }), {
+      code: 'SERVICE_UNAVAILABLE'
+    });
+    const left = heldConversion();
+    const leaving = new AbortController();
+    const two = runInConversionSlot(left.convert, { maxParallel: 1, signal: leaving.signal });
+    leaving.abort();
+    await assert.rejects(two, { name: 'AbortError' });
+    running.finish();
+    await one;
+    await tick();
+    assert.deepEqual([late.started, left.started, queued], [false, false, 0]);
+    assert.deepEqual(outcomes(), ['started', 'refused', 'cancelled']);
+    // The place is free again, also after a conversion that failed.
+    const fail = async () => {
+      throw new Error('broken');
+    };
+    await assert.rejects(runInConversionSlot(fail, { maxParallel: 1 }), /broken/);
+    assert.equal(await runInConversionSlot(async () => 'c', { maxParallel: 1 }), 'c');
+  });
+
+  it('lets only so many wait', async () => {
+    const running = heldConversion();
+    const one = runInConversionSlot(running.convert, { maxParallel: 1 });
+    const leaving = new AbortController();
+    const options = { maxParallel: 1, signal: leaving.signal };
+    const waiting = Array.from({ length: 20 }, () => runInConversionSlot(async () => {}, options));
+    await assert.rejects(
+      runInConversionSlot(async () => {}, options),
+      { code: 'SERVICE_UNAVAILABLE' }
+    );
+    leaving.abort();
+    const settled = await Promise.allSettled(waiting);
+    assert.ok(settled.every(({ status }) => status === 'rejected'));
+    running.finish();
+    await one;
+    assert.equal(queued, 0);
+  });
+});
+
 describe('PDF conversion against a live local service', () => {
   let baseDir;
   let plain;
@@ -246,8 +342,12 @@ describe('PDF conversion against a live local service', () => {
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', () => {
       received.push({ url: req.url, body: Buffer.concat(chunks) });
-      res.writeHead(answer.status, { 'Content-Type': 'application/pdf' });
-      res.end(answer.body);
+      const respond = () => {
+        res.writeHead(answer.status, { 'Content-Type': 'application/pdf' });
+        res.end(answer.body);
+      };
+      if (answer.held) answer.held.push(respond);
+      else respond();
     });
   };
   const listen = async server => {
@@ -349,7 +449,7 @@ describe('PDF conversion against a live local service', () => {
     });
 
     /** GET a chat route as `user`; the authentication middleware is skipped. */
-    async function get(suffix, params, user, query = { format: 'pdf' }) {
+    async function get(suffix, params, user, query = { format: 'pdf' }, onResponse = () => {}) {
       const { handlers } = routes.find(
         route => route.method === 'get' && route.routePath.endsWith(suffix)
       );
@@ -362,6 +462,9 @@ describe('PDF conversion against a live local service', () => {
         return res;
       };
       res.set = res.setHeader;
+      const connection = new EventEmitter();
+      res.once = connection.once.bind(connection);
+      onResponse(connection);
       for (const handler of handlers.slice(1)) {
         try {
           await handler(req, res, () => {});
@@ -372,8 +475,8 @@ describe('PDF conversion against a live local service', () => {
       }
       return res;
     }
-    const getFile = (chatId, fileId, user = ADA) =>
-      get('/api/chats/:chatId/files/:fileId', { chatId, fileId }, user);
+    const getFile = (chatId, fileId, user = ADA, onResponse = undefined) =>
+      get('/api/chats/:chatId/files/:fileId', { chatId, fileId }, user, undefined, onResponse);
 
     let chatCounter = 0;
     async function seedChat() {
@@ -450,6 +553,25 @@ describe('PDF conversion against a live local service', () => {
       const res = await getFile(chatId, fileId);
       assert.equal(res.statusCode, 503);
       assert.equal(res.body.code, 'PDF_CONVERSION_UNAVAILABLE');
+    });
+
+    it('converts as many files at once as the integration says, and skips one that was left', async () => {
+      install({ values: { serviceUrl: plainUrl, maxParallel: 1 } });
+      const { chatId, fileId } = await seedFile();
+      answer.held = [];
+      const until = async reached => {
+        while (!reached()) await tick();
+      };
+      const first = getFile(chatId, fileId);
+      await until(() => received.length === 1);
+      let connection;
+      const second = getFile(chatId, fileId, ADA, opened => (connection = opened));
+      await until(() => connection?.listenerCount('close') > 0);
+      connection.emit('close');
+      assert.equal((await second).body, null);
+      answer.held[0]();
+      assert.deepEqual((await first).body, PDF);
+      assert.equal(received.length, 1);
     });
 
     it('keeps the words of the service to itself when the conversion fails', async () => {

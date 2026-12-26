@@ -113,11 +113,12 @@ export function createFileApi(prefix, requestOptions = {}) {
     },
 
     /** A Word file or presentation as PDF (`platformConfig.pdfPreview.enabled`). */
-    async pdf(id, fileId) {
+    async pdf(id, fileId, { signal } = {}) {
       need(id, fileId);
       const response = await apiClient.get(fileOf(id, fileId), {
         ...requestOptions,
-        ...PDF_REQUEST
+        ...PDF_REQUEST,
+        signal
       });
       return response.data;
     },

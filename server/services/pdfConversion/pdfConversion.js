@@ -24,6 +24,7 @@ import installedIntegrationService from '../integrations/InstalledIntegrationSer
 import { getProtocolAdapter } from '../integrations/protocols/index.js';
 import { errorTypeOf } from '../../telemetry/spans.js';
 import { recordActionEvent } from '../integrations/actionUsage.js';
+import { runInConversionSlot } from './conversionSlots.js';
 
 const COMPONENT = 'PdfConversion';
 
@@ -111,13 +112,15 @@ function conversionError(error, id) {
  * @param {string} [file.name] - Only read for the type; it does not leave iHub.
  * @param {Object} [options]
  * @param {Object} [options.user] - Who asked.
+ * @param {AbortSignal} [options.signal] - Nobody waits for the PDF any more: a conversion that has
+ *   not started yet is dropped, and the promise rejects with the signal's reason.
  * @returns {Promise<Buffer>} the PDF
  * @throws {ServiceError} `PDF_CONVERSION_UNAVAILABLE`, `PDF_CONVERSION_FAILED`,
  *   `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `SERVICE_UNAVAILABLE` or `TIMEOUT`
  * @example
  * const pdf = await convertToPdf(bytes, { name: 'report.docx' }, { user: req.user });
  */
-export async function convertToPdf(bytes, file, { user } = {}) {
+export async function convertToPdf(bytes, file, { user, signal } = {}) {
   const mimeType = officeMediaTypeOf(file);
   if (!mimeType) {
     throw new ServiceError('UNSUPPORTED_MEDIA_TYPE', 'This type of file is not converted to PDF');
@@ -131,22 +134,28 @@ export async function convertToPdf(bytes, file, { user } = {}) {
   const action = resolved.definition.actions.find(entry => entry.name === CONVERT_ACTION);
   if (!action) throw unavailable(`its integration has no ${CONVERT_ACTION} action`);
 
-  recordActionEvent(id, CONVERT_ACTION, 'call');
-  try {
-    const result = await getProtocolAdapter(resolved.definition.protocol.type).run({
-      definition: resolved.definition,
-      instance: resolved.instance,
-      document: resolved.document,
-      security: resolved.security,
-      action,
-      args: { content: bytes.toString('base64'), mimeType },
-      context: { user, params: { user } }
-    });
-    return pdfOf(result);
-  } catch (error) {
-    recordActionEvent(id, CONVERT_ACTION, 'error');
-    throw conversionError(error, id);
-  }
+  const convert = async () => {
+    recordActionEvent(id, CONVERT_ACTION, 'call');
+    try {
+      const result = await getProtocolAdapter(resolved.definition.protocol.type).run({
+        definition: resolved.definition,
+        instance: resolved.instance,
+        document: resolved.document,
+        security: resolved.security,
+        action,
+        args: { content: bytes.toString('base64'), mimeType },
+        context: { user, params: { user } }
+      });
+      return pdfOf(result);
+    } catch (error) {
+      recordActionEvent(id, CONVERT_ACTION, 'error');
+      throw conversionError(error, id);
+    }
+  };
+  return runInConversionSlot(convert, {
+    maxParallel: Number(resolved.values?.maxParallel),
+    signal
+  });
 }
 
 /** The PDF in the answer of a `convert` action; a tool error is thrown with its status. */
@@ -171,10 +180,17 @@ function pdfOf(result) {
  * @param {{data: Buffer, mimeType?: string, name?: string}} file - The caller checked the access.
  */
 export async function sendAsPdf(req, res, file) {
-  const pdf =
-    file.mimeType === 'application/pdf'
-      ? file.data
-      : await convertToPdf(file.data, file, { user: req.user });
+  let pdf = file.data;
+  if (file.mimeType !== 'application/pdf') {
+    const gone = new AbortController();
+    res.once('close', () => gone.abort());
+    try {
+      pdf = await convertToPdf(file.data, file, { user: req.user, signal: gone.signal });
+    } catch (error) {
+      if (gone.signal.aborted) return undefined;
+      throw error;
+    }
+  }
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Length', String(pdf.length));
   // The file never changes, but the service that converts it can.
