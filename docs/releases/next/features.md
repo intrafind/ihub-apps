@@ -26,6 +26,20 @@ numbers are drawn large, and the model uses only the facts you gave it.
 On templates whose slide titles did not appear (some company masters), every slide now shows its
 title.
 
+## The Assistant Checks How Its Slides Look
+
+**For:** users · admins · **Available:** with a PDF conversion service and a model that reads images
+
+The assistant can now look at a presentation it made and correct it before you get it. It finds text
+that is cut off, crowded slides and empty areas, changes these slides and looks again.
+
+A presentation takes a little longer this way, and uses more tokens of the model.
+
+**Admins:** install **PDF conversion** under **Admin → Integrations → Catalog**. Without it,
+presentations are made as before.
+
+**Learn more:** [PDF preview](../../pdf-preview.md)
+
 ## Look Through and Present Generated Presentations in the Browser
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill

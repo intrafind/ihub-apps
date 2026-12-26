@@ -324,10 +324,11 @@ export const VIEW_PDF_MAX_PAGES = 4;
  * the first {@link VIEW_PDF_MAX_PAGES} pages when nothing is asked.
  *
  * @param {*} value
+ * @param {string} [parameter='pages'] - The parameter's name, for messages.
  * @returns {number[]} Unique, in the order asked, at most {@link VIEW_PDF_MAX_PAGES}.
  * @throws {GeneratedFileError} `invalid` when the value names no page.
  */
-export function pageNumbersOf(value) {
+export function pageNumbersOf(value, parameter = 'pages') {
   if (value === undefined || value === null || value === '') {
     return Array.from({ length: VIEW_PDF_MAX_PAGES }, (_, i) => i + 1);
   }
@@ -337,7 +338,7 @@ export function pageNumbersOf(value) {
     const range = /^\s*(\d{1,4})\s*(?:[-–]\s*(\d{1,4})\s*)?$/.exec(part);
     if (!range) {
       throw new GeneratedFileError(
-        `"pages" must name pages like "1-4", "5,7" or "3", not "${String(part).slice(0, 20)}".`,
+        `"${parameter}" must name ${parameter} like "1-4", "5,7" or "3", not "${String(part).slice(0, 20)}".`,
         'invalid'
       );
     }
@@ -347,11 +348,16 @@ export function pageNumbersOf(value) {
       if (page >= 1 && !numbers.includes(page)) numbers.push(page);
     }
   }
-  if (!numbers.length) throw new GeneratedFileError('"pages" names no page.', 'invalid');
+  if (!numbers.length)
+    throw new GeneratedFileError(
+      `"${parameter}" names no ${parameter.replace(/s$/, '')}.`,
+      'invalid'
+    );
   return numbers.slice(0, VIEW_PDF_MAX_PAGES);
 }
 
-const pageList = numbers =>
+/** Page numbers as text: `1–4`, `2, 5`. */
+export const pageList = numbers =>
   numbers.length > 2 && numbers.every((n, i) => i === 0 || n === numbers[i - 1] + 1)
     ? `${numbers[0]}–${numbers[numbers.length - 1]}`
     : numbers.join(', ');
@@ -390,16 +396,19 @@ export async function runViewPdfPages(params) {
       next <= sheet.pages
         ? ` Call it again with pages "${next === last ? next : `${next}-${last}`}" for the next ones.`
         : '';
+    const message = `Page${sheet.rendered.length === 1 ? '' : 's'} ${shown} of ${sheet.pages} of "${uploaded.name}"${sheet.rendered.length > 1 ? ', two a row, left to right and top to bottom' : ''}.${more}`;
     return {
       success: true,
       pages: sheet.rendered,
       pageCount: sheet.pages,
-      message: `Page${sheet.rendered.length === 1 ? '' : 's'} ${shown} of ${sheet.pages} of "${uploaded.name}"${sheet.rendered.length > 1 ? ', two a row, left to right and top to bottom' : ''}.${more}`,
+      message,
       imageData: {
         type: 'image',
         base64: sheet.base64,
         format: 'image/png',
-        filename: `${uploaded.name} — page${sheet.rendered.length === 1 ? '' : 's'} ${shown} of ${sheet.pages}`
+        filename: `${uploaded.name} — page${sheet.rendered.length === 1 ? '' : 's'} ${shown} of ${sheet.pages}`,
+        // The model gets the picture instead of this result: the hint goes with it.
+        note: message
       }
     };
   } catch (error) {

@@ -27,6 +27,10 @@ The preview is off until you connect a service. iHub does not convert files itse
   (see [Chat and Task Files](chat-files.md)).
 - People who open a shared chat do not get the PDF preview.
 
+The same service lets the assistant look at the presentations it makes and correct them before it
+answers. This needs a model that reads images. See
+[PDF generation → `view_slides`](pdf-generation.md#view_slides-the-model-looks-at-its-own-slides).
+
 ## Connect the access service of iFinder
 
 You need iFinder 6.10 or later. Older versions cannot convert uploaded files.
@@ -77,7 +81,8 @@ If you run LibreOffice behind this endpoint:
 ## Privacy and limits
 
 - iHub sends the file and its type to the service, never its name or who asked.
-- iHub does not store the PDF. The user's browser keeps it for up to a day.
+- iHub does not store the PDF. The user's browser keeps it for up to a day. The PDF of a
+  presentation the assistant looks at stays in the server's memory for up to five minutes.
 - Only people who may open the file in the chat can get its PDF.
 - **Timeout per file** in the integration's settings is 60 seconds, including the wait in the
   service.

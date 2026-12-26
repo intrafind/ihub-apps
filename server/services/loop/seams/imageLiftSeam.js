@@ -5,7 +5,8 @@
  * Image lifting (chat behaviour): a tool result that carries an image
  * (`{ imageData: { type: 'image', base64, format?, filename? } }` anywhere in
  * the result tree) is turned into a vision-capable tool message — adapters
- * read `message.imageData` and the textual content becomes a short marker.
+ * read `message.imageData` and the textual content becomes a short marker,
+ * followed by `imageData.note` when the tool says how to read its picture.
  * Last match wins (single image per result), as before.
  *
  * @module services/loop/seams/imageLiftSeam
@@ -41,7 +42,9 @@ export const imageLiftSeam = {
   postTool(_ctx, _info, outcome) {
     const image = extractImageData(outcome.rawResult);
     if (!image) return;
+    const note = outcome.rawResult?.imageData?.note;
     outcome.message.imageData = image;
-    outcome.message.content = `Retrieved image: ${image.filename}`;
+    const marker = `Retrieved image: ${image.filename}`;
+    outcome.message.content = typeof note === 'string' && note ? `${marker}\n${note}` : marker;
   }
 };

@@ -4,7 +4,7 @@ description: Create PowerPoint presentations (.pptx) by writing a PptxGenJS scri
 metadata:
   author: IntraFind
   version: '0.3'
-allowed-tools: create_pptx_script
+allowed-tools: create_pptx_script view_slides
 ---
 
 # Presentations from a PptxGenJS script
@@ -108,6 +108,10 @@ title(s, 'Three bets carry the 2027 plan');
   card(s, M + i * 4.1, 1.6, 3.9, 2.4, head, 'One or two sentences.', i === 1 ? 'accent' : 'light')
 );
 ```
+
+## Look at your slides
+
+When `view_slides` is offered, look at the deck after the `warnings` are fixed: call it with the file name and `slides: "1-4"`, then `"5-8"` and so on. Correct in the script what you see: text that is cut off or overlaps, a line across text, crowded slides, empty areas. Run the corrected script under the same `filename` and look at the changed slides again. Stop after two rounds of corrections, or as soon as nothing serious is left. If the tool fails, go on without it.
 
 ## After the tool returns
 
