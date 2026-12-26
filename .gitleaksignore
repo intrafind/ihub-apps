@@ -63,3 +63,8 @@ d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/patterns.test.j
 # toolGuardrails.test.js of a commit already pushed. The line now carries
 # `gitleaks:allow`.
 59a20f79b3c97702421f98623b629e5a2e2f1318:server/tests/guardrails/toolGuardrails.test.js:generic-api-key:718
+
+# A test fixture, not a secret: the made-up private key of the case file masking
+# test (case-file.test.js) in a commit already pushed. The line itself is now
+# written in two parts.
+007d873f3169dee9926a68b62ce31185053e8640:server/tests/case-file.test.js:private-key:258

@@ -84,6 +84,7 @@ import AnswerBasis from './AnswerBasis';
 import FailoverOffer from './FailoverOffer';
 import { basisEntries, splitScope } from './answerBasisModel';
 import ExportDialog from './ExportDialog';
+import CaseFileDialog from './CaseFileDialog';
 import MessageFeedbackDialog from './MessageFeedbackDialog';
 import McpAppViews from '../mcpApps/McpAppViews';
 import ConnectCards from '../../integrations/connect/ConnectCard';
@@ -482,6 +483,15 @@ function ChatMessage({
   };
   const copyMenuRef = useRef(null);
   const [showExportDialog, setShowExportDialog] = useState(false);
+  const [showCaseFile, setShowCaseFile] = useState(false);
+  // The server keeps a record only of answers of signed-in people.
+  const canSaveCaseFile =
+    featureFlags.isEnabled('caseFiles', false) &&
+    !readOnly &&
+    !message.loading &&
+    Boolean(message.runId) &&
+    Boolean(auth?.user?.id) &&
+    auth.user.id !== 'anonymous';
 
   // Get custom renderer info from message metadata (set when message completes)
   // This survives re-renders and component unmounting/remounting
@@ -1146,6 +1156,16 @@ function ChatMessage({
                 label: t('canvas.insertIntoDocument', 'Insert into document'),
                 icon: 'arrow-right',
                 onSelect: () => onInsert(message.content)
+              }
+            ]
+          : []),
+        ...(canSaveCaseFile
+          ? [
+              {
+                id: 'case-file',
+                label: t('caseFile.action', 'Save for support…'),
+                icon: 'document-text',
+                onSelect: () => setShowCaseFile(true)
               }
             ]
           : []),
@@ -2019,6 +2039,10 @@ function ChatMessage({
           onSubmit={handleFeedbackSubmit}
           onClose={handleCloseModal}
         />
+      )}
+
+      {showCaseFile && (
+        <CaseFileDialog runId={message.runId} onClose={() => setShowCaseFile(false)} />
       )}
 
       {/* Export Dialog for single message */}

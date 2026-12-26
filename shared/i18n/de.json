@@ -12444,6 +12444,11 @@
       "title": "OpenSearch",
       "url": "URL",
       "username": "Benutzer"
+    },
+    "caseFile": {
+      "save": "Falldatei speichern",
+      "hint": "Eine Datei für den Support mit den Schritten, Zeiten und Fehlern, ohne Texte des Chats",
+      "missing": "iHub hat diesen Lauf nicht aufgezeichnet."
     }
   },
   "cloudStorage": {
@@ -19220,5 +19225,22 @@
     "noMatches": "Keine Treffer.",
     "empty": "Es gibt nichts zur Auswahl.",
     "remove": "{{name}} entfernen"
+  },
+  "caseFile": {
+    "action": "Für den Support speichern…",
+    "title": "Für den Support speichern",
+    "subtitle": "Speichert diese Antwort als Datei auf Ihrem Gerät, damit jemand herausfinden kann, was schiefgelaufen ist. Es wird nichts versendet.",
+    "choice": "Was die Datei enthält",
+    "withoutTexts": "Ohne Texte",
+    "withoutTextsHint": "Die Schritte, Werkzeuge, Zeiten und Fehler dieser Antwort. Keine Fragen, Antworten oder Dokumente.",
+    "withTexts": "Mit Texten",
+    "withTextsHint": "Zusätzlich dieser Chat bis zur Antwort, die verwendeten Dokumente und die Anweisungen der App. E-Mail-Adressen, Telefon-, Bank-, Karten- und Steuernummern, Links, Schlüssel und Ihr eigener Name werden ersetzt.",
+    "warning": "Namen anderer Personen, Anschriften und Geschäftsgeheimnisse werden nicht automatisch gefunden. Lesen Sie die Datei, bevor Sie sie weitergeben.",
+    "preview": "Die ganze Datei",
+    "loading": "Die Datei wird erstellt…",
+    "missing": "iHub hat nicht aufgezeichnet, wie diese Antwort entstanden ist. Sie kann daher nicht gespeichert werden.",
+    "failed": "Die Datei konnte nicht erstellt werden. Bitte versuchen Sie es erneut.",
+    "confirm": "Ich habe die Datei gelesen. Sie enthält nichts, was hier bleiben muss.",
+    "save": "Datei speichern"
   }
 }

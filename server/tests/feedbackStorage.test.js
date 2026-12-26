@@ -56,7 +56,8 @@ jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { error: () => {}, warn: () => {}, info: () => {}, debug: () => {} }
 }));
 
-const { storeFeedback, cleanupFeedback, readFeedbackPage } = await import('../feedbackStorage.js');
+const { storeFeedback, cleanupFeedback, readFeedbackPage, feedbackOfRun } =
+  await import('../feedbackStorage.js');
 
 function feedback(overrides = {}) {
   return {
@@ -165,5 +166,23 @@ describe('thumbs: the scale and the latest rating per message', () => {
     const second = await readFeedbackPage({ limit: 2, cursor: first.nextCursor });
     expect(second.items.map(i => `${i.chatId}/${i.messageId}/${i.rating}`)).toEqual(['c1/b/5']);
     expect(second.nextCursor).toBeNull();
+  });
+});
+
+describe('feedbackOfRun', () => {
+  it('returns the latest rating by the owner of the run, and null without one', async () => {
+    const line = entry => JSON.stringify(entry);
+    fileContents = [
+      line({ messageId: 'm1', runId: 'run-1', rating: 5 }),
+      line({ messageId: 'm1', runId: 'run-1', rating: 1 }),
+      '{ broken run-1',
+      line({ messageId: 'm2', runId: 'run-2', rating: 3, comment: 'like run-1' }),
+      // Somebody the chat is shared with rated the same answer: no run id is stored.
+      line({ messageId: 'm2', rating: 4, comment: 'from somebody else' })
+    ].join('\n');
+    expect((await feedbackOfRun('run-1')).rating).toBe(1);
+    expect((await feedbackOfRun('run-2')).rating).toBe(3);
+    expect(await feedbackOfRun('run-3')).toBeNull();
+    expect(await feedbackOfRun(null)).toBeNull();
   });
 });

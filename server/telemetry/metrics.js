@@ -157,6 +157,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.goal.outcome',
   // how agent tasks ended, when the model was asked: closed set, see AGENT_END_ANSWERS
   'ihub.agent.end_state',
+  // case files saved: closed sets, see CASE_FILE_LEVELS / CASE_FILE_READERS
+  'ihub.case_file.content',
+  'ihub.case_file.reader',
   // the plan changes of planned runs: closed set, see PLAN_AMEND_OUTCOMES
   'ihub.plan.outcome',
   // content guardrails (#4432): closed sets, see GUARDRAIL_STAGES / GUARDRAIL_DETECTORS /
@@ -377,6 +380,7 @@ let agentChatIndexDurationHistogram = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
 let agentEndQuestionsCounter = null;
+let caseFilesCounter = null;
 let goalRunsCounter = null;
 let planAmendsCounter = null;
 
@@ -2022,6 +2026,10 @@ function initializeOperationsInstruments(meter) {
       'Questions how the task of an agent ended, by end state (per process: sum across workers)',
     unit: '{question}'
   });
+  caseFilesCounter = meter.createCounter('ihub.case_files', {
+    description: 'Case files made of a run, by level and reader (per process: sum across workers)',
+    unit: '{file}'
+  });
   goalRunsCounter = meter.createCounter('ihub.agents.goal.runs', {
     description:
       'Agent runs that worked until done, by how the goal ended (per process: sum across workers)',
@@ -2906,6 +2914,36 @@ export function recordAgentEndQuestion(endState) {
   if (!agentEndQuestionsCounter) return;
   safely('agent end question', () =>
     agentEndQuestionsCounter.add(1, { 'ihub.agent.end_state': inSet(endState, AGENT_END_SET) })
+  );
+}
+
+// ---- case files ---------------------------------------------------------------
+
+/** What a case file holds of the texts (`ihub.case_file.content`). */
+export const CASE_FILE_LEVELS = Object.freeze(['none', 'masked']);
+
+/** Who made it (`ihub.case_file.reader`). */
+export const CASE_FILE_READERS = Object.freeze(['owner', 'admin']);
+
+const CASE_FILE_LEVEL_SET = new Set(CASE_FILE_LEVELS);
+const CASE_FILE_READER_SET = new Set(CASE_FILE_READERS);
+
+/**
+ * Count one case file (`ihub.case_files`).
+ *
+ * @param {string} content - One of {@link CASE_FILE_LEVELS}; else `other`
+ * @param {string} reader - One of {@link CASE_FILE_READERS}; else `other`
+ *
+ * @example
+ * recordCaseFile('none', 'admin');
+ */
+export function recordCaseFile(content, reader) {
+  if (!caseFilesCounter) return;
+  safely('case file', () =>
+    caseFilesCounter.add(1, {
+      'ihub.case_file.content': inSet(content, CASE_FILE_LEVEL_SET),
+      'ihub.case_file.reader': inSet(reader, CASE_FILE_READER_SET)
+    })
   );
 }
 

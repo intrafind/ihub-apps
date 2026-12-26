@@ -8,6 +8,7 @@ import RunStateBadge from '../../../../shared/components/RunStateBadge';
 import { formatDateTime } from '../../../tasks/utils/taskFormat';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
 import { UNSAVED_WORKFLOW_ID } from '../../../workflows/utils/workflowTest';
+import CaseFileButton from '../CaseFileButton';
 import { CALLOUT_CLASS, DANGER_BUTTON_CLASS } from '../formStyles';
 import {
   elapsedMs,
@@ -203,6 +204,8 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
               {formatDateTime(run.lastActivityAt, language)}
             </Field>
           </Section>
+          {/* Keyed: what went wrong with one run is not shown at the next. */}
+          <CaseFileButton key={run.runId} runId={run.runId} />
 
           {!isWorkflow && (
             <Section

@@ -41,7 +41,8 @@ export function storeFeedback({
   conversationId = null,
   ifinderMessageId = null,
   baseUrl = null,
-  scale = null
+  scale = null,
+  runId = null
 }) {
   // Load config asynchronously if not loaded yet
   if (!configLoaded) {
@@ -64,7 +65,9 @@ export function storeFeedback({
     ifinderMessageId,
     baseUrl,
     // How the user rated (`thumbs` or `stars`; null: stars, before thumbs existed).
-    scale
+    scale,
+    // The run that gave the answer, when the person who rated it owns that run.
+    runId
   };
   appender.append(entry);
 }
@@ -213,4 +216,39 @@ export async function readFeedbackPage({ limit = 100, cursor = null } = {}) {
     }
   }
   return { items, nextCursor: more ? offsetCursor(i + 1) : null, total };
+}
+
+/**
+ * The latest rating of the answer a run gave. Only an entry with the id of the run counts:
+ * it is stored for the owner of the run alone, while anybody who sees the answer in a shared
+ * chat can rate the same message.
+ *
+ * ponytail: reads the whole file for one rating, as the feedback page does.
+ *
+ * @param {string} runId
+ * @returns {Promise<Object|null>} The stored entry; null when the owner did not rate it
+ */
+export async function feedbackOfRun(runId) {
+  if (!runId) return null;
+  try {
+    await appender.flush();
+  } catch {
+    // Read what is on disk.
+  }
+  let content;
+  try {
+    content = await fs.readFile(dataFile, 'utf8');
+  } catch {
+    return null;
+  }
+  for (const line of content.split('\n').reverse()) {
+    if (!line.trim()) continue;
+    try {
+      const entry = JSON.parse(line);
+      if (entry.runId === runId) return entry;
+    } catch {
+      // Skip a malformed line.
+    }
+  }
+  return null;
 }
