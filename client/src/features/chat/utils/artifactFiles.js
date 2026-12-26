@@ -226,7 +226,8 @@ const LOOKS = {
   },
   [WEB_SLIDES_MEDIA_TYPE]: {
     icon: 'presentation-chart-bar',
-    className: 'bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300'
+    className:
+      'bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300' /* palette-ok: file type hue like the other type badges here; no token for file types */
   },
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {
     icon: 'table-cells',
