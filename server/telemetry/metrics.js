@@ -143,6 +143,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what a completion of an agent's per-person chat index came to: closed set, see
   // AGENT_CHAT_INDEX_OUTCOMES
   'ihub.agent_chat_index.outcome',
+  // how the wait of a PDF conversion for a place ended: PDF_CONVERSION_WAIT_OUTCOMES
+  'ihub.pdf_conversion.wait_outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
   'ui.theme_source',
@@ -155,6 +157,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the goal checks of agent runs ("Work until done"): closed sets, see GOAL_VERDICTS / GOAL_OUTCOMES
   'ihub.goal.verdict',
   'ihub.goal.outcome',
+  // how agent tasks ended, when the model was asked: closed set, see AGENT_END_ANSWERS
+  'ihub.agent.end_state',
   // the plan changes of planned runs: closed set, see PLAN_AMEND_OUTCOMES
   'ihub.plan.outcome',
   // content guardrails (#4432): closed sets, see GUARDRAIL_STAGES / GUARDRAIL_DETECTORS /
@@ -372,8 +376,11 @@ let agentLearningPassesCounter = null;
 let agentLearningDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
 let agentChatIndexDurationHistogram = null;
+let pdfConversionQueuedCounter = null;
+let pdfConversionWaitHistogram = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
+let agentEndQuestionsCounter = null;
 let goalRunsCounter = null;
 let planAmendsCounter = null;
 
@@ -1597,6 +1604,8 @@ export const DEPENDENCY_KINDS = Object.freeze([
   'integration',
   'smtp',
   'ocr',
+  // Office files to PDF (`services/pdfConversion/pdfConversion.js`)
+  'pdf_conversion',
   'transcription',
   'storage',
   'watermark',
@@ -2014,6 +2023,11 @@ function initializeOperationsInstruments(meter) {
       'Goal checks of agent runs that work until done, by verdict (per process: sum across workers)',
     unit: '{check}'
   });
+  agentEndQuestionsCounter = meter.createCounter('ihub.agents.end_questions', {
+    description:
+      'Questions how the task of an agent ended, by end state (per process: sum across workers)',
+    unit: '{question}'
+  });
   goalRunsCounter = meter.createCounter('ihub.agents.goal.runs', {
     description:
       'Agent runs that worked until done, by how the goal ended (per process: sum across workers)',
@@ -2063,6 +2077,15 @@ function initializeOperationsInstruments(meter) {
     description:
       'Completions of the per-person copy of an agent chat index, by outcome (per process: sum across workers)',
     unit: '{completion}'
+  });
+  pdfConversionQueuedCounter = meter.createUpDownCounter('ihub.pdf_conversion.queued', {
+    description: 'PDF conversions waiting for a place (per process: sum across workers)',
+    unit: '{conversion}'
+  });
+  pdfConversionWaitHistogram = meter.createHistogram('ihub.pdf_conversion.wait.duration', {
+    description: 'Time a PDF conversion waited for a place, by how the wait ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: WORK_DURATION_BUCKETS }
   });
   agentChatIndexDurationHistogram = meter.createHistogram('ihub.agent.chat_index.duration', {
     description: 'How long one completion of the per-person copy of an agent chat index took',
@@ -2870,6 +2893,34 @@ export function recordRetentionDeleted(kind, rule, count = 1) {
       'ihub.retention.kind': inSet(kind, RETENTION_KIND_SET),
       'ihub.retention.rule': inSet(rule, RETENTION_RULE_SET)
     })
+  );
+}
+
+// ---- how agent tasks ended ---------------------------------------------------
+
+/** What the question found (`ihub.agent.end_state`); `failed`: it got no usable reply. */
+export const AGENT_END_ANSWERS = Object.freeze([
+  'done',
+  'no_change',
+  'blocked',
+  'needs_attention',
+  'failed'
+]);
+
+const AGENT_END_SET = new Set(AGENT_END_ANSWERS);
+
+/**
+ * Count one question how the task of an agent ended (`ihub.agents.end_questions`).
+ *
+ * @param {string} endState - One of {@link AGENT_END_ANSWERS}; else `other`
+ *
+ * @example
+ * recordAgentEndQuestion('blocked');
+ */
+export function recordAgentEndQuestion(endState) {
+  if (!agentEndQuestionsCounter) return;
+  safely('agent end question', () =>
+    agentEndQuestionsCounter.add(1, { 'ihub.agent.end_state': inSet(endState, AGENT_END_SET) })
   );
 }
 
@@ -3847,4 +3898,42 @@ export function recordRoutingAssessment({ mode, outcome, levelRank, detectorErro
       });
     }
   });
+}
+
+/**
+ * A PDF conversion started (+1) or stopped (-1) waiting for a place
+ * (`services/pdfConversion/conversionSlots.js`).
+ *
+ * @param {number} delta
+ */
+export function recordPdfConversionQueued(delta) {
+  if (!pdfConversionQueuedCounter) return;
+  safely('queued PDF conversions', () => pdfConversionQueuedCounter.add(delta));
+}
+
+/**
+ * How the wait of a PDF conversion for a place ended: it started, was refused
+ * because no place got free in time, or nobody waited for the PDF any more.
+ */
+export const PDF_CONVERSION_WAIT_OUTCOMES = Object.freeze([
+  'started',
+  'refused',
+  'cancelled',
+  'other'
+]);
+const PDF_CONVERSION_WAIT_OUTCOME_SET = new Set(PDF_CONVERSION_WAIT_OUTCOMES);
+
+/**
+ * Record how long a PDF conversion waited for a place.
+ *
+ * @param {string} outcome - One of {@link PDF_CONVERSION_WAIT_OUTCOMES}
+ * @param {number} seconds
+ */
+export function recordPdfConversionWait(outcome, seconds) {
+  if (!pdfConversionWaitHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('PDF conversion wait', () =>
+    pdfConversionWaitHistogram.record(seconds, {
+      'ihub.pdf_conversion.wait_outcome': inSet(outcome, PDF_CONVERSION_WAIT_OUTCOME_SET)
+    })
+  );
 }
