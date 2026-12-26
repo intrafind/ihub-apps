@@ -186,7 +186,7 @@ describe('work until done (feature goalRuns)', () => {
     // The agent's to-do list, then the goal loop.
     assert.deepEqual(
       turn.extraSeams.map(seam => seam.name),
-      ['todo', 'goal']
+      ['todo', 'finish-run', 'goal']
     );
     assert.equal(turn.goalRun, true);
     // The stored question keeps the condition, so the chat shows it and a job rebuilds it.
@@ -219,7 +219,7 @@ describe('work until done (feature goalRuns)', () => {
     const turn = await startedTurn();
     assert.deepEqual(
       (turn.extraSeams ?? []).map(seam => seam.name),
-      ['todo']
+      ['todo', 'finish-run']
     );
     assert.equal(turn.goalRun, undefined);
   });
