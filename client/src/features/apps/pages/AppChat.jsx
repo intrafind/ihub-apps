@@ -1251,7 +1251,7 @@ function AppChat({
         }),
       fetchText: id => fetchChatFileText(chatId, id),
       fetchBlob: id => fetchChatFileBlob(chatId, id),
-      fetchPdf: officePdf ? id => fetchChatFilePdf(chatId, id) : undefined,
+      fetchPdf: officePdf ? (id, options) => fetchChatFilePdf(chatId, id, options) : undefined,
       remove: id => deleteChatFile(chatId, id)
     }),
     [chatId, officePdf]
@@ -1304,7 +1304,7 @@ function AppChat({
           throw error;
         }),
       fetchBlob: id => fetchChatArtifact(chatId, id),
-      fetchPdf: officePdf ? id => fetchChatArtifactPdf(chatId, id) : undefined,
+      fetchPdf: officePdf ? (id, options) => fetchChatArtifactPdf(chatId, id, options) : undefined,
       zip: ids => downloadChatArtifactsZip(chatId, ids)
     }),
     [chatId, officePdf]

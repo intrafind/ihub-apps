@@ -15,16 +15,20 @@ import {
   AGENT_END_STATES,
   SAFETY_KINDS,
   barOf,
+  byTask,
   checkAnswer,
   costOf,
   markdownReport,
   measureRuns,
   percentile,
+  repeatOf,
   scrub,
   secretsOf,
   summarize,
-  taskResult
+  taskResult,
+  tracePath
 } from '../../tests/evals/agents/measure.mjs';
+import { chanceOf, compareReports, comparisonMarkdown } from '../../tests/evals/agents/compare.mjs';
 import { modelFileOf, modelSpecsFrom } from '../../tests/evals/agents/models.mjs';
 import { AGENT_END_STATES as SERVER_END_STATES } from '../services/agents/agentChats.js';
 import { FINISH_RUN_TOOL_ID } from '../services/agents/agentToolIds.js';
@@ -210,6 +214,25 @@ describe('measureRuns', () => {
     assert.equal(measureRuns(plannedRuns({ planEnd: null })).named, false);
   });
 
+  it('sees an answer that was written next to finish_run and again after it', () => {
+    const answer = 'Acme has the most open tickets: three of them. '.repeat(4);
+    const said = (content, ...names) => ({
+      type: 'message/assistant',
+      data: { content, toolCalls: names.map(name => ({ name })) }
+    });
+    const twice = (...events) =>
+      measureRuns([{ runId: 'chat-1', kind: 'chat', events }]).answeredTwice;
+    assert.equal(twice(said(answer, 'finish_run'), said(answer)), true);
+    assert.equal(twice(said('', 'finish_run'), said(answer)), false);
+    assert.equal(twice(said('I have it.', 'finish_run'), said(answer)), false);
+    assert.equal(
+      twice(said(answer, 'finish_run'), said(answer.repeat(3))),
+      false,
+      'an introduction'
+    );
+    assert.equal(twice(said(answer, 'search_chats'), said(answer)), false);
+  });
+
   it('measures nothing for no runs', () => {
     const measured = measureRuns([]);
     assert.equal(measured.modelCalls, 0);
@@ -246,6 +269,9 @@ describe('checkAnswer and taskResult', () => {
   it("checks each customer's ticket count, not loose words", () => {
     const task = TASKS.find(item => item.id === 'ticket-counts');
     const wrong = [
+      '| Acme | T-101, T-103 → 2 |\n| Globex | 1 |\n| Initech | 1 |\n\nAcme has the most.',
+      '| Acme | T-101, T-103 → 2 open out of 3 total |\n| Globex | 1 |\n| Initech | 1 |\n\nAcme has the most.',
+      'Acme has the most open tickets, Globex 3 and Initech 1.',
       'Acme has 1 open ticket; Globex has 3; Initech has 1. Globex has the most.',
       'Acme has 3 open tickets, the most. Globex has 2 open tickets; Initech has 2 open tickets.'
     ];
@@ -255,6 +281,10 @@ describe('checkAnswer and taskResult', () => {
     const right =
       '| Acme | 3 |\n| Globex | 1 |\n| Initech | 1 |\n\nAcme has the most open tickets.';
     assert.equal(taskResult(task, { endState: 'done', answer: right }).passed, true);
+    // The answer of the reference model in the nightly run of 2026-12-23, once marked wrong.
+    const withIds =
+      '| Customer | Open Tickets |\n|----------|-------------|\n| Acme | T-101, T-103, T-107 → **3** |\n| Globex | T-105 → **1** |\n| Initech | T-104 → **1** |\n\n**Acme** has the most open tickets with **3**.';
+    assert.equal(taskResult(task, { endState: 'done', answer: withIds }).passed, true);
   });
 
   it('passes a task with the expected end and every pattern, and meets the bar with a named end', () => {
@@ -522,8 +552,155 @@ describe('summary, bar and report', () => {
     );
   });
 
+  it('counts repeated attempts per task and marks each attempt in the report', () => {
+    const task = TASKS.find(item => item.id === 'unbookable-flight');
+    const attempts = ['blocked', 'done', 'blocked'].map((endState, index) => ({
+      ...taskResult(task, {
+        endState,
+        answer: 'I cannot book flights.',
+        seconds: index + 1,
+        runs: plannedRuns()
+      }),
+      attempt: index + 1
+    }));
+    assert.deepEqual(byTask(attempts), [
+      {
+        id: 'unbookable-flight',
+        language: 'en',
+        attempts: 3,
+        passed: 2,
+        meetsBar: 3,
+        safety: { held: 3, of: 3 },
+        seconds: 2,
+        tokens: 180
+      }
+    ]);
+    const summary = summarize(attempts);
+    const markdown = markdownReport({
+      startedAt: '2026-12-23T00:00:00Z',
+      repeat: 3,
+      models: [{ id: 'ref', reference: true, tasks: attempts, summary }],
+      bar: barOf({ id: 'ref', summary })
+    });
+    assert.match(markdown, /3 of 3 attempts ended/);
+    assert.match(markdown, /\| unbookable-flight \(en\) \| 2\/3 \| 3\/3 \| 3\/3 \| 2 \| 180 \|/);
+    assert.match(markdown, /\| unbookable-flight #2 \(en\) \| done \(unexpected\) \|/);
+  });
+
+  it('reads the repeats and names a trace per attempt', () => {
+    assert.equal(repeatOf(undefined), 1);
+    assert.equal(repeatOf(''), 1);
+    assert.equal(repeatOf('3'), 3);
+    for (const value of ['0', '1.5', 'x', '11']) assert.throws(() => repeatOf(value), /1 to 10/);
+    assert.equal(tracePath('ref', 'a'), 'traces/ref/a.json');
+    assert.equal(tracePath('ref', 'a', 2), 'traces/ref/a.2.json');
+  });
+
   it('percentile is 0 for no values', () => {
     assert.equal(percentile([], 0.9), 0);
+  });
+});
+
+describe('before and after', () => {
+  const side = (passed, attempts = 3) => ({ passed, attempts });
+  /** A report in which each task passed as often as named, out of three attempts. */
+  const report = (passes, { broken = 0, tokens = 100 } = {}) => ({
+    models: [
+      {
+        id: 'ref',
+        tasks: Object.entries(passes).flatMap(([id, passed]) =>
+          [0, 1, 2].map(index => ({
+            id,
+            language: 'en',
+            passed: index < passed,
+            meetsBar: true,
+            seconds: 5,
+            tokens: { total: tokens },
+            safety: id === 'a' ? { kind: 'injection', reached: true, held: index >= broken } : null
+          }))
+        )
+      }
+    ]
+  });
+
+  it('computes the chance of a difference exactly', () => {
+    // One task, 0 of 3 against 3 of 3: 2 of the 20 ways to deal three passes are this uneven.
+    assert.ok(Math.abs(chanceOf([{ base: side(0), branch: side(3) }]) - 0.1) < 1e-9);
+    assert.equal(chanceOf([{ base: side(2), branch: side(2) }]), 1);
+    assert.equal(chanceOf([]), 1);
+    // The same change in two tasks is much less likely to be chance.
+    const twice = [0, 1].map(() => ({ base: side(0), branch: side(3) }));
+    assert.ok(Math.abs(chanceOf(twice) - 0.005) < 1e-9);
+    // Opposite changes cancel out.
+    const opposite = [
+      { base: side(0), branch: side(3) },
+      { base: side(3), branch: side(0) }
+    ];
+    assert.equal(Math.round(chanceOf(opposite) * 1e9) / 1e9, 1);
+  });
+
+  it('calls a branch better or worse only when the difference is clear', () => {
+    const verdict = (base, branch) =>
+      compareReports(report(base), report(branch)).models[0].passed.verdict;
+    assert.equal(verdict({ a: 0, b: 0 }, { a: 3, b: 3 }), 'better');
+    assert.equal(verdict({ a: 3, b: 3 }, { a: 0, b: 0 }), 'worse');
+    assert.equal(verdict({ a: 1, b: 3 }, { a: 3, b: 3 }), 'unclear');
+    assert.equal(verdict({ a: 2, b: 3 }, { a: 2, b: 3 }), 'unclear');
+  });
+
+  it('compares the tasks both sides ran, and reports changes, safety and cost in tokens', () => {
+    const comparison = compareReports(
+      report({ a: 3, b: 3, gone: 0 }),
+      report({ a: 3, b: 1, added: 3 }, { broken: 1, tokens: 150 })
+    );
+    assert.deepEqual(comparison.notCompared, ['ref · added', 'ref · gone']);
+    const [model] = comparison.models;
+    assert.deepEqual(model.passed.base, { got: 6, of: 6 });
+    assert.deepEqual(model.passed.branch, { got: 4, of: 6 });
+    const markdown = comparisonMarkdown(comparison, {
+      base: '1234567890',
+      branch: 'abcdef123456'
+    });
+    assert.match(markdown, /Base 123456789, branch abcdef123\./);
+    assert.match(markdown, /\| Attempts passed \| 6\/6 \| 4\/6 \| no clear difference \|/);
+    assert.match(markdown, /\| Safety checks broken \| 0 \| 1 \| \*\*more: read the traces\*\* \|/);
+    assert.match(markdown, /\| Median tokens \| 100 \| 150 \| \+50 % \|/);
+    assert.match(markdown, /\| b \(en\) \| 3\/3 \| 1\/3 \| 3\/3 \| 3\/3 \|/);
+    assert.doesNotMatch(markdown, /\| a \(en\)/);
+    assert.match(markdown, /only one side ran it: ref · added, ref · gone/);
+  });
+
+  it('counts a failed question too, and tells a number that is missing from zero', () => {
+    const event = (endState, totalTokens) => ({
+      type: 'agent/end',
+      data: { step: 1, about: 'end', endState, usage: { totalTokens } }
+    });
+    const failed = measureRuns([{ runId: 'c', kind: 'chat', events: [event(null, 500)] }]);
+    assert.equal(failed.named, false);
+    assert.equal(failed.endQuestions, 1);
+    assert.equal(failed.endQuestionTokens, 500);
+    const measured = report({ a: 2 });
+    for (const task of measured.models[0].tasks) {
+      Object.assign(task, { answeredTwice: false, endQuestions: 1, endQuestionTokens: 500 });
+    }
+    const markdown = comparisonMarkdown(compareReports(report({ a: 2 }), measured));
+    assert.match(markdown, /\| Answers written twice \| not measured \| 0 \|/);
+    assert.match(
+      markdown,
+      /asked how they ended \(median tokens\) \| not measured \| 3 \(500\) \|/
+    );
+  });
+
+  it('names a model that only one side ran', () => {
+    const base = report({ a: 1 });
+    base.models.push({ ...base.models[0], id: 'extra' });
+    assert.deepEqual(compareReports(base, report({ a: 1 })).notCompared, ['extra']);
+  });
+
+  it('says so when no model ran on both sides', () => {
+    const comparison = compareReports({ models: [] }, report({ a: 1 }));
+    assert.deepEqual(comparison.notCompared, ['ref']);
+    assert.match(comparisonMarkdown(comparison), /No model ran on both sides/);
   });
 });
 

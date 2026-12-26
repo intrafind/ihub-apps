@@ -17,7 +17,8 @@ const NO_PASSAGES = [];
  *
  * @param {Object} props
  * @param {string} props.fileId
- * @param {(id: string) => Promise<Blob>} props.getPdf - Asks the server for the PDF.
+ * @param {(id: string, options: { signal: AbortSignal }) => Promise<Blob>} props.getPdf - Asks the
+ *   server for the PDF. The signal aborts when the user leaves the file.
  * @param {() => void} [props.onFailed] - There is no PDF, or pdf.js cannot open it: the caller
  *   shows something else. Without it, the preview says so itself. Must not be called after the
  *   preview is gone, so a slow answer for a file the user has left stays silent.
@@ -27,6 +28,8 @@ export default function OfficePdfPreview({ fileId, getPdf, onFailed, fill = fals
   const { t } = useTranslation();
   const announce = useAnnounce();
   const [state, setState] = useState({ status: 'loading' });
+  // pdf.js still reads the PDF the server sent.
+  const [drawing, setDrawing] = useState(true);
   const failedText = t(
     'chatArtifacts.pdfPreviewFailed',
     'The PDF preview could not be created. Download the file to open it.'
@@ -42,26 +45,26 @@ export default function OfficePdfPreview({ fileId, getPdf, onFailed, fill = fals
   }, []);
   // The server checks only that the bytes start like a PDF; pdf.js may still refuse them.
   const handleViewerState = useCallback(
-    ({ error }) => {
+    ({ loading, error }) => {
+      setDrawing(loading);
       if (error) fail();
     },
     [fail]
   );
 
   useEffect(() => {
-    let active = true;
+    const left = new AbortController();
     setState({ status: 'loading' });
-    getPdf(fileId)
+    setDrawing(true);
+    getPdf(fileId, { signal: left.signal })
       .then(blob => blob.arrayBuffer())
       .then(data => {
-        if (active) setState({ status: 'ready', data });
+        if (!left.signal.aborted) setState({ status: 'ready', data });
       })
       .catch(() => {
-        if (active) fail();
+        if (!left.signal.aborted) fail();
       });
-    return () => {
-      active = false;
-    };
+    return () => left.abort();
   }, [fileId, getPdf, fail]);
 
   useEffect(() => {
@@ -69,12 +72,12 @@ export default function OfficePdfPreview({ fileId, getPdf, onFailed, fill = fals
   }, [state.status, failedText, announce]);
 
   const padding = fill ? 'p-4' : '';
-  const loading = (
+  const loadingText = (
     <p className={`text-sm text-fg-muted ${padding}`}>
       {t('chatArtifacts.pdfPreviewLoading', 'Creating the PDF preview…')}
     </p>
   );
-  if (state.status === 'loading') return loading;
+  if (state.status === 'loading') return loadingText;
   if (state.status === 'error') {
     return <p className={`text-sm text-danger ${padding}`}>{failedText}</p>;
   }
@@ -85,7 +88,8 @@ export default function OfficePdfPreview({ fileId, getPdf, onFailed, fill = fals
         fill ? 'min-h-0 flex-1' : 'h-[65vh] overflow-hidden rounded-md border border-line'
       }`}
     >
-      <Suspense fallback={loading}>
+      {drawing && loadingText}
+      <Suspense fallback={null}>
         <PdfPassageViewer
           data={state.data}
           passages={NO_PASSAGES}
