@@ -238,7 +238,11 @@ export function buildToolParams({ toolId, toolDef, args, toolContext }) {
   // a value the model put in `args` could only pick a default timezone.
   if (toolContext.clientTimezone) params.clientTimezone = toolContext.clientTimezone;
   // The first plan of an agent starts a workflow run in the chat, like a workflow tool.
-  if (toolId === PLAN_SET_TOOL_ID) params._chatStored = toolContext.chatStored === true;
+  // Both are always set, so an argument can never claim an approval nobody gave.
+  if (toolId === PLAN_SET_TOOL_ID) {
+    params._chatStored = toolContext.chatStored === true;
+    params._planApproved = toolContext.planApproved === true;
+  }
   if (isWorkflowTool(toolId)) {
     // The upload, for the workflow's input files.
     if (toolContext.fileData) params._fileData = toolContext.fileData;
@@ -326,6 +330,8 @@ export class ToolRunner {
    * @param {string} [request.toolContext.clientTimezone]
    * @param {boolean} [request.toolContext.chatStored] - for workflow tools; anything but
    *   `true` is `false`
+   * @param {boolean} [request.toolContext.planApproved] - for `plan_set`: the person approved
+   *   this plan in the chat (`agents/planApproval.js`)
    * @param {Array} [request.toolContext.fileData] - the upload, for workflow tools
    * @param {boolean} [request.toolContext.passthrough] - a passthrough call (workflow from chat)
    * @param {{admit: Function}} [request.toolContext.pageReads] - the turn's page-read gate

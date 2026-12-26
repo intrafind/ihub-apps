@@ -1368,6 +1368,8 @@ export const FIXED_IDS = {
  * its parameter, or exercising it needs an external system.
  */
 export const EXEMPT_ROUTES = {
+  'GET /api/guardrails/browser-model/files/:sha256/:fileName':
+    "Nobody's data: the files of the published model every browser may load, found only by name and SHA-256; the feature gate, other names and other hashes are refused in server/tests/guardrailBrowserModel.test.js",
   'POST /api/schedules/:taskId/webhooks/:webhookId/_rotate-secret':
     'Needs a webhook, which only an admin adds to a task of a provided agent with its own identity; another person and an owner who is no admin are refused in server/tests/scheduled-tasks-webhook.test.js',
   'DELETE /api/schedules/:taskId/webhooks/:webhookId':

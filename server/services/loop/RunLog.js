@@ -38,6 +38,7 @@ import { isChatStorageAvailable } from '../chat/chatPersistence.js';
 import logger from '../../utils/logger.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import { parseRunLogEventData } from './contracts/runLogEvents.js';
+import { markSegment } from './segmentScope.js';
 import { resolvePrincipal, isAnonymousUser } from './runIdentity.js';
 import {
   request as busRequest,
@@ -803,7 +804,7 @@ export class RunLog {
       // a relayed cancel racing the owner) is a no-op.
       return null;
     }
-    const parsed = parseRunLogEventData(type, data ?? {});
+    const parsed = parseRunLogEventData(type, markSegment(runId, type, data ?? {}));
     if (!entry) {
       if (this._deleted.has(runId)) {
         // Deleted here, and this event would re-create it. See `_deleted`.

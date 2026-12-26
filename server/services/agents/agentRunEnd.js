@@ -149,6 +149,36 @@ export function fallbackEnd({ status, content } = {}) {
   return { endState: 'done', result: answer || 'The run ended.', open: [], fallback: true };
 }
 
+/**
+ * A turn of an agent chat starts: how the last one ended no longer says how
+ * the chat stands, so a chat that works is not shown as done. Never throws.
+ *
+ * @param {Object} chat - The chat as stored.
+ * @param {Object} [deps] - `index` (tests).
+ * @returns {Promise<void>}
+ */
+export async function noteAgentRunStarted(chat, deps = {}) {
+  const agent = agentOfChat(chat);
+  if (!agent) return;
+  try {
+    const index = deps.index || getAgentChatIndex();
+    const entry = await index.get(agent.id, chat.id);
+    if (!entry?.endState) return;
+    await index.upsert(agent.id, chat.id, {
+      endState: null,
+      reason: null,
+      action: null,
+      continues: false
+    });
+  } catch (error) {
+    logger.warn('The start of an agent run was not recorded', {
+      component: COMPONENT,
+      agentId: agent.id,
+      error: error.message
+    });
+  }
+}
+
 /** The text of the notice of an end that tells the user. */
 function noticeText(end, agentName) {
   const name = agentName ? `${agentName}: ` : '';
@@ -178,7 +208,9 @@ export async function settleAgentRun(
 ) {
   const agent = agentOfChat(chat);
   if (!agent) return null;
-  const end = takeRunEnd(runId) || fallbackEnd({ status, content });
+  // A run that paused waits for the person, whatever end it named before.
+  const named = takeRunEnd(runId);
+  const end = (status !== 'paused' && named) || fallbackEnd({ status, content });
   const now = new Date().toISOString();
   try {
     await (deps.index || getAgentChatIndex()).upsert(agent.id, chat.id, {

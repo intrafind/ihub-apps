@@ -108,6 +108,8 @@ import { afterAttentionOf } from '../run/needsAttention.js';
 import { runAgentOf } from '../agents/consent.js';
 import { goalOf, goalSeam, runGoalCheck } from '../agents/goalCheck.js';
 import { continuationDecider } from '../agents/goalContinuation.js';
+import { endQuestion } from '../agents/endQuestion.js';
+import { finishRunSeam } from '../agents/finishRunSeam.js';
 import { todoSeam } from '../agents/todoList.js';
 import { GOAL_CONTINUE_EVENT_TYPE, GOAL_RUNS_FEATURE } from '../../../shared/goalRuns.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
@@ -2361,6 +2363,29 @@ export function wakeMarkerOf(wake) {
 }
 
 /**
+ * The seam that ends a turn of an agent: a goal is checked first, any other
+ * answer that does not say how the task ended is followed by one question, on
+ * the turn's model and as the turn's principal.
+ *
+ * @param {Object} turn
+ * @param {Object} prep
+ * @returns {Object}
+ */
+function agentEndSeam(turn, prep) {
+  if (turn.goal) return finishRunSeam();
+  return finishRunSeam({
+    question: endQuestion({
+      model: prep.model,
+      user: turn.user,
+      llm: defaultLlmClient,
+      language: turn.language,
+      chatId: turn.chatId,
+      appId: turn.appId
+    })
+  });
+}
+
+/**
  * The seam of the goal loop of a turn: its checks run on the turn's model, as
  * the turn's principal. A goal that reaches a limit of the run goes on in a
  * new run of the chat while `runs.autonomous.maxContinuations` allows it.
@@ -2614,7 +2639,15 @@ async function runModelTurn(run) {
   await logInteraction('chat_request', buildLogData(true));
 
   // The model calls of this run read what the person confirmed.
-  const releasePrecheck = holdTurnPrecheck(run.runId, turn.guardrailPrecheck);
+  // A chat in the browser can be shown that an answer was withdrawn; a spoken
+  // answer cannot be unsaid (#4435).
+  const releasePrecheck = holdTurnPrecheck(run.runId, turn.guardrailPrecheck, {
+    canWithdraw: !isVoiceTurn({
+      voiceMode: turn.requestOptions?.voiceMode,
+      platform: configCache.getPlatform(),
+      features: configCache.getFeatures()
+    })
+  });
   // A routed turn, or a checked one in enforce mode: every model call made for
   // the chat while it runs goes only to a model cleared for that level (`LLMClient`).
   const releaseLevel = holdChatLevel(turn.chatId, turn.routing?.level ?? turn.clearanceLevel);
@@ -2665,11 +2698,12 @@ async function runModelTurn(run) {
       // Work until done: the goal loop, checked after each answer, under the
       // limits of a run that works on its own (`runs.autonomous`).
       ...(turn.goal ? { goalRun: true } : {}),
-      // The agent's to-do list (`todo_write`) and, for a goal, the goal loop.
+      // The agent's to-do list (`todo_write`), its end (`finish_run`) and, for a goal,
+      // the goal loop.
       ...(turn.agent || turn.goal
         ? {
             extraSeams: [
-              ...(turn.agent ? [todoSeam()] : []),
+              ...(turn.agent ? [todoSeam(), agentEndSeam(turn, prep)] : []),
               ...(turn.goal ? [goalLoopSeam(turn, prep, run.runId)] : [])
             ]
           }

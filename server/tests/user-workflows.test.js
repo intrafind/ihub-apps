@@ -36,7 +36,7 @@ const { bootstrapStorage, shutdownStorageBootstrap } = await import('../storage/
 const { resolveGroupInheritance } = await import('../utils/authorization.js');
 const { locateConfigFile } = await import('../utils/configFileLocation.js');
 const { isUserWorkflowId } = await import('../services/userWorkflows/UserWorkflowRepository.js');
-const { actionToolsFor, deniedCapabilities, structuralProblems } =
+const { actionToolsFor, webSearchEnginesFor, deniedCapabilities, structuralProblems } =
   await import('../services/userWorkflows/userWorkflowCapabilities.js');
 const { userWorkflowSettings } = await import('../services/userWorkflows/userWorkflowSettings.js');
 const {
@@ -556,6 +556,7 @@ describe('what the steps may use', () => {
 });
 
 describe('the actions an Action step may name', () => {
+  const BRAVE = { id: 'brave', definition: 'com.intrafind/brave-search', enabled: true };
   const tool = (instanceId, action) => ({
     id: `${instanceId}__${action}`,
     name: action,
@@ -604,6 +605,21 @@ describe('the actions an Action step may name', () => {
     assert.equal(res.statusCode, 200);
     assert.ok(Array.isArray(res.body.items));
     assert.ok(res.body.items.every(entry => entry.integration.instanceId === 'jira'));
+    assert.deepEqual(res.body.webSearchEngines, []);
+  });
+
+  it('lists the search engines only where web search is allowed, for who may use them', () => {
+    const engines = { installations: [...catalog.installations, BRAVE] };
+    const found = (webSearch, integrations, tools = [tool('brave', 'search')]) =>
+      webSearchEnginesFor(tools, {
+        user: { ...ADA, permissions: { integrations: new Set(integrations) } },
+        settings: userWorkflowSettings({ userWorkflows: { capabilities: { webSearch } } }),
+        catalog: engines
+      });
+    assert.deepEqual(found(true, ['*']), [{ id: 'brave', name: 'brave' }]);
+    assert.deepEqual(found(true, ['jira']), []);
+    assert.deepEqual(found(false, ['*']), []);
+    assert.deepEqual(found(true, ['*'], []), [], 'an engine without a loaded action');
   });
 });
 

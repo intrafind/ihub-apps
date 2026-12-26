@@ -286,8 +286,8 @@ export function userWorkflowCatalog() {
 }
 
 /**
- * The actions a person may name in an Action step of a personal workflow:
- * those of enabled installations that this installation allows for personal
+ * The actions a person may name in an Action step, or among the tools of an
+ * Agent step, of a personal workflow: those of enabled installations that this installation allows for personal
  * workflows and the person's groups grant.
  *
  * @param {Object[]} tools - From `loadTools`.
@@ -307,4 +307,31 @@ export function actionToolsFor(tools, { user, settings, catalog }) {
     );
     return sides.installation && sides.runner;
   });
+}
+
+/**
+ * The web search engines a person may name among the tools of an Agent step of
+ * a personal workflow: those with a loaded action, and none unless this
+ * installation allows web search there.
+ *
+ * @param {Object[]} tools - From `loadTools`, for the engines' names.
+ * @param {Parameters<typeof actionToolsFor>[1]} params
+ * @returns {Array<{id: string, name: string}>} Each `id` is the entry a step stores.
+ */
+export function webSearchEnginesFor(tools, { user, settings, catalog }) {
+  const labels = new Map(
+    (tools || [])
+      .filter(tool => tool?._integration)
+      .map(({ _integration: { instanceId, instanceLabel } }) => [instanceId, instanceLabel])
+  );
+  return (catalog?.installations || [])
+    .filter(instance => labels.has(instance.id) && isWebSearchEngine(instance))
+    .filter(({ id }) => {
+      const sides = sidesOf(
+        { kind: 'webSearch', installation: id },
+        { owner: user, runner: user, settings, catalog }
+      );
+      return sides.installation && sides.runner;
+    })
+    .map(({ id }) => ({ id, name: labels.get(id) || id }));
 }

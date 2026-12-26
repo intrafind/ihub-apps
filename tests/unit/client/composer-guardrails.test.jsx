@@ -17,6 +17,7 @@ import { useState } from 'react';
 import ChatInput from '../../../client/src/features/chat/components/ChatInput';
 import {
   browserRefusalOf,
+  addEntityFindings,
   checkComposerText,
   maskText
 } from '../../../client/src/features/chat/utils/composerGuardrails';
@@ -28,14 +29,30 @@ import {
 } from '../../../client/src/features/chat/utils/browserMasks';
 import { useGuardrailPrompt } from '../../../client/src/shared/contexts/guardrailPromptContextValue';
 
-const mockConfig = { guardrails: [] };
+const mockConfig = { guardrails: [], browserModel: null };
+const mockFindEntities = jest.fn();
+const mockModel = { load: jest.fn(), retain: jest.fn(), late: jest.fn(), drop: jest.fn() };
 const mockReports = [];
 
 jest.mock('../../../client/src/api/endpoints/guardrails', () => ({
-  fetchGuardrailClientConfig: jest.fn(async () => ({ guardrails: mockConfig.guardrails })),
+  fetchGuardrailClientConfig: jest.fn(async () => ({
+    guardrails: mockConfig.guardrails,
+    browserModel: mockConfig.browserModel
+  })),
   reportGuardrailBrowserEvents: jest.fn(async items => {
     mockReports.push(...items);
   })
+}));
+// The entity model (#4437); `pii-model.test.jsx` covers the module itself.
+jest.mock('../../../client/src/features/chat/utils/piiModel', () => ({
+  retainPiiModel: model => {
+    mockModel.retain(model);
+    return () => {};
+  },
+  dropUnusedPiiModel: () => mockModel.drop(),
+  loadPiiModel: async () => mockModel.load(),
+  findEntities: (...args) => mockFindEntities(...args),
+  reportLateModel: () => mockModel.late()
 }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -226,6 +243,8 @@ beforeEach(() => {
   require('../../../client/src/api/endpoints/guardrails').fetchGuardrailClientConfig.mockClear();
   mockReports.length = 0;
   mockConfig.guardrails = [bankDetails()];
+  mockConfig.browserModel = null;
+  for (const mock of [mockFindEntities, ...Object.values(mockModel)]) mock.mockReset();
 });
 
 test('active mode: a line under the field says what it found while typing', async () => {
@@ -373,4 +392,117 @@ test('the same question from several chats at once gets one dialog and one answe
   fireEvent.click(screen.getByTestId('guardrail-send-anyway'));
   await expect(first).resolves.toEqual({ choice: 'sendAnyway', reason: '' });
   await expect(second).resolves.toEqual({ choice: 'sendAnyway', reason: '' });
+});
+
+describe('with the entity model in the browser (#4437)', () => {
+  const NAME = 'Anna Berg';
+  const people = () => bankDetails({ id: 'people', entities: { kinds: ['name'] } });
+  const findName = async text => {
+    const start = text.indexOf(NAME);
+    const found = start < 0 ? [] : [{ kind: 'name', start, end: start + NAME.length, score: 0.9 }];
+    return { found, complete: true };
+  };
+
+  beforeEach(() => {
+    mockConfig.guardrails = [people()];
+    mockConfig.browserModel = { id: 'tiny', version: 'v1', files: [], settings: {} };
+    mockFindEntities.mockImplementation(findName);
+  });
+
+  test('loads when the person clicks into the field, not with the page', async () => {
+    renderComposer({ onSubmit: () => {} });
+    await configLoaded();
+    fireEvent.focus(field());
+    expect(mockModel.load).not.toHaveBeenCalled();
+    fireEvent.pointerDown(field());
+    await waitFor(() => expect(mockModel.load).toHaveBeenCalledTimes(1));
+  });
+
+  test('is not loaded where no guardrail uses it', async () => {
+    mockConfig.guardrails = [bankDetails()];
+    mockConfig.browserModel = null;
+    renderComposer({ onSubmit: () => {}, initial: `Pay ${IBAN}` });
+    await findingsShown();
+    expect(mockModel.retain).not.toHaveBeenCalled();
+    expect(mockFindEntities).not.toHaveBeenCalled();
+    // Loaded for another app before: it ends at once.
+    expect(mockModel.drop).toHaveBeenCalled();
+  });
+
+  test('names count with what the patterns find, and Send masked replaces both', async () => {
+    const onSubmit = jest.fn();
+    renderComposer({ onSubmit, initial: `Pay ${NAME} at ${IBAN}` });
+    await findingsShown();
+    await waitFor(() =>
+      expect(screen.getByTestId('composer-guardrail-findings')).toHaveTextContent('1 name')
+    );
+    expect(screen.getByTestId('composer-guardrail-findings')).toHaveTextContent('1 iban');
+    send();
+    fireEvent.click(await screen.findByTestId('guardrail-send-masked'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('Pay [NAME_1] at [IBAN_1]'));
+    expect(mockReports[0].kinds).toEqual({ iban: 1, name: 1 });
+    expect(JSON.stringify(mockReports)).not.toContain('Anna');
+  });
+
+  test('a message sent before the model has read it goes on with the patterns, and is counted', async () => {
+    mockFindEntities.mockResolvedValue({ found: [], complete: false });
+    const onSubmit = jest.fn();
+    renderComposer({ onSubmit, initial: `Ask ${NAME}` });
+    await configLoaded();
+    send();
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(`Ask ${NAME}`));
+    expect(mockFindEntities).toHaveBeenCalledWith(`Ask ${NAME}`, { waitMs: 500 });
+    expect(mockModel.late).toHaveBeenCalled();
+  });
+
+  test('Send masked is not offered while the model has not read all of the text', async () => {
+    mockFindEntities.mockImplementation(async text => ({
+      ...(await findName(text)),
+      complete: false,
+      unread: true
+    }));
+    renderComposer({ onSubmit: jest.fn(), initial: `Ask ${NAME} and another person` });
+    await findingsShown();
+    send();
+    expect(await screen.findByTestId('guardrail-warning-dialog')).toBeInTheDocument();
+    expect(screen.queryByTestId('guardrail-send-masked')).not.toBeInTheDocument();
+  });
+
+  test('nor when a guardrail beside it still waits for the model', async () => {
+    mockConfig.guardrails = [bankDetails(), { ...people(), detectors: [] }];
+    mockFindEntities.mockResolvedValue({ found: [], complete: false, unread: true });
+    renderComposer({ onSubmit: jest.fn(), initial: `Pay ${NAME} at ${IBAN}` });
+    await findingsShown();
+    send();
+    expect(await screen.findByTestId('guardrail-warning-dialog')).toBeInTheDocument();
+    expect(screen.queryByTestId('guardrail-send-masked')).not.toBeInTheDocument();
+  });
+
+  test('overlapping finds of one kind are one, however many there are', () => {
+    const add = (entities, text = 'Anna Berg') =>
+      addEntityFindings([], text, entities, [people()])[0];
+    const name = (start, end) => ({ kind: 'name', start, end });
+    expect(add([name(0, 4), name(5, 9), name(0, 9)]).kinds).toEqual({ name: 1 });
+    const many = Array.from({ length: 20_000 }, (_, i) => name(i * 5, i * 5 + 4));
+    const started = performance.now();
+    expect(add(many, 'Anna '.repeat(20_000)).kinds).toEqual({ name: 20_000 });
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  test('a name masked before in this chat is found again without the model', async () => {
+    resetBrowserMasks();
+    const onSubmit = jest.fn();
+    const { unmount } = renderComposer({ chatId: 'c1', onSubmit, initial: `Ask ${NAME}` });
+    await findingsShown();
+    send();
+    fireEvent.click(await screen.findByTestId('guardrail-send-masked'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('Ask [NAME_1]'));
+    unmount();
+    mockFindEntities.mockResolvedValue({ found: [], complete: true });
+    renderComposer({ chatId: 'c1', onSubmit, initial: `And ${NAME}, not ${NAME}er` });
+    await findingsShown();
+    send();
+    fireEvent.click(await screen.findByTestId('guardrail-send-masked'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(`And [NAME_1], not ${NAME}er`));
+  });
 });

@@ -22,6 +22,7 @@ import {
 import CustomResponseRenderer from '../../../shared/components/CustomResponseRenderer';
 import ClarificationCard from './ClarificationCard';
 import ApprovalCard from './ApprovalCard';
+import PlanApprovalCard from './plan/PlanApprovalCard';
 import McpElicitationCard from './McpElicitationCard';
 import InteractionStack from './InteractionStack';
 import GeneratedImage from './GeneratedImage';
@@ -32,7 +33,7 @@ import SearchSummary from './SearchSummary';
 import ToolActivity from './ToolActivity';
 import GuardrailNotice from './GuardrailNotice';
 import GuardrailOverrideMark from './GuardrailOverrideMark';
-import { isActivityLineBusy } from '../activityHeadline.js';
+import { isActiveItem, isActivityLineBusy } from '../activityHeadline.js';
 import { settleActivity } from '../settleActivity.js';
 import { withStoredSkills } from '../../../../../shared/run/toolActivity.js';
 import { useGracedActivity } from '../hooks/useGracedActivity';
@@ -295,7 +296,12 @@ function ChatMessage({
   const toolActivity = useGracedActivity(settledActivity);
   // Its headline shows a spinner or a label, so the three-dot loader below
   // stands down: two loaders on one message are one too many.
-  const activityLineBusy = isActivityLineBusy(toolActivity, message.loading);
+  // While the plan of a planned agent runs, its card says what goes on: the
+  // answer's own line is over unless one of its rows still works.
+  const planWorks =
+    Boolean(message.planRunId) && !(toolActivity?.items || []).some(item => isActiveItem(item));
+  const activityLoading = Boolean(message.loading) && !planWorks;
+  const activityLineBusy = planWorks || isActivityLineBusy(toolActivity, message.loading);
 
   // Everything the answer found and which of it the answer cites — shared by
   // the inline citation badges and the sources panel under the answer.
@@ -1340,7 +1346,7 @@ function ChatMessage({
         {!isUser && (toolActivity || message.appliedMessages?.length > 0) && (
           <ToolActivity
             activity={toolActivity}
-            loading={!!message.loading}
+            loading={activityLoading}
             applied={message.appliedMessages}
           />
         )}
@@ -1439,8 +1445,13 @@ function ChatMessage({
         )}
 
         {/* Tool approval (#2945): the call waits for the user's decision. */}
-        {!isUser && message.toolApproval && (
+        {!isUser && message.toolApproval && !message.toolApproval.plan && (
           <ApprovalCard approval={message.toolApproval} onDecide={onToolApproval} editable />
+        )}
+
+        {/* An agent's plan waits: the person approves it, changes it or sends it back. */}
+        {!isUser && message.toolApproval?.plan && (
+          <PlanApprovalCard approval={message.toolApproval} onDecide={onToolApproval} />
         )}
 
         {/* What the finished turn searched for and found. Rendered here rather

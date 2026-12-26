@@ -36,7 +36,8 @@ const DocumentPreviewModal = lazy(
  * The document a hit names, as a source of the `ifinder` provider
  * (`shared/sources/source.js`): read through iFinder with the viewer's rights,
  * in the profile it was found in. `fileName` and `title` name a download, so
- * a saved file is never called by the document id.
+ * a saved file is never called by the document id; `url` is the hit's web
+ * address, for "Open original" where the preview cannot be shown.
  *
  * @param {import('../contract').IFinderHit} hit
  * @param {string|null} profileId
@@ -52,6 +53,8 @@ export function hitSource(hit, profileId, title) {
   };
   if (hit.fileName) source.fileName = hit.fileName;
   if (title) source.title = title;
+  const url = openableLinkOf(hit);
+  if (url) source.url = url;
   return source;
 }
 

@@ -253,12 +253,24 @@ export const runResumedData = z.object({
 });
 
 /**
+ * The step of a workflow run an event belongs to (`services/loop/segmentScope.js`):
+ * its id and the segment of its model work. Absent on a run that has no steps.
+ */
+const stepMark = {
+  segment: z.string().optional(),
+  stepId: z.string().optional()
+};
+
+/**
  * A segment groups the calls of one loop invocation or one purpose-tagged
  * auxiliary call (compaction summarizer, title generation, verifier scoring)
  * bound to the same runId (concept §5.1).
  */
 export const segmentStartData = z.object({
+  ...stepMark,
   segment: z.string(),
+  /** The run of its own a step with a fresh context works in. */
+  childRunId: z.string().optional(),
   purpose: z.string(),
   parentSegment: z.string().optional(),
   supersedes: z.string().optional(),
@@ -374,6 +386,7 @@ export const messageUserData = z.object({
 });
 
 export const messageAssistantData = z.object({
+  ...stepMark,
   step: z.number().int().nonnegative(),
   requestId: z.string().optional(),
   messageId: z.string().optional(),
@@ -420,6 +433,7 @@ export const childEndedSchema = z.object({
 });
 
 export const toolCallData = z.object({
+  ...stepMark,
   step: z.number().int().nonnegative(),
   callId: z.string(),
   toolId: z.string(),
@@ -523,6 +537,7 @@ export const sourceSchema = z.object({
  * `shared/sources/sourceSet.js`.
  */
 export const sourcesAddedData = z.object({
+  ...stepMark,
   step: z.number().int().nonnegative().optional(),
   callId: z.string().optional(),
   toolId: z.string().optional(),
@@ -590,10 +605,17 @@ export const guardrailNoticeData = z.object({
   counts: z.partialRecord(z.enum(FINDING_KINDS), z.number().int().nonnegative()).optional(),
   /** `masked`: images, audio and files sent as they are (they cannot be masked). */
   nonText: z.number().int().nonnegative().optional(),
+  /** A model check decided (#4435): the chat names its categories instead of kinds. */
+  checkedBy: z.enum(['modelCheck']).optional(),
+  /** The categories the checking model named: the admin's own words, never the text. */
+  categories: z.array(z.string().max(64)).max(10).optional(),
+  /** The reader saw part of the answer, and it is taken back. */
+  withdrawn: z.boolean().optional(),
   message: z.string().max(2000)
 });
 
 export const toolResultData = z.object({
+  ...stepMark,
   step: z.number().int().nonnegative(),
   callId: z.string(),
   toolId: z.string(),
@@ -716,6 +738,21 @@ export const goalCheckedData = z.object({
 });
 
 /**
+ * How a task ended, asked after an answer that did not name it
+ * (`services/agents/endQuestion.js`): `endState` is null when the question
+ * failed, `usage` is what it cost. `about` is `answer` when the question was
+ * whether a text next to `finish_run` is the whole answer: that run named its
+ * end itself. Neither the request nor the answer is here.
+ */
+export const agentEndData = z.object({
+  step: z.number().int().nonnegative().prefault(0),
+  about: z.enum(['end', 'answer']).prefault('end'),
+  endState: z.enum(['done', 'no_change', 'blocked', 'needs_attention']).nullable(),
+  usage: usageSchema.optional(),
+  durationMs: z.number().int().nonnegative().optional()
+});
+
+/**
  * The to-do list an agent set with `todo_write` (`services/agents/todoList.js`):
  * the whole list, as the server checked it, for the call that set it.
  */
@@ -740,6 +777,7 @@ export const compactionKindsSchema = z.object({
 });
 
 export const contextCompactionData = z.object({
+  ...stepMark,
   step: z.number().int().nonnegative(),
   trigger: z.enum(['proactive', 'overflow', 'manual', 'retried_call']),
   collapsed: z.number().int().nonnegative(),
@@ -773,6 +811,7 @@ export const contextCompactionData = z.object({
 });
 
 export const errorData = z.object({
+  ...stepMark,
   step: z.number().int().nonnegative().optional(),
   code: z.string(),
   message: z.string(),
@@ -835,6 +874,7 @@ export const runLogEventSchema = z.discriminatedUnion('type', [
     data: contextCompactionData
   }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.GOAL_CHECK), data: goalCheckedData }),
+  z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.AGENT_END), data: agentEndData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.TODO_LIST), data: todoUpdatedData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.HUMAN_EVENT), data: humanEventData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.SOURCES_ADDED), data: sourcesAddedData }),
@@ -872,6 +912,7 @@ export const runLogEventDataSchemas = Object.freeze({
   [RUN_LOG_EVENTS.BUDGET_EXHAUSTED]: budgetExhaustedData,
   [RUN_LOG_EVENTS.CONTEXT_COMPACTION]: contextCompactionData,
   [RUN_LOG_EVENTS.GOAL_CHECK]: goalCheckedData,
+  [RUN_LOG_EVENTS.AGENT_END]: agentEndData,
   [RUN_LOG_EVENTS.TODO_LIST]: todoUpdatedData,
   [RUN_LOG_EVENTS.HUMAN_EVENT]: humanEventData,
   [RUN_LOG_EVENTS.SOURCES_ADDED]: sourcesAddedData,

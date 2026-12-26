@@ -121,19 +121,23 @@ describe('model check: configuration', () => {
     assert.ok(parsed.error.issues.some(issue => /stands alone/.test(issue.message)));
   });
 
-  it('reads messages and tool results, not answers or tool arguments', () => {
-    for (const stage of ['output', 'toolArguments']) {
-      const parsed = guardrailSchema.safeParse({
-        ...BASE,
-        stages: ['input', stage],
-        detectors: [DETECTOR],
-        ...(stage === 'toolArguments' ? { appliesTo: { platform: true } } : {})
-      });
-      assert.equal(parsed.success, false, stage);
-    }
+  it('reads messages, answers and tool results, not tool arguments', () => {
+    const answers = guardrailSchema.safeParse({
+      ...BASE,
+      stages: ['input', 'output'],
+      detectors: [DETECTOR]
+    });
+    assert.equal(answers.success, true, JSON.stringify(answers.error?.issues));
+    const parsed = guardrailSchema.safeParse({
+      ...BASE,
+      stages: ['input', 'toolArguments'],
+      detectors: [DETECTOR],
+      appliesTo: { platform: true }
+    });
+    assert.equal(parsed.success, false);
   });
 
-  it('lets the message through when the check fails: observing refuses nothing', () => {
+  it('lets the message through when an observing check fails: observing refuses nothing', () => {
     const parsed = guardrailSchema.safeParse({ ...BASE, onError: 'closed', detectors: [DETECTOR] });
     assert.equal(parsed.success, false);
     assert.ok(parsed.error.issues.some(issue => issue.path.join('.') === 'onError'));
@@ -141,18 +145,47 @@ describe('model check: configuration', () => {
       guardrailSchema.safeParse({ ...BASE, onError: 'open', detectors: [DETECTOR] }).success,
       true
     );
+    const blocking = { ...BASE, stages: ['input'], action: 'block', onError: 'closed' };
+    assert.equal(guardrailSchema.safeParse({ ...blocking, detectors: [DETECTOR] }).success, true);
   });
 
-  it('only observes for now', () => {
-    for (const action of ['warn', 'block', 'mask']) {
+  it('observes, warns or blocks, never masks', () => {
+    for (const action of ['observe', 'warn', 'block']) {
       const parsed = guardrailSchema.safeParse({
         ...BASE,
         stages: ['input'],
         action,
         detectors: [DETECTOR]
       });
-      assert.equal(parsed.success, false, action);
+      assert.equal(parsed.success, true, action);
     }
+    const masked = guardrailSchema.safeParse({
+      ...BASE,
+      stages: ['input'],
+      action: 'mask',
+      detectors: [DETECTOR]
+    });
+    assert.equal(masked.success, false);
+  });
+
+  it('has a timing only when it blocks, and samples only when it observes', () => {
+    const parse = (action, change) =>
+      guardrailSchema.safeParse({
+        ...BASE,
+        stages: ['input'],
+        action,
+        detectors: [{ ...DETECTOR, ...change }]
+      }).success;
+    assert.equal(parse('block', { timing: 'hold' }), true);
+    assert.equal(parse('block', { timing: 'interrupt' }), true);
+    assert.equal(parse('block', { timing: 'later' }), false);
+    assert.equal(parse('warn', { timing: 'hold' }), false);
+    assert.equal(parse('observe', { timing: 'interrupt' }), false);
+    assert.equal(parse('observe', { sampleRate: 0.1 }), true);
+    // An acting check that skips chats would let those through unchecked.
+    assert.equal(parse('warn', { sampleRate: 0.1 }), false);
+    assert.equal(parse('block', { sampleRate: 0.5 }), false);
+    assert.equal(parse('block', { sampleRate: 1 }), true);
   });
 
   it('checks the categories, the rule and the bounds', () => {
@@ -832,9 +865,12 @@ describe('model check: beside the model call', () => {
         );
       }
     });
-    await content.startModelChecks(call());
+    const handle = content.startModelChecks(call());
+    // It only observes: nothing waits for it.
+    assert.equal(handle.acting, false);
+    await handle.verdict;
     // The next step of the same run sends the same message: not checked again.
-    assert.equal(content.startModelChecks(call({ requestId: 'req-2' })), null);
+    assert.equal(content.startModelChecks(call({ requestId: 'req-2' })), handle);
     assert.equal(asked.length, 1);
     assert.equal(asked[0].stage, 'input');
     assert.equal(asked[0].context.runId, 'run-1');
@@ -852,11 +888,12 @@ describe('model check: beside the model call', () => {
       modelCheckGuardrail({}, { id: 'finance-only', appliesTo: { apps: ['finance'] } })
     ];
     const { content } = setup({ guardrails, callModelCheck: async () => (asked++, []) });
-    await content.startModelChecks(call({ appId: 'hr' }));
+    const first = content.startModelChecks(call({ appId: 'hr' }));
+    await first.verdict;
     const second = content.startModelChecks(call({ appId: 'finance', requestId: 'req-2' }));
-    assert.notEqual(second, null, 'the finance guardrail has not checked this run yet');
-    await second;
-    assert.equal(content.startModelChecks(call({ appId: 'finance', requestId: 'req-3' })), null);
+    assert.notEqual(second, first, 'the finance guardrail has not checked this run yet');
+    await second.verdict;
+    assert.equal(content.startModelChecks(call({ appId: 'finance', requestId: 'req-3' })), second);
     assert.ok(asked >= 2);
   });
 
@@ -874,7 +911,8 @@ describe('model check: beside the model call', () => {
         throw new Error('stopped');
       }
     });
-    await content.startModelChecks(call({ signal: controller.signal }));
+    const handle = content.startModelChecks(call({ signal: controller.signal }));
+    assert.deepEqual(await handle.verdict, { block: null });
     assert.equal(recorded.length, 0);
   });
 });

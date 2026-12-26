@@ -10,6 +10,7 @@
  * @module features/chat/utils/uploadedFiles
  */
 
+import { officeMediaTypeOf } from '../../../../../shared/officeFiles.js';
 import { attachmentIdsOf } from '../messageAttachments/attachmentViews';
 import { fileLookOf } from './artifactFiles';
 
@@ -52,12 +53,14 @@ export function uploadedFileBadge(file) {
  *
  * - `email`, `meeting`, `page`: the structured viewers (header table + body).
  * - `pdf`, `image`, `csv`, `ipynb`, `code`: the original file, when it is still stored.
+ * - `office`: a Word file or presentation as PDF, when the server can convert it.
  * - `text`: the extracted text (Office documents, anything whose original is gone).
  *
  * @param {Object} file - Descriptor.
- * @returns {'email'|'meeting'|'page'|'pdf'|'image'|'csv'|'ipynb'|'code'|'text'}
+ * @param {{ officePdf?: boolean }} [options] - `officePdf`: the server can convert Office files.
+ * @returns {'email'|'meeting'|'page'|'pdf'|'image'|'csv'|'ipynb'|'code'|'office'|'text'}
  */
-export function uploadedViewKind(file) {
+export function uploadedViewKind(file, { officePdf = false } = {}) {
   const mimeType = file?.mimeType || '';
   const name = String(file?.name || '');
   if (file?.origin === 'email' || mimeType === 'message/rfc822' || /\.eml$/i.test(name)) {
@@ -70,6 +73,7 @@ export function uploadedViewKind(file) {
   if (!file?.hasOriginal) return 'text';
   if (mimeType === 'application/pdf') return 'pdf';
   if (mimeType.startsWith('image/')) return 'image';
+  if (officePdf && officeMediaTypeOf(file)) return 'office';
   if (mimeType === 'text/csv' || /\.csv$/i.test(name)) return 'csv';
   if (/\.ipynb$/i.test(name)) return 'ipynb';
   if (

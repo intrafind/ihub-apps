@@ -315,4 +315,22 @@ describe('the flow model', () => {
       expect(normalizeStepWorkflow(withFullLayout(loaded)).steps).toEqual(loaded.steps);
     });
   });
+
+  it('draws no connection from a step inside a For each to that For each', () => {
+    const steps = [
+      { id: 'start', kind: 'start', inputs: { topic: { type: 'text' } } },
+      {
+        id: 'loop',
+        kind: 'for-each',
+        items: { ref: 'input.topic' },
+        collect: { ref: 'steps.check.output.answer' },
+        repeat: { maxRounds: 3, until: { equals: [{ ref: 'steps.check.output.answer' }, 'yes'] } }
+      },
+      { id: 'check', kind: 'agent-step', parent: 'loop', instructions: 'Check it.' }
+    ];
+    expect([...dependenciesOf(steps, steps[1]).keys()]).toEqual([]);
+    expect(
+      flowOf({ schemaVersion: 2, steps }).edges.map(({ source, target }) => [source, target])
+    ).toEqual([['start', 'loop']]);
+  });
 });

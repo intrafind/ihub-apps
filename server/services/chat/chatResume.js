@@ -18,7 +18,11 @@
  *    run's tool calls (`services/mcp/mcpElicitation.js`), and the cards of
  *    the run's sub-agents waiting for the person
  *    (`services/delegation/childInteractions.js`), as the frames of their
- *    child runs, so their cards come back.
+ *    child runs, so their cards come back;
+ * 4. the workflow the turn waits for, a planned agent's plan for example, with
+ *    its steps so far and the question it waits on
+ *    (`services/workflow/chatBridge.js`): its frames are of a run of its own,
+ *    which the chat run's ledger does not hold.
  *
  * Ledger first: a step that completed after the client's replay must be
  * completed before the text of the next step is appended, or the reducer
@@ -44,6 +48,7 @@ import { clientEnvelope } from '../loop/clientProjection.js';
 import { snapshotRun, trackedStream } from '../loop/partialRunState.js';
 import { openQuestionFrames } from '../mcp/mcpElicitation.js';
 import { openChildInteractionFrames } from '../delegation/childInteractions.js';
+import { runningWorkflowFrames } from '../workflow/chatBridge.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import logger from '../../utils/logger.js';
 
@@ -54,6 +59,21 @@ const LEDGER_LIMIT = 1000;
 
 /** How long a re-attaching GET waits for the producing worker. */
 const RESUME_TIMEOUT_MS = 1500;
+
+/** The workflow the turn waits for; the rest of the resume does not fail with it. */
+async function workflowFrames(chatId, runId) {
+  try {
+    return await runningWorkflowFrames(chatId, runId);
+  } catch (error) {
+    logger.warn('Chat resume could not read the running workflow', {
+      component: 'chatResume',
+      chatId,
+      runId,
+      error: error?.name || 'Error'
+    });
+    return [];
+  }
+}
 
 /**
  * Build the resume of a run this worker is producing.
@@ -99,11 +119,12 @@ export async function buildChatResume({ chatId, runId, afterLedgerSeq = 0 }) {
   // Questions an MCP server is waiting on mid-call run as child runs the
   // ledger replay above does not cover: the client gets their cards again.
   // So do the cards of sub-agents waiting for the person (`delegation/childInteractions.js`).
-  const questions = [
+  const childRuns = [
+    ...(await workflowFrames(chatId, runId)),
     ...openQuestionFrames(chatId, runId),
     ...openChildInteractionFrames(chatId, runId)
   ].map(frame => clientEnvelope(frame));
-  return { frames: [...ledger, ...partial, ...questions], upTo, truncated };
+  return { frames: [...ledger, ...partial, ...childRuns], upTo, truncated };
 }
 
 /**

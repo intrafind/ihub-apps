@@ -26,8 +26,10 @@ import {
   fetchAppDetails,
   fetchChat,
   fetchChatArtifact,
+  fetchChatArtifactPdf,
   fetchChatArtifacts,
   fetchChatFileBlob,
+  fetchChatFilePdf,
   fetchChatFileText,
   fetchChatFiles,
   deleteChatFile,
@@ -472,6 +474,7 @@ function AppChat({
   const { platformConfig } = usePlatformConfig();
   const chatSharingEnabled = platformConfig?.chats?.sharing?.enabled === true;
   const artifactsEnabled = platformConfig?.artifacts?.enabled !== false;
+  const officePdf = platformConfig?.pdfPreview?.enabled === true;
   // The chat whose MCP App view saved a file in this visit (see mcpAppHost).
   const [viewFilesChatId, setViewFilesChatId] = useState(null);
   const artifactSharingEnabled =
@@ -1248,9 +1251,10 @@ function AppChat({
         }),
       fetchText: id => fetchChatFileText(chatId, id),
       fetchBlob: id => fetchChatFileBlob(chatId, id),
+      fetchPdf: officePdf ? (id, options) => fetchChatFilePdf(chatId, id, options) : undefined,
       remove: id => deleteChatFile(chatId, id)
     }),
-    [chatId]
+    [chatId, officePdf]
   );
   // "Attach to email": Outlook task pane, while a mail is being written. Re-read
   // whenever the open item changes (switching from a received mail to a draft).
@@ -1300,9 +1304,10 @@ function AppChat({
           throw error;
         }),
       fetchBlob: id => fetchChatArtifact(chatId, id),
+      fetchPdf: officePdf ? (id, options) => fetchChatArtifactPdf(chatId, id, options) : undefined,
       zip: ids => downloadChatArtifactsZip(chatId, ids)
     }),
-    [chatId]
+    [chatId, officePdf]
   );
 
   // `/apps/:appId` always opens a new durable chat, so once this one has been
@@ -1654,10 +1659,12 @@ function AppChat({
             message => message.role === 'assistant' && message.runId === activeRunId
           );
         const runningRunId = answered ? null : activeRunId;
-        // Opened from the Activity page's link to a turn that waits for an
-        // approval (`#run-<runId>`): the turn stored no answer, so its card is
-        // put back from the run's pending interactions, to be answered here.
-        const linked = linkedRunId(window.location.hash);
+        // The chat waits for an approval, or was opened from the Activity
+        // page's link to a turn that does (`#run-<runId>`): the turn stored no
+        // answer, so its card is put back from the run's pending
+        // interactions, to be answered here.
+        const linked =
+          linkedRunId(window.location.hash) || result?.chat?.toolApproval?.pending?.runId;
         if (!runningRunId && linked) {
           restorePendingApproval(linked).catch(err =>
             console.warn('Could not put the waiting approval back:', err.message)
@@ -1680,6 +1687,9 @@ function AppChat({
               if (!owns() || !settled) return;
               // The turn that just settled may have left a call waiting for a connection.
               setPendingConnect(settled?.chat?.pendingConnect || null);
+              // Or an approval: the transcript just read holds no card for it.
+              const waiting = settled?.chat?.toolApproval?.pending?.runId;
+              if (waiting) await restorePendingApproval(waiting);
             }
           });
         }
@@ -2946,6 +2956,13 @@ function AppChat({
     };
   }, []);
 
+  // An agent's plan that waits for approval at the end of the chat (`PlanApprovalCard`).
+  const lastApproval = messages.at(-1)?.toolApproval;
+  const waitingPlanId =
+    lastApproval?.plan && lastApproval.status === 'pending' && !lastApproval.decision
+      ? lastApproval.interactionId
+      : null;
+
   /**
    * Send the composer's message — or, with `startFormMessage`, the rendered
    * start form, which already holds the composer's text as its {{content}}.
@@ -3201,6 +3218,14 @@ function AppChat({
     if (compareModeActive) {
       compareViewRef.current?.sendMessage(messageStructure);
       setCompareSent(true);
+    } else if (waitingPlanId && typed.trim() && !selectedFile) {
+      // A plan waits for approval: what the person writes is what they want
+      // changed in it, not a new task that drops the plan.
+      submitToolApproval(
+        { interactionId: waitingPlanId, decision: 'changes', feedback: typed },
+        clarificationParams()
+      );
+      voiceTurnSentRef.current = true;
     } else {
       sendChatMessage(messageStructure);
       setSentInChatId(chatId);

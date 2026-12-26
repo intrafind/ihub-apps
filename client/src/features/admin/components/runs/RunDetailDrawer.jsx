@@ -145,7 +145,10 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
                 label={t('admin.runs.details.workflow', 'Workflow')}
                 testId="run-detail-workflow"
               >
-                {run.workflowId === UNSAVED_WORKFLOW_ID ? (
+                {run.planned ? (
+                  // An agent wrote these steps as its plan: there is no workflow to open.
+                  getLocalizedContent(run.workflowName, language) || run.workflowId
+                ) : run.workflowId === UNSAVED_WORKFLOW_ID ? (
                   // A test of a workflow that was never saved: there is no page to open.
                   getLocalizedContent(run.workflowName, language) ||
                   t('workflows.test.label', 'Test')

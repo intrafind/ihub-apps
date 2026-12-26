@@ -52,6 +52,8 @@ const FORMATS = new Set(['original', 'pdf', 'text']);
 const MAX_REF_ID_CHARS = 1024;
 const MAX_SCOPE_CHARS = 256;
 const MAX_FILENAME_CHARS = 255;
+/** Characters of a document's text a person reads or saves: far more than a model is given. */
+const MAX_TEXT_CHARS = 1_000_000;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
 /** The generic registry code of an HTTP status (`404` → `NOT_FOUND`). */
@@ -171,7 +173,13 @@ router.get(
     const app = appOf(req);
     let content;
     try {
-      content = await provider.content({ ref, user: req.user, format, ...app });
+      content = await provider.content({
+        ref,
+        user: req.user,
+        format,
+        ...app,
+        ...(format === 'text' ? { maxTextLength: MAX_TEXT_CHARS } : {})
+      });
     } catch (error) {
       throw failureOf(error, 'content');
     }

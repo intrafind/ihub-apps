@@ -218,6 +218,29 @@ describe('the plan card', () => {
     expect(mockGet).toHaveBeenCalledWith('/runs/plan-1/plan', { params: { lang: 'en' } });
   });
 
+  it('shows under a step what it does', async () => {
+    mockGet.mockResolvedValue({
+      data: {
+        ...PLAN,
+        steps: PLAN.steps.map(step =>
+          step.id === 'draft'
+            ? {
+                ...step,
+                activity: {
+                  items: [{ id: 'x', kind: 'tool', label: 'List tickets', status: 'running' }]
+                }
+              }
+            : step
+        )
+      }
+    });
+    render(<PlanCard runId="plan-1" loading />);
+    const activity = await screen.findByTestId('step-activity-draft');
+    expect(activity.closest('li')).toHaveTextContent('Draft a question');
+    expect(within(activity).getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByTestId('step-activity-research')).toBeNull();
+  });
+
   it('opens the history of the plan by keyboard-operable button', async () => {
     render(<PlanCard runId="plan-1" />);
     const toggle = await screen.findByRole('button', { name: 'History of the plan' });

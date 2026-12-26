@@ -21,6 +21,10 @@ const PLACEHOLDER = Object.freeze({
   deTaxId: 'TAX_ID',
   providerKey: 'API_KEY',
   privateKey: 'PRIVATE_KEY',
+  name: 'NAME',
+  address: 'ADDRESS',
+  organisation: 'ORGANISATION',
+  dateOfBirth: 'DATE_OF_BIRTH',
   word: 'TERM',
   custom: 'REDACTED'
 });
