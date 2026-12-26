@@ -19,7 +19,9 @@ jest.mock('../../../client/src/api', () => ({
   fetchChatArtifacts: (...args) => mockFetchChatArtifacts(...args),
   fetchChatFileBlob: (...args) => mockFetchChatFileBlob(...args),
   fetchChatFileText: jest.fn(() => Promise.resolve({ text: 'text' })),
-  fetchChatFiles: (...args) => mockFetchChatFiles(...args)
+  fetchChatFiles: (...args) => mockFetchChatFiles(...args),
+  fetchChatArtifactPdf: jest.fn((...args) => Promise.resolve(args)),
+  fetchChatFilePdf: jest.fn((...args) => Promise.resolve(args))
 }));
 
 const mockMailAttachState = jest.fn(() => ({ supported: false, available: false }));
@@ -113,6 +115,23 @@ describe('OfficeFilesView', () => {
     expect(screen.getByTestId('drawer-file')).toHaveTextContent('file_9');
     expect(lastPanel()).toMatchObject({ forceSheet: true, chatId: 'c1' });
     expect(lastPanel().messages).toEqual([{ role: 'user' }]);
+  });
+
+  test('offers Office files as PDF only when the server converts them', async () => {
+    const view = officePdf => (
+      <OfficeFilesView chatId="c1" officePdf={officePdf}>
+        <Card />
+      </OfficeFilesView>
+    );
+    const { rerender } = render(view(false));
+    expect(lastPanel().files.uploaded.fetchPdf).toBeUndefined();
+    expect(lastPanel().files.artifacts.fetchPdf).toBeUndefined();
+
+    rerender(view(true));
+    const options = { signal: new AbortController().signal };
+    const { uploaded, artifacts } = lastPanel().files;
+    await expect(uploaded.fetchPdf('file_1', options)).resolves.toEqual(['c1', 'file_1', options]);
+    await expect(artifacts.fetchPdf('art_1', options)).resolves.toEqual(['c1', 'art_1', options]);
   });
 
   test('closing the drawer puts the chat back', async () => {
