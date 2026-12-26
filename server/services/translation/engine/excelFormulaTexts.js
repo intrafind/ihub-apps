@@ -274,11 +274,10 @@ export function createFormulaReader({ sheets, tables, names }, on) {
   function isJoinedRange(area) {
     const key = [area.sheet.index, area.left, area.top, area.right, area.bottom].join(':');
     if (!joinedRanges.has(key)) {
+      // A formula of the range can lead back to it: that alone joins nothing.
       joinedRanges.set(key, false);
-      joinedRanges.set(
-        key,
-        area.sheet.formulasIn(area).some(cell => isJoined(cell))
-      );
+      const isOne = area.sheet.formulasIn(area).some(cell => isJoined(cell));
+      joinedRanges.set(key, isOne);
     }
     return joinedRanges.get(key);
   }
