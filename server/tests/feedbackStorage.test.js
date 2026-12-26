@@ -170,18 +170,18 @@ describe('thumbs: the scale and the latest rating per message', () => {
 });
 
 describe('feedbackOfRun', () => {
-  it('returns the latest rating of the run, and null without one', async () => {
+  it('returns the latest rating by the owner of the run, and null without one', async () => {
     const line = entry => JSON.stringify(entry);
     fileContents = [
       line({ messageId: 'm1', runId: 'run-1', rating: 5 }),
       line({ messageId: 'm1', runId: 'run-1', rating: 1 }),
       '{ broken run-1',
       line({ messageId: 'm2', runId: 'run-2', rating: 3, comment: 'like run-1' }),
-      // Rated again, without a run.
-      line({ messageId: 'm2', rating: 4 })
+      // Somebody the chat is shared with rated the same answer: no run id is stored.
+      line({ messageId: 'm2', rating: 4, comment: 'from somebody else' })
     ].join('\n');
     expect((await feedbackOfRun('run-1')).rating).toBe(1);
-    expect((await feedbackOfRun('run-2')).rating).toBe(4);
+    expect((await feedbackOfRun('run-2')).rating).toBe(3);
     expect(await feedbackOfRun('run-3')).toBeNull();
     expect(await feedbackOfRun(null)).toBeNull();
   });
