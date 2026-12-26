@@ -546,7 +546,8 @@ Capacity and dependencies:
 - `ihub.outbound.request.duration` - histogram (seconds, until the response headers) of every
   outbound request through `httpFetch`, by `ihub.dependency.kind` (`llm`, `ifinder`, `iassistant`,
   `idp`, `search`, `web`, `integration`, `watermark` (text watermark detection at the model image
-  or a Model Gateway), `tool_hook` (an admin's tool hook), `guardrail` (a guardrail's check service), …, `other`) and `error.type` (`http_<status>`, `tls`,
+  or a Model Gateway), `tool_hook` (an admin's tool hook), `guardrail` (a guardrail's check service), `ocr` (an OCR service), `pdf_conversion` (the
+  [PDF preview](pdf-preview.md)), …, `other`) and `error.type` (`http_<status>`, `tls`,
   `connection_refused`, `dns`, `timeout`, `network`). Requests to the S3 blob storage are kind
   `storage`. For an object read the measurement ends at the response headers: a body that stalls
   or breaks after them fails the blob call, not this measurement. A listing includes its XML body. Their `error.type` is the lower-case operator code of
@@ -877,6 +878,12 @@ iHub product counters & gauges:
   `eml`, `msg`, `text`). It is the time of the extraction itself, failures included:
   measured in the extraction thread (not counting the wait for it). A file stopped at the time budget is
   recorded with the budget under `format="unknown"`
+- `ihub.pdf_conversion.queued` - up-down counter of the [PDF conversions](pdf-preview.md) that wait
+  for their turn, per process (sum across workers)
+- `ihub.pdf_conversion.wait.duration` - histogram (seconds) of that wait, by
+  `ihub.pdf_conversion.wait_outcome`: `started`, `refused` (no place in time, or too many files
+  waited) or `cancelled` (the user left the file). Many `refused` mean that **Conversions at the
+  same time** is too low for the demand
 - `ihub.extraction.queue.duration` - histogram (seconds) of the time a file waited for a
   free extraction thread; rising values mean a server process gets more files than one thread reads; add `WORKERS`
 - `ihub.stream.outcome` - streaming chat outcomes (`completed`, `aborted`, `error`)

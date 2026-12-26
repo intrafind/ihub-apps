@@ -4,7 +4,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { fetchChatArtifact, fetchChatArtifactAsPptx, fetchChatArtifacts } from '../../../api';
+import {
+  fetchChatArtifact,
+  fetchChatArtifactAsPptx,
+  fetchChatArtifactPdf,
+  fetchChatArtifacts
+} from '../../../api';
+import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
 import ArtifactViewer from '../components/ArtifactViewer';
 import { isOpenable } from '../utils/artifactFiles';
 
@@ -38,9 +44,15 @@ export default function ArtifactPage() {
     };
   }, [chatId]);
 
-  const openable = useMemo(() => state.items.filter(isOpenable), [state.items]);
+  const { platformConfig } = usePlatformConfig();
+  const officePdf = platformConfig?.pdfPreview?.enabled === true;
+  const openable = useMemo(
+    () => state.items.filter(item => isOpenable(item, { officePdf })),
+    [state.items, officePdf]
+  );
   const artifact = openable.find(item => item.id === artifactId) || null;
   const getBlob = useCallback(item => fetchChatArtifact(chatId, item.id), [chatId]);
+  const getPdf = useCallback((id, options) => fetchChatArtifactPdf(chatId, id, options), [chatId]);
 
   if (state.status === 'loading') {
     return (
@@ -69,6 +81,7 @@ export default function ArtifactPage() {
       }
       getBlob={getBlob}
       getPptx={item => fetchChatArtifactAsPptx(chatId, item.id)}
+      getPdf={officePdf ? getPdf : null}
     />
   );
 }
