@@ -311,7 +311,8 @@ engine is `engine/pdfAdapter.js`.
 - **Paragraphs are found by geometry.** A PDF knows letters and places, no paragraphs. On our own test
   files, between 82 and 100 % of the paragraphs are found as a person would mark them.
 - **Longer text** takes free room first, then gets smaller in steps down to 70 %. Below 90 % it is named.
-- **Fonts** are Arimo, Tinos, Carlito and Cousine, free and with the usual widths. They are embedded.
+- **Fonts** are Arimo, Tinos, Carlito, Caladea, Gelasio and Cousine, free and with the usual widths, and Open
+  Sans and Roboto. They are embedded.
 - **The check** draws the two PDF files directly, and needs no service that converts files.
 - **Removed:** the tags for screen readers, which would describe the old text, and signatures.
 

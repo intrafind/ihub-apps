@@ -7,7 +7,8 @@
  * The fonts in a PDF hold only the characters its text needs, so `ü` is
  * missing in most English files. The text is set again in a free font as wide
  * as the usual one: Arimo for Arial, Tinos for Times New Roman, Carlito for
- * Calibri, Cousine for Courier New. DejaVu has what these do not have.
+ * Calibri, Cousine for Courier New, Caladea for Cambria, Gelasio for Georgia.
+ * Open Sans and Roboto are free themselves. DejaVu has what these do not have.
  *
  * @module services/translation/engine/pdfFonts
  */
@@ -20,7 +21,16 @@ const require = createRequire(import.meta.url);
 const folderOf = name => path.dirname(require.resolve(`${name}/package.json`));
 
 const FACES = ['400Regular', '700Bold', '400Regular_Italic', '700Bold_Italic'];
-const DEJAVU = { Arimo: 'DejaVuSans', Carlito: 'DejaVuSans', Tinos: 'DejaVuSerif' };
+/** Where the characters come from that a family lacks, such as Greek and Cyrillic letters. */
+const FALLBACKS = {
+  Tinos: ['DejaVuSerif'],
+  Caladea: ['Tinos', 'DejaVuSerif'],
+  Gelasio: ['Tinos', 'DejaVuSerif']
+};
+/** These have only a few Greek or Cyrillic letters. A word must not mix two fonts. */
+const LATIN_ONLY = new Set(['Caladea', 'Gelasio']);
+const GREEK_OR_CYRILLIC = /[\p{Script=Greek}\p{Script=Cyrillic}]/u;
+const PACKAGES = { OpenSans: 'open-sans' };
 const DEJAVU_FACES = ['', '-Bold', '-Oblique', '-BoldOblique'];
 const SERIF_FACES = ['', '-Bold', '-Italic', '-BoldItalic'];
 
@@ -29,10 +39,15 @@ export const CODE = 'Cousine';
 
 const FAMILIES = [
   [/courier|consol|mono|menlo|typewriter|cousine|^(cm|lm|sf|t1x)tt/i, CODE],
+  [/cambria|caladea/i, 'Caladea'],
+  [/georgia|gelasio/i, 'Gelasio'],
+  [/open ?sans(?! ?cond)/i, 'OpenSans'],
+  [/roboto(?! ?(cond|slab|serif))/i, 'Roboto'],
+  [/robotos(lab|erif)/i, 'Tinos'],
   [/calibri|carlito|lato|corbel|candara/i, 'Carlito'],
   [/arial|helvet|arimo|sans|verdana|tahoma|segoe|roboto|inter|gothic|frutiger|univers/i, 'Arimo'],
   [/futura|myriad|avenir|gill|meta|trebuchet|lucida|optima|franklin|nimbussan|^cmss/i, 'Arimo'],
-  [/times|tinos|serif|georgia|garamond|cambria|caladea|bookman|bookantiqua|minion|palat/i, 'Tinos'],
+  [/times|tinos|serif|garamond|bookman|bookantiqua|minion|palat/i, 'Tinos'],
   [/newroman|lmroman|nimbusrom|palladio|termes|stix|century|schlbk|bodoni|baskerville/i, 'Tinos'],
   [/caslon|didot|^cm(r|bx|ti|mi|sl|csc)\d|^sf(rm|ti|bx|sl)\d/i, 'Tinos']
 ];
@@ -72,7 +87,7 @@ function fileOf(family, face) {
     const suffix = (family === 'DejaVuSerif' ? SERIF_FACES : DEJAVU_FACES)[face];
     return path.join(folderOf('dejavu-fonts-ttf'), 'ttf', `${family}${suffix}.ttf`);
   }
-  const folder = folderOf(`@expo-google-fonts/${family.toLowerCase()}`);
+  const folder = folderOf(`@expo-google-fonts/${PACKAGES[family] || family.toLowerCase()}`);
   return path.join(folder, FACES[face], `${family}_${FACES[face]}.ttf`);
 }
 
@@ -125,11 +140,14 @@ export function familyFor({ name, isSerif, isFixed }) {
  */
 export function shape(text, { family, isBold, isItalic }) {
   const face = (isBold ? 1 : 0) + (isItalic ? 2 : 0);
-  const keys = [`${family}:${face}`, `${DEJAVU[family] || 'DejaVuSans'}:${face}`, 'DejaVuSans:0'];
+  const families = [family, ...(FALLBACKS[family] || ['DejaVuSans'])];
+  const keys = [...families.map(name => `${name}:${face}`), 'DejaVuSans:0'];
+  const otherKeys = LATIN_ONLY.has(family) ? keys.slice(1) : keys;
   const pieces = [];
   for (const char of text) {
     const code = char.codePointAt(0);
-    const key = keys.find(candidate => widthIn(candidate, code) !== null);
+    const candidates = GREEK_OR_CYRILLIC.test(char) ? otherKeys : keys;
+    const key = candidates.find(candidate => widthIn(candidate, code) !== null);
     if (!key) {
       pieces.isMissing = true;
       continue;

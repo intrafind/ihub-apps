@@ -174,8 +174,8 @@ The check shows both pages beside each other. It needs no service that converts 
 
 - **Longer texts** first take the free room beside and below them. Then the letters get smaller, down to 70 %. Places with
   clearly smaller letters, or with text that still does not fit, are listed.
-- **Fonts.** The translation uses free fonts with the same widths as Arial, Times New Roman, Calibri and Courier New.
-  Other fonts are replaced by the nearest one.
+- **Fonts.** The translation uses free fonts with the same widths as Arial, Times New Roman, Calibri, Cambria, Georgia
+  and Courier New. Open Sans and Roboto stay the same. Other fonts are replaced by the nearest one.
 - **Languages.** iHub writes PDF files only in languages with Latin, Greek or Cyrillic letters. Other languages are not offered.
 - **What stays in the original language:** scanned pages, texts inside pictures, comments and form fields. The result
   page names them.
