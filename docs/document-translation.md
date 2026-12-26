@@ -227,18 +227,18 @@ returns `404` for a translation of another person.
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/document-translations` | Uploads a file (`multipart/form-data` with `file` and `appId`). Returns `201` |
-| `POST /api/document-translations/{id}/_duplicate` | Takes the same file again, for another language. Returns `201` |
-| `POST /api/document-translations/{id}/_start` | Starts it, or goes on after a stop. Body: `targetLanguage`, optional `sourceLanguage`. Returns `202` |
-| `GET /api/document-translations` | Lists your translations, with `limit`, `cursor` and `appId` |
-| `GET /api/document-translations/{id}` | Status, progress and what needs a look |
-| `POST /api/document-translations/{id}/_cancel` | Stops it and keeps the finished texts |
-| `GET /api/document-translations/{id}/segments` | The texts with their translation. `open=true` lists only those to check, `part` those of one slide, section, sheet or page |
-| `GET /api/document-translations/{id}/sheets/{part}` | A sheet of an Excel file as a table. Its cells name the texts by `id` |
-| `PATCH /api/document-translations/{id}/segments/{segmentId}` | Changes a text (`text`, `applyToAll`) or marks it as checked (`checked`) |
-| `GET /api/document-translations/{id}/result` | Downloads the translated file |
-| `GET /api/document-translations/{id}/preview?side=…` | The original (`original`) or the translated file (`translation`) as PDF. Returns `503` when no service converts files; a PDF file needs none. Not for Excel files |
-| `DELETE /api/document-translations/{id}` | Deletes the translation and its files. Returns `204` |
+| `POST /api/services/documents/translations` | Uploads a file (`multipart/form-data` with `file` and `appId`). Returns `201` |
+| `POST /api/services/documents/translations/{id}/_duplicate` | Takes the same file again, for another language. Returns `201` |
+| `POST /api/services/documents/translations/{id}/_start` | Starts it, or goes on after a stop. Body: `targetLanguage`, optional `sourceLanguage`. Returns `202` |
+| `GET /api/services/documents/translations` | Lists your translations, with `limit`, `cursor` and `appId` |
+| `GET /api/services/documents/translations/{id}` | Status, progress and what needs a look |
+| `POST /api/services/documents/translations/{id}/_cancel` | Stops it and keeps the finished texts |
+| `GET /api/services/documents/translations/{id}/segments` | The texts with their translation. `open=true` lists only those to check, `part` those of one slide, section, sheet or page |
+| `GET /api/services/documents/translations/{id}/sheets/{part}` | A sheet of an Excel file as a table. Its cells name the texts by `id` |
+| `PATCH /api/services/documents/translations/{id}/segments/{segmentId}` | Changes a text (`text`, `applyToAll`) or marks it as checked (`checked`) |
+| `GET /api/services/documents/translations/{id}/result` | Downloads the translated file |
+| `GET /api/services/documents/translations/{id}/preview?side=…` | The original (`original`) or the translated file (`translation`) as PDF. Returns `503` when no service converts files; a PDF file needs none. Not for Excel files |
+| `DELETE /api/services/documents/translations/{id}` | Deletes the translation and its files. Returns `204` |
 
 ## Check That It Works
 
