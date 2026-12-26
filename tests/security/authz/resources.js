@@ -1382,6 +1382,8 @@ export const EXEMPT_ROUTES = {
     "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
   'PATCH /api/services/documents/translations/:id/segments/:segmentId':
     "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'GET /api/services/documents/translations/:id/sheets/:part':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
   'GET /api/services/documents/translations/:id/preview':
     "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
   'GET /api/services/documents/translations/:id/result':
