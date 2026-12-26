@@ -355,7 +355,7 @@ export default function registerDocumentTranslationRoutes(
 
   /**
    * @swagger
-   * /api/document-translations/{id}/sheets/{part}:
+   * /api/services/documents/translations/{id}/sheets/{part}:
    *   get:
    *     summary: A sheet of an Excel file as a table
    *     description: "Cells hold a `text`, or the `id` of a text from `segments`. Long sheets are cut."
@@ -372,7 +372,7 @@ export default function registerDocumentTranslationRoutes(
 
   /**
    * @swagger
-   * /api/document-translations/{id}/segments/{segmentId}:
+   * /api/services/documents/translations/{id}/segments/{segmentId}:
    *   patch:
    *     summary: Change a translated text, or mark it as checked
    *     description: Saved at once. The file is written again in the background.
