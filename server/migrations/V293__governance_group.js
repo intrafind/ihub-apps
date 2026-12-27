@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V292 — the governance group, and today's admins in it
+ * Migration V293 — the governance group, and today's admins in it
  *
  * Reading other people's chats and runs takes membership in the group
  * `chat-governance` from this version on; admin rights alone no longer include it. So that
@@ -23,7 +23,7 @@
 import path from 'node:path';
 import { getRootDir } from '../pathUtils.js';
 
-export const version = '292';
+export const version = '293';
 export const description = 'governance_group';
 
 export const GROUP_ID = 'chat-governance';
