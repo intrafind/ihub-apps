@@ -411,6 +411,39 @@ describe('the triggers of a personal workflow', () => {
     assert.equal(started.data._workflow.triggeredBy, undefined);
   });
 
+  it('hands either engine an owner without admin rights, and a person who starts it by hand with them', async () => {
+    const { actorSnapshot, resolveExecutionActor } =
+      await import('../services/workflow/executionActor.js');
+    const mine = await create(ADA);
+    await setTriggers(ADA, mine.id, [DAILY]);
+    const { engineForWorkflow } = await import('../services/workflow/startWorkflow.js');
+    const started = [];
+    const engine = engineForWorkflow({ schemaVersion: 2 });
+    const start = engine.start;
+    engine.start = async (_workflow, _data, options) => {
+      started.push(options.user);
+      return null;
+    };
+    try {
+      await manager().fireTrigger(mine.id, { id: 'daily', type: 'schedule' });
+      await manager().fireTrigger(mine.id, { id: 'daily', type: 'schedule' }, { user: ROOT });
+    } finally {
+      engine.start = start;
+    }
+    // The manager removes them itself: the old engine does not read the trigger.
+    assert.equal(started[0].id, ADA.id);
+    assert.equal(started[0].adminRightsRemoved, true);
+    assert.equal(started[1].isAdmin, true);
+    assert.equal(started[1].adminRightsRemoved, undefined);
+    // What either engine keeps for the time after an answer says so as well.
+    const kept = actorSnapshot({ ...ROOT, isAdmin: false, adminRightsRemoved: true });
+    const rebuilt = resolveExecutionActor(kept);
+    assert.equal(rebuilt.ok, true);
+    assert.equal(rebuilt.user.isAdmin, false);
+    assert.equal(rebuilt.user.permissions.adminAccess, false);
+    assert.equal(actorSnapshot(ROOT).adminRightsRemoved, undefined);
+  });
+
   it('pauses when its owner may no longer let it run, says why, and resumes by itself', async () => {
     const mine = await create(ADA);
     await setTriggers(ADA, mine.id, [DAILY]);

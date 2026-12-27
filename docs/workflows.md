@@ -968,7 +968,9 @@ A run that a trigger starts acts as the trigger's owner, with that person's righ
 their **My runs**. It never has admin rights, also when its owner is an admin: nobody is present
 when a schedule, a webhook or a new mail starts a run. The run uses what the owner's groups allow, such as
 apps, models, tools and sources. It keeps this when the owner later answers a question of the run
-or starts it again.
+or starts it again, and so does a workflow that a step of the run starts. After an answer or a
+restart of the server, iHub reads the owner's groups again. If the owner's account was deleted or
+deactivated meanwhile, the run fails and says so.
 
 - In a workflow file, the owner is the admin who last saved the trigger. An unchanged trigger keeps
   its owner when another full admin saves the workflow. When a content admin saves it, they become
