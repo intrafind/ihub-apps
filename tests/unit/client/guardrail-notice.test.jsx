@@ -206,3 +206,26 @@ test('a withdrawn answer keeps the lines of its tool calls', () => {
   expect(screen.getByTestId('guardrail-notice-tool')).toBeInTheDocument();
   expect(screen.getByTestId('guardrail-notice-blocked')).toBeInTheDocument();
 });
+
+test('a model check that stopped an answer names its categories, not "found"', () => {
+  render(
+    <GuardrailNotice
+      notices={[
+        {
+          kind: 'blocked',
+          stage: 'input',
+          checkedBy: 'modelCheck',
+          categories: ['injection'],
+          guardrails: [{ id: 'pi', name: 'Prompt injection' }],
+          kinds: ['flagged'],
+          message: 'Stopped.'
+        }
+      ]}
+    />
+  );
+  const line = screen.getByTestId('guardrail-notice-blocked');
+  expect(line).toHaveTextContent('Answer stopped: a safety check of');
+  expect(line).toHaveTextContent('Prompt injection');
+  expect(line).toHaveTextContent('(injection)');
+  expect(line).not.toHaveTextContent('Not sent to the model');
+});

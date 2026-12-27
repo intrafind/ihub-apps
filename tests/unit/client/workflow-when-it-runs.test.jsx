@@ -9,6 +9,7 @@
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 
 jest.mock('react-i18next', () => {
   const { enT } = require('./helpers/i18nMock');
@@ -21,6 +22,12 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildApiUrl: path => `/api/${path}`
 }));
 
+jest.mock('../../../client/src/api/endpoints/workflowTriggers', () => ({
+  __esModule: true,
+  fetchMailSources: jest.fn(() => new Promise(() => {}))
+}));
+
+const { fetchMailSources } = require('../../../client/src/api/endpoints/workflowTriggers');
 const WhenItRunsSection =
   require('../../../client/src/features/workflows/editor/triggers/WhenItRunsSection').default;
 
@@ -168,5 +175,70 @@ describe('WhenItRunsSection', () => {
     expect(screen.getByLabelText('How often')).toBeDisabled();
     expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add a webhook' })).toBeNull();
+  });
+
+  describe('new mail', () => {
+    const SOURCES = [
+      { id: 'outlook', name: 'Outlook Mail', mailboxes: ['me', 'support@example.com'] }
+    ];
+    const show = async (props, connected = true) => {
+      fetchMailSources.mockResolvedValueOnce({
+        items: SOURCES.map(source => ({ ...source, connected }))
+      });
+      await act(async () => {
+        render(
+          <MemoryRouter>
+            <Editor workflowId="triage" {...props} />
+          </MemoryRouter>
+        );
+      });
+    };
+
+    it('is offered with the mailboxes the person can choose', async () => {
+      let seen = [];
+      await show({ onSeen: value => (seen = value) });
+      fireEvent.click(screen.getByRole('button', { name: 'Start on new mail' }));
+      expect(seen).toEqual([{ id: 'mail', type: 'mail', integration: 'outlook', mailbox: 'me' }]);
+      expect(screen.queryByTestId('mail-connect-mail')).toBeNull();
+
+      fireEvent.change(screen.getByLabelText('Mailbox'), { target: { value: '1' } });
+      expect(seen[0].mailbox).toBe('support@example.com');
+      expect(
+        screen.getByRole('button', { name: 'Remove When a new mail arrives' })
+      ).toBeInTheDocument();
+    });
+
+    it('asks to connect Outlook Mail first', async () => {
+      await show({}, false);
+      fireEvent.click(screen.getByRole('button', { name: 'Start on new mail' }));
+      expect(screen.getByRole('link', { name: 'Connect Outlook Mail' })).toHaveAttribute(
+        'href',
+        '/settings/integrations'
+      );
+    });
+
+    it('is not offered without a mailbox to choose', async () => {
+      fetchMailSources.mockRejectedValueOnce(new Error('off'));
+      await act(async () => {
+        render(<Editor workflowId="triage" />);
+      });
+      expect(screen.queryByRole('button', { name: 'Start on new mail' })).toBeNull();
+    });
+
+    it('keeps a mailbox of another person and says why it cannot be read', async () => {
+      await show({
+        initial: [{ id: 'mail', type: 'mail', integration: 'outlook', mailbox: 'me' }],
+        states: { mail: { owner: { id: 'ada', name: 'Ada' }, mailProblem: 'not_connected' } }
+      });
+      expect(screen.getByRole('option', { name: 'Own mailbox of Ada' }).selected).toBe(true);
+      expect(screen.getByTestId('mail-problem-mail')).toHaveTextContent('connect Outlook Mail');
+    });
+
+    it('still shows a mailbox that is no longer offered', async () => {
+      await show({
+        initial: [{ id: 'mail', type: 'mail', integration: 'outlook', mailbox: 'old@example.com' }]
+      });
+      expect(screen.getByRole('option', { name: 'old@example.com' }).selected).toBe(true);
+    });
   });
 });

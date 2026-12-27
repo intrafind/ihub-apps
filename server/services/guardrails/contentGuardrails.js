@@ -29,6 +29,7 @@ import { partsFromMessages, textOf } from './messageParts.js';
 import { STEER_MARKER } from '../../../shared/steerMarker.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
 import { addRemoteFindings, hasRemoteDetectors } from './remoteDetectors.js';
+import { modelCheckSettings } from './detectors/modelCheck.js';
 import { withEntities } from './detectors/entities/entityDetection.js';
 import { usesEntities } from './detectors/entities/entityLookup.js';
 import logger from '../../utils/logger.js';
@@ -314,7 +315,17 @@ function waitUnlessAborted(promise, signal) {
  * @param {() => *} [deps.configIdentity] - Changes when the guardrails change
  */
 export function createContentGuardrails(deps = {}) {
-  const resolve = deps.resolve || ((stage, call) => resolveApplicable({ stage, ...call }));
+  const resolveConfigured =
+    deps.resolve || ((stage, call) => resolveApplicable({ stage, ...call }));
+  // A call whose guardrails only observe (the redaction app's own model call,
+  // #4436 Q3): each guardrail records what it finds but neither masks, warns
+  // nor refuses.
+  const resolve = (stage, { observeOnly, ...call }) => {
+    const guardrails = resolveConfigured(stage, call);
+    return observeOnly
+      ? guardrails.map(guardrail => ({ ...guardrail, action: 'observe' }))
+      : guardrails;
+  };
   const secrets = deps.secrets || getInstallationSecrets;
   const record = deps.record || recordGuardrailResults;
   const configIdentity = deps.configIdentity || (() => getCompiledGuardrails());
@@ -365,7 +376,246 @@ export function createContentGuardrails(deps = {}) {
     return { verdict: outcome.verdict };
   };
 
+  const modelCheckContext = (call, extra = {}) => ({
+    requestId: call.requestId || null,
+    runId: call.runId || null,
+    chatId: call.chatId || null,
+    language: call.language,
+    appId: call.appId || null,
+    modelId: call.model?.id || null,
+    user: call.user || null,
+    ...extra
+  });
+
+  /**
+   * Run model checks and record them. Resolves to the outcome; never rejects
+   * for a failed check (that is a result), only for the caller's stop.
+   */
+  const runModelChecks = (call, { stage, guardrails, parts, unattended, confirmed }) =>
+    addRemoteFindings(
+      { verdict: 'pass', results: [] },
+      {
+        guardrails,
+        parts,
+        stage,
+        unattended,
+        context: modelCheckContext(call),
+        signal: call.signal,
+        modelChecks: true
+      },
+      { call: deps.callWebhook, callModelCheck: deps.callModelCheck }
+    ).then(raw => {
+      const checked = applyOverrides(raw, confirmed);
+      if (checked.results.length > 0 && !call.signal?.aborted) {
+        call.summary?.add(checked.results);
+        persist(checked.results, {
+          stage,
+          user: call.user || null,
+          chatId: call.chatId || null,
+          appId: call.appId || null,
+          modelId: call.model?.id || null,
+          surface: call.surface || null,
+          runId: call.runId || null,
+          requestId: call.requestId || null,
+          source: 'server'
+        });
+      }
+      return checked;
+    });
+
+  /**
+   * The notices of an outcome: `blocked` (stage's guardrails that block) and
+   * `warning` (those that warn).
+   */
+  const noticesOf = (checked, guardrails, stage, language) => {
+    const ids = action =>
+      new Set(checked.results.filter(r => r.action === action).map(r => r.guardrailId));
+    const blockIds = ids('block');
+    const warnIds = ids('warn');
+    const of = (kind, set) => {
+      if (set.size === 0) return null;
+      // The categories the checking model named: the admin's own words.
+      const categories = new Set();
+      for (const result of checked.results) {
+        if (!set.has(result.guardrailId)) continue;
+        for (const finding of result.findings) if (finding.label) categories.add(finding.label);
+      }
+      return {
+        ...guardrailNotice({
+          kind,
+          stage,
+          guardrails: guardrails.filter(guardrail => set.has(guardrail.id)),
+          results: checked.results,
+          language
+        }),
+        checkedBy: 'modelCheck',
+        categories: [...categories].slice(0, 10)
+      };
+    };
+    return { block: of('blocked', blockIds), warning: of('warning', warnIds) };
+  };
+
+  /**
+   * Whether a model-check guardrail may refuse a call, so the call must wait
+   * for it: it blocks, warns where nobody can answer and that means block,
+   * or refuses when its check fails.
+   */
+  const mayRefuse = (guardrail, unattended) =>
+    guardrail.action === 'block' ||
+    guardrail.onError === 'closed' ||
+    (unattended && guardrail.action === 'warn' && guardrail.unattended === 'block');
+
+  /** `hold` when one of the guardrails that may refuse holds, else `interrupt`. */
+  const timingOf = acting =>
+    acting.some(guardrail =>
+      guardrail.detectors.some(detector => modelCheckSettings(detector).timing === 'hold')
+    )
+      ? 'hold'
+      : 'interrupt';
+
+  // Model checks started for a run and content (#4435): the steps of an agent
+  // run send the same message again, and it is checked once.
+  const modelCheckStarted = new Map();
+
   return {
+    /**
+     * Start the model checks (#4435) of a request, beside the model call. Call
+     * it once the request passed `checkInput`, with the messages as they are
+     * sent (masked where a guardrail masks).
+     *
+     * The handle says whether one of the checks may refuse the call
+     * (`acting`) and how the answer waits for it (`timing`); `verdict`
+     * resolves to the notice of a refusal, or null. Checks that only observe
+     * are recorded when they arrive and change nothing.
+     *
+     * A run's message is checked once, also across the steps of an agent run
+     * (a later step gets the same handle); a run that is not sampled is not
+     * checked by an observing guardrail. Warnings are the chat's to ask
+     * (`chatPrecheck.js`): here, where nobody answers, a warning takes the
+     * guardrail's `unattended` action, and a guardrail the person overruled
+     * for this message lets it through.
+     *
+     * @param {Object} call - As for `checkInput`, plus `guardrailCall`
+     * @returns {{acting: boolean, timing: 'interrupt'|'hold',
+     *   verdict: Promise<{block: Object|null}>}|null} null when nothing was started
+     */
+    startModelChecks(call) {
+      // The check's own model call starts none: no check of a check.
+      if (call.guardrailCall || call.record === false) return null;
+      const { messages, model, user = null, appId = null, runId = null } = call;
+      const guardrails = resolve('input', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id,
+        modelChecks: 'only'
+      });
+      if (guardrails.length === 0) return null;
+      const scopes = new Set(guardrails.flatMap(guardrail => guardrail.scope));
+      const allParts = partsFromMessages(messages);
+      const parts = allParts.filter(
+        part => scopes.has(part.part) && typeof part.text === 'string' && part.text
+      );
+      if (parts.length === 0) return null;
+      // Like `checkInput`: the nodes of a workflow share a run, not an app or a model.
+      const applied = guardrails
+        .map(guardrail => guardrail.id)
+        .sort((a, b) => a.localeCompare(b))
+        .join(',');
+      const key = runId ? `${runId}|${identityOf()}|${applied}|${hashParts(parts)}` : null;
+      const started = key ? modelCheckStarted.get(key) : undefined;
+      if (started) return started;
+      const confirmed = lastUserIsSteer(messages)
+        ? new Set()
+        : confirmedFor(call.precheck, allParts);
+      const acting = guardrails.filter(guardrail => mayRefuse(guardrail, true));
+      const verdict = runModelChecks(call, {
+        stage: 'input',
+        guardrails,
+        parts,
+        unattended: true,
+        confirmed
+      }).then(
+        checked => ({ block: noticesOf(checked, guardrails, 'input', call.language).block }),
+        error => {
+          // A stopped call: nothing to record. Anything else is a bug here,
+          // never the check's own failure (that is a result).
+          if (!call.signal?.aborted) {
+            logger.warn('A model check could not run', {
+              component: COMPONENT,
+              error: error?.code || error?.name
+            });
+          }
+          return { block: null };
+        }
+      );
+      const handle = { acting: acting.length > 0, timing: timingOf(acting), verdict };
+      if (key) {
+        modelCheckStarted.set(key, handle);
+        if (modelCheckStarted.size > MAX_MEMO_ENTRIES) {
+          modelCheckStarted.delete(modelCheckStarted.keys().next().value);
+        }
+      }
+      return handle;
+    },
+
+    /**
+     * The model checks (#4435) of an answer, run once it is complete.
+     *
+     * `acting` says whether the answer must wait for them: a guardrail that
+     * blocks, or warns (its notice goes with the answer). `check()` runs them
+     * on the whole answer and the arguments of its tool calls and resolves to
+     * the notices; nothing to wait for when no guardrail acts.
+     *
+     * @param {Object} call - As for `createOutputFilter`, plus `signal`
+     * @returns {{acting: boolean, timing: 'interrupt'|'hold',
+     *   check: (answer: string, toolText?: string) =>
+     *     Promise<{block: Object|null, warning: Object|null}>}|null}
+     */
+    startAnswerModelChecks(call) {
+      if (call.guardrailCall || call.record === false) return null;
+      const { model, user = null, appId = null } = call;
+      const guardrails = resolve('output', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id,
+        modelChecks: 'only'
+      });
+      if (guardrails.length === 0) return null;
+      const acting = guardrails.filter(
+        guardrail => guardrail.action === 'warn' || mayRefuse(guardrail, false)
+      );
+      return {
+        acting: acting.length > 0,
+        timing: timingOf(acting.filter(guardrail => mayRefuse(guardrail, false))),
+        check(answer, toolText = '') {
+          const parts = [answer, toolText]
+            .filter(text => typeof text === 'string' && text)
+            .map(text => ({ part: 'answer', text }));
+          if (parts.length === 0) return Promise.resolve({ block: null, warning: null });
+          return runModelChecks(call, {
+            stage: 'output',
+            guardrails,
+            parts,
+            unattended: false,
+            confirmed: new Set()
+          }).then(
+            checked => noticesOf(checked, guardrails, 'output', call.language),
+            error => {
+              if (!call.signal?.aborted) {
+                logger.warn('A model check could not run', {
+                  component: COMPONENT,
+                  error: error?.code || error?.name
+                });
+              }
+              return { block: null, warning: null };
+            }
+          );
+        }
+      };
+    },
+
     /**
      * Check the request of a call. Throws `GUARDRAIL_BLOCKED` when it may not
      * be sent. A long request is checked in the check thread: the result is
@@ -389,7 +639,12 @@ export function createContentGuardrails(deps = {}) {
      */
     checkInput(call) {
       const { messages, model, user = null, appId = null, runId = null, summary } = call;
-      const guardrails = resolve('input', { user, appId, modelId: model?.id });
+      const guardrails = resolve('input', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id
+      });
       if (guardrails.length === 0) return { verdict: 'pass' };
       // Only the parts some guardrail reads: an agent step that adds a turn
       // to the history does not make the user message new.
@@ -646,9 +901,12 @@ export function createContentGuardrails(deps = {}) {
 
     async prepareMasking(call) {
       const { messages, model, user = null, appId = null } = call;
-      const guardrails = resolve('input', { user, appId, modelId: model?.id }).filter(
-        guardrail => guardrail.action === 'mask'
-      );
+      const guardrails = resolve('input', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id
+      }).filter(guardrail => guardrail.action === 'mask');
       // Tool results a `toolResult` guardrail marked when the tool ran, and
       // texts made from them (a condensed digest): masked by that guardrail
       // as long as it is still on. One switched to block or warn since then
@@ -782,7 +1040,12 @@ export function createContentGuardrails(deps = {}) {
      */
     createOutputFilter(call) {
       const { model, user = null, appId = null, summary } = call;
-      const guardrails = resolve('output', { user, appId, modelId: model?.id });
+      const guardrails = resolve('output', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id
+      });
       if (guardrails.length === 0) return null;
       return new OutputFilter({
         guardrails,
@@ -807,6 +1070,20 @@ export function createContentGuardrails(deps = {}) {
   };
 }
 
+/** How much released text the streaming check reads before the held text. */
+const RELEASED_CONTEXT = 48;
+
+/**
+ * The last {@link RELEASED_CONTEXT} characters of the released text, from a
+ * word start, so a whole-word match is never found in the end of a word.
+ */
+function releasedTail(text) {
+  if (text.length <= RELEASED_CONTEXT) return text;
+  const tail = text.slice(text.length - RELEASED_CONTEXT);
+  const space = tail.search(/\s/u);
+  return space < 0 ? '' : tail.slice(space);
+}
+
 /**
  * Holds back the end of an answer that could still be the start of a match,
  * releases the rest, and refuses the answer when an output guardrail blocks.
@@ -827,9 +1104,17 @@ export class OutputFilter {
     // end of a longer word that was already released.
     this.wordBoundary = needsWordBoundary(guardrails);
     this.pending = '';
+    // The end of what was already released: the streaming check reads it
+    // before the held text, since a pattern can need words before its value
+    // ("Steuernummer: 181/815/08155", "DE 811 569 869").
+    this.released = '';
     this.answer = '';
     this.blocked = null;
     this.ms = 0;
+    // Images of the answer: no detector reads them (`nonTextAnswers`).
+    this.nonText = 0;
+    // Held until the answer ends when a guardrail may refuse an answer with images.
+    this.holdsNonText = guardrails.some(guardrail => guardrail.nonTextAnswers === 'block');
     // Open while the answer streams; ended by `flush()`, a block or `close()`.
     this.span = startSpan('guardrail output', {
       attributes: { 'ihub.guardrail.stage': 'output' }
@@ -846,6 +1131,48 @@ export class OutputFilter {
     });
     this.span.end();
     this.span = null;
+  }
+
+  /**
+   * Count images of the answer, which no guardrail can read.
+   *
+   * @param {number} count
+   */
+  addNonText(count) {
+    if (Number.isInteger(count) && count > 0) this.nonText += count;
+  }
+
+  /**
+   * The results of the final check with what the guardrails that record or
+   * refuse images say about them: kind `unreadable`, one per image. Merged
+   * into the guardrail's own result, the stricter action wins.
+   */
+  _withNonText(results) {
+    if (this.nonText === 0) return results;
+    const merged = results.map(result => ({ ...result }));
+    for (const guardrail of this.guardrails) {
+      const policy = guardrail.nonTextAnswers;
+      if (policy !== 'record' && policy !== 'block') continue;
+      const action = policy === 'block' ? 'block' : 'observe';
+      let result = merged.find(entry => entry.guardrailId === guardrail.id);
+      if (!result) {
+        result = {
+          guardrailId: guardrail.id,
+          configured: guardrail.action,
+          action: 'pass',
+          kinds: {},
+          findings: [],
+          detectors: [],
+          failure: null,
+          unconfirmed: false,
+          ms: 0
+        };
+        merged.push(result);
+      }
+      result.kinds = { ...result.kinds, unreadable: this.nonText };
+      result.action = stricterVerdict(result.action, action);
+    }
+    return merged;
   }
 
   /** The answer ended without `flush()` (an error, a stop): end the span. */
@@ -912,16 +1239,19 @@ export class OutputFilter {
     if (!text) return { release: '', blocked: null };
     this.pending += text;
     this.answer += text;
-    const verdict = this._check(this.pending, false);
+    const prefix = this.released;
+    const verdict = this._check(prefix + this.pending, false);
     if (verdict.block) return this._refuse(verdict.block);
     const hold = Math.max(
       holdBackLength(this.pending, this.guardrails, { secrets: this.secrets }),
-      this.pending.length - verdict.touchingAt
+      // A finding that began in the released part holds all that is pending.
+      prefix.length + this.pending.length - Math.max(verdict.touchingAt, prefix.length)
     );
     let cut = this.pending.length - hold;
     if (this.wordBoundary) cut = cutAtWordStart(this.pending, cut);
     const release = this.pending.slice(0, cut);
     this.pending = this.pending.slice(cut);
+    this.released = releasedTail(this.released + release);
     return { release, blocked: null };
   }
 
@@ -934,8 +1264,12 @@ export class OutputFilter {
    */
   flush(toolText = '') {
     if (this.blocked) return { release: '', blocked: null, notice: null };
-    const whole = this._check(this.answer, true, toolText);
-    if (whole.block) return { ...this._refuse(whole.block), notice: null };
+    const checked = this._check(this.answer, true, toolText);
+    if (checked.block) return { ...this._refuse(checked.block), notice: null };
+    const whole = { results: this._withNonText(checked.results) };
+    if (whole.results.some(result => result.action === 'block')) {
+      return { ...this._refuse({ verdict: 'block', results: whole.results }), notice: null };
+    }
     this.summary?.add(whole.results);
     this.onResults?.(whole.results);
     const release = this.pending;

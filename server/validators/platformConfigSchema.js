@@ -921,6 +921,17 @@ export const platformConfigSchema = z
       .object({
         maxAgentsPerUser: z.number().int().min(0).optional(),
         maxVersions: z.number().int().min(0).optional(),
+        // Days the record of what agents changed is kept (0: forever).
+        changeRetentionDays: z.number().int().min(0).optional(),
+        // When an agent needs attention, and when administrators hear of it (0: never).
+        attention: z
+          .object({
+            waitingHours: z.number().int().min(0).optional(),
+            failedRuns: z.number().int().min(0).optional(),
+            sameCallTimes: z.number().int().min(0).optional(),
+            adminNoticeHours: z.number().int().min(0).optional()
+          })
+          .optional(),
         // Tokens an agent's own identity may use across all models, per window
         // (-1: unlimited), unless the admin sets its own on the agent.
         identityUsageLimits: z
@@ -1088,6 +1099,7 @@ export const platformConfigSchema = z
         catchUpWindowHours: z.number().prefault(24),
         maxConsecutiveFailures: z.number().prefault(3),
         approvalTimeoutHours: z.number().prefault(24),
+        modelWaitHours: z.number().prefault(24),
         runRetentionDays: z.number().prefault(90),
         maxRunsPerTask: z.number().prefault(0),
         maxRunChatsPerTask: z.number().prefault(20),
@@ -1099,6 +1111,17 @@ export const platformConfigSchema = z
       })
       .passthrough()
       .prefault({}),
+    // Document translation (features.documentTranslation). Absent means the defaults of
+    // `services/translation/translationSettings.js`.
+    documentTranslation: z
+      .object({
+        retentionHours: z.number().int().min(1).max(8760).optional(),
+        maxJobMinutes: z.number().int().min(5).max(1440).optional(),
+        maxConcurrentJobs: z.number().int().min(1).max(100).optional(),
+        callsPerJob: z.number().int().min(1).max(16).optional()
+      })
+      .passthrough()
+      .optional(),
     // Follow-ups (#3197, features.followUps): a chat wakes itself once at a
     // later time. Absent means the defaults of `followUpSettings.js`
     // (maxPendingPerUser 20, maxDelayDays 30, minDelayMinutes 5,

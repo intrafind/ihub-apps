@@ -124,7 +124,8 @@ export const RECIPE_FIELDS = Object.freeze([
   'parent',
   'modelId',
   'integrationIds',
-  'agentProfileId'
+  'agentProfileId',
+  'translationId'
 ]);
 
 const MAX_LIST = 50;
@@ -239,7 +240,8 @@ export function recipeOf(recipe) {
     parent: optional(recipe.parent, id, 'recipe.parent'),
     modelId: optional(recipe.modelId, id, 'recipe.modelId'),
     integrationIds: optional(recipe.integrationIds, idList, 'recipe.integrationIds'),
-    agentProfileId: optional(recipe.agentProfileId, id, 'recipe.agentProfileId')
+    agentProfileId: optional(recipe.agentProfileId, id, 'recipe.agentProfileId'),
+    translationId: optional(recipe.translationId, id, 'recipe.translationId')
   });
 }
 
@@ -289,6 +291,18 @@ export function principalRefOf(principal, { type, capturedAt, recorded } = {}) {
     recorded: typeof recorded === 'boolean' ? recorded : undefined,
     capturedAt: isoTime(capturedAt, 'principal.capturedAt')
   });
+}
+
+/** The reference to a signed-in person who starts a job now. */
+export function personPrincipalRefOf(user, now = Date.now()) {
+  return {
+    type: 'user',
+    id: String(user.id),
+    authMode: user.authMode || null,
+    provider: user.provider || null,
+    groups: Array.isArray(user.groups) ? user.groups.map(String) : [],
+    capturedAt: new Date(now).toISOString()
+  };
 }
 
 /** A principal reference as stored, checked again (the record may come from a caller). */
@@ -452,6 +466,8 @@ export class JobStore {
    * @param {string|Date} [spec.capturedAt]
    * @param {boolean} [spec.recorded]
    * @param {string} [spec.chatId]
+   * @param {string} [spec.agentId] - The agent the run belongs to
+   * @param {string} [spec.actsAs] - `agent` when it acts as the agent's own identity
    * @param {string} [spec.parentRunId]
    * @param {Object} [spec.limits]
    * @param {boolean} [spec.resumable=false]
@@ -485,6 +501,8 @@ export class JobStore {
         recipe,
         principalRef,
         chatId: optional(spec.chatId, id, 'chatId'),
+        agentId: optional(spec.agentId, id, 'agentId'),
+        actsAs: optional(spec.actsAs, token, 'actsAs'),
         parentRunId: optional(spec.parentRunId, id, 'parentRunId'),
         limits: limitsOf(spec.limits),
         resumable: spec.resumable === true,

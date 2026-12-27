@@ -32,6 +32,39 @@
   "GET /api/admin/access/:type/:id/verdict": {
     "skipped": "its parent path is not a readable list"
   },
+  "GET /api/admin/agent-activity": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/admin/agent-health": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/admin/agent-outages": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/admin/agents": {
     "status": 403,
     "shape": {
@@ -46,10 +79,19 @@
   "GET /api/admin/agents/:agentId": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/admin/agents/:agentId/changes": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/agents/:agentId/changes/_export": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/admin/agents/:agentId/lessons": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/admin/agents/:agentId/memory": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/agents/:agentId/overview": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/admin/agents/:agentId/versions": {
@@ -126,7 +168,6 @@
           "iassistant?": "object",
           "icon": "string",
           "id": "string",
-          "iframeConfig?": "object",
           "inheritanceLevel?": "number",
           "inputMode?": "object",
           "integrations?": "object",
@@ -141,7 +182,7 @@
           "preferredStyle?": "string",
           "projects?": "array",
           "prompt?": "object",
-          "redirectConfig?": "object",
+          "redactionConfig?": "object",
           "rendererConfig?": "object",
           "requiredFeatures?": "array",
           "sendChatHistory": "boolean",
@@ -151,6 +192,7 @@
           "starterPrompts?": "[]|array",
           "system?": "object",
           "thinking?": "object",
+          "translationConfig?": "object",
           "type": "string",
           "upload?": "object",
           "variables?": "[]|array",
@@ -327,6 +369,7 @@
           "preferredStyle?": "string",
           "projects?": "array",
           "prompt?": "object",
+          "redactionConfig?": "object",
           "redirectConfig?": "object",
           "rendererConfig?": "object",
           "requiredFeatures?": "array",
@@ -1154,6 +1197,7 @@
         "memoryEnabled": "boolean",
         "memoryMaxChars": "number",
         "minIntervalMinutes": "number",
+        "modelWaitHours": "number",
         "runRetentionDays": "number",
         "staggerMinutes": "number"
       },
@@ -3551,6 +3595,10 @@
     "shape": {
       "items": [
         {
+          "actsAs": "null",
+          "agentId": "null",
+          "agentKind": "null",
+          "agentName": "null",
           "appId": "string",
           "attempts": "number",
           "cancelRequested": "boolean",
@@ -3656,10 +3704,12 @@
       "scheduler": {
         "owner": "boolean",
         "sources": {
+          "agent-health": [],
           "follow-ups": "array",
           "goal-continuations": "array",
           "scheduled-tasks": "object",
           "sub-agent-reports": "array",
+          "workflow-mail-triggers": [],
           "workflow-triggers": []
         }
       },
@@ -3677,6 +3727,7 @@
         "memoryEnabled": "boolean",
         "memoryMaxChars": "number",
         "minIntervalMinutes": "number",
+        "modelWaitHours": "number",
         "runRetentionDays": "number",
         "staggerMinutes": "number"
       },
@@ -3811,6 +3862,7 @@
           "preferredStyle": "object",
           "projects": "object",
           "prompt": "object",
+          "redactionConfig": "object",
           "redirectConfig": "object",
           "rendererConfig": "object",
           "requiredFeatures": "object",
@@ -3827,6 +3879,7 @@
           "toolApproval": "object",
           "toolChoice": "object",
           "toolSearch": "object",
+          "translationConfig": "object",
           "type": "object",
           "upload": "object",
           "uploads": "object",
@@ -3931,6 +3984,7 @@
           "chats": "object",
           "cloudStorage": "object",
           "defaultLanguage": "object",
+          "documentTranslation": "object",
           "embedAuth": "object",
           "followUps": "object",
           "ldapAuth": "object",
@@ -4404,6 +4458,7 @@
       "range": "string",
       "rows": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4510,6 +4565,12 @@
       "browser": {
         "edited": "number",
         "masked": "number",
+        "model": {
+          "failed": "number",
+          "late": "number",
+          "loaded": "number",
+          "skipped": "number"
+        },
         "people": "number",
         "wouldWarn": "number"
       },
@@ -4523,6 +4584,7 @@
       "from": "string",
       "generatedAt": "string",
       "granularity": "string",
+      "modelChecks": [],
       "previous": {
         "blocked": "number",
         "conversations": "number",
@@ -4684,6 +4746,7 @@
       "byError": [],
       "byModel": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4710,6 +4773,7 @@
       },
       "byProvider": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4773,6 +4837,7 @@
       "previous": {
         "activeUsers": "number",
         "averageRating": "null",
+        "backupCalls": "number",
         "cacheHitRate": "number",
         "cacheReadTokens": "number",
         "cacheWriteTokens": "number",
@@ -4811,6 +4876,7 @@
       "to": "string",
       "topApps": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4835,6 +4901,7 @@
       ],
       "topModels": [
         {
+          "backupCalls": "number",
           "cacheHitRate": "number",
           "cacheReadTokens": "number",
           "cacheWriteTokens": "number",
@@ -4859,6 +4926,7 @@
       "totals": {
         "activeUsers": "number",
         "averageRating": "null",
+        "backupCalls": "number",
         "cacheHitRate": "number",
         "cacheReadTokens": "number",
         "cacheWriteTokens": "number",
@@ -5915,6 +5983,9 @@
           "text": "string"
         }
       },
+      "pdfPreview": {
+        "enabled": "boolean"
+      },
       "projects": {
         "defaultAppId": "string",
         "enabled": "boolean",
@@ -6308,9 +6379,13 @@
       "requiredVersion": "number"
     }
   },
+  "GET /api/guardrails/browser-model/files/:sha256/:fileName": {
+    "skipped": "its parent path is not a readable list"
+  },
   "GET /api/guardrails/client-config": {
     "status": 200,
     "shape": {
+      "browserModel": "null",
       "etag": "string",
       "guardrails": []
     }
@@ -7345,6 +7420,35 @@
       "status": "string"
     }
   },
+  "GET /api/redaction-jobs": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/redaction-jobs/:id": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/findings": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/mapping": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/pages/:page/image": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/result": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/redaction-jobs/:id/units": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/renderers": {
     "status": 200,
     "shape": [
@@ -7412,6 +7516,9 @@
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/runs/:runId/plan/revisions/:revision": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/runs/:runId/plan/steps/:stepId": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/schedules": {
@@ -7572,6 +7679,29 @@
       "items": [],
       "nextCursor": "null"
     }
+  },
+  "GET /api/services/documents/translations": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/services/documents/translations/:id": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/translations/:id/preview": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/translations/:id/result": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/translations/:id/segments": {
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/setup/status": {
     "status": 200,
@@ -7986,6 +8116,12 @@
       "status": "number",
       "title": "string",
       "type": "string"
+    }
+  },
+  "GET /api/workflow-mail-sources": {
+    "status": 200,
+    "shape": {
+      "items": []
     }
   },
   "GET /api/workflows": {

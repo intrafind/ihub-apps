@@ -164,6 +164,27 @@ describe('Entity model settings on the Models page', () => {
     expect(onChange.mock.calls.at(-1)[0].entities.kinds).toEqual({ PER: 'name' });
   });
 
+  it('offers a model that runs in iHub to browsers (#4437)', async () => {
+    const onChange = jest.fn();
+    const { rerender } = render(
+      <EntityModelSettings model={readyModel} onChange={onChange} isNewModel={false} />
+    );
+    await flush();
+    const box = screen.getByRole('checkbox', { name: 'Also offer it to browsers' });
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    expect(onChange.mock.calls.at(-1)[0].entities.browser).toBe(true);
+    // A service of its own is never sent to a browser.
+    rerender(
+      <EntityModelSettings
+        model={{ ...readyModel, provider: 'ner-service' }}
+        onChange={onChange}
+        isNewModel={false}
+      />
+    );
+    expect(screen.queryByTestId('entity-model-browser')).not.toBeInTheDocument();
+  });
+
   it('installs the files of a saved model and shows the download', async () => {
     fetchEntityModelFiles.mockResolvedValue({
       state: 'missing',

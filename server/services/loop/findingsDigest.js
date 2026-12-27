@@ -228,14 +228,19 @@ function failedResult(text) {
 const URL_KEYS = ['url', 'link', 'href', 'uri', 'sourceUrl', 'source_url'];
 const TITLE_KEYS = ['title', 'name', 'headline', 'label'];
 const URL_PATTERN = /https?:\/\/[^\s"'<>)\]}]+/g;
+// An id the model passes back to a tool (e.g. iFinder_getContent's documentId):
+// one token, so it cannot add lines to the digest.
+const SOURCE_ID_PATTERN = /^[\w.:-]{1,128}$/;
 
 /**
- * The sources a tool result names (title + URL), found by shape: objects with
- * a URL field in parsed JSON, else the URLs in the text. At most
- * {@link MAX_SOURCES_PER_CALL}, in order, each URL once.
+ * The sources a tool result names (title + URL, and the object's `id` when it
+ * has one), found by shape: objects with a URL field in parsed JSON, else the
+ * URLs in the text. At most {@link MAX_SOURCES_PER_CALL}, in order, each URL
+ * once. The id is kept because a tool that reads a hit takes its id, not its
+ * URL: without it the model guesses one after compaction.
  *
  * @param {string} text - the tool result
- * @returns {Array<{title: string|null, url: string}>}
+ * @returns {Array<{title: string|null, url: string, id?: string}>}
  */
 export function extractSources(text) {
   const out = [];
@@ -243,13 +248,18 @@ export function extractSources(text) {
   // One line each: a title or URL with line breaks could otherwise add lines
   // to the digest that read like checked facts.
   const oneLine = value => value.replace(/\s+/g, ' ').trim();
-  const add = (rawUrl, rawTitle) => {
+  const add = (rawUrl, rawTitle, rawId) => {
     if (typeof rawUrl !== 'string') return;
     const url = oneLine(rawUrl);
     if (!/^https?:\/\//i.test(url) || url.includes(' ') || seen.has(url)) return;
     seen.add(url);
     const title = typeof rawTitle === 'string' ? oneLine(rawTitle) : '';
-    out.push({ title: title ? title.slice(0, 200) : null, url });
+    const id = typeof rawId === 'number' ? String(rawId) : rawId;
+    out.push({
+      title: title ? title.slice(0, 200) : null,
+      url,
+      ...(typeof id === 'string' && SOURCE_ID_PATTERN.test(id) ? { id } : {})
+    });
   };
   const parsed = tryParse(text);
   if (parsed !== undefined) {
@@ -264,7 +274,7 @@ export function extractSources(text) {
       const urlKey = URL_KEYS.find(key => typeof node[key] === 'string');
       if (urlKey) {
         const titleKey = TITLE_KEYS.find(key => typeof node[key] === 'string');
-        add(node[urlKey], titleKey ? node[titleKey] : null);
+        add(node[urlKey], titleKey ? node[titleKey] : null, node.id);
       }
       for (const value of Object.values(node)) {
         if (value && typeof value === 'object') walk(value, depth + 1);
@@ -981,7 +991,8 @@ function callLines(calls, budget) {
     `- ${call.ref} · ${inert(call.name)} · ${inert(truncate(call.args.replace(/\s+/g, ' '), argsChars)) || '{}'} · ${call.failed ? 'failed' : 'ok'}${call.cut ? ' · partly read for these notes' : ''}`;
   const sourceLines = call =>
     call.sources.map(
-      source => `    ${source.title ? `${inert(source.title)} — ` : ''}${inert(source.url)}`
+      source =>
+        `    ${source.title ? `${inert(source.title)} — ` : ''}${inert(source.url)}${source.id ? ` · id ${inert(source.id)}` : ''}`
     );
   const attempts = [
     calls.flatMap(call => [callLine(call, MAX_ARGS_CHARS), ...sourceLines(call)]),

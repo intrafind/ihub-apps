@@ -171,6 +171,7 @@ describe('scheduled tasks settings save bar', () => {
     catchUpWindowHours: 24,
     maxConsecutiveFailures: 5,
     approvalTimeoutHours: 24,
+    modelWaitHours: 24,
     runRetentionDays: 30,
     maxRunsPerTask: 100,
     maxRunChatsPerTask: 20,

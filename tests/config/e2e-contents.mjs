@@ -57,7 +57,7 @@ export function writeMcpAppStub({ root, contentsDir, mcpAppPort }) {
       definition: 'com.intrafind/mcp-server',
       definitionVersion: '1.0.0',
       enabled: true,
-      name: { en: 'E2E Diagrams', de: 'E2E-Diagramme' },
+      label: { en: 'Diagrams', de: 'Diagramme' },
       values: { transport: 'streamableHttp', url: `http://127.0.0.1:${mcpAppPort}/mcp` },
       auth: { mode: 'none' }
     }

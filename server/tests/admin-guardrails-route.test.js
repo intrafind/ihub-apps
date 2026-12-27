@@ -336,11 +336,28 @@ describe('GET /api/admin/guardrail-templates', () => {
     const { res } = await call('get', '/guardrail-templates');
     assert.ok(res.body.items.length >= 3);
     for (const template of res.body.items) {
+      // A model check's template leaves the model to the admin (#4435).
+      const detectors = template.guardrail.detectors.map(detector =>
+        detector.type === 'modelCheck' ? { ...detector, model: 'local-small' } : detector
+      );
       assert.equal(
-        guardrailSchema.safeParse({ id: template.templateId, ...template.guardrail }).success,
+        guardrailSchema.safeParse({
+          id: template.templateId,
+          ...template.guardrail,
+          detectors
+        }).success,
         true,
         template.templateId
       );
     }
+  });
+
+  it('leaves the checking model of a model-check template to the admin', async () => {
+    const { res } = await call('get', '/guardrail-templates');
+    const injection = res.body.items.find(item => item.templateId === 'prompt-injection');
+    assert.ok(injection);
+    assert.equal(injection.guardrail.detectors[0].type, 'modelCheck');
+    assert.equal(injection.guardrail.detectors[0].model, '');
+    assert.equal(injection.guardrail.action, 'observe');
   });
 });

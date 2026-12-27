@@ -516,7 +516,10 @@ be resumed after an answer (`EXECUTION_PRINCIPAL_UNKNOWN`): start it again.
   an approval given before the connect does not apply to the resumed call.
 - Chat API: answer an approval by posting the next message with
   `approvalResponse: { interactionId, decision: 'approve' | 'reject', grant?: 'chat' }`, and send
-  `toolApprovalCapable: true` with every request from a client that draws the card. A chat
+  `toolApprovalCapable: true` with every request from a client that draws the card. The approval of
+  an agent's plan (`prompt.displayData.plan` is set) also takes `decision: 'changes'`: the text of
+  that message goes back to the agent, which writes a new plan. With `approve`, `args` may hold the
+  whole plan as the person changed it. A chat
   approval cannot be answered through `POST /api/runs/:runId/interactions/:id/answer` (409
   `ANSWER_IN_CHAT`): only the chat runs the approved call.
 - Admin API: `PUT /api/admin/integrations/installed/:id/approval` with

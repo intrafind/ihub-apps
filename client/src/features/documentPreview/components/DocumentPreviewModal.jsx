@@ -3,14 +3,14 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fetchIntegrationFileContent } from '../../../api/endpoints/integrationFiles';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import useFocusTrap from '../../../shared/hooks/useFocusTrap';
 import useOverlayStack, { OverlayOwner } from '../../../shared/hooks/useOverlayStack';
-import { downloadSource } from '../../chat/sources/sourceActions';
+import { downloadSource, hasHttpUrl, openSource } from '../../chat/sources/sourceActions';
+import usePreviewContent from '../hooks/usePreviewContent';
 import PdfPassageViewer from './PdfPassageViewer';
+import { PreviewUnavailable, TextInsteadOfPreview } from './PreviewUnavailable';
 import TextPassageViewer from './TextPassageViewer';
-import { isOriginalDiscarded, previewFormatFor } from '../utils/textPreview';
 import { nextMatchIndex } from '../utils/documentTextRegion';
 
 const MIN_SCALE = 0.5;
@@ -25,7 +25,9 @@ const SCALE_STEP = 0.2;
  * ?format=pdf`, `routes/integrations/files.js`). A document kept as text only — a
  * project item, whose original is discarded (`410 ORIGINAL_DISCARDED`) — is
  * shown in text mode instead (`format=text`, `TextPassageViewer`), with the
- * same passage highlighting and navigation. Fetching it as an ArrayBuffer (instead
+ * same passage highlighting and navigation. So is a document whose PDF could
+ * not be made, with a line that says why; without a text either, the reason
+ * and the actions that work are shown (`PreviewUnavailable`). Fetching it as an ArrayBuffer (instead
  * of handing the URL to pdf.js) keeps the request on the app's authenticated
  * `apiClient` path, which also carries the Bearer token the Outlook task pane
  * and the extension side panel sign requests with.
@@ -57,16 +59,8 @@ const SCALE_STEP = 0.2;
  */
 function DocumentPreviewModal({ source, title, passages = [], initialPassageIndex = -1, onClose }) {
   const { t } = useTranslation();
-  const [data, setData] = useState(null);
-  const [loadError, setLoadError] = useState(null);
-  // 'pdf' or 'text'; a PDF request that answers "original discarded" switches
-  // to text. Re-derived when another source is shown.
-  const [mode, setMode] = useState(() => previewFormatFor(source));
-  const [modeFor, setModeFor] = useState(source);
-  if (modeFor !== source) {
-    setModeFor(source);
-    setMode(previewFormatFor(source));
-  }
+  // The PDF, or the text where there is no PDF (`usePreviewContent`).
+  const { mode, data, pdfFailure, failure, retry } = usePreviewContent(source);
   const isText = mode === 'text';
   const [scale, setScale] = useState(1.2);
   const [selectedPassage, setSelectedPassage] = useState(initialPassageIndex);
@@ -107,37 +101,6 @@ function DocumentPreviewModal({ source, title, passages = [], initialPassageInde
   });
   // Escape closes the preview only while it is the topmost overlay.
   const { isTop, owner: overlayOwner } = useOverlayStack(true, onClose);
-
-  // Fetch the generated PDF, or the text of a text-only document.
-  useEffect(() => {
-    let cancelled = false;
-    const controller = new AbortController();
-
-    setData(null);
-    setLoadError(null);
-
-    fetchIntegrationFileContent({
-      integration: source.provider,
-      ref: source.ref,
-      format: mode,
-      responseType: mode === 'text' ? 'text' : 'arraybuffer',
-      signal: controller.signal
-    })
-      .then(response => {
-        if (cancelled) return;
-        setData(mode === 'text' ? String(response.data ?? '') : response.data);
-      })
-      .catch(err => {
-        if (cancelled || err.name === 'AbortError' || err.code === 'ERR_CANCELED') return;
-        if (mode === 'pdf' && isOriginalDiscarded(err)) setMode('text');
-        else setLoadError(err.message);
-      });
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [source, mode]);
 
   /**
    * Steps to the next (`1`) or previous (`-1`) highlight and says where it
@@ -221,6 +184,12 @@ function DocumentPreviewModal({ source, title, passages = [], initialPassageInde
     }
   }, [source, t]);
 
+  const openOriginal = () => {
+    if (!openSource(source).ok) {
+      setDownloadError(t('workspace.openFailed', 'The link could not be opened.'));
+    }
+  };
+
   const { loading, numPages, totalMatches, currentMatch } = viewerState;
   const passageCount = passages.length;
 
@@ -256,10 +225,12 @@ function DocumentPreviewModal({ source, title, passages = [], initialPassageInde
                 <p role="alert" className="text-xs text-red-600 dark:text-red-400">
                   {downloadError}
                 </p>
-              ) : (
+              ) : failure ? null : (
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   {isText
-                    ? t('documentPreview.textOnly', 'Extracted text (the original is not kept)')
+                    ? pdfFailure
+                      ? t('documentPreview.extractedText')
+                      : t('documentPreview.textOnly', 'Extracted text (the original is not kept)')
                     : loading
                       ? t('documentPreview.loading', 'Loading document…')
                       : t('documentPreview.pageCount', '{{count}} pages', { count: numPages })}
@@ -268,7 +239,7 @@ function DocumentPreviewModal({ source, title, passages = [], initialPassageInde
             </div>
 
             {/* Match navigation */}
-            {!loading && passageCount > 0 && (
+            {!loading && !failure && data !== null && passageCount > 0 && (
               <div className="flex items-center gap-1">
                 <span
                   className={`text-xs px-2 py-1 rounded ${
@@ -323,7 +294,7 @@ function DocumentPreviewModal({ source, title, passages = [], initialPassageInde
             )}
 
             {/* Zoom */}
-            <div className={isText ? 'hidden' : 'hidden sm:flex items-center gap-1'}>
+            <div className={isText || failure ? 'hidden' : 'hidden sm:flex items-center gap-1'}>
               <button
                 onClick={() =>
                   setScale(s => Math.max(MIN_SCALE, Number((s - SCALE_STEP).toFixed(2))))
@@ -394,7 +365,7 @@ function DocumentPreviewModal({ source, title, passages = [], initialPassageInde
           </div>
 
           {/* Passage selector — only meaningful with more than one passage */}
-          {passageCount > 1 && (
+          {passageCount > 1 && !failure && (
             <div className="flex items-center gap-2 px-4 py-2 border-b border-gray-200 dark:border-gray-700 overflow-x-auto">
               <span className="text-xs text-gray-500 dark:text-gray-400 shrink-0">
                 {t('documentPreview.highlight', 'Highlight')}
@@ -426,14 +397,15 @@ function DocumentPreviewModal({ source, title, passages = [], initialPassageInde
           )}
 
           {/* Body */}
-          {loadError ? (
-            <div className="flex-1 flex items-center justify-center">
-              <p className="text-sm text-red-600 dark:text-red-400">
-                {t('documentPreview.loadFailed', 'Could not load the document: {{error}}', {
-                  error: loadError
-                })}
-              </p>
-            </div>
+          {pdfFailure && <TextInsteadOfPreview reason={pdfFailure} onRetry={retry} />}
+          {failure ? (
+            <PreviewUnavailable
+              reason={failure}
+              onRetry={retry}
+              onOpen={hasHttpUrl(source) ? openOriginal : null}
+              onDownload={handleDownload}
+              downloading={downloading}
+            />
           ) : data === null ? (
             <div className="flex-1 flex items-center justify-center text-gray-500 dark:text-gray-400">
               <svg className="animate-spin h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24">

@@ -74,6 +74,7 @@ import { isOwnerSnapshotStale, resolveOwnerPrincipal } from './ownerPrincipal.js
 import { runLimitSettings } from '../../run/limits.js';
 import { checkTaskPrincipal, SCHEDULED_TASK_ORIGIN, SCHEDULED_TASK_SOURCE } from './taskPolicy.js';
 import { scheduledRunSeams } from './runSeams.js';
+import { outageOf, waitAfter, WAITING_FOR_MODEL } from './modelWait.js';
 import { approvalDisplayData } from '../../loop/seams/approvalSeam.js';
 import { resolveToolApproval } from '../../../utils/toolApproval.js';
 import { WITHHELD_IN_SCHEDULED_RUNS } from './toolGate.js';
@@ -91,9 +92,12 @@ import { resolveRunScopes } from './taskScopes.js';
 import { MAX_TASK_PROJECTS, resolveRunProjects } from './taskProjects.js';
 import { assembleTurn } from '../../run/assemble/fromApp.js';
 import { scheduledRunContext } from '../../run/principalResolver.js';
+import { PARKED_WRITE_REASON, TAINTED_WAKE_REASON } from '../../chat/chatSeams.js';
+import { isParkedApproval } from '../../run/seams/taintGate.js';
 import { withUsageAttribution } from '../../usage/usageAttribution.js';
 import { chatOnRunService, turnRunSpec } from '../../run/RunService.js';
 import { withScheduledTaskSpan } from '../../../telemetry/traces.js';
+import { recordModelWait } from '../../../telemetry/metrics.js';
 import { PARKED, releasesRun } from '../../run/jobs/abortCodes.js';
 
 const COMPONENT = 'ScheduledTaskExecution';
@@ -140,13 +144,16 @@ class RunFailure extends Error {
  * @returns {{user: Object, context: Readonly<Object>|null}}
  * @throws {RunFailure} when no context can be built for the owner
  */
-function runPrincipalOf(owner, { taskId, runId, agent = null, origin = 'schedule' }) {
+function runPrincipalOf(
+  owner,
+  { taskId, runId, agent = null, origin = 'schedule', taint = false }
+) {
   if (!chatOnRunService()) {
     // Only this run's own task may be changed from inside it; see the tools.
     owner.scheduledRun = { taskId, runId };
     return { user: owner, context: null };
   }
-  const scheduled = scheduledRunContext(owner, { taskId, runId, agent, origin });
+  const scheduled = scheduledRunContext(owner, { taskId, runId, agent, origin, taint });
   if (!scheduled.ok) throw new RunFailure('failed', scheduled.code, scheduled.message);
   return { user: scheduled.context.principal, context: scheduled.context };
 }
@@ -281,6 +288,11 @@ async function authorizeAgentRun(task, user, owner) {
   if (!isAgentsEnabled()) {
     throw pause('AGENTS_OFF', 'Agents are switched off, so this task cannot run as its agent');
   }
+  // Paused by an administrator: this run is skipped and the task stays as it
+  // is, so it goes on at its next time once the agent is resumed.
+  const { pauseRefusalOf } = await import('../../agents/agentPause.js');
+  const paused = await pauseRefusalOf(task.agentId);
+  if (paused) throw new RunFailure('skipped', paused.code, paused.message);
   const identityRun = await authorizeIdentityRun(task, owner, pause);
   if (identityRun) return identityRun;
   const { resolveAgentForChat } = await import('../../agents/agentResolution.js');
@@ -506,8 +518,11 @@ function endOfAbort(signal, cause, at) {
   return ['cancelled', reasonOf('ABORTED', said.message, at, { cause: said })];
 }
 
+/** A run that ended its turn and goes on later. */
+const OPEN_STATUSES = new Set(['awaiting_approval', WAITING_FOR_MODEL]);
+
 /** The closed set of `ihub.trigger.type` values on `scheduled_task.run`. */
-const SCHEDULED_TRIGGERS = new Set(['schedule', 'manual', 'catch_up', 'webhook']);
+const SCHEDULED_TRIGGERS = new Set(['schedule', 'manual', 'catch_up', 'webhook', 'restart']);
 
 /** A run's trigger as a span attribute value, `other` outside the closed set. */
 function scheduledTriggerOf(trigger) {
@@ -523,6 +538,37 @@ function scheduledTriggerOf(trigger) {
  * @param {Object} [deps]
  * @returns {Promise<*>}
  */
+/**
+ * The call the owner approved after the taint gate parked it, for the
+ * continuation's gate: that tool with exactly those arguments, once. Spending
+ * it is stored on the run (`approvedCall.usedAt`), so a run picked up again
+ * after a restart does not get it a second time.
+ *
+ * @param {Object} repository - the scheduled task repository
+ * @param {string} taskId
+ * @param {string} runId
+ * @param {Object|null} continuation
+ * @returns {{toolId: string, args: Object, claim: () => Promise<boolean>}|null}
+ */
+function approvedParkedCall(repository, taskId, runId, continuation) {
+  const call = continuation?.parked === true ? continuation.approvedCall : null;
+  if (!call?.toolId || call.usedAt) return null;
+  return {
+    toolId: call.toolId,
+    args: call.args || {},
+    claim: async () => {
+      const stamp = `${new Date().toISOString()}#${crypto.randomUUID()}`;
+      const stored = await repository.mutateRun(taskId, runId, doc => {
+        const pending = doc.continuation?.approvedCall;
+        if (!pending || pending.usedAt) return null;
+        doc.continuation = { ...doc.continuation, approvedCall: { ...pending, usedAt: stamp } };
+        return doc;
+      });
+      return stored?.continuation?.approvedCall?.usedAt === stamp;
+    }
+  };
+}
+
 export async function executeTaskRun(job, deps = {}) {
   return withScheduledTaskSpan({ trigger: 'schedule' }, span =>
     executeTaskRunTraced(job, deps, span)
@@ -628,7 +674,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
         ...(memoryMarker ? { memory: memoryMarker } : {}),
         status,
         reason,
-        finishedAt: status === 'awaiting_approval' ? null : new Date(endedAt).toISOString(),
+        finishedAt: OPEN_STATUSES.has(status) ? null : new Date(endedAt).toISOString(),
         durationMs: stored.startedAt ? endedAt - Date.parse(stored.startedAt) : null
       };
     });
@@ -642,7 +688,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       return ended;
     }
     await repository.mutateTask(taskId, stored => {
-      if (stored.activeRun?.id !== runId && status !== 'awaiting_approval') {
+      if (stored.activeRun?.id !== runId && !OPEN_STATUSES.has(status)) {
         // The task moved on (deleted and re-created, or an admin intervened);
         // still record the last run.
         stored.lastRun = { ...stored.lastRun, id: runId, status };
@@ -699,6 +745,9 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
   });
   // Settled (cancelled) between the read and the start.
   if (!started) return run || null;
+  // The run this one took the place of; settled when it was planned, unless
+  // the server stopped in between.
+  if (run.supersedes) await endSupersededRun(taskId, run.supersedes, { repository, now });
   // The executor's abort reaches the turn through its chat, like a stop.
   const onAbort = () => {
     if (!run.chatId) return;
@@ -785,11 +834,27 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     // A run a webhook call started starts tainted: the call's body is data
     // from outside (`taskWebhooks.js`).
     const origin = run.trigger === 'webhook' ? 'webhook' : 'schedule';
+    // A run that read content from outside stays tainted for the rest of it,
+    // across every approval it waits for (`tainted`, kept on the run). The
+    // continuation after a parked call (`seams/taintGate.js`) is one of them.
+    const taint = continuation?.parked === true || run.tainted === true;
     if (identity) {
-      ({ user, context } = runPrincipalOf(identity, { taskId, runId, agent: runAgent, origin }));
+      ({ user, context } = runPrincipalOf(identity, {
+        taskId,
+        runId,
+        agent: runAgent,
+        origin,
+        taint
+      }));
       chatOwner = await identityChatOwner(identity);
     } else if (runAgent && context) {
-      ({ user, context } = runPrincipalOf(owner.user, { taskId, runId, agent: runAgent, origin }));
+      ({ user, context } = runPrincipalOf(owner.user, {
+        taskId,
+        runId,
+        agent: runAgent,
+        origin,
+        taint
+      }));
     }
     if (
       run.trigger === 'webhook' &&
@@ -813,7 +878,10 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     let messages;
     if (continuation) {
       const approvedTool = continuation.approvedToolId || 'the requested tool';
-      content = `Approved by ${user.name || user.username}: run ${approvedTool} and continue the task.`;
+      content = continuation.parked
+        ? // A parked call passes only with exactly the arguments the owner saw.
+          `Approved by ${user.name || user.username}: run ${approvedTool} once more with exactly the same arguments as before, then continue the task.`
+        : `Approved by ${user.name || user.username}: run ${approvedTool} and continue the task.`;
       const stored = await chatRepository.getMessages(run.chatId);
       messages = [...historyForPrompt(stored.messages), { role: 'user', content }];
     } else {
@@ -953,41 +1021,77 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
 
     const allowedTools = new Set((task.allowedTools || []).map(entry => entry.toolId));
     if (continuation?.approvedToolId) allowedTools.add(continuation.approvedToolId);
+    // A parked call's approval covers that one call, never the tool: the taint
+    // gate lets only the approved arguments through (`taintApproved` below),
+    // and the tool is not kept for later continuations (`approvedTools`).
+    const turnOnlyTool =
+      continuation?.parked === true &&
+      !(run.approvedTools || []).includes(continuation.approvedToolId)
+        ? continuation.approvedToolId
+        : null;
     for (const id of run.approvedTools || []) allowedTools.add(id);
+    const approvedTools = new Set(
+      [...allowedTools].filter(id => !task.allowedTools?.some(entry => entry.toolId === id))
+    );
     const integrationIssues = [];
+    // The owner's approval of a call: one the approval policy asks for, or one
+    // the taint gate parked (`policy.parked`). Either way the run pauses, and
+    // the owner answers from the run's chat, the task page or Needs you; a
+    // parked call then runs once with exactly the approved arguments.
+    const raiseApprovalOf = async (info, ctx, policy = null) => {
+      const expiresAt = new Date(now() + settings.approvalTimeoutHours * 3_600_000).toISOString();
+      const parked = policy?.parked === true;
+      const reason =
+        policy?.reasonCode === TAINTED_WAKE_REASON.code ? TAINTED_WAKE_REASON : PARKED_WRITE_REASON;
+      const displayData = approvalDisplayData(
+        info,
+        parked ? policy : resolveToolApproval(info.toolDef, null, null)
+      );
+      // No "always allow" for a parked call: the gate never consults it.
+      if (parked) Object.assign(displayData, { grants: [], reason: { ...reason } });
+      const interaction = await interactionService.raise({
+        runId: ctx.runId || ledgerRunId,
+        step: Number.isInteger(ctx.iteration) ? ctx.iteration : 0,
+        kind: 'approval',
+        origin: 'policy',
+        prompt: {
+          title: `Approve ${info.name || info.toolId}?`,
+          message: parked
+            ? `${reason.text} The scheduled task "${task.name}" wants to run ` +
+              `${info.name || info.toolId}. Nothing is sent until you approve it.`
+            : `The scheduled task "${task.name}" wants to run ${info.name || info.toolId}. ` +
+              'Approve it to let the run continue.',
+          inputType: 'text',
+          // The exact arguments, the tool and its installation, side effect
+          // and data flow, as on the chat's approval card.
+          displayData
+        },
+        policy: { expiresAt, onTimeout: 'fail', fallback: 'park' },
+        source: {
+          toolCallId: info.call?.id ? String(info.call.id) : undefined,
+          toolId: String(info.toolId),
+          chatId: run.chatId,
+          appId: app.id,
+          principalId: chatOwner.ownerId,
+          identityMode: chatOwner.identityMode,
+          scheduledTaskId: taskId,
+          scheduledRunId: runId
+        }
+      });
+      return interaction;
+    };
     const { approvalGate, seams } = scheduledRunSeams({
       allowedTools,
+      approvedTools,
       onIntegrationIssue: issue => integrationIssues.push(issue),
-      raiseApproval: async (info, ctx) => {
-        const expiresAt = new Date(now() + settings.approvalTimeoutHours * 3_600_000).toISOString();
-        const interaction = await interactionService.raise({
-          runId: ctx.runId || ledgerRunId,
-          step: Number.isInteger(ctx.iteration) ? ctx.iteration : 0,
-          kind: 'approval',
-          origin: 'policy',
-          prompt: {
-            title: `Approve ${info.name || info.toolId}?`,
-            message:
-              `The scheduled task "${task.name}" wants to run ${info.name || info.toolId}. ` +
-              'Approve it to let the run continue.',
-            inputType: 'text',
-            // The exact arguments, the tool and its installation, side effect
-            // and data flow, as on the chat's approval card.
-            displayData: approvalDisplayData(info, resolveToolApproval(info.toolDef, null, null))
-          },
-          policy: { expiresAt, onTimeout: 'fail', fallback: 'park' },
-          source: {
-            toolCallId: info.call?.id ? String(info.call.id) : undefined,
-            toolId: String(info.toolId),
-            chatId: run.chatId,
-            appId: app.id,
-            principalId: chatOwner.ownerId,
-            identityMode: chatOwner.identityMode,
-            scheduledTaskId: taskId,
-            scheduledRunId: runId
-          }
-        });
-        return interaction;
+      raiseApproval: raiseApprovalOf,
+      onMayChange: async () => {
+        if (run.mayHaveChanged) return;
+        run =
+          (await repository.mutateRun(taskId, runId, stored => ({
+            ...stored,
+            mayHaveChanged: true
+          }))) || run;
       }
     });
 
@@ -1012,7 +1116,10 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     // this ledger run only when it got that far (the run is marked running
     // before the turn is prepared).
     const questionKept =
-      resuming && (await chatHoldsQuestion(run.chatId, ledgerRunId, chatRepository));
+      (resuming && (await chatHoldsQuestion(run.chatId, ledgerRunId, chatRepository))) ||
+      // Tried before, and its model did not answer: the question is there.
+      (Boolean(run.waiting) &&
+        (await chatHoldsQuestion(run.chatId, run.ledgerRunIds || [], chatRepository)));
     const persistence = {
       repository: chatRepository,
       ownerId: chatOwner.ownerId,
@@ -1076,6 +1183,9 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
           runId: ledgerRunId,
           persistence,
           approvalGate,
+          // The taint gate asks the owner the same way (a parked call).
+          taintRaise: raiseApprovalOf,
+          taintApproved: approvedParkedCall(repository, taskId, runId, continuation),
           extraSeams: seams,
           trigger: { type: 'schedule', source: SCHEDULED_TASK_SOURCE },
           maxWallClockMs: settings.maxRunMinutes * 60_000,
@@ -1146,14 +1256,17 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
           watched,
           continuation: null,
           continuations: (run.continuations || 0) + 1,
-          approvedTools: [...allowedTools].filter(
-            id => !task.allowedTools?.some(a => a.toolId === id)
-          ),
+          ...(taint || outcome.tainted === true ? { tainted: true } : {}),
+          approvedTools: [...approvedTools].filter(id => id !== turnOnlyTool),
           approval: {
             interactionId: interaction.id,
             ledgerRunId,
             toolId: interaction.source?.toolId || null,
             args: interaction.prompt?.displayData?.args || {},
+            // A call the taint gate parked: the run read content from outside.
+            ...(isParkedApproval(interaction)
+              ? { parked: true, reason: interaction.prompt?.displayData?.reason?.code || null }
+              : {}),
             requestedAt: interaction.createdAt,
             expiresAt: interaction.policy?.expiresAt || null,
             status: 'pending'
@@ -1172,10 +1285,27 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     }
     if (outcome.status === 'error') {
       const info = outcome.errorInfo || {};
+      const outage = outageOf(outcome.error, prepared.model?.id, now(), run);
+      const waiting = waitAfter(run, outage, { now: now(), waitHours: settings.modelWaitHours });
+      if (waiting) {
+        recordModelWait('waiting');
+        await clearUnseenAnswer(run.chatId);
+        return finish(
+          WAITING_FOR_MODEL,
+          reasonOf(
+            'WAITING_FOR_MODEL',
+            'The model does not answer. The run starts when it does',
+            now()
+          ),
+          { ledgerRunIds, usage: addUsage(run.usage), watched, outage, waiting }
+        );
+      }
+      if (outage && run.waiting) recordModelWait('expired');
       return finish(
         'failed',
         reasonOf(String(info.code || 'ERROR'), String(info.message || 'The run failed'), now()),
         {
+          ...(outage ? { outage } : {}),
           ledgerRunIds,
           usage: addUsage(run.usage),
           watched,
@@ -1261,16 +1391,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       // there was nothing new in it. Someone who asked to hear only about
       // changes should not see an unread dot for a run that had none.
       if (task.notify === 'changes' && composed.changed === false) {
-        await getChatRepository()
-          .clearUnseen(run.chatId)
-          .catch(error =>
-            logger.warn('Could not clear the unread mark of a run without changes', {
-              component: COMPONENT,
-              taskId,
-              runId,
-              error: error.message
-            })
-          );
+        await clearUnseenAnswer(run.chatId);
       }
     }
     // Only the end state: the answer stays in the owner's chat, out of the
@@ -1384,21 +1505,61 @@ const OWNER_GONE_CODES = new Set([
 ]);
 
 /**
+ * End a run that waited for its model because a newer run of the task takes its
+ * place. A run that ended already is left as it is.
+ *
+ * @param {string} taskId
+ * @param {string} runId
+ * @param {Object} [deps] - As {@link closeTaskRun}
+ * @returns {Promise<void>}
+ */
+export async function endSupersededRun(taskId, runId, deps = {}) {
+  const repository = deps.repository || getScheduledTaskRepository();
+  const run = await repository.getRun(taskId, runId);
+  if (!run || isFinalRunStatus(run.status)) return;
+  await closeTaskRun(
+    taskId,
+    runId,
+    {
+      status: 'skipped',
+      code: 'NEWER_RUN_WAITS',
+      message: 'The model did not answer, and a newer run took the place of this one'
+    },
+    { ...deps, repository }
+  );
+  recordModelWait('superseded');
+}
+
+/** Take the unread mark off a run's chat: nothing in it is new to the owner. */
+async function clearUnseenAnswer(chatId) {
+  await getChatRepository()
+    .clearUnseen(chatId)
+    .catch(error =>
+      logger.warn('Could not clear the unread mark of a scheduled run', {
+        component: COMPONENT,
+        chatId,
+        error: error.message
+      })
+    );
+}
+
+/**
  * Whether a run's chat holds the question of a ledger run already: a run
  * continued after a restart stores it again only when it does not. A chat
  * that cannot be read counts as one without it (the question is stored).
  *
  * @param {string|undefined} chatId
- * @param {string} ledgerRunId
+ * @param {string|string[]} ledgerRunId - Or several, one of which asked it
  * @param {{getMessages: Function}} [repository] - Default: the chat repository
  * @returns {Promise<boolean>}
  */
 export async function chatHoldsQuestion(chatId, ledgerRunId, repository = getChatRepository()) {
-  if (!chatId || !ledgerRunId) return false;
+  const asked = [ledgerRunId].flat().filter(Boolean);
+  if (!chatId || asked.length === 0) return false;
   try {
     const { messages } = await repository.getMessages(chatId);
     return (messages || []).some(
-      message => message?.role === 'user' && message.runId === ledgerRunId
+      message => message?.role === 'user' && asked.includes(message.runId)
     );
   } catch {
     return false;

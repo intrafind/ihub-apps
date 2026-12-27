@@ -108,9 +108,11 @@ test.describe('Run access by intent', () => {
       expect(audit.status()).toBe(200);
       const entries = (await audit.json()).items.filter(entry => entry.resourceId === runId);
       // The entry says that nothing was stopped: the audit log shows no
-      // intervention that did not happen.
+      // intervention that did not happen. The admin's read of the run is one entry,
+      // however often the run was read.
       expect(entries.map(entry => entry.summary)).toEqual([
-        'Admin sent a stop to a run; nothing was running'
+        'Admin sent a stop to a run; nothing was running',
+        "Admin read another person's run"
       ]);
       expect(entries[0].details.stoppedSomething).toBe(false);
     }

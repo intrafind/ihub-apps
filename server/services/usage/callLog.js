@@ -46,10 +46,22 @@ function text(value, max = 200) {
 }
 
 /**
+ * The ids the records of an agent carry, or null without a filter. The calls
+ * of a private agent are not singled out: that would show its owner's use.
+ */
+async function agentKeysOf(agentId) {
+  if (!agentId) return null;
+  const { usageKeysOfAgent } = await import('../agents/agentUsageNames.js');
+  const keys = await usageKeysOfAgent(agentId);
+  if (!keys) throw new UsageQueryError('Unknown agent, or a private one');
+  return keys;
+}
+
+/**
  * One page of call records.
  *
  * @param {Object} params - range params plus filters `user`, `app`, `model`,
- *   `surface`, `outcome`, `origin`, `requestId`, and `limit`, `cursor`
+ *   `surface`, `outcome`, `origin`, `agent`, `requestId`, and `limit`, `cursor`
  * @param {number} [now]
  * @returns {Promise<{items: Object[], nextCursor: string|null, from: string, to: string}>}
  */
@@ -73,6 +85,7 @@ export async function queryCalls(params = {}, now = Date.now()) {
   if (filters.orig && !USAGE_ORIGINS.includes(filters.orig)) {
     throw new UsageQueryError(`Unknown origin: ${filters.orig}`);
   }
+  const agentKeys = await agentKeysOf(text(params.agent));
   const limit = Math.min(Math.max(Number.parseInt(params.limit, 10) || 50, 1), MAX_PAGE);
   const cursor = decodeCursor(params.cursor);
   if (resolved.to >= now - DAY_MS) await flushQueue().catch(() => {});
@@ -97,6 +110,7 @@ export async function queryCalls(params = {}, now = Date.now()) {
           record.type === 'llm_call' &&
           record.ts >= fromIso &&
           record.ts <= toIso &&
+          (!agentKeys || agentKeys.has(record.agt)) &&
           Object.entries(filters).every(([key, value]) => !value || record[key] === value)
       )
       .sort((a, b) => (a.ts === b.ts ? b.i - a.i : a.ts < b.ts ? 1 : -1));

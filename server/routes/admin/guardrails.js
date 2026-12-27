@@ -46,6 +46,7 @@ import { checkTextWithEntities } from '../../services/guardrails/GuardrailChain.
 import { addRemoteFindings } from '../../services/guardrails/remoteDetectors.js';
 import { TOOL_STAGES } from '../../../shared/guardrails/kinds.js';
 import { GUARDRAIL_TEMPLATES } from '../../services/guardrails/templates.js';
+import { resolveCheckModel } from '../../services/guardrails/detectors/modelCheck.js';
 
 const FILE = 'config/guardrails.json';
 
@@ -76,6 +77,39 @@ function validationError(error, what = 'guardrail') {
         }))
       }
     }
+  );
+}
+
+/**
+ * Refuse a model check (#4435) whose model is missing, switched off, not a
+ * chat model or unable to answer in JSON. Checked on save and in Try it, not
+ * in the schema: a model removed later must not invalidate the whole file
+ * (the check then fails, and the guardrail's `onError` applies).
+ *
+ * @param {Object} guardrail - Validated
+ */
+function assertModelCheckModels(guardrail) {
+  const issues = [];
+  guardrail.detectors.forEach((detector, index) => {
+    if (detector.type !== 'modelCheck') return;
+    try {
+      resolveCheckModel(detector.model);
+    } catch (error) {
+      issues.push({
+        path: `detectors.${index}.model`,
+        code: 'custom',
+        message:
+          error.code === 'MODEL_CHECK_UNSUPPORTED'
+            ? 'This model cannot answer in JSON: pick another'
+            : 'Pick a chat model that is switched on'
+      });
+    }
+  });
+  if (issues.length === 0) return;
+  throw new ServiceError(
+    'VALIDATION_FAILED',
+    `Invalid guardrail: ${issues.map(issue => `${issue.path}: ${issue.message}`).join('; ')}`,
+    { details: { issues } }
   );
 }
 
@@ -205,9 +239,9 @@ export default function registerAdminGuardrailRoutes(app) {
    *       - sessionAuth: []
    *     responses:
    *       200:
-   *         description: "`{ findings: [{ kind, label, detector, start, end }], verdict, durationMs }`"
+   *         description: "`{ findings: [{ kind, label, detector, start, end }], verdict, durationMs }`; a model check adds `modelCheck: { verdict, categories, confidence, latencyMs, structured, truncated }`, or `serviceError` with a closed code such as `MODEL_CHECK_TIMEOUT`"
    *       400:
-   *         description: "`VALIDATION_FAILED`: an invalid guardrail or a text that is too long"
+   *         description: "`VALIDATION_FAILED`: an invalid guardrail, a model check whose model is missing or cannot answer in JSON, or a text that is too long"
    */
   app.post(buildServerPath('/api/admin/guardrails/_test'), adminAuth, async (req, res) => {
     // The audit middleware would copy the body, with the sample text, into the
@@ -223,6 +257,7 @@ export default function registerAdminGuardrailRoutes(app) {
     }
     const parsed = guardrailSchema.safeParse({ id: 'try-it', ...(guardrail || {}) });
     if (!parsed.success) throw validationError(parsed.error);
+    assertModelCheckModels(parsed.data);
     const compiled = compileGuardrail({ ...parsed.data, enabled: true });
     const stage = ['input', 'output', ...TOOL_STAGES].find(each => compiled.stages.includes(each));
     const parts = [{ part: PART_OF_STAGE[stage], text }];
@@ -265,7 +300,10 @@ export default function registerAdminGuardrailRoutes(app) {
       exhaustive: true,
       context: { requestId: 'try-it', appId: null, modelId: null, user: null },
       // Never an answer kept from before: the admin may just have fixed the service.
-      fresh: true
+      fresh: true,
+      // A model check runs too (#4435), whatever its share of runs.
+      modelChecks: true,
+      sample: false
     });
     const durationMs = performance.now() - started;
     const result = results[0];
@@ -282,6 +320,8 @@ export default function registerAdminGuardrailRoutes(app) {
       failure: result?.failure || null,
       // Why a check service failed: a closed code such as WEBHOOK_TIMEOUT.
       ...(result?.serviceErrors?.length ? { serviceError: result.serviceErrors[0] } : {}),
+      // What a model check answered (#4435): never the model's own words.
+      ...(result?.modelCheck ? { modelCheck: result.modelCheck } : {}),
       durationMs: Math.round(durationMs * 100) / 100
     });
   });
@@ -331,6 +371,7 @@ export default function registerAdminGuardrailRoutes(app) {
   app.post(buildServerPath('/api/admin/guardrails'), adminAuth, async (req, res) => {
     const parsed = guardrailSchema.safeParse(req.body || {});
     if (!parsed.success) throw validationError(parsed.error);
+    assertModelCheckModels(parsed.data);
     const created = parsed.data;
     if (RESERVED_GUARDRAIL_IDS.includes(created.id)) {
       throw new ServiceError(
@@ -380,6 +421,7 @@ export default function registerAdminGuardrailRoutes(app) {
     const { id } = req.params;
     const parsed = guardrailSchema.safeParse({ ...(req.body || {}), id });
     if (!parsed.success) throw validationError(parsed.error);
+    assertModelCheckModels(parsed.data);
     let before = null;
     const saved = await update(req, config => {
       const index = config.guardrails.findIndex(guardrail => guardrail.id === id);

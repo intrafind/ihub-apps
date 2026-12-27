@@ -62,6 +62,7 @@
  */
 import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
+import { runAgentIdOf } from '../../agents/runAgentRef.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
 import { publish, request, subscribe } from '../../../clusterBus.js';
 import {
@@ -99,6 +100,11 @@ import {
   pauseAgeFloor,
   readUnattendedPause
 } from '../unattendedPause.js';
+import {
+  TRANSLATION_JOB_KIND,
+  TRANSLATION_POOL,
+  translationSettings
+} from '../../translation/translationSettings.js';
 import { PICKUP_REASON, pickupVerdict } from './resume.js';
 import {
   BUS_ENDED_WORKERS,
@@ -138,6 +144,9 @@ export const SHUTDOWN_GRACE_MS = 3_000;
 /** The end code of a run whose process stopped while it ran. */
 export const INTERRUPTED = 'INTERRUPTED';
 
+/** What a run waits on when its model does not answer; it goes on without a person. */
+const WAIT_FOR_MODEL = 'model';
+const waitsForModel = record => record?.waitingOn?.kind === WAIT_FOR_MODEL;
 /** The end code of a run that would wait while its owner has `maxWaitingPerUser` waiting. */
 export const TOO_MANY_WAITING = 'TOO_MANY_WAITING';
 
@@ -178,14 +187,15 @@ export class RunAbort extends Error {
   }
 }
 
-/** The pool a job runs in: a person waits for it, or nobody does. */
+/** The pool a job runs in: a person waits for it, or nobody does; translations have their own. */
 export function poolOfHead(head) {
+  if (head?.kind === TRANSLATION_JOB_KIND) return TRANSLATION_POOL;
   return head?.origin === 'person' ? 'interactive' : 'unattended';
 }
 
 /** The limit origin of a pool (`services/run/limits.js`). */
 function limitOrigin(pool) {
-  return pool === 'interactive' ? 'interactive' : 'unattended';
+  return pool === 'unattended' ? 'unattended' : 'interactive';
 }
 
 /**
@@ -307,6 +317,16 @@ export class RunExecutor {
       model ? { id: model } : null,
       { platform: this.platform() }
     );
+    // A translation runs for a long time and keeps a model busy: few at once, one per person.
+    if (pool === TRANSLATION_POOL) {
+      return {
+        maxQueued: capOf(resolved.maxQueuedPerUser),
+        maxWaiting: capOf(resolved.maxWaitingPerUser),
+        perUser: 1,
+        poolMax: translationSettings(this.platform()).maxConcurrentJobs,
+        perModel: null
+      };
+    }
     return {
       maxQueued: capOf(resolved.maxQueuedPerUser),
       maxWaiting: capOf(resolved.maxWaitingPerUser),
@@ -469,7 +489,8 @@ export class RunExecutor {
         origin: spec.origin,
         pool,
         model,
-        parentRunId: spec.parentRunId
+        parentRunId: spec.parentRunId,
+        agentId: runAgentIdOf({ agentId: spec.agentId, appId: spec.recipe?.appId })
       },
       { maxQueued: caps.maxQueued }
     );
@@ -773,14 +794,21 @@ export class RunExecutor {
       // A takeover whose holder wrote its wait in between: the new epoch
       // copied the wait, the slot was given back above, and the entry waits.
       // The holder's host recorded the pause before it wrote it.
-      await this.admission.toWaiting(admitted.principalId, runId, { epoch: admitted.epoch });
+      await this.admission.toWaiting(admitted.principalId, runId, {
+        epoch: admitted.epoch,
+        forModel: waitsForModel((await this._readQuietly(runId))?.latest)
+      });
     }
     if (result.ended || result.paused) {
       const job = await this._readQuietly(runId);
       const head = job?.head || jobBefore?.head || null;
       const principalId = String(job?.ownerId ?? head?.principalRef?.id ?? '');
       if (result.ended && principalId) await this.admission.remove(principalId, runId);
-      if (result.paused && principalId) await this.admission.toWaiting(principalId, runId);
+      if (result.paused && principalId) {
+        await this.admission.toWaiting(principalId, runId, {
+          forModel: waitsForModel(job?.latest)
+        });
+      }
       if (head) {
         const host = this.recipeFor(head);
         try {
@@ -1103,7 +1131,8 @@ export class RunExecutor {
       );
       const waiting = await this.admission.toWaiting(principalId, runId, {
         maxWaiting: caps.maxWaiting,
-        epoch: handle.epoch
+        epoch: handle.epoch,
+        forModel: outcome.wait.kind === WAIT_FOR_MODEL
       });
       if (waiting.moved) {
         // Taken over after the check: the new holder copies this wait into
@@ -1738,7 +1767,9 @@ export class RunExecutor {
     if (record.state === 'waiting' && job.latestEpoch === epoch) {
       // The holder wrote its wait and stopped before it gave back its slot.
       await this.admission.releaseSlot(entry.pool, runId, epoch);
-      await this.admission.toWaiting(principalId, runId);
+      await this.admission.toWaiting(principalId, runId, {
+        forModel: waitsForModel(record)
+      });
       return;
     }
     // An epoch of this process is held here, or its end is written again at

@@ -38,6 +38,25 @@ function ToolCheckbox({ label, detail, checked, disabled, onChange }) {
   );
 }
 
+/** The actions of an integration to tick. */
+function ActionList({ id, integration, selected, all = false, onToggle }) {
+  return (
+    <ul id={id} className="mt-1 ml-6 space-y-1">
+      {integration.shown.map(action => (
+        <li key={action.value}>
+          <ToolCheckbox
+            label={action.name}
+            detail={action.description}
+            checked={all || selected.includes(action.value)}
+            disabled={all}
+            onChange={on => onToggle(action.value, on)}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** One integration: all of it, or single actions of it. */
 function IntegrationRow({ integration, selected, expanded, onExpand, onToggle }) {
   const { t } = useTranslation();
@@ -69,20 +88,24 @@ function IntegrationRow({ integration, selected, expanded, onExpand, onToggle })
         </button>
       </div>
       {expanded && (
-        <ul id={actionsId} className="mt-1 ml-6 space-y-1">
-          {integration.shown.map(action => (
-            <li key={action.value}>
-              <ToolCheckbox
-                label={action.name}
-                detail={action.description}
-                checked={all || selected.includes(action.value)}
-                disabled={all}
-                onChange={on => onToggle(action.value, on)}
-              />
-            </li>
-          ))}
-        </ul>
+        <ActionList
+          id={actionsId}
+          integration={integration}
+          selected={selected}
+          all={all}
+          onToggle={onToggle}
+        />
       )}
+    </li>
+  );
+}
+
+/** One integration of a personal workflow, which names single actions only. */
+function NamedActionsRow({ integration, selected, onToggle }) {
+  return (
+    <li className="px-2 py-1.5">
+      <p className="text-sm font-medium text-fg">{integration.name}</p>
+      <ActionList integration={integration} selected={selected} onToggle={onToggle} />
     </li>
   );
 }
@@ -96,9 +119,11 @@ function IntegrationRow({ integration, selected, expanded, onExpand, onToggle })
  * @param {string} props.label
  * @param {string[]|undefined} props.tools - The step's `tools`.
  * @param {(tools: string[]) => void} props.onChange
- * @param {Object[]|null} props.catalog - The admin tool catalog; null while it is not loaded.
+ * @param {Object[]|null} props.catalog - The tool catalog; null while it is not loaded.
+ * @param {Array<{id: string, name: string}>|null} [props.engines] - The web search engines a
+ *   personal workflow may name. With them single actions are ticked, never a whole integration.
  */
-function StepToolsPicker({ label, tools, onChange, catalog }) {
+function StepToolsPicker({ label, tools, onChange, catalog, engines = null }) {
   const { t, i18n } = useTranslation();
   const panelId = useId();
   const [open, setOpen] = useState(false);
@@ -110,17 +135,27 @@ function StepToolsPicker({ label, tools, onChange, catalog }) {
     [catalog, i18n.language]
   );
   const webSearch = t('workflows.stepEditor.tools.webSearch', 'Web search');
+  const searches = useMemo(
+    () =>
+      engines
+        ? engines.map(({ id, name }) => [
+            id,
+            t('workflows.stepEditor.tools.webSearchWith', 'Web search with {{name}}', { name })
+          ])
+        : [[WEB_SEARCH_TOOL, webSearch]],
+    [engines, webSearch, t]
+  );
 
   const names = useMemo(() => {
-    const map = new Map([[WEB_SEARCH_TOOL, webSearch]]);
+    const map = new Map(searches);
     for (const integration of integrations) {
-      map.set(integration.id, integration.name);
+      if (!engines) map.set(integration.id, integration.name);
       for (const action of integration.actions) {
         map.set(action.value, `${integration.name}: ${action.name}`);
       }
     }
     return map;
-  }, [integrations, webSearch]);
+  }, [integrations, searches, engines]);
   const chipName = entry => {
     if (names.has(entry) || catalog === null) return names.get(entry) || entry;
     return t('workflows.stepEditor.notAvailable', '{{name}} (not available)', { name: entry });
@@ -149,7 +184,7 @@ function StepToolsPicker({ label, tools, onChange, catalog }) {
       };
     })
     .filter(row => row.whole || row.shown.length > 0);
-  const showWebSearch = !needle || matches(needle, webSearch, WEB_SEARCH_TOOL);
+  const shownSearches = searches.filter(entry => !needle || matches(needle, webSearch, ...entry));
 
   return (
     <fieldset className="space-y-2" data-testid="step-tools">
@@ -205,30 +240,39 @@ function StepToolsPicker({ label, tools, onChange, catalog }) {
             />
           </div>
           <ul className="max-h-72 divide-y divide-line overflow-y-auto">
-            {showWebSearch && (
-              <li className="px-2 py-1.5">
+            {shownSearches.map(([id, name]) => (
+              <li key={id} className="px-2 py-1.5">
                 <ToolCheckbox
-                  label={webSearch}
-                  checked={selected.includes(WEB_SEARCH_TOOL)}
-                  onChange={on => toggle(WEB_SEARCH_TOOL, on)}
+                  label={name}
+                  checked={selected.includes(id)}
+                  onChange={on => toggle(id, on)}
                 />
               </li>
-            )}
-            {rows.map(row => (
-              <IntegrationRow
-                key={row.id}
-                integration={row}
-                selected={selected}
-                // A search that finds single actions shows them.
-                expanded={expanded.includes(row.id) || !row.whole}
-                onExpand={() =>
-                  setExpanded(ids =>
-                    ids.includes(row.id) ? ids.filter(id => id !== row.id) : [...ids, row.id]
-                  )
-                }
-                onToggle={toggle}
-              />
             ))}
+            {rows.map(row =>
+              engines ? (
+                <NamedActionsRow
+                  key={row.id}
+                  integration={row}
+                  selected={selected}
+                  onToggle={toggle}
+                />
+              ) : (
+                <IntegrationRow
+                  key={row.id}
+                  integration={row}
+                  selected={selected}
+                  // A search that finds single actions shows them.
+                  expanded={expanded.includes(row.id) || !row.whole}
+                  onExpand={() =>
+                    setExpanded(ids =>
+                      ids.includes(row.id) ? ids.filter(id => id !== row.id) : [...ids, row.id]
+                    )
+                  }
+                  onToggle={toggle}
+                />
+              )
+            )}
           </ul>
           {catalog === null && (
             <p className="p-2 text-xs text-fg-muted">
@@ -238,7 +282,7 @@ function StepToolsPicker({ label, tools, onChange, catalog }) {
               )}
             </p>
           )}
-          {catalog !== null && !showWebSearch && rows.length === 0 && (
+          {catalog !== null && shownSearches.length === 0 && rows.length === 0 && (
             <p className="p-2 text-xs text-fg-muted">
               {t('workflows.stepEditor.tools.noMatch', 'No tool matches.')}
             </p>

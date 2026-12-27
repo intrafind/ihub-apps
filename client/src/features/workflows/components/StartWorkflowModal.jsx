@@ -31,6 +31,7 @@ import {
   startFieldsOf,
   startValuesOf
 } from '../utils/workflowStart';
+import { withOriginals } from '../utils/workflowOriginals';
 
 /** The files of a file field's value: one file or a list. */
 const filesOf = value => (Array.isArray(value) ? value : value ? [value] : []);
@@ -166,9 +167,10 @@ function FileField({ variable, value, onChange, disabled, label, workflowId, ref
 }
 
 /**
- * Renders a form field based on variable type
+ * Renders a form field based on variable type. Also used by the test panel of
+ * the workflow editors (`WorkflowTestPanel`).
  */
-function FormField({
+export function FormField({
   variable,
   value,
   onChange,
@@ -467,7 +469,7 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted, startRequest
 
     try {
       // Include model selection in initial data if selected
-      const values = startDataOf(workflow, initialData);
+      const values = await withOriginals(workflow, startDataOf(workflow, initialData));
       const dataToSend = selectedModel ? { ...values, _modelOverride: selectedModel } : values;
 
       const start = () =>

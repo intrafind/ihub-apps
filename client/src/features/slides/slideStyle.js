@@ -7,24 +7,19 @@
  * plain data (no HTML is ever built from the model's text).
  */
 
+import {
+  canvasColour,
+  canvasPaint,
+  cleanHex,
+  contrast,
+  headingColour,
+  isColourfulAccent,
+  slideStyles,
+  styleOf,
+  toneName,
+  toneStyles
+} from '../../../../shared/slideTones.js';
 import { hexColor } from './readDeck';
-
-/** Relative luminance of `#RRGGBB` (WCAG). */
-export function luminance(hex) {
-  const value = hexColor(hex);
-  if (!value) return 1;
-  const channel = i => {
-    const c = parseInt(value.slice(1 + i * 2, 3 + i * 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
-}
-
-/** Contrast ratio of two colours. */
-export function contrast(a, b) {
-  const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m);
-  return (x + 0.05) / (y + 0.05);
-}
 
 /** White or the theme's dark text, whichever reads better on a fill. */
 export function textOn(fill, colors) {
@@ -32,35 +27,70 @@ export function textOn(fill, colors) {
   return contrast('#FFFFFF', fill) >= contrast(colors.dk1, fill) ? '#FFFFFF' : colors.dk1;
 }
 
-/** The fill, text and rule colour of a tone (`light`, `dark`, `accent`). */
-export function toneStyle(tone, colors) {
-  if (tone === 'dark') return { fill: colors.dk2, text: textOn(colors.dk2, colors) };
-  if (tone === 'accent') return { fill: colors.accent1, text: textOn(colors.accent1, colors) };
-  return { fill: colors.lt2, text: colors.dk1 };
-}
+const css = hex => (hex ? `#${hex}` : undefined);
 
-const THEME_COLOR = /^(accent[1-6]|dk[12]|lt[12])$/;
-const TONES = ['light', 'dark', 'accent'];
+/** The template's tones (see `shared/slideTones.js`, which the PowerPoint builder uses too). */
+export const stylesOf = colors => colors.styles || toneStyles(colors);
+
+/** The tones of one slide of a deck. */
+export const stylesFor = (slide, colors) => slideStyles(slide, toneStyles(colors));
 
 /**
- * A colour of the slide plan (a tone, a theme colour, `none`, `#RRGGBB`) as
- * `{fill, text}`; null when none is given or it is not a colour.
+ * The colours of a tone: `fill` and `text`, `label` for labels, icons and numbers, and `rule`
+ * for the line at the edge of a pale box.
+ */
+export function toneStyle(tone, colors) {
+  const { fill, text, label, rule } = styleOf(stylesOf(colors), tone);
+  return { fill: css(fill), text: css(text), label: css(label || text), rule: css(rule) };
+}
+
+/** The colour of a heading above a part of a slide. */
+export const headingToneOf = (tone, colors) => css(headingColour(stylesOf(colors), tone));
+
+/** The colour of a kicker: the highlight, or the dark text colour where that would not read. */
+export const kickerOf = colors => css(stylesOf(colors).kicker);
+
+/** The colour that stands out: the first theme accent that is no grey. */
+export const highlightOf = colors => css(stylesOf(colors).rule);
+
+const NAMED_FILLS = { white: '#FFFFFF', black: '#000000' };
+const THEME_COLOR = /^(accent[1-6]|dk[12]|lt[12])$/;
+
+/**
+ * A colour of the slide plan (a tone, a colour name, a theme colour, `none`, `#RRGGBB`) as
+ * `{fill, text}`, as the PowerPoint builder resolves it; null when none is given or it is not a colour.
  */
 export function paint(value, colors) {
   if (value === undefined || value === null || value === '') return null;
   const name = String(value).trim();
   const lower = name.toLowerCase();
-  if (lower === 'none') return { fill: 'transparent', text: colors.dk1, none: true };
-  if (TONES.includes(lower)) return toneStyle(lower, colors);
-  if (lower === 'muted') return { fill: colors.lt2, text: colors.dk1 };
-  if (THEME_COLOR.test(name)) return { fill: colors[name], text: textOn(colors[name], colors) };
+  const named = NAMED_FILLS[lower];
+  if (named) return { fill: named, text: textOn(named, colors) };
+  if (lower === 'text') return { fill: colors.dk1, text: textOn(colors.dk1, colors) };
+  if (lower === 'none' || lower === 'transparent')
+    return { fill: 'transparent', text: colors.dk1, none: true };
+  if (lower === 'muted') {
+    const muted = css(stylesOf(colors).muted);
+    return { fill: muted, text: textOn(muted, colors) };
+  }
+  if (THEME_COLOR.test(lower)) return { fill: colors[lower], text: textOn(colors[lower], colors) };
+  const colour = canvasColour(lower);
+  if (colour) {
+    const { fill, text } = canvasPaint(stylesOf(colors), colour);
+    return { fill: css(fill), text: css(text) || textOn(css(fill), colors) };
+  }
+  if (toneName(lower)) return toneStyle(lower, colors);
   const hex = hexColor(name);
   return hex ? { fill: hex, text: textOn(hex, colors) } : null;
 }
 
-/** The series colours of charts and diagrams. */
+/** The series colours of charts and diagrams: the highlight colour first, greys last. */
 export function seriesColors(colors) {
-  return ['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'].map(c => colors[c]);
+  const main = highlightOf(colors);
+  const others = ['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6']
+    .map(name => colors[name])
+    .filter(hex => cleanHex(hex) !== cleanHex(main));
+  return [main, ...others.filter(isColourfulAccent), ...others.filter(c => !isColourfulAccent(c))];
 }
 
 /** A size in points as CSS: the slide's width is `--slide-pt` points. */

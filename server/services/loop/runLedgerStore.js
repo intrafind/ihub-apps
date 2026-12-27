@@ -467,20 +467,25 @@ export class RunLedgerStore {
     // the input preview, the models and who triggered the run whenever the
     // registry got there first.
     void this._queueSummaryWrite(() =>
-      this._summaries().merge(summary.runId, {
-        runId: summary.runId,
-        kind: summary.kind,
-        ownerId: summary.principalId,
-        identityMode: summary.identityMode || null,
-        anonymous: summary.anonymous === true,
-        parentRunId: summary.parentRunId || null,
-        refs: summary.refs || {},
-        source: 'ledger',
-        status: 'running',
-        startedAt: summary.startedAt,
-        updatedAt: summary.startedAt,
-        model: summary.model || null
-      })
+      this._summaries().merge(
+        summary.runId,
+        {
+          runId: summary.runId,
+          kind: summary.kind,
+          ownerId: summary.principalId,
+          identityMode: summary.identityMode || null,
+          anonymous: summary.anonymous === true,
+          parentRunId: summary.parentRunId || null,
+          refs: summary.refs || {},
+          status: 'running',
+          startedAt: summary.startedAt,
+          updatedAt: summary.startedAt,
+          model: summary.model || null
+        },
+        // How the run was launched is the registry's to say (a test run is left
+        // out of the workflow health by it), whichever of the two writes last.
+        { defaults: { source: 'ledger' } }
+      )
     );
   }
 

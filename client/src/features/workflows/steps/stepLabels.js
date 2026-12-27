@@ -84,6 +84,13 @@ export function referenceLabel(t, reference, stepsById, language) {
   if (parts[0] === 'input' && parts[1]) {
     return t('workflows.steps.ref.input', 'Input “{{name}}”', { name: parts[1] });
   }
+  if (parts[0] === 'previous' && parts[1]) {
+    const result = referenceLabel(t, ['steps', ...parts.slice(1)].join('.'), stepsById, language);
+    return t('workflows.steps.ref.previous', '{{result}}, from the round before', { result });
+  }
+  if (['number', 'total', 'round'].includes(reference)) {
+    return t(`workflows.stepEditor.picker.${reference}`, reference);
+  }
   if (parts[0] === 'steps' && parts[1]) {
     const step = stepsById.get(parts[1]);
     const rest = parts.slice(parts[2] === 'output' ? 3 : 2).join('.');
@@ -157,6 +164,9 @@ export function stepOptionsOf(t, step, stepsById, language) {
     }
     case 'agent-step':
       if (step.tools?.length) lines.push(option(t, 'tools', 'Can use', step.tools.join(', ')));
+      if (step.skills?.length) {
+        lines.push(option(t, 'skills', 'Works with', step.skills.join(', ')));
+      }
       if (step.outputSchema) lines.push(option(t, 'outputSchema', 'Returns data', yes));
       if (step.freshContext) lines.push(option(t, 'freshContext', 'Runs on its own', yes));
       break;
@@ -234,7 +244,9 @@ export function stepOptionsOf(t, step, stepsById, language) {
             ? t('workflows.steps.values.answerChoice', 'A choice')
             : answer === 'confirm'
               ? t('workflows.steps.values.answerConfirm', 'Yes or no')
-              : t('workflows.steps.values.answerText', 'Free text')
+              : answer === 'review'
+                ? t('workflows.steps.values.answerReview', 'A text to approve')
+                : t('workflows.steps.values.answerText', 'Free text')
         )
       );
       if (answer === 'choice' && step.options?.length) {

@@ -314,13 +314,24 @@ contracts in `server/services/loop/contracts/runLogEvents.js`
 `request/header`, `request/retry`, `message/user`, `message/assistant`,
 `tool/call`, `tool/result`, `tool/disabled`, `interaction/raised`,
 `interaction/answered`, `budget/checkpoint`, `budget/exhausted`,
-`context/compaction`, `goal/check`, `todo/list`, `sources/added`, `error`). `sources/added` records what a
+`context/compaction`, `goal/check`, `agent/end`, `todo/list`, `sources/added`, `error`). `sources/added` records what a
 tool call, a model adapter or provider search found (see
 [Answer Sources](answer-sources.md)); a re-sync replays it as the SSE frame of
 the same name. `goal/check` records each goal check of a run that works until
-done; a re-sync replays it as `goal/checked`. `todo/list` records an agent's
+done; a re-sync replays it as `goal/checked`. `agent/end` records that the model
+was asked how an agent's task ended (`about: end`) or whether a text next to
+`finish_run` is the whole answer (`about: answer`), with the end state and the tokens of the
+question; it is not replayed. `todo/list` records an agent's
 to-do list each time a `todo_write` call sets it; a re-sync replays it as
 `todo/updated`.
+
+In the ledger of a workflow run, the events of a step's work (`message/assistant`,
+`tool/call`, `tool/result`, `sources/added`, `context/compaction`, `error`)
+carry `stepId` and `segment`, the step they belong to. An action and each search
+of **Find documents** are recorded as `tool/call` and `tool/result` too. A step
+that works in a run of its own is named by a `segment/start` with its
+`childRunId`. Runs from before this version have no such marks, so their steps
+show no activity.
 
 `request/header` carries the exact model-visible messages on the first request
 (`messages`), only the appended ones when a tool loop grows the context
@@ -373,6 +384,7 @@ window, not the history.
 | --------------------------------------------------------- | ------------------------- | -------------------------------------------------------------- |
 | `GET /api/runs/:runId`                                    | owner or admin            | Run metadata                                                   |
 | `GET /api/runs/:runId/events?cursor=<c>&limit=<n>`       | owner or admin            | Read events (re-sync a live stream); the response is `{ runId, items, nextCursor }`, the cursor standing for the last raw sequence the page read; a page that read nothing has `nextCursor: null`. `404 JOURNAL_NOT_KEPT` for a finished chat or `/v1` run whose journal was deleted |
+| `GET /api/runs/:runId/plan/steps/:stepId`                 | owner                     | What a step of a workflow run read and returned; an admin gets 403 for somebody else's run |
 | `DELETE /api/runs/:runId`                                 | owner, or admin (audited) | Delete the run, its spill files and its interactions (cascade) |
 | `GET /api/runs/:runId/interactions`                       | owner or admin            | Interactions of a run                                          |
 | `POST /api/runs/:runId/interactions/:interactionId/answer`| owner, or approver group  | Answer a question / approval / review                          |
@@ -391,7 +403,7 @@ are not covered; see [Routes with their own check](#routes-with-their-own-check)
 
 | The caller wants to                              | Owner | Admin who is not the owner | Holds only the id of an anonymous run |
 | ------------------------------------------------ | ----- | -------------------------- | ------------------------------------- |
-| read the run, its events and its interactions    | yes   | yes                        | yes                                   |
+| read the run, its events and its interactions    | yes   | yes, [written to the audit log](#an-admins-read-is-recorded) | yes |
 | stop the run                                     | yes   | yes, through `POST /api/admin/runs/{runId}/_cancel`, written to the audit log | no |
 | delete the run                                   | yes   | yes, written to the audit log | no                                 |
 | rate an answer (`feedback`)                      | yes   | no                         | no                                    |
@@ -430,6 +442,21 @@ is `404 NOT_FOUND` for every caller.
   marker yet for which entries the caller may answer. No page shows this list across runs since
   the Agent Factory's **Pending Approvals & Questions** page was removed; a pending step is
   answered on its run's page or in its chat.
+
+#### An admin's read is recorded
+
+When an admin reads a run or a chat of another person, the audit log gets an entry. The check
+itself writes it, so a new route that uses the check is covered.
+
+- The entry has the action `read`, the resource `run` or `chat`, and its id. It holds no title, no
+  text and no owner.
+- One entry covers one clock hour per admin and run or chat, in each server process.
+- `GET /api/interactions/pending` without `role=approver` lists the open questions of everyone. It
+  leaves an entry with the resource `interaction` when it shows other people's.
+- No entry is written when the reader does not need admin rights. Examples are the owner, a member
+  of the chat's project, the person who started the run, and an anonymous run.
+- The read is never refused because of the entry. When iHub cannot tell whether admin rights were
+  needed, it writes the entry.
 
 #### Routes with their own check
 

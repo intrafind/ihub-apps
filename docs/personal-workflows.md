@@ -106,6 +106,9 @@ When the workflow starts, you pick one of the projects you may use. Started from
 project, it takes the chat's project. The run checks that you may use the project before it
 starts.
 
+To search the same project in every run, choose it by its name under **Where should it look?**
+instead. You need no input in **Start** then. Whoever runs the workflow needs access to the project.
+
 ![Find documents looks in the project picked at the start](assets/screenshots/personal-workflows/find-in-project.png)
 
 With the conversation closed, you can also write what should happen next under
@@ -115,11 +118,30 @@ steps for you, marked **Added from your description**. Check them before you sav
 until you select **Create workflow** or **Save**. Something no step can do, such as sending an
 email, is left out, and a note under the box says so.
 
+### Let the assistant use tools
+
+If your administrator allows it, an **Ask the assistant** step can search the web or use a connected
+system. Open **Options** in the step, select **Choose tools** and tick what it may use. The list
+shows only what is allowed for personal workflows and what you may use yourself. Without
+anything allowed, there is no list.
+
 For other kinds of steps, open **Add step → More kinds of steps**. These show all their
 settings. See [Building a workflow from steps](workflows.md#building-a-workflow-from-steps).
 
 When you save, iHub checks the workflow. A problem shows under the step it belongs to. Your
 administrator decides what personal workflows may use, for example which connected systems.
+
+## Test a workflow
+
+Select **Test** at the top of the editor to try the workflow before you save it. A panel opens.
+Fill in what the workflow asks for and select **Start test**.
+
+Each step shows what it read (**Input**) and what it returned (**Output**), so you see where an
+answer went wrong. Change the step and select **Test again**.
+
+A test is a real run with your own rights. Before an **Action** step changes something in a
+connected system, the test asks you. An assistant step with tools of connected systems does not
+ask; the panel names such steps before you start.
 
 ## Run a workflow
 

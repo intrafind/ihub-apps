@@ -31,7 +31,7 @@
  * | `kind: "loop"` | For each over the list an earlier Agent step returns (`over`), with its own steps; an Agent step it goes over returns `{ items }` |
  * | `kind: "branch"` | Branch on the answer to an earlier question (`when`), with the later steps of each arm (`ifTrue`, `ifFalse`) |
  * | `doneCriteria` | a Check step after the last step, which grades the last answer and revises it up to twice; its answer is the plan's result |
- * | plan approval (agent setting) | an Ask a person step before the first step, with Approve, Request changes and Cancel |
+ * | plan approval (agent setting) | none when approved in the chat (`planApproval.js`); in a run nobody watches, an Ask a person step before the first step, with Approve, Request changes and Cancel |
  * | a revision that needs approval | the same, before the first step that has not started (`plan-reapproval-<n>`) |
  *
  * The steps run in the order of the plan. A loop holds no loop and no branch,
@@ -48,6 +48,20 @@
  */
 import { z } from 'zod';
 import { MAX_CHECK_ROUNDS } from '../../validators/workflowStepSchemaV2.js';
+
+/** The prefix of the workflow id of a plan's run; no stored workflow has it. */
+const PLAN_WORKFLOW_ID_PREFIX = 'agent-plan-';
+
+/**
+ * Whether a run's workflow id stands for an agent's plan. Such a run has no
+ * stored workflow to open or edit.
+ *
+ * @param {unknown} id
+ * @returns {boolean}
+ */
+export function isPlanWorkflowId(id) {
+  return typeof id === 'string' && id.startsWith(PLAN_WORKFLOW_ID_PREFIX);
+}
 
 /** The id of the Start step of every plan. */
 export const PLAN_START_STEP_ID = 'start';
@@ -296,6 +310,26 @@ export function grantedStepTools(grant) {
     for (const action of actions) out.push(`${id}:${action}`);
   }
   return out;
+}
+
+/**
+ * The grant that allows exactly these entries: {@link grantedStepTools} read back.
+ *
+ * @param {string[]} entries
+ * @returns {ReturnType<typeof planToolGrantOf>}
+ */
+export function grantOfStepTools(entries) {
+  const actions = Object.create(null);
+  let webSearch = false;
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    if (entry === WEB_SEARCH_STEP_TOOL) {
+      webSearch = true;
+      continue;
+    }
+    const { id, action } = splitTool(entry);
+    if (action !== null) (actions[id] ||= []).push(action);
+  }
+  return { webSearch, actions: { ...actions } };
 }
 
 /** An entry `<installation>:<action>` split in two; the action is null without one. */
@@ -875,9 +909,18 @@ export function planStepSystemOf(agent) {
  * @param {Object} params.plan - The first plan, checked.
  * @param {string|null} [params.modelId] - The model of the steps.
  * @param {string} [params.language] - The language of the approval.
+ * @param {boolean} [params.inChat] - The plan was approved in the chat before
+ *   the run exists: the run has no approval step for it.
  * @returns {Object}
  */
-export function planContextOf({ agent, plan, modelId = null, language = 'en', grant = null }) {
+export function planContextOf({
+  agent,
+  plan,
+  modelId = null,
+  language = 'en',
+  grant = null,
+  inChat = false
+}) {
   const approval = {
     required: agent?.content?.planApproval?.required === true,
     coversLaterChanges: agent?.content?.planApproval?.coversLaterChanges !== false
@@ -889,7 +932,7 @@ export function planContextOf({ agent, plan, modelId = null, language = 'en', gr
     grant: grant || planToolGrantOf(agent?.content?.tools),
     modelId: typeof modelId === 'string' && modelId ? modelId : null,
     system: planStepSystemOf(agent),
-    approvalStep: approval.required ? approvalStepOf(plan, { language }) : null
+    approvalStep: approval.required && !inChat ? approvalStepOf(plan, { language }) : null
   };
 }
 
@@ -1104,7 +1147,7 @@ export function buildPlanDefinition(plan, context, { name = '', gates = [], list
     after: [previous]
   });
   return {
-    id: `agent-plan-${context.agentId || 'unknown'}`,
+    id: `${PLAN_WORKFLOW_ID_PREFIX}${context.agentId || 'unknown'}`,
     schemaVersion: 2,
     name: name ? `${WORDS.en.plan}: ${name}` : WORDS.en.plan,
     config: { maxExecutionTime: PLAN_MAX_EXECUTION_MS },

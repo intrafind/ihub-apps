@@ -30,6 +30,10 @@ import { findUnanswerableHumanSteps } from '../../../server/services/workflow/wo
  * is a known name; Publish is gone; the list shows who can run a workflow.
  */
 
+jest.mock('../../../client/src/shared/components/Icon', () => ({
+  __esModule: true,
+  default: () => <span aria-hidden="true" />
+}));
 jest.mock('../../../client/src/features/workflows/editor/steps/useStepCatalog', () => ({
   __esModule: true,
   default: () => ({ models: null, tools: null })

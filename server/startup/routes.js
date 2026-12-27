@@ -24,6 +24,7 @@ import registerUsageRoutes from '../routes/usageRoutes.js';
 import registerAiAcknowledgementRoutes from '../routes/aiAcknowledgementRoutes.js';
 import registerDisclaimerAcknowledgementRoutes from '../routes/disclaimerAcknowledgementRoutes.js';
 import registerGuardrailRoutes from '../routes/guardrails.js';
+import registerRedactionRoutes from '../routes/redactionRoutes.js';
 import registerHelpRoutes from '../routes/help.js';
 import registerProvenanceRoutes from '../routes/provenanceRoutes.js';
 import registerShortLinkRoutes from '../routes/shortLinkRoutes.js';
@@ -44,12 +45,14 @@ import registerChatShareRoutes from '../routes/chatShares.js';
 import registerShareEmbedPageRoutes from '../routes/shareEmbedPage.js';
 import registerArtifactLibraryRoutes from '../routes/artifactLibraries.js';
 import registerScheduledTaskRoutes from '../routes/scheduledTasks.js';
+import registerDocumentTranslationRoutes from '../routes/documentTranslations.js';
 import runLog from '../services/loop/RunLog.js';
 import { startChatRetentionSweep } from '../services/chat/chatRetention.js';
 import { startAgentLearningSchedule } from '../services/agents/learningJob.js';
 import { startProjectRetentionSweep } from '../services/projects/projectRetention.js';
 import { startProvenanceRetentionSweep } from '../services/provenance/provenanceRetention.js';
 import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corpusRetention.js';
+import { startTranslationRetentionSweep } from '../services/translation/translationRetention.js';
 import { startNotificationRetentionSweep } from '../services/notifications/notificationRetention.js';
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
 import { registerCheckpointResume } from '../services/workflow/checkpointResume.js';
@@ -58,6 +61,7 @@ import { getWorkflowEngineV2 } from '../services/workflow/v2/engine.js';
 import { registerChatClarificationLifecycle } from '../services/chat/chatClarificationLifecycle.js';
 import { retryUserCleanupsAtBoot } from '../services/userDeletion.js';
 import interactionService from '../services/loop/InteractionService.js';
+import { countRejectedApprovals } from '../services/agents/agentRunCount.js';
 import { startActionUsageTracking } from '../services/integrations/actionUsage.js';
 import { registerTriggerRoutes } from '../routes/workflow/triggerRoutes.js';
 import registerVoiceRoutes from '../routes/voiceRoutes.js';
@@ -123,6 +127,7 @@ const ROUTE_STEPS = [
   app => registerAiAcknowledgementRoutes(app),
   app => registerDisclaimerAcknowledgementRoutes(app),
   app => registerGuardrailRoutes(app),
+  app => registerRedactionRoutes(app),
   app => registerHelpRoutes(app),
   app => registerProvenanceRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>
@@ -138,6 +143,7 @@ const ROUTE_STEPS = [
   app => registerSwaggerRoutes(app),
   app => registerWorkflowRoutes(app, { getLocalizedError }),
   app => registerUserWorkflowRoutes(app),
+  app => registerDocumentTranslationRoutes(app),
   app => registerAgentRoutes(app),
   app => registerTriggerRoutes(app),
   app => registerRunRoutes(app),
@@ -160,6 +166,8 @@ const ROUTE_STEPS = [
   // Approvals, rejections and expiries of integration actions, for the
   // action detail's Usage (#2974).
   () => startActionUsageTracking(interactionService),
+  // What a person refused an agent, for Admin → Agents → Activity.
+  () => countRejectedApprovals(interactionService),
   // Every worker: deletes the journals of the chat and API runs that ended on
   // it 15 minutes ago (the daily cleanup below catches what a dead worker left).
   () => runLog.startJournalSweep(),
@@ -185,6 +193,8 @@ const ROUTE_STEPS = [
       startProvenanceRetentionSweep();
       // Crawls of the Website Corpus older than their 14 days, also of people who stopped using it.
       startWebsiteCorpusRetentionSweep();
+      // Translated files hold whole documents: removed when their time is over.
+      startTranslationRetentionSweep();
       // Once a day, agents whose owners turned learning on read their runs
       // and propose lessons (feature `agentLearning`).
       startAgentLearningSchedule();

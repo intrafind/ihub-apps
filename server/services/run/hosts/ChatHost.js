@@ -83,11 +83,14 @@ import {
   approvalRefusalPayload
 } from '../../chat/chatSeams.js';
 import { continuationMessages, withCallArguments } from '../../chat/chatToolApproval.js';
+import { isPlanCall, noteDeclinedPlan, planAnswerPayload } from '../../agents/planApproval.js';
+import { planApprovalFor } from '../seamProfiles.js';
 import { callToRun, callWithResult } from '../../loop/loopResume.js';
 import { killPoint } from '../../../utils/killPoint.js';
 import { connectResumeMessages, loopResumeOf } from '../../chat/chatConnectResume.js';
 import { describeChatError } from '../../chat/chatErrors.js';
 import { LLM_ERROR_CODES } from '../../loop/contracts/errors.js';
+import { auditAgentToolCall } from '../runAudit.js';
 import { inspectModelApiKey } from '../../../utils.js';
 import { isAdmin } from '../../../utils/authorization.js';
 import { scheduleChatTitle } from '../../chat/chatTitles.js';
@@ -499,8 +502,9 @@ export function loopStartOf({ llmMessages, toolApproval, connectResume, stream, 
   if (resume?.call?.id && Array.isArray(resume.transcript) && resume.transcript.length) {
     // Arguments the person edited before approving: the model sees its call
     // as it ran.
+    // An agent asked to change its plan sees the plan whole, however long.
     const transcript =
-      resume.outcome === 'approved' && resume.argsEdited
+      (resume.outcome === 'approved' && resume.argsEdited) || resume.outcome === 'changes'
         ? withCallArguments(resume.transcript, resume.call.id, resume.args)
         : resume.transcript;
     messages = continuationMessages(llmMessages, transcript, {
@@ -511,7 +515,9 @@ export function loopStartOf({ llmMessages, toolApproval, connectResume, stream, 
     if (resume.outcome === 'approved') {
       pendingCalls = [callToRun(call)];
     } else {
-      const payload = approvalRefusalPayload(resume.outcome, toolName);
+      const payload = isPlanCall(resume.call)
+        ? planAnswerPayload(resume.outcome, llmMessages)
+        : approvalRefusalPayload(resume.outcome, toolName);
       pendingCalls = [callWithResult(call, payload)];
       stream.emit(SSE_V2_EVENTS.TOOL_COMPLETED, {
         step: 0,
@@ -519,7 +525,10 @@ export function loopStartOf({ llmMessages, toolApproval, connectResume, stream, 
         toolId: String(resume.call.toolId || toolName),
         name: toolName,
         resultPreview: payload,
-        error: { code: payload.code, message: payload.message }
+        // A plan sent back or cancelled is the person's answer, no failed call.
+        ...(isPlanCall(resume.call)
+          ? {}
+          : { error: { code: payload.code, message: payload.message } })
       });
     }
   }
@@ -659,6 +668,18 @@ export function publicFailover(failover) {
 }
 
 /**
+ * Whether nobody asked for this turn right now (a schedule, a webhook, a
+ * follow-up). A program that calls iHub is not meant: it gets its answer.
+ *
+ * @param {Object} turn
+ * @returns {boolean}
+ */
+function startedByNobody(turn) {
+  const origin = turn.spec?.context?.origin;
+  return origin ? origin !== 'person' : Boolean(turn.user?.scheduledRun);
+}
+
+/**
  * The failover plan of a chat turn (`routing/failover.js`): null when failover
  * is off for the app or nothing could take over. A switch is recorded on the
  * turn, so the answer names the model that wrote it and why.
@@ -692,8 +713,10 @@ export function chatFailoverPlan(turn) {
     askOnly: turn.failover?.mode === 'ask' && !turn.routing,
     // Enforce mode: an approval or a way out never extends to a backup.
     level: turn.failoverLevel || null,
-    // "Every time in this chat": the person's choice on an earlier offer.
-    autoForChat: turn.failoverAuto === true,
+    // "Every time in this chat": the person's choice on an earlier offer. Where
+    // nobody is present there is nobody to ask, so `ask` switches on its own.
+    autoForChat: turn.failoverAuto === true || startedByNobody(turn),
+    requested: turn.failover?.requested || null,
     // Called once the model that took over answers, not when it is picked.
     onSwitch: ({ to, reason, mode }) => {
       turn.failover = {
@@ -827,6 +850,12 @@ export class ChatHost {
    *   integration check).
    * @param {Object} [params.approvalGate] - The approval seam to use instead of the chat's
    *   (a scheduled run's, which pauses for the task owner). Runs before every other seam.
+   * @param {Function} [params.taintRaise] - Raise the approval of a call the taint gate
+   *   parks, where the run's own approvals go (a scheduled run's: to the task owner).
+   *   Without it, such a call in a run whose owner answers is refused.
+   * @param {{toolId: string, args: Object}|null} [params.taintApproved] - The parked call a
+   *   person approved, which passes the taint gate once with exactly these arguments (a
+   *   scheduled run's continuation).
    * @param {Object} [params.toolApproval] - Chat tool approval state (#2945):
    *   `{ grants?: string[], resume?: { interactionId, outcome: 'approved'|'rejected'|'expired',
    *   call: { id, name, toolId }, args, transcript } }` from `settleChatApprovals`. With
@@ -984,6 +1013,7 @@ export class ChatHost {
     this._announce(turn);
     const parts = this._turnParts(turn);
     const start = loopStartOf({ ...turn, stream });
+    noteDeclinedPlan(turn.runId, turn.toolApproval?.resume);
 
     // From here the answered approval is used: a caller must not put it back.
     if (turn.toolApproval && typeof turn.toolApproval === 'object')
@@ -1087,6 +1117,8 @@ export class ChatHost {
       structuredOutput = null,
       extraSeams = [],
       approvalGate = null,
+      taintRaise = null,
+      taintApproved = null,
       toolApproval = null,
       connectResume = null,
       trigger = null,
@@ -1163,6 +1195,8 @@ export class ChatHost {
       structuredOutput,
       extraSeams,
       approvalGate,
+      taintRaise: typeof taintRaise === 'function' ? taintRaise : null,
+      taintApproved: taintApproved && typeof taintApproved === 'object' ? taintApproved : null,
       toolApproval,
       connectResume,
       canApproveTools,
@@ -1728,6 +1762,8 @@ export class ChatHost {
       interactionBindings: {
         approval: parts.approval,
         ...(turn.approvalGate ? { approvalGate: turn.approvalGate } : {}),
+        ...(turn.taintRaise ? { taintRaise: turn.taintRaise } : {}),
+        ...(turn.taintApproved ? { taintApproved: turn.taintApproved } : {}),
         question: parts.question,
         passthrough: { chatStored: Boolean(turn.persist), streaming: turn.streaming }
       },
@@ -1772,7 +1808,19 @@ export class ChatHost {
           runLog: svc.runLog
         })
       );
+    const planGate = turn.approvalGate
+      ? null
+      : planApprovalFor({
+          chatId,
+          app,
+          user,
+          language: turn.language,
+          approval: parts.approval,
+          buildLogData: log,
+          logInteraction: svc.logInteraction
+        });
     const seams = [
+      ...(planGate ? [planGate] : []),
       gate,
       ...parts.projection,
       questionSeam(
@@ -2358,6 +2406,16 @@ export class ChatHost {
       code
     });
     const needs = Array.isArray(plan.needs) && plan.needs.length > 0 ? plan.needs : null;
+    if (plan.call) {
+      auditAgentToolCall({
+        run: isRunContext(turn.spec?.context) ? turn.spec.context : null,
+        refs: turn.refs,
+        runId: turn.runId,
+        toolDef: (turn.loopTools || []).find(tool => tool?.id === plan.call.toolId) || null,
+        toolId: plan.call.toolId,
+        result: 'unknown'
+      });
+    }
     if (ledger) {
       this.svc._endLedgerRun(turn.runId, {
         status: 'error',

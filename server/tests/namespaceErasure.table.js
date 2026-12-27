@@ -80,6 +80,12 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'agent-member-memory': { filedUnder: 'user', step: 'agents' },
   // What a person set on a provided agent, filed under the person.
   'agent-user-settings': { filedUnder: 'user', step: 'agents' },
+  // Whom a reference in the change record of agents stands for, filed under the person.
+  'agent-change-people': { filedUnder: 'user', step: 'agentChanges' },
+  // Every agent's name, owner and tools for administrators; an entry goes with its agent.
+  'agent-directory': { filedUnder: 'user-agents', step: 'agents' },
+  // The problems of an agent: run and task ids, codes and times.
+  'agent-health': { filedUnder: 'user-agents', step: 'agents' },
   'agent-shares': { filedUnder: 'user', step: 'agents' },
   // Keyed by chat scope; a chat's artifacts go with the chat. The files a
   // workflow run produced are keyed by run scope and go with the run's state
@@ -88,6 +94,8 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   // Keyed by the hash of an AI output and filed under nobody, but a record
   // names who produced it when `provenance.recordUser` says so.
   'provenance-records': { filedUnder: 'system', step: 'provenanceRecords' },
+  // A job of the redaction app, filed under the person who uploaded the document.
+  'redaction-jobs': { filedUnder: 'user', step: 'redactionJobs' },
   'guardrail-eval-runs': {
     filedUnder: 'system',
     exempt:
@@ -175,6 +183,7 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
       'The id and name of the admin who hid the entry, as the audit log keeps who did ' +
       'what; deleting that admin does not take their name off the decision.'
   },
+  translations: { filedUnder: 'user', step: 'translations' },
   'website-corpora': { filedUnder: 'user', step: 'websiteCorpus' },
   'website-corpus-domains': { filedUnder: 'user', step: 'websiteCorpus' },
   'chat-evidence': { filedUnder: 'user', step: 'chats' },
@@ -213,7 +222,9 @@ export const BLOB_ERASURE_TABLE = Object.freeze({
   'chat-files': { filedUnder: 'chat-files', step: 'chats' },
   'chat-evidence-content': { filedUnder: 'chat-evidence', step: 'chats' },
   'chat-checkpoint-results': { filedUnder: 'chat-checkpoints', step: 'chats' },
-  'run-evidence-content': { filedUnder: 'run-evidence', step: 'runEvidence' }
+  'run-evidence-content': { filedUnder: 'run-evidence', step: 'runEvidence' },
+  'redaction-files': { filedUnder: 'redaction-jobs', step: 'redactionJobs' },
+  'translation-files': { filedUnder: 'translations', step: 'translations' }
 });
 
 /** Shortest reason an exemption may give: a word or two is not a reason. */

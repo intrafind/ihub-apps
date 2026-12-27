@@ -13,11 +13,19 @@
  *
  * @module services/workflow/v2/runHealth
  */
+import { isPlanWorkflowId } from '../../agents/planMode.js';
+import { isIdentityOfAgent } from '../../agents/runAgent.js';
+import { runAgentIdOf } from '../../agents/runAgentRef.js';
 import { getRunSummaryRepository } from '../../runtime/RunSummaryRepository.js';
+import { failureCategoryOf } from '../../run/failureCategory.js';
 import { runStateOf, NEEDS_ATTENTION } from '../../run/runState.js';
+import { TEST_RUN_SOURCE } from '../testRunSource.js';
 
 /** The run kind Admin → Runs lists a new-engine workflow run as. */
 export const WORKFLOW_RUN_KIND = 'workflow';
+
+/** The run kind of a sub-agent, which has a summary and no job. */
+export const SUB_AGENT_RUN_KIND = 'subagent';
 
 /** How long a running workflow run may show no progress before it counts as stuck. */
 export const WORKFLOW_STUCK_MS = 30 * 60_000;
@@ -25,44 +33,9 @@ export const WORKFLOW_STUCK_MS = 30 * 60_000;
 /** The days the health of a workflow covers. */
 export const HEALTH_DAYS = 30;
 
-/**
- * The categories a failure is sorted into: a closed set, so the admin page
- * has a word for each and an unknown code never reaches it as text.
- */
-export const FAILURE_CATEGORIES = Object.freeze([
-  'input',
-  'model',
-  'tool',
-  'limit',
-  'server',
-  'needs_attention',
-  'step'
-]);
-
-/**
- * The category of a failure code.
- *
- * - `input`: a file, project, search or document it was given could not be read;
- * - `model`: the model or its provider refused or failed;
- * - `tool`: a tool or a connected system failed;
- * - `limit`: a limit, a budget or a time limit was reached;
- * - `server`: the server stopped or lost the run;
- * - `needs_attention`: a step may have taken effect before the server stopped;
- * - `step`: any other failure of a step.
- *
- * @param {string|null} code
- * @returns {string|null} null for a run that did not fail with a code
- */
-export function failureCategoryOf(code) {
-  if (typeof code !== 'string' || code === '') return null;
-  const c = code.toUpperCase();
-  if (c === 'UNKNOWN_OUTCOME') return 'needs_attention';
-  if (/^(SOURCE_|INPUT_|MISSING_INPUT|VALIDATION_FAILED|INVALID_INPUT)/.test(c)) return 'input';
-  if (/(LEASE_LOST|EXECUTION_GONE|INTERRUPTED|PICKUP_LIMIT|RUN_CRASHED)/.test(c)) return 'server';
-  if (/(BUDGET|LIMIT|TIMEOUT|TIMED_OUT|TOO_MANY|QUOTA)/.test(c)) return 'limit';
-  if (/(MODEL|LLM|PROVIDER|CONTEXT_LENGTH|CONTENT_FILTER)/.test(c)) return 'model';
-  if (/(TOOL|INTEGRATION|CONNECTOR|MCP)/.test(c)) return 'tool';
-  return 'step';
+/** Whether a run summary is the run of a sub-agent. */
+export function isSubAgentSummary(summary) {
+  return summary?.kind === SUB_AGENT_RUN_KIND;
 }
 
 /** Whether a run summary is a run of the new workflow engine. */
@@ -118,7 +91,7 @@ export function workflowRunStateOf(summary) {
 }
 
 /**
- * One row of Admin → Runs for a new-engine workflow run, in the shape of
+ * One row of Admin → Runs for a new-engine workflow run or a sub-agent, in the shape of
  * `adminRunItemOf` (`routes/admin/runs.js`): what the run service knows of a
  * job (the process, the claim, the attempts) is null, and the workflow's id
  * and name are added. Metadata only.
@@ -134,11 +107,12 @@ export function workflowRunStateOf(summary) {
  */
 export function workflowRunItemOf(summary, state, { now = Date.now() } = {}) {
   const refs = summary.refs || {};
+  const agentId = runAgentIdOf(refs);
   const lastActivityAt = isoOrNull(summary.endedAt || summary.updatedAt || summary.startedAt);
   const quietMs = lastActivityAt ? now - Date.parse(lastActivityAt) : 0;
   return {
     runId: summary.runId,
-    kind: WORKFLOW_RUN_KIND,
+    kind: summary.kind === SUB_AGENT_RUN_KIND ? SUB_AGENT_RUN_KIND : WORKFLOW_RUN_KIND,
     origin: text(summary.triggeredBy?.type) || text(summary.source),
     pool: null,
     state: state.state,
@@ -160,9 +134,13 @@ export function workflowRunItemOf(summary, state, { now = Date.now() } = {}) {
     appId: text(refs.appId),
     chatId: text(refs.chatId),
     taskId: null,
+    agentId,
+    actsAs: isIdentityOfAgent(summary.ownerId, agentId) ? 'agent' : null,
     parentRunId: text(summary.parentRunId),
     workflowId: text(summary.workflowId) || text(refs.workflowId),
     workflowName: nameOf(summary),
+    // An agent's plan: no stored workflow to open.
+    planned: isPlanWorkflowId(text(summary.workflowId) || text(refs.workflowId)),
     failureCategory:
       state.state === 'failed' || state.state === NEEDS_ATTENTION
         ? failureCategoryOf(summary.failureCode) || 'step'
@@ -176,11 +154,13 @@ export function workflowRunItemOf(summary, state, { now = Date.now() } = {}) {
  *
  * @param {Object} [deps]
  * @param {Object} [deps.summaries] - `{ listAll }`; default the run summaries
+ * @param {(summary: Object) => boolean} [deps.match] - Which summaries; default the runs of the
+ *   new workflow engine
  * @returns {Promise<Object[]>}
  */
-export async function listWorkflowRunSummaries({ summaries } = {}) {
+export async function listWorkflowRunSummaries({ summaries, match = isWorkflowV2Summary } = {}) {
   const repo = summaries ?? getRunSummaryRepository();
-  const { items } = await repo.listAll({ match: isWorkflowV2Summary });
+  const { items } = await repo.listAll({ match });
   return items;
 }
 
@@ -211,6 +191,8 @@ export function workflowHealthOf(summaries, { now = Date.now(), days = HEALTH_DA
     const workflowId = text(summary.workflowId) || text(summary.refs?.workflowId);
     const started = Date.parse(summary.startedAt || '');
     if (!workflowId || !Number.isFinite(started) || started < since) continue;
+    // A test from the editor says nothing about how the workflow does.
+    if (summary.source === TEST_RUN_SOURCE) continue;
     let entry = byWorkflow.get(workflowId);
     if (!entry) {
       entry = { workflowId, runs: 0, failed: 0, durations: [], lastFailure: null };

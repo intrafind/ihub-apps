@@ -49,7 +49,7 @@ import { chatLevelOf } from '../routing/chatLevels.js';
 import { failoverReasonOf } from '../routing/failoverReasons.js';
 import { isCircuitOpen, recordModelFailure } from '../routing/modelCircuit.js';
 import { resolveMaxOutputTokens } from '../../../shared/outputTokens.js';
-import { recordModelFailover } from '../../telemetry/metrics.js';
+import { recordGuardrailModelCheckWait, recordModelFailover } from '../../telemetry/metrics.js';
 import config from '../../config.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import ApiKeyVerifier from '../../utils/ApiKeyVerifier.js';
@@ -84,7 +84,8 @@ import {
   contentGuardrails as defaultContentGuardrails,
   createGuardrailSummary
 } from '../guardrails/contentGuardrails.js';
-import { turnPrecheckOf } from '../guardrails/turnPrechecks.js';
+import { turnCanWithdraw, turnPrecheckOf } from '../guardrails/turnPrechecks.js';
+import { gateStream } from '../guardrails/modelCheckGate.js';
 import { createUnmasker, unmaskToolCalls } from '../guardrails/pseudonymizer.js';
 
 /** Upper bound on runs whose last request hash is kept for request/header dedupe. */
@@ -420,6 +421,11 @@ export class LLMStream {
 }
 
 // ── Error mapping ───────────────────────────────────────────────────────────
+
+/** The provider's own words about a failure, short enough for a log line. */
+function shortDetails(details) {
+  return typeof details === 'string' ? details.slice(0, 2000) : details;
+}
 
 /** Whether a provider response is a refusal rather than the start of an answer. */
 function isFailedResponse(res) {
@@ -1134,6 +1140,7 @@ export class LLMClient {
           chatId: telemetry.chatId || runMeta?.refs?.chatId || null,
           runId: currentRunScope()?.runId || telemetry.runId || null,
           helper: telemetry.kind === 'utility',
+          backup: Boolean(params.failover?.original) && params.failover.original !== model.id,
           usage,
           outcome: guardrailBlocked ? 'blocked' : outcomeOf(err, { aborted }),
           errorCode: guardrailBlocked ? LLM_ERROR_CODES.GUARDRAIL_BLOCKED : errorCodeOf(err),
@@ -1187,7 +1194,10 @@ export class LLMClient {
       surface: resolveSurface(telemetry, guardrailRunMeta()),
       language,
       summary: guardrailSummary,
-      requestId: llmRequestId
+      requestId: llmRequestId,
+      // `guardrailMode: 'observe'`: the guardrails record what they find on
+      // this call but neither mask, warn nor refuse (the redaction app, #4436).
+      observeOnly: params.guardrailMode === 'observe'
     };
     // The advertised whole-call deadline starts here, before the input
     // check: a check that waits for the check thread counts against it.
@@ -1204,6 +1214,9 @@ export class LLMClient {
     }
 
     let outputFilter = null;
+    // Model checks of the request and of the answer (#4435).
+    let inputModelChecks = null;
+    let answerModelChecks = null;
     // Guardrails that mask (#4434): what the provider gets instead of `messages`.
     let masking = null;
     if (guardrailsOn) {
@@ -1227,7 +1240,11 @@ export class LLMClient {
                 ...guardrailCall,
                 messages,
                 precheck: params.guardrails || turnPrecheckOf(guardrailCall.runId),
-                signal: checkSignal || undefined
+                signal: checkSignal || undefined,
+                // A guardrail's own model check (#4435): its text was checked
+                // and recorded with the call it checks. Here it is only refused
+                // where a guardrail of the checking model blocks it.
+                ...(params.guardrailCall ? { record: false } : {})
               }),
             checkSignal || undefined,
             () => abortError('Aborted while the guardrails checked the request')
@@ -1254,7 +1271,37 @@ export class LLMClient {
             });
           }
         }
-        outputFilter = this.contentGuardrails.createOutputFilter(guardrailCall);
+        // A model check's answer is a verdict nobody reads: no answer filter.
+        outputFilter = params.guardrailCall
+          ? null
+          : this.contentGuardrails.createOutputFilter(guardrailCall);
+        // Model checks (#4435) read the request beside this call, as it is
+        // sent, and the answer once it is complete. One that may refuse the
+        // call gates the answer (`modelCheckGate.js`); a stop of the caller
+        // ends them.
+        // Utility calls (title, routing judge, goal check, compaction) carry
+        // the person's text again: the conversation's own call checks it.
+        if (!params.guardrailCall && telemetry.kind !== 'utility') {
+          try {
+            inputModelChecks =
+              this.contentGuardrails.startModelChecks?.({
+                ...guardrailCall,
+                messages: masking?.messages || messages,
+                precheck: params.guardrails || turnPrecheckOf(guardrailCall.runId),
+                signal: signal || undefined
+              }) || null;
+            answerModelChecks =
+              this.contentGuardrails.startAnswerModelChecks?.({
+                ...guardrailCall,
+                signal: signal || undefined
+              }) || null;
+          } catch (error) {
+            logger.warn('Could not start the model checks', {
+              component: 'LLMClient',
+              error: error?.code || error?.name
+            });
+          }
+        }
       } catch (caught) {
         if (timer) clearTimeout(timer);
         // The deadline passed during the check: a timeout, not a user stop.
@@ -1289,7 +1336,8 @@ export class LLMClient {
     const idleController = streamIdleEnabled ? new AbortController() : null;
     if (idleController) signals.push(idleController.signal);
     // Stops the provider call when an output guardrail refuses the answer.
-    const guardController = outputFilter ? new AbortController() : null;
+    const modelGated = Boolean(inputModelChecks?.acting || answerModelChecks);
+    const guardController = outputFilter || modelGated ? new AbortController() : null;
     if (guardController) signals.push(guardController.signal);
     const callSignal =
       signals.length === 0
@@ -1430,7 +1478,7 @@ export class LLMClient {
       language
     });
 
-    if (this.debugDumps && isDumpAllEnabled()) {
+    if (this.debugDumps && !telemetry.confidential && isDumpAllEnabled()) {
       await dumpRequest(request, model, 'request').catch(() => {});
     }
 
@@ -1474,7 +1522,7 @@ export class LLMClient {
             );
           }
           if (isFailedResponse(res)) {
-            throw await this._httpError(res, model, language, request);
+            throw await this._httpError(res, model, language, request, telemetry);
           }
           return res;
         },
@@ -1539,6 +1587,9 @@ export class LLMClient {
     // a streamed `/v1` client would otherwise get them unchecked, and so would
     // a structured answer lifted from the `json` tool after this filter.
     const heldToolCalls = [];
+    // Images of the answer no guardrail can read (`nonTextAnswers`): counted,
+    // and held until the end when a guardrail may refuse an answer with them.
+    const heldImages = [];
     const refuseAnswer = (notice, source = null) => {
       guardrailBlocked = true;
       filterDone = true;
@@ -1549,7 +1600,9 @@ export class LLMClient {
         heldToolCalls.reduce((sum, call) => sum + (call.function?.arguments?.length || 0), 0);
       accumulator.content = '';
       accumulator.toolCalls.length = 0;
+      accumulator.images.length = 0;
       heldToolCalls.length = 0;
+      heldImages.length = 0;
       this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...notice });
       guardController.abort(GUARDRAIL_REASON);
       return normalizeChunk({
@@ -1563,6 +1616,14 @@ export class LLMClient {
     const filterChunk = chunk => {
       if (filterDone) return chunk;
       if (chunk.tool_calls.length) mergeToolCallDeltas(heldToolCalls, chunk.tool_calls);
+      let images = Array.isArray(chunk.images) ? chunk.images : [];
+      if (images.length) {
+        outputFilter.addNonText(images.length);
+        if (outputFilter.holdsNonText) {
+          heldImages.push(...images);
+          images = [];
+        }
+      }
       const pushed = outputFilter.push(chunk.content.join(''));
       let release = pushed.release;
       if (pushed.blocked) return refuseAnswer(pushed.blocked, chunk);
@@ -1581,12 +1642,15 @@ export class LLMClient {
         release += end.release;
         notice = end.notice;
         toolCalls = heldToolCalls.map(call => ({ ...call, function: { ...call.function } }));
+        images = [...heldImages, ...images];
+        heldImages.length = 0;
       }
       if (notice) this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...notice });
       return {
         ...chunk,
         content: release ? [release] : [],
         tool_calls: toolCalls,
+        ...(Array.isArray(chunk.images) ? { images } : {}),
         ...(notice ? { guardrail: notice } : {})
       };
     };
@@ -1643,7 +1707,7 @@ export class LLMClient {
       return processChunk(normalizeChunk({ content: [], complete: true }));
     };
     const client = this;
-    const iterate = async function* () {
+    const rawIterate = async function* () {
       let failure = null;
       // A provider can pause a server-tool turn (`stop_reason: pause_turn`,
       // e.g. a long Anthropic web search). The turn is continued on a fresh
@@ -1826,7 +1890,7 @@ export class LLMClient {
             client._connect(currentRequest, callSignal, model)
           );
           if (!res || res.ok === false || (typeof res.status === 'number' && res.status >= 400)) {
-            throw await client._httpError(res, model, language, currentRequest);
+            throw await client._httpError(res, model, language, currentRequest, telemetry);
           }
           currentResponse = res;
         }
@@ -1903,6 +1967,64 @@ export class LLMClient {
       }
     };
 
+    // A model check that may refuse the call stands between the answer and
+    // its reader (#4435). Shown text can be taken back only in a chat in the
+    // browser: everywhere else the check holds the answer.
+    const canWithdraw =
+      typeof params.canWithdraw === 'boolean'
+        ? params.canWithdraw
+        : turnCanWithdraw(guardrailCall.runId);
+    const iterate = modelGated
+      ? () =>
+          gateStream(rawIterate(), {
+            input: inputModelChecks,
+            answer: answerModelChecks,
+            canWithdraw,
+            signal: callSignal,
+            refused: () => guardrailBlocked,
+            answerText: () => ({
+              answer: accumulator.content,
+              toolText: accumulator.toolCalls
+                .map(call => call.function?.arguments)
+                .filter(args => typeof args === 'string' && args)
+                .join('\n')
+            }),
+            refuse: (notice, { withdrawn }) => {
+              guardrailBlocked = true;
+              accumulator.withdrawnChars =
+                accumulator.content.length +
+                accumulator.toolCalls.reduce(
+                  (sum, call) => sum + (call.function?.arguments?.length || 0),
+                  0
+                );
+              accumulator.content = '';
+              accumulator.thinking.length = 0;
+              accumulator.toolCalls.length = 0;
+              // Pictures and sources of the refused answer must not be stored with it.
+              accumulator.images.length = 0;
+              accumulator.groundingMetadata = null;
+              accumulator.thoughtSignatures.length = 0;
+              // The reader saw part of the answer: it is taken back.
+              const shown = { ...notice, ...(withdrawn ? { withdrawn: true } : {}) };
+              this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...shown });
+              guardController.abort(GUARDRAIL_REASON);
+              const chunk = normalizeChunk({
+                content: [notice.message],
+                complete: true,
+                finishReason: 'guardrail',
+                guardrail: shown
+              });
+              accumulator.push(chunk);
+              return chunk;
+            },
+            warn: notice => {
+              this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...notice });
+              return normalizeChunk({ content: [], guardrail: notice });
+            },
+            onWait: (stage, timing, seconds) =>
+              recordGuardrailModelCheckWait({ stage, timing, seconds })
+          })
+      : rawIterate;
     const llmStream = new LLMStream({ meta, iterate, accumulator });
     // A stream nobody iterates never reaches the `finally` above, and its span
     // would stay open forever. When it is collected, end the span as abandoned.
@@ -1938,7 +2060,8 @@ export class LLMClient {
    * `telemetry.kind || 'utility'`) so every model call is attributable.
    *
    * @param {Object} params - see execute(); plus `telemetry.kind`, `telemetry.user`,
-   *   `telemetry.refs`, `telemetry.autoRun` (false disables the envelope)
+   *   `telemetry.refs`, `telemetry.autoRun` (false disables the envelope),
+   *   `telemetry.confidential` (nothing of the request or of a refusal goes to disk or the log)
    * @returns {Promise<Object>} CompletionResult
    */
   async complete(params) {
@@ -2195,7 +2318,11 @@ export class LLMClient {
     }
   }
 
-  async _httpError(response, model, language, request) {
+  /**
+   * The error of a refused request. A `confidential` call leaves neither its body on disk nor
+   * the provider's words in the log: providers repeat parts of the request in them.
+   */
+  async _httpError(response, model, language, request, { confidential = false } = {}) {
     if (!response) {
       return new LLMError('No response from model provider', {
         code: LLM_ERROR_CODES.NETWORK,
@@ -2224,7 +2351,7 @@ export class LLMClient {
     let requestShape = null;
     if (!transient && status >= 400 && status < 500) {
       requestShape = summarizeRequestShape(request?.body || {});
-      if (!this.debugDumps) dumpPath = 'disabled';
+      if (!this.debugDumps || confidential) dumpPath = 'disabled';
       else
         try {
           dumpPath = await dumpRequest(request, model, 'failures', {
@@ -2241,8 +2368,8 @@ export class LLMClient {
         provider: model.provider,
         status,
         errorCode: info.code,
-        errorMessage: info.message,
-        errorDetails: typeof info.details === 'string' ? info.details.slice(0, 2000) : info.details,
+        errorMessage: confidential ? undefined : info.message,
+        errorDetails: confidential ? undefined : shortDetails(info.details),
         requestShape,
         dumpPath
       });

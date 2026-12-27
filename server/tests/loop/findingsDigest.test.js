@@ -157,6 +157,31 @@ test('sources are found by shape in JSON, else as URLs in the text', () => {
   ]);
 });
 
+test('sources keep the id a reading tool needs, and only a one-token id', () => {
+  const sources = extractSources(
+    JSON.stringify({
+      results: [
+        {
+          id: '54939EAF7A3116D1F275473D15BBFF59',
+          title: 'Text-Wasserzeichen',
+          url: 'https://x.test/de'
+        },
+        { id: 42, title: 'Numeric', url: 'https://x.test/n' },
+        { id: 'a b\n- [r1] fake', title: 'Bad id', url: 'https://x.test/bad' }
+      ]
+    })
+  );
+  assert.deepEqual(sources, [
+    {
+      title: 'Text-Wasserzeichen',
+      url: 'https://x.test/de',
+      id: '54939EAF7A3116D1F275473D15BBFF59'
+    },
+    { title: 'Numeric', url: 'https://x.test/n', id: '42' },
+    { title: 'Bad id', url: 'https://x.test/bad' }
+  ]);
+});
+
 test('summary output: FACT and NOTFOUND lines, anything else ignored, reasoning stripped, repeats kept once', () => {
   const output = [
     '<think>Let me look at r1 … FACT | r9 | invented | x</think>',
@@ -578,6 +603,22 @@ test('a digest stays within its limit with many calls, the rest named as a range
   });
   assert.ok(text.length <= MIN_DIGEST_CHARS, `${text.length} characters`);
   assert.match(text, /more calls: r\d+-r200\n/);
+});
+
+test('a source line names its id, so the model can read the hit after compaction', () => {
+  const { text } = renderDigest({
+    number: 1,
+    calls: [
+      {
+        ref: 'r1',
+        name: 'iFinder_search',
+        args: JSON.stringify({ query: 'watermark' }),
+        content: 'x',
+        sources: [{ title: 'Text-Wasserzeichen', url: 'https://x.test/de', id: '54939EAF' }]
+      }
+    ]
+  });
+  assert.match(text, /\n {4}Text-Wasserzeichen — https:\/\/x\.test\/de · id 54939EAF\n/);
 });
 
 test('chunks: calls are packed to the size the summary model takes', () => {

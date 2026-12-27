@@ -18,13 +18,20 @@ import {
 } from '../formStyles';
 import { BUILTIN_EXAMPLES, overrideModeOf } from './guardrailUi';
 import GuardrailTryIt from './GuardrailTryIt';
+import GuardrailBuiltinRule from './GuardrailBuiltinRule';
 import GuardrailToolFields from './GuardrailToolFields';
 import GuardrailWebhookFields from './GuardrailWebhookFields';
 import GuardrailEntityFields from './GuardrailEntityFields';
+import GuardrailBrowserModel from './GuardrailBrowserModel';
+import useFeatureFlags from '../../../../shared/hooks/useFeatureFlags';
+import GuardrailModelCheckFields from './GuardrailModelCheckFields';
+import { modelCheckTemplate } from '../../../../../../shared/guardrails/modelCheckTemplates.js';
 import {
   ACTIONS,
   BUILTIN_KINDS,
   MAX_WEBHOOKS,
+  MODEL_CHECK_ACTIONS,
+  MODEL_CHECK_STAGES,
   SCOPES,
   SERVER_ONLY_DETECTORS,
   STAGES,
@@ -130,6 +137,22 @@ const toggle = (list, value, on) =>
  * @param {string[]} props.takenIds - Ids of the other guardrails
  * @param {{apps: Object[], models: Object[], groups: Object}} props.choices
  */
+/**
+ * A model check's settings that fit an action (#4435): only a blocking check
+ * has a timing, and only an observing one checks a share of the chats.
+ */
+function modelChecksFor(detectors, action) {
+  return detectors.map(detector => {
+    if (detector.type !== 'modelCheck') return detector;
+    const { timing, sampleRate, ...rest } = detector;
+    return {
+      ...rest,
+      ...(action === 'block' ? { timing: timing || 'interrupt' } : {}),
+      ...(action === 'observe' && sampleRate !== undefined ? { sampleRate } : {})
+    };
+  });
+}
+
 export default function GuardrailForm({ value, onChange, isNew, takenIds = [], choices }) {
   const { t, i18n } = useTranslation();
   const formId = useId();
@@ -155,15 +178,41 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
   const entitiesPossible = !hasEntities && !(value.stages || []).includes('output');
   const checksInput = (value.stages || []).includes('input');
   const answersOnly = !checksInput;
+  // A model check (#4435) stands alone in its guardrail and reads messages,
+  // answers and tool results; it observes, warns or blocks, never masks.
+  const hasModelCheck = detectors.some(detector => detector.type === 'modelCheck');
+  const modelCheckPossible = detectors.length === 0;
+  const addModelCheck = () => {
+    const template = modelCheckTemplate('promptInjection');
+    const stages = (value.stages || []).filter(stage => MODEL_CHECK_STAGES.includes(stage));
+    set({
+      detectors: [
+        {
+          type: 'modelCheck',
+          model: '',
+          template: template.id,
+          policy: template.policy,
+          categories: [...template.categories]
+        }
+      ],
+      stages: stages.length ? stages : ['input'],
+      action: 'observe',
+      // It only observes: a failed check refuses nothing.
+      onError: 'open',
+      browser: { ...(value.browser || {}), enabled: false, mode: value.browser?.mode || 'test' }
+    });
+  };
 
   // Secrets of the installation and check services never run in a browser: a
   // guardrail left with only those loses its browser check, which the schema
-  // refuses.
+  // refuses. An entity model stays with the browser's own model (#4437).
   const setDetectors = next => {
     const serverOnly =
       next.length > 0 && next.every(detector => SERVER_ONLY_DETECTORS.includes(detector.type));
+    const browserModel =
+      value.browser?.model === true && next.some(detector => detector.type === 'entities');
     set(
-      serverOnly && value.browser?.enabled
+      serverOnly && !browserModel && value.browser?.enabled
         ? { detectors: next, browser: { ...value.browser, enabled: false } }
         : { detectors: next }
     );
@@ -217,19 +266,31 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
     });
   };
   const onError = value.onError || (value.action === 'block' ? 'closed' : 'open');
+  // An entity model on the server has a counterpart that runs in the browser (#4437).
+  const browserModelOn = useFeatureFlags().isEnabled('guardrailBrowserModel', false);
   // The browser sees only what a person types, and never secrets.
   const browserPossible =
     value.action !== 'mask' &&
     (value.stages || []).includes('input') &&
     (value.scope || ['userMessage', 'attachments']).includes('userMessage') &&
-    detectors.some(detector => ['builtin', 'wordlist', 'regex'].includes(detector.type));
+    (hasEntities ||
+      detectors.some(detector => ['builtin', 'wordlist', 'regex'].includes(detector.type)));
+  // Without patterns only the model can check in the browser.
+  const browserNeedsModel =
+    hasEntities &&
+    !detectors.some(detector => ['builtin', 'wordlist', 'regex'].includes(detector.type));
   const browserMode = value.browser?.enabled ? value.browser.mode || 'test' : 'off';
   const setBrowserMode = mode =>
     set({
       browser:
         mode === 'off'
           ? { ...(value.browser || {}), enabled: false, mode: value.browser?.mode || 'test' }
-          : { ...(value.browser || {}), enabled: true, mode }
+          : {
+              ...(value.browser || {}),
+              enabled: true,
+              mode,
+              ...(browserNeedsModel ? { model: true } : {})
+            }
     });
   const appliesTo = value.appliesTo || {};
   const setApplies = changes => set({ appliesTo: { ...appliesTo, ...changes } });
@@ -336,12 +397,18 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                           'admin.guardrails.edit.stageEntitiesHint',
                           'An entity model checks what is sent, not answers while they stream.'
                         )
-                      : t(`admin.guardrails.edit.stageHint.${stage}`, '')
+                      : hasModelCheck && !MODEL_CHECK_STAGES.includes(stage)
+                        ? t(
+                            'admin.guardrails.edit.stageModelCheckHint',
+                            'A model check reads messages, answers and tool results.'
+                          )
+                        : t(`admin.guardrails.edit.stageHint.${stage}`, '')
               }
               // Masking changes what is sent: an answer has been written already.
               // A check service cannot hold back an answer piece by piece.
               disabled={
-                (value.action === 'mask' || hasWebhook || hasEntities) && stage === 'output'
+                ((value.action === 'mask' || hasWebhook || hasEntities) && stage === 'output') ||
+                (hasModelCheck && !MODEL_CHECK_STAGES.includes(stage))
               }
             />
           ))}
@@ -379,19 +446,27 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
           </legend>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {BUILTIN_KINDS.map(kind => (
-              <Check
-                key={kind}
-                checked={builtinPatterns.includes(kind)}
-                onChange={on => setBuiltin(kind, on)}
-                label={t(`admin.guardrails.kind.${kind}`, kind)}
-                hint={BUILTIN_EXAMPLES[kind]}
-              />
+              <div key={kind}>
+                <Check
+                  checked={builtinPatterns.includes(kind)}
+                  onChange={on => setBuiltin(kind, on)}
+                  disabled={hasModelCheck}
+                  label={t(`admin.guardrails.kind.${kind}`, kind)}
+                  hint={BUILTIN_EXAMPLES[kind]}
+                />
+                <GuardrailBuiltinRule
+                  kind={kind}
+                  disabled={hasModelCheck}
+                  onCopy={copy => setDetectors([...detectors, copy])}
+                />
+              </div>
             ))}
           </div>
         </fieldset>
         <Check
           checked={hasSecrets}
           onChange={setSecrets}
+          disabled={hasModelCheck}
           label={t('admin.guardrails.edit.secrets', 'Keys and passwords of this installation')}
           hint={t(
             'admin.guardrails.edit.secretsHint',
@@ -512,12 +587,23 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
               onChange={changes => updateDetector(index, changes)}
               onRemove={() => removeDetector(index)}
             />
+          ) : detector.type === 'modelCheck' ? (
+            <GuardrailModelCheckFields
+              // eslint-disable-next-line @eslint-react/no-array-index-key -- detectors have no id
+              key={index}
+              detector={detector}
+              models={choices?.models || []}
+              action={value.action}
+              onChange={changes => updateDetector(index, changes)}
+              onRemove={() => removeDetector(index)}
+            />
           ) : null
         )}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             className={SECONDARY_BUTTON_CLASS}
+            disabled={hasModelCheck}
             onClick={() =>
               setDetectors([...detectors, { type: 'regex', label: 'custom', pattern: '' }])
             }
@@ -528,6 +614,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
           <button
             type="button"
             className={SECONDARY_BUTTON_CLASS}
+            disabled={hasModelCheck}
             onClick={() =>
               setDetectors([
                 ...detectors,
@@ -541,7 +628,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
           <button
             type="button"
             className={SECONDARY_BUTTON_CLASS}
-            disabled={!webhookPossible || webhooksFull}
+            disabled={!webhookPossible || webhooksFull || hasModelCheck}
             aria-describedby={
               !webhookPossible
                 ? `${formId}-webhook-unavailable`
@@ -557,7 +644,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
           <button
             type="button"
             className={SECONDARY_BUTTON_CLASS}
-            disabled={!entitiesPossible}
+            disabled={!entitiesPossible || hasModelCheck}
             aria-describedby={
               !entitiesPossible && !hasEntities ? `${formId}-entities-unavailable` : undefined
             }
@@ -567,7 +654,33 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
             <Icon name="plus" size="sm" />
             {t('admin.guardrails.edit.addEntities', 'Add an entity model')}
           </button>
+          {!hasModelCheck && (
+            <button
+              type="button"
+              className={SECONDARY_BUTTON_CLASS}
+              disabled={!modelCheckPossible}
+              aria-describedby={!modelCheckPossible ? `${formId}-model-check-alone` : undefined}
+              onClick={addModelCheck}
+              data-testid="guardrail-add-model-check"
+            >
+              <Icon name="plus" size="sm" />
+              {t('admin.guardrails.edit.addModelCheck', 'Add a model check')}
+            </button>
+          )}
         </div>
+        {(hasModelCheck || !modelCheckPossible) && (
+          <p id={`${formId}-model-check-alone`} className={HELP_CLASS}>
+            {hasModelCheck
+              ? t(
+                  'admin.guardrails.edit.modelCheckAlone',
+                  'A model check stands alone in its guardrail: put patterns and other detectors in a guardrail of their own.'
+                )
+              : t(
+                  'admin.guardrails.edit.modelCheckNeedsEmpty',
+                  'A model check stands alone in its guardrail: untick the patterns above first, or start a new guardrail from the Prompt injection template.'
+                )}
+          </p>
+        )}
         {!entitiesPossible && !hasEntities && (
           <p id={`${formId}-entities-unavailable`} className={HELP_CLASS}>
             {t(
@@ -624,19 +737,34 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                         stages: maskableStages(value.stages),
                         browser: { ...value.browser, enabled: false }
                       }
-                    : { action: next }
+                    : hasModelCheck
+                      ? {
+                          action: next,
+                          detectors: modelChecksFor(detectors, next),
+                          // An observing check refuses nothing, also when it fails.
+                          ...(next === 'observe' ? { onError: 'open' } : {})
+                        }
+                      : { action: next }
                 )
               }
               label={t(`admin.guardrails.action.${action}`, action)}
               hint={
-                action === 'mask' && hasWebhook
+                hasModelCheck && !MODEL_CHECK_ACTIONS.includes(action)
                   ? t(
-                      'admin.guardrails.edit.maskWebhookHint',
-                      'Not with a check service: it says where it found something, not what to put there.'
+                      'admin.guardrails.edit.modelCheckMaskHint',
+                      'Not with a model check: it judges the whole text and finds no passage to replace.'
                     )
-                  : t(`admin.guardrails.actionHint.${action}`, '')
+                  : action === 'mask' && hasWebhook
+                    ? t(
+                        'admin.guardrails.edit.maskWebhookHint',
+                        'Not with a check service: it says where it found something, not what to put there.'
+                      )
+                    : t(`admin.guardrails.actionHint.${action}`, '')
               }
-              disabled={action === 'mask' && hasWebhook}
+              disabled={
+                (action === 'mask' && hasWebhook) ||
+                (hasModelCheck && !MODEL_CHECK_ACTIONS.includes(action))
+              }
             />
           ))}
         </fieldset>
@@ -756,8 +884,40 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
             current={onError}
             onChange={next => set({ onError: next })}
             label={t('admin.guardrails.edit.onErrorClosed', 'Refuse the message')}
+            disabled={hasModelCheck && value.action === 'observe'}
+            hint={
+              hasModelCheck && value.action === 'observe'
+                ? t(
+                    'admin.guardrails.edit.onErrorModelCheck',
+                    'A model check that observes refuses nothing, also when it fails.'
+                  )
+                : undefined
+            }
           />
         </fieldset>
+        {(value.stages || []).includes('output') && (
+          <fieldset className="space-y-2" data-testid="guardrail-non-text-answers">
+            <legend className={LABEL_CLASS}>
+              {t('admin.guardrails.edit.nonTextAnswers', 'Images in answers')}
+            </legend>
+            <p className="text-sm text-fg-muted">
+              {t(
+                'admin.guardrails.edit.nonTextAnswersHint',
+                'A guardrail reads the text of an answer. It cannot read images a model creates.'
+              )}
+            </p>
+            {['pass', 'record', 'block'].map(policy => (
+              <Radio
+                key={policy}
+                name={`${formId}-non-text-answers`}
+                value={policy}
+                current={value.nonTextAnswers || 'pass'}
+                onChange={next => set({ nonTextAnswers: next })}
+                label={t(`admin.guardrails.edit.nonTextAnswers_${policy}`, policy)}
+              />
+            ))}
+          </fieldset>
+        )}
         {value.action !== 'mask' && (
           <fieldset className="space-y-2">
             <legend className={LABEL_CLASS}>
@@ -892,20 +1052,31 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
           <p className="text-sm text-fg-muted" data-testid="guardrail-browser-unavailable">
             {t(
               'admin.guardrails.edit.browserUnavailable',
-              'Only for a guardrail that checks messages with patterns or word lists. Secrets of this installation are never sent to a browser.'
+              'Only for a guardrail that checks messages with patterns, word lists or an entity model. Secrets of this installation are never sent to a browser.'
             )}
           </p>
         ) : (
           browserMode !== 'off' && (
-            <p
-              className="rounded-md border border-warning bg-warning-subtle px-3 py-2 text-sm text-fg"
-              data-testid="guardrail-browser-exposed"
-            >
-              {t(
-                'admin.guardrails.edit.browserExposed',
-                'The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them.'
+            <>
+              <GuardrailBrowserModel
+                on={value.browser?.model === true}
+                required={browserNeedsModel}
+                featureOn={browserModelOn}
+                serverChecksNames={hasEntities}
+                onChange={model => set({ browser: { ...value.browser, model } })}
+              />
+              {!browserNeedsModel && (
+                <p
+                  className="rounded-md border border-warning bg-warning-subtle px-3 py-2 text-sm text-fg"
+                  data-testid="guardrail-browser-exposed"
+                >
+                  {t(
+                    'admin.guardrails.edit.browserExposed',
+                    'The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them.'
+                  )}
+                </p>
               )}
-            </p>
+            </>
           )
         )}
       </Section>

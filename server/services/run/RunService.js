@@ -69,7 +69,7 @@ import { recordToolCall, registerRunObservers } from '../../telemetry/metrics.js
 import { withRunScope } from '../../utils/runScope.js';
 import { usageAttributionOfRun, withUsageAttribution } from '../usage/usageAttribution.js';
 import { markInteractiveTools } from '../loop/seams/index.js';
-import { newRunId, isValidRunId } from '../loop/RunLog.js';
+import defaultRunLog, { newRunId, isValidRunId } from '../loop/RunLog.js';
 import { createPageReadGate, resolveMaxPageReads } from '../chat/pageReadLimit.js';
 import { createTurnSkillLog } from '../chat/turnSkillLog.js';
 import { recordTextOutput } from '../provenance/turnProvenance.js';
@@ -92,12 +92,19 @@ import {
   isStepApp,
   stepApp
 } from './assemble/fromStep.js';
-import { needsApproval } from '../../../shared/toolApproval.js';
-import { toolDisplayOf } from '../../utils/toolDisplay.js';
+import { needsApproval, stricterMode } from '../../../shared/toolApproval.js';
+import { startedDisplayOf, toolDisplayOf } from '../../utils/toolDisplay.js';
+import { extractToolOutcome, extractToolSources } from '../sources/index.js';
+import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
+import { withSegment } from '../loop/segmentScope.js';
+import { recordStepCall } from './stepCall.js';
 import { StepHost } from './hosts/StepHost.js';
+import { stepChatIdOf } from '../workflow/v2/runFiles.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
-import { auditRefusal } from './runAudit.js';
+import { auditAgentToolCall, auditRefusal, isTimeout } from './runAudit.js';
+import { isAbortError } from '../loop/contracts/errors.js';
 import { agentRunRefusal } from '../agents/agentAccess.js';
+import { AGENT_PAUSED, pauseRefusalOf } from '../agents/agentPause.js';
 import { endToolSpan, endTurnSpan, startToolSpan, startTurnSpan } from '../../telemetry/traces.js';
 import { currentClientChannel } from '../../telemetry/channel.js';
 
@@ -124,7 +131,9 @@ export const RUN_REFUSAL_CODES = Object.freeze({
   /** The run belongs to an agent and the principal may not use agents. */
   AGENTS_NOT_ALLOWED: 'AGENTS_NOT_ALLOWED',
   /** The run of an agent starts with nobody present, and the principal may not run unattended work. */
-  AGENT_UNATTENDED_NOT_ALLOWED: 'AGENT_UNATTENDED_NOT_ALLOWED'
+  AGENT_UNATTENDED_NOT_ALLOWED: 'AGENT_UNATTENDED_NOT_ALLOWED',
+  /** The run belongs to an agent an administrator paused (`agents/agentPause.js`). */
+  AGENT_PAUSED
 });
 
 let bypassLogged = false;
@@ -513,9 +522,11 @@ export class RunService {
    * @param {Function} [options.toolsForApp] - `getToolsForApp(app, language, context)`
    *   (default: `services/tools/appTools.js`)
    */
-  constructor({ chatService, toolsForApp } = {}) {
+  constructor({ chatService, toolsForApp, runLog = defaultRunLog } = {}) {
     this._chatService = chatService || null;
     this._toolsForApp = toolsForApp || null;
+    // Where the steps of a workflow run record what they do.
+    this._runLog = runLog;
   }
 
   /**
@@ -664,6 +675,11 @@ export class RunService {
     }
     const agentRefusal = refusalOfAgentRun(spec.context);
     if (agentRefusal) return this._refuse({ host, runId, spec, ...agentRefusal });
+    // A step belongs to a workflow that runs already, which a pause lets finish.
+    if (spec.kind !== 'step') {
+      const paused = await pauseRefusalOf(spec.context.agentId);
+      if (paused) return this._refuse({ host, runId, spec, ...paused });
+    }
     // A step runs as the step app, not as an app of the configuration: the
     // workflow it belongs to was checked when the person started it.
     // A sub-agent of a step runs as the step app too.
@@ -969,6 +985,7 @@ export class RunService {
       documents = [],
       schema = null,
       tools = [],
+      skills = [],
       planTools = false,
       modelId = null,
       delegation = 'normal',
@@ -985,7 +1002,7 @@ export class RunService {
       kind: 'step',
       appId: STEP_APP_ID,
       runId,
-      chatId: `workflow:${controllerRunId}`,
+      chatId: stepChatIdOf(controllerRunId),
       caller: 'workflow'
     };
     if (!isValidRunId(controllerRunId) || !Object.values(STEP_MODES).includes(mode)) {
@@ -1028,6 +1045,7 @@ export class RunService {
       documents,
       schema,
       tools,
+      skills,
       // The plan tools go only to a segment of a planned run, never a sub-agent.
       planTools: planTools === true && mode === STEP_MODES.SEGMENT,
       modelId,
@@ -1040,16 +1058,36 @@ export class RunService {
     if (!assembled.ok) return host.failed({ runId, error: assembled.error });
     // The frames of the step's messages use the delimiter they were framed with.
     frameDelimiterOf(context, () => delimiter);
-    const result = await this.run(
-      Object.freeze({
-        ...spec,
-        context,
-        assembled,
-        language,
-        signal,
-        ...(fresh ? {} : { segment: segment || `step:${stepId}` })
-      }),
-      host
+    const segmentId = segment || `step:${stepId}`;
+    if (fresh) {
+      // The step works in a run of its own: the controlling run says which.
+      try {
+        this._runLog.append(controllerRunId, RUN_LOG_EVENTS.SEGMENT_START, {
+          segment: segmentId,
+          stepId,
+          purpose: 'workflow-step',
+          childRunId: runId
+        });
+      } catch (error) {
+        logger.warn('The run of a step was not recorded', {
+          component: COMPONENT,
+          runId,
+          error: error?.name || 'Error'
+        });
+      }
+    }
+    const result = await withSegment({ runId: controllerRunId, segment: segmentId, stepId }, () =>
+      this.run(
+        Object.freeze({
+          ...spec,
+          context,
+          assembled,
+          language,
+          signal,
+          ...(fresh ? {} : { segment: segmentId })
+        }),
+        host
+      )
     );
     // Whether the segment read content from outside: the plan tools of a
     // later step read it (`agents/planTools.js`).
@@ -1085,7 +1123,7 @@ export class RunService {
     const toolsForApp = this._toolsForApp ?? (await import('../tools/appTools.js')).getToolsForApp;
     const offered = await toolsForApp(app, language, {
       user: context.principal,
-      chatId: `workflow:${controllerRunId}`,
+      chatId: stepChatIdOf(controllerRunId),
       language,
       stepId
     });
@@ -1152,6 +1190,8 @@ export class RunService {
    * @param {string} params.action - `integration:action`.
    * @param {Object} [params.args] - The arguments, written by the workflow.
    * @param {boolean} [params.approved=false] - A person approved this call.
+   * @param {boolean} [params.confirmWrites=false] - Ask before every call that is not a
+   *   trusted read, whatever the action's policy (a workflow's test run).
    * @param {string} [params.language='en']
    * @param {string} [params.idempotencyKey] - The same for every attempt of the call.
    * @param {AbortSignal} [params.signal]
@@ -1169,6 +1209,7 @@ export class RunService {
       action,
       args = {},
       approved = false,
+      confirmWrites = false,
       language = 'en',
       idempotencyKey,
       signal
@@ -1191,16 +1232,27 @@ export class RunService {
     });
     if (resolved.status === 'error') return resolved;
     const { tool, title, context } = resolved;
-    if (!approved && needsApproval(tool)) {
+    const policy = confirmWrites
+      ? { ...tool, approval: stricterMode(tool.approval, 'writes') }
+      : tool;
+    if (!approved && needsApproval(policy)) {
       return { status: 'approval', title, toolId: tool.id };
     }
     // The call may reach this one tool and nothing else.
     const run = withToolGrant(context, [tool.id]);
-    const { toolRunner } = await import('./ToolRunner.js');
+    const { toolRunner, ToolCallRefusedError } = await import('./ToolRunner.js');
     // The call is a tool call like one of a chat: `execute_tool` span, its
     // duration and the tool call counter, with the origin `integration`.
     const span = startToolSpan({ toolDef: tool, toolId: tool.id, origin: 'integration' });
     let failed = true;
+    // Until the call returns, nobody knows whether it took effect.
+    let change = 'unknown';
+    // The run shows the call as a chat does.
+    const endCall = recordStepCall(
+      controllerRunId,
+      { stepId, toolId: tool.id, display: startedDisplayOf(tool), args },
+      this._runLog
+    );
     try {
       const result = await toolRunner.execute(null, {
         toolId: tool.id,
@@ -1219,8 +1271,31 @@ export class RunService {
         }
       });
       failed = Boolean(result && typeof result === 'object' && result.error === true);
+      change = failed ? 'failed' : 'succeeded';
+      const found = { toolId: tool.id, toolDef: tool, args, result, failed };
+      endCall({
+        result,
+        ...(failed ? { error: { message: String(result.message || 'The action failed') } } : {}),
+        ...extractToolOutcome(found),
+        sources: extractToolSources(found)?.items
+      });
       return { status: 'ok', result, title };
+    } catch (error) {
+      if (error instanceof ToolCallRefusedError) change = 'refused';
+      else if (change === 'unknown' && !isAbortError(error) && !isTimeout(error)) {
+        change = 'failed';
+      }
+      endCall({ error });
+      throw error;
     } finally {
+      auditAgentToolCall({
+        run,
+        refs: { chatId: `workflow:${controllerRunId}` },
+        toolDef: tool,
+        toolId: tool.id,
+        allowedBy: change === 'refused' ? null : approved ? 'approved' : 'not_needed',
+        result: change
+      });
       const outcome = failed ? 'error' : 'results';
       endToolSpan(span, { origin: 'integration', outcome, failed });
       recordToolCall('integration', outcome);
@@ -1386,6 +1461,9 @@ export class RunService {
     }
     const agentRefusal = refusalOfAgentRun(spec.context);
     if (agentRefusal) return refuse(agentRefusal.code, agentRefusal.message);
+    // Asked again after `chatTurnStart`: the agent may be paused meanwhile.
+    const paused = await pauseRefusalOf(spec.context.agentId);
+    if (paused) return refuse(paused.code, paused.message);
     // The app was checked by the caller, with the same rule (the chat route's
     // `chatAuthRequired`, `authorizeRun` of a scheduled run, the inference API's
     // target resolution), before the question was stored.

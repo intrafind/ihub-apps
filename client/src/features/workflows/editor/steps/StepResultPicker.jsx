@@ -14,12 +14,10 @@ function fieldLabel(t, path) {
 
 /** What one choice reads, in words. */
 function choiceLabel(t, choice, stepsById, language) {
-  if (choice.kind !== 'step') {
+  if (choice.kind !== 'step' && choice.kind !== 'previous') {
     const { path } = choice;
     if (!path) {
-      return choice.ref === 'number' || choice.ref === 'total'
-        ? t(`workflows.stepEditor.picker.${choice.ref}`, choice.ref)
-        : referenceLabel(t, choice.ref, stepsById, language);
+      return referenceLabel(t, choice.ref, stepsById, language);
     }
     const parent = choice.ref.split('.').slice(0, -path.length).join('.');
     return `${referenceLabel(t, parent, stepsById, language)} → ${fieldLabel(t, path)}`;
@@ -37,19 +35,20 @@ function choiceLabel(t, choice, stepsById, language) {
 }
 
 /** The groups the choices are listed in. */
-function choiceGroups(t) {
+function choiceGroups(t, stepsLabel) {
   return [
     ['input', t('workflows.stepEditor.picker.inputs', 'Inputs of the workflow')],
     ['item', t('workflows.stepEditor.picker.item', 'This For each')],
-    ['step', t('workflows.stepEditor.picker.steps', 'Results of earlier steps')],
+    ['step', stepsLabel || t('workflows.stepEditor.picker.steps', 'Results of earlier steps')],
+    ['previous', t('workflows.stepEditor.picker.previous', 'Results of the round before')],
     ['chat', t('workflows.stepEditor.picker.chat', 'The chat it starts from')]
   ];
 }
 
 /** The choices as option groups of a select. */
-export function ResultOptions({ choices, stepsById }) {
+export function ResultOptions({ choices, stepsById, stepsLabel }) {
   const { t, i18n } = useTranslation();
-  return choiceGroups(t).map(([kind, groupLabel]) => {
+  return choiceGroups(t, stepsLabel).map(([kind, groupLabel]) => {
     const entries = choices.filter(choice => choice.kind === kind);
     if (!entries.length) return null;
     return (
@@ -80,9 +79,20 @@ export function ResultOptions({ choices, stepsById }) {
  * @param {Map<string, Object>} props.stepsById
  * @param {string} [props.hint] - A line under the field.
  * @param {string} [props.empty] - The words of the choice of nothing.
+ * @param {string} [props.stepsLabel] - The heading of the results, when they are not of earlier steps.
  * @param {boolean} [props.required] - Marks the field; an empty choice stays possible while editing.
  */
-function StepResultPicker({ label, value, onChange, choices, stepsById, hint, required, empty }) {
+function StepResultPicker({
+  label,
+  value,
+  onChange,
+  choices,
+  stepsById,
+  hint,
+  required,
+  empty,
+  stepsLabel
+}) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const hintId = useId();
@@ -108,7 +118,7 @@ function StepResultPicker({ label, value, onChange, choices, stepsById, hint, re
         {value && !known && (
           <option value={value}>{referenceLabel(t, value, stepsById, language)}</option>
         )}
-        <ResultOptions choices={choices} stepsById={stepsById} />
+        <ResultOptions choices={choices} stepsById={stepsById} stepsLabel={stepsLabel} />
       </select>
       {hint && (
         <p id={hintId} className="mt-0.5 text-xs text-fg-muted">

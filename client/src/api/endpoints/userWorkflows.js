@@ -29,17 +29,17 @@ export const fetchUserWorkflowSettings = async () =>
   call(() => apiClient.get('/user-workflows/settings'));
 
 /**
- * The actions the caller may name in an Action step of a personal workflow,
- * each with `parameters`, the JSON schema of what it takes.
+ * What the steps of a personal workflow may name: the actions, each with
+ * `parameters`, the JSON schema of what it takes, and the web search engines.
  *
  * @param {string} [language] - The language of the names.
- * @returns {Promise<Object[]>}
+ * @returns {Promise<{items: Object[], webSearchEngines: Array<{id: string, name: string}>}>}
  */
 export const fetchUserWorkflowActions = async language => {
   const data = await call(() =>
     apiClient.get('/user-workflows/actions', { params: language ? { lang: language } : {} })
   );
-  return Array.isArray(data?.items) ? data.items : [];
+  return { items: data?.items || [], webSearchEngines: data?.webSearchEngines || [] };
 };
 
 /**
@@ -194,7 +194,7 @@ export const draftAdminWorkflow = async request =>
   call(() => apiClient.post('/workflows/_draft', draftBody(request)));
 
 /**
- * When a personal workflow runs by itself: its schedules and webhooks, with
+ * When a personal workflow runs by itself: its schedules, webhooks and mailboxes, with
  * whom each runs as, whether it is paused and why, and its last outcome.
  * Owner only.
  *
@@ -208,7 +208,8 @@ export const fetchUserWorkflowTriggers = async workflowId =>
  * Replace when a personal workflow runs by itself. A webhook keeps its secret.
  *
  * @param {string} workflowId
- * @param {Array<{id: string, type: 'schedule'|'webhook', cron?: string, timezone?: string}>} triggers
+ * @param {Array<{id: string, type: 'schedule'|'webhook'|'mail', cron?: string, timezone?: string,
+ *   integration?: string, mailbox?: string}>} triggers
  * @returns {Promise<{items: Object[]}>}
  */
 export const updateUserWorkflowTriggers = async (workflowId, triggers) =>
@@ -228,3 +229,24 @@ export const newUserWorkflowTriggerSecret = async (workflowId, triggerId) =>
       `${workflowPath(workflowId)}/triggers/${encodeURIComponent(triggerId)}/_new-secret`
     )
   );
+
+/**
+ * Test a personal workflow as it stands in the editor, saved or not. It is a
+ * real run with the caller's rights; nothing is saved as a workflow.
+ *
+ * @param {{workflow: Object, workflowId?: string|null, initialData?: Object, language?: string}} request
+ * @returns {Promise<{executionId: string, status: string, workflowId: string, startedAt: string}>}
+ */
+export const testUserWorkflow = async ({ workflow, workflowId = null, initialData, language }) =>
+  call(() =>
+    apiClient.post('/user-workflows/_test', { workflow, workflowId, initialData, language })
+  );
+
+/**
+ * The same for a workflow of the admin editor. Content admins only.
+ *
+ * @param {{workflow: Object, initialData?: Object, language?: string}} request
+ * @returns {Promise<{executionId: string, status: string, workflowId: string, startedAt: string}>}
+ */
+export const testAdminWorkflow = async ({ workflow, initialData, language }) =>
+  call(() => apiClient.post('/workflows/_test', { workflow, initialData, language }));

@@ -213,7 +213,7 @@ function termsOf(value) {
 }
 
 /**
- * The condition of a Branch: one comparison, or several of which all or one
+ * The condition of a Branch or of a repeating For each: one comparison, or several of which all or one
  * must hold. A condition that nests deeper is edited as JSON.
  *
  * @param {Object} props
@@ -221,10 +221,11 @@ function termsOf(value) {
  * @param {(condition: Object) => void} props.onChange
  * @param {Function} props.pick - Renders a result picker: `(label, value, onChange, extra)`.
  * @param {(reference: string) => Object|null} props.schemaOf - What a result looks like.
+ * @param {string} [props.label]
  */
-function StepCondition({ value, onChange, pick, schemaOf }) {
+function StepCondition({ value, onChange, pick, schemaOf, label: ownLabel }) {
   const { t } = useTranslation();
-  const label = t('workflows.stepEditor.fields.when', 'Condition');
+  const label = ownLabel || t('workflows.stepEditor.fields.when', 'Condition');
   const parts = termsOf(value);
   if (!parts) {
     return (

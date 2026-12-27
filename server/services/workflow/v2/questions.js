@@ -57,9 +57,28 @@ export function isStepQuestion(interaction) {
   );
 }
 
+/** The answer to a text to approve: `approve` with the approved text, or `reject`. */
+class ReviewAnswer {
+  constructor(answer, text) {
+    this.answer = answer;
+    this.text = text;
+  }
+}
+
+/**
+ * What an Ask a person step gives once it was answered.
+ *
+ * @param {unknown} answer - As {@link answerOf} returns it.
+ * @returns {{answer: unknown, text?: string|null}}
+ */
+export function outputOfAnswer(answer) {
+  return answer instanceof ReviewAnswer ? { ...answer } : { answer };
+}
+
 /**
  * The value of an answered question: the chosen option, the text, or the
- * confirmation. A skipped question is null.
+ * confirmation. A skipped question is null. A text to approve is the decision
+ * with the text the person approved ({@link outputOfAnswer}).
  *
  * @param {Object} interaction
  * @returns {unknown}
@@ -67,6 +86,10 @@ export function isStepQuestion(interaction) {
 export function answerOf(interaction) {
   const answer = interaction?.answer || {};
   if (answer.skipped) return null;
+  if (interaction?.prompt?.inputType === 'review') {
+    const approved = answer.value === 'approve';
+    return new ReviewAnswer(answer.value, approved ? (answer.data?.text ?? null) : null);
+  }
   return answer.value ?? answer.decision ?? null;
 }
 
@@ -135,6 +158,7 @@ export function checkpointOfQuestion(interaction) {
     type: 'input',
     message: prompt.message,
     inputType: prompt.inputType || 'text',
+    ...(prompt.draft !== undefined ? { draft: prompt.draft } : {}),
     ...(prompt.options ? { options: prompt.options } : {}),
     ...(prompt.title ? { title: prompt.title } : {}),
     inputSchema: null,

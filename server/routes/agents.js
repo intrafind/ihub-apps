@@ -58,6 +58,7 @@
  */
 import { isFeatureEnabled, requireFeature } from '../featureRegistry.js';
 import configCache from '../configCache.js';
+import { lessonCheckLimiter } from '../middleware/rateLimiting.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import logger from '../utils/logger.js';
@@ -75,6 +76,7 @@ import { getAgentRepository, isProvidedAgent } from '../services/agents/AgentRep
 import { consentRecord, consentView } from '../services/agents/consent.js';
 import { currentAgentSettings } from '../services/agents/agentSettings.js';
 import { agentCounts, agentView } from '../services/agents/agentView.js';
+import { pauseView } from '../services/agents/agentPause.js';
 import {
   AGENT_CONTENT_KEYS,
   agentContentSchema,
@@ -85,6 +87,7 @@ import { AGENT_MEMORY_SCOPES, isAgentId } from '../../shared/agentDefinition.js'
 import { AGENT_LEARNING_FEATURE, learningOf } from '../../shared/agentLearning.js';
 import { getAgentLessonStore, isLessonId } from '../services/agents/agentLessons.js';
 import { decideLesson, runLearningPass } from '../services/agents/learningJob.js';
+import { checkLesson } from '../services/agents/lessonCheck.js';
 import { LESSON_ORDER, lessonApprovalSchema, lessonView } from '../services/agents/lessonView.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -209,7 +212,8 @@ function viewFor(agent, permissions) {
     access: permissions.access,
     ...(permissions.suspended ? { suspended: permissions.suspended } : {}),
     canEdit: permissions.canEdit,
-    canShare: permissions.canShare
+    canShare: permissions.canShare,
+    paused: pauseView(agent)
   };
   if (permissions.isOwner) {
     body.shares = sharesView(agent);
@@ -437,7 +441,12 @@ const createChatSchema = z
  */
 async function frozenHandoff(req, sourceChatId, repository) {
   if (!isPersistableChatId(sourceChatId)) throw new ServiceError('NOT_FOUND', 'Chat not found');
-  const read = await authorizeChat(sourceChatId, req.user, { repository, intent: 'read' });
+  // Read only to tell "not found" from "not yours to hand over": nothing of it is returned.
+  const read = await authorizeChat(sourceChatId, req.user, {
+    repository,
+    intent: 'read',
+    audit: false
+  });
   if (!read.ok || !read.chat) throw new ServiceError('NOT_FOUND', 'Chat not found');
   const write = await authorizeChat(sourceChatId, req.user, { repository, intent: 'write' });
   if (!write.ok || read.chat.kind === DELEGATE_CHAT_KIND) {
@@ -1622,6 +1631,35 @@ export default function registerAgentRoutes(app) {
    *     tags:
    *       - Agents
    */
+  /**
+   * @swagger
+   * /api/agents/{agentId}/lessons/{lessonId}/_check:
+   *   post:
+   *     summary: Check a proposed lesson against the agent's earlier runs
+   *     description: >-
+   *       Owner only. Answers the requests of up to three of the owner's own runs the lesson came from again, once with the agent's instructions as they are and once with the lesson added, without tools, and lets a grader say which answer is better. Runs on the model of the learning job and the caller's quota. Answers `{ lesson }` with `lesson.check`: `status` (`done`, `not_possible` when no run can be answered again, `failed`), and when done `verdict` (`better`, `same`, `worse`), the counts and one `reason` per run. `LESSON_NOT_FOUND` (404), `LESSON_DECIDED` (409) when it is no proposal, `LEARNING_BUSY` (409) while it is checked, `LEARNING_NO_MODEL` (409).
+   *     tags:
+   *       - Agents
+   */
+  app.post(
+    buildServerPath(`${base}/:agentId/lessons/:lessonId/_check`),
+    ...learningGate,
+    lessonCheckLimiter(configCache.getPlatform() || {}),
+    async (req, res) => {
+      const { repo } = requireAgents(req);
+      const agent = await loadOwned(req, repo);
+      if (!isLessonId(req.params.lessonId)) {
+        throw new ServiceError('LESSON_NOT_FOUND', 'Lesson not found');
+      }
+      const lesson = await checkLesson(agent, req.params.lessonId, {
+        user: req.user,
+        trigger: 'owner'
+      });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({ lesson: lessonView(lesson, learningOf(agent.content)) });
+    }
+  );
+
   for (const decision of ['approve', 'reject']) {
     app.post(
       buildServerPath(`${base}/:agentId/lessons/:lessonId/_${decision}`),

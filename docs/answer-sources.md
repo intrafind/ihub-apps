@@ -92,7 +92,7 @@ Design and background: `concepts/unified-sources/2026-09-30 Answer Sources.md`, 
 |---|---|---|
 | Open (the title) | a `url` | in the user's browser; through Office in the Outlook task pane |
 | Copy link | a `url` | clipboard |
-| Preview (PDF) | a `ref` | the provider's PDF rendition, with the source's passages highlighted |
+| Preview (PDF) | a `ref` | the provider's PDF rendition, with the source's passages highlighted; the extracted text when there is no PDF |
 | Download | a `ref` | the provider's file |
 | Add to email | a `ref`, in the Outlook task pane | the file, attached to the mail being written |
 | Open in App | a `ref`, where the page can open another app | a new chat of the chosen app, with the file attached |

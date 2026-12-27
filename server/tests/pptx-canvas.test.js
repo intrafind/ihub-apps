@@ -309,7 +309,10 @@ describe('diagrams', () => {
         quote: { text: 'It just works.', author: 'A customer' }
       }
     ]);
-    assert.deepEqual(warnings, []);
+    assert.deepEqual(
+      warnings.filter(w => !/most of the page empty/.test(w)),
+      []
+    );
     assert.equal(names(slideXml[0]).filter(n => /^Quadrant \d$/.test(n)).length, 4);
     assert.ok(names(slideXml[0]).includes('Icon bolt'));
     assert.match(slideXml[0], /rot="16200000"/);
@@ -364,10 +367,11 @@ describe('checks of the whole deck', () => {
       slide('Four', { text: 'See [Insert chart here]' }),
       slide('Five', { cards: [{ title: 'x' }] })
     ]);
-    assert.equal(warnings.length, 3);
+    assert.equal(warnings.length, 4);
     assert.match(warnings[0], /Slides 2 \("Lorem ipsum"\), 5 \("\[Insert chart here\]"\)/);
     assert.match(warnings[1], /Slides 3, 4 have the same title/);
     assert.match(warnings[2], /Slides 2–5 are all bullet text/);
+    assert.match(warnings[3], /Slides 2–5 leave most of the page empty/);
   });
 
   it('take "todo" in Spanish or Portuguese and a Markdown link for finished text', () => {
@@ -383,14 +387,15 @@ describe('checks of the whole deck', () => {
   });
 
   it('say nothing about a varied, finished deck', () => {
+    const text = 'The team answers the same questions every week. '.repeat(6);
     assert.deepEqual(
       deckWarnings([
         { kind: 'title', title: 'Deck' },
-        slide('One'),
+        slide('One', { text }),
         slide('Two', { cards: [{ title: 'x' }] }),
-        slide('Three', { callout: [{ title: 'y' }] }),
+        slide('Three', { text, callout: [{ title: 'y' }] }),
         { kind: 'section', title: 'Part' },
-        slide('Four', { notes: 'TODO: rehearse' })
+        slide('Four', { text, notes: 'TODO: rehearse' })
       ]),
       []
     );

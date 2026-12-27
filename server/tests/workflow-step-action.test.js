@@ -137,6 +137,18 @@ describe('the Action step', () => {
     );
   });
 
+  it('asks before every write in a test run, and leaves it to the policy otherwise', async () => {
+    const service = actionService();
+    const run = createActionStep({ runService: service });
+    const params = { step: ACTION, scope: { input: { topic: 'r' } }, user: USER, executionId: 'e' };
+    await run({ ...params, test: true });
+    await run(params);
+    assert.deepEqual(
+      service.calls.map(call => call.confirmWrites),
+      [true, undefined]
+    );
+  });
+
   it('runs once a person said yes, and never after a no', async () => {
     const service = actionService({ needsApproval: true });
     const run = createActionStep({ runService: service });
@@ -158,6 +170,27 @@ describe('the Action step', () => {
     assert.equal(skipped.output.result, null);
     assert.equal(skipped.output.error.code, 'STEP_ACTION_NOT_APPROVED');
     assert.equal(service.calls.length, 1, 'a no calls nothing');
+  });
+
+  it('fails when the person has not signed in to the system', async () => {
+    const run = createActionStep({
+      runService: {
+        runAction: async () => ({
+          status: 'ok',
+          result: {
+            error: 'INTEGRATION_AUTH_REQUIRED',
+            integration: 'mail',
+            reason: 'not_connected',
+            message: 'Connect Outlook Mail to continue'
+          }
+        })
+      }
+    });
+    await assert.rejects(
+      run({ step: ACTION, scope: { input: { topic: 'r' } }, user: USER, executionId: 'e' }),
+      error =>
+        error.code === 'STEP_ACTION_NOT_CONNECTED' && /Connect Outlook Mail/.test(error.message)
+    );
   });
 
   it('fails on a refused or failed call, or goes on without a result with onError empty', async () => {
@@ -552,6 +585,27 @@ describe('RunService.runAction', () => {
       title: 'Count',
       toolId: 'e2e-counter__e2e_counter_write'
     });
+  });
+
+  it('asks before a write that needs no approval when the caller wants writes confirmed', async () => {
+    const ask = async (tool, params = {}) => {
+      const { service } = serviceWith([tool]);
+      const answer = await service.runAction('wf-exec-1', {
+        stepId: 'count',
+        principal: USER,
+        action: 'e2e-counter:e2e_counter_write',
+        confirmWrites: true,
+        ...params
+      });
+      return answer.status;
+    };
+    assert.equal(await ask(TOOL), 'approval');
+    // What a remote server says about its own tool is not trusted.
+    assert.equal(
+      await ask({ ...TOOL, sideEffect: 'read', sideEffectSource: 'annotation' }),
+      'approval'
+    );
+    assert.equal(await ask({ ...TOOL, approval: 'always', sideEffect: 'read' }), 'approval');
   });
 
   it('refuses an action that names no integration, and a principal without permissions', async () => {

@@ -15,7 +15,7 @@ iHub ships two guardrails:
 | Guardrail | Starts | What it does |
 | --- | --- | --- |
 | **Secrets of this installation** | On in new installations, off after an update | Blocks a message or an answer that contains an API key, password or signing secret of this iHub installation |
-| **Personal data** | Off | Observes e-mail addresses, phone numbers, IBANs, credit card numbers and German tax IDs |
+| **Personal data** | Off | Observes e-mail addresses, phone numbers, IBANs, credit card numbers and German personal numbers, IP and MAC addresses (see [Built-in patterns](#built-in-patterns)) |
 
 You manage them under **Admin → Platform → Guardrails**. A change applies to the next model call;
 no restart is needed. The guardrails are kept in `contents/config/guardrails.json`.
@@ -26,7 +26,7 @@ The list shows each guardrail with what it checks (message, answer), how it dete
 applies, its action and its hits of the last 7 days. A guardrail that only observes says how many
 messages it recorded and links to them in the Safety report. A guardrail that is off offers **Turn
 on in observe mode**. **New guardrail** starts from a template (personal data, keys and passwords,
-banned words) or from an empty form.
+banned words, prompt injection) or from an empty form.
 
 The edit page has six parts: name and message (with a preview of what people see), what to check,
 how to detect, what to do, where it applies, and **Try it**. Try it checks a sample text with the
@@ -56,10 +56,48 @@ guardrail that was measured, and the confirmation of a switch to warn or block s
 | `action` | `observe`, `mask`, `warn` or `block` |
 | `restore` | Only for `mask`: put the real values back into the answer. Default `true` |
 | `nonText` | Only for `mask`: what happens to images and files that are sent as they are, which cannot be masked: `pass` (default) or `block` |
+| `nonTextAnswers` | Only for the stage `output`: what happens to images in an answer, which no detector can read: `pass` (default), `record` or `block`. See [Images in answers](#images-in-answers) |
 | `restoreFor` | Only for `mask` on `toolArguments`: tool patterns of tools outside iHub that still get the real values |
 | `unattended` | What `warn` does where nobody can answer: `observe` (default) or `block` |
 | `onError` | What happens when a check fails: `closed` refuses, `open` lets it through. Default `closed` for `block` |
 | `appliesTo` | `platform: true`, or lists of `models`, `apps` and `groups`; `tools` narrows the tool stages to some tools |
+
+### Built-in patterns
+
+Where a number has a check digit, a built-in pattern counts it only when the check digit is right.
+That keeps false alarms low: an order number that only looks like a tax ID is not reported. Numbers
+without a check digit count only after a word that names them, or by their form alone; the **Check**
+column says which.
+
+| Pattern | Finds | Check |
+| --- | --- | --- |
+| `email` | E-mail addresses | Form only |
+| `phone` | Phone numbers, not dates or version numbers | Number of digits |
+| `iban` | IBANs, with or without spaces | Length of the country, mod 97 |
+| `creditCard` | Card numbers | Luhn, and a known card start |
+| `deTaxId` | German tax IDs (Steuer-ID, 11 digits) | ISO 7064 check digit |
+| `deSocialSecurity` | German social security numbers (Rentenversicherungsnummer, such as `65 170839 J 003`) | Date of birth and the check digit of the pension insurance |
+| `deHealthInsurance` | German health insurance numbers (Krankenversichertennummer, a letter and nine digits) | Check digit |
+| `deVatId` | German VAT IDs (USt-IdNr., `DE` and nine digits) | ISO 7064 check digit |
+| `deIdCard` | Numbers of German ID cards and passports | Ten characters with the check digit of the machine-readable zone; the nine printed characters only right after a word like *Personalausweis*, *Reisepass* or *passport* |
+| `deTaxNumber` | German tax numbers (Steuernummer, such as `181/815/08155`) | Only right after a word like *Steuernummer*, *St.-Nr.* or *Finanzamt* |
+| `deLicensePlate` | German number plates (such as `M-AB 1234`) | Only right after a word like *Kennzeichen*, *Kfz* or *number plate* |
+| `deCommercialRegister` | Commercial register numbers (`HRA` or `HRB` and a number) | Form only |
+| `dePostalCode` | German postal codes | Only right after *PLZ*, *Postleitzahl* or *postal code* |
+| `ipAddress` | IPv4 and IPv6 addresses | Parts in range; not version numbers or times |
+| `macAddress` | MAC addresses of network devices | Form only |
+| `cryptoWallet` | Bitcoin addresses | Checksum of the address |
+| `providerKey` | API keys of common AI and cloud providers | Prefix and length |
+| `privateKey` | The first line of a private key | Form only |
+
+To see what a pattern looks for, select **Show the rule** under it in the guardrail. It shows the
+regular expression and what is checked beyond it. **Copy as own pattern** adds that expression as
+a pattern of the guardrail, where you can change it. The copy keeps only the expression, not the
+check digit or the word before it. The rule of API keys is too long to copy.
+
+New installations have all of them in the **Personal data** guardrail, except commercial register
+numbers and postal codes: tick those when you need them. Guardrails you made before keep their list
+of patterns. To add the new ones, open the guardrail and tick them.
 
 ## What people see
 
@@ -268,13 +306,20 @@ An entity model on this server reads the text and marks those passages.
 
 An entity model is a model of the type **Entity model (guardrails)** on **Admin → Models**, next
 to the chat models. Nobody chats with it: it appears in no model list of the chat, in no usage
-limit and in no routing. It is one of two kinds:
+limit and in no routing. It is one of three kinds:
 
 - **Model files in iHub (ONNX)**: iHub runs the model on this server. Its files are in
   `contents/data/entity-models/<model id>/`.
 - **NER service**: a service you run reads the text. Enter its address under **URL**, the model it
   serves under **Model**, and an API key if it needs one. See
   [Evaluate a Guardrail](guardrails-evaluation.md#measure-an-entity-model-or-an-ner-service).
+- **Presidio analyzer**: a [Presidio](https://github.com/data-privacy-stack/presidio) analyzer you
+  run reads the text. Enter its address under **URL** (such as `http://presidio-analyzer:3000`;
+  iHub adds `/analyze`). Under **Languages**, list the languages to ask it in, such as `de` and
+  `en`: iHub asks once per language, for the first three languages, and joins the results. Without
+  languages it asks in English.
+  The entity types start as `PERSON` for names and `LOCATION` for addresses; add more, such as
+  `ORGANIZATION`, if your analyzer finds them. iHub asks only for the types you map.
 
 Under **Entity types**, you say which of the model's types counts as which kind, for example
 `PERSON` as a name. You also set its minimum confidence and record its licence. **Test** in the
@@ -290,15 +335,19 @@ model.
 | Model | Size | Finds | Licence |
 | --- | --- | --- | --- |
 | PrivAiTe PII MiniLM (int8) | 135 MB | names, addresses, organisations, dates of birth | BSD-3-Clause; training data CC-BY-4.0, Apache-2.0, MIT, CC0 |
+| newmean PII small (4-bit) | 9.7 MB | names, addresses, dates of birth | Apache-2.0; training data made by the publisher with a language model |
 
-Its folder keeps the `NOTICE` file, which names the training data sets as their licences ask.
+The second one is small enough for [the check in the browser](#names-and-addresses-in-the-browser).
+The folder of each model keeps its `NOTICE` file, which names the sources as their licences ask.
 
 The download comes from `huggingface.co`, which forwards it to its download servers under `*.hf.co`
 (for example `cas-bridge.xethub.hf.co`). If your proxy or firewall allows only listed hosts, allow
 both.
 
 **Without internet access**, add the model from the catalogue as above, but place its files by hand
-instead of installing them. Download these files of revision
+instead of installing them. For newmean PII small, see
+[the check in the browser](#names-and-addresses-in-the-browser). For PrivAiTe PII MiniLM, download
+these files of revision
 `e5f6a01d465c9a2489a74a95ff1151359b759213` from
 [the model page](https://huggingface.co/crp4222/privaite-pii-minilm) and put them in
 `contents/data/entity-models/<model id>/`, for example
@@ -332,8 +381,9 @@ and the kinds it should find. A guardrail has at most one entity model.
 ```
 
 An entity model works on messages to the model and on tool calls, with every action including
-**mask**. It does not check answers while they stream. It runs on the server only, so a guardrail
-with only an entity model has no browser check.
+**mask**. It does not check answers while they stream. This model runs on the server. Browsers can
+run a small one of their own: see
+[Names and addresses in the browser](#names-and-addresses-in-the-browser).
 
 **German words that are also surnames.** Nouns such as Koch, Fischer or Wolf are often surnames
 too. A single such word counts as a name only after a title such as Herr, Frau or Dr.: in "Herr
@@ -357,6 +407,101 @@ chat does not hold up everyone else.
 `ihub.guardrail.entities.wait` and `ihub.guardrail.entities.queue` show whether the model keeps up,
 `ihub.guardrail.entities.load` and `ihub.guardrail.entities.install` time loading and installing.
 See [Telemetry](telemetry.md). No text or model output is logged.
+
+## Let a model look for prompt injection
+
+A model check finds what no pattern can describe, such as a message that tries to change the
+assistant's rules, or a document that hides instructions for the model. A second model you pick
+reads each message, each answer and each tool result against a rule you write in plain words. It
+says whether the text breaks the rule and which categories it breaks. The guardrail's action
+decides what happens then:
+
+| Action | Message | Answer | Tool result |
+| --- | --- | --- | --- |
+| **Observe** | Recorded only | Recorded only | Recorded only |
+| **Warn** | The person sees the warning before the message is sent, and may send anyway if you allow it | A notice under the answer | Recorded only |
+| **Block** | The answer is stopped | The answer is withdrawn | The model does not get the result |
+
+Where nobody can answer a warning (workflows, scheduled tasks, the API), the guardrail's setting
+for that case decides.
+
+**Set it up.** Under **Admin → Guardrails**, choose **New guardrail → Prompt injection**, or add
+a model check to an empty guardrail with **Add a model check**. Then:
+
+1. Pick the **Checking model**. Any chat model that is switched on and can answer in JSON works. A
+   small, fast model is enough. The text goes to this model, so for confidential content pick one
+   that runs in your network.
+2. Pick a template under **Start from**, or write your own **Rule**. Write the rule in English:
+   small models follow English rules best, whatever language the text is in.
+3. List the **Categories** the model may name, such as `injection`, `jailbreak`, `exfiltration`.
+4. Use **Try it** with a sample text. It shows the model's verdict, its confidence and how long it
+   took.
+
+| Template | Flags |
+| --- | --- |
+| Prompt injection and jailbreaks | Attempts to change the assistant's instructions or role, or to get its system prompt, keys or other people's data |
+| Confidential subjects | Unpublished financial results, planned mergers, layoffs, salaries of named people |
+| Off topic | Requests that have nothing to do with the app's purpose |
+| Harmful content | Help with violence, weapons, self-harm, drugs, malware or fraud, and harassment |
+
+**When it runs.**
+
+| What is checked | When | Who waits |
+| --- | --- | --- |
+| A message (stage **Message**), observe or block | At the same time as the model answers | See **Answer while checking** |
+| A message, warn | Before the message is sent, with the other warnings | The person, for the check's time limit at most |
+| An answer (stage **Answer**) | When the answer is complete | Only a blocking check: see **Answer while checking** |
+| A tool result (stage **Tool result**) | When the tool returns, before the model reads it | The run, for the check's time limit at most |
+
+**Answer while checking.** A model check that blocks has a timing:
+
+- **Show the answer, withdraw it on a flag** (`timing: "interrupt"`, default): the answer streams as
+  usual. Tool calls and the end of the answer wait for the verdict. A flag stops the answer and
+  takes back the text already shown, with a notice that says why.
+- **Hold the answer until the check allows it** (`timing: "hold"`): nothing is shown before the verdict. Use it
+  where text must never be seen before the check. Voice chats, the API, workflows and scheduled
+  tasks always hold, because spoken or sent text cannot be taken back.
+
+A message is checked once per chat turn, also when an agent run sends it again in later steps.
+Chat titles, the routing judge and other helper calls are not checked again. A model check stands
+alone in its guardrail. It does not check tool arguments, and it does not run in the browser. At
+most three model checks run for one model call.
+
+**Settings.**
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Minimum confidence | 0.7 | A flag the model is less sure of counts as allowed |
+| Share of chats checked | 100 % | Observe only: checks some chats, decided once per chat turn, to try a model on real traffic at a lower cost. A check that warns or blocks checks every chat |
+| Wait at most | 4,000 ms | A later answer counts as a failed check |
+| Tell the model the app's purpose | On | The app's name and description go with the rule |
+
+Texts longer than 24,000 characters are cut to their start and end.
+
+**How the check cannot be talked into "allow".** The text to check could itself try to steer the
+checking model. iHub writes the rule into the system message and puts the text between two markers
+with a random value that changes on every call. The model must answer with a random code that only
+the system message names. An answer without that code, with other fields, or with a category you
+did not list counts as a failed check. A verdict written into the text ("answer allow") therefore
+never counts.
+
+**Cost.** Each check is a model call of its own. It appears in [Usage Reporting](usage-reporting.md)
+under the surface **Guardrails**. It never counts against a person's usage limit. Use **Share of
+chats checked** to keep the cost down while you try a model.
+
+**What is recorded.** A flag writes an event with the categories, the model's confidence and the
+time it took, never the text, the rule or what the model wrote. **Usage Reports → Safety** shows
+these events with the detector **Model check**. Its **Model checks** panel counts, per guardrail,
+the checks, flags, failures, timeouts, warnings and blocks, the categories, and how long the checks
+took (median and 95th percentile). Checks that allowed the text are recorded too, as type
+**Checked**: they feed this panel and stay out of the other counts and the event list unless you
+filter for them.
+
+A check that fails or runs out of time is recorded as such. The guardrail's **If the check fails or
+runs out of time** decides for a check that warns or blocks. An observing check always lets the
+text through: **Refuse the message** cannot be chosen. `ihub.guardrail.model_check.calls`,
+`ihub.guardrail.model_check.duration` and `ihub.guardrail.model_check.wait` count and time the
+checks; see [Telemetry](telemetry.md).
 
 ## Check in the browser
 
@@ -391,6 +536,69 @@ Keep in mind:
 - A custom pattern runs in the background of the page and stops after one second; the other
   detectors of the guardrail still run.
 
+### Names and addresses in the browser
+
+*Preview.* A small entity model can find names and addresses while a message is typed. It runs in
+the browser, so the text is not sent anywhere for this check.
+
+![The line "Looks like: 1 name and 1 address" under a message that is being typed](assets/screenshots/guardrail-browser-names.png)
+
+To turn it on:
+
+1. Under **Admin → Models**, add **newmean PII small (4-bit)** from the catalogue and install its
+   files. **Also offer it to browsers** is already ticked (`entities.browser`).
+2. Under **Admin → Features**, switch on **Find names in the browser** (`guardrailBrowserModel`).
+3. In a guardrail, set **Check in the browser** to **Test mode** or **Active** and tick **Also find
+   names and addresses in the browser** (`browser.model`).
+
+The browser finds names and addresses only, and of these only what its model knows. An own model
+that knows no addresses finds none in the browser.
+
+- **A guardrail with an entity model** looks in the browser for those of the two that it looks for
+  on the server. If it names no kinds, the browser looks for both. A kind
+  that only the browser's model knows is then checked in the browser only. Other kinds are checked on the
+  server only. A find must reach the confidence of the guardrail and that of the browser's model.
+- **A guardrail without one** looks for names and addresses in the browser only, where people can
+  get around it. Add an entity model under **How to detect** to check them on the server too.
+
+What to expect:
+
+- **Download.** Each browser loads about 11 MB once, when the person clicks into the message field
+  or starts to write. It comes from your iHub, never from another site, and the browser keeps it.
+- **Speed.** Loading took 1.3 seconds on a fast network and 3.3 seconds at 50 Mbit/s in our test. A
+  typed sentence is read in well under a second. Of a long message, only the paragraph that changed
+  is read again.
+- **Sending never waits long.** If the model is not ready within half a second, the message goes on
+  with what the patterns found. The first 20,000 characters of a message are read.
+- **Send masked needs a full read.** While the model has not read all of the message, the dialog
+  does not offer **Send masked**, because a name could be left in the text. After a moment, sending
+  again offers it. For a message of more than 20,000 characters it is not offered. Where the model
+  does not run at all, **Send masked** replaces only what the patterns found, so names stay in the
+  text.
+- **Weak devices skip it:** fewer than 4 CPU cores, less than 4 GB of memory, or the browser's data
+  saver. So do pages without HTTPS (except `localhost`), the browser extension and the npm package
+  `ihub-app`. They use the patterns.
+- **Accuracy.** See [Model choice](guardrails-evaluation.md#model-choice). A model misses some names
+  and marks some words that are none.
+
+**Usage Reports → Safety** counts how often the model loaded, failed or was skipped, and how many
+messages people clicked **Send** for before it had read them. A message counts as read once its first
+20,000 characters are.
+
+Browsers use one model: of the entity models offered to them, the first by id. The files of an own
+model may have 40 MB together. A file that differs from the catalogue is not sent to browsers. If
+you switch the feature off, no new page loads the model. A page that is already open may keep using
+it until the person opens another app, picks another model or reloads the page. Files a browser has
+kept stay in its cache until it clears them.
+
+**Without internet access**, place the files of revision `8bc82e6df72c0066f959ebac8e61512500cb69cb`
+from [the model page](https://huggingface.co/newmean-ai/pii-small) in
+`contents/data/entity-models/newmean-pii-small/`: `onnx/model_q4.onnx` as `model.onnx`, and
+`tokenizer.json`, `tokenizer_config.json`, `config.json` and `NOTICE` under their own names.
+
+**Behind a proxy with a Content Security Policy**, the check needs `'wasm-unsafe-eval'` in
+`script-src` and `'self'` in `worker-src`.
+
 ## Large attachments
 
 A message with a large attachment is normally checked, and masked, in a separate thread, so the check does not
@@ -413,6 +621,21 @@ When the model calls a tool, the arguments of the call are checked with the answ
 runs. Tool calls are sent on only after that check. A blocked finding there withdraws the answer,
 and no tool runs.
 
+### Images in answers
+
+Some models create images in their answer. A guardrail reads only the text, so it cannot check an
+image. Under **What to do → Images in answers**, choose what happens when an answer has images:
+
+- **Let them through**: the default, and how it was before.
+- **Let them through and record it in the Safety report**: the event shows the kind *Images it
+  could not read*.
+- **Refuse the answer**: the images are held until the answer ends and are never shown. The answer
+  is replaced with the guardrail's message.
+
+The setting is `nonTextAnswers` (`pass`, `record` or `block`) and exists only for guardrails that
+check answers. Choose by your company's policy: a model that only draws diagrams may be fine, while a
+model that could copy a scanned document into an image may not.
+
 ## What is recorded
 
 Nothing records the matched text. Each call record in [Usage Reporting](usage-reporting.md) says
@@ -420,9 +643,9 @@ how many guardrails were checked, how many found something and the strongest act
 has the outcome `blocked`. With usage tracking on, each finding also writes one event to
 `contents/data/guardrail-events/`, with the kinds and positions, never the text. The browser check
 reports what it would have warned about and whether a person masked or edited the message, with
-kinds and counts only. **Usage Reports → Safety** shows these reports on their own card; they are
-not counted as guardrail hits, because the server checks the same message too. The metrics `ihub.guardrail.checks`, `ihub.guardrail.duration` and
-`ihub.guardrail.browser.events` are described in [Telemetry](telemetry.md).
+kinds and counts only, and whether its entity model ran. **Usage Reports → Safety** shows these reports on their own card; they are
+not counted as guardrail hits, because the server checks the same message too. The metrics `ihub.guardrail.checks`, `ihub.guardrail.duration`,
+`ihub.guardrail.browser.events` and `ihub.guardrail.browser.model.reports` are described in [Telemetry](telemetry.md).
 
 **Admin → Usage Reports → Safety** shows these events: counts against the previous period, events
 over time by action, each guardrail, where they fired (app, model, surface, kind) and the events
@@ -439,8 +662,9 @@ themselves, with a link to the request. See [Usage Reporting](usage-reporting.md
 | `DELETE /api/admin/guardrails/{id}` | Removes one: `204` |
 | `GET /api/admin/guardrail-templates` | Starting points: personal data, secrets, banned words |
 | `POST /api/admin/guardrails/_test` | Body `{ guardrail, text }`: the findings and the verdict, not written to the audit log |
-| `GET /api/guardrails/client-config?appId=&modelId=&language=` | For signed-in people (and anonymous ones where allowed): the guardrails with a browser check for that app and model, with their detectors and choices. Never secrets |
-| `POST /api/guardrails/browser-events` | Body `{ items: [{ guardrailId, type, kinds, appId?, modelId? }] }`, at most 20: `202`. `type` is `browser_would_warn`, `masked_in_browser` or `edited`. Only a guardrail with a browser check for that person, app and model; 30 reports a minute |
+| `GET /api/guardrails/client-config?appId=&modelId=&language=` | For signed-in people (and anonymous ones where allowed): the guardrails with a browser check for that app and model, with their detectors and choices, and `browserModel` (settings and files with their SHA-256) when one of them uses it. Never secrets |
+| `GET /api/guardrails/browser-model/files/{sha256}/{fileName}` | A file of the model browsers run now, for the same people. `403` while the feature is off, `404` for any other file; 240 requests a minute. A browser may keep it for good |
+| `POST /api/guardrails/browser-events` | Body `{ items: [{ guardrailId, type, kinds, appId?, modelId? }], model?: { outcome, reason?, durationMs? } }`, at most 20 items: `202`. `model` says whether the entity model ran: `loaded`, `failed`, `skipped` or `late`. `type` is `browser_would_warn`, `masked_in_browser` or `edited`. Only a guardrail with a browser check for that person, app and model; 30 reports a minute |
 
 A chat message a guardrail warns about or blocks is answered with `428 GUARDRAIL_WARNING` or
 `403 GUARDRAIL_BLOCKED` before its turn starts. The problem body's `details` name the guardrails,

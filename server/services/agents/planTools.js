@@ -14,8 +14,10 @@
  *   again. A valid plan starts as a version 2 workflow run that
  *   writes its own plan (`engine.start(…, { planned: true })`), in the chat
  *   like a workflow tool: the run's steps show in the answer, and its answer
- *   is the turn's answer. With plan approval on, its first step asks the
- *   owner to approve the plan.
+ *   is the turn's answer. With plan approval on, the chat holds the plan until
+ *   its owner approved it (`planApproval.js`): no run exists before that.
+ *   Where nobody can answer in the chat (a scheduled run), the run starts and
+ *   its first step asks.
  * - **In a step** of that run, `plan_set` revises the whole plan and
  *   `plan_close_step` takes out a step that is no longer needed. Each is one
  *   revision of the run's definition (`DefinitionStore.amend`), with the
@@ -64,6 +66,7 @@ import {
   reapprovalTextOf,
   renderPlan
 } from './planMode.js';
+import { rememberRunEnd } from './agentRunEnd.js';
 
 const COMPONENT = 'PlanTools';
 
@@ -177,28 +180,39 @@ function refusalOfError(error) {
 }
 
 /**
- * Start the first plan, from the chat of an agent in planned mode.
- * @private
+ * Check the first plan of a chat, as the agent and the person who chats may
+ * use it now, and build the workflow it becomes. Starts nothing.
+ *
+ * @param {Object} params - The call's arguments plus iHub's context (`user`, `chatId`, …).
+ * @param {Object} [options] - The tool runner's options: `run`.
+ * @param {Object} [deps] - See {@link runPlanTool}.
+ * @param {Object} [mode]
+ * @param {boolean} [mode.inChat] - The plan is approved in the chat, before a
+ *   run exists: the workflow gets no approval step.
+ * @returns {Promise<{refused: Object}|{plan: Object, context: Object, workflow: Object,
+ *   maxSteps: number, language: string}>} `refused` is what the call answers with.
  */
-async function startPlan(params, options, deps) {
+export async function prepareFirstPlan(params, options = {}, deps = {}, { inChat = false } = {}) {
   const { ownAgentChat } = await import('./agentTools.js');
   const own = await ownAgentChat(params.user, params.chatId, deps);
-  if (!own) return refusal('NOT_AVAILABLE', 'plan_set works only in a chat of an agent.');
+  if (!own) {
+    return { refused: refusal('NOT_AVAILABLE', 'plan_set works only in a chat of an agent.') };
+  }
   const repository = deps.agents || (await import('./AgentRepository.js')).getAgentRepository();
   const agent = await repository.get(own.agent.id);
   if (!agent || agent.content?.mode !== 'planned' || !isPlannedModeEnabled(deps.features)) {
-    return passthroughRefusal(
-      refusal('NOT_AVAILABLE', 'This agent does not work with a plan. Do the task directly.')
-    );
+    return {
+      refused: passthroughRefusal(
+        refusal('NOT_AVAILABLE', 'This agent does not work with a plan. Do the task directly.')
+      )
+    };
   }
   const limits = await limitsOf(deps);
   // What the chat may use decides too: for someone the agent is shared with,
   // a tool the owner's side refuses stays out of the plan.
   const grant = narrowPlanGrant(planToolGrantOf(agent.content?.tools), params.appConfig);
-  const checked = checkModelPlan(stripContext(params), {
-    grant,
-    maxSteps: Math.max(1, limits.maxSteps - SERVER_STEPS)
-  });
+  const maxSteps = Math.max(1, limits.maxSteps - SERVER_STEPS);
+  const checked = checkModelPlan(stripContext(params), { grant, maxSteps });
   const key = String(options.run?.runId || params.chatId);
   // Every refusal of a first plan counts toward the fallback, whichever check
   // refused it; the count is cleared once a plan passes them all.
@@ -209,15 +223,17 @@ async function startPlan(params, options, deps) {
         component: COMPONENT,
         failures
       });
-      return passthroughRefusal(
-        refusal(
-          'PLAN_FALLBACK',
-          'The plan could not be written in a valid form. Do not call plan_set again in this turn. You have only your read tools here, so do not try to do the task. Answer the user with what you found so far, say that the plan could not be made and that nothing was changed, and ask them to try again.',
-          { fallback: true, errors }
+      return {
+        refused: passthroughRefusal(
+          refusal(
+            'PLAN_FALLBACK',
+            'The plan could not be written in a valid form. Do not call plan_set again in this turn. You have only your read tools here, so do not try to do the task. Answer the user with what you found so far, say that the plan could not be made and that nothing was changed, and ask them to try again.',
+            { fallback: true, errors }
+          )
         )
-      );
+      };
     }
-    return passthroughRefusal(refusal('PLAN_INVALID', message, { errors }));
+    return { refused: passthroughRefusal(refusal('PLAN_INVALID', message, { errors })) };
   };
   if (!checked.ok) {
     return invalid(
@@ -229,11 +245,11 @@ async function startPlan(params, options, deps) {
   const modelId =
     agent.content?.model ||
     (typeof params.appConfig?.preferredModel === 'string' ? params.appConfig.preferredModel : null);
-  const context = planContextOf({ agent, plan: checked.plan, modelId, language, grant });
-  // The owner approves what the approval shows: a plan too long to show whole
-  // is refused, never cut.
+  const context = planContextOf({ agent, plan: checked.plan, modelId, language, grant, inChat });
+  // The owner approves what the approval step shows: a plan too long for its
+  // question is refused, never cut. The card in the chat has no such limit.
   if (
-    context.approval?.required &&
+    context.approvalStep &&
     approvalTextOf(checked.plan, { language }).length > MAX_APPROVAL_CHARS
   ) {
     return invalid('The plan is too long to show for approval. Write a shorter plan.', [
@@ -255,6 +271,54 @@ async function startPlan(params, options, deps) {
     );
   }
   failedPlans.delete(key);
+  return { plan: checked.plan, context, workflow, maxSteps, language };
+}
+
+/**
+ * How a planned run that did not finish ends the chat's run: the answer is the
+ * plan's words, so without this the run would count as done.
+ *
+ * @param {{status: string, code?: string|null}} outcome - From the workflow runner.
+ * @returns {Object|null} The end of the agent's run, or null for a finished plan.
+ */
+export function endOfPlanRun({ status, code = null } = {}) {
+  if (status === 'failed') {
+    return {
+      endState: 'needs_attention',
+      result: 'The plan stopped before it was done.',
+      open: [],
+      reason: 'tool_failed',
+      action: 'Open the chat to see where the plan stopped.'
+    };
+  }
+  if (status !== 'cancelled') return null;
+  if (code === 'PLAN_CHANGES_REQUESTED') {
+    return {
+      endState: 'needs_attention',
+      result: 'You asked for changes to the plan.',
+      open: [],
+      reason: 'needs_input',
+      action: 'Tell the agent in the chat what to change.'
+    };
+  }
+  return {
+    endState: 'no_change',
+    result: code === 'PLAN_NOT_APPROVED' ? 'The plan was not approved.' : 'The plan was stopped.',
+    open: []
+  };
+}
+
+/**
+ * Start the first plan, from the chat of an agent in planned mode.
+ * @private
+ */
+async function startPlan(params, options, deps) {
+  const prepared = await prepareFirstPlan(params, options, deps, {
+    inChat: params._planApproved === true
+  });
+  if (prepared.refused) return prepared.refused;
+  const { workflow, context, language } = prepared;
+  const chatRunId = options.run?.runId;
   const runner = deps.workflowRunner || (await import('../../tools/workflowRunner.js')).default;
   return runner({
     workflowId: workflow.id,
@@ -265,7 +329,14 @@ async function startPlan(params, options, deps) {
     passthrough: true,
     input: '',
     language,
-    _plan: { workflow, context }
+    _plan: {
+      workflow,
+      context,
+      onEnd: outcome => {
+        const end = endOfPlanRun(outcome);
+        if (end && chatRunId) rememberRunEnd(String(chatRunId), end);
+      }
+    }
   });
 }
 

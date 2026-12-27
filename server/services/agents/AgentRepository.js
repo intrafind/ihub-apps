@@ -40,6 +40,7 @@ import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { AGENT_ID_PREFIX, isAgentId } from '../../../shared/agentDefinition.js';
 import { shareTargetKey } from '../prompts/userPromptAccess.js';
 import { withoutLapsedConsent } from './consent.js';
+import { AgentDirectory } from './agentDirectory.js';
 
 /** Namespace holding the agents. */
 export const AGENTS_NAMESPACE = RUNTIME_NAMESPACES.userAgents;
@@ -176,6 +177,13 @@ export class AgentRepository {
     this.locks = locks || null;
     this.logger = log || logger;
     this._mintId = mintId;
+    /** The directory of every agent, for administrators; each write keeps it current. */
+    this.directory = new AgentDirectory({
+      documents: this.documents,
+      locks: this.locks,
+      isProvided: isProvidedAgent,
+      scanAgents: () => this._scanAgents()
+    });
   }
 
   /** Whether this repository can store anything. */
@@ -197,7 +205,22 @@ export class AgentRepository {
       ownerId: agent.ownerId,
       etag
     });
+    await this.directory.note(doc.data);
     return doc.data;
+  }
+
+  /** Every stored agent, one at a time. */
+  async *_scanAgents() {
+    let cursor = null;
+    do {
+      const page = await this.documents.list(AGENTS_NAMESPACE, {
+        limit: PAGE_SIZE,
+        includeData: true,
+        ...(cursor ? { cursor } : {})
+      });
+      for (const doc of page.items) if (doc?.data) yield doc.data;
+      cursor = page.nextCursor;
+    } while (cursor);
   }
 
   async _writeVersion(agent, maxVersions) {
@@ -467,6 +490,35 @@ export class AgentRepository {
       const next = { ...agent };
       if (record) next.unattendedConsent = record;
       else delete next.unattendedConsent;
+      return { agent: await this._write(next, etag), before };
+    });
+  }
+
+  /**
+   * Pause an agent, or resume it. Not a version, and not part of the content:
+   * a new or restored version stays paused (`agentPause.js`).
+   *
+   * @param {string} agentId
+   * @param {{reason: string}|null} pause - Why, or null to resume.
+   * @param {Object} [options]
+   * @param {Object} [options.actor] - Who does it (`id`, `name`).
+   * @returns {Promise<{agent: Object, before: Object|null}|null>} null when there is no agent
+   */
+  async setPause(agentId, pause, { actor } = {}) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    return this._withLock(agentId, async () => {
+      const { agent, etag } = await this._load(agentId);
+      if (!agent) return null;
+      const before = agent.pause || null;
+      if (!pause && !before) return { agent, before };
+      const next = { ...agent };
+      if (pause) {
+        next.pause = {
+          pausedAt: new Date().toISOString(),
+          pausedBy: { id: actor?.id ?? null, name: actor?.name || actor?.id || null },
+          reason: pause.reason
+        };
+      } else delete next.pause;
       return { agent: await this._write(next, etag), before };
     });
   }
@@ -845,6 +897,8 @@ export class AgentRepository {
         for (const doc of versions) await this.documents.delete(AGENT_VERSIONS_NAMESPACE, doc.key);
       }
       await this.documents.delete(AGENTS_NAMESPACE, agentId);
+      await this.directory.forget(agentId);
+      await this.documents.delete(RUNTIME_NAMESPACES.agentHealth, agentId);
       // The agent is gone first, so a marker left by a failure grants nothing.
       await this._removeMarkers(agentId, [...markerKeysOf(agent)]);
       return true;

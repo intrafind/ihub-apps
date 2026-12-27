@@ -657,6 +657,25 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // The user's translated files with all their texts.
+    name: 'translations',
+    kind: 'content',
+    run: async userId => {
+      const [{ getTranslationRepository }, { RUNTIME_NAMESPACES }] = await Promise.all([
+        import('./translation/TranslationRepository.js'),
+        import('../storage/namespaces.js')
+      ]);
+      const translations = getTranslationRepository();
+      if (!translations.isAvailable()) return { removed: 0 };
+      const removed = await forEachSettled(
+        await keysFiledUnder(RUNTIME_NAMESPACES.translations, [userId]),
+        id => translations.remove(id),
+        'translation deletions'
+      );
+      return { removed };
+    }
+  },
+  {
     // The user's Website Corpus crawls with their pages, and their requests
     // for websites. An admin's approval of a host stays (see DomainStore).
     name: 'websiteCorpus',
@@ -738,6 +757,15 @@ export const USER_CLEANUP_STEPS = [
       const { getAiAcknowledgementRepository } =
         await import('./aiAcknowledgement/AiAcknowledgementRepository.js');
       return { removed: (await getAiAcknowledgementRepository().delete(userId)) ? 1 : 0 };
+    }
+  },
+  {
+    // The record of what agents changed stays; it no longer names the user.
+    name: 'agentChanges',
+    kind: 'content',
+    run: async userId => {
+      const { forgetPersonInAgentChanges } = await import('./agents/agentChanges.js');
+      return { removed: await forgetPersonInAgentChanges(await ownerIdsOf(userId)) };
     }
   },
   {
@@ -940,6 +968,16 @@ export const USER_CLEANUP_STEPS = [
     run: async userId => {
       const { getQuotaLedger } = await import('./quota/QuotaLedger.js');
       return { removed: (await getQuotaLedger().forget(String(userId))) ? 1 : 0 };
+    }
+  },
+  {
+    // Documents uploaded to the redaction app, their results and label tables.
+    name: 'redactionJobs',
+    kind: 'content',
+    run: async userId => {
+      const { deleteRedactionJobsOf } =
+        await import('./guardrails/redaction/RedactionJobService.js');
+      return { removed: await deleteRedactionJobsOf(userId) };
     }
   },
   {

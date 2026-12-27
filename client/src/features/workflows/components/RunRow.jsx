@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import ActionMenu from '../../../shared/components/ActionMenu';
 import { getLocalizedContent } from '../../../utils/localizeContent';
+import Badge from '../../../shared/components/Badge';
 import StatusBadge from './StatusBadge';
 import { runLabelOf } from '../utils/runRows';
 
@@ -89,6 +90,11 @@ function RunRow({ execution, workflow = null, onDownload, onArchive, onDelete })
           {archived && ` · ${t('workflows.executionCard.archived', 'Archived')}`}
         </p>
       </div>
+      {execution.source === 'test' && (
+        <Badge tone="neutral" variant="outline" className="shrink-0">
+          {t('workflows.test.label', 'Test')}
+        </Badge>
+      )}
       <StatusBadge status={execution.status} className="shrink-0" />
       {label && time && (
         <time

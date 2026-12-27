@@ -173,9 +173,11 @@ export class AgentChatIndex {
       kind: AGENT_CHAT_KINDS.includes(fields.kind) ? fields.kind : current.kind || 'conversation',
       title: typeof fields.title === 'string' ? fields.title : current.title || '',
       agentVersion: fields.agentVersion ?? current.agentVersion ?? null,
-      endState: AGENT_END_STATES.includes(fields.endState)
-        ? fields.endState
-        : current.endState || null,
+      // `null` clears it: a new run works.
+      endState:
+        fields.endState === null || AGENT_END_STATES.includes(fields.endState)
+          ? fields.endState
+          : current.endState || null,
       result: typeof fields.result === 'string' ? fields.result.slice(0, 2000) : current.result,
       openItems:
         fields.openItems !== undefined

@@ -63,6 +63,8 @@ export function dependenciesOf(steps, step) {
   for (const id of step.after || []) if (!found.has(id)) found.set(id, { kind: 'after' });
   for (const id of readsOf(step)) found.set(id, { kind: 'reads' });
   for (const id of found.keys()) if (!ids.has(id) || id === step.id) found.delete(id);
+  // What a For each collects or stops on comes from its own body: no connection.
+  if (step.kind === 'for-each') for (const { id } of bodyOf(steps, step.id)) found.delete(id);
   return found;
 }
 

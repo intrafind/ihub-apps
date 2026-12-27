@@ -26,6 +26,7 @@
  * chat (`app`, `services/chat/chatTurnJob.js`), the turn an event wakes in a
  * chat (`event`, `services/followups/followUpTurn.js`) and an execution of the
  * new workflow engine (`workflow`, `services/workflow/v2/engine.js`).
+ * A fifth translates an uploaded file (`translation`, `services/translation/translationJob.js`).
  * Sub-agents follow.
  *
  * @module services/run/jobs/recipes
@@ -91,6 +92,7 @@ export function outcomeOfTaskRun(run) {
       }
     };
   }
+  if (run.status === 'waiting_for_model') return { wait: { kind: 'model' } };
   const state = RUN_STATE[run.status];
   if (!state) return { state: 'cancelled', code: 'NOT_STARTED' };
   return {
@@ -302,6 +304,31 @@ export const eventTurnHost = Object.freeze({
 
 registerRecipe(EVENT_TURN_SOURCE, eventTurnHost);
 
+/** The source of a translation's recipe: `{ source: 'translation', translationId, appId, modelId }`. */
+export const TRANSLATION_SOURCE = 'translation';
+
+/** The host of the translation of an uploaded file. */
+export const translationHost = Object.freeze({
+  async execute(params) {
+    const { executeTranslationJob } = await import('../../translation/translationJob.js');
+    return executeTranslationJob(params);
+  },
+
+  async onEnded(head, end) {
+    const { translationJobEnded } = await import('../../translation/translationJob.js');
+    await translationJobEnded(head, end);
+  },
+
+  async onPaused(head, { code }, executor) {
+    // The person starts it again after signing in; what is translated is kept.
+    await executor.cancel(head.runId, { by: 'system', code });
+    const { translationJobEnded } = await import('../../translation/translationJob.js');
+    await translationJobEnded(head, { state: 'cancelled', code });
+  }
+});
+
+registerRecipe(TRANSLATION_SOURCE, translationHost);
+
 /**
  * The job of a scheduled run: one per run document, under an id derived from
  * the task and the run, so a run submitted twice (two due-finders, a restart)
@@ -329,9 +356,11 @@ export function scheduledJobRunId(taskId, runId) {
  * @param {number} [options.now] - ms
  * @param {boolean} [options.resumable] - Whether a restart continues the run; default: when
  *   the run ledger records it (`RunLog.isEnabled`)
+ * @param {string|null} [options.actsAs] - `agent` when it runs as the agent's own identity
+ *   (`agents/runAgent.js` `scheduledActsAs`)
  * @returns {Object} For `RunExecutor.submit`
  */
-export function scheduledRunSpec(task, run, { now = Date.now(), resumable } = {}) {
+export function scheduledRunSpec(task, run, { now = Date.now(), resumable, actsAs } = {}) {
   const owner = task.owner || {};
   const capturedAt = owner.capturedAt || new Date(now).toISOString();
   return {
@@ -357,6 +386,8 @@ export function scheduledRunSpec(task, run, { now = Date.now(), resumable } = {}
     },
     principal: { id: owner.userId || task.ownerId, groups: owner.groups || [] },
     ownerId: task.ownerId,
+    agentId: run.agentId || null,
+    actsAs: actsAs || null,
     pool: 'unattended',
     model: task.modelId || null,
     // Continued after a restart from what the run ledger recorded.

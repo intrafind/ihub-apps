@@ -19,6 +19,17 @@ export const BUILTIN_KINDS = Object.freeze([
   'iban',
   'creditCard',
   'deTaxId',
+  'deSocialSecurity',
+  'deHealthInsurance',
+  'deVatId',
+  'deIdCard',
+  'deTaxNumber',
+  'deLicensePlate',
+  'deCommercialRegister',
+  'dePostalCode',
+  'ipAddress',
+  'macAddress',
+  'cryptoWallet',
   'providerKey',
   'privateKey'
 ]);
@@ -30,11 +41,17 @@ export const BUILTIN_KINDS = Object.freeze([
 export const ENTITY_KINDS = Object.freeze(['name', 'address', 'organisation', 'dateOfBirth']);
 
 /**
- * Kinds that only the server finds: values of this installation, passages a
- * check service flagged, and what an entity model found (the browser's own
- * model is #4437). The browser check never reports them.
+ * Kinds that only the server finds: values of this installation, passages
+ * a check service flagged, and images in an answer no guardrail can read
+ * (`unreadable`, see `nonTextAnswers`). The browser check never reports them.
  */
-export const SERVER_ONLY_KINDS = Object.freeze(['secret', 'flagged', ...ENTITY_KINDS]);
+export const SERVER_ONLY_KINDS = Object.freeze(['secret', 'flagged', 'unreadable']);
+
+/**
+ * What the model in the browser looks for (#4437) in a guardrail that has no
+ * entity model on the server to say it.
+ */
+export const DEFAULT_BROWSER_ENTITY_KINDS = Object.freeze(['name', 'address']);
 
 /**
  * Every kind a finding can carry: the built-in patterns, this installation's
@@ -49,6 +66,7 @@ export const FINDING_KINDS = Object.freeze([
   'word',
   'custom',
   'flagged',
+  'unreadable',
   ...ENTITY_KINDS
 ]);
 
@@ -61,7 +79,8 @@ export const EVAL_KINDS = FINDING_KINDS;
 /**
  * The detector types. `webhook` (#4434) asks a check service the
  * installation runs; `entities` runs an entity model or an NER service the
- * installation has (#4434). #4435 adds `modelCheck`.
+ * installation has (#4434); `modelCheck` asks a language model the admin
+ * picked whether a text breaks a policy in plain words (#4435).
  */
 export const DETECTOR_TYPES = Object.freeze([
   'builtin',
@@ -69,11 +88,53 @@ export const DETECTOR_TYPES = Object.freeze([
   'wordlist',
   'secrets',
   'webhook',
-  'entities'
+  'entities',
+  'modelCheck'
 ]);
 
-/** Detector types that only run on the server. Never sent to a browser. */
-export const SERVER_ONLY_DETECTORS = Object.freeze(['secrets', 'webhook', 'entities']);
+/**
+ * Detector types that only run on the server. Never sent to a browser: the
+ * browser's own entity model is `browser.model` of the guardrail (#4437).
+ */
+export const SERVER_ONLY_DETECTORS = Object.freeze([
+  'secrets',
+  'webhook',
+  'entities',
+  'modelCheck'
+]);
+
+/**
+ * The stages a model check reads: the messages a model is sent, its answer
+ * (checked once it is complete) and what tools return. Not tool arguments.
+ */
+export const MODEL_CHECK_STAGES = Object.freeze(['input', 'output', 'toolResult']);
+
+/**
+ * The actions a model check may have. It cannot mask: it judges a text as a
+ * whole and finds no passage to replace.
+ */
+export const MODEL_CHECK_ACTIONS = Object.freeze(['observe', 'warn', 'block']);
+
+/**
+ * When a blocking model check stops an answer (#4435): `interrupt` shows the
+ * answer while it streams and withdraws it on a flag; `hold` shows nothing
+ * until the check allows it. Where shown text cannot be taken back (the API,
+ * voice, unattended runs) a check always holds.
+ */
+export const MODEL_CHECK_TIMINGS = Object.freeze(['interrupt', 'hold']);
+
+/** Most model-check guardrails that run for one model call; more are skipped. */
+export const MAX_MODEL_CHECKS_PER_CALL = 3;
+
+/** Whether a guardrail is a model check: its one detector asks a model. */
+export function isModelCheckGuardrail(guardrail) {
+  const detectors = guardrail?.detectors;
+  return (
+    Array.isArray(detectors) &&
+    detectors.length > 0 &&
+    detectors.every(detector => detector?.type === 'modelCheck')
+  );
+}
 
 /** Most check services (`webhook` detectors) one guardrail asks. */
 export const MAX_WEBHOOKS = 3;
@@ -103,6 +164,13 @@ export const ACTIONS = Object.freeze(['observe', 'mask', 'warn', 'block']);
 
 /** What a masking guardrail does with images, audio and files, which it cannot mask. */
 export const NON_TEXT_POLICIES = Object.freeze(['pass', 'block']);
+
+/**
+ * What a guardrail on answers does with the images of an answer, which it
+ * cannot read: let them through (`pass`, as before), let them through and
+ * record an event (`record`), or refuse the answer (`block`).
+ */
+export const NON_TEXT_ANSWER_POLICIES = Object.freeze(['pass', 'record', 'block']);
 
 /** Choices a warning may offer the person. */
 export const WARN_CHOICES = Object.freeze(['edit', 'sendMasked', 'sendAnyway']);

@@ -88,10 +88,17 @@ Open **Admin → Workflows → New workflow** to build a workflow from steps. It
 - **Tools it may use** of an **Agent step**: select **Choose tools** and tick what the step may use. The list has a search. Tick an integration for all its actions, or open **Actions** and tick single ones.
 - **Web search** in that list lets the step search as an app with web search on: with the model's own search where its provider has one, else with the first search engine the person may use. The step can also open the pages it finds. A personal workflow names its search engine instead.
 - The file stores these tools as `jira` (all actions), `jira:search` (one action) and `web-search`.
+- **Skills it works with** of an **Agent step**, under **Options**: tick up to ten skills. The step then works on files as they are, for example it [translates a PowerPoint file](document-translation.md#use-it-in-workflows). It can use the files the run started with and the files earlier steps made. The list shows when **Admin → Features → Agent Skills** is on. The file stores the names under `skills`.
 - **Action** of an **Action** step is a list of the actions of the installed integrations. **What the action gets** then shows one field for each input of that action, with its description: a list where only some values are allowed, **Yes** or **No**, a number, a date or a text. A star marks what the action needs. **Where … comes from** switches a field from **Typed in here** to **Result of a step**.
 - **Insert a value…** above a text, such as the instructions of an Agent step or the text of a **Write result** step, puts the result of an earlier step where the cursor is. **Values it uses** below lists what the text uses.
 - **What the person starting it fills in**, in **Start**: write the label of an input, and the editor makes the internal name from it. Pick the type, and set a default value, a help text or the file types it takes. When you rename an input, the steps that use it follow.
 - **Fields it returns** of an **Agent step** and the fields of **Extract data** are rows with a name, a type and what the field holds. Later steps can use each field on its own.
+- **Collect from each entry** of a **For each** is a list of what the steps inside return, down to a single field. The steps below get what you pick; without a choice, they get everything the last step inside returns.
+- **Repeat the steps inside for each entry** runs the steps of a **For each** again, round by round. **Stop after a round when** takes a condition on their results, and **At most this many rounds** ends it in any case. While it repeats, a step inside can also use the results of the round before.
+- **Where to search** of **Find documents**: with **A project**, pick a project input of **Start** (**Asked at the start**) or one of your projects, which every run then searches. With **iFinder**, **Options → Search profile** picks the profile. Whoever runs the workflow needs access to the project or the profile.
+- **Search again for what is missing** (**Find documents → Options**) lets the model read the titles found and add searches, for at most five rounds.
+- **Stop after this many seconds** and **Longest answer, in tokens** limit an **Agent step**, **Extract data** or **Check**. A step that takes longer fails.
+- **Text shown while it runs** appears below the step on the page of the run, for example "This can take a few minutes."
 - **Condition** of a **Branch** compares a result with a value. Where the possible values are known, you pick one. **Add another condition** joins several: all of them must hold, or at least one.
 - Every **Write result** step at the top level is a result of the workflow: the run returns its file.
 - **Workflow** at the top sets the name, the description and **Sub-agents**: how much the Agent steps may hand to sub-agents (`delegation`).
@@ -109,6 +116,22 @@ Select **Build or change it in a conversation** beside **List** and **Flow** in 
 - An instruction longer than 4,000 characters is never rewritten. In a workflow with very long instructions in many steps, this can hold for shorter ones too. Change such an instruction in the step's form.
 - As with every edit in the list, the list order becomes the run order. A flow with parallel branches then runs one step after another.
 - The conversation is there for workflows built from steps, not for legacy workflows. It is part of the list view.
+
+### Test a workflow before you save it
+
+Select **Test** at the top of the step editor. A panel opens beside the steps. Fill in what the **Start** step asks for and select **Start test**.
+
+![The test panel beside the steps, with the input and output of each step](assets/screenshots/releases/workflow-test-panel.png)
+
+- The test runs the steps as they stand in the editor, with your unsaved changes. It saves nothing to the workflow.
+- A test is a real run with your rights. It calls models, searches documents and uses connected systems.
+- Before an **Action** step runs, the test asks you, unless the action is known to only read. The question shows what the step would send.
+- An **Agent step** with tools of connected systems uses them without asking. The panel names these steps before you start.
+- While the test runs, each step shows its **Input** and **Output** (see [What a step read and returned](#what-a-step-read-and-returned)).
+- **Test again** goes back to the inputs and keeps what you typed. A finished test cannot be resumed.
+- Closing the panel does not stop the test. **Cancel test** does. Tests are listed under **My Executions** with the label **Test**, and do not count for the health of the workflow.
+
+The same button is in the editor of a [personal workflow](personal-workflows.md#test-a-workflow). Legacy workflows on the canvas have no test panel.
 
 ### Two views of a workflow
 
@@ -275,13 +298,25 @@ While the run runs, **Steps** on its execution page shows each step with its kin
 
 - A **For each** shows one progress row however many items it has, for example **180 of 240 done · 3 failed · 4 running**. Items left out by its limit are counted too.
 - **Show the failed items** lists each failed item with its number, its name (a document's title or file name, when it has one), the step it failed at and why. The list shows up to 100 items and counts the rest.
+- Under each step you see what it does: its searches, the documents and pages it opened, the tools and connected systems it used and its sub-agents. The running step is open; a finished one is one line, which you can open. A step with more than 50 entries shows the newest, and an agent step inside a **For each** shows its 10 newest items. A line tells you when something is left out. Only the person who started the run sees this.
 - The list updates every few seconds while the run runs.
 
 A run on the old node types keeps its own view and shows the **Legacy** label next to its status (see [Legacy workflows](#legacy-workflows)).
 
 In a chat, the list of workflow steps under an answer leaves out the **Start** step of a workflow, and the start and end of an old one. A **For each** shows as one line that counts up.
 
-`GET /api/runs/{runId}/plan` returns the same data: every step has `chatVisible`, and a **For each** that listed its items has `progress`, `failedItems` and `failedItemsMore`.
+`GET /api/runs/{runId}/plan` returns the same data: every step has `chatVisible`, and a **For each** that listed its items has `progress`, `failedItems` and `failedItemsMore`. For the person who started the run, a step that did something also has `activity` (`items`, `more`, `moreRuns`, `waitingMs`).
+
+### What a step read and returned
+
+On the page of your own run, select a step under **Steps** to see its values:
+
+- **Input** lists each value the step read, its name and where it comes from, such as an input of **Start** or an earlier step.
+- **Output** is what the step returned. A step that failed shows its error instead.
+- A step inside a **For each** shows one item at a time. **Previous item** and **Next item** move through the items. A normal run keeps these values only until its **For each** ends; a test keeps them.
+- Long values are shortened. The run itself used the full value.
+
+Only the person the run belongs to sees the values. An administrator sees the steps and their status of other people's runs, but not what they read and returned.
 
 ### The result of a run
 
@@ -290,6 +325,7 @@ A finished run opens on its result. The result card sits under the run's name, b
 - A workflow on the new steps shows the results it names (`results` in its definition): a report, a written file, or one note per item of a **For each**. It never shows what you typed in as a result. A run of the old node types shows the Output of its end step.
 - **Open** shows the result full screen, **Copy** copies it with its headings and lists, **Download** saves it as Markdown, HTML, PDF or Word, and **Ask about this result** starts a chat about it.
 - Other files of the run show as tiles under the result. A click opens one.
+- A Word, Excel or PowerPoint file a step made with a skill shows as a tile too. A click downloads it. You find it here even when the workflow names no result for it.
 - When items of a **For each** failed, the card says how many items the result leaves out, and so does what you copy or download.
 - The state of the run shows once, next to its name, in the words of the rest of the app: **Done**, **Waiting for an answer**, **Failed**, **Stopped**.
 - **Steps** folds to one line, such as **3 of 3 steps done · 2 items failed**. **What you gave** folds the same way. Counts, the model, tokens and **Download JSON** show with **Show technical details**.
@@ -873,9 +909,9 @@ from the workflow state, usually a workflow input:
 
 <a id="schedule-triggers"></a>
 
-A workflow runs by hand, from **Workflows**. It can also run by itself: on a schedule, or when
-another system calls its webhook. You set both under **When it runs**, below the steps in the
-workflow editor.
+A workflow runs by hand, from **Workflows**. It can also run by itself: on a schedule, when
+another system calls its webhook, or when a new mail arrives. You set this under **When it runs**,
+below the steps in the workflow editor.
 
 ![When it runs in the workflow editor, with a daily schedule and a webhook](assets/screenshots/releases/workflow-triggers.png)
 
@@ -889,6 +925,42 @@ workflow editor.
 
 A webhook without a secret refuses every call. No read of a workflow returns a secret: the
 workflow API returns `hasSecret` instead.
+
+### Start on new mail
+
+**Start on new mail** starts the workflow once for each new mail in an Outlook inbox. The button
+shows if your groups may use an [Outlook Mail](outlook-mail-integration.md) integration.
+
+![A workflow that starts on new mail in a shared mailbox](assets/screenshots/workflow-mail-trigger.png)
+
+1. Select **Start on new mail** and choose the mailbox: your own, or a shared one.
+2. Use the mail in the steps. The Start step gets an input for each part of a mail:
+
+   | Input | Content |
+   | --- | --- |
+   | `mailSubject`, `mailFrom`, `mailReceivedAt` | Subject, sender and time |
+   | `mailText` | The text of the mail |
+   | `mailAttachments` | The names of the attached files, not their content |
+   | `mailbox`, `mailId` | Which mail it is, for an **Action** step that sets categories or saves a draft |
+
+3. Save the workflow, and connect Outlook Mail under **Settings → Integrations** if you have not yet.
+
+iHub looks into the inbox about every two minutes and starts up to ten runs each time, the oldest
+mail first. More mails wait for the next look.
+
+- Mail that is in the inbox before you save the trigger starts nothing.
+- While the trigger or unattended runs are paused, new mail waits. It starts runs afterwards.
+- If iHub cannot start a run for a mail after three tries, it leaves that mail out.
+- If the server stops while it starts a run, the same mail can start a second one.
+- In a personal workflow, mails count against `triggers.webhookRunsPerHour`, like webhook calls.
+
+iHub reads the mailbox with the Microsoft sign-in of the person the run acts as. If that person has
+to connect again, or lost access to the mailbox, the editor and **Runs by themselves** say so.
+
+> [!IMPORTANT]
+> Anyone can write to a mailbox, so a mail can try to give your workflow instructions. Give an
+> **Agent** step in such a workflow only the tools it needs. Put an **Ask a person** step before an
+> action that changes something.
 
 ### Whom a run acts as
 
@@ -921,7 +993,7 @@ They run again once the owner saves the workflow or its triggers. When the owner
 workflow file is deleted, the trigger keeps nothing about them and starts nothing until an admin
 saves it.
 
-**Admin → Workflows → Runs by themselves** lists every schedule and webhook, personal ones
+**Admin → Workflows → Runs by themselves** lists every schedule, webhook and mailbox, personal ones
 included: whom it runs as, its next run, its last outcome and whether it is paused. **Pause** stops
 a trigger until an admin selects **Resume**. A paused webhook returns `409`.
 

@@ -711,7 +711,8 @@ uses:
   styles.
 - `script-src` needs `'unsafe-inline'` (the app shell's start-up scripts) and, for voice mode,
   `blob:` and `'wasm-unsafe-eval'`; `worker-src 'self' blob:` too. See
-  [Voice mode](microphone-feature.md).
+  [Voice mode](microphone-feature.md). Guardrails that find names in the browser need
+  `'wasm-unsafe-eval'` and `worker-src 'self'` too.
 - HTML artifacts are `srcdoc` frames, which inherit the page's policy: script hosts the admin
   allows for artifacts must also be allowed by a proxy policy, or those artifacts stop working.
 - `frame-src`: website apps embed other sites; their hosts must be allowed.

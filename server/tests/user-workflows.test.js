@@ -36,7 +36,7 @@ const { bootstrapStorage, shutdownStorageBootstrap } = await import('../storage/
 const { resolveGroupInheritance } = await import('../utils/authorization.js');
 const { locateConfigFile } = await import('../utils/configFileLocation.js');
 const { isUserWorkflowId } = await import('../services/userWorkflows/UserWorkflowRepository.js');
-const { actionToolsFor, deniedCapabilities, structuralProblems } =
+const { actionToolsFor, webSearchEnginesFor, deniedCapabilities, structuralProblems } =
   await import('../services/userWorkflows/userWorkflowCapabilities.js');
 const { userWorkflowSettings } = await import('../services/userWorkflows/userWorkflowSettings.js');
 const {
@@ -556,6 +556,7 @@ describe('what the steps may use', () => {
 });
 
 describe('the actions an Action step may name', () => {
+  const BRAVE = { id: 'brave', definition: 'com.intrafind/brave-search', enabled: true };
   const tool = (instanceId, action) => ({
     id: `${instanceId}__${action}`,
     name: action,
@@ -604,6 +605,21 @@ describe('the actions an Action step may name', () => {
     assert.equal(res.statusCode, 200);
     assert.ok(Array.isArray(res.body.items));
     assert.ok(res.body.items.every(entry => entry.integration.instanceId === 'jira'));
+    assert.deepEqual(res.body.webSearchEngines, []);
+  });
+
+  it('lists the search engines only where web search is allowed, for who may use them', () => {
+    const engines = { installations: [...catalog.installations, BRAVE] };
+    const found = (webSearch, integrations, tools = [tool('brave', 'search')]) =>
+      webSearchEnginesFor(tools, {
+        user: { ...ADA, permissions: { integrations: new Set(integrations) } },
+        settings: userWorkflowSettings({ userWorkflows: { capabilities: { webSearch } } }),
+        catalog: engines
+      });
+    assert.deepEqual(found(true, ['*']), [{ id: 'brave', name: 'brave' }]);
+    assert.deepEqual(found(true, ['jira']), []);
+    assert.deepEqual(found(false, ['*']), []);
+    assert.deepEqual(found(true, ['*'], []), [], 'an engine without a loaded action');
   });
 });
 
@@ -860,6 +876,56 @@ describe('drafting a whole workflow in a conversation', () => {
     });
     assert.equal(bad.statusCode, 400);
     assert.equal(bad.body.code, 'VALIDATION_FAILED');
+  });
+});
+
+describe('testing a workflow from the editor', () => {
+  const testRoute = handlersFor('post', '/api/user-workflows/_test');
+  const test = (user, body) => drive(testRoute, { user, body });
+
+  it('runs the unsaved draft for the caller, marked as a test, and saves no workflow', async () => {
+    const before = (await drive(route.list, { user: GRACE })).body.items.length;
+    const res = await test(GRACE, { workflow: REPORT, initialData: { topic: 'Mice' } });
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    assert.equal(res.body.workflowId, 'unsaved-draft');
+    const { executionId } = res.body;
+    assert.match(res.headers.location, new RegExp(`/api/workflows/executions/${executionId}$`));
+    const engine = getWorkflowEngineV2();
+    await engine.settled(executionId);
+    const state = await engine.getState(executionId);
+    assert.equal(state.status, 'completed');
+    assert.equal(state.results.report.text, '# Mice');
+    assert.equal(state.data._workflow.test, true);
+    const runs = await getExecutionRegistry().getByUser(GRACE.id, {});
+    assert.equal(runs.find(run => run.executionId === executionId).source, 'test');
+    assert.equal((await drive(route.list, { user: GRACE })).body.items.length, before);
+  });
+
+  it('runs the changed steps of a stored workflow for its editors only', async () => {
+    const mine = await create(ADA);
+    const changed = {
+      ...REPORT,
+      steps: [REPORT.steps[0], { ...REPORT.steps[1], template: 'New: {{topic}}' }]
+    };
+    const body = { workflow: changed, workflowId: mine.id, initialData: { topic: 'x' } };
+    assert.equal((await test(GRACE, body)).statusCode, 404);
+    await share(ADA, mine.id, [{ type: 'user', id: GRACE.id, permission: 'use' }]);
+    assert.equal((await test(GRACE, body)).statusCode, 403);
+    const res = await test(ADA, body);
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    assert.equal(res.body.workflowId, mine.id);
+    const engine = getWorkflowEngineV2();
+    await engine.settled(res.body.executionId);
+    const state = await engine.getState(res.body.executionId);
+    assert.equal(state.results.report.text, 'New: x');
+  });
+
+  it('checks the steps as a save and a run do', async () => {
+    const tool = await test(ADA, { workflow: withJira('jira:delete') });
+    assert.equal(tool.statusCode, 403, JSON.stringify(tool.body));
+    const invalid = await test(ADA, { workflow: { ...REPORT, steps: [] } });
+    assert.equal(invalid.statusCode, 400);
+    assert.equal((await test(ANONYMOUS, { workflow: REPORT })).statusCode, 403);
   });
 });
 

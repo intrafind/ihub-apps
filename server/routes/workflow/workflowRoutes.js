@@ -65,6 +65,7 @@ import { runArtifactScope } from '../../services/workflow/v2/resultArtifacts.js'
 import { ServiceError } from '../../utils/ServiceError.js';
 import { filterByPermissions } from '../../services/workflow/workflowAccess.js';
 import { isAdmin } from '../../utils/authorization.js';
+import { auditAdminRead } from '../../services/run/adminReadAudit.js';
 import {
   assertMayManageContent,
   manageableContent,
@@ -72,7 +73,12 @@ import {
 } from '../../utils/contentAdminScope.js';
 import { grantNewContentToCreator } from '../../services/contentAdminGrant.js';
 import { createExecutionChat } from '../../services/workflow/executionChat.js';
-import { assertProjectInputs } from '../../services/workflow/projectNodes.js';
+import {
+  UNSAVED_WORKFLOW_ID,
+  assertUsableProjectInputs,
+  startTestRun,
+  workflowTestSchema
+} from '../../services/workflow/workflowTestRun.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import { resolveChatStorage } from '../../services/chat/chatPersistence.js';
 import runLog from '../../services/loop/RunLog.js';
@@ -99,6 +105,7 @@ import {
   offsetFromCursor,
   pageOfList
 } from '../../utils/pagination.js';
+import { isPlanWorkflowId } from '../../services/agents/planMode.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import {
   buildLegacyInventory,
@@ -169,10 +176,13 @@ const STREAM_END_EVENTS = Object.freeze({
  *
  * @param {import('express').Request} req
  * @param {string} executionId
+ * @param {Object} [options]
+ * @param {boolean} [options.reads=false] - the route hands out what the run holds: an admin
+ *   who reads another person's run leaves an audit entry
  * @returns {Promise<object>}
  * @throws {ServiceError}
  */
-async function loadOwnedExecution(req, executionId) {
+async function loadOwnedExecution(req, executionId, { reads = false } = {}) {
   const registry = getExecutionRegistry();
   const execution = await registry.get(executionId);
 
@@ -183,6 +193,14 @@ async function loadOwnedExecution(req, executionId) {
   const currentUserId = req.user?.id || req.user?.sub || req.user?.username || 'anonymous';
   if (execution.userId !== currentUserId && !isAdmin(req.user)) {
     throw new ServiceError('FORBIDDEN', 'Insufficient permissions: access execution required');
+  }
+  if (reads && execution.userId !== currentUserId) {
+    await auditAdminRead({
+      user: req.user,
+      resource: 'run',
+      resourceId: executionId,
+      alsoAllowed: async () => execution.triggeredBy?.userId === currentUserId
+    });
   }
 
   return execution;
@@ -963,6 +981,58 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
   /**
    * @swagger
+   * /api/workflows/_test:
+   *   post:
+   *     summary: Start a test run of a workflow as it stands in the editor
+   *     description: |
+   *       For content admins, from the admin workflow editor. Body
+   *       `{ workflow, initialData?, language? }`: a version 2 workflow, saved or not, and
+   *       the values of its Start step. Nothing is saved as a workflow and its triggers are
+   *       ignored. The run is real and acts for the caller; before an Action step calls
+   *       anything that is not a trusted read, the run asks the caller. A `workflow.id` of a
+   *       stored workflow needs the right to change that workflow. A test run is not started
+   *       again after its end (`_restart` answers 400).
+   *     tags: [Workflows]
+   *     responses:
+   *       201:
+   *         description: >-
+   *           The run (`executionId`, `status`, `workflowId`, `startedAt`), with the `Location`
+   *           of the execution. `workflowId` is `unsaved-draft` for a workflow that was never saved.
+   *       400:
+   *         description: The workflow or its input is not valid (VALIDATION_FAILED, WORKFLOW_FORMAT_UNSUPPORTED)
+   *       403:
+   *         description: Content admin access required, or not allowed to change this workflow
+   */
+  app.post(
+    buildServerPath('/api/workflows/_test'),
+    checkWorkflowsFeature,
+    contentAdminAuth,
+    aiAcknowledgementRequired,
+    async (req, res) => {
+      const body = workflowTestSchema.parse(req.body || {});
+      const { triggers: _triggers, ...draft } = body.workflow;
+      const id = typeof draft.id === 'string' && isValidId(draft.id) ? draft.id : null;
+      const stored = id ? await findWorkflowDocument(id) : null;
+      if (stored) assertMayManageContent(req.user, 'workflows', id);
+      const validation = validateWorkflow({ ...draft, id: stored ? id : UNSAVED_WORKFLOW_ID });
+      if (!validation.success) throw invalidWorkflowError(validation);
+      const run = await startTestRun({
+        workflow: validation.data,
+        initialData: body.initialData,
+        language: body.language,
+        user: req.user,
+        engines
+      });
+      logger.info('Workflow test run started', {
+        component: 'WorkflowRoutes',
+        executionId: run.executionId
+      });
+      sendCreated(res, `/api/workflows/executions/${segment(run.executionId)}`, run);
+    }
+  );
+
+  /**
+   * @swagger
    * /api/workflows/{id}/_convert:
    *   post:
    *     summary: Convert a legacy workflow into a draft of steps
@@ -1125,20 +1195,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         }
 
         // A project input must name a project the caller may use (#1036).
-        try {
-          await assertProjectInputs(workflow, initialData, req.user);
-        } catch (error) {
-          if (error?.code === 'PROJECT_NOT_FOUND') {
-            throw new ServiceError('NOT_FOUND', 'Project not found', { cause: error });
-          }
-          if (error?.code === 'INVALID_REF') {
-            throw new ServiceError('BAD_REQUEST', error.message, {
-              details: error.details,
-              cause: error
-            });
-          }
-          throw error;
-        }
+        await assertUsableProjectInputs(workflow, initialData, req.user);
 
         // The legacy engine resumes from the definition stored in the start
         // data; the new engine never reads it (it keeps its own copy).
@@ -1155,13 +1212,15 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         // not get to say which chat its execution belongs to. Nor its id: the
         // server mints it, so a caller cannot take over the id of another run.
         // Nor whether the run writes its own plan (`planned`, `plan`): only a
-        // planned agent's run does, and the server starts those.
+        // planned agent's run does, and the server starts those. Nor whether it
+        // is a test (`test`): only the editor's own route starts one.
         const {
           chat: _chat,
           executionId: _executionId,
           language: _language,
           planned: _planned,
           plan: _plan,
+          test: _test,
           ...requestOptions
         } = options && typeof options === 'object' ? options : {};
         const state = await startWorkflow(
@@ -1179,6 +1238,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
           workflowId: workflow.id,
           workflowName: workflow.name,
           status: state.status,
+          engine: state.engine,
           startedAt: state.createdAt,
           inputPreview: buildInputPreview(initialData),
           models: buildModelsList(workflow)
@@ -1233,7 +1293,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *           type: string
    *     responses:
    *       200:
-   *         description: Execution state
+   *         description: >-
+   *           Execution state. `planned` is true when an agent wrote the steps as its
+   *           plan: `workflowId` then names no stored workflow.
    *       401:
    *         description: Authentication required
    *       404:
@@ -1250,7 +1312,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
 
-      await loadOwnedExecution(req, executionId);
+      await loadOwnedExecution(req, executionId, { reads: true });
 
       const state = await workflowEngine.getState(executionId);
 
@@ -1288,6 +1350,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         workflowName,
         // The engine that runs the execution: 'v2' for a version 2 workflow.
         engine: state.engine === 'v2' ? 'v2' : 'legacy',
+        // An agent wrote its steps as a plan: no stored workflow stands behind it.
+        planned: Boolean(v2Definition?.source?.plan) || isPlanWorkflowId(state.workflowId),
         status: state.status,
         currentNodes: state.currentNodes,
         completedNodes: state.completedNodes,
@@ -1363,7 +1427,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       const { executionId, artifactId } = req.params;
       assertValidId(executionId, 'execution');
       assertValidId(artifactId, 'artifact');
-      await loadOwnedExecution(req, executionId);
+      await loadOwnedExecution(req, executionId, { reads: true });
       const artifact = await getArtifactRepository().get(runArtifactScope(executionId), artifactId);
       if (!artifact) throw new ServiceError('NOT_FOUND', 'File not found');
       const body = artifact.data;
@@ -1433,7 +1497,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       const { executionId, appId } = req.params;
       if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
       assertValidId(appId, 'app');
-      await loadOwnedExecution(req, executionId);
+      await loadOwnedExecution(req, executionId, { reads: true });
 
       // Ids match regardless of case, as `appAccessRequired` matched it.
       const chatApp = findByIdCaseInsensitive(configCache.getApps().data || [], appId);
@@ -1844,7 +1908,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
 
-      await loadOwnedExecution(req, executionId);
+      await loadOwnedExecution(req, executionId, { reads: true });
 
       const state = await workflowEngine.getState(executionId);
 
@@ -1953,7 +2017,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
     async (req, res) => {
       const { executionId } = req.params;
 
-      await loadOwnedExecution(req, executionId);
+      await loadOwnedExecution(req, executionId, { reads: true });
 
       // The execution may run on another cluster worker; watching relays its
       // events here.

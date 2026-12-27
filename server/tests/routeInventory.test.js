@@ -287,6 +287,7 @@ describe('route inventory: the probed rows are true', () => {
             .replace(':runId', run.runId)
             .replace(':interactionId', interactionId)
             .replace(':id', messageId)
+            .replace(':stepId', 'start')
             .replace(':revision', '1');
           assert.equal(url.includes(':'), false, `${row.route}: a parameter has no value`);
           const res = await h.send(method.toLowerCase(), url, as, entry.probe.body);

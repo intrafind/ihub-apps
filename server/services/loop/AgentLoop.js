@@ -36,6 +36,7 @@ import { addUsage, normalizeUsage } from './llmUsage.js';
 import { repairToolArguments, applyParameterDefaults, matchTool } from './toolArgs.js';
 import { classifyToolResult } from './toolClassify.js';
 import { isCitationProducing } from '../tools/toolCategory.js';
+import { auditAgentToolCall, isTimeout } from '../run/runAudit.js';
 import { activityOriginOf, startedDisplayOf } from '../../utils/toolDisplay.js';
 import { extractToolOutcome, extractToolSources, finalizeSourceFrame } from '../sources/index.js';
 import { runToolCallScope } from '../sources/toolCallScope.js';
@@ -120,6 +121,7 @@ import { endedChildOf, startedChildOf } from '../delegation/childRows.js';
 import { toolPolicySeam } from './seams/toolPolicySeam.js';
 import { toolGuardrailSeam } from '../guardrails/toolGuardrailSeam.js';
 import { mergeMarks } from '../../../shared/guardrails/kinds.js';
+import { watchForCircles } from '../agents/circleWatch.js';
 
 const COMPONENT = 'AgentLoop';
 const PREVIEW_CHARS = 1024;
@@ -210,6 +212,25 @@ function seamsMayTakeOver(seams, ctx, item) {
       return true;
     }
   });
+}
+
+/** What the record of an agent's changes says of a call a seam took over. */
+function takenOverChange(handled, info) {
+  if (handled.terminate?.finishReason === 'approval') return { result: 'held' };
+  if (handled.execution === 'passthrough' && !handled.refusal) {
+    return {
+      result: handled.terminate?.status === 'error' ? 'failed' : 'succeeded',
+      allowedBy: info.allowedBy ?? 'not_needed'
+    };
+  }
+  return { result: 'refused' };
+}
+
+/** What it says of a call that returned: a refusal by the tool runner never ran. */
+function endedChange(failure, failed, { allowedBy }) {
+  if (failure?.name === 'ToolCallRefusedError') return { result: 'refused', allowedBy: null };
+  if (isTimeout(failure)) return { result: 'unknown', allowedBy };
+  return { result: failed ? 'failed' : 'succeeded', allowedBy };
 }
 
 /**
@@ -499,6 +520,10 @@ export class AgentLoop {
     // Whether the loop forces the final answer (a limit was reached): a seam's
     // `preStep` adds no instruction to go on then (`agents/todoList.js`).
     Object.defineProperty(ctx, 'forceFinish', { get: () => forceFinish });
+    // For a seam that makes a model call of its own (`agents/endQuestion.js`): whether the run's
+    // token budget is used up, and the model that answers now (another one after a failover).
+    Object.defineProperty(ctx, 'tokensUsedUp', { get: tokensUsedUp });
+    Object.defineProperty(ctx, 'answeringModel', { get: () => request.failover?.current || model });
     /** The token budget is used up: the next call is the last, without tools. */
     const closeTokenBudget = step => {
       forceFinish = true;
@@ -1605,13 +1630,26 @@ export class AgentLoop {
       callId: item?.call?.id,
       origin: activityOriginOf(item?.toolDef)
     });
+    // What came of the call, filled in as it goes, for the record of what an
+    // agent changed.
+    const change = { result: null, allowedBy: null };
     try {
-      return await span.run(() => this._executeOneTraced(ctx, item, opts, span));
+      return await span.run(() => this._executeOneTraced(ctx, item, opts, span, change));
     } catch (error) {
       span.fail(error);
       throw error;
     } finally {
       span.end();
+      if (change.result) {
+        auditAgentToolCall({
+          run: ctx.meta?.run ?? null,
+          refs: ctx.refs,
+          runId: ctx.runId,
+          toolDef: item.toolDef,
+          toolId,
+          ...change
+        });
+      }
     }
   }
 
@@ -1624,7 +1662,8 @@ export class AgentLoop {
     ctx,
     item,
     { seams, iteration, groupIndex, groupSize = 1, toolExecution, resumed = false },
-    span
+    span,
+    change
   ) {
     const { call, toolDef, argsRepaired, position } = item;
     // A guardrail may put placeholders into the arguments (`preTool`): the
@@ -1691,6 +1730,7 @@ export class AgentLoop {
     args = info.args;
     const masked = info.argsMasked === true ? { argsMasked: true } : {};
     if (handled) {
+      if (toolDef) Object.assign(change, takenOverChange(handled, info));
       const handledCallId = call.id || `${call.index}`;
       this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_CALL, {
         step: iteration,
@@ -1857,6 +1897,8 @@ export class AgentLoop {
           // The call is about to run; for a call that may change something,
           // the ledger holds it.
           killPoint('after-tool-start');
+          // Until it returns, nobody knows whether it took effect.
+          Object.assign(change, { result: 'unknown', allowedBy: info.allowedBy ?? 'not_needed' });
           rawResult = await raceAbort(
             () =>
               runToolCallScope(
@@ -1950,6 +1992,14 @@ export class AgentLoop {
     const callFailed =
       !!failure || classifyToolResult(message).failed || isFailedResult(message.content);
     if (callFailed && call.id) ctx.compaction?.failedCallIds.add(call.id);
+    if (change.result) Object.assign(change, endedChange(failure, callFailed, change));
+    watchForCircles(ctx, {
+      toolId,
+      args,
+      result: message.content,
+      round: iteration,
+      acted: !callFailed && !gathers(toolDef)
+    });
     const bound = await this._boundToolMessage(ctx, message, { call, toolId, iteration });
     const outcome = {
       rawResult,
@@ -2052,7 +2102,12 @@ export class AgentLoop {
     // The circuit breaker runs after the batch, in the model's call order
     // (`_applyCircuitBreaker`), so whether a tool is disabled does not depend
     // on which call of a batch finishes first.
-    return { position, messages, terminate: null, breaker: { toolId, toolDef, verdict } };
+    return {
+      position,
+      messages,
+      terminate: outcome.terminate || null,
+      breaker: { toolId, toolDef, verdict }
+    };
   }
 
   /**

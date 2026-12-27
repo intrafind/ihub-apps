@@ -317,6 +317,17 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'redaction',
+    name: { en: 'Redaction', de: 'Schwärzen' },
+    description: {
+      en: 'Apps that find personal data in a document, let the user review it and return the document redacted',
+      de: 'Apps, die personenbezogene Daten in einem Dokument finden, sie prüfen lassen und das Dokument geschwärzt zurückgeben'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'voiceMode',
     name: { en: 'Voice Mode', de: 'Sprachmodus' },
     description: {
@@ -409,6 +420,20 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'documentTranslation',
+    name: {
+      en: 'Document translation',
+      de: 'Dokumente übersetzen'
+    },
+    description: {
+      en: 'People can translate whole PowerPoint files with a model of this installation and get the file back with its design. Turns on apps of the type "Translate documents" and the skill "translate-document" for chats and agents. Files are kept for a limited time (Admin → Limits & retention)',
+      de: 'Ganze PowerPoint-Dateien mit einem Modell dieser Installation übersetzen und die Datei mit ihrer Gestaltung zurückbekommen. Schaltet Apps vom Typ „Dokumente übersetzen“ und den Skill „translate-document“ für Chats und Agenten ein. Die Dateien werden begrenzte Zeit aufbewahrt (Admin → Limits & Aufbewahrung)'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'pptxScripts',
     name: {
       en: 'Presentations from scripts',
@@ -448,6 +473,21 @@ export const featureRegistry = [
     description: {
       en: 'A bell in the sidebar lists what happened while a person was away: scheduled tasks and workflows that finished or failed, chats that answered, messages from tasks, chats shared with them and changes to their projects. Each person marks them as read on every device; opening the chat or result marks it too. Admins can publish announcements',
       de: 'Eine Glocke in der Seitenleiste listet, was passiert ist, während eine Person nicht da war: geplante Aufgaben und Workflows, die fertig oder fehlgeschlagen sind, Chats, die geantwortet haben, Nachrichten von Aufgaben, mit ihr geteilte Chats und Änderungen an ihren Projekten. Jede Person markiert sie auf allen Geräten als gelesen; das Öffnen des Chats oder Ergebnisses tut das auch. Admins können Ankündigungen veröffentlichen'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
+    // The model of the browser check (#4437, `services/guardrails/browserModel.js`).
+    id: 'guardrailBrowserModel',
+    name: {
+      en: 'Find names in the browser',
+      de: 'Namen im Browser finden'
+    },
+    description: {
+      en: 'Guardrails can find names and addresses while a message is typed, with a small entity model that runs in the browser. Nothing is sent for this check. Needs an entity model offered to browsers (Admin → Models) and a guardrail that uses it. Each browser downloads about 11 MB once',
+      de: 'Guardrails können Namen und Adressen schon beim Tippen finden, mit einem kleinen Entitätenmodell, das im Browser läuft. Für diese Prüfung wird nichts gesendet. Benötigt ein Entitätenmodell, das Browsern angeboten wird (Admin → Modelle), und eine Guardrail, die es nutzt. Jeder Browser lädt einmalig etwa 11 MB herunter'
     },
     category: 'preview',
     default: false,

@@ -34,6 +34,37 @@ function nameList(language, guardrails) {
  */
 function blockedLine(t, language, notice) {
   const names = nameList(language, notice.guardrails);
+  // A model check (#4435) read the message beside the answer, or the answer
+  // itself: what it named are the admin's categories.
+  if (notice.checkedBy === 'modelCheck') {
+    const categories = Array.isArray(notice.categories) ? notice.categories.join(', ') : '';
+    const options = {
+      names,
+      categories,
+      count: notice.guardrails?.length || 1,
+      interpolation: { escapeValue: false }
+    };
+    if (notice.stage === 'input') {
+      return categories
+        ? t(
+            'guardrails.notice.modelCheckMessage',
+            'Answer stopped: a safety check of {{names}} flagged the message ({{categories}}).',
+            options
+          )
+        : t(
+            'guardrails.notice.modelCheckMessagePlain',
+            'Answer stopped by a safety check of your organization.',
+            options
+          );
+    }
+    return categories
+      ? t(
+          'guardrails.notice.modelCheckAnswer',
+          'Withdrawn: a safety check of {{names}} flagged the answer ({{categories}}).',
+          options
+        )
+      : t('guardrails.notice.withdrawn', 'Withdrawn by a content rule of your organization');
+  }
   const found = foundList(t, language, notice.kinds);
   const input = notice.stage === 'input';
   if (names && found) {
@@ -88,12 +119,24 @@ const KIND_NAMES = {
   iban: 'IBANs',
   creditCard: 'credit card numbers',
   deTaxId: 'German tax IDs',
+  deSocialSecurity: 'German social security numbers',
+  deHealthInsurance: 'German health insurance numbers',
+  deVatId: 'German VAT IDs',
+  deIdCard: 'German ID card and passport numbers',
+  deTaxNumber: 'German tax numbers',
+  deLicensePlate: 'German number plates',
+  deCommercialRegister: 'commercial register numbers',
+  dePostalCode: 'German postal codes',
+  ipAddress: 'IP addresses',
+  macAddress: 'MAC addresses',
+  cryptoWallet: 'Bitcoin addresses',
   providerKey: 'API keys',
   privateKey: 'private keys',
   secret: 'keys or passwords of this installation',
   word: 'listed words',
   custom: 'values that match a rule',
-  flagged: 'passages your check service flagged'
+  flagged: 'passages your check service flagged',
+  unreadable: 'images it could not read'
 };
 
 /**

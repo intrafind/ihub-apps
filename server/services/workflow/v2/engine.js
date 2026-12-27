@@ -49,6 +49,7 @@
  *
  * @module services/workflow/v2/engine
  */
+import { auditAgentToolCall } from '../../run/runAudit.js';
 import { v4 as uuidv4 } from 'uuid';
 import { RUN_LOG_EVENTS } from '../../../../shared/runEvents.js';
 import { actionTracker } from '../../../actionTracker.js';
@@ -56,11 +57,15 @@ import logger from '../../../utils/logger.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import { killPoint } from '../../../utils/killPoint.js';
 import { workflowFormatProblem } from '../../../validators/workflowConfigSchema.js';
+import { runAgentIdOf } from '../../agents/runAgentRef.js';
 import { planApprovalStopOf } from '../../agents/planMode.js';
 import runLog from '../../loop/RunLog.js';
 import { isAnonymousUser } from '../../loop/runIdentity.js';
+import { installedIntegrationById } from '../../integrations/installedRefs.js';
+import { localized } from '../../integrations/definitions/installedValues.js';
 import { principalTypeOf } from '../../run/principalTypes.js';
 import { releasesRun } from '../../run/jobs/abortCodes.js';
+import { personPrincipalRefOf } from '../../run/jobs/JobStore.js';
 import { WORKFLOW_JOB_KIND, WORKFLOW_SOURCE } from '../../run/jobs/recipes.js';
 import { resetStream } from '../../loop/RunStream.js';
 import { notifyWorkflowEnded } from '../../notifications/producers.js';
@@ -87,7 +92,7 @@ import { BUILT_IN_ACTIONS } from './steps/ActionStep.js';
 import { resolveReference } from './references.js';
 import { chatRootOf } from './chatContext.js';
 import { evaluateCondition } from './conditions.js';
-import { answerOf, raiseQuestion, waitingQuestionsOf } from './questions.js';
+import { answerOf, outputOfAnswer, raiseQuestion, waitingQuestionsOf } from './questions.js';
 import {
   ITEM_PARKED,
   LOOP_GATE,
@@ -113,6 +118,8 @@ import { executorFor as defaultExecutorFor } from './steps/executors.js';
 import { isReadOnlyKind } from './steps/index.js';
 import { MAX_FOR_EACH_PARALLEL } from '../../../validators/workflowStepSchemaV2.js';
 import { resolveInputSources } from './inputSources.js';
+import { keepInputOriginals, withStepFiles } from './runFiles.js';
+import { workflowUsesSkills } from '../../../../shared/workflowFiles.js';
 import { removeRunResults, storeRunResults } from './resultArtifacts.js';
 import { getArtifactRepository } from '../../artifacts/ArtifactRepository.js';
 
@@ -158,6 +165,19 @@ export function isV2Workflow(workflow) {
  */
 export function isV2State(state) {
   return state?.engine === ENGINE_V2;
+}
+
+/**
+ * Whether an execution is a test run: started from the workflow editor on the
+ * workflow as it stands there, saved or not. An Action step of a test run asks
+ * before it calls anything that is not a trusted read, a For each keeps what
+ * each item read and returned, and a test that ended is not started again.
+ *
+ * @param {Object} state - The stored execution state.
+ * @returns {boolean}
+ */
+export function isTestRun(state) {
+  return state?.data?._workflow?.test === true;
 }
 
 /** An error with a code, as the routes map them. */
@@ -250,7 +270,7 @@ function initialStepsOf(definition) {
  * Start step's output), the outputs of the finished steps and the chat the
  * run started from.
  */
-function scopeOf(definition, state, steps = state?.steps) {
+export function scopeOf(definition, state, steps = state?.steps) {
   const outputs = {};
   for (const [id, entry] of Object.entries(steps || {})) {
     if (entry?.status === STEP_STATUS.COMPLETED) outputs[id] = { output: entry.output ?? null };
@@ -313,6 +333,22 @@ function scopeOfItem(loop, index) {
   });
 }
 
+/**
+ * What the author wrote for the run page to show while a step runs (its
+ * `progress`), or nothing: there is none, or its condition does not hold.
+ *
+ * @param {Object} step
+ * @param {Object} scope - What the step reads.
+ * @returns {{note?: string}} Part of the step's entry.
+ */
+export function noteOf({ progress }, scope) {
+  if (typeof progress === 'string') return { note: progress };
+  if (!progress?.message) return {};
+  return !progress.when || evaluateCondition(progress.when, scope)
+    ? { note: progress.message }
+    : {};
+}
+
 /** What a For each says while it runs, in the run's language. */
 const LOOP_MESSAGES = Object.freeze({
   en: {
@@ -351,12 +387,15 @@ export function runsAsJob(user) {
  *
  * @param {Object} definition
  * @param {Object<string, Object>} steps
- * @returns {{steps: Object<string, Object>, unknown: Object[]}} `unknown`: the needs, ids only
+ * @returns {{steps: Object<string, Object>, unknown: Object[], cutOff: Array<Object|null>}}
+ *   `unknown`: the needs, ids only; `cutOff`: the step of each need, null for one the
+ *   definition does not have
  */
 export function recoverSteps(definition, steps) {
   const byId = new Map((definition?.steps || []).map(step => [step.id, step]));
   const out = {};
   const unknown = [];
+  const cutOff = [];
   for (const [id, entry] of Object.entries(steps || {})) {
     if (entry?.status !== STEP_STATUS.RUNNING) {
       out[id] = entry;
@@ -376,6 +415,7 @@ export function recoverSteps(definition, steps) {
           toolId: stepToolIdOf(kinds.get(need.stepId) || { kind: need.kind }),
           action: id
         });
+        cutOff.push(kinds.get(need.stepId) || null);
       }
       continue;
     }
@@ -393,8 +433,25 @@ export function recoverSteps(definition, steps) {
       toolId: stepToolIdOf(step || { kind: 'unknown' }),
       action: id
     });
+    cutOff.push(step || null);
   }
-  return { steps: out, unknown };
+  return { steps: out, unknown, cutOff };
+}
+
+/**
+ * The tool an Action step calls, as far as its definition names it, for the
+ * record of a step a stopped server cut off. Null for a step of another kind.
+ */
+function toolOfActionStep(step) {
+  const [, instanceId, action] = /^([^:.]+)[:.](.+)$/.exec(step?.action || '') || [];
+  if (step?.kind !== 'action' || !action) return null;
+  // The one action that belongs to no installation, and only reads.
+  if (step.action === 'memory.read-section') return { id: step.action, sideEffect: 'read' };
+  const instanceLabel = localized(installedIntegrationById(instanceId)?.label) || instanceId;
+  return {
+    id: `${instanceId}__${action}`,
+    _integration: { instanceId, instanceLabel, action, actionTitle: action }
+  };
 }
 
 /** Whether a value is the artifact of a Write result step. */
@@ -435,7 +492,7 @@ export function answeredEntry(waiting, answer, interactionId, completedAt) {
   }
   return {
     status: STEP_STATUS.COMPLETED,
-    output: { answer },
+    output: outputOfAnswer(answer),
     startedAt: waiting?.startedAt,
     completedAt
   };
@@ -457,6 +514,11 @@ export function answerOfResults(results) {
     return isArtifact(value) ? value.text : (value ?? null);
   }
   return results;
+}
+
+/** The results the workflow names itself, without the files added to them. */
+function namedResults(results, named) {
+  return Object.fromEntries(Object.keys(named).map(name => [name, results[name]]));
 }
 
 /** Raised inside a loop whose holder lost its job: the loop stops and writes nothing more. */
@@ -616,6 +678,8 @@ export class WorkflowEngineV2 {
    *   definition is not locked. The server sets it, never a caller's data.
    * @param {Object} [options.plan] - The plan context of a planned agent run
    *   (`agents/planMode.js`), kept with the definition.
+   * @param {boolean} [options.test] - A test run from the workflow editor
+   *   ({@link isTestRun}). The server sets it, never a caller's data.
    * @returns {Promise<Object>} The started state.
    */
   async start(workflow, initialData = {}, options = {}) {
@@ -657,8 +721,15 @@ export class WorkflowEngineV2 {
     // Files from a storage, a project or iFinder are read now, with the rights
     // of the person who starts the run, and kept: a resumed run reads them again
     // from its start data, never from their source.
-    const data = await resolveInputSources(workflow, given, options.user, {
+    const sourced = await resolveInputSources(workflow, given, options.user, {
       signal: options.signal
+    });
+    const data = await keepInputOriginals({
+      workflow,
+      data: sourced,
+      executionId,
+      chatId: options.chat?.chatId || null,
+      store: this._artifactStore()
     });
     // What the run reads of the chat it started from: read by the caller with
     // the rights of the person who starts it, and kept for a resumed run.
@@ -694,7 +765,8 @@ export class WorkflowEngineV2 {
           name: workflow.name ?? null,
           startedBy,
           startedAt,
-          actor: actorSnapshot(options.user)
+          actor: actorSnapshot(options.user),
+          ...(options.test === true ? { test: true } : {})
         }
       },
       currentNodes: []
@@ -709,6 +781,7 @@ export class WorkflowEngineV2 {
       definitionRevision: record.revision,
       steps,
       results: null,
+      ...(workflowUsesSkills(workflow) ? { keepsFiles: true } : {}),
       // Restarts and takeovers go through the run executor (`jobHost.js`).
       job: asJob
     });
@@ -730,7 +803,9 @@ export class WorkflowEngineV2 {
     });
 
     if (asJob) {
-      state = await this._submitJob(executionId, options.user, state);
+      state = await this._submitJob(executionId, options.user, state, {
+        agentId: runAgentIdOf({ appId: data._appId })
+      });
     } else {
       this._actFor(executionId, options.user);
       void this._schedule(executionId);
@@ -744,7 +819,7 @@ export class WorkflowEngineV2 {
    * refusal's code; any other failure runs it in this process instead.
    * @private
    */
-  async _submitJob(executionId, user, state) {
+  async _submitJob(executionId, user, state, { agentId = null } = {}) {
     const executor = await this.jobs();
     try {
       await executor.submit({
@@ -754,6 +829,7 @@ export class WorkflowEngineV2 {
         recipe: { source: WORKFLOW_SOURCE, executionId },
         principalRef: personPrincipalRefOf(user),
         principal: user,
+        agentId,
         pool: 'interactive',
         resumable: true
       });
@@ -1013,6 +1089,12 @@ export class WorkflowEngineV2 {
       throw codedError(
         'INVALID_STATE_FOR_RESUME',
         `Cannot resume execution with status '${state.status}'. Only cancelled or failed executions can be resumed.`
+      );
+    }
+    if (isTestRun(state)) {
+      throw codedError(
+        'INVALID_STATE_FOR_RESUME',
+        'A test run is not started again. Start a new test from the workflow editor.'
       );
     }
     if (USER_STOPS.has(state.cancelReason)) {
@@ -1502,11 +1584,13 @@ export class WorkflowEngineV2 {
     }
     if (recoverSteps(record.definition, current).unknown.length === 0) return false;
     let unknown = [];
+    let cutOff = [];
     const written = await this.stepStates.changeLatest(
       executionId,
       steps => {
         const recovered = recoverSteps(record.definition, steps);
         unknown = recovered.unknown;
+        cutOff = recovered.cutOff;
         return recovered.steps;
       },
       { fallback: state.steps || {}, ownerId: ownerOf(state) }
@@ -1516,6 +1600,7 @@ export class WorkflowEngineV2 {
     if (reopen) await this._reopenLedgerRun(executionId, null);
     const ctx = this._contextOf(executionId, { epoch: latest?.epoch ?? 0 });
     ctx.steps = written.steps;
+    this._auditUnknown(ctx, state, unknown, cutOff);
     await this._needsAttention(ctx, await this.stateManager.get(executionId), unknown);
     return true;
   }
@@ -1546,9 +1631,10 @@ export class WorkflowEngineV2 {
       await this._fail(ctx, state, null, error);
       return outcomeOfState(await this.stateManager.get(ctx.executionId));
     }
-    const { steps, unknown } = recoverSteps(record.definition, ctx.steps);
+    const { steps, unknown, cutOff } = recoverSteps(record.definition, ctx.steps);
     await this._saveSteps(ctx, steps, { currentNodes: [] });
     if (unknown.length === 0) return null;
+    this._auditUnknown(ctx, state, unknown, cutOff);
     await this._needsAttention(ctx, await this.stateManager.get(ctx.executionId), unknown);
     return outcomeOfState(await this.stateManager.get(ctx.executionId));
   }
@@ -1753,7 +1839,11 @@ export class WorkflowEngineV2 {
     const startedAt = new Date().toISOString();
     // The answer of the approval the step waited for, when it asked for one.
     const approval = ctx.steps?.[step.id]?.approval ?? null;
-    const entry = { status: STEP_STATUS.RUNNING, startedAt };
+    const entry = {
+      status: STEP_STATUS.RUNNING,
+      startedAt,
+      ...noteOf(step, scopeOf(record.definition, state, ctx.steps))
+    };
     let callId = null;
     if (!readOnly) {
       const attempt = (ctx.steps?.[step.id]?.attempt || 0) + 1;
@@ -1815,6 +1905,7 @@ export class WorkflowEngineV2 {
         // does so with this person's rights, never more. None for a run whose
         // person this process does not know (one it picked up in process).
         user: ctx.principal ?? this.principals.get(executionId) ?? null,
+        ...(isTestRun(state) ? { test: true } : {}),
         activity: note => this._stepActivity(executionId, step, title, note),
         ...(approval ? { approval } : {}),
         ...(callId ? { callId } : {}),
@@ -1978,12 +2069,14 @@ export class WorkflowEngineV2 {
       language,
       coverage
     };
+    const note = noteOf(step, scope);
     const entryNow = (status = STEP_STATUS.RUNNING) => ({
       status,
       startedAt,
       total: listing.total,
       ...(listing.cut > 0 ? { cut: listing.cut } : {}),
       ...(coverage ? { loopApproval: coverage } : {}),
+      ...note,
       items: entries
     });
     // Items save one after another: each save writes the whole entry as it
@@ -2090,6 +2183,9 @@ export class WorkflowEngineV2 {
       {
         ...ctx.steps,
         [step.id]: {
+          // A test run keeps what each item read and returned, so the person
+          // who tests the workflow can look at every item afterwards.
+          ...(isTestRun(state) ? structuredClone(entryNow()) : {}),
           status: STEP_STATUS.COMPLETED,
           output,
           startedAt,
@@ -2373,6 +2469,7 @@ export class WorkflowEngineV2 {
         )
       };
     }
+    const state = await this.stateManager.get(executionId);
     const startedAt = new Date().toISOString();
     const before = entries[key].steps[bodyStep.id];
     let approval = before?.approval ?? null;
@@ -2423,7 +2520,7 @@ export class WorkflowEngineV2 {
     try {
       result = await executor({
         step: bodyStep,
-        startData: startDataOf(await this.stateManager.get(executionId)),
+        startData: startDataOf(state),
         scope: scopeOfItem(loop, index),
         definition: record.definition,
         // The item the step runs for: a model step names its segment after it.
@@ -2431,6 +2528,7 @@ export class WorkflowEngineV2 {
         executionId,
         language,
         user: ctx.principal ?? this.principals.get(executionId) ?? null,
+        ...(isTestRun(state) ? { test: true } : {}),
         activity: () => {},
         ...(approval ? { approval } : {}),
         ...(callId ? { callId } : {}),
@@ -2728,6 +2826,30 @@ export class WorkflowEngineV2 {
   }
 
   /**
+   * The steps a stopped server left without an outcome, in the record of what
+   * an agent changed: whether they took effect is not known.
+   * @private
+   */
+  _auditUnknown(ctx, state, needs, cutOff) {
+    const { executionId } = ctx;
+    // A process that did not start the run knows only who did, by id.
+    const startedBy = ownerOf(state);
+    const principal =
+      ctx.principal ?? this.principals.get(executionId) ?? (startedBy ? { id: startedBy } : null);
+    for (const [index, { toolId }] of needs.entries()) {
+      const toolDef = toolOfActionStep(cutOff[index]);
+      auditAgentToolCall({
+        run: principal ? { principal } : null,
+        refs: { chatId: `workflow:${executionId}` },
+        runId: executionId,
+        toolDef,
+        toolId: toolDef?.id ?? toolId,
+        result: 'unknown'
+      });
+    }
+  }
+
+  /**
    * A step that may have changed something was in flight when its server
    * stopped: the run ends as "needs attention". Nothing is repeated; the
    * owner chooses on the run's card.
@@ -2791,7 +2913,11 @@ export class WorkflowEngineV2 {
     // The files the run produced are kept as its artifacts before its end is
     // written, so the end names them.
     const store = this._artifactStore();
-    const files = await storeRunResults({ executionId, results: resolved, store });
+    const files = await storeRunResults({
+      executionId,
+      results: withStepFiles(resolved, ctx.steps),
+      store
+    });
     const { results } = files;
     // Checked with no await before the write: a cancel that came meanwhile
     // keeps its end, and the files stored for this end go.
@@ -2826,7 +2952,8 @@ export class WorkflowEngineV2 {
       status: WorkflowStatus.COMPLETED,
       // In the shape callers read an answer from (`shared/workflowChatOutput.js`):
       // the chat, the API, MCP and A2A get the answer; `results` keeps each by name.
-      output: { output: answerOfResults(results), results }
+      // The files its steps made go along in `results`, they are not the answer.
+      output: { output: answerOfResults(namedResults(results, resolved)), results }
     });
     notifyRunEnded(state, executionId, false);
 
@@ -3260,6 +3387,8 @@ function hasUnknownStep(steps) {
 
 /** Tell the person who started a run that it ended (the notification center); not awaited. */
 function notifyRunEnded(state, executionId, failed, completedAt = new Date().toISOString()) {
+  // The person who tests a workflow has its editor open and sees the end there.
+  if (isTestRun(state)) return;
   void notifyWorkflowEnded({
     ownerId: ownerOf(state),
     executionId,
@@ -3274,18 +3403,6 @@ function notifyRunEnded(state, executionId, failed, completedAt = new Date().toI
 function ownerOf(state) {
   const startedBy = state?.data?._workflow?.startedBy;
   return startedBy && startedBy !== 'anonymous' ? String(startedBy) : null;
-}
-
-/** The principal reference a person's workflow job is claimed as (no name, no email). */
-function personPrincipalRefOf(user, now = Date.now()) {
-  return {
-    type: 'user',
-    id: String(user.id),
-    authMode: user.authMode || null,
-    provider: user.provider || null,
-    groups: Array.isArray(user.groups) ? user.groups.map(String) : [],
-    capturedAt: new Date(now).toISOString()
-  };
 }
 
 let instance = null;

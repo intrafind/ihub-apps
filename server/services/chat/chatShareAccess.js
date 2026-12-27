@@ -20,12 +20,14 @@
  *
  * The owner may always open their own link, in every mode — it is how they
  * check what they are about to send — and an admin may read it the way they
- * may read every chat. Neither of those opens counts as a view.
+ * may read every chat, which leaves an audit entry when the link names other
+ * people only. Neither of those opens counts as a view.
  *
  * @module services/chat/chatShareAccess
  */
 import { isAnonymousUser, resolvePrincipal } from '../loop/runIdentity.js';
 import { isAdmin } from '../../utils/authorization.js';
+import { auditAdminRead } from '../run/adminReadAudit.js';
 import { isShareActive, isWithinArtifactGrace } from './chatSharing.js';
 
 /**
@@ -69,6 +71,9 @@ export async function authorizeShareView(
     // delegated principal, and `enhanceUserWithPermissions` denies it admin
     // rights everywhere else.
     if (isAdmin(user)) {
+      if (share.mode === 'users' && !recipientsOf(share).includes(viewerId)) {
+        await auditAdminRead({ user, resource: 'chat', resourceId: share.chatId });
+      }
       return { ok: true, viewerId, counts: false, viaOwner: false, viaAdmin: true };
     }
   }
@@ -81,13 +86,17 @@ export async function authorizeShareView(
       return { ok: true, viewerId, counts: true, viaOwner: false, viaAdmin: false };
     case 'users': {
       if (anonymous) return { ok: false, status: 401 };
-      const recipients = Array.isArray(share.recipients) ? share.recipients : [];
-      if (!recipients.includes(viewerId)) return { ok: false, status: 404 };
+      if (!recipientsOf(share).includes(viewerId)) return { ok: false, status: 404 };
       return { ok: true, viewerId, counts: true, viaOwner: false, viaAdmin: false };
     }
     default:
       return { ok: false, status: 404 };
   }
+}
+
+/** The people a `users` share names. */
+function recipientsOf(share) {
+  return Array.isArray(share.recipients) ? share.recipients : [];
 }
 
 export default authorizeShareView;

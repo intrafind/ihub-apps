@@ -52,6 +52,19 @@ function lastUserText(body) {
 }
 
 /**
+ * A plan's step that calls the diagram tool once and then answers, held until
+ * the release of `hangKey` when there is one. The request also carries the
+ * earlier steps, so the turn is read from it and not from its place in the list.
+ */
+function planStepDraw(extra) {
+  const turn = body =>
+    body.messages.at(-1)?.role === 'tool'
+      ? say('The flow is drawn: order placed, payment, shipping, delivered.', extra)
+      : callTools({ name: 'e2e-diagrams__draw_flow' });
+  return Array.from({ length: 6 }, () => turn);
+}
+
+/**
  * The first turn of `hold-then-call`, read from the user message
  * `e2e-script:hold-then-call hold=<key> tool=<name> args=<json>`: one call of the
  * tool `<name>` with the JSON object `<json>` (to the end of the message), sent only
@@ -129,6 +142,47 @@ export function callAgain(body) {
  * message as the model got it.
  */
 export const SCRIPTS_THROUGH_STEERS = new Set(['steer-two-steps']);
+
+/**
+ * The second plan of `agent-plan`. The text before the first plan is a stored
+ * answer of its own, so the request after "Request changes" holds two assistant
+ * messages: this is the turn at 1 and at 2.
+ */
+const CHANGED_PLAN = say('I mark the waiting tickets in a step of their own.\n\n', {
+  toolCalls: [
+    {
+      name: 'plan_set',
+      args: {
+        doneCriteria: [
+          'Every open ticket of the week is in the summary',
+          'The tickets that wait for us are marked'
+        ],
+        steps: [
+          {
+            id: 'read',
+            title: 'Read the open tickets of this week',
+            kind: 'agent',
+            instructions: 'List the open support tickets of this week with customer and state.'
+          },
+          {
+            id: 'waiting',
+            title: 'Mark the tickets that wait for us',
+            kind: 'agent',
+            instructions: 'Name the tickets that have waited longest for an answer from us.',
+            uses: ['read']
+          },
+          {
+            id: 'write',
+            title: 'Write the summary by customer',
+            kind: 'agent',
+            instructions: 'Group the tickets by customer and mark the ones that wait for us.',
+            uses: ['read', 'waiting']
+          }
+        ]
+      }
+    }
+  ]
+});
 
 /** @type {Record<string, Array<Object|Function>>} */
 export const E2E_SCRIPTS = {
@@ -316,7 +370,8 @@ export const E2E_SCRIPTS = {
     body => say(`The budget for Contoso is 40,000 euros [1](${earlierChatOf(body)?.link}).`)
   ],
   // tests/walkthrough/agent-plan.walkthrough.js: an agent in planned mode
-  // writes its plan, which waits for the owner's approval.
+  // writes its plan, which waits for the owner's approval. Asked for changes,
+  // it writes a second one.
   'agent-plan': [
     say('I have what I need and write the plan.\n\n', {
       toolCalls: [
@@ -345,8 +400,51 @@ export const E2E_SCRIPTS = {
           }
         }
       ]
+    }),
+    CHANGED_PLAN,
+    CHANGED_PLAN
+  ],
+  // tests/walkthrough/agent-plan-activity.walkthrough.js: the agent looks into
+  // earlier chats, then runs a plan whose steps use a connected system.
+  'agent-plan-activity': [
+    callTools({ name: 'search_chats', args: { query: 'order process' } }),
+    say('I write the plan.\n\n', {
+      toolCalls: [
+        {
+          name: 'plan_set',
+          args: {
+            doneCriteria: ['The order process is drawn and described'],
+            steps: [
+              {
+                id: 'today',
+                title: 'Draw the order process of today',
+                kind: 'agent',
+                instructions: 'Draw the order process as it is. e2e-script:plan-step-draw',
+                tools: ['e2e-diagrams:draw_flow']
+              },
+              {
+                id: 'next',
+                title: 'Draw the new order process',
+                kind: 'agent',
+                instructions: 'Draw the order process as planned. e2e-script:plan-step-draw-held',
+                tools: ['e2e-diagrams:draw_flow'],
+                uses: ['today']
+              },
+              {
+                id: 'write',
+                title: 'Describe what changes',
+                kind: 'agent',
+                instructions: 'Say what changes for the customer.',
+                uses: ['today', 'next']
+              }
+            ]
+          }
+        }
+      ]
     })
   ],
+  'plan-step-draw': planStepDraw({}),
+  'plan-step-draw-held': planStepDraw({ hangKey: 'plan-step-draw' }),
   // tests/walkthrough/agent-plan-loop.walkthrough.js: a plan with a question, a
   // branch on its answer and a loop over the list an earlier step returns.
   'agent-plan-loop': [

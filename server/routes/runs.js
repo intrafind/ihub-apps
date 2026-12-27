@@ -60,6 +60,7 @@ import { cancelSteer } from '../services/loop/steering.js';
 import { journalNotKept, sendSteer } from '../services/loop/steerMessage.js';
 import { jobRunState, readRunJob, runStateOf } from '../services/run/runState.js';
 import { authorizeChat } from '../services/chat/chatAccess.js';
+import { auditAdminRead } from '../services/run/adminReadAudit.js';
 import { createRunSteerLimiter } from '../middleware/rateLimiting.js';
 import { logAudit } from '../services/AuditLogService.js';
 import { RUN_LOG_EVENTS } from '../../shared/runEvents.js';
@@ -84,7 +85,9 @@ import { getWorkflowEngineV2, isV2State } from '../services/workflow/v2/engine.j
 import { getDefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import configCache from '../configCache.js';
+import { createStepActivityReader } from '../services/workflow/v2/stepActivity.js';
 import { planOf } from '../services/workflow/v2/plan.js';
+import { runStepValuesOf } from '../services/workflow/v2/runStepValues.js';
 import {
   isPlanApprovalStepId,
   PLAN_CHECK_STEP_ID,
@@ -746,11 +749,17 @@ export default function registerRunRoutes(app, deps = {}) {
    *     responses:
    *       200:
    *         description: >-
-   *           `{ runId, status, revision, definitionHash, locked, steps: [{ id, kind, title,
+   *           `{ runId, status, valuesAvailable, revision, definitionHash, locked, steps: [{ id, kind, title,
    *           status, parent, after, chatVisible }] }`. A For each that listed its items
    *           also has `progress` (`{ total, done, failed, running, waiting, skipped }`),
    *           `failedItems` (`[{ number, label, step, stepTitle, code, message }]`, at most
-   *           100) and `failedItemsMore`.
+   *           100) and `failedItemsMore`. `valuesAvailable` says whether the caller may read
+   *           what each step read and returned (`GET /api/runs/{runId}/plan/steps/{stepId}`).
+   *           For that person, a step that did something also has `activity`
+   *           (`{ items, more?, moreRuns?, waitingMs? }`): its searches, the documents and pages it
+   *           opened, the tools and connected systems it called and its sub-agents, as rows of
+   *           a chat answer's activity list (at most 50, the newest; `more` counts the older
+   *           ones; `moreRuns` counts the earlier items of a For each that were not read), and how long it has waited for the model.
    *       403: { description: Not the caller's run (FORBIDDEN) }
    *       404: { description: No such run, or not a run of a version 2 workflow (NOT_FOUND) }
    *       409: { description: The definition of the run is missing (WORKFLOW_DEFINITION_MISSING) }
@@ -759,9 +768,9 @@ export default function registerRunRoutes(app, deps = {}) {
    * The engine, state and definition record of a version 2 run the caller may
    * read; refuses everything else.
    */
-  async function planSourceOf(runId, user) {
+  async function planSourceOf(runId, user, intent = 'read') {
     assertValidId(runId, 'run');
-    await requireRunAccess(runId, user, 'read');
+    await requireRunAccess(runId, user, intent);
     const engine = deps.workflowEngineV2 || getWorkflowEngineV2();
     const state = await engine.getState(runId);
     if (!isV2State(state)) {
@@ -782,6 +791,22 @@ export default function registerRunRoutes(app, deps = {}) {
     }
   }
 
+  const readStepActivities = createStepActivityReader();
+
+  /** What each step did, or null when it cannot be read: the plan shows without it. */
+  async function stepActivities(runId, steps) {
+    try {
+      return await readStepActivities({ runId, steps, runLog: deps.runLog || runLog });
+    } catch (error) {
+      logger.warn('What the steps of a run did could not be read', {
+        component: 'RunRoutes',
+        runId,
+        error: error?.name || 'Error'
+      });
+      return null;
+    }
+  }
+
   /** The language of step titles from `?lang`, else English. */
   function planLanguageOf(req) {
     const lang = typeof req.query.lang === 'string' ? req.query.lang : '';
@@ -794,12 +819,74 @@ export default function registerRunRoutes(app, deps = {}) {
     const language = planLanguageOf(req);
     // The steps as the newest holder of the run keeps them (`v2/stepState.js`).
     const steps = (await engine.stepsOf?.(runId)) ?? state.steps;
+    const values = await loadRunAccess(runId, req.user, { intent: 'values' });
+    const plan = planOf(record, { ...state, steps }, { language });
+    // What the steps searched and called is the owner's alone, like the values.
+    const activities = values.ok === true ? await stepActivities(runId, plan.steps) : null;
     res.json({
       runId,
       status: state.status,
-      ...planOf(record, { ...state, steps }, { language })
+      valuesAvailable: values.ok === true,
+      ...plan,
+      steps: plan.steps.map(step => {
+        const activity = activities?.get(step.id);
+        return activity ? { ...step, activity } : step;
+      })
     });
   });
+
+  /**
+   * @swagger
+   * /api/runs/{runId}/plan/steps/{stepId}:
+   *   get:
+   *     summary: What a step of a version 2 workflow run read and returned
+   *     description: >-
+   *       The values the step read (`inputs`), each with its name and where it comes from, and
+   *       the value it returned (`output`) or why it failed (`error`). Long values are cut and
+   *       marked `shortened`. Only for the person the run belongs to: an admin gets 403 for
+   *       somebody else's run. `loop` is set for a step inside a For each; `item` picks the item. A
+   *       finished For each keeps the values of its items only in a test run (`itemsKept`).
+   *     tags: [Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - { in: path, name: runId, required: true, schema: { type: string } }
+   *       - { in: path, name: stepId, required: true, schema: { type: string } }
+   *       - { in: query, name: item, schema: { type: integer, minimum: 1 }, description: The item of the For each (default the first that failed, else the first) }
+   *       - { in: query, name: lang, schema: { type: string, example: de }, description: Language of the titles (default en) }
+   *     responses:
+   *       200:
+   *         description: >-
+   *           `{ id, kind, title, status, startedAt, completedAt, model, inputs: [{ name, from:
+   *           [{ kind, title? }], value, shortened }], output: { value, shortened } | null,
+   *           error: { code, message } | null, loop: { title, itemsKept, item, total, label } |
+   *           null }`. `from.kind` is `step`, `input`, `item`, `chat`, `conversation`, `person`
+   *           or `fixed`.
+   *       400: { description: The item is not a whole number of at least 1 (VALIDATION_FAILED) }
+   *       403: { description: Not the caller's own run (FORBIDDEN) }
+   *       404: { description: No such run or step, or not a run of a version 2 workflow (NOT_FOUND) }
+   *       409: { description: The definition of the run is missing (WORKFLOW_DEFINITION_MISSING) }
+   */
+  app.get(
+    buildServerPath('/api/runs/:runId/plan/steps/:stepId'),
+    authRequired,
+    async (req, res) => {
+      const { runId, stepId } = req.params;
+      const { engine, state, record } = await planSourceOf(runId, req.user, 'values');
+      if (req.query.item !== undefined && !/^[1-9]\d{0,6}$/.test(String(req.query.item))) {
+        throw new ServiceError('VALIDATION_FAILED', 'The item is a whole number of at least 1');
+      }
+      const steps = (await engine.stepsOf?.(runId)) ?? state.steps;
+      const values = runStepValuesOf(record.definition, state, steps, stepId, {
+        item: req.query.item === undefined ? null : Number(req.query.item),
+        language: planLanguageOf(req)
+      });
+      if (!values) throw new ServiceError('NOT_FOUND', 'The run has no such step');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(values);
+    }
+  );
 
   /**
    * @swagger
@@ -1384,6 +1471,9 @@ export default function registerRunRoutes(app, deps = {}) {
     // A tool approval's arguments are the requester's: anyone else (an
     // admin, an approver group) sees secret-looking values redacted (#2945).
     const items = visible.map(i => (ownedByCaller(i) ? i : redactInteractionForViewer(i)));
+    if (admin && visible.some(i => !ownedByCaller(i) && !namesMyGroup(i))) {
+      await auditAdminRead({ user: req.user, resource: 'interaction', resourceId: 'pending' });
+    }
     if (req.query.role !== 'approver') {
       res.json({ items });
       return;

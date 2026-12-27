@@ -198,6 +198,10 @@ export const ROUTE_INVENTORY = Object.freeze([
     cases: [{ check: 'authorizeRun', intent: 'read', expect: RUN_READ, probe: {} }]
   },
   {
+    route: 'GET /api/runs/:runId/plan/steps/:stepId',
+    cases: [{ check: 'authorizeRun', intent: 'values', expect: RUN_OWNER_ONLY, probe: {} }]
+  },
+  {
     route: 'GET /api/runs/:runId/plan/revisions',
     cases: [{ check: 'authorizeRun', intent: 'read', expect: RUN_READ, probe: {} }]
   },

@@ -477,7 +477,18 @@ test('the run journal calls its run end hooks once, with the kind of the run', a
   runLog.endRun(runId, { status: 'paused' });
   runLog.endRun(runId, { status: 'completed' });
   off();
-  assert.deepEqual(ends, [{ runId, kind: 'workflow', status: 'paused', refs: { chatId: 'c1' } }]);
+  assert.equal(ends.length, 1);
+  const { at, ...end } = ends[0];
+  assert.ok(Number.isFinite(Date.parse(at)), 'the hook says when the run ended');
+  assert.deepEqual(end, {
+    runId,
+    kind: 'workflow',
+    status: 'paused',
+    refs: { chatId: 'c1' },
+    parentRunId: null,
+    failureCode: null,
+    known: true
+  });
   assert.equal(runLog.isRecording(runId), false, 'a hook makes no run recording');
 });
 

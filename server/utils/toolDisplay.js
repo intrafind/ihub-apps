@@ -93,7 +93,12 @@ export function toolDisplayOf(toolDef) {
   const integration = integrationLabelOf(toolDef);
 
   if (toolDef._integration) {
-    title = text(toolDef._integration.actionTitle);
+    // An installed MCP server or agent names its action on its own marker.
+    title =
+      text(toolDef._integration.actionTitle) ||
+      text(toolDef._mcp?.title) ||
+      text(toolDef._mcp?.originalName) ||
+      text(toolDef._a2a?.skillName);
   } else if (toolDef._mcp) {
     title = text(toolDef._mcp.title) || text(toolDef._mcp.originalName);
   } else if (toolDef._a2a) {

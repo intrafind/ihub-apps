@@ -10,7 +10,17 @@ import { EmptyState, ErrorNote, Panel, SmallButton } from './UsageUi';
 import { formatDateTime, formatDuration, formatNumber, formatRelative } from './usageFormat';
 import { rangeAround } from './useUsageReportState';
 
-const SURFACES = ['chat', 'agent', 'workflow', 'task', 'api', 'magic', 'system'];
+const SURFACES = [
+  'chat',
+  'agent',
+  'workflow',
+  'task',
+  'api',
+  'magic',
+  'guardrail',
+  'redaction',
+  'system'
+];
 const OUTCOMES = ['ok', 'error', 'aborted', 'quota', 'rate_limited', 'blocked'];
 /** The origins a call can have today (the server knows more, for features still to come). */
 const ORIGINS = ['interactive', 'scheduled'];
@@ -238,7 +248,7 @@ function CallDrawer({ call, onClose, onShowGuardrails }) {
 
 /**
  * Request log: individual model calls of the range, newest first, filtered
- * by user, app, model, surface, outcome and origin (filters kept in the URL).
+ * by user, app, model, agent, surface, outcome and origin (filters kept in the URL).
  */
 export default function RequestLog({ state }) {
   const { t, i18n } = useTranslation();
@@ -309,6 +319,7 @@ export default function RequestLog({ state }) {
                   f_surface: null,
                   f_outcome: null,
                   f_origin: null,
+                  f_agent: null,
                   f_request: null
                 });
               }}
@@ -335,6 +346,12 @@ export default function RequestLog({ state }) {
             label={t('admin.usage.reports.dim.model', 'Model')}
             value={filters.model}
             onChange={v => setFilter('model', v)}
+            resetToken={clearCount}
+          />
+          <FilterInput
+            label={t('admin.usage.reports.calls.agentId', 'Agent id')}
+            value={filters.agent || ''}
+            onChange={v => setFilter('agent', v)}
             resetToken={clearCount}
           />
           <FilterInput

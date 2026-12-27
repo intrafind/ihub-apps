@@ -30,11 +30,13 @@ const ROUTE_DUMP = path.join(
 const isAdminPath = routePath => /^\/api\/admin(\/|$)/.test(routePath);
 const hasParameter = routePath => /[:*]|\{\*/.test(routePath);
 
-function registeredRoutes() {
+/** The non-admin routes of the server: all of them, or those with a parameter. */
+function registeredRoutes({ parameterisedOnly }) {
   const routes = JSON.parse(fs.readFileSync(ROUTE_DUMP, 'utf8'));
   const keys = new Set();
   for (const { method, path: routePath } of routes) {
-    if (isAdminPath(routePath) || !hasParameter(routePath)) continue;
+    if (isAdminPath(routePath)) continue;
+    if (parameterisedOnly && !hasParameter(routePath)) continue;
     // `app.all` registers every method; such routes have no parameter today.
     keys.add(`${method} ${routePath}`);
   }
@@ -64,7 +66,7 @@ test('the route table was dumped by the server under test', () => {
 });
 
 test('every parameterised non-admin route is attacked or exempted with a reason', () => {
-  const registered = registeredRoutes();
+  const registered = registeredRoutes({ parameterisedOnly: true });
   const covered = coveredRoutes();
   const exempt = new Set(Object.keys(EXEMPT_ROUTES));
 
@@ -75,8 +77,10 @@ test('every parameterised non-admin route is attacked or exempted with a reason'
   ).toEqual([]);
 
   // The lists stay honest: nothing in them that the server no longer registers,
-  // and nothing both attacked and exempted.
-  const stale = [...covered.keys(), ...exempt].filter(route => !registered.has(route));
+  // and nothing both attacked and exempted. A route that takes its id in the
+  // body has no parameter and may still be attacked.
+  const all = registeredRoutes({ parameterisedOnly: false });
+  const stale = [...covered.keys(), ...exempt].filter(route => !all.has(route));
   expect(stale, 'Routes in the matrix or the exemptions that the server does not register').toEqual(
     []
   );

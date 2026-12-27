@@ -45,3 +45,12 @@ export const newAdminWorkflowTriggerSecret = async (workflowId, triggerId) =>
       `/admin/workflows/${encodeURIComponent(workflowId)}/triggers/${encodeURIComponent(triggerId)}/_new-secret`
     )
   );
+
+/**
+ * The mailboxes a workflow of the caller can look into for new mail:
+ * `{ id, name, mailboxes, connected }` per Outlook Mail installation, where
+ * the mailbox `me` is the caller's own.
+ *
+ * @returns {Promise<{items: Object[]}>}
+ */
+export const fetchMailSources = async () => call(() => apiClient.get('/workflow-mail-sources'));

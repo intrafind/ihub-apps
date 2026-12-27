@@ -110,12 +110,21 @@ Until then it reads only what is already here: the chat, its earlier chats, its 
 skills. It searches the web and uses connected systems only in the steps of a plan you approved.
 Without a plan it answers only when there is no task, for example a question about its last answer.
 
-The chat shows the plan with its steps, the tools each step uses and
-an estimate of the cost. Choose:
+The chat shows the plan with its steps, the tools each step uses, what "done" means and an
+estimate of the cost. Nothing of the plan runs yet. Choose:
 
 - **Approve** to run the plan.
-- **Request changes**, then tell the agent in the chat what to change. It writes a new plan.
-- **Cancel** to stop. Nothing of the plan runs.
+- **Edit plan** to change it yourself. You can change the title, the instructions and the tools of a
+  step, move, add or remove steps, and change what "done" means. Then select **Approve with my
+  changes**. The agent works with your version.
+- **Request changes** to say what the agent should change. It writes a new plan in the same chat. You
+  can also write this in the message box.
+- **Cancel plan** to stop. Nothing of the plan runs.
+
+![A plan in the chat waits for approval, with its steps, what done means and an estimate](assets/screenshots/agents-plan-approval.png)
+
+You can close the chat and decide later. The plan waits for 24 hours and is there when you open the
+chat again.
 
 A plan can contain more than steps one after the other:
 
@@ -139,7 +148,9 @@ agent makes while the plan runs**, and the chat asks you again before the change
 chat also asks again when the agent adds an action to a plan after it has read content from outside,
 such as a web page or an email.
 
-Scheduled runs of an agent that asks for approval wait for you each time.
+Scheduled runs of an agent that asks for approval wait for you each time. There the question comes
+from the running plan: you can approve it, ask for changes or cancel, but not edit it. After
+**Request changes**, tell the agent in the chat what to change.
 
 ### Follow the plan
 
@@ -150,6 +161,13 @@ The card says how many steps are done and how often the agent changed the plan.
 
 Select **History of the plan** to see each change: the steps the agent added, changed or took out,
 and why. The first entry is the plan the agent started with.
+
+Under each step the card shows what the step does: its searches, the documents and pages it opened,
+and the tools and connected systems it used. The running step is open and also says when it waits for
+the model. A finished step is one line, which you can open.
+
+You can leave the chat while the plan runs. When you come back, the card shows the running plan and
+a question that waits for you.
 
 When you open the chat again later, the card shows the plan as it ended and its history. After the
 run is deleted, the card says that the plan is no longer kept.
@@ -276,6 +294,9 @@ When a chat ends, the agent says how it went:
 | **Blocked**          | The agent cannot go on without you, for example an access. |
 | **Needs attention**  | The agent needs an answer or a decision from you.          |
 
+When the answer does not say how the task ended, iHub asks the model in one short, hidden question.
+It costs a few tokens and never changes the answer.
+
 The agent page shows:
 
 - At the top, the chats that wait for you, with what the agent needs and a link to the chat.
@@ -307,7 +328,8 @@ starts from:
 Use a shared memory for what everyone should know, never for one person's data.
 
 An agent also reads what its earlier chats ended with and what they left open, so it can pick up
-where it stopped.
+where it stopped. A chat that read content from outside, such as a web page or an email,
+is listed only with its date and how it ended: its result and open items stay in that chat.
 
 ### Let the agent keep its own notes
 
@@ -370,6 +392,25 @@ links the runs it was seen in. Choose **Approve**, **Edit** and then **Approve**
   everyone, cannot approve such a lesson.
 - A rejected lesson comes back only if the agent sees it again in as many new runs.
 
+Before you decide, look at **Check against earlier runs** on the proposal. The agent answers up to
+three of the runs the lesson came from again, once with the lesson and once without it, and a model
+compares the two answers. The proposal then says whether the lesson made the answers better, about
+the same or worse, with a short reason for each run. A worse result is a reason to edit or reject
+the lesson.
+
+- A new proposal is checked at once, for up to three proposals of each look. Select **Check now**
+  for any other proposal, or **Check again**, for example after you changed the agent.
+- A check is always of the proposed text. While you edit the text, the proposal says so, and
+  you can check it only while the text is the proposed one.
+- The check uses no tools, so it sends and changes nothing. It runs on the agent's model and counts
+  towards your model usage. You can start up to 20 checks an hour.
+- Runs that read web pages, documents or other outside content are never answered again, and
+  neither are runs whose chat was deleted. A run is answered only by a model cleared for how
+  sensitive its chat is. If the agent's model is cleared for none of its runs, the proposal says
+  "The check did not finish". Give the agent a model cleared for those chats, then select
+  **Check again**.
+- If the agent changes the text of the proposal later, the check says it was for an earlier text.
+
 Something critical, such as a refused action, lost data or a permission error, is proposed after
 one run. A lesson that was not proposed yet goes away when the agent does not see it again within
 the time window. A proposed lesson waits for your decision.
@@ -408,8 +449,15 @@ stop, select **Detach** on the task; its next runs use its app again. See
 
 A scheduled run of an agent may read content from outside, such as a web page or an email. That
 content can hide instructions. So once a run has read it, the agent does not send anything out,
-write to a connected system or delete something. It skips that step and goes on; the run's chat
-shows the step as not run. The task's **Always allow for this task** does not change this.
+write to a connected system or delete something on its own. The run stops and asks the task's
+owner first, under **Needs you** and on the task's page. The question shows the action and the
+values it would send, and says that the run read content from outside.
+
+- **Approve** runs the action once, with exactly the values you saw. If the agent then wants to send
+  something else, it asks again.
+- **Reject** stops the run: it is cancelled, and nothing more of it runs.
+- The task's **Always allow for this task** does not apply to such a step, and the question does not
+  offer it.
 
 If you trust the agent with this, you can let it act without asking:
 
@@ -418,16 +466,16 @@ If you trust the agent with this, you can let it act without asking:
 3. Type the word the dialog shows, and confirm.
 
 The card then says who allowed it and when. It ends when you save the agent with a new tool or
-connected system, or with other skills or another fixed workflow; then the agent skips such steps
-again until you allow it again. Undoing the change does not bring it back. Changing its
+connected system, or with other skills or another fixed workflow; then the agent asks again before
+such steps until you allow it again. Undoing the change does not bring it back. Changing its
 instructions keeps it. If the agent was changed since you opened it, iHub asks you to look at it
 again before you allow it. A run that started before such a
 change is not covered either. Select **Withdraw permission** to withdraw it. For a provided agent, an administrator gives it under **Admin → Agents**.
 
 Your permission covers only your own tasks. When you share the agent, the tasks of the people you
-share with still skip such steps, because their runs use their accounts. An administrator's permission for
+share with still ask before such steps, because their runs use their accounts. An administrator's permission for
 a provided agent covers everyone it is provided for. If a person turns on all skills for themselves,
-their tasks skip such steps again.
+their tasks ask before such steps again.
 
 ![Letting an agent act without asking](assets/screenshots/agents-unattended-consent.png)
 
@@ -457,6 +505,9 @@ To stop sharing, open **Share** again, remove the person or group, and select **
 
 An agent is paused for the others when you lose the permission to use or share agents, or when your
 account is removed. They still see it, but cannot chat with it.
+
+An administrator can also pause an agent. Its page then shows the reason, and nobody can start
+anything with it, including you. Your chats, its memory and its scheduled tasks stay.
 
 ## Use an agent your organization provides
 
@@ -535,6 +586,234 @@ A provided agent belongs to your installation, not to you: it stays when the per
 is deleted. When you delete it, the chats people had with it stay in their chat history. Their
 memory and settings of it are deleted, and scheduled tasks that ran as it are paused.
 
+### See every agent of your installation
+
+Administrators see who has which agent, who is responsible for it, and what it can reach. Open
+**Admin → Agents**. The tab **Overview** lists every agent: provided, shared and private.
+
+At the top, **Needs attention** says [what is wrong and who can solve it](#find-agents-that-need-attention).
+The list of all agents follows.
+
+![Admin → Agents with every agent, its owner and its reach](assets/screenshots/agents-overview.png)
+
+| Column | What it says |
+| --- | --- |
+| **Agent** | The name, and whether the agent is provided, shared or private |
+| **Owner** | The person who made it. Provided agents belong to the administrators |
+| **State** | **Active**, **Paused**, **No owner** (the account is deleted) or **Owner deactivated** |
+| **Reach** | The connected systems, whether the agent can change data there, and whether it reads content from outside |
+| **Model** | The model the agent uses |
+
+- Agents without an owner come first, then agents that can change other systems.
+- Select a figure above the list to see only the agents it counts.
+- **May change data** means that iHub does not know what an action does. It counts as one that can
+  change something.
+- **Owner:** somebody who signs in through an identity provider and has no entry in **Admin →
+  Users** always counts as active.
+
+No page shows you the chats of other people. An administrator can still read a chat or a run through
+the API, or open a chat that was shared with other people only. Each such read leaves an entry with
+the action **read** in the audit log.
+
+Select an agent to open its page. There you see what it can reach, how it starts, its versions and
+[what it changed](#see-what-an-agent-changed). You can [pause it](#pause-one-agent). With
+**Withdraw** you take back the permission to
+[act without asking when nobody is present](#when-the-agent-reads-content-from-outside).
+Only the owner can give it again; for a provided agent, an administrator.
+
+**What you never see:** the description, goal, instructions, memory, lessons and chats of an agent
+that somebody made. Private agents have no figures of use of their own, only one sum. People read in
+the form of their agent what administrators see.
+
+> **Before you switch on agents:** a list of all agents says who works with which systems. In some
+> countries this needs the agreement of the works council or a data protection check.
+
+| Call | Does |
+| --- | --- |
+| `GET /api/admin/agents?scope=all` | A page of agents with `counts`. `scope`: `provided`, `shared`, `private`, `all`. Filters: `q`, `filter` (`noOwner`, `canChange`, `withoutAsking`, `outside`, `paused`) |
+| `GET /api/admin/agents/{agentId}/overview` | One agent |
+| `POST /api/admin/agents/{agentId}/_withdraw-consent` | Takes back the permission to act without asking. Returns 204, and is in the audit log |
+
+Without `scope`, `GET /api/admin/agents` returns the provided agents, as before. Add `view=overview`
+to get the provided agents in the form of the overview.
+
+### Find agents that need attention
+
+Under **Admin → Agents → Overview**, **Needs attention** lists the agents with a problem, the most
+urgent first.
+
+![Three agents that need attention, with the cause and who can solve it](assets/screenshots/agents-attention.png)
+
+| Problem | It means | Who hears of it first |
+| --- | --- | --- |
+| **Not moving** | The process of a run shows no sign of life | Administrators |
+| **Blocked** | The last run that nobody watched ended because it needs help | The owner |
+| **Failing repeatedly** | 3 runs in a row failed. Runs that a person stopped do not count | The owner |
+| **Going in circles** | A run made the same call 5 times, or used half of its tool rounds without a new result | The owner |
+| **Waiting for a person** | A question or an approval has been open for more than 4 hours | The person who was asked |
+| **Silent** | A planned run is 30 minutes late, or iHub put a scheduled task on hold. A task that a person paused is not listed | The owner |
+
+- **Notices:** with **Admin → Features → Notifications** on, iHub tells the people in the
+  table, once per agent and cause until the problem is solved.
+- **Administrators** hear at once of problems of provided agents. For shared agents they hear when
+  nothing changed for 24 hours.
+- **Private agents** are only counted, and their owner is told. iHub names a private agent only when it
+  is **Not moving**, because its owner cannot solve that.
+- **A problem goes away by itself** when the next run of the agent works. A question that nobody
+  answered for 7 days is no longer listed.
+- **iHub stops nothing.** A run that goes in circles goes on until it reaches a limit or somebody
+  stops it.
+
+iHub finds late and waiting runs with a check every 10 minutes. The other problems show at once.
+
+You can change the numbers in `platform.json`. `0` switches a check off.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `agents.attention.waitingHours` | 4 | Hours a run may wait for a person |
+| `agents.attention.failedRuns` | 3 | Failed runs in a row |
+| `agents.attention.sameCallTimes` | 5 | How often a run may make the same call. `0` also switches off the check for new results |
+| `agents.attention.adminNoticeHours` | 24 | Hours until administrators hear of a problem of a shared agent |
+
+`GET /api/admin/agent-health` returns the list and its figures. To be told by your monitoring, use
+the metrics and alert rules under [Telemetry](telemetry.md).
+
+### Start runs again after a model outage
+
+When a model does not answer, scheduled runs move to a backup model or wait. A run that waited too
+long, or that may not wait, fails. **Admin → Agents → Overview** then shows **Model outages** of the
+last 7 days, for all scheduled tasks, with or without an agent.
+
+![A model outage with the runs that failed, and the button that starts them again](assets/screenshots/agents-outages.png)
+
+1. Select **Start … runs again** next to the outage.
+2. Read which runs are left out, and select **Start again**.
+
+- **Each run starts from the beginning** when the model answers, a few at a time. It uses the current
+  rights and limits of its owner.
+- **Only the newest run of a task starts.** iHub leaves out a run when a later one worked, or when its
+  task or agent is paused.
+- **A run that may have changed something is never started again.** Its owner decides, on the page of
+  the task. The same goes for runs that another system started through a webhook.
+- **Nothing starts twice**, also when you select the button twice.
+
+The list counts runs and names no agent, task or person. `GET /api/admin/agent-outages` returns it,
+and `POST /api/admin/agent-outages/{outageId}/_restart` starts the runs. The audit log records it.
+
+What happens before a run fails: see
+[When the model does not answer](scheduled-tasks.md#when-the-model-does-not-answer).
+
+### See what the agents did and what they used
+
+**Admin → Agents → Activity** answers three questions for a period you choose: how did the runs end,
+why did runs fail, and which agents and models use the most tokens.
+
+![Runs per day by how they ended, with the totals above](assets/screenshots/agents-activity.png)
+
+| Part of the page | What it says |
+| --- | --- |
+| **Runs per day** | How each run ended. Tasks that people hand to an agent, scheduled runs and chats count alike |
+| **What people did** | Approvals they refused, runs they stopped and bad ratings (1 or 2 stars, or a thumbs down) |
+| **Why runs failed** | One of nine causes, for example that the model could not be reached or that a right was missing |
+| **Tokens by model** | The tokens of all agents, by the model that answered |
+| **Tokens by agent** | Models, tokens, tokens per run and the change to the period before |
+
+- **Reported done** is what an agent says about its own work. Nobody checked it. Compare it with **What
+  people did** before you rely on it.
+- **Needed a person** means that the run ended because it could not go on without help.
+- **Stopped, or went on in a new run** also counts a goal that reached a limit and continued.
+- **Limit of its identity** shows how much of its [usage limit](usage-limits.md) an agent with an
+  identity of its own has used.
+
+**Private agents have no figures of their own.** Private and deleted agents share one row without a
+name. If your installation has only one private agent, this row is the use of that agent.
+
+The page of a provided or shared agent shows the same figures under **Last 30 days**, and how often a
+backup model answered. The figures come from the [usage records](usage-reporting.md), so
+**Admin → Usage Reports** shows the same tokens. With **Usage tracking** off, nothing new is counted.
+
+Runs are counted from the version that brought this page. Older runs do not appear.
+
+`GET /api/admin/agent-activity` returns the figures. `range` works as in the
+[usage API](usage-reporting.md#api) and is 30 days without a value. `agent` selects one provided or
+shared agent.
+
+### Pause one agent
+
+When an agent does something wrong, you can pause it without switching off all agents.
+
+1. Open the agent under **Admin → Agents** and select **Pause agent**.
+2. Enter the reason. Everyone who uses the agent reads it.
+3. To stop what the agent is doing now, select **Also stop what it is doing now**. Without it, work
+   that has started goes on to its end, unless a server restart interrupts it: it does not start
+   again while the agent is paused. Only administrators have this choice.
+
+![An agent paused by an administrator](assets/screenshots/agents-paused.png)
+
+A paused agent starts nothing:
+
+- **Chats:** people see the reason on the agent's page and in its chats, and cannot send a message.
+- **Scheduled tasks:** a run that comes due is skipped. The task stays active, and the skipped run
+  does not count as a failure.
+- **Webhook calls:** the sender gets the status 409 with the code `AGENT_PAUSED`, without your reason.
+- **Follow-ups and goals:** what comes due while the agent is paused is cancelled.
+- **Sub-agents:** work that has started goes on without new ones.
+
+The pause stays when somebody changes the agent, restores an earlier version or restarts the server.
+Select **Resume** to end it. The agent does not make up for what it missed.
+
+An administrator can pause every agent, also a personal one. Someone with the permission **Provide
+agents** can pause provided agents.
+
+| Call | Does |
+| --- | --- |
+| `POST /api/admin/agents/{agentId}/_pause` `{ reason, stopRunningRuns }` | Pauses the agent. `reason` has 1 to 500 characters; `stopRunningRuns` is `false` when left out |
+| `POST /api/admin/agents/{agentId}/_resume` | Resumes the agent |
+
+Both return 204. Each pause and resume is in **Admin → Audit log**, with the reason.
+
+### See what an agent changed
+
+iHub keeps a record of every action of an agent that may have changed something, such as a comment
+in a ticket system or a sent message. The record stays when the chat or the agent is deleted. Only
+administrators can read it.
+
+1. Open the agent under **Admin → Agents** and go to **What it changed**.
+2. Narrow the record by days, system or result.
+3. To keep a copy, select **Export CSV**. The file has the entries the filters leave.
+
+![The record of what an agent changed](assets/screenshots/agents-changes.png)
+
+| Column | What it says |
+| --- | --- |
+| **When** | The time the action ended |
+| **Action** | The name of the action and the connected system |
+| **Result** | **Done**, **Failed**, **Waiting for approval**, **Not allowed**, or **Not known**, for example after a timeout or a restart |
+| **Allowed by** | A person, an approval rule, the permission to act without asking, or **No approval needed** |
+| **On behalf of** | The person whose rights the agent used, or **The agent itself** |
+| **Run** | What started the run, and its id |
+
+- **What is recorded:** actions that write or delete, and actions iHub cannot tell from them. A
+  system that only claims an action is harmless is not trusted. Sub-agents and workflow steps of the
+  agent are included. Actions that only read are not recorded.
+- **What is never recorded:** what was written or sent, what the system returned, and titles or file
+  names.
+- **An action that waits for approval** gets its own entry. When somebody approves it later, the
+  action itself is a second entry.
+- **How long:** 12 months. Change it under **Admin → Platform → Limits & retention**
+  (`agents.changeRetentionDays`; `0` keeps the record forever).
+- **When a person is deleted,** their entries stay and show **Deleted person**.
+
+The record also exists for personal agents and for deleted ones, through the API:
+
+| Call | Returns |
+| --- | --- |
+| `GET /api/admin/agents/{agentId}/changes` | A page of entries, newest first. Filters: `from`, `to`, `integration`, `result` |
+| `GET /api/admin/agents/{agentId}/changes/_export` | The same entries as CSV, at most 100,000 |
+
+`from` and `to` take a day in UTC (`2026-12-01`) or a time with its zone
+(`2026-12-01T00:00:00+01:00`). The page uses the days of your own time zone.
+
 ### Let a provided agent run as its own identity
 
 You can let the scheduled tasks of a provided agent run as the agent itself, not as a person. Then
@@ -593,7 +872,9 @@ its lessons, not the people who use it.
 Like every agent, a provided agent learns only rules for its instructions, and never one about a
 single person. It reads how the runs of the people who use it ended, never what they wrote. From
 the runs of its own identity it also reads the result. A proposal counts the
-runs but links none of them.
+runs but links none of them. Its check answers only runs of the agent's own identity again, so an
+agent without an identity of its own cannot be checked. The check shows whether each run got
+better, the same or worse, without the reason, which comes from what the run was asked.
 
 The daily look runs as the agent's own identity, on its model and limits. Without an identity of
 its own, it runs as the publisher who last saved its learning settings, charged to them, as long

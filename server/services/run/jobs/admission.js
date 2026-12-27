@@ -22,7 +22,8 @@
  *   slots held, each `{ runId, epoch, model, sightings }`, so a slot belongs
  *   to one claim and freeing it cannot free the slot of a later claim. The
  *   pool's cap and its cap per model are decided by the same record. There are
- *   two pools: `interactive` (a person waits) and `unattended` (nobody does).
+ *   three pools: `interactive` (a person waits), `unattended` (nobody does) and
+ *   `translation` (translating a file: a long job a person started).
  *
  * Every change of a record is a compare-and-swap made of a create-only write
  * (claim by create, section 2.8 of the implementation plan): a record is a
@@ -62,7 +63,7 @@ export const POOL_NAMESPACE = RUNTIME_NAMESPACES.runPools;
 export const ADMISSION_RECORD_VERSION = 1;
 
 /** The pools runs execute in. */
-export const POOLS = Object.freeze(['interactive', 'unattended']);
+export const POOLS = Object.freeze(['interactive', 'unattended', 'translation']);
 
 /** States of a quota entry. */
 export const ENTRY_STATES = Object.freeze(['reserved', 'queued', 'running', 'waiting']);
@@ -367,6 +368,7 @@ export class Admission {
       pool: run.pool,
       model: run.model || null,
       ...(run.parentRunId ? { parentRunId: run.parentRunId } : {}),
+      ...(run.agentId ? { agentId: run.agentId } : {}),
       queuedAt: new Date(this._now()).toISOString(),
       sightings: 0
     };
@@ -564,7 +566,9 @@ export class Admission {
 
   /**
    * A run starts to wait: its entry becomes `waiting` (it holds no slot any
-   * more), refused when the principal has `maxWaiting` waiting runs already.
+   * more), refused when the principal has `maxWaiting` runs that wait for an
+   * approval already. A run that waits for its model (`forModel`) goes on by
+   * itself: it is never refused and does not count.
    * With `epoch` (a holder that ends its own claim), an entry that runs under
    * another epoch is left alone: a takeover moved it to its own epoch, and the
    * new holder decides (`moved`).
@@ -573,10 +577,11 @@ export class Admission {
    * @param {string} runId
    * @param {Object} [options]
    * @param {number} [options.maxWaiting]
+   * @param {boolean} [options.forModel] - It waits for its model, not for a person
    * @param {number} [options.epoch] - Only while the entry runs under this epoch
    * @returns {Promise<{ok: boolean, code?: string, moved?: boolean}>}
    */
-  async toWaiting(principalId, runId, { maxWaiting = Infinity, epoch } = {}) {
+  async toWaiting(principalId, runId, { maxWaiting = Infinity, epoch, forModel = false } = {}) {
     const done = await this._quota(
       principalId,
       record => {
@@ -591,14 +596,20 @@ export class Admission {
         ) {
           return { result: { ok: false, code: CLAIM_REFUSALS.BUSY, moved: true } };
         }
-        const waiting = record.entries.filter(item => item.state === 'waiting').length;
-        if (waiting >= capOf(maxWaiting)) return { result: { ok: false, code: RUN_QUEUE_FULL } };
+        const waiting = record.entries.filter(
+          item => item.state === 'waiting' && item.forModel !== true
+        ).length;
+        if (!forModel && waiting >= capOf(maxWaiting)) {
+          return { result: { ok: false, code: RUN_QUEUE_FULL } };
+        }
         const { claimEpoch: _epoch, claimBy: _by, ...rest } = entry;
         return {
           data: {
             ...record,
             entries: record.entries.map(item =>
-              item.runId === runId ? { ...rest, state: 'waiting', sightings: 0 } : item
+              item.runId === runId
+                ? { ...rest, state: 'waiting', sightings: 0, ...(forModel ? { forModel } : {}) }
+                : item
             )
           },
           result: { ok: true }
@@ -624,13 +635,14 @@ export class Admission {
         if (!entry) return { result: false };
         if (entry.state === 'queued') return { result: true };
         if (entry.state !== 'waiting') return { result: false };
+        const { forModel: _forModel, ...rest } = entry;
         return {
           data: {
             ...record,
             entries: record.entries.map(item =>
               item.runId === runId
                 ? {
-                    ...item,
+                    ...rest,
                     state: 'queued',
                     queuedAt: new Date(this._now()).toISOString(),
                     waitSince: new Date(this._now()).toISOString(),

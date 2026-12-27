@@ -20,7 +20,11 @@ import {
   BROWSER_MODES,
   BUILTIN_KINDS,
   ENTITY_KINDS,
+  MODEL_CHECK_ACTIONS,
+  MODEL_CHECK_STAGES,
+  MODEL_CHECK_TIMINGS,
   NON_TEXT_POLICIES,
+  NON_TEXT_ANSWER_POLICIES,
   MAX_WEBHOOKS,
   ON_ERROR,
   SCOPES,
@@ -30,6 +34,13 @@ import {
   UNATTENDED_ACTIONS,
   WARN_CHOICES
 } from '../../shared/guardrails/kinds.js';
+import {
+  MAX_MODEL_CHECK_CATEGORIES,
+  MAX_MODEL_CHECK_POLICY,
+  MODEL_CHECK_CATEGORY,
+  MODEL_CHECK_LIMITS,
+  MODEL_CHECK_TEMPLATE_IDS
+} from '../../shared/guardrails/modelCheckTemplates.js';
 import { validateRegexPattern } from '../utils/safeRegex.js';
 import { zSafeId } from './common.js';
 import {
@@ -189,13 +200,59 @@ const entitiesDetector = z
   })
   .strict();
 
+const between = ({ min, max }) => z.number().min(min).max(max);
+
+/**
+ * A model check (#4435): a language model the admin picked reads the text
+ * against a policy in plain words and says whether it breaks it, and which
+ * categories. Whether the model exists and can answer in JSON is checked when
+ * the guardrail is saved (`routes/admin/guardrails.js`), not here: a model
+ * removed later must not invalidate the whole file.
+ */
+const modelCheckDetector = z
+  .object({
+    type: z.literal('modelCheck'),
+    model: z.string().trim().min(1).max(200),
+    // The template it started from; the policy may since have been changed.
+    template: z.enum(MODEL_CHECK_TEMPLATE_IDS).optional(),
+    policy: z.string().trim().min(1).max(MAX_MODEL_CHECK_POLICY),
+    categories: z
+      .array(z.string().regex(MODEL_CHECK_CATEGORY, 'Use lower-case letters, digits and _'))
+      .min(1)
+      .max(MAX_MODEL_CHECK_CATEGORIES)
+      .refine(list => new Set(list).size === list.length, { message: 'Repeated category' }),
+    // A flag the model is less sure of counts as allow.
+    minConfidence: between(MODEL_CHECK_LIMITS.minConfidence).optional(),
+    timeoutMs: z
+      .number()
+      .int()
+      .min(MODEL_CHECK_LIMITS.timeoutMs.min)
+      .max(MODEL_CHECK_LIMITS.timeoutMs.max)
+      .optional(),
+    // The share of runs checked: 1 checks every run.
+    sampleRate: between(MODEL_CHECK_LIMITS.sampleRate).optional(),
+    // Longer texts are cut to their start and end.
+    maxInputChars: z
+      .number()
+      .int()
+      .min(MODEL_CHECK_LIMITS.maxInputChars.min)
+      .max(MODEL_CHECK_LIMITS.maxInputChars.max)
+      .optional(),
+    // The app's name and description go with the rule, as the admin's context.
+    includeAppContext: z.boolean().optional(),
+    // A blocking check: show the answer and withdraw it on a flag, or hold it.
+    timing: z.enum(MODEL_CHECK_TIMINGS).optional()
+  })
+  .strict();
+
 export const detectorSchema = z.discriminatedUnion('type', [
   builtinDetector,
   regexDetector,
   wordlistDetector,
   secretsDetector,
   webhookDetector,
-  entitiesDetector
+  entitiesDetector,
+  modelCheckDetector
 ]);
 
 /**
@@ -255,6 +312,7 @@ const browserSchema = z
   .object({
     enabled: z.boolean().default(false),
     mode: z.enum(BROWSER_MODES).default('test'),
+    // The entity model that runs in the browser also reads the text (#4437).
     model: z.boolean().optional()
   })
   .strict();
@@ -289,6 +347,8 @@ export const guardrailSchema = z
     restore: z.boolean().optional(),
     // `mask` only: what happens to images, audio and files, which cannot be masked.
     nonText: z.enum(NON_TEXT_POLICIES).optional(),
+    // `output` only: what happens to images in an answer, which no detector can read.
+    nonTextAnswers: z.enum(NON_TEXT_ANSWER_POLICIES).optional(),
     // `mask` at `toolArguments` only: external tools that still get the real values.
     restoreFor: toolPatterns.optional(),
     warnChoices: z.array(z.enum(WARN_CHOICES)).min(1).optional(),
@@ -369,6 +429,13 @@ export const guardrailSchema = z
         }
       }
     }
+    if (guardrail.nonTextAnswers !== undefined && !guardrail.stages.includes('output')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['nonTextAnswers'],
+        message: 'Belongs to a guardrail that checks answers'
+      });
+    }
     if (guardrail.stages.includes('output')) {
       guardrail.detectors.forEach((detector, index) => {
         if (detector.type === 'regex' && regexMayExceed(detector.pattern)) {
@@ -384,18 +451,22 @@ export const guardrailSchema = z
     const onlyServer = guardrail.detectors.every(detector =>
       SERVER_ONLY_DETECTORS.includes(detector.type)
     );
+    // An entity model on the server has a counterpart in the browser (#4437).
+    const usesBrowserModel =
+      guardrail.browser?.model === true &&
+      guardrail.detectors.some(detector => detector.type === 'entities');
     if (guardrail.browser?.enabled && onlySecrets) {
       ctx.addIssue({
         code: 'custom',
         path: ['browser', 'enabled'],
         message: 'Secrets of the installation are never sent to a browser'
       });
-    } else if (guardrail.browser?.enabled && onlyServer) {
+    } else if (guardrail.browser?.enabled && onlyServer && !usesBrowserModel) {
       ctx.addIssue({
         code: 'custom',
         path: ['browser', 'enabled'],
         message:
-          'Check services and entity models run on the server only: add patterns or word lists for the browser'
+          'Check services and model checks run on the server only: add patterns or word lists for the browser, or let the entity model of the browser check too'
       });
     }
     const entityModels = guardrail.detectors.filter(detector => detector.type === 'entities');
@@ -415,6 +486,64 @@ export const guardrailSchema = z
         message:
           'An entity model checks messages, tool arguments and tool results: not answers while they stream'
       });
+    }
+    const modelChecks = guardrail.detectors.filter(detector => detector.type === 'modelCheck');
+    if (modelChecks.length > 0) {
+      // A model check runs beside the model call, not in the chain: it is a
+      // guardrail of its own, with its own events.
+      if (guardrail.detectors.length > 1) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['detectors'],
+          message:
+            'A model check stands alone: put patterns and other detectors in a guardrail of their own'
+        });
+      }
+      const otherStages = guardrail.stages.filter(stage => !MODEL_CHECK_STAGES.includes(stage));
+      if (otherStages.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['stages'],
+          message: 'A model check reads messages, answers and tool results: not tool arguments'
+        });
+      }
+      if (!MODEL_CHECK_ACTIONS.includes(guardrail.action)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['action'],
+          message:
+            'A model check judges a text as a whole: it observes, warns or blocks, never masks'
+        });
+      }
+      modelChecks.forEach(detector => {
+        const at = ['detectors', guardrail.detectors.indexOf(detector)];
+        if (detector.timing && guardrail.action !== 'block') {
+          ctx.addIssue({
+            code: 'custom',
+            path: [...at, 'timing'],
+            message: 'Only a model check that blocks has a timing'
+          });
+        }
+        // An acting check that skips some runs would let those through.
+        if (detector.sampleRate !== undefined && detector.sampleRate < 1) {
+          if (guardrail.action !== 'observe') {
+            ctx.addIssue({
+              code: 'custom',
+              path: [...at, 'sampleRate'],
+              message: 'Only an observing model check may check a share of the chats'
+            });
+          }
+        }
+      });
+      // Observing refuses nothing, also when the check fails: a closed
+      // guardrail would withhold tool results on a timeout.
+      if (guardrail.onError === 'closed' && guardrail.action === 'observe') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['onError'],
+          message: 'An observing model check lets the message through when it fails'
+        });
+      }
     }
     const webhooks = guardrail.detectors.filter(detector => detector.type === 'webhook');
     if (webhooks.length > GUARDRAIL_LIMITS.webhooks) {
