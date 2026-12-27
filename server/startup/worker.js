@@ -475,6 +475,15 @@ async function createAndListen(app, { stickyRouting }) {
   return server;
 }
 
+/** Run one step of the recovery; a failure is logged and the next step still runs. */
+async function orWarn(message, step) {
+  try {
+    await step();
+  } catch (error) {
+    logger.warn({ component: 'Server', message: `${message}: ${error.message}` });
+  }
+}
+
 /**
  * Workflow recovery and trigger initialisation on boot, then the scheduler.
  * Order matters:
@@ -523,33 +532,19 @@ async function recoverWorkflowsAndStartScheduler() {
 
     // Step 2: awaited, so the resume below observes the rescan's writes rather
     // than racing them back to `failed`.
-    try {
-      await markInterruptedExecutionsFailed({ requireSchedulerOwner: true });
-    } catch (error) {
-      logger.warn({ component: 'Server', message: `Execution rescan skipped: ${error.message}` });
-    }
+    await orWarn('Execution rescan skipped', () =>
+      markInterruptedExecutionsFailed({ requireSchedulerOwner: true })
+    );
 
     // Step 3: the Agent Factory was removed; its unfinished runs are cancelled
     // before the resume, so none of them is picked up below.
-    try {
-      await cancelAgentFactoryExecutions({ engine });
-    } catch (error) {
-      logger.warn({
-        component: 'Server',
-        message: `Cancelling Agent Factory runs skipped: ${error.message}`
-      });
-    }
+    await orWarn('Cancelling Agent Factory runs skipped', () =>
+      cancelAgentFactoryExecutions({ engine })
+    );
 
     // Step 4: the old workflow engine was removed: its other unfinished runs end as
     // failed, with that reason.
-    try {
-      await endLegacyExecutions();
-    } catch (error) {
-      logger.warn({
-        component: 'Server',
-        message: `Ending runs of the old workflow engine skipped: ${error.message}`
-      });
-    }
+    await orWarn('Ending runs of the old workflow engine skipped', () => endLegacyExecutions());
 
     // The definition each interrupted run continues on.
     const { resolveDefinition, resumingEngine } = createBootResume();
