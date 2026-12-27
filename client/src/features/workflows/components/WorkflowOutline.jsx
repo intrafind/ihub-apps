@@ -13,6 +13,7 @@ import { stepKindLabel, stepOptionsOf, stepTitle } from '../steps/stepLabels';
 const TECHNICAL_OPTIONS = new Set([
   'model',
   'tools',
+  'skills',
   'outputSchema',
   'freshContext',
   'parallel',

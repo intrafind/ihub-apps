@@ -610,6 +610,12 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * recorded; who made or changed a set is in the audit log.
    */
   guardrailEvalSets: 'guardrail-eval-sets',
+  /**
+   * Translations of uploaded files, one document each, filed under the person
+   * who uploaded the file. It holds the file name but no text of the file;
+   * that is in the `translation-files` blobs.
+   */
+  translations: 'translations',
   /** One-time import markers, shared by every runtime store that has one. */
   runtimeImports: 'runtime-imports'
 });
@@ -650,7 +656,12 @@ export const BLOB_NAMESPACES = Object.freeze({
    * result under `<chatId>__r<n>`: what `recall_tool_result` reads in a later
    * turn. They go with the chat's checkpoints.
    */
-  chatCheckpointResults: 'chat-checkpoint-results'
+  chatCheckpointResults: 'chat-checkpoint-results',
+  /**
+   * What belongs to a translation (`translations`): the uploaded file, its
+   * texts, their translations and the result. Keyed `<id>__<name>`.
+   */
+  translationFiles: 'translation-files'
 });
 
 /**
@@ -715,6 +726,7 @@ export const KEY_PREFIX_SEGMENTS = Object.freeze({
   'run-evidence-content': 1,
   /** `<chatId>__r<n>`: the originals of one chat's compaction checkpoints. */
   'chat-checkpoint-results': 1,
+  'translation-files': 1,
   /** `<runId>__<epoch>` and `<runId>__stop`: the claims of one job. */
   'run-claims': 1,
   /** `<scope>__<seq>` (scope `q_<hash>`): the versions of one principal's quota record. */

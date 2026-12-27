@@ -26,6 +26,8 @@ const DEFAULT_CELL_MARGINS = { marL: 91440, marT: 45720, marR: 91440, marB: 4572
 
 const DEFAULT_FONT_SIZE = 1800;
 
+const AUTOFITS = new Set(['normAutofit', 'noAutofit', 'spAutoFit']);
+
 const number = (element, name) => {
   const value = element?.getAttribute(name);
   return value === null || value === undefined || value === '' ? null : Number(value);
@@ -265,6 +267,7 @@ function paragraphsOf(
  */
 export function writeSizes(paragraphs) {
   for (const { element, fontScale, runs, endSize } of paragraphs) {
+    // The program that shows the file makes the text smaller by this once more.
     const setSize = (props, points) =>
       props.setAttribute('sz', String(Math.round((points / fontScale) * 100)));
     const create = name => element.ownerDocument.createElementNS(NS.a, `a:${name}`);
@@ -285,6 +288,68 @@ export function writeSizes(paragraphs) {
   }
 }
 
+/** The first of a shape and what it inherits from that says how the text adapts to the box. */
+function autofitOf(shape, ancestors) {
+  return [shape, ...ancestors]
+    .flatMap(item => childElements(path(item, 'txBody', 'bodyPr')))
+    .find(item => AUTOFITS.has(item.localName));
+}
+
+/** Where a shape stands on the slide, in EMU, or null. */
+export function shapeRectOf(shape, styles) {
+  const own = [shape, ...ancestorsOf(shape, styles)].map(rectOf).find(Boolean);
+  return own ? outOfGroups(shape, own) : null;
+}
+
+/**
+ * Write what "shrink text on overflow" does to a text into the text itself,
+ * and switch it off: LibreOffice calculates its own number, so its picture
+ * would show another size than PowerPoint does.
+ *
+ * @param {Element} shape - A `p:sp` with text.
+ * @param {Object} styles - From `createDeckStyles().forSlide()`.
+ */
+export function fixAutofit(shape, styles) {
+  const autofit = autofitOf(shape, ancestorsOf(shape, styles));
+  if (autofit?.localName !== 'normAutofit') return;
+  const box = boxOf(shape, styles);
+  const reduction = number(autofit, 'lnSpcReduction');
+  if (box) {
+    writeSizes(box.paragraphs.map(paragraph => ({ ...paragraph, fontScale: 1 })));
+    if (reduction) box.paragraphs.forEach(writeLineSpacing);
+  }
+  const create = name => shape.ownerDocument.createElementNS(NS.a, `a:${name}`);
+  const body = firstChild(shape, 'txBody');
+  let props = firstChild(body, 'bodyPr');
+  if (!props) {
+    props = create('bodyPr');
+    body.insertBefore(props, body.firstChild);
+  }
+  for (const own of childElements(props).filter(item => AUTOFITS.has(item.localName))) {
+    props.removeChild(own);
+  }
+  // It stands after the shape of the text and before everything else.
+  const warp = firstChild(props, 'prstTxWarp');
+  props.insertBefore(create('noAutofit'), warp ? warp.nextSibling : props.firstChild);
+}
+
+function writeLineSpacing({ element, linePoints, linePercent }) {
+  if (linePoints) return;
+  const create = name => element.ownerDocument.createElementNS(NS.a, `a:${name}`);
+  let props = firstChild(element, 'pPr');
+  if (!props) {
+    props = create('pPr');
+    element.insertBefore(props, element.firstChild);
+  }
+  const old = firstChild(props, 'lnSpc');
+  if (old) props.removeChild(old);
+  const spacing = create('lnSpc');
+  const percent = create('spcPct');
+  percent.setAttribute('val', String(Math.round(linePercent * 100000)));
+  spacing.appendChild(percent);
+  props.insertBefore(spacing, props.firstChild);
+}
+
 /**
  * The box a shape's text has to fit in, and the text as it is now.
  *
@@ -303,9 +368,7 @@ export function boxOf(shape, styles) {
   const bodies = [shape, ...ancestors].map(item => path(item, 'txBody', 'bodyPr')).filter(Boolean);
   const setting = name => bodies.map(item => item.getAttribute(name)).find(Boolean);
   const inset = name => Number(setting(name) ?? DEFAULT_INSETS[name]);
-  const autofit = bodies
-    .flatMap(item => childElements(item))
-    .find(item => ['normAutofit', 'noAutofit', 'spAutoFit'].includes(item.localName));
+  const autofit = autofitOf(shape, ancestors);
   const shrinks = autofit?.localName === 'normAutofit' ? autofit : null;
 
   // Text in an ellipse stands in the rectangle inside it.
@@ -377,19 +440,18 @@ export function tableRowsOf(table, styles) {
   }));
 }
 
-/** The top of a table on the slide, in points. */
-export function tableTopOf(frame) {
+/** Where a table, a chart or a diagram stands on the slide, in EMU, or null. */
+export function frameRectOf(frame) {
   const xfrm = firstChild(frame, 'xfrm');
   const off = firstChild(xfrm, 'off');
   const ext = firstChild(xfrm, 'ext');
   if (!off || !ext) return null;
-  const rect = outOfGroups(frame, {
+  return outOfGroups(frame, {
     x: number(off, 'x'),
     y: number(off, 'y'),
     width: number(ext, 'cx'),
     height: number(ext, 'cy')
   });
-  return rect.y / EMU_PER_POINT;
 }
 
 export const isInFallback = node => {

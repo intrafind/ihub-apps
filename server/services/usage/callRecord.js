@@ -40,6 +40,8 @@ export const SURFACES = Object.freeze([
   'task',
   'api',
   'magic',
+  // The translation of an uploaded file.
+  'translation',
   // A guardrail's model check (#4435): its own call, never counted against
   // the person's usage limit.
   'guardrail',
@@ -67,7 +69,8 @@ const KIND_SURFACE = {
   chat: 'chat',
   subagent: 'chat',
   workflow: 'workflow',
-  inference: 'api'
+  inference: 'api',
+  translation: 'translation'
 };
 
 /**

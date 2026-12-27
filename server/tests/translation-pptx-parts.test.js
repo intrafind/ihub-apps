@@ -165,7 +165,7 @@ describe('charts', () => {
     const deck = await chartDeck(await workbook({ table: true }));
     const result = await translate(deck, { ...WORDS, Plan: 'region' });
     const plan = result.segments.find(({ source }) => source === 'Plan');
-    assert.deepEqual(result.findings, [{ code: 'untranslated', slide: 1, id: plan.id }]);
+    assert.deepEqual(result.findings, [{ code: 'untranslated', part: 1, id: plan.id }]);
     assert.match(await partOf(result.buffer, CHART), /<c:v>Plan<\/c:v>/);
     const book = await bookOf(result.buffer);
     assert.match(await partOf(book, 'xl/tables/table1.xml'), /name="Plan"/);

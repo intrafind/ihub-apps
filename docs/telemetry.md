@@ -310,6 +310,7 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `execute_tool {tool}` | a tool call in the agent loop. A tool an MCP server or A2A agent reports at runtime is named `mcp` / `a2a`; a tool the app does not offer `unknown` | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `tool.origin`, `tool.outcome`, `ihub.result.count`, `ihub.result.bytes` |
 | `workflow.run` | one segment of a workflow execution. A run that resumes (after a human decision, a checkpoint, a restart) starts a **new trace with a span link** to the segment before | `ihub.workflow.id`, `ihub.workflow.execution_id`, `ihub.workflow.resumed`, `ihub.workflow.status` |
 | `workflow.node {node.type}` | one node attempt | `ihub.workflow.node.type`, `ihub.workflow.node.id`, `ihub.retry.attempt` |
+| `translate_document` | one run of a document translation, always a new trace; its model calls are children | `ihub.translation.format`, `ihub.translation.outcome` |
 | `scheduled_task.run` | a scheduled task run, always a new trace | `app.id`, `ihub.trigger.type` |
 | `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog), `facet_values` (the values of one terms facet of the iFinder browser), `facet_entries` (the children of one folder of a folder facet, read from iFinder's internal searchbar API `getfacetentries`); `access_probe` is reserved for a later browser call; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
 | `projects.items.add_batch` | a batch add of iFinder documents to a project (`POST …/items` with `{ items }`, user or admin route). Its existence checks are `retrieval ifinder` children; a refused batch sets `error.type` (for example `http_413`) | `ihub.item.origin` (`batch`, `admin`), `ihub.item.count` (entries sent), `ihub.item.added`, `ihub.item.already_member`, `ihub.item.skipped` |
@@ -532,6 +533,16 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
   (`POST /api/admin/runs/_pause-unattended`, see [Background runs](background-runs.md)), 0
   otherwise, as this process last read the pause. A 1 that stays after an upgrade means nothing
   scheduled runs. Who paused and resumed is in the audit log, never on a metric
+
+Document translation (see [Document translation](document-translation.md)):
+
+- `ihub.translation.duration` - histogram (seconds) of one run of a translation, by
+  `ihub.translation.format` (`pptx`) and `ihub.translation.outcome` (`done`, `failed`,
+  `cancelled`, `paused`: a usage limit stopped it and it can go on)
+- `ihub.translation.segments` - counter of the texts in finished translations, by format
+- `ihub.translation.findings` - counter of what the checks found in finished translations, by
+  format and `ihub.translation.finding` (`numbersDiffer`, `untranslated`, `textOffSlide`, …). A
+  sudden rise of `untranslated` means the model no longer follows the instructions
 
 Each scheduled run keeps its own trace (`scheduled_task.run`); a run settled as interrupted logs a
 warning with its run id.
