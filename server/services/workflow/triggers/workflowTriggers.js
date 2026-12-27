@@ -19,6 +19,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { isValidId } from '../../../utils/pathSecurity.js';
+import { OWN_MAILBOX, sharedMailboxesOf } from '../../integrations/outlookMailConfig.js';
 import { sealTriggerOwner } from './ownerSeal.js';
 import { isAdmin } from '../../../utils/authorization.js';
 import {
@@ -29,7 +30,7 @@ import {
 } from './triggerRunner.js';
 
 /** The kinds of trigger a workflow may have besides being started by hand. */
-export const TRIGGER_KINDS = Object.freeze(['schedule', 'webhook']);
+export const TRIGGER_KINDS = Object.freeze(['schedule', 'webhook', 'mail']);
 
 /** The most triggers one workflow may have. */
 export const MAX_TRIGGERS = 10;
@@ -38,7 +39,21 @@ export const MAX_TRIGGERS = 10;
 const SECRET_BYTES = 24;
 
 /** Keys a client may send for a trigger; everything else is the server's. */
-const CLIENT_KEYS = Object.freeze(['id', 'type', 'cron', 'timezone', 'initialData', 'path']);
+const CLIENT_KEYS = Object.freeze([
+  'id',
+  'type',
+  'cron',
+  'timezone',
+  'initialData',
+  'path',
+  'integration',
+  'mailbox'
+]);
+
+/** Whether a trigger may name this mailbox: the person's own, or an address. */
+function isMailbox(value) {
+  return value === OWN_MAILBOX || sharedMailboxesOf([value]).length === 1;
+}
 
 /** Mint a webhook secret. */
 export function mintWebhookSecret() {
@@ -51,7 +66,9 @@ function configOf(trigger) {
     type: trigger?.type,
     cron: trigger?.cron ?? null,
     timezone: trigger?.timezone ?? null,
-    initialData: trigger?.initialData ?? null
+    initialData: trigger?.initialData ?? null,
+    integration: trigger?.integration ?? null,
+    mailbox: trigger?.mailbox ?? null
   });
 }
 
@@ -101,6 +118,18 @@ export function triggerProblems(triggers, { minIntervalMinutes = 0, now = Date.n
         message: `A trigger is one of: ${TRIGGER_KINDS.join(', ')}`
       });
       return;
+    }
+    if (trigger.type === 'mail') {
+      if (!isValidId(trigger.integration)) {
+        problems.push({
+          path: `${at}.integration`,
+          code: 'REQUIRED',
+          message: 'Choose the mailbox to look into'
+        });
+      }
+      if (trigger.mailbox !== undefined && !isMailbox(trigger.mailbox)) {
+        problems.push({ path: `${at}.mailbox`, code: 'INVALID', message: 'Not a mailbox' });
+      }
     }
     if (trigger.type === 'schedule') {
       for (const error of scheduleProblems(trigger, { minIntervalMinutes, now })) {

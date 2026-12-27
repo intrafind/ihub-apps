@@ -604,7 +604,7 @@ const baseWorkflowConfigSchema = z.object({
 
   /**
    * Trigger definitions for automated workflow execution.
-   * Supports scheduled (cron) and webhook-based triggers.
+   * Supports scheduled (cron) and webhook-based triggers, and new mail in a mailbox.
    */
   triggers: z
     .array(
@@ -612,8 +612,8 @@ const baseWorkflowConfigSchema = z.object({
         .object({
           /** Unique trigger identifier */
           id: z.string(),
-          /** Trigger type: schedule (cron-based) or webhook (HTTP-based) */
-          type: z.enum(['schedule', 'webhook']),
+          /** Trigger type: schedule (cron-based), webhook (HTTP-based) or mail (a new mail) */
+          type: z.enum(['schedule', 'webhook', 'mail']),
           /** Cron expression for schedule triggers (e.g., "0 9 * * 1" for Monday 9am) */
           cron: z.string().optional(),
           /** IANA timezone for schedule evaluation (e.g., "Europe/Berlin") */
@@ -628,6 +628,10 @@ const baseWorkflowConfigSchema = z.object({
           secret: z.string().min(16).optional(),
           /** URL path suffix for webhook triggers */
           path: z.string().optional(),
+          /** The Outlook Mail installation a mail trigger uses */
+          integration: z.string().optional(),
+          /** The mailbox a mail trigger looks into: `me` (the owner's own) or a shared one's address */
+          mailbox: z.string().optional(),
           /** Default initial data passed to the workflow on trigger */
           initialData: z.record(z.any()).optional(),
           /**
@@ -640,6 +644,10 @@ const baseWorkflowConfigSchema = z.object({
         .refine(t => t.type !== 'schedule' || (typeof t.cron === 'string' && t.cron.length > 0), {
           message: 'Schedule triggers require a cron expression',
           path: ['cron']
+        })
+        .refine(t => t.type !== 'mail' || Boolean(t.integration), {
+          message: 'Mail triggers require an integration',
+          path: ['integration']
         })
     )
     .optional()
