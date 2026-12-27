@@ -133,6 +133,8 @@ describe('links and fields', () => {
     assert.match(sourcesOf(await translateParagraph(xml, {}))[0], /<g1>بكم<\/g1>/);
     const latin = para(r('Hello '), r('you', '<w:bCs/>'));
     assert.deepEqual(sourcesOf(await translateParagraph(latin, {})), ['Hello you']);
+    const marked = para(r('Hello ', '<w:cs/>'), r('you', '<w:bCs/><w:cs/>'));
+    assert.match(sourcesOf(await translateParagraph(marked, {}))[0], /<g1>you<\/g1>/);
   });
 
   it('leaves the result of other fields to Word', async () => {
