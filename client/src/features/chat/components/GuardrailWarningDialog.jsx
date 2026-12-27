@@ -138,7 +138,7 @@ export default function GuardrailWarningDialog({
             <p className="mt-3 text-fg-muted">
               {t(
                 'guardrails.dialog.maskedHint',
-                '“Send masked” replaces what was found with placeholders such as [IBAN_1]. The model and the chat get the placeholders.'
+                "“Send masked” replaces what was found with placeholders such as <pii type='iban' id='1'/>. The model and the chat get the placeholders."
               )}
             </p>
           )}

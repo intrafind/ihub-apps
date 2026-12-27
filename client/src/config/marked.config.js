@@ -18,6 +18,7 @@ import {
 } from '../utils/mermaidSecurity';
 import { RENDERED_BY_IHUB_MARKUP, sanitizeUntrustedHtml } from '../utils/untrustedHtml';
 import { applyAnswerLinkPolicy } from '../utils/answerLinks';
+import { restorePlaceholders } from '../../../shared/guardrails/placeholders.js';
 
 // Occurrence counter for the parse currently in progress. Diagram IDs are
 // derived from the diagram source so that re-parsing the same markdown yields
@@ -210,6 +211,14 @@ const sanitizeHtml = (html, sanitizeOptions = {}, { trusted = false } = {}) => {
 
 const createRenderer = t => {
   const renderer = new Renderer();
+
+  // --- Placeholders of masked values ---
+  // A placeholder nobody put back (`<pii type='email' id='1'/>`) is shown as
+  // written: as HTML the sanitizer would drop the tag and it would vanish.
+  renderer.html = ({ text }) =>
+    restorePlaceholders(text, (token, { offset, length }) =>
+      escapeHtml(text.slice(offset, offset + length))
+    ).replace(/<\/pii\s*>/gi, escapeHtml);
 
   // --- Code Renderer ---
   renderer.code = (code, language) => {

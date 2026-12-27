@@ -279,7 +279,8 @@ function withdrawStep(run, stepNo) {
     for (const thought of steps[key].thinking || []) thinking = appendThought(thinking, thought);
   }
   const images = order.flatMap(key => steps[key].images || []);
-  return { ...run, text, thinking, images, steps };
+  // The message shown so far has to lose them too (`projectRunToMessage`).
+  return { ...run, text, thinking, images, steps, withdrawn: true };
 }
 
 /**

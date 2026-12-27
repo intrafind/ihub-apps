@@ -3,7 +3,7 @@
 
 /**
  * Masking for guardrails with the action `mask` (#4434): the model gets
- * placeholders such as `[EMAIL_1]` instead of the values, and the person gets
+ * placeholders such as `<pii type='email' id='1'/>` instead of the values, and the person gets
  * the values back in the answer.
  *
  * Only the copy that leaves iHub is masked: the stored chat, the run ledger
@@ -18,19 +18,29 @@
  */
 import { detectPatterns } from '../../../shared/guardrails/detect.js';
 import { findSecrets } from './runChain.js';
-import { placeholderToken, restorePlaceholders } from '../../../shared/guardrails/placeholders.js';
+import {
+  OWN_PLACEHOLDER,
+  formatPlaceholder,
+  mayOpenPlaceholder,
+  ownToken,
+  placeholderToken,
+  restorePlaceholders
+} from '../../../shared/guardrails/placeholders.js';
 
 /** The sentence the model gets when something was masked. */
 export const PLACEHOLDER_HINT =
-  'Some values were replaced by placeholders such as [EMAIL_1]. Use them exactly as written.';
+  "Some values were replaced by placeholders such as <pii type='email' id='1'/>. " +
+  'Write them exactly as they are, including the tag.';
 
 /**
  * The most characters the stream holds back while a placeholder may still be
- * open. The longest placeholder as written back is shorter: `%5B` + a kind of
- * {@link MAX_KIND_LENGTH} with every `_` escaped as `\_` + `\_` + six
- * digits + `%5D` (3 + 48 + 2 + 6 + 3 = 62).
+ * open. The longest placeholder as written back is shorter: the tag with HTML
+ * entities, a kind of {@link MAX_KIND_LENGTH} with every `_` escaped as `\_`
+ * and six digits, then a closing tag
+ * (`&lt;pii type=&quot;` 19 + 48 + `&quot; id=&quot;` 16 + 6 + `&quot;/&gt;`
+ * 11 + ` &lt;/pii&gt;` 13 = 113).
  */
-export const MAX_HOLD_BACK = 64;
+export const MAX_HOLD_BACK = 128;
 
 /** The longest placeholder kind, so every placeholder fits the hold-back. */
 const MAX_KIND_LENGTH = 24;
@@ -76,7 +86,10 @@ export function placeholderKind(finding) {
 const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** A placeholder in the text, as written by us: never masked again. */
-const PLACEHOLDER = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
+const PLACEHOLDER = new RegExp(OWN_PLACEHOLDER.source, 'g');
+
+/** The token of a match of {@link PLACEHOLDER}. */
+const tokenOfOwn = match => ownToken(match[1], match[2]);
 
 /** A string as JSON writes it inside quotes: `a"b` → `a\\"b`. */
 const jsonEscaped = value => JSON.stringify(value).slice(1, -1);
@@ -225,7 +238,7 @@ export class PlaceholderMap {
   markSent(text) {
     if (typeof text !== 'string') return text;
     for (const match of text.matchAll(PLACEHOLDER)) {
-      const token = match[0].slice(1, -1);
+      const token = tokenOfOwn(match);
       if (this.byToken.has(token)) this.sent.add(token);
     }
     return text;
@@ -261,7 +274,7 @@ export class PlaceholderMap {
 
   /** Note the placeholders a text already holds, so their numbers are skipped. */
   reserve(text) {
-    for (const match of String(text).matchAll(PLACEHOLDER)) this.taken.add(match[0].slice(1, -1));
+    for (const match of String(text).matchAll(PLACEHOLDER)) this.taken.add(tokenOfOwn(match));
   }
 
   /**
@@ -359,7 +372,7 @@ export class PlaceholderMap {
     const replace = part =>
       part.replace(regex, match => {
         const token = this.tokenOfLiteral(match);
-        return token ? `[${token}]` : match;
+        return token ? formatPlaceholder(token) : match;
       });
     let out = '';
     let at = 0;
@@ -423,7 +436,7 @@ export function maskText(text, guardrails, map, { secrets, runRegex, entities = 
       start: match.index,
       end: match.index + match[0].length
     }));
-    // A finding that reaches into a placeholder (`[EMAIL_1]` and the text
+    // A finding that reaches into a placeholder (`<pii …/>` and the text
     // beside it) is cut around it: the placeholder stays, the rest of what
     // the detector found is masked. Only a finding wholly inside one is left.
     const pieces = [];
@@ -454,7 +467,7 @@ export function maskText(text, guardrails, map, { secrets, runRegex, entities = 
       const value = current.slice(span.start, span.end);
       const token = map.tokenFor(value, placeholderKind(span.finding));
       if (!token) continue;
-      out += current.slice(at, span.start) + `[${token}]`;
+      out += current.slice(at, span.start) + formatPlaceholder(token);
       at = span.end;
       replaced += 1;
     }
@@ -599,12 +612,15 @@ function scalarAware(map) {
     const out = mask(text);
     if (!meta) return out;
     if (out === text) return meta.scalar;
-    const whole = /^\[([A-Z][A-Z0-9_]*_\d+)\]$/.exec(out);
-    // Part of a number masked (`[ID_1]5678`): the whole number is masked
-    // instead, so the tool gets back a number and not a string.
-    const part = whole ? null : /\[([A-Z][A-Z0-9_]*)_\d+\]/.exec(out);
-    const scalar = whole ? map.scalarTokenFor(whole[1]) : map.scalarTokenOf(text, part[1]);
-    return scalar ? `[${scalar}]` : out;
+    const own = [...out.matchAll(PLACEHOLDER)];
+    const whole = own.length === 1 && own[0][0] === out ? tokenOfOwn(own[0]) : null;
+    // Part of a number masked (`<pii type='id' id='1'/>5678`): the whole
+    // number is masked instead, so the tool gets back a number and not a
+    // string.
+    const scalar = whole
+      ? map.scalarTokenFor(whole)
+      : map.scalarTokenOf(text, own[0][1].toUpperCase());
+    return scalar ? formatPlaceholder(scalar) : out;
   };
 }
 
@@ -798,8 +814,13 @@ function withHint(messages) {
  */
 export function unmaskText(text, map) {
   if (typeof text !== 'string' || !text || map.size === 0) return text;
-  return restorePlaceholders(text, token => map.byToken.get(token));
+  // A closing `</pii>` the stream released after its placeholder had been
+  // restored stands alone: it is dropped.
+  return restorePlaceholders(text, token => map.byToken.get(token)).replace(LONE_END_TAG, '');
 }
+
+/** A closing placeholder tag without its placeholder. */
+const LONE_END_TAG = /(?:\\?<|&lt;)\\?\/pii\s*\\?(?:>|&gt;)/gi;
 
 /**
  * Put the values back into the arguments of tool calls.
@@ -843,39 +864,19 @@ export function unmaskToolCalls(calls, map) {
 const writtenToken = placeholderToken;
 
 /**
- * Where the released part of `text` would end in an unfinished placeholder,
- * or `text.length` when it does not. `floor`: nothing before it is held.
+ * Where the text that may still become a placeholder starts: the first `<`,
+ * `&`, `\\` or `%` of the last {@link MAX_HOLD_BACK} characters from which
+ * the rest can still grow into a placeholder; `text.length` when there is
+ * none.
  */
-function openFrom(text, floor) {
-  let from = text.length;
-  const bracket = text.lastIndexOf('[');
-  if (bracket >= floor && !text.includes(']', bracket)) from = bracket;
-  const upper = text.toUpperCase();
-  const encoded = upper.lastIndexOf('%5B');
-  if (encoded >= floor && !upper.includes('%5D', encoded)) from = Math.min(from, encoded);
-  // `%` or `%5` at the very end may be the start of `%5B` or `%5D`.
-  const partial = /%5?$/.exec(text);
-  if (partial) from = Math.min(from, partial.index);
-  // A word at the end may still grow into `EMAIL_1`; after a `%` it may be
-  // the `5D` of `%5D`, so the `%` stays with it.
-  const tail = /[A-Za-z0-9_\\]+$/.exec(text);
-  if (tail && tail.index >= floor) {
-    from = Math.min(from, text[tail.index - 1] === '%' ? tail.index - 1 : tail.index);
-  }
-  return Math.max(from, floor);
-}
-
-/** Where the text that may still become a placeholder starts. */
 function holdFrom(text) {
   const floor = Math.max(0, text.length - MAX_HOLD_BACK);
-  // Holding a tail can leave the part before it open again (`%5BEMAIL_1` of
-  // `%5BEMAIL_1%5D`): check the released part again until it is closed.
-  let from = text.length;
-  for (;;) {
-    const next = openFrom(text.slice(0, from), floor);
-    if (next >= from) return from;
-    from = next;
+  for (let at = floor; at < text.length; at++) {
+    const char = text[at];
+    if (char !== '<' && char !== '&' && char !== '\\' && char !== '%') continue;
+    if (mayOpenPlaceholder(text.slice(at))) return at;
   }
+  return text.length;
 }
 
 /**

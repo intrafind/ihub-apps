@@ -38,6 +38,7 @@
 import { estimateMessageTokens } from './contextTracker.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import { mergeMarks } from '../../../shared/guardrails/kinds.js';
+import { restorePlaceholders } from '../../../shared/guardrails/placeholders.js';
 import { cutBeforeSecrets, installationSecretsOrNone } from '../guardrails/detectors/secrets.js';
 
 /** The loop-internal tool that reads a condensed result again. */
@@ -751,14 +752,10 @@ export function numbersAppearIn(fact, content, present = presentNumbersOf(conten
 
 /**
  * A fact about a result a guardrail masked (#4434) may hold its placeholders
- * (`[EMAIL_10]`, the summary model saw no values): their numbers are no
- * figures of the result.
+ * (`<pii type='email' id='10'/>`, the summary model saw no values): their
+ * numbers are no figures of the result. Any way a model writes them back.
  */
-// In brackets, as the masking writes them and as a model writes them back
-// (`[Email 10]`, `[EMAIL\\_10]`, `%5BEMAIL_10%5D`); a bare `ISO_9001` is a fact.
-const PLACEHOLDER =
-  /\[[A-Za-z][A-Za-z0-9_\\]*?(?:_|\\_| )\d+\]|%5B[A-Za-z][A-Za-z0-9_\\]*?(?:_|\\_| )\d+%5D/g;
-const withoutPlaceholders = text => text.replace(PLACEHOLDER, ' ');
+const withoutPlaceholders = text => restorePlaceholders(text, () => ' ');
 
 /**
  * Keep the facts that can be checked against the results they cite: a known

@@ -222,6 +222,17 @@ describe('the new workflow engine and telemetry', () => {
     assert.deepEqual(executions(), [ended('paused', 'webhook'), ended('completed', 'webhook')]);
   });
 
+  it('counts a run that fails because its owner is gone when it is answered', async () => {
+    const owner = { ...USER, authMode: 'local', groups: ['users'] };
+    const engine = engineOf(waits);
+    engine.resolveActor = () => ({ ok: false, code: 'ACTOR_GONE', message: `${USER.id} is gone` });
+    const id = await runToEnd(engine, ASKING, { user: owner, triggeredBy: 'schedule' });
+    await engine.resume(id, { stepId: 'ask', answer: 'yes' });
+    await engine.settled(id);
+    assert.deepEqual(executions(), [ended('paused', 'schedule'), ended('failed', 'schedule')]);
+    assert.equal(recorded['ihub.workflow.duration'].length, 1);
+  });
+
   it('says for every trigger that it started the run', async () => {
     for (const kind of UNATTENDED_STARTS) {
       await runToEnd(engineOf(), WRITING, { triggeredBy: kind });

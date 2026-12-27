@@ -11,8 +11,9 @@
  *
  * @module shared/guardrails/mask
  */
+import { formatPlaceholder } from './placeholders.js';
 
-/** The word of a placeholder per kind: `[IBAN_1]`. */
+/** The type of a placeholder per kind: `IBAN` for `<pii type='iban' id='1'/>`. */
 const PLACEHOLDER = Object.freeze({
   email: 'EMAIL',
   phone: 'PHONE',
@@ -70,7 +71,7 @@ function coveringRanges(findings) {
 
 /**
  * The text with every finding replaced by a numbered placeholder per kind
- * (`[IBAN_1]`, `[EMAIL_2]`). The same value gets the same placeholder. The
+ * (`<pii type='iban' id='1'/>`). The same value gets the same placeholder. The
  * model sees the placeholders; the values never leave the browser.
  *
  * @param {string} text
@@ -107,7 +108,7 @@ export function maskText(text, findings, numbering = null) {
       byValue.set(key, token);
       byToken.set(token, value);
     }
-    out += `${text.slice(at, finding.start)}[${token}]`;
+    out += text.slice(at, finding.start) + formatPlaceholder(token);
     at = finding.end;
   }
   return out + text.slice(at);

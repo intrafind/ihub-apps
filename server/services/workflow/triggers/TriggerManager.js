@@ -53,6 +53,7 @@ import logger from '../../../utils/logger.js';
 import { findByIdCaseInsensitive } from '../../../utils/resourceLookup.js';
 import { onUnattendedPauseChange, readUnattendedPause } from '../../run/unattendedPause.js';
 import { startWorkflow } from '../startWorkflow.js';
+import { withoutAdminRights } from '../../run/principalResolver.js';
 import { UNATTENDED_STARTS } from '../v2/engine.js';
 import { getExecutionRegistry } from '../ExecutionRegistry.js';
 import { recordWorkflowTriggerFire } from '../../../telemetry/metrics.js';
@@ -567,18 +568,19 @@ export class TriggerManager {
         triggerType: fired.type
       });
 
+      // A schedule, a webhook or a new mail started it, and nobody is present:
+      // the run is recorded as its trigger's and acts without admin rights, on
+      // either engine. A person who starts a workflow by hand is present.
+      const unattended = !options.user && UNATTENDED_TRIGGER_TYPES.has(kind);
       // The legacy engine is the one attached here; a version 2 workflow
       // starts on the new engine (startWorkflow.js).
       const state = await startWorkflow(
         workflow,
         initialData,
         {
-          user,
+          user: unattended ? withoutAdminRights(user) : user,
           chatId: `trigger-${Date.now()}`,
-          // A schedule, a webhook or a new mail started it, and nobody is present: the run
-          // is recorded as its trigger's and acts without admin rights. A
-          // person who starts a workflow by hand is present.
-          ...(!options.user && UNATTENDED_TRIGGER_TYPES.has(kind) ? { triggeredBy: kind } : {})
+          ...(unattended ? { triggeredBy: kind } : {})
         },
         { legacy: this.engine }
       );
