@@ -22,6 +22,7 @@ import { applyApprovalAnswer, applyApprovalExpiry } from './tasks/taskService.js
 import { FollowUpSource, setFollowUpSource } from '../followups/followUpFire.js';
 import { ReportWakeSource, setReportWakeSource } from '../delegation/reportWake.js';
 import { GoalContinuationSource, setGoalContinuationSource } from '../agents/goalContinuation.js';
+import { AgentHealthSource } from '../agents/agentHealth.js';
 import { onEventWritten } from '../run/events/eventAnnounce.js';
 
 const COMPONENT = 'Scheduler';
@@ -66,6 +67,9 @@ export function initScheduler() {
   const continuations = new GoalContinuationSource({ poke: () => scheduler.poke() });
   setGoalContinuationSource(continuations);
   scheduler.registerSource(continuations);
+
+  // Agents that wait too long, did not start or show no sign of life (`agents/agentHealth.js`).
+  scheduler.registerSource(new AgentHealthSource());
 
   // Events written on another worker reach the source that holds the lock.
   unwatchEvents = onEventWritten(written => {

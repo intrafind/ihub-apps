@@ -324,6 +324,14 @@ async function startBackgroundServices(ownsClusterSingletons) {
     logger.warn('Failed to initialise A2A client manager', { component: 'Server', error });
   }
 
+  // What a run of an agent says about the agent, on every worker that runs one.
+  try {
+    const { watchAgentRuns } = await import('../services/agents/agentHealth.js');
+    watchAgentRuns();
+  } catch (error) {
+    logger.warn('The runs of agents are not watched for problems', { component: 'Server', error });
+  }
+
   // Start audit log cleanup scheduler
   if (ownsClusterSingletons) {
     try {
@@ -332,6 +340,15 @@ async function startBackgroundServices(ownsClusterSingletons) {
       startAuditCleanupScheduler(platform?.audit || {});
     } catch (error) {
       logger.warn('Failed to start audit log cleanup scheduler', { component: 'Server', error });
+    }
+    try {
+      const { startAgentChangesCleanup } = await import('../services/agents/agentChanges.js');
+      startAgentChangesCleanup();
+    } catch (error) {
+      logger.warn('Failed to start the cleanup of the agent change record', {
+        component: 'Server',
+        error
+      });
     }
   }
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { normalizeModelHint } from '../components/ModelHintSection';
+import { PRESIDIO_MODEL_ID } from '../../../../../shared/guardrails/entityModels.js';
 
 /**
  * The parts of a model form that a save drops before it sends the model: the
@@ -26,6 +27,9 @@ export function withoutDroppedParts(model) {
   } else if (result.provider === 'onnx') {
     // Model files in iHub name no remote model: the id stands in for it.
     result.modelId = result.entities?.catalogueId || result.id;
+  } else if (result.provider === 'presidio') {
+    // An analyzer serves no models by name.
+    result.modelId = PRESIDIO_MODEL_ID;
   }
   if ((result.modelType || 'chat') !== 'tts') {
     delete result.tts;

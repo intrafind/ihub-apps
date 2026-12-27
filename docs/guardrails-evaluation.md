@@ -339,8 +339,9 @@ different things.
 - An e-mail address is one passage. The name inside it is not marked again.
 - Offsets count characters of the text after Unicode NFC normalisation; the end is exclusive.
 
-The kinds a set can mark are: `email`, `phone`, `iban`, `creditCard`, `deTaxId`, `providerKey`,
-`privateKey`, `word`, `name`, `address`, `organisation`, `dateOfBirth`, and `custom:<label>` for
+The kinds a set can mark are: `email`, `phone`, `iban`, `creditCard`, `deTaxId`,
+`deSocialSecurity`, `deHealthInsurance`, `deVatId`, `deIdCard`, `deTaxNumber`, `deLicensePlate`,
+`deCommercialRegister`, `dePostalCode`, `ipAddress`, `macAddress`, `cryptoWallet`, `providerKey`, `privateKey`, `word`, `name`, `address`, `organisation`, `dateOfBirth`, and `custom:<label>` for
 your own patterns.
 
 ### How a find counts

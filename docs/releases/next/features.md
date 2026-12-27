@@ -216,6 +216,7 @@ again. Set the mode to `auto`, and iHub switches on its own and says so in **Abo
 - A model is offered only when the user's usage limit and the guardrails for it let the message
   through.
 - Users can tick **Every time in this chat**, and later failovers in that chat happen on their own.
+- Scheduled runs switch without asking, because nobody is there to answer.
 - Models that keep failing are skipped for a minute.
 
 **Automatic** switches among the models it may pick, with no list. For a model picked by hand,
@@ -484,6 +485,24 @@ People now see names and addresses in their message before they send it, and can
 
 **Learn more:** [Names and addresses in the browser](../../guardrails.md#names-and-addresses-in-the-browser)
 
+
+## Redact Personal Data in a Document Before You Share It (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Redaction** switched on
+
+The new app **Redact a document** blacks out personal data in a copy of a PDF, Word or text file, or replaces it with labels such as `NAME_1`.
+
+- iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. Admins can add an AI search with a model they choose; the page always tells you which model reads your file. You untick what should stay and add what was missed, in one place or everywhere.
+- In a PDF you see each page with the boxes that will be blacked out. Drag across a page to black out a signature or a stamp. Scanned pages are read with text recognition, and the review asks you to check them.
+- In a Word file, pictures are listed too and become grey boxes unless you untick them. Tracked changes are accepted, and author names are removed.
+- Before you can download the copy, iHub checks that none of the redacted values is left in it. A redacted PDF has pictures of its pages only, so no hidden text stays behind.
+- Your file is stored encrypted, only you can open it, and it is deleted after 24 hours by default. Your administrator can change this time.
+
+PDF, Word (`.docx`) and text files (`.txt`, `.md`, `.csv`) work.
+
+![The review: the document with what was found highlighted, and the list of what will be redacted](../../assets/screenshots/releases/redaction-review.png)
+
+**Learn more:** [Redact a Document](../../redaction.md)
 
 ## Measure a Guardrail Before It Warns or Blocks
 
@@ -1310,6 +1329,48 @@ only that group **Use agents** under **Admin → Groups**.
 
 **Learn more:** [Agents](../../agents.md)
 
+## Keep Track of Agents as an Administrator (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Agents** switched on
+
+You can now see every agent of your installation, which agent a run belongs to, and what an agent changed. **Needs attention** says which agents have a problem and who can solve it. You can pause one agent when it does something wrong.
+
+- **Admin → Agents → Overview** lists provided, shared and private agents: owner, state, what each can reach, and the model. Agents without an owner come first.
+- **Needs attention** finds agents that fail repeatedly, go in circles, wait too long for a person, are blocked, or did not run as planned. iHub tells the person who can solve it, once per cause.
+- **Activity** shows for a period how the runs ended, why runs failed, and how many tokens each model and each agent used. Runs are counted from this version on.
+- The page of an agent has **Pause agent**, and **Withdraw** for the permission to act without asking.
+- **Model outages** counts the scheduled runs that failed because a model did not answer. One button starts those again that changed nothing.
+- **Admin → Runs** has a column and a filter **Agent**. The filter also finds the sub-agents an agent started.
+- The details of a run say whether the agent is provided, shared or private.
+- An agent with its own identity is shown as itself, not as the administrator who set up its task.
+- A paused agent starts nothing until you resume it, and everyone who uses it sees your reason.
+- **What it changed** lists every action of an agent that may have changed something, for 12 months: when, where, for whom, and who allowed it. The list stays when the chat or the agent is deleted, and you can export it as CSV.
+
+You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When an administrator reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
+
+![Admin → Agents with every agent](../../assets/screenshots/releases/admin-agents-overview.png)
+
+![Agents that need attention, with the cause and who can solve it](../../assets/screenshots/releases/admin-agents-attention.png)
+
+![Agent activity: runs per day by how they ended](../../assets/screenshots/releases/admin-agents-activity.png)
+
+![Admin → Runs with the agent of each run](../../assets/screenshots/releases/admin-runs-agent.png)
+
+**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [Find agents that need attention](../../agents.md#find-agents-that-need-attention) · [See what the agents did and what they used](../../agents.md#see-what-the-agents-did-and-what-they-used) · [The Runs page](../../background-runs.md#the-runs-page) · [Start runs again after a model outage](../../agents.md#start-runs-again-after-a-model-outage) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed)
+
+## Scheduled Tasks Get Through a Model Outage
+
+**For:** users · admins · **Available:** on by default
+
+A scheduled task no longer fails when its model is overloaded or unreachable for a while. The run uses a backup model when there is one. Without a backup, it waits up to 24 hours and starts when the model answers.
+
+- The run history shows **Waiting for the model**. You can cancel the run.
+- A run that may have changed something, such as sent a mail, does not wait. It fails, so that nothing happens twice.
+- Failures during an outage no longer pause the task.
+- Admins change the time under **Admin → Scheduled Tasks → Settings** (`scheduledTasks.modelWaitHours`). `0` switches waiting off.
+
+**Learn more:** [When the model does not answer](../../scheduled-tasks.md#when-the-model-does-not-answer)
+
 ## Agents Work Until Your Goal Is Reached (Preview)
 
 **For:** users · admins · **Available:** with **Admin → Features → Work Until Done** switched on, in chats with an agent
@@ -1395,6 +1456,34 @@ When a long answer fills the model's context, iHub condenses older search and to
 Incognito chats keep no notes or results for later messages. Their messages are stored only until the chat is deleted or its retention ends.
 
 **Learn more:** [Agent loop → Findings digest](../../agent-loop.md)
+
+## Choose What Happens to Images in Answers
+
+**For:** admins · **Available:** with a guardrail that checks answers
+
+Guardrails read the text of an answer, not the images a model creates. You can now choose per guardrail what happens to such images: let them through, let them through and record it in the Safety report, or refuse the answer. Open the guardrail under **Admin → Platform → Guardrails** and choose under **Images in answers**. Nothing changes until you do.
+
+**Learn more:** [Images in answers](../../guardrails.md#images-in-answers)
+
+## Use a Presidio Analyzer as an Entity Model
+
+**For:** admins · **Available:** on by default
+
+If you already run a Presidio analyzer, guardrails can use it to find names, addresses and other personal data. Add it on **Admin → Models** as an entity model with the provider **Presidio analyzer**, enter its address and the languages to ask it in. Then choose it in a guardrail as you would any entity model.
+
+**Learn more:** [Find names and addresses with an entity model](../../guardrails.md#find-names-and-addresses-with-an-entity-model)
+
+## Guardrails Find More Personal Numbers and Addresses
+
+**For:** admins · **Available:** with a guardrail that uses built-in patterns
+
+Guardrails can now find more kinds of personal data: German social security numbers, health insurance numbers, VAT IDs, ID card and passport numbers, tax numbers, number plates, commercial register numbers and postal codes, and also IP addresses, MAC addresses and Bitcoin addresses. Numbers with a check digit count only when it is right. Numbers without one, such as postal codes, count only right after a word that names them.
+
+Each built-in pattern now shows its rule, and you can copy it as a pattern of your own to change it.
+
+New installations have most of them in the **Personal data** guardrail. In an existing guardrail, open it under **Admin → Platform → Guardrails** and tick the new patterns.
+
+**Learn more:** [Built-in patterns](../../guardrails.md#built-in-patterns)
 
 ## Read, sort and draft mail in Outlook
 

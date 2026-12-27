@@ -367,7 +367,10 @@ export function childApprovalSeam({ surface, app, platform = null }, deps = {}) 
       const { toolDef } = info;
       if (!toolDef || toolDef.interactive === true) return null;
       const policy = forcedPolicy(resolvePolicy(toolDef), info);
-      if (!needsApproval(policy)) return null;
+      if (!needsApproval(policy)) {
+        info.allowedBy ??= policy.rule?.decision === 'allow' ? 'rule' : 'not_needed';
+        return null;
+      }
       const displayData = approvalDisplayData(info, policy, {
         justification: justificationOf(ctx, info.call)
       });
@@ -392,7 +395,11 @@ export function childApprovalSeam({ surface, app, platform = null }, deps = {}) 
         },
         deps
       );
-      if (asked.outcome === 'answered' && isApproved(asked.answer)) return null;
+      if (asked.outcome === 'answered' && isApproved(asked.answer)) {
+        // Who allowed the call, for the agent's change record.
+        info.allowedBy = 'approved';
+        return null;
+      }
       const payload =
         asked.outcome === 'stopped'
           ? stoppedPayload()

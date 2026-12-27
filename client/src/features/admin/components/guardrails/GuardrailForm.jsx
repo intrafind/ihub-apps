@@ -18,6 +18,7 @@ import {
 } from '../formStyles';
 import { BUILTIN_EXAMPLES, overrideModeOf } from './guardrailUi';
 import GuardrailTryIt from './GuardrailTryIt';
+import GuardrailBuiltinRule from './GuardrailBuiltinRule';
 import GuardrailToolFields from './GuardrailToolFields';
 import GuardrailWebhookFields from './GuardrailWebhookFields';
 import GuardrailEntityFields from './GuardrailEntityFields';
@@ -445,14 +446,20 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
           </legend>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {BUILTIN_KINDS.map(kind => (
-              <Check
-                key={kind}
-                checked={builtinPatterns.includes(kind)}
-                onChange={on => setBuiltin(kind, on)}
-                disabled={hasModelCheck}
-                label={t(`admin.guardrails.kind.${kind}`, kind)}
-                hint={BUILTIN_EXAMPLES[kind]}
-              />
+              <div key={kind}>
+                <Check
+                  checked={builtinPatterns.includes(kind)}
+                  onChange={on => setBuiltin(kind, on)}
+                  disabled={hasModelCheck}
+                  label={t(`admin.guardrails.kind.${kind}`, kind)}
+                  hint={BUILTIN_EXAMPLES[kind]}
+                />
+                <GuardrailBuiltinRule
+                  kind={kind}
+                  disabled={hasModelCheck}
+                  onCopy={copy => setDetectors([...detectors, copy])}
+                />
+              </div>
             ))}
           </div>
         </fieldset>
@@ -888,6 +895,29 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
             }
           />
         </fieldset>
+        {(value.stages || []).includes('output') && (
+          <fieldset className="space-y-2" data-testid="guardrail-non-text-answers">
+            <legend className={LABEL_CLASS}>
+              {t('admin.guardrails.edit.nonTextAnswers', 'Images in answers')}
+            </legend>
+            <p className="text-sm text-fg-muted">
+              {t(
+                'admin.guardrails.edit.nonTextAnswersHint',
+                'A guardrail reads the text of an answer. It cannot read images a model creates.'
+              )}
+            </p>
+            {['pass', 'record', 'block'].map(policy => (
+              <Radio
+                key={policy}
+                name={`${formId}-non-text-answers`}
+                value={policy}
+                current={value.nonTextAnswers || 'pass'}
+                onChange={next => set({ nonTextAnswers: next })}
+                label={t(`admin.guardrails.edit.nonTextAnswers_${policy}`, policy)}
+              />
+            ))}
+          </fieldset>
+        )}
         {value.action !== 'mask' && (
           <fieldset className="space-y-2">
             <legend className={LABEL_CLASS}>
