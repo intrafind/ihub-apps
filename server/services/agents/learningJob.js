@@ -485,6 +485,8 @@ export function mergeFindings({
         lesson.proposedAt = nowIso;
         delete lesson.decidedAt;
         delete lesson.decidedBy;
+        // A check of the earlier proposal is not a check of this one.
+        delete lesson.check;
         proposed.push(lesson.id);
         changed.add(lesson.id);
       }
@@ -536,6 +538,57 @@ export function learningModelOf(agent, user) {
   return own || selectGuideModel(models, mayUse) || null;
 }
 
+/** The lessons a pass proposed, as `{id, proposedAt}`; not part of its answer. */
+const PROPOSED_IDS = Symbol('proposedIds');
+
+/** The promise of a pass's checks on its result, for tests: the pass does not wait for them. */
+export const PROPOSAL_CHECKS = Symbol('proposalChecks');
+
+/** Lessons the learning job checks after one pass: the first it proposed. */
+export const MAX_CHECKS_PER_PASS = 3;
+
+/**
+ * Check the lessons a pass proposed (`lessonCheck.js`), one after the other.
+ * Never throws: a lesson whose check fails is shown unchecked, and the owner
+ * can check it again.
+ */
+/** What a check shares with the pass that proposed the lesson (tests). */
+function sharedDeps(deps) {
+  const shared = {};
+  for (const key of ['store', 'chats', 'index', 'llm', 'model', 'ownerIds']) {
+    if (deps[key] !== undefined) shared[key] = deps[key];
+  }
+  return shared;
+}
+
+async function checkProposals(agent, proposals, user, deps) {
+  if (!proposals?.length || deps.checkProposals === false) return;
+  const checkLesson = deps.checkLesson || (await import('./lessonCheck.js')).checkLesson;
+  const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();
+  for (const { id, proposedAt } of proposals.slice(0, MAX_CHECKS_PER_PASS)) {
+    try {
+      // The agent as it is now, not as the pass read it: an identity removed
+      // while an earlier check ran has no runs to answer again, and a deleted
+      // agent gets no more checks.
+      const current = await repo.get(agent.id);
+      if (!current) return;
+      await checkLesson(
+        current,
+        id,
+        // Only the proposal this pass made: a lesson rejected and proposed
+        // again meanwhile is another proposal, checked by its own pass.
+        { user, trigger: 'proposal', proposedAt },
+        deps.check || sharedDeps(deps)
+      );
+    } catch (error) {
+      logger.warn('The check of a proposed lesson failed', {
+        component: COMPONENT,
+        error: error?.code || error?.name || 'error'
+      });
+    }
+  }
+}
+
 /** Agents whose pass is running in this process. */
 const running = new Set();
 
@@ -562,8 +615,9 @@ export async function runLearningPass(agent, { user, trigger = 'schedule', now }
   running.add(agent.id);
   const started = Date.now();
   let outcome = 'failed';
+  let result;
   try {
-    return await withSpan(
+    result = await withSpan(
       'agent_learning.pass',
       { root: trigger === 'schedule', attributes: { 'ihub.agent_learning.trigger': trigger } },
       async span => {
@@ -583,6 +637,30 @@ export async function runLearningPass(agent, { user, trigger = 'schedule', now }
     running.delete(agent.id);
     recordAgentLearningPass(outcome, trigger, (Date.now() - started) / 1000);
   }
+  // The new proposals are checked after the pass, outside its lease and in the
+  // background: a check is advice, so the owner's answer and the nightly job's
+  // next agent do not wait for it. A check lost to a restart can be run again.
+  const checks = checkProposals(agent, result[PROPOSED_IDS], user, deps).catch(error => {
+    logger.warn('The checks of a pass failed', {
+      component: COMPONENT,
+      error: error?.code || error?.name || 'error'
+    });
+  });
+  Object.defineProperty(result, PROPOSAL_CHECKS, { value: checks });
+  return result;
+}
+
+/**
+ * The chat owner ids whose runs of the agent count as its own now: the
+ * person's for a personal agent, the own identity's for a provided agent
+ * (none without one).
+ *
+ * @param {Object} agent
+ * @param {Object} user - Who the work runs for.
+ * @returns {Promise<string[]>}
+ */
+export async function ownRunOwnerIds(agent, user) {
+  return isProvidedAgent(agent) ? identityOwnerIds(agent) : ownerIdsOf(user);
 }
 
 /** The chat owner ids of a person: their runs are read with words. */
@@ -715,7 +793,15 @@ async function pass(agent, { user, trigger, now }, deps) {
       const { lesson: stored, etag } = await store.getVersioned(agent.id, lesson.id);
       if (decidedMeanwhile(stored, before.get(lesson.id))) continue;
       if (!(await holds())) return false;
-      await store.putIfUnchanged(lesson, stored ? etag : null);
+      // A check that finished while the pass ran is kept, while it is still of this proposal.
+      const check =
+        stored?.check &&
+        stored.text === lesson.text &&
+        lesson.status === 'proposed' &&
+        (stored.check.proposedAt ?? null) === (lesson.proposedAt ?? null)
+          ? stored.check
+          : lesson.check;
+      await store.putIfUnchanged(check ? { ...lesson, check } : lesson, stored ? etag : null);
     }
     // The watermark only moves forward: a pass that resumes after a newer one
     // finished does not send the next pass back over runs it already read.
@@ -734,7 +820,11 @@ async function pass(agent, { user, trigger, now }, deps) {
     outcome,
     proposed: merged.proposed.length,
     found: findings.length,
-    runs: runs.length
+    runs: runs.length,
+    [PROPOSED_IDS]: merged.proposed.map(id => ({
+      id,
+      proposedAt: merged.lessons.find(lesson => lesson.id === id)?.proposedAt ?? null
+    }))
   };
 }
 

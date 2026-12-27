@@ -472,6 +472,11 @@ Workflows:
   `ihub.agent_learning.trigger` (`schedule`, `owner`, `other`); `ihub.agent.learning.duration`
   (seconds) with the same labels. Each pass has the span `agent_learning.pass`, a root span for
   the daily job. No agent, person or lesson text is a label or attribute.
+- `ihub.agent.learning.checks` - checks of a proposed lesson against earlier runs, by
+  `ihub.agent_learning.check_outcome` (`better`, `same`, `worse`, `not_possible`, `failed`,
+  `other`) and `ihub.agent_learning.check_trigger` (`proposal`, `owner`, `other`);
+  `ihub.agent.learning.check_duration` (seconds) with the same labels. Each check has the span
+  `agent_learning.check`. The answers and the grader's reasons are never on a span or metric.
 - `ihub.agent.changes` - entries of the record of what agents changed, by
   `ihub.agent_change.outcome` (`recorded`, `failed` = the entry could not be written; the run goes
   on). Alert on `failed`: the record has a gap then. No agent, person, tool or system is a label.
