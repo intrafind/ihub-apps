@@ -13,6 +13,8 @@ import { PersonalAppUnavailable } from './PersonalAppNotice';
 import RetiredAppPage from './RetiredAppPage';
 import NotFound from '../../../pages/error/NotFound';
 
+// Loaded only when a redaction app opens: most installs never show one.
+const RedactionApp = lazy(() => import('../../redaction/pages/RedactionApp'));
 const TranslationApp = lazy(() => import('../../translation/TranslationApp'));
 
 /**
@@ -106,6 +108,12 @@ function AppRouterWrapper() {
       return <RedirectApp app={app} />;
     case 'iframe':
       return <IframeApp app={app} />;
+    case 'redaction':
+      return (
+        <Suspense fallback={<LoadingSpinner message={t('common.loading')} />}>
+          <RedactionApp app={app} />
+        </Suspense>
+      );
     case 'translation':
       return (
         <Suspense fallback={<LoadingSpinner />}>
