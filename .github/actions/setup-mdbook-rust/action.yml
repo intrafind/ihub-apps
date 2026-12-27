@@ -65,7 +65,7 @@ runs:
         mkdir -p "$RUNNER_TEMP/mdbook-download"
         cd "$RUNNER_TEMP/mdbook-download"
         archive="mdbook-v$MDBOOK_VERSION-$target"
-        curl -sSfL --retry 5 --retry-all-errors -o "$archive" \
+        curl --proto '=https' --tlsv1.2 -sSfL --retry 5 --retry-all-errors -o "$archive" \
           "https://github.com/rust-lang/mdBook/releases/download/v$MDBOOK_VERSION/$archive"
         if command -v sha256sum >/dev/null; then
           echo "$sha256  $archive" | sha256sum -c -
