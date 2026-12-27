@@ -101,6 +101,8 @@ const ANSWER_LOCK_OPTIONS = { ttlMs: ANSWER_CLAIM_TTL_MS, waitMs: 50 };
 
 /** Documents fetched per `list` call while paging the interactions namespace. */
 const SCAN_PAGE_SIZE = 200;
+/** The longest text a person can approve, in characters: as long as a draft may be. */
+const MAX_REVIEW_TEXT = 200000;
 
 /**
  * Hard ceiling on how many documents one namespace scan considers.
@@ -781,6 +783,18 @@ export class InteractionService extends EventEmitter {
       }
       if (d === 'reject' && !answer.reason && !answer.value) {
         throw new InteractionError('A reason is required to reject', 'REASON_REQUIRED');
+      }
+    }
+    if (prompt.inputType === 'review') {
+      if (answer.value !== 'approve' && answer.value !== 'reject') {
+        throw new InteractionError('Answer with approve or reject', 'INVALID_OPTION');
+      }
+      const text = answer.data?.text;
+      if (answer.value === 'approve' && !(typeof text === 'string' && text.trim())) {
+        throw new InteractionError('An approval needs the text', 'INVALID_INPUT');
+      }
+      if (typeof text === 'string' && text.length > MAX_REVIEW_TEXT) {
+        throw new InteractionError('The text is too long', 'INVALID_INPUT');
       }
     }
     if (Array.isArray(prompt.options) && prompt.options.length > 0 && !prompt.allowOther) {

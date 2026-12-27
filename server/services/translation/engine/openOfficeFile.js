@@ -31,25 +31,27 @@ export async function onUploadedFile(work) {
 }
 
 /**
- * Open an uploaded PowerPoint file, or say in a code why it cannot be
+ * Open an uploaded Office file, or say in a code why it cannot be
  * translated. Runs before any model is called.
  *
  * @param {Buffer|Uint8Array} bytes
+ * @param {{ program: string, extension: string, mainPart: RegExp }} type - `mainPart`: the
+ *   path of the part everything starts from.
  * @returns {Promise<{ zip: import('jszip'), mainPart: string }>}
  */
-export async function openPresentation(bytes) {
+export async function openOfficeFile(bytes, { program, extension, mainPart: expected }) {
   const head = Buffer.from(bytes.subarray(0, OLE_HEADER.length));
   if (head.equals(OLE_HEADER)) {
     throw new TranslationError(
       'TRANSLATION_OLD_OR_PROTECTED',
-      'The file is in the old PowerPoint format or protected with a password. Open it in PowerPoint, remove the password, save it as .pptx and try again.'
+      `The file is in the old ${program} format or protected with a password. Open it in ${program}, remove the password, save it as .${extension} and try again.`
     );
   }
   const zip = await openPackage(bytes);
   if (Object.keys(zip.files).some(name => /vbaProject\.bin$/i.test(name))) {
     throw new TranslationError(
       'TRANSLATION_MACROS',
-      'The file contains macros. Save it as .pptx without macros and try again.'
+      `The file contains macros. Save it as .${extension} without macros and try again.`
     );
   }
   const rels = await readRels(zip, '');
@@ -58,14 +60,14 @@ export async function openPresentation(bytes) {
   if (rels.some(rel => rel.type === STRICT_OFFICE_DOCUMENT)) {
     throw new TranslationError(
       'TRANSLATION_STRICT_FORMAT',
-      'The file is saved as "Strict Open XML Presentation". Save it as a normal .pptx and try again.'
+      `The file is saved as "Strict Open XML". Save it as a normal .${extension} and try again.`
     );
   }
   const mainPart = rels.find(rel => rel.type === OFFICE_DOCUMENT)?.target.replace(/^\//, '');
-  if (!mainPart || !zip.file(mainPart) || !/(^|\/)presentation\.xml$/i.test(mainPart)) {
+  if (!mainPart || !zip.file(mainPart) || !expected.test(mainPart)) {
     throw new TranslationError(
       'TRANSLATION_FORMAT_UNSUPPORTED',
-      'The file is not a PowerPoint presentation (.pptx).'
+      `The file is not a ${program} file (.${extension}).`
     );
   }
   return { zip, mainPart };

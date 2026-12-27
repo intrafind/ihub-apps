@@ -5,10 +5,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import Icon from '../../../shared/components/Icon';
+import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import AdminLoadError from '../components/AdminLoadError';
 import AdminPageSkeleton from '../components/AdminPageSkeleton';
+import CompanyFonts from '../components/document-templates/CompanyFonts';
 import {
   CALLOUT_CLASS,
   DANGER_BUTTON_CLASS,
@@ -20,6 +22,7 @@ import {
   fetchDocumentTemplates
 } from '../../../api/documentTemplatesAdminApi';
 import { getAdminApiErrorMessage } from '../../../api/adminApi';
+import { PDF_TRANSLATION_FEATURE } from '../../../../../shared/documentTranslation/translation.js';
 
 /** What a template customises, as badges. */
 function templateParts(template, t) {
@@ -62,6 +65,7 @@ function Swatch({ color }) {
  */
 export default function AdminDocumentTemplatesPage() {
   const { t, i18n } = useTranslation();
+  const featureFlags = useFeatureFlags();
   const [templates, setTemplates] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [message, setMessage] = useState(null);
@@ -221,6 +225,9 @@ export default function AdminDocumentTemplatesPage() {
           ))}
         </ul>
       )}
+
+      {/* Only translated PDF files use them. */}
+      {featureFlags.isEnabled(PDF_TRANSLATION_FEATURE, false) && <CompanyFonts />}
 
       <ConfirmDialog
         isOpen={deleteTarget !== null}

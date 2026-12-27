@@ -18,6 +18,9 @@ import {
 } from '../../documents/ooxml/opcPackage.js';
 import { readParagraph, writeParagraph } from './paragraphs.js';
 
+export const DIAGRAM_DATA =
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData';
+
 const readAll = paragraphs =>
   paragraphs
     .map(paragraph => ({ paragraph, read: readParagraph(paragraph) }))

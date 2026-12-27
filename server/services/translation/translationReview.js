@@ -12,9 +12,9 @@ import { isOpenFinding } from '../../../shared/documentTranslation/translation.j
 /** Findings of the texts and of the written file, by segment id. */
 export function findingsBySegment(texts, fit) {
   const bySegment = new Map();
-  for (const { id, code, percent } of [...texts.findings, ...(fit?.findings || [])]) {
+  for (const { id, code, percent, cell, count } of [...texts.findings, ...(fit?.findings || [])]) {
     const list = bySegment.get(id) || [];
-    list.push({ code, ...(percent ? { percent } : {}) });
+    list.push({ code, ...(percent ? { percent } : {}), ...(cell ? { cell, count } : {}) });
     bySegment.set(id, list);
   }
   return bySegment;
