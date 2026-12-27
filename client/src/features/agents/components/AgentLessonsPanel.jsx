@@ -488,12 +488,19 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
   // owner is editing them here.
   const [seen, setSeen] = useState(agent);
   if (seen.id !== agent.id || seen.version !== agent.version || seen.learning !== agent.learning) {
+    const fresh = agent.learning || DEFAULT_AGENT_LEARNING;
     const before = JSON.stringify(seen.learning || DEFAULT_AGENT_LEARNING);
+    const editing = seen.id === agent.id && JSON.stringify(settings) !== before;
     setSeen(agent);
-    setVersion(agent.version);
-    setSettings(current =>
-      JSON.stringify(current) === before ? agent.learning || DEFAULT_AGENT_LEARNING : current
-    );
+    if (!editing) {
+      setSettings(fresh);
+      setVersion(agent.version);
+    } else if (JSON.stringify(fresh) === before) {
+      // Only something else changed (an approval): the edit still fits the new version.
+      setVersion(agent.version);
+    }
+    // Otherwise the stored settings changed under the edit: the edit keeps
+    // its version, so saving it meets the conflict instead of replacing them.
   }
   const [saving, setSaving] = useState(false);
   const [collecting, setCollecting] = useState(false);

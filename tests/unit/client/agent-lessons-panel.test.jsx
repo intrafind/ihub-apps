@@ -719,6 +719,63 @@ describe('AgentLessonsPanel', () => {
     ]);
   });
 
+  it('keeps the version of an edit when the stored settings changed under it', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([]));
+    const { rerender } = render(
+      <MemoryRouter>
+        <AgentLessonsPanel agent={AGENT} onAgentChange={jest.fn()} />
+      </MemoryRouter>
+    );
+    await screen.findByText('No check tasks yet.');
+    // An unsaved edit here.
+    const minRuns = screen.getByLabelText('Runs needed');
+    fireEvent.change(minRuns, { target: { value: '5' } });
+    // Another tab saved a check task, and an approval reloaded the agent.
+    const stored = { request: 'From the other tab', expect: '' };
+    rerender(
+      <MemoryRouter>
+        <AgentLessonsPanel
+          agent={{ ...AGENT, version: 6, learning: { ...AGENT.learning, checkTasks: [stored] } }}
+          onAgentChange={jest.fn()}
+        />
+      </MemoryRouter>
+    );
+    updateAgent.mockRejectedValueOnce(
+      Object.assign(new Error('conflict'), { code: 'VERSION_CONFLICT' })
+    );
+    fetchAgent.mockResolvedValue({
+      ...AGENT,
+      version: 6,
+      learning: { ...AGENT.learning, checkTasks: [stored] }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(updateAgent).toHaveBeenCalledTimes(1));
+    expect(updateAgent.mock.calls[0][2]).toBe(4);
+    expect(await screen.findByText('From the other tab')).toBeInTheDocument();
+  });
+
+  it('takes the new version for an edit when only something else changed', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([]));
+    const { rerender } = render(
+      <MemoryRouter>
+        <AgentLessonsPanel agent={AGENT} onAgentChange={jest.fn()} />
+      </MemoryRouter>
+    );
+    await screen.findByText('No check tasks yet.');
+    const minRuns = screen.getByLabelText('Runs needed');
+    fireEvent.change(minRuns, { target: { value: '5' } });
+    rerender(
+      <MemoryRouter>
+        <AgentLessonsPanel agent={{ ...AGENT, version: 5 }} onAgentChange={jest.fn()} />
+      </MemoryRouter>
+    );
+    updateAgent.mockImplementation(async (_id, body) => ({ ...AGENT, version: 6, ...body }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(updateAgent).toHaveBeenCalledTimes(1));
+    expect(updateAgent.mock.calls[0][2]).toBe(5);
+    expect(updateAgent.mock.calls[0][1].learning.minRuns).toBe(5);
+  });
+
   it('says when a check task could not be answered', async () => {
     fetchAgentLessons.mockResolvedValue(
       lessonsWith([
