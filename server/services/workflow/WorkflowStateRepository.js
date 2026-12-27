@@ -21,7 +21,8 @@ import { isValidId } from '../../utils/pathSecurity.js';
 import { requireStorage } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { walkDocuments } from '../../storage/walk.js';
-import { removeRunResults, resultArtifactIdsOf } from './v2/resultArtifacts.js';
+import { removeRunResults, resultArtifactIdsOf, runArtifactScope } from './v2/resultArtifacts.js';
+import { stepChatIdOf } from './v2/runFiles.js';
 
 const COMPONENT = 'WorkflowStateRepository';
 
@@ -288,7 +289,7 @@ export class WorkflowStateRepository {
     return this._serialize(executionId, async () => {
       // The files the run produced are named in its results: read them
       // before the state goes, and remove them with it.
-      const files = await this._resultArtifactIds(executionId);
+      const { files, keepsFiles, ownerId } = await this._filesOf(executionId);
       let removed;
       try {
         removed = Boolean(await this.documents.delete(WORKFLOW_STATE_NAMESPACE, executionId));
@@ -301,7 +302,9 @@ export class WorkflowStateRepository {
         return false;
       }
       await this._clearActive(executionId);
-      if (files.length > 0) {
+      if (keepsFiles) {
+        await this._removeRunFiles(executionId, ownerId);
+      } else if (files.length > 0) {
         await removeRunResults({
           executionId,
           artifactIds: files,
@@ -312,14 +315,38 @@ export class WorkflowStateRepository {
     });
   }
 
-  /** The artifact ids the results of an execution name; none when unreadable. @private */
-  async _resultArtifactIds(executionId) {
-    if (!this.artifacts) return [];
+  /**
+   * What an execution keeps besides its state: the artifact ids its results name, and whether
+   * its steps worked on files (`v2/runFiles.js`). Nothing when unreadable.
+   * @private
+   */
+  async _filesOf(executionId) {
+    if (!this.artifacts) return { files: [] };
     try {
       const doc = await this.documents.get(WORKFLOW_STATE_NAMESPACE, executionId);
-      return resultArtifactIdsOf(doc?.data?.results);
+      return {
+        files: resultArtifactIdsOf(doc?.data?.results),
+        keepsFiles: doc?.data?.keepsFiles === true,
+        ownerId: doc?.ownerId ?? null
+      };
     } catch {
-      return [];
+      return { files: [] };
+    }
+  }
+
+  /** The files of a run whose steps worked with skills, and what it had translated. @private */
+  async _removeRunFiles(executionId, ownerId) {
+    try {
+      await (await this._artifactStore())?.deleteScope(runArtifactScope(executionId));
+      if (!ownerId) return;
+      const { getTranslationService } = await import('../translation/TranslationService.js');
+      await getTranslationService().removeOfChat(ownerId, stepChatIdOf(executionId));
+    } catch (error) {
+      this.logger.warn('Could not remove the files of a workflow execution', {
+        component: COMPONENT,
+        executionId,
+        error: error?.code || error?.name
+      });
     }
   }
 
