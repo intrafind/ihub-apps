@@ -304,13 +304,13 @@ test('only the scheduler-lock owner cancels', async () => {
 
 test('startup/worker.js cancels before it resumes and never resolves an Agent Factory run', () => {
   const source = fs.readFileSync(path.join(REPO_ROOT, 'server/startup/worker.js'), 'utf8');
-  const cancelAt = source.indexOf('await cancelAgentFactoryExecutions({ engine })');
+  const cancelAt = source.indexOf('cancelAgentFactoryExecutions({ engine })');
   const resumeAt = source.indexOf('await resumeInterruptedRuns({');
   assert.ok(cancelAt > 0, 'worker.js cancels the Agent Factory runs');
   assert.ok(resumeAt > cancelAt, 'the cancel comes before the resume');
   // The other runs of the old engine end between the two, and the resume
   // resolves no definition for a run of the old engine.
-  const endAt = source.indexOf('await endLegacyExecutions()');
+  const endAt = source.indexOf('=> endLegacyExecutions()');
   assert.ok(endAt > cancelAt && endAt < resumeAt, 'the end of old runs comes between the two');
   assert.doesNotMatch(source, /routes\/agents\//);
 });

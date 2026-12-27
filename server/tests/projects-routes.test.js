@@ -1591,7 +1591,14 @@ describe('admin projects', () => {
     // `allowedGroups` is not part of the execution policy (`permissions.workflows`
     // is), so it must not hide the linked project from a user who may run it.
     configCache.setCacheEntry('config/workflows.json', [
-      { id: 'wf-link', enabled: true, allowedGroups: ['other'], projects: ['faq'], nodes: [] }
+      {
+        id: 'wf-link',
+        enabled: true,
+        allowedGroups: ['other'],
+        projects: ['faq'],
+        schemaVersion: 2,
+        steps: []
+      }
     ]);
     try {
       const linked = await drive(route.get, { user: RUNNER, params: { projectId: 'faq' } });
@@ -1679,11 +1686,10 @@ describe('admin projects', () => {
     );
   });
 
-  it("is reached through a planner's task template and blocks its deletion", async () => {
-    // The planner's generated workers carry `taskTemplate.projects`; a
-    // non-admin who may run the workflow (RUNNER: `wf-link`) must reach
-    // them, and the admin
-    // page must list the dependency.
+  it('of a legacy planner is out of reach for users and still blocks its deletion', async () => {
+    // The planner's generated workers carry `taskTemplate.projects`. Nobody can
+    // run the old workflow any more, so it opens no project to a non-admin;
+    // the admin page still lists the dependency, because the file is there.
     configCache.setCacheEntry('config/workflows.json', [
       {
         id: 'wf-link',
@@ -1700,8 +1706,7 @@ describe('admin projects', () => {
     ]);
     try {
       const linked = await drive(route.get, { user: RUNNER, params: { projectId: 'faq' } });
-      assert.equal(linked.statusCode, 200, JSON.stringify(linked.body));
-      assert.equal(linked.body.role, 'linked');
+      assert.equal(linked.statusCode, 404, JSON.stringify(linked.body));
       const deps = await drive(route.adminDeps, { user: EDITOR, params: { id: 'faq' } });
       assert.ok(
         deps.body.dependencies.some(
