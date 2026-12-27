@@ -39,7 +39,20 @@ import { canUserAccessResource } from '../../../utils/authorization.js';
 export const CHARS_PER_TOKEN = 4;
 
 /** The share of the input budget each part may take. */
-export const AGENT_PROMPT_SHARES = Object.freeze({ memory: 0.1, notes: 0.05, openItems: 0.03 });
+export const AGENT_PROMPT_SHARES = Object.freeze({
+  memory: 0.1,
+  ownNotes: 0.05,
+  notes: 0.05,
+  openItems: 0.03
+});
+
+/** What an agent that keeps notes of its own is told about them. */
+export const OWN_NOTES_GUIDANCE = [
+  'Keep your own notes with notes_write: facts that stay true, what you did last, and what is',
+  'still open, for your next chats. Update them when you learned something worth keeping or',
+  'finished a piece of work, once per run at most, and keep them short. Rules about how to work',
+  'belong in your instructions, not in your notes.'
+].join(' ');
 
 /** Context window and answer size assumed when the model names none. */
 const FALLBACK_CONTEXT_WINDOW = 32_000;
@@ -95,9 +108,30 @@ export function cutTo(text, max) {
   return value.slice(0, max - CUT_MARK.length) + CUT_MARK;
 }
 
+/**
+ * Whether a run of the chat read content from outside (a web page, a mail, a
+ * webhook body). The model wrote the chat's title, result and open items
+ * after it, so none of them may reach another chat's system prompt: a new
+ * chat starts untainted, and text planted there would act with no gate.
+ * Scheduled tasks without an agent have the same rule
+ * (`previousResultMayCarry`). The agent still gets the chat's own words, as
+ * data, through `read_chat`, which taints the run.
+ *
+ * @param {Object} entry - An entry of the agent's chat index.
+ * @returns {boolean}
+ */
+function readOutsideContent(entry) {
+  return entry?.tainted === true;
+}
+
 /** One line of the recent work of a chat. */
 function noteLine(entry) {
-  const parts = [`- ${String(entry.activityAt || '').slice(0, 10)} "${entry.title || 'Untitled'}"`];
+  const day = String(entry.activityAt || '').slice(0, 10);
+  if (readOutsideContent(entry)) {
+    const end = entry.endState ? `: ended ${entry.endState}` : '';
+    return `- ${day} a chat that read content from outside${end}. Its result is not shown here.`;
+  }
+  const parts = [`- ${day} "${entry.title || 'Untitled'}"`];
   if (entry.endState) parts.push(`ended ${entry.endState}`);
   const line = parts.join(': ');
   return entry.result ? `${line}. ${String(entry.result).replace(/\s+/g, ' ').trim()}` : line;
@@ -196,6 +230,17 @@ export function agentSystemPrompt({
     );
   }
 
+  if (content.ownNotes === true) {
+    const ownNotes = typeof memory?.notes?.body === 'string' ? memory.notes.body.trim() : '';
+    sections.push(
+      `## Your notes\n${OWN_NOTES_GUIDANCE}\n${
+        ownNotes
+          ? cutTo(ownNotes, Math.floor(budget * AGENT_PROMPT_SHARES.ownNotes))
+          : 'You have no notes yet.'
+      }`
+    );
+  }
+
   const list = Array.isArray(entries) ? entries : [];
   const notes = list
     .filter(entry => entry && (entry.endState || entry.result))
@@ -209,6 +254,7 @@ export function agentSystemPrompt({
 
   const openItems = [];
   for (const entry of list) {
+    if (readOutsideContent(entry)) continue;
     for (const item of entry?.openItems || []) {
       openItems.push(`- ${item} (from "${entry.title || 'Untitled'}")`);
     }
@@ -428,6 +474,8 @@ export function assembleAgentApp(
     agentSystemPrompt({ agent, memory, entries, model, planned, approvalRequired, worksFor })
   );
   if (!mayUseEarlierChats(agent)) app.earlierChats = false;
+  // An agent that keeps notes of its own gets `notes_write` (`agents/agentNotes.js`).
+  if (content.ownNotes === true) app.ownNotes = true;
   if (planned) {
     // `approvalRequired`: the chat holds its working tools back until a plan is
     // approved (`services/tools/appTools.js` `beforeThePlan`).

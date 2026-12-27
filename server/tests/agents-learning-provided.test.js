@@ -121,7 +121,8 @@ const admin = {
   update: handlersFor('patch', '/api/admin/agents/:agentId'),
   lessons: handlersFor('get', '/api/admin/agents/:agentId/lessons'),
   approve: handlersFor('post', '/api/admin/agents/:agentId/lessons/:lessonId/_approve'),
-  reject: handlersFor('post', '/api/admin/agents/:agentId/lessons/:lessonId/_reject')
+  reject: handlersFor('post', '/api/admin/agents/:agentId/lessons/:lessonId/_reject'),
+  check: handlersFor('post', '/api/admin/agents/:agentId/lessons/:lessonId/_check')
 };
 
 let platform;
@@ -345,6 +346,24 @@ describe('provided agent learning: publishers decide', () => {
       params: { agentId: agent.id, lessonId: other.id }
     });
     assert.equal(notAllowed.statusCode, 403, JSON.stringify(notAllowed.body));
+  });
+});
+
+describe('provided agent learning: the check of a proposal', () => {
+  it('answers again only runs of its own identity, never of the people who use it', async () => {
+    const agent = await provide();
+    const lesson = await proposed(agent, 'instruction', 'Ask which customer is meant.');
+    const notAllowed = await drive(admin.check, {
+      user: GRACE,
+      params: { agentId: agent.id, lessonId: lesson.id }
+    });
+    assert.equal(notAllowed.statusCode, 403, JSON.stringify(notAllowed.body));
+    const res = await drive(admin.check, {
+      user: PUBLISHER,
+      params: { agentId: agent.id, lessonId: lesson.id }
+    });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.equal(res.body.lesson.check.status, 'not_possible');
   });
 });
 

@@ -35,6 +35,19 @@ const DATE_OR_TIME = /\p{Nd}(?:[/:-]\p{Nd}|[.,]\p{Nd}+[.,]\p{Nd})/u;
  */
 const normalized = number =>
   number.replace(/[.,'’\u00A0\u202F](?=\p{Nd}{3}(?!\p{Nd}))/gu, '').replace(',', '.');
+/** `10 p.m.`, `10:30 pm` */
+const HALF_DAY_TIME = /\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s?([ap])\.?m\b/gi;
+/** `12 am`: midnight, or German as in `die 12 am häufigsten`. */
+const TWELVE_AM = /\b12\s?am\b/;
+/** Times of 24 hours, and a full hour without its minutes: `10 p.m.` is `22 Uhr` or `22:00`. */
+const withFullDayTimes = text =>
+  text
+    .replace(
+      HALF_DAY_TIME,
+      (_, hour, minutes, half) =>
+        (Number(hour) % 12) + (half.toLowerCase() === 'p' ? 12 : 0) + (minutes ? `:${minutes}` : '')
+    )
+    .replace(/\b([01]?\d|2[0-3]):00\b(?!:)/g, '$1');
 /** The groups of digits in a list of numbers, whatever stands between them. */
 const digitGroupsOf = numbers => inOrder(numbers.join(' ').match(/\p{Nd}+/gu) || []).join(' ');
 
@@ -104,7 +117,10 @@ export function warningsOf(source, target) {
   const from = plainText(source);
   const to = plainText(target);
   const warnings = [];
-  if (!sameNumbers(from, to)) warnings.push('numbersDiffer');
+  const isSame =
+    sameNumbers(withFullDayTimes(from), withFullDayTimes(to)) ||
+    (TWELVE_AM.test(`${from} ${to}`) && sameNumbers(from, to));
+  if (!isSame) warnings.push('numbersDiffer');
   if (addressesOf(from).join(' ') !== addressesOf(to).join(' ')) warnings.push('addressDiffers');
   if (from === to && from.split(' ').length >= UNCHANGED_MIN_WORDS) warnings.push('unchanged');
   return warnings;

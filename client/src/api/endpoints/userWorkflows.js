@@ -194,7 +194,7 @@ export const draftAdminWorkflow = async request =>
   call(() => apiClient.post('/workflows/_draft', draftBody(request)));
 
 /**
- * When a personal workflow runs by itself: its schedules and webhooks, with
+ * When a personal workflow runs by itself: its schedules, webhooks and mailboxes, with
  * whom each runs as, whether it is paused and why, and its last outcome.
  * Owner only.
  *
@@ -208,7 +208,8 @@ export const fetchUserWorkflowTriggers = async workflowId =>
  * Replace when a personal workflow runs by itself. A webhook keeps its secret.
  *
  * @param {string} workflowId
- * @param {Array<{id: string, type: 'schedule'|'webhook', cron?: string, timezone?: string}>} triggers
+ * @param {Array<{id: string, type: 'schedule'|'webhook'|'mail', cron?: string, timezone?: string,
+ *   integration?: string, mailbox?: string}>} triggers
  * @returns {Promise<{items: Object[]}>}
  */
 export const updateUserWorkflowTriggers = async (workflowId, triggers) =>

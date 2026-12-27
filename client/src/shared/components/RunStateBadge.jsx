@@ -21,6 +21,7 @@ export const RUN_STATES = Object.freeze([
   'queued',
   'running',
   'waiting',
+  'waiting_for_model',
   'scheduled',
   'done',
   'no_change',
@@ -61,6 +62,7 @@ export const RUN_STATE_BY_STATUS = Object.freeze({
     queued: 'queued',
     running: 'running',
     awaiting_approval: 'waiting',
+    waiting_for_model: 'waiting_for_model',
     succeeded: 'done',
     failed: 'failed',
     skipped: 'skipped',
@@ -99,6 +101,7 @@ const LOOK = {
   queued: { tone: 'neutral', icon: 'clock' },
   running: { tone: 'info', icon: 'spinner' },
   waiting: { tone: 'warning', icon: 'user' },
+  waiting_for_model: { tone: 'neutral', icon: 'clock' },
   scheduled: { tone: 'accent', icon: 'calendar' },
   done: { tone: 'success', icon: 'check-circle' },
   no_change: { tone: 'neutral', variant: 'outline', icon: 'minus-circle' },
@@ -130,6 +133,8 @@ export function runStateLabel(t, state, { since } = {}) {
       return t('runState.running', 'Running');
     case 'waiting':
       return t('runState.waiting', 'Waiting for an answer');
+    case 'waiting_for_model':
+      return t('runState.waitingForModel', 'Waiting for the model');
     case 'scheduled':
       return t('runState.scheduled', 'Scheduled');
     case 'done':

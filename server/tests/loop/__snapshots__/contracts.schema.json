@@ -119,6 +119,9 @@
                   },
                   "requestId": {
                     "type": "string"
+                  },
+                  "agentId": {
+                    "type": "string"
                   }
                 },
                 "additionalProperties": false
@@ -1730,7 +1733,8 @@
                           "date",
                           "date_range",
                           "file",
-                          "form"
+                          "form",
+                          "review"
                         ]
                       },
                       "options": {
@@ -1791,6 +1795,9 @@
                           "type": "string"
                         },
                         "additionalProperties": {}
+                      },
+                      "draft": {
+                        "type": "string"
                       },
                       "allowSkip": {
                         "type": "boolean"
@@ -3508,12 +3515,24 @@
                     "iban",
                     "creditCard",
                     "deTaxId",
+                    "deSocialSecurity",
+                    "deHealthInsurance",
+                    "deVatId",
+                    "deIdCard",
+                    "deTaxNumber",
+                    "deLicensePlate",
+                    "deCommercialRegister",
+                    "dePostalCode",
+                    "ipAddress",
+                    "macAddress",
+                    "cryptoWallet",
                     "providerKey",
                     "privateKey",
                     "secret",
                     "word",
                     "custom",
                     "flagged",
+                    "unreadable",
                     "name",
                     "address",
                     "organisation",
@@ -3531,12 +3550,24 @@
                     "iban",
                     "creditCard",
                     "deTaxId",
+                    "deSocialSecurity",
+                    "deHealthInsurance",
+                    "deVatId",
+                    "deIdCard",
+                    "deTaxNumber",
+                    "deLicensePlate",
+                    "deCommercialRegister",
+                    "dePostalCode",
+                    "ipAddress",
+                    "macAddress",
+                    "cryptoWallet",
                     "providerKey",
                     "privateKey",
                     "secret",
                     "word",
                     "custom",
                     "flagged",
+                    "unreadable",
                     "name",
                     "address",
                     "organisation",
@@ -3700,7 +3731,8 @@
               "date",
               "date_range",
               "file",
-              "form"
+              "form",
+              "review"
             ]
           },
           "options": {
@@ -3761,6 +3793,9 @@
               "type": "string"
             },
             "additionalProperties": {}
+          },
+          "draft": {
+            "type": "string"
           },
           "allowSkip": {
             "type": "boolean"
@@ -5075,7 +5110,8 @@
                   "date",
                   "date_range",
                   "file",
-                  "form"
+                  "form",
+                  "review"
                 ]
               },
               "options": {
@@ -5136,6 +5172,9 @@
                   "type": "string"
                 },
                 "additionalProperties": {}
+              },
+              "draft": {
+                "type": "string"
               },
               "allowSkip": {
                 "type": "boolean"
@@ -7671,12 +7710,24 @@
                     "iban",
                     "creditCard",
                     "deTaxId",
+                    "deSocialSecurity",
+                    "deHealthInsurance",
+                    "deVatId",
+                    "deIdCard",
+                    "deTaxNumber",
+                    "deLicensePlate",
+                    "deCommercialRegister",
+                    "dePostalCode",
+                    "ipAddress",
+                    "macAddress",
+                    "cryptoWallet",
                     "providerKey",
                     "privateKey",
                     "secret",
                     "word",
                     "custom",
                     "flagged",
+                    "unreadable",
                     "name",
                     "address",
                     "organisation",
@@ -7694,12 +7745,24 @@
                     "iban",
                     "creditCard",
                     "deTaxId",
+                    "deSocialSecurity",
+                    "deHealthInsurance",
+                    "deVatId",
+                    "deIdCard",
+                    "deTaxNumber",
+                    "deLicensePlate",
+                    "deCommercialRegister",
+                    "dePostalCode",
+                    "ipAddress",
+                    "macAddress",
+                    "cryptoWallet",
                     "providerKey",
                     "privateKey",
                     "secret",
                     "word",
                     "custom",
                     "flagged",
+                    "unreadable",
                     "name",
                     "address",
                     "organisation",
@@ -8203,7 +8266,8 @@
                           "date",
                           "date_range",
                           "file",
-                          "form"
+                          "form",
+                          "review"
                         ]
                       },
                       "options": {
@@ -8264,6 +8328,9 @@
                           "type": "string"
                         },
                         "additionalProperties": {}
+                      },
+                      "draft": {
+                        "type": "string"
                       },
                       "allowSkip": {
                         "type": "boolean"

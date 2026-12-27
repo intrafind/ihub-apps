@@ -119,12 +119,24 @@ const KIND_NAMES = {
   iban: 'IBANs',
   creditCard: 'credit card numbers',
   deTaxId: 'German tax IDs',
+  deSocialSecurity: 'German social security numbers',
+  deHealthInsurance: 'German health insurance numbers',
+  deVatId: 'German VAT IDs',
+  deIdCard: 'German ID card and passport numbers',
+  deTaxNumber: 'German tax numbers',
+  deLicensePlate: 'German number plates',
+  deCommercialRegister: 'commercial register numbers',
+  dePostalCode: 'German postal codes',
+  ipAddress: 'IP addresses',
+  macAddress: 'MAC addresses',
+  cryptoWallet: 'Bitcoin addresses',
   providerKey: 'API keys',
   privateKey: 'private keys',
   secret: 'keys or passwords of this installation',
   word: 'listed words',
   custom: 'values that match a rule',
-  flagged: 'passages your check service flagged'
+  flagged: 'passages your check service flagged',
+  unreadable: 'images it could not read'
 };
 
 /**

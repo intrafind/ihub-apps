@@ -385,11 +385,13 @@ export function taintGate({
       // The one call a person approved, with exactly those arguments.
       if (approvedOnce(info) || (await approvedActionOnce(info))) {
         allowParkedCall(run, info.call?.id);
+        info.allowedBy = 'approved';
         return null;
       }
       // The agent's consent to run without approval lifts the gate, not a follow-up's ask.
       if (!wake && (await hasConsent(run))) {
         allowParkedCall(run, info.call?.id);
+        info.allowedBy = 'without_asking';
         return null;
       }
       const name = String(info.name || info.toolId || toolDef.id);

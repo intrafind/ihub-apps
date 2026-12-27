@@ -58,6 +58,7 @@
  */
 import { isFeatureEnabled, requireFeature } from '../featureRegistry.js';
 import configCache from '../configCache.js';
+import { lessonCheckLimiter } from '../middleware/rateLimiting.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import logger from '../utils/logger.js';
@@ -75,16 +76,19 @@ import { getAgentRepository, isProvidedAgent } from '../services/agents/AgentRep
 import { consentRecord, consentView } from '../services/agents/consent.js';
 import { currentAgentSettings } from '../services/agents/agentSettings.js';
 import { agentCounts, agentView } from '../services/agents/agentView.js';
+import { pauseView } from '../services/agents/agentPause.js';
 import {
   AGENT_CONTENT_KEYS,
   agentContentSchema,
   agentPatchSchema,
-  agentRestoreSchema
+  agentRestoreSchema,
+  transferSchema
 } from '../validators/agentDefinitionSchema.js';
 import { AGENT_MEMORY_SCOPES, isAgentId } from '../../shared/agentDefinition.js';
 import { AGENT_LEARNING_FEATURE, learningOf } from '../../shared/agentLearning.js';
 import { getAgentLessonStore, isLessonId } from '../services/agents/agentLessons.js';
 import { decideLesson, runLearningPass } from '../services/agents/learningJob.js';
+import { checkLesson } from '../services/agents/lessonCheck.js';
 import { LESSON_ORDER, lessonApprovalSchema, lessonView } from '../services/agents/lessonView.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -111,9 +115,16 @@ import {
   getAgentMemoryStore,
   isMemoryShared,
   MAX_MEMORY_CHARS,
+  MAX_NOTES_CHARS,
   memoryPlaceFor
 } from '../services/agents/agentMemory.js';
+import {
+  agentPartView,
+  decideNotesProposal,
+  replaceAgentNotes
+} from '../services/agents/agentNotes.js';
 import { deleteAgentChat, deleteAgentWithData } from '../services/agents/agentDeletion.js';
+import { giveToNewOwner, newOwnerOf } from '../services/agents/agentOwnership.js';
 import { getAgentUserSettingsStore } from '../services/agents/agentUserSettings.js';
 import { stripHiddenCharacters } from '../validators/userAppSchema.js';
 import {
@@ -203,7 +214,8 @@ function viewFor(agent, permissions) {
     access: permissions.access,
     ...(permissions.suspended ? { suspended: permissions.suspended } : {}),
     canEdit: permissions.canEdit,
-    canShare: permissions.canShare
+    canShare: permissions.canShare,
+    paused: pauseView(agent)
   };
   if (permissions.isOwner) {
     body.shares = sharesView(agent);
@@ -431,7 +443,12 @@ const createChatSchema = z
  */
 async function frozenHandoff(req, sourceChatId, repository) {
   if (!isPersistableChatId(sourceChatId)) throw new ServiceError('NOT_FOUND', 'Chat not found');
-  const read = await authorizeChat(sourceChatId, req.user, { repository, intent: 'read' });
+  // Read only to tell "not found" from "not yours to hand over": nothing of it is returned.
+  const read = await authorizeChat(sourceChatId, req.user, {
+    repository,
+    intent: 'read',
+    audit: false
+  });
   if (!read.ok || !read.chat) throw new ServiceError('NOT_FOUND', 'Chat not found');
   const write = await authorizeChat(sourceChatId, req.user, { repository, intent: 'write' });
   if (!write.ok || read.chat.kind === DELEGATE_CHAT_KIND) {
@@ -498,6 +515,31 @@ const memorySchema = z
     expectedScope: z.enum(AGENT_MEMORY_SCOPES).optional()
   })
   .strict();
+
+/** The body of `PUT /api/agents/{agentId}/memory/notes`. */
+const notesSchema = z
+  .object({
+    body: z
+      .string()
+      .transform(stripHiddenCharacters)
+      .pipe(z.string().max(MAX_NOTES_CHARS, `At most ${MAX_NOTES_CHARS} characters`)),
+    expectedVersion: z.number().int().min(0).optional()
+  })
+  .strict();
+
+/** The body of `POST /api/agents/{agentId}/memory/proposals/{proposalId}/_approve`. */
+const proposalApprovalSchema = z
+  .object({
+    body: z
+      .string()
+      .transform(stripHiddenCharacters)
+      .pipe(z.string().max(MAX_NOTES_CHARS, `At most ${MAX_NOTES_CHARS} characters`))
+      .optional()
+  })
+  .strict();
+
+/** A proposal id as `agentNotes.js` makes it. */
+const PROPOSAL_ID = /^prp_[a-f0-9]{16}$/;
 
 /** `limit` and `cursor` of a list: an opaque cursor over a list read whole. */
 function pageOf(items, query) {
@@ -569,7 +611,8 @@ function memoryView(memory, { scope = 'personal', editable = true } = {}) {
     // Who changed a shared memory is for those who change it.
     updatedBy: editable ? (memory.updatedBy ?? null) : null,
     scope,
-    editable
+    editable,
+    ...agentPartView(memory, editable)
   };
 }
 
@@ -1075,6 +1118,139 @@ export default function registerAgentRoutes(app) {
   });
 
   /**
+   * The memory the caller manages, for a change of the agent's own part: refused for a shared
+   * memory of an agent the caller does not own.
+   */
+  async function managedMemory(req) {
+    const { repo } = requireAgents(req);
+    const { agent, permissions } = await loadVisible(req, repo);
+    const access = memoryAccessOf(agent, permissions);
+    if (!access.editable) {
+      throw new ServiceError('AGENT_READ_ONLY', 'Only the owner changes a shared memory');
+    }
+    if (!getAgentMemoryStore().isAvailable()) {
+      throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
+    }
+    return { agent, permissions, access, place: memoryPlaceOf(req, agent, permissions) };
+  }
+
+  /** The proposal id of the path, or 404. */
+  function proposalIdOf(req) {
+    const id = String(req.params.proposalId || '');
+    if (!PROPOSAL_ID.test(id)) throw new ServiceError('NOT_FOUND', 'Proposal not found');
+    return id;
+  }
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/memory/notes:
+   *   put:
+   *     summary: Replace the notes an agent keeps itself
+   *     description: |
+   *       For correcting or clearing what the agent kept (`ownNotes`). Body: `body` (at most
+   *       8,000 characters) and `expectedVersion`, the version of the notes the change was made
+   *       against. Answers the memory like `GET /api/agents/{agentId}/memory`.
+   *       `VERSION_CONFLICT` (409) when the notes moved on; `AGENT_READ_ONLY` (403) for a shared
+   *       memory of an agent the caller does not own.
+   *     tags:
+   *       - Agents
+   */
+  app.put(buildServerPath(`${base}/:agentId/memory/notes`), ...idGate, async (req, res) => {
+    const body = notesSchema.parse(req.body || {});
+    const { agent, permissions, access, place } = await managedMemory(req);
+    let memory;
+    try {
+      memory = await replaceAgentNotes({
+        agentId: agent.id,
+        place,
+        body: body.body,
+        expectedVersion: body.expectedVersion
+      });
+    } catch (error) {
+      if (error?.code === 'VERSION_CONFLICT' || error?.code === 'ETAG_MISMATCH') {
+        throw new ServiceError('VERSION_CONFLICT', 'The notes were changed in the meantime');
+      }
+      throw error;
+    }
+    logAudit({
+      req,
+      action: 'update',
+      resource: 'agent',
+      resourceId: agent.id,
+      summary: `update the agent's notes in ${permissions.isOwner ? 'memory' : 'own memory'} of agent ${agent.id}`
+    });
+    res.json(memoryView(memory, access));
+  });
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/memory/proposals/{proposalId}/_approve:
+   *   post:
+   *     summary: Approve notes the agent proposed
+   *     description: |
+   *       A run that read content from outside, or a colleague's chat on a memory shared by
+   *       everyone, only proposes the agent's notes. Approving replaces the notes with the
+   *       proposal, or with `body` when the caller edited it. Answers the memory.
+   *       `NOT_FOUND` (404) for a proposal that is gone.
+   *     tags:
+   *       - Agents
+   *   delete:
+   *     summary: Reject notes the agent proposed
+   *     description: The proposal goes; the notes stay as they are. 204.
+   *     tags:
+   *       - Agents
+   */
+  app.post(
+    buildServerPath(`${base}/:agentId/memory/proposals/:proposalId/_approve`),
+    ...idGate,
+    async (req, res) => {
+      const body = proposalApprovalSchema.parse(req.body || {});
+      const proposalId = proposalIdOf(req);
+      const { agent, access, place } = await managedMemory(req);
+      const memory = await decideNotesProposal({
+        agentId: agent.id,
+        place,
+        proposalId,
+        approve: true,
+        body: body.body
+      });
+      if (!memory) throw new ServiceError('NOT_FOUND', 'Proposal not found');
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'agent',
+        resourceId: agent.id,
+        summary: `approve proposed notes ${proposalId} of agent ${agent.id}`
+      });
+      res.json(memoryView(memory, access));
+    }
+  );
+
+  app.delete(
+    buildServerPath(`${base}/:agentId/memory/proposals/:proposalId`),
+    ...idGate,
+    async (req, res) => {
+      const proposalId = proposalIdOf(req);
+      const { agent, place } = await managedMemory(req);
+      const memory = await decideNotesProposal({
+        agentId: agent.id,
+        place,
+        proposalId,
+        approve: false
+      });
+      if (!memory) throw new ServiceError('NOT_FOUND', 'Proposal not found');
+      logAudit({
+        req,
+        action: 'delete',
+        resource: 'agent',
+        resourceId: agent.id,
+        summary: `reject proposed notes ${proposalId} of agent ${agent.id}`
+      });
+      res.status(204).end();
+    }
+  );
+
+  /**
    * @swagger
    * /api/agents/{agentId}/settings:
    *   get:
@@ -1270,6 +1446,52 @@ export default function registerAgentRoutes(app) {
   });
 
   /**
+   * @swagger
+   * /api/agents/{agentId}/_transfer:
+   *   post:
+   *     summary: Hand an agent over to another person
+   *     description: |
+   *       Body: `ownerId`, as `GET /api/agents/share-targets` names a user. The agent belongs to
+   *       that person at once, and they get a notification. The caller keeps their chats and their
+   *       memory of the agent and may go on using it as someone it is shared with. The agent then
+   *       runs with the rights and connections of the new owner. Its older versions, its lessons,
+   *       the consent to act without asking, and the caller's projects and personal skills are
+   *       removed. Owner only (someone it is shared with gets 403 `AGENT_READ_ONLY`), with the
+   *       permission `agentSharing`: otherwise 403 `AGENT_SHARING_NOT_ALLOWED`. The new owner has
+   *       to be allowed to use agents, and to share them when the agent is shared:
+   *       otherwise 409 `AGENT_OWNER_NOT_ALLOWED`. 409 `AGENT_OWNER_AT_LIMIT` when they
+   *       have as many agents as `platform.agents.maxAgentsPerUser` allows. Answers 204.
+   *     tags:
+   *       - Agents
+   */
+  app.post(buildServerPath(`${base}/:agentId/_transfer`), ...idGate, async (req, res) => {
+    const { repo } = requireAgents(req);
+    const agent = await loadOwned(req, repo);
+    if (!mayShareAgents(req.user)) {
+      throw new ServiceError('AGENT_SHARING_NOT_ALLOWED', 'You cannot hand this agent over');
+    }
+    const { ownerId } = transferSchema.parse(req.body || {});
+    const owner = newOwnerOf(ownerId, { shared: agent.shares?.length > 0 });
+    await giveToNewOwner(agent, owner, {
+      by: 'owner',
+      repository: repo,
+      authorize: stored => {
+        if (String(stored.ownerId) === String(req.user.id)) return;
+        throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+      }
+    });
+    logAudit({
+      req,
+      action: 'update',
+      resource: 'agent',
+      resourceId: agent.id,
+      summary: `Handed agent ${agent.id} over to a new owner`,
+      details: { newOwnerId: owner.id }
+    });
+    res.status(204).end();
+  });
+
+  /**
    * The agent whose consent the caller may give or withdraw: the owner of a
    * personal agent, an admin for a provided one. Someone who sees the agent
    * otherwise gets 403 `AGENT_CONSENT_NOT_ALLOWED`; anyone else a 404.
@@ -1457,6 +1679,35 @@ export default function registerAgentRoutes(app) {
    *     tags:
    *       - Agents
    */
+  /**
+   * @swagger
+   * /api/agents/{agentId}/lessons/{lessonId}/_check:
+   *   post:
+   *     summary: Check a proposed lesson against the agent's earlier runs
+   *     description: >-
+   *       Owner only. Answers the requests of up to three of the owner's own runs the lesson came from again, once with the agent's instructions as they are and once with the lesson added, without tools, and lets a grader say which answer is better. Runs on the model of the learning job and the caller's quota. Answers `{ lesson }` with `lesson.check`: `status` (`done`, `not_possible` when no run can be answered again, `failed`), and when done `verdict` (`better`, `same`, `worse`), the counts and one `reason` per run. `LESSON_NOT_FOUND` (404), `LESSON_DECIDED` (409) when it is no proposal, `LEARNING_BUSY` (409) while it is checked, `LEARNING_NO_MODEL` (409).
+   *     tags:
+   *       - Agents
+   */
+  app.post(
+    buildServerPath(`${base}/:agentId/lessons/:lessonId/_check`),
+    ...learningGate,
+    lessonCheckLimiter(configCache.getPlatform() || {}),
+    async (req, res) => {
+      const { repo } = requireAgents(req);
+      const agent = await loadOwned(req, repo);
+      if (!isLessonId(req.params.lessonId)) {
+        throw new ServiceError('LESSON_NOT_FOUND', 'Lesson not found');
+      }
+      const lesson = await checkLesson(agent, req.params.lessonId, {
+        user: req.user,
+        trigger: 'owner'
+      });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({ lesson: lessonView(lesson, learningOf(agent.content)) });
+    }
+  );
+
   for (const decision of ['approve', 'reject']) {
     app.post(
       buildServerPath(`${base}/:agentId/lessons/:lessonId/_${decision}`),

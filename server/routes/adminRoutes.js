@@ -30,6 +30,8 @@ import registerAdminSchemasRoutes from './admin/schemas.js';
 import registerAdminVersionRoutes from './admin/version.js';
 import registerAdminSkillsRoutes from './admin/skills.js';
 import registerAdminAgentDefinitionRoutes from './admin/agentDefinitions.js';
+import registerAdminAgentChangeRoutes from './admin/agentChanges.js';
+import registerAdminAgentOverviewRoutes from './admin/agentOverview.js';
 import registerAdminMarketplaceRoutes from './admin/marketplace.js';
 import registerAdminLoggingRoutes from './admin/logging.js';
 import registerAdminSSLRoutes from './admin/ssl.js';
@@ -66,6 +68,7 @@ import registerAdminIntegrationBuilderRoutes from './admin/integrationBuilder.js
 import registerAdminIntegrationExampleAppsRoutes from './admin/integrationExampleApps.js';
 import registerAdminPeopleDirectoryEditorRoutes from './admin/peopleDirectoryEditor.js';
 import registerAdminDocumentTemplatesRoutes from './admin/documentTemplates.js';
+import registerAdminFontsRoutes from './admin/fonts.js';
 import registerAdminCredentialsRoutes from './admin/credentials.js';
 import registerAdminWatermarkDetectorRoutes from './admin/watermarkDetectors.js';
 import registerAdminEuAiActRoutes from './admin/euAiAct.js';
@@ -120,6 +123,8 @@ export default async function registerAdminRoutes(app) {
   registerAdminVersionRoutes(app);
   registerAdminSkillsRoutes(app);
   registerAdminAgentDefinitionRoutes(app);
+  registerAdminAgentChangeRoutes(app);
+  registerAdminAgentOverviewRoutes(app);
   registerAdminMarketplaceRoutes(app);
   registerAdminLoggingRoutes(app);
   registerAdminSSLRoutes(app);
@@ -156,6 +161,7 @@ export default async function registerAdminRoutes(app) {
   registerAdminIntegrationExampleAppsRoutes(app);
   registerAdminPeopleDirectoryEditorRoutes(app);
   registerAdminDocumentTemplatesRoutes(app);
+  registerAdminFontsRoutes(app);
   registerAdminCredentialsRoutes(app);
   registerAdminWatermarkDetectorRoutes(app);
   registerAdminEuAiActRoutes(app);

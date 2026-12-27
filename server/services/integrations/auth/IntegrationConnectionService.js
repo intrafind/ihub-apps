@@ -705,7 +705,7 @@ export class IntegrationConnectionService {
     const client = new OAuthUserClient({ strategy: await descriptor.strategy() });
     const started = await client.startAuthorization({
       redirectUri,
-      ...(stepUp ? { extraScopes: stepUp } : {}),
+      ...(stepUp && descriptor.fixedScopes !== true ? { extraScopes: stepUp } : {}),
       ctx
     });
     const state = await this._flows().create({
@@ -1205,6 +1205,24 @@ export class IntegrationConnectionService {
         error: error.message
       });
       throw createUnavailableError(descriptor.displayName, error);
+    }
+    // The user may have reconnected, with another account perhaps, or
+    // disconnected while the server answered: what is stored now wins.
+    const latest = await descriptor.secret.read(userId);
+    const latestView = descriptor.secret.view(latest);
+    if (!latestView) {
+      throw new IntegrationAuthRequiredError({
+        integration: descriptor.installationId,
+        reason: INTEGRATION_AUTH_REASONS.NOT_CONNECTED,
+        message: `User not authenticated with ${descriptor.displayName}`,
+        connectUrl: descriptor.connectUrl
+      });
+    }
+    if (
+      latestView.refreshToken !== view.refreshToken ||
+      latestView.accessToken !== view.accessToken
+    ) {
+      return latest;
     }
     const extras = descriptor.storedExtras ? await descriptor.storedExtras(refreshed, current) : {};
     const payload = descriptor.secret.payloadFor(refreshed, {

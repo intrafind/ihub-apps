@@ -24,6 +24,7 @@ import registerUsageRoutes from '../routes/usageRoutes.js';
 import registerAiAcknowledgementRoutes from '../routes/aiAcknowledgementRoutes.js';
 import registerDisclaimerAcknowledgementRoutes from '../routes/disclaimerAcknowledgementRoutes.js';
 import registerGuardrailRoutes from '../routes/guardrails.js';
+import registerRedactionRoutes from '../routes/redactionRoutes.js';
 import registerHelpRoutes from '../routes/help.js';
 import registerProvenanceRoutes from '../routes/provenanceRoutes.js';
 import registerShortLinkRoutes from '../routes/shortLinkRoutes.js';
@@ -51,6 +52,7 @@ import { startAgentLearningSchedule } from '../services/agents/learningJob.js';
 import { startProjectRetentionSweep } from '../services/projects/projectRetention.js';
 import { startProvenanceRetentionSweep } from '../services/provenance/provenanceRetention.js';
 import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corpusRetention.js';
+import { startOwnerlessAgentSweep } from '../services/agents/agentOwnership.js';
 import { startTranslationRetentionSweep } from '../services/translation/translationRetention.js';
 import { startNotificationRetentionSweep } from '../services/notifications/notificationRetention.js';
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
@@ -60,6 +62,7 @@ import { getWorkflowEngineV2 } from '../services/workflow/v2/engine.js';
 import { registerChatClarificationLifecycle } from '../services/chat/chatClarificationLifecycle.js';
 import { retryUserCleanupsAtBoot } from '../services/userDeletion.js';
 import interactionService from '../services/loop/InteractionService.js';
+import { countRejectedApprovals } from '../services/agents/agentRunCount.js';
 import { startActionUsageTracking } from '../services/integrations/actionUsage.js';
 import { registerTriggerRoutes } from '../routes/workflow/triggerRoutes.js';
 import registerVoiceRoutes from '../routes/voiceRoutes.js';
@@ -125,6 +128,7 @@ const ROUTE_STEPS = [
   app => registerAiAcknowledgementRoutes(app),
   app => registerDisclaimerAcknowledgementRoutes(app),
   app => registerGuardrailRoutes(app),
+  app => registerRedactionRoutes(app),
   app => registerHelpRoutes(app),
   app => registerProvenanceRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>
@@ -163,6 +167,8 @@ const ROUTE_STEPS = [
   // Approvals, rejections and expiries of integration actions, for the
   // action detail's Usage (#2974).
   () => startActionUsageTracking(interactionService),
+  // What a person refused an agent, for Admin → Agents → Activity.
+  () => countRejectedApprovals(interactionService),
   // Every worker: deletes the journals of the chat and API runs that ended on
   // it 15 minutes ago (the daily cleanup below catches what a dead worker left).
   () => runLog.startJournalSweep(),
@@ -195,6 +201,8 @@ const ROUTE_STEPS = [
       startAgentLearningSchedule();
       // Notifications past their 30 days, also of people who get no new ones.
       startNotificationRetentionSweep();
+      // Shared agents whose owner's account was deleted 30 days ago and that nobody took over.
+      startOwnerlessAgentSweep();
       // What the cleanup of a deleted user could not finish (a failed step, or
       // a process that ended during it) runs again. In the background.
       retryUserCleanupsAtBoot().catch(error =>
