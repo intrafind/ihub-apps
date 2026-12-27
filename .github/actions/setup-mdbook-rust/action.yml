@@ -16,9 +16,29 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Install Rust toolchain
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
+
+    - name: Cache Cargo binaries
+      if: inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/bin/
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+        key: ${{ runner.os }}-cargo-mdbook-${{ hashFiles('**/book.toml') }} # zizmor: ignore[cache-poisoning] callers that publish artifacts pass cache=false
+        restore-keys: |
+          ${{ runner.os }}-cargo-mdbook-
+
     # Downloaded here instead of through a third-party action, and checked against the
     # checksum of the pinned version. To raise the version, download the four archives
     # of the new release and replace the checksums (sha256sum).
+    # Runs after the cache step, which could restore an older mdbook over it.
     - name: Install mdBook
       shell: bash
       env:
@@ -42,8 +62,8 @@ runs:
             exit 1 ;;
         esac
         # Relative paths from here on: the tools of Git Bash on Windows do not all accept D:\ paths.
-        mkdir -p "$RUNNER_TEMP/mdbook-bin"
-        cd "$RUNNER_TEMP/mdbook-bin"
+        mkdir -p "$RUNNER_TEMP/mdbook-download"
+        cd "$RUNNER_TEMP/mdbook-download"
         archive="mdbook-v$MDBOOK_VERSION-$target"
         curl -sSfL --retry 5 --retry-all-errors -o "$archive" \
           "https://github.com/rust-lang/mdBook/releases/download/v$MDBOOK_VERSION/$archive"
@@ -58,28 +78,12 @@ runs:
           *) tar -xzf "$archive" ;;
         esac
         rm "$archive"
-        ./mdbook --version
-        # RUNNER_TEMP is a native path, which GITHUB_PATH needs on Windows.
-        echo "$RUNNER_TEMP/mdbook-bin" >> "$GITHUB_PATH"
-
-    - name: Install Rust toolchain
-      shell: bash
-      run: |
-        rustup toolchain install stable --profile minimal
-        rustup default stable
-
-    - name: Cache Cargo binaries
-      if: inputs.cache == 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: |
-          ~/.cargo/bin/
-          ~/.cargo/registry/index/
-          ~/.cargo/registry/cache/
-          ~/.cargo/git/db/
-        key: ${{ runner.os }}-cargo-mdbook-${{ hashFiles('**/book.toml') }} # zizmor: ignore[cache-poisoning] callers that publish artifacts pass cache=false
-        restore-keys: |
-          ${{ runner.os }}-cargo-mdbook-
+        # Next to mdbook-mermaid below: the runners have this directory on their PATH, so
+        # nothing is written to GITHUB_PATH (zizmor github-env).
+        cargo_bin="${CARGO_HOME:-$HOME/.cargo}/bin"
+        mkdir -p "$cargo_bin"
+        mv -f mdbook* "$cargo_bin/"
+        mdbook --version
 
     - name: Install mdbook-mermaid
       shell: bash
