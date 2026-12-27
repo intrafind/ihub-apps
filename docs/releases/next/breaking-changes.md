@@ -999,3 +999,20 @@ where its input is still the shipped five-row field.
 **If you do nothing:** the app shows a single-line field. An input type or row count an admin
 changed stays as it is.
 **Learn more:** [Apps → Input Mode](../../apps.md#input-mode)
+
+## Shared Agents Stay for 30 Days When Their Owner's Account Is Deleted
+
+**For:** admins · **Action:** check, only if **Admin → Features → Agents** is switched on
+
+**Affects you if:** you delete accounts of people who shared an agent. Until now their agents were
+deleted at once. Now an agent they shared is paused and kept for 30 days. Its goal and instructions
+stay as the person wrote them. Everything else of the person is removed. Agents they did not share
+are still deleted at once.
+
+**What to do:** ask your data protection officer whether you may keep the goal and instructions. If
+an agent is needed, open it under **Admin → Agents** and select **Give to a new owner** or **Make it
+a provided agent**.
+
+**If you do nothing:** iHub deletes the agent after 30 days. Until then nobody can use it, and the
+people it was shared with see why.
+**Learn more:** [When an owner leaves](../../agents.md#when-an-owner-leaves)
