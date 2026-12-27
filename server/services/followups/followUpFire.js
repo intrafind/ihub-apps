@@ -64,6 +64,7 @@ import { chatJobs, chatOnRunService } from '../run/RunService.js';
 import { recordChatEvent } from '../../telemetry/metrics.js';
 import { announceEventWritten } from '../run/events/eventAnnounce.js';
 import { EVENT_TURN_SOURCE } from '../run/jobs/recipes.js';
+import { AGENT_PAUSED } from '../agents/agentPause.js';
 import { areFollowUpsConfigured, followUpSettings } from './followUpSettings.js';
 import { FOLLOWUP_EVENT_TYPE } from './followUps.js';
 
@@ -281,6 +282,13 @@ export class FollowUpSource extends EventWakeSource {
     const chat = await this.chats.getChat(event.chatId);
     if (!chat || String(chat.ownerId) !== String(event.ownerId) || chat.temporary === true) {
       await this._cancel(event, FOLLOWUP_END_CODES.CHAT_GONE);
+      return false;
+    }
+    // Its agent is paused: it ends here, and a resumed agent does not catch up.
+    const paused = await this.pauseRefusalOf(chat);
+    if (paused) {
+      if (paused.code !== AGENT_PAUSED) return true;
+      await this._cancel(event, paused.code);
       return false;
     }
     const runId = followUpRunId(event.id, event.generation, 1);

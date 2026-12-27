@@ -171,3 +171,21 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: 'Reloading {{ $labels.config_file }} fails'
+
+  - name: ihub-agents
+    rules:
+      - alert: IHubAgentRunsWaitTooLong
+        # One process reports it, the one that holds the scheduler lock.
+        expr: max by (job) (ihub_agent_runs_waiting{ihub_agent_wait_state="overdue"}) > 0
+        for: 24h
+        labels: { severity: info }
+        annotations:
+          summary: 'Runs of agents have been waiting for a person for more than a day'
+          description: 'Admin → Agents → Needs attention names the shared and provided agents.'
+      - alert: IHubAgentsFailRepeatedly
+        # Several agents at once: a model or a connected system, not one agent.
+        expr: sum by (job) (increase(ihub_agent_problems_total{ihub_agent_problem_kind="failing"}[1h])) > 3
+        labels: { severity: warning }
+        annotations:
+          summary: 'Several agents fail repeatedly'
+          description: 'Check the models and the connected systems first; Admin → Agents lists the agents.'

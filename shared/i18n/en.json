@@ -4565,7 +4565,26 @@
         "delegationOff": "Off",
         "delegationNormal": "Normal: up to 3 sub-agents (default)",
         "delegationExtensive": "Extensive: up to the sub-agent limits",
-        "delegationHelp": "A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits."
+        "delegationHelp": "A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits.",
+        "redaction": {
+          "title": "Redaction",
+          "description": "How this app finds personal data and what it may replace it with.",
+          "engines": "Look for personal data with",
+          "engine": {
+            "patterns": "Patterns",
+            "entities": "Name search"
+          },
+          "engineHelp": {
+            "patterns": "E-mail addresses, phone numbers, IBANs and other fixed formats, plus the word lists and patterns of your guardrails.",
+            "entities": "Names, places and organisations, with an entity model from Admin → Models. Skipped when none is installed."
+          },
+          "outputs": "Users may replace it with",
+          "maxFileSizeMB": "Largest file (MB)",
+          "retentionHours": "Keep files for (hours)",
+          "retentionHelp": "Files are deleted after this time at the latest, also when the user does not delete them. A higher resolution gives sharper PDF pages and larger files. A text file counts 50 lines as a page.",
+          "maxPages": "Most pages per document",
+          "pdfDpi": "Resolution of redacted PDF pages (dpi)"
+        }
       },
       "reorder": "Reorder",
       "reorderHelp": "Drag a row or use the arrows to set the order apps appear in for users — in the apps browser, on the start page and in the sidebar. Every app is listed, so search and filters do not apply here. Nothing is saved until you save the new order at the bottom of the page.",
@@ -5392,7 +5411,9 @@
         "directory": "Directory",
         "browseBase": "Browse base",
         "account": "Account",
-        "noSources": "none"
+        "noSources": "none",
+        "ownMailbox": "Own mailbox",
+        "sharedMailboxes": "Shared mailboxes"
       },
       "groups": {
         "clients": {
@@ -7941,7 +7962,9 @@
         "needsAttention": "Only runs that need attention",
         "clear": "Clear filters",
         "failedOrStuck": "Only runs that failed or are stuck",
-        "workflow": "Only runs of the workflow {{id}}"
+        "workflow": "Only runs of the workflow {{id}}",
+        "agent": "Agent",
+        "allAgents": "All agents"
       },
       "columns": {
         "user": "User",
@@ -7950,11 +7973,13 @@
         "state": "State",
         "started": "Started",
         "elapsed": "Elapsed",
-        "lastActivity": "Last activity"
+        "lastActivity": "Last activity",
+        "agent": "Agent"
       },
       "target": {
         "chatInApp": "Chat in {{app}}",
-        "chat": "Chat"
+        "chat": "Chat",
+        "chatWithAgent": "Chat with an agent"
       },
       "details": {
         "open": "Show details",
@@ -8003,7 +8028,8 @@
       "kinds": {
         "chat": "Chat answer",
         "scheduled": "Scheduled task",
-        "workflow": "Workflow"
+        "workflow": "Workflow",
+        "subagent": "Sub-agent"
       },
       "endReasons": {
         "DONE": "It finished",
@@ -8028,6 +8054,15 @@
         "server": "The server stopped or lost the run",
         "needs_attention": "A step may have taken effect before the server stopped",
         "step": "A step failed"
+      },
+      "agent": {
+        "deleted": "Deleted agent",
+        "provided": "Provided",
+        "shared": "Shared",
+        "private": "Private",
+        "itself": "{{agent}} (the agent itself)",
+        "setUpBy": "Set up by {{user}}",
+        "theAgent": "The agent itself"
       }
     },
     "runLimits": {
@@ -10884,7 +10919,9 @@
         "autonomousMaxContinuations": "New runs per goal",
         "autonomousMaxContinuationsHint": "When a run reaches a limit with its goal open, the agent goes on in a new run, this many times. 0: it stops.",
         "groupMax": "Longest a group may keep",
-        "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever."
+        "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever.",
+        "agentChanges": "What agents changed",
+        "agentChangesHint": "Which agent changed something in a connected system, when, for whom and who allowed it. It stays when the chat or the agent is deleted."
       },
       "cleanupOff": {
         "turnsOn": "Cleanup is off on this installation, so nothing is deleted yet. Saving a period turns it on.",
@@ -11080,6 +11117,17 @@
         "iban": "IBANs",
         "creditCard": "Credit card numbers",
         "deTaxId": "German tax IDs",
+        "deSocialSecurity": "German social security numbers",
+        "deHealthInsurance": "German health insurance numbers",
+        "deVatId": "German VAT IDs",
+        "deIdCard": "German ID card and passport numbers",
+        "deTaxNumber": "German tax numbers",
+        "deLicensePlate": "German number plates",
+        "deCommercialRegister": "Commercial register numbers",
+        "dePostalCode": "German postal codes",
+        "ipAddress": "IP addresses",
+        "macAddress": "MAC addresses",
+        "cryptoWallet": "Bitcoin addresses",
         "providerKey": "API keys of AI providers and code hosts",
         "privateKey": "Private keys",
         "name": "Names",
@@ -11609,6 +11657,18 @@
           "hold": "Nothing of a flagged answer is ever shown. People wait for the check, about as long as it takes."
         },
         "timingAlwaysHold": "Where shown text cannot be taken back (the API, voice mode, scheduled tasks), the answer always waits."
+      },
+      "rule": {
+        "show": "Show the rule",
+        "copy": "Copy as own pattern",
+        "tooLong": "Too long to copy: an own pattern has at most {{max}} characters.",
+        "check": {
+          "checksum": "Beyond this regex, a match counts only when its check digit is right. A copy does not check it.",
+          "context": "Beyond this regex, a match counts only right after a word that names it, such as \"PLZ\" or \"Steuernummer\". A copy does not check it.",
+          "length": "Beyond this regex, the number of digits must fit a phone number, and dates are left out. A copy does not check it.",
+          "range": "Beyond this regex, each part must be in range (0 to 255 for IPv4). A copy does not check it.",
+          "form": "The regex is the whole rule."
+        }
       }
     },
     "agents": {
@@ -11635,10 +11695,216 @@
         "chats_other": "The chats of {{count}} people stay in their chat history.",
         "tasks_one": "{{count}} scheduled task that runs as this agent is paused.",
         "tasks_other": "{{count}} scheduled tasks that run as this agent are paused.",
-        "confirm": "Delete agent"
+        "confirm": "Delete agent",
+        "changes": "The record of what it changed in connected systems stays."
       },
       "ownIdentity_one": "Runs as its own identity · 1 reader",
-      "ownIdentity_other": "Runs as its own identity · {{count}} readers"
+      "ownIdentity_other": "Runs as its own identity · {{count}} readers",
+      "paused": "Paused",
+      "pausedBy": "Paused by {{name}} on {{when}}: {{reason}}",
+      "pausedOn": "Paused on {{when}}: {{reason}}",
+      "pause": {
+        "action": "Pause",
+        "named": "Pause {{name}}",
+        "title": "Pause the agent \"{{name}}\"?",
+        "text": "A paused agent starts nothing: no chat message, scheduled task, webhook call or sub-agent. Its chats, memory and tasks stay.",
+        "reason": "Reason",
+        "reasonHelp": "Everyone who uses the agent reads this.",
+        "stopRuns": "Also stop what it is doing now",
+        "stopRunsHelp": "Without this, work that has started goes on to its end.",
+        "confirm": "Pause agent",
+        "failed": "The agent could not be paused."
+      },
+      "resume": {
+        "action": "Resume",
+        "named": "Resume {{name}}",
+        "title": "Resume the agent \"{{name}}\"?",
+        "text": "People can chat with it again, and its scheduled tasks run at their next time. What it missed meanwhile is not made up for.",
+        "confirm": "Resume agent"
+      },
+      "tabs": {
+        "label": "Agents",
+        "overview": "Overview",
+        "provided": "Provided agents"
+      },
+      "overview": {
+        "subtitle": "Every agent of this installation, who is responsible for it, and what it can reach.",
+        "kinds": {
+          "provided": "Provided",
+          "shared": "Shared",
+          "private": "Private"
+        },
+        "sharedWith": "Shared with {{who}}",
+        "people_one": "{{count}} person",
+        "people_other": "{{count}} people",
+        "groups_one": "{{count}} group",
+        "groups_other": "{{count}} groups",
+        "admins": "Administrators",
+        "active": "Active",
+        "owner": {
+          "gone": "No owner",
+          "deactivated": "Owner deactivated"
+        },
+        "effects": {
+          "none": "Changes nothing",
+          "read": "Reads only",
+          "write": "Can change data",
+          "destructive": "Can change and delete data",
+          "unknown": "May change data"
+        },
+        "outside": "reads content from outside",
+        "withoutAsking": "Acts without asking",
+        "noSystems": "No connected system",
+        "defaultModel": "Default model",
+        "columns": {
+          "agent": "Agent",
+          "owner": "Owner",
+          "state": "State",
+          "reach": "Reach",
+          "model": "Model"
+        },
+        "cards": {
+          "noOwner": "Without an owner",
+          "noOwnerHint": "The account is deleted or deactivated",
+          "canChange": "Can change other systems",
+          "canChangeHint": "Through a connected system",
+          "withoutAsking": "May act without asking",
+          "withoutAskingHint_one": "{{count}} of them reads content from outside",
+          "withoutAskingHint_other": "{{count}} of them read content from outside",
+          "paused": "Paused",
+          "pausedHint": "Start nothing until resumed"
+        },
+        "filters": {
+          "label": "Filters",
+          "search": "Name or owner",
+          "kind": "Kind",
+          "allKinds": "All kinds",
+          "show": "Show",
+          "all": "All agents",
+          "noOwner": "Without an owner",
+          "canChange": "Can change other systems",
+          "withoutAsking": "May act without asking",
+          "outside": "Read content from outside",
+          "paused": "Paused"
+        },
+        "shown_one": "{{shown}} of {{count}} agent",
+        "shown_other": "{{shown}} of {{count}} agents",
+        "empty": "No agents yet",
+        "emptyFiltered": "No agent matches these filters",
+        "privacy": "Agents without an owner come first, then those that can change other systems. Instructions, memory and chats are never shown."
+      },
+      "page": {
+        "loadError": "The agent could not be loaded.",
+        "reloadError": "The page may show an older state.",
+        "owner": "Owner: {{name}}",
+        "ownIdentity": "Runs as its own identity",
+        "reach": "What it can reach",
+        "about": "About this agent",
+        "systems": "Connected systems",
+        "outsideContent": "Outside content",
+        "unavailable": "Not available: it is removed, switched off or needs an update",
+        "webSearch": "Web search",
+        "projects": "Projects",
+        "subAgents": "Sub-agents",
+        "on": "On",
+        "off": "Off",
+        "starts": "Starts",
+        "byPerson": "When a person writes to it",
+        "tasks_one": "{{count}} scheduled task",
+        "tasks_other": "{{count}} scheduled tasks",
+        "webhooks_one": "{{count}} webhook",
+        "webhooks_other": "{{count}} webhooks",
+        "pausedTasks_one": "{{count}} paused task",
+        "pausedTasks_other": "{{count}} paused tasks",
+        "nextRun": "Next run {{when}}",
+        "asking": "When nobody is present",
+        "asks": "Asks a person before a step that sends something out or deletes something",
+        "withoutAsking": "Acts without asking since {{when}}",
+        "withoutAskingBy": "Acts without asking, allowed by {{name}} on {{when}}",
+        "withdraw": {
+          "action": "Withdraw",
+          "title": "Make \"{{name}}\" ask again?",
+          "text": "When nobody is present, the agent asks a person again before a step that sends something out or deletes something. This also counts for a run that is under way.",
+          "againOwner": "Only its owner can allow it again.",
+          "againAdmin": "Only an administrator can allow it again.",
+          "confirm": "Withdraw permission",
+          "done": "The agent asks again when nobody is present."
+        },
+        "modelMissing": "Not available",
+        "created": "Created",
+        "use": "Use",
+        "usePrivate": "Not shown for private agents",
+        "versions": "Versions",
+        "version": "Version {{number}}",
+        "restored": "restored from version {{number}}"
+      },
+      "attention": {
+        "title": "Needs attention",
+        "allAgents": "All agents",
+        "loadError": "Could not check which agents need attention",
+        "empty": "No agent needs attention",
+        "running_one": "{{count}} run in progress",
+        "running_other": "{{count}} runs in progress",
+        "waiting_one": "{{count}} run waits for a person",
+        "waiting_other": "{{count}} runs wait for a person",
+        "private_one": "{{count}} private agent has a problem, and its owner was told",
+        "private_other": "{{count}} private agents have a problem, and their owners were told",
+        "columns": {
+          "problem": "What is wrong",
+          "since": "Since",
+          "solver": "Who can solve it"
+        },
+        "failedRuns_one": "{{count}} failed run in a row.",
+        "failedRuns_other": "{{count}} failed runs in a row.",
+        "sinceAndSolver": "Since {{when}} · Who can solve it: {{who}}",
+        "kinds": {
+          "not_moving": "Not moving",
+          "blocked": "Blocked",
+          "failing": "Failing repeatedly",
+          "circling": "Going in circles",
+          "waiting": "Waiting for a person",
+          "silent": "Silent"
+        },
+        "causes": {
+          "no_sign_of_life": "The process of a run shows no sign of life.",
+          "needs_input": "The agent needs information to go on.",
+          "needs_decision": "The agent needs a decision to go on.",
+          "missing_access": "The agent has no access to something it needs.",
+          "tool_failed": "A tool or connected system failed.",
+          "limit_reached": "The last run reached a limit.",
+          "other": "The agent asked for help.",
+          "goal_impossible": "The goal of the last run cannot be reached.",
+          "no_progress": "The last run stopped making progress.",
+          "goal_not_met": "The last run ended before its goal was met.",
+          "goal_check_failed": "Whether the last run met its goal could not be checked.",
+          "budget_tokens": "The last run used up its token budget.",
+          "budget_time": "The last run reached its time limit.",
+          "budget_rounds": "The last run used up its tool rounds.",
+          "input": "A file, project or search could not be read.",
+          "model": "The model or its provider failed.",
+          "tool": "A tool or connected system failed.",
+          "limit": "The runs reached a limit.",
+          "server": "The server stopped during the runs.",
+          "needs_attention": "It is not known whether the last step took effect.",
+          "step": "A step failed.",
+          "same_call": "A run makes the same call again and again.",
+          "no_new_result": "A run used half of its limit without a new result.",
+          "person": "A question or an approval has been open for too long.",
+          "not_started": "A planned run did not start.",
+          "too_many_failures": "A scheduled task was paused after too many failed runs.",
+          "sign_in_needed": "A scheduled task needs a new sign-in to a connected system.",
+          "owner_away": "A scheduled task is paused: its owner has not signed in for a long time.",
+          "no_permission": "The owner is no longer allowed to run scheduled tasks.",
+          "task_on_hold": "A scheduled task is on hold."
+        },
+        "solvers": {
+          "operations": "The people who run the server",
+          "administrators": "Administrators",
+          "owner": "The owner",
+          "ownerNamed": "Owner: {{name}}",
+          "asked": "The person who was asked"
+        }
+      }
     },
     "agentEditor": {
       "newTitle": "Provide an agent",
@@ -11913,6 +12179,73 @@
       "notificationsIndex": "Notifications",
       "statesIndex": "Read and dismissed states",
       "indexNamesHelp": "Leave empty for iFinder's names. Change them only if your iFinder uses other ones."
+    },
+    "agentChanges": {
+      "open": "What it changed",
+      "openNamed": "What it changed: {{name}}",
+      "title": "What {{name}} changed",
+      "titleUnnamed": "What this agent changed",
+      "intro": "Every action of this agent that may have changed something, newest first. The record says what happened, never what was written or sent. It stays when the chat or the agent is deleted.",
+      "deleted": "Deleted",
+      "loadError": "The record could not be loaded",
+      "runs": "Runs of this agent",
+      "export": "Export CSV",
+      "exporting": "Exporting…",
+      "exportFailed": "The record could not be exported.",
+      "exportTruncated": "The file holds the newest 100,000 entries. Choose fewer days for the rest.",
+      "empty": "This agent has changed nothing yet.",
+      "emptyText": "Actions that only read are not recorded.",
+      "emptyFiltered": "No entry matches the filters.",
+      "filters": {
+        "label": "Filter the record",
+        "from": "From",
+        "to": "To",
+        "integration": "System",
+        "allIntegrations": "All systems",
+        "result": "Result",
+        "allResults": "All results",
+        "clear": "Clear filters"
+      },
+      "columns": {
+        "when": "When",
+        "action": "Action",
+        "for": "On behalf of",
+        "allowedBy": "Allowed by",
+        "result": "Result",
+        "run": "Run"
+      },
+      "ihub": "iHub",
+      "agentItself": "The agent itself",
+      "deletedPerson": "Deleted person",
+      "effect": {
+        "destructive": "Can delete or overwrite",
+        "unknown": "Not known if it changes anything"
+      },
+      "allowed": {
+        "approved": "A person approved it",
+        "rule": "An approval rule",
+        "without_asking": "Allowed to act without asking",
+        "not_needed": "No approval needed",
+        "none": "Nobody",
+        "notYet": "Nobody yet"
+      },
+      "results": {
+        "succeeded": "Done",
+        "failed": "Failed",
+        "held": "Waiting for approval",
+        "refused": "Not allowed",
+        "unknown": "Not known"
+      },
+      "origins": {
+        "person": "Asked by a person",
+        "schedule": "Scheduled task",
+        "webhook": "Webhook",
+        "followup": "Planned follow-up",
+        "child_report": "Report of a sub-agent",
+        "handoff": "Handed over chat"
+      },
+      "shown_one": "{{count}} entry on this page",
+      "shown_other": "{{count}} entries on this page"
     }
   },
   "cloudStorage": {
@@ -15924,6 +16257,7 @@
       "task_name": "the name of the task"
     },
     "reasons": {
+      "AGENT_PAUSED": "The agent of this task is paused",
       "ABORTED": "The run was stopped",
       "APP_NOT_ACCESSIBLE": "You no longer have access to the app of this task",
       "APP_NOT_AVAILABLE": "The app of this task no longer exists or is disabled",
@@ -17188,6 +17522,17 @@
       "iban": "an IBAN",
       "creditCard": "a credit card number",
       "deTaxId": "a German tax ID",
+      "deSocialSecurity": "a German social security number",
+      "deHealthInsurance": "a German health insurance number",
+      "deVatId": "a German VAT ID",
+      "deIdCard": "a German ID card or passport number",
+      "deTaxNumber": "a German tax number",
+      "deLicensePlate": "a German number plate",
+      "deCommercialRegister": "a commercial register number",
+      "dePostalCode": "a German postal code",
+      "ipAddress": "an IP address",
+      "macAddress": "a MAC address",
+      "cryptoWallet": "a Bitcoin address",
       "providerKey": "an API key",
       "privateKey": "a private key",
       "secret": "a key or password of this installation",
@@ -17231,6 +17576,28 @@
       "creditCard_other": "{{count}} credit card numbers",
       "deTaxId_one": "{{count}} German tax ID",
       "deTaxId_other": "{{count}} German tax IDs",
+      "deSocialSecurity_one": "{{count}} German social security number",
+      "deSocialSecurity_other": "{{count}} German social security numbers",
+      "deHealthInsurance_one": "{{count}} German health insurance number",
+      "deHealthInsurance_other": "{{count}} German health insurance numbers",
+      "deVatId_one": "{{count}} German VAT ID",
+      "deVatId_other": "{{count}} German VAT IDs",
+      "deIdCard_one": "{{count}} German ID card or passport number",
+      "deIdCard_other": "{{count}} German ID card or passport numbers",
+      "deTaxNumber_one": "{{count}} German tax number",
+      "deTaxNumber_other": "{{count}} German tax numbers",
+      "deLicensePlate_one": "{{count}} German number plate",
+      "deLicensePlate_other": "{{count}} German number plates",
+      "deCommercialRegister_one": "{{count}} commercial register number",
+      "deCommercialRegister_other": "{{count}} commercial register numbers",
+      "dePostalCode_one": "{{count}} German postal code",
+      "dePostalCode_other": "{{count}} German postal codes",
+      "ipAddress_one": "{{count}} IP address",
+      "ipAddress_other": "{{count}} IP addresses",
+      "macAddress_one": "{{count}} MAC address",
+      "macAddress_other": "{{count}} MAC addresses",
+      "cryptoWallet_one": "{{count}} Bitcoin address",
+      "cryptoWallet_other": "{{count}} Bitcoin addresses",
       "providerKey_one": "{{count}} API key",
       "providerKey_other": "{{count}} API keys",
       "privateKey_one": "{{count}} private key",
@@ -17261,6 +17628,17 @@
       "iban": "IBANs",
       "creditCard": "credit card numbers",
       "deTaxId": "German tax IDs",
+      "deSocialSecurity": "German social security numbers",
+      "deHealthInsurance": "German health insurance numbers",
+      "deVatId": "German VAT IDs",
+      "deIdCard": "German ID card and passport numbers",
+      "deTaxNumber": "German tax numbers",
+      "deLicensePlate": "German number plates",
+      "deCommercialRegister": "Commercial register numbers",
+      "dePostalCode": "German postal codes",
+      "ipAddress": "IP addresses",
+      "macAddress": "MAC addresses",
+      "cryptoWallet": "Bitcoin addresses",
       "providerKey": "API keys",
       "privateKey": "private keys",
       "secret": "keys or passwords of this installation",
@@ -17711,6 +18089,7 @@
     "AGENT_NOT_FOUND": "This agent does not exist, or you cannot open it.",
     "GOAL_NOT_AVAILABLE": "This chat cannot work until done: it must be a chat with an agent, have a message, and the feature must be on.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "An agent with a fixed procedure starts its workflow only from a new message.",
+    "AGENT_PAUSED": "This agent is paused by an administrator. It starts nothing until it is resumed.",
     "AGENT_LIMIT_REACHED": "You have as many agents as you may have ({{limit}}). Delete one to create another.",
     "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later.",
     "AGENT_SHARING_NOT_ALLOWED": "You cannot share this agent. Ask your administrator for the permission Share agents.",
@@ -17733,6 +18112,15 @@
     "GUARDRAIL_EVAL_SET_CHANGED": "Someone changed these sample texts meanwhile. Open them again to see the changes.",
     "GUARDRAIL_EVAL_SET_IN_USE": "An evaluation is waiting for or measuring these sample texts now. Wait until it ends or cancel it.",
     "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Name the version of the sample texts you changed (If-Match).",
+    "REDACTION_UNSUPPORTED_FILE": "This file type cannot be redacted here. Use a PDF or a text file (.txt, .md or .csv).",
+    "REDACTION_FILE_TOO_LARGE": "The file is too large to redact here.",
+    "REDACTION_TOO_MANY_PAGES": "The document is too long to redact here.",
+    "REDACTION_ENCRYPTED_FILE": "The file is protected by a password. Remove the password and upload it again.",
+    "REDACTION_JOB_NOT_FOUND": "This redaction no longer exists. It may have expired.",
+    "REDACTION_JOB_NOT_READY": "The redaction is not ready for this step yet. Wait a moment and try again.",
+    "REDACTION_ENGINE_UNAVAILABLE": "A check this app uses is not available right now. Ask your administrator.",
+    "REDACTION_VERIFY_FAILED": "The redacted file still contained a value that should be hidden, so it was not kept. Contact your administrator.",
+    "REDACTION_LIMIT_REACHED": "You are already redacting a document. Wait until it is done.",
     "ROUTING_UNAVAILABLE": "Automatic model choice is not available here. Choose a model.",
     "ROUTING_NO_ELIGIBLE_MODEL": "No model you may use is cleared for how sensitive this chat is. Ask your administrator.",
     "ROUTING_MODEL_NOT_CLEARED": "The model you picked is not approved for how sensitive this chat is. Pick an approved model.",
@@ -17744,7 +18132,8 @@
     "REVIEW_CONFLICT": "The approval request changed meanwhile. Try again.",
     "REVIEW_OWN_REQUEST": "Someone else must decide your own approval request.",
     "REVIEW_UNAVAILABLE": "You cannot ask for approval for this message.",
-    "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released."
+    "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released.",
+    "REDACTION_RESULT_TOO_LARGE": "The redacted PDF would be too large to keep. Upload fewer pages, or ask your administrator to lower the resolution of the result."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -18878,7 +19267,8 @@
       "project": "Open project",
       "run": "Open run",
       "share": "Open",
-      "task": "Open task"
+      "task": "Open task",
+      "agent": "Open agent"
     },
     "remove": "Remove",
     "retry": "Try again",
@@ -18923,6 +19313,14 @@
       "requested": "Someone asked for {{modelName}} to be approved for a chat",
       "approved": "{{modelName}} was approved for your chat",
       "rejected": "{{modelName}} was not approved for your chat"
+    },
+    "agentProblem": {
+      "not_moving": "{{agentName}} shows no sign of life",
+      "blocked": "{{agentName}} could not finish and needs help",
+      "failing": "{{agentName}} failed several times in a row",
+      "circling": "{{agentName}} repeats the same steps",
+      "waiting": "{{agentName}} has been waiting for an answer",
+      "silent": "{{agentName}} did not run as planned"
     }
   },
   "agents": {
@@ -19065,7 +19463,8 @@
         "shared": "Shared by everyone",
         "sharedHint": "Everyone who uses the agent reads the same memory, and only you change it. Use it for what all of them should know, never for one person’s data.",
         "sharedHintProvided": "Everyone who uses the agent reads the same memory, and only publishers change it, here. Use it for what all of them should know, never for one person’s data."
-      }
+      },
+      "adminsSee": "Administrators can see that this agent exists: its name, its owner, its model, what it can reach and what it changed in other systems. They never see its instructions, memory or chats here."
     },
     "endState": {
       "done": "Done",
@@ -19295,6 +19694,11 @@
         "goal": "Carry out the tasks I give you from start to finish and end with a usable result.",
         "instructions": "Work like this:\n\n1. Read the task and decide what a finished result looks like. If something you need is missing and you cannot find it yourself, ask once, briefly.\n2. For a task of more than one step, write a plan first: a few clear steps, each with what it delivers.\n3. Carry out the plan step by step. Use web search, uploaded files and your projects when they help, and say where a fact comes from.\n4. Check the result against the task before you finish. Fix what is missing.\n5. End with the result itself, not a description of what you did. When the task cannot be done, say why and what would make it possible.\n\nNever claim to have done something you could not do, such as booking, sending or buying."
       }
+    },
+    "paused": {
+      "badge": "Paused",
+      "title": "This agent is paused",
+      "text": "An administrator paused it on {{when}}. It starts nothing until it is resumed."
     }
   },
   "plan": {
@@ -19477,5 +19881,117 @@
     "noMatches": "Nothing matches.",
     "empty": "There is nothing to choose.",
     "remove": "Remove {{name}}"
+  },
+  "redaction": {
+    "uploadTitle": "Upload a document",
+    "dropHere": "Drop a file here or choose one",
+    "fileHint": "PDF, Word and text files ({{types}}), up to {{size}} MB",
+    "uploading": "Uploading…",
+    "privacyNote": "Your file is stored encrypted and only you can open it. It is deleted after {{hours}} hours at the latest, or sooner when you delete it.",
+    "analysing": "Looking for personal data in {{name}}…",
+    "applying": "Redacting and checking the result…",
+    "jobGone": "This document is no longer here. It was deleted or its time ran out.",
+    "loadFailed": "The document could not be loaded.",
+    "uploadFailed": "The file could not be uploaded.",
+    "applyFailed": "The document could not be redacted.",
+    "deleteFailed": "The document could not be deleted.",
+    "downloadFailed": "The download failed.",
+    "changeFailed": "Your change could not be saved.",
+    "failedTitle": "Redaction failed",
+    "failedText": "The document could not be redacted. Nothing was kept from it except this message.",
+    "startOver": "Start again",
+    "documentTitle": "Document",
+    "reviewSummary_one": "{{count}} place in {{name}} will be redacted. Untick what should stay, or add what was missed.",
+    "reviewSummary_other": "{{count}} places in {{name}} will be redacted. Untick what should stay, or add what was missed.",
+    "truncated": "The document had too many finds; {{count}} more were not listed.",
+    "engineState": {
+      "unavailable": "{{engine}} is not available here, so the list may miss some data.",
+      "failed": "{{engine}} did not work this time, so the list may miss some data."
+    },
+    "engines": {
+      "patterns": "The pattern search",
+      "entities": "The name search",
+      "llm": "The AI search"
+    },
+    "selectionOneLine": "Select text within one line to redact it.",
+    "selectionAdd": "Redact “{{text}}” as",
+    "redactSelection": "Redact",
+    "kindLabel": "Kind",
+    "typedLabel": "Redact a word or phrase everywhere",
+    "typedPlaceholder": "For example a project name",
+    "typedNotFound": "“{{text}}” does not appear in the document as a whole word.",
+    "redactEverywhere": "Redact everywhere",
+    "findingsTitle": "What will be redacted",
+    "nothingFound": "Nothing was found. Add what should be redacted above, or download the document unchanged.",
+    "lineN": "line {{n}}",
+    "addedByYou": "added by you",
+    "everyOccurrence": "Everywhere",
+    "everyOccurrenceOf": "Redact “{{text}}” everywhere in the document",
+    "noMoreOccurrences": "“{{text}}” appears nowhere else.",
+    "outputTitle": "Replace with",
+    "outputs": {
+      "blackOut": "Black bars",
+      "labels": "Labels"
+    },
+    "outputHints": {
+      "blackOut": "Each place becomes {{mark}}.",
+      "labels": "Each value becomes a label such as NAME_1. You get a table that maps the labels back, once."
+    },
+    "deleteOriginal": "Delete my original when I download the result",
+    "apply_one": "Redact {{count}} place",
+    "apply_other": "Redact {{count}} places",
+    "discard": "Discard",
+    "readyTitle": "The redacted document is ready",
+    "readyText_one": "{{count}} place was redacted, and the result was checked: none of the redacted values is left in it.",
+    "readyText_other": "{{count}} places were redacted, and the result was checked: none of the redacted values is left in it.",
+    "readyRemoved_one": "You unticked {{count}} place.",
+    "readyRemoved_other": "You unticked {{count}} places.",
+    "readyAdded_one": "You added {{count}} place.",
+    "readyAdded_other": "You added {{count}} places.",
+    "download": "Download {{name}}",
+    "downloadMapping": "Download the label table",
+    "mappingOnce": "The label table holds the original values. You can download it once; then it is deleted.",
+    "keptWithOriginal": "The original and the result are kept until {{when}}.",
+    "keptResultOnly": "The original is deleted. The result is kept until {{when}}.",
+    "another": "Redact another document",
+    "deleteNow": "Delete now",
+    "kinds": {
+      "name": "Name",
+      "email": "E-mail address",
+      "phone": "Phone number",
+      "iban": "IBAN",
+      "creditCard": "Credit card number",
+      "taxId": "Tax ID",
+      "address": "Address",
+      "organisation": "Organisation",
+      "dateOfBirth": "Date of birth",
+      "custom": "Own term",
+      "other": "Other",
+      "picture": "Picture"
+    },
+    "pageN": "page {{n}}",
+    "pageOf": "Page {{n}} of {{count}}",
+    "area": "Box you drew",
+    "drawHint": "Drag across a page to black out an area, such as a signature or a stamp. Click a marked place to untick it, or click it again to tick it.",
+    "untickMark": "Keep “{{text}}”",
+    "tickMark": "Redact “{{text}}”",
+    "warnings": {
+      "scannedPages_one": "Page {{pages}} is mostly a picture, so its text could not be searched. It is probably a scan: draw boxes over what must be hidden.",
+      "scannedPages_other": "Pages {{pages}} are mostly pictures, so their text could not be searched. They are probably scans: draw boxes over what must be hidden.",
+      "signatureRemoved": "The document is digitally signed. The redacted copy has no signature, because any change breaks it.",
+      "trackedChangesAccepted": "The document had tracked changes. They were accepted, so deleted text is not in the redacted copy.",
+      "embeddedRemoved": "The document had embedded objects, such as a spreadsheet. They were removed, because they cannot be checked."
+    },
+    "outputHintsPdf": {
+      "blackOut": "Each place becomes a black box. Every page becomes a picture, so no hidden text stays behind.",
+      "labels": "Each place becomes a black box with a label such as NAME_1. You get a table that maps the labels back, once."
+    },
+    "cancelAndDelete": "Stop and delete",
+    "touchDrawOff": "Draw boxes with your finger",
+    "touchDrawOn": "Stop drawing",
+    "outputHintsDocx": {
+      "blackOut": "Each place becomes {{mark}}, and each ticked picture a grey box. Author names and document properties are removed.",
+      "labels": "Each value becomes a label such as NAME_1, and each ticked picture a grey box. You get a table that maps the labels back, once."
+    }
   }
 }

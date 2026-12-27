@@ -62,6 +62,7 @@
  */
 import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
+import { runAgentIdOf } from '../../agents/runAgentRef.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
 import { publish, request, subscribe } from '../../../clusterBus.js';
 import {
@@ -485,7 +486,8 @@ export class RunExecutor {
         origin: spec.origin,
         pool,
         model,
-        parentRunId: spec.parentRunId
+        parentRunId: spec.parentRunId,
+        agentId: runAgentIdOf({ agentId: spec.agentId, appId: spec.recipe?.appId })
       },
       { maxQueued: caps.maxQueued }
     );

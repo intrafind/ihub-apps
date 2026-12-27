@@ -84,14 +84,18 @@ export function integrationIssueOf(toolId, raw) {
  *
  * @param {Object} options
  * @param {Set<string>} options.allowedTools - Tools this run may call without asking.
+ * @param {Set<string>} [options.approvedTools] - Those of them the owner approved when this run
+ *   asked, not beforehand for the task.
  * @param {(info: Object, ctx: Object) => Promise<Object>} options.raiseApproval - Raise the
  *   approval interaction; returns it.
  * @returns {Object} the seam (register it before every other preTool seam)
  */
-export function scheduledApprovalSeam({ allowedTools, raiseApproval }) {
+export function scheduledApprovalSeam({ allowedTools, approvedTools = new Set(), raiseApproval }) {
   return approvalSeam({
     resolvePolicy: toolDef => resolveToolApproval(toolDef, null, null),
     isGranted: info => allowedTools.has(String(info.toolId || info.toolDef?.id)),
+    grantedAs: info =>
+      approvedTools.has(String(info.toolId || info.toolDef?.id)) ? 'approved' : 'without_asking',
     raise: (info, ctx) => raiseApproval(info, ctx),
     pendingMessage: interaction => ({
       status: 'awaiting_approval',
@@ -118,15 +122,22 @@ export function scheduledApprovalSeam({ allowedTools, raiseApproval }) {
  *
  * @param {Object} options
  * @param {Set<string>} options.allowedTools - Tools this run may call without asking.
+ * @param {Set<string>} [options.approvedTools] - Those of them the owner approved when this run
+ *   asked, not beforehand for the task.
  * @param {(info: Object, ctx: Object) => Promise<Object>} options.raiseApproval - Raise the
  *   approval interaction; returns it.
  * @param {(issue: Object) => void} [options.onIntegrationIssue]
  * @returns {{approvalGate: Object, seams: Object[]}} the approval gate (handed to
  *   `ChatService.runTurn` as `approvalGate`, so it runs first) and the other seams
  */
-export function scheduledRunSeams({ allowedTools, raiseApproval, onIntegrationIssue }) {
+export function scheduledRunSeams({
+  allowedTools,
+  approvedTools,
+  raiseApproval,
+  onIntegrationIssue
+}) {
   return {
-    approvalGate: scheduledApprovalSeam({ allowedTools, raiseApproval }),
+    approvalGate: scheduledApprovalSeam({ allowedTools, approvedTools, raiseApproval }),
     seams: [
       {
         name: 'scheduled-run-integrations',

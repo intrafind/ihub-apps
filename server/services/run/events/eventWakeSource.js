@@ -10,9 +10,11 @@
  *
  * @module services/run/events/eventWakeSource
  */
+import { pauseRefusalOf } from '../../agents/agentPause.js';
 import configCache from '../../../configCache.js';
 import { getChatRepository } from '../../chat/ChatRepository.js';
 import { getChatRunClaims } from '../../chat/chatRunClaim.js';
+import { runAgentIdOf } from '../../agents/runAgentRef.js';
 import { getEventQueue } from './EventQueue.js';
 import { getWakeCounter } from './wakeLimits.js';
 import { EVENT_TURN_SOURCE } from '../jobs/recipes.js';
@@ -55,6 +57,7 @@ export function eventTurnJobSpec(event, chat, runId, { kind, origin }) {
     principal: { id: ownerId, groups },
     ownerId: event.ownerId,
     chatId: chat.id,
+    agentId: runAgentIdOf({ appId: chat.appId }),
     pool: 'unattended',
     model: modelId,
     resumable: false
@@ -76,6 +79,7 @@ export class EventWakeSource {
    * @param {() => Object|null} [deps.executor] - the run executor of this process
    * @param {Object} [deps.wakes] - the wake counter
    * @param {() => boolean} [deps.configured]
+   * @param {Object} [deps.agents] - the agent repository, asked whether the chat's agent is paused
    * @param {() => Object} [deps.platform]
    * @param {() => (void|Promise<void>)} [deps.poke] - ask the scheduler to look now
    */
@@ -89,6 +93,7 @@ export class EventWakeSource {
     this._wakes = deps.wakes || null;
     this._configured = deps.configured || null;
     this._platform = deps.platform || null;
+    this._agents = deps.agents || null;
     this._poke = deps.poke || null;
     this._entries = null;
   }
@@ -107,6 +112,11 @@ export class EventWakeSource {
 
   get wakes() {
     return this._wakes || getWakeCounter();
+  }
+
+  /** Why the agent of a chat starts nothing now, or null (`agents/agentPause.js`). */
+  pauseRefusalOf(chat) {
+    return pauseRefusalOf(chat?.appId, { repository: this._agents });
   }
 
   platform() {

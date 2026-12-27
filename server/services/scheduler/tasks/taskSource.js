@@ -53,6 +53,7 @@ import { onTaskChanged, announceTaskChanged } from './taskEvents.js';
 import { currentPolicy, failAwaitingRun, pruneTaskRuns } from './taskService.js';
 import { closeTaskRun, PRINCIPAL_STALE_MESSAGE } from './taskExecution.js';
 import { getRunExecutor, SHUTTING_DOWN } from '../../run/jobs/RunExecutor.js';
+import { scheduledActsAs } from '../../agents/runAgent.js';
 import { scheduledRunSpec } from '../../run/jobs/recipes.js';
 import { isFinalState } from '../../run/jobs/lease.js';
 import { isOwnerSnapshotStale } from './ownerPrincipal.js';
@@ -497,7 +498,9 @@ export class ScheduledTaskSource {
     const executor = this.executor();
     if (!executor) return false;
     try {
-      await executor.submit(scheduledRunSpec(task, run, { now }));
+      await executor.submit(
+        scheduledRunSpec(task, run, { now, actsAs: await scheduledActsAs(run) })
+      );
       return true;
     } catch (error) {
       if (error?.code === SHUTTING_DOWN) {

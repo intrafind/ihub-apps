@@ -42,6 +42,7 @@ import {
 } from '../chatFiles/chatFilePolicy.js';
 import { DEFAULT_RETENTION_DAYS as DEFAULT_WORKFLOW_RETENTION_DAYS } from '../workflow/workflowRetention.js';
 import { DEFAULT_SCHEDULED_TASK_SETTINGS } from '../scheduler/tasks/taskPolicy.js';
+import { DEFAULT_AGENT_SETTINGS } from '../agents/agentSettings.js';
 import { DEFAULT_TRANSLATION_SETTINGS } from '../translation/translationSettings.js';
 
 /** The categories, in page order. */
@@ -357,6 +358,17 @@ const PLATFORM_FIELDS = [
     none: FOREVER_ZERO,
     advanced: true,
     cleanup: Object.freeze({ path: ['runLog', 'cleanupEnabled'], manageAt: '/admin/chat-history' })
+  },
+  {
+    id: 'retention.agentChanges',
+    category: 'retention',
+    block: 'records',
+    path: ['agents', 'changeRetentionDays'],
+    unit: 'days',
+    default: DEFAULT_AGENT_SETTINGS.changeRetentionDays,
+    min: 1,
+    max: MAX_DAYS,
+    none: FOREVER_ZERO
   },
   // Shown so the page lists everything that is deleted after a time. The audit
   // log's period has no admin page yet and is read at startup; provenance is
