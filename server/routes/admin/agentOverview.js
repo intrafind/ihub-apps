@@ -11,6 +11,7 @@
  * | `GET /api/admin/agents?scope=all` | `{ items, nextCursor, counts }` (registered in `agentDefinitions.js`) |
  * | `GET /api/admin/agent-health` | `{ items, nextCursor, figures }`: which agents need attention |
  * | `GET /api/admin/agent-outages` | `{ items, nextCursor }`: the model outages of the last 7 days |
+ * | `GET /api/admin/agent-activity` | runs, failures and tokens of a period, of all agents or one |
  * | `POST /api/admin/agent-outages/{outageId}/_restart` | 202 `{ started, leftOut }` |
  * | `GET /api/admin/agents/{agentId}/overview` | the page of one agent |
  * | `POST /api/admin/agents/{agentId}/_withdraw-consent` | 204: the agent asks when nobody is present |
@@ -34,6 +35,7 @@ import {
   listAgentsForAdmin,
   modelNameOf
 } from '../../services/agents/agentOverview.js';
+import { agentActivity } from '../../services/agents/agentActivity.js';
 import { recentModelOutages, restartOutage } from '../../services/scheduler/tasks/modelOutages.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 
@@ -131,6 +133,51 @@ export default function registerAdminAgentOverviewRoutes(app) {
     const answer = await agentHealthForAdmin();
     res.setHeader('Cache-Control', 'private, no-store');
     res.json(answer);
+  });
+
+  /**
+   * @swagger
+   * /api/admin/agent-activity:
+   *   get:
+   *     summary: What the agents did in a period
+   *     description: |
+   *       From the usage records, so the figures agree with `GET /api/admin/usage/breakdown`
+   *       with `dimension=agent`. `runs` has `total`, `previous` (the period before) and `ends`:
+   *       runs by how they ended (`done` and `nothing` as the agent reported it, `person`: it
+   *       needs one, `failed`, `stopped` by a person, `continued` in a new run). `series` has
+   *       `ends` per day, or per hour for `today` and `24h`. `causes` counts failed runs by
+   *       category. `signals` has `rejectedApprovals`, `stoppedRuns`, `badRatings`, `ratings` and
+   *       `averageRating`. `tokens` has `total`, `previous` and `perRun`; `models` the tokens and
+   *       calls by model. `agents` has a row for each provided and shared agent, with `models`,
+   *       `tokens`, `previousTokens`, `runs`, `tokensPerRun`, `calls`, `backupShare` (calls a
+   *       backup model answered) and `limit` (how much of the limit of its own identity is used).
+   *       The last row, with the `kind` `private`, sums all private and deleted agents, which are
+   *       never named. `tracking` is false while usage tracking is off.
+   *     tags: [Admin - Agents]
+   *     parameters:
+   *       - { in: query, name: range, schema: { type: string, enum: [today, 24h, 7d, 30d, 90d, 12m, custom] } }
+   *       - { in: query, name: from, schema: { type: string, format: date } }
+   *       - { in: query, name: to, schema: { type: string, format: date } }
+   *       - { in: query, name: agent, description: Only this agent, schema: { type: string } }
+   *     responses:
+   *       200:
+   *         description: The figures
+   *       400:
+   *         description: Invalid range
+   *       403:
+   *         description: Admin access required
+   *       404:
+   *         description: '`AGENT_NOT_FOUND`, also for a private agent'
+   */
+  app.get(buildServerPath('/api/admin/agent-activity'), ...gate, adminAuth, async (req, res) => {
+    const text = value => (typeof value === 'string' && value ? value : undefined);
+    const activity = await agentActivity(
+      { range: text(req.query.range) || '30d', from: text(req.query.from), to: text(req.query.to) },
+      { agentId: text(req.query.agent) || null, language: languageOf(req) }
+    );
+    if (!activity) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(activity);
   });
 
   /**

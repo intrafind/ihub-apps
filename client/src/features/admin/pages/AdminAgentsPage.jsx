@@ -7,17 +7,25 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import Tabs from '../../../shared/components/Tabs';
 import { useAuth } from '../../../shared/contexts/AuthContext';
+import AgentsActivityPanel from '../components/agents/AgentsActivityPanel';
 import AgentsOverviewPanel from '../components/agents/AgentsOverviewPanel';
 import ProvidedAgentsPanel from '../components/agents/ProvidedAgentsPanel';
 import { useFilterParams } from '../hooks/useFilterState';
 import { isFullAdmin } from '../utils/adminAccess';
 import { NEW_PROVIDED_AGENT_PATH } from '../../agents/utils/agentRoutes';
 
-const TABS = ['overview', 'provided'];
+const TABS = ['overview', 'activity', 'provided'];
+
+/** The line under the heading, by tab. */
+const SUBTITLES = {
+  overview: 'admin.agents.overview.subtitle',
+  activity: 'admin.agents.activity.subtitle',
+  provided: 'admin.agents.subtitle'
+};
 
 /**
  * Admin → Agents (`/admin/agents`): every agent of the installation for an
- * administrator, and the provided agents. Somebody who only provides agents
+ * administrator, what they did in a period, and the provided agents. Somebody who only provides agents
  * sees the second part, without tabs.
  */
 export default function AdminAgentsPage() {
@@ -39,9 +47,7 @@ export default function AdminAgentsPage() {
           >
             {t('admin.agents.title')}
           </h1>
-          <p className="mt-2 max-w-3xl text-sm text-fg-secondary">
-            {t(tab === 'overview' ? 'admin.agents.overview.subtitle' : 'admin.agents.subtitle')}
-          </p>
+          <p className="mt-2 max-w-3xl text-sm text-fg-secondary">{t(SUBTITLES[tab])}</p>
         </div>
         <div className="mt-4 sm:mt-0 sm:flex-none">
           <Link
@@ -58,18 +64,25 @@ export default function AdminAgentsPage() {
           <Tabs
             tabs={TABS.map(id => ({ id, label: t(`admin.agents.tabs.${id}`) }))}
             activeId={tab}
-            // The filters belong to the overview.
+            // Each tab has filters of its own.
             onChange={id =>
-              setMany({ tab: id === TABS[0] ? null : id, q: null, kind: null, filter: null })
+              setMany({
+                tab: id === TABS[0] ? null : id,
+                q: null,
+                kind: null,
+                filter: null,
+                range: null,
+                from: null,
+                to: null,
+                auto: null
+              })
             }
             ariaLabel={t('admin.agents.tabs.label')}
           />
           <div role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
-            {tab === 'overview' ? (
-              <AgentsOverviewPanel />
-            ) : (
-              <ProvidedAgentsPanel headingRef={headingRef} />
-            )}
+            {tab === 'overview' && <AgentsOverviewPanel />}
+            {tab === 'activity' && <AgentsActivityPanel />}
+            {tab === 'provided' && <ProvidedAgentsPanel headingRef={headingRef} />}
           </div>
         </>
       ) : (
