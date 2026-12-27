@@ -20273,6 +20273,7 @@
       "ask": "Ask for approval",
       "requestedTitle": "Approval requested",
       "requested": "A reviewer will read this chat and decide. Your message is back in the box: send it again once {{model}} is approved for this chat.",
+      "requestedLate": "You asked for {{model}} to be approved for an earlier message. A reviewer will read the chat of that message and decide. The message itself was not sent.",
       "open": "You asked on {{date}} for {{model}} to be approved for this chat. They have not decided yet. Send your message again once it is approved.",
       "rejected": "A reviewer did not approve {{model}} for this chat: {{reason}}.",
       "approvedEnded": "An earlier approval for this chat has ended or no longer covers it.",

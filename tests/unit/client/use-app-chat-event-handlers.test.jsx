@@ -45,7 +45,8 @@ jest.mock('../../../client/src/shared/hooks/useEventSource', () => ({
 jest.mock('../../../client/src/api', () => ({
   __esModule: true,
   sendAppChatMessage: jest.fn().mockResolvedValue({}),
-  checkAppChatStatus: jest.fn().mockResolvedValue({ active: false })
+  checkAppChatStatus: jest.fn().mockResolvedValue({ active: false }),
+  withdrawRoutingReview: jest.fn().mockResolvedValue({})
 }));
 
 // Minimal i18n: return the provided default string (or the key).
@@ -66,7 +67,14 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
 }));
 
 const useAppChat = require('../../../client/src/features/chat/hooks/useAppChat').default;
-const { sendAppChatMessage, checkAppChatStatus } = require('../../../client/src/api');
+const {
+  default: GuardrailPromptContext
+} = require('../../../client/src/shared/contexts/guardrailPromptContextValue');
+const {
+  sendAppChatMessage,
+  checkAppChatStatus,
+  withdrawRoutingReview
+} = require('../../../client/src/api');
 
 let seq = 0;
 const RUN_ID = 'run-turn-1';
@@ -374,7 +382,7 @@ test('workflow progress and result on the chat stream project steps and workflow
 });
 
 describe('a send whose reply arrives after another chat was opened', () => {
-  async function leaveBeforeTheReply() {
+  async function leaveBeforeTheReply(options = {}) {
     let reply;
     sendAppChatMessage.mockImplementationOnce(
       () =>
@@ -383,7 +391,8 @@ describe('a send whose reply arrives after another chat was opened', () => {
         })
     );
     const hook = renderHook(({ chatId }) => useAppChat({ appId: 'app1', chatId }), {
-      initialProps: { chatId: 'chat-left' }
+      initialProps: { chatId: 'chat-left' },
+      ...options
     });
     startAssistantMessage(hook.result);
     // Not awaited: the handler waits for the reply this test holds back.
@@ -442,6 +451,40 @@ describe('a send whose reply arrives after another chat was opened', () => {
     expect(answer.loading).toBe(true);
     expect(answer.error).toBeFalsy();
     await deliver('stream/connected', { lastSeq: 0, protocol: 2 }, 'chat-1');
+    expect(sendAppChatMessage).toHaveBeenCalledTimes(2);
+  });
+
+  test('still confirms a filed request for approval, with the way to withdraw it', async () => {
+    const review = { id: 'rrev_1', status: 'open', modelId: 'cloud' };
+    const askClearance = jest
+      .fn()
+      .mockResolvedValue({ choice: 'withdrawReview', reviewId: review.id });
+    const { result, reply } = await leaveBeforeTheReply({
+      wrapper: ({ children }) => (
+        <GuardrailPromptContext value={{ askClearance }}>{children}</GuardrailPromptContext>
+      )
+    });
+    await act(async () =>
+      reply.reject(
+        Object.assign(new Error('filed'), {
+          code: 'ROUTING_REVIEW_REQUESTED',
+          details: { review }
+        })
+      )
+    );
+
+    expect(askClearance).toHaveBeenCalledTimes(1);
+    expect(askClearance.mock.calls[0][0].details).toEqual({
+      requested: true,
+      late: true,
+      modelId: 'cloud',
+      review
+    });
+    expect(withdrawRoutingReview).toHaveBeenCalledWith('rrev_1');
+    // The message of the chat now open is left alone.
+    const answer = result.current.messages.findLast(m => m.role === 'assistant');
+    expect(answer.loading).toBe(true);
+    await connectNewChat();
     expect(sendAppChatMessage).toHaveBeenCalledTimes(2);
   });
 });
