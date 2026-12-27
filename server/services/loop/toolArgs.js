@@ -92,6 +92,43 @@ export function repairToolArguments(raw) {
 }
 
 /**
+ * The arguments the tool's schema asks for as a list or an object that came
+ * as text whose JSON is broken. vLLM's `qwen3_coder` parser hands such a
+ * value back as a string when the model left out a `]` or wrote a `}` too
+ * many; the tool would only fail on it, and "expected array, received
+ * string" makes the model send the same call again, as it did write a list.
+ * Text holding valid JSON is left as it is: some tools read it.
+ *
+ * @param {object} args
+ * @param {object|null|undefined} toolDef
+ * @returns {Array<{pointer: string, message: string}>} One entry per broken argument
+ */
+export function brokenJsonArguments(args, toolDef) {
+  const props = toolDef?.parameters?.properties;
+  if (!args || typeof args !== 'object' || !props || typeof props !== 'object') return [];
+  const errors = [];
+  for (const [key, schema] of Object.entries(props)) {
+    const value = args[key];
+    const types = [schema?.type].flat();
+    const wanted = types.includes('array')
+      ? 'a list'
+      : types.includes('object')
+        ? 'an object'
+        : null;
+    if (!wanted || typeof value !== 'string' || types.includes('string')) continue;
+    try {
+      JSON.parse(value);
+    } catch (error) {
+      errors.push({
+        pointer: `/${key}`,
+        message: `Expected ${wanted}, but it came as text with broken JSON: ${error.message}. Send it as JSON itself, not as a string, and close every [ and { exactly once.`
+      });
+    }
+  }
+  return errors;
+}
+
+/**
  * Fill in `parameters.properties[k].default` for arguments the model omitted.
  * Mutates and returns `args`.
  * @param {object} args

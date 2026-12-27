@@ -33,7 +33,12 @@ import { loopPoliciesSchema } from './contracts/loop.js';
 import { LLMError, LLM_ERROR_CODES, isLLMError, isAbortError } from './contracts/errors.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import { addUsage, normalizeUsage } from './llmUsage.js';
-import { repairToolArguments, applyParameterDefaults, matchTool } from './toolArgs.js';
+import {
+  repairToolArguments,
+  applyParameterDefaults,
+  brokenJsonArguments,
+  matchTool
+} from './toolArgs.js';
 import { classifyToolResult } from './toolClassify.js';
 import { isCitationProducing } from '../tools/toolCategory.js';
 import { auditAgentToolCall, isTimeout } from '../run/runAudit.js';
@@ -1718,11 +1723,28 @@ export class AgentLoop {
 
     if (ctx.signal?.aborted) throw abortError('Agent loop aborted (cancelled or timed out)');
 
-    // Withdrawn for the wrap-up: a model can still repeat a search it saw
-    // earlier in the turn. Refused before any seam sees it, so it asks for no
-    // approval, is taken over by no passthrough and shows no search starting.
-    if (ctx.compaction?.wrapUp && gathers(toolDef)) {
-      const content = JSON.stringify(WITHDRAWN_RESULT);
+    // Refused before any seam sees it, so it asks for no approval, is taken
+    // over by no passthrough and shows nothing starting: a search withdrawn
+    // for the wrap-up (a model can still repeat one it saw earlier in the
+    // turn), and arguments the tool's schema wants as JSON that came as
+    // broken text, which the tool could only fail on.
+    const brokenJson = toolDef ? brokenJsonArguments(args, toolDef) : [];
+    const refused =
+      ctx.compaction?.wrapUp && gathers(toolDef)
+        ? { result: WITHDRAWN_RESULT, error: { message: WITHDRAWN_RESULT.message } }
+        : brokenJson.length > 0
+          ? {
+              result: {
+                error: true,
+                code: 'INVALID_ARGUMENTS',
+                message: 'The arguments are not valid. Fix each problem and call the tool again.',
+                errors: brokenJson
+              },
+              error: { message: 'The tool refused the call', code: 'INVALID_ARGUMENTS' }
+            }
+          : null;
+    if (refused) {
+      const content = JSON.stringify(refused.result);
       const callId = call.id || `${call.index}`;
       this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_CALL, {
         step: iteration,
@@ -1743,7 +1765,7 @@ export class AgentLoop {
         name,
         resultPreview: previewValue(content),
         resultBytes: content.length,
-        error: { message: WITHDRAWN_RESULT.message, rateLimited: false },
+        error: { ...refused.error, rateLimited: false },
         durationMs: 0
       });
       messages.push({ role: 'tool', tool_call_id: call.id, name, content });

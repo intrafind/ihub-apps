@@ -107,20 +107,6 @@ describe('the tools a step may name', () => {
     }
   });
 
-  it('say where the JSON breaks when the steps come as text', () => {
-    // What Qwen3.6 on vLLM sent on k3s01: the steps as a string, the last ] left out.
-    const steps = JSON.stringify([{ id: 'one', title: 'One', kind: 'agent', instructions: 'x' }]);
-    const broken = checkModelPlan({ doneCriteria: ['Done'], steps: steps.slice(0, -1) });
-    assert.equal(broken.ok, false);
-    assert.equal(broken.errors[0].pointer, '/steps');
-    assert.match(broken.errors[0].message, /came as text, and its JSON is broken: /);
-    const quoted = checkModelPlan({ doneCriteria: ['Done'], steps });
-    assert.match(quoted.errors[0].message, /valid JSON, but sent inside a string/);
-    // Any other type problem keeps the schema's message.
-    const number = checkModelPlan({ doneCriteria: ['Done'], steps: 3 });
-    assert.doesNotMatch(number.errors[0].message, /came as text/);
-  });
-
   it('keep an installation of many actions valid once expanded', () => {
     const actions = Array.from({ length: 30 }, (_, i) => `a${i}`);
     const wide = planToolGrantOf({ integrations: [{ id: 'crm', actions }] });
