@@ -308,8 +308,8 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `tools/call {tool}` (SERVER) | a tool call to iHub's MCP server | `mcp.method.name`, `gen_ai.tool.name` |
 | `a2a.task {kind}` | an A2A task (`app`, `workflow`) | `ihub.a2a.skill.kind`, `ihub.a2a.skill.id` |
 | `execute_tool {tool}` | a tool call in the agent loop. A tool an MCP server or A2A agent reports at runtime is named `mcp` / `a2a`; a tool the app does not offer `unknown` | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `tool.origin`, `tool.outcome`, `ihub.result.count`, `ihub.result.bytes` |
-| `workflow.run` | one segment of a workflow execution. A run that resumes (after a human decision, a checkpoint, a restart) starts a **new trace with a span link** to the segment before | `ihub.workflow.id`, `ihub.workflow.execution_id`, `ihub.workflow.resumed`, `ihub.workflow.status` |
-| `workflow.node {node.type}` | one node attempt | `ihub.workflow.node.type`, `ihub.workflow.node.id`, `ihub.retry.attempt` |
+| `workflow.run` | one segment of a workflow execution. A run that resumes (after a human decision, a checkpoint, a restart) starts a **new trace with a span link** to the segment before. For a step-based workflow the link also survives a restart and a change of server process | `ihub.workflow.id`, `ihub.workflow.execution_id`, `ihub.workflow.resumed`, `ihub.workflow.started_by`, `ihub.workflow.status` |
+| `workflow.node {node.type}` | one node or step attempt; inside a **For each**, one per item and step | `ihub.workflow.node.type`, `ihub.workflow.node.id` (not for a plan an agent wrote itself), `ihub.retry.attempt`, `ihub.workflow.item` and `ihub.workflow.round` in a **For each** |
 | `translate_document` | one run of a document translation, always a new trace; its model calls are children | `ihub.translation.format`, `ihub.translation.outcome` |
 | `scheduled_task.run` | a scheduled task run, always a new trace | `app.id`, `ihub.trigger.type` |
 | `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog), `facet_values` (the values of one terms facet of the iFinder browser), `facet_entries` (the children of one folder of a folder facet, read from iFinder's internal searchbar API `getfacetentries`); `access_probe` is reserved for a later browser call; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
@@ -445,9 +445,16 @@ Turns and tools:
 Workflows:
 
 - `ihub.workflow.executions` + `ihub.workflow.duration` - execution segments by
-  `ihub.workflow.outcome` (`completed`, `failed`, `cancelled`, `paused` = waits for a human)
-- `ihub.workflow.node.duration` - per node attempt, by `ihub.workflow.node.type` and
-  `ihub.workflow.outcome` (`ok`, `error`)
+  `ihub.workflow.outcome` (`completed`, `failed`, `cancelled`, `paused` = waits for a human,
+  `interrupted` = the server stopped or another process took over, and the run goes on) and
+  `ihub.workflow.started_by` (`person`, `schedule`, `webhook`, `mail`, `mcp`, `a2a`, `api` = a
+  program with its own credentials, `test` = a test from the workflow editor, `other`; only for
+  step-based workflows). Every end of a run counts once. A run that ends while it waits counts
+  without a duration. Per process: sum across workers
+- `ihub.workflow.node.duration` - per node or step attempt, by `ihub.workflow.node.type` (the step
+  kind, such as `agent-step` or `for-each`) and `ihub.workflow.outcome` (`ok`, `error`,
+  `cancelled` = the run was stopped while it ran). A step that asks a person ends as `ok` once it
+  has asked
 - `ihub.workflow.input_sources` - files a run reads from elsewhere when it starts (a project, a
   project document, an iFinder document, a connected storage), by `ihub.workflow.input_source`
   (`project`, `project-item`, `ifinder-document`, `nextcloud`, `office365`, `google-drive`,
@@ -476,7 +483,8 @@ Workflows:
   background and has the root span `agent_chats.complete_person_index`. No agent, person or
   chat is a label or attribute.
 - `ihub.hitl.wait.duration` - how long a workflow waited for a human decision before it resumed
-  (measured by the process that paused it; a restart in between loses the measurement)
+  (for step-based workflows also across a restart; for the old format a restart in between loses
+  the measurement)
 
 Users:
 

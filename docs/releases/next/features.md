@@ -1218,6 +1218,25 @@ Kubernetes setup keeps the same features after every restart.
 
 **Learn more:** [Environment variables](../../environment-variables.md#features)
 
+## Telemetry: step-based workflows show in traces, metrics and alerts
+
+**For:** operators · **Available:** when telemetry is on
+
+You now see how workflows built from steps run, how long they take and where they fail. Until now
+only workflows in the old format sent this. The metric names stay the same, so your dashboards keep
+working:
+
+- Each run has a trace with one span per step.
+- `ihub.workflow.executions` and `ihub.workflow.duration` also say what started the run, such as a
+  person, a schedule or a webhook (`ihub.workflow.started_by`).
+- `ihub.hitl.wait.duration` measures how long a run waited for a person, also across a restart.
+- The dashboard **Turns, tools and workflows** has three new panels, and the new alert rule
+  `IHubWorkflowRunsFailing` fires when more than 20 % of runs fail.
+
+Import the dashboard and the alert rules again to get them.
+
+**Learn more:** [Telemetry → Metrics](../../telemetry.md#metrics)
+
 ## Telemetry: a new metric shows which look and theme the UI uses
 
 **For:** operators · **Available:** on by default

@@ -11,7 +11,7 @@ Ready-made artifacts for the metrics and traces described in [Telemetry](../tele
 | File | What it is |
 | --- | --- |
 | `dashboards/ihub-llm.json` | LLM calls per provider, model and endpoint: latency, time to first chunk, errors, 429s, in-flight and queued calls, tokens, prompt-cache share |
-| `dashboards/ihub-turns-tools.json` | Whole turns by surface, outcome and app; tool durations and outcomes; workflow executions, node durations, human-in-the-loop waits |
+| `dashboards/ihub-turns-tools.json` | Whole turns by surface, outcome and app; tool durations and outcomes; workflow executions by outcome and by what started them, failure share, run and step durations, human-in-the-loop waits |
 | `dashboards/ihub-auth-security.json` | Sign-ins by provider and outcome, token validation, security events, identity provider availability |
 | `dashboards/ihub-capacity.json` | Version and telemetry export status, event loop, memory, file descriptors, disk per storage location, dependencies, TLS errors, locks, cluster bus, extraction queue |
 | `dashboards/ihub-product.json` | Active users and chats, turns by client channel and surface, top apps, feedback by model, answer basis |

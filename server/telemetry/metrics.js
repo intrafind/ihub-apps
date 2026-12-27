@@ -95,6 +95,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.turn.outcome',
   'tool.name',
   'ihub.workflow.outcome',
+  // what started a workflow run: closed set, see WORKFLOW_STARTS
+  'ihub.workflow.started_by',
   'ihub.workflow.node.type',
   'server.address',
   'ihub.dependency.kind',
@@ -1559,8 +1561,31 @@ export const TURN_OUTCOMES = Object.freeze([
 ]);
 const TURN_OUTCOME_SET = new Set(TURN_OUTCOMES);
 
-const WORKFLOW_OUTCOMES = new Set(['completed', 'failed', 'cancelled', 'paused']);
-const NODE_OUTCOMES = new Set(['ok', 'error']);
+/**
+ * How a segment of a workflow run ended. `paused`: it waits for a person;
+ * `interrupted`: the segment stopped without an end of the run (the server
+ * shut down, another process took the run over), which goes on elsewhere.
+ */
+const WORKFLOW_OUTCOMES = new Set(['completed', 'failed', 'cancelled', 'paused', 'interrupted']);
+const NODE_OUTCOMES = new Set(['ok', 'error', 'cancelled']);
+
+/**
+ * What started a workflow run (`ihub.workflow.started_by`); else `other`.
+ * `test`: a test run from the workflow editor; `api`: a program with its own
+ * credentials.
+ */
+export const WORKFLOW_STARTS = Object.freeze([
+  'person',
+  'schedule',
+  'webhook',
+  'mail',
+  'mcp',
+  'a2a',
+  'api',
+  'test',
+  'other'
+]);
+const WORKFLOW_START_SET = new Set(WORKFLOW_STARTS);
 
 /** How a cleanup after a deleted user ended, and what started it. */
 export const USER_CLEANUP_OUTCOMES = Object.freeze(['completed', 'failed', 'skipped']);
@@ -2187,12 +2212,20 @@ export function recordToolDuration({ seconds, toolName, origin, outcome }) {
 /**
  * Record a workflow execution segment that ended (or paused).
  *
- * @param {string} outcome - `completed`, `failed`, `cancelled`, `paused`
- * @param {number} seconds
+ * @param {string} outcome - `completed`, `failed`, `cancelled`, `paused`, `interrupted`
+ * @param {number} [seconds] - Left out for a run that ended while no segment ran (a run that
+ *   was cancelled while it waited): it counts, and has no duration
+ * @param {Object} [options]
+ * @param {string} [options.startedBy] - One of {@link WORKFLOW_STARTS}
  */
-export function recordWorkflowExecution(outcome, seconds) {
+export function recordWorkflowExecution(outcome, seconds, { startedBy } = {}) {
   if (!workflowExecutionsCounter) return;
-  const labels = { 'ihub.workflow.outcome': inSet(outcome, WORKFLOW_OUTCOMES) };
+  const labels = {
+    'ihub.workflow.outcome': inSet(outcome, WORKFLOW_OUTCOMES),
+    ...(startedBy === undefined
+      ? {}
+      : { 'ihub.workflow.started_by': inSet(startedBy, WORKFLOW_START_SET) })
+  };
   safely('workflow execution', () => {
     workflowExecutionsCounter.add(1, labels);
     if (Number.isFinite(seconds) && seconds >= 0) workflowDurationHistogram.record(seconds, labels);
@@ -2428,14 +2461,14 @@ export function recordRunJobSweep(outcome, seconds) {
  *
  * @param {string} nodeType - From the node registry
  * @param {number} seconds
- * @param {boolean} ok
+ * @param {'ok'|'error'|'cancelled'} outcome
  */
-export function recordWorkflowNode(nodeType, seconds, ok) {
+export function recordWorkflowNode(nodeType, seconds, outcome) {
   if (!workflowNodeDurationHistogram || !Number.isFinite(seconds)) return;
   safely('workflow node', () =>
     workflowNodeDurationHistogram.record(seconds, {
       'ihub.workflow.node.type': configLabel(nodeType),
-      'ihub.workflow.outcome': inSet(ok ? 'ok' : 'error', NODE_OUTCOMES)
+      'ihub.workflow.outcome': inSet(outcome, NODE_OUTCOMES, 'error')
     })
   );
 }
