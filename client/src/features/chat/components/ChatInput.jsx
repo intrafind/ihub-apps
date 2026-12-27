@@ -1294,11 +1294,11 @@ function ChatInput({
           >
             {showSendHint && sendHint}
           </span>
-          <span className="min-w-0 truncate text-center text-violet-600 dark:text-violet-400">
+          <span className="min-w-0 text-center text-balance text-violet-600 dark:text-violet-400">
             {ephemeral &&
               t(
                 'chat.ephemeral.activeNotice',
-                'Temporary chat — not saved to your history and deleted {{hours}} hours after its last activity.',
+                'Temporary chat — not saved to your history and deleted {{hours}} hours after its last activity. Until then, members of Governance can read and export it.',
                 { hours: temporaryHours }
               )}
           </span>

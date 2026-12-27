@@ -559,6 +559,8 @@ It is:
   show it even when it runs in a project (it still gets the project's
   knowledge), and it sets no unseen badge anywhere;
 - **never shared** and never counted against `maxChatsPerUser`;
+- **exported** with the others: members of Governance can read and
+  [export](chat-export.md) it until it is deleted, and the note in the chat says so;
 - **deleted** `chats.temporaryRetentionHours` after its last activity by the
   hourly sweep — whether or not the history is on — and straight away when the
   user leaves it in the web app (New chat, Clear, a compare panel cleared or

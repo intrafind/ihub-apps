@@ -1,5 +1,5 @@
 ---
-description: "Decide who may read other people's chats, and see who did."
+description: "Decide who may read and export other people's chats, and see who did."
 audience: admin
 type: how-to
 adminPage: /admin/governance
@@ -35,9 +35,11 @@ must sign out and in again.
 | Reads the chats of other people, their files and shared links, through the API | Gets the answer "not found" for these chats |
 | Reads the runs of other people and what waits for their answer, through the API | Sees in **Admin → Runs** that a run exists, its status and its figures, and can stop it |
 | Reads the [evidence record](chat-evidence.md) of any answer | Saves a [case file](case-files.md) without texts |
+| [Exports the chats](chat-export.md) of everybody or of one person | Does not see the exports |
 | With administrator rights: includes chats and files in a [backup](admin-ui.md#backup--restore) | Makes a backup without chats and files |
 
-- No page shows other people's chats. Members read them through the API.
+- No page shows other people's chats. Members read them through the API or in an
+  [export](chat-export.md).
 - A member only reads. They cannot write into a chat, answer for the person or delete anything.
 - A member opens **Admin → Governance** and decides who else is a member.
 - The group gives no other administrator rights. A person can be in both groups.
@@ -89,12 +91,14 @@ On **Admin → Governance**, the section **On record** shows the last year to ad
 
 - **Changes of the members:** who joined or left the group, who changed it and when.
 - **Who read what:** who read a chat or run of another person.
+- **Exports:** who exported whose chats, and who downloaded or deleted an export.
 
 Administrators find more in **Admin → Audit Log**:
 
 - **Resource `governance`:** who joined or left the group, who changed it and when.
 - **Action `read`:** who read a chat or run of another person. The entry names the reader and the
   id, never the title, the text or the owner. One entry covers one hour per reader and chat.
+- **Resource `chatExport`:** who started, downloaded, stopped or deleted an export of chats.
 - **Resource `backup`:** who made or restored a backup, and which parts it held.
 
 ## What this does not prevent
@@ -116,6 +120,7 @@ Whoever can read the server's disk can read the `contents` folder. Turn on
 
 ## Related pages
 
+- [Export chats](chat-export.md)
 - [Who can use apps, models and prompts](access-control.md)
 - [Backup & Restore](admin-ui.md#backup--restore)
 - [Who may do what with a run](run-ledger.md#who-may-do-what-with-a-run)

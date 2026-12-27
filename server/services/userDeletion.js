@@ -676,6 +676,22 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // The exports of chats the user started, as a member of Governance.
+    name: 'chatExports',
+    kind: 'content',
+    run: async userId => {
+      const { getChatExportRepository } = await import('./chatExport/ChatExportRepository.js');
+      const exports = getChatExportRepository();
+      if (!exports.isAvailable()) return { removed: 0 };
+      const removed = await forEachSettled(
+        await keysFiledUnder(RUNTIME_NAMESPACES.chatExports, [userId]),
+        id => exports.remove(id),
+        'export deletions'
+      );
+      return { removed };
+    }
+  },
+  {
     // The user's Website Corpus crawls with their pages, and their requests
     // for websites. An admin's approval of a host stays (see DomainStore).
     name: 'websiteCorpus',

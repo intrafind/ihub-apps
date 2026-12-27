@@ -27,6 +27,7 @@
  * chat (`event`, `services/followups/followUpTurn.js`) and an execution of the
  * new workflow engine (`workflow`, `services/workflow/v2/engine.js`).
  * A fifth translates an uploaded file (`translation`, `services/translation/translationJob.js`).
+ * A sixth writes an export of chats (`chatExport`, `services/chatExport/chatExportJob.js`).
  * Sub-agents follow.
  *
  * @module services/run/jobs/recipes
@@ -34,6 +35,7 @@
 import logger from '../../../utils/logger.js';
 import runLog from '../../loop/RunLog.js';
 import { jobRunIdOf } from '../../scheduler/tasks/taskModel.js';
+import { CHAT_EXPORT_SOURCE } from '../../chatExport/chatExportSettings.js';
 
 const COMPONENT = 'RunRecipes';
 
@@ -328,6 +330,21 @@ export const translationHost = Object.freeze({
 });
 
 registerRecipe(TRANSLATION_SOURCE, translationHost);
+
+/** The host of an export of chats: `{ source: 'chatExport', exportId }`. */
+export const chatExportHost = Object.freeze({
+  async execute(params) {
+    const { executeChatExportJob } = await import('../../chatExport/chatExportJob.js');
+    return executeChatExportJob(params);
+  },
+
+  async onEnded(head, end) {
+    const { chatExportJobEnded } = await import('../../chatExport/chatExportJob.js');
+    await chatExportJobEnded(head, end);
+  }
+});
+
+registerRecipe(CHAT_EXPORT_SOURCE, chatExportHost);
 
 /**
  * The job of a scheduled run: one per run document, under an id derived from
