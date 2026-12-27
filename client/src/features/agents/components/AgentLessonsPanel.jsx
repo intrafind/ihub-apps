@@ -60,13 +60,134 @@ const VERDICT_CLASS = {
 
 /**
  * How the panel looks for checks that run on the server: first every 5 s, then
- * less often, for as long as up to three checks of three runs can take: the
- * runs go one after the other, and each takes two answers side by side and a
- * grading, each with two minutes (3 x 3 x 4 min = 36 min), plus some slack.
+ * less often, for as long as up to three checks of three runs and three check
+ * tasks can take: they go one after the other, and each takes two answers side
+ * by side and a grading, each with two minutes (3 x 6 x 4 min = 72 min), plus
+ * some slack.
  */
 const CHECK_WATCH_FIRST_MS = 5000;
 const CHECK_WATCH_MAX_MS = 30_000;
-const CHECK_WATCH_FOR_MS = 40 * 60 * 1000;
+const CHECK_WATCH_FOR_MS = 80 * 60 * 1000;
+
+const textareaClass =
+  'mt-1 block w-full rounded-lg border border-line-control bg-control text-fg px-2 py-1 text-sm focus:outline-hidden focus:border-focus focus:ring-2 focus:ring-focus';
+
+/**
+ * The owner's check tasks: requests the agent must handle well, which every
+ * check of a lesson answers too. Saved with the learning settings.
+ */
+function CheckTasks({ tasks, saving, onSave }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [request, setRequest] = useState('');
+  const [expect, setExpect] = useState('');
+  const max = AGENT_LEARNING_LIMITS.checkTasksMax;
+  const full = tasks.length >= max;
+  // The same request twice checks nothing more.
+  const known = tasks.some(task => task.request === request.trim());
+
+  async function add(event) {
+    event.preventDefault();
+    if (!request.trim() || full || known) return;
+    const saved = await onSave([...tasks, { request: request.trim(), expect: expect.trim() }]);
+    if (saved) {
+      setRequest('');
+      setExpect('');
+    }
+  }
+
+  return (
+    <div className="mt-4 border-t border-line pt-4" data-testid="check-tasks">
+      <h3 id={`${id}-title`} className="text-sm font-semibold text-fg">
+        {t('agents.lessons.tasks.title')}
+      </h3>
+      <p className="mt-1 text-sm text-fg-secondary">{t('agents.lessons.tasks.intro', { max })}</p>
+      {tasks.length === 0 ? (
+        <p className="mt-2 text-sm text-fg-muted">{t('agents.lessons.tasks.none')}</p>
+      ) : (
+        <ol className="mt-2 space-y-2" aria-labelledby={`${id}-title`}>
+          {tasks.map((task, index) => (
+            <li
+              key={task.request}
+              className="flex items-start justify-between gap-3 rounded-lg border border-line px-3 py-2"
+            >
+              <div className="min-w-0 text-sm">
+                <p className="text-xs font-medium text-fg-tertiary">
+                  {t('agents.lessons.tasks.item', { number: index + 1 })}
+                </p>
+                <p className="whitespace-pre-wrap break-words text-fg">{task.request}</p>
+                {task.expect && (
+                  <p className="mt-0.5 break-words text-xs text-fg-secondary">
+                    {t('agents.lessons.tasks.goodAnswer', { expect: task.expect })}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                className={buttonSecondary}
+                disabled={saving}
+                aria-label={t('agents.lessons.tasks.removeLabel', { number: index + 1 })}
+                onClick={() => onSave(tasks.filter((_, other) => other !== index))}
+              >
+                {t('agents.lessons.tasks.remove')}
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+      {full ? (
+        <p className="mt-2 text-xs text-fg-tertiary">{t('agents.lessons.tasks.full', { max })}</p>
+      ) : (
+        <form className="mt-3 space-y-2" onSubmit={add}>
+          <div>
+            <label
+              htmlFor={`${id}-request`}
+              className="block text-xs font-medium text-fg-secondary"
+            >
+              {t('agents.lessons.tasks.request')}
+            </label>
+            <textarea
+              id={`${id}-request`}
+              rows={2}
+              maxLength={AGENT_LEARNING_LIMITS.checkTaskChars}
+              value={request}
+              aria-describedby={`${id}-request-hint`}
+              onChange={event => setRequest(event.target.value)}
+              className={textareaClass}
+            />
+            <p id={`${id}-request-hint`} className="mt-0.5 text-xs text-fg-tertiary">
+              {t('agents.lessons.tasks.requestHint')}
+            </p>
+          </div>
+          <div>
+            <label htmlFor={`${id}-expect`} className="block text-xs font-medium text-fg-secondary">
+              {t('agents.lessons.tasks.expect')}
+            </label>
+            <input
+              id={`${id}-expect`}
+              type="text"
+              maxLength={AGENT_LEARNING_LIMITS.checkExpectChars}
+              value={expect}
+              aria-describedby={`${id}-expect-hint`}
+              onChange={event => setExpect(event.target.value)}
+              className={textareaClass}
+            />
+            <p id={`${id}-expect-hint`} className="mt-0.5 text-xs text-fg-tertiary">
+              {t('agents.lessons.tasks.expectHint')}
+            </p>
+          </div>
+          <button
+            type="submit"
+            className={buttonSecondary}
+            disabled={saving || !request.trim() || known}
+          >
+            {t('agents.lessons.tasks.add')}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
 
 /**
  * The check of a proposal: whether the agent answered its earlier runs better
@@ -127,8 +248,12 @@ function LessonCheck({ agentId, lesson, draft, api, provided, onChecked, onRunni
           </p>
           <ul className="mt-1 space-y-0.5 text-xs text-fg-secondary">
             {check.cases.map((entry, index) => (
-              <li key={`${entry.chatId || 'run'}-${index}`}>
-                {entry.chatId && !provided ? (
+              <li key={`${entry.chatId || entry.task || 'run'}-${index}`}>
+                {entry.task ? (
+                  <span title={entry.taskText || undefined}>
+                    {t('agents.lessons.check.taskLink', { number: entry.task })}
+                  </span>
+                ) : entry.chatId && !provided ? (
                   <Link
                     to={storedChatPath(agentId, entry.chatId)}
                     className="text-primary-fg hover:underline"
@@ -434,16 +559,18 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
     [agent.id, api, stopWatching]
   );
 
-  async function saveSettings(next) {
+  async function saveSettings(next, savedMessage = t('agents.lessons.settingsSaved')) {
     setSaving(true);
     setError(null);
     try {
       const saved = await api.update(agent.id, { learning: next });
       setSettings(saved.learning || next);
       onAgentChange?.(saved);
-      announce(t('agents.lessons.settingsSaved'));
+      announce(savedMessage);
+      return true;
     } catch (err) {
       setError(errorMessage(err, t('agents.lessons.saveFailed')));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -570,6 +697,13 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
             </span>
           )}
         </div>
+        <CheckTasks
+          tasks={settings.checkTasks || []}
+          saving={saving}
+          onSave={checkTasks =>
+            saveSettings({ ...settings, checkTasks }, t('agents.lessons.tasks.saved'))
+          }
+        />
         {notice && <p className="mt-2 text-sm text-fg-secondary">{notice}</p>}
         {error && (
           <div className="mt-3 rounded-lg border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-strong">

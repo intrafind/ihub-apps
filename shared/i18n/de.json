@@ -20003,29 +20003,46 @@
       "check": {
         "title": "Mit früheren Läufen prüfen",
         "none": "Noch nicht geprüft.",
-        "hint": "Eine Prüfung beantwortet bis zu drei dieser Läufe noch einmal, mit und ohne die Lektion, und ein Modell vergleicht die Antworten. Sie nutzt keine Werkzeuge, versendet und ändert also nichts. Sie zählt zu Ihrer Modellnutzung.",
+        "hint": "Eine Prüfung beantwortet bis zu drei dieser Läufe und Ihre Prüfaufgaben noch einmal, mit und ohne die Lektion, und ein Modell vergleicht die Antworten. Sie nutzt keine Werkzeuge, versendet und ändert also nichts. Sie zählt zu Ihrer Modellnutzung.",
         "run": "Jetzt prüfen",
         "again": "Erneut prüfen",
         "running": "Wird geprüft…",
         "done": "Prüfung abgeschlossen",
         "failedToStart": "Die Lektion konnte nicht geprüft werden.",
         "verdict": {
-          "better": "Mit dieser Lektion besser in {{better}} von {{total}} Läufen.",
-          "same": "Mit und ohne diese Lektion etwa gleich, in {{total}} Läufen.",
-          "worse": "Mit dieser Lektion schlechter in {{worse}} von {{total}} Läufen. Sehen Sie sich die Läufe an, bevor Sie sie übernehmen."
+          "better": "Mit dieser Lektion besser in {{better}} von {{total}} Antworten.",
+          "same": "Mit und ohne diese Lektion etwa gleich, in {{total}} Antworten.",
+          "worse": "Mit dieser Lektion schlechter in {{worse}} von {{total}} Antworten. Sehen Sie sie sich an, bevor Sie sie übernehmen."
         },
         "case": {
           "better": "besser",
           "same": "gleich",
           "worse": "schlechter"
         },
-        "notPossible": "Keiner dieser Läufe konnte noch einmal beantwortet werden: Sie haben Inhalte von außen gelesen, oder ihre Chats gibt es nicht mehr.",
+        "notPossible": "Keiner dieser Läufe konnte noch einmal beantwortet werden: Sie haben Inhalte von außen gelesen, oder ihre Chats gibt es nicht mehr. Fügen Sie eine Prüfaufgabe hinzu, um Lektionen ohne Läufe zu prüfen.",
         "notPossibleProvided": "Keiner dieser Läufe konnte noch einmal beantwortet werden: Es zählen nur Läufe der eigenen Identität des Agenten, nie was andere geschrieben haben.",
         "failed": "Die Prüfung wurde nicht abgeschlossen. Versuchen Sie es erneut.",
         "checkedAt": "Geprüft {{when}}",
         "outdated": "Diese Prüfung galt einem früheren Text der Lektion.",
         "busy": "Diese Lektion wird schon geprüft. Das Ergebnis erscheint hier, wenn es fertig ist.",
-        "draftChanged": "Die Prüfung gilt dem vorgeschlagenen Text, nicht Ihrer Änderung."
+        "draftChanged": "Die Prüfung gilt dem vorgeschlagenen Text, nicht Ihrer Änderung.",
+        "taskLink": "Prüfaufgabe {{number}}"
+      },
+      "tasks": {
+        "title": "Prüfaufgaben",
+        "intro": "Schreiben Sie bis zu {{max}} Anfragen, die der Agent gut erledigen muss. Jede Prüfung einer Lektion beantwortet sie mit und ohne die Lektion, neben den früheren Läufen des Agenten. Sagen Sie, was eine gute Antwort tut, damit die Prüfung weiß, worauf sie achten soll.",
+        "none": "Noch keine Prüfaufgaben.",
+        "request": "Anfrage",
+        "requestHint": "Was jemand den Agenten fragen würde.",
+        "expect": "Eine gute Antwort (optional)",
+        "expectHint": "Was eine gute Antwort tut, zum Beispiel „fragt zuerst nach dem Quartal“.",
+        "add": "Prüfaufgabe hinzufügen",
+        "remove": "Entfernen",
+        "removeLabel": "Prüfaufgabe {{number}} entfernen",
+        "item": "Prüfaufgabe {{number}}",
+        "full": "Sie haben {{max}} Prüfaufgaben. Entfernen Sie eine, um eine weitere hinzuzufügen.",
+        "saved": "Prüfaufgaben gespeichert",
+        "goodAnswer": "Eine gute Antwort: {{expect}}"
       }
     },
     "templates": {

@@ -283,7 +283,7 @@ describe('AgentLessonsPanel', () => {
     });
     expect(checkAgentLesson).toHaveBeenCalledWith(AGENT.id, PROPOSAL.id);
     expect(await screen.findByTestId('lesson-check-verdict')).toHaveTextContent(
-      'Better with this lesson in 2 of 3 runs.'
+      'Better with this lesson in 2 of 3 answers.'
     );
     expect(box).toHaveTextContent('It asks for the quarter first.');
     expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument();
@@ -375,7 +375,7 @@ describe('AgentLessonsPanel', () => {
         await jest.advanceTimersByTimeAsync(5000);
       });
       expect(screen.getByTestId('lesson-check-verdict')).toHaveTextContent(
-        'About the same with and without this lesson, in 1 runs.'
+        'About the same with and without this lesson, in 1 answers.'
       );
       expect(screen.queryByText(/This lesson is being checked already/)).not.toBeInTheDocument();
     } finally {
@@ -525,7 +525,7 @@ describe('AgentLessonsPanel', () => {
         await jest.advanceTimersByTimeAsync(10_000);
       });
       expect(screen.getByTestId('lesson-check-verdict')).toHaveTextContent(
-        'Better with this lesson in 1 of 1 runs.'
+        'Better with this lesson in 1 of 1 answers.'
       );
       expect(screen.queryByText(/This lesson is being checked already/)).not.toBeInTheDocument();
     } finally {
@@ -604,5 +604,86 @@ describe('AgentLessonsPanel', () => {
     });
     expect(screen.getByText('2 decided lessons')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+  });
+
+  it('adds and removes check tasks with the learning settings', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([]));
+    updateAgent.mockImplementation(async (_id, body) => ({
+      id: AGENT.id,
+      learning: body.learning
+    }));
+    renderPanel();
+    expect(await screen.findByText('No check tasks yet.')).toBeInTheDocument();
+
+    const add = screen.getByRole('button', { name: 'Add check task' });
+    expect(add).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Request'), {
+      target: { value: '  Write the report for Q3.  ' }
+    });
+    fireEvent.change(screen.getByLabelText('A good answer (optional)'), {
+      target: { value: 'Writes the Q3 report without asking.' }
+    });
+    fireEvent.click(add);
+
+    await waitFor(() => expect(updateAgent).toHaveBeenCalledTimes(1));
+    expect(updateAgent.mock.calls[0][1].learning).toEqual({
+      ...AGENT.learning,
+      checkTasks: [
+        { request: 'Write the report for Q3.', expect: 'Writes the Q3 report without asking.' }
+      ]
+    });
+    expect(await screen.findByText('Write the report for Q3.')).toBeInTheDocument();
+    expect(
+      screen.getByText('A good answer: Writes the Q3 report without asking.')
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Request')).toHaveValue('');
+
+    // The same request again checks nothing more.
+    fireEvent.change(screen.getByLabelText('Request'), {
+      target: { value: 'Write the report for Q3.' }
+    });
+    expect(screen.getByRole('button', { name: 'Add check task' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove check task 1' }));
+    await waitFor(() => expect(updateAgent).toHaveBeenCalledTimes(2));
+    expect(updateAgent.mock.calls[1][1].learning.checkTasks).toEqual([]);
+    expect(await screen.findByText('No check tasks yet.')).toBeInTheDocument();
+  });
+
+  it('offers no new check task once there are three', async () => {
+    const tasks = ['One', 'Two', 'Three'].map(request => ({ request, expect: '' }));
+    fetchAgentLessons.mockResolvedValue(lessonsWith([]));
+    renderPanel({ ...AGENT, learning: { ...AGENT.learning, checkTasks: tasks } });
+    expect(
+      await screen.findByText('You have 3 check tasks. Remove one to add another.')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add check task' })).not.toBeInTheDocument();
+  });
+
+  it('shows the result of a check task next to the runs', async () => {
+    fetchAgentLessons.mockResolvedValue(
+      lessonsWith([
+        {
+          ...PROPOSAL,
+          check: {
+            status: 'done',
+            current: true,
+            checkedAt: '2026-12-21T11:00:00Z',
+            verdict: 'better',
+            better: 1,
+            same: 1,
+            worse: 0,
+            cases: [
+              { verdict: 'same', reason: 'Both ask.', chatId: 'chat-1' },
+              { verdict: 'better', reason: 'Asks first.', task: 1, taskText: 'Write it.' }
+            ]
+          }
+        }
+      ])
+    );
+    renderPanel();
+    expect(await screen.findByText('check task 1')).toBeInTheDocument();
+    expect(screen.getByText('check task 1')).toHaveAttribute('title', 'Write it.');
+    expect(screen.getByText(/Asks first\./)).toBeInTheDocument();
   });
 });
