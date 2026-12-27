@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { parseStructured } from '../documentToolHelpers.js';
+import { applySettings, applyTextEditsToStrings, textEditsOf } from '../editableSource.js';
 import { GeneratedFileError } from '../generatedFiles.js';
 
 /**
- * Slide operations of `edit_pptx`: replace, update, insert, delete and move
+ * Slide operations of `edit_pptx` and `edit_web_slides`: replace, update, insert, delete and move
  * slides of a deck's stored `slides`, without the model writing the others
  * again. Slide numbers are 1-based and refer to the deck as the operations
  * before them left it.
@@ -28,7 +29,7 @@ function invalid(message) {
 /** A slide object from an operation. */
 function slideOf(value, where) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw invalid(`${where} must be a slide object, as in create_pptx.`);
+    throw invalid(`${where} must be a slide object, written as when the deck was created.`);
   }
   return value;
 }
@@ -102,4 +103,42 @@ export function applySlideChanges(slides, value) {
     apply(deck, change, where);
   });
   return deck;
+}
+
+/**
+ * The changed arguments of a deck: slide operations, then text replacements in the
+ * slides, and new settings, all or none.
+ *
+ * @param {Object} params - The edit call: `filename`, `changes`, `edits`, `set`.
+ * @param {Object} options
+ * @param {string} options.tool - The tool that made the deck, for messages.
+ * @param {string[]} options.settings - What `set` may change.
+ * @param {() => Promise<{ name: string, args: Object }>} options.load - Reads the stored deck.
+ * @returns {Promise<{ name: string, args: Object, edited: number }>} `edited` counts the changes.
+ */
+export async function changedDeck(params, { tool, settings, load }) {
+  const edits = textEditsOf(params.edits, {
+    required: false,
+    rewriteHint: `use "changes" or create the deck again with ${tool}`
+  });
+  if (params.changes === undefined && !edits.length && params.set === undefined) {
+    throw invalid(
+      'Give "changes" (slide operations), "edits" (text replacements), "set" (settings), or a combination.'
+    );
+  }
+  const { name, args } = await load();
+  const next = applySettings(args, params.set, settings);
+  const current = parseStructured(args.slides, 'slides', 'a JSON array') || [];
+  let slides = applySlideChanges(current, params.changes);
+  if (edits.length) {
+    slides = applyTextEditsToStrings(slides, edits, {
+      readHint: 'read the deck with chat_artifacts_read, which returns its slides as JSON'
+    });
+  }
+  next.slides = slides;
+  if (JSON.stringify(next) === JSON.stringify({ ...args, slides: current })) {
+    throw invalid('The changes change nothing.');
+  }
+  const operations = parseStructured(params.changes, 'changes', 'a list') || [];
+  return { name, args: next, edited: operations.length + edits.length + (params.set ? 1 : 0) };
 }

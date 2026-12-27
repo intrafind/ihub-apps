@@ -18,6 +18,7 @@
  */
 import configCache from '../../configCache.js';
 import { TEXT_FILE_MEDIA_TYPES, ZIP_MEDIA_TYPE } from '../../../shared/generatedFiles.js';
+import { WEB_SLIDES_MEDIA_TYPE } from '../../../shared/webSlides.js';
 import { normalizeScriptHosts } from '../../../shared/artifactPreview.js';
 
 /**
@@ -97,7 +98,8 @@ export const ARTIFACT_KINDS = new Map([
       'application/pdf',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      WEB_SLIDES_MEDIA_TYPE
     ])
   ],
   ['code', new Set(TEXT_FILE_MEDIA_TYPES)],

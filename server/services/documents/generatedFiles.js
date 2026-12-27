@@ -3,6 +3,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { GENERATED_FILE_MEDIA_TYPES, ZIP_MEDIA_TYPE } from '../../../shared/generatedFiles.js';
+import { WEB_SLIDES_EXTENSION, WEB_SLIDES_MEDIA_TYPE } from '../../../shared/webSlides.js';
 
 /**
  * Files a tool generated during a chat turn — a PDF from `create_pdf`, a
@@ -42,7 +43,8 @@ export const GENERATED_FILE_TYPES = Object.freeze({
   'application/pdf': 'pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx'
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  [WEB_SLIDES_MEDIA_TYPE]: WEB_SLIDES_EXTENSION
 });
 
 const HOLD_MS = 60 * 60 * 1000;
@@ -68,8 +70,12 @@ export class GeneratedFileError extends Error {
  * @returns {string}
  */
 export function safeFileName(name, extension) {
-  const base = String(typeof name === 'string' ? name : '')
-    .replace(/\.[A-Za-z0-9]{1,5}$/, '')
+  const given = typeof name === 'string' ? name : '';
+  // Its own extension, however long (`.slides`), else whatever looks like one.
+  const stem = given.toLowerCase().endsWith(`.${extension}`)
+    ? given.slice(0, -extension.length - 1)
+    : given.replace(/\.[A-Za-z0-9]{1,5}$/, '');
+  const base = stem
     .replaceAll(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, ' ')
     .replaceAll(/\s+/g, ' ')
     .trim()

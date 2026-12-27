@@ -1,19 +1,21 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../shared/components/Icon';
 import { useAnnounce } from '../../shared/announce/AnnouncerProvider';
 import { useFocusTrap } from '../../shared/hooks/useFocusTrap';
 import SlideView from './SlideView';
+import { SHOW_CSS, showParts } from './slideShow';
 
 /**
  * iHub Slides: a presentation iHub made, looked through and presented in the
  * browser from its slide plan. The preview lists the slides with their speaker
  * notes; "Present" shows one slide at a time on the whole screen, stepped
- * with the arrow keys, the space bar or a click, and left with Escape.
+ * with the arrow keys, the space bar or a click, and left with Escape. A web deck may also show
+ * the parts of a slide one after another and move between slides (`slideShow.js`).
  *
  * @param {Object} props
  * @param {Object} props.deck - From `readDeck`.
@@ -95,7 +97,10 @@ const PREVIOUS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'];
 /** One slide at a time over the whole screen. */
 function Presenter({ deck, start, showNotes, onClose }) {
   const { t } = useTranslation();
-  const [index, setIndex] = useState(start);
+  // The slide, how many of its parts are shown (all with `Infinity`), and the way it came in.
+  const [{ index, step, back }, setPlace] = useState({ index: start, step: 0, back: false });
+  // Whether the slide still has parts to show.
+  const [more, setMore] = useState(false);
   const [notes, setNotes] = useState(showNotes);
   const rootRef = useRef(null);
   const slideButtonRef = useRef(null);
@@ -111,7 +116,25 @@ function Presenter({ deck, start, showNotes, onClose }) {
   useEffect(() => {
     announce(announced);
   }, [announce, announced]);
-  const go = useCallback(step => setIndex(i => Math.min(last, Math.max(0, i + step))), [last]);
+  const slide = deck.slides[index];
+  const stepwise = slide.reveal === true;
+  // The parts of the slide are found in what was drawn: only the slide view knows them.
+  useLayoutEffect(() => {
+    const parts = stepwise ? showParts(slideButtonRef.current, step) : 0;
+    setMore(step < parts);
+  }, [index, step, stepwise]);
+  const jump = useCallback(to => setPlace({ index: to, step: 0, back: false }), []);
+  const next = () => {
+    if (more) setPlace(place => ({ ...place, step: place.step + 1 }));
+    else if (index < last) jump(index + 1);
+  };
+  const previous = () => {
+    const parts = stepwise ? showParts(slideButtonRef.current, step) : 0;
+    const shown = Math.min(step, parts);
+    if (shown > 0) setPlace(place => ({ ...place, step: shown - 1 }));
+    // A slide gone back to is complete, as it was when it was left.
+    else if (index > 0) setPlace({ index: index - 1, step: Infinity, back: true });
+  };
 
   const close = useCallback(() => {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -149,14 +172,14 @@ function Presenter({ deck, start, showNotes, onClose }) {
       close();
     } else if (NEXT.includes(event.key)) {
       event.preventDefault();
-      go(1);
+      next();
     } else if (PREVIOUS.includes(event.key)) {
       event.preventDefault();
-      go(-1);
+      previous();
     } else if (event.key === 'Home') {
-      setIndex(0);
+      jump(0);
     } else if (event.key === 'End') {
-      setIndex(last);
+      jump(last);
     } else if (event.key === 'n' || event.key === 'N') {
       setNotes(value => !value);
     }
@@ -165,7 +188,6 @@ function Presenter({ deck, start, showNotes, onClose }) {
     keyHandlerRef.current = onKey;
   });
 
-  const slide = deck.slides[index];
   const ratio = deck.size?.ratio || (deck.aspectRatio === '4:3' ? 4 / 3 : 16 / 9);
   const note = notes && typeof slide.notes === 'string' ? slide.notes.trim() : '';
 
@@ -182,16 +204,23 @@ function Presenter({ deck, start, showNotes, onClose }) {
       className="fixed inset-0 z-[100] flex flex-col bg-black text-white outline-none"
       data-testid="slide-presenter"
     >
+      <style>{SHOW_CSS}</style>
       <div className="flex min-h-0 flex-1 items-center justify-center p-2">
         <button
           ref={slideButtonRef}
           type="button"
-          onClick={() => go(1)}
-          className="block cursor-pointer focus:outline-none"
+          onClick={next}
+          className="block cursor-pointer overflow-hidden focus:outline-none"
           style={{ width: `min(100%, calc((100vh - ${note ? '9rem' : '4rem'}) * ${ratio}))` }}
           aria-label={t('slides.next', 'Next slide')}
         >
-          <SlideView slide={slide} deck={deck} number={index + 1} />
+          <div
+            key={index}
+            data-slide-in={deck.transition || undefined}
+            data-slide-back={back ? '' : undefined}
+          >
+            <SlideView slide={slide} deck={deck} number={index + 1} />
+          </div>
         </button>
       </div>
       {note && (
@@ -202,8 +231,8 @@ function Presenter({ deck, start, showNotes, onClose }) {
       <div className="flex items-center justify-center gap-3 py-2 text-sm text-white/75">
         <button
           type="button"
-          onClick={() => go(-1)}
-          disabled={index === 0}
+          onClick={previous}
+          disabled={index === 0 && step === 0}
           className="rounded px-2 py-1 hover:bg-white/10 disabled:opacity-40"
           aria-label={t('slides.previous', 'Previous slide')}
         >
@@ -214,8 +243,8 @@ function Presenter({ deck, start, showNotes, onClose }) {
         </span>
         <button
           type="button"
-          onClick={() => go(1)}
-          disabled={index === last}
+          onClick={next}
+          disabled={index === last && !more}
           className="rounded px-2 py-1 hover:bg-white/10 disabled:opacity-40"
           aria-label={t('slides.next', 'Next slide')}
         >

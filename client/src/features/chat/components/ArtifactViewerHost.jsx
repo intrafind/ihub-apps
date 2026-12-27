@@ -14,7 +14,7 @@ import {
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { fetchChatArtifact } from '../../../api';
+import { fetchChatArtifact, fetchChatArtifactAsPptx } from '../../../api';
 import Icon from '../../../shared/components/Icon';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
 import SkipLink from '../../../shared/components/SkipLink';
@@ -48,10 +48,10 @@ import {
   blobOfBase64,
   collectOpenableArtifacts,
   isLiveArtifact,
-  saveName,
+  savedArtifactName,
   storedCounterpart
 } from '../utils/artifactFiles';
-import { downloadableArtifactBlob, libraryKitOf } from '../utils/artifactLibraryKit';
+import { libraryKitOf, savedArtifactBlob } from '../utils/artifactLibraryKit';
 import { canCopyArtifactToProject } from '../../projects/utils/projectImport';
 import { canUseArtifactInApp } from '../utils/useInApp';
 import useImageTextRecognition from '../hooks/useImageTextRecognition';
@@ -894,14 +894,10 @@ export default function ArtifactViewerHost({
             prominent: outlook,
             run: () =>
               mailAttach.attach({
-                file: { name: saveName(artifactDisplayName(descriptor)), bytes: descriptor.bytes },
+                file: { name: savedArtifactName(descriptor), bytes: descriptor.bytes },
                 // An HTML file is attached with its library-kit libraries inlined.
                 fetchBlob: async () =>
-                  downloadableArtifactBlob(
-                    await getBlob(descriptor),
-                    artifactDisplayName(descriptor),
-                    libraryKit
-                  )
+                  savedArtifactBlob(await getBlob(descriptor), descriptor, libraryKit)
               })
           }
         : null;
@@ -909,6 +905,11 @@ export default function ArtifactViewerHost({
         <ArtifactViewer
           artifact={descriptor}
           getBlob={getBlob}
+          getPptx={
+            stored && chatId && !fetchBlob && !customFetch
+              ? item => fetchChatArtifactAsPptx(chatId, item.id)
+              : null
+          }
           getPdf={getPdf}
           chrome={chrome}
           onShare={shareArtifact}

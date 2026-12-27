@@ -98,6 +98,26 @@ export const fetchChatArtifact = async (chatId, artifactId) => {
 };
 
 /**
+ * A web deck of the user's chat as a PowerPoint file, built by the server.
+ *
+ * @param {string} chatId
+ * @param {string} artifactId - The deck's artifact id.
+ * @returns {Promise<Blob>}
+ */
+export const fetchChatArtifactAsPptx = async (chatId, artifactId) => {
+  if (!chatId || !artifactId) {
+    throw new Error('Missing required parameters');
+  }
+
+  const response = await apiClient.get(
+    `/chats/${encodeURIComponent(chatId)}/artifacts/${encodeURIComponent(artifactId)}`,
+    // The server ends a conversion that takes too long; the client's own limit would repeat it.
+    { responseType: 'blob', params: { format: 'pptx' }, timeout: 0 }
+  );
+  return response.data;
+};
+
+/**
  * A Word file or presentation a turn produced, as PDF. Rejects when the server cannot convert it.
  *
  * @param {string} chatId - Chat the artifact belongs to.

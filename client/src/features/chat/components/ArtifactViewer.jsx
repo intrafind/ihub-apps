@@ -7,7 +7,7 @@ import Icon from '../../../shared/components/Icon';
 import { GHOST_BUTTON } from '../../../shared/utils/buttonTokens';
 import { saveBlobAs } from '../../../utils/externalNavigation';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
-import { downloadableArtifactBlob, libraryKitOf } from '../utils/artifactLibraryKit';
+import { libraryKitOf, savedArtifactBlob } from '../utils/artifactLibraryKit';
 import PaneHeader from '../../workspace/components/PaneHeader';
 import SelectionScope from '../../workspace/components/SelectionScope';
 import ArtifactPreview from './ArtifactPreview';
@@ -17,8 +17,10 @@ import {
   codeLanguageOf,
   isLiveArtifact,
   isTextArtifact,
+  isWebDeck,
   previewTypeOf,
-  saveName
+  saveName,
+  savedArtifactName
 } from '../utils/artifactFiles';
 import { writeClipboardText } from '../../../shared/utils/clipboard';
 
@@ -54,6 +56,8 @@ function fenced(text, language) {
  * @param {Object} props
  * @param {Object} props.artifact - The descriptor shown: `{ id, name?, kind?, mimeType, bytes?, data? }`.
  * @param {(artifact: Object) => Promise<Blob>} props.getBlob - The bytes of an artifact.
+ * @param {(artifact: Object) => Promise<Blob>} [props.getPptx] - A web deck as a PowerPoint file;
+ *   adds "Download as PowerPoint". Absent behind a share link.
  * @param {((id: string) => Promise<Blob>)|null} [props.getPdf] - A stored Office file as PDF.
  * @param {(artifact: Object) => void} [props.onShare] - Adds Share. Absent where sharing is off.
  * @param {(artifact: Object) => void} [props.onShowInFiles] - Adds "Show in Files".
@@ -73,6 +77,7 @@ function fenced(text, language) {
 export default function ArtifactViewer({
   artifact,
   getBlob,
+  getPptx = null,
   getPdf = null,
   onShare = null,
   onShowInFiles = null,
@@ -148,11 +153,25 @@ export default function ArtifactViewer({
 
   const readText = async () => (await getBlob(artifact)).text();
   // What leaves as a file: an HTML artifact with its library-kit libraries inlined.
-  const savedBlob = async () => downloadableArtifactBlob(await getBlob(artifact), name, kit);
+  const savedBlob = async () => savedArtifactBlob(await getBlob(artifact), artifact, kit);
 
   const download = async () => {
     try {
-      if (!saveBlobAs(await savedBlob(), saveName(name))) throw new Error('save');
+      if (!saveBlobAs(await savedBlob(), savedArtifactName(artifact))) throw new Error('save');
+    } catch {
+      say('error', t('chatArtifacts.downloadFailed', 'The download failed. Please try again.'));
+    }
+  };
+
+  const downloadPptx = async () => {
+    say('info', t('chatArtifacts.pptxPreparing', 'Preparing the PowerPoint file…'));
+    try {
+      const file = await getPptx(artifact);
+      const pptxName = name
+        .split('/')
+        .pop()
+        .replace(/\.slides$/i, '');
+      if (!saveBlobAs(file, `${pptxName}.pptx`)) throw new Error('save');
     } catch {
       say('error', t('chatArtifacts.downloadFailed', 'The download failed. Please try again.'));
     }
@@ -180,7 +199,7 @@ export default function ArtifactViewer({
   const exportAs = async format => {
     try {
       if (type === 'html' && format === 'html') {
-        if (!saveBlobAs(await savedBlob(), saveName(name))) throw new Error('save');
+        if (!saveBlobAs(await savedBlob(), savedArtifactName(artifact))) throw new Error('save');
         return;
       }
       const text = await readText();
@@ -270,6 +289,17 @@ export default function ArtifactViewer({
   ];
 
   const more = [
+    ...(getPptx && isWebDeck(artifact)
+      ? [
+          {
+            key: 'download-pptx',
+            icon: 'presentation-chart-bar',
+            label: t('chatArtifacts.downloadPptx', 'Download as PowerPoint'),
+            onClick: downloadPptx,
+            testId: 'artifact-viewer-download-pptx'
+          }
+        ]
+      : []),
     ...(onOpenInNewTab
       ? [
           {

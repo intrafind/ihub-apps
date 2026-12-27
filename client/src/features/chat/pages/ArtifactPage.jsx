@@ -4,7 +4,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { fetchChatArtifact, fetchChatArtifactPdf, fetchChatArtifacts } from '../../../api';
+import {
+  fetchChatArtifact,
+  fetchChatArtifactAsPptx,
+  fetchChatArtifactPdf,
+  fetchChatArtifacts
+} from '../../../api';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
 import ArtifactViewer from '../components/ArtifactViewer';
 import { isOpenable } from '../utils/artifactFiles';
@@ -75,6 +80,7 @@ export default function ArtifactPage() {
         })
       }
       getBlob={getBlob}
+      getPptx={item => fetchChatArtifactAsPptx(chatId, item.id)}
       getPdf={officePdf ? getPdf : null}
     />
   );

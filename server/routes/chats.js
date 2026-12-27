@@ -73,6 +73,7 @@ import { userLogFields } from '../telemetry/identity.js';
 import { z } from 'zod';
 import { zSafeId } from '../validators/common.js';
 import { setUserFileContentType } from '../utils/activeContentHeaders.js';
+import { sendWebSlidesAsPptx } from '../services/documents/webSlides/webSlidesExport.js';
 import { sendArtifactsZip } from '../services/artifacts/artifactZip.js';
 import { providerMarkingOfArtifact } from '../services/provenance/artifactProvenance.js';
 import { requireEuAiActEnabled } from '../services/euAiAct/conformity.js';
@@ -1070,6 +1071,26 @@ export default function registerChatRoutes(app, deps = {}) {
     }
   );
 
+  /**
+   * @swagger
+   * /api/chats/{chatId}/artifacts/{artifactId}:
+   *   get:
+   *     summary: Download a file a chat produced
+   *     description: >-
+   *       The stored bytes. With `format=pptx` a web deck (`.slides`, made by
+   *       `create_web_slides`) is returned as a PowerPoint file on its document template. With
+   *       `format=pdf` a Word file or presentation is returned as PDF, where a PDF conversion
+   *       service is connected.
+   *     tags: [Chats]
+   *     parameters:
+   *       - { in: query, name: format, schema: { type: string, enum: [pptx, pdf] } }
+   *     responses:
+   *       200: { description: The file }
+   *       400: { description: "`format=pptx` for a file that is not a web deck (BAD_REQUEST)" }
+   *       404: { description: No such chat or file (NOT_FOUND) }
+   *       415: { description: "`format=pdf` for a type that is not converted (UNSUPPORTED_MEDIA_TYPE)" }
+   *       503: { description: The document service is busy (SERVICE_UNAVAILABLE) }
+   */
   app.get(
     buildServerPath('/api/chats/:chatId/artifacts/:artifactId'),
     authRequired,
@@ -1088,6 +1109,7 @@ export default function registerChatRoutes(app, deps = {}) {
         artifactId
       );
       if (!artifact) throw notFound('Artifact');
+      if (req.query.format === 'pptx') return await sendWebSlidesAsPptx(res, artifact);
       if (req.query.format === 'pdf') return await sendAsPdf(req, res, artifact);
       // Already the bytes: the store keeps payloads raw, so serving one is a
       // read and a write, with no decode in between.

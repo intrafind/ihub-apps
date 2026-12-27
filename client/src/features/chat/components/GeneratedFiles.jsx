@@ -7,7 +7,7 @@ import Icon from '../../../shared/components/Icon';
 import { fetchChatArtifact } from '../../../api';
 import { saveBlobAs } from '../../../utils/externalNavigation';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
-import { downloadableArtifactBlob, libraryKitOf } from '../utils/artifactLibraryKit';
+import { libraryKitOf, savedArtifactBlob } from '../utils/artifactLibraryKit';
 import { useArtifactFetcher } from '../contexts/ArtifactFetchContext';
 import { useArtifactViewer } from '../contexts/ArtifactViewerContext';
 import PaneMenu, { PaneMenuItem } from '../../workspace/components/PaneMenu';
@@ -19,7 +19,7 @@ import {
   fileLookOf,
   formatBytes,
   isOpenable,
-  saveName
+  savedArtifactName
 } from '../utils/artifactFiles';
 
 /**
@@ -83,8 +83,8 @@ function GeneratedFileCard({ file, chatId }) {
         ? blobOfBase64(file.data, file.mimeType)
         : await (customFetch || fetchChatArtifact)(chatId, file.id);
       // An HTML file leaves with its library-kit libraries inlined, so it works from disk.
-      const saved = await downloadableArtifactBlob(blob, file.name, kit);
-      setState(saveBlobAs(saved, saveName(file.name)) ? 'idle' : 'error');
+      const saved = await savedArtifactBlob(blob, file, kit);
+      setState(saveBlobAs(saved, savedArtifactName(file)) ? 'idle' : 'error');
     } catch (error) {
       setState(error?.response?.status === 404 || error?.status === 404 ? 'missing' : 'error');
     }
