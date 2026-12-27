@@ -25,10 +25,10 @@ import {
 } from '../../documents/ooxml/opcPackage.js';
 import { plainText } from '../../../../shared/documentTranslation/markers.js';
 import { fitText, measureShape, measureTable } from './fit.js';
-import { onUploadedFile, openPresentation } from './openPresentation.js';
+import { onUploadedFile, openOfficeFile } from './openOfficeFile.js';
 import { paragraphText, paragraphTextsOf } from './paragraphs.js';
 import { openChart } from './pptxCharts.js';
-import { openDiagram } from './pptxDiagrams.js';
+import { DIAGRAM_DATA, openDiagram } from './pptxDiagrams.js';
 import {
   createDeckStyles,
   fixAutofit,
@@ -39,12 +39,17 @@ import {
   shapeRectOf
 } from './slideStyles.js';
 
-const DIAGRAM_DATA =
-  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData';
 const NEW_CHART = 'http://schemas.microsoft.com/office/2014/relationships/chartEx';
 const COMMENTS = '/relationships/comments';
 
 const LETTERS = /\p{L}/u;
+
+const openPresentation = bytes =>
+  openOfficeFile(bytes, {
+    program: 'PowerPoint',
+    extension: 'pptx',
+    mainPart: /(^|\/)presentation\.xml$/i
+  });
 
 /**
  * @typedef {Object} Segment

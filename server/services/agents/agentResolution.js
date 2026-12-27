@@ -24,7 +24,7 @@ import { isAgentId } from '../../../shared/agentDefinition.js';
 import { mayUseAgents } from './agentAccess.js';
 import { getAgentRepository, isProvidedAgent } from './AgentRepository.js';
 import { applyUserSettings, getAgentUserSettingsStore } from './agentUserSettings.js';
-import { getAgentMemoryStore, memoryPlaceFor } from './agentMemory.js';
+import { getAgentMemoryStore, IDENTITY_MEMORY_PLACE, memoryPlaceFor } from './agentMemory.js';
 import { getAgentChatIndex } from './agentChats.js';
 import { assembleAgentApp } from '../run/assemble/fromAgent.js';
 import { agentPermissions, lookupAgentOwner } from './agentSharing.js';
@@ -253,9 +253,7 @@ export async function resolveAgentAsIdentity(agent, identity, { memoryStore, ind
   if (!hasOwnIdentity(agent) || identity?.id !== identityIdOf(agent.id)) return null;
   const chatOwnerId = await chatOwnerIdOf(identity);
   const [memory, entries, catalog] = await Promise.all([
-    (memoryStore || getAgentMemoryStore())
-      .get(agent.id, memoryPlaceFor(agent, { isOwner: false, userId: identity.id }))
-      .catch(() => null),
+    (memoryStore || getAgentMemoryStore()).get(agent.id, IDENTITY_MEMORY_PLACE).catch(() => null),
     (index || getAgentChatIndex())
       .list(agent.id, { ownerIds: chatOwnerId ? [chatOwnerId] : [] })
       .catch(() => []),

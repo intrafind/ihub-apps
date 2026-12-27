@@ -86,6 +86,12 @@
       "removal": null
     },
     {
+      "path": "services/guardrails/redaction/modelSearch.js",
+      "rules": ["role user"],
+      "reason": "The redaction app's AI search (#4436): its own model call, not a run. The user message carries only the document's text, fenced between markers with a random delimiter, so the model reads it as data; the task and the answer format are in the system message. No one's voice enters a run.",
+      "removal": null
+    },
+    {
       "path": "services/routing/routingAdmin.js",
       "rules": ["role user"],
       "reason": "The admin's trial of the routing: the sample text is shaped as one message so the level and route checks read it as they read a chat; it is never sent to a model or stored.",
@@ -302,6 +308,12 @@
       "removal": null
     },
     {
+      "path": "services/agents/lessonCheck.js",
+      "rules": ["role user"],
+      "reason": "The lesson check is a separate model call outside any run: it answers the person's own first request of an earlier, untainted run again, with and without a proposed lesson and with no tools, and a grader compares the two answers, given as data blocks. Neither answer enters a run or a chat.",
+      "removal": null
+    },
+    {
       "path": "services/agents/endQuestion.js",
       "rules": ["role user"],
       "reason": "The question how a task ended is a separate model call that judges a finished answer, not a turn of the run: its one user message holds the last request and the answer, each in its own tag. This message never enters the run, and the reply only names the run's end state, checked like a call of finish_run.",
@@ -317,6 +329,12 @@
       "path": "services/tools/toolApprovalReview.js",
       "rules": ["role user"],
       "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript: the review before asking (#4485) quotes the tool call and the person's last messages, fenced as untrusted data, and asks only for run or ask.",
+      "removal": null
+    },
+    {
+      "path": "services/scheduler/tasks/modelWait.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with a fixed text, not a message of a run's transcript: it asks a model that was unavailable for one word, to see whether it answers again. The answer is thrown away.",
       "removal": null
     }
   ]

@@ -16,6 +16,15 @@ function niceMax(value) {
   return step * magnitude;
 }
 
+/** The grid lines. Whole numbers get whole steps: there is no half run. */
+function ticksOf(max, whole) {
+  if (whole) {
+    const parts = [4, 5, 3, 2].find(n => Number.isInteger(max / n)) || 1;
+    return Array.from({ length: parts + 1 }, (_, i) => (i * max) / parts);
+  }
+  return [0, 0.25, 0.5, 0.75, 1].map(f => f * max);
+}
+
 /**
  * Stacked bar chart over a usage series. Loaded lazily (React.lazy), so the
  * charts stay out of the admin bundle until a report shows one.
@@ -48,7 +57,7 @@ export default function UsageChart({ points, stacks, granularity, format = 'numb
   const slot = rows.length ? innerW / rows.length : innerW;
   const barW = Math.max(1, Math.min(28, slot * 0.7));
   const labelEvery = Math.max(1, Math.ceil(rows.length / 8));
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => f * max);
+  const ticks = ticksOf(max, format !== 'percent' && rows.every(r => Number.isInteger(r.total)));
 
   return (
     <div className="relative">

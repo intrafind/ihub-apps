@@ -545,3 +545,58 @@ test('a confirmation is matched on the whole message, also when the guardrail re
   );
   assert.equal(text, 'Hello');
 });
+
+/** A Gemini stream: a sentence, then a generated image. */
+const geminiWithImage = [
+  { candidates: [{ content: { role: 'model', parts: [{ text: 'Here is the picture.' }] } }] },
+  {
+    candidates: [
+      {
+        content: {
+          role: 'model',
+          parts: [{ inlineData: { mimeType: 'image/png', data: 'iVBORw0KGgo=' } }]
+        },
+        finishReason: 'STOP'
+      }
+    ]
+  }
+];
+
+test('an answer with an image a guardrail cannot read is refused when it says block', async () => {
+  const { client, events } = setup({
+    guardrails: [guardrail({ stages: ['output'], nonTextAnswers: 'block' })],
+    events: geminiWithImage
+  });
+  const stream = await client.execute({
+    modelId: 'gm',
+    messages: [{ role: 'user', content: 'Draw a cat' }],
+    language: 'en'
+  });
+  const images = [];
+  const shown = [];
+  for await (const chunk of stream) {
+    shown.push(chunk.content.join(''));
+    if (chunk.images?.length) images.push(...chunk.images);
+  }
+  assert.deepEqual(images, [], 'the image never reached the consumer');
+  assert.equal(shown.join(''), 'Not allowed here.');
+  assert.deepEqual(stream.result().images, []);
+  assert.deepEqual(events[0].results[0].kinds, { unreadable: 1 });
+});
+
+test('an answer with an image passes and is recorded when the guardrail says record', async () => {
+  const { client, events } = setup({
+    guardrails: [guardrail({ stages: ['output'], action: 'observe', nonTextAnswers: 'record' })],
+    events: geminiWithImage
+  });
+  const stream = await client.execute({
+    modelId: 'gm',
+    messages: [{ role: 'user', content: 'Draw a cat' }],
+    language: 'en'
+  });
+  const images = [];
+  for await (const chunk of stream) if (chunk.images?.length) images.push(...chunk.images);
+  assert.equal(images.length, 1);
+  assert.equal(events[0].results[0].action, 'observe');
+  assert.deepEqual(events[0].results[0].kinds, { unreadable: 1 });
+});

@@ -60,6 +60,7 @@ import { cancelSteer } from '../services/loop/steering.js';
 import { journalNotKept, sendSteer } from '../services/loop/steerMessage.js';
 import { jobRunState, readRunJob, runStateOf } from '../services/run/runState.js';
 import { authorizeChat } from '../services/chat/chatAccess.js';
+import { auditAdminRead } from '../services/run/adminReadAudit.js';
 import { createRunSteerLimiter } from '../middleware/rateLimiting.js';
 import { logAudit } from '../services/AuditLogService.js';
 import { RUN_LOG_EVENTS } from '../../shared/runEvents.js';
@@ -1470,6 +1471,9 @@ export default function registerRunRoutes(app, deps = {}) {
     // A tool approval's arguments are the requester's: anyone else (an
     // admin, an approver group) sees secret-looking values redacted (#2945).
     const items = visible.map(i => (ownedByCaller(i) ? i : redactInteractionForViewer(i)));
+    if (admin && visible.some(i => !ownedByCaller(i) && !namesMyGroup(i))) {
+      await auditAdminRead({ user: req.user, resource: 'interaction', resourceId: 'pending' });
+    }
     if (req.query.role !== 'approver') {
       res.json({ items });
       return;

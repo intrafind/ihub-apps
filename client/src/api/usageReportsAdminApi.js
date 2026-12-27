@@ -21,7 +21,7 @@ function query(params = {}) {
 export const fetchUsageSummary = async params =>
   (await makeAdminApiCall(`/admin/usage/summary?${query(params)}`)).data;
 
-/** Rows per `dimension` (user|group|app|model|provider|surface) with per-model sub-rows. */
+/** Rows per `dimension` (user|group|app|model|provider|surface|agent) with per-model sub-rows. */
 export const fetchUsageBreakdown = async params =>
   (await makeAdminApiCall(`/admin/usage/breakdown?${query(params)}`)).data;
 

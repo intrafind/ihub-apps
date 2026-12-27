@@ -80,9 +80,9 @@ export default function AgentsPage() {
           </h3>
           <p className="mt-1 text-sm text-fg-tertiary line-clamp-2 break-words">{agent.goal}</p>
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-tertiary">
-            {agent.access === 'use' && (
+            {agent.access === 'use' && agent.owner?.name && (
               <>
-                <span>{t('agents.sharing.sharedBy', { name: agent.owner?.name })}</span>
+                <span>{t('agents.sharing.sharedBy', { name: agent.owner.name })}</span>
                 <span aria-hidden="true">·</span>
               </>
             )}
@@ -126,7 +126,16 @@ export default function AgentsPage() {
               </>
             )}
           </p>
-          {agent.suspended && (
+          {agent.paused && (
+            <p
+              className="mt-2 inline-flex items-center gap-1 rounded-full bg-warning-subtle text-warning px-2 py-0.5 text-xs font-medium"
+              data-testid="agent-paused-badge"
+            >
+              <Icon name="pause" size="xs" />
+              {t('agents.paused.badge')}
+            </p>
+          )}
+          {agent.suspended && !agent.paused && (
             <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-subtle text-fg-tertiary px-2 py-0.5 text-xs font-medium">
               <Icon name="pause" size="xs" />
               {t('agents.sharing.suspendedShort')}

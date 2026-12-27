@@ -39,6 +39,12 @@ export const KIND_OUTPUTS = Object.freeze({
   'write-result': ['artifact']
 });
 
+/** The outputs of one step: a text to approve also gives the text as approved. */
+function outputFieldsOf(step) {
+  const outputs = KIND_OUTPUTS[step.kind] || [];
+  return step.kind === 'ask-person' && step.answer === 'review' ? [...outputs, 'text'] : outputs;
+}
+
 const STEP_REFERENCE = /^steps\.([A-Za-z_][A-Za-z0-9_-]*)\.output(?:\.|$)/;
 
 /** What a step inside a repeating For each reads of the round before. */
@@ -55,6 +61,7 @@ const PROSE_FIELDS = new Set([
   'system',
   'template',
   'question',
+  'draft',
   'criteria'
 ]);
 
@@ -659,7 +666,7 @@ export function referencesFor(workflow, id) {
 function outputsOf(steps, root = 'steps') {
   const kind = root === 'previous' ? 'previous' : 'step';
   return steps.flatMap(step =>
-    (KIND_OUTPUTS[step.kind] || []).map(field => ({
+    outputFieldsOf(step).map(field => ({
       ref: `${root}.${step.id}.output.${field}`,
       kind,
       stepId: step.id
@@ -715,7 +722,12 @@ function isEmptyValue(value) {
  */
 export function missingFieldsOf(step) {
   const inProject = step?.kind === 'find-documents' && step.source === 'project';
-  const fields = [...(REQUIRED_FIELDS[step?.kind] || []), ...(inProject ? ['project'] : [])];
+  const toApprove = step?.kind === 'ask-person' && step.answer === 'review';
+  const fields = [
+    ...(REQUIRED_FIELDS[step?.kind] || []),
+    ...(inProject ? ['project'] : []),
+    ...(toApprove ? ['draft'] : [])
+  ];
   const missing = fields.filter(
     field =>
       isEmptyValue(step[field]) &&

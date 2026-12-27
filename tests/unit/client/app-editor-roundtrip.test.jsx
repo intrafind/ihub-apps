@@ -201,6 +201,12 @@ const everyFieldApp = {
     allowFullscreen: false,
     sandbox: ['allow-scripts']
   },
+  redactionConfig: {
+    engines: ['patterns'],
+    outputs: ['blackOut'],
+    maxFileSizeMB: 10,
+    retentionHours: 4
+  },
   translationConfig: {
     targetLanguages: ['de', 'en'],
     formats: ['pptx'],
@@ -384,8 +390,8 @@ const germanOnlyApp = {
 
 describe('app editor round trip, pure level', () => {
   describe('the fixtures', () => {
-    test('the shipped apps are the 28 files of server/defaults/apps', () => {
-      expect(shippedApps).toHaveLength(28);
+    test('the shipped apps are the 29 files of server/defaults/apps', () => {
+      expect(shippedApps).toHaveLength(29);
     });
 
     test('the app with every field sets every key of the app schema, and the schema accepts it', () => {

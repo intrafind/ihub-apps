@@ -20,10 +20,14 @@
  * recorded, so the run fails with an actionable reason instead of reading as
  * a success whose answer apologises.
  *
+ * **Changes.** The first call that may change something is reported before it
+ * runs, so a run that may have changed data never starts again by itself.
+ *
  * @module services/scheduler/tasks/runSeams
  */
 import { SSE_V2_EVENTS } from '../../../../shared/runEvents.js';
 import { approvalSeam } from '../../loop/seams/approvalSeam.js';
+import { mayChangeSomething } from './modelWait.js';
 import { resolveToolApproval, toolNeedsApproval } from '../../../utils/toolApproval.js';
 
 /** Tool error codes that mean "sign in to the integration again". */
@@ -84,14 +88,18 @@ export function integrationIssueOf(toolId, raw) {
  *
  * @param {Object} options
  * @param {Set<string>} options.allowedTools - Tools this run may call without asking.
+ * @param {Set<string>} [options.approvedTools] - Those of them the owner approved when this run
+ *   asked, not beforehand for the task.
  * @param {(info: Object, ctx: Object) => Promise<Object>} options.raiseApproval - Raise the
  *   approval interaction; returns it.
  * @returns {Object} the seam (register it before every other preTool seam)
  */
-export function scheduledApprovalSeam({ allowedTools, raiseApproval }) {
+export function scheduledApprovalSeam({ allowedTools, approvedTools = new Set(), raiseApproval }) {
   return approvalSeam({
     resolvePolicy: toolDef => resolveToolApproval(toolDef, null, null),
     isGranted: info => allowedTools.has(String(info.toolId || info.toolDef?.id)),
+    grantedAs: info =>
+      approvedTools.has(String(info.toolId || info.toolDef?.id)) ? 'approved' : 'without_asking',
     raise: (info, ctx) => raiseApproval(info, ctx),
     pendingMessage: interaction => ({
       status: 'awaiting_approval',
@@ -118,16 +126,35 @@ export function scheduledApprovalSeam({ allowedTools, raiseApproval }) {
  *
  * @param {Object} options
  * @param {Set<string>} options.allowedTools - Tools this run may call without asking.
+ * @param {Set<string>} [options.approvedTools] - Those of them the owner approved when this run
+ *   asked, not beforehand for the task.
  * @param {(info: Object, ctx: Object) => Promise<Object>} options.raiseApproval - Raise the
  *   approval interaction; returns it.
  * @param {(issue: Object) => void} [options.onIntegrationIssue]
+ * @param {() => Promise<void>} [options.onMayChange] - Awaited once, before the first call that
+ *   may change something
  * @returns {{approvalGate: Object, seams: Object[]}} the approval gate (handed to
  *   `ChatService.runTurn` as `approvalGate`, so it runs first) and the other seams
  */
-export function scheduledRunSeams({ allowedTools, raiseApproval, onIntegrationIssue }) {
+export function scheduledRunSeams({
+  allowedTools,
+  approvedTools,
+  raiseApproval,
+  onIntegrationIssue,
+  onMayChange
+}) {
+  let changing = null;
   return {
-    approvalGate: scheduledApprovalSeam({ allowedTools, raiseApproval }),
+    approvalGate: scheduledApprovalSeam({ allowedTools, approvedTools, raiseApproval }),
     seams: [
+      {
+        name: 'scheduled-run-changes',
+        async preTool(_ctx, info) {
+          if (!onMayChange) return;
+          if (!changing && (await mayChangeSomething(info.toolDef))) changing = onMayChange();
+          await changing;
+        }
+      },
       {
         name: 'scheduled-run-integrations',
         async postTool(ctx, info, outcome) {

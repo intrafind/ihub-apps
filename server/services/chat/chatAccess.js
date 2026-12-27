@@ -27,12 +27,17 @@
  * ledger, with no audit entry anywhere. Callers now declare their intent and
  * a write by a non-owner is refused like any other.
  *
+ * **An admin's read leaves an audit entry** (`run/adminReadAudit.js`) when it rests on
+ * the bypass alone, written here so that no route can forget it. A caller that only
+ * asks, and hands out nothing of the chat, says `audit: false`.
+ *
  * @module services/chat/chatAccess
  */
 import { isAnonymousUser } from '../loop/runIdentity.js';
 import { isAdmin } from '../../utils/authorization.js';
 import { resolveChatOwner } from './chatOwner.js';
 import { getChatRepository, isPersistableChatId } from './ChatRepository.js';
+import { auditAdminRead } from '../run/adminReadAudit.js';
 
 /**
  * Whether `user` may use the user project a chat lives in. Loaded lazily: the
@@ -66,6 +71,18 @@ async function isProjectMember(projectId, user) {
   } catch {
     return false;
   }
+}
+
+/** Whether `user` reads `chat` as a member of the user project it lives in. */
+async function isReadableInProject(chat, user) {
+  return (
+    chat.temporary !== true &&
+    // The chat of someone who took the project from the catalog is theirs alone,
+    // inside the project or not: the members never read it.
+    chat.projectPrivate !== true &&
+    Boolean(chat.projectId) &&
+    (await isProjectMember(chat.projectId, user))
+  );
 }
 
 /**
@@ -112,6 +129,8 @@ async function isGrantedIdentityChat(chat, user) {
  * @param {'read'|'write'} [options.intent='read'] - What the caller is about to
  *   do. The admin bypass applies to `read` only; an admin acting on a chat
  *   they do not own is refused a `write` exactly as any other non-owner is.
+ * @param {boolean} [options.audit=true] - `false` for a caller that hands out nothing of
+ *   the chat (another check, a status): an admin's read then leaves no audit entry.
  * @returns {Promise<{ok: true, chat: Object|null, viaAdmin?: boolean, viaProject?: boolean,
  *   viaAgentAccess?: boolean}|{ok: false, status: 404}>}
  *   `chat` is null when nothing is stored for this id — storage is down, the
@@ -122,7 +141,7 @@ async function isGrantedIdentityChat(chat, user) {
 export async function authorizeChat(
   chatId,
   user,
-  { repository = getChatRepository(), intent = 'read' } = {}
+  { repository = getChatRepository(), intent = 'read', audit = true } = {}
 ) {
   // An id the store cannot key (a headless `agent:<runId>:<hex>` chat) has no
   // stored document by construction, so there is nothing to own.
@@ -147,22 +166,24 @@ export async function authorizeChat(
   }
   // An admin who is not the owner may read, never write — a write gets the
   // same 404 as anyone else.
-  if (isAdmin(user) && intent === 'read') return { ok: true, chat, viaAdmin: true };
+  if (isAdmin(user) && intent === 'read') {
+    if (audit) {
+      await auditAdminRead({
+        user,
+        resource: 'chat',
+        resourceId: chatId,
+        alsoAllowed: () => isReadableInProject(chat, user)
+      });
+    }
+    return { ok: true, chat, viaAdmin: true };
+  }
   // A chat inside a project is readable by the project's members (#1036,
   // spec 1 §6.4): the project page lists them, and a member opens another's
   // chat read-only. Never a write, and never the live stream: `viaProject`
   // lets the stream routes keep the member at the transcript.
   // A temporary chat is nobody's but its owner's, inside a project or not, and so
   // is a private chat (`projectPrivate`) of someone who took the project from the catalog.
-  if (
-    intent === 'read' &&
-    chat.temporary !== true &&
-    // The chat of someone who took the project from the catalog is theirs alone,
-    // inside the project or not: the members never read it.
-    chat.projectPrivate !== true &&
-    chat.projectId &&
-    (await isProjectMember(chat.projectId, user))
-  ) {
+  if (intent === 'read' && (await isReadableInProject(chat, user))) {
     return { ok: true, chat, viaProject: true };
   }
   return { ok: false, status: 404 };

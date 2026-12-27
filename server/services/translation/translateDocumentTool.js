@@ -14,8 +14,10 @@ import {
   isActiveTranslation,
   isOpenFinding,
   PART_NAMES,
+  headingOf,
   TRANSLATION_FORMATS
 } from '../../../shared/documentTranslation/translation.js';
+import { plainText } from '../../../shared/documentTranslation/markers.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { toolFailure } from '../documents/documentToolHelpers.js';
 import { chatFileToEdit } from '../documents/editableSource.js';
@@ -27,6 +29,8 @@ import { isAnonymousUser } from '../loop/runIdentity.js';
 import { getTranslationService } from './TranslationService.js';
 
 const POLL_MS = 1000;
+/** Not a number of texts that stay, but something the user should know. */
+const NOTES = new Set(['contents', 'comparedTexts']);
 /** Open places told to the model; the rest is a number. */
 const MAX_PLACES = 10;
 
@@ -89,13 +93,28 @@ async function waitForEnd(service, { user, chatId, id, signal, pollMs }) {
   }
 }
 
-/** Where somebody should look, for the model to name it: `{ slide: 3, reasons }`. */
-async function placesToCheck(service, user, { id, format }) {
+/**
+ * Where somebody should look, for the model to name it: `{ slide: 3, reasons }`,
+ * `{ section: 'Costs', … }`, `{ sheet: 'Costs', cell: 'B3', … }`.
+ */
+async function placesToCheck(service, user, { id, format, partNames }) {
   const open = await service.segments(user, id, { open: true });
-  return open.slice(0, MAX_PLACES).map(({ part, findings }) => ({
-    [PART_NAMES[format]]: part,
-    reasons: findings.map(({ code }) => code).filter(isOpenFinding)
-  }));
+  // Nobody counts the sections of a text, so they go by their heading.
+  const texts = format === 'docx' ? await service.segments(user, id) : [];
+  const nameOf = part => {
+    if (partNames) return partNames[part - 1];
+    const heading = headingOf(texts, part);
+    return heading ? plainText(heading.text) : part;
+  };
+  return open.slice(0, MAX_PLACES).map(({ part, cell: firstCell, findings }) => {
+    const cell = findings.find(finding => finding.cell)?.cell || firstCell;
+    return {
+      // `Summary!B3` is on another sheet than the first cell with the text.
+      ...(cell?.includes('!') ? {} : { [PART_NAMES[format]]: nameOf(part) }),
+      ...(cell ? { cell } : {}),
+      reasons: findings.map(({ code }) => code).filter(isOpenFinding)
+    };
+  });
 }
 
 /**
@@ -154,7 +173,7 @@ export async function runTranslateDocument(
       mimeType: TRANSLATION_FORMATS[result.format],
       name: result.name
     });
-    const { counts, parts, format } = await service.get(user, translation.id);
+    const { counts, parts, format, partNames } = await service.get(user, translation.id);
     return {
       success: true,
       file: held,
@@ -162,15 +181,27 @@ export async function runTranslateDocument(
       [`${PART_NAMES[format]}s`]: parts,
       textsToCheck: counts.open,
       ...(counts.open
-        ? { places: await placesToCheck(service, user, { id: translation.id, format }) }
+        ? { places: await placesToCheck(service, user, { id: translation.id, format, partNames }) }
         : {}),
       notTranslated: Object.fromEntries(
-        Object.entries(ended.leftOut).filter(([, count]) => count > 0)
+        Object.entries(ended.leftOut).filter(([name, count]) => count > 0 && !NOTES.has(name))
       ),
       message: `Translated "${file.name}" and created "${held.name}". The user sees a download card for it in the chat; do not add a link. ${
         counts.open
           ? `Texts that need a look: ${counts.open}. Name the ${PART_NAMES[format]}s and why.`
           : 'Nothing was found that needs a look.'
+      }${
+        ended.leftOut.contents
+          ? ' Tell the user: Word asks to update the fields when the file is opened; "Yes" brings the page numbers of the table of contents up to date.'
+          : ''
+      }${
+        ended.leftOut.comparedTexts
+          ? ' Tell the user: formulas in this file compare texts. The texts in them were translated together with the cells; compare the results of the formulas with the original before using them.'
+          : ''
+      }${
+        format === 'pdf'
+          ? ' Tell the user: a translated PDF looks similar, not the same; it is for reading. With the Word or PowerPoint file it was made from, the result is better.'
+          : ''
       }`
     };
   } catch (error) {

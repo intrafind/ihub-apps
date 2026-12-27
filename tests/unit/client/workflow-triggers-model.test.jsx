@@ -5,13 +5,16 @@
  * The "When it runs" model: a schedule preset is a cron pattern and back, a
  * new trigger gets a free id, and a save sends only what an editor may set.
  */
+import { mailInput } from '../../../server/services/workflow/triggers/mailInput.js';
 import {
+  MAIL_INPUTS,
   absoluteUrl,
   cronOf,
   newTrigger,
   newTriggerId,
   presetOf,
-  triggersToSave
+  triggersToSave,
+  withMailInputs
 } from '../../../client/src/features/workflows/editor/triggers/triggerModel';
 
 describe('cronOf and presetOf', () => {
@@ -91,5 +94,31 @@ describe('absoluteUrl', () => {
     expect(absoluteUrl('https://other.example/api/x', 'https://ihub.example')).toBe(
       'https://other.example/api/x'
     );
+  });
+});
+
+describe('withMailInputs', () => {
+  const steps = [
+    { id: 'start', kind: 'start', inputs: { mailText: { type: 'text', required: true } } },
+    { id: 'reply', kind: 'agent' }
+  ];
+  const mail = { id: 'mail', type: 'mail' };
+
+  it('adds the inputs a mail fills when a mail trigger is added', () => {
+    const next = withMailInputs({ steps }, [], [mail]);
+    expect(Object.keys(next.steps[0].inputs).sort()).toEqual(Object.keys(MAIL_INPUTS).sort());
+    expect(next.steps[0].inputs.mailText).toEqual({ type: 'text', required: true });
+    expect(next.steps[1]).toBe(steps[1]);
+  });
+
+  it('leaves the steps alone on any other change', () => {
+    const workflow = { steps };
+    expect(withMailInputs(workflow, [mail], [{ ...mail, mailbox: 'me' }])).toBe(workflow);
+    expect(withMailInputs(workflow, [mail], [])).toBe(workflow);
+    expect(withMailInputs(workflow, [], [{ id: 's', type: 'schedule' }])).toBe(workflow);
+  });
+
+  it('names the inputs as the server fills them', () => {
+    expect(Object.keys(MAIL_INPUTS).sort()).toEqual(Object.keys(mailInput({})).sort());
   });
 });

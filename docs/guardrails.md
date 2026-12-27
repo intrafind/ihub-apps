@@ -15,7 +15,7 @@ iHub ships two guardrails:
 | Guardrail | Starts | What it does |
 | --- | --- | --- |
 | **Secrets of this installation** | On in new installations, off after an update | Blocks a message or an answer that contains an API key, password or signing secret of this iHub installation |
-| **Personal data** | Off | Observes e-mail addresses, phone numbers, IBANs, credit card numbers and German tax IDs |
+| **Personal data** | Off | Observes e-mail addresses, phone numbers, IBANs, credit card numbers and German personal numbers, IP and MAC addresses (see [Built-in patterns](#built-in-patterns)) |
 
 You manage them under **Admin → Platform → Guardrails**. A change applies to the next model call;
 no restart is needed. The guardrails are kept in `contents/config/guardrails.json`.
@@ -56,10 +56,48 @@ guardrail that was measured, and the confirmation of a switch to warn or block s
 | `action` | `observe`, `mask`, `warn` or `block` |
 | `restore` | Only for `mask`: put the real values back into the answer. Default `true` |
 | `nonText` | Only for `mask`: what happens to images and files that are sent as they are, which cannot be masked: `pass` (default) or `block` |
+| `nonTextAnswers` | Only for the stage `output`: what happens to images in an answer, which no detector can read: `pass` (default), `record` or `block`. See [Images in answers](#images-in-answers) |
 | `restoreFor` | Only for `mask` on `toolArguments`: tool patterns of tools outside iHub that still get the real values |
 | `unattended` | What `warn` does where nobody can answer: `observe` (default) or `block` |
 | `onError` | What happens when a check fails: `closed` refuses, `open` lets it through. Default `closed` for `block` |
 | `appliesTo` | `platform: true`, or lists of `models`, `apps` and `groups`; `tools` narrows the tool stages to some tools |
+
+### Built-in patterns
+
+Where a number has a check digit, a built-in pattern counts it only when the check digit is right.
+That keeps false alarms low: an order number that only looks like a tax ID is not reported. Numbers
+without a check digit count only after a word that names them, or by their form alone; the **Check**
+column says which.
+
+| Pattern | Finds | Check |
+| --- | --- | --- |
+| `email` | E-mail addresses | Form only |
+| `phone` | Phone numbers, not dates or version numbers | Number of digits |
+| `iban` | IBANs, with or without spaces | Length of the country, mod 97 |
+| `creditCard` | Card numbers | Luhn, and a known card start |
+| `deTaxId` | German tax IDs (Steuer-ID, 11 digits) | ISO 7064 check digit |
+| `deSocialSecurity` | German social security numbers (Rentenversicherungsnummer, such as `65 170839 J 003`) | Date of birth and the check digit of the pension insurance |
+| `deHealthInsurance` | German health insurance numbers (Krankenversichertennummer, a letter and nine digits) | Check digit |
+| `deVatId` | German VAT IDs (USt-IdNr., `DE` and nine digits) | ISO 7064 check digit |
+| `deIdCard` | Numbers of German ID cards and passports | Ten characters with the check digit of the machine-readable zone; the nine printed characters only right after a word like *Personalausweis*, *Reisepass* or *passport* |
+| `deTaxNumber` | German tax numbers (Steuernummer, such as `181/815/08155`) | Only right after a word like *Steuernummer*, *St.-Nr.* or *Finanzamt* |
+| `deLicensePlate` | German number plates (such as `M-AB 1234`) | Only right after a word like *Kennzeichen*, *Kfz* or *number plate* |
+| `deCommercialRegister` | Commercial register numbers (`HRA` or `HRB` and a number) | Form only |
+| `dePostalCode` | German postal codes | Only right after *PLZ*, *Postleitzahl* or *postal code* |
+| `ipAddress` | IPv4 and IPv6 addresses | Parts in range; not version numbers or times |
+| `macAddress` | MAC addresses of network devices | Form only |
+| `cryptoWallet` | Bitcoin addresses | Checksum of the address |
+| `providerKey` | API keys of common AI and cloud providers | Prefix and length |
+| `privateKey` | The first line of a private key | Form only |
+
+To see what a pattern looks for, select **Show the rule** under it in the guardrail. It shows the
+regular expression and what is checked beyond it. **Copy as own pattern** adds that expression as
+a pattern of the guardrail, where you can change it. The copy keeps only the expression, not the
+check digit or the word before it. The rule of API keys is too long to copy.
+
+New installations have all of them in the **Personal data** guardrail, except commercial register
+numbers and postal codes: tick those when you need them. Guardrails you made before keep their list
+of patterns. To add the new ones, open the guardrail and tick them.
 
 ## What people see
 
@@ -268,13 +306,20 @@ An entity model on this server reads the text and marks those passages.
 
 An entity model is a model of the type **Entity model (guardrails)** on **Admin → Models**, next
 to the chat models. Nobody chats with it: it appears in no model list of the chat, in no usage
-limit and in no routing. It is one of two kinds:
+limit and in no routing. It is one of three kinds:
 
 - **Model files in iHub (ONNX)**: iHub runs the model on this server. Its files are in
   `contents/data/entity-models/<model id>/`.
 - **NER service**: a service you run reads the text. Enter its address under **URL**, the model it
   serves under **Model**, and an API key if it needs one. See
   [Evaluate a Guardrail](guardrails-evaluation.md#measure-an-entity-model-or-an-ner-service).
+- **Presidio analyzer**: a [Presidio](https://github.com/data-privacy-stack/presidio) analyzer you
+  run reads the text. Enter its address under **URL** (such as `http://presidio-analyzer:3000`;
+  iHub adds `/analyze`). Under **Languages**, list the languages to ask it in, such as `de` and
+  `en`: iHub asks once per language, for the first three languages, and joins the results. Without
+  languages it asks in English.
+  The entity types start as `PERSON` for names and `LOCATION` for addresses; add more, such as
+  `ORGANIZATION`, if your analyzer finds them. iHub asks only for the types you map.
 
 Under **Entity types**, you say which of the model's types counts as which kind, for example
 `PERSON` as a name. You also set its minimum confidence and record its licence. **Test** in the
@@ -575,6 +620,21 @@ word, so a listed word is not found at the end of a longer word.
 When the model calls a tool, the arguments of the call are checked with the answer before the tool
 runs. Tool calls are sent on only after that check. A blocked finding there withdraws the answer,
 and no tool runs.
+
+### Images in answers
+
+Some models create images in their answer. A guardrail reads only the text, so it cannot check an
+image. Under **What to do → Images in answers**, choose what happens when an answer has images:
+
+- **Let them through**: the default, and how it was before.
+- **Let them through and record it in the Safety report**: the event shows the kind *Images it
+  could not read*.
+- **Refuse the answer**: the images are held until the answer ends and are never shown. The answer
+  is replaced with the guardrail's message.
+
+The setting is `nonTextAnswers` (`pass`, `record` or `block`) and exists only for guardrails that
+check answers. Choose by your company's policy: a model that only draws diagrams may be fine, while a
+model that could copy a scanned document into an image may not.
 
 ## What is recorded
 

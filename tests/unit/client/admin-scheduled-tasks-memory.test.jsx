@@ -48,6 +48,7 @@ const SETTINGS = {
   catchUpWindowHours: 24,
   maxConsecutiveFailures: 5,
   approvalTimeoutHours: 24,
+  modelWaitHours: 24,
   runRetentionDays: 30,
   maxRunChatsPerTask: 20,
   maxInstructionLength: 8000,

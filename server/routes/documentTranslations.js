@@ -108,6 +108,8 @@ function viewOf(record) {
     sourceLanguage: sourceLanguage ?? null,
     modelId: modelId ?? null,
     parts: record.parts,
+    // The names of the sheets of an Excel file.
+    ...(record.partNames ? { partNames: record.partNames } : {}),
     words: record.words,
     segments: record.segments,
     leftOut: record.leftOut,
@@ -353,6 +355,23 @@ export default function registerDocumentTranslationRoutes(
 
   /**
    * @swagger
+   * /api/services/documents/translations/{id}/sheets/{part}:
+   *   get:
+   *     summary: A sheet of an Excel file as a table
+   *     description: "Cells hold a `text`, or the `id` of a text from `segments`. Long sheets are cut."
+   *     tags: [Document translations]
+   *     parameters:
+   *       - { in: path, name: part, required: true, description: "The number of the sheet, from 1", schema: { type: integer } }
+   *     responses:
+   *       200: { description: "`{ name, columns, rows }`" }
+   *       404: { description: The file has no such sheet }
+   */
+  app.get(path('/:id/sheets/:part'), guards, async (req, res) =>
+    res.json(await service.sheet(req.user, req.params.id, Number(req.params.part)))
+  );
+
+  /**
+   * @swagger
    * /api/services/documents/translations/{id}/segments/{segmentId}:
    *   patch:
    *     summary: Change a translated text, or mark it as checked
@@ -403,7 +422,7 @@ export default function registerDocumentTranslationRoutes(
    * @swagger
    * /api/services/documents/translations/{id}/preview:
    *   get:
-   *     summary: The original or the translated file as PDF, one page per slide
+   *     summary: The original or the translated file as PDF
    *     description: Only to look at. Needs an installed PDF conversion integration.
    *     tags: [Document translations]
    *     parameters:

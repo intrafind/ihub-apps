@@ -93,7 +93,8 @@ export const MODEL_API_TYPES = Object.freeze([
   'google-transcribe',
   // Entity models for guardrails (modelType "entities").
   'onnx',
-  'ner-service'
+  'ner-service',
+  'presidio'
 ]);
 
 /**
