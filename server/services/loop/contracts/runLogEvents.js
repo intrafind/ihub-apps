@@ -111,7 +111,9 @@ export const runStartData = z.object({
       workflowId: z.string().optional(),
       profileId: z.string().optional(),
       nodeId: z.string().optional(),
-      requestId: z.string().optional()
+      requestId: z.string().optional(),
+      /** The agent the run belongs to, also for a sub-agent it started. */
+      agentId: z.string().optional()
     })
     .prefault({}),
   model: z.string().optional(),

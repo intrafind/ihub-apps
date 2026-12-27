@@ -76,6 +76,7 @@ import { getAgentRepository, isProvidedAgent } from '../services/agents/AgentRep
 import { consentRecord, consentView } from '../services/agents/consent.js';
 import { currentAgentSettings } from '../services/agents/agentSettings.js';
 import { agentCounts, agentView } from '../services/agents/agentView.js';
+import { pauseView } from '../services/agents/agentPause.js';
 import {
   AGENT_CONTENT_KEYS,
   agentContentSchema,
@@ -205,7 +206,8 @@ function viewFor(agent, permissions) {
     access: permissions.access,
     ...(permissions.suspended ? { suspended: permissions.suspended } : {}),
     canEdit: permissions.canEdit,
-    canShare: permissions.canShare
+    canShare: permissions.canShare,
+    paused: pauseView(agent)
   };
   if (permissions.isOwner) {
     body.shares = sharesView(agent);
@@ -433,7 +435,12 @@ const createChatSchema = z
  */
 async function frozenHandoff(req, sourceChatId, repository) {
   if (!isPersistableChatId(sourceChatId)) throw new ServiceError('NOT_FOUND', 'Chat not found');
-  const read = await authorizeChat(sourceChatId, req.user, { repository, intent: 'read' });
+  // Read only to tell "not found" from "not yours to hand over": nothing of it is returned.
+  const read = await authorizeChat(sourceChatId, req.user, {
+    repository,
+    intent: 'read',
+    audit: false
+  });
   if (!read.ok || !read.chat) throw new ServiceError('NOT_FOUND', 'Chat not found');
   const write = await authorizeChat(sourceChatId, req.user, { repository, intent: 'write' });
   if (!write.ok || read.chat.kind === DELEGATE_CHAT_KIND) {

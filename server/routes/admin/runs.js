@@ -51,12 +51,18 @@ import { runLimitSettings } from '../../services/run/limits.js';
 import { listPendingFollowUps } from '../../services/followups/followUpAdmin.js';
 import {
   HEALTH_DAYS,
+  SUB_AGENT_RUN_KIND,
   WORKFLOW_RUN_KIND,
+  isSubAgentSummary,
+  isWorkflowV2Summary,
   listWorkflowRunSummaries,
   workflowHealthOf,
   workflowRunItemOf,
   workflowRunStateOf
 } from '../../services/workflow/v2/runHealth.js';
+import { describeRunAgents, isIdentityOfAgent } from '../../services/agents/runAgent.js';
+import { runAgentIdOf } from '../../services/agents/runAgentRef.js';
+import { isAgentId } from '../../../shared/agentDefinition.js';
 import {
   pauseUnattended,
   readUnattendedPause,
@@ -99,6 +105,12 @@ function nameOf(value, field) {
   return value;
 }
 
+function agentIdFilterOf(value) {
+  if (value === undefined || value === '') return null;
+  if (!isAgentId(value)) throw invalid('agentId', 'is not the id of an agent');
+  return value;
+}
+
 function booleanOf(value, field) {
   if (value === undefined || value === '') return null;
   if (value !== 'true' && value !== 'false') throw invalid(field, 'must be true or false');
@@ -111,9 +123,10 @@ function booleanOf(value, field) {
  * @param {Object} query - req.query
  * `workflow` keeps only the runs of that workflow (new-engine workflow runs);
  * `failedOrStuck` only the runs that failed, need attention or show no
- * progress (`stalled`).
+ * progress (`stalled`); `agentId` only the runs of that agent.
  *
- * @returns {{kind: string|null, user: string|null, workflow: string|null, state: string|null,
+ * @returns {{kind: string|null, user: string|null, workflow: string|null, agentId: string|null,
+ *   state: string|null,
  *   needsAttention: boolean|null, failedOrStuck: boolean|null, from: number|null,
  *   to: number|null}}
  * @throws {ServiceError} `VALIDATION_FAILED`
@@ -127,6 +140,7 @@ export function listFiltersOf(query = {}) {
     kind: nameOf(query.kind, 'kind'),
     user: nameOf(query.user, 'user'),
     workflow: nameOf(query.workflow, 'workflow'),
+    agentId: agentIdFilterOf(query.agentId),
     state,
     needsAttention: booleanOf(query.needsAttention, 'needsAttention'),
     failedOrStuck: booleanOf(query.failedOrStuck, 'failedOrStuck'),
@@ -190,6 +204,9 @@ function isoOrNull(value) {
  *   takeover count);
  * - `lastActivityAt`: the run's last sign of life: the heartbeat of its
  *   process, its claim, its end, or its admission;
+ * - `agentId`: the agent the run belongs to; `actsAs` is `agent` when it acts as
+ *   that agent's own identity, not as the person who set it up. The list adds
+ *   `agentName` and `agentKind` ({@link nameAgents});
  * - `principal`: whom it runs as (`type`, `id`); `model`: the model it was
  *   admitted under, when known.
  *
@@ -210,6 +227,7 @@ export function adminRunItemOf(job, state, { entry = null, now = Date.now(), tak
     .map(value => Date.parse(value || ''))
     .filter(Number.isFinite);
   const heartbeat = Date.parse(latest?.heartbeatAt || '');
+  const agentId = agentIdOfHead(head);
   return {
     runId: job.runId,
     kind: head.kind ?? null,
@@ -239,9 +257,17 @@ export function adminRunItemOf(job, state, { entry = null, now = Date.now(), tak
     appId: recipe.appId ?? null,
     chatId: recipe.chatId ?? head.chatId ?? null,
     taskId: recipe.taskId ?? null,
+    agentId,
+    actsAs:
+      head.actsAs === 'agent' || isIdentityOfAgent(head.principalRef?.id, agentId) ? 'agent' : null,
     parentRunId: head.parentRunId ?? null,
     ...(job.integrity ? { integrity: job.integrity } : {})
   };
+}
+
+/** The agent of a job: stored on its head, or the app of a chat with an agent. */
+function agentIdOfHead(head) {
+  return runAgentIdOf({ agentId: head?.agentId, appId: head?.recipe?.appId });
 }
 
 /** Whether a job's head passes the filters that need no more than the head. */
@@ -249,6 +275,7 @@ function headMatches(job, filters) {
   const head = job.head;
   if (!head) return false;
   if (filters.kind && head.kind !== filters.kind) return false;
+  if (filters.agentId && agentIdOfHead(head) !== filters.agentId) return false;
   if (filters.user && head.principalRef?.id !== filters.user && job.ownerId !== filters.user) {
     return false;
   }
@@ -274,8 +301,10 @@ function itemMatches(item, filters) {
   return true;
 }
 
-/** Whether a new-engine workflow run's summary passes the filters it carries. */
-function workflowSummaryMatches(summary, filters) {
+/** Whether the summary of a workflow run or a sub-agent passes the filters it carries. */
+function summaryMatches(summary, filters) {
+  if (filters.kind && summary.kind !== filters.kind) return false;
+  if (filters.agentId && runAgentIdOf(summary.refs) !== filters.agentId) return false;
   if (filters.user && summary.ownerId !== filters.user) return false;
   if (filters.workflow && (summary.workflowId || summary.refs?.workflowId) !== filters.workflow) {
     return false;
@@ -286,12 +315,25 @@ function workflowSummaryMatches(summary, filters) {
   return true;
 }
 
-/** Whether the list includes the jobs of the run service, and the new-engine workflow runs. */
+/**
+ * Which parts the list has: the jobs of the run service, and after them the
+ * runs known from their summaries only (`match`): the new-engine workflow
+ * runs, and the sub-agents. A sub-agent is listed when the list asks for one
+ * agent or for sub-agents, so the runs a chat starts do not bury the others.
+ */
 function partsOf(filters) {
-  const workflowsOnly = filters.kind === WORKFLOW_RUN_KIND || filters.workflow !== null;
+  const summariesOnly =
+    filters.kind === WORKFLOW_RUN_KIND ||
+    filters.kind === SUB_AGENT_RUN_KIND ||
+    filters.workflow !== null;
+  const subAgents =
+    filters.kind === SUB_AGENT_RUN_KIND || (filters.agentId !== null && filters.kind === null);
   return {
-    jobs: !workflowsOnly,
-    workflows: filters.kind === null || filters.kind === WORKFLOW_RUN_KIND
+    jobs: !summariesOnly,
+    workflows: filters.kind === null || summariesOnly,
+    match: subAgents
+      ? summary => isWorkflowV2Summary(summary) || isSubAgentSummary(summary)
+      : isWorkflowV2Summary
   };
 }
 
@@ -324,7 +366,7 @@ async function listWorkflowRuns({ filters, limit, after, items, scanned }, { wor
     }
     looked += 1;
     last = summary.runId;
-    if (!workflowSummaryMatches(summary, filters)) continue;
+    if (!summaryMatches(summary, filters)) continue;
     const state = await workflowRunStateOf(summary);
     const item = workflowRunItemOf(summary, state, { now });
     if (itemMatches(item, filters)) items.push(item);
@@ -332,31 +374,13 @@ async function listWorkflowRuns({ filters, limit, after, items, scanned }, { wor
   return { items, nextCursor: null };
 }
 
-/**
- * One page of the admin's run list, in the order the storage lists the jobs'
- * run ids (not by time: the client sorts a page), then the runs of the new
- * workflow engine in the order of their run ids. A page holds at most
- * `limit` rows and looks at most at {@link MAX_SCAN} runs; with a narrow
- * filter it can hold fewer rows and still have a `nextCursor`.
- *
- * @param {Object} params
- * @param {Object} params.filters - {@link listFiltersOf}
- * @param {number} params.limit
- * @param {string} [params.cursor]
- * @param {Object} [deps]
- * @param {Object} [deps.store] - The job store
- * @param {Object} [deps.admission]
- * @param {() => Promise<Object[]>} [deps.workflowRuns] - The run summaries of the new
- *   workflow engine (default `listWorkflowRunSummaries`)
- * @param {number} [deps.now]
- * @returns {Promise<{items: Object[], nextCursor: string|null}>}
- */
-export async function listAdminRuns(
+/** The runs of a page, without the names of their agents: see {@link listAdminRuns}. */
+async function collectRuns(
   { filters, limit, cursor },
   {
     store = getRunExecutor()?.store ?? getJobStore(),
     admission,
-    workflowRuns = () => listWorkflowRunSummaries(),
+    workflowRuns = match => listWorkflowRunSummaries({ match }),
     now = Date.now()
   } = {}
 ) {
@@ -364,7 +388,10 @@ export async function listAdminRuns(
   const parts = partsOf(filters);
   const workflowPart = (items, scanned, after = '') =>
     parts.workflows
-      ? listWorkflowRuns({ filters, limit, after, items, scanned }, { workflowRuns, now })
+      ? listWorkflowRuns(
+          { filters, limit, after, items, scanned },
+          { workflowRuns: () => workflowRuns(parts.match), now }
+        )
       : { items, nextCursor: null };
   if (position.w !== undefined) return workflowPart([], 0, position.w);
   if (!parts.jobs) return workflowPart([], 0);
@@ -444,6 +471,47 @@ export async function listAdminRuns(
 }
 
 /**
+ * The rows with the name and the kind of their agent, read now: a renamed
+ * agent shows its new name, a deleted one has none (`agentKind: 'deleted'`).
+ */
+async function nameAgents(items, agents) {
+  const described = await describeRunAgents(
+    items.map(item => item.agentId),
+    { repository: agents }
+  );
+  return items.map(item => {
+    const agent = described.get(item.agentId);
+    return { ...item, agentName: agent?.name ?? null, agentKind: agent?.kind ?? null };
+  });
+}
+
+/**
+ * One page of the admin's run list, in the order the storage lists the jobs'
+ * run ids (not by time: the client sorts a page), then the runs of the new
+ * workflow engine in the order of their run ids. A page holds at most
+ * `limit` rows and looks at most at {@link MAX_SCAN} runs; with a narrow
+ * filter it can hold fewer rows and still have a `nextCursor`.
+ *
+ * @param {Object} params
+ * @param {Object} params.filters - {@link listFiltersOf}
+ * @param {number} params.limit
+ * @param {string} [params.cursor]
+ * @param {Object} [deps]
+ * @param {Object} [deps.store] - The job store
+ * @param {Object} [deps.admission]
+ * @param {(match: Function) => Promise<Object[]>} [deps.workflowRuns] - The run summaries of
+ *   the new workflow engine and, when asked for, of the sub-agents (default
+ *   `listWorkflowRunSummaries`)
+ * @param {number} [deps.now]
+ * @param {Object} [deps.agents] - The agent repository
+ * @returns {Promise<{items: Object[], nextCursor: string|null}>}
+ */
+export async function listAdminRuns(params, { agents, ...deps } = {}) {
+  const page = await collectRuns(params, deps);
+  return { ...page, items: await nameAgents(page.items, agents) };
+}
+
+/**
  * The record of a run an admin stops: the run's own record, or for a run that
  * has not started yet, its job.
  *
@@ -482,6 +550,124 @@ function cancelSummary(completed, stoppedSomething) {
   if (!completed) return 'Admin stop of a run failed';
   if (!stoppedSomething) return 'Admin sent a stop to a run; nothing was running';
   return 'Admin stopped a run';
+}
+
+/**
+ * Stop a run and the runs it started for an admin: the stop is recorded on the
+ * run and, whatever became of it, in the audit log.
+ *
+ * @param {Object} req - The admin's request.
+ * @param {string} runId
+ * @param {{meta: Object, ledger: boolean}} target - {@link runToStop}
+ * @param {Object} options
+ * @param {string} options.via - The route that stops it.
+ * @returns {Promise<Object>} the outcome of `cancelRunTree`
+ */
+async function stopRunAsAdmin(req, runId, target, { via }) {
+  const { meta } = target;
+  const mode = meta.identityMode || runLog.identityMode();
+  if (target.ledger) {
+    // On the run's own record, as the owner's stop is.
+    const by = await resolveActorId(req.user, { mode });
+    await runLog
+      .appendRecovered(
+        runId,
+        RUN_LOG_EVENTS.HUMAN_EVENT,
+        { kind: 'stop', by, at: new Date().toISOString() },
+        { kind: meta.kind || 'chat' }
+      )
+      .catch(error =>
+        logger.warn('An admin stop could not be recorded on the run', {
+          component: COMPONENT,
+          runId,
+          error: error.message
+        })
+      );
+  }
+  const cause = await userAbortCause('run_stop', req.user, {
+    mode,
+    admin: true,
+    via,
+    related: { runId }
+  });
+  let outcome = null;
+  try {
+    outcome = await cancelRunTree(runId, meta, cause, {
+      by: 'admin',
+      reason: 'admin_stop',
+      ledger: target.ledger
+    });
+  } finally {
+    // Every admin stop is on record, whatever became of it.
+    logAudit({
+      req,
+      action: 'update',
+      resource: 'run',
+      resourceId: runId,
+      summary: cancelSummary(Boolean(outcome), outcome?.stoppedSomething === true),
+      result: outcome?.stoppedSomething ? 'success' : 'failure',
+      details: {
+        event: 'stop',
+        runKind: meta.kind || null,
+        // Whom the run runs as, as its record names it (a pseudonym in that mode).
+        principalId: meta.principalId || null,
+        anonymous: meta.anonymous === true,
+        effect: outcome?.effect ?? null,
+        jobState: outcome?.job?.state ?? null,
+        children: outcome ? outcome.children.map(child => child.runId) : [],
+        stoppedSomething: outcome?.stoppedSomething === true
+      }
+    });
+  }
+  return outcome;
+}
+
+/** The states of a run that still works, waits or is about to. */
+const ACTIVE_STATES = new Set(['queued', 'running', 'waiting', NEEDS_ATTENTION]);
+
+/**
+ * Stop every run of an agent that has not ended, as {@link stopRunAsAdmin} stops
+ * one. A run that ends meanwhile, or cannot be stopped, does not keep the others.
+ *
+ * @param {Object} req
+ * @param {string} agentId
+ * @param {{via: string}} options
+ * @returns {Promise<{stopped: number, failed: number}>}
+ */
+export async function stopRunsOfAgent(req, agentId, { via }) {
+  const active = [];
+  let cursor;
+  do {
+    const page = await listAdminRuns({
+      filters: listFiltersOf({ agentId }),
+      limit: 200,
+      cursor
+    });
+    for (const item of page.items) {
+      if (ACTIVE_STATES.has(item.state) && !item.cancelRequested) active.push(item);
+    }
+    cursor = page.nextCursor;
+  } while (cursor);
+  // A stop takes the runs a run started with it.
+  const ids = new Set(active.map(item => item.runId));
+  const roots = active.filter(item => !ids.has(item.parentRunId));
+  let stopped = 0;
+  let failed = 0;
+  for (const { runId } of roots) {
+    try {
+      const target = await runToStop(runId, req.user);
+      const outcome = target ? await stopRunAsAdmin(req, runId, target, { via }) : null;
+      if (outcome?.stoppedSomething) stopped += 1;
+    } catch (error) {
+      failed += 1;
+      logger.warn('A run of a paused agent could not be stopped', {
+        component: COMPONENT,
+        runId,
+        error: error.message
+      });
+    }
+  }
+  return { stopped, failed };
 }
 
 function auditPause(req, summary, details) {
@@ -527,6 +713,13 @@ export default function registerAdminRunRoutes(app) {
    *       process and no claim; one that runs and showed no progress for 30 minutes is
    *       `stalled`.
    *
+   *       A run of an agent names it: `agentId`, `agentName` (read now; null for a deleted
+   *       agent) and `agentKind` (`provided`, `shared`, `private`, `deleted`). `actsAs` is
+   *       `agent` when it runs as the agent's own identity; `principal` is then the admin
+   *       who set the task up. A run created before this was recorded has no `agentId`,
+   *       except a chat with an agent. Sub-agents are listed with `kind=subagent` or with
+   *       `agentId`, never in the unfiltered list.
+   *
    *       Not listed: chat answers while `platform.runs.chatJobs` is off, and legacy
    *       workflow and agent executions (`GET /api/admin/workflows/executions`).
    *
@@ -537,7 +730,8 @@ export default function registerAdminRunRoutes(app) {
    *       - bearerAuth: []
    *       - sessionAuth: []
    *     parameters:
-   *       - { in: query, name: kind, schema: { type: string }, description: 'The run kind (`scheduled`, `chat`, `workflow`)' }
+   *       - { in: query, name: kind, schema: { type: string }, description: 'The run kind (`scheduled`, `chat`, `workflow`, `subagent`)' }
+   *       - { in: query, name: agentId, schema: { type: string }, description: Only the runs of the agent with this id }
    *       - { in: query, name: user, schema: { type: string }, description: The id of the user it runs as }
    *       - { in: query, name: workflow, schema: { type: string }, description: Only the runs of the workflow with this id }
    *       - { in: query, name: failedOrStuck, schema: { type: boolean }, description: Only runs that failed, need attention or show no progress }
@@ -762,61 +956,9 @@ export default function registerAdminRunRoutes(app) {
     assertValidId(runId, 'run');
     const target = await runToStop(runId, req.user);
     if (!target) throw new ServiceError('NOT_FOUND', 'Run not found');
-    const { meta } = target;
-    const mode = meta.identityMode || runLog.identityMode();
-    if (target.ledger) {
-      // On the run's own record, as the owner's stop is.
-      const by = await resolveActorId(req.user, { mode });
-      await runLog
-        .appendRecovered(
-          runId,
-          RUN_LOG_EVENTS.HUMAN_EVENT,
-          { kind: 'stop', by, at: new Date().toISOString() },
-          { kind: meta.kind || 'chat' }
-        )
-        .catch(error =>
-          logger.warn('An admin stop could not be recorded on the run', {
-            component: COMPONENT,
-            runId,
-            error: error.message
-          })
-        );
-    }
-    const cause = await userAbortCause('run_stop', req.user, {
-      mode,
-      admin: true,
-      via: 'POST /api/admin/runs/:runId/_cancel',
-      related: { runId }
+    const outcome = await stopRunAsAdmin(req, runId, target, {
+      via: 'POST /api/admin/runs/:runId/_cancel'
     });
-    let outcome = null;
-    try {
-      outcome = await cancelRunTree(runId, meta, cause, {
-        by: 'admin',
-        reason: 'admin_stop',
-        ledger: target.ledger
-      });
-    } finally {
-      // Every admin stop is on record, whatever became of it.
-      logAudit({
-        req,
-        action: 'update',
-        resource: 'run',
-        resourceId: runId,
-        summary: cancelSummary(Boolean(outcome), outcome?.stoppedSomething === true),
-        result: outcome?.stoppedSomething ? 'success' : 'failure',
-        details: {
-          event: 'stop',
-          runKind: meta.kind || null,
-          // Whom the run runs as, as its record names it (a pseudonym in that mode).
-          principalId: meta.principalId || null,
-          anonymous: meta.anonymous === true,
-          effect: outcome?.effect ?? null,
-          jobState: outcome?.job?.state ?? null,
-          children: outcome ? outcome.children.map(child => child.runId) : [],
-          stoppedSomething: outcome?.stoppedSomething === true
-        }
-      });
-    }
     if (!outcome.stoppedSomething) {
       throw new ServiceError('RUN_NOT_ACTIVE', 'The run and the runs it started have ended');
     }
