@@ -129,9 +129,9 @@ test('a tool outside iHub gets placeholders, and the ledger keeps what was sent'
     [toolTurn('crm__send_mail', { to: EMAIL }), textTurn('Sent.')]
   );
   assert.equal(result.status, 'completed');
-  assert.deepEqual(executed, [{ to: '[EMAIL_1]' }]);
+  assert.deepEqual(executed, [{ to: "<pii type='email' id='1'/>" }]);
   const call = events.find(event => event.type === RUN_LOG_EVENTS.TOOL_CALL);
-  assert.deepEqual(call.data.args, { to: '[EMAIL_1]' });
+  assert.deepEqual(call.data.args, { to: "<pii type='email' id='1'/>" });
   assert.equal(call.data.argsMasked, true);
   assert.ok(!JSON.stringify(call.data).includes(EMAIL));
   const notice = events.find(event => event.type === RUN_LOG_EVENTS.GUARDRAIL_NOTICE);
