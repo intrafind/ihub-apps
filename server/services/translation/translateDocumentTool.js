@@ -14,8 +14,10 @@ import {
   isActiveTranslation,
   isOpenFinding,
   PART_NAMES,
+  headingOf,
   TRANSLATION_FORMATS
 } from '../../../shared/documentTranslation/translation.js';
+import { plainText } from '../../../shared/documentTranslation/markers.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { toolFailure } from '../documents/documentToolHelpers.js';
 import { chatFileToEdit } from '../documents/editableSource.js';
@@ -89,11 +91,17 @@ async function waitForEnd(service, { user, chatId, id, signal, pollMs }) {
   }
 }
 
-/** Where somebody should look, for the model to name it: `{ slide: 3, reasons }`. */
+/** Where somebody should look, for the model to name it: `{ slide: 3, reasons }`, `{ section: 'Costs', … }`. */
 async function placesToCheck(service, user, { id, format }) {
   const open = await service.segments(user, id, { open: true });
+  // Nobody counts the sections of a text, so they go by their heading.
+  const texts = format === 'pptx' ? [] : await service.segments(user, id);
+  const nameOf = part => {
+    const heading = headingOf(texts, part);
+    return heading ? plainText(heading.text) : part;
+  };
   return open.slice(0, MAX_PLACES).map(({ part, findings }) => ({
-    [PART_NAMES[format]]: part,
+    [PART_NAMES[format]]: nameOf(part),
     reasons: findings.map(({ code }) => code).filter(isOpenFinding)
   }));
 }
@@ -165,12 +173,16 @@ export async function runTranslateDocument(
         ? { places: await placesToCheck(service, user, { id: translation.id, format }) }
         : {}),
       notTranslated: Object.fromEntries(
-        Object.entries(ended.leftOut).filter(([, count]) => count > 0)
+        Object.entries(ended.leftOut).filter(([name, count]) => count > 0 && name !== 'contents')
       ),
       message: `Translated "${file.name}" and created "${held.name}". The user sees a download card for it in the chat; do not add a link. ${
         counts.open
           ? `Texts that need a look: ${counts.open}. Name the ${PART_NAMES[format]}s and why.`
           : 'Nothing was found that needs a look.'
+      }${
+        ended.leftOut.contents
+          ? ' Tell the user: Word asks to update the fields when the file is opened; "Yes" brings the page numbers of the table of contents up to date.'
+          : ''
       }`
     };
   } catch (error) {

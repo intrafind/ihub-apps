@@ -9,6 +9,7 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestStorage } from './helpers/testStorage.js';
+import { NUMBERED_HEADINGS, buildDocx as docxFile, p } from './helpers/docxFile.js';
 import { paragraph, presentation, run, shape } from './helpers/pptxFixture.js';
 import { readPptx } from '../services/translation/engine/pptxAdapter.js';
 import { TranslationService } from '../services/translation/TranslationService.js';
@@ -20,6 +21,7 @@ import {
   executeTranslationJob,
   translationJobEnded
 } from '../services/translation/translationJob.js';
+import { MAX_TRANSLATIONS_PER_USER } from '../services/translation/translationSettings.js';
 import { sweepTranslations } from '../services/translation/translationRetention.js';
 import { runTranslateDocument } from '../services/translation/translateDocumentTool.js';
 
@@ -192,6 +194,20 @@ describe('a translation', () => {
     assert.deepEqual(await service.list(ADA), []);
   });
 
+  it('keeps the older translations when a file is refused', async () => {
+    for (let count = 0; count < MAX_TRANSLATIONS_PER_USER; count += 1) await upload();
+    const before = (await service.list(ADA)).map(({ id }) => id);
+    const strict = { ...APP, translationConfig: { maxWords: 1 } };
+    await assert.rejects(
+      service.create(ADA, { app: strict, file: { name: 'Sales.pptx', data: deck } }),
+      { code: 'TRANSLATION_TOO_MANY_WORDS' }
+    );
+    assert.deepEqual(
+      (await service.list(ADA)).map(({ id }) => id),
+      before
+    );
+  });
+
   it('offers only the languages of the app', async () => {
     const { id } = await upload();
     const app = { ...APP, translationConfig: { targetLanguages: ['fr'] } };
@@ -362,7 +378,7 @@ describe('a translation', () => {
   });
 
   describe('through the tool of a chat', () => {
-    const tool = (overrides = {}, options = {}) =>
+    const tool = (overrides = {}, options = {}, deps = {}) =>
       runTranslateDocument(
         {
           user: ADA,
@@ -373,7 +389,7 @@ describe('a translation', () => {
           ...overrides
         },
         options,
-        { service, pollMs: 5, loadFile: async () => ({ name: 'Sales.pptx', data: deck }) }
+        { service, pollMs: 5, loadFile: async () => ({ name: 'Sales.pptx', data: deck }), ...deps }
       );
     it('hands the translated file over, and does the same work once', async () => {
       const result = await tool();
@@ -407,6 +423,22 @@ describe('a translation', () => {
       assert.equal(result.textsToCheck, 1);
       assert.deepEqual(result.places, [{ slide: 1, reasons: ['numbersDiffer'] }]);
       assert.ok(!JSON.stringify(result).includes('Sales grew'));
+    });
+
+    it('names the sections of a Word file by their translated heading', async () => {
+      setUp({ translate: text => `DE ${text.replace('12', '13')}` });
+      const report = await docxFile({
+        ...NUMBERED_HEADINGS,
+        body: p('Preface') + p('Costs', '<w:pStyle w:val="Heading1"/>') + p('Up by 12 %')
+      });
+      const result = await tool(
+        {},
+        {},
+        { loadFile: async () => ({ name: 'Report.docx', data: report }) }
+      );
+      assert.equal(result.files[0].name, 'Report.de.docx');
+      assert.equal(result.sections, 2);
+      assert.deepEqual(result.places, [{ section: 'DE Costs', reasons: ['numbersDiffer'] }]);
     });
 
     it('needs a signed-in person', async () => {

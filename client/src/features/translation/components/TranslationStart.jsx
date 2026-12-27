@@ -3,7 +3,11 @@
 
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DEFAULT_MAX_FILE_SIZE_MB } from '../../../../../shared/documentTranslation/translation.js';
+import {
+  DEFAULT_FORMATS,
+  DEFAULT_MAX_FILE_SIZE_MB,
+  FORMAT_NAMES
+} from '../../../../../shared/documentTranslation/translation.js';
 import {
   fetchDocumentTranslations,
   uploadForTranslation
@@ -71,7 +75,10 @@ function DropZone({ formats, maxMB, busy, onFile }) {
         {t('documentTranslation.start.choose')}
       </label>
       <p id={hintId} className="text-sm text-fg-muted">
-        {t('documentTranslation.start.limits', { maxMB })}
+        {t('documentTranslation.start.limits', {
+          formats: formats.map(format => FORMAT_NAMES[format]).join(' · '),
+          maxMB
+        })}
       </p>
     </div>
   );
@@ -83,7 +90,7 @@ function TranslationStart({ app, onOpen }) {
   const [records, setRecords] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const { formats = ['pptx'], maxFileSizeMB = DEFAULT_MAX_FILE_SIZE_MB } =
+  const { formats = DEFAULT_FORMATS, maxFileSizeMB = DEFAULT_MAX_FILE_SIZE_MB } =
     app.translationConfig || {};
 
   useEffect(() => {

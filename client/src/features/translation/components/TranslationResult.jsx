@@ -18,6 +18,8 @@ const LEFT_OUT = [
   'charts',
   'diagrams',
   'comments',
+  'documentComments',
+  'boundTexts',
   'altTexts',
   'masterTexts'
 ];
@@ -70,6 +72,11 @@ function ResultFacts({ record }) {
           look="fact"
           title={t('documentTranslation.result.smaller', { count: findings.textSmaller })}
         />
+      )}
+      {record.leftOut?.contents > 0 && (
+        <Fact look="fact" title={t('documentTranslation.result.contents')}>
+          {t('documentTranslation.result.contentsHint')}
+        </Fact>
       )}
       {leftOut.length > 0 && (
         <Fact look="fact" title={t('documentTranslation.result.leftOut')}>
