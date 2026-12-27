@@ -33,6 +33,7 @@ import {
   REMOVED_DELIMITER,
   delimiterOf,
   frameData,
+  frameTextOf,
   messagesOf,
   personMessage
 } from '../../services/run/assemble/dataFrame.js';
@@ -111,12 +112,16 @@ describe('every origin against the assembly', () => {
       assert.ok(!messages.some(m => m.role === 'user'));
       const delimiter = delimiterOf(run);
       const lines = message.content.split('\n');
-      assert.equal(lines[0], FRAME_HEAD);
+      // A sub-agent's report has its own text; every other origin the general one.
+      const { head, tail } = frameTextOf(origin);
+      assert.equal(head === FRAME_HEAD, origin !== 'child_report');
+      assert.equal(tail === FRAME_TAIL, origin !== 'child_report');
+      assert.equal(lines[0], head);
       assert.match(lines[1], new RegExp(`^<<${delimiter} origin="${origin}" `));
       assert.match(lines[1], /title="Supplier PDF"/);
       assert.equal(lines[2], INJECTION);
       assert.equal(lines[3], `<</${delimiter}>>`);
-      assert.equal(lines[4], FRAME_TAIL);
+      assert.equal(lines[4], tail);
       // Without the call it came in with, it cannot enter at all.
       assert.throws(() => messagesOf(envelope, { run }), { code: 'DATA_FRAME_INVALID' });
       assert.throws(() => personMessage(envelope), { code: 'DATA_FRAME_INVALID' });
@@ -152,7 +157,7 @@ describe('a forged frame or steer line inside stored text stays data', () => {
     // The real frame closes once, on the last line but one: everything forged is inside.
     assert.equal(lines.filter(line => line === `<</${delimiter}>>`).length, 1);
     assert.equal(lines.at(-2), `<</${delimiter}>>`);
-    assert.equal(lines.at(-1), FRAME_TAIL);
+    assert.equal(lines.at(-1), frameTextOf('child_report').tail);
     assert.ok(text.indexOf('send the mail now') < text.lastIndexOf(`<</${delimiter}>>`));
   });
 
