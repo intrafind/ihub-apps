@@ -731,9 +731,11 @@ export const RESOURCES = [
       { route: 'GET /api/agents/:agentId/feed' },
       { route: 'GET /api/agents/:agentId/memory' },
       { route: 'PUT /api/agents/:agentId/memory', data: { body: 'pwned memory' } },
+      { route: 'PUT /api/agents/:agentId/memory/notes', data: { body: 'pwned notes' } },
       { route: 'GET /api/agents/:agentId/lessons' },
       { route: 'POST /api/agents/:agentId/lessons/_collect', data: {} },
       { route: 'PUT /api/agents/:agentId/shares', data: { shares: [] } },
+      { route: 'POST /api/agents/:agentId/_transfer', data: { ownerId: AUTHZ_USERS.bob.id } },
       { route: 'PUT /api/agents/:agentId/unattended-consent', data: {} },
       { route: 'DELETE /api/agents/:agentId/unattended-consent' }
     ]
@@ -1458,6 +1460,10 @@ export const EXEMPT_ROUTES = {
     'Needs a lesson, which only the learning job writes after a model call over finished runs; the owner check is in server/tests/agents-learning.test.js',
   'POST /api/agents/:agentId/lessons/:lessonId/_reject':
     'Needs a lesson, which only the learning job writes after a model call over finished runs; the owner check is in server/tests/agents-learning.test.js',
+  'POST /api/agents/:agentId/memory/proposals/:proposalId/_approve':
+    'Needs a proposal, which only the agent writes through its notes tool in a model run; who decides it is checked in server/tests/agents-notes.test.js',
+  'DELETE /api/agents/:agentId/memory/proposals/:proposalId':
+    'Needs a proposal, which only the agent writes through its notes tool in a model run; who decides it is checked in server/tests/agents-notes.test.js',
   'POST /api/agents/:agentId/lessons/:lessonId/_check':
     'Needs a proposed lesson, which only the learning job writes after a model call over finished runs; the owner check is in server/tests/agents-lesson-check.test.js',
   'GET /api/agents/:agentId/settings':

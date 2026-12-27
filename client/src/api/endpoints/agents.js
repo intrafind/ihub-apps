@@ -166,6 +166,43 @@ export const saveAgentMemory = (agentId, body, expectedVersion, expectedScope) =
   );
 
 /**
+ * Replace the notes the agent keeps itself (`ownNotes`): to correct or clear
+ * them. `expectedVersion` is the version of the notes the change was made against.
+ *
+ * @param {string} agentId
+ * @param {string} body
+ * @param {number} expectedVersion
+ * @returns {Promise<Object>} The memory after the change.
+ */
+export const saveAgentNotes = (agentId, body, expectedVersion) =>
+  call(() => apiClient.put(`${agentPath(agentId)}/memory/notes`, { body, expectedVersion }));
+
+/**
+ * Approve notes the agent proposed; `body` is the text as the person edited it.
+ *
+ * @param {string} agentId
+ * @param {string} proposalId
+ * @param {string} [body]
+ * @returns {Promise<Object>} The memory after the decision.
+ */
+export const approveAgentNotes = (agentId, proposalId, body) =>
+  call(() =>
+    apiClient.post(`${agentPath(agentId)}/memory/proposals/${proposalId}/_approve`, {
+      ...(typeof body === 'string' ? { body } : {})
+    })
+  );
+
+/**
+ * Reject notes the agent proposed.
+ *
+ * @param {string} agentId
+ * @param {string} proposalId
+ * @returns {Promise<void>}
+ */
+export const rejectAgentNotes = (agentId, proposalId) =>
+  call(() => apiClient.delete(`${agentPath(agentId)}/memory/proposals/${proposalId}`));
+
+/**
  * The lessons the learning job found in an agent's runs (owner only, feature
  * `agentLearning`): `{ items, learning, lastPassAt, lastOutcome }`.
  *
@@ -247,6 +284,17 @@ export const rejectAgentLesson = (agentId, lessonId) =>
   call(() =>
     apiClient.post(`${agentPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_reject`, {})
   );
+
+/**
+ * Hand an agent of one's own over to another person, who has it at once.
+ *
+ * @param {string} agentId
+ * @param {string} ownerId - A user of {@link fetchAgentShareTargets}.
+ * @returns {Promise<void>}
+ */
+export const handOverAgent = async (agentId, ownerId) => {
+  await call(() => apiClient.post(`${agentPath(agentId)}/_transfer`, { ownerId }));
+};
 
 /**
  * The users and groups the caller may share an agent with.
@@ -375,6 +423,38 @@ export const withdrawAgentConsent = async agentId => {
 };
 
 /**
+ * Give a shared agent nobody is responsible for to a new owner (administrators).
+ *
+ * @param {string} agentId
+ * @param {string} ownerId
+ * @returns {Promise<void>}
+ */
+export const transferAgentAsAdmin = async (agentId, ownerId) => {
+  await call(() => apiClient.post(`${providedPath(agentId)}/_transfer`, { ownerId }));
+};
+
+/**
+ * Make a shared agent nobody is responsible for a provided agent.
+ *
+ * @param {string} agentId
+ * @returns {Promise<void>}
+ */
+export const provideAgent = async agentId => {
+  await call(() => apiClient.post(`${providedPath(agentId)}/_provide`, {}));
+};
+
+/**
+ * Every user account (administrators), to pick one from.
+ *
+ * @returns {Promise<Array<{id: string, name: string, username: string, email: string,
+ *   active: boolean}>>}
+ */
+export const fetchUsersForAdmin = async () => {
+  const answer = await call(() => apiClient.get('/admin/auth/users'));
+  return Object.entries(answer?.users || {}).map(([id, user]) => ({ ...user, id }));
+};
+
+/**
  * One provided agent, with `counts` (`people`, `chats`, `tasks`): what a
  * delete touches.
  *
@@ -428,6 +508,22 @@ export const fetchProvidedAgentMemory = agentId =>
  */
 export const saveProvidedAgentMemory = (agentId, body, expectedVersion) =>
   call(() => apiClient.put(`${providedPath(agentId)}/memory`, { body, expectedVersion }));
+
+/** Like {@link saveAgentNotes}, for the shared memory of a provided agent (publishers). */
+export const saveProvidedAgentNotes = (agentId, body, expectedVersion) =>
+  call(() => apiClient.put(`${providedPath(agentId)}/memory/notes`, { body, expectedVersion }));
+
+/** Like {@link approveAgentNotes}, for a provided agent (publishers). */
+export const approveProvidedAgentNotes = (agentId, proposalId, body) =>
+  call(() =>
+    apiClient.post(`${providedPath(agentId)}/memory/proposals/${proposalId}/_approve`, {
+      ...(typeof body === 'string' ? { body } : {})
+    })
+  );
+
+/** Like {@link rejectAgentNotes}, for a provided agent (publishers). */
+export const rejectProvidedAgentNotes = (agentId, proposalId) =>
+  call(() => apiClient.delete(`${providedPath(agentId)}/memory/proposals/${proposalId}`));
 
 /**
  * The lessons of a provided agent (needs `publishAgents`, feature `agentLearning`):

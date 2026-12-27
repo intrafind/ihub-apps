@@ -27,9 +27,13 @@ const mockApi = {
   fetchAgentFeed: jest.fn(),
   fetchAgentMemory: jest.fn(),
   saveAgentMemory: jest.fn(),
+  saveAgentNotes: jest.fn(),
+  approveAgentNotes: jest.fn(),
+  rejectAgentNotes: jest.fn(),
   fetchModels: jest.fn(),
   fetchAgentShareTargets: jest.fn(),
-  updateAgentShares: jest.fn()
+  updateAgentShares: jest.fn(),
+  handOverAgent: jest.fn()
 };
 let mockUser = { id: 'u1', isAdmin: false };
 jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
@@ -40,6 +44,7 @@ jest.mock('../../../client/src/api', () => {
   for (const name of [
     'fetchAgents',
     'fetchAgent',
+    'handOverAgent',
     'createAgent',
     'updateAgent',
     'deleteAgent',
@@ -47,6 +52,9 @@ jest.mock('../../../client/src/api', () => {
     'fetchAgentFeed',
     'fetchAgentMemory',
     'saveAgentMemory',
+    'saveAgentNotes',
+    'approveAgentNotes',
+    'rejectAgentNotes',
     'fetchModels',
     'fetchAgentShareTargets',
     'updateAgentShares'
@@ -312,6 +320,85 @@ describe('AgentEditorPage', () => {
     expect(shared).toHaveTextContent('Only the people who manage the agent change it.');
     expect(screen.queryByRole('textbox', { name: 'Memory' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save memory' })).toBeNull();
+  });
+
+  it('lets the owner switch on notes the agent keeps itself', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+    mockApi.updateAgent.mockResolvedValue({ ...AGENT, version: 4, ownNotes: true });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    const notes = screen.getByRole('switch', { name: 'Agent keeps its own notes' });
+    expect(notes).not.toBeChecked();
+    fireEvent.click(notes);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+    expect(mockApi.updateAgent.mock.calls[0][1].ownNotes).toBe(true);
+  });
+
+  it("shows the agent's notes beside the owner's memory, and approves an edited proposal", async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT, ownNotes: true });
+    const memory = {
+      body: 'Reports use the house template.',
+      version: 2,
+      scope: 'personal',
+      editable: true,
+      notes: { body: '- Sent the March report.', version: 3, updatedAt: null },
+      proposals: [
+        {
+          id: 'prp_0123456789abcdef',
+          body: '- The tender closes on 30 May.',
+          reason: 'untrusted',
+          proposedAt: '2026-12-20T10:00:00.000Z',
+          chatId: 'chat-1',
+          by: { id: 'u1', name: 'Ada' }
+        }
+      ]
+    };
+    mockApi.fetchAgentMemory.mockResolvedValue(memory);
+    mockApi.approveAgentNotes.mockResolvedValue({
+      ...memory,
+      notes: { body: '- The tender closes on 31 May.', version: 4, updatedAt: null },
+      proposals: []
+    });
+    await renderAt(`/agents/${AGENT_ID}?tab=memory`);
+    const notes = screen.getByTestId('agent-notes');
+    expect(within(notes).getByRole('textbox', { name: 'Agent’s notes' })).toHaveValue(
+      '- Sent the March report.'
+    );
+    const proposal = within(notes).getByTestId('agent-notes-proposal');
+    expect(proposal).toHaveTextContent('Proposed in a chat that read content from outside.');
+    const text = within(proposal).getByRole('textbox', { name: 'Proposed notes' });
+    fireEvent.change(text, { target: { value: '- The tender closes on 31 May.' } });
+    await act(async () =>
+      fireEvent.click(within(proposal).getByRole('button', { name: 'Approve' }))
+    );
+    expect(mockApi.approveAgentNotes).toHaveBeenCalledWith(
+      AGENT_ID,
+      'prp_0123456789abcdef',
+      '- The tender closes on 31 May.'
+    );
+    expect(within(screen.getByTestId('agent-notes')).getByRole('textbox')).toHaveValue(
+      '- The tender closes on 31 May.'
+    );
+    expect(screen.queryByTestId('agent-notes-proposal')).toBeNull();
+  });
+
+  it("shows the agent's newer notes when a save of the notes meets a conflict", async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT, ownNotes: true });
+    const base = { body: '', version: 1, scope: 'personal', editable: true, proposals: [] };
+    mockApi.fetchAgentMemory
+      .mockResolvedValueOnce({ ...base, notes: { body: '- Old.', version: 1, updatedAt: null } })
+      .mockResolvedValueOnce({ ...base, notes: { body: '- Newer.', version: 2, updatedAt: null } });
+    mockApi.saveAgentNotes.mockRejectedValue(
+      Object.assign(new Error('conflict'), { code: 'VERSION_CONFLICT' })
+    );
+    await renderAt(`/agents/${AGENT_ID}?tab=memory`);
+    const box = within(screen.getByTestId('agent-notes')).getByRole('textbox');
+    fireEvent.change(box, { target: { value: '- Mine.' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save notes' })));
+    expect(mockApi.saveAgentNotes).toHaveBeenCalledWith(AGENT_ID, '- Mine.', 1);
+    expect(within(screen.getByTestId('agent-notes')).getByRole('textbox')).toHaveValue('- Newer.');
+    expect(screen.getByTestId('agent-notes')).toHaveTextContent(
+      'The agent changed its notes in the meantime.'
+    );
   });
 
   it('switches the search in earlier chats off, and is on for an agent saved without it', async () => {
@@ -948,6 +1035,51 @@ describe('Agent sharing', () => {
     await act(async () => fireEvent.keyDown(field, { key: 'Enter' }));
     expect(screen.getByTestId('where')).toHaveTextContent(where);
     expect(screen.getByTestId('where')).not.toHaveTextContent('/chats/new');
+  });
+
+  it('says that an agent has no owner any more, and until when', async () => {
+    mockApi.fetchAgent.mockResolvedValue({
+      ...SHARED,
+      owner: { id: null, name: '' },
+      suspended: 'ownerInactive',
+      paused: {
+        pausedAt: '2026-12-02T08:00:00.000Z',
+        reason: '',
+        noOwner: true,
+        deletesAt: '2027-01-01T08:00:00.000Z'
+      }
+    });
+    await renderAt(`/agents/${SHARED.id}`);
+    const notice = screen.getByTestId('agent-paused');
+    expect(notice).toHaveTextContent('The account of its owner was deleted');
+    expect(notice).toHaveTextContent('2027');
+    expect(screen.queryByTestId('agent-shared-by')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agent-member-note')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled();
+  });
+
+  it('is handed over by its owner after a confirmation', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT, access: 'owner', canShare: true, shares: [] });
+    mockApi.fetchAgentShareTargets.mockResolvedValue({
+      users: [{ id: 'grace', name: 'Grace Hopper' }],
+      groups: []
+    });
+    mockApi.handOverAgent.mockResolvedValue(undefined);
+    mockApi.fetchAgents.mockResolvedValue({ items: [], limits: { maxAgentsPerUser: 0 } });
+    await renderAt(`/agents/${AGENT_ID}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Hand over' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search people' }), {
+      target: { value: 'Gra' }
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Grace Hopper' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hand over to Grace Hopper' }));
+    expect(screen.getByText(/You keep your chats and your memory/)).toBeInTheDocument();
+    expect(mockApi.handOverAgent).not.toHaveBeenCalled();
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Hand over to Grace Hopper' }))
+    );
+    expect(mockApi.handOverAgent).toHaveBeenCalledWith(AGENT_ID, 'grace');
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/agents$/);
   });
 
   it('lets the owner share with a group, as "Can use" only', async () => {
