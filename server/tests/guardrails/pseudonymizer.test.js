@@ -567,8 +567,8 @@ describe('unmasking', () => {
       token
         .replace(/type='([^']+)'/, (_, kind) => `type='${kind.replaceAll('_', '\\_')}'`)
         .replaceAll("'", '&quot;')
-        .replace('<', '&lt;')
-        .replace('/>', '/&gt;') + ' &lt;/pii&gt;';
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;') + ' &lt;/pii&gt;';
     assert.ok(escaped.length <= MAX_HOLD_BACK, escaped);
     const streamed = createUnmasker(masked.map);
     let again = streamed.push(`a ${escaped.slice(0, -1)}`);
