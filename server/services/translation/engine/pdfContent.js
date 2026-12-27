@@ -244,7 +244,7 @@ export function withoutTexts(bytes, gone, textAt, gonePaths = new Set()) {
     }
     rowStart ??= { text: textAt(number), lead: leadOf(bytes, instruction) };
     // `'` and `"` also go to the next line, and `"` sets the spaces.
-    if (name === "'") replace(start, end, 'T*');
+    if (name === "'") replace(start, end, ' T*');
     else if (name === '"') {
       const [word, letter] = operands.map(operand =>
         Buffer.from(bytes.subarray(operand.start, operand.end)).toString('latin1')

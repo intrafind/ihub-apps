@@ -35,6 +35,8 @@ import { roomFinder } from './pdfRoom.js';
 
 const isLink = () => false;
 const DEEPEST = 8;
+/** Drawings in drawings multiply; no real page comes near this. */
+const MOST_DRAWINGS = 10_000;
 /** Fonts of a file that are looked up among the uploaded ones. */
 const MOST_FONTS = 300;
 const name = value => PDFName.of(value);
@@ -79,28 +81,36 @@ function pageContent(page) {
 function drawingsOf(page) {
   const { context } = page.doc;
   const found = new Map();
-  const visit = (key, ref, content, resources, depth) => {
-    const { texts, paths, drawings } = outlineOf(content);
+  const outlines = new Map();
+  const pageResources = page.node.Resources();
+  const objectIn = (resources, key) =>
+    resources?.lookupMaybe(name('XObject'), PDFDict)?.get(name(key || ''));
+  const visit = (key, ref, contentOfThis, resources, depth) => {
+    if (!outlines.has(ref)) {
+      const content = contentOfThis();
+      outlines.set(ref, { content, ...outlineOf(content) });
+    }
+    const { content, texts, paths, drawings } = outlines.get(ref);
     found.set(key, { ref, content, texts, paths });
-    if (depth >= DEEPEST) return;
-    const objects = resources?.lookupMaybe(name('XObject'), PDFDict);
+    if (depth >= DEEPEST || found.size >= MOST_DRAWINGS) return;
     let at = 0;
     for (const drawing of drawings) {
-      const formRef = objects?.get(name(drawing || ''));
+      // What a form does not name itself is looked up in the page.
+      const formRef = objectIn(resources, drawing) || objectIn(pageResources, drawing);
       const form = formRef && context.lookup(formRef);
       if (!(form instanceof PDFStream) || form.dict.lookup(name('Subtype')) !== name('Form'))
         continue;
       visit(
         `${key}${at}/`,
         formRef,
-        Buffer.from(contentOf(form)),
+        () => Buffer.from(contentOf(form)),
         form.dict.lookupMaybe(name('Resources'), PDFDict) || resources,
         depth + 1
       );
       at += 1;
     }
   };
-  visit('', page.ref, pageContent(page), page.node.Resources(), 0);
+  visit('', page.ref, () => pageContent(page), pageResources, 0);
   return found;
 }
 
@@ -147,7 +157,9 @@ function partOfPage({ turn, lines }, pageBox, rotation) {
   const last = lines[lines.length - 1];
   const v0 = last.v - 0.25 * last.size;
   const [l, b, r, t] = boxOnPage(turn, [u0, v0, u1, v1]);
-  const seen = box => boxAlong([0, 3, 2, 1][(((rotation % 360) + 360) % 360) / 90] ?? 0, box);
+  // A page that is shown turned clockwise is read like text that runs the other way round.
+  const quarters = (((rotation % 360) + 360) % 360) / 90;
+  const seen = box => boxAlong(Number.isInteger(quarters) ? quarters : 0, box);
   const [left, bottom, right, top] = seen([l, b, r, t]);
   const [pageLeft, pageBottom, pageRight, pageTop] = seen(pageBox);
   const width = pageRight - pageLeft;
@@ -252,12 +264,14 @@ async function textsOf(bytes, onPage) {
     const page = pages[index];
     if (!page) return;
     const pageBox = boxOf(page);
+    const drawings = drawingsOf(page);
     if (isScan(content, pageBox)) {
       leftOut.scannedPages += 1;
+      // It stays as it is, and so does every drawing it shares with other pages.
+      onPage({ index, page, pageBox, content, drawings, found: null, texts: [] });
       return;
     }
     leftOut.pictures += content.shapes.filter(({ isPicture }) => isPicture).length;
-    const drawings = drawingsOf(page);
     const canChange = isSame(content.counts, drawings);
     // A line that cannot be moved with its words is no underline for us.
     const canMoveLines = [...drawings].every(
@@ -475,7 +489,15 @@ const linesOf = ({ lines }) =>
 function removeSignatures(doc) {
   const signed = signaturesOf(doc);
   if (!signed.length) return;
-  const isSigned = new Set(signed.map(({ field }) => field));
+  const isSigned = new Set();
+  const add = (field, depth) => {
+    if (!(field instanceof PDFDict) || depth > DEEPEST) return;
+    isSigned.add(field);
+    // The places a field is shown at can be entries of their own.
+    const kids = field.lookupMaybe(name('Kids'), PDFArray)?.asArray() || [];
+    for (const kid of kids) add(doc.context.lookup(kid), depth + 1);
+  };
+  for (const { field } of signed) add(field, 0);
   const without = list => {
     for (let at = list.size() - 1; at >= 0; at -= 1) {
       if (isSigned.has(doc.context.lookup(list.get(at)))) list.remove(at);
@@ -488,18 +510,19 @@ function removeSignatures(doc) {
 }
 
 /**
- * The texts that can go from a stream that several pages draw: only when every
- * page gets a new one in its place.
+ * How often each text of a drawing is shown in the file. It can only go when
+ * every page that draws it gets a new one in its place, so the pages that stay
+ * as they are count too.
  */
 function sharedTexts(pages) {
   const uses = new Map();
-  for (const { drawings, content } of pages) {
-    for (const { key } of content.texts) {
-      const [start, at] = splitKey(key);
+  for (const { drawings } of pages) {
+    for (const [start, { ref, texts }] of drawings) {
       if (!start) continue;
-      const { ref } = drawings.get(start);
-      const own = `${ref.tag}|${at}`;
-      uses.set(own, (uses.get(own) || 0) + 1);
+      for (let at = 0; at < texts; at += 1) {
+        const own = `${ref.tag}|${at}`;
+        uses.set(own, (uses.get(own) || 0) + 1);
+      }
     }
   }
   return uses;
@@ -523,8 +546,9 @@ export async function buildPdf(bytes, translations, { language, fonts: own = [] 
 
   // 1 · What each page sets anew.
   for (const page of pages) {
-    const roomFor = roomFinder(page.found, page.content.shapes, page.pageBox);
     page.set = [];
+    if (!page.texts.length) continue;
+    const roomFor = roomFinder(page.found, page.content.shapes, page.pageBox);
     for (const { id, part, paragraph, read } of page.texts) {
       const isShared = [...paragraph.keys].some(key => key.includes('/'));
       const text = translations.get(id) ?? (isShared ? read.source : undefined);

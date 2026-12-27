@@ -35,6 +35,11 @@ const report = () =>
     }
   ]);
 
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64'
+);
+
 describe('Reading a PDF', () => {
   it('finds lines that belong together, and says where they stand', async () => {
     const read = await readPdf(await report());
@@ -104,7 +109,11 @@ describe('Reading a PDF', () => {
     const { segments } = await readPdf(file);
     assert.equal(segments[0].source, 'A turned page');
     // The person sees it upright: wider than high.
-    assert.ok(segments[0].box[2] > segments[0].box[3]);
+    const [left, top, width, height] = segments[0].box;
+    assert.ok(width > height);
+    // 100 of 842 from the left, 300 of 595 from the top.
+    assert.ok(Math.abs(left - 0.119) < 0.01, `left ${left}`);
+    assert.ok(Math.abs(top + height - 0.504) < 0.02, `top ${top}`);
   });
 });
 
@@ -248,6 +257,83 @@ describe('Writing a PDF', () => {
     assert.ok(second.all.includes('Draft version'));
   });
 
+  it('leaves a drawing alone that a scanned page shows too', async () => {
+    const stamp = await PDFDocument.load(
+      await pdf([(page, { write }) => write('Draft version', 60, 40)])
+    );
+    const file = await pdf([
+      async (page, { doc, write }) => {
+        [doc.stamp] = await doc.embedPages([stamp.getPage(0)]);
+        page.drawPage(doc.stamp);
+        write('First page', 60, 700);
+      },
+      async (page, { doc }) => {
+        page.drawImage(await doc.embedPng(PIXEL), { x: 0, y: 0, width: 595, height: 842 });
+        page.drawPage(doc.stamp);
+      }
+    ]);
+    const { buffer, findings } = await translated(file, {
+      'Draft version': 'Entwurf',
+      'First page': 'Erste Seite'
+    });
+    const [first, second] = await textsOf(buffer);
+    assert.ok(first.all.includes('Erste Seite') && first.all.includes('Draft version'));
+    assert.ok(second.all.includes('Draft version'));
+    assert.deepEqual(
+      findings.map(({ code }) => code),
+      ['textNotSet']
+    );
+  });
+
+  /** A form with these instructions. */
+  const formOf = (doc, fonts, content) =>
+    doc.context.register(
+      doc.context.flateStream(content, {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 595, 842],
+        Resources: { Font: { F1: fonts.plain.ref } }
+      })
+    );
+
+  it('follows a form that takes its drawings from the page', async () => {
+    const file = await pdf([
+      (page, { doc, fonts }) => {
+        const inner = formOf(doc, fonts, 'BT /F1 11 Tf 60 700 Td (Inner words) Tj ET');
+        const outer = formOf(doc, fonts, 'BT /F1 11 Tf 60 600 Td (Outer words) Tj ET /In Do');
+        for (const [key, ref] of Object.entries({ In: inner, Out: outer }))
+          page.node.setXObject(PDFName.of(key), ref);
+        raw(page, '/Out Do');
+      }
+    ]);
+    const { buffer } = await translated(file, {
+      'Inner words': 'Innere Worte',
+      'Outer words': 'Äußere Worte'
+    });
+    const [page] = await textsOf(buffer);
+    for (const text of ['Innere Worte', 'Äußere Worte'])
+      assert.ok(page.all.includes(text), `${text} in ${page.all}`);
+    assert.ok(!page.all.includes('words'));
+  });
+
+  it('keeps the right edge of text that ends there', async () => {
+    const file = await pdf([
+      (page, { fonts, write }) => {
+        const right = (text, y) => write(text, 540 - fonts.plain.widthOfTextAtSize(text, 11), y);
+        right('City Library', 700);
+        right('Reading room and archive', 686);
+      }
+    ]);
+    const source = sourcesOf(await readPdf(file))[0];
+    const { buffer, findings } = await translated(file, {
+      [source]: 'In der Stadtbibliothek Lesesaal und Archiv'
+    });
+    assert.deepEqual(findings, []);
+    const [page] = await textsOf(buffer);
+    assert.ok(page.texts.every(({ x }) => x > 380 && x < 540));
+    assert.equal(new Set(page.texts.map(({ y }) => y)).size, 2);
+  });
+
   it('says which text it has no letters for, and leaves it', async () => {
     const { buffer, findings } = await translated(await report(), { Costs: 'التكاليف' });
     assert.deepEqual(
@@ -320,6 +406,26 @@ describe('Writing a PDF', () => {
     const { buffer } = await translated(file, { 'We agree.': 'Wir stimmen zu.' });
     assert.equal((await readPdf(buffer)).leftOut.signatures, 0);
   });
+
+  it('removes the places of a signature with its field', async () => {
+    const file = await pdf([(page, { write }) => write('We agree.', 60, 700)], doc => {
+      const { context, catalog } = doc;
+      const [page] = doc.getPages();
+      const field = context.nextRef();
+      const place = context.register(
+        context.obj({ Type: 'Annot', Subtype: 'Widget', Parent: field, Rect: [60, 600, 200, 640] })
+      );
+      context.assign(
+        field,
+        context.obj({ FT: 'Sig', T: PDFString.of('Signature'), Kids: [place], V: { Type: 'Sig' } })
+      );
+      page.node.set(PDFName.of('Annots'), context.obj([place]));
+      catalog.set(PDFName.of('AcroForm'), context.obj({ Fields: [field], SigFlags: 3 }));
+    });
+    const { buffer } = await translated(file, { 'We agree.': 'Wir stimmen zu.' });
+    const { leftOut } = await readPdf(buffer);
+    assert.deepEqual([leftOut.signatures, leftOut.formFields], [0, 0]);
+  });
 });
 
 /** The bytes of all streams of a file, unpacked. */
@@ -343,10 +449,6 @@ describe('Files that cannot be translated', () => {
   const refusal = code => error => error.code === code;
 
   it('refuses a scan, but leaves single scanned pages as they are', async () => {
-    const PIXEL = Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-      'base64'
-    );
     const scan = async (page, { doc }) =>
       page.drawImage(await doc.embedPng(PIXEL), { x: 0, y: 0, width: 595, height: 842 });
     await assert.rejects(readPdf(await pdf([scan])), refusal('TRANSLATION_PDF_SCANNED'));
@@ -389,6 +491,11 @@ describe('The instructions of a page', () => {
       withoutTexts(page, new Set([0]), textAt).toString('latin1'),
       'q 1 0 0 rg BT /F1 9 Tf 5 5 Td  0 -9 Td (two) Tj ET Q'
     );
+  });
+
+  it('keeps the instructions apart when a text without spaces around goes', () => {
+    const without = withoutTexts(Buffer.from("BT /F1 12 Tf(Hello)' ET"), new Set([0]), () => null);
+    assert.equal(without.toString(), 'BT /F1 12 Tf T* ET');
   });
 
   it('is not confused by a picture between the instructions or a broken end', () => {

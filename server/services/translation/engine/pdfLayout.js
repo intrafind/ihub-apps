@@ -119,9 +119,11 @@ export function layOut(paragraph, pieces, room) {
   if (isMissing || !words.length) return null;
   const stretch = stretchOf(paragraph);
   const space = widthOf(' ', styleOf(pieces[0].letter));
-  const u0 = Math.min(...before.slice(before.length > 1 ? 1 : 0).map(line => line.u0));
+  // Only text that starts at the left has a first line that is set in or out.
+  const hasIndent = before.length > 1 && align !== 'center' && align !== 'right';
+  const u0 = Math.min(...before.slice(hasIndent ? 1 : 0).map(line => line.u0));
   const u1 = Math.max(...before.map(line => line.u1));
-  const indent = before.length > 1 && align !== 'center' ? before[0].u0 - u0 : 0;
+  const indent = hasIndent ? before[0].u0 - u0 : 0;
   const top = before[0].v;
   const last = before[before.length - 1].v;
   const center = (before[0].u0 + before[0].u1) / 2;
