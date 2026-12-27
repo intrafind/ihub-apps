@@ -105,20 +105,20 @@ the assistant also checks it for unfinished text, repeated titles and long runs 
 
 **Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
 
-## Translate a whole presentation and check it (Preview)
+## Translate whole PowerPoint and Word files and check them (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Document translation** and **Agent Skills** switched on
 
-Upload a PowerPoint file and get it back in another language. The design stays: layouts, pictures, charts, tables and speaker notes.
+Upload a PowerPoint or Word file and get it back in another language. The design stays: layout, pictures, charts, tables, links and notes.
 
 ![Checking a translated slide: original, translation and the number that differs](../../assets/screenshots/releases/document-translation-check.png)
 
 - **In the new app Translate documents:** pick a language, download the file, and check and correct single texts. The app is not published until you publish it.
-- **With pictures:** connect a service that converts files to PDF, and the check shows each slide before and after.
+- **With pictures:** connect a service that converts files to PDF, and the check shows each slide or page before and after.
 - **In a chat, an agent or a workflow:** write "Translate this into German" with the file.
 
 - The texts go only to the models you configured, not to a translation service.
-- iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides that need a look.
+- iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides or sections that need a look.
 - Stop a translation and ask again later: it goes on where it stopped.
 - Agents and scheduled tasks can translate files too. Agents and personal apps now take PowerPoint and Excel files.
 - In a workflow, tick the skill under **Options → Skills it works with** of an **Agent step**. The run hands the file back as a download.
@@ -1502,3 +1502,41 @@ The inbox of a Microsoft 365 group is not supported. Use a shared mailbox instea
 ![Settings of the Outlook Mail integration with one shared mailbox](../../assets/screenshots/releases/integrations-outlook-mail.png)
 
 **Learn more:** [Outlook Mail Integration](../../outlook-mail-integration.md)
+
+## Workflows: start on new mail
+
+**For:** users · admins · **Available:** needs setup
+
+A workflow can now start by itself for each new mail in your own or a shared Outlook mailbox. The
+steps get the subject, the sender and the text, for example to classify the mail or draft an answer.
+
+- Open a workflow and select **Start on new mail** under **When it runs**. Then choose the mailbox.
+- iHub looks for new mail about every two minutes. Mail that is already there starts nothing.
+- The run uses the rights and the Microsoft sign-in of the person who set it up.
+- **Admin → Workflows → Runs by themselves** lists these workflows and lets you pause them.
+
+It needs the Outlook Mail integration.
+
+![A workflow that starts on new mail in a shared mailbox](../../assets/screenshots/releases/workflow-mail-trigger.png)
+
+**Learn more:** [Start on new mail](../../workflows.md#start-on-new-mail)
+
+## Workflows: approve or change a text before it is used
+
+**For:** users · admins · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow can now show a person a text to approve, such as a drafted mail. They can change it first.
+The next steps use the text they approved.
+
+- Add an **Ask a person** step and choose **A text to approve** under **Answer**.
+- Under **Who answers**, an admin can name groups. Their members find the text under **Activity →
+  Waiting for your answer**.
+- After **Reject**, the text is empty. Use a **Branch** step to decide what happens then.
+
+Everyone in these groups sees the question and the text.
+
+![A drafted answer in an editable field, with Approve and Reject](../../assets/screenshots/releases/workflow-text-approval.png)
+
+For mail, the marketplace has a ready-made workflow: **Answer a mailbox: sort, draft, approve, save**.
+
+**Learn more:** [A text to approve](../../workflow-steps.md#a-text-to-approve) · [The ready-made mail workflow](../../outlook-mail-integration.md#use-the-ready-made-workflow)

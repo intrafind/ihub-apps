@@ -83,6 +83,7 @@ async function translate(record, { repository, llmClient, principal, signal }) {
     progress: { done: known.size, total }
   });
   const { translations, findings } = await translateSegments(segments, {
+    format: record.format,
     targetLanguage,
     sourceLanguage,
     styleNote,

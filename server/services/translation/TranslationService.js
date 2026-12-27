@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import configCache from '../../configCache.js';
 import {
+  DEFAULT_FORMATS,
   DEFAULT_MAX_FILE_SIZE_MB,
   DEFAULT_MAX_WORDS,
   DEFAULT_TARGET_LANGUAGES,
@@ -54,7 +55,7 @@ export function translationConfigOf(app) {
   const config = app?.type === 'translation' ? app.translationConfig || {} : {};
   return {
     targetLanguages: config.targetLanguages || null,
-    formats: config.formats || ['pptx'],
+    formats: config.formats || [...DEFAULT_FORMATS],
     maxFileSizeMB: config.maxFileSizeMB || DEFAULT_MAX_FILE_SIZE_MB,
     maxWords: config.maxWords || DEFAULT_MAX_WORDS,
     styleNote: config.styleNote || ''
@@ -123,7 +124,6 @@ export class TranslationService {
     }
     // The person sees which model gets the text before anything is sent to it.
     const model = await this._modelFor(user, app.preferredModel);
-    await this._makeRoom(user);
     const document = await readDocument(format, file.data).catch(error => {
       throw asServiceError(error);
     });
@@ -140,6 +140,8 @@ export class TranslationService {
         { details: { words: document.words, maxWords: config.maxWords } }
       );
     }
+    // Only now: a file that is refused must not cost the person an older translation.
+    await this._makeRoom(user);
     const sources = new Set(document.segments.map(({ source }) => source));
     return this.repository.create(
       String(user.id),
