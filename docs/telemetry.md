@@ -417,7 +417,7 @@ A failed call carries `error.type` on the duration and the token histograms. A c
 stopped records no duration; once the answer had started, its tokens are still counted.
 
 The GenAI metrics carry `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`,
-`app.id`, `ihub.surface` (`chat`, `agent`, `workflow`, `task`, `api`, `magic`, `system`) and
+`app.id`, `ihub.surface` (`chat`, `agent`, `workflow`, `task`, `api`, `magic`, `guardrail`, `redaction`, `system`) and
 `server.address` (the host of the model endpoint, from the model config: one of two vLLM nodes
 degrading shows up). They are recorded whether or not spans are on or sampled. On these metrics
 `ihub.surface` is what [Usage reporting](usage-reporting.md) calls the surface of a model call: an
@@ -794,6 +794,15 @@ iHub product counters & gauges:
 - `ihub.guardrail_eval.detector.duration` - histogram (seconds) of the time one detector of an
   evaluation run took over the whole set, by `guardrail.detector` (`builtin`, `regex`, `wordlist`,
   `guardrail` for a whole guardrail, `entities`) and `error.type` when it failed on some texts
+- `ihub.redaction.jobs` - counter of the jobs of the redaction app ([Redact a Document](redaction.md)),
+  by `redaction.outcome` (`ready`, `failed`, `rejected`: refused at upload, `deleted`, `expired`) and
+  `redaction.format` (`text`, `pdf`, `docx`, `other`). The upload itself counts in
+  `ihub.upload.requests` with `upload.kind: redaction`
+- `ihub.redaction.duration` - histogram (seconds) of a job's stages, by `redaction.stage`
+  (`analyse`, `apply`), `redaction.format` and `error.type` (`verify_failed`: the check found a
+  redacted value in the result; `error`). The stages have the spans `redaction.analyse`,
+  `redaction.apply` and `redaction.verify`. No file name, value, user or job id is a label or an
+  attribute
 - `ihub.routing.decisions` + `ihub.routing.duration` - counter and histogram (seconds) of automatic
   model routing (`contents/config/modelRouting.json`, issue #2900). In observe mode each sent chat
   turn of an app in observe is counted once, after the turn moved on, by `routing.mode`
