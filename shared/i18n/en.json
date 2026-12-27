@@ -12637,7 +12637,7 @@
       "leftOut": "Stays as it is in the original",
       "byAi": "Translated by AI. Read it before you send it to others.",
       "again": "Translate into another language",
-      "contents": "The table of contents is translated",
+      "contents": "The page numbers of the table of contents are the old ones",
       "contentsHint": "Word asks whether to update the fields when you open the file. Choose Yes to get the new page numbers.",
       "formulas": "Formulas in this file compare texts",
       "formulasHint": "Their texts were translated together with the cells. Compare the results with the original before you use the numbers."

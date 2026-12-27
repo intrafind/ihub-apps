@@ -119,6 +119,22 @@ describe('links and fields', () => {
     assert.equal(order, 'begin,separate,Der Plan,"end",steht dort');
   });
 
+  it('translates a link that is a field in one element', async () => {
+    const link = `<w:fldSimple w:instr=" HYPERLINK &quot;https://example.org&quot; ">${r('our page')}</w:fldSimple>`;
+    const { body, segments } = await translateParagraph(para(r('See '), link), {
+      'See <g1>our page</g1>': 'Siehe <g1>unsere Seite</g1>'
+    });
+    assert.equal(segments[0].source, 'See <g1>our page</g1>');
+    assert.match(body, /<w:fldSimple w:instr=" HYPERLINK [^>]*><w:r><w:t[^>]*>unsere Seite</);
+  });
+
+  it('keeps bold Arabic words apart, which have a mark of their own', async () => {
+    const xml = para(r('مرحبا '), r('بكم', '<w:bCs/>'));
+    assert.match(sourcesOf(await translateParagraph(xml, {}))[0], /<g1>بكم<\/g1>/);
+    const latin = para(r('Hello '), r('you', '<w:bCs/>'));
+    assert.deepEqual(sourcesOf(await translateParagraph(latin, {})), ['Hello you']);
+  });
+
   it('leaves the result of other fields to Word', async () => {
     const result = await translateParagraph(
       para(r('Page '), field('PAGE', r('three')), r(' of the plan')),
@@ -204,6 +220,54 @@ describe('the parts of a document', () => {
     });
     assert.deepEqual(sourcesOf(result), ['Come in', 'Opening hours']);
     assert.deepEqual(wordsOf(result.body), ['Herein', 'Öffnungszeiten', 'Öffnungszeiten']);
+  });
+
+  it('keeps the order of equal texts in both copies', async () => {
+    const box = `<w:txbxContent>${p('Closed')}${p('Closed')}</w:txbxContent>`;
+    const both = `<w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="wps">${box}</mc:Choice><mc:Fallback>${box}</mc:Fallback></mc:AlternateContent></w:r>`;
+    const file = await docxFile({ body: para(both) });
+    const { segments } = await readDocx(file);
+    assert.equal(segments.length, 2);
+    const { buffer } = await buildDocx(
+      file,
+      new Map(segments.map(({ id }, index) => [id, ['Zu', 'Geschlossen'][index]]))
+    );
+    assert.deepEqual(wordsOf(await partOf(buffer, BODY)), [
+      'Zu',
+      'Geschlossen',
+      'Zu',
+      'Geschlossen'
+    ]);
+  });
+
+  it('names what it leaves in a header, too', async () => {
+    const pic = '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"/>';
+    const file = await docxFile({
+      body: p('Text'),
+      parts: {
+        'word/header1.xml': `<w:hdr ${NAMES}><w:p><w:r><w:drawing>${pic}</w:drawing></w:r></w:p></w:hdr>`,
+        'word/_rels/header1.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="c" Type="${R}/chart" Target="charts/chart1.xml"/></Relationships>`,
+        'word/charts/chart1.xml':
+          '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>Visitors</a:t></a:r></a:p></c:rich></c:tx></c:title></c:chart></c:chartSpace>'
+      },
+      rels: `<Relationship Id="h" Type="${R}/header" Target="header1.xml"/>`
+    });
+    const result = await translate(file, { Visitors: 'Besucher' });
+    assert.equal(result.leftOut.pictures, 1);
+    assert.deepEqual(sourcesOf(result), ['Text', 'Visitors']);
+    assert.match(await partOf(result.buffer, 'word/charts/chart1.xml'), />Besucher</);
+  });
+
+  it('asks Word for new page numbers, also when that was switched off', async () => {
+    const file = await docxFile({
+      body: para(field('TOC \\o "1-3"', r('One'))),
+      parts: {
+        'word/settings.xml': `<w:settings ${NAMES}><w:updateFields w:val="false"/></w:settings>`
+      },
+      rels: `<Relationship Id="s" Type="${R}/settings" Target="settings.xml"/>`
+    });
+    const { buffer } = await translate(file, { One: 'Eins' });
+    assert.match(await partOf(buffer, 'word/settings.xml'), /<w:updateFields w:val="true"\/>/);
   });
 
   it('translates a content control, and leaves one that gets its text from elsewhere', async () => {

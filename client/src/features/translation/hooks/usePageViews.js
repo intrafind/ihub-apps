@@ -75,6 +75,8 @@ export function usePageViews({ record, pages, texts, part, names, selectedId, on
     (!shown.isTurned && pageOf('translation')) || shown.page,
     totalOf('translation')
   );
+  const inOriginal =
+    pageOf('original') || Math.min(shown.originalPage || inTranslation, totalOf('original'));
   const viewOf = (side, page) => ({
     page,
     name: t('documentTranslation.pictures.pageOf', { number: page, total: totalOf(side) }),
@@ -89,10 +91,7 @@ export function usePageViews({ record, pages, texts, part, names, selectedId, on
   });
   return {
     views: {
-      original: viewOf(
-        'original',
-        pageOf('original') || Math.min(inTranslation, totalOf('original'))
-      ),
+      original: viewOf('original', inOriginal),
       translation: viewOf('translation', inTranslation)
     },
     pager: {
@@ -103,7 +102,8 @@ export function usePageViews({ record, pages, texts, part, names, selectedId, on
         if (first && first.part !== part) onTurn(first.part);
       }
     },
-    // A text that is on no page, such as the description of a picture, leaves the page as it is.
-    showText: text => text && setShown({ page: inTranslation, textId: text.id })
+    // A text that is on no page, such as the description of a picture, leaves both pages as they are.
+    showText: text =>
+      text && setShown({ page: inTranslation, originalPage: inOriginal, textId: text.id })
   };
 }

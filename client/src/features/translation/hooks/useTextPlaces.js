@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { findTexts } from '../utils/textPlaces';
 
 const NONE = { places: new Map(), ratios: [] };
@@ -17,8 +17,9 @@ async function readPages(document, signal) {
 }
 
 /**
- * Where the texts stand on the pages of a PDF. They are looked for when new
- * pages are there: a text that was just edited keeps its old place until then.
+ * Where the texts stand on the pages of a PDF. New pages and the texts they
+ * show arrive one after the other, so the texts are looked for again when either
+ * is new. A text that was just edited is not on the old pages: it keeps its place.
  *
  * @param {Object|null} document - Of pdf.js.
  * @param {Object[]} texts - In the order of the file.
@@ -29,27 +30,35 @@ async function readPages(document, signal) {
  */
 export function useTextPlaces(document, texts, side, isEnabled) {
   const [found, setFound] = useState(NONE);
-  const textsRef = useRef(texts);
-  useEffect(() => {
-    textsRef.current = texts;
-  });
+  const [pages, setPages] = useState(null);
 
   useEffect(() => {
     if (!isEnabled || !document) return undefined;
     const abort = new AbortController();
     readPages(document, abort.signal)
-      .then(pages => {
-        if (abort.signal.aborted) return;
-        const wanted = textsRef.current.map(text => ({ id: text.id, text: text[side] }));
-        setFound({
-          places: findTexts(pages, wanted),
-          ratios: pages.map(({ width, height }) => height / width)
-        });
+      .then(read => {
+        if (!abort.signal.aborted) setPages(read);
       })
       // Without places the pages can still be turned by hand.
       .catch(() => {});
     return () => abort.abort();
-  }, [document, side, isEnabled]);
+  }, [document, isEnabled]);
+
+  useEffect(() => {
+    if (!pages) return;
+    const places = findTexts(
+      pages,
+      texts.map(text => ({ id: text.id, text: text[side] }))
+    );
+    setFound(before => {
+      const kept = before.pages === pages ? before.places : [];
+      return {
+        pages,
+        places: new Map([...kept, ...places]),
+        ratios: pages.map(({ width, height }) => height / width)
+      };
+    });
+  }, [pages, texts, side]);
 
   return found;
 }

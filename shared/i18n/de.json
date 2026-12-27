@@ -1527,7 +1527,7 @@
       "leftOut": "Bleibt wie im Original",
       "byAi": "Von KI übersetzt. Lesen Sie den Text, bevor Sie ihn weitergeben.",
       "again": "In eine andere Sprache übersetzen",
-      "contents": "Das Inhaltsverzeichnis ist übersetzt",
+      "contents": "Im Inhaltsverzeichnis stehen noch die alten Seitenzahlen",
       "contentsHint": "Word fragt beim Öffnen, ob die Felder aktualisiert werden sollen. Wählen Sie „Ja“, um die neuen Seitenzahlen zu erhalten.",
       "formulas": "Formeln in dieser Datei vergleichen Texte",
       "formulasHint": "Ihre Texte wurden zusammen mit den Zellen übersetzt. Vergleichen Sie die Ergebnisse mit dem Original, bevor Sie die Zahlen verwenden."

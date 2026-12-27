@@ -687,12 +687,15 @@ export async function enableFieldUpdate(zip, mainPart, rels) {
   const doc = await readXmlPart(zip, partPath);
   if (!doc) return;
   const root = doc.documentElement;
-  if (firstChild(root, 'updateFields')) return;
-  const element = doc.createElementNS(NS.w, 'w:updateFields');
+  // It can be there and switched off.
+  const existing = firstChild(root, 'updateFields');
+  const element = existing || doc.createElementNS(NS.w, 'w:updateFields');
   setWAttr(element, 'val', 'true');
-  const before = childElements(root).find(child => AFTER_UPDATE_FIELDS.has(child.localName));
-  if (before) root.insertBefore(element, before);
-  else root.appendChild(element);
+  if (!existing) {
+    const before = childElements(root).find(child => AFTER_UPDATE_FIELDS.has(child.localName));
+    if (before) root.insertBefore(element, before);
+    else root.appendChild(element);
+  }
   writeXmlPart(zip, partPath, doc);
 }
 

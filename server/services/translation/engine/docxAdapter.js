@@ -30,6 +30,7 @@ import { onUploadedFile, openOfficeFile } from './openOfficeFile.js';
 import { openChart } from './pptxCharts.js';
 import { DIAGRAM_DATA, openDiagram } from './pptxDiagrams.js';
 import {
+  choicesOf,
   fallbackOf,
   isInTable,
   isInTextBox,
@@ -102,8 +103,11 @@ function writeToCopies(texts) {
   const shown = [];
   for (const text of texts) {
     if (copies.includes(text)) {
-      const original = shown.findLast(
-        ({ source, isCopied }) => source === text.source && !isCopied
+      // The same words can stand in a box twice: the first copy belongs to the first of them.
+      const choices = choicesOf(text.container);
+      const original = shown.find(
+        ({ source, isCopied, container }) =>
+          source === text.source && !isCopied && choicesOf(container) === choices
       );
       if (original) {
         original.isCopied = true;
@@ -119,6 +123,8 @@ function writeToCopies(texts) {
   }
   return shown;
 }
+
+const picturesIn = doc => descendants(doc, 'pic').filter(node => !fallbackOf(node)).length;
 
 /** The descriptions of pictures, which screen readers read out. */
 function altTextsOf(doc) {
@@ -218,7 +224,12 @@ async function openTexts(bytes) {
   // They stand somewhere in the body; the file does not say on which page.
   const besideText = [...graphics.texts, ...altTextsOf(body)];
   const saves = [() => writeXmlPart(zip, mainPart, body), ...graphics.saves];
-  const leftOut = { ...graphics.leftOut, boundTexts: inBody.bound };
+  const leftOut = {
+    ...graphics.leftOut,
+    boundTexts: inBody.bound,
+    pictures: picturesIn(body),
+    embedded: descendants(body, 'object').length
+  };
 
   const seen = new Set();
   for (const rel of rels) {
@@ -229,9 +240,14 @@ async function openTexts(bytes) {
     const doc = await readXmlPart(zip, part);
     if (!doc) continue;
     const beside = textsOfPart(doc, kind);
+    const drawn = await graphicsOf(zip, part, await readRels(zip, part));
     leftOut.boundTexts += beside.bound;
-    besideText.push(...beside.texts, ...altTextsOf(doc));
-    saves.push(() => writeXmlPart(zip, part, doc));
+    leftOut.pictures += picturesIn(doc);
+    leftOut.embedded += descendants(doc, 'object').length;
+    leftOut.charts += drawn.leftOut.charts;
+    leftOut.diagrams += drawn.leftOut.diagrams;
+    besideText.push(...beside.texts, ...drawn.texts, ...altTextsOf(doc));
+    saves.push(() => writeXmlPart(zip, part, doc), ...drawn.saves);
   }
   for (const text of besideText) text.part = sections + 1;
   texts.push(...besideText);
@@ -242,8 +258,6 @@ async function openTexts(bytes) {
   const isField = (node, name) =>
     node.localName === 'instrText' && new RegExp(`^\\s*${name}\\b`).test(node.textContent);
   Object.assign(leftOut, {
-    pictures: descendants(body, 'pic').filter(node => !fallbackOf(node)).length,
-    embedded: descendants(body, 'object').length,
     documentComments: commentsPart
       ? descendants(await readXmlPart(zip, commentsPart), 'comment').length
       : 0,

@@ -132,7 +132,6 @@ export class TranslationService {
     }
     // The person sees which model gets the text before anything is sent to it.
     const model = await this._modelFor(user, app.preferredModel);
-    await this._makeRoom(user);
     const { sheets, fonts, ...document } = await readDocument(format, file.data).catch(error => {
       throw asServiceError(error);
     });
@@ -149,6 +148,8 @@ export class TranslationService {
         { details: { words: document.words, maxWords: config.maxWords } }
       );
     }
+    // Only now: a file that is refused must not cost the person an older translation.
+    await this._makeRoom(user);
     const sources = new Set(document.segments.map(({ source }) => source));
     return this.repository.create(
       String(user.id),
