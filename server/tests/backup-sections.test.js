@@ -40,6 +40,9 @@ const FILES = {
   '.jwt-secret': 'keys',
   'data/audit-log/2026-12.jsonl': 'logs',
   'data/usage-daily/2026-12-24.json': 'logs',
+  'data/fonts/font-1.json': 'configuration',
+  'data/blobs/font-files/font-1': 'configuration',
+  'data/blobs/uploads/file-1': 'content',
   'data/chats/chat-1.json': 'content',
   'data/user-apps/app-1.json': 'content',
   'data/something-new/x.json': 'content',
@@ -117,8 +120,9 @@ describe('the sections of a backup', () => {
     }
   });
 
-  it('counts every store of the running platform as content, and the configuration as such', () => {
+  it('counts every store of the running platform but the fonts as content', () => {
     for (const namespace of Object.values(RUNTIME_NAMESPACES)) {
+      if (namespace === RUNTIME_NAMESPACES.fonts) continue;
       assert.equal(sectionOf(`data/${namespace}/x.json`), 'content', namespace);
     }
     for (const { dir } of Object.values(CONFIG_NAMESPACES)) {

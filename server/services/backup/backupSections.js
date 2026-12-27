@@ -19,6 +19,8 @@ import config from '../../config.js';
 import configCache from '../../configCache.js';
 import { getContentsPath, localUsersFile } from '../../utils/contentsPath.js';
 import { locateConfigFile } from '../../utils/configFileLocation.js';
+import { BLOB_NAMESPACES, RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
+import { BLOB_DIR } from '../../storage/providers/filesystem/FilesystemBlobStore.js';
 import { resolveFilesystemBaseDir } from '../../storage/providers/filesystem/FilesystemStorageProvider.js';
 
 /** The sections, in the order they are shown. */
@@ -51,7 +53,14 @@ const LOG_ENTRIES = new Set([
 ]);
 
 /** Entries of the data directory that belong to the installation itself. */
-const CONFIGURATION_ENTRIES = new Set(['.gitkeep', 'entity-models', 'installed-version.json']);
+const CONFIGURATION_ENTRIES = new Set([
+  '.gitkeep',
+  'entity-models',
+  'installed-version.json',
+  // The fonts an admin uploaded, with their files.
+  RUNTIME_NAMESPACES.fonts,
+  `${BLOB_DIR}/${BLOB_NAMESPACES.fontFiles}`
+]);
 
 /**
  * The top-level folders an admin writes. `agents` and `uploads` are here for a part of what
@@ -123,7 +132,9 @@ export function sectionOf(
     .filter(dir => relativePath.startsWith(`${dir}/`))
     .toSorted((a, b) => b.length - a.length)[0];
   if (dataDir) {
-    const entry = relativePath.slice(dataDir.length + 1).split('/')[0];
+    const [first, second] = relativePath.slice(dataDir.length + 1).split('/');
+    // The files of all stores are in one folder, with one folder below it per store.
+    const entry = first === BLOB_DIR ? `${first}/${second}` : first;
     if (LOG_ENTRIES.has(entry)) return 'logs';
     return CONFIGURATION_ENTRIES.has(entry) ? 'configuration' : 'content';
   }
@@ -144,7 +155,7 @@ export function sectionOf(
  */
 export function mixedFolders({ dataDirs = ['data'], usersFile = 'config/users.json' } = {}) {
   const folders = new Set(['config', 'uploads', 'agents']);
-  for (const inner of [...dataDirs.map(dir => `${dir}/x`), usersFile]) {
+  for (const inner of [...dataDirs.map(dir => `${dir}/${BLOB_DIR}/x`), usersFile]) {
     const parts = inner.split('/').slice(0, -1);
     parts.forEach((_, index) => folders.add(parts.slice(0, index + 1).join('/')));
   }

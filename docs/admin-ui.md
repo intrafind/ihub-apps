@@ -862,7 +862,7 @@ Go to **Platform → Backup & Restore** to save the platform to a ZIP file and t
 
 | Part | `include` | What it holds |
 | --- | --- | --- |
-| **Configuration** | `configuration` | Settings, groups, apps, models, prompts, workflows, skills, pages and the look of the platform |
+| **Configuration** | `configuration` | Settings, groups, apps, models, prompts, workflows, skills, pages, uploaded fonts and the look of the platform |
 | **User accounts** | `users` | Names, groups and password hashes |
 | **Keys** | `keys` | The encryption key and the sign-in keys. Another server needs them to read the stored passwords and API keys of the configuration |
 | **Usage and logs** | `logs` | Usage figures, the audit log and the history of settings changes |
