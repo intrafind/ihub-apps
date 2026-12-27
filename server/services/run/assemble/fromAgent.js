@@ -95,9 +95,30 @@ export function cutTo(text, max) {
   return value.slice(0, max - CUT_MARK.length) + CUT_MARK;
 }
 
+/**
+ * Whether a run of the chat read content from outside (a web page, a mail, a
+ * webhook body). The model wrote the chat's title, result and open items
+ * after it, so none of them may reach another chat's system prompt: a new
+ * chat starts untainted, and text planted there would act with no gate.
+ * Scheduled tasks without an agent have the same rule
+ * (`previousResultMayCarry`). The agent still gets the chat's own words, as
+ * data, through `read_chat`, which taints the run.
+ *
+ * @param {Object} entry - An entry of the agent's chat index.
+ * @returns {boolean}
+ */
+function readOutsideContent(entry) {
+  return entry?.tainted === true;
+}
+
 /** One line of the recent work of a chat. */
 function noteLine(entry) {
-  const parts = [`- ${String(entry.activityAt || '').slice(0, 10)} "${entry.title || 'Untitled'}"`];
+  const day = String(entry.activityAt || '').slice(0, 10);
+  if (readOutsideContent(entry)) {
+    const end = entry.endState ? `: ended ${entry.endState}` : '';
+    return `- ${day} a chat that read content from outside${end}. Its result is not shown here.`;
+  }
+  const parts = [`- ${day} "${entry.title || 'Untitled'}"`];
   if (entry.endState) parts.push(`ended ${entry.endState}`);
   const line = parts.join(': ');
   return entry.result ? `${line}. ${String(entry.result).replace(/\s+/g, ' ').trim()}` : line;
@@ -209,6 +230,7 @@ export function agentSystemPrompt({
 
   const openItems = [];
   for (const entry of list) {
+    if (readOutsideContent(entry)) continue;
     for (const item of entry?.openItems || []) {
       openItems.push(`- ${item} (from "${entry.title || 'Untitled'}")`);
     }

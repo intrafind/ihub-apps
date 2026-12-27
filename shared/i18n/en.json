@@ -1521,7 +1521,8 @@
         "google": "Google Gemini",
         "bedrock": "AWS Bedrock",
         "onnx": "Model files in iHub (ONNX)",
-        "ner-service": "NER service"
+        "ner-service": "NER service",
+        "presidio": "Presidio analyzer"
       },
       "linkedModels": {
         "title": "Linked models",
@@ -1925,7 +1926,8 @@
         "apiKeyLookupOrder": "Optional. When it is empty the server uses the first key it finds, in this order: this model’s key, the key of its provider, the environment variable {{modelEnv}}, the environment variable {{providerEnv}}. A local server (vLLM, LM Studio, Jan.ai, Ollama) needs no key. Keys are stored encrypted.",
         "nerServiceModel": "The model the NER service is asked for, as it serves it (for example Davlan/xlm-roberta-base-ner-hrl).",
         "nerServiceUrl": "Address of the NER service (the /pooling endpoint of the vLLM NER plugin; /pooling is added when missing). Texts go there to be read.",
-        "nerServiceApiKey": "Optional. Sent to the NER service as a bearer token. When it is empty, the environment variable {{modelEnv}} is used if it is set. Keys are stored encrypted."
+        "nerServiceApiKey": "Optional. Sent to the NER service as a bearer token. When it is empty, the environment variable {{modelEnv}} is used if it is set. Keys are stored encrypted.",
+        "presidioUrl": "Address of the Presidio analyzer you run (its /analyze endpoint; /analyze is added when missing). It is asked in the first three languages listed below, English when none is. Texts go there to be read."
       },
       "placeholders": {
         "maxOutputTokens": "Default: {{value}}",
@@ -4572,18 +4574,26 @@
           "engines": "Look for personal data with",
           "engine": {
             "patterns": "Patterns",
-            "entities": "Name search"
+            "entities": "Name search",
+            "llm": "AI search"
           },
           "engineHelp": {
             "patterns": "E-mail addresses, phone numbers, IBANs and other fixed formats, plus the word lists and patterns of your guardrails.",
-            "entities": "Names, places and organisations, with an entity model from Admin → Models. Skipped when none is installed."
+            "entities": "Names, places and organisations, with an entity model from Admin → Models. Skipped when none is installed.",
+            "llm": "A language model reads the document and names the personal data it sees, also what has no fixed format. Slower, and it uses tokens."
           },
           "outputs": "Users may replace it with",
           "maxFileSizeMB": "Largest file (MB)",
           "retentionHours": "Keep files for (hours)",
           "retentionHelp": "Files are deleted after this time at the latest, also when the user does not delete them. A higher resolution gives sharper PDF pages and larger files. A text file counts 50 lines as a page.",
           "maxPages": "Most pages per document",
-          "pdfDpi": "Resolution of redacted PDF pages (dpi)"
+          "pdfDpi": "Resolution of redacted PDF pages (dpi)",
+          "llmModel": "Model of the AI search",
+          "pickModel": "Choose a model",
+          "llmModelHelp": "Users see the name of this model before they upload a file. The guardrails of this model only observe: they never mask or block, because personal data is what the search is for.",
+          "cloudWarning": "{{model}} may run outside your organisation. The whole text of every document users redact is sent to it. Pick a model on your own servers, or set its hosting to internal (`dataHandling.hosting`) in Admin → Models if it runs there.",
+          "ocr": "Read scanned pages with text recognition",
+          "ocrHelp": "Pages without text are read on this server, in English and German. This takes a few seconds per page, and the user should check those pages carefully."
         }
       },
       "reorder": "Reorder",
@@ -7214,7 +7224,8 @@
           "app": "App",
           "model": "Model",
           "provider": "Provider",
-          "surface": "Surface"
+          "surface": "Surface",
+          "agent": "Agent"
         },
         "col": {
           "requests": "Requests",
@@ -7320,7 +7331,8 @@
           "api": "API",
           "magic": "Magic prompt",
           "system": "System",
-          "guardrail": "Guardrails"
+          "guardrail": "Guardrails",
+          "redaction": "Redaction"
         },
         "outcome": {
           "ok": "Succeeded",
@@ -7337,7 +7349,8 @@
         "trigger": {
           "schedule": "On schedule",
           "manual": "Run now",
-          "catch-up": "Catch-up"
+          "catch-up": "Catch-up",
+          "restart": "After a model outage"
         },
         "calls": {
           "time": "Time",
@@ -7369,7 +7382,8 @@
           "guardrails": "Guardrails",
           "guardrailSummary": "{{checked}} checked, {{hits}} found something ({{action}})",
           "showGuardrailEvents": "Show the guardrail events",
-          "guardrailHit": "A guardrail found something"
+          "guardrailHit": "A guardrail found something",
+          "agentId": "Agent id"
         }
       },
       "title": "Usage Reports",
@@ -7849,7 +7863,8 @@
         "memoryEnabled": "Allow notes between runs",
         "memoryMaxChars": "Longest notes (characters)",
         "maxHistoryReadChars": "Longest earlier answer a run may read (characters)",
-        "maxRunsPerTask": "Keep at most this many runs per task"
+        "maxRunsPerTask": "Keep at most this many runs per task",
+        "modelWaitHours": "Wait for a model that is down (hours, 0 = do not wait)"
       },
       "memory": {
         "summary": "{{chars}} chars · v{{version}} · {{updatedAt}}",
@@ -8053,7 +8068,9 @@
         "limit": "A limit or a time limit was reached",
         "server": "The server stopped or lost the run",
         "needs_attention": "A step may have taken effect before the server stopped",
-        "step": "A step failed"
+        "step": "A step failed",
+        "model_unavailable": "The AI model was overloaded or could not be reached",
+        "no_access": "A right or a sign-in was missing"
       },
       "agent": {
         "deleted": "Deleted agent",
@@ -11137,7 +11154,8 @@
         "word": "Listed words",
         "custom": "Own patterns",
         "secret": "Keys and passwords of this installation",
-        "flagged": "Flagged by the check service"
+        "flagged": "Flagged by the check service",
+        "unreadable": "Images it could not read"
       },
       "scope": {
         "systemPrompt": "System prompt of the app",
@@ -11344,7 +11362,12 @@
         "browserModelLoadError": "Could not check which model browsers use.",
         "browserModelMissing": "Has no effect yet: no installed entity model is offered to browsers.",
         "browserModelUses": "Browsers use {{name}}.",
-        "browserModelOnly": "Names are then checked only in browsers, where people can get around it. Add an entity model under \"How to detect\" to check them on the server too."
+        "browserModelOnly": "Names are then checked only in browsers, where people can get around it. Add an entity model under \"How to detect\" to check them on the server too.",
+        "nonTextAnswers": "Images in answers",
+        "nonTextAnswersHint": "A guardrail reads the text of an answer. It cannot read images a model creates.",
+        "nonTextAnswers_pass": "Let them through",
+        "nonTextAnswers_record": "Let them through and record it in the Safety report",
+        "nonTextAnswers_block": "Refuse the answer"
       },
       "tryIt": {
         "sample": "Sample text",
@@ -11725,7 +11748,8 @@
       "tabs": {
         "label": "Agents",
         "overview": "Overview",
-        "provided": "Provided agents"
+        "provided": "Provided agents",
+        "activity": "Activity"
       },
       "overview": {
         "subtitle": "Every agent of this installation, who is responsible for it, and what it can reach.",
@@ -11895,7 +11919,9 @@
           "sign_in_needed": "A scheduled task needs a new sign-in to a connected system.",
           "owner_away": "A scheduled task is paused: its owner has not signed in for a long time.",
           "no_permission": "The owner is no longer allowed to run scheduled tasks.",
-          "task_on_hold": "A scheduled task is on hold."
+          "task_on_hold": "A scheduled task is on hold.",
+          "model_unavailable": "The model was overloaded or could not be reached.",
+          "no_access": "A right or a sign-in was missing."
         },
         "solvers": {
           "operations": "The people who run the server",
@@ -11903,6 +11929,115 @@
           "owner": "The owner",
           "ownerNamed": "Owner: {{name}}",
           "asked": "The person who was asked"
+        }
+      },
+      "outages": {
+        "title": "Model outages",
+        "intro": "A model did not answer, and scheduled runs stopped. The last 7 days.",
+        "loadError": "Could not load the model outages",
+        "period": "{{from}} to {{to}}",
+        "columns": {
+          "runs": "Runs",
+          "restart": "Start again"
+        },
+        "failed_one": "{{count}} run failed",
+        "failed_other": "{{count}} runs failed",
+        "waiting_one": "{{count}} run waits and starts by itself",
+        "waiting_other": "{{count}} runs wait and start by themselves",
+        "restart_one": "Start {{count}} run again",
+        "restart_other": "Start {{count}} runs again",
+        "nothing": "Nothing to start",
+        "leftOut": {
+          "may_have_changed_one": "{{count}} may have changed something. Its owner decides.",
+          "may_have_changed_other": "{{count}} may have changed something. Their owners decide.",
+          "newer_run_one": "{{count}} is older than another failed run of its task.",
+          "newer_run_other": "{{count}} are older than another failed run of their task.",
+          "later_success_one": "{{count}} was followed by a run that worked.",
+          "later_success_other": "{{count}} were followed by a run that worked.",
+          "already_restarted_one": "{{count}} was already started again.",
+          "already_restarted_other": "{{count}} were already started again.",
+          "not_active_one": "{{count}} belongs to a paused task or agent.",
+          "not_active_other": "{{count}} belong to a paused task or agent.",
+          "busy_one": "{{count}} belongs to a task that already runs or waits.",
+          "busy_other": "{{count}} belong to a task that already runs or waits."
+        },
+        "confirm": {
+          "title_one": "Start {{count}} run on {{model}} again?",
+          "title_other": "Start {{count}} runs on {{model}} again?",
+          "text": "Each run starts from the beginning when the model answers, a few at a time. It uses the current rights and limits of its owner.",
+          "button": "Start again",
+          "leavesOut": "These runs are not started:"
+        },
+        "done_one": "{{count}} run starts when the model answers.",
+        "done_other": "{{count}} runs start when the model answers."
+      },
+      "activity": {
+        "subtitle": "What the agents did in a period, why runs failed, and which agents and models use the most tokens.",
+        "loadError": "Could not load the activity",
+        "last30": "Last 30 days",
+        "runs": "Runs",
+        "perDay": "Runs per day",
+        "perHour": "Runs per hour",
+        "tiles": {
+          "done": "Reported done",
+          "person": "Needed a person",
+          "failed": "Failed"
+        },
+        "share": "{{percent}} of the runs",
+        "doneHint": "{{percent}} of the runs, with those that had nothing to do",
+        "reportedNote": "“Reported done” is what the agent says about its own work. Nobody checked it.",
+        "ends": {
+          "done": "Reported done or nothing to do",
+          "person": "Needed a person",
+          "aside": "Stopped, or went on in a new run",
+          "failed": "Failed"
+        },
+        "counted": {
+          "done": "reported done or nothing to do",
+          "person": "needed a person",
+          "aside": "stopped or went on in a new run",
+          "failed": "failed"
+        },
+        "signals": {
+          "label": "What people did:",
+          "rejected_one": "refused {{count}} approval",
+          "rejected_other": "refused {{count}} approvals",
+          "stopped_one": "stopped {{count}} run",
+          "stopped_other": "stopped {{count}} runs",
+          "bad_one": "gave {{count}} bad rating out of {{total}}",
+          "bad_other": "gave {{count}} bad ratings out of {{total}}"
+        },
+        "causes": "Why runs failed",
+        "noFailures": "No run failed.",
+        "runCount_one": "{{count}} run",
+        "runCount_other": "{{count}} runs",
+        "noRuns": "No run ended",
+        "byModel": "Tokens by model",
+        "byAgent": "Tokens by agent",
+        "byAgentNote": "Private and deleted agents are one row, so nobody sees what a person does with their own agent. Answer times and errors by provider are in the",
+        "reports": "usage reports",
+        "unnamed": "Private and deleted agents, together",
+        "columns": {
+          "tokens": "Tokens",
+          "perRun": "Per run",
+          "change": "Change to the period before",
+          "limit": "Limit of its identity"
+        },
+        "noChange": "no change",
+        "changeBefore": "{{change}} to the 30 days before",
+        "perRunValue": "{{tokens}} per run",
+        "modelsUsed": "Models used",
+        "backup": "Backup model",
+        "backupShare": "Answered {{percent}} of the calls",
+        "limit": {
+          "day": "{{percent}} of {{limit}} a day used",
+          "week": "{{percent}} of {{limit}} a week used",
+          "month": "{{percent}} of {{limit}} a month used"
+        },
+        "trackingOff": "Usage tracking is switched off, so no new runs and tokens are counted. An administrator can switch it on in Admin → Features.",
+        "empty": {
+          "title": "No agent ran in this period",
+          "text": "Runs are counted from the version of iHub that brought this page. Choose a longer period, or come back when agents have run."
         }
       }
     },
@@ -16135,7 +16270,8 @@
       "schedule": "Scheduled",
       "manual": "Manual",
       "catchUp": "Catch-up",
-      "webhook": "Webhook"
+      "webhook": "Webhook",
+      "restart": "After a model outage"
     },
     "toast": {
       "failed": "failed",
@@ -16295,7 +16431,10 @@
       "TOO_MANY_APPROVALS": "The run asked for approval too many times",
       "TOO_MANY_FAILURES": "Paused after too many failed runs in a row",
       "TOO_MANY_WAITING": "You had as many runs waiting for approval as allowed, so this run was ended when it asked for approval",
-      "TOOL_NOT_AVAILABLE": "The app no longer offers a tool this task uses"
+      "TOOL_NOT_AVAILABLE": "The app no longer offers a tool this task uses",
+      "WAITING_FOR_MODEL": "The model does not answer. The run starts by itself when it does",
+      "MODEL_WAIT_EXPIRED": "The model did not answer in the time the run may wait",
+      "NEWER_RUN_WAITS": "The model did not answer, and a newer run took the place of this one"
     },
     "memory": {
       "title": "Notes",
@@ -17542,7 +17681,8 @@
       "name": "a person's name",
       "address": "an address",
       "organisation": "the name of an organisation",
-      "dateOfBirth": "a date of birth"
+      "dateOfBirth": "a date of birth",
+      "unreadable": "an image it could not read"
     },
     "dialog": {
       "warningTitle": "Check your message before you send it",
@@ -17617,7 +17757,9 @@
       "organisation_one": "{{count}} organisation",
       "organisation_other": "{{count}} organisations",
       "dateOfBirth_one": "{{count}} date of birth",
-      "dateOfBirth_other": "{{count}} dates of birth"
+      "dateOfBirth_other": "{{count}} dates of birth",
+      "unreadable_one": "{{count}} image it could not read",
+      "unreadable_other": "{{count}} images it could not read"
     },
     "composer": {
       "found": "Looks like: {{found}}"
@@ -17648,7 +17790,8 @@
       "name": "names of people",
       "address": "addresses",
       "organisation": "names of organisations",
-      "dateOfBirth": "dates of birth"
+      "dateOfBirth": "dates of birth",
+      "unreadable": "Images it could not read"
     }
   },
   "apiErrors": {
@@ -18284,7 +18427,8 @@
     "stalled": "No progress",
     "stalledSince": "No progress since {{time}}",
     "paused": "Paused",
-    "skipped": "Skipped"
+    "skipped": "Skipped",
+    "waitingForModel": "Waiting for the model"
   },
   "toast": {
     "region": "Notifications",
@@ -19980,7 +20124,9 @@
       "scannedPages_other": "Pages {{pages}} are mostly pictures, so their text could not be searched. They are probably scans: draw boxes over what must be hidden.",
       "signatureRemoved": "The document is digitally signed. The redacted copy has no signature, because any change breaks it.",
       "trackedChangesAccepted": "The document had tracked changes. They were accepted, so deleted text is not in the redacted copy.",
-      "embeddedRemoved": "The document had embedded objects, such as a spreadsheet. They were removed, because they cannot be checked."
+      "embeddedRemoved": "The document had embedded objects, such as a spreadsheet. They were removed, because they cannot be checked.",
+      "ocrPages_one": "Page {{pages}} is a scan. Its text was read with text recognition, which can misread letters: check this page carefully and draw boxes over anything that was missed.",
+      "ocrPages_other": "Pages {{pages}} are scans. Their text was read with text recognition, which can misread letters: check these pages carefully and draw boxes over anything that was missed."
     },
     "outputHintsPdf": {
       "blackOut": "Each place becomes a black box. Every page becomes a picture, so no hidden text stays behind.",
@@ -19992,6 +20138,10 @@
     "outputHintsDocx": {
       "blackOut": "Each place becomes {{mark}}, and each ticked picture a grey box. Author names and document properties are removed.",
       "labels": "Each value becomes a label such as NAME_1, and each ticked picture a grey box. You get a table that maps the labels back, once."
-    }
+    },
+    "modelNote": "The AI search reads your file with the model {{model}}.",
+    "modelProgress": "The AI search ({{model}}) has read {{done}} of {{total}} parts.",
+    "engineUsed": "{{engine}} used the model {{model}}.",
+    "ocrProgress": "Reading scanned page {{done}} of {{total}}…"
   }
 }

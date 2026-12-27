@@ -220,6 +220,34 @@ defineWalkthrough({
         }
       })
     );
+    const outage = {
+      id: 'out-000000000000000000000001',
+      modelId: 'main',
+      modelName: 'Main model',
+      startedAt: '2026-12-20T05:30:00.000Z',
+      lastFailureAt: '2026-12-20T09:10:00.000Z',
+      failed: 14,
+      waiting: 2,
+      restartable: 11,
+      leftOut: { may_have_changed: 2, later_success: 1 }
+    };
+    let restarted = false;
+    await page.route('**/api/admin/agent-outages?**', route =>
+      route.fulfill({
+        json: {
+          items: [
+            restarted
+              ? { ...outage, waiting: 13, restartable: 0, leftOut: { already_restarted: 11 } }
+              : outage
+          ],
+          nextCursor: null
+        }
+      })
+    );
+    await page.route('**/api/admin/agent-outages/*/_restart', route => {
+      restarted = true;
+      return route.fulfill({ status: 202, json: { started: 11, leftOut: outage.leftOut } });
+    });
     // The real answers, with the systems the demo server does not have.
     for (const [id, systems] of [
       [provided, [mail]],
@@ -254,36 +282,51 @@ defineWalkthrough({
         'First the agents with a problem: what is wrong, since when, and who can solve it. Then provided, shared and private agents with their owner, state, reach and model. Agents without an owner come first. Instructions, memory and chats are never shown.'
     });
 
-    // 2 · Only those that can change something.
-    await d.click(page.getByTestId('agents-card-canChange'));
-    await expect(overview.getByRole('link', { name: text.help })).toHaveCount(0);
-    await d.step(2, 'A figure narrows the list to what it counts');
+    // A model outage: start again what stopped.
+    const outages = page.getByTestId('model-outages');
+    await d.click(outages.getByTestId(`restart-${outage.id}`));
+    const restart = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+    await expect(restart).toBeVisible();
+    await d.step(2, 'After a model outage, start the runs again that changed nothing');
     await d.pause();
     await d.shot({
-      slug: '02-can-change',
+      slug: '02-restart',
+      title: 'Start runs again after a model outage',
+      description: 'How many runs start, and which are left out and why.'
+    });
+    await d.click(restart.getByRole('button', { name: t('admin.agents.outages.confirm.button') }));
+    await expect(outages.getByText(t('admin.agents.outages.nothing'))).toBeVisible();
+
+    // 3 · Only those that can change something.
+    await d.click(page.getByTestId('agents-card-canChange'));
+    await expect(overview.getByRole('link', { name: text.help })).toHaveCount(0);
+    await d.step(3, 'A figure narrows the list to what it counts');
+    await d.pause();
+    await d.shot({
+      slug: '03-can-change',
       title: 'Agents that can change other systems',
       description: 'Each figure above the list is also a filter.'
     });
 
-    // 3 · The page of a provided agent.
+    // 4 · The page of a provided agent.
     await d.click(attention.getByRole('link', { name: text.provided }));
     await expect(page.getByTestId('agent-reach').getByText(text.mail)).toBeVisible();
-    await d.step(3, 'Open an agent: what it can reach, how it starts, what it changed');
+    await d.step(4, 'Open an agent: what it can reach, how it starts, what it changed');
     await d.pause();
     await d.shot({
-      slug: '03-provided-agent',
+      slug: '04-provided-agent',
       title: 'The page of a provided agent with a problem',
       description:
         'The problem first, then what the agent can reach, how it starts, its versions and what it changed, with Edit and Pause agent.'
     });
 
-    // 4 · A private agent: no use, and the permission can be withdrawn.
+    // 5 · A private agent: no use, and the permission can be withdrawn.
     await page.goto(`/admin/agents/${own}`);
     await expect(page.getByText(t('admin.agents.page.usePrivate'))).toBeVisible();
-    await d.step(4, 'A private agent shows no use, and its permission can be withdrawn');
+    await d.step(5, 'A private agent shows no use, and its permission can be withdrawn');
     await d.pause();
     await d.shot({
-      slug: '04-private-agent',
+      slug: '05-private-agent',
       title: 'The page of a private agent',
       description:
         'The same page without any figures of use. Withdraw takes back the permission to act without asking.'
@@ -293,20 +336,20 @@ defineWalkthrough({
     await expect(dialog).toBeVisible();
     await d.pause();
     await d.shot({
-      slug: '05-withdraw',
+      slug: '06-withdraw',
       title: 'Make the agent ask again',
       description: 'Only the owner can allow it again.'
     });
     await d.click(dialog.getByRole('button', { name: t('admin.agents.page.withdraw.confirm') }));
     await expect(page.getByText(t('admin.agents.page.asks'))).toBeVisible();
 
-    // 5 · What a person reads when they make an agent.
+    // 6 · What a person reads when they make an agent.
     await page.goto('/agents/new');
     await expect(page.getByTestId('agent-admins-see')).toBeVisible({ timeout: 20_000 });
-    await d.step(5, 'The agent form tells people what administrators see');
+    await d.step(6, 'The agent form tells people what administrators see');
     await d.pause();
     await d.shot({
-      slug: '06-agent-form',
+      slug: '07-agent-form',
       title: 'What administrators see',
       description: 'The form of a personal agent says what administrators see of it.'
     });

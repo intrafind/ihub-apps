@@ -34,6 +34,8 @@ import { runStateOf } from '../run/runState.js';
 import { getAdmission } from '../run/jobs/admission.js';
 import { readUnattendedPause } from '../run/unattendedPause.js';
 import { knownGroupsOf } from '../retention/retentionPolicy.js';
+import { countRunEnd } from './agentRunCount.js';
+import { peekRunEnd } from './agentRunEnd.js';
 import { currentAgentSettings } from './agentSettings.js';
 import { getAgentRepository } from './AgentRepository.js';
 import { isAgentsEnabled } from './agentAccess.js';
@@ -371,7 +373,10 @@ export function getAgentHealth() {
   return health;
 }
 
-async function noteRunEnd({ runId, kind, status, refs, parentRunId, failureCode, at, known }) {
+async function noteRunEnd(
+  { runId, kind, status, refs, parentRunId, failureCode, at, known },
+  named
+) {
   let run = { refs, kind, parentRunId };
   if (!known) {
     // Settled for a run this process never had: its summary says whose it is.
@@ -379,6 +384,7 @@ async function noteRunEnd({ runId, kind, status, refs, parentRunId, failureCode,
   }
   const agentId = runAgentIdOf(run.refs || {});
   if (!agentId) return;
+  await countRunEnd({ ...run, agentId, status, failureCode, at }, named);
   await getAgentHealth().note(
     agentId,
     status === 'paused'
@@ -407,7 +413,10 @@ export function watchAgentRuns(log = runLog) {
     log.onRunEnd(end => {
       if (end.known && !runAgentIdOf(end.refs)) return;
       if (!isAgentsEnabled()) return;
-      void noteRunEnd(end).catch(error => warn('The end of a run was not looked at', error));
+      // Read now: the end the agent named is gone once its answer is stored.
+      void noteRunEnd(end, peekRunEnd(end.runId)).catch(error =>
+        warn('The end of a run was not looked at', error)
+      );
     }),
     log.onRunWait(({ runId, waits, refs, at }) => {
       const agentId = runAgentIdOf(refs);

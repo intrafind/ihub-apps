@@ -315,7 +315,17 @@ function waitUnlessAborted(promise, signal) {
  * @param {() => *} [deps.configIdentity] - Changes when the guardrails change
  */
 export function createContentGuardrails(deps = {}) {
-  const resolve = deps.resolve || ((stage, call) => resolveApplicable({ stage, ...call }));
+  const resolveConfigured =
+    deps.resolve || ((stage, call) => resolveApplicable({ stage, ...call }));
+  // A call whose guardrails only observe (the redaction app's own model call,
+  // #4436 Q3): each guardrail records what it finds but neither masks, warns
+  // nor refuses.
+  const resolve = (stage, { observeOnly, ...call }) => {
+    const guardrails = resolveConfigured(stage, call);
+    return observeOnly
+      ? guardrails.map(guardrail => ({ ...guardrail, action: 'observe' }))
+      : guardrails;
+  };
   const secrets = deps.secrets || getInstallationSecrets;
   const record = deps.record || recordGuardrailResults;
   const configIdentity = deps.configIdentity || (() => getCompiledGuardrails());
@@ -494,6 +504,7 @@ export function createContentGuardrails(deps = {}) {
       if (call.guardrailCall || call.record === false) return null;
       const { messages, model, user = null, appId = null, runId = null } = call;
       const guardrails = resolve('input', {
+        observeOnly: call.observeOnly,
         user,
         appId,
         modelId: model?.id,
@@ -565,6 +576,7 @@ export function createContentGuardrails(deps = {}) {
       if (call.guardrailCall || call.record === false) return null;
       const { model, user = null, appId = null } = call;
       const guardrails = resolve('output', {
+        observeOnly: call.observeOnly,
         user,
         appId,
         modelId: model?.id,
@@ -627,7 +639,12 @@ export function createContentGuardrails(deps = {}) {
      */
     checkInput(call) {
       const { messages, model, user = null, appId = null, runId = null, summary } = call;
-      const guardrails = resolve('input', { user, appId, modelId: model?.id });
+      const guardrails = resolve('input', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id
+      });
       if (guardrails.length === 0) return { verdict: 'pass' };
       // Only the parts some guardrail reads: an agent step that adds a turn
       // to the history does not make the user message new.
@@ -884,9 +901,12 @@ export function createContentGuardrails(deps = {}) {
 
     async prepareMasking(call) {
       const { messages, model, user = null, appId = null } = call;
-      const guardrails = resolve('input', { user, appId, modelId: model?.id }).filter(
-        guardrail => guardrail.action === 'mask'
-      );
+      const guardrails = resolve('input', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id
+      }).filter(guardrail => guardrail.action === 'mask');
       // Tool results a `toolResult` guardrail marked when the tool ran, and
       // texts made from them (a condensed digest): masked by that guardrail
       // as long as it is still on. One switched to block or warn since then
@@ -1020,7 +1040,12 @@ export function createContentGuardrails(deps = {}) {
      */
     createOutputFilter(call) {
       const { model, user = null, appId = null, summary } = call;
-      const guardrails = resolve('output', { user, appId, modelId: model?.id });
+      const guardrails = resolve('output', {
+        observeOnly: call.observeOnly,
+        user,
+        appId,
+        modelId: model?.id
+      });
       if (guardrails.length === 0) return null;
       return new OutputFilter({
         guardrails,
@@ -1086,6 +1111,10 @@ export class OutputFilter {
     this.answer = '';
     this.blocked = null;
     this.ms = 0;
+    // Images of the answer: no detector reads them (`nonTextAnswers`).
+    this.nonText = 0;
+    // Held until the answer ends when a guardrail may refuse an answer with images.
+    this.holdsNonText = guardrails.some(guardrail => guardrail.nonTextAnswers === 'block');
     // Open while the answer streams; ended by `flush()`, a block or `close()`.
     this.span = startSpan('guardrail output', {
       attributes: { 'ihub.guardrail.stage': 'output' }
@@ -1102,6 +1131,48 @@ export class OutputFilter {
     });
     this.span.end();
     this.span = null;
+  }
+
+  /**
+   * Count images of the answer, which no guardrail can read.
+   *
+   * @param {number} count
+   */
+  addNonText(count) {
+    if (Number.isInteger(count) && count > 0) this.nonText += count;
+  }
+
+  /**
+   * The results of the final check with what the guardrails that record or
+   * refuse images say about them: kind `unreadable`, one per image. Merged
+   * into the guardrail's own result, the stricter action wins.
+   */
+  _withNonText(results) {
+    if (this.nonText === 0) return results;
+    const merged = results.map(result => ({ ...result }));
+    for (const guardrail of this.guardrails) {
+      const policy = guardrail.nonTextAnswers;
+      if (policy !== 'record' && policy !== 'block') continue;
+      const action = policy === 'block' ? 'block' : 'observe';
+      let result = merged.find(entry => entry.guardrailId === guardrail.id);
+      if (!result) {
+        result = {
+          guardrailId: guardrail.id,
+          configured: guardrail.action,
+          action: 'pass',
+          kinds: {},
+          findings: [],
+          detectors: [],
+          failure: null,
+          unconfirmed: false,
+          ms: 0
+        };
+        merged.push(result);
+      }
+      result.kinds = { ...result.kinds, unreadable: this.nonText };
+      result.action = stricterVerdict(result.action, action);
+    }
+    return merged;
   }
 
   /** The answer ended without `flush()` (an error, a stop): end the span. */
@@ -1193,8 +1264,12 @@ export class OutputFilter {
    */
   flush(toolText = '') {
     if (this.blocked) return { release: '', blocked: null, notice: null };
-    const whole = this._check(this.answer, true, toolText);
-    if (whole.block) return { ...this._refuse(whole.block), notice: null };
+    const checked = this._check(this.answer, true, toolText);
+    if (checked.block) return { ...this._refuse(checked.block), notice: null };
+    const whole = { results: this._withNonText(checked.results) };
+    if (whole.results.some(result => result.action === 'block')) {
+      return { ...this._refuse({ verdict: 'block', results: whole.results }), notice: null };
+    }
     this.summary?.add(whole.results);
     this.onResults?.(whole.results);
     const release = this.pending;
