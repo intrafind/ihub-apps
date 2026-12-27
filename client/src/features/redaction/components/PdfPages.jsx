@@ -93,7 +93,7 @@ const hasTouch = () =>
 
 /**
  * The pages of a PDF in the review: each page's picture with what will be
- * redacted marked on it. A click on a mark unticks it or ticks it again; a
+ * redacted marked on it. A click on a mark shows its entry in the list; a
  * drag across a page with the mouse or a pen adds a box. On a touch screen a
  * swipe scrolls, and a finger draws only after "Draw boxes" is switched on.
  * The findings list next to it does the same from the keyboard.
@@ -102,9 +102,9 @@ export default function PdfPages({
   job,
   findings,
   isActive,
-  focused,
+  isHighlighted,
   saving,
-  onToggle,
+  onSelect,
   onDrawArea
 }) {
   const { t } = useTranslation();
@@ -192,19 +192,18 @@ export default function PdfPages({
                     key={key}
                     type="button"
                     tabIndex={-1}
-                    disabled={saving}
                     data-finding={finding.id}
                     title={titleOf(finding)}
-                    aria-label={t(active ? 'redaction.untickMark' : 'redaction.tickMark', {
+                    aria-label={t('redaction.showInList', {
                       text: finding.text || t('redaction.area')
                     })}
                     onPointerDown={event => event.stopPropagation()}
-                    onClick={() => onToggle(finding)}
+                    onClick={() => onSelect(finding)}
                     className={`absolute ${
                       active
                         ? 'bg-black/80 hover:bg-black/60'
                         : 'bg-transparent border-2 border-dashed border-danger'
-                    } ${focused === finding.id ? 'ring-2 ring-focus ring-offset-1' : ''}`}
+                    } ${isHighlighted(finding.id) ? 'ring-2 ring-focus ring-offset-1' : ''}`}
                     style={styleOf(box)}
                   />
                 );
