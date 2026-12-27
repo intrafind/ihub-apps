@@ -63,14 +63,15 @@ import runLog from '../../loop/RunLog.js';
 import { isAnonymousUser } from '../../loop/runIdentity.js';
 import { installedIntegrationById } from '../../integrations/installedRefs.js';
 import { localized } from '../../integrations/definitions/installedValues.js';
-import { principalTypeOf } from '../../run/principalTypes.js';
+import { SERVICE_AUTH_MODE, principalTypeOf } from '../../run/principalTypes.js';
+import { withoutAdminRights } from '../../run/principalResolver.js';
 import { releasesRun } from '../../run/jobs/abortCodes.js';
 import { personPrincipalRefOf } from '../../run/jobs/JobStore.js';
 import { WORKFLOW_JOB_KIND, WORKFLOW_SOURCE } from '../../run/jobs/recipes.js';
 import { resetStream } from '../../loop/RunStream.js';
 import { notifyWorkflowEnded } from '../../notifications/producers.js';
 import { getExecutionRegistry } from '../ExecutionRegistry.js';
-import { actorSnapshot } from '../executionActor.js';
+import { actorSnapshot, resolveExecutionActor } from '../executionActor.js';
 import { getStateManager, WorkflowStatus } from '../StateManager.js';
 import { getDefinitionStore } from './DefinitionStore.js';
 import {
@@ -188,13 +189,51 @@ function codedError(code, message) {
 }
 
 /**
+ * What starts a run with nobody present: a trigger's schedule, webhook or new
+ * mail. The trigger manager reads the same set, so a new kind of trigger
+ * cannot start runs the engine takes for a person's.
+ */
+export const UNATTENDED_STARTS = new Set(['schedule', 'webhook', 'mail']);
+
+/**
+ * What started an execution with nobody present (`schedule`, `webhook` or `mail`), or
+ * null for a run a person started. Read from the start options, or from the
+ * stored state of a run that goes on.
+ *
+ * @param {Object|null} [options] - Start options.
+ * @param {Object|null} [state] - The stored execution state.
+ * @returns {'schedule'|'webhook'|'mail'|null}
+ */
+export function unattendedStartOf(options, state = null) {
+  const kind = options?.triggeredBy ?? state?.data?._workflow?.triggeredBy;
+  return UNATTENDED_STARTS.has(kind) ? kind : null;
+}
+
+/**
+ * Whom a run acts as. A run nobody is present for never has admin rights,
+ * whoever owns its trigger: the origin rule of scheduled work
+ * (`run/principalResolver.js`).
+ */
+function principalOfRun(user, unattended) {
+  return unattended && user && typeof user === 'object' ? withoutAdminRights(user) : user;
+}
+
+/**
+ * Whether a stored execution acts without admin rights: its trigger started
+ * it, or a run without them did (an agent's step that runs a workflow).
+ */
+function actsWithoutAdminRights(state) {
+  const run = state?.data?._workflow;
+  return Boolean(unattendedStartOf(null, state)) || run?.actor?.adminRightsRemoved === true;
+}
+
+/**
  * The trigger of the execution's run on the ledger, as the legacy engine
  * records it.
  */
 function triggerOf(initialData, options) {
-  if (options.triggeredBy === 'schedule' || options.triggeredBy === 'webhook') {
-    return { type: options.triggeredBy };
-  }
+  const unattended = unattendedStartOf(options);
+  if (unattended) return { type: unattended };
   if (initialData?._chatHistory !== undefined || options.chat?.chatId) {
     return { type: 'tool', source: 'chat' };
   }
@@ -369,14 +408,15 @@ const LOOP_MESSAGES = Object.freeze({
 /**
  * Whether an execution a user starts runs as a job: a signed-in person, whom
  * the executor can rebuild at its claim. A trigger, an anonymous caller and a
- * program run in the process that starts them.
+ * program run in the process that starts them, and so does a run that acts
+ * without admin rights: a claim rebuilds a person, with all their rights.
  *
  * @param {Object|undefined} user
  * @returns {boolean}
  */
 export function runsAsJob(user) {
   if (!user || typeof user.id !== 'string' || !user.id || user.id === 'system') return false;
-  if (isAnonymousUser(user)) return false;
+  if (isAnonymousUser(user) || user.adminRightsRemoved === true) return false;
   return principalTypeOf(user) === 'user';
 }
 
@@ -631,6 +671,8 @@ export class WorkflowEngineV2 {
      * @type {Map<string, Object>}
      */
     this.principals = new Map();
+    /** Rebuilds whom a stored run acts for (`executionActor.js`). */
+    this.resolveActor = options.resolveActor || resolveExecutionActor;
     this.readRetryDelaysMs = options.readRetryDelaysMs || READ_RETRY_DELAYS_MS;
     /** Tries of a loop whose stored state could not be read, by execution id. @type {Map<string, number>} */
     this.readRetries = new Map();
@@ -655,7 +697,45 @@ export class WorkflowEngineV2 {
     if (!user || typeof user.id !== 'string' || !user.id) return;
     const startedBy = state?.data?._workflow?.startedBy;
     if (state && startedBy !== user.id) return;
-    this.principals.set(executionId, user);
+    // A run its trigger started stays without admin rights when its owner
+    // restarts it or decides about a step.
+    this.principals.set(executionId, principalOfRun(user, actsWithoutAdminRights(state)));
+  }
+
+  /**
+   * Rebuild whom a run without admin rights acts for before it goes on in this
+   * process, against today's groups: after an answer or a restart of the server
+   * this may be another process than the one that started it, and its owner may
+   * have lost groups while it waited. The person who answered is never adopted.
+   * An owner who cannot act any more ends the run, with the reason.
+   * @private
+   * @returns {Promise<boolean>} Whether the run goes on.
+   */
+  async _restorePrincipal(executionId, state) {
+    if (!actsWithoutAdminRights(state)) return true;
+    const actor = state.data._workflow.actor;
+    // A service account is not rebuilt from a snapshot: its groups are the
+    // admin's to say. A trigger without an owner has no account to look up.
+    if (!actor || actor.kind !== 'user' || actor.authMode === SERVICE_AUTH_MODE) return true;
+    if (!actor.authMode && actor.groups.length === 0) {
+      this.principals.set(
+        executionId,
+        principalOfRun({ id: actor.userId, name: actor.name, groups: [] }, true)
+      );
+      return true;
+    }
+    const resolved = this.resolveActor(actor);
+    if (resolved.ok) {
+      this.principals.set(executionId, principalOfRun(resolved.user, true));
+      return true;
+    }
+    await this._fail(
+      this._contextOf(executionId),
+      await this.stateManager.get(executionId),
+      null,
+      codedError(resolved.code, resolved.message)
+    );
+    return false;
   }
 
   /**
@@ -673,7 +753,8 @@ export class WorkflowEngineV2 {
    * @param {Object} [options.user] - Who starts the execution.
    * @param {string} [options.executionId] - An id chosen by the server (a chat run id).
    * @param {{chatId?: string, appId?: string|null}} [options.chat] - The chat it belongs to.
-   * @param {string} [options.triggeredBy] - `schedule` or `webhook` for a trigger.
+   * @param {string} [options.triggeredBy] - `schedule`, `webhook` or `mail` for a trigger: the run
+   *   then acts without admin rights. The server sets it, never a caller's data.
    * @param {boolean} [options.planned] - A run that writes its own plan: its
    *   definition is not locked. The server sets it, never a caller's data.
    * @param {Object} [options.plan] - The plan context of a planned agent run
@@ -682,7 +763,13 @@ export class WorkflowEngineV2 {
    *   ({@link isTestRun}). The server sets it, never a caller's data.
    * @returns {Promise<Object>} The started state.
    */
-  async start(workflow, initialData = {}, options = {}) {
+  async start(workflow, initialData = {}, givenOptions = {}) {
+    // A run its trigger started acts as the trigger's owner without admin
+    // rights, from its first read on.
+    const unattendedStart = unattendedStartOf(givenOptions);
+    const options = unattendedStart
+      ? { ...givenOptions, user: principalOfRun(givenOptions.user, true) }
+      : givenOptions;
     if (!isV2Workflow(workflow)) {
       throw codedError(
         'WORKFLOW_ENGINE_MISMATCH',
@@ -753,7 +840,7 @@ export class WorkflowEngineV2 {
       ...(options.planned === true && options.plan ? { plan: options.plan } : {})
     });
     const steps = initialStepsOf(record.definition);
-    const asJob = !options.triggeredBy && runsAsJob(options.user) && Boolean(await this.jobs());
+    const asJob = !unattendedStart && runsAsJob(options.user) && Boolean(await this.jobs());
 
     await this.stateManager.create({
       executionId,
@@ -766,6 +853,8 @@ export class WorkflowEngineV2 {
           startedBy,
           startedAt,
           actor: actorSnapshot(options.user),
+          // Kept for a run that goes on after a pause or a restart.
+          ...(unattendedStart ? { triggeredBy: unattendedStart } : {}),
           ...(options.test === true ? { test: true } : {})
         }
       },
@@ -1066,7 +1155,7 @@ export class WorkflowEngineV2 {
     const recovered = await this._recover(ctx, state);
     if (recovered) return this.stateManager.get(executionId);
     await this.stateManager.checkpoint(executionId, 'workflow_recovered');
-    void this._schedule(executionId);
+    if (await this._restorePrincipal(executionId, state)) void this._schedule(executionId);
     return this.stateManager.get(executionId);
   }
 
@@ -1506,7 +1595,7 @@ export class WorkflowEngineV2 {
         return;
       }
     }
-    void this._schedule(executionId);
+    if (await this._restorePrincipal(executionId, state)) void this._schedule(executionId);
   }
 
   /**

@@ -82,33 +82,42 @@ function show(message, scope) {
 }
 
 test('the answer shows the value the browser masked in this chat', () => {
-  show({ id: 'a1', role: 'assistant', content: 'I paid [IBAN_1].' }, 'chat-1');
+  show({ id: 'a1', role: 'assistant', content: "I paid <pii type='iban' id='1'/>." }, 'chat-1');
   expect(screen.getByTestId('content')).toHaveTextContent(`I paid ${IBAN}.`);
 });
 
 test('the user message shows what was sent, and another chat shows the placeholder', () => {
-  show({ id: 'u1', role: 'user', content: 'Pay [IBAN_1]' }, 'chat-1');
+  show({ id: 'u1', role: 'user', content: "Pay <pii type='iban' id='1'/>" }, 'chat-1');
   expect(screen.queryByText(IBAN, { exact: false })).not.toBeInTheDocument();
-  show({ id: 'a2', role: 'assistant', content: 'I paid [IBAN_1].' }, 'chat-2');
-  expect(screen.getAllByTestId('content').at(-1)).toHaveTextContent('I paid [IBAN_1].');
+  show({ id: 'a2', role: 'assistant', content: "I paid <pii type='iban' id='1'/>." }, 'chat-2');
+  expect(screen.getAllByTestId('content').at(-1)).toHaveTextContent(
+    "I paid <pii type='iban' id='1'/>."
+  );
 });
 
 test('thumbs feedback sends the answer with the placeholder, never the value', async () => {
   sendMessageFeedback.mockResolvedValue({});
-  show({ id: 'a3', role: 'assistant', content: 'I paid [IBAN_1].' }, 'chat-1');
+  show({ id: 'a3', role: 'assistant', content: "I paid <pii type='iban' id='1'/>." }, 'chat-1');
   const up = screen.getByRole('button', { name: 'Helpful' });
   fireEvent.click(up);
   await waitFor(() => expect(sendMessageFeedback).toHaveBeenCalledTimes(1));
-  expect(sendMessageFeedback.mock.calls[0][0].messageContent).toBe('I paid [IBAN_1].');
+  expect(sendMessageFeedback.mock.calls[0][0].messageContent).toBe(
+    "I paid <pii type='iban' id='1'/>."
+  );
 });
 
 test('an image in the answer never loads with the value', () => {
   show(
-    { id: 'a4', role: 'assistant', content: 'See ![x](</img/a)b?e=IBAN_1>) for [IBAN_1].' },
+    {
+      id: 'a4',
+      role: 'assistant',
+      content:
+        "See ![x](</img/a)b?e=%3Cpii%20type%3D%27iban%27%20id%3D%271%27%2F%3E>) for <pii type='iban' id='1'/>."
+    },
     'chat-1'
   );
   const shown = screen.getByTestId('content').textContent;
-  expect(shown).toContain('?e=IBAN_1');
+  expect(shown).toContain('?e=%3Cpii%20type%3D%27iban%27%20id%3D%271%27%2F%3E');
   expect(shown).toContain(`for ${IBAN}.`);
 });
 
@@ -120,10 +129,10 @@ test('a comparison keeps its own values: they show in its answers, never in the 
     [{ kind: 'creditCard', start: 5, end: 5 + CARD.length }],
     'compare-1'
   );
-  const answer = { id: 'a2', role: 'assistant', content: 'Card [CARD_1].' };
+  const answer = { id: 'a2', role: 'assistant', content: "Card <pii type='card' id='1'/>." };
   const { unmount } = show(answer, 'compare-1');
   expect(screen.getByTestId('content')).toHaveTextContent(`Card ${CARD}.`);
   unmount();
   show(answer, 'chat-1');
-  expect(screen.getByTestId('content')).toHaveTextContent('Card [CARD_1].');
+  expect(screen.getByTestId('content')).toHaveTextContent("Card <pii type='card' id='1'/>.");
 });

@@ -35,8 +35,15 @@ const { getChatRepository } = await import('../services/chat/ChatRepository.js')
 const { checkView } = await import('../services/agents/lessonView.js');
 
 const { runLearningPass } = learning;
-const { casesOf, checkLesson, summaryOf, parseVerdict, agentSystemOf } =
-  await import('../services/agents/lessonCheck.js');
+const {
+  casesOf,
+  checkLesson,
+  summaryOf,
+  parseVerdict,
+  agentSystemOf,
+  forgetChatInChecks,
+  sweepCheckReasons
+} = await import('../services/agents/lessonCheck.js');
 
 const ADA = { id: 'user-ada', name: 'Ada Lovelace', groups: ['authenticated'] };
 const GRACE = { id: 'user-grace', name: 'Grace Hopper', groups: ['authenticated'] };
@@ -580,6 +587,151 @@ describe('lesson check: a proposal', () => {
     const kept = await store.get(agent.id, lesson.id);
     assert.equal(kept.status, 'rejected');
     assert.equal(kept.check, undefined);
+  });
+});
+
+describe('lesson check: a deleted chat', () => {
+  /** A lesson whose check graded these runs. */
+  async function checkedLesson(agent, chatIds, extra = {}) {
+    const byId = Object.fromEntries(chatIds.map(id => [id, { request: `Report ${id}` }]));
+    const lesson = await proposedLesson(
+      agent,
+      chatIds.map(id => ev(id)),
+      extra
+    );
+    return checkLesson(
+      agent,
+      lesson.id,
+      { user: ADA },
+      { llm: checkLlm(), chats: checkChats(byId), index: null, model: MODEL }
+    );
+  }
+
+  it('drops the run of a deleted chat from a check and sums up the rest again', async () => {
+    const agent = await newAgent();
+    const checked = await checkedLesson(agent, ['keep-1', 'gone-1']);
+    assert.equal(checked.check.better, 2);
+    const other = await checkedLesson(agent, ['keep-2']);
+
+    assert.equal(await forgetChatInChecks(agent.id, 'gone-1'), 1);
+
+    const store = getAgentLessonStore();
+    const after = await store.get(agent.id, checked.id);
+    assert.equal(after.check.status, 'done');
+    assert.deepEqual(
+      after.check.cases.map(one => one.chatId),
+      ['keep-1']
+    );
+    assert.equal(after.check.better, 1);
+    assert.equal(after.check.text, checked.check.text, 'still the check of the same text');
+    assert.deepEqual(await store.get(agent.id, other.id), other, 'other lessons unchanged');
+  });
+
+  it('leaves no result to show when the last run of a check is deleted', async () => {
+    const agent = await newAgent();
+    const checked = await checkedLesson(agent, ['only-1']);
+    await forgetChatInChecks(agent.id, 'only-1');
+    const after = await getAgentLessonStore().get(agent.id, checked.id);
+    assert.equal(after.check.status, 'not_possible');
+    assert.equal(after.check.cases, undefined);
+    assert.equal(after.check.verdict, undefined);
+    assert.doesNotMatch(JSON.stringify(after), /quarter first/, 'no reason kept');
+  });
+
+  it('keeps no reason of a chat deleted after the cases were read again', async () => {
+    const agent = await newAgent();
+    const lesson = await proposedLesson(agent, [ev('late-1'), ev('late-2')]);
+    const byId = { 'late-1': { request: 'Go' }, 'late-2': { request: 'Go' } };
+    const real = getAgentLessonStore();
+    // Deleted just before the result is written, after the first look.
+    const store = Object.create(real);
+    store.getVersioned = async (...args) => {
+      delete byId['late-2'];
+      return real.getVersioned(...args);
+    };
+    const stored = await checkLesson(
+      agent,
+      lesson.id,
+      { user: ADA },
+      { llm: checkLlm(), chats: checkChats(byId), index: null, model: MODEL, store }
+    );
+    assert.deepEqual(
+      stored.check.cases.map(one => one.chatId),
+      ['late-1']
+    );
+    assert.equal(stored.check.better, 1);
+  });
+
+  it('never undoes a decision made while it forgets a chat', async () => {
+    const agent = await newAgent();
+    const checked = await checkedLesson(agent, ['dec-1', 'dec-2']);
+    const real = getAgentLessonStore();
+    const store = Object.create(real);
+    let first = true;
+    store.getVersioned = async (...args) => {
+      const read = await real.getVersioned(...args);
+      if (first) {
+        first = false;
+        // Rejected by the owner between the read and the write.
+        await real.put({ ...read.lesson, status: 'rejected' });
+      }
+      return read;
+    };
+    assert.equal(await forgetChatInChecks(agent.id, 'dec-2', { store }), 1);
+    const after = await real.get(agent.id, checked.id);
+    assert.equal(after.status, 'rejected', 'the decision stays');
+    assert.deepEqual(
+      after.check.cases.map(one => one.chatId),
+      ['dec-1']
+    );
+  });
+
+  it('does not bring back a lesson removed while it forgets a chat', async () => {
+    const agent = await newAgent();
+    const checked = await checkedLesson(agent, ['rem-1']);
+    const real = getAgentLessonStore();
+    const store = Object.create(real);
+    store.getVersioned = async (agentId, lessonId) => {
+      await real.remove(agentId, lessonId);
+      return real.getVersioned(agentId, lessonId);
+    };
+    assert.equal(await forgetChatInChecks(agent.id, 'rem-1', { store }), 0);
+    assert.equal(await real.get(agent.id, checked.id), undefined, 'still removed');
+  });
+
+  it('removes at night the reasons of chats deleted since, and keeps those it cannot read', async () => {
+    const agent = await newAgent();
+    const checked = await checkedLesson(agent, ['night-kept', 'night-gone', 'night-unreadable']);
+    const chats = {
+      async getChat(chatId) {
+        if (chatId === 'night-unreadable') throw new Error('storage hiccup');
+        return chatId === 'night-kept' ? { id: chatId } : null;
+      }
+    };
+    await sweepCheckReasons({ chats });
+    const after = await getAgentLessonStore().get(agent.id, checked.id);
+    assert.deepEqual(after.check.cases.map(one => one.chatId).sort(), [
+      'night-kept',
+      'night-unreadable'
+    ]);
+  });
+
+  it('forgets the chat in the checks when the agent chat is deleted', async () => {
+    const agent = await newAgent();
+    const repository = getChatRepository();
+    await repository.ensureChat({
+      chatId: 'agent-chat-deleted',
+      ownerId: ADA.id,
+      identityMode: 'default',
+      appId: agent.id
+    });
+    const checked = await checkedLesson(agent, ['agent-chat-deleted', 'agent-chat-kept']);
+    await repository.deleteChat('agent-chat-deleted');
+    const after = await getAgentLessonStore().get(agent.id, checked.id);
+    assert.deepEqual(
+      after.check.cases.map(one => one.chatId),
+      ['agent-chat-kept']
+    );
   });
 });
 

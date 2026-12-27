@@ -33,7 +33,8 @@ import { RunExecutor } from '../services/run/jobs/RunExecutor.js';
 import { WORKFLOW_SOURCE, createWorkflowHost } from '../services/run/jobs/recipes.js';
 import { WorkflowStateRepository } from '../services/workflow/WorkflowStateRepository.js';
 import { StateManager, WorkflowStatus } from '../services/workflow/StateManager.js';
-import { WorkflowEngineV2 } from '../services/workflow/v2/engine.js';
+import { WorkflowEngineV2, unattendedStartOf } from '../services/workflow/v2/engine.js';
+import { withoutAdminRights } from '../services/run/principalResolver.js';
 import { DefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { StepStateStore } from '../services/workflow/v2/stepState.js';
 import { executorFor as defaultExecutorFor } from '../services/workflow/v2/steps/executors.js';
@@ -74,6 +75,17 @@ const READING = Object.freeze({
     WRITING.steps[0],
     { id: 'find', kind: 'find-documents', queries: ['input.topic'] },
     { ...WRITING.steps[1], variables: { topic: 'steps.find.output.text' } }
+  ]
+});
+
+/** Start, a question to a person, then the report. */
+const ASKING = Object.freeze({
+  ...WRITING,
+  id: 'asking',
+  steps: [
+    WRITING.steps[0],
+    { id: 'ask', kind: 'ask-person', message: 'Go on?', needs: 'input' },
+    WRITING.steps[1]
   ]
 });
 
@@ -151,6 +163,8 @@ function sharedBus() {
 function world() {
   const calls = [];
   const actors = [];
+  const rights = [];
+  const groups = [];
   const reads = [];
   let searches = 0;
   const gates = new Map();
@@ -177,6 +191,11 @@ function world() {
       await pass(callId);
       calls.push(callId);
       actors.push(user?.id ?? null);
+      groups.push(user?.groups ?? null);
+      rights.push({
+        isAdmin: user?.isAdmin ?? null,
+        adminAccess: user?.permissions?.adminAccess ?? null
+      });
       const result = await defaultExecutorFor('write-result')({ step, scope });
       return result;
     },
@@ -209,6 +228,8 @@ function world() {
     calls,
     reads,
     actors,
+    rights,
+    groups,
     gate,
     reached,
     ledger,
@@ -220,7 +241,7 @@ function world() {
 }
 
 /** One worker: an executor and an engine of its own, on the shared storage. */
-function workerOf(workerId, w, { clock, pause, groundOf, events, bus } = {}) {
+function workerOf(workerId, w, { clock, pause, groundOf, events, bus, resolveActor } = {}) {
   const now = clock?.now || Date.now;
   const repository = new WorkflowStateRepository({ documents, locks, logger: quiet });
   const stateManager = new StateManager({ repository });
@@ -237,7 +258,8 @@ function workerOf(workerId, w, { clock, pause, groundOf, events, bus } = {}) {
     executorFor: kind => w.executors[kind] ?? defaultExecutorFor(kind),
     evidence: async () => null,
     jobs: async () => executor,
-    summaries: async () => w.summaries
+    summaries: async () => w.summaries,
+    ...(resolveActor ? { resolveActor } : {})
   });
   const host = createWorkflowHost({ engine: async () => engine });
   executor = new RunExecutor({
@@ -350,6 +372,130 @@ describe('a person’s execution runs as a job', () => {
     await a.engine.settled(id);
     assert.equal((await storedState(id)).status, WorkflowStatus.COMPLETED);
     assert.equal(await a.executor.store.read(id), null);
+  });
+
+  it('an execution of a trigger acts as its owner without admin rights, and remembers what started it', async () => {
+    const w = world();
+    const a = workerOf(A, w);
+    const id = nextId();
+    const admin = Object.freeze({
+      id: 'root',
+      groups: ['admins'],
+      authMode: 'local',
+      isAdmin: true,
+      permissions: Object.freeze({ adminAccess: true, contentAdmin: true })
+    });
+    await a.engine.start(
+      WRITING,
+      { topic: 'Cron', _workflow: { triggeredBy: 'person' } },
+      { user: admin, executionId: id, triggeredBy: 'webhook' }
+    );
+    await a.engine.settled(id);
+    const state = await storedState(id);
+    assert.equal(state.status, WorkflowStatus.COMPLETED);
+    assert.equal(state.data._workflow.triggeredBy, 'webhook', 'the server says what started it');
+    assert.deepEqual(w.actors, ['root']);
+    assert.deepEqual(w.rights, [{ isAdmin: false, adminAccess: false }]);
+    // The caller's own object is left as it is.
+    assert.equal(admin.isAdmin, true);
+    assert.equal(unattendedStartOf(null, state), 'webhook');
+    assert.equal(unattendedStartOf({ triggeredBy: 'mail' }), 'mail');
+    assert.equal(unattendedStartOf({ triggeredBy: 'chat' }), null);
+    assert.equal(unattendedStartOf({}, { data: { _workflow: {} } }), null);
+  });
+});
+
+describe('a run without admin rights goes on in another process', () => {
+  const ROOT = Object.freeze({
+    id: 'root',
+    groups: ['admins', 'finance'],
+    authMode: 'local',
+    isAdmin: true,
+    permissions: Object.freeze({ adminAccess: true, contentAdmin: true })
+  });
+  /** The account as it is now: still an admin, no longer in `finance`. */
+  const now = () => ({ ok: true, user: { ...ROOT, groups: ['admins'] } });
+
+  async function pausedRun(w, options) {
+    const a = workerOf(A, w);
+    const id = nextId();
+    const state = await a.engine.start(ASKING, { topic: 'Wait' }, { executionId: id, ...options });
+    await until(
+      async () => (await storedState(id))?.status === WorkflowStatus.PAUSED,
+      'the run to wait'
+    );
+    await a.engine.settled(id);
+    kill(a);
+    return { id, state };
+  }
+
+  it('after an answer: as its owner with the groups of today, without admin rights', async () => {
+    const w = world();
+    const { id } = await pausedRun(w, { user: ROOT, triggeredBy: 'schedule' });
+    const b = workerOf(B, w, { resolveActor: now });
+    await b.engine.resume(id, { stepId: 'ask', answer: 'yes' });
+    await b.engine.settled(id);
+    assert.equal((await storedState(id)).status, WorkflowStatus.COMPLETED);
+    assert.deepEqual(w.actors, ['root']);
+    assert.deepEqual(w.groups, [['admins']]);
+    assert.deepEqual(w.rights, [{ isAdmin: false, adminAccess: false }]);
+  });
+
+  it('after a restart of the server: the same', async () => {
+    const w = world();
+    const a = workerOf(A, w);
+    const id = nextId();
+    w.gate('find#1'); // the server stops inside the read-only step
+    await a.engine.start(
+      READING,
+      { topic: 'Boot' },
+      { user: ROOT, executionId: id, triggeredBy: 'mail' }
+    );
+    await w.reached.get('find#1');
+    kill(a);
+    const b = workerOf(B, w, { resolveActor: now });
+    await b.engine.resumeFromCheckpoint(null, id);
+    await b.engine.settled(id);
+    assert.equal((await storedState(id)).status, WorkflowStatus.COMPLETED);
+    assert.deepEqual(w.actors, ['root']);
+    assert.deepEqual(w.groups, [['admins']]);
+    assert.deepEqual(w.rights, [{ isAdmin: false, adminAccess: false }]);
+  });
+
+  it('fails with the reason when its owner cannot act any more', async () => {
+    const w = world();
+    const { id } = await pausedRun(w, { user: ROOT, triggeredBy: 'webhook' });
+    const b = workerOf(B, w, {
+      resolveActor: () => ({ ok: false, code: 'OWNER_DELETED', message: 'The account is gone' })
+    });
+    await b.engine.resume(id, { stepId: 'ask', answer: 'yes' });
+    const state = await storedState(id);
+    assert.equal(state.status, WorkflowStatus.FAILED);
+    assert.match(JSON.stringify(state.errors), /OWNER_DELETED/);
+    assert.deepEqual(w.calls, []);
+  });
+
+  it('a trigger without an owner goes on as system, with no rights looked up', async () => {
+    const w = world();
+    const system = { id: 'system', name: 'System Trigger', groups: [] };
+    const { id } = await pausedRun(w, { user: system, triggeredBy: 'schedule' });
+    const b = workerOf(B, w, { resolveActor: () => assert.fail('system has no account') });
+    await b.engine.resume(id, { stepId: 'ask', answer: 'yes' });
+    await b.engine.settled(id);
+    assert.equal((await storedState(id)).status, WorkflowStatus.COMPLETED);
+    assert.deepEqual(w.actors, ['system']);
+  });
+
+  it('a workflow such a run starts gets no admin rights back, at its start or after an answer', async () => {
+    const w = world();
+    // What a step of the run hands to the workflow tool: its principal, no trigger.
+    const { id, state } = await pausedRun(w, { user: withoutAdminRights(ROOT) });
+    assert.equal(state.job, false, 'a job would rebuild the person with all their rights');
+    const b = workerOf(B, w, { resolveActor: now });
+    await b.engine.resume(id, { stepId: 'ask', answer: 'yes' });
+    await b.engine.settled(id);
+    assert.deepEqual(w.actors, ['root']);
+    assert.deepEqual(w.rights, [{ isAdmin: false, adminAccess: false }]);
   });
 });
 

@@ -15,7 +15,7 @@
  *   found.
  * - **Arguments that a guardrail masks** (owner decision 2026-12-21): a tool
  *   whose data leaves iHub (`dataFlow: external`) gets placeholders such as
- *   `[EMAIL_1]` instead of the values the detectors find; an internal tool, and
+ *   `<pii type='email' id='1'/>` instead of the values the detectors find; an internal tool, and
  *   an external one that the guardrail's `restoreFor` names, gets the real
  *   values, so the guardrail does not apply to it. A call that cannot be
  *   masked whole is stopped.

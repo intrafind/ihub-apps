@@ -799,7 +799,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
               )}
               hint={t(
                 'admin.guardrails.edit.restoreHint',
-                'The model writes placeholders such as [EMAIL_1]; iHub puts the values back before people read the answer. Turn off to leave the placeholders.'
+                "The model writes placeholders such as <pii type='email' id='1'/>; iHub puts the values back before people read the answer. Turn off to leave the placeholders."
               )}
             />
             <Check

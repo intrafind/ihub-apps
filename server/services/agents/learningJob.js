@@ -1030,6 +1030,7 @@ export async function runNightlyLearning(deps = {}) {
     ) {
       // No passes, but what a deletion left behind still goes.
       await sweepDeletedAgents(deps);
+      await sweepReasons(deps);
       return { agents: 0, passes: 0 };
     }
     const repo = deps.repo || (await import('./AgentRepository.js')).getAgentRepository();
@@ -1055,7 +1056,24 @@ export async function runNightlyLearning(deps = {}) {
     logger.error('The nightly learning job failed', { component: COMPONENT, code: error?.code });
   }
   await sweepDeletedAgents(deps);
+  await sweepReasons(deps);
   return { agents: agents.length, passes };
+}
+
+/** The reasons of deleted chats that a chat deletion could not remove go now. */
+async function sweepReasons(deps) {
+  try {
+    const { sweepCheckReasons } = await import('./lessonCheck.js');
+    await (deps.sweepCheckReasons || sweepCheckReasons)({
+      ...(deps.store ? { store: deps.store } : {}),
+      ...(deps.chats ? { chats: deps.chats } : {})
+    });
+  } catch (error) {
+    logger.warn('The reasons of deleted chats were not swept', {
+      component: COMPONENT,
+      code: error?.code
+    });
+  }
 }
 
 /**

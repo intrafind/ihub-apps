@@ -19,6 +19,7 @@
  *
  * @module services/workflow/executionActor
  */
+import { withoutAdminRights } from '../run/principalResolver.js';
 import { ownerSnapshot, resolveOwnerPrincipal } from '../scheduler/tasks/ownerPrincipal.js';
 
 /**
@@ -33,7 +34,8 @@ const AGENT_FACTORY_REMOVED = 'AGENT_FACTORY_REMOVED';
  *
  * @param {Object|null} user - the execution's user (`options.user`, `context.user`)
  * @returns {Object|null} `{ kind: 'agent', profileId, triggeredBy }` or
- *   `{ kind: 'user', …ownerSnapshot }`; null without a user
+ *   `{ kind: 'user', …ownerSnapshot }`, with `adminRightsRemoved` for one that acts
+ *   without admin rights; null without a user
  */
 export function actorSnapshot(user) {
   if (!user || typeof user !== 'object' || !user.id) return null;
@@ -42,11 +44,16 @@ export function actorSnapshot(user) {
   }
   // No users.json lookup here: the resume reads the record (a local account's
   // current groups, and whether it still exists) when it rebuilds the principal.
-  return { kind: 'user', ...ownerSnapshot(user, null, { lookupUser: () => ({ found: false }) }) };
+  return {
+    kind: 'user',
+    ...ownerSnapshot(user, null, { lookupUser: () => ({ found: false }) }),
+    ...(user.adminRightsRemoved === true ? { adminRightsRemoved: true } : {})
+  };
 }
 
 /**
- * Rebuild the principal a snapshot stands for.
+ * Rebuild the principal a snapshot stands for, against today's groups. One
+ * that acted without admin rights is rebuilt without them.
  *
  * @param {Object|null} snapshot - see {@link actorSnapshot}
  * @returns {{ok: true, user: Object}|{ok: false, code: string, message: string}}
@@ -67,9 +74,11 @@ export function resolveExecutionActor(snapshot) {
       message: 'The Agent Factory was removed; its runs cannot continue'
     };
   }
-  const { kind: _kind, ...owner } = snapshot;
+  const { kind: _kind, adminRightsRemoved, ...owner } = snapshot;
   const resolved = resolveOwnerPrincipal({ owner });
-  return resolved.ok
-    ? { ok: true, user: resolved.user }
-    : { ok: false, code: resolved.code, message: resolved.message };
+  if (!resolved.ok) return { ok: false, code: resolved.code, message: resolved.message };
+  return {
+    ok: true,
+    user: adminRightsRemoved === true ? withoutAdminRights(resolved.user) : resolved.user
+  };
 }
