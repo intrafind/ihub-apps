@@ -21,6 +21,7 @@ import {
   executeTranslationJob,
   translationJobEnded
 } from '../services/translation/translationJob.js';
+import { MAX_TRANSLATIONS_PER_USER } from '../services/translation/translationSettings.js';
 import { sweepTranslations } from '../services/translation/translationRetention.js';
 import { runTranslateDocument } from '../services/translation/translateDocumentTool.js';
 
@@ -191,6 +192,20 @@ describe('a translation', () => {
       code: 'TRANSLATION_NOTHING_TO_TRANSLATE'
     });
     assert.deepEqual(await service.list(ADA), []);
+  });
+
+  it('keeps the older translations when a file is refused', async () => {
+    for (let count = 0; count < MAX_TRANSLATIONS_PER_USER; count += 1) await upload();
+    const before = (await service.list(ADA)).map(({ id }) => id);
+    const strict = { ...APP, translationConfig: { maxWords: 1 } };
+    await assert.rejects(
+      service.create(ADA, { app: strict, file: { name: 'Sales.pptx', data: deck } }),
+      { code: 'TRANSLATION_TOO_MANY_WORDS' }
+    );
+    assert.deepEqual(
+      (await service.list(ADA)).map(({ id }) => id),
+      before
+    );
   });
 
   it('offers only the languages of the app', async () => {

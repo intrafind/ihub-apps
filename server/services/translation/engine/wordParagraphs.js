@@ -26,16 +26,27 @@ const LAST_EDIT = '_GoBack';
 /** Elements around runs that mean nothing for the text. */
 const TRANSPARENT = new Set(['smartTag', 'customXml']);
 /** Children of `w:rPr` that do not change how Latin text looks. */
-const INVISIBLE_LOOKS = new Set(['lang', 'noProof', 'bCs', 'iCs', 'szCs', 'kern', 'rPrChange']);
+const INVISIBLE_LOOKS = new Set(['lang', 'noProof', 'kern', 'rPrChange']);
+/** Bold, italic and size of scripts such as Arabic, Hebrew, Hindi and Thai: Latin text ignores them. */
+const COMPLEX_LOOKS = new Set(['bCs', 'iCs', 'szCs']);
+const COMPLEX_SCRIPT = /[\u0590-\u08FF\u0900-\u109F\u1780-\u17FF\uFB1D-\uFDFF\uFE70-\uFEFC]/;
 /** Fields whose result is text of the document; the result of the others is made by Word. */
 const TEXT_FIELDS = /^\s*(HYPERLINK|TOC)\b/i;
 
 const wordAttribute = (element, name) => element?.getAttributeNS(NS.w, name) || null;
 const isWord = (node, name) => node.namespaceURI === NS.w && node.localName === name;
 
+/** A field with one element around its result, as some programs write a link. */
+const isSimpleLink = node =>
+  isWord(node, 'fldSimple') && /^\s*HYPERLINK\b/i.test(wordAttribute(node, 'instr') || '');
+
 function lookOf(run) {
+  const isComplex = COMPLEX_SCRIPT.test(run.textContent);
   return childElements(firstChild(run, 'rPr'))
-    .filter(child => !INVISIBLE_LOOKS.has(child.localName))
+    .filter(
+      ({ localName }) =>
+        !INVISIBLE_LOOKS.has(localName) && (isComplex || !COMPLEX_LOOKS.has(localName))
+    )
     .map(child => child.toString().replace(/ xmlns(:\w+)?="[^"]*"/g, ''))
     .sort((a, b) => a.localeCompare(b))
     .join('');
@@ -65,7 +76,7 @@ function itemsOf(container, wrapper = null) {
   for (const node of nodes) {
     if (node.localName === 'pPr' || DROPPED.has(node.localName) || isCursor(node)) continue;
     if (isWord(node, 'r')) items.push(...itemsOfRun(node, wrapper));
-    else if (isWord(node, 'hyperlink') && !wrapper) {
+    else if ((isWord(node, 'hyperlink') || isSimpleLink(node)) && !wrapper) {
       items.push(...itemsOf(node, { element: node }));
     } else if (TRANSPARENT.has(node.localName)) items.push(...itemsOf(node, wrapper));
     else items.push({ wrapper, node: () => node });
@@ -290,6 +301,8 @@ export function textContainersOf(root) {
 
 /** The copy of a text box for old programs, beside the one Word shows. */
 export const fallbackOf = container => closest(container, at => at.localName === 'Fallback');
+/** The element that holds a text box and its copy. */
+export const choicesOf = container => closest(container, at => at.localName === 'AlternateContent');
 export const isInTable = container => Boolean(closest(container, at => isWord(at, 'tc')));
 export const isInTextBox = container =>
   Boolean(closest(container, at => at.localName === 'txbxContent'));
