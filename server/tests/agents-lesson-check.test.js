@@ -35,8 +35,15 @@ const { getChatRepository } = await import('../services/chat/ChatRepository.js')
 const { checkView } = await import('../services/agents/lessonView.js');
 
 const { runLearningPass } = learning;
-const { casesOf, checkLesson, summaryOf, parseVerdict, agentSystemOf, forgetChatInChecks } =
-  await import('../services/agents/lessonCheck.js');
+const {
+  casesOf,
+  checkLesson,
+  summaryOf,
+  parseVerdict,
+  agentSystemOf,
+  forgetChatInChecks,
+  sweepCheckReasons
+} = await import('../services/agents/lessonCheck.js');
 
 const ADA = { id: 'user-ada', name: 'Ada Lovelace', groups: ['authenticated'] };
 const GRACE = { id: 'user-grace', name: 'Grace Hopper', groups: ['authenticated'] };
@@ -653,6 +660,60 @@ describe('lesson check: a deleted chat', () => {
       ['late-1']
     );
     assert.equal(stored.check.better, 1);
+  });
+
+  it('never undoes a decision made while it forgets a chat', async () => {
+    const agent = await newAgent();
+    const checked = await checkedLesson(agent, ['dec-1', 'dec-2']);
+    const real = getAgentLessonStore();
+    const store = Object.create(real);
+    let first = true;
+    store.getVersioned = async (...args) => {
+      const read = await real.getVersioned(...args);
+      if (first) {
+        first = false;
+        // Rejected by the owner between the read and the write.
+        await real.put({ ...read.lesson, status: 'rejected' });
+      }
+      return read;
+    };
+    assert.equal(await forgetChatInChecks(agent.id, 'dec-2', { store }), 1);
+    const after = await real.get(agent.id, checked.id);
+    assert.equal(after.status, 'rejected', 'the decision stays');
+    assert.deepEqual(
+      after.check.cases.map(one => one.chatId),
+      ['dec-1']
+    );
+  });
+
+  it('does not bring back a lesson removed while it forgets a chat', async () => {
+    const agent = await newAgent();
+    const checked = await checkedLesson(agent, ['rem-1']);
+    const real = getAgentLessonStore();
+    const store = Object.create(real);
+    store.getVersioned = async (agentId, lessonId) => {
+      await real.remove(agentId, lessonId);
+      return real.getVersioned(agentId, lessonId);
+    };
+    assert.equal(await forgetChatInChecks(agent.id, 'rem-1', { store }), 0);
+    assert.equal(await real.get(agent.id, checked.id), undefined, 'still removed');
+  });
+
+  it('removes at night the reasons of chats deleted since, and keeps those it cannot read', async () => {
+    const agent = await newAgent();
+    const checked = await checkedLesson(agent, ['night-kept', 'night-gone', 'night-unreadable']);
+    const chats = {
+      async getChat(chatId) {
+        if (chatId === 'night-unreadable') throw new Error('storage hiccup');
+        return chatId === 'night-kept' ? { id: chatId } : null;
+      }
+    };
+    await sweepCheckReasons({ chats });
+    const after = await getAgentLessonStore().get(agent.id, checked.id);
+    assert.deepEqual(after.check.cases.map(one => one.chatId).sort(), [
+      'night-kept',
+      'night-unreadable'
+    ]);
   });
 
   it('forgets the chat in the checks when the agent chat is deleted', async () => {
