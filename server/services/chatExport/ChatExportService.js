@@ -137,7 +137,8 @@ export class ChatExportService {
     const { users = {} } = await loadUsersFresh(
       localUsersFile(configCache.getPlatform()?.localAuth)
     );
-    const isForPerson = userId !== undefined && userId !== null;
+    // Only a request that names nobody means everybody: a wrong value must not.
+    const isForPerson = userId !== undefined;
     if (isForPerson && (typeof userId !== 'string' || !Object.hasOwn(users, userId))) {
       throw new ServiceError('NOT_FOUND', 'There is no such user');
     }
@@ -190,14 +191,13 @@ export class ChatExportService {
     const days = [period.from && `from ${period.from}`, period.to && `to ${period.to}`]
       .filter(Boolean)
       .join(' ');
+    const whose = isForPerson ? `the chats of ${users[userId].username || userId}` : 'all chats';
     logAudit({
       req,
       action: 'create',
       resource: 'chatExport',
       resourceId: record.id,
-      summary: `Started an export of ${
-        isForPerson ? `the chats of ${users[userId].username || userId}` : 'all chats'
-      }${days ? ` ${days}` : ''}`,
+      summary: ['Started an export of', whose, days].filter(Boolean).join(' '),
       details: { scope: record.scope, ...(isForPerson ? { userId } : {}), ...period }
     });
     if (!isForPerson) {

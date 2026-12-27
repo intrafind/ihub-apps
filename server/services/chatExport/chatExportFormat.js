@@ -128,6 +128,30 @@ const line = value =>
     .replaceAll(/\s+/g, ' ')
     .trim();
 
+/** One message as Markdown lines. */
+function messageMarkdown(message) {
+  const out = ['', '---', '', `## ${ROLES[message.role] || line(message.role)}, ${message.at}`];
+  out.push('', message.text);
+  if (message.cut) out.push('', '*iHub stored only the first part of this text.*');
+  for (const file of message.files || []) {
+    const where = file.path ? ` (${file.path})` : '';
+    out.push('', `File: ${line(file.name || file.id)}${where}`);
+  }
+  if (message.sources) {
+    const sources = message.sources.map(({ url, title, id }) => {
+      const link = typeof url === 'string' ? ` <${url}>` : '';
+      return `- ${line(title || id)}${link}`;
+    });
+    out.push('', 'Sources:', '', ...sources);
+  }
+  if (message.rating) {
+    const { value, scale, comment } = message.rating;
+    const said = comment ? `. ${line(comment)}` : '';
+    out.push('', `Rating (${scale}): ${value}${said}`);
+  }
+  return out;
+}
+
 /** The same chat to read: the JSON of {@link chatJson} as Markdown. */
 export function chatMarkdown(json) {
   const person = json.person.name || json.person.id;
@@ -135,36 +159,18 @@ export function chatMarkdown(json) {
     `# ${line(json.title) || 'Chat without a title'}`,
     '',
     `- Person: ${line(person)}`,
-    ...(json.appId ? [`- App: ${line(json.appId)}`] : []),
-    ...(json.model ? [`- Model: ${line(json.model)}`] : []),
-    ...(json.kind === 'temporary' ? ['- Temporary chat'] : []),
-    ...(json.parentChatId ? [`- Sub-agent of the chat ${json.parentChatId}`] : []),
+    json.appId && `- App: ${line(json.appId)}`,
+    json.model && `- Model: ${line(json.model)}`,
+    json.kind === 'temporary' && '- Temporary chat',
+    json.parentChatId && `- Sub-agent of the chat ${json.parentChatId}`,
     `- Started: ${json.createdAt ?? 'unknown'}`,
-    `- Last message: ${json.lastMessageAt ?? 'unknown'}`
-  ];
-  for (const message of json.messages) {
-    out.push('', '---', '', `## ${ROLES[message.role] || line(message.role)}, ${message.at}`, '');
-    out.push(message.text);
-    if (message.cut) out.push('', '*iHub stored only the first part of this text.*');
-    for (const file of message.files || []) {
-      out.push('', `File: ${line(file.name || file.id)}${file.path ? ` (${file.path})` : ''}`);
-    }
-    if (message.sources) {
-      out.push('', 'Sources:', '');
-      for (const source of message.sources) {
-        const url = typeof source.url === 'string' ? ` <${source.url}>` : '';
-        out.push(`- ${line(source.title || source.id)}${url}`);
-      }
-    }
-    if (message.rating) {
-      const { value, scale, comment } = message.rating;
-      out.push('', `Rating (${scale}): ${value}${comment ? `. ${line(comment)}` : ''}`);
-    }
-  }
+    `- Last message: ${json.lastMessageAt ?? 'unknown'}`,
+    ...json.messages.flatMap(messageMarkdown)
+  ].filter(entry => typeof entry === 'string');
   const missing = json.files.filter(file => file.missing);
   if (missing.length) {
-    out.push('', '---', '', 'Files that no longer exist:', '');
-    out.push(...missing.map(file => `- ${line(file.name || file.id)}`));
+    const names = missing.map(file => `- ${line(file.name || file.id)}`);
+    out.push('', '---', '', 'Files that no longer exist:', '', ...names);
   }
   return `${out.join('\n')}\n`;
 }
