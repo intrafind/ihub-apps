@@ -13,6 +13,7 @@
 import configCache from '../../../configCache.js';
 import { getChatRepository } from '../../chat/ChatRepository.js';
 import { getChatRunClaims } from '../../chat/chatRunClaim.js';
+import { runAgentIdOf } from '../../agents/runAgentRef.js';
 import { getEventQueue } from './EventQueue.js';
 import { getWakeCounter } from './wakeLimits.js';
 import { EVENT_TURN_SOURCE } from '../jobs/recipes.js';
@@ -55,6 +56,7 @@ export function eventTurnJobSpec(event, chat, runId, { kind, origin }) {
     principal: { id: ownerId, groups },
     ownerId: event.ownerId,
     chatId: chat.id,
+    agentId: runAgentIdOf({ appId: chat.appId }),
     pool: 'unattended',
     model: modelId,
     resumable: false
