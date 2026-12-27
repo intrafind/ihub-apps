@@ -738,6 +738,21 @@ export const goalCheckedData = z.object({
 });
 
 /**
+ * How a task ended, asked after an answer that did not name it
+ * (`services/agents/endQuestion.js`): `endState` is null when the question
+ * failed, `usage` is what it cost. `about` is `answer` when the question was
+ * whether a text next to `finish_run` is the whole answer: that run named its
+ * end itself. Neither the request nor the answer is here.
+ */
+export const agentEndData = z.object({
+  step: z.number().int().nonnegative().prefault(0),
+  about: z.enum(['end', 'answer']).prefault('end'),
+  endState: z.enum(['done', 'no_change', 'blocked', 'needs_attention']).nullable(),
+  usage: usageSchema.optional(),
+  durationMs: z.number().int().nonnegative().optional()
+});
+
+/**
  * The to-do list an agent set with `todo_write` (`services/agents/todoList.js`):
  * the whole list, as the server checked it, for the call that set it.
  */
@@ -859,6 +874,7 @@ export const runLogEventSchema = z.discriminatedUnion('type', [
     data: contextCompactionData
   }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.GOAL_CHECK), data: goalCheckedData }),
+  z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.AGENT_END), data: agentEndData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.TODO_LIST), data: todoUpdatedData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.HUMAN_EVENT), data: humanEventData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.SOURCES_ADDED), data: sourcesAddedData }),
@@ -896,6 +912,7 @@ export const runLogEventDataSchemas = Object.freeze({
   [RUN_LOG_EVENTS.BUDGET_EXHAUSTED]: budgetExhaustedData,
   [RUN_LOG_EVENTS.CONTEXT_COMPACTION]: contextCompactionData,
   [RUN_LOG_EVENTS.GOAL_CHECK]: goalCheckedData,
+  [RUN_LOG_EVENTS.AGENT_END]: agentEndData,
   [RUN_LOG_EVENTS.TODO_LIST]: todoUpdatedData,
   [RUN_LOG_EVENTS.HUMAN_EVENT]: humanEventData,
   [RUN_LOG_EVENTS.SOURCES_ADDED]: sourcesAddedData,

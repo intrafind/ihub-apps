@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { isFeatureEnabled } from '../featureRegistry.js';
+import { VIEW_SLIDES_TOOL } from './documents/pptx/pptxToolDefinitions.js';
 import { CREATE_PPTX_SCRIPT_TOOL } from './documents/pptxScript/pptxScriptToolDefinitions.js';
+import { TRANSLATE_DOCUMENT_TOOL } from './translation/translateDocumentToolDefinition.js';
 
 /**
  * System skills whose tools belong to a Preview feature: such a skill is
@@ -12,8 +14,14 @@ import { CREATE_PPTX_SCRIPT_TOOL } from './documents/pptxScript/pptxScriptToolDe
 
 /** The feature each gated system-skill tool needs, by tool id. */
 const FEATURE_OF_TOOL = new Map(
-  [CREATE_PPTX_SCRIPT_TOOL].map(definition => [definition.id, definition.requiresFeature])
+  [CREATE_PPTX_SCRIPT_TOOL, TRANSLATE_DOCUMENT_TOOL].map(definition => [
+    definition.id,
+    definition.requiresFeature
+  ])
 );
+
+/** Tools that only help another tool of the skill: they never make a skill worth offering. */
+const HELPERS = new Set([VIEW_SLIDES_TOOL.id]);
 
 /**
  * Whether a skill is offered with the given feature flags: any skill but a
@@ -24,7 +32,8 @@ const FEATURE_OF_TOOL = new Map(
  * @returns {boolean}
  */
 export function skillOffered(skill, features = {}) {
-  const tools = Array.isArray(skill?.providedTools) ? skill.providedTools : [];
+  const provided = Array.isArray(skill?.providedTools) ? skill.providedTools : [];
+  const tools = provided.filter(id => !HELPERS.has(id));
   if (!skill?.isSystem || !tools.length) return true;
   const needed = tools.map(id => FEATURE_OF_TOOL.get(id));
   if (needed.some(feature => !feature)) return true;
