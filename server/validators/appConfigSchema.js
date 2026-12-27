@@ -19,6 +19,11 @@ import { FEATURE_IDS } from '../featureRegistry.js';
 import { isUserAppId } from '../../shared/userAppContent.js';
 import { isAgentId } from '../../shared/agentDefinition.js';
 import { DELEGATION_LEVELS } from '../../shared/delegationLevels.js';
+import { REDACTION_ENGINES, REDACTION_OUTPUTS } from '../../shared/redaction/kinds.js';
+import {
+  HIGHEST_MAX_FILE_SIZE_MB,
+  TRANSLATION_FORMATS
+} from '../../shared/documentTranslation/translation.js';
 
 // Localized string schema - matches client pattern for language codes
 const localizedStringSchema = z.record(
@@ -401,12 +406,66 @@ const thinkingSchema = z
   .optional();
 
 // Redirect app configuration schema
+/** What an app of the type `translation` offers; every key has a default. */
+const translationConfigSchema = z
+  .object({
+    // Language codes, in the order they are offered.
+    targetLanguages: z
+      .array(z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/, 'Use a code such as "de"'))
+      .min(1)
+      .max(100)
+      .optional(),
+    formats: z
+      .array(z.enum(Object.keys(TRANSLATION_FORMATS)))
+      .min(1)
+      .optional(),
+    maxFileSizeMB: z.number().positive().max(HIGHEST_MAX_FILE_SIZE_MB).optional(),
+    maxWords: z.number().int().positive().max(500000).optional(),
+    // How to translate: "formal, address people with Sie". Added to every request to the model.
+    styleNote: z.string().max(1000).optional()
+  })
+  .strict();
+
 const redirectConfigSchema = z.object({
   // Navigated to by the client, so only http(s) is accepted.
   url: zHttpUrl('Redirect URL'),
   openInNewTab: z.boolean().optional().prefault(true),
   showWarning: z.boolean().optional().prefault(true)
 });
+
+// Redaction app configuration (#4436): which engines look for personal data,
+// what the result may be, and the limits of one job.
+export const redactionConfigSchema = z
+  .object({
+    engines: z
+      .array(z.enum(REDACTION_ENGINES))
+      .min(1)
+      .refine(list => new Set(list).size === list.length, 'Each engine once')
+      .prefault(['patterns', 'entities']),
+    // The model the `llm` engine asks for spans; required with that engine.
+    llmModel: z.string().min(1).optional(),
+    // What else the model looks for ("Also redact health information.").
+    llmInstruction: z.record(z.string(), z.string().max(2000)).optional(),
+    // Guardrails whose word lists and own patterns apply. Absent: every
+    // enabled guardrail's word lists and own patterns.
+    wordLists: z.array(z.string().min(1).max(64)).max(20).optional(),
+    outputs: z
+      .array(z.enum(REDACTION_OUTPUTS))
+      .min(1)
+      .refine(list => new Set(list).size === list.length, 'Each output once')
+      .prefault(['blackOut', 'labels']),
+    searchableText: z.boolean().prefault(false),
+    pdfDpi: z.number().int().min(100).max(300).prefault(150),
+    maxFileSizeMB: z.number().int().min(1).max(200).prefault(50),
+    maxPages: z.number().int().min(1).max(500).prefault(200),
+    maxFiles: z.number().int().min(1).max(20).prefault(10),
+    retentionHours: z.number().int().min(1).max(168).prefault(24)
+  })
+  .strict()
+  .refine(config => !config.engines.includes('llm') || Boolean(config.llmModel), {
+    message: 'The llm engine needs llmModel',
+    path: ['llmModel']
+  });
 
 // Iframe app configuration schema
 const iframeConfigSchema = z.object({
@@ -607,11 +666,16 @@ const baseAppConfigSchema = z.object({
   icon: z.string().min(1, 'Icon cannot be empty'),
 
   // App type - defaults to 'chat' for backward compatibility
-  type: z.enum(['chat', 'redirect', 'iframe']).optional().prefault('chat'),
+  type: z
+    .enum(['chat', 'redirect', 'iframe', 'redaction', 'translation'])
+    .optional()
+    .prefault('chat'),
 
   // Type-specific configuration
   redirectConfig: redirectConfigSchema.optional(),
   iframeConfig: iframeConfigSchema.optional(),
+  redactionConfig: redactionConfigSchema.optional(),
+  translationConfig: translationConfigSchema.optional(),
 
   // Chat-specific fields (optional to support non-chat types)
   system: localizedStringSchema.optional(),
@@ -809,4 +873,8 @@ export const appConfigSchema = baseAppConfigSchema
     {
       message: 'Iframe type apps require iframeConfig with url field'
     }
-  );
+  )
+  .refine(data => data.type !== 'redaction' || data.redactionConfig !== undefined, {
+    message: 'Redaction type apps require redactionConfig',
+    path: ['redactionConfig']
+  });

@@ -317,6 +317,17 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'redaction',
+    name: { en: 'Redaction', de: 'Schwärzen' },
+    description: {
+      en: 'Apps that find personal data in a document, let the user review it and return the document redacted',
+      de: 'Apps, die personenbezogene Daten in einem Dokument finden, sie prüfen lassen und das Dokument geschwärzt zurückgeben'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'voiceMode',
     name: { en: 'Voice Mode', de: 'Sprachmodus' },
     description: {
@@ -403,6 +414,20 @@ export const featureRegistry = [
     description: {
       en: 'A chat can come back to itself once at a later time, without the user: asked to check again tomorrow at 9, iHub answers in the same chat then. Only in a saved chat, only for users whose groups allow unattended work, and never for guests. Requires Scheduled Tasks. Limits are set in platform.json under followUps',
       de: 'Ein Chat kann einmal zu einer späteren Zeit von selbst weitermachen, ohne den Nutzer: gebeten, morgen um 9 noch einmal nachzusehen, antwortet iHub dann im selben Chat. Nur in einem gespeicherten Chat, nur für Nutzer, deren Gruppen unbeaufsichtigte Ausführung erlauben, und nie für Gäste. Erfordert geplante Aufgaben. Grenzen werden in platform.json unter followUps festgelegt'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
+    id: 'documentTranslation',
+    name: {
+      en: 'Document translation',
+      de: 'Dokumente übersetzen'
+    },
+    description: {
+      en: 'People can translate whole PowerPoint files with a model of this installation and get the file back with its design. Turns on apps of the type "Translate documents" and the skill "translate-document" for chats and agents. Files are kept for a limited time (Admin → Limits & retention)',
+      de: 'Ganze PowerPoint-Dateien mit einem Modell dieser Installation übersetzen und die Datei mit ihrer Gestaltung zurückbekommen. Schaltet Apps vom Typ „Dokumente übersetzen“ und den Skill „translate-document“ für Chats und Agenten ein. Die Dateien werden begrenzte Zeit aufbewahrt (Admin → Limits & Aufbewahrung)'
     },
     category: 'preview',
     default: false,

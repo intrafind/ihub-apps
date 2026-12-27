@@ -13,6 +13,11 @@ import { errorTypeOf } from './spans.js';
 import { SURFACES } from '../services/usage/callRecord.js';
 import { CLIENT_CHANNELS } from './channel.js';
 import { NOTIFICATION_KINDS } from '../../shared/notifications/kinds.js';
+import {
+  FACTS,
+  OPEN_FINDINGS,
+  TRANSLATION_FORMATS
+} from '../../shared/documentTranslation/translation.js';
 
 // Spec buckets for the per-inference token histograms (in tokens)
 const TOKEN_USAGE_BUCKETS = [
@@ -110,6 +115,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the events that wait for a chat (`services/run/events/EventQueue.js`): closed sets
   'ihub.chat_event.type',
   'ihub.chat_event.outcome',
+  // translated files (`services/translation/`): closed sets
+  'ihub.translation.format',
+  'ihub.translation.outcome',
+  'ihub.translation.finding',
   // the notification center (`services/notifications/`): closed sets
   'ihub.notification.kind',
   'ihub.notification.outcome',
@@ -143,6 +152,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what a completion of an agent's per-person chat index came to: closed set, see
   // AGENT_CHAT_INDEX_OUTCOMES
   'ihub.agent_chat_index.outcome',
+  // how the wait of a PDF conversion for a place ended: PDF_CONVERSION_WAIT_OUTCOMES
+  'ihub.pdf_conversion.wait_outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
   'ui.theme_source',
@@ -184,6 +195,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   'guardrail.entity_priority',
   // how a guardrail evaluation run ended (#4433): GUARDRAIL_EVAL_OUTCOMES
   'guardrail_eval.outcome',
+  // redaction jobs (#4436): REDACTION_JOB_OUTCOMES / REDACTION_FORMATS / REDACTION_STAGES
+  'redaction.outcome',
+  'redaction.format',
+  'redaction.stage',
   // automatic model routing (#2900): ROUTING_METRIC_MODES / ROUTING_METRIC_OUTCOMES / the
   // level's rank (0-7, never the admin's level id) / ROUTING_METRIC_STAGES
   'routing.mode',
@@ -302,6 +317,9 @@ let userCleanupsCounter = null;
 let userCleanupDurationHistogram = null;
 let runJobEventsCounter = null;
 let chatEventsCounter = null;
+let translationDurationHistogram = null;
+let translationSegmentsCounter = null;
+let translationFindingsCounter = null;
 let notificationsCounter = null;
 let notificationSourceErrorsCounter = null;
 let runJobSweepHistogram = null;
@@ -360,6 +378,9 @@ let routingDetectorErrorsCounter = null;
 let guardrailEvalRunsCounter = null;
 let guardrailEvalDurationHistogram = null;
 let guardrailEvalDetectorDurationHistogram = null;
+// redaction app (#4436)
+let redactionJobsCounter = null;
+let redactionDurationHistogram = null;
 let pendingFilesystemProvider = null;
 
 // iFinder browser and project items (#4098, plan 4.8)
@@ -377,6 +398,8 @@ let agentLearningPassesCounter = null;
 let agentLearningDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
 let agentChatIndexDurationHistogram = null;
+let pdfConversionQueuedCounter = null;
+let pdfConversionWaitHistogram = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
 let agentEndQuestionsCounter = null;
@@ -1588,7 +1611,7 @@ export const RUN_JOB_EVENTS = Object.freeze([
 ]);
 const RUN_JOB_EVENT_SET = new Set(RUN_JOB_EVENTS);
 /** The kinds of run a job can be (`run.kind` on the executor's metrics). */
-export const RUN_JOB_KINDS = Object.freeze(['scheduled', 'chat', 'workflow']);
+export const RUN_JOB_KINDS = Object.freeze(['scheduled', 'chat', 'workflow', 'translation']);
 const RUN_JOB_KIND_SET = new Set(RUN_JOB_KINDS);
 const SWEEP_OUTCOME_SET = new Set(['ok', 'failed']);
 
@@ -1604,6 +1627,8 @@ export const DEPENDENCY_KINDS = Object.freeze([
   'integration',
   'smtp',
   'ocr',
+  // Office files to PDF (`services/pdfConversion/pdfConversion.js`)
+  'pdf_conversion',
   'transcription',
   'storage',
   'watermark',
@@ -1717,6 +1742,19 @@ function initializeOperationsInstruments(meter) {
     description:
       'Reads of another system for the notification center that failed, by source and reason',
     unit: '{error}'
+  });
+  translationDurationHistogram = meter.createHistogram('ihub.translation.duration', {
+    description: 'How long one run of a document translation took, by file type and how it ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: [5, 15, 30, 60, 120, 300, 600, 1200, 2400, 4800, 7200] }
+  });
+  translationSegmentsCounter = meter.createCounter('ihub.translation.segments', {
+    description: 'Texts of the documents that were translated, by file type',
+    unit: '{segment}'
+  });
+  translationFindingsCounter = meter.createCounter('ihub.translation.findings', {
+    description: 'What the checks of a finished translation found, by finding',
+    unit: '{finding}'
   });
   chatEventsCounter = meter.createCounter('ihub.chat_events', {
     description:
@@ -1973,6 +2011,16 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
   });
+  redactionJobsCounter = meter.createCounter('ihub.redaction.jobs', {
+    description:
+      'Redaction jobs by how they ended (ready, failed, rejected at upload, deleted, expired) and format',
+    unit: '{job}'
+  });
+  redactionDurationHistogram = meter.createHistogram('ihub.redaction.duration', {
+    description: 'Time one stage of a redaction job took (analyse, apply), by format',
+    unit: 's',
+    advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
+  });
   guardrailEvalDetectorDurationHistogram = meter.createHistogram(
     'ihub.guardrail_eval.detector.duration',
     {
@@ -2079,6 +2127,15 @@ function initializeOperationsInstruments(meter) {
     description:
       'Completions of the per-person copy of an agent chat index, by outcome (per process: sum across workers)',
     unit: '{completion}'
+  });
+  pdfConversionQueuedCounter = meter.createUpDownCounter('ihub.pdf_conversion.queued', {
+    description: 'PDF conversions waiting for a place (per process: sum across workers)',
+    unit: '{conversion}'
+  });
+  pdfConversionWaitHistogram = meter.createHistogram('ihub.pdf_conversion.wait.duration', {
+    description: 'Time a PDF conversion waited for a place, by how the wait ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: WORK_DURATION_BUCKETS }
   });
   agentChatIndexDurationHistogram = meter.createHistogram('ihub.agent.chat_index.duration', {
     description: 'How long one completion of the per-person copy of an agent chat index took',
@@ -2302,6 +2359,38 @@ export function recordChatEvent(type, outcome) {
     'ihub.chat_event.outcome': inSet(outcome, CHAT_EVENT_OUTCOME_SET)
   };
   safely('chat event', () => chatEventsCounter.add(1, labels));
+}
+
+const TRANSLATION_FORMAT_SET = new Set(Object.keys(TRANSLATION_FORMATS));
+const TRANSLATION_OUTCOME_SET = new Set(['done', 'failed', 'cancelled', 'paused']);
+const TRANSLATION_FINDING_SET = new Set([...OPEN_FINDINGS, ...FACTS]);
+
+/**
+ * Count one run of a document translation.
+ *
+ * @param {Object} run
+ * @param {string} run.format
+ * @param {'done'|'failed'|'cancelled'|'paused'} run.outcome
+ * @param {number} run.seconds
+ * @param {number} [run.segments] - Texts of the document.
+ * @param {Object<string, number>} [run.findings] - How often each finding occurs.
+ */
+export function recordTranslation({ format, outcome, seconds, segments = 0, findings = {} }) {
+  const type = { 'ihub.translation.format': inSet(format, TRANSLATION_FORMAT_SET) };
+  safely('document translation', () => {
+    translationDurationHistogram?.record(seconds, {
+      ...type,
+      'ihub.translation.outcome': inSet(outcome, TRANSLATION_OUTCOME_SET)
+    });
+    if (outcome !== 'done') return;
+    translationSegmentsCounter?.add(segments, type);
+    for (const [code, count] of Object.entries(findings)) {
+      translationFindingsCounter?.add(count, {
+        ...type,
+        'ihub.translation.finding': inSet(code, TRANSLATION_FINDING_SET)
+      });
+    }
+  });
 }
 
 /**
@@ -3326,6 +3415,68 @@ export function recordGuardrailThreadJob(outcome, seconds) {
   });
 }
 
+/** How a redaction job ended, or what happened to it (#4436). */
+export const REDACTION_JOB_OUTCOMES = Object.freeze([
+  'ready',
+  'failed',
+  'rejected',
+  'deleted',
+  'expired'
+]);
+const REDACTION_JOB_OUTCOME_SET = new Set(REDACTION_JOB_OUTCOMES);
+
+/** The formats a redaction job has; `other` for an upload refused before it had one. */
+export const REDACTION_METRIC_FORMATS = Object.freeze(['text', 'pdf', 'docx', 'other']);
+const REDACTION_FORMAT_SET = new Set(REDACTION_METRIC_FORMATS);
+
+/** The stages of a redaction job that are timed. */
+export const REDACTION_STAGES = Object.freeze(['analyse', 'apply']);
+const REDACTION_STAGE_SET = new Set(REDACTION_STAGES);
+
+/**
+ * Count a redaction job by how it ended (`ihub.redaction.jobs`). Never the
+ * app, the person or the file.
+ *
+ * @param {string} outcome - One of {@link REDACTION_JOB_OUTCOMES}
+ * @param {string} format - One of {@link REDACTION_METRIC_FORMATS}
+ *
+ * @example
+ * recordRedactionJob('ready', 'text');
+ */
+export function recordRedactionJob(outcome, format) {
+  if (!redactionJobsCounter) return;
+  safely('redaction job', () => {
+    redactionJobsCounter.add(1, {
+      'redaction.outcome': inSet(outcome, REDACTION_JOB_OUTCOME_SET),
+      'redaction.format': inSet(format, REDACTION_FORMAT_SET)
+    });
+  });
+}
+
+/**
+ * Record the time one stage of a redaction job took (`ihub.redaction.duration`).
+ *
+ * @param {string} stage - One of {@link REDACTION_STAGES}
+ * @param {string} format - One of {@link REDACTION_METRIC_FORMATS}
+ * @param {number} seconds
+ * @param {string} [errorType] - `verify_failed` or `error` when the stage failed
+ *
+ * @example
+ * recordRedactionStage('apply', 'text', 0.02);
+ */
+export function recordRedactionStage(stage, format, seconds, errorType) {
+  if (!redactionDurationHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('redaction stage', () => {
+    redactionDurationHistogram.record(seconds, {
+      'redaction.stage': inSet(stage, REDACTION_STAGE_SET),
+      'redaction.format': inSet(format, REDACTION_FORMAT_SET),
+      ...(errorType
+        ? { 'error.type': errorType === 'verify_failed' ? 'verify_failed' : 'error' }
+        : {})
+    });
+  });
+}
+
 /** How a guardrail evaluation run ended (#4433). */
 export const GUARDRAIL_EVAL_OUTCOMES = Object.freeze([
   'done',
@@ -3921,4 +4072,42 @@ export function recordRoutingAssessment({ mode, outcome, levelRank, detectorErro
       });
     }
   });
+}
+
+/**
+ * A PDF conversion started (+1) or stopped (-1) waiting for a place
+ * (`services/pdfConversion/conversionSlots.js`).
+ *
+ * @param {number} delta
+ */
+export function recordPdfConversionQueued(delta) {
+  if (!pdfConversionQueuedCounter) return;
+  safely('queued PDF conversions', () => pdfConversionQueuedCounter.add(delta));
+}
+
+/**
+ * How the wait of a PDF conversion for a place ended: it started, was refused
+ * because no place got free in time, or nobody waited for the PDF any more.
+ */
+export const PDF_CONVERSION_WAIT_OUTCOMES = Object.freeze([
+  'started',
+  'refused',
+  'cancelled',
+  'other'
+]);
+const PDF_CONVERSION_WAIT_OUTCOME_SET = new Set(PDF_CONVERSION_WAIT_OUTCOMES);
+
+/**
+ * Record how long a PDF conversion waited for a place.
+ *
+ * @param {string} outcome - One of {@link PDF_CONVERSION_WAIT_OUTCOMES}
+ * @param {number} seconds
+ */
+export function recordPdfConversionWait(outcome, seconds) {
+  if (!pdfConversionWaitHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('PDF conversion wait', () =>
+    pdfConversionWaitHistogram.record(seconds, {
+      'ihub.pdf_conversion.wait_outcome': inSet(outcome, PDF_CONVERSION_WAIT_OUTCOME_SET)
+    })
+  );
 }

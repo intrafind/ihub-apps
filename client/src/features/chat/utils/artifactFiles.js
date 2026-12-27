@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { generatedFileKind, TEXT_FILE_MEDIA_TYPES } from '../../../../../shared/generatedFiles.js';
+import { officeMediaTypeOf } from '../../../../../shared/officeFiles.js';
 import { prepareHtmlPreview } from '../../../../../shared/artifactPreview.js';
 
 export { artifactPromptFromMessage } from '../../../../../shared/artifactPreview.js';
@@ -71,15 +72,17 @@ export function saveName(name) {
   return base || 'file';
 }
 
+const PPTX_MEDIA_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
 /**
  * How an artifact is previewed.
  *
  * @param {{ kind?: string, mimeType?: string, name?: string }} artifact
- * @returns {'image'|'pdf'|'html'|'svg'|'csv'|'ipynb'|'markdown'|'json'|'code'|'none'}
+ * @param {{ officePdf?: boolean }} [options] - `officePdf`: the server can convert this file's
+ *   Office formats to PDF, so a Word file has a preview (`office`).
+ * @returns {'image'|'pdf'|'html'|'svg'|'csv'|'ipynb'|'markdown'|'json'|'code'|'slides'|'office'|'none'}
  */
-const PPTX_MEDIA_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-
-export function previewTypeOf(artifact) {
+export function previewTypeOf(artifact, { officePdf = false } = {}) {
   const mimeType = artifact?.mimeType || '';
   const name = typeof artifact?.name === 'string' ? artifact.name.trim() : '';
   if (artifact?.kind === 'image' || mimeType.startsWith('image/')) return 'image';
@@ -95,6 +98,7 @@ export function previewTypeOf(artifact) {
   if (mimeType === 'application/x-ipynb+json' || /\.ipynb$/i.test(name)) return 'ipynb';
   // A presentation iHub made is shown as iHub Slides, from the slide plan it carries.
   if (mimeType === PPTX_MEDIA_TYPE || /\.pptx$/i.test(name)) return 'slides';
+  if (officePdf && officeMediaTypeOf(artifact)) return 'office';
   if (/\.html?$/i.test(name)) return 'html';
   if (/\.svg$/i.test(name)) return 'svg';
   if (mimeType === 'application/json') return 'json';
@@ -287,11 +291,17 @@ export function blobOfBase64(data, mimeType) {
   return new Blob([bytes], { type: mimeType });
 }
 
-/** Whether an artifact descriptor can be opened in the viewer. */
-export function isOpenable(artifact) {
+/**
+ * Whether an artifact descriptor can be opened in the viewer.
+ *
+ * @param {Object} artifact
+ * @param {{ officePdf?: boolean }} [options] - See {@link previewTypeOf}. Only a stored file
+ *   can be converted, so a live one does not open yet.
+ */
+export function isOpenable(artifact, { officePdf = false } = {}) {
   if (!artifact || artifact.unavailable) return false;
   if (!artifact.id && !artifact.data) return false;
-  return previewTypeOf(artifact) !== 'none';
+  return previewTypeOf(artifact, { officePdf: officePdf && !isLiveArtifact(artifact) }) !== 'none';
 }
 
 /**
@@ -310,9 +320,10 @@ export function isLiveArtifact(artifact) {
  * stored copy of a live item can be found once the answer is stored.
  *
  * @param {Object[]} messages
+ * @param {{ officePdf?: boolean }} [options] - See {@link isOpenable}.
  * @returns {Object[]} Descriptors (as the cards carry them; `data` kept inline).
  */
-export function collectOpenableArtifacts(messages) {
+export function collectOpenableArtifacts(messages, options) {
   const out = [];
   const seen = new Set();
   (messages || []).forEach((message, messageIndex) => {
@@ -324,7 +335,7 @@ export function collectOpenableArtifacts(messages) {
       ...images.map((item, imageIndex) => ({ item, imageIndex }))
     ];
     items.forEach(({ item, imageIndex }, index) => {
-      if (!isOpenable(item)) return;
+      if (!isOpenable(item, options)) return;
       const id = item.id || `live:${messageIndex}:${index}`;
       if (seen.has(id)) return;
       seen.add(id);

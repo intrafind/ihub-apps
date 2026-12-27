@@ -739,6 +739,15 @@ describe('the scan after a user deletion', () => {
         }));
       }
     );
+    defineSeed('translations', async owner => {
+      const { getTranslationRepository } =
+        await import('../services/translation/TranslationRepository.js');
+      await getTranslationRepository().create(
+        owner,
+        { name: 'Sales.pptx', status: 'ready' },
+        { original: Buffer.from('file'), segments: { segments: [] } }
+      );
+    });
     defineSeed(['website-corpora', 'website-corpus-domains'], async owner => {
       const [{ getCorpusStore }, { getDomainStore }] = await Promise.all([
         import('../services/websiteCorpus/CorpusStore.js'),
@@ -868,6 +877,14 @@ describe('the scan after a user deletion', () => {
         { ownerId: owner }
       );
       await recordDeletedPrincipal(owner, { deletedAt: '2026-01-01T00:00:00.000Z', documents });
+    });
+    defineSeed('redaction-jobs', async owner => {
+      const store = await import('../services/guardrails/redaction/redactionStore.js');
+      const id = store.newJobId();
+      const { dataKey, key } = await store.newJobKey(id);
+      const job = { id, owner, state: 'review', fileName: `${owner}.txt`, key, files: {} };
+      job.files.original = await store.putJobFile(job, 'original', Buffer.from(owner), dataKey);
+      await store.createJob(job);
     });
     defineSeed('run-evidence', async owner => {
       const { getChatEvidenceRepository } =

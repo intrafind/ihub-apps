@@ -33,13 +33,30 @@ iHub does not find names of other people. Read a file with texts before you give
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill
 
-Generated presentations now look more like decks people design by hand. Each slide states its
-point in the title, adds a short lead sentence and shows one form: cards with real sentences,
-steps, big numbers or a one-colour chart. Content fills the slide instead of its top half, key
-numbers are drawn large, and the model uses only the facts you gave it.
+Generated presentations now look more like decks people design by hand.
 
-On templates whose slide titles did not appear (some company masters), every slide now shows its
-title.
+- One slide can combine several forms: figures on top, a chart beside cards, and the decision in a
+  banner at the foot.
+- Boxes, arrows, tables and charts use the colours of your template. A chart can highlight the one
+  bar that matters.
+- Each slide states its point in the title, and its boxes are sized to fit their text.
+- On some company masters, slide titles did not appear. Every slide now shows its title.
+
+**Learn more:** [Document templates → PowerPoint](../../document-templates.md#powerpoint)
+
+## The Assistant Checks How Its Slides Look
+
+**For:** users · admins · **Available:** with a PDF conversion service and a model that reads images
+
+The assistant can now look at a presentation it made and correct it before you get it. It finds text
+that is cut off, crowded slides and empty areas, changes these slides and looks again.
+
+A presentation takes a little longer this way, and uses more tokens of the model.
+
+**Admins:** install **PDF conversion** under **Admin → Integrations → Catalog**. Without it,
+presentations are made as before.
+
+**Learn more:** [PDF preview](../../pdf-preview.md)
 
 ## Look Through and Present Generated Presentations in the Browser
 
@@ -48,6 +65,22 @@ title.
 A presentation the assistant makes now opens in the file pane as slides, in the look of your template: its colours, fonts, background, logo and layouts. Select **Present** to show it on the whole screen and step through it with the arrow keys; **Speaker notes** shows the notes under each slide. Download the PowerPoint file as before to edit it or send it on.
 
 **Learn more:** [Artifacts → iHub Slides](../../artifacts.md#ihub-slides)
+
+## Chat: Word files and presentations open with their layout
+
+**For:** admins · **Available:** off by default; connect a conversion service to switch it on
+
+Users can now read Word files and presentations in a chat as they look in Office, with pages, tables
+and pictures. Before, iHub showed only the text of an uploaded file.
+
+![A Word report next to the chat, with its heading, table and list](../../assets/screenshots/releases/chat-word-file-as-pdf.png)
+
+The access service of iFinder 6.10 or later turns the files into PDF. Another service with the same
+endpoint works too, for example one that runs LibreOffice. Install **PDF conversion** under
+**Admin → Integrations → Catalog** and enter the address of the service. Your files go only to that
+service, without their name.
+
+**Learn more:** [PDF Preview of Office Files](../../pdf-preview.md)
 
 ## Presentations Use All the Layouts of Your Slide Template
 
@@ -87,6 +120,28 @@ the assistant also checks it for unfinished text, repeated titles and long runs 
 
 **Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
 
+## Translate a whole presentation and check it (Preview)
+
+**For:** admins · users · **Available:** with **Admin → Features → Document translation** and **Agent Skills** switched on
+
+Upload a PowerPoint file and get it back in another language. The design stays: layouts, pictures, charts, tables and speaker notes.
+
+![Checking a translated slide: original, translation and the number that differs](../../assets/screenshots/releases/document-translation-check.png)
+
+- **In the new app Translate documents:** pick a language, download the file, and check and correct single texts. The app is not published until you publish it.
+- **With pictures:** connect a service that converts files to PDF, and the check shows each slide before and after.
+- **In a chat, an agent or a workflow:** write "Translate this into German" with the file.
+
+- The texts go only to the models you configured, not to a translation service.
+- iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides that need a look.
+- Stop a translation and ask again later: it goes on where it stopped.
+- Agents and scheduled tasks can translate files too. Agents and personal apps now take PowerPoint and Excel files.
+- In a workflow, tick the skill under **Options → Skills it works with** of an **Agent step**. The run hands the file back as a download.
+
+Add the skill `translate-document` to the apps that should offer it. A person has to read a translation before it is used.
+
+**Learn more:** [Document Translation](../../document-translation.md)
+
 ## Test Presentations Built From Scripts
 
 **For:** admins · **Available:** off by default (Preview)
@@ -95,8 +150,11 @@ To compare a freer way of building decks, switch on **Admin → Features → Pre
 scripts** (`pptxScripts`) and add the `pptx-script` skill to a test app. The model then writes a
 PptxGenJS script that places every shape itself, in your template's colours and fonts.
 
-The script runs on the iHub server in its own Node.js process, without file writes, programs or
-network, for at most 60 seconds. This is no full sandbox: use it only with models and users you trust.
+The script can use ready-made cards, steps, figures, charts and banners. iHub draws lines where the
+script means them, and reports lines across text, unreadable text and empty areas.
+
+The script runs on the iHub server in its own process, without file writes or network. This is no
+full sandbox: use it only with models and users you trust.
 
 For decks in the company design, the model moves the slides onto your template: the first slide
 becomes the template's cover, and the others fill the room between its frame, logo and footer.
@@ -441,6 +499,22 @@ People now see names and addresses in their message before they send it, and can
 
 **Learn more:** [Names and addresses in the browser](../../guardrails.md#names-and-addresses-in-the-browser)
 
+
+## Redact Personal Data in a Document Before You Share It (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Redaction** switched on
+
+The new app **Redact a document** blacks out personal data in a copy of a text file, or replaces it with labels such as `NAME_1`.
+
+- iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. You untick what should stay and add what was missed, in one place or everywhere.
+- Before you can download the copy, iHub checks that none of the redacted values is left in it.
+- Your file is stored encrypted, only you can open it, and it is deleted after 24 hours by default. Your administrator can change this time.
+
+Text files (`.txt`, `.md`, `.csv`) work now; PDF and Word files follow.
+
+![The review: the document with what was found highlighted, and the list of what will be redacted](../../assets/screenshots/releases/redaction-review.png)
+
+**Learn more:** [Redact a Document](../../redaction.md)
 
 ## Measure a Guardrail Before It Warns or Blocks
 
@@ -1352,3 +1426,33 @@ When a long answer fills the model's context, iHub condenses older search and to
 Incognito chats keep no notes or results for later messages. Their messages are stored only until the chat is deleted or its retention ends.
 
 **Learn more:** [Agent loop → Findings digest](../../agent-loop.md)
+
+## Guardrails Find More Personal Numbers and Addresses
+
+**For:** admins · **Available:** with a guardrail that uses built-in patterns
+
+Guardrails can now find more kinds of personal data: German social security numbers, health insurance numbers, VAT IDs, ID card and passport numbers, tax numbers, number plates, commercial register numbers and postal codes, and also IP addresses, MAC addresses and Bitcoin addresses. Numbers with a check digit count only when it is right. Numbers without one, such as postal codes, count only right after a word that names them.
+
+Each built-in pattern now shows its rule, and you can copy it as a pattern of your own to change it.
+
+New installations have most of them in the **Personal data** guardrail. In an existing guardrail, open it under **Admin → Platform → Guardrails** and tick the new patterns.
+
+**Learn more:** [Built-in patterns](../../guardrails.md#built-in-patterns)
+
+## Read, sort and draft mail in Outlook
+
+**For:** admins · **Available:** off by default; install it under **Admin → Integrations**
+
+Apps, agents and workflows can now work with Outlook mail in Microsoft 365. They read and search
+mail, set categories and save answers as drafts. iHub never sends mail: a person sends the draft
+from Outlook.
+
+- Each person signs in with their own Microsoft account.
+- You list the shared mailboxes iHub offers. A person needs access to them in Exchange.
+- One switch makes the integration read only.
+
+The inbox of a Microsoft 365 group is not supported. Use a shared mailbox instead.
+
+![Settings of the Outlook Mail integration with one shared mailbox](../../assets/screenshots/releases/integrations-outlook-mail.png)
+
+**Learn more:** [Outlook Mail Integration](../../outlook-mail-integration.md)

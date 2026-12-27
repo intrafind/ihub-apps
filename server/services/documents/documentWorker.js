@@ -32,6 +32,25 @@ const RENDERERS = {
   xlsx: async ({ spec, assets }) => {
     const { renderXlsx } = await import('./xlsx/renderXlsx.js');
     return renderXlsx(spec, assets);
+  },
+  // The texts of an uploaded file, as JSON (`services/translation/documentEngine.js`).
+  translationRead: async ({ spec, assets }) => {
+    const { ADAPTERS } = await import('../translation/engine/adapters.js');
+    const document = await ADAPTERS[spec.format].read(assets.file);
+    return { buffer: Buffer.from(JSON.stringify(document)) };
+  },
+  translationBuild: async ({ spec, assets }) => {
+    const { ADAPTERS } = await import('../translation/engine/adapters.js');
+    const { buffer, findings } = await ADAPTERS[spec.format].build(
+      assets.file,
+      new Map(spec.translations),
+      { language: spec.language }
+    );
+    return { buffer, meta: { findings } };
+  },
+  translationPictures: async ({ spec, assets }) => {
+    const { ADAPTERS } = await import('../translation/engine/adapters.js');
+    return ADAPTERS[spec.format].copyForPictures(assets.file);
   }
 };
 
@@ -44,6 +63,10 @@ parentPort.once('message', async ({ format, payload }) => {
     const bytes = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength).slice();
     parentPort.postMessage({ ok: true, bytes, meta, warnings }, [bytes.buffer]);
   } catch (error) {
-    parentPort.postMessage({ ok: false, error: error?.message || String(error) });
+    parentPort.postMessage({
+      ok: false,
+      error: error?.message || String(error),
+      ...(error?.name === 'TranslationError' ? { code: error.code } : {})
+    });
   }
 });

@@ -1045,6 +1045,20 @@ export function createContentGuardrails(deps = {}) {
   };
 }
 
+/** How much released text the streaming check reads before the held text. */
+const RELEASED_CONTEXT = 48;
+
+/**
+ * The last {@link RELEASED_CONTEXT} characters of the released text, from a
+ * word start, so a whole-word match is never found in the end of a word.
+ */
+function releasedTail(text) {
+  if (text.length <= RELEASED_CONTEXT) return text;
+  const tail = text.slice(text.length - RELEASED_CONTEXT);
+  const space = tail.search(/\s/u);
+  return space < 0 ? '' : tail.slice(space);
+}
+
 /**
  * Holds back the end of an answer that could still be the start of a match,
  * releases the rest, and refuses the answer when an output guardrail blocks.
@@ -1065,6 +1079,10 @@ export class OutputFilter {
     // end of a longer word that was already released.
     this.wordBoundary = needsWordBoundary(guardrails);
     this.pending = '';
+    // The end of what was already released: the streaming check reads it
+    // before the held text, since a pattern can need words before its value
+    // ("Steuernummer: 181/815/08155", "DE 811 569 869").
+    this.released = '';
     this.answer = '';
     this.blocked = null;
     this.ms = 0;
@@ -1150,16 +1168,19 @@ export class OutputFilter {
     if (!text) return { release: '', blocked: null };
     this.pending += text;
     this.answer += text;
-    const verdict = this._check(this.pending, false);
+    const prefix = this.released;
+    const verdict = this._check(prefix + this.pending, false);
     if (verdict.block) return this._refuse(verdict.block);
     const hold = Math.max(
       holdBackLength(this.pending, this.guardrails, { secrets: this.secrets }),
-      this.pending.length - verdict.touchingAt
+      // A finding that began in the released part holds all that is pending.
+      prefix.length + this.pending.length - Math.max(verdict.touchingAt, prefix.length)
     );
     let cut = this.pending.length - hold;
     if (this.wordBoundary) cut = cutAtWordStart(this.pending, cut);
     const release = this.pending.slice(0, cut);
     this.pending = this.pending.slice(cut);
+    this.released = releasedTail(this.released + release);
     return { release, blocked: null };
   }
 

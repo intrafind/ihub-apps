@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { fetchAppDetails } from '../../../api';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
@@ -12,6 +12,10 @@ import IframeApp from '../pages/IframeApp';
 import { PersonalAppUnavailable } from './PersonalAppNotice';
 import RetiredAppPage from './RetiredAppPage';
 import NotFound from '../../../pages/error/NotFound';
+
+// Loaded only when a redaction app opens: most installs never show one.
+const RedactionApp = lazy(() => import('../../redaction/pages/RedactionApp'));
+const TranslationApp = lazy(() => import('../../translation/TranslationApp'));
 
 /**
  * AppRouterWrapper component
@@ -104,6 +108,18 @@ function AppRouterWrapper() {
       return <RedirectApp app={app} />;
     case 'iframe':
       return <IframeApp app={app} />;
+    case 'redaction':
+      return (
+        <Suspense fallback={<LoadingSpinner message={t('common.loading')} />}>
+          <RedactionApp app={app} />
+        </Suspense>
+      );
+    case 'translation':
+      return (
+        <Suspense fallback={<LoadingSpinner />}>
+          <TranslationApp app={app} />
+        </Suspense>
+      );
     case 'chat':
     default:
       // Render the existing AppChat component for chat type

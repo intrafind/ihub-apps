@@ -345,6 +345,19 @@ export async function seedAlice(alice) {
   ).id;
   ids.agentVersion = 1;
 
+  // A redaction job: only its owner ever reaches it.
+  ids.redactionJobId = (
+    await json(
+      await alice.post('/api/redaction-jobs', {
+        multipart: {
+          file: textFile('alice.txt', `${SECRET} redaction, mail alice@example.com`),
+          appId: 'redact-document'
+        }
+      }),
+      'redaction job'
+    )
+  ).id;
+
   return ids;
 }
 
@@ -382,7 +395,9 @@ export async function aliceSnapshot(alice, ids) {
   const userApp = await read(`/api/apps/${ids.privateUserAppId}`);
   const agent = await read(`/api/agents/${ids.agentId}`);
   const agentMemory = await read(`/api/agents/${ids.agentId}/memory`);
+  const redaction = await read(`/api/redaction-jobs/${ids.redactionJobId}`);
   return {
+    redaction: [redaction.status, redaction.body?.id],
     agent: [agent.status, agent.body?.name, agent.body?.goal, agent.body?.version],
     agentMemory: [agentMemory.status, agentMemory.body?.body, agentMemory.body?.version],
     userApp: [userApp.status, userAppState(userApp.body)],
@@ -969,6 +984,35 @@ export const RESOURCES = [
       { route: 'GET /api/tools-service/jobs/:jobId/download' },
       { route: 'POST /api/tools-service/jobs/:jobId/_cancel', data: {} }
     ]
+  },
+  {
+    name: 'redaction job (owner only)',
+    routes: [
+      { route: 'GET /api/redaction-jobs/:id', params: { id: 'redactionJobId' } },
+      { route: 'DELETE /api/redaction-jobs/:id', params: { id: 'redactionJobId' } },
+      { route: 'GET /api/redaction-jobs/:id/findings', params: { id: 'redactionJobId' } },
+      {
+        route: 'PATCH /api/redaction-jobs/:id/findings',
+        params: { id: 'redactionJobId' },
+        data: { addText: [{ unit: '0', start: 0, end: 5, kind: 'email' }] }
+      },
+      { route: 'GET /api/redaction-jobs/:id/units', params: { id: 'redactionJobId' } },
+      {
+        route: 'POST /api/redaction-jobs/:id/_apply',
+        params: { id: 'redactionJobId' },
+        data: { output: 'blackOut' }
+      },
+      {
+        route: 'GET /api/redaction-jobs/:id/result',
+        params: { id: 'redactionJobId' },
+        ownerSkip: 'exists only once the job is redacted, which the attack on _apply must not do'
+      },
+      {
+        route: 'GET /api/redaction-jobs/:id/mapping',
+        params: { id: 'redactionJobId' },
+        ownerSkip: 'exists only once the job is redacted, which the attack on _apply must not do'
+      }
+    ]
   }
 ];
 
@@ -1376,6 +1420,24 @@ export const FIXED_IDS = {
  * its parameter, or exercising it needs an external system.
  */
 export const EXEMPT_ROUTES = {
+  'POST /api/services/documents/translations/:id/_start':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'POST /api/services/documents/translations/:id/_duplicate':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'GET /api/services/documents/translations/:id':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'DELETE /api/services/documents/translations/:id':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'POST /api/services/documents/translations/:id/_cancel':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'GET /api/services/documents/translations/:id/segments':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'PATCH /api/services/documents/translations/:id/segments/:segmentId':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'GET /api/services/documents/translations/:id/preview':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'GET /api/services/documents/translations/:id/result':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
   'GET /api/guardrails/browser-model/files/:sha256/:fileName':
     "Nobody's data: the files of the published model every browser may load, found only by name and SHA-256; the feature gate, other names and other hashes are refused in server/tests/guardrailBrowserModel.test.js",
   'POST /api/schedules/:taskId/webhooks/:webhookId/_rotate-secret':

@@ -126,6 +126,28 @@ export const GUARDRAIL_EVAL_ERROR_CODES = Object.freeze({
   GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED: 428
 });
 
+/** Codes of the redaction app (#4436). */
+export const REDACTION_ERROR_CODES = Object.freeze({
+  /** A file type the app does not take (not plain text yet; PDF and Word follow). */
+  REDACTION_UNSUPPORTED_FILE: 415,
+  /** The file is larger than the app's `maxFileSizeMB`. */
+  REDACTION_FILE_TOO_LARGE: 413,
+  /** The file has more pages (or lines, for text) than the app takes. */
+  REDACTION_TOO_MANY_PAGES: 413,
+  /** A password-protected file. */
+  REDACTION_ENCRYPTED_FILE: 400,
+  /** An unknown or expired job, or one of another person: never told apart. */
+  REDACTION_JOB_NOT_FOUND: 404,
+  /** The job is not in the state the request needs (a review while it is being applied). */
+  REDACTION_JOB_NOT_READY: 409,
+  /** An engine the app names cannot run now (its model is not installed or switched off). */
+  REDACTION_ENGINE_UNAVAILABLE: 503,
+  /** The check of the result found a redacted value still in it; the result was deleted. */
+  REDACTION_VERIFY_FAILED: 500,
+  /** The person has a job running already. */
+  REDACTION_LIMIT_REACHED: 429
+});
+
 /** Codes of automatic model routing ("Automatisch", #2900). */
 export const ROUTING_ERROR_CODES = Object.freeze({
   /** The router was asked for, but routing is not in route mode for the app (or a model took its id). */
@@ -453,6 +475,10 @@ export const CHAT_ERROR_CODES = Object.freeze({
   OCR_FAILED: 502,
   /** Text recognition: the OCR model found no text. */
   OCR_NO_TEXT: 400,
+  /** PDF preview: no PDF conversion service is set up, or it cannot run. */
+  PDF_CONVERSION_UNAVAILABLE: 503,
+  /** PDF preview: the service could not convert the file. */
+  PDF_CONVERSION_FAILED: 502,
   /** No evidence record was kept for this answer or run (#3687). */
   EVIDENCE_NOT_RECORDED: 404,
   /** The journal of a finished run was deleted after its grace period; its evidence record remains. */
@@ -839,6 +865,30 @@ export const NOTIFICATION_ERROR_CODES = Object.freeze({
   ANNOUNCEMENT_NOT_FOUND: 404
 });
 
+/** Codes of document translation (`server/routes/documentTranslations.js`, `server/services/translation`). */
+export const TRANSLATION_ERROR_CODES = Object.freeze({
+  TRANSLATION_NOT_FOUND: 404,
+  TRANSLATION_FORMAT_UNSUPPORTED: 415,
+  TRANSLATION_FILE_TOO_LARGE: 413,
+  TRANSLATION_TOO_MANY_WORDS: 413,
+  TRANSLATION_FILE_TOO_COMPLEX: 413,
+  TRANSLATION_NOTHING_TO_TRANSLATE: 400,
+  TRANSLATION_OLD_OR_PROTECTED: 400,
+  TRANSLATION_MACROS: 400,
+  TRANSLATION_STRICT_FORMAT: 400,
+  TRANSLATION_FILE_DAMAGED: 400,
+  TRANSLATION_BLOCKED: 400,
+  TRANSLATION_LANGUAGE_UNSUPPORTED: 400,
+  TRANSLATION_TEXT_UNUSABLE: 400,
+  TRANSLATION_ALREADY_STARTED: 409,
+  TRANSLATION_NOT_READY: 409,
+  TRANSLATION_LIMIT_REACHED: 409,
+  TRANSLATION_BUSY: 503,
+  TRANSLATION_MODEL_UNAVAILABLE: 503,
+  TRANSLATION_MODEL_FAILED: 502,
+  TRANSLATION_TIMED_OUT: 504
+});
+
 /** Every code, with its default HTTP status. */
 export const API_ERROR_CODES = Object.freeze({
   ...NOTIFICATION_ERROR_CODES,
@@ -850,6 +900,7 @@ export const API_ERROR_CODES = Object.freeze({
   ...LLM_API_ERROR_CODES,
   ...GUARDRAIL_ERROR_CODES,
   ...GUARDRAIL_EVAL_ERROR_CODES,
+  ...REDACTION_ERROR_CODES,
   ...ROUTING_ERROR_CODES,
   ...FEATURE_ERROR_CODES,
   ...SCHEDULED_TASK_ERROR_CODES,
@@ -876,7 +927,8 @@ export const API_ERROR_CODES = Object.freeze({
   ...APP_GENERATOR_ERROR_CODES,
   ...USER_APP_ERROR_CODES,
   ...USER_WORKFLOW_ERROR_CODES,
-  ...AGENT_ERROR_CODES
+  ...AGENT_ERROR_CODES,
+  ...TRANSLATION_ERROR_CODES
 });
 
 /**

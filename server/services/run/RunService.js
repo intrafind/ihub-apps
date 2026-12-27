@@ -99,6 +99,7 @@ import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import { withSegment } from '../loop/segmentScope.js';
 import { recordStepCall } from './stepCall.js';
 import { StepHost } from './hosts/StepHost.js';
+import { stepChatIdOf } from '../workflow/v2/runFiles.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
 import { auditRefusal } from './runAudit.js';
 import { agentRunRefusal } from '../agents/agentAccess.js';
@@ -975,6 +976,7 @@ export class RunService {
       documents = [],
       schema = null,
       tools = [],
+      skills = [],
       planTools = false,
       modelId = null,
       delegation = 'normal',
@@ -991,7 +993,7 @@ export class RunService {
       kind: 'step',
       appId: STEP_APP_ID,
       runId,
-      chatId: `workflow:${controllerRunId}`,
+      chatId: stepChatIdOf(controllerRunId),
       caller: 'workflow'
     };
     if (!isValidRunId(controllerRunId) || !Object.values(STEP_MODES).includes(mode)) {
@@ -1034,6 +1036,7 @@ export class RunService {
       documents,
       schema,
       tools,
+      skills,
       // The plan tools go only to a segment of a planned run, never a sub-agent.
       planTools: planTools === true && mode === STEP_MODES.SEGMENT,
       modelId,
@@ -1111,7 +1114,7 @@ export class RunService {
     const toolsForApp = this._toolsForApp ?? (await import('../tools/appTools.js')).getToolsForApp;
     const offered = await toolsForApp(app, language, {
       user: context.principal,
-      chatId: `workflow:${controllerRunId}`,
+      chatId: stepChatIdOf(controllerRunId),
       language,
       stepId
     });
