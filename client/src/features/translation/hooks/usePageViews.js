@@ -9,13 +9,25 @@ import { useTextPlaces } from './useTextPlaces';
 
 const A4_RATIO = Math.SQRT2;
 
-/** Slide 3 is page 3 in both files, and the file says where its texts stand. */
-function slideViews({ pages, texts, part, names, selectedId }) {
-  const places = placesOf(
-    texts.filter(text => text.part === part),
-    selectedId
-  );
-  const viewOf = side => ({ page: part, name: names[part - 1], ratio: pages[side].ratio, places });
+/**
+ * Slide 3 is page 3 in both files, and the file says where its texts stand. A
+ * translated text of a PDF can take more room than the original: there it is
+ * looked for on its page.
+ */
+function slideViews({ pages, found, texts, part, names, selectedId }) {
+  const own = texts.filter(text => text.part === part);
+  const viewOf = side => ({
+    page: part,
+    name: names[part - 1],
+    ratio: found[side].ratios[part - 1] || pages[side].ratio,
+    places: placesOf(
+      own.map(text => {
+        const place = side === 'translation' && found.translation.places.get(text.id);
+        return place && place.page === part && text.box ? { ...text, box: place.box } : text;
+      }),
+      selectedId
+    )
+  });
   return { original: viewOf('original'), translation: viewOf('translation') };
 }
 
@@ -38,9 +50,10 @@ function slideViews({ pages, texts, part, names, selectedId }) {
 export function usePageViews({ record, pages, texts, part, names, selectedId, onTurn }) {
   const { t } = useTranslation();
   const hasSlides = isPagePerPart(record.format);
+  const isSearched = !hasSlides || record.format === 'pdf';
   const found = {
-    original: useTextPlaces(pages?.original.document, texts, 'source', !hasSlides),
-    translation: useTextPlaces(pages?.translation.document, texts, 'text', !hasSlides)
+    original: useTextPlaces(pages?.original.document, texts, 'source', isSearched),
+    translation: useTextPlaces(pages?.translation.document, texts, 'text', isSearched)
   };
   const [shown, setShown] = useState(() => ({
     textId: texts.find(text => text.part === part)?.id,
@@ -49,7 +62,7 @@ export function usePageViews({ record, pages, texts, part, names, selectedId, on
   if (!pages) return { views: null, showText: () => {} };
   if (hasSlides) {
     return {
-      views: slideViews({ pages, texts, part, names, selectedId }),
+      views: slideViews({ pages, found, texts, part, names, selectedId }),
       showText: () => {}
     };
   }

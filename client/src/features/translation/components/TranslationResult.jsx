@@ -13,6 +13,7 @@ import AnnouncedError from '../../../shared/components/AnnouncedError';
 
 /** Kinds of content that stay as they are, in the order they are named. */
 const LEFT_OUT = [
+  'scannedPages',
   'pictures',
   'embedded',
   'charts',
@@ -23,11 +24,14 @@ const LEFT_OUT = [
   'altTexts',
   'masterTexts',
   'pivotTables',
-  'keptTexts'
+  'keptTexts',
+  'unreadableTexts',
+  'formFields',
+  'signatures'
 ];
 
 /** Findings of texts that are in the file as they were. */
-const STAYED = ['untranslated', 'sameAsAnother', 'textDoesNotFit'];
+const STAYED = ['untranslated', 'sameAsAnother', 'textDoesNotFit', 'textNotSet'];
 
 const LOOKS = {
   good: { name: 'check-circle', className: 'text-success' },

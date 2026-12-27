@@ -3,10 +3,14 @@
 
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DEFAULT_TARGET_LANGUAGES } from '../../../../../shared/documentTranslation/translation.js';
+import {
+  DEFAULT_TARGET_LANGUAGES,
+  canWriteIn
+} from '../../../../../shared/documentTranslation/translation.js';
 import { startTranslation } from '../../../api/endpoints/documentTranslations';
 import { fetchModels } from '../../../api/endpoints/models';
 import Button from '../../../shared/components/Button';
+import Icon from '../../../shared/components/Icon';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
 import { languageNamer } from '../../../shared/utils/languageName';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
@@ -96,7 +100,8 @@ function TranslationOptions({ app, record, onChange, onDelete }) {
   const { t } = useTranslation();
   const acknowledgement = useAiAcknowledgement();
   const languages = app.translationConfig?.targetLanguages || DEFAULT_TARGET_LANGUAGES;
-  const [target, setTarget] = useState(() => lastTarget(app.id, languages));
+  const targets = languages.filter(language => canWriteIn(record.format, language));
+  const [target, setTarget] = useState(() => lastTarget(app.id, targets));
   const [source, setSource] = useState('');
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState(null);
@@ -148,7 +153,7 @@ function TranslationOptions({ app, record, onChange, onDelete }) {
         <LanguageField
           label={t('documentTranslation.options.to')}
           first={t('documentTranslation.options.pick')}
-          languages={languages}
+          languages={targets}
           value={target}
           onChange={language => {
             setTarget(language);
@@ -157,6 +162,12 @@ function TranslationOptions({ app, record, onChange, onDelete }) {
           error={missing ? t('documentTranslation.options.missing') : null}
         />
       </div>
+      {record.format === 'pdf' && (
+        <p className="mt-6 flex items-start gap-2 text-sm text-fg-muted">
+          <Icon name="information-circle" size="sm" className="mt-0.5 shrink-0" />
+          {t('documentTranslation.options.pdf')}
+        </p>
+      )}
       <p className="mt-6 text-sm text-fg-muted">
         {modelName
           ? t('documentTranslation.options.model', { model: modelName })

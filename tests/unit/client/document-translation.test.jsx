@@ -30,14 +30,15 @@ jest.mock('../../../client/src/api/endpoints/documentTranslations', () =>
   )
 );
 jest.mock('../../../client/src/api/endpoints/models', () => ({ fetchModels: async () => [] }));
-const mockPlatform = { pdfPreview: { enabled: false } };
+const mockPlatform = { pdfPreview: { enabled: false }, featuresMap: {} };
 jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
   usePlatformConfig: () => ({ platformConfig: mockPlatform })
 }));
 const mockPdf = () => ({
   getPage: async () => ({
     getViewport: ({ scale }) => ({ width: 160 * scale, height: 90 * scale }),
-    render: () => ({ promise: Promise.resolve(), cancel: () => {} })
+    render: () => ({ promise: Promise.resolve(), cancel: () => {} }),
+    getTextContent: async () => ({ items: [] })
   }),
   loadingTask: { destroy: jest.fn() }
 });
@@ -329,6 +330,54 @@ describe('the pages of a Word file', () => {
       screen.getByRole('button', { name: /^documentTranslation\.section\.name/ })
     ).toHaveAttribute('aria-current', 'true');
     expect(screen.getByText('documentTranslation.section.noPictures')).toBeInTheDocument();
+  });
+});
+
+describe('a PDF file', () => {
+  const PDF = { ...RECORD, name: 'Plan.pdf', format: 'pdf' };
+  afterEach(() => {
+    mockPlatform.featuresMap = {};
+  });
+
+  test('can be chosen only when PDF files are switched on', async () => {
+    const accepted = async () => {
+      const { container, unmount } = open('/apps/x');
+      await screen.findByText('documentTranslation.list.empty');
+      const { accept } = container.querySelector('input[type=file]');
+      unmount();
+      return accept.includes('pdf');
+    };
+    expect(await accepted()).toBe(false);
+    mockPlatform.featuresMap = { documentTranslationPdf: true };
+    expect(await accepted()).toBe(true);
+  });
+
+  test('offers only languages it can write, and says what to expect', async () => {
+    mockApi.fetchTranslation.mockResolvedValue({ ...PDF, status: 'ready' });
+    render(
+      <MemoryRouter initialEntries={['/apps/x?translation=tr_1']}>
+        <TranslationApp
+          app={{ ...APP, translationConfig: { targetLanguages: ['de', 'ja', 'el'] } }}
+        />
+      </MemoryRouter>
+    );
+    const target = await screen.findByLabelText('documentTranslation.options.to');
+    expect(
+      [...target.options]
+        .map(({ value }) => value)
+        .filter(Boolean)
+        .toSorted()
+    ).toEqual(['de', 'el']);
+    expect(screen.getByText('documentTranslation.options.pdf')).toBeInTheDocument();
+  });
+
+  test('is checked page by page, without a service that converts files', async () => {
+    mockApi.fetchTranslation.mockResolvedValue(PDF);
+    mockApi.fetchTranslationTexts.mockResolvedValue(TEXTS);
+    mockApi.fetchTranslationPages.mockResolvedValue(new ArrayBuffer(1));
+    open('/apps/x?translation=tr_1&view=review');
+    await screen.findByText('documentTranslation.page.otherProgram');
+    await waitFor(() => expect(mockApi.fetchTranslationPages).toHaveBeenCalledTimes(2));
   });
 });
 

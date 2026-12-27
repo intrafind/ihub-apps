@@ -31,6 +31,10 @@ const KINDS = {
   xlsx: {
     kind: 'Excel workbook',
     room: '- The texts are cells, column titles and entries of lists. Columns are narrow: be as short as the original where the language allows it. Two different texts need two different translations. Codes and abbreviations of units stay.'
+  },
+  pdf: {
+    kind: 'PDF document',
+    room: '- The texts were read from finished pages and go back to the same places: be as short as the original where the language allows it. A word can have a space or a hyphen too much where a line ended; read over it. Keep headings, list items and table cells in their form.'
   }
 };
 

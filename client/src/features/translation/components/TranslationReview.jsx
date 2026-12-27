@@ -52,7 +52,9 @@ function usePagePair({ id, format, revision }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
   const { platformConfig } = usePlatformConfig();
-  const isEnabled = platformConfig?.pdfPreview?.enabled === true && !isTableFormat(format);
+  // A PDF is its own picture; the others need a service that makes one.
+  const hasPages = format === 'pdf' || platformConfig?.pdfPreview?.enabled === true;
+  const isEnabled = hasPages && !isTableFormat(format);
   const original = usePages({ id, side: 'original', revision: 0, isEnabled });
   const translation = usePages({
     id,
