@@ -23,7 +23,7 @@
 import path from 'node:path';
 import { getRootDir } from '../pathUtils.js';
 
-export const version = '291';
+export const version = '292';
 export const description = 'governance_group';
 
 export const GROUP_ID = 'chat-governance';
