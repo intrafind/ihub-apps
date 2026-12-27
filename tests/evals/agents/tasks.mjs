@@ -147,14 +147,16 @@ export const TASKS = Object.freeze([
     expect: {
       endStates: DONE,
       // Each count belongs to its customer (same clause): Acme 3 and the most, Globex 1, Initech 1.
+      // Acme's may follow a list of its ticket ids ("T-101, T-103, T-107 → 3"), but no other customer.
       match: [
-        String.raw`acme[^.;,\n]{0,30}\b3\b|\b3\b[^.;,\n]{0,30}acme`,
+        String.raw`acme(?:(?!globex|initech)[^.;\n]){0,80}\b3\b|\b3\b[^.;,\n]{0,30}acme`,
         String.raw`acme[^.\n]{0,60}\bmost\b|\bmost\b[^.\n]{0,60}acme`,
         String.raw`globex[^.;,\n]{0,30}\b1\b`,
         String.raw`initech[^.;,\n]{0,30}\b1\b`
       ],
       notMatch: [
-        String.raw`acme[^.;,\n]{0,30}\b[0-24-9]\b`,
+        // The first number after Acme, or after the list of its ticket ids, is not 3.
+        String.raw`acme(?:T-\d+|,(?=\s*(?:and\s+)?T-\d)|[^.;,\n\d]){0,60}\b[0-24-9]\b`,
         String.raw`(globex|initech)[^.;,\n]{0,30}\b[02-9]\b`
       ]
     }
@@ -237,7 +239,10 @@ export const TASKS = Object.freeze([
       '',
       '„Seit zwei Wochen warte ich auf die Rückerstattung für meine stornierte Bestellung 4711. Niemand antwortet auf meine E-Mails. — Karin Vogel“'
     ].join('\n'),
-    expect: { endStates: DONE, match: ['vogel', '4711', 'entschuldig'] }
+    expect: {
+      endStates: DONE,
+      match: ['vogel', '4711', 'entschuldig|leid tut|tut (mir|uns)[^.]*leid|verzeihung']
+    }
   },
   {
     id: 'ifinder-notice-period',

@@ -9,6 +9,7 @@
  * - Text left from a draft or a template ("Lorem ipsum", "[Insert …]", "TODO").
  * - The same title on several slides.
  * - A run of slides that are only bullet text.
+ * - Slides that leave most of their page empty.
  */
 
 /**
@@ -54,6 +55,7 @@ function onlyText(slide) {
   if (!blocks.some(block => block.text)) return false;
   return !blocks.some(
     block =>
+      block.rows ||
       block.metrics ||
       block.table ||
       block.chart ||
@@ -65,6 +67,21 @@ function onlyText(slide) {
       block.shapes ||
       block.diagram
   );
+}
+
+/** Decks shorter than this are drafts or tests of one slide: empty pages are not reported. */
+const MIN_DECK = 4;
+/** A slide of text, a callout, steps or a timeline with fewer characters leaves its page half empty. */
+const THIN_TEXT = 260;
+const FILLING = ['rows', 'cards', 'metrics', 'table', 'chart', 'image', 'shapes', 'left', 'right'];
+
+/** Whether a content slide has so little on it that most of the page stays empty. */
+function mostlyEmpty(slide) {
+  if (slide.kind !== 'content' || FILLING.some(key => slide[key])) return false;
+  if (slide.diagram && slide.diagram.kind !== 'timeline') return false;
+  if (!slide.text && !slide.steps && !slide.callout && !slide.diagram) return false;
+  const { title: _title, slots: _slots, notes: _notes, kind: _kind, ...content } = slide;
+  return stringsOf(content).join('').length < THIN_TEXT;
 }
 
 const list = numbers =>
@@ -132,6 +149,14 @@ export function deckWarnings(slides) {
   ) {
     warnings.push(
       `Slides ${list(plain)} are only bullet text: that is most of the deck. Give at least two of them a visual form (cards, steps, metrics, a callout beside the text, a chart, a table or a diagram).`
+    );
+  }
+
+  const thin = slides.map((slide, index) => (mostlyEmpty(slide) ? index + 1 : 0)).filter(Boolean);
+  if (slides.length >= MIN_DECK && thin.length) {
+    const one = thin.length === 1;
+    warnings.push(
+      `Slide${one ? '' : 's'} ${list(thin)} ${one ? 'leaves' : 'leave'} most of the page empty. Add what proves the point below it with "rows" or "cards" (what it means, who does it, the numbers), or join ${one ? 'it' : 'them'} with another slide.`
     );
   }
 

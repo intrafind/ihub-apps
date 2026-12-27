@@ -453,6 +453,10 @@ export const CHAT_ERROR_CODES = Object.freeze({
   OCR_FAILED: 502,
   /** Text recognition: the OCR model found no text. */
   OCR_NO_TEXT: 400,
+  /** PDF preview: no PDF conversion service is set up, or it cannot run. */
+  PDF_CONVERSION_UNAVAILABLE: 503,
+  /** PDF preview: the service could not convert the file. */
+  PDF_CONVERSION_FAILED: 502,
   /** No evidence record was kept for this answer or run (#3687). */
   EVIDENCE_NOT_RECORDED: 404,
   /** The journal of a finished run was deleted after its grace period; its evidence record remains. */
@@ -839,6 +843,30 @@ export const NOTIFICATION_ERROR_CODES = Object.freeze({
   ANNOUNCEMENT_NOT_FOUND: 404
 });
 
+/** Codes of document translation (`server/routes/documentTranslations.js`, `server/services/translation`). */
+export const TRANSLATION_ERROR_CODES = Object.freeze({
+  TRANSLATION_NOT_FOUND: 404,
+  TRANSLATION_FORMAT_UNSUPPORTED: 415,
+  TRANSLATION_FILE_TOO_LARGE: 413,
+  TRANSLATION_TOO_MANY_WORDS: 413,
+  TRANSLATION_FILE_TOO_COMPLEX: 413,
+  TRANSLATION_NOTHING_TO_TRANSLATE: 400,
+  TRANSLATION_OLD_OR_PROTECTED: 400,
+  TRANSLATION_MACROS: 400,
+  TRANSLATION_STRICT_FORMAT: 400,
+  TRANSLATION_FILE_DAMAGED: 400,
+  TRANSLATION_BLOCKED: 400,
+  TRANSLATION_LANGUAGE_UNSUPPORTED: 400,
+  TRANSLATION_TEXT_UNUSABLE: 400,
+  TRANSLATION_ALREADY_STARTED: 409,
+  TRANSLATION_NOT_READY: 409,
+  TRANSLATION_LIMIT_REACHED: 409,
+  TRANSLATION_BUSY: 503,
+  TRANSLATION_MODEL_UNAVAILABLE: 503,
+  TRANSLATION_MODEL_FAILED: 502,
+  TRANSLATION_TIMED_OUT: 504
+});
+
 /** Every code, with its default HTTP status. */
 export const API_ERROR_CODES = Object.freeze({
   ...NOTIFICATION_ERROR_CODES,
@@ -876,7 +904,8 @@ export const API_ERROR_CODES = Object.freeze({
   ...APP_GENERATOR_ERROR_CODES,
   ...USER_APP_ERROR_CODES,
   ...USER_WORKFLOW_ERROR_CODES,
-  ...AGENT_ERROR_CODES
+  ...AGENT_ERROR_CODES,
+  ...TRANSLATION_ERROR_CODES
 });
 
 /**

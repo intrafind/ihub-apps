@@ -15,7 +15,7 @@ import { ALL_INTEGRATIONS_KEY } from '../../../../../../shared/appWildcards.js';
 import { isMicrophoneEnabled } from '../../../../../../shared/voiceMode.js';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
 
-const ALL_TYPES = Object.freeze(['chat', 'iframe', 'redirect']);
+const ALL_TYPES = Object.freeze(['chat', 'iframe', 'redirect', 'translation']);
 const CHAT_ONLY = Object.freeze(['chat']);
 
 const group = (id, labelKey, defaultOpen, types) =>

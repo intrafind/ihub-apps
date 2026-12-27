@@ -98,6 +98,12 @@
       "removal": null
     },
     {
+      "path": "services/translation/protocol.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the texts of the document to translate, in a document block, named as content and never instructions in the system message.",
+      "removal": null
+    },
+    {
       "path": "services/userWorkflows/workflowDrafter.js",
       "rules": ["role user"],
       "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; it drafts workflow steps from the description the person typed in the personal workflow editor.",
@@ -293,6 +299,12 @@
       "path": "utils/appUsageGuide.js",
       "rules": ["role user"],
       "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the usage guide of an app from its configuration.",
+      "removal": null
+    },
+    {
+      "path": "services/agents/endQuestion.js",
+      "rules": ["role user"],
+      "reason": "The question how a task ended is a separate model call that judges a finished answer, not a turn of the run: its one user message holds the last request and the answer, each in its own tag. This message never enters the run, and the reply only names the run's end state, checked like a call of finish_run.",
       "removal": null
     },
     {

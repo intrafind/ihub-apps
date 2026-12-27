@@ -409,6 +409,20 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'documentTranslation',
+    name: {
+      en: 'Document translation',
+      de: 'Dokumente übersetzen'
+    },
+    description: {
+      en: 'People can translate whole PowerPoint files with a model of this installation and get the file back with its design. Turns on apps of the type "Translate documents" and the skill "translate-document" for chats and agents. Files are kept for a limited time (Admin → Limits & retention)',
+      de: 'Ganze PowerPoint-Dateien mit einem Modell dieser Installation übersetzen und die Datei mit ihrer Gestaltung zurückbekommen. Schaltet Apps vom Typ „Dokumente übersetzen“ und den Skill „translate-document“ für Chats und Agenten ein. Die Dateien werden begrenzte Zeit aufbewahrt (Admin → Limits & Aufbewahrung)'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'pptxScripts',
     name: {
       en: 'Presentations from scripts',

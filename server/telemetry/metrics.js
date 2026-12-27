@@ -13,6 +13,11 @@ import { errorTypeOf } from './spans.js';
 import { SURFACES } from '../services/usage/callRecord.js';
 import { CLIENT_CHANNELS } from './channel.js';
 import { NOTIFICATION_KINDS } from '../../shared/notifications/kinds.js';
+import {
+  FACTS,
+  OPEN_FINDINGS,
+  TRANSLATION_FORMATS
+} from '../../shared/documentTranslation/translation.js';
 
 // Spec buckets for the per-inference token histograms (in tokens)
 const TOKEN_USAGE_BUCKETS = [
@@ -110,6 +115,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the events that wait for a chat (`services/run/events/EventQueue.js`): closed sets
   'ihub.chat_event.type',
   'ihub.chat_event.outcome',
+  // translated files (`services/translation/`): closed sets
+  'ihub.translation.format',
+  'ihub.translation.outcome',
+  'ihub.translation.finding',
   // the notification center (`services/notifications/`): closed sets
   'ihub.notification.kind',
   'ihub.notification.outcome',
@@ -143,6 +152,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what a completion of an agent's per-person chat index came to: closed set, see
   // AGENT_CHAT_INDEX_OUTCOMES
   'ihub.agent_chat_index.outcome',
+  // how the wait of a PDF conversion for a place ended: PDF_CONVERSION_WAIT_OUTCOMES
+  'ihub.pdf_conversion.wait_outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
   'ui.theme_source',
@@ -155,6 +166,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the goal checks of agent runs ("Work until done"): closed sets, see GOAL_VERDICTS / GOAL_OUTCOMES
   'ihub.goal.verdict',
   'ihub.goal.outcome',
+  // how agent tasks ended, when the model was asked: closed set, see AGENT_END_ANSWERS
+  'ihub.agent.end_state',
   // the plan changes of planned runs: closed set, see PLAN_AMEND_OUTCOMES
   'ihub.plan.outcome',
   // content guardrails (#4432): closed sets, see GUARDRAIL_STAGES / GUARDRAIL_DETECTORS /
@@ -297,6 +310,9 @@ let userCleanupsCounter = null;
 let userCleanupDurationHistogram = null;
 let runJobEventsCounter = null;
 let chatEventsCounter = null;
+let translationDurationHistogram = null;
+let translationSegmentsCounter = null;
+let translationFindingsCounter = null;
 let notificationsCounter = null;
 let notificationSourceErrorsCounter = null;
 let runJobSweepHistogram = null;
@@ -372,8 +388,11 @@ let agentLearningPassesCounter = null;
 let agentLearningDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
 let agentChatIndexDurationHistogram = null;
+let pdfConversionQueuedCounter = null;
+let pdfConversionWaitHistogram = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
+let agentEndQuestionsCounter = null;
 let goalRunsCounter = null;
 let planAmendsCounter = null;
 
@@ -1581,7 +1600,7 @@ export const RUN_JOB_EVENTS = Object.freeze([
 ]);
 const RUN_JOB_EVENT_SET = new Set(RUN_JOB_EVENTS);
 /** The kinds of run a job can be (`run.kind` on the executor's metrics). */
-export const RUN_JOB_KINDS = Object.freeze(['scheduled', 'chat', 'workflow']);
+export const RUN_JOB_KINDS = Object.freeze(['scheduled', 'chat', 'workflow', 'translation']);
 const RUN_JOB_KIND_SET = new Set(RUN_JOB_KINDS);
 const SWEEP_OUTCOME_SET = new Set(['ok', 'failed']);
 
@@ -1597,6 +1616,8 @@ export const DEPENDENCY_KINDS = Object.freeze([
   'integration',
   'smtp',
   'ocr',
+  // Office files to PDF (`services/pdfConversion/pdfConversion.js`)
+  'pdf_conversion',
   'transcription',
   'storage',
   'watermark',
@@ -1710,6 +1731,19 @@ function initializeOperationsInstruments(meter) {
     description:
       'Reads of another system for the notification center that failed, by source and reason',
     unit: '{error}'
+  });
+  translationDurationHistogram = meter.createHistogram('ihub.translation.duration', {
+    description: 'How long one run of a document translation took, by file type and how it ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: [5, 15, 30, 60, 120, 300, 600, 1200, 2400, 4800, 7200] }
+  });
+  translationSegmentsCounter = meter.createCounter('ihub.translation.segments', {
+    description: 'Texts of the documents that were translated, by file type',
+    unit: '{segment}'
+  });
+  translationFindingsCounter = meter.createCounter('ihub.translation.findings', {
+    description: 'What the checks of a finished translation found, by finding',
+    unit: '{finding}'
   });
   chatEventsCounter = meter.createCounter('ihub.chat_events', {
     description:
@@ -2014,6 +2048,11 @@ function initializeOperationsInstruments(meter) {
       'Goal checks of agent runs that work until done, by verdict (per process: sum across workers)',
     unit: '{check}'
   });
+  agentEndQuestionsCounter = meter.createCounter('ihub.agents.end_questions', {
+    description:
+      'Questions how the task of an agent ended, by end state (per process: sum across workers)',
+    unit: '{question}'
+  });
   goalRunsCounter = meter.createCounter('ihub.agents.goal.runs', {
     description:
       'Agent runs that worked until done, by how the goal ended (per process: sum across workers)',
@@ -2063,6 +2102,15 @@ function initializeOperationsInstruments(meter) {
     description:
       'Completions of the per-person copy of an agent chat index, by outcome (per process: sum across workers)',
     unit: '{completion}'
+  });
+  pdfConversionQueuedCounter = meter.createUpDownCounter('ihub.pdf_conversion.queued', {
+    description: 'PDF conversions waiting for a place (per process: sum across workers)',
+    unit: '{conversion}'
+  });
+  pdfConversionWaitHistogram = meter.createHistogram('ihub.pdf_conversion.wait.duration', {
+    description: 'Time a PDF conversion waited for a place, by how the wait ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: WORK_DURATION_BUCKETS }
   });
   agentChatIndexDurationHistogram = meter.createHistogram('ihub.agent.chat_index.duration', {
     description: 'How long one completion of the per-person copy of an agent chat index took',
@@ -2286,6 +2334,38 @@ export function recordChatEvent(type, outcome) {
     'ihub.chat_event.outcome': inSet(outcome, CHAT_EVENT_OUTCOME_SET)
   };
   safely('chat event', () => chatEventsCounter.add(1, labels));
+}
+
+const TRANSLATION_FORMAT_SET = new Set(Object.keys(TRANSLATION_FORMATS));
+const TRANSLATION_OUTCOME_SET = new Set(['done', 'failed', 'cancelled', 'paused']);
+const TRANSLATION_FINDING_SET = new Set([...OPEN_FINDINGS, ...FACTS]);
+
+/**
+ * Count one run of a document translation.
+ *
+ * @param {Object} run
+ * @param {string} run.format
+ * @param {'done'|'failed'|'cancelled'|'paused'} run.outcome
+ * @param {number} run.seconds
+ * @param {number} [run.segments] - Texts of the document.
+ * @param {Object<string, number>} [run.findings] - How often each finding occurs.
+ */
+export function recordTranslation({ format, outcome, seconds, segments = 0, findings = {} }) {
+  const type = { 'ihub.translation.format': inSet(format, TRANSLATION_FORMAT_SET) };
+  safely('document translation', () => {
+    translationDurationHistogram?.record(seconds, {
+      ...type,
+      'ihub.translation.outcome': inSet(outcome, TRANSLATION_OUTCOME_SET)
+    });
+    if (outcome !== 'done') return;
+    translationSegmentsCounter?.add(segments, type);
+    for (const [code, count] of Object.entries(findings)) {
+      translationFindingsCounter?.add(count, {
+        ...type,
+        'ihub.translation.finding': inSet(code, TRANSLATION_FINDING_SET)
+      });
+    }
+  });
 }
 
 /**
@@ -2870,6 +2950,34 @@ export function recordRetentionDeleted(kind, rule, count = 1) {
       'ihub.retention.kind': inSet(kind, RETENTION_KIND_SET),
       'ihub.retention.rule': inSet(rule, RETENTION_RULE_SET)
     })
+  );
+}
+
+// ---- how agent tasks ended ---------------------------------------------------
+
+/** What the question found (`ihub.agent.end_state`); `failed`: it got no usable reply. */
+export const AGENT_END_ANSWERS = Object.freeze([
+  'done',
+  'no_change',
+  'blocked',
+  'needs_attention',
+  'failed'
+]);
+
+const AGENT_END_SET = new Set(AGENT_END_ANSWERS);
+
+/**
+ * Count one question how the task of an agent ended (`ihub.agents.end_questions`).
+ *
+ * @param {string} endState - One of {@link AGENT_END_ANSWERS}; else `other`
+ *
+ * @example
+ * recordAgentEndQuestion('blocked');
+ */
+export function recordAgentEndQuestion(endState) {
+  if (!agentEndQuestionsCounter) return;
+  safely('agent end question', () =>
+    agentEndQuestionsCounter.add(1, { 'ihub.agent.end_state': inSet(endState, AGENT_END_SET) })
   );
 }
 
@@ -3847,4 +3955,42 @@ export function recordRoutingAssessment({ mode, outcome, levelRank, detectorErro
       });
     }
   });
+}
+
+/**
+ * A PDF conversion started (+1) or stopped (-1) waiting for a place
+ * (`services/pdfConversion/conversionSlots.js`).
+ *
+ * @param {number} delta
+ */
+export function recordPdfConversionQueued(delta) {
+  if (!pdfConversionQueuedCounter) return;
+  safely('queued PDF conversions', () => pdfConversionQueuedCounter.add(delta));
+}
+
+/**
+ * How the wait of a PDF conversion for a place ended: it started, was refused
+ * because no place got free in time, or nobody waited for the PDF any more.
+ */
+export const PDF_CONVERSION_WAIT_OUTCOMES = Object.freeze([
+  'started',
+  'refused',
+  'cancelled',
+  'other'
+]);
+const PDF_CONVERSION_WAIT_OUTCOME_SET = new Set(PDF_CONVERSION_WAIT_OUTCOMES);
+
+/**
+ * Record how long a PDF conversion waited for a place.
+ *
+ * @param {string} outcome - One of {@link PDF_CONVERSION_WAIT_OUTCOMES}
+ * @param {number} seconds
+ */
+export function recordPdfConversionWait(outcome, seconds) {
+  if (!pdfConversionWaitHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('PDF conversion wait', () =>
+    pdfConversionWaitHistogram.record(seconds, {
+      'ihub.pdf_conversion.wait_outcome': inSet(outcome, PDF_CONVERSION_WAIT_OUTCOME_SET)
+    })
+  );
 }

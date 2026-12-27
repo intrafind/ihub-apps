@@ -131,11 +131,21 @@ async function getAllFiles(dirPath, arrayOfFiles = [], skipPaths = new Set()) {
 }
 
 /**
+ * Files people had translated (`services/translation/`). They are copies that
+ * expire within days, and a backup must not keep them longer.
+ */
+const TRANSLATED_FILES_DIRS = [
+  path.join('data', 'translations'),
+  path.join('data', 'blobs', 'translation-files')
+];
+
+/**
  * The configuration files under the contents directory, without the backups
- * earlier imports left in {@link IMPORT_BACKUPS_DIR}.
+ * earlier imports left in {@link IMPORT_BACKUPS_DIR} and without translated files.
  */
 function getConfigurationFiles(contentsPath) {
-  return getAllFiles(contentsPath, [], new Set([path.join(contentsPath, IMPORT_BACKUPS_DIR)]));
+  const skipped = [IMPORT_BACKUPS_DIR, ...TRANSLATED_FILES_DIRS];
+  return getAllFiles(contentsPath, [], new Set(skipped.map(dir => path.join(contentsPath, dir))));
 }
 
 /**
