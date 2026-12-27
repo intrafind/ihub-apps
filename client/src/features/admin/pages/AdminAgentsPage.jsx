@@ -9,8 +9,17 @@ import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import AdminEmptyState from '../components/AdminEmptyState';
 import AdminLoadError from '../components/AdminLoadError';
 import { useConfirmAction } from '../hooks/useConfirmAction';
-import { deleteProvidedAgent, fetchProvidedAgent, fetchProvidedAgents } from '../../../api';
-import { errorMessage } from '../../tasks/utils/taskFormat';
+import {
+  deleteProvidedAgent,
+  fetchProvidedAgent,
+  fetchProvidedAgents,
+  resumeAgent
+} from '../../../api';
+import { useAuth } from '../../../shared/contexts/AuthContext';
+import Badge from '../../../shared/components/Badge';
+import PauseAgentDialog from '../components/PauseAgentDialog';
+import { isFullAdmin } from '../utils/adminAccess';
+import { errorMessage, formatDateTime } from '../../tasks/utils/taskFormat';
 import { NEW_PROVIDED_AGENT_PATH, providedAgentEditPath } from '../../agents/utils/agentRoutes';
 
 const PRIMARY_BUTTON =
@@ -22,7 +31,9 @@ const PRIMARY_BUTTON =
  * groups and what people may change; a delete first says what it touches.
  */
 export default function AdminAgentsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { user } = useAuth();
+  const [pausing, setPausing] = useState(null);
   const [agents, setAgents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -66,6 +77,20 @@ export default function AdminAgentsPage() {
       action: async () => {
         await deleteProvidedAgent(agent.id);
         setAgents(prev => prev.filter(entry => entry.id !== agent.id));
+      }
+    });
+  }
+
+  function confirmResume(agent) {
+    requestConfirm({
+      title: t('admin.agents.resume.title', { name: agent.name }),
+      message: t('admin.agents.resume.text'),
+      confirmLabel: t('admin.agents.resume.confirm'),
+      action: async () => {
+        await resumeAgent(agent.id);
+        setAgents(prev =>
+          prev.map(entry => (entry.id === agent.id ? { ...entry, paused: null } : entry))
+        );
       }
     });
   }
@@ -119,7 +144,10 @@ export default function AdminAgentsPage() {
               data-testid="provided-agent-row"
             >
               <div className="min-w-0 flex-1">
-                <p className="font-medium text-fg">{agent.name}</p>
+                <p className="flex flex-wrap items-center gap-2 font-medium text-fg">
+                  {agent.name}
+                  {agent.paused && <Badge tone="warning">{t('admin.agents.paused')}</Badge>}
+                </p>
                 {agent.description && (
                   <p className="mt-0.5 text-sm text-fg-secondary">{agent.description}</p>
                 )}
@@ -139,6 +167,15 @@ export default function AdminAgentsPage() {
                       })
                     : t('admin.agents.noOpenFields')}
                 </p>
+                {agent.paused && (
+                  <p className="mt-1 text-sm text-fg" data-testid="agent-pause-reason">
+                    {t(agent.paused.pausedBy ? 'admin.agents.pausedBy' : 'admin.agents.pausedOn', {
+                      name: agent.paused.pausedBy,
+                      when: formatDateTime(agent.paused.pausedAt, i18n.language),
+                      reason: agent.paused.reason
+                    })}
+                  </p>
+                )}
                 {agent.runsAs === 'agent' && (
                   <p className="text-sm text-fg-tertiary" data-testid="provided-agent-own-identity">
                     {t('admin.agents.ownIdentity', {
@@ -159,6 +196,17 @@ export default function AdminAgentsPage() {
                 </Link>
                 <button
                   type="button"
+                  onClick={() => (agent.paused ? confirmResume(agent) : setPausing(agent))}
+                  aria-label={t(
+                    agent.paused ? 'admin.agents.resume.named' : 'admin.agents.pause.named',
+                    { name: agent.name }
+                  )}
+                  className="inline-flex items-center rounded-lg border border-button-secondary-border bg-button-secondary px-3 py-1.5 text-sm font-medium text-button-secondary-fg hover:bg-button-secondary-hover"
+                >
+                  {t(agent.paused ? 'admin.agents.resume.action' : 'admin.agents.pause.action')}
+                </button>
+                <button
+                  type="button"
                   onClick={() => confirmDelete(agent)}
                   aria-label={t('admin.agents.deleteNamed', { name: agent.name })}
                   className="inline-flex items-center rounded-lg px-3 py-1.5 text-sm font-medium text-danger hover:bg-control-hover"
@@ -169,6 +217,17 @@ export default function AdminAgentsPage() {
             </li>
           ))}
         </ul>
+      )}
+      {pausing && (
+        <PauseAgentDialog
+          agent={pausing}
+          canStopRuns={isFullAdmin(user)}
+          onClose={() => setPausing(null)}
+          onPaused={() => {
+            setPausing(null);
+            void load();
+          }}
+        />
       )}
       <ConfirmDialog {...dialogProps} />
     </div>

@@ -472,6 +472,35 @@ export class AgentRepository {
   }
 
   /**
+   * Pause an agent, or resume it. Not a version, and not part of the content:
+   * a new or restored version stays paused (`agentPause.js`).
+   *
+   * @param {string} agentId
+   * @param {{reason: string}|null} pause - Why, or null to resume.
+   * @param {Object} [options]
+   * @param {Object} [options.actor] - Who does it (`id`, `name`).
+   * @returns {Promise<{agent: Object, before: Object|null}|null>} null when there is no agent
+   */
+  async setPause(agentId, pause, { actor } = {}) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    return this._withLock(agentId, async () => {
+      const { agent, etag } = await this._load(agentId);
+      if (!agent) return null;
+      const before = agent.pause || null;
+      if (!pause && !before) return { agent, before };
+      const next = { ...agent };
+      if (pause) {
+        next.pause = {
+          pausedAt: new Date().toISOString(),
+          pausedBy: { id: actor?.id ?? null, name: actor?.name || actor?.id || null },
+          reason: pause.reason
+        };
+      } else delete next.pause;
+      return { agent: await this._write(next, etag), before };
+    });
+  }
+
+  /**
    * Remove a deleted user from the chat access of every provided agent.
    *
    * @param {string} userId
