@@ -422,6 +422,11 @@ export class LLMStream {
 
 // ── Error mapping ───────────────────────────────────────────────────────────
 
+/** The provider's own words about a failure, short enough for a log line. */
+function shortDetails(details) {
+  return typeof details === 'string' ? details.slice(0, 2000) : details;
+}
+
 /** Whether a provider response is a refusal rather than the start of an answer. */
 function isFailedResponse(res) {
   return !res || res.ok === false || (typeof res.status === 'number' && res.status >= 400);
@@ -1472,7 +1477,7 @@ export class LLMClient {
       language
     });
 
-    if (this.debugDumps && isDumpAllEnabled()) {
+    if (this.debugDumps && !telemetry.confidential && isDumpAllEnabled()) {
       await dumpRequest(request, model, 'request').catch(() => {});
     }
 
@@ -1516,7 +1521,7 @@ export class LLMClient {
             );
           }
           if (isFailedResponse(res)) {
-            throw await this._httpError(res, model, language, request);
+            throw await this._httpError(res, model, language, request, telemetry);
           }
           return res;
         },
@@ -1868,7 +1873,7 @@ export class LLMClient {
             client._connect(currentRequest, callSignal, model)
           );
           if (!res || res.ok === false || (typeof res.status === 'number' && res.status >= 400)) {
-            throw await client._httpError(res, model, language, currentRequest);
+            throw await client._httpError(res, model, language, currentRequest, telemetry);
           }
           currentResponse = res;
         }
@@ -2038,7 +2043,8 @@ export class LLMClient {
    * `telemetry.kind || 'utility'`) so every model call is attributable.
    *
    * @param {Object} params - see execute(); plus `telemetry.kind`, `telemetry.user`,
-   *   `telemetry.refs`, `telemetry.autoRun` (false disables the envelope)
+   *   `telemetry.refs`, `telemetry.autoRun` (false disables the envelope),
+   *   `telemetry.confidential` (nothing of the request or of a refusal goes to disk or the log)
    * @returns {Promise<Object>} CompletionResult
    */
   async complete(params) {
@@ -2295,7 +2301,11 @@ export class LLMClient {
     }
   }
 
-  async _httpError(response, model, language, request) {
+  /**
+   * The error of a refused request. A `confidential` call leaves neither its body on disk nor
+   * the provider's words in the log: providers repeat parts of the request in them.
+   */
+  async _httpError(response, model, language, request, { confidential = false } = {}) {
     if (!response) {
       return new LLMError('No response from model provider', {
         code: LLM_ERROR_CODES.NETWORK,
@@ -2324,7 +2334,7 @@ export class LLMClient {
     let requestShape = null;
     if (!transient && status >= 400 && status < 500) {
       requestShape = summarizeRequestShape(request?.body || {});
-      if (!this.debugDumps) dumpPath = 'disabled';
+      if (!this.debugDumps || confidential) dumpPath = 'disabled';
       else
         try {
           dumpPath = await dumpRequest(request, model, 'failures', {
@@ -2341,8 +2351,8 @@ export class LLMClient {
         provider: model.provider,
         status,
         errorCode: info.code,
-        errorMessage: info.message,
-        errorDetails: typeof info.details === 'string' ? info.details.slice(0, 2000) : info.details,
+        errorMessage: confidential ? undefined : info.message,
+        errorDetails: confidential ? undefined : shortDetails(info.details),
         requestShape,
         dumpPath
       });
