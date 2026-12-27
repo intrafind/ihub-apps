@@ -269,7 +269,7 @@ export async function runTool(toolId, params = {}, options = {}) {
     if (!isFeatureEnabled('skills', configCache.getFeatures()) || !provided) {
       throw new Error(`Tool ${toolId} is not available`);
     }
-    return await runSystemSkillTool(toolId, params);
+    return await runSystemSkillTool(toolId, params, options);
   }
 
   // Check if this is a workflow tool (starts with 'workflow_')

@@ -42,6 +42,7 @@ import {
 } from '../chatFiles/chatFilePolicy.js';
 import { DEFAULT_RETENTION_DAYS as DEFAULT_WORKFLOW_RETENTION_DAYS } from '../workflow/workflowRetention.js';
 import { DEFAULT_SCHEDULED_TASK_SETTINGS } from '../scheduler/tasks/taskPolicy.js';
+import { DEFAULT_TRANSLATION_SETTINGS } from '../translation/translationSettings.js';
 
 /** The categories, in page order. */
 export const LIMIT_CATEGORIES = Object.freeze(['usage', 'storage', 'retention', 'runs']);
@@ -283,6 +284,18 @@ const PLATFORM_FIELDS = [
     none: Object.freeze({ kind: 'withChat', stored: 0, match: 'zeroOrLess' })
   },
   {
+    id: 'retention.translations',
+    category: 'retention',
+    block: 'files',
+    path: ['documentTranslation', 'retentionHours'],
+    unit: 'hours',
+    default: DEFAULT_TRANSLATION_SETTINGS.retentionHours,
+    min: 1,
+    max: 8760,
+    // The files are copies of what people have: they always expire.
+    none: null
+  },
+  {
     // A group may keep its members' chats and original files longer than the
     // values above (Admin → Groups → Retention); this caps that. No limit:
     // a group may keep them forever.
@@ -376,7 +389,23 @@ const PLATFORM_FIELDS = [
     advanced: true,
     readOnly: true,
     manageAt: '/admin/eu-ai-act'
-  }
+  },
+  // ── Document translation: long jobs that keep a model busy ──
+  ...[
+    ['maxConcurrentJobs', 'count', 1, 100],
+    ['callsPerJob', 'count', 1, 16],
+    ['maxJobMinutes', 'minutes', 5, 1440]
+  ].map(([name, unit, min, max]) => ({
+    id: `runs.documentTranslation.${name}`,
+    category: 'runs',
+    block: 'documentTranslation',
+    path: ['documentTranslation', name],
+    unit,
+    default: DEFAULT_TRANSLATION_SETTINGS[name],
+    min,
+    max,
+    none: null
+  }))
 ];
 
 /** Run limits the admin edits: enforced, editable numbers (as the Run limits card had). */

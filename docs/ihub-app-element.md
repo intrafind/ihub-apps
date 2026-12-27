@@ -77,6 +77,7 @@ The [server setup](#set-up-the-ihub-server) and the [limits](#limits) are the sa
 | ---------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `api-base` | yes      | Address of the iHub server, as an absolute `http(s)` URL; with the deployment's base path if it has one (`https://host.example.com/ihub`). Without a valid address the element shows an error and loads nothing. |
 | `path` | no | The page of the app to open, such as `/apps/translator`. Applied each time the element starts; without it, the app opens the page in the URL hash, or its start page. |
+| `mode` | no | The colour scheme: `light`, `dark` or `auto` (follows the operating system). `family` is light. Applied each time the element starts and saved like a click on the dark-mode toggle; without it, the app uses the user's saved choice, or `auto`. |
 
 The address is the same for the whole page: the first element sets it. A later element with another
 `api-base` keeps the first server and logs a warning. Changing the attribute after the element has

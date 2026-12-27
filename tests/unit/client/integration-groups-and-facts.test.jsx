@@ -87,6 +87,7 @@ describe('integration groups', () => {
       'web-search',
       'storage',
       'ocr',
+      'pdf-conversion',
       'mcp',
       'agents',
       'custom',
@@ -191,6 +192,14 @@ describe('installation facts', () => {
         })
       )
     ).toEqual(['Service URL: http://if-ocr:9618/ocr-api', 'Authorization: set']);
+    expect(
+      lines(
+        installationFacts({
+          definition: 'com.intrafind/pdf-conversion',
+          values: { serviceUrl: 'http://if-access:9611/access-api' }
+        })
+      )[0]
+    ).toBe('Service URL: http://if-access:9611/access-api');
     expect(
       lines(
         installationFacts({
