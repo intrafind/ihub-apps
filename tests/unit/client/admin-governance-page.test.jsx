@@ -282,14 +282,14 @@ describe('the export of chats', () => {
     await show(<AdminGovernancePage />);
     await click(card().getByRole('radio', { name: 'One person' }));
     await click(card().getByRole('button', { name: 'Start export' }));
-    expect(card().getByRole('alert')).toHaveTextContent('Choose a person first.');
+    expect(card().getByTestId('chat-export-error')).toHaveTextContent('Choose a person first.');
 
     await click(card().getByRole('button', { name: 'Choose a person' }));
     await click(card().getByRole('option', { name: /Bob/ }));
     fireEvent.change(card().getByLabelText('From (optional)'), { target: { value: '2026-02-01' } });
     fireEvent.change(card().getByLabelText('To (optional)'), { target: { value: '2026-01-01' } });
     await click(card().getByRole('button', { name: 'Start export' }));
-    expect(card().getByRole('alert')).toHaveTextContent('must not be after');
+    expect(card().getByTestId('chat-export-error')).toHaveTextContent('must not be after');
     expect(posts()).toEqual([]);
 
     fireEvent.change(card().getByLabelText('To (optional)'), { target: { value: '2026-02-28' } });

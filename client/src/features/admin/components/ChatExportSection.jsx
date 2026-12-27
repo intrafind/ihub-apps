@@ -275,15 +275,20 @@ function ChatExportSection({ onChanged }) {
     await load();
   };
 
+  const refuse = text => {
+    setStartError(text);
+    announce(text);
+  };
+
   const submit = async event => {
     event.preventDefault();
     setStartError(null);
     if (scope === 'person' && !person) {
-      setStartError(t('admin.governance.export.choosePerson'));
+      refuse(t('admin.governance.export.choosePerson'));
       return;
     }
     if (from && to && from > to) {
-      setStartError(t('admin.governance.export.periodWrong'));
+      refuse(t('admin.governance.export.periodWrong'));
       return;
     }
     if (scope === 'all') {
@@ -299,7 +304,7 @@ function ChatExportSection({ onChanged }) {
     try {
       await start();
     } catch (err) {
-      setStartError(apiErrorMessage(err, t, t('admin.governance.export.startError')));
+      refuse(apiErrorMessage(err, t, t('admin.governance.export.startError')));
     } finally {
       setBusy(false);
     }
@@ -419,7 +424,7 @@ function ChatExportSection({ onChanged }) {
           </ul>
 
           {startError && (
-            <p role="alert" className="text-sm text-danger">
+            <p className="text-sm text-danger" data-testid="chat-export-error">
               {startError}
             </p>
           )}
