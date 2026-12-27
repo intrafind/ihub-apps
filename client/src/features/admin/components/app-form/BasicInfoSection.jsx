@@ -153,6 +153,7 @@ function BasicInfoSection({ app, onChange, t, currentLanguage, uiConfig, validat
                     <option value="chat">{t('admin.apps.edit.typeChat')}</option>
                     <option value="iframe">{t('admin.apps.edit.typeIframe')}</option>
                     <option value="redirect">{t('admin.apps.edit.typeRedirect')}</option>
+                    <option value="translation">{t('admin.apps.edit.typeTranslation')}</option>
                   </select>
                   <p id="app-type-help" className={HELP_CLASS}>
                     {t('admin.apps.edit.appTypeHint')}

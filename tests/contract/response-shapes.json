@@ -132,7 +132,6 @@
           "iassistant?": "object",
           "icon": "string",
           "id": "string",
-          "iframeConfig?": "object",
           "inheritanceLevel?": "number",
           "inputMode?": "object",
           "integrations?": "object",
@@ -157,6 +156,7 @@
           "starterPrompts?": "[]|array",
           "system?": "object",
           "thinking?": "object",
+          "translationConfig?": "object",
           "type": "string",
           "upload?": "object",
           "variables?": "[]|array",
@@ -3837,6 +3837,7 @@
           "toolApproval": "object",
           "toolChoice": "object",
           "toolSearch": "object",
+          "translationConfig": "object",
           "type": "object",
           "upload": "object",
           "uploads": "object",
@@ -3941,6 +3942,7 @@
           "chats": "object",
           "cloudStorage": "object",
           "defaultLanguage": "object",
+          "documentTranslation": "object",
           "embedAuth": "object",
           "followUps": "object",
           "ldapAuth": "object",
@@ -5932,6 +5934,9 @@
           "text": "string"
         }
       },
+      "pdfPreview": {
+        "enabled": "boolean"
+      },
       "projects": {
         "defaultAppId": "string",
         "enabled": "boolean",
@@ -7596,6 +7601,29 @@
       "items": [],
       "nextCursor": "null"
     }
+  },
+  "GET /api/services/documents/translations": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/services/documents/translations/:id": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/translations/:id/preview": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/translations/:id/result": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/translations/:id/segments": {
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/setup/status": {
     "status": 200,

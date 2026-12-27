@@ -19,6 +19,7 @@ import {
 import { libraryKitOf, withArtifactLibraries } from '../utils/artifactLibraryKit';
 import { hasArtifactLibraryMarker } from '../../../../../shared/artifactLibraries.js';
 import ArtifactPromptRequest from './ArtifactPromptRequest';
+import OfficePdfPreview from './OfficePdfPreview';
 
 // iHub Slides (and the icons it draws with) load only when a presentation is opened.
 const SlidesPreview = lazy(() => import('../../slides/SlidesPreview'));
@@ -178,8 +179,9 @@ function FillRoot({ children, type }) {
 
 /**
  * Preview of one artifact: a picture, rendered Markdown, pretty-printed JSON
- * or highlighted code. Office documents and archives have no preview; the
- * panel offers their download.
+ * or highlighted code. A Word file or presentation is shown as PDF when the
+ * server can convert it (`getPdf`); other Office documents and archives have no
+ * preview, the panel offers their download.
  *
  * Everything rendered as HTML is sanitized: Markdown by `renderMarkdown` (with
  * the profile for untrusted content), highlighted code by DOMPurify
@@ -189,6 +191,10 @@ function FillRoot({ children, type }) {
  * @param {Object} props
  * @param {Object} props.artifact - Descriptor `{ id, kind, mimeType, bytes, name? }`.
  * @param {(id: string) => Promise<Blob>} props.getBlob - Fetches (and caches) the bytes.
+ * @param {((id: string) => Promise<Blob>)|null} [props.getPdf] - Fetches a stored Office file as
+ *   PDF; absent where the server cannot convert.
+ * @param {() => void} [props.onPdfFailed] - There is no usable PDF: the caller shows something
+ *   else instead of the message of the preview.
  * @param {'panel'|'fill'} [props.mode] - Who decides the size. `panel` (default) is the card in
  *   the Files drawer: a fixed share of the window, framed. `fill` takes the height and width its
  *   parent gives it (`h-full`), with no frame, rounding or padding: the immersive viewer.
@@ -203,6 +209,8 @@ function FillRoot({ children, type }) {
 export default function ArtifactPreview({
   artifact,
   getBlob,
+  getPdf = null,
+  onPdfFailed,
   mode = 'panel',
   viewMode: controlledViewMode,
   onViewModeChange,
@@ -218,7 +226,7 @@ export default function ArtifactPreview({
   // The library kit: `<script data-ihub-lib="chart.js">` markers become the libraries' source
   // in the preview, so no CDN is needed. The Code view keeps the stored markup.
   const libraryKitEnabled = libraryKitOf(platformConfig).enabled;
-  const type = previewTypeOf(artifact);
+  const type = previewTypeOf(artifact, { officePdf: Boolean(getPdf) });
   const name = artifactDisplayName(artifact);
   const [state, setState] = useState({ status: 'loading' });
   const [ownViewMode, setOwnViewMode] = useState('preview');
@@ -257,8 +265,9 @@ export default function ArtifactPreview({
 
   useEffect(() => {
     if (!controlled) setOwnViewMode('preview');
-    if (type === 'none') {
-      setState({ status: 'none' });
+    if (type === 'none' || type === 'office') {
+      // An Office file is loaded by its own component, as PDF.
+      setState({ status: type });
       return undefined;
     }
     let active = true;
@@ -323,6 +332,11 @@ export default function ArtifactPreview({
     );
   }
 
+  const officePdf = getPdf ? (
+    <OfficePdfPreview fileId={artifact.id} getPdf={getPdf} onFailed={onPdfFailed} fill={fill} />
+  ) : null;
+  if (type === 'office') return <Root {...rootProps}>{officePdf}</Root>;
+
   const truncatedNote = state.truncated ? (
     <p
       className={`text-xs text-amber-800 dark:text-amber-200 ${fill ? 'px-4 py-1 bg-amber-50 dark:bg-amber-900/20' : 'mb-2'}`}
@@ -363,7 +377,7 @@ export default function ArtifactPreview({
             </p>
           }
         >
-          <SlidesPreview blob={state.blob} fill={fill} />
+          <SlidesPreview blob={state.blob} fill={fill} fallback={officePdf} />
         </Suspense>
       </Root>
     );
