@@ -28,6 +28,7 @@ call passes through, so every surface is counted the same way:
 | API | The OpenAI-compatible Inference API |
 | Magic prompt | The magic prompt button |
 | Guardrails | The model checks of [content guardrails](guardrails.md#let-a-model-look-for-prompt-injection); never counted against a usage limit |
+| Redaction | The AI search of [Redact a document](redaction.md); counted against the person's usage limit |
 | System | Everything else: chat titles, translations in the admin, OCR, model tests |
 
 A record holds metadata only:

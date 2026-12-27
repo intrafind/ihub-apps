@@ -1452,8 +1452,6 @@
     "failed": "Das hat nicht geklappt. Versuchen Sie es noch einmal.",
     "download": "Herunterladen",
     "downloadFailed": "Die Datei konnte nicht heruntergeladen werden. Versuchen Sie es noch einmal.",
-    "slides_one": "{{count}} Folie",
-    "slides_other": "{{count}} Folien",
     "texts_one": "{{count}} Text",
     "texts_other": "{{count}} Texte",
     "words_one": "{{count}} Wort",
@@ -1463,7 +1461,7 @@
       "drop": "Datei hier ablegen oder auswählen",
       "reading": "Datei wird gelesen…",
       "choose": "Datei auswählen",
-      "limits": "PowerPoint (.pptx) · bis {{maxMB}} MB"
+      "limits": "{{formats}} · bis {{maxMB}} MB"
     },
     "list": {
       "title": "Ihre Übersetzungen",
@@ -1489,14 +1487,15 @@
       "missing": "Wählen Sie die Sprache, in die übersetzt werden soll.",
       "model": "Der Text wird vom Modell {{model}} übersetzt.",
       "anyModel": "Der Text wird von einem KI-Modell dieser Installation übersetzt.",
-      "start": "Übersetzen"
+      "start": "Übersetzen",
+      "pdf": "In einem PDF kann Text nicht auf die nächste Seite rücken. Das übersetzte PDF sieht ähnlich aus, nicht gleich. Wenn Sie die Word- oder PowerPoint-Datei haben, nehmen Sie diese: Das Ergebnis ist besser."
     },
     "progress": {
       "title": "Wird übersetzt",
       "waiting": "Wartet, bis sie an der Reihe ist",
       "read": "Datei lesen",
       "translate": "Texte übersetzen",
-      "write": "Texte an das Layout anpassen und prüfen",
+      "write": "Neue Datei schreiben und prüfen",
       "count": "{{done}} von {{total}} Texten",
       "leave": "Sie können diese Seite verlassen. Die Übersetzung läuft weiter und steht in der Liste dieser App.",
       "stop": "Stoppen",
@@ -1522,12 +1521,16 @@
       "some": "{{done}} von {{total}} Texten sind übersetzt",
       "open_one": "{{count}} Stelle zu prüfen",
       "open_other": "{{count}} Stellen zu prüfen",
-      "openHint": "Zum Beispiel ein Text, der nicht passt, oder eine abweichende Zahl.",
+      "openHint": "Zum Beispiel eine abweichende Zahl oder ein Text, der nicht passt.",
       "smaller_one": "{{count}} Text wurde verkleinert, damit er passt",
       "smaller_other": "{{count}} Texte wurden verkleinert, damit sie passen",
       "leftOut": "Bleibt wie im Original",
       "byAi": "Von KI übersetzt. Lesen Sie den Text, bevor Sie ihn weitergeben.",
-      "again": "In eine andere Sprache übersetzen"
+      "again": "In eine andere Sprache übersetzen",
+      "contents": "Im Inhaltsverzeichnis stehen noch die alten Seitenzahlen",
+      "contentsHint": "Word fragt beim Öffnen, ob die Felder aktualisiert werden sollen. Wählen Sie „Ja“, um die neuen Seitenzahlen zu erhalten.",
+      "formulas": "Formeln in dieser Datei vergleichen Texte",
+      "formulasHint": "Ihre Texte wurden zusammen mit den Zellen übersetzt. Vergleichen Sie die Ergebnisse mit dem Original, bevor Sie die Zahlen verwenden."
     },
     "leftOut": {
       "pictures_one": "Text in {{count}} Bild",
@@ -1543,7 +1546,23 @@
       "altTexts_one": "{{count}} Bildbeschreibung",
       "altTexts_other": "{{count}} Bildbeschreibungen",
       "masterTexts_one": "{{count}} Text der Folienvorlage",
-      "masterTexts_other": "{{count}} Texte der Folienvorlage"
+      "masterTexts_other": "{{count}} Texte der Folienvorlage",
+      "documentComments_one": "{{count}} Kommentar",
+      "documentComments_other": "{{count}} Kommentare",
+      "boundTexts_one": "{{count}} Feld, das automatisch gefüllt wird",
+      "boundTexts_other": "{{count}} Felder, die automatisch gefüllt werden",
+      "pivotTables_one": "{{count}} Pivot-Tabelle",
+      "pivotTables_other": "{{count}} Pivot-Tabellen",
+      "keptTexts_one": "{{count}} Text, den eine Formel oder Pivot-Tabelle unverändert braucht",
+      "keptTexts_other": "{{count}} Texte, die Formeln oder Pivot-Tabellen unverändert brauchen",
+      "scannedPages_one": "{{count}} gescannte Seite",
+      "scannedPages_other": "{{count}} gescannte Seiten",
+      "unreadableTexts_one": "{{count}} Text, den das PDF nicht ändern lässt",
+      "unreadableTexts_other": "{{count}} Texte, die das PDF nicht ändern lässt",
+      "formFields_one": "{{count}} Formularfeld",
+      "formFields_other": "{{count}} Formularfelder",
+      "signatures_one": "{{count}} Signatur (entfernt, sie gilt nicht für die Übersetzung)",
+      "signatures_other": "{{count}} Signaturen (entfernt, sie gelten nicht für die Übersetzung)"
     },
     "delete": {
       "on": "Wird am {{date}} automatisch gelöscht",
@@ -1556,21 +1575,12 @@
       "left_one": "Noch {{count}} zu prüfen",
       "left_other": "Noch {{count}} zu prüfen",
       "none": "Keine offenen Stellen",
-      "slides": "Folien",
-      "slide": "Folie {{number}}",
-      "slideOf": "Folie {{number}} von {{total}}",
-      "previousSlide": "Vorherige Folie",
-      "nextSlide": "Nächste Folie",
       "show": "Welche Texte zu sehen sind",
       "toCheck": "Zu prüfen ({{count}})",
       "allTexts": "Alle Texte ({{count}})",
       "next": "Nächste Stelle",
-      "noPictures": "Die Stellen sind aus der Datei berechnet. Öffnen Sie den Download in PowerPoint, um die Folien zu sehen.",
-      "slideDone": "Auf dieser Folie ist nichts zu prüfen.",
-      "slideEmpty": "Diese Folie hat keinen Text.",
       "original": "Original",
       "translation": "Übersetzung",
-      "notes": "Vortragsnotizen",
       "edited": "Von Ihnen geändert",
       "checked": "Geprüft",
       "fine": "Passt so",
@@ -1581,10 +1591,28 @@
       "applyToAll_one": "Denselben Text auch an {{count}} anderen Stelle ändern",
       "applyToAll_other": "Denselben Text auch an {{count}} anderen Stellen ändern",
       "saved_one": "Gespeichert. Noch {{count}} zu prüfen.",
-      "saved_other": "Gespeichert. Noch {{count}} zu prüfen."
+      "saved_other": "Gespeichert. Noch {{count}} zu prüfen.",
+      "kinds": {
+        "notes": "Vortragsnotizen",
+        "header": "Kopfzeile",
+        "footer": "Fußzeile",
+        "footnote": "Fußnote",
+        "altText": "Bildbeschreibung",
+        "chart": "Diagramm",
+        "diagram": "SmartArt",
+        "columnTitle": "Spaltentitel",
+        "list": "Auswahlliste",
+        "formula": "In einer Formel",
+        "shape": "Textfeld",
+        "hint": "Hinweis zu einer Zelle"
+      },
+      "allCells_one": "Die Änderung gilt für {{count}} Zelle.",
+      "allCells_other": "Die Änderung gilt für alle {{count}} Zellen mit diesem Text.",
+      "cell": "Zelle {{cell}}",
+      "cells_one": "{{cell}} und {{count}} weitere Zelle",
+      "cells_other": "{{cell}} und {{count}} weitere Zellen"
     },
     "pictures": {
-      "name": "Bilder der Folie",
       "arrangement": "Anordnung",
       "side": "Welches Bild zu sehen ist",
       "stacked": "Untereinander",
@@ -1597,7 +1625,9 @@
       "updateFailed": "Das Bild konnte nicht aktualisiert werden. Ihr Text ist gespeichert.",
       "update": "Bild aktualisieren",
       "updated": "Bild aktualisiert.",
-      "otherProgram": "Die Bilder stammen nicht aus PowerPoint. In PowerPoint können Zeilen anders umbrechen."
+      "pageOf": "Seite {{number}} von {{total}}",
+      "previousPage": "Vorherige Seite",
+      "nextPage": "Nächste Seite"
     },
     "findings": {
       "untranslated": "Nicht übersetzt: Das Modell hat keine brauchbare Antwort gegeben.",
@@ -1608,7 +1638,77 @@
       "wordTooWide": "Ein Wort ist breiter als das Textfeld und wird getrennt.",
       "formattingLost": "Formatierung wie Fettdruck ging verloren.",
       "unchanged": "Der Text ist derselbe wie im Original.",
-      "textSmaller": "Verkleinert, damit er passt: {{percent}} % der ursprünglichen Größe."
+      "textSmaller": "Verkleinert, damit er passt: {{percent}} % der ursprünglichen Größe.",
+      "sameAsAnother": "Ein anderer Text hat dieselbe Übersetzung, und Formeln vergleichen Texte. Dieser Text bleibt im Original. Wählen Sie eine andere Übersetzung.",
+      "textDoesNotFit": "Die Übersetzung kann nicht in einer Liste, einer Formel oder einem Spaltentitel stehen. Dieser Text bleibt im Original. Wählen Sie eine kürzere ohne Komma oder einen Titel, den keine andere Spalte hat.",
+      "columnTooNarrow_one": "Die Spalte ist zu schmal: Die Übersetzung ist in {{cell}} abgeschnitten.",
+      "columnTooNarrow_other": "Die Spalte ist zu schmal: {{count}} Übersetzungen sind abgeschnitten, zum Beispiel in {{cell}}.",
+      "textNotSet": "Dieser Text konnte nicht in das PDF gesetzt werden. Er bleibt im Original."
+    },
+    "slide": {
+      "count_one": "{{count}} Folie",
+      "count_other": "{{count}} Folien",
+      "list": "Folien",
+      "name": "Folie {{number}}",
+      "of": "{{name}} von {{total}}",
+      "previous": "Vorherige Folie",
+      "next": "Nächste Folie",
+      "done": "Auf dieser Folie ist nichts zu prüfen.",
+      "empty": "Diese Folie hat keinen Text.",
+      "noPictures": "Die Stellen sind aus der Datei berechnet. Öffnen Sie den Download in PowerPoint, um die Folien zu sehen.",
+      "pictures": "Bilder der Folie",
+      "otherProgram": "Die Bilder stammen nicht aus PowerPoint. In PowerPoint können Zeilen anders umbrechen."
+    },
+    "section": {
+      "count_one": "{{count}} Abschnitt",
+      "count_other": "{{count}} Abschnitte",
+      "list": "Abschnitte",
+      "name": "Abschnitt {{number}}",
+      "beside": "Kopfzeilen, Fußnoten und Bilder",
+      "of": "{{name}} ({{number}} von {{total}})",
+      "previous": "Vorheriger Abschnitt",
+      "next": "Nächster Abschnitt",
+      "done": "In diesem Abschnitt ist nichts zu prüfen.",
+      "empty": "Dieser Abschnitt hat keinen Text.",
+      "noPictures": "Öffnen Sie den Download in Word, um die Seiten zu sehen.",
+      "pictures": "Bilder der Seite",
+      "otherProgram": "Die Bilder stammen nicht aus Word. In Word können Zeilen und Seiten anders umbrechen."
+    },
+    "sheet": {
+      "count_one": "{{count}} Tabellenblatt",
+      "count_other": "{{count}} Tabellenblätter",
+      "list": "Tabellenblätter",
+      "name": "Tabellenblatt {{number}}",
+      "of": "{{name}} ({{number}} von {{total}})",
+      "previous": "Vorheriges Tabellenblatt",
+      "next": "Nächstes Tabellenblatt",
+      "done": "Auf diesem Tabellenblatt ist nichts zu prüfen.",
+      "empty": "Dieses Tabellenblatt hat keinen Text zum Übersetzen.",
+      "noPictures": "Öffnen Sie den Download in Excel, um die Tabellenblätter zu sehen.",
+      "pictures": "Zellen des Tabellenblatts",
+      "otherProgram": "Die Zellen als Tabellen, ohne Diagramme und Layout. Namen der Tabellenblätter bleiben. Kursive Texte sind Ergebnisse von Formeln; Excel berechnet sie, wenn Sie die Datei öffnen.",
+      "side": "Welche Tabelle zu sehen ist",
+      "rows": "Zeilen {{from}} bis {{to}}",
+      "previousRows": "Vorherige Zeilen",
+      "nextRows": "Nächste Zeilen",
+      "cut": "Lange und breite Tabellenblätter sind nur zum Teil zu sehen; alle Texte sind übersetzt und stehen in der Liste.",
+      "noCells": "Dieses Tabellenblatt hat keine Zellen, die gezeigt werden können.",
+      "failed": "Das Tabellenblatt konnte nicht geladen werden.",
+      "retry": "Neu laden"
+    },
+    "page": {
+      "count_one": "{{count}} Seite",
+      "count_other": "{{count}} Seiten",
+      "list": "Seiten",
+      "name": "Seite {{number}}",
+      "of": "{{name}} von {{total}}",
+      "previous": "Vorherige Seite",
+      "next": "Nächste Seite",
+      "done": "Auf dieser Seite ist nichts zu prüfen.",
+      "empty": "Diese Seite hat keinen Text zum Übersetzen.",
+      "noPictures": "Öffnen Sie den Download, um die Seiten zu sehen.",
+      "pictures": "Bilder der Seite",
+      "otherProgram": "In einem PDF kann Text nicht auf die nächste Seite rücken. Das übersetzte PDF sieht ähnlich aus, nicht gleich, und nutzt ähnliche Schriften."
     }
   },
   "disclaimer": {
@@ -2217,7 +2317,8 @@
         "google": "Google Gemini",
         "bedrock": "AWS Bedrock",
         "onnx": "Modelldateien in iHub (ONNX)",
-        "ner-service": "NER-Dienst"
+        "ner-service": "NER-Dienst",
+        "presidio": "Presidio-Analyzer"
       },
       "linkedModels": {
         "title": "Verknüpfte Modelle",
@@ -2621,7 +2722,8 @@
         "apiKeyLookupOrder": "Optional. Ist das Feld leer, verwendet der Server den ersten Schlüssel, den er findet, in dieser Reihenfolge: den Schlüssel dieses Modells, den Schlüssel seines Anbieters, die Umgebungsvariable {{modelEnv}}, die Umgebungsvariable {{providerEnv}}. Ein lokaler Server (vLLM, LM Studio, Jan.ai, Ollama) braucht keinen Schlüssel. Schlüssel werden verschlüsselt gespeichert.",
         "nerServiceModel": "Das Modell, nach dem der NER-Dienst gefragt wird, so wie er es bereitstellt (zum Beispiel Davlan/xlm-roberta-base-ner-hrl).",
         "nerServiceUrl": "Adresse des NER-Dienstes (der /pooling-Endpunkt des vLLM-NER-Plugins; /pooling wird ergänzt, wenn es fehlt). Texte werden dorthin zum Lesen geschickt.",
-        "nerServiceApiKey": "Optional. Wird als Bearer-Token an den NER-Dienst gesendet. Ist das Feld leer, wird die Umgebungsvariable {{modelEnv}} verwendet, wenn sie gesetzt ist. Schlüssel werden verschlüsselt gespeichert."
+        "nerServiceApiKey": "Optional. Wird als Bearer-Token an den NER-Dienst gesendet. Ist das Feld leer, wird die Umgebungsvariable {{modelEnv}} verwendet, wenn sie gesetzt ist. Schlüssel werden verschlüsselt gespeichert.",
+        "presidioUrl": "Adresse des Presidio-Analyzers, den Sie betreiben (sein Endpunkt /analyze; /analyze wird ergänzt, wenn es fehlt). Er wird in den ersten drei unten genannten Sprachen gefragt, auf Englisch, wenn keine genannt ist. Texte werden dorthin zum Lesen gesendet."
       },
       "placeholders": {
         "maxOutputTokens": "Standard: {{value}}",
@@ -5289,18 +5391,26 @@
           "engines": "Personenbezogene Daten suchen mit",
           "engine": {
             "patterns": "Mustern",
-            "entities": "Namenssuche"
+            "entities": "Namenssuche",
+            "llm": "KI-Suche"
           },
           "engineHelp": {
             "patterns": "E-Mail-Adressen, Telefonnummern, IBANs und andere feste Formate sowie die Wortlisten und Muster Ihrer Guardrails.",
-            "entities": "Namen, Orte und Organisationen, mit einem Entitätenmodell aus Admin → Modelle. Wird übersprungen, wenn keines installiert ist."
+            "entities": "Namen, Orte und Organisationen, mit einem Entitätenmodell aus Admin → Modelle. Wird übersprungen, wenn keines installiert ist.",
+            "llm": "Ein Sprachmodell liest das Dokument und nennt die personenbezogenen Daten, die es erkennt, auch solche ohne festes Format. Langsamer, und es verbraucht Tokens."
           },
           "outputs": "Benutzer dürfen ersetzen durch",
           "maxFileSizeMB": "Größte Datei (MB)",
           "retentionHours": "Dateien aufbewahren (Stunden)",
           "retentionHelp": "Dateien werden spätestens nach dieser Zeit gelöscht, auch wenn der Benutzer sie nicht löscht. Eine höhere Auflösung ergibt schärfere PDF-Seiten und größere Dateien. Eine Textdatei zählt 50 Zeilen als Seite.",
           "maxPages": "Höchstens Seiten je Dokument",
-          "pdfDpi": "Auflösung geschwärzter PDF-Seiten (dpi)"
+          "pdfDpi": "Auflösung geschwärzter PDF-Seiten (dpi)",
+          "llmModel": "Modell der KI-Suche",
+          "pickModel": "Modell wählen",
+          "llmModelHelp": "Benutzer sehen den Namen dieses Modells, bevor sie eine Datei hochladen. Die Guardrails dieses Modells beobachten nur: Sie maskieren und blockieren nie, denn die Suche ist für personenbezogene Daten da.",
+          "cloudWarning": "{{model}} läuft möglicherweise außerhalb Ihrer Organisation. Der ganze Text jedes Dokuments, das Benutzer schwärzen, wird daran gesendet. Wählen Sie ein Modell auf Ihren eigenen Servern, oder setzen Sie unter Admin → Modelle sein Hosting auf intern (`dataHandling.hosting`), wenn es dort läuft.",
+          "ocr": "Gescannte Seiten mit Texterkennung lesen",
+          "ocrHelp": "Seiten ohne Text werden auf diesem Server gelesen, auf Englisch und Deutsch. Das dauert einige Sekunden pro Seite, und der Benutzer sollte diese Seiten genau prüfen."
         }
       },
       "reorder": "Reihenfolge",
@@ -8071,7 +8181,8 @@
           "api": "API",
           "magic": "Magic Prompt",
           "system": "System",
-          "guardrail": "Guardrails"
+          "guardrail": "Guardrails",
+          "redaction": "Schwärzen"
         },
         "outcome": {
           "ok": "Erfolgreich",
@@ -9616,6 +9727,26 @@
         "legacy-launcher": "Der laufende Launcher kennt das Installieren beim Start noch nicht; dieses Update wird vom laufenden Server installiert (spätere Updates installiert der Launcher, bevor der Server startet).",
         "node-does-not-start": "Das mitgelieferte Node.js startet auf diesem Server nicht ({{error}}); prüfen Sie die Quarantäne des Virenscanners oder macOS Gatekeeper."
       }
+    },
+    "fonts": {
+      "title": "Schriften des Unternehmens",
+      "subtitle": "Eine übersetzte PDF-Datei behält ihre Schrift, wenn die Schrift hier hochgeladen ist. Andere Schriften werden durch eine ähnliche freie ersetzt.",
+      "help": "Dateien vom Typ .ttf oder .otf, eine je Schnitt.",
+      "upload": "Schriften hochladen",
+      "uploaded_one": "{{count}} Schrift hochgeladen.",
+      "uploaded_other": "{{count}} Schriften hochgeladen.",
+      "empty": "Noch keine Schriften. Übersetzte PDF-Dateien verwenden ähnliche freie Schriften.",
+      "missing": "Nicht hochgeladen: {{styles}}. Dort wird eine freie Schrift verwendet.",
+      "styles": {
+        "regular": "normal",
+        "bold": "fett",
+        "italic": "kursiv",
+        "boldItalic": "fett kursiv"
+      },
+      "deleteNamed": "{{name}} löschen",
+      "deleteTitle": "Schrift löschen",
+      "deleteConfirm": "„{{name}}“ löschen? Neue Übersetzungen verwenden dann eine ähnliche freie Schrift. Fertige Dateien behalten sie.",
+      "deleted": "„{{name}}“ gelöscht."
     },
     "documentTemplates": {
       "edit": {
@@ -11515,7 +11646,7 @@
     },
     "workflowTriggers": {
       "title": "Läuft von selbst",
-      "subtitle": "Zeitpläne und Webhooks aller Workflows, auch der persönlichen. Jeder Lauf handelt als die angezeigte Person. Ein angehaltener Auslöser startet nichts, bis Sie ihn fortsetzen.",
+      "subtitle": "Zeitpläne, Webhooks und Postfächer aller Workflows, auch der persönlichen. Jeder Lauf handelt als die angezeigte Person. Ein angehaltener Auslöser startet nichts, bis Sie ihn fortsetzen.",
       "loadError": "Die Auslöser konnten nicht geladen werden",
       "pausedAnnounce": "Auslöser angehalten",
       "resumedAnnounce": "Auslöser fortgesetzt",
@@ -11540,7 +11671,7 @@
       "pause": "Anhalten",
       "resume": "Fortsetzen",
       "empty": "Noch kein Workflow läuft von selbst",
-      "emptyDescription": "Fügen Sie im Workflow-Editor unter „Wann er läuft“ einen Zeitplan oder Webhook hinzu.",
+      "emptyDescription": "Fügen Sie im Workflow-Editor unter „Wann er läuft“ einen Zeitplan, einen Webhook oder ein Postfach hinzu.",
       "paused": {
         "admin": "Von der Administration angehalten",
         "owner_inactive": "Angehalten: Die Person, als die er läuft, ist inaktiv",
@@ -11555,6 +11686,13 @@
         "paused": "Nicht gestartet: angehalten",
         "skipped": "Nichts zu starten",
         "failed": "Konnte nicht starten"
+      },
+      "mail": "Wenn eine neue Mail eintrifft",
+      "ownMailbox": "Eigenes Postfach",
+      "mailProblem": {
+        "not_connected": "Outlook Mail muss neu verbunden werden",
+        "no_access": "Kein Zugriff auf das Postfach",
+        "unavailable": "Das Postfach war zuletzt nicht erreichbar"
       }
     },
     "limits": {
@@ -11919,7 +12057,8 @@
         "word": "Gelistete Wörter",
         "custom": "Eigene Muster",
         "secret": "Schlüssel und Passwörter dieser Installation",
-        "flagged": "Vom Prüfdienst gemeldet"
+        "flagged": "Vom Prüfdienst gemeldet",
+        "unreadable": "Nicht lesbare Bilder"
       },
       "scope": {
         "systemPrompt": "Systemprompt der App",
@@ -12126,7 +12265,12 @@
         "browserModelLoadError": "Welches Modell die Browser nutzen, konnte nicht geprüft werden.",
         "browserModelMissing": "Hat noch keine Wirkung: Kein installiertes Entitätenmodell wird Browsern angeboten.",
         "browserModelUses": "Browser verwenden {{name}}.",
-        "browserModelOnly": "Namen werden dann nur in Browsern geprüft, wo Personen die Prüfung umgehen können. Fügen Sie unter „Wie erkannt wird“ ein Entitätenmodell hinzu, um sie auch auf dem Server zu prüfen."
+        "browserModelOnly": "Namen werden dann nur in Browsern geprüft, wo Personen die Prüfung umgehen können. Fügen Sie unter „Wie erkannt wird“ ein Entitätenmodell hinzu, um sie auch auf dem Server zu prüfen.",
+        "nonTextAnswers": "Bilder in Antworten",
+        "nonTextAnswersHint": "Eine Guardrail liest den Text einer Antwort. Bilder, die ein Modell erzeugt, kann sie nicht lesen.",
+        "nonTextAnswers_pass": "Durchlassen",
+        "nonTextAnswers_record": "Durchlassen und im Sicherheitsbericht festhalten",
+        "nonTextAnswers_block": "Antwort ablehnen"
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -13694,7 +13838,11 @@
       "undone": "Nicht gesendet. Wählen Sie erneut.",
       "arrived": "Ihre Antwort wird gebraucht: {{question}}",
       "skipHint": "Der Lauf geht ohne Antwort weiter.",
-      "approvers": "Beantwortet von Mitgliedern von: {{groups}}"
+      "approvers": "Beantwortet von Mitgliedern von: {{groups}}",
+      "draft": "Text zur Freigabe",
+      "draftHint": "Sie können den Text ändern. Der Workflow läuft mit dem weiter, was Sie freigeben.",
+      "approve": "Freigeben",
+      "reject": "Ablehnen"
     },
     "startModal": {
       "aboutTitle": "Über diesen Workflow",
@@ -14251,7 +14399,8 @@
         "answerChoice": "Eine Auswahl",
         "answerConfirm": "Ja oder nein",
         "answerText": "Freier Text",
-        "onErrorEmpty": "Ohne Ergebnis weitermachen"
+        "onErrorEmpty": "Ohne Ergebnis weitermachen",
+        "answerReview": "Ein Text zur Freigabe"
       },
       "ref": {
         "input": "Eingabe „{{name}}“",
@@ -14431,6 +14580,7 @@
         "inputMaxFiles": "Höchstens so viele Dateien",
         "inputMaxSize": "Größte Datei in MB",
         "whenMode": "Die Bedingung ist erfüllt, wenn",
+        "draft": "Text zur Freigabe",
         "collect": "Von jedem Eintrag sammeln",
         "repeat": "Die Schritte darin für jeden Eintrag wiederholen",
         "maxRounds": "Höchstens so viele Runden",
@@ -14482,6 +14632,7 @@
         "target": "Prüfgegenstand",
         "criteria": "Kriterien",
         "question": "Frage",
+        "draft": "Text zur Freigabe",
         "when": "Bedingung",
         "ifTrue": "auszuführende Schritte",
         "action": "Aktion",
@@ -14596,6 +14747,7 @@
           "group": "Gruppe von Feldern"
         }
       },
+      "draftHint": "Die Person kann ihn ändern, bevor sie ihn freigibt. Spätere Schritte nutzen den freigegebenen Text.",
       "collectLast": "Alles, was der letzte Schritt darin zurückgibt",
       "askedProject": "Beim Start gefragt: „{{name}}“",
       "defaultProfile": "Standard-Suchprofil",
@@ -14821,12 +14973,13 @@
     },
     "triggers": {
       "heading": "Wann er läuft",
-      "intro": "Alle, die ihn ausführen dürfen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan oder wenn ein anderes System ihn aufruft. Dann läuft er als die Administratorin oder der Administrator, die den Auslöser gesetzt haben.",
-      "introPersonal": "Sie und die Personen, mit denen Sie ihn teilen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan oder wenn ein anderes System ihn aufruft. Dann läuft er als Sie.",
+      "intro": "Alle, die ihn ausführen dürfen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan, wenn ein anderes System ihn aufruft oder wenn eine neue Mail eintrifft. Dann läuft er als die Administratorin oder der Administrator, die den Auslöser gesetzt haben.",
+      "introPersonal": "Sie und die Personen, mit denen Sie ihn teilen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan, wenn ein anderes System ihn aufruft oder wenn eine neue Mail eintrifft. Dann läuft er als Sie.",
       "byHand": "Von Hand, über Workflows",
       "kinds": {
         "webhook": "Wenn ein anderes System ihn aufruft",
-        "schedule": "Nach Zeitplan"
+        "schedule": "Nach Zeitplan",
+        "mail": "Wenn eine neue Mail eintrifft"
       },
       "removeNamed": "{{kind}} entfernen",
       "remove": "Entfernen",
@@ -14886,6 +15039,18 @@
         "paused": "Zuletzt {{when}}: nicht gestartet, weil der Auslöser angehalten ist.",
         "skipped": "Zuletzt {{when}}: nichts zu starten.",
         "failed": "Zuletzt {{when}}: Der Lauf konnte nicht starten."
+      },
+      "addMail": "Bei neuer Mail starten",
+      "mailbox": "Postfach",
+      "ownMailbox": "Ihr eigenes Postfach",
+      "ownMailboxOf": "Eigenes Postfach von {{name}}",
+      "mailHint": "iHub sucht alle paar Minuten nach neuen Mails und startet einen Lauf pro Mail. Mails, die schon im Posteingang liegen, starten nichts. Der Start-Schritt enthält Betreff, Absender und Text der Mail, damit die Schritte sie nutzen können.",
+      "mailConnect": "Sie haben Outlook Mail noch nicht verbunden. Bis dahin startet nichts.",
+      "mailConnectLink": "Outlook Mail verbinden",
+      "mailProblem": {
+        "not_connected": "iHub kann nicht in das Postfach sehen: Die Person, als die er läuft, muss Outlook Mail neu verbinden.",
+        "no_access": "iHub kann nicht in das Postfach sehen: Die Person, als die er läuft, hat keinen Zugriff darauf.",
+        "unavailable": "Das Postfach war zuletzt nicht erreichbar. iHub versucht es erneut."
       }
     }
   },
@@ -17688,7 +17853,8 @@
       "name": "einen Personennamen",
       "address": "eine Adresse",
       "organisation": "den Namen einer Organisation",
-      "dateOfBirth": "ein Geburtsdatum"
+      "dateOfBirth": "ein Geburtsdatum",
+      "unreadable": "ein Bild, das sie nicht lesen konnte"
     },
     "dialog": {
       "warningTitle": "Prüfen Sie Ihre Nachricht vor dem Senden",
@@ -17763,7 +17929,9 @@
       "organisation_one": "{{count}} Organisation",
       "organisation_other": "{{count}} Organisationen",
       "dateOfBirth_one": "{{count}} Geburtsdatum",
-      "dateOfBirth_other": "{{count}} Geburtsdaten"
+      "dateOfBirth_other": "{{count}} Geburtsdaten",
+      "unreadable_one": "{{count}} Bild, das sie nicht lesen konnte",
+      "unreadable_other": "{{count}} Bilder, die sie nicht lesen konnte"
     },
     "composer": {
       "found": "Sieht aus wie: {{found}}"
@@ -17794,7 +17962,8 @@
       "name": "Personennamen",
       "address": "Adressen",
       "organisation": "Namen von Organisationen",
-      "dateOfBirth": "Geburtsdaten"
+      "dateOfBirth": "Geburtsdaten",
+      "unreadable": "Nicht lesbare Bilder"
     }
   },
   "apiErrors": {
@@ -17804,10 +17973,11 @@
     "TRANSLATION_TOO_MANY_WORDS": "Die Datei hat {{words}} Wörter. Möglich sind bis zu {{maxWords}}. Teilen Sie die Datei und übersetzen Sie die Teile.",
     "TRANSLATION_FILE_TOO_COMPLEX": "Die Datei ist zu groß oder zu komplex. Teilen Sie sie und versuchen Sie es erneut.",
     "TRANSLATION_NOTHING_TO_TRANSLATE": "In dieser Datei wurde kein Text zum Übersetzen gefunden. Text in Bildern kann nicht übersetzt werden.",
-    "TRANSLATION_OLD_OR_PROTECTED": "Die Datei ist mit einem Passwort geschützt oder hat das alte Format. Entfernen Sie das Passwort oder speichern Sie sie als .pptx.",
+    "TRANSLATION_OLD_OR_PROTECTED": "Die Datei ist mit einem Passwort geschützt oder hat das alte Format. Entfernen Sie das Passwort oder speichern Sie sie im aktuellen Format (.pptx, .docx oder .xlsx).",
     "TRANSLATION_MACROS": "Dateien mit Makros werden nicht übersetzt. Speichern Sie die Datei ohne Makros.",
-    "TRANSLATION_STRICT_FORMAT": "Die Datei ist als „Strict Open XML“ gespeichert. Speichern Sie sie als normale PowerPoint-Präsentation.",
-    "TRANSLATION_FILE_DAMAGED": "Die Datei kann nicht gelesen werden. Öffnen Sie sie in Office, speichern Sie sie neu und versuchen Sie es noch einmal.",
+    "TRANSLATION_STRICT_FORMAT": "Die Datei ist als „Strict Open XML“ gespeichert. Speichern Sie sie als normale .pptx, .docx oder .xlsx.",
+    "TRANSLATION_TRACKED_CHANGES": "Das Dokument enthält nachverfolgte Änderungen. Nehmen Sie sie in Word an oder lehnen Sie sie ab, speichern Sie die Datei und versuchen Sie es erneut.",
+    "TRANSLATION_FILE_DAMAGED": "Die Datei kann nicht gelesen werden. Öffnen Sie sie im Programm, mit dem sie erstellt wurde, speichern Sie sie neu und versuchen Sie es noch einmal.",
     "TRANSLATION_BLOCKED": "Eine Sicherheitsregel dieser Installation hat einen Text dieser Datei blockiert.",
     "TRANSLATION_LANGUAGE_UNSUPPORTED": "Diese Sprache wird hier nicht angeboten.",
     "TRANSLATION_TEXT_UNUSABLE": "Dieser Text kann nicht verwendet werden: Er ist leer, viel zu lang oder es fehlt Formatierung.",
@@ -18278,6 +18448,8 @@
     "REVIEW_OWN_REQUEST": "Über Ihre eigene Freigabeanfrage muss jemand anderes entscheiden.",
     "REVIEW_UNAVAILABLE": "Für diese Nachricht können Sie keine Freigabe anfragen.",
     "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben.",
+    "TRANSLATION_PDF_PROTECTED": "Das PDF ist geschützt. Speichern Sie eine Kopie ohne Schutz und versuchen Sie es erneut.",
+    "TRANSLATION_PDF_SCANNED": "Das PDF ist ein Scan: Bilder von Seiten ohne Text. Führen Sie zuerst eine Texterkennung (OCR) durch und versuchen Sie es erneut.",
     "REDACTION_RESULT_TOO_LARGE": "Das geschwärzte PDF wäre zu groß, um es zu behalten. Laden Sie weniger Seiten hoch, oder bitten Sie Ihren Administrator, die Auflösung des Ergebnisses zu senken."
   },
   "workspace": {
@@ -19827,7 +19999,34 @@
         "approved": "übernommen",
         "rejected": "abgelehnt"
       },
-      "proposalsNone": "Lektionen zu prüfen"
+      "proposalsNone": "Lektionen zu prüfen",
+      "check": {
+        "title": "Mit früheren Läufen prüfen",
+        "none": "Noch nicht geprüft.",
+        "hint": "Eine Prüfung beantwortet bis zu drei dieser Läufe noch einmal, mit und ohne die Lektion, und ein Modell vergleicht die Antworten. Sie nutzt keine Werkzeuge, versendet und ändert also nichts. Sie zählt zu Ihrer Modellnutzung.",
+        "run": "Jetzt prüfen",
+        "again": "Erneut prüfen",
+        "running": "Wird geprüft…",
+        "done": "Prüfung abgeschlossen",
+        "failedToStart": "Die Lektion konnte nicht geprüft werden.",
+        "verdict": {
+          "better": "Mit dieser Lektion besser in {{better}} von {{total}} Läufen.",
+          "same": "Mit und ohne diese Lektion etwa gleich, in {{total}} Läufen.",
+          "worse": "Mit dieser Lektion schlechter in {{worse}} von {{total}} Läufen. Sehen Sie sich die Läufe an, bevor Sie sie übernehmen."
+        },
+        "case": {
+          "better": "besser",
+          "same": "gleich",
+          "worse": "schlechter"
+        },
+        "notPossible": "Keiner dieser Läufe konnte noch einmal beantwortet werden: Sie haben Inhalte von außen gelesen, oder ihre Chats gibt es nicht mehr.",
+        "notPossibleProvided": "Keiner dieser Läufe konnte noch einmal beantwortet werden: Es zählen nur Läufe der eigenen Identität des Agenten, nie was andere geschrieben haben.",
+        "failed": "Die Prüfung wurde nicht abgeschlossen. Versuchen Sie es erneut.",
+        "checkedAt": "Geprüft {{when}}",
+        "outdated": "Diese Prüfung galt einem früheren Text der Lektion.",
+        "busy": "Diese Lektion wird schon geprüft. Das Ergebnis erscheint hier, wenn es fertig ist.",
+        "draftChanged": "Die Prüfung gilt dem vorgeschlagenen Text, nicht Ihrer Änderung."
+      }
     },
     "templates": {
       "title": "Mit einer Vorlage beginnen",
@@ -20143,7 +20342,9 @@
       "scannedPages_other": "Die Seiten {{pages}} bestehen vor allem aus Bildern, daher konnte ihr Text nicht durchsucht werden. Vermutlich sind sie gescannt: Zeichnen Sie Bereiche über alles, was verborgen werden muss.",
       "signatureRemoved": "Das Dokument ist digital signiert. Die geschwärzte Kopie hat keine Signatur, weil jede Änderung sie ungültig macht.",
       "trackedChangesAccepted": "Das Dokument hatte nachverfolgte Änderungen. Sie wurden angenommen, gelöschter Text ist also nicht in der geschwärzten Kopie.",
-      "embeddedRemoved": "Das Dokument enthielt eingebettete Objekte, etwa eine Tabelle. Sie wurden entfernt, weil sie nicht geprüft werden können."
+      "embeddedRemoved": "Das Dokument enthielt eingebettete Objekte, etwa eine Tabelle. Sie wurden entfernt, weil sie nicht geprüft werden können.",
+      "ocrPages_one": "Seite {{pages}} ist gescannt. Ihr Text wurde mit Texterkennung gelesen, die Buchstaben falsch lesen kann: Prüfen Sie diese Seite genau und zeichnen Sie Bereiche über alles, was übersehen wurde.",
+      "ocrPages_other": "Die Seiten {{pages}} sind gescannt. Ihr Text wurde mit Texterkennung gelesen, die Buchstaben falsch lesen kann: Prüfen Sie diese Seiten genau und zeichnen Sie Bereiche über alles, was übersehen wurde."
     },
     "outputHintsPdf": {
       "blackOut": "Jede Stelle wird ein schwarzer Balken. Jede Seite wird ein Bild, sodass kein verborgener Text zurückbleibt.",
@@ -20155,6 +20356,10 @@
     "outputHintsDocx": {
       "blackOut": "Jede Stelle wird zu {{mark}}, jedes angehakte Bild zu einem grauen Kasten. Namen von Autoren und Dokumenteigenschaften werden entfernt.",
       "labels": "Jeder Wert wird zu einem Platzhalter wie NAME_1, jedes angehakte Bild zu einem grauen Kasten. Sie erhalten einmalig eine Tabelle, die die Platzhalter zuordnet."
-    }
+    },
+    "modelNote": "Die KI-Suche liest Ihre Datei mit dem Modell {{model}}.",
+    "modelProgress": "Die KI-Suche ({{model}}) hat {{done}} von {{total}} Teilen gelesen.",
+    "engineUsed": "{{engine}} hat das Modell {{model}} verwendet.",
+    "ocrProgress": "Gescannte Seite {{done}} von {{total}} wird gelesen …"
   }
 }

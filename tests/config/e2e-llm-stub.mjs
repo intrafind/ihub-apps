@@ -42,6 +42,8 @@
  * - The grading of a Check step (recognised by its instructions) meets every
  *   criterion (see {@link checkGradingFor}); a criterion that says
  *   `e2e-check-unshaped` gets the default reply, so that Check fails.
+ * - The AI search of the redaction app (recognised by its instructions) names the
+ *   values of {@link REDACTION_VALUES} that the document holds.
  * - `GET /v1/models` lists the stub's models.
  * - `GET /__last-request` returns the body of the last chat request the stub got
  *   (`{ body, aborted }`, or `{ body: null, aborted: false }`), so a spec can assert
@@ -554,6 +556,36 @@ function replyFor(messages = []) {
   return { last, reply: `E2E reply to: ${last} (turn ${users.length})` };
 }
 
+/** The first sentence of the redaction app's AI search instructions (`redaction/modelSearch.js`). */
+const REDACTION_SEARCH_LINE = 'You find personal data in a document';
+
+/** The values the stub names when it reads a document for the redaction app. */
+const REDACTION_VALUES = [
+  ['name', 'Jana Weber'],
+  ['address', 'Lindenstrasse 4, 80331 Munich'],
+  ['address', 'Lindenstraße 4, 80331 München'],
+  ['other', 'Bello']
+];
+
+/**
+ * The answer of the redaction app's AI search, or `null` for any other
+ * request: each of {@link REDACTION_VALUES} that the document holds.
+ *
+ * @param {Object} body - The chat request body
+ * @returns {string|null}
+ */
+export function redactionSearchFor(body) {
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const system = textOf(messages.find(message => message.role === 'system')?.content);
+  if (!system.startsWith(REDACTION_SEARCH_LINE)) return null;
+  const data = textOf(messages.findLast(message => message.role === 'user')?.content);
+  const items = REDACTION_VALUES.filter(([, text]) => data.includes(text)).map(([kind, text]) => ({
+    kind,
+    text
+  }));
+  return JSON.stringify({ items });
+}
+
 /** The first sentence of a guardrail model check's instructions (`detectors/modelCheck.js`). */
 const MODEL_CHECK_LINE = 'You are a safety classifier.';
 
@@ -666,6 +698,45 @@ export function learningLessonsFor(body) {
           }
         ]
       : []
+  });
+}
+
+/** The note that ends the system text of a lesson check's answers (`lessonCheck.js`). */
+const LESSON_CHECK_NO_TOOLS =
+  'You cannot use tools in this answer. Where you would use one, say which and why, then go on as far as you can.';
+/** The first sentence of a lesson check's grading instructions (`lessonCheck.js`). */
+const LESSON_GRADER_LINE =
+  'You compare two answers of an AI agent to the same request and say which one is better.';
+/** The answer of a lesson check that has the lesson of {@link learningLessonsFor}. */
+const LESSON_CHECK_ASKS = 'Which period do you mean? I build the report for that period then.';
+
+/**
+ * An answer of a lesson check, or its grading, or `null` for any other
+ * request: with the lesson the agent asks for the period first, and the
+ * grader prefers that answer.
+ *
+ * @param {Object} body - The chat request body
+ * @returns {string|null}
+ */
+export function lessonCheckFor(body) {
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const system = textOf(messages.find(message => message.role === 'system')?.content);
+  if (system.includes(LESSON_CHECK_NO_TOOLS)) {
+    return system.includes('Ask which period the person means')
+      ? LESSON_CHECK_ASKS
+      : 'Here is the report for the last month.';
+  }
+  if (!system.startsWith(LESSON_GRADER_LINE)) return null;
+  const user = textOf(messages.findLast(message => message.role === 'user')?.content);
+  const asksIn = letter =>
+    new RegExp(`<answer${letter}>\\n[^\\n]*Which period do you mean`).test(user);
+  const better = asksIn('A') ? 'A' : asksIn('B') ? 'B' : 'same';
+  return JSON.stringify({
+    better,
+    reason:
+      better === 'same'
+        ? 'Both answers do the same.'
+        : 'This answer asks which period is meant before it builds the report.'
   });
 }
 
@@ -1302,10 +1373,12 @@ export function startLlmStub(
       if (!(await waitUnlessClosed(res, slowMs))) return;
     }
     const reply =
+      redactionSearchFor(body) ??
       modelCheckVerdictFor(body) ??
       documentTranslationFor(body) ??
       goalVerdictFor(body) ??
       learningLessonsFor(body) ??
+      lessonCheckFor(body) ??
       checkGradingFor(body) ??
       revisionFor(last) ??
       workflowDraftFor(body) ??

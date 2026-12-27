@@ -184,6 +184,10 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
       'what; deleting that admin does not take their name off the decision.'
   },
   translations: { filedUnder: 'user', step: 'translations' },
+  fonts: {
+    filedUnder: 'system',
+    exempt: 'Fonts of the installation: what a font file says about itself, no user in it.'
+  },
   'website-corpora': { filedUnder: 'user', step: 'websiteCorpus' },
   'website-corpus-domains': { filedUnder: 'user', step: 'websiteCorpus' },
   'chat-evidence': { filedUnder: 'user', step: 'chats' },
@@ -224,7 +228,11 @@ export const BLOB_ERASURE_TABLE = Object.freeze({
   'chat-checkpoint-results': { filedUnder: 'chat-checkpoints', step: 'chats' },
   'run-evidence-content': { filedUnder: 'run-evidence', step: 'runEvidence' },
   'redaction-files': { filedUnder: 'redaction-jobs', step: 'redactionJobs' },
-  'translation-files': { filedUnder: 'translations', step: 'translations' }
+  'translation-files': { filedUnder: 'translations', step: 'translations' },
+  'font-files': {
+    filedUnder: 'system',
+    exempt: 'The files of the fonts of the installation; no user in them.'
+  }
 });
 
 /** Shortest reason an exemption may give: a word or two is not a reason. */

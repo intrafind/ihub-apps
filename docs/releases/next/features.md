@@ -134,22 +134,24 @@ the assistant also checks it for unfinished text, repeated titles and long runs 
 
 **Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
 
-## Translate a whole presentation and check it (Preview)
+## Translate whole PowerPoint, Word and Excel files and check them (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Document translation** and **Agent Skills** switched on
 
-Upload a PowerPoint file and get it back in another language. The design stays: layouts, pictures, charts, tables and speaker notes.
+Upload a PowerPoint, Word or Excel file and get it back in another language. The design stays: layout, pictures, charts, tables, links and notes.
 
 ![Checking a translated slide: original, translation and the number that differs](../../assets/screenshots/releases/document-translation-check.png)
 
 - **In the new app Translate documents:** pick a language, download the file, and check and correct single texts. The app is not published until you publish it.
-- **With pictures:** connect a service that converts files to PDF, and the check shows each slide before and after.
+- **With pictures:** connect a service that converts files to PDF, and the check shows each slide or page before and after. Excel sheets are shown as tables, without a service.
 - **In a chat, an agent or a workflow:** write "Translate this into German" with the file.
 
 - The texts go only to the models you configured, not to a translation service.
-- iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides that need a look.
+- iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides or sections that need a look.
+- In Excel, a word is the same in cells, lists and formulas, so sums keep working. Compare the results before you use the numbers.
 - Stop a translation and ask again later: it goes on where it stopped.
 - Agents and scheduled tasks can translate files too. Agents and personal apps now take PowerPoint and Excel files.
+- PDF files are possible too, for reading: switch on **Admin → Features → Document translation: PDF files**. The result looks similar, not the same. Upload the fonts of your company under **Admin → Document templates** to keep them.
 - In a workflow, tick the skill under **Options → Skills it works with** of an **Agent step**. The run hands the file back as a download.
 
 Add the skill `translate-document` to the apps that should offer it. A person has to read a translation before it is used.
@@ -521,13 +523,13 @@ People now see names and addresses in their message before they send it, and can
 
 The new app **Redact a document** blacks out personal data in a copy of a PDF, Word or text file, or replaces it with labels such as `NAME_1`.
 
-- iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. You untick what should stay and add what was missed, in one place or everywhere.
-- In a PDF you see each page with the boxes that will be blacked out. Drag across a page to black out a signature or a stamp.
+- iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. Admins can add an AI search with a model they choose; the page always tells you which model reads your file. You untick what should stay and add what was missed, in one place or everywhere.
+- In a PDF you see each page with the boxes that will be blacked out. Drag across a page to black out a signature or a stamp. Scanned pages are read with text recognition, and the review asks you to check them.
 - In a Word file, pictures are listed too and become grey boxes unless you untick them. Tracked changes are accepted, and author names are removed.
 - Before you can download the copy, iHub checks that none of the redacted values is left in it. A redacted PDF has pictures of its pages only, so no hidden text stays behind.
 - Your file is stored encrypted, only you can open it, and it is deleted after 24 hours by default. Your administrator can change this time.
 
-PDF, Word (`.docx`) and text files (`.txt`, `.md`, `.csv`) work now. Text in scanned pages follows.
+PDF, Word (`.docx`) and text files (`.txt`, `.md`, `.csv`) work.
 
 ![The review: the document with what was found highlighted, and the list of what will be redacted](../../assets/screenshots/releases/redaction-review.png)
 
@@ -1452,6 +1454,9 @@ instructions when it saw the same thing in at least 3 runs within 30 days. A les
 agent works better, never a fact: facts are loaded fresh in each run.
 
 - You approve, edit or reject every lesson. Nothing changes the agent without you.
+- Up to three new proposals of each look are checked at once, the others on request: up to three
+  of the runs a lesson came from are answered again with and without it, and the proposal says
+  whether it made the answers better, the same or worse.
 - An approved rule is a new version of the agent, so the version history undoes it.
 - Something critical is proposed after one run.
 - Chats that read web pages, documents or other outside content are never used.
@@ -1486,6 +1491,22 @@ Incognito chats keep no notes or results for later messages. Their messages are 
 
 **Learn more:** [Agent loop → Findings digest](../../agent-loop.md)
 
+## Choose What Happens to Images in Answers
+
+**For:** admins · **Available:** with a guardrail that checks answers
+
+Guardrails read the text of an answer, not the images a model creates. You can now choose per guardrail what happens to such images: let them through, let them through and record it in the Safety report, or refuse the answer. Open the guardrail under **Admin → Platform → Guardrails** and choose under **Images in answers**. Nothing changes until you do.
+
+**Learn more:** [Images in answers](../../guardrails.md#images-in-answers)
+
+## Use a Presidio Analyzer as an Entity Model
+
+**For:** admins · **Available:** on by default
+
+If you already run a Presidio analyzer, guardrails can use it to find names, addresses and other personal data. Add it on **Admin → Models** as an entity model with the provider **Presidio analyzer**, enter its address and the languages to ask it in. Then choose it in a guardrail as you would any entity model.
+
+**Learn more:** [Find names and addresses with an entity model](../../guardrails.md#find-names-and-addresses-with-an-entity-model)
+
 ## Guardrails Find More Personal Numbers and Addresses
 
 **For:** admins · **Available:** with a guardrail that uses built-in patterns
@@ -1515,3 +1536,41 @@ The inbox of a Microsoft 365 group is not supported. Use a shared mailbox instea
 ![Settings of the Outlook Mail integration with one shared mailbox](../../assets/screenshots/releases/integrations-outlook-mail.png)
 
 **Learn more:** [Outlook Mail Integration](../../outlook-mail-integration.md)
+
+## Workflows: start on new mail
+
+**For:** users · admins · **Available:** needs setup
+
+A workflow can now start by itself for each new mail in your own or a shared Outlook mailbox. The
+steps get the subject, the sender and the text, for example to classify the mail or draft an answer.
+
+- Open a workflow and select **Start on new mail** under **When it runs**. Then choose the mailbox.
+- iHub looks for new mail about every two minutes. Mail that is already there starts nothing.
+- The run uses the rights and the Microsoft sign-in of the person who set it up.
+- **Admin → Workflows → Runs by themselves** lists these workflows and lets you pause them.
+
+It needs the Outlook Mail integration.
+
+![A workflow that starts on new mail in a shared mailbox](../../assets/screenshots/releases/workflow-mail-trigger.png)
+
+**Learn more:** [Start on new mail](../../workflows.md#start-on-new-mail)
+
+## Workflows: approve or change a text before it is used
+
+**For:** users · admins · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow can now show a person a text to approve, such as a drafted mail. They can change it first.
+The next steps use the text they approved.
+
+- Add an **Ask a person** step and choose **A text to approve** under **Answer**.
+- Under **Who answers**, an admin can name groups. Their members find the text under **Activity →
+  Waiting for your answer**.
+- After **Reject**, the text is empty. Use a **Branch** step to decide what happens then.
+
+Everyone in these groups sees the question and the text.
+
+![A drafted answer in an editable field, with Approve and Reject](../../assets/screenshots/releases/workflow-text-approval.png)
+
+For mail, the marketplace has a ready-made workflow: **Answer a mailbox: sort, draft, approve, save**.
+
+**Learn more:** [A text to approve](../../workflow-steps.md#a-text-to-approve) · [The ready-made mail workflow](../../outlook-mail-integration.md#use-the-ready-made-workflow)

@@ -1,0 +1,312 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * What stands on the pages of a PDF: every character with its place and its
+ * look, and the lines and pictures around it, read with pdfium.
+ *
+ * A PDF has no paragraphs. It has instructions that draw some characters
+ * somewhere, and pdfium makes one text object of each. The objects are
+ * numbered as they stand in the file, so `pdfContent` finds the instruction of
+ * an object again.
+ *
+ * @module services/translation/engine/pdfPages
+ */
+import { PDFiumLibrary } from '@hyzyla/pdfium';
+import { TranslationError } from '../errors.js';
+
+const TEXT = 1;
+const PATH = 2;
+const PICTURE = 3;
+const FORM = 5;
+/** Text that is not drawn, as text recognition puts it behind the picture of a page. */
+const INVISIBLE = 3;
+/** From here on a text cuts out what is drawn after it. */
+const CLIPPING = 4;
+/** Forms in forms in forms: no real file goes deeper. */
+const DEEPEST = 8;
+const PASSWORD_ERROR = 4;
+
+const BOLD_NAME = /bold|black|heavy|demi(?!c)|-medi$|-medi(?=ital)|-(bd|blk|hv)|^(cm|sf)bx|\.B$/i;
+/** Only a name that says nothing leaves it to the number in the file, which is often a guess. */
+const NO_NAME = /^$|^[A-Z0-9+]{6,}(-|$)|^CIDFont/;
+const ITALIC_NAME = /italic|oblique|-ital?$|[a-z]it$|obl$|slant|^(cm|sf)ti|^cmmi|\.I$/i;
+
+let library = null;
+/** One per thread; a worker that is asked for one file has its own. */
+const pdfium = async () => {
+  library ??= await PDFiumLibrary.init();
+  return library.module;
+};
+
+/** Calls into pdfium that write their results into memory. */
+class Memory {
+  constructor(module) {
+    this.module = module;
+    this.at = module.wasmExports.malloc(64);
+  }
+
+  floats(count, call) {
+    if (!call(this.at)) return null;
+    return Array.from(this.module.HEAPF32.subarray(this.at >> 2, (this.at >> 2) + count));
+  }
+
+  numbers(count, call) {
+    const pointers = Array.from({ length: count }, (_, index) => this.at + index * 4);
+    if (!call(...pointers)) return null;
+    return Array.from(this.module.HEAPU32.subarray(this.at >> 2, (this.at >> 2) + count));
+  }
+
+  text(call) {
+    const size = call(0, 0);
+    if (!size) return '';
+    const at = this.module.wasmExports.malloc(size);
+    call(at, size);
+    const text = Buffer.from(this.module.HEAPU8.subarray(at, at + size - 1)).toString('utf8');
+    this.module.wasmExports.free(at);
+    return text;
+  }
+
+  free() {
+    this.module.wasmExports.free(this.at);
+  }
+}
+
+/** `[a b c d e f]` of `inner`, seen from outside `outer`. */
+export const multiply = (inner, outer) => [
+  inner[0] * outer[0] + inner[1] * outer[2],
+  inner[0] * outer[1] + inner[1] * outer[3],
+  inner[2] * outer[0] + inner[3] * outer[2],
+  inner[2] * outer[1] + inner[3] * outer[3],
+  inner[4] * outer[0] + inner[5] * outer[2] + outer[4],
+  inner[4] * outer[1] + inner[5] * outer[3] + outer[5]
+];
+const IDENTITY = [1, 0, 0, 1, 0, 0];
+
+function boxIn(matrix, [left, bottom, right, top]) {
+  const xs = [];
+  const ys = [];
+  for (const [x, y] of [
+    [left, bottom],
+    [left, top],
+    [right, bottom],
+    [right, top]
+  ]) {
+    xs.push(x * matrix[0] + y * matrix[2] + matrix[4]);
+    ys.push(x * matrix[1] + y * matrix[3] + matrix[5]);
+  }
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+/** The font of a text object: its name without the subset prefix, and its weight. */
+function fontOf(module, memory, object, known) {
+  const font = module._FPDFTextObj_GetFont(object);
+  if (!known.has(font)) {
+    const name = memory
+      .text((at, size) => module._FPDFFont_GetBaseFontName(font, at, size))
+      .replace(/^[A-Z]{6}\+/, '');
+    const flags = module._FPDFFont_GetFlags(font);
+    known.set(font, {
+      name,
+      isBold:
+        BOLD_NAME.test(name) || (NO_NAME.test(name) && module._FPDFFont_GetWeight(font) >= 600),
+      isItalic: ITALIC_NAME.test(name) || Boolean(flags & 64),
+      isSerif: Boolean(flags & 2),
+      isFixed: Boolean(flags & 1)
+    });
+  }
+  return known.get(font);
+}
+
+const FEW_POINTS = 16;
+
+/**
+ * The box of a drawn line from its points. pdfium's own box is several times as
+ * high as the line, because it leaves room for sharp corners.
+ */
+function lineBox(module, memory, object, matrix) {
+  const count = module._FPDFPath_CountSegments(object);
+  if (count < 2 || count > FEW_POINTS) return null;
+  const own = memory.floats(6, at => module._FPDFPageObj_GetMatrix(object, at)) || IDENTITY;
+  const width = memory.floats(1, at => module._FPDFPageObj_GetStrokeWidth(object, at))?.[0] || 0;
+  const [a, b, c, d, e, f] = multiply(own, matrix);
+  const half = (width * Math.sqrt(Math.abs(a * d - b * c))) / 2;
+  const xs = [];
+  const ys = [];
+  for (let index = 0; index < count; index += 1) {
+    const segment = module._FPDFPath_GetPathSegment(object, index);
+    const point = memory.floats(2, at => module._FPDFPathSegment_GetPoint(segment, at, at + 4));
+    if (!point) return null;
+    xs.push(a * point[0] + c * point[1] + e);
+    ys.push(b * point[0] + d * point[1] + f);
+  }
+  const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const isUpright = box[3] - box[1] > box[2] - box[0];
+  // Only across the line: its ends are where they are.
+  return isUpright
+    ? [box[0] - half, box[1], box[2] + half, box[3]]
+    : [box[0], box[1] - half, box[2], box[3] + half];
+}
+
+/** Every object of a page: the texts by address, and where lines and pictures are. */
+function objectsOf(module, memory, page, fonts) {
+  const texts = new Map();
+  const shapes = [];
+  const counts = new Map();
+  const walk = (count, get, matrix, key, depth) => {
+    let textAt = 0;
+    let formAt = 0;
+    let pathAt = 0;
+    for (let index = 0; index < count; index += 1) {
+      const object = get(index);
+      const type = module._FPDFPageObj_GetType(object);
+      if (type === TEXT) {
+        const mode = module._FPDFTextObj_GetTextRenderMode(object);
+        const size = memory.floats(1, at => module._FPDFTextObj_GetFontSize(object, at));
+        const own = memory.floats(6, at => module._FPDFPageObj_GetMatrix(object, at)) || IDENTITY;
+        const color = memory.numbers(4, (...at) => module._FPDFPageObj_GetFillColor(object, ...at));
+        const font = fontOf(module, memory, object, fonts);
+        texts.set(object, {
+          key: `${key}${textAt}`,
+          mcid: key ? -1 : module._FPDFPageObj_GetMarkedContentID(object),
+          isInvisible: mode === INVISIBLE,
+          isClipping: mode >= CLIPPING,
+          matrix: multiply(own, matrix),
+          fontSize: size?.[0] || 0,
+          color: color ? color.slice(0, 3) : [0, 0, 0],
+          alpha: color ? color[3] / 255 : 1,
+          font,
+          isBold: font.isBold || mode === 2
+        });
+        textAt += 1;
+        continue;
+      }
+      if (type === FORM && depth < DEEPEST) {
+        const own = memory.floats(6, at => module._FPDFPageObj_GetMatrix(object, at)) || IDENTITY;
+        walk(
+          module._FPDFFormObj_CountObjects(object),
+          inner => module._FPDFFormObj_GetObject(object, inner),
+          multiply(own, matrix),
+          `${key}${formAt}/`,
+          depth + 1
+        );
+        formAt += 1;
+        continue;
+      }
+      const box = memory.floats(4, at =>
+        module._FPDFPageObj_GetBounds(object, at, at + 4, at + 8, at + 12)
+      );
+      const shape = { isPicture: type === PICTURE };
+      if (type === PATH) {
+        shape.key = `${key}p${pathAt}`;
+        pathAt += 1;
+        shape.color = memory
+          .numbers(4, (...at) => module._FPDFPageObj_GetFillColor(object, ...at))
+          ?.slice(0, 3);
+        shape.lineColor = memory
+          .numbers(4, (...at) => module._FPDFPageObj_GetStrokeColor(object, ...at))
+          ?.slice(0, 3);
+        const drawn = memory.numbers(2, (...at) => module._FPDFPath_GetDrawMode(object, ...at));
+        shape.isLine = drawn?.[1] === 1;
+      }
+      const drawnBox = shape.isLine ? lineBox(module, memory, object, matrix) : null;
+      if (box) shapes.push({ ...shape, box: drawnBox || boxIn(matrix, box) });
+    }
+    counts.set(key, { texts: textAt, forms: formAt, paths: pathAt });
+  };
+  walk(
+    module._FPDFPage_CountObjects(page),
+    index => module._FPDFPage_GetObject(page, index),
+    IDENTITY,
+    '',
+    0
+  );
+  return { texts, shapes, counts };
+}
+
+/** The characters pdfium read, each with the text object it belongs to. */
+function charactersOf(module, memory, textPage, texts) {
+  const characters = [];
+  const count = module._FPDFText_CountChars(textPage);
+  // In tight lines only pdfium knows where a word ends: it adds a space that the file does not have.
+  let isAfterGap = false;
+  for (let index = 0; index < count; index += 1) {
+    if (module._FPDFText_IsGenerated(textPage, index) === 1) {
+      isAfterGap = true;
+      continue;
+    }
+    const text = texts.get(module._FPDFText_GetTextObject(textPage, index));
+    if (!text) continue;
+    const box = memory.floats(4, at => module._FPDFText_GetLooseCharBox(textPage, index, at));
+    const origin = memory.floats(4, at =>
+      module._FPDFText_GetCharOrigin(textPage, index, at, at + 8)
+    );
+    if (!box || !origin) continue;
+    const [x, y] = new Float64Array(module.HEAPU8.slice(memory.at, memory.at + 16).buffer);
+    characters.push({
+      code: module._FPDFText_GetUnicode(textPage, index),
+      hasNoText: module._FPDFText_HasUnicodeMapError(textPage, index) === 1,
+      // left, bottom, right, top
+      box: [box[0], box[3], box[2], box[1]],
+      x,
+      y,
+      isAfterGap,
+      text
+    });
+    isAfterGap = false;
+  }
+  return characters;
+}
+
+/**
+ * @typedef {Object} PageText - A text object: what one instruction of the file draws.
+ * @property {string} key - Its address: `4` is the fifth text of the page, `0/4` that of the first form.
+ * @property {number[]} matrix - Of the text, on the page.
+ * @property {number} fontSize - Before the matrix.
+ */
+
+/**
+ * Read every page.
+ *
+ * @param {Uint8Array} file
+ * @param {(page: Object, index: number) => void} onPage - Gets `{ width, height, characters, texts,
+ *   shapes, counts }`; one page at a time, so a long file needs little memory.
+ * @returns {Promise<number>} The number of pages.
+ */
+export async function readPages(file, onPage) {
+  const module = await pdfium();
+  const memory = new Memory(module);
+  const at = module.wasmExports.malloc(file.length);
+  module.HEAPU8.set(file, at);
+  const document = module._FPDF_LoadMemDocument(at, file.length, 0);
+  try {
+    if (!document) {
+      throw module._FPDF_GetLastError() === PASSWORD_ERROR
+        ? new TranslationError(
+            'TRANSLATION_PDF_PROTECTED',
+            'The PDF is protected. Save a copy without protection and try again.'
+          )
+        : new TranslationError('TRANSLATION_FILE_DAMAGED', 'The file is damaged');
+    }
+    const fonts = new Map();
+    const total = module._FPDF_GetPageCount(document);
+    for (let index = 0; index < total; index += 1) {
+      const page = module._FPDF_LoadPage(document, index);
+      if (!page) {
+        throw new TranslationError('TRANSLATION_FILE_DAMAGED', 'A page of the file is damaged');
+      }
+      const textPage = module._FPDFText_LoadPage(page);
+      const { texts, shapes, counts } = objectsOf(module, memory, page, fonts);
+      const characters = charactersOf(module, memory, textPage, texts);
+      onPage({ characters, texts: [...texts.values()], shapes, counts }, index);
+      module._FPDFText_ClosePage(textPage);
+      module._FPDF_ClosePage(page);
+      fonts.clear();
+    }
+    return total;
+  } finally {
+    if (document) module._FPDF_CloseDocument(document);
+    module.wasmExports.free(at);
+    memory.free();
+  }
+}
