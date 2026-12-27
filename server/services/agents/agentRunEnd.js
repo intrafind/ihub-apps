@@ -31,6 +31,7 @@ import {
 import { chatTextOf, getAgentChatTextIndex } from './chatSearch.js';
 import { AGENT_ATTENTION_REASONS } from './agentToolIds.js';
 import { chatIsTainted } from '../run/chatTaint.js';
+import { END_ACTIONS, END_RESULTS } from './endTexts.js';
 
 const COMPONENT = 'AgentRunEnd';
 
@@ -128,25 +129,25 @@ export function fallbackEnd({ status, content } = {}) {
   if (status === 'error') {
     return {
       endState: 'needs_attention',
-      result: 'The run failed before it ended.',
+      result: END_RESULTS.run_failed,
       open: [],
       reason: 'tool_failed',
-      action: 'Open the chat and send the task again.',
+      action: END_ACTIONS.send_task_again,
       fallback: true
     };
   }
   if (status === 'paused') {
     return {
       endState: 'needs_attention',
-      result: 'The run waits for an answer.',
+      result: END_RESULTS.run_waits,
       open: [],
       reason: 'needs_input',
-      action: 'Answer the question in the chat.',
+      action: END_ACTIONS.answer_in_chat,
       fallback: true
     };
   }
   const answer = plain(content, RESULT_CHARS).replace(/\s+/g, ' ');
-  return { endState: 'done', result: answer || 'The run ended.', open: [], fallback: true };
+  return { endState: 'done', result: answer || END_RESULTS.run_ended, open: [], fallback: true };
 }
 
 /**

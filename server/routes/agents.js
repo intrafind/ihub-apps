@@ -133,6 +133,7 @@ import {
   mayShareAgents
 } from '../services/agents/agentSharing.js';
 import { agentAccessFor, chatOwnerIdsOf, entriesOf } from '../services/agents/agentResolution.js';
+import { actionCodeOf, resultCodeOf } from '../services/agents/endTexts.js';
 import {
   hasOwnIdentity,
   identityIdOf,
@@ -568,9 +569,13 @@ function chatEntryView(entry) {
     agentVersion: entry.agentVersion ?? null,
     endState: entry.endState ?? null,
     ...(entry.result ? { result: entry.result } : {}),
+    // A text iHub wrote itself, not the agent: its code, so the client shows it
+    // in the person's language (`agents.endText.*`).
+    ...(resultCodeOf(entry.result) ? { resultCode: resultCodeOf(entry.result) } : {}),
     openItems: entry.openItems || [],
     ...(entry.reason ? { reason: entry.reason } : {}),
     ...(entry.action ? { action: entry.action } : {}),
+    ...(actionCodeOf(entry.action) ? { actionCode: actionCodeOf(entry.action) } : {}),
     // The goal goes on in a new run by itself: nothing for the person yet.
     ...(entry.continues ? { continues: true } : {}),
     // A chat of the agent's own identity, which the caller reads through its chat access.

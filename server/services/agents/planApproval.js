@@ -25,6 +25,7 @@
 import logger from '../../utils/logger.js';
 import { PLAN_SET_TOOL_ID } from './planToolIds.js';
 import { rememberRunEnd } from './agentRunEnd.js';
+import { END_RESULTS } from './endTexts.js';
 
 const COMPONENT = 'PlanApproval';
 
@@ -286,7 +287,7 @@ export function noteDeclinedPlan(runId, resume) {
   if (!isPlanCall(resume?.call) || !['rejected', 'expired'].includes(resume.outcome)) return;
   rememberRunEnd(String(runId), {
     endState: 'no_change',
-    result: 'The plan was not approved, so nothing of it ran.',
+    result: END_RESULTS.plan_declined,
     open: []
   });
 }
