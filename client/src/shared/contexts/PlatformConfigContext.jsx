@@ -129,6 +129,9 @@ export function PlatformConfigProvider({ children }) {
         // Chart.js is blocked even though the server and the skill allow it.
         artifacts: platformCfg.artifacts,
 
+        // Whether the server can show Word files and presentations as PDF (`{ enabled }`).
+        pdfPreview: platformCfg.pdfPreview,
+
         // App drafts with AI: the draft model an administrator chose (`{ modelId }`).
         // Both create pages name it in the line under the description box; absent
         // means the automatic choice.

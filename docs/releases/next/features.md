@@ -18,13 +18,30 @@ Workflows now have a **Test** button, as apps do. Open a workflow in **Admin →
 
 **For:** users · **Available:** on by default, in apps with the `pptx` skill
 
-Generated presentations now look more like decks people design by hand. Each slide states its
-point in the title, adds a short lead sentence and shows one form: cards with real sentences,
-steps, big numbers or a one-colour chart. Content fills the slide instead of its top half, key
-numbers are drawn large, and the model uses only the facts you gave it.
+Generated presentations now look more like decks people design by hand.
 
-On templates whose slide titles did not appear (some company masters), every slide now shows its
-title.
+- One slide can combine several forms: figures on top, a chart beside cards, and the decision in a
+  banner at the foot.
+- Boxes, arrows, tables and charts use the colours of your template. A chart can highlight the one
+  bar that matters.
+- Each slide states its point in the title, and its boxes are sized to fit their text.
+- On some company masters, slide titles did not appear. Every slide now shows its title.
+
+**Learn more:** [Document templates → PowerPoint](../../document-templates.md#powerpoint)
+
+## The Assistant Checks How Its Slides Look
+
+**For:** users · admins · **Available:** with a PDF conversion service and a model that reads images
+
+The assistant can now look at a presentation it made and correct it before you get it. It finds text
+that is cut off, crowded slides and empty areas, changes these slides and looks again.
+
+A presentation takes a little longer this way, and uses more tokens of the model.
+
+**Admins:** install **PDF conversion** under **Admin → Integrations → Catalog**. Without it,
+presentations are made as before.
+
+**Learn more:** [PDF preview](../../pdf-preview.md)
 
 ## Look Through and Present Generated Presentations in the Browser
 
@@ -33,6 +50,22 @@ title.
 A presentation the assistant makes now opens in the file pane as slides, in the look of your template: its colours, fonts, background, logo and layouts. Select **Present** to show it on the whole screen and step through it with the arrow keys; **Speaker notes** shows the notes under each slide. Download the PowerPoint file as before to edit it or send it on.
 
 **Learn more:** [Artifacts → iHub Slides](../../artifacts.md#ihub-slides)
+
+## Chat: Word files and presentations open with their layout
+
+**For:** admins · **Available:** off by default; connect a conversion service to switch it on
+
+Users can now read Word files and presentations in a chat as they look in Office, with pages, tables
+and pictures. Before, iHub showed only the text of an uploaded file.
+
+![A Word report next to the chat, with its heading, table and list](../../assets/screenshots/releases/chat-word-file-as-pdf.png)
+
+The access service of iFinder 6.10 or later turns the files into PDF. Another service with the same
+endpoint works too, for example one that runs LibreOffice. Install **PDF conversion** under
+**Admin → Integrations → Catalog** and enter the address of the service. Your files go only to that
+service, without their name.
+
+**Learn more:** [PDF Preview of Office Files](../../pdf-preview.md)
 
 ## Presentations Use All the Layouts of Your Slide Template
 
@@ -72,6 +105,28 @@ the assistant also checks it for unfinished text, repeated titles and long runs 
 
 **Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
 
+## Translate a whole presentation and check it (Preview)
+
+**For:** admins · users · **Available:** with **Admin → Features → Document translation** and **Agent Skills** switched on
+
+Upload a PowerPoint file and get it back in another language. The design stays: layouts, pictures, charts, tables and speaker notes.
+
+![Checking a translated slide: original, translation and the number that differs](../../assets/screenshots/releases/document-translation-check.png)
+
+- **In the new app Translate documents:** pick a language, download the file, and check and correct single texts. The app is not published until you publish it.
+- **With pictures:** connect a service that converts files to PDF, and the check shows each slide before and after.
+- **In a chat, an agent or a workflow:** write "Translate this into German" with the file.
+
+- The texts go only to the models you configured, not to a translation service.
+- iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides that need a look.
+- Stop a translation and ask again later: it goes on where it stopped.
+- Agents and scheduled tasks can translate files too. Agents and personal apps now take PowerPoint and Excel files.
+- In a workflow, tick the skill under **Options → Skills it works with** of an **Agent step**. The run hands the file back as a download.
+
+Add the skill `translate-document` to the apps that should offer it. A person has to read a translation before it is used.
+
+**Learn more:** [Document Translation](../../document-translation.md)
+
 ## Test Presentations Built From Scripts
 
 **For:** admins · **Available:** off by default (Preview)
@@ -80,8 +135,11 @@ To compare a freer way of building decks, switch on **Admin → Features → Pre
 scripts** (`pptxScripts`) and add the `pptx-script` skill to a test app. The model then writes a
 PptxGenJS script that places every shape itself, in your template's colours and fonts.
 
-The script runs on the iHub server in its own Node.js process, without file writes, programs or
-network, for at most 60 seconds. This is no full sandbox: use it only with models and users you trust.
+The script can use ready-made cards, steps, figures, charts and banners. iHub draws lines where the
+script means them, and reports lines across text, unreadable text and empty areas.
+
+The script runs on the iHub server in its own process, without file writes or network. This is no
+full sandbox: use it only with models and users you trust.
 
 For decks in the company design, the model moves the slides onto your template: the first slide
 becomes the template's cover, and the others fill the room between its frame, logo and footer.

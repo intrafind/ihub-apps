@@ -429,6 +429,9 @@ function pathXml(commands) {
     .join('');
 }
 
+/** The drawing commands of an icon, for a writer that draws its own shapes ({@link pathCommands}). */
+export const iconCommands = name => ICONS[name].flatMap(pathCommands);
+
 const geometryCache = new Map();
 
 /** The `a:custGeom` of an icon (cached by name). */
