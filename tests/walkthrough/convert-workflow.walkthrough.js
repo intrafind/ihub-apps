@@ -10,12 +10,12 @@ import { defineWalkthrough } from './kit.js';
  * a report that says for each old node what it became and what is left to
  * do. Create saves the draft as a new workflow; the old one stays as it is.
  *
- * The journey converts "Research with Approval", a legacy workflow every
- * fresh installation ships. It calls no model. The cleanup deletes the new
+ * The journey converts "Research with Approval", a legacy workflow the
+ * walkthrough stack seeds (`tests/config/e2e-contents.mjs`). It calls no model. The cleanup deletes the new
  * workflow and switches the feature off.
  */
 
-const SOURCE = 'approval-workflow';
+const SOURCE = 'legacy-approval';
 const DRAFT = `${SOURCE}-steps`;
 
 defineWalkthrough({
@@ -54,7 +54,7 @@ defineWalkthrough({
 
     // 2 · The draft, with what each old node became.
     await d.click(convert);
-    await expect(page).toHaveURL(/\/admin\/workflows\/new\/edit\?convert=approval-workflow$/);
+    await expect(page).toHaveURL(/\/admin\/workflows\/new\/edit\?convert=legacy-approval$/);
     const report = page.getByTestId('convert-report');
     await expect(report).toBeVisible({ timeout: 15_000 });
     await expect(report.getByTestId('convert-report-row').first()).toBeVisible();

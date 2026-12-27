@@ -128,8 +128,7 @@ An app gets web search through its `websearch` configuration. A **workflow
 node** or agent profile has no tool list (#3275): it binds an engine like any
 integration (`"integrations": { "type:web-search": { "actions": ["search"] } }`,
 or one engine's installation id), names the page reader in `systemTools`
-(`["read_url"]`; the shipped `claude-style-agent` and `research-assistant`
-workflows do) and may set `webSearch: true`. An engine's tool is served while
+(`["read_url"]`) and may set `webSearch: true`. An engine's tool is served while
 its engine is installed, enabled and granted. A node's `webSearch: true` resolves to native search where the model runs it, and
 otherwise to the search tool of the first engine the user may use (`auto`);
 with no engine it adds nothing. Web search for an _app_, though, is configured

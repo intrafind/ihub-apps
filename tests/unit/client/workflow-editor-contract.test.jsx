@@ -81,7 +81,7 @@ jest.mock('../../../client/src/features/workflows/editor/WorkflowEditor', () => 
 
 const APPROVAL_WORKFLOW = JSON.parse(
   fs.readFileSync(
-    path.resolve(process.cwd(), 'server/defaults/workflows/approval-workflow.json'),
+    path.resolve(process.cwd(), 'server/tests/fixtures/legacy-workflows/approval-workflow.json'),
     'utf-8'
   )
 );

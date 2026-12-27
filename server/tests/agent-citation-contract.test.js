@@ -66,7 +66,10 @@ const serializer = readFileSync(
 checkContract(serializer, 'serializer synthesizer');
 
 const phased = JSON.parse(
-  readFileSync(path.join(root, 'server/defaults/workflows/claude-style-agent-phased.json'), 'utf8')
+  readFileSync(
+    path.join(root, 'server/tests/fixtures/legacy-workflows/claude-style-agent-phased.json'),
+    'utf8'
+  )
 );
 const synth = phased.nodes.find(n => n.id === 'synthesize');
 const synthSys =

@@ -12,6 +12,7 @@
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CASE_TIMEOUT_MS, SETUP_TIMEOUT_MS, startStack, until } from './harness.mjs';
@@ -25,8 +26,9 @@ import {
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
-/** A shipped workflow of nodes and edges. */
-const WORKFLOW = 'approval-workflow';
+/** A workflow of nodes and edges, as an admin built it. */
+const WORKFLOW = 'legacy-approval';
+const LEGACY_FILE = new URL('../fixtures/legacy-workflows/approval-workflow.json', import.meta.url);
 const RUN = 'wf-exec-fault-legacy-waiting';
 
 /** Write the waiting run into the storage of the stopped server. */
@@ -102,6 +104,10 @@ describe('a run of the old workflow engine waits when the server is updated', ()
       const ownerId = me.body.user.id;
 
       await stack.kill('SIGKILL');
+      fs.writeFileSync(
+        path.join(REPO_ROOT, stack.contentsDir, 'workflows', `${WORKFLOW}.json`),
+        JSON.stringify({ ...JSON.parse(fs.readFileSync(LEGACY_FILE, 'utf8')), id: WORKFLOW })
+      );
       await storeWaitingRun(stack.contentsDir, ownerId);
       await stack.restart();
 

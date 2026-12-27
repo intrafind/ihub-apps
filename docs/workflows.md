@@ -149,44 +149,44 @@ Users who build their own workflows use the list only.
 
 ### Shipped workflows
 
-These shipped workflows are built from steps. The last column names the legacy workflows each one replaces:
+These workflows come with iHub:
 
-| Workflow | Reads | Rebuild of |
-| --- | --- | --- |
-| **Law consultation: review statements** (`law-consultation-upload`) | the files you upload (PDF, DOCX, TXT) | `stellungnahmen-review-v2` |
-| **Law consultation: review statements in iFinder** (`law-consultation-ifinder`) | the statements iFinder finds for your focus, with your rights | `stellungnahmen-review-ifinder-v2` |
-| **Research with review: one topic at a time** (`iterative-research`) | the web, one topic of the plan at a time, with your review of the plan and of each topic | `iterative-research-human` |
-| **Approval example: research, review, summarize** (`approval-example`) | the web, for a topic you name, with your approval | `approval-workflow` |
-| **Knowledge Q&A: answer from the documentation** (`knowledge-qa-steps`) | the projects `ihub-documentation` and `faq` | `knowledge-qa` |
-| **Document analysis: findings, risks and next steps** (`document-analysis-steps`) | the file you upload | `document-analysis` |
-| **Autonomous research: research until the picture is complete** (`autonomous-research`) | the web, one aspect per round, three to five rounds | `iterative-research-auto`, `iterative-research-auto-v2` |
-| **Research assistant: plan, search, answer** (`research-assistant-steps`) | the web, two or three planned searches | `research-assistant` |
-| **Topic deep dive: outline, analyse each section, report** (`topic-deep-dive-steps`) | what the model knows, one section of the outline at a time | `topic-deep-dive` |
-| **Corpus analysis: answer a question across iFinder** (`corpus-analysis`) | every document iFinder finds for your question and topics, with your rights | `corpus-analysis-direct`, `corpus-analysis-direct-v2`, `corpus-analysis-decomposed`, `corpus-analysis-decomposed-v2` |
-| **Checked task: do a task, then have it reviewed until it holds** (`checked-task`) | the web, for the task you name; a reviewer checks the result with its own searches | `claude-style-agent` |
-| **Planned research: split a task, research each part, review the report** (`planned-research`) | the web, one planned research task at a time, three at once; a reviewer checks the report | `claude-style-agent-phased` |
+| Workflow | Reads |
+| --- | --- |
+| **Law consultation: review statements** (`law-consultation-upload`) | the files you upload (PDF, DOCX, TXT) |
+| **Law consultation: review statements in iFinder** (`law-consultation-ifinder`) | the statements iFinder finds for your focus, with your rights |
+| **Research with review: one topic at a time** (`iterative-research-human`) | the web, one topic of the plan at a time, with your review of the plan and of each topic |
+| **Approval example: research, review, summarize** (`approval-workflow`) | the web, for a topic you name, with your approval |
+| **Knowledge Q&A: answer from the documentation** (`knowledge-qa`) | the projects `ihub-documentation` and `faq` |
+| **Document analysis: findings, risks and next steps** (`document-analysis`) | the file you upload |
+| **Autonomous research: research until the picture is complete** (`autonomous-research`) | the web, one aspect per round, three to five rounds |
+| **Research assistant: plan, search, answer** (`research-assistant`) | the web, two or three planned searches |
+| **Topic deep dive: outline, analyse each section, report** (`topic-deep-dive`) | what the model knows, one section of the outline at a time |
+| **Corpus analysis: answer a question across iFinder** (`corpus-analysis`) | every document iFinder finds for your question and topics, with your rights |
+| **Checked task: do a task, then have it reviewed until it holds** (`claude-style-agent`) | the web, for the task you name; a reviewer checks the result with its own searches |
+| **Planned research: split a task, research each part, review the report** (`claude-style-agent-phased`) | the web, one planned research task at a time, three at once; a reviewer checks the report |
 
 - They start from **Workflows** like any other workflow. They need the **Workflows** preview feature.
 - An installation that has updated gets them at its next start.
 
-#### What happens to each legacy default workflow
+#### What happens to each old default workflow
 
-| Legacy workflow | Replaced by |
+The update puts the rebuilt workflows in place of the old ones:
+
+- **Same id, new content:** `approval-workflow`, `knowledge-qa`, `document-analysis`, `research-assistant`, `topic-deep-dive`, `iterative-research-human`, `claude-style-agent` and `claude-style-agent-phased`. Permissions, apps, schedules and webhook addresses keep working. If you switched one off, it stays off.
+- **Replaced by one workflow:** the old file is removed. Apps, group permissions and agent profiles that named it now name the new one.
+
+| Old workflow | Replaced by |
 | --- | --- |
-| `approval-workflow` | `approval-example` |
-| `knowledge-qa` | `knowledge-qa-steps` |
-| `document-analysis` | `document-analysis-steps` |
 | `corpus-analysis-direct`, `corpus-analysis-direct-v2`, `corpus-analysis-decomposed`, `corpus-analysis-decomposed-v2` | `corpus-analysis` |
-| `iterative-research-human` | `iterative-research` |
+| `iterative-research-auto`, `iterative-research-auto-v2` | `autonomous-research` |
 | `stellungnahmen-review`, `stellungnahmen-review-v2` | `law-consultation-upload` |
 | `stellungnahmen-review-ifinder`, `stellungnahmen-review-ifinder-v2` | `law-consultation-ifinder` |
-| `iterative-research-auto`, `iterative-research-auto-v2` | `autonomous-research` |
-| `research-assistant` | `research-assistant-steps` |
-| `topic-deep-dive` | `topic-deep-dive-steps` |
-| `claude-style-agent` | `checked-task` |
-| `claude-style-agent-phased` | `planned-research` |
 
-The legacy files stay, but no longer start.
+- A workflow in this table that has a schedule or a webhook keeps its id and gets the new content instead, so the schedule and the webhook address keep working.
+- The start data of a schedule follows the new input names, for example `userQuestion` becomes `question`. Values the new workflow has no input for are dropped.
+- **What stays as it is:** a workflow you changed, and one you installed from the marketplace. It is a [legacy workflow](#legacy-workflows) and no longer starts.
+- A program outside iHub that starts a workflow from the table by its id must use the new id. Programs that start any of these workflows with input values must use the new input names.
 
 #### The approval example, knowledge Q&A and document analysis
 
@@ -469,7 +469,7 @@ Body children may also be connected **to each other**, and those sibling edges c
 - If the body has **no** edges at all, every child runs once per iteration in container order — the original behaviour, and also how legacy inline `config.body` arrays work (they carry no edges and always run straight through).
 - A per-iteration step cap (ten steps per body node, plus ten) guards against body edges that form a cycle: the iteration is stopped and a warning is logged.
 
-Two sibling edges leaving the same step form a branch. The example below (from `stellungnahmen-review-ifinder-v2`) emits a progress notice only when the fetched document had to be truncated, and otherwise jumps straight to the extraction step:
+Two sibling edges leaving the same step form a branch. The example below emits a progress notice only when the fetched document had to be truncated, and otherwise jumps straight to the extraction step:
 
 ```json
 {
@@ -517,7 +517,7 @@ Loop variables are **scoped to their own loop**. When an inner loop finishes it 
 > [!CAUTION]
 > While the inner loop is running, `_loopItem` (and its three companions) refer to the **inner** item. A step inside the inner body that also needs the outer item must read it under a name of its own — give each loop an `itemVariable`.
 
-The shipped `corpus-analysis-decomposed-v2` does exactly this: the outer container names its item `_subQuestion`, the inner one names its item `_currentDoc`.
+In this example the outer container names its item `_subQuestion`, the inner one names its item `_currentDoc`.
 
 ```json
 {
@@ -602,7 +602,7 @@ Any step can announce itself in chat while it runs. Add a `progress` object to i
 
 The note is emitted just **before** the step runs, both for top-level steps and for steps inside a loop body. It is shown even when the step itself sets `chatVisible: false` — that combination is the point: hide the mechanical step, show the one line that means something to the reader. The editor exposes the note as **Progress note** at the bottom of every step's form.
 
-`stellungnahmen-review-ifinder-v2` uses both variants: `fetch-doc` always announces the document it is about to load, while `extract-evidence` carries a `when`-guarded note that only appears for documents whose full text had to be truncated.
+For example, a step that fetches a document can always announce it, while the step after it carries a `when`-guarded note that only appears when the full text had to be truncated.
 
 The standalone `progress` node type still exists and is unchanged — use it for an announcement that is not tied to a particular step, such as a phase heading between two blocks of work.
 
@@ -624,24 +624,6 @@ Downstream nodes reference the collected array like any other state variable. Fo
 ### Inline bodies
 
 The previous way of defining a loop body inline as `config.body` (an array of node definitions inside the loop node's config) remains fully supported. When `config.body` is non-empty it takes precedence; otherwise the body is resolved from the container children.
-
-### Shipped example: `topic-deep-dive`
-
-The default workflow **Topic Deep Dive** (`server/defaults/workflows/topic-deep-dive.json`) is the reference example for loop containers: the user enters a topic, an outline prompt produces `outline.sections` (3–6 section titles via a structured-output schema), a loop container iterates the sections with `concurrency: 2` — its child prompt analyzes one `{{_loopItem}}` per iteration — and a final prompt composes the collected `sectionAnalyses` into a report.
-
-### Modernized example workflows
-
-Several default workflows now ship in a second, container-based variant alongside the original. They do the same work, but replace the old cursor idiom (a cursor variable, a decision node and a back-edge) with visual loop containers, which makes them far easier to read and edit on the canvas. Each variant is a separate workflow with its own ID; the originals remain available unchanged.
-
-| Workflow                           | Loop containers used                                                                                                                                                            |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stellungnahmen-review-v2`         | One `forEach` container over the uploaded documents (`itemVariable: _currentDoc`), two steps long: extract evidence, then record it. The counter and the announcement are loop and step options. |
-| `stellungnahmen-review-ifinder-v2` | Two containers: a `while` container running up to three search-refinement rounds (counting them via `countInto`), and a `forEach` container per document — fetch, extract, record — that announces each load and flags truncated ones with a `when`-guarded note. Seven steps at the top level, none of them plumbing. |
-| `corpus-analysis-direct-v2`        | One `forEach` container over the search result set (`_corpus`) — the flat completeness pattern: one search, cycle over results.                                                 |
-| `corpus-analysis-decomposed-v2`    | **Nested**: a `forEach` container per planned sub-question (`_subQuestion`), containing a second `forEach` container per document of that sub-question's search (`_currentDoc`). |
-| `iterative-research-auto-v2`       | One `while` container for the think → research → refine cycle, with a conditional sibling edge that ends the round before the researcher once the thinker reports completeness. |
-
-Like all defaults, these files live in `server/defaults/workflows/` and are copied into `contents/workflows/` at the next server start when missing.
 
 All of them run **sequentially** — none sets `concurrency`. Each round accumulates shared state (collected evidence records, the coverage counter, the merged corpus), and as described under **Parallel mode caveat** above, body state updates are not propagated in parallel mode. Raising `concurrency` on these loops would silently discard that accumulated state.
 

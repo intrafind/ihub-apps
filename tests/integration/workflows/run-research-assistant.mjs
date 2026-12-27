@@ -62,7 +62,10 @@ async function testResearchAssistantWorkflow(engine) {
   printSection('TEST 1: Research Assistant Workflow (from JSON)');
 
   // Load the actual workflow JSON
-  const workflowPath = path.join(projectRoot, 'contents/workflows/research-assistant.json');
+  const workflowPath = path.join(
+    projectRoot,
+    'server/tests/fixtures/legacy-workflows/research-assistant.json'
+  );
   const workflow = JSON.parse(fs.readFileSync(workflowPath, 'utf-8'));
 
   console.log('Workflow:', workflow.id);

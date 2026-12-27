@@ -192,11 +192,28 @@ for a person. Old runs stay readable.
 **What to do:** before the update, finish or cancel waiting runs. After it, open
 **Admin → Workflows** and choose **Show what uses them**. For each workflow you need, choose
 **Convert to steps**, check the draft and switch it on. Then point its schedules, webhooks and apps
-at the new workflow. For the shipped workflows, use their rebuilt versions.
+at the new workflow. The workflows iHub shipped need nothing: see the next entry.
 
-**If you do nothing:** legacy workflows, their schedules and webhooks do not start. No file is
-changed or deleted.
+**If you do nothing:** your legacy workflows, their schedules and webhooks do not start. Their files
+stay as they are.
 **Learn more:** [Workflows → Legacy workflows](../../workflows.md#legacy-workflows)
+
+## Shipped Workflows Get New Content, and Ten of Them Are Merged into Four
+
+**For:** admins · **Action:** required if a program outside iHub starts a shipped workflow
+
+**Affects you if:** you use the workflows iHub ships, such as **Knowledge Base Q&A**.
+
+The update replaces every shipped workflow you did not change with its new version made of steps.
+Eight keep their id. Ten are merged: the four corpus analyses into `corpus-analysis`, the two
+autonomous researches into `autonomous-research`, and the four "Stellungnahmen" reviews into
+`law-consultation-upload` and `law-consultation-ifinder`. Apps, permissions and schedules follow.
+
+**What to do:** in programs that start a workflow through the API, MCP or A2A, use the new ids and
+input names. If you changed a shipped workflow, it stays as it is and no longer starts: convert it.
+
+**If you do nothing:** calls with a merged id fail. Calls with an old input name can miss a value.
+**Learn more:** [Workflows → Shipped workflows](../../workflows.md#what-happens-to-each-old-default-workflow)
 
 ## Workflow Triggers Run as the Admin Who Set Them; Webhook Secrets Are No Longer Returned
 
@@ -589,10 +606,7 @@ steps such as the shipped law consultation workflows.
 
 **Before upgrading:** Let running Agent Factory runs finish, or accept that they are cancelled.
 Copy what you still need from the runs' artifacts and the memory files; afterwards no page shows
-them. A workflow that reads a profile's memory file (the iFinder corpus map of
-`stellungnahmen-review-ifinder`) keeps reading it; edit that file on disk from now on. The help
-text of that workflow's **agentProfileId** start field still names the removed endpoint
-`POST /api/admin/agents/profiles/<id>/memory/from-tool`; ignore it. See
+them. See
 [Agent Factory (Removed)](../../agent-factory-removed.md).
 
 Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):

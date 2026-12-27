@@ -10,8 +10,8 @@ import { defineWalkthrough } from './kit.js';
  * the list with where each came from, its node types and what starts it or
  * points at it.
  *
- * The shipped workflows of a fresh installation are mostly legacy files, so
- * the journey needs no fixture. It switches the workflows feature on and back
+ * iHub ships no legacy workflow any more; the walkthrough stack seeds one
+ * (`tests/config/e2e-contents.mjs`). It switches the workflows feature on and back
  * off; it calls no model.
  */
 
@@ -50,7 +50,7 @@ defineWalkthrough({
     await d.click(notice.getByRole('button', { name: t('admin.workflows.legacy.show') }));
     const list = page.locator('#legacy-workflows-list table');
     await expect(list).toBeVisible();
-    await expect(list.getByText(t('admin.workflows.legacy.originDefault')).first()).toBeVisible();
+    await expect(list.getByText(t('admin.workflows.legacy.originCustom')).first()).toBeVisible();
     await expect(list.getByText(t('admin.workflows.legacy.chatTool')).first()).toBeVisible();
     await d.step(2, 'What uses them');
     await d.point(list);
