@@ -152,6 +152,17 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what a completion of an agent's per-person chat index came to: closed set, see
   // AGENT_CHAT_INDEX_OUTCOMES
   'ihub.agent_chat_index.outcome',
+  // whether an entry of the change record of agents was written: closed set, see
+  // AGENT_CHANGE_OUTCOMES
+  'ihub.agent_change.outcome',
+  // what is wrong with an agent, and whether a run waits longer than allowed: closed sets, see
+  // AGENT_PROBLEM_KINDS / AGENT_WAITS
+  'ihub.agent_problem.kind',
+  'ihub.model_wait.outcome',
+  'ihub.outage_restart.outcome',
+  'ihub.agent_wait.state',
+  // how a daily cleanup of that record ended: closed set, `ok` or `failed`
+  'ihub.agent_change.cleanup_outcome',
   // how the wait of a PDF conversion for a place ended: PDF_CONVERSION_WAIT_OUTCOMES
   'ihub.pdf_conversion.wait_outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
@@ -397,6 +408,14 @@ let taskWebhookCallsCounter = null;
 let agentLearningPassesCounter = null;
 let agentLearningDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
+let agentChangesCounter = null;
+let agentProblemsCounter = null;
+let modelWaitsCounter = null;
+let outageRestartsCounter = null;
+let agentWaitingRunsGauge = null;
+/** The runs of agents that wait for a person; null while another process counts them. */
+let agentWaitingRuns = null;
+let agentChangesCleanupHistogram = null;
 let agentChatIndexDurationHistogram = null;
 let pdfConversionQueuedCounter = null;
 let pdfConversionWaitHistogram = null;
@@ -1681,7 +1700,9 @@ export const SECURITY_EVENTS = Object.freeze([
   'guardrail_mode_change',
   'guardrail_confirmation_refused',
   'guardrail_secret_hit',
-  'guardrail_overridden'
+  'guardrail_overridden',
+  // An admin read another person's chat or run (`services/run/adminReadAudit.js`).
+  'admin_content_read'
 ]);
 const SECURITY_SET = new Set(SECURITY_EVENTS);
 
@@ -2120,6 +2141,43 @@ function initializeOperationsInstruments(meter) {
   });
   agentLearningDurationHistogram = meter.createHistogram('ihub.agent.learning.duration', {
     description: 'How long one pass of the learning job of an agent took, by outcome and trigger',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
+  agentChangesCounter = meter.createCounter('ihub.agent.changes', {
+    description:
+      'Entries of the change record of agents, by whether they were written (per process: sum across workers)',
+    unit: '{entry}'
+  });
+  agentProblemsCounter = meter.createCounter('ihub.agent.problems', {
+    description:
+      'Problems of agents that began, by kind (per process: sum across workers). One count per agent and kind until it is solved',
+    unit: '{problem}'
+  });
+  modelWaitsCounter = meter.createCounter('ihub.scheduled_task.model_waits', {
+    description:
+      'Scheduled runs that wait because their model does not answer, by what came of the wait (per process: sum across workers)',
+    unit: '{run}'
+  });
+  outageRestartsCounter = meter.createCounter('ihub.scheduled_task.outage_restarts', {
+    description:
+      'Runs an administrator started again after a model outage, and the runs left out, by outcome (per process: sum across workers)',
+    unit: '{run}'
+  });
+  agentWaitingRunsGauge = meter.createObservableGauge('ihub.agent.runs.waiting', {
+    description:
+      'Runs of agents that wait for a person, by whether they wait longer than allowed (reported by the process that holds the scheduler lock: max across workers)',
+    unit: '{run}'
+  });
+  agentWaitingRunsGauge.addCallback(result => {
+    if (!agentWaitingRuns) return;
+    for (const state of AGENT_WAITS) {
+      result.observe(agentWaitingRuns[state], { 'ihub.agent_wait.state': state });
+    }
+  });
+  agentChangesCleanupHistogram = meter.createHistogram('ihub.agent.changes.cleanup.duration', {
+    description:
+      'How long one daily cleanup of the change record of agents took, by whether it worked',
     unit: 's',
     advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });
@@ -2947,7 +3005,8 @@ export const RETENTION_KINDS = Object.freeze([
   'chat',
   'original_file',
   'notification',
-  'announcement'
+  'announcement',
+  'agent_change'
 ]);
 
 /** Why it was deleted (`ihub.retention.rule`): too old, over the count, a temporary chat. */
@@ -3354,6 +3413,118 @@ export function recordAgentChatIndexCompletion(outcome, seconds) {
       agentChatIndexDurationHistogram.record(seconds, labels)
     );
   }
+}
+
+/** Whether an entry of the change record was written (`ihub.agent_change.outcome`). */
+export const AGENT_CHANGE_OUTCOMES = Object.freeze(['recorded', 'failed']);
+const AGENT_CHANGE_OUTCOME_SET = new Set(AGENT_CHANGE_OUTCOMES);
+
+/**
+ * One entry of the change record of agents (`ihub.agent.changes`). A `failed`
+ * one is a change an admin will not find: which agent and tool is in the log.
+ *
+ * @param {string} outcome - One of {@link AGENT_CHANGE_OUTCOMES}.
+ */
+export function recordAgentChangeEntry(outcome) {
+  if (!agentChangesCounter || !AGENT_CHANGE_OUTCOME_SET.has(outcome)) return;
+  safely('agent change entry', () =>
+    agentChangesCounter.add(1, { 'ihub.agent_change.outcome': outcome })
+  );
+}
+
+/** What can be wrong with an agent (`ihub.agent_problem.kind`; `agents/agentProblems.js`). */
+export const AGENT_PROBLEM_KINDS = Object.freeze([
+  'not_moving',
+  'blocked',
+  'failing',
+  'circling',
+  'waiting',
+  'silent'
+]);
+const AGENT_PROBLEM_KIND_SET = new Set(AGENT_PROBLEM_KINDS);
+
+/**
+ * What came of a scheduled run whose model does not answer
+ * (`ihub.model_wait.outcome`; `scheduler/tasks/modelWait.js`): it began to wait
+ * (`waiting`), its model answered and it started (`started`), the time ran out
+ * (`expired`), or a newer run of the task took its place (`superseded`).
+ */
+export const MODEL_WAIT_OUTCOMES = Object.freeze(['waiting', 'started', 'expired', 'superseded']);
+const MODEL_WAIT_OUTCOME_SET = new Set(MODEL_WAIT_OUTCOMES);
+
+/**
+ * What a restart after a model outage did with a run
+ * (`ihub.outage_restart.outcome`; `scheduler/tasks/modelOutages.js`): started it,
+ * or why it was left out.
+ */
+export const OUTAGE_RESTART_OUTCOMES = Object.freeze([
+  'started',
+  'may_have_changed',
+  'newer_run',
+  'later_success',
+  'already_restarted',
+  'not_active',
+  'busy'
+]);
+const OUTAGE_RESTART_OUTCOME_SET = new Set(OUTAGE_RESTART_OUTCOMES);
+
+/**
+ * Count a step of a run that waits for its model.
+ *
+ * @param {string} outcome - One of {@link MODEL_WAIT_OUTCOMES}.
+ */
+export function recordModelWait(outcome) {
+  if (!modelWaitsCounter || !MODEL_WAIT_OUTCOME_SET.has(outcome)) return;
+  safely('model wait', () => modelWaitsCounter.add(1, { 'ihub.model_wait.outcome': outcome }));
+}
+
+/**
+ * Count what a restart after an outage did with runs.
+ *
+ * @param {string} outcome - One of {@link OUTAGE_RESTART_OUTCOMES}.
+ * @param {number} count
+ */
+export function recordOutageRestart(outcome, count) {
+  if (!outageRestartsCounter || !OUTAGE_RESTART_OUTCOME_SET.has(outcome) || !(count > 0)) return;
+  safely('outage restart', () =>
+    outageRestartsCounter.add(count, { 'ihub.outage_restart.outcome': outcome })
+  );
+}
+
+/** How long a run waits for a person (`ihub.agent_wait.state`): as allowed, or longer. */
+export const AGENT_WAITS = Object.freeze(['within', 'overdue']);
+
+/**
+ * Count a problem of an agent that began.
+ *
+ * @param {string} kind - One of {@link AGENT_PROBLEM_KINDS}.
+ */
+export function recordAgentProblem(kind) {
+  if (!agentProblemsCounter || !AGENT_PROBLEM_KIND_SET.has(kind)) return;
+  safely('agent problem', () => agentProblemsCounter.add(1, { 'ihub.agent_problem.kind': kind }));
+}
+
+/**
+ * Set how many runs of agents wait for a person.
+ *
+ * @param {{within: number, overdue: number}|null} runs - null: this process no longer counts them.
+ */
+export function setAgentWaitingRuns(runs) {
+  agentWaitingRuns = runs;
+}
+
+/**
+ * One daily cleanup of the change record of agents
+ * (`ihub.agent.changes.cleanup.duration`). While it fails, entries stay past
+ * their retention.
+ *
+ * @param {'ok'|'failed'} outcome
+ * @param {number} seconds
+ */
+export function recordAgentChangesCleanup(outcome, seconds) {
+  if (!agentChangesCleanupHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  const labels = { 'ihub.agent_change.cleanup_outcome': inSet(outcome, SWEEP_OUTCOME_SET) };
+  safely('agent changes cleanup', () => agentChangesCleanupHistogram.record(seconds, labels));
 }
 
 /** The stages of `ihub.guardrail.*`. */

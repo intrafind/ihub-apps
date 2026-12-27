@@ -144,6 +144,7 @@ export const REDACTION_ERROR_CODES = Object.freeze({
   REDACTION_ENGINE_UNAVAILABLE: 503,
   /** The check of the result found a redacted value still in it; the result was deleted. */
   REDACTION_VERIFY_FAILED: 500,
+  REDACTION_RESULT_TOO_LARGE: 413,
   /** The person has a job running already. */
   REDACTION_LIMIT_REACHED: 429
 });
@@ -796,6 +797,8 @@ export const AGENT_ERROR_CODES = Object.freeze({
    * run again or woken by an event has no procedure run to repeat.
    */
   AGENT_PROCEDURE_NOT_AVAILABLE: 409,
+  /** An administrator paused this agent: it starts nothing until it is resumed. */
+  AGENT_PAUSED: 409,
   /**
    * The caller may not share this agent: it is not theirs, or they lack the permission
    * `agentSharing`, or they use a personal API key.

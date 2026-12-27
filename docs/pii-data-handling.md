@@ -22,6 +22,7 @@ without reverse-engineering the codebase.
 | Audit log (admin actions) | Yes | `contents/data/audit-log/YYYY-MM-DD.jsonl`; **365 d** default | `audit.cleanupEnabled`, `audit.retentionDays` |
 | Audit log IP address | Yes (verbatim) | Audit log entries | **`audit.anonymizeIp`** (new) |
 | Audit log email-shaped identifiers | Masked by default | Audit log entries | `audit.includeEmail` |
+| Record of what agents changed | Yes, as a random reference; the name is looked up on display | `contents/data/agent-changes/<agent>/YYYY-MM-DD.jsonl`; **365 d** default. No arguments, results, titles or file names | `agents.changeRetentionDays` (`0` = forever) |
 | Usage call records (one per model call) | Yes | `contents/data/usage-events/YYYY-MM-DD.jsonl`; **90 d** default | `features.usageTracking: false`, `usageTracking.eventRetentionDays`, `features.usageTrackingMode` |
 | Usage daily rollups | Yes | `contents/data/usage-daily/*.json`; **365 d** default | `usageTracking.dailyRetentionDays` |
 | Usage monthly rollups | Yes | `contents/data/usage-monthly/*.json`; **indefinite** default | `usageTracking.monthlyRetentionDays` |
@@ -170,6 +171,12 @@ ratings are written as `type: "feedback"` records with the rating.
 
 Calls without a user (system work) have no `uid`.
 
+Two more records count what agents did: `agent_run` (a run ended, with how it ended and the kind of
+a failure) and `agent_rejection` (a person refused an approval). They hold the agent (`agt`) and
+nothing about a person, a chat or a run. `agt` is a fingerprint, `agt_<sha256(agentId + pepper)>`,
+except in `identified` mode. Reports name provided and shared agents only. The agents that people keep
+for themselves, and deleted ones, are one figure without a name.
+
 Daily and monthly rollups (`contents/data/usage-daily/YYYY-MM-DD.json`,
 `contents/data/usage-monthly/YYYY-MM.json`) are aggregated counters. Their
 per-user and per-group entries are keyed by the same `uid` and group names as
@@ -200,6 +207,10 @@ Inference, chat, sessions, magic-prompts, short-links, feedback, translations
 and page reads are explicitly **excluded** from the audit log
 (`server/middleware/auditLogger.js`). Email-shaped actor identifiers are
 masked by default (`audit.includeEmail: false`).
+
+There is one exception: an admin who reads another person's chat or run through the API leaves a
+`read` entry. It names the admin and the id of the chat or run, never its owner, title or text. See
+[An admin's read is recorded](run-ledger.md#an-admins-read-is-recorded).
 
 Sign-ins through an external identity provider (OIDC, LDAP, NTLM) add a
 `details.groups` object: the group names the provider sent (capped at 200,
@@ -462,6 +473,9 @@ waiting to start or to continue, scheduled tasks), then what the user made.
 | `user-skills`, `user-skill-versions`, `user-skill-shares` | The user's skills with their versions; the user is taken off skills others shared with them | Always |
 | `user-workflows`, `user-workflow-versions`, `user-workflow-shares` | Personal workflows the user owns, with their versions; the user is taken off workflows others shared with them | Always |
 | `user-agents`, `agent-versions`, `agent-chats`, `agent-chats-by-person`, `agent-memory`, `agent-chat-text` | The agents the user created: name, goal, instructions, tools, every version of them, the list of their chats (titles, results, open items, also kept per chat owner), the text of their newest messages for the search of earlier chats, and their memory. The chats themselves go with the user's chats. Provided agents stay; the user's name and id as publisher or editor are removed from them and their versions | Always |
+| `agent-directory` | The name, owner and tools of the agents the user created, for the list of all agents under **Admin → Agents** | Always |
+| `agent-health` | Which problems the agents the user created have: ids of runs and scheduled tasks, codes and times, no person | Always |
+| `agent-change-people` | Which person a random reference in the record of what agents changed stands for | Always |
 | `agent-user-settings` | What the user set for themselves on agents an administrator provided: a model and whether skills are on | Always |
 | `workflow-triggers` | The state of the schedules and webhooks the user owns: of their personal workflows, and of workflow files where they set a trigger. In the workflow file, that trigger's owner snapshot (name, e-mail, groups) is replaced by the time of the deletion, and the trigger starts nothing until an admin saves it again | Always |
 | `integration-requests` | The user's requests for catalog integrations | Always |
@@ -475,6 +489,9 @@ What stays:
 - **Provenance records**: filed under the hash of an output, not under a user, and kept until
   `provenance.retentionDays` ends, without the deleted user's name
   ([Provenance Records](provenance.md#who-a-record-names)).
+- **What agents changed**: the entries stay until `agents.changeRetentionDays` ends. The link from their
+  random reference to the user is deleted, so they name nobody
+  ([See what an agent changed](agents.md#see-what-an-agent-changed)).
 - **Decisions of admins**: an approved or refused website stays; the deleted user is taken off its
   requesters. A hidden catalog integration names the admin who hid it.
 - **Shares by other users**: a chat someone shared with the deleted user stays with its owner, no

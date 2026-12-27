@@ -4,7 +4,9 @@
 /**
  * The review step of the redaction app (#4436): the document with what was
  * found marked, unticking a finding, adding a word everywhere from the
- * keyboard, and the choice of output sent with "Redact".
+ * keyboard, and the choice of output sent with "Redact". For a PDF: the pages
+ * with the findings' boxes, a click on a box, a box drawn by dragging, and
+ * the warnings for scanned and signed files.
  */
 import '@testing-library/jest-dom';
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -33,13 +35,15 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
 const mockApi = {
   fetchRedactionUnits: jest.fn(),
   fetchRedactionFindings: jest.fn(),
-  changeRedactionFindings: jest.fn()
+  changeRedactionFindings: jest.fn(),
+  fetchRedactionPageImage: jest.fn()
 };
 jest.mock('../../../client/src/features/redaction/api', () => ({
   __esModule: true,
   fetchRedactionUnits: (...args) => mockApi.fetchRedactionUnits(...args),
   fetchRedactionFindings: (...args) => mockApi.fetchRedactionFindings(...args),
-  changeRedactionFindings: (...args) => mockApi.changeRedactionFindings(...args)
+  changeRedactionFindings: (...args) => mockApi.changeRedactionFindings(...args),
+  fetchRedactionPageImage: (...args) => mockApi.fetchRedactionPageImage(...args)
 }));
 
 const reviewModule = require('../../../client/src/features/redaction/components/RedactionReview');
@@ -189,6 +193,151 @@ describe('RedactionReview', () => {
   });
 });
 
+describe('RedactionReview of a PDF', () => {
+  const PDF_JOB = {
+    ...JOB,
+    fileName: 'contract.pdf',
+    format: 'pdf',
+    pages: [
+      { width: 595, height: 842 },
+      { width: 842, height: 595 }
+    ],
+    warnings: [{ code: 'scannedPages', pages: [2] }, { code: 'signatureRemoved' }]
+  };
+  const PDF_FINDINGS = [
+    { ...FINDINGS[0], boxes: [{ page: 1, box: [0.1, 0.1, 0.2, 0.12] }] },
+    { ...FINDINGS[1], boxes: [{ page: 1, box: [0.1, 0.2, 0.4, 0.22] }] }
+  ];
+
+  beforeEach(() => {
+    mockApi.fetchRedactionFindings.mockResolvedValue(PDF_FINDINGS);
+    mockApi.fetchRedactionPageImage.mockResolvedValue(new Blob(['png']));
+    global.URL.createObjectURL = jest.fn(() => 'blob:page');
+    global.URL.revokeObjectURL = jest.fn();
+    // jsdom has no pointer events: without this, coordinates are lost.
+    if (!window.PointerEvent) {
+      window.PointerEvent = class PointerEvent extends MouseEvent {
+        constructor(type, init = {}) {
+          super(type, init);
+          this.pointerId = init.pointerId;
+        }
+      };
+    }
+  });
+
+  const renderPdf = () =>
+    render(<RedactionReview job={PDF_JOB} busy={false} onApply={jest.fn()} onCancel={jest.fn()} />);
+
+  it('shows each page with the boxes of what was found, and the warnings', async () => {
+    renderPdf();
+    const pages = await screen.findByTestId('redaction-pages');
+    expect(screen.queryByTestId('redaction-document')).not.toBeInTheDocument();
+    expect(within(pages).getByText('Page 1 of 2')).toBeInTheDocument();
+    const first = screen.getByTestId('redaction-page-1');
+    expect(first.querySelectorAll('[data-finding]')).toHaveLength(2);
+    expect(first.querySelector('[data-finding="f_1"]').style.left).toBe('10%');
+    expect(screen.getByTestId('redaction-page-2').querySelectorAll('[data-finding]')).toHaveLength(
+      0
+    );
+    expect(screen.getByTestId('redaction-warning-scannedPages')).toHaveTextContent(
+      'Page 2 is mostly a picture'
+    );
+    expect(screen.getByTestId('redaction-warning-signatureRemoved')).toBeInTheDocument();
+    const list = screen.getByTestId('redaction-findings');
+    expect(within(list).getAllByText(/page 1/)).toHaveLength(2);
+    await waitFor(() =>
+      expect(mockApi.fetchRedactionPageImage).toHaveBeenCalledWith('rdj_test', 1)
+    );
+  });
+
+  it('unticks a finding with a click on its box', async () => {
+    mockApi.changeRedactionFindings.mockResolvedValue([{ ...PDF_FINDINGS[0], state: 'removed' }]);
+    renderPdf();
+    await screen.findByTestId('redaction-pages');
+    await userEvent.click(screen.getByRole('button', { name: 'Keep “Anna”' }));
+    expect(mockApi.changeRedactionFindings).toHaveBeenCalledWith('rdj_test', { remove: ['f_0'] });
+    expect(await screen.findByRole('button', { name: 'Redact “Anna”' })).toBeInTheDocument();
+  });
+
+  it('adds the box dragged across a page', async () => {
+    mockApi.changeRedactionFindings.mockResolvedValue([
+      {
+        id: 'f_9',
+        kind: 'other',
+        text: '',
+        area: true,
+        state: 'added',
+        added: true,
+        start: 0,
+        end: 0,
+        boxes: [{ page: 2, box: [0.25, 0.5, 0.5, 0.75] }]
+      }
+    ]);
+    renderPdf();
+    const page = await screen.findByTestId('redaction-page-2');
+    page.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 200 });
+    const { fireEvent } = require('@testing-library/react');
+    fireEvent.pointerDown(page, { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(page, { clientX: 200, clientY: 150, pointerId: 1 });
+    fireEvent.pointerUp(page, { clientX: 200, clientY: 150, pointerId: 1 });
+    expect(mockApi.changeRedactionFindings).toHaveBeenCalledWith('rdj_test', {
+      addArea: [{ page: 2, box: [0.25, 0.5, 0.5, 0.75] }]
+    });
+    const list = screen.getByTestId('redaction-findings');
+    expect(await within(list).findByText('Box you drew')).toBeInTheDocument();
+  });
+
+  describe('on a touch screen', () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+      mockApi.fetchRedactionFindings.mockResolvedValue(PDF_FINDINGS);
+      mockApi.fetchRedactionPageImage.mockResolvedValue(new Blob(['png']));
+      window.matchMedia = jest.fn(query => ({ matches: query === '(any-pointer: coarse)' }));
+    });
+    afterEach(() => {
+      delete window.matchMedia;
+    });
+
+    const swipe = (page, pointerType) => {
+      const { createEvent, fireEvent } = require('@testing-library/react');
+      // jsdom has no PointerEvent, so the pointer type is set on the event.
+      const send = (name, x, y) => {
+        const event = createEvent[name](page, {
+          button: 0,
+          clientX: x,
+          clientY: y,
+          pointerId: 1
+        });
+        Object.defineProperty(event, 'pointerType', { value: pointerType });
+        fireEvent(page, event);
+      };
+      send('pointerDown', 100, 20);
+      send('pointerMove', 110, 180);
+      send('pointerUp', 110, 180);
+    };
+
+    it('scrolls with a swipe, and draws with a finger only once drawing is switched on', async () => {
+      mockApi.changeRedactionFindings.mockResolvedValue([]);
+      render(
+        <RedactionReview job={PDF_JOB} busy={false} onApply={jest.fn()} onCancel={jest.fn()} />
+      );
+      const page = await screen.findByTestId('redaction-page-2');
+      page.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 200 });
+      expect(page).toHaveClass('touch-pan-y');
+      swipe(page, 'touch');
+      expect(mockApi.changeRedactionFindings).not.toHaveBeenCalled();
+      const toggle = screen.getByRole('button', { name: 'Draw boxes with your finger' });
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      expect(page).toHaveClass('touch-none');
+      swipe(page, 'touch');
+      expect(mockApi.changeRedactionFindings).toHaveBeenCalledWith('rdj_test', {
+        addArea: [{ page: 2, box: [0.25, 0.1, 0.275, 0.9] }]
+      });
+    });
+  });
+});
+
 describe('RedactionReview with a word found more than 200 times', () => {
   it('sends every place, 200 at a time', async () => {
     const many = [{ id: 'l1', start: 0, text: Array(450).fill('Bluebird').join(' ') }];
@@ -216,5 +365,50 @@ describe('RedactionReview with a word found more than 200 times', () => {
     await waitFor(() => expect(mockApi.changeRedactionFindings).toHaveBeenCalledTimes(3));
     const sizes = mockApi.changeRedactionFindings.mock.calls.map(([, c]) => c.addText.length);
     expect(sizes).toEqual([200, 200, 50]);
+  });
+});
+
+describe('RedactionReview of a Word file', () => {
+  const picture = {
+    id: 'f_2',
+    kind: 'picture',
+    text: 'Passport',
+    unit: 'l2',
+    unitStart: 0,
+    start: 24,
+    end: 24,
+    state: 'proposed',
+    engines: ['document'],
+    added: false,
+    label: null,
+    picture: true
+  };
+  const WORD_JOB = {
+    ...JOB,
+    fileName: 'contract.docx',
+    format: 'docx',
+    warnings: [{ code: 'trackedChangesAccepted' }]
+  };
+
+  it('lists a picture ticked, without "every occurrence", and says what happens to it', async () => {
+    mockApi.fetchRedactionFindings.mockResolvedValue([...FINDINGS, picture]);
+    render(
+      <RedactionReview job={WORD_JOB} busy={false} onApply={jest.fn()} onCancel={jest.fn()} />
+    );
+    const list = await screen.findByTestId('redaction-findings');
+    const box = within(list).getByRole('checkbox', { name: /Passport/ });
+    expect(box).toBeChecked();
+    expect(within(list).getByText(/^Picture · line 2$/)).toBeInTheDocument();
+    expect(
+      within(list).queryByRole('button', { name: 'Redact “Passport” everywhere in the document' })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Author names and document properties are removed/)
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('redaction-warning-trackedChangesAccepted')).toBeInTheDocument();
+    // A picture is never a kind to pick for text.
+    expect(
+      within(screen.getByLabelText('Kind')).queryByRole('option', { name: 'Picture' })
+    ).toBeNull();
   });
 });

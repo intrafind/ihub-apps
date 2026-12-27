@@ -10,7 +10,7 @@ import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
-import { TEXT_EXTENSIONS } from '../../../../../shared/redaction/kinds.js';
+import { ACCEPTED_EXTENSIONS } from '../../../../../shared/redaction/kinds.js';
 import {
   applyRedaction,
   deleteRedaction,
@@ -167,7 +167,7 @@ function RedactionApp({ app }) {
     }
   };
 
-  const accept = TEXT_EXTENSIONS.join(',');
+  const accept = ACCEPTED_EXTENSIONS.join(',');
 
   return (
     <div className="container mx-auto px-4 py-6 max-w-6xl" data-testid="redaction-app">
@@ -210,7 +210,7 @@ function RedactionApp({ app }) {
             <span className="text-lg font-medium text-fg">{t('redaction.dropHere')}</span>
             <span className="text-sm text-fg-muted">
               {t('redaction.fileHint', {
-                types: TEXT_EXTENSIONS.join(', '),
+                types: ACCEPTED_EXTENSIONS.join(', '),
                 size: config.maxFileSizeMB ?? 50
               })}
             </span>

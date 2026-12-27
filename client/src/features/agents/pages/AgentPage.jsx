@@ -18,6 +18,7 @@ import AgentMemoryPanel from '../components/AgentMemoryPanel';
 import AgentLessonsPanel from '../components/AgentLessonsPanel';
 import AgentScheduledTasks from '../components/AgentScheduledTasks';
 import UnattendedConsentCard from '../components/UnattendedConsentCard';
+import AgentPausedNotice from '../components/AgentPausedNotice';
 import AgentShareDialog from '../components/AgentShareDialog';
 import AgentLoadError from '../components/AgentLoadError';
 import {
@@ -174,8 +175,8 @@ export default function AgentPage() {
 
   function startTask(event) {
     event.preventDefault();
-    // A paused share starts nothing, also from the keyboard.
-    if (agent.suspended) return;
+    // A paused share or agent starts nothing, also from the keyboard.
+    if (agent.suspended || agent.paused) return;
     const message = task.trim();
     navigate(
       newAgentChatPath(agent.id, message || undefined, {
@@ -297,6 +298,8 @@ export default function AgentPage() {
           )}
         </div>
 
+        <AgentPausedNotice paused={agent.paused} className="mt-4" />
+
         {isMember && (
           <p
             className="mt-4 rounded-xl border border-line bg-surface-muted px-4 py-3 text-sm text-fg-secondary"
@@ -366,7 +369,7 @@ export default function AgentPage() {
               />
               <button
                 type="submit"
-                disabled={Boolean(agent.suspended)}
+                disabled={Boolean(agent.suspended || agent.paused)}
                 className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-primary hover:bg-primary-hover sm:self-start disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Icon name={task.trim() ? 'send' : 'plus'} size="sm" />

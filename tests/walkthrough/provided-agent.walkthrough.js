@@ -85,7 +85,7 @@ defineWalkthrough({
     // 2 · The list of provided agents.
     await d.step(2, 'The agent is provided');
     await d.click(page.getByRole('button', { name: t('agents.editor.create') }));
-    await expect(page).toHaveURL(/\/admin\/agents$/);
+    await expect(page).toHaveURL(/\/admin\/agents\?tab=provided$/);
     const row = page.getByTestId('provided-agent-row').filter({ hasText: text.agent });
     await expect(row).toBeVisible();
     await d.pause();

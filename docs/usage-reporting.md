@@ -51,10 +51,20 @@ A record holds metadata only:
 | tool calls | Tool calls the model asked for in this call |
 | origin | Where the work came from, see below; empty where it does not apply |
 | scheduled task | The id of the scheduled task the call was made for (fingerprinted in anonymous mode) |
+| agent | The agent the call was made for (a fingerprint unless the tracking mode is `identified`) |
+| backup model | Whether a backup model answered in place of the chosen one |
 | started by | For a run of a scheduled task: `schedule` (its schedule), `manual` (**Run now**) or `catch-up` (a run that was missed while the server was down) |
 
 A record never holds prompt or response text. Feedback ratings are recorded the same way, with the
 rating instead of tokens.
+
+Two more records are about [agents](agents.md#see-what-the-agents-did-and-what-they-used). They name
+the agent, never a person, a run or a task:
+
+| Record | Written | Holds |
+| --- | --- | --- |
+| `agent_run` | When a run of an agent ends | How it ended: `done`, `nothing` (nothing was to do), `person` (it needs a person), `failed`, `stopped` or `continued`. For a failed run also the kind of cause |
+| `agent_rejection` | When a person refuses an approval an agent asked for | Only the agent |
 
 Groups are recorded when the call is made. Reports do not follow later group changes: moving a user
 to another group changes the reports from then on.
@@ -131,17 +141,18 @@ most 30 seconds old. There is no lag and nothing to generate by hand.
 
 ### Breakdown
 
-One table per **User**, **Group**, **App**, **Model**, **Provider** or **Surface** with requests,
+One table per **User**, **Group**, **App**, **Model**, **Provider**, **Surface** or **Agent** with requests,
 input, cached, output and total tokens, error rate, p95 latency and when the row was last used.
 Click a column to sort; expand a row for its per-model figures (not on the Model table).
 
+- **Agent** names provided and shared agents. Private and deleted agents share one row without a name.
 - **Table CSV** downloads the table, per-model rows included.
 - **Raw events CSV** downloads every record of the range
   (`GET /api/admin/usage/export?range=…&format=csv`, or `format=json`). The CSV has one column
-  per field; the last four are `origin`, `agentId`, `taskId` and `trigger` (`agentId` stays empty
-  for now). A field a record does not have is an empty cell, so records written before these
+  per field; the last seven are `origin`, `agentId`, `taskId`, `trigger`, `backupModel`, `runEnd` and
+  `failureCategory`. A field a record does not have is an empty cell, so records written before these
   columns existed export as they are. The JSON holds each record as it is stored (`orig`, `agt`,
-  `task`, `trg`).
+  `task`, `trg`, `bk`, `end`, `why`).
 
 ### Reliability
 
@@ -161,7 +172,7 @@ matched text. See [Content Guardrails](guardrails.md).
 ### Requests
 
 The request log: individual model calls of the range, newest first, filtered by user, app, model,
-surface, outcome and origin. The table shows each call's origin. Click a call for its details —
+surface, outcome, origin and agent id (of a provided or shared agent). The table shows each call's origin. Click a call for its details —
 origin, scheduled task and what started its run, tokens, cache, latency, tool calls, error code,
 conversation and request id. A shield next to the outcome marks a call on which a guardrail found
 something; its details link to the guardrail events. Filter by request id to find one call. There is no prompt or response text to show; for debugging a
@@ -208,6 +219,9 @@ ratings. When daily rollups have expired, a range still includes a month from it
 but only when the whole month lies in the range: a monthly rollup cannot be split into days, so an
 expired month only partly in the range is left out.
 
+A rollup written by an older version stays readable. Days whose call records still exist are rolled up
+once more after the upgrade, so their figures per agent appear too.
+
 `POST /api/admin/usage/_rollup` rolls up immediately (`?all=1` rebuilds every day that still has
 events).
 
@@ -226,9 +240,9 @@ All endpoints require an admin. Range parameters everywhere: `range` = `today`, 
 | Endpoint | Returns |
 | --- | --- |
 | `GET /api/admin/usage/summary` | KPIs for the range and the previous period, the series, top models and apps |
-| `GET /api/admin/usage/breakdown?dimension=user\|group\|app\|model\|provider\|surface&sort=&order=` | Rows with per-model sub-rows |
+| `GET /api/admin/usage/breakdown?dimension=user\|group\|app\|model\|provider\|surface\|agent&sort=&order=` | Rows with per-model sub-rows |
 | `GET /api/admin/usage/reliability` | Error rate series, errors by code and provider, latency per model |
-| `GET /api/admin/usage/calls?user=&app=&model=&surface=&outcome=&origin=&requestId=&limit=&cursor=` | One page of call records, newest first, and `nextCursor`; `origin` is `interactive`, `sub-agent`, `scheduled`, `trigger` or `follow-up` |
+| `GET /api/admin/usage/calls?user=&app=&model=&surface=&outcome=&origin=&agent=&requestId=&limit=&cursor=` | One page of call records, newest first, and `nextCursor`; `origin` is `interactive`, `sub-agent`, `scheduled`, `trigger` or `follow-up` |
 | `GET /api/admin/usage/guardrails` | What the content guardrails did: totals and the previous period, series by action, per guardrail, by app, model, surface, stage, kind and source |
 | `GET /api/admin/usage/guardrail-events?guardrail=&type=&action=&stage=&app=&model=&user=&requestId=&limit=&cursor=` | One page of guardrail events, newest first, and `nextCursor`; never the matched text |
 | `GET /api/admin/usage/export?format=csv\|json` | Every record of the range |
