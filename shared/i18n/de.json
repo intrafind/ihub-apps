@@ -20009,6 +20009,7 @@
       "saveSettings": "Einstellungen speichern",
       "settingsSaved": "Lerneinstellungen gespeichert",
       "saveFailed": "Die Lerneinstellungen konnten nicht gespeichert werden.",
+      "settingsConflict": "Die Lerneinstellungen wurden inzwischen geändert, zum Beispiel in einem anderen Tab. Sie zeigen jetzt den gespeicherten Stand. Nehmen Sie Ihre Änderung erneut vor.",
       "collect": "Jetzt nach Lektionen suchen",
       "collecting": "Suche nach Lektionen…",
       "providedHint": "Diesen Agenten nutzen viele Personen. Er lernt nur Regeln für seine Anweisungen, aus dem Ausgang ihrer Läufe und aus den Läufen seiner eigenen Identität. Was Personen geschrieben haben, liest er nie.",

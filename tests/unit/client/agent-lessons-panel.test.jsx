@@ -10,6 +10,7 @@ import {
   approveProvidedAgentLesson,
   checkAgentLesson,
   collectAgentLessons,
+  fetchAgent,
   fetchAgentLessons,
   fetchProvidedAgentLessons,
   rejectAgentLesson,
@@ -54,7 +55,9 @@ jest.mock('../../../client/src/api', () => ({
   checkAgentLesson: jest.fn(),
   checkProvidedAgentLesson: jest.fn(),
   collectAgentLessons: jest.fn(),
+  fetchAgent: jest.fn(),
   fetchAgentLessons: jest.fn(),
+  fetchProvidedAgent: jest.fn(),
   rejectAgentLesson: jest.fn(),
   updateAgent: jest.fn(),
   approveProvidedAgentLesson: jest.fn(),
@@ -66,6 +69,7 @@ jest.mock('../../../client/src/api', () => ({
 
 const AGENT = {
   id: 'agt_0123456789abcdef0123456789abcdef',
+  version: 4,
   learning: { enabled: true, minRuns: 3, windowDays: 30 }
 };
 
@@ -221,9 +225,11 @@ describe('AgentLessonsPanel', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('checkbox', { name: 'Learn from runs' }));
     });
-    expect(updateAgent).toHaveBeenCalledWith(AGENT.id, {
-      learning: { enabled: true, minRuns: 3, windowDays: 30 }
-    });
+    expect(updateAgent).toHaveBeenCalledWith(
+      AGENT.id,
+      { learning: { enabled: true, minRuns: 3, windowDays: 30 } },
+      4
+    );
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Look for lessons now' })).toBeEnabled()
     );
@@ -648,6 +654,69 @@ describe('AgentLessonsPanel', () => {
     await waitFor(() => expect(updateAgent).toHaveBeenCalledTimes(2));
     expect(updateAgent.mock.calls[1][1].learning.checkTasks).toEqual([]);
     expect(await screen.findByText('No check tasks yet.')).toBeInTheDocument();
+  });
+
+  it('keeps a check task typed while the last one was being saved', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([]));
+    let finish;
+    updateAgent.mockImplementation(
+      (_id, body) =>
+        new Promise(resolve => {
+          finish = () => resolve({ id: AGENT.id, version: 5, learning: body.learning });
+        })
+    );
+    renderPanel();
+    await screen.findByText('No check tasks yet.');
+    fireEvent.change(screen.getByLabelText('Request'), { target: { value: 'Task B' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add check task' }));
+    await waitFor(() => expect(updateAgent).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText('Request'), { target: { value: 'Task C' } });
+    fireEvent.change(screen.getByLabelText('A good answer (optional)'), {
+      target: { value: 'Good C' }
+    });
+    await act(async () => finish());
+    expect(await screen.findByText('Task B')).toBeInTheDocument();
+    expect(screen.getByLabelText('Request')).toHaveValue('Task C');
+    expect(screen.getByLabelText('A good answer (optional)')).toHaveValue('Good C');
+  });
+
+  it('names the version it saves against, and shows what is stored after a conflict', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([]));
+    const stored = { request: 'Saved in another tab', expect: '' };
+    updateAgent.mockRejectedValueOnce(
+      Object.assign(new Error('conflict'), { code: 'VERSION_CONFLICT' })
+    );
+    fetchAgent.mockResolvedValue({
+      ...AGENT,
+      version: 6,
+      learning: { ...AGENT.learning, checkTasks: [stored] }
+    });
+    const onAgentChange = renderPanel();
+    await screen.findByText('No check tasks yet.');
+    fireEvent.change(screen.getByLabelText('Request'), { target: { value: 'Mine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add check task' }));
+    await waitFor(() => expect(updateAgent).toHaveBeenCalledTimes(1));
+    expect(updateAgent.mock.calls[0][2]).toBe(4);
+    expect(
+      await screen.findByText(/The learning settings were changed meanwhile/)
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Saved in another tab')).toBeInTheDocument();
+    expect(onAgentChange).toHaveBeenCalledWith(expect.objectContaining({ version: 6 }));
+    // What the owner typed stays, to add again against the stored version.
+    expect(screen.getByLabelText('Request')).toHaveValue('Mine');
+
+    updateAgent.mockImplementation(async (_id, body) => ({
+      id: AGENT.id,
+      version: 7,
+      learning: body.learning
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add check task' }));
+    await waitFor(() => expect(updateAgent).toHaveBeenCalledTimes(2));
+    expect(updateAgent.mock.calls[1][2]).toBe(6);
+    expect(updateAgent.mock.calls[1][1].learning.checkTasks).toEqual([
+      stored,
+      { request: 'Mine', expect: '' }
+    ]);
   });
 
   it('offers no new check task once there are three', async () => {

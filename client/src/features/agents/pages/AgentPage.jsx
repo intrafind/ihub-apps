@@ -465,6 +465,17 @@ export default function AgentPage() {
                       : prev
                   )
                 }
+                onApplied={() =>
+                  // An approval saved a new version of the agent: take it, so the
+                  // next change of the settings names the version stored now.
+                  fetchAgent(agent.id)
+                    .then(fresh =>
+                      setLoaded(prev =>
+                        prev.agent?.id === fresh?.id ? { ...prev, agent: fresh } : prev
+                      )
+                    )
+                    .catch(() => {})
+                }
               />
             )}
           </div>

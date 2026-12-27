@@ -20010,6 +20010,7 @@
       "saveSettings": "Save settings",
       "settingsSaved": "Learning settings saved",
       "saveFailed": "The learning settings could not be saved.",
+      "settingsConflict": "The learning settings were changed meanwhile, for example in another tab. They now show what is saved. Make your change again.",
       "collect": "Look for lessons now",
       "collecting": "Looking for lessons…",
       "providedHint": "This agent is used by many people. It learns only rules for its instructions, from how their runs ended and from the runs of its own identity. It never reads what people wrote.",

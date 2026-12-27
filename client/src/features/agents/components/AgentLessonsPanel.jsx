@@ -11,7 +11,9 @@ import {
   checkProvidedAgentLesson,
   collectAgentLessons,
   collectProvidedAgentLessons,
+  fetchAgent,
   fetchAgentLessons,
+  fetchProvidedAgent,
   fetchProvidedAgentLessons,
   rejectAgentLesson,
   rejectProvidedAgentLesson,
@@ -37,7 +39,8 @@ const OWN_API = Object.freeze({
   approve: approveAgentLesson,
   reject: rejectAgentLesson,
   check: checkAgentLesson,
-  update: updateAgent
+  update: updateAgent,
+  fetchAgent
 });
 const PROVIDED_API = Object.freeze({
   fetch: fetchProvidedAgentLessons,
@@ -45,7 +48,8 @@ const PROVIDED_API = Object.freeze({
   approve: approveProvidedAgentLesson,
   reject: rejectProvidedAgentLesson,
   check: checkProvidedAgentLesson,
-  update: updateProvidedAgent
+  update: updateProvidedAgent,
+  fetchAgent: fetchProvidedAgent
 });
 
 const inputClass =
@@ -89,10 +93,13 @@ function CheckTasks({ tasks, saving, onSave }) {
   async function add(event) {
     event.preventDefault();
     if (!request.trim() || full || known) return;
+    const sentRequest = request;
+    const sentExpect = expect;
     const saved = await onSave([...tasks, { request: request.trim(), expect: expect.trim() }]);
     if (saved) {
-      setRequest('');
-      setExpect('');
+      // A next task typed while the save ran stays in the fields.
+      setRequest(current => (current === sentRequest ? '' : current));
+      setExpect(current => (current === sentExpect ? '' : current));
     }
   }
 
@@ -468,6 +475,21 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [settings, setSettings] = useState(agent.learning || DEFAULT_AGENT_LEARNING);
+  // The version the settings on screen belong to: a save names it, so it
+  // never replaces settings (check tasks too) saved meanwhile in another tab.
+  const [version, setVersion] = useState(agent.version);
+  // The agent as last taken in. When it changed outside the panel (an
+  // approval, a reload), take its version, and its settings unless the
+  // owner is editing them here.
+  const [seen, setSeen] = useState(agent);
+  if (seen.id !== agent.id || seen.version !== agent.version || seen.learning !== agent.learning) {
+    const before = JSON.stringify(seen.learning || DEFAULT_AGENT_LEARNING);
+    setSeen(agent);
+    setVersion(agent.version);
+    setSettings(current =>
+      JSON.stringify(current) === before ? agent.learning || DEFAULT_AGENT_LEARNING : current
+    );
+  }
   const [saving, setSaving] = useState(false);
   const [collecting, setCollecting] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -563,12 +585,26 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
     setSaving(true);
     setError(null);
     try {
-      const saved = await api.update(agent.id, { learning: next });
+      const saved = await api.update(agent.id, { learning: next }, version);
       setSettings(saved.learning || next);
+      setVersion(saved.version);
       onAgentChange?.(saved);
       announce(savedMessage);
       return true;
     } catch (err) {
+      if (err?.code === 'VERSION_CONFLICT') {
+        // Saved meanwhile elsewhere: show what is stored now, to change again.
+        setError(t('agents.lessons.settingsConflict'));
+        try {
+          const fresh = await api.fetchAgent(agent.id);
+          setSettings(fresh.learning || DEFAULT_AGENT_LEARNING);
+          setVersion(fresh.version);
+          onAgentChange?.(fresh);
+        } catch {
+          // The next save meets the conflict again and tries once more.
+        }
+        return false;
+      }
       setError(errorMessage(err, t('agents.lessons.saveFailed')));
       return false;
     } finally {
