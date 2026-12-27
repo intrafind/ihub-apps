@@ -238,7 +238,7 @@ export async function readChatAnswer(ref, user) {
     // transcript cannot read it this way once the views are used up.
     const access = await authorizeShareView(share, user, { purpose: 'artifact' });
     if (!access.ok) throw notFound();
-    if (!isShareActive(share) && !access.viaOwner && !access.viaAdmin) {
+    if (!isShareActive(share) && !access.viaOwner && !access.viaGovernance) {
       if (!(await usedLastView(share, user))) throw notFound();
     }
     messages = (await shares.getSnapshot(shareId))?.messages || [];

@@ -4,7 +4,7 @@
 import configStore from '../../services/config/ConfigStore.js';
 import configCache from '../../configCache.js';
 import { adminAuth } from '../../middleware/adminAuth.js';
-import { isContentAdmin } from '../../utils/authorization.js';
+import { isContentAdmin, isGovernance } from '../../utils/authorization.js';
 import { isRoutingReviewer } from '../../services/routing/reviewers.js';
 import { equalsIgnoreCase, hashPasswordWithUserId } from '../../utils/userManager.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -16,6 +16,11 @@ import { userLogFields } from '../../telemetry/identity.js';
 import { assertUserChangeKeepsAdmin } from '../../utils/adminGuards.js';
 import { withAdminInvariantLock } from '../../utils/adminInvariantLock.js';
 import { logAudit } from '../../services/AuditLogService.js';
+import {
+  assertGovernanceMembershipUnchanged,
+  assertMayChangeSignIn,
+  auditGovernanceMembers
+} from '../../utils/governanceGuards.js';
 import { startUserCleanup } from '../../services/userDeletion.js';
 import { deleteLoginTokens } from '../../services/integrations/iFinderTokenProvider.js';
 import { clearFailedLogins, lockoutKey } from '../../utils/loginLockout.js';
@@ -181,9 +186,11 @@ export default function registerAdminAuthRoutes(app) {
     // Check if admin auth is required considering current user authentication
     // req.user is populated by the global auth middleware (proxyAuth, localAuth)
     // Accept both full admins and content admins for admin panel entry
-    // and reviewers of approval requests of model routing (#4515).
+    // and reviewers of approval requests of model routing (#4515), and members
+    // of the governance group, who open the Governance page.
     const authRequired =
       !isContentAdmin(req.user) &&
+      !isGovernance(req.user) &&
       !isRoutingReviewer(req.user, configCache.getModelRouting?.() || null);
 
     res.json({
@@ -434,6 +441,8 @@ export default function registerAdminAuthRoutes(app) {
       updatedAt: now
     };
 
+    assertGovernanceMembershipUnchanged(null, newUser);
+
     // Only add password hash for local auth users. Hashed before the lock: the
     // hash is slow and must not hold up every other writer of users.json.
     if (isLocalAuth && password) {
@@ -584,6 +593,7 @@ export default function registerAdminAuthRoutes(app) {
     // Read, change and write run under the file lock; see the create route.
     let user;
     let deactivated = false;
+    let userBefore;
     await withAdminInvariantLock(() =>
       configStore.updateJson(USERS_FILE, async usersData => {
         if (!usersData) {
@@ -597,6 +607,7 @@ export default function registerAdminAuthRoutes(app) {
 
         const usersBefore = structuredClone(usersData);
         const target = usersData.users[userId];
+        userBefore = usersBefore.users[userId];
         deactivated = active === false && target.active !== false;
 
         // Update fields
@@ -604,12 +615,14 @@ export default function registerAdminAuthRoutes(app) {
         if (name !== undefined) target.name = name;
         if (internalGroups !== undefined)
           target.internalGroups = Array.isArray(internalGroups) ? internalGroups : [];
+        assertGovernanceMembershipUnchanged(userBefore, target);
         if (active !== undefined) target.active = active;
         if (limits) {
           if (limits.value) target.usageLimits = limits.value;
           else delete target.usageLimits;
         }
         if (newPasswordHash) target.passwordHash = newPasswordHash;
+        assertMayChangeSignIn(req.user, userId, userBefore, target);
 
         // On the body held under the lock, so two admins demoting the last two
         // administrators at once cannot both succeed: 409 SELF_LOCKOUT for
@@ -718,6 +731,7 @@ export default function registerAdminAuthRoutes(app) {
 
     // Read, change and write run under the file lock; see the create route.
     let username;
+    let deleted;
     await withAdminInvariantLock(() =>
       configStore.updateJson(USERS_FILE, async usersData => {
         if (!usersData) {
@@ -731,6 +745,7 @@ export default function registerAdminAuthRoutes(app) {
 
         username = usersData.users[userId].username;
         const usersBefore = structuredClone(usersData);
+        deleted = usersBefore.users[userId];
 
         // Remove user
         delete usersData.users[userId];
@@ -759,6 +774,7 @@ export default function registerAdminAuthRoutes(app) {
       resourceId: userId,
       summary: `Deleted user "${username}"`
     });
+    auditGovernanceMembers(req, { [userId]: deleted }, {}, 'User deleted');
 
     // The record is gone, which is what ended the user's access. What acts
     // as them and what they made (USER_CLEANUP_STEPS in services/userDeletion.js)

@@ -233,7 +233,10 @@ describe('implicit rows', () => {
     const body = await view(FULL_ADMIN);
 
     expect(body.scope).toBe('all');
-    expect(body.groups.map(group => group.id)).toEqual(Object.keys(SHIPPED_GROUPS.groups));
+    // Every group but Governance, which grants no content and has a page of its own.
+    expect(body.groups.map(group => group.id)).toEqual(
+      Object.keys(SHIPPED_GROUPS.groups).filter(id => id !== 'chat-governance')
+    );
     const row = id => body.groups.find(group => group.id === id);
     expect(row('authenticated').implicit).toBe(true);
     expect(row('anonymous').implicit).toBe(true);

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { validatePasswordConfirmation, isFieldRequired } from '../../../utils/schemaValidation';
@@ -16,6 +17,7 @@ import useAdminFormErrors from '../hooks/useAdminFormErrors';
 import AdminFormErrorFrame from './AdminFormErrorFrame';
 import GroupMultiSelect from './GroupMultiSelect';
 import { CHECKBOX_CLASS, INPUT_CLASS } from './formStyles';
+import { GOVERNANCE_GROUP_ID, isGovernanceMember } from '../../../../../shared/governance.js';
 
 /** The user fields with texts of their own, by schema rule (`fieldErrors.js`). */
 const USER_FIELD_RULES = Object.freeze({
@@ -115,8 +117,14 @@ function UserFormEditor({
     onChange(updatedUser);
   };
 
+  // The Governance membership is shown, not changed here: it goes back as it came.
+  const governanceMember = isGovernanceMember(user);
   const handleGroupsChange = groupsArray => {
-    handleInputChange('internalGroups', groupsArray);
+    const chosen = groupsArray.filter(id => id !== GOVERNANCE_GROUP_ID);
+    handleInputChange(
+      'internalGroups',
+      governanceMember ? [...chosen, GOVERNANCE_GROUP_ID] : chosen
+    );
   };
 
   if (!user) {
@@ -466,7 +474,7 @@ function UserFormEditor({
             <GroupMultiSelect
               id="user-internal-groups"
               label={t('admin.users.groups', 'Groups')}
-              value={user.internalGroups || []}
+              value={(user.internalGroups || []).filter(id => id !== GOVERNANCE_GROUP_ID)}
               onChange={handleGroupsChange}
               availableGroups={availableGroups}
               placeholder={t('admin.users.groupsPlaceholder', 'Search groups or type a name…')}
@@ -476,6 +484,17 @@ function UserFormEditor({
                 'Search and select defined groups, or type a name and press Enter to add an external group mapping. Users inherit permissions from all assigned groups.'
               )}
             />
+            {governanceMember && (
+              <p
+                className="mt-3 text-sm text-admin-fg dark:text-admin-fg-dark"
+                data-testid="user-governance-member"
+              >
+                {t('admin.governance.userIsMember')}{' '}
+                <Link to="/admin/governance" className="text-link underline font-medium">
+                  {t('admin.governance.open')}
+                </Link>
+              </p>
+            )}
           </div>
         </div>
       </div>

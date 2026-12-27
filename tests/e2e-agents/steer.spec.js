@@ -13,7 +13,8 @@ import {
   signedIn,
   signInPage,
   stub,
-  transcript
+  transcript,
+  withGovernance
 } from './helpers.mjs';
 import { ADMIN, OTHER, TOOLS_APP, USER } from '../config/agents-scenario.mjs';
 
@@ -462,7 +463,7 @@ test.describe('A message while iHub is working', () => {
   );
 
   test(
-    'only the chat’s owner sends into the run; an admin who reads the chat is offered nothing',
+    'only the chat’s owner sends into the run; an admin with the governance role reads it and is offered nothing',
     { tag: '@gate' },
     async ({ page }) => {
       await signInPage(page, USER);
@@ -488,11 +489,16 @@ test.describe('A message while iHub is working', () => {
         expect(refused.status(), who).toBe(403);
         expect((await refused.json()).code, who).toBe('RUN_STEER_FORBIDDEN');
       }
-      // The admin reads the chat, and is told not to send into it.
+      // An admin alone does not read the chat. In the governance group they do, and are
+      // told not to send into it.
       const admin = await signedIn(ADMIN);
-      const adminRead = await admin.get(`/api/chats/${chatId}`);
-      expect(adminRead.status()).toBe(200);
-      expect((await adminRead.json()).maySteer).toBe(false);
+      expect((await admin.get(`/api/chats/${chatId}`)).status()).toBe(404);
+      await withGovernance(admin, ADMIN.id, async () => {
+        const adminRead = await admin.get(`/api/chats/${chatId}`);
+        expect(adminRead.status()).toBe(200);
+        expect((await adminRead.json()).maySteer).toBe(false);
+      });
+      expect((await admin.get(`/api/chats/${chatId}`)).status()).toBe(404);
       // The owner's page is not stopped by any of it.
       expect((await stub.stats()).hanging).toContain(key);
       await expect(visible(page.getByRole('button', { name: 'Stop answer' }))).toBeVisible();

@@ -12,6 +12,7 @@ import {
   isAnonymousAccessAllowed
 } from '../../utils/authorization.js';
 import { buildServerPath } from '../../utils/basePath.js';
+import { assertGovernanceGroupUnchanged } from '../../utils/governanceGuards.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { assertValidId, isValidId } from '../../utils/pathSecurity.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
@@ -799,6 +800,7 @@ export default function registerAdminItemAccessRoutes(app) {
         const next = { ...groupsData, groups: plan.updatedGroups };
         // Like every groups.json writer: never store a body that does not resolve.
         assertGroupsResolvable(next, groupsBefore);
+        assertGovernanceGroupUnchanged(groupsBefore, next);
         next.metadata = { ...groupsData.metadata, lastModified: new Date().toISOString() };
         return next;
       });

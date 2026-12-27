@@ -101,7 +101,9 @@ describe('admin editor JSON schemas', () => {
     );
     const seeded = [
       ...[...authorization.matchAll(/^\s{4}(\w+): new Set\(\),?$/gm)].map(match => match[1]),
-      ...[...authorization.matchAll(/^\s{4}(\w+): false,?$/gm)].map(match => match[1])
+      ...[...authorization.matchAll(/^\s{4}(\w+): false,?$/gm)].map(match => match[1]),
+      // Bound to one group and never merged from others (`governance`).
+      ...[...authorization.matchAll(/^\s+(\w+): groupId === /gm)].map(match => match[1])
     ];
 
     expect(seeded.length).toBeGreaterThan(0);

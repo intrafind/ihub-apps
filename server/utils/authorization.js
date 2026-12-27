@@ -10,6 +10,7 @@ import { userLogFields } from '../telemetry/identity.js';
 import configCache from '../configCache.js';
 import { hasIdCaseInsensitive } from './resourceLookup.js';
 import { effectiveDefaultModelId } from './resourceDependants.js';
+import { GOVERNANCE_GROUP_ID } from '../../shared/governance.js';
 import { DEFAULT_MODEL_TOKEN, resolveModelPermissionList } from '../../shared/modelPermissions.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -252,7 +253,10 @@ export function resolveGroupInheritance(groupsConfig) {
           userWorkflowTriggers: mergedPermissions.userWorkflowTriggers,
           agents: mergedPermissions.agents,
           publishAgents: mergedPermissions.publishAgents,
-          agentSharing: mergedPermissions.agentSharing
+          agentSharing: mergedPermissions.agentSharing,
+          // Reading other people's chats: only the governance group itself has it, and
+          // nobody inherits it (see isGovernance).
+          governance: groupId === GOVERNANCE_GROUP_ID && ownPerms.governance === true
         }
       };
 
@@ -802,6 +806,33 @@ export function isContentAdmin(user) {
 }
 
 /**
+ * Whether the request principal may read other people's chats and runs.
+ *
+ * The one rule for it. Admin rights do not include it: an administrator holds it
+ * only as a member of the governance group, and only a membership an admin gave
+ * to this one person counts (`manualGroups`, taken from the user's record on every
+ * request). A group from the identity provider, a default group or an inherited
+ * group never leads here. Like admin rights, it is never held by the anonymous
+ * principal, an OAuth client, a delegated token (personal API keys included) or
+ * an agent. Decided in {@link enhanceUserWithPermissions}.
+ *
+ * @param {Object} [user] - Request user
+ * @returns {boolean}
+ */
+export function isGovernance(user) {
+  return user?.isGovernance === true;
+}
+
+/** Whether the principal's own, hand-assigned groups include the governance group. */
+function holdsGovernance(user) {
+  return (
+    Array.isArray(user.manualGroups) &&
+    user.manualGroups.includes(GOVERNANCE_GROUP_ID) &&
+    loadGroupsConfiguration().groups?.[GOVERNANCE_GROUP_ID]?.permissions?.governance === true
+  );
+}
+
+/**
  * Check if user has admin access
  * @param {string[]} userGroups - User's internal group names
  * @returns {boolean} True if user has admin access
@@ -991,6 +1022,7 @@ export function enhanceUserWithPermissions(user, authConfig, platform) {
     mayAdminister && (hasAdminAccess(user.groups) || user.permissions.adminAccess)
   );
   user.isContentAdmin = user.isAdmin || (mayAdminister && user.permissions.contentAdmin === true);
+  user.isGovernance = mayAdminister && holdsGovernance(user);
 
   // The anonymous principal's permission flags agree with its flags above.
   if (user.id === ANONYMOUS_PRINCIPAL_ID) {

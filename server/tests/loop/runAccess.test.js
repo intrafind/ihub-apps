@@ -28,6 +28,7 @@ const CANCEL = { intent: 'cancel' };
 
 const alice = { id: 'alice', groups: ['users'] };
 const bob = { id: 'bob', groups: ['users'] };
+const governance = { id: 'gwen', isGovernance: true, groups: ['users'] };
 const admin = { id: 'root', isAdmin: true, isContentAdmin: true, groups: ['admins'] };
 
 const interactionFor = (runId, source = {}) => ({
@@ -45,7 +46,7 @@ function guestWith(guestId) {
   return user;
 }
 
-test('a user run: the recorded principal reads, answers and cancels; an admin reads and cancels', async () => {
+test('a user run: the recorded principal reads, answers and cancels; an admin cancels, the governance group reads', async () => {
   const { runId, principal } = await runLog.startRun({
     runId: 'run-access-owned',
     kind: 'chat',
@@ -58,7 +59,14 @@ test('a user run: the recorded principal reads, answers and cancels; an admin re
     assert.equal(await authorizeInteraction(owned, bob, intent), false, `other ${intent.intent}`);
     assert.equal(await authorizeInteraction(owned, null, intent), false, `anon ${intent.intent}`);
   }
-  assert.equal(await authorizeInteraction(owned, admin, READ), true, 'an admin reads');
+  assert.equal(await authorizeInteraction(owned, admin, READ), false, 'an admin does not read');
+  assert.equal(
+    await authorizeInteraction(owned, governance, READ),
+    true,
+    'the governance group reads'
+  );
+  assert.equal(await authorizeInteraction(owned, governance, ANSWER), false, 'and does not answer');
+  assert.equal(await authorizeInteraction(owned, governance, CANCEL), false, 'or cancel');
   assert.equal(await authorizeInteraction(owned, admin, CANCEL), true, 'an admin cancels');
   assert.equal(
     await authorizeInteraction(owned, admin, ANSWER),
@@ -71,7 +79,8 @@ test('a user run: the recorded principal reads, answers and cancels; an admin re
   assert.equal(await authorizeInteraction(fromLedger, alice, ANSWER), true);
   assert.equal(await authorizeInteraction(fromLedger, bob, ANSWER), false);
   assert.equal(await authorizeInteraction(fromLedger, admin, ANSWER), false);
-  assert.equal(await authorizeInteraction(fromLedger, admin, READ), true);
+  assert.equal(await authorizeInteraction(fromLedger, admin, READ), false);
+  assert.equal(await authorizeInteraction(fromLedger, governance, READ), true);
 
   // Unknown run, no principal: denied. Nothing to decide on: denied.
   assert.equal(

@@ -34,6 +34,8 @@ import {
 const ALICE = { id: 'alice', groups: ['users'] };
 const BOB = { id: 'bob', groups: ['users'] };
 const ADMIN = { id: 'root', isAdmin: true, isContentAdmin: true, groups: ['admins'] };
+/** A member of the governance group, no administrator. */
+const GOVERNANCE = { id: 'gwen', groups: ['users'], isGovernance: true };
 /** Every check names its intent; these cases are about who may read. */
 const READ = { intent: 'read' };
 
@@ -88,9 +90,10 @@ describe('runAccess: the runs namespace decides', () => {
       ok: false,
       status: 403
     });
-    const admin = await authorizeLedgerRun('chat-from-worker-2', ADMIN, READ);
-    assert.equal(admin.ok, true);
-    assert.equal(admin.viaAdmin, true, 'and the decision says that it rests on admin rights');
+    assert.equal((await authorizeLedgerRun('chat-from-worker-2', ADMIN, READ)).ok, false);
+    const reader = await authorizeLedgerRun('chat-from-worker-2', GOVERNANCE, READ);
+    assert.equal(reader.ok, true);
+    assert.equal(reader.viaGovernance, true, 'and the decision says that it rests on the role');
   });
 
   it('resolves a caller in the identity mode the run was recorded in', async () => {
@@ -224,6 +227,26 @@ describe('runAccess: the runs namespace decides', () => {
         `an admin does not ${intent} a run they did not trigger`
       );
     }
+  });
+
+  it('lets an admin read a run of no person, and no run of a person', async () => {
+    await recordOnAnotherWorker({
+      runId: 'wf-exec-read-by-trigger',
+      kind: 'workflow',
+      ownerId: 'system',
+      refs: { executionId: 'wf-exec-read-by-trigger' }
+    });
+    await recordOnAnotherWorker({
+      runId: 'wf-exec-read-of-alice',
+      kind: 'workflow',
+      ownerId: 'alice',
+      refs: { executionId: 'wf-exec-read-of-alice' }
+    });
+    const access = await authorizeRun('wf-exec-read-by-trigger', ADMIN, READ);
+    assert.equal(access.ok, true, 'nobody else could look after it');
+    assert.equal(access.viaAdmin, true);
+    assert.equal((await authorizeRun('wf-exec-read-of-alice', ADMIN, READ)).ok, false);
+    assert.equal((await authorizeRun('wf-exec-read-of-alice', GOVERNANCE, READ)).ok, true);
   });
 
   it('lets an admin answer for a run of no person, and for no run of a person', async () => {

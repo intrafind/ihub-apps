@@ -17,9 +17,10 @@ import { useSidebar } from '../contexts/SidebarContext';
 import {
   contentAdminNavSections,
   getAdminNavSections,
+  withGovernanceNav,
   withRoutingReviewsNav
 } from './AdminSidebarNavData';
-import { isContentAdminOnly, isFullAdmin, isRoutingReviewerOnly } from '../utils/adminAccess';
+import { isContentAdminOnly, isFullAdmin, isSinglePagesOnly } from '../utils/adminAccess';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import { useAuth } from '../../../shared/contexts/AuthContext';
@@ -242,8 +243,8 @@ export default function AdminSidebar({ onMobileToggle }) {
   const showAdminPage = key => adminPages[key] !== false;
 
   const contentAdminOnly = isContentAdminOnly(user);
-  // A reviewer of approval requests with no other admin rights (#4515).
-  const reviewerOnly = isRoutingReviewerOnly(user);
+  // A reviewer of approval requests (#4515) or a member of Governance with no other admin rights.
+  const singlePagesOnly = isSinglePagesOnly(user);
 
   // Open integration requests (#2926); only full admins can read the queue.
   const openIntegrationRequests = useIntegrationRequestCount(Boolean(user) && isFullAdmin(user));
@@ -258,12 +259,12 @@ export default function AdminSidebar({ onMobileToggle }) {
     }
   });
 
-  // Filter sections for content-admin-only users
-  if (reviewerOnly) {
-    sections = withRoutingReviewsNav([], t);
-  } else if (contentAdminOnly) {
-    sections = contentAdminNavSections(sections);
+  // Without full admin rights: the content pages of a content admin, and the pages of a right.
+  if (singlePagesOnly || contentAdminOnly) {
+    const all = sections;
+    sections = contentAdminOnly ? contentAdminNavSections(all) : [];
     if (user?.isRoutingReviewer) sections = withRoutingReviewsNav(sections, t);
+    if (user?.isGovernance) sections = withGovernanceNav(sections, all);
   }
 
   // Trap focus in mobile drawer and close on Escape
@@ -368,8 +369,8 @@ export default function AdminSidebar({ onMobileToggle }) {
         )}
       </div>
 
-      {/* Search stub */}
-      {!isCollapsed && (
+      {/* Search stub; someone with single pages only has no search */}
+      {!isCollapsed && !singlePagesOnly && (
         <div className="px-3 py-2 border-b border-gray-200 dark:border-gray-700">
           {/* Named by its visible text, shortcut included (WCAG 2.5.3). */}
           <button
@@ -451,18 +452,20 @@ export default function AdminSidebar({ onMobileToggle }) {
             </Link>
           </div>
           {/* Search stub (always expanded in mobile) */}
-          <div className="px-3 py-2 border-b border-gray-200 dark:border-gray-700">
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new Event('admin:open-palette'))}
-              className="flex items-center w-full gap-2 px-3 py-1.5 text-sm text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-md"
-            >
-              <MagnifyingGlassIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="text-xs">
-                {t('admin.sidebar.searchPlaceholder', 'Search admin... Cmd+K')}
-              </span>
-            </button>
-          </div>
+          {!singlePagesOnly && (
+            <div className="px-3 py-2 border-b border-gray-200 dark:border-gray-700">
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new Event('admin:open-palette'))}
+                className="flex items-center w-full gap-2 px-3 py-1.5 text-sm text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-md"
+              >
+                <MagnifyingGlassIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="text-xs">
+                  {t('admin.sidebar.searchPlaceholder', 'Search admin... Cmd+K')}
+                </span>
+              </button>
+            </div>
+          )}
           <SidebarContent sections={sections} />
         </nav>
       </aside>

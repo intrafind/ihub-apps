@@ -62,7 +62,7 @@ describe('backup routes errors', () => {
 
   it('answers a failed export with JSON, without the ZIP headers', async () => {
     const res = responseDouble();
-    const req = { headers: {}, user: { id: 'admin' } };
+    const req = { headers: {}, user: { id: 'admin', isGovernance: true } };
     // `pipe` of the archive needs a writable; the double has none, so the export fails
     // inside its try block, before any byte is sent.
     let forwarded;

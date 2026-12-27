@@ -19,9 +19,16 @@ const registry = {
   remove: async id => executions.delete(id),
   getByUser: async () =>
     Array.from({ length: 5 }, (_, i) => ({ id: `e${i}`, status: 'completed', userId: 'ada' })),
+  setArchived: async (id, archived) => {
+    executions.set(id, { ...executions.get(id), archived, updatedAt: '2026-12-26' });
+    return executions.get(id);
+  },
   list: async ({ limit, offset }) => ({
     executions: Array.from({ length: Math.max(Math.min(limit, 7 - offset), 0) }, (_, i) => ({
-      id: `x${offset + i}`
+      id: `x${offset + i}`,
+      userId: offset + i === 0 ? 'system' : 'grace',
+      inputPreview: { question: 'private' },
+      pendingCheckpoint: { message: 'private' }
     })),
     total: 7,
     stats: { total: 7 }
@@ -159,6 +166,20 @@ describe('workflow execution routes', () => {
     engine.deleteExecution.mockResolvedValue();
     await request(app).delete('/api/workflows/executions/run1').expect(204);
     expect(executions.has('run1')).toBe(false);
+  });
+
+  it('lets an admin archive the run of somebody else without showing what it holds', async () => {
+    executions.set('run1', {
+      executionId: 'run1',
+      userId: 'grace',
+      inputPreview: { question: 'private' }
+    });
+    const res = await request(app)
+      .patch('/api/workflows/executions/run1')
+      .set('x-test-admin', '1')
+      .send({ archived: true })
+      .expect(200);
+    expect(res.body).toEqual({ executionId: 'run1', archived: true, updatedAt: '2026-12-26' });
   });
 
   it('answers a cancel the engine cannot find with NOT_FOUND and hides other failures', async () => {
@@ -308,6 +329,14 @@ describe('workflow webhook route', () => {
     expect(first.body.items).toHaveLength(5);
     expect(first.body).toMatchObject({ total: 7, stats: { total: 7 } });
     expect(first.body.executions).toBeUndefined();
+    // What a person entered stays out; a run of no person keeps it.
+    expect(first.body.items.map(e => 'inputPreview' in e || 'pendingCheckpoint' in e)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false
+    ]);
     const second = await request(app)
       .get('/api/admin/workflows/executions')
       .query({ status: 'all', limit: 5, cursor: first.body.nextCursor })

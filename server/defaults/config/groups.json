@@ -179,6 +179,21 @@
         "integrations": ["*"]
       },
       "mappings": []
+    },
+    "chat-governance": {
+      "id": "chat-governance",
+      "name": "Governance",
+      "description": "May read other people's chats. Add single people only.",
+      "permissions": {
+        "apps": [],
+        "prompts": [],
+        "models": [],
+        "skills": [],
+        "integrations": [],
+        "adminAccess": false,
+        "governance": true
+      },
+      "mappings": []
     }
   },
   "metadata": {

@@ -4,6 +4,7 @@
 import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
 import { STEP_INTRO, STEP_TITLE } from './connectStyles';
+import { assignableGroups } from '../../utils/assignableGroups';
 
 /**
  * Step 6, who can use the models: everyone who signs in (the `authenticated`
@@ -21,7 +22,7 @@ import { STEP_INTRO, STEP_TITLE } from './connectStyles';
  */
 function AccessStep({ groupsFile, wildcardGroups, defaultTokenGroups = [], access, onChange }) {
   const { t, i18n } = useTranslation();
-  const groups = Object.entries(groupsFile?.groups || {});
+  const groups = Object.entries(assignableGroups(groupsFile?.groups));
   const groupName = (id, group) => getLocalizedContent(group?.name, i18n.language) || id;
   const namesOf = ids => ids.map(id => groupName(id, groupsFile?.groups?.[id])).join(', ');
   const wildcardNames = namesOf(wildcardGroups);
