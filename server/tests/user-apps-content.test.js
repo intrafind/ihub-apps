@@ -794,11 +794,21 @@ describe('the copied defaults equal those of newAppDefaults()', () => {
     assert.deepEqual(base.features, { projects: false, userProjects: false });
   });
 
-  it('the upload object for "on" has the sizes and formats of the defaults, switched on', () => {
+  it('the upload object for "on" has the sizes and formats of the defaults, plus .xlsx and .pptx', () => {
     const on = structuredClone(defaults.upload);
     on.enabled = true;
     on.imageUpload.enabled = true;
     on.fileUpload.enabled = true;
+    // Its skills work with these files, and nobody can edit the list of a personal app.
+    const office = 'application/vnd.openxmlformats-officedocument.';
+    const formats = on.fileUpload.supportedFormats;
+    const word = formats.indexOf(`${office}wordprocessingml.document`);
+    formats.splice(
+      word + 1,
+      0,
+      `${office}spreadsheetml.sheet`,
+      `${office}presentationml.presentation`
+    );
     assert.deepEqual(PERSONAL_UPLOAD_ON, on);
     assert.deepEqual(PERSONAL_UPLOAD_OFF, { enabled: false });
   });

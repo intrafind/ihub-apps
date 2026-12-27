@@ -11,6 +11,7 @@ import IntegrationsConfigSection from './app-form/IntegrationsConfigSection';
 import SkillsConfigSection from './app-form/SkillsConfigSection';
 import WorkflowsConfigSection from './app-form/WorkflowsConfigSection';
 import IframeConfigSection from './app-form/IframeConfigSection';
+import TranslationConfigSection from './app-form/TranslationConfigSection';
 import RedirectConfigSection from './app-form/RedirectConfigSection';
 import Icon from '../../../shared/components/Icon';
 import UploadConfigSection from './app-form/UploadConfigSection';
@@ -298,6 +299,13 @@ function AppForm({
             )}
             {app.type === 'redirect' && (
               <RedirectConfigSection app={app} onChange={handleInputChange} t={t} />
+            )}
+            {app.type === 'translation' && (
+              <TranslationConfigSection
+                app={app}
+                availableModels={availableModels}
+                onChange={handleInputChange}
+              />
             )}
           </EditorGroup>
 
