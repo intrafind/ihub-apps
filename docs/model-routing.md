@@ -243,7 +243,7 @@ The ways out of a block, as the dialog offers them:
 - **Answer with an approved model**: one click sends the message to a cleared model the user may
   use and selects it in the picker.
 - **Mask and edit**: when the level comes only from values in the new message (an IBAN, an e-mail
-  address), the message goes back into the message field with placeholders such as `[IBAN_1]`.
+  address), the message goes back into the message field with placeholders such as `<pii type='iban' id='1'/>`.
   The user checks it and sends it again.
 - **Send anyway**: members of an `override.groups` group are experts and may send to the picked
   model, with a reason when `reasonRequired` is on. It holds for the rest of the chat with that

@@ -128,7 +128,7 @@ describe('composer guardrail helpers', () => {
     const [result] = checkComposerText(text, [bankDetails()]);
     expect(result.kinds).toEqual({ iban: 2, email: 2 });
     expect(maskText(text, result.findings)).toBe(
-      'Pay [IBAN_1] or [IBAN_2], mail [EMAIL_1], then [EMAIL_1] again.'
+      "Pay <pii type='iban' id='1'/> or <pii type='iban' id='2'/>, mail <pii type='email' id='1'/>, then <pii type='email' id='1'/> again."
     );
   });
 
@@ -138,13 +138,13 @@ describe('composer guardrail helpers', () => {
         { kind: 'word', start: 0, end: 4 },
         { kind: 'word', start: 2, end: 6 }
       ])
-    ).toBe('[TERM_1]');
+    ).toBe("<pii type='term' id='1'/>");
     expect(
       maskText('x abcdef y', [
         { kind: 'email', start: 2, end: 5 },
         { kind: 'word', start: 4, end: 8 }
       ])
-    ).toBe('x [TERM_1] y');
+    ).toBe("x <pii type='term' id='1'/> y");
   });
 
   test('Send masked is not offered when the browser found more than it can list', () => {
@@ -265,7 +265,9 @@ test('Send masked sends placeholders and reports kinds only', async () => {
   await findingsShown();
   send();
   fireEvent.click(await screen.findByTestId('guardrail-send-masked'));
-  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('Pay [IBAN_1] please'));
+  await waitFor(() =>
+    expect(onSubmit).toHaveBeenCalledWith("Pay <pii type='iban' id='1'/> please")
+  );
   expect(mockReports).toEqual([
     {
       guardrailId: 'bank-details',
@@ -287,23 +289,29 @@ test('Send masked in a chat keeps the values in this tab, so the answer shows th
   await findingsShown();
   send();
   fireEvent.click(await screen.findByTestId('guardrail-send-masked'));
-  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('Pay [IBAN_1] please'));
+  await waitFor(() =>
+    expect(onSubmit).toHaveBeenCalledWith("Pay <pii type='iban' id='1'/> please")
+  );
   unmount();
   // The next message of the chat numbers on, and the same value keeps its placeholder.
   renderComposer({ onSubmit, chatId: 'chat-1', initial: `${OTHER} and ${IBAN}` });
   await findingsShown();
   send();
   fireEvent.click(await screen.findByTestId('guardrail-send-masked'));
-  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('[IBAN_2] and [IBAN_1]'));
-  expect(restoreForChat('Paid [IBAN_1]; [IBAN 2] next.', 'chat-1')).toBe(
-    `Paid ${IBAN}; ${OTHER} next.`
+  await waitFor(() =>
+    expect(onSubmit).toHaveBeenCalledWith("<pii type='iban' id='2'/> and <pii type='iban' id='1'/>")
   );
+  expect(
+    restoreForChat('Paid <pii type=\'iban\' id=\'1\'/>; <pii type="IBAN" id="2" /> next.', 'chat-1')
+  ).toBe(`Paid ${IBAN}; ${OTHER} next.`);
   // Another chat knows none of them; the server never got them.
-  expect(restoreForChat('Paid [IBAN_1]', 'chat-2')).toBe('Paid [IBAN_1]');
+  expect(restoreForChat("Paid <pii type='iban' id='1'/>", 'chat-2')).toBe(
+    "Paid <pii type='iban' id='1'/>"
+  );
   expect(JSON.stringify(onSubmit.mock.calls)).not.toContain('3704');
   // A reload of the tab reads them back.
   resetBrowserMasks();
-  expect(restoreForChat('[IBAN_1]', 'chat-1')).toBe(IBAN);
+  expect(restoreForChat("<pii type='iban' id='1'/>", 'chat-1')).toBe(IBAN);
 });
 
 test('Edit keeps the text and sends nothing', async () => {
@@ -439,7 +447,11 @@ describe('with the entity model in the browser (#4437)', () => {
     expect(screen.getByTestId('composer-guardrail-findings')).toHaveTextContent('1 iban');
     send();
     fireEvent.click(await screen.findByTestId('guardrail-send-masked'));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('Pay [NAME_1] at [IBAN_1]'));
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        "Pay <pii type='name' id='1'/> at <pii type='iban' id='1'/>"
+      )
+    );
     expect(mockReports[0].kinds).toEqual({ iban: 1, name: 1 });
     expect(JSON.stringify(mockReports)).not.toContain('Anna');
   });
@@ -496,13 +508,15 @@ describe('with the entity model in the browser (#4437)', () => {
     await findingsShown();
     send();
     fireEvent.click(await screen.findByTestId('guardrail-send-masked'));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('Ask [NAME_1]'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("Ask <pii type='name' id='1'/>"));
     unmount();
     mockFindEntities.mockResolvedValue({ found: [], complete: true });
     renderComposer({ chatId: 'c1', onSubmit, initial: `And ${NAME}, not ${NAME}er` });
     await findingsShown();
     send();
     fireEvent.click(await screen.findByTestId('guardrail-send-masked'));
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(`And [NAME_1], not ${NAME}er`));
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(`And <pii type='name' id='1'/>, not ${NAME}er`)
+    );
   });
 });

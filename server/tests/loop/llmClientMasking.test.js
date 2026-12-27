@@ -49,7 +49,8 @@ function setup({ overrides = {}, events: sse } = {}) {
       append: (runId, type, data) => ledger.push({ runId, type, data }),
       getRunMeta: () => null
     },
-    transport: async () => sseResponse(sse || openaiText(['Ich schreibe an [EMAIL', '_1].']))
+    transport: async () =>
+      sseResponse(sse || openaiText(["Ich schreibe an <pii type='em", "ail' id='1'/>."]))
   });
   return { client, calls, ledger, recorded };
 }
@@ -69,7 +70,9 @@ test('the provider gets placeholders and the person the values', async () => {
     await client.execute({ modelId: 'oa', messages, telemetry: { runId: 'r1', step: 3 } })
   );
   const body = sent(calls);
-  assert.ok(body.includes('[EMAIL_1]') && body.includes('[IBAN_1]'));
+  assert.ok(
+    body.includes("<pii type='email' id='1'/>") && body.includes("<pii type='iban' id='1'/>")
+  );
   assert.ok(!body.includes(EMAIL) && !body.includes('DE89'));
   assert.equal(text, `Ich schreibe an ${EMAIL}.`);
   assert.equal(result.content, `Ich schreibe an ${EMAIL}.`);
@@ -87,7 +90,7 @@ test('the provider gets placeholders and the person the values', async () => {
   const parsed = runLogEventDataSchemas[RUN_LOG_EVENTS.GUARDRAIL_NOTICE].safeParse(logged[0].data);
   assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
   assert.ok(
-    !JSON.stringify(ledger).includes('[EMAIL_1]'),
+    !JSON.stringify(ledger).includes("<pii type='email' id='1'/>"),
     'the ledger keeps what the person wrote'
   );
   assert.ok(!JSON.stringify(logged).includes(EMAIL));
@@ -109,7 +112,7 @@ test('values of an earlier turn reach the model of a later turn as placeholders'
   );
   const body = sent(calls);
   assert.ok(!body.includes(EMAIL));
-  assert.ok(body.includes('Ich schreibe an [EMAIL_1].'));
+  assert.ok(body.includes("Ich schreibe an <pii type='email' id='1'/>."));
 });
 
 test('tool arguments come back with the values', async () => {
@@ -119,8 +122,8 @@ test('tool arguments come back with the values', async () => {
   const { client } = setup({
     events: [
       delta({ index: 0, id: 'c1', type: 'function', function: { name: 'send', arguments: '' } }),
-      delta({ index: 0, function: { arguments: '{"to":"[EMA' } }),
-      delta({ index: 0, function: { arguments: 'IL_1]"}' } }),
+      delta({ index: 0, function: { arguments: '{"to":"<pii type=\\"em' } }),
+      delta({ index: 0, function: { arguments: 'ail\\" id=\\"1\\"/>"}' } }),
       { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
       '[DONE]'
     ]
@@ -137,7 +140,7 @@ test('with restore off the answer keeps the placeholders', async () => {
   const { text } = await drain(
     await client.execute({ modelId: 'oa', messages: [{ role: 'user', content: EMAIL }] })
   );
-  assert.equal(text, 'Ich schreibe an [EMAIL_1].');
+  assert.equal(text, "Ich schreibe an <pii type='email' id='1'/>.");
 });
 
 test('with restore off tools still get the values', async () => {
@@ -148,7 +151,7 @@ test('with restore off tools still get the values', async () => {
     overrides: { restore: false },
     events: [
       delta({ index: 0, id: 'c1', type: 'function', function: { name: 'send', arguments: '' } }),
-      delta({ index: 0, function: { arguments: '{"to":"[EMAIL_1]"}' } }),
+      delta({ index: 0, function: { arguments: '{"to":"<pii type=\'email\' id=\'1\'/>"}' } }),
       { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
       '[DONE]'
     ]
@@ -295,7 +298,10 @@ test('a tool call whose restored keys collide is refused', async () => {
               index: 0,
               id: 'c1',
               type: 'function',
-              function: { name: 'lookup', arguments: `{"[EMAIL_1]":1,"${EMAIL}":2}` }
+              function: {
+                name: 'lookup',
+                arguments: `{"<pii type='email' id='1'/>":1,"${EMAIL}":2}`
+              }
             }
           ]
         },

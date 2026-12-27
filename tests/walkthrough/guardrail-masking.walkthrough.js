@@ -6,7 +6,7 @@ import { defineWalkthrough } from './kit.js';
 
 /**
  * Masking (#4434, slice 1): a guardrail with the action "Mask" sends the
- * model placeholders such as [EMAIL_1] instead of the values it finds, and
+ * model placeholders such as <pii type='email' id='1'/> instead of the values it finds, and
  * the answer shows the real values again. A "Protected" chip above the answer
  * says what was masked, by kind and count.
  *
@@ -103,14 +103,14 @@ defineWalkthrough({
     const chip = page.getByTestId('guardrail-notice-masked').filter({ visible: true }).first();
     await expect(chip).toBeVisible();
     await d.click(chip.getByRole('button'));
-    await expect(chip.getByText('[EMAIL_1]')).toHaveCount(0);
+    await expect(chip.getByText('<pii', { exact: false })).toHaveCount(0);
     await d.point(chip);
     await d.pause();
     await d.shot({
       slug: '02-protected',
       title: 'Protected',
       description:
-        'The model received [EMAIL_1] and [IBAN_1] and echoed them; the answer shows the real values again. The chip above the answer says that two values were sent as placeholders, by kind, never the values.'
+        "The model received <pii type='email' id='1'/> and <pii type='iban' id='1'/> and echoed them; the answer shows the real values again. The chip above the answer says that two values were sent as placeholders, by kind, never the values."
     });
   }
 });

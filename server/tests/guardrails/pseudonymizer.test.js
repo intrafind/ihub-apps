@@ -19,6 +19,7 @@ import {
   unmaskToolCalls
 } from '../../services/guardrails/pseudonymizer.js';
 import { compileGuardrail } from '../../services/guardrails/guardrailConfig.js';
+import { formatPlaceholder as own } from '../../../shared/guardrails/placeholders.js';
 
 const EMAIL = 'anna.schmidt@example.com';
 const IBAN = 'DE89 3704 0044 0532 0130 00';
@@ -48,16 +49,19 @@ describe('maskMessages', () => {
       { role: 'user', content: 'and bob@example.org again' }
     ]);
     assert.equal(messages[0].content, `Write to ${EMAIL} only.\n\n${PLACEHOLDER_HINT}`);
-    assert.equal(messages[1].content, 'Mail [EMAIL_1] and [EMAIL_2], IBAN [IBAN_1]');
-    assert.equal(messages[2].content, 'Done for [EMAIL_1].');
-    assert.equal(messages[3].content, 'and [EMAIL_2] again');
+    assert.equal(
+      messages[1].content,
+      "Mail <pii type='email' id='1'/> and <pii type='email' id='2'/>, IBAN <pii type='iban' id='1'/>"
+    );
+    assert.equal(messages[2].content, "Done for <pii type='email' id='1'/>.");
+    assert.equal(messages[3].content, "and <pii type='email' id='2'/> again");
     assert.deepEqual(map.counts, { EMAIL: 2, IBAN: 1 });
   });
 
   it('masks the system prompt when a guardrail reads it, and adds the hint as a prompt when there is none', () => {
     const guardrail = maskGuardrail({ scope: ['systemPrompt', 'userMessage'] });
     const withSystem = mask([{ role: 'system', content: `Ask ${EMAIL}` }], [guardrail]);
-    assert.ok(withSystem.messages[0].content.startsWith('Ask [EMAIL_1]'));
+    assert.ok(withSystem.messages[0].content.startsWith("Ask <pii type='email' id='1'/>"));
     const without = mask([{ role: 'user', content: EMAIL }]);
     assert.deepEqual(without.messages[0], { role: 'system', content: PLACEHOLDER_HINT });
   });
@@ -71,9 +75,12 @@ describe('maskMessages', () => {
 
   it('skips a number the person already wrote, and never masks a placeholder', () => {
     const { messages } = mask([
-      { role: 'user', content: `[EMAIL_1] is a label, ${EMAIL} a value` }
+      { role: 'user', content: `<pii type='email' id='1'/> is a label, ${EMAIL} a value` }
     ]);
-    assert.equal(messages[1].content, '[EMAIL_1] is a label, [EMAIL_2] a value');
+    assert.equal(
+      messages[1].content,
+      "<pii type='email' id='1'/> is a label, <pii type='email' id='2'/> a value"
+    );
   });
 
   it('masks known values inside tool arguments and keeps the JSON valid', () => {
@@ -89,8 +96,8 @@ describe('maskMessages', () => {
       { role: 'tool', tool_call_id: 'c', content: `sent to ${EMAIL}` }
     ]);
     const args = JSON.parse(messages[2].tool_calls[0].function.arguments);
-    assert.equal(args.to, '"[EMAIL_1]"\n');
-    assert.equal(messages[3].content, 'sent to [EMAIL_1]');
+    assert.equal(args.to, "\"<pii type='email' id='1'/>\"\n");
+    assert.equal(messages[3].content, "sent to <pii type='email' id='1'/>");
   });
 
   it('leaves images and provider blocks as they are and counts the parts it cannot mask', () => {
@@ -100,7 +107,10 @@ describe('maskMessages', () => {
       { role: 'user', content: [{ type: 'text', text: EMAIL }, image] },
       { role: 'assistant', content: 'ok', providerContent }
     ]);
-    assert.deepEqual(messages[1].content, [{ type: 'text', text: '[EMAIL_1]' }, image]);
+    assert.deepEqual(messages[1].content, [
+      { type: 'text', text: "<pii type='email' id='1'/>" },
+      image
+    ]);
     assert.equal(messages[2].providerContent, providerContent);
     assert.equal(nonText, 1);
   });
@@ -127,7 +137,7 @@ describe('masking completely or not at all', () => {
       detectors: [custom('first', 'abcdef'), custom('second', 'defghi')]
     });
     const { messages } = mask([{ role: 'user', content: 'x abcdefghi y' }], [guardrail]);
-    assert.equal(messages.at(-1).content, 'x [FIRST_1] y');
+    assert.equal(messages.at(-1).content, "x <pii type='first' id='1'/> y");
   });
 
   it('marks the masking incomplete when there are more values than one call holds', () => {
@@ -168,7 +178,7 @@ describe('masking completely or not at all', () => {
     });
     const masked = maskMessages([{ role: 'user', content: `xx ${EMAIL}` }], [guardrail], failing);
     assert.equal(masked.map.incomplete, null);
-    assert.equal(masked.messages.at(-1).content, 'xx [EMAIL_1]');
+    assert.equal(masked.messages.at(-1).content, "xx <pii type='email' id='1'/>");
   });
 
   it('detects values in the arguments of earlier tool calls', () => {
@@ -187,7 +197,7 @@ describe('masking completely or not at all', () => {
       }
     ]);
     assert.deepEqual(JSON.parse(messages.at(-1).tool_calls[0].function.arguments), {
-      to: '[EMAIL_1]'
+      to: "<pii type='email' id='1'/>"
     });
   });
 
@@ -208,10 +218,19 @@ describe('masking completely or not at all', () => {
       detectors: [{ type: 'wordlist', label: 'acme', words: ['acme'] }]
     });
     const words = mask([{ role: 'user', content: 'acme and ACME' }], [guardrail]);
-    assert.equal(words.messages.at(-1).content, '[ACME_1] and [ACME_2]');
-    assert.equal(unmaskText('[ACME_2] [ACME_1]', words.map), 'ACME acme');
+    assert.equal(
+      words.messages.at(-1).content,
+      "<pii type='acme' id='1'/> and <pii type='acme' id='2'/>"
+    );
+    assert.equal(
+      unmaskText("<pii type='acme' id='2'/> <pii type='acme' id='1'/>", words.map),
+      'ACME acme'
+    );
     const emails = mask([{ role: 'user', content: `${EMAIL} ${EMAIL.toUpperCase()}` }]);
-    assert.equal(emails.messages.at(-1).content, '[EMAIL_1] [EMAIL_1]');
+    assert.equal(
+      emails.messages.at(-1).content,
+      "<pii type='email' id='1'/> <pii type='email' id='1'/>"
+    );
     const secretGuardrail = maskGuardrail({ detectors: [{ type: 'secrets' }] });
     const secrets = ['Sk-AbCdEfGhIjKlMnOpQr12', 'sk-abcdefghijklmnopqr12'];
     const masked = maskMessages(
@@ -230,21 +249,27 @@ describe('masking completely or not at all', () => {
 describe('masking around placeholders and in tool arguments', () => {
   it('masks the rest of a finding that reaches into a placeholder', () => {
     const guardrail = maskGuardrail({
-      detectors: [{ type: 'regex', label: 'ref', pattern: 'REF \\S+ \\d{6}' }]
+      detectors: [{ type: 'regex', label: 'ref', pattern: 'REF .+ \\d{6}' }]
     });
-    const { messages } = mask([{ role: 'user', content: 'REF [EMAIL_1] 123456 end' }], [guardrail]);
+    const { messages } = mask(
+      [{ role: 'user', content: "REF <pii type='email' id='1'/> 123456 end" }],
+      [guardrail]
+    );
     const text = messages.at(-1).content;
     assert.ok(!text.includes('123456'), text);
-    assert.ok(text.includes('[EMAIL_1]'), text);
+    assert.ok(text.includes("<pii type='email' id='1'/>"), text);
   });
 
   it('leaves a finding alone that lies wholly inside a placeholder', () => {
     const guardrail = maskGuardrail({
       detectors: [{ type: 'regex', label: 'mail', pattern: 'EMAIL' }]
     });
-    const { messages, map } = mask([{ role: 'user', content: 'see [EMAIL_1]' }], [guardrail]);
+    const { messages, map } = mask(
+      [{ role: 'user', content: "see <pii type='email' id='1'/>" }],
+      [guardrail]
+    );
     assert.equal(map.size, 0);
-    assert.equal(messages.at(-1).content, 'see [EMAIL_1]');
+    assert.equal(messages.at(-1).content, "see <pii type='email' id='1'/>");
   });
 
   it('does not give out a number a tool argument already holds', () => {
@@ -253,12 +278,16 @@ describe('masking around placeholders and in tool arguments', () => {
         role: 'assistant',
         content: '',
         tool_calls: [
-          { id: 'c', type: 'function', function: { name: 't', arguments: '{"to":"[EMAIL_1]"}' } }
+          {
+            id: 'c',
+            type: 'function',
+            function: { name: 't', arguments: '{"to":"<pii type=\'email\' id=\'1\'/>"}' }
+          }
         ]
       },
       { role: 'user', content: EMAIL }
     ]);
-    assert.equal(messages.at(-1).content, '[EMAIL_2]');
+    assert.equal(messages.at(-1).content, "<pii type='email' id='2'/>");
   });
 
   it('masks keys and numbers of tool arguments and gives the tool the number back', () => {
@@ -283,8 +312,8 @@ describe('masking around placeholders and in tool arguments', () => {
     assert.ok(!sent.includes(EMAIL), sent);
     assert.ok(!sent.includes('12345678'), sent);
     assert.deepEqual(JSON.parse(sent), {
-      '[EMAIL_1]': { role: 'admin' },
-      customer: '[CUSTOMER_ID_2]',
+      "<pii type='email' id='1'/>": { role: 'admin' },
+      customer: "<pii type='customer_id' id='2'/>",
       count: 3
     });
     const [call] = unmaskToolCalls([{ id: 'd', function: { name: 't', arguments: sent } }], map);
@@ -351,16 +380,16 @@ describe('masking around placeholders and in tool arguments', () => {
       }
     ]);
     const sent = messages.at(-1).tool_calls[0].function.arguments;
-    assert.equal(sent, '{"__proto__":{"to":"[EMAIL_1]"},"id":1}');
+    assert.equal(sent, '{"__proto__":{"to":"<pii type=\'email\' id=\'1\'/>"},"id":1}');
   });
 
   it('keeps the numbers of a restore-off answer over the next turn', () => {
     const turn2 = mask([
       { role: 'user', content: `mail ${EMAIL}` },
-      { role: 'assistant', content: 'I will write to [EMAIL_1].' },
+      { role: 'assistant', content: "I will write to <pii type='email' id='1'/>." },
       { role: 'user', content: 'Do it.' }
     ]);
-    assert.equal(turn2.messages[1].content, 'mail [EMAIL_1]');
+    assert.equal(turn2.messages[1].content, "mail <pii type='email' id='1'/>");
     assert.equal(turn2.map.byToken.get('EMAIL_1'), EMAIL);
   });
 
@@ -422,10 +451,10 @@ describe('masking around placeholders and in tool arguments', () => {
     );
     const [token] = map.scalarTokens;
     for (const written of [
-      token,
-      `[${token}]`,
-      `[${token.replace(/_(\d+)$/, ' $1')}]`,
-      `[${token.replaceAll('_', '\\_')}]`
+      own(token),
+      own(token).replaceAll("'", '"'),
+      ` ${own(token).replace('/>', ' />')} `,
+      own(token).replace(/type='([^']+)'/, (_, kind) => `type='${kind.replaceAll('_', '\\_')}'`)
     ]) {
       const [call] = unmaskToolCalls(
         [{ id: 'd', function: { name: 't', arguments: JSON.stringify({ id: written }) } }],
@@ -440,7 +469,12 @@ describe('masking around placeholders and in tool arguments', () => {
     assert.throws(
       () =>
         unmaskToolCalls(
-          [{ id: 'd', function: { name: 't', arguments: `{"[EMAIL_1]":1,"${EMAIL}":2}` } }],
+          [
+            {
+              id: 'd',
+              function: { name: 't', arguments: `{"<pii type='email' id='1'/>":1,"${EMAIL}":2}` }
+            }
+          ],
           map
         ),
       { code: 'GUARDRAIL_UNMASK_FAILED' }
@@ -498,12 +532,18 @@ describe('unmasking', () => {
 
   it('restores every written variant and leaves unknown placeholders', () => {
     const text =
-      '[EMAIL_1] [EMAIL 1] [Email_1] EMAIL_1 [EMAIL\\_1] %5BEMAIL_1%5D [IBAN_1] [PHONE_1] [EMAIL_7]';
+      `<pii type='email' id='1'/> <pii type="Email" id="1" /> <pii id='1' type='email'></pii> ` +
+      `&lt;pii type=&quot;email&quot; id=&quot;1&quot;/&gt; \\<pii type='email' id='1'/\\> ` +
+      `%3Cpii%20type%3D%27email%27%20id%3D%271%27%2F%3E <pii type=email id=1> ` +
+      `<pii type='iban' id='1'/> <pii type='phone' id='1'/> <pii type='email' id='7'/>`;
     assert.equal(
       unmaskText(text, map),
-      `${EMAIL} ${EMAIL} ${EMAIL} ${EMAIL} ${EMAIL} ${EMAIL} ${IBAN} [PHONE_1] [EMAIL_7]`
+      `${EMAIL} ${EMAIL} ${EMAIL} ${EMAIL} ${EMAIL} ${EMAIL} ${EMAIL} ${IBAN} <pii type='phone' id='1'/> <pii type='email' id='7'/>`
     );
-    assert.equal(unmaskText('MY_EMAIL_1 stays', map), 'MY_EMAIL_1 stays');
+    // The old bracket form is not a placeholder any more.
+    assert.equal(unmaskText('[EMAIL_1] and EMAIL_1 stay', map), '[EMAIL_1] and EMAIL_1 stay');
+    // A closing tag released after its placeholder was restored is dropped.
+    assert.equal(unmaskText('</pii> done', map), ' done');
   });
 
   it('restores kinds with digits and long labels, also when streamed in pieces', () => {
@@ -512,29 +552,35 @@ describe('unmasking', () => {
       detectors: [{ type: 'regex', label, pattern: 'K-\\d{4}' }]
     });
     const masked = mask([{ role: 'user', content: 'Konto K-1234' }], [guardrail]);
-    const token = masked.messages.at(-1).content.match(/\[([A-Z0-9_]+)\]/)[0];
-    assert.ok(token.length + 6 <= MAX_HOLD_BACK, token);
+    const token = masked.messages.at(-1).content.match(/<pii [^>]+\/>/)[0];
     assert.equal(unmaskText(`see ${token}`, masked.map), 'see K-1234');
     const unmasker = createUnmasker(masked.map);
-    const encoded = `%5B${token.slice(1, -1)}%5D`;
+    const encoded = encodeURIComponent(token).replaceAll("'", '%27');
     let out = '';
     for (const piece of ['x ', encoded.slice(0, 20), encoded.slice(20), ' y'])
       out += unmasker.push(piece);
     out += unmasker.flush();
     assert.equal(out, 'x K-1234 y');
-    // The longest form: URL-encoded with every underscore escaped, split before `5D`.
-    const escaped = `%5B${token.slice(1, -1).replaceAll('_', '\\_')}%5D`;
+    // The longest form: HTML entities, every underscore escaped, a closing
+    // tag after it, split before its last character.
+    const escaped =
+      token
+        .replace(/type='([^']+)'/, (_, kind) => `type='${kind.replaceAll('_', '\\_')}'`)
+        .replaceAll("'", '&quot;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;') + ' &lt;/pii&gt;';
+    assert.ok(escaped.length <= MAX_HOLD_BACK, escaped);
     const streamed = createUnmasker(masked.map);
-    let again = streamed.push(`a ${escaped.slice(0, -2)}`);
-    again += streamed.push(`${escaped.slice(-2)} b`);
+    let again = streamed.push(`a ${escaped.slice(0, -1)}`);
+    again += streamed.push(`${escaped.slice(-1)} b`);
     again += streamed.flush();
     assert.equal(again, 'a K-1234 b');
     const digits = maskGuardrail({
       detectors: [{ type: 'regex', label: 'account2', pattern: 'K-\\d{4}' }]
     });
     const second = mask([{ role: 'user', content: 'K-9999' }], [digits]);
-    assert.equal(second.messages.at(-1).content, '[ACCOUNT2_1]');
-    assert.equal(unmaskText('[ACCOUNT2_1]', second.map), 'K-9999');
+    assert.equal(second.messages.at(-1).content, "<pii type='account2' id='1'/>");
+    assert.equal(unmaskText("<pii type='account2' id='1'/>", second.map), 'K-9999');
   });
 
   it('restores placeholders split across chunks and holds back little', () => {
@@ -543,10 +589,10 @@ describe('unmasking', () => {
     let longestHeld = 0;
     let fed = '';
     for (const piece of [
-      'Write to [EM',
-      'AIL_',
-      '1] today, IBAN %5',
-      'BIBAN_1%5D. ',
+      'Write to <p',
+      "ii type='email' i",
+      "d='1'/> today, IBAN %3",
+      'Cpii%20type%3D%27iban%27%20id%3D%271%27%2F%3E. ',
       'x'.repeat(80)
     ]) {
       fed += piece;
@@ -568,7 +614,10 @@ describe('unmasking', () => {
       [
         {
           id: 'c',
-          function: { name: 'send', arguments: '{"to":"[EMAIL_1]","note":"a \\"b\\"\\n"}' }
+          function: {
+            name: 'send',
+            arguments: '{"to":"<pii type=\'email\' id=\'1\'/>","note":"a \\"b\\"\\n"}'
+          }
         }
       ],
       map
