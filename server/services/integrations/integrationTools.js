@@ -37,8 +37,12 @@ import {
   pickDefaultScope
 } from './scopes/index.js';
 
-/** The integration type of an OCR engine (see `services/ocr/textRecognition.js`). */
-const OCR_INTEGRATION_TYPE = 'ocr';
+/**
+ * Integration types iHub calls itself: an OCR engine (`services/ocr/textRecognition.js`)
+ * and a PDF conversion service (`services/pdfConversion/pdfConversion.js`). Their actions
+ * take file bytes and are no tools for a model.
+ */
+const SERVICE_INTEGRATION_TYPES = new Set(['ocr', 'pdf-conversion']);
 
 /**
  * Installed integrations as tools.
@@ -280,9 +284,7 @@ export async function discoverIntegrationTools(language = null) {
   }
   const tools = [];
   for (const resolved of resolvedAll) {
-    // An OCR engine reads uploads for iHub (`services/ocr/textRecognition.js`);
-    // its `recognize` action takes file bytes and is no tool for a model.
-    if (resolved.definition.type === OCR_INTEGRATION_TYPE) continue;
+    if (SERVICE_INTEGRATION_TYPES.has(resolved.definition.type)) continue;
     const adapter = getProtocolAdapter(resolved.definition.protocol.type);
     try {
       // An adapter over a system that already shapes tools (MCP) hands them

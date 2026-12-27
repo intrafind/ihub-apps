@@ -235,6 +235,21 @@ function iFinderSigningKeyFact(values) {
   return secretFact('signingKey', label('privateKey', 'Private key'), values.privateKeyRef);
 }
 
+/** A service iHub sends files to: its URL, and whether a credential is set. */
+const fileServiceFacts = (item, context) => [
+  fieldFact(item, 'serviceUrl', 'serviceUrl', label('serviceUrl', 'Service URL'), {
+    mono: true,
+    context
+  }),
+  hasValue(item.values?.authorizationRef)
+    ? secretFact(
+        'authorization',
+        label('authorization', 'Authorization'),
+        item.values.authorizationRef
+      )
+    : null
+];
+
 /**
  * Fact builders per definition id: `(item, context) => Array<InstallationFact|null>`.
  * Order matters: the first `limit` non-null facts are shown.
@@ -405,19 +420,8 @@ const FACTS_BY_DEFINITION = {
         )
       : null
   ],
-  'com.intrafind/ifinder-ocr': (item, context) => [
-    fieldFact(item, 'serviceUrl', 'serviceUrl', label('serviceUrl', 'Service URL'), {
-      mono: true,
-      context
-    }),
-    hasValue(item.values?.authorizationRef)
-      ? secretFact(
-          'authorization',
-          label('authorization', 'Authorization'),
-          item.values.authorizationRef
-        )
-      : null
-  ],
+  'com.intrafind/ifinder-ocr': fileServiceFacts,
+  'com.intrafind/pdf-conversion': fileServiceFacts,
   'com.intrafind/office365': (item, context) => [
     fieldFact(item, 'tenantId', 'tenantId', label('tenantId', 'Tenant ID'), {
       mono: true,
@@ -460,6 +464,24 @@ const FACTS_BY_DEFINITION = {
   'com.intrafind/jira': (item, context) => [
     fieldFact(item, 'siteUrl', 'siteUrl', label('siteUrl', 'Site URL'), { mono: true, context }),
     fieldFact(item, 'clientId', 'clientId', label('clientId', 'Client ID'), {
+      mono: true,
+      context
+    }),
+    secretFact('clientSecret', label('clientSecret', 'Client secret'), item.values?.clientSecretRef)
+  ],
+  'com.intrafind/outlook-mail': (item, context) => [
+    fieldFact(item, 'ownMailbox', 'ownMailbox', label('ownMailbox', 'Own mailbox'), {
+      fallback: true,
+      context
+    }),
+    fieldFact(
+      item,
+      'sharedMailboxes',
+      'sharedMailboxes',
+      label('sharedMailboxes', 'Shared mailboxes'),
+      { context }
+    ),
+    fieldFact(item, 'tenantId', 'tenantId', label('tenantId', 'Tenant ID'), {
       mono: true,
       context
     }),

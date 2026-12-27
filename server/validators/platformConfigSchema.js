@@ -1099,6 +1099,17 @@ export const platformConfigSchema = z
       })
       .passthrough()
       .prefault({}),
+    // Document translation (features.documentTranslation). Absent means the defaults of
+    // `services/translation/translationSettings.js`.
+    documentTranslation: z
+      .object({
+        retentionHours: z.number().int().min(1).max(8760).optional(),
+        maxJobMinutes: z.number().int().min(5).max(1440).optional(),
+        maxConcurrentJobs: z.number().int().min(1).max(100).optional(),
+        callsPerJob: z.number().int().min(1).max(16).optional()
+      })
+      .passthrough()
+      .optional(),
     // Follow-ups (#3197, features.followUps): a chat wakes itself once at a
     // later time. Absent means the defaults of `followUpSettings.js`
     // (maxPendingPerUser 20, maxDelayDays 30, minDelayMinutes 5,
