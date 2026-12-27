@@ -41,8 +41,12 @@ const isSimpleLink = node =>
   isWord(node, 'fldSimple') && /^\s*HYPERLINK\b/i.test(wordAttribute(node, 'instr') || '');
 
 function lookOf(run) {
-  const isComplex = COMPLEX_SCRIPT.test(run.textContent);
-  return childElements(firstChild(run, 'rPr'))
+  const looks = childElements(firstChild(run, 'rPr'));
+  // Any text can be marked to be shown like these scripts.
+  const isComplex =
+    COMPLEX_SCRIPT.test(run.textContent) ||
+    looks.some(({ localName }) => localName === 'cs' || localName === 'rtl');
+  return looks
     .filter(
       ({ localName }) =>
         !INVISIBLE_LOOKS.has(localName) && (isComplex || !COMPLEX_LOOKS.has(localName))
