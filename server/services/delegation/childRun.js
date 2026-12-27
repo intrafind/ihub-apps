@@ -83,6 +83,22 @@ import { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask } from './chil
 export { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask };
 export { childOutcomeOf, runningSubAgentsOf };
 
+/** The time a sub-agent keeps for writing its report: a fifth of its limit, a minute at most. */
+const REPORT_RESERVE_SHARE = 0.2;
+const REPORT_RESERVE_MAX_MS = 60_000;
+
+/**
+ * When a sub-agent with this time limit is told to stop reading and write its
+ * report (#4661), so that the limit does not cut it off without one.
+ *
+ * @param {number} limitMs - its time limit
+ * @returns {number}
+ */
+export function wrapUpAfterMs(limitMs) {
+  const reserve = Math.min(REPORT_RESERVE_MAX_MS, Math.round(limitMs * REPORT_RESERVE_SHARE));
+  return Math.max(1, limitMs - reserve);
+}
+
 const COMPONENT = 'Delegation';
 
 /** Characters a task has at least. */
@@ -812,7 +828,10 @@ async function runChild({
         budget: {
           ...(limits.maxToolRounds ? { maxToolRounds: limits.maxToolRounds } : {}),
           ...(minutesToMs(limits.maxWallClockMinutes)
-            ? { maxWallClockMs: minutesToMs(limits.maxWallClockMinutes) }
+            ? {
+                maxWallClockMs: minutesToMs(limits.maxWallClockMinutes),
+                wrapUpAfterMs: wrapUpAfterMs(minutesToMs(limits.maxWallClockMinutes))
+              }
             : {}),
           ...(allowance.maxTokens ? { maxTokensPerRun: allowance.maxTokens } : {})
         },
@@ -897,7 +916,7 @@ async function finishChild({
       'You are a sub-agent and cannot start a sub-agent of your own. Do the task yourself.'
     );
   }
-  const { state, text } = buildReport({ task, outcome });
+  const { state, text } = buildReport({ task, outcome, language: params.language });
   const reason = endReasonOf(outcome, BACKGROUND_STOP_CODES.CANCELLED);
   if (background && outcome?.stopCode === BACKGROUND_STOP_CODES.CHAT_DELETED) {
     // The parent chat is gone, and its sub-agent chats go with it: a report

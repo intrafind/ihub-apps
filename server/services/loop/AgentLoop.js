@@ -99,6 +99,7 @@ import {
   ALL_TOOLS_DEAD_NUDGE,
   tokenBudgetNudge,
   ROUND_CAP_NUDGE,
+  TIME_WRAP_UP_NUDGE,
   CONTEXT_WRAP_UP_NUDGE,
   CONTEXT_FULL_NUDGE,
   nudgeMessage
@@ -419,6 +420,19 @@ export class AgentLoop {
       ? createDeadline(wallClockMs, () => deadline.abort(wallClockError()))
       : null;
     const unregisterClock = deadlineTimer ? registerRunClock(runId, deadlineTimer) : () => {};
+    // The time to wrap up: once it has passed, the gate after the next tool
+    // round forces the final answer, so a run that would be cut off by the
+    // deadline ends with what it found. A timer like the deadline, so that a
+    // wait for a person stops it too.
+    const wrapUpMs = policies.budgets.wrapUpAfterMs || 0;
+    let wrapUpDue = false;
+    const wrapUpTimer =
+      wrapUpMs && (!wallClockMs || wrapUpMs < wallClockMs)
+        ? createDeadline(wrapUpMs, () => {
+            wrapUpDue = true;
+          })
+        : null;
+    const unregisterWrapUp = wrapUpTimer ? registerRunClock(runId, wrapUpTimer) : () => {};
     const signal = combineSignals(request.signal, deadline?.signal);
     const runBudget = request.state?.budget || { input: 0, output: 0, total: 0 };
     if (request.state) request.state.budget = runBudget;
@@ -1170,7 +1184,7 @@ export class AgentLoop {
           // the run's content is the accepted attempt alone. Only while a
           // round is left; otherwise the seam sees `canRetry: false` and the
           // answer stands as it is.
-          // The budget this answer ends on (`tokens`, `rounds`, `tools_dead`),
+          // The budget this answer ends on (`tokens`, `rounds`, `tools_dead`, `time`),
           // or null. An answer without tool calls skips the gates below, so a
           // spent token budget or the last round counts here too: no retry
           // may start another model call past either.
@@ -1456,6 +1470,15 @@ export class AgentLoop {
           });
         } else if (tokensUsedUp()) {
           closeTokenBudget(iteration);
+        } else if (wrapUpDue) {
+          forceFinish = true;
+          forceReason = 'time';
+          ctx.messages.push(nudgeMessage(TIME_WRAP_UP_NUDGE));
+          this._ledger(ledgerId, RUN_LOG_EVENTS.BUDGET_EXHAUSTED, {
+            step: iteration,
+            reason: 'time',
+            limits: { maxTokensPerRun, maxToolRounds: maxRounds }
+          });
         } else if (iteration >= maxRounds - 1) {
           forceFinish = true;
           forceReason = 'rounds';
@@ -1503,6 +1526,8 @@ export class AgentLoop {
     } finally {
       if (deadlineTimer) deadlineTimer.clear();
       unregisterClock();
+      if (wrapUpTimer) wrapUpTimer.clear();
+      unregisterWrapUp();
     }
   }
 

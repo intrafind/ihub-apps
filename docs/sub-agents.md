@@ -145,6 +145,14 @@ Every sub-agent ends with a report with four sections: **Findings**, **Evidence*
 and **Not done**. When a sub-agent fails, is stopped, or runs out of time, rounds or tokens, the
 server writes the report and says why under **Not done**.
 
+The report is written in the language of the chat. In a German chat the sections are **Ergebnisse**,
+**Belege**, **Offene Fragen** and **Nicht erledigt**.
+
+A sub-agent keeps the last part of its time for the report: a fifth of its time limit, one minute at
+most. When that part begins, it stops reading and writes down what it found, and the row says that
+it ran out of time. Only a sub-agent that is still inside one long search or model call when the
+limit passes ends without findings.
+
 - The report is stored as a Markdown file of the chat.
 - The model reads a summary of at most `maxOutputChars` characters. The summary starts with the
   findings: the task is one short line. When the report is longer than the limit, the evidence is

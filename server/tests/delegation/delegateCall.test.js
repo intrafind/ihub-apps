@@ -234,6 +234,8 @@ describe('a delegate call that starts a sub-agent', () => {
     assert.deepEqual(runService.calls[0].params.budget, {
       maxToolRounds: 7,
       maxWallClockMs: 120_000,
+      // A fifth of two minutes is kept for the report.
+      wrapUpAfterMs: 96_000,
       maxTokensPerRun: 500
     });
   });

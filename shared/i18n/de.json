@@ -14650,9 +14650,9 @@
         "text": "Reiner Text"
       },
       "delegation": {
-        "off": "Keine",
+        "off": "Aus",
         "normal": "Normal",
-        "extensive": "Umfassend"
+        "extensive": "Umfangreich"
       },
       "approversEmpty": "Die Person, für die der Workflow läuft, antwortet.",
       "insertValue": "Wert einfügen…",

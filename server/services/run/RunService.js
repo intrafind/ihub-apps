@@ -836,6 +836,7 @@ export class RunService {
             budgets: {
               maxToolRounds: budget.maxToolRounds || CHAT_MAX_TOOL_ROUNDS,
               maxWallClockMs: budget.maxWallClockMs || DEFAULT_WALL_CLOCK_MS,
+              ...(budget.wrapUpAfterMs > 0 ? { wrapUpAfterMs: budget.wrapUpAfterMs } : {}),
               ...(budget.maxTokensPerRun > 0 ? { maxTokensPerRun: budget.maxTokensPerRun } : {})
             },
             // One call at a time unless the feature allows reads side by side and

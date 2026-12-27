@@ -23,14 +23,17 @@
 
 import { createEnvelope } from '../run/events/envelope.js';
 import { frameData } from '../run/assemble/dataFrame.js';
+import {
+  REPORT_SECTIONS,
+  TASK_LABEL_PATTERN,
+  headingPatternOf,
+  reportWordsOf
+} from './reportHeadings.js';
 
-/** The sections of a report, in order. */
-export const REPORT_SECTIONS = Object.freeze([
-  'Findings',
-  'Evidence',
-  'Open questions',
-  'Not done'
-]);
+export { REPORT_SECTIONS };
+
+/** A section's heading line, in any language of a report. */
+const headingOf = section => new RegExp(`^##\\s+(${headingPatternOf(section)})\\s*$`, 'mi');
 
 /** How a sub-agent ended. */
 export const CHILD_END_STATES = Object.freeze([
@@ -45,15 +48,6 @@ export const CHILD_END_STATES = Object.freeze([
 /** Characters of the summary when no `maxOutputChars` is set. */
 export const DEFAULT_SUMMARY_CHARS = 4000;
 
-/** What "Not done" says for an end state other than `completed`. */
-const NOT_DONE = Object.freeze({
-  rounds: 'The sub-agent used all the tool rounds it may take and stopped before it finished.',
-  tokens: 'The sub-agent used all the tokens it may use and stopped before it finished.',
-  time: 'The sub-agent ran out of time and stopped before it finished.',
-  stopped: 'The sub-agent was stopped before it finished.',
-  failed: 'The sub-agent failed before it finished.'
-});
-
 /**
  * The items under a report's "Open questions": its list items, or 1 for a
  * section of plain text that is not "None…". 0 when the section is empty or
@@ -64,9 +58,12 @@ const NOT_DONE = Object.freeze({
  */
 export function openQuestionsOf(text) {
   if (typeof text !== 'string') return 0;
-  const match = /^##\s+Open questions\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(text);
+  const match = new RegExp(
+    `^##\\s+${headingPatternOf('Open questions')}\\s*$([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`,
+    'im'
+  ).exec(text);
   const body = match ? match[1].trim() : '';
-  if (!body || /^none\b/i.test(body)) return 0;
+  if (!body || /^(?:none|keine)\b/i.test(body)) return 0;
   const items = body.split('\n').filter(line => /^\s*(?:[-*+]|\d+[.)])\s+\S/.test(line));
   return items.length || 1;
 }
@@ -74,7 +71,7 @@ export function openQuestionsOf(text) {
 /** Whether the text holds every section as a level-2 heading. */
 export function hasAllSections(text) {
   if (typeof text !== 'string') return false;
-  return REPORT_SECTIONS.every(section => new RegExp(`^##\\s+${section}\\s*$`, 'mi').test(text));
+  return REPORT_SECTIONS.every(section => headingOf(section).test(text));
 }
 
 /**
@@ -87,9 +84,8 @@ export function endStateOf(outcome) {
   if (!outcome) return 'failed';
   if (outcome.aborted) return 'stopped';
   if (outcome.status === 'ok') {
-    if (outcome.budgetReason === 'rounds' || outcome.budgetReason === 'tokens') {
-      return outcome.budgetReason;
-    }
+    // `time`: the loop forced the last answer before the time limit cut the run off.
+    if (['rounds', 'tokens', 'time'].includes(outcome.budgetReason)) return outcome.budgetReason;
     return 'completed';
   }
   if (outcome.error?.providerCode === 'WALL_CLOCK') return 'time';
@@ -118,12 +114,12 @@ export function endReasonOf(outcome, userStopCode) {
 }
 
 /** The evidence the server can name: the tools the child called. */
-function evidenceOf(toolCalls) {
+function evidenceOf(toolCalls, words) {
   const lines = (Array.isArray(toolCalls) ? toolCalls : [])
     .map(call => call?.toolName)
     .filter(Boolean)
-    .map(name => `- Called \`${String(name).slice(0, 100)}\``);
-  return lines.length > 0 ? lines.join('\n') : 'No tool was called.';
+    .map(name => `- ${words.called} \`${String(name).slice(0, 100)}\``);
+  return lines.length > 0 ? lines.join('\n') : words.noTool;
 }
 
 /**
@@ -132,14 +128,17 @@ function evidenceOf(toolCalls) {
  * @param {Object} params
  * @param {string} params.task - the brief's task
  * @param {Object} params.outcome - the child host's result
+ * @param {string} [params.language] - the language of the chat; what the server
+ *   writes into the report is in it (`reportHeadings.js`)
  * @returns {{state: string, text: string}}
  */
-export function buildReport({ task, outcome }) {
+export function buildReport({ task, outcome, language }) {
+  const words = reportWordsOf(language);
   const state = endStateOf(outcome);
   const answer =
     typeof outcome?.finalMessage?.content === 'string' ? outcome.finalMessage.content.trim() : '';
-  const notDone = NOT_DONE[state];
-  const title = `# Sub-agent report\n\n**Task:** ${String(task).trim()}`;
+  const notDone = words.notDone[state];
+  const title = `# ${words.title}\n\n**${words.task}:** ${String(task).trim()}`;
   if (state === 'completed' && hasAllSections(answer)) {
     return { state, text: `${title}\n\n${answer}\n` };
   }
@@ -147,16 +146,18 @@ export function buildReport({ task, outcome }) {
     // The sub-agent wrote a report and then hit a limit: say so under "Not done".
     return {
       state,
-      text: `${title}\n\n${answer.replace(/^##\s+Not done\s*$/im, `## Not done\n\n${notDone}\n`)}\n`
+      text: `${title}\n\n${answer.replace(headingOf('Not done'), heading => `${heading.trimEnd()}\n\n${notDone}\n`)}\n`
     };
   }
   const sections = {
-    Findings: answer || 'The sub-agent gave no answer.',
-    Evidence: evidenceOf(outcome?.toolCalls),
-    'Open questions': 'None stated.',
-    'Not done': notDone || 'Nothing.'
+    Findings: answer || words.noAnswer,
+    Evidence: evidenceOf(outcome?.toolCalls, words),
+    'Open questions': words.noneStated,
+    'Not done': notDone || words.nothing
   };
-  const body = REPORT_SECTIONS.map(section => `## ${section}\n\n${sections[section]}`).join('\n\n');
+  const body = REPORT_SECTIONS.map(
+    section => `## ${words.sections[section]}\n\n${sections[section]}`
+  ).join('\n\n');
   return { state, text: `${title}\n\n${body}\n` };
 }
 
@@ -179,32 +180,34 @@ function cutText(text, limit) {
 }
 
 /**
- * A report as its parts: the text before the first section, and the body of
- * each section. Null when it does not hold the four sections in order.
+ * A report as its parts: the text before the first section, the body of each
+ * section and the heading it was written with. Null when it does not hold the four sections in order.
  */
 function partsOf(text) {
   if (!hasAllSections(text)) return null;
   const headings = REPORT_SECTIONS.map(section => {
-    const match = new RegExp(`^##\\s+${section}\\s*$`, 'mi').exec(text);
-    return { section, at: match.index, end: match.index + match[0].length };
+    const match = headingOf(section).exec(text);
+    return { section, label: match[1], at: match.index, end: match.index + match[0].length };
   });
   if (headings.some((heading, i) => i > 0 && heading.at < headings[i - 1].at)) return null;
   const bodies = {};
+  const labels = {};
   headings.forEach((heading, i) => {
     const until = i + 1 < headings.length ? headings[i + 1].at : text.length;
     bodies[heading.section] = text.slice(heading.end, until).trim();
+    labels[heading.section] = heading.label;
   });
-  return { before: text.slice(0, headings[0].at).trim(), bodies };
+  return { before: text.slice(0, headings[0].at).trim(), bodies, labels };
 }
 
 /** The text before the sections with the task shortened to one line. */
 function shortTaskOf(before) {
-  const match = /\*\*Task:\*\*\s*([\s\S]*)$/.exec(before);
+  const match = new RegExp(`\\*\\*(${TASK_LABEL_PATTERN}):\\*\\*\\s*([\\s\\S]*)$`).exec(before);
   if (!match) return cutText(before, SUMMARY_TASK_CHARS);
-  const task = match[1].replace(/\s+/g, ' ').trim();
+  const task = match[2].replace(/\s+/g, ' ').trim();
   const short =
     task.length > SUMMARY_TASK_CHARS ? `${task.slice(0, SUMMARY_TASK_CHARS).trimEnd()}…` : task;
-  return `${before.slice(0, match.index)}**Task:** ${short}`.trim();
+  return `${before.slice(0, match.index)}**${match[1]}:** ${short}`.trim();
 }
 
 /**
@@ -234,7 +237,7 @@ export function summaryOf(text, maxChars = DEFAULT_SUMMARY_CHARS) {
   }
   const before = shortTaskOf(parts.before);
   const render = bodies =>
-    [before, ...REPORT_SECTIONS.map(section => `## ${section}\n\n${bodies[section]}`)]
+    [before, ...REPORT_SECTIONS.map(section => `## ${parts.labels[section]}\n\n${bodies[section]}`)]
       .filter(Boolean)
       .join('\n\n');
   const complete = render(parts.bodies);
@@ -244,7 +247,10 @@ export function summaryOf(text, maxChars = DEFAULT_SUMMARY_CHARS) {
   let room = limit - frame;
   // No room for the frame of four headings: the findings alone.
   if (room <= 0) {
-    return { summary: cutText(`## Findings\n\n${parts.bodies.Findings}`, limit), cut: true };
+    return {
+      summary: cutText(`## ${parts.labels.Findings}\n\n${parts.bodies.Findings}`, limit),
+      cut: true
+    };
   }
   const bodies = {};
   const take = (section, most) => {

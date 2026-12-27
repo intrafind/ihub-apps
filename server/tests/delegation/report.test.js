@@ -18,6 +18,7 @@ import {
   endStateOf,
   endReasonOf,
   hasAllSections,
+  openQuestionsOf,
   reportResult,
   summaryOf
 } from '../../services/delegation/report.js';
@@ -38,9 +39,65 @@ describe('the end state of a child', () => {
     assert.equal(endStateOf({ status: 'ok', budgetReason: 'rounds' }), 'rounds');
     assert.equal(endStateOf({ status: 'ok', budgetReason: 'tokens' }), 'tokens');
     assert.equal(endStateOf({ status: 'error', error: { providerCode: 'WALL_CLOCK' } }), 'time');
+    // The loop forced the last answer before the time limit: a report with findings.
+    assert.equal(endStateOf({ status: 'ok', budgetReason: 'time' }), 'time');
     assert.equal(endStateOf({ status: 'error', aborted: true }), 'stopped');
     assert.equal(endStateOf({ status: 'error', error: { message: 'x' } }), 'failed');
     assert.equal(endStateOf(null), 'failed');
+  });
+
+  it('writes a report in the language of the chat, and reads both languages', () => {
+    const german = buildReport({
+      task: 'Finde die Reiserichtlinie',
+      outcome: { status: 'error', error: { providerCode: 'WALL_CLOCK' }, toolCalls: [] },
+      language: 'de-DE'
+    });
+    assert.equal(german.state, 'time');
+    assert.match(german.text, /^# Bericht des Sub-Agenten\n\n\*\*Aufgabe:\*\* Finde/);
+    for (const heading of ['Ergebnisse', 'Belege', 'Offene Fragen', 'Nicht erledigt']) {
+      assert.match(german.text, new RegExp(`^## ${heading}$`, 'm'));
+    }
+    assert.match(german.text, /## Nicht erledigt\n\nDie Zeit des Sub-Agenten ist abgelaufen/);
+    assert.equal(hasAllSections(german.text), true);
+    assert.equal(openQuestionsOf(german.text), 0);
+
+    // A sub-agent that answered with German headings keeps them, also in the summary.
+    const answer = [
+      '## Ergebnisse\n\nDas Limit ist 150 EUR.',
+      '## Belege\n\n- reisen.pdf',
+      '## Offene Fragen\n\n- Gilt es auch im Ausland?\n- Wer genehmigt Ausnahmen?',
+      '## Nicht erledigt\n\nNichts.'
+    ].join('\n\n');
+    const written = buildReport({
+      task: 'Finde die Reiserichtlinie',
+      outcome: { status: 'ok', finalMessage: { content: answer } },
+      language: 'de'
+    });
+    assert.equal(written.state, 'completed');
+    assert.equal(openQuestionsOf(written.text), 2);
+    const { summary, cut } = summaryOf(written.text, 4000);
+    assert.equal(cut, false);
+    assert.match(summary, /\*\*Aufgabe:\*\* Finde die Reiserichtlinie/);
+    assert.match(summary, /## Offene Fragen\n\n- Gilt es auch im Ausland\?/);
+
+    // English headings in a German chat are understood too; an unknown language is English.
+    const mixed = buildReport({
+      task: 'x',
+      outcome: {
+        status: 'ok',
+        budgetReason: 'rounds',
+        finalMessage: {
+          content:
+            '## Findings\n\nA\n\n## Evidence\n\nB\n\n## Open questions\n\nNone.\n\n## Not done\n\nC'
+        }
+      },
+      language: 'de'
+    });
+    assert.match(mixed.text, /## Not done\n\nDer Sub-Agent hat alle Tool-Runden verbraucht/);
+    assert.match(
+      buildReport({ task: 'x', outcome: null, language: 'fr' }).text,
+      /^# Sub-agent report/
+    );
   });
 
   it('the reason a sub-agent ended early comes from a closed set', () => {

@@ -714,6 +714,48 @@ test('wall clock: the deadline aborts an in-flight tool and a hanging model call
   assert.deepEqual(seen, [true]);
 });
 
+test('wrap-up time: after it, the next call is the last, without tools, and the answer names time', async () => {
+  // The tool takes longer than the wrap-up time and far less than the deadline.
+  const { loop, requests } = makeLoop([
+    toolTurn([{ name: 'webSearch', args: { query: 'x' } }]),
+    textTurn('What I found so far')
+  ]);
+  const result = await loop.run({
+    model,
+    messages: baseMessages,
+    tools: [searchTool],
+    policies: { budgets: { maxWallClockMs: 5000, wrapUpAfterMs: 20 } },
+    executeTool: async () => {
+      await new Promise(resolve => setTimeout(resolve, 60));
+      return { ok: true };
+    }
+  });
+  assert.equal(result.status, 'completed');
+  assert.equal(result.content, 'What I found so far');
+  assert.equal(result.budgetReason, 'time');
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].request.body.tools, undefined, 'the last call offers no tools');
+  assert.match(
+    JSON.stringify(requests[1].request.body.messages),
+    /time for this task is almost used up/
+  );
+
+  // Before the wrap-up time nothing changes.
+  const { loop: quick } = makeLoop([
+    toolTurn([{ name: 'webSearch', args: { query: 'x' } }]),
+    textTurn('done')
+  ]);
+  const done = await quick.run({
+    model,
+    messages: baseMessages,
+    tools: [searchTool],
+    policies: { budgets: { maxWallClockMs: 5000, wrapUpAfterMs: 4000 } },
+    executeTool: async () => ({ ok: true })
+  });
+  assert.equal(done.status, 'completed');
+  assert.equal(done.budgetReason ?? null, null);
+});
+
 test('steer: a queued human message reaches the next model call inside the trust marker and the ledger', async () => {
   const { runLog, events } = await captureRunLog();
   const { runId } = await runLog.startRun({ kind: 'agent', user: { id: 'u1' } });

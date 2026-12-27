@@ -699,7 +699,7 @@ export const budgetCheckpointData = z.object({
 
 export const budgetExhaustedData = z.object({
   step: z.number().int().nonnegative(),
-  reason: z.enum(['tokens', 'rounds', 'tools_dead', 'questions']),
+  reason: z.enum(['tokens', 'rounds', 'tools_dead', 'questions', 'time']),
   runUsage: usageSchema.optional(),
   limits: budgetLimitsSchema.prefault({})
 });

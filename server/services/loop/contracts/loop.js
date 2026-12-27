@@ -44,7 +44,13 @@ export const budgetPoliciesSchema = z.object({
   /** Hard cap on tool rounds per loop invocation. */
   maxToolRounds: z.number().int().positive().prefault(10),
   /** Wall-clock deadline for one invocation, suspended while paused. */
-  maxWallClockMs: z.number().int().positive().optional()
+  maxWallClockMs: z.number().int().positive().optional(),
+  /**
+   * Time after which the next model call is the last, without tools, so that
+   * the run ends with an answer before `maxWallClockMs` cuts it off. Checked
+   * between tool rounds, and suspended while paused like the deadline.
+   */
+  wrapUpAfterMs: z.number().int().positive().optional()
 });
 
 /** Which calls of one model step may run side by side (`policies.tools.parallelMode`). */
