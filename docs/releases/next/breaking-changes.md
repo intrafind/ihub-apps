@@ -1022,15 +1022,17 @@ people it was shared with see why.
 **For:** admins · **Action:** check, only if you gave rights through this group
 
 **Affects you if:** you named the group **Agent Operators** (`agent-operators`) somewhere, for
-example when you shared something with it or made it the approvers of a workflow step. The group never controlled agents: who
-may use them is the permission **Use agents** under **Admin → Groups**.
+example when you shared something with it or made it the approvers of a workflow step. The group
+never controlled agents: who may use them is the permission **Use agents** under
+**Admin → Groups**.
 
 The upgrade removes the group when it has no members in iHub's own user list, no mapping from your
 identity provider, and no group that inherits from it. Otherwise it stays, and the server log says
 why.
 
 **What to do:** before the upgrade, open **Admin → Groups → Agent Operators**. If people still need
-its rights, add a mapping or move them to another group.
+its rights, add a mapping to keep the group. Or move them to another group and name that group in
+every place that names **Agent Operators** today, such as the approvers of a workflow step.
 
 **If you do nothing:** a place that still names the removed group gives no rights through it. Every
 other group stays as it is, also the group **Agents**.

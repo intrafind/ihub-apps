@@ -50,14 +50,18 @@ function makeCtx(dir) {
   };
 }
 
-async function seed(groups, users) {
+async function seed(groups, users, { platform, usersAt = 'config/users.json' } = {}) {
   const dir = await fs.mkdtemp(path.join(baseDir, 'v294-'));
   await fs.mkdir(path.join(dir, 'config'), { recursive: true });
   if (groups !== undefined) {
     await fs.writeFile(path.join(dir, 'config', 'groups.json'), JSON.stringify(groups), 'utf8');
   }
   if (users !== undefined) {
-    await fs.writeFile(path.join(dir, 'config', 'users.json'), JSON.stringify(users), 'utf8');
+    await fs.mkdir(path.dirname(path.join(dir, usersAt)), { recursive: true });
+    await fs.writeFile(path.join(dir, usersAt), JSON.stringify(users), 'utf8');
+  }
+  if (platform !== undefined) {
+    await fs.writeFile(path.join(dir, 'config', 'platform.json'), JSON.stringify(platform), 'utf8');
   }
   return { dir, ctx: makeCtx(dir) };
 }
@@ -143,6 +147,31 @@ describe('migration V294: remove the unused group "Agent Operators"', () => {
       assert.ok((await read(dir)).groups[GROUP_ID]);
       assert.deepEqual(ctx.writes, []);
       assert.equal(ctx.warnings.length, 1);
+    }
+  });
+
+  it('reads the members from the configured users file', async () => {
+    const platform = { localAuth: { usersFile: 'contents/config/company-users.json' } };
+    const member = { users: { u1: { id: 'u1', internalGroups: [GROUP_ID] } } };
+    const kept = await seed(shipped(), member, { platform, usersAt: 'config/company-users.json' });
+    await up(kept.ctx);
+    assert.ok((await read(kept.dir)).groups[GROUP_ID]);
+
+    const nobody = { users: { u1: { id: 'u1', internalGroups: ['users'] } } };
+    const gone = await seed(shipped(), nobody, { platform, usersAt: 'config/company-users.json' });
+    await up(gone.ctx);
+    assert.equal((await read(gone.dir)).groups[GROUP_ID], undefined);
+  });
+
+  it('keeps the group when the users file lies outside the contents directory', async () => {
+    for (const usersFile of ['/etc/ihub/users.json', 'contents/../users.json', 'data/users.json']) {
+      const { dir, ctx } = await seed(shipped(), undefined, {
+        platform: { localAuth: { usersFile } }
+      });
+      await up(ctx);
+      assert.ok((await read(dir)).groups[GROUP_ID], usersFile);
+      assert.deepEqual(ctx.writes, []);
+      assert.match(ctx.warnings[0], /outside the contents directory/);
     }
   });
 

@@ -12,7 +12,9 @@
  * The group is removed when nobody uses it. It stays, with a warning, when
  *  - it has mappings from an identity provider,
  *  - another group inherits from it, or
- *  - a user in `config/users.json` is a member.
+ *  - a user in the users file is a member, or
+ *  - the users file (`localAuth.usersFile` in `platform.json`) lies outside
+ *    the contents directory, where this migration cannot read it.
  *
  * The group `agents` stays: agent profiles run as a service account that is in
  * it by default.
@@ -27,6 +29,23 @@ export async function precondition(ctx) {
   return ctx.fileExists('config/groups.json');
 }
 
+const DEFAULT_USERS_FILE = 'config/users.json';
+
+/**
+ * The users file, relative to the contents directory, or null when
+ * `localAuth.usersFile` points outside of it. The setting is relative to the
+ * installation root, so a file in the contents directory starts with
+ * `contents/`.
+ */
+async function usersFile(ctx) {
+  if (!(await ctx.fileExists('config/platform.json'))) return DEFAULT_USERS_FILE;
+  const configured = (await ctx.readJson('config/platform.json'))?.localAuth?.usersFile;
+  if (typeof configured !== 'string' || configured.trim() === '') return DEFAULT_USERS_FILE;
+  const normalized = configured.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!normalized.startsWith('contents/') || normalized.includes('..')) return null;
+  return normalized.slice('contents/'.length);
+}
+
 /** Why the group is still in use, or null when it can go. */
 async function reasonToKeep(ctx, groups) {
   const group = groups[GROUP_ID];
@@ -38,8 +57,10 @@ async function reasonToKeep(ctx, groups) {
       id !== GROUP_ID && Array.isArray(other?.inherits) && other.inherits.includes(GROUP_ID)
   );
   if (heir) return `the group "${heir[0]}" inherits from it`;
-  if (await ctx.fileExists('config/users.json')) {
-    const users = (await ctx.readJson('config/users.json'))?.users;
+  const file = await usersFile(ctx);
+  if (file === null) return 'the users file lies outside the contents directory';
+  if (await ctx.fileExists(file)) {
+    const users = (await ctx.readJson(file))?.users;
     const list = users && typeof users === 'object' ? Object.values(users) : [];
     const member = list.some(user =>
       [user?.internalGroups, user?.groups].some(
