@@ -9,6 +9,7 @@
  *   GET    /api/runs/:runId/events?cursor=&lt;c&gt;       ledger events (`view=sse` → SSE v2 envelopes for re-sync)
  *   DELETE /api/runs/:runId                           erase a run with cascade (owner, or admin: audited)
  *   GET    /api/runs/:runId/plan                      the steps of a version 2 workflow run
+ *   GET    /api/runs/:runId/case-file                 the run as a file for support (owner)
  *   GET    /api/runs/:runId/interactions              pending interactions of a run
  *   POST   /api/runs/:runId/interactions/:id/answer   THE one answer endpoint (owner or approver group)
  *   POST   /api/runs/:runId/human-events              steer / feedback / stop (owner)
@@ -69,6 +70,8 @@ import { clientEnvelope } from '../services/loop/clientProjection.js';
 import { userAbortCause } from '../services/chat/abortCause.js';
 import { stopRun } from '../services/run/stopRun.js';
 import logger from '../utils/logger.js';
+import { caseFileContentOf, caseFileOfRun } from '../services/caseFile/caseFile.js';
+import { recordCaseFile } from '../telemetry/metrics.js';
 import { getChatEvidenceRepository } from '../services/chat/ChatEvidenceRepository.js';
 import {
   readEvidenceContent,
@@ -724,6 +727,43 @@ export default function registerRunRoutes(app, deps = {}) {
         res,
         await readEvidenceContent({ kind: 'run', id: runId, sha256, ownerId: req.user?.id ?? null })
       );
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/runs/{runId}/case-file:
+   *   get:
+   *     summary: One of the caller's own runs as a case file
+   *     description: >-
+   *       A file to hand to support or development: what the run did, step by step. By default
+   *       it holds no text, only sizes. With `content=masked` it holds the texts too, with
+   *       personal data and secrets replaced by placeholders. The run's owner only; feature
+   *       `caseFiles`. See docs/case-files.md.
+   *     tags: [Runs]
+   *     parameters:
+   *       - { in: path, name: runId, required: true, schema: { type: string } }
+   *       - { in: query, name: content, schema: { type: string, enum: [none, masked], default: none } }
+   *     responses:
+   *       200: { description: The case file }
+   *       400: { description: Another value of `content` (VALIDATION_FAILED) }
+   *       403: { description: Not the caller's run }
+   *       404: { description: No such run, or no record was kept for it (EVIDENCE_NOT_RECORDED) }
+   */
+  app.get(
+    buildServerPath('/api/runs/:runId/case-file'),
+    authRequired,
+    requireFeature('caseFiles'),
+    async (req, res) => {
+      const { runId } = req.params;
+      assertValidId(runId, 'run');
+      const content = caseFileContentOf(req.query.content);
+      await requireRunAccess(runId, req.user, 'values');
+      const read = deps.caseFileOfRun || caseFileOfRun;
+      const file = await read({ runId, content, person: req.user });
+      recordCaseFile(content, 'owner');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(file);
     }
   );
 

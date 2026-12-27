@@ -296,6 +296,9 @@ export async function logAuditDurably(options) {
   const entry = logAudit(options);
   if (!entry) throw new Error('The audit entry could not be recorded');
   await appender.flushFile(getContentsPath(AUDIT_LOG_DIR, `${entry.ts.slice(0, 10)}.jsonl`));
+  if (appender.wasDropped(entry)) {
+    throw new Error('The audit entry was dropped: too many entries were waiting');
+  }
   return entry;
 }
 

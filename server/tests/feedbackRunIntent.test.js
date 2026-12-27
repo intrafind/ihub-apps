@@ -97,6 +97,37 @@ describe('POST /api/feedback: who writes a rating into the run', () => {
     assert.equal((await feedbackEvents(run.runId)).length, 1);
   });
 
+  it('does not keep the run with a rating of an answer of another run', async () => {
+    const { getChatRepository } = await import('../services/chat/ChatRepository.js');
+    const { feedbackOfRun } = await import('../feedbackStorage.js');
+    const run = await h.seedUserRun();
+    const store = message => getChatRepository().appendMessage(run.chatId, message);
+    await store({ id: 'q-1', role: 'user', content: 'Hi', runId: run.runId, messageId: 'sent-1' });
+    await store({ id: 'a-1', role: 'assistant', content: 'Hello', runId: run.runId });
+    await store({ id: 'a-0', role: 'assistant', content: 'Earlier', runId: 'another-run' });
+    const send = messageId =>
+      h.send('post', '/api/feedback', { user: USERS.owner }, rating(run, { messageId }));
+
+    assert.equal((await send('a-0')).status, 204);
+    assert.equal(await feedbackOfRun(run.runId), null);
+    // A fresh answer goes by the id its question was sent with, a loaded one by its own.
+    for (const messageId of ['sent-1', 'a-1']) {
+      assert.equal((await send(messageId)).status, 204);
+      assert.equal((await feedbackOfRun(run.runId))?.messageId, messageId);
+    }
+  });
+
+  it('keeps the run with the rating when the ledger cannot be written', async t => {
+    const { feedbackOfRun } = await import('../feedbackStorage.js');
+    const run = await h.seedUserRun();
+    t.mock.method(h.runLog, 'appendRecovered', async () => {
+      throw new Error('disk full');
+    });
+    const res = await h.send('post', '/api/feedback', { user: USERS.owner }, rating(run));
+    assert.equal(res.status, 204);
+    assert.equal((await feedbackOfRun(run.runId))?.rating, 4);
+  });
+
   it('writes nothing when the run belongs to another chat than the one named', async () => {
     const run = await h.seedUserRun();
     const other = await h.seedUserRun();

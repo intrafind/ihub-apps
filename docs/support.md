@@ -46,6 +46,12 @@ iHub writes logs with Winston. The default level is `info`. Details, including a
 - **Raise the level** to reproduce a problem in more detail. In the admin UI, open **Admin → System**, find **Logging Configuration** and click a level. The change applies at once and needs no restart. Alternatively set `logging.level` in `contents/config/platform.json`. Levels from least to most verbose: `error`, `warn`, `info`, `http`, `verbose`, `debug`, `silly`. Use `debug` for a reproduction, then set it back to `info`, because the higher levels are very verbose.
 - **Narrow the logs.** Log entries are JSON by default and carry a `component` field and, for requests, `userId` and `ip`. Attach only the lines around the time of the problem, for example `jq 'select(.component == "ChatService")' logs/app.log`.
 
+## Save an answer as a case file
+
+When an answer went wrong, attach its case file. It shows support what iHub did, step by step, without any text of the chat. In **Admin → Runs**, open the run and select **Save case file**. In **Admin → Feedback → Feedback**, the same button is at each new rating.
+
+Users can save their own answers when you turn on **Admin → Features → Case Files**. Only they can include the texts. See [Case Files](case-files.md).
+
 ## What to attach
 
 - iHub version and how it is deployed (binary, Docker, source, subpath or root).
