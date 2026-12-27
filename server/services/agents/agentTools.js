@@ -3,7 +3,8 @@
 
 /**
  * The tools of agent chats (feature `agents`): `finish_run`, `search_chats`,
- * `read_chat` and `todo_write`.
+ * `read_chat`, `todo_write` and, for an agent that keeps notes of its own,
+ * `notes_write`.
  *
  * Their definitions are shipped and read in place
  * (`server/defaults/tools/<id>.json`), like the follow-up tools. They are
@@ -21,6 +22,7 @@ import {
   AGENT_TOOL_IDS,
   EARLIER_CHAT_TOOL_IDS,
   FINISH_RUN_TOOL_ID,
+  NOTES_WRITE_TOOL_ID,
   READ_CHAT_TOOL_ID,
   SEARCH_CHATS_TOOL_ID,
   TODO_WRITE_TOOL_ID
@@ -46,14 +48,17 @@ function refuse(code, message) {
  * @param {string|null} [params.language]
  * @param {boolean} [params.earlierChats] - Whether the agent may look into its earlier chats
  *   (`content.tools.earlierChats`).
+ * @param {boolean} [params.ownNotes] - Whether the agent keeps notes of its own (`content.ownNotes`).
  * @returns {Object[]}
  */
-export function agentToolsFor({ chatId, language = null, earlierChats = true }) {
+export function agentToolsFor({ chatId, language = null, earlierChats = true, ownNotes = false }) {
   if (typeof chatId !== 'string' || !chatId) return [];
   return localizeTools(
-    AGENT_TOOL_IDS.filter(id => earlierChats || !EARLIER_CHAT_TOOL_IDS.includes(id)).map(id =>
-      DEFINITIONS.get(id)
-    ),
+    AGENT_TOOL_IDS.filter(
+      id =>
+        (earlierChats || !EARLIER_CHAT_TOOL_IDS.includes(id)) &&
+        (ownNotes || id !== NOTES_WRITE_TOOL_ID)
+    ).map(id => DEFINITIONS.get(id)),
     language || platformDefaultLanguage()
   );
 }
@@ -112,6 +117,28 @@ export async function runAgentTool(toolId, params = {}, options = {}, deps = {})
       open,
       message: open ? `Saved. ${open} item(s) open.` : 'Saved. Every item is done.'
     };
+  }
+
+  if (toolId === NOTES_WRITE_TOOL_ID) {
+    // The agent as stored now, not as the run started: notes switched off
+    // since then are off.
+    const { getAgentRepository } = await import('./AgentRepository.js');
+    const { agentAccessFor } = await import('./agentResolution.js');
+    const { writeAgentNotes } = await import('./agentNotes.js');
+    const agent = await (deps.agentRepository || getAgentRepository()).get(own.agent.id);
+    if (!agent) return refuse('NOT_AVAILABLE', 'This agent is gone.');
+    const { permissions } = agentAccessFor(agent, params.user);
+    return writeAgentNotes({
+      agent,
+      user: params.user,
+      permissions,
+      chatId: own.chat.id,
+      notes: params.notes,
+      summary: params.summary,
+      // Whether the run read content from outside: the run's own, never an argument.
+      tainted: options.run?.taint === true,
+      ...(deps.memoryStore ? { store: deps.memoryStore } : {})
+    });
   }
 
   if (toolId === SEARCH_CHATS_TOOL_ID) {

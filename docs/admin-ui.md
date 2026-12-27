@@ -419,6 +419,7 @@ Go to **Access & Identity → Users** to view, edit, and manage user accounts.
 
 - First, everything that could still act for them: personal API keys, OAuth connections, the credentials they stored for other systems (Office 365, Jira, Google Drive, Nextcloud, MCP servers), unfinished sign-ins, running A2A and MCP tasks, pending approvals and questions (a run waiting on one ends), running or paused workflows, and scheduled tasks.
 - Then what they made: chats, run records, workflow runs, prompts, skills, projects, personal apps, Website Corpus crawls and requests, usage-limit counters and short links. Anything others reached through a shared prompt, skill or chat link goes with it, and shares others made with them no longer name them.
+- Agents: those the person did not share are deleted. Those they shared are paused and kept for 30 days, so that you can [give them to a new owner](agents.md#when-an-owner-leaves).
 - Kept: the audit log, usage statistics, provenance records (without the user's name) and admins' decisions (an approved or refused website, a hidden catalog integration).
 - When the clean-up finishes, the audit log gets a `cleanup` entry for the user, listing any part that could not be removed. Such a part runs again at the next start of the server, which writes another `cleanup` entry, by `system`.
 

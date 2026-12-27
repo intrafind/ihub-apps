@@ -143,12 +143,18 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.workflow.trigger_kind',
   'ihub.workflow.trigger_outcome',
   'ihub.workflow.webhook_rejection',
+  // what a look into a mailbox for new mail came to: closed set, see WORKFLOW_MAIL_CHECK_OUTCOMES
+  'ihub.workflow.mail_check_outcome',
   // what came of a call of a scheduled task's webhook: closed set, see TASK_WEBHOOK_OUTCOMES
   'ihub.task_webhook.outcome',
   // what a pass of an agent's learning job came to, and what started it: closed sets,
   // see AGENT_LEARNING_OUTCOMES / AGENT_LEARNING_TRIGGERS
   'ihub.agent_learning.outcome',
   'ihub.agent_learning.trigger',
+  // what the check of a proposed lesson came to, and what started it: closed sets, see
+  // AGENT_LESSON_CHECK_OUTCOMES / AGENT_LESSON_CHECK_TRIGGERS
+  'ihub.agent_learning.check_outcome',
+  'ihub.agent_learning.check_trigger',
   // what a completion of an agent's per-person chat index came to: closed set, see
   // AGENT_CHAT_INDEX_OUTCOMES
   'ihub.agent_chat_index.outcome',
@@ -158,6 +164,7 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what is wrong with an agent, and whether a run waits longer than allowed: closed sets, see
   // AGENT_PROBLEM_KINDS / AGENT_WAITS
   'ihub.agent_problem.kind',
+  'ihub.agent_owner.change',
   'ihub.model_wait.outcome',
   'ihub.outage_restart.outcome',
   'ihub.agent_wait.state',
@@ -403,13 +410,17 @@ let projectItemsLinkedCounter = null;
 let projectItemsUnreadableCounter = null;
 let workflowInputSourcesCounter = null;
 let workflowTriggerFiresCounter = null;
+let workflowMailCheckHistogram = null;
 let workflowWebhookRejectionsCounter = null;
 let taskWebhookCallsCounter = null;
 let agentLearningPassesCounter = null;
 let agentLearningDurationHistogram = null;
+let agentLessonChecksCounter = null;
+let agentLessonCheckDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
 let agentChangesCounter = null;
 let agentProblemsCounter = null;
+let agentOwnerChangesCounter = null;
 let modelWaitsCounter = null;
 let outageRestartsCounter = null;
 let agentWaitingRunsGauge = null;
@@ -2124,6 +2135,11 @@ function initializeOperationsInstruments(meter) {
       'Workflow triggers that came due or were called, by kind and outcome (per process: sum across workers)',
     unit: '{fire}'
   });
+  workflowMailCheckHistogram = meter.createHistogram('ihub.workflow.mail_check.duration', {
+    description:
+      'Looks into a mailbox for new mail that starts a workflow, by outcome (per process: sum across workers)',
+    unit: 's'
+  });
   workflowWebhookRejectionsCounter = meter.createCounter('ihub.workflow.webhook.rejections', {
     description:
       'Calls of a workflow webhook that started nothing, by reason (per process: sum across workers)',
@@ -2144,6 +2160,16 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });
+  agentLessonChecksCounter = meter.createCounter('ihub.agent.learning.checks', {
+    description:
+      'Checks of a proposed lesson of an agent against its earlier runs, by outcome and trigger (per process: sum across workers)',
+    unit: '{check}'
+  });
+  agentLessonCheckDurationHistogram = meter.createHistogram('ihub.agent.learning.check_duration', {
+    description: 'How long the check of a proposed lesson of an agent took, by outcome and trigger',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
   agentChangesCounter = meter.createCounter('ihub.agent.changes', {
     description:
       'Entries of the change record of agents, by whether they were written (per process: sum across workers)',
@@ -2153,6 +2179,11 @@ function initializeOperationsInstruments(meter) {
     description:
       'Problems of agents that began, by kind (per process: sum across workers). One count per agent and kind until it is solved',
     unit: '{problem}'
+  });
+  agentOwnerChangesCounter = meter.createCounter('ihub.agent.owner_changes', {
+    description:
+      'Agents that lost their owner or got a new one, by what happened (per process: sum across workers)',
+    unit: '{agent}'
   });
   modelWaitsCounter = meter.createCounter('ihub.scheduled_task.model_waits', {
     description:
@@ -3006,6 +3037,7 @@ export const RETENTION_KINDS = Object.freeze([
   'original_file',
   'notification',
   'announcement',
+  'agent',
   'agent_change'
 ]);
 
@@ -3243,7 +3275,7 @@ function attachUiThemeObserver() {
 }
 
 /** What started a run without a person (`ihub.workflow.trigger_kind`); else `other`. */
-export const WORKFLOW_TRIGGER_KINDS = Object.freeze(['schedule', 'webhook', 'other']);
+export const WORKFLOW_TRIGGER_KINDS = Object.freeze(['schedule', 'webhook', 'mail', 'other']);
 const WORKFLOW_TRIGGER_KIND_SET = new Set(WORKFLOW_TRIGGER_KINDS);
 
 /**
@@ -3261,6 +3293,38 @@ export const WORKFLOW_TRIGGER_OUTCOMES = Object.freeze([
   'failed'
 ]);
 const WORKFLOW_TRIGGER_OUTCOME_SET = new Set(WORKFLOW_TRIGGER_OUTCOMES);
+
+/**
+ * What a look into a mailbox came to (`ihub.workflow.mail_check_outcome`); else `unavailable`.
+ * `skipped`: the trigger or unattended runs are paused, or the trigger is gone.
+ */
+export const WORKFLOW_MAIL_CHECK_OUTCOMES = Object.freeze([
+  'ok',
+  'skipped',
+  'not_connected',
+  'no_access',
+  'unavailable'
+]);
+const WORKFLOW_MAIL_CHECK_OUTCOME_SET = new Set(WORKFLOW_MAIL_CHECK_OUTCOMES);
+
+/**
+ * One look into a mailbox for new mail (`ihub.workflow.mail_check.duration`).
+ * The outcome only: no mailbox, workflow, trigger or owner.
+ *
+ * @param {{outcome: string, seconds: number}} check
+ */
+export function recordWorkflowMailCheck({ outcome, seconds } = {}) {
+  if (!workflowMailCheckHistogram) return;
+  safely('workflow mail check', () =>
+    workflowMailCheckHistogram.record(seconds, {
+      'ihub.workflow.mail_check_outcome': inSet(
+        outcome,
+        WORKFLOW_MAIL_CHECK_OUTCOME_SET,
+        'unavailable'
+      )
+    })
+  );
+}
 
 /** Why a webhook call started nothing (`ihub.workflow.webhook_rejection`); else `other`. */
 export const WEBHOOK_REJECTION_REASONS = Object.freeze([
@@ -3381,6 +3445,52 @@ export function recordAgentLearningPass(outcome, trigger, seconds) {
 }
 
 /**
+ * What the check of a proposed lesson came to (`ihub.agent_learning.check_outcome`):
+ * `better`, `same` or `worse` with the lesson, `not_possible` (no run of the
+ * owner to answer again), `failed`. Else `other`.
+ */
+export const AGENT_LESSON_CHECK_OUTCOMES = Object.freeze([
+  'better',
+  'same',
+  'worse',
+  'not_possible',
+  'failed',
+  'other'
+]);
+const AGENT_LESSON_CHECK_OUTCOME_SET = new Set(AGENT_LESSON_CHECK_OUTCOMES);
+
+/**
+ * What started the check of a lesson (`ihub.agent_learning.check_trigger`): the
+ * learning job when it proposed the lesson, or the owner.
+ */
+export const AGENT_LESSON_CHECK_TRIGGERS = Object.freeze(['proposal', 'owner', 'other']);
+const AGENT_LESSON_CHECK_TRIGGER_SET = new Set(AGENT_LESSON_CHECK_TRIGGERS);
+
+/**
+ * One check of a proposed lesson (`ihub.agent.learning.checks`,
+ * `ihub.agent.learning.check_duration`). Outcome and trigger only: no agent,
+ * person, lesson text, request or answer.
+ *
+ * @param {string} outcome - One of {@link AGENT_LESSON_CHECK_OUTCOMES}.
+ * @param {string} trigger - One of {@link AGENT_LESSON_CHECK_TRIGGERS}.
+ * @param {number} seconds
+ */
+export function recordAgentLessonCheck(outcome, trigger, seconds) {
+  const labels = {
+    'ihub.agent_learning.check_outcome': inSet(outcome, AGENT_LESSON_CHECK_OUTCOME_SET),
+    'ihub.agent_learning.check_trigger': inSet(trigger, AGENT_LESSON_CHECK_TRIGGER_SET)
+  };
+  if (agentLessonChecksCounter) {
+    safely('agent lesson check', () => agentLessonChecksCounter.add(1, labels));
+  }
+  if (agentLessonCheckDurationHistogram && Number.isFinite(seconds) && seconds >= 0) {
+    safely('agent lesson check duration', () =>
+      agentLessonCheckDurationHistogram.record(seconds, labels)
+    );
+  }
+}
+
+/**
  * What a completion of an agent's per-person chat index came to
  * (`ihub.agent_chat_index.outcome`): `incomplete` when a document was
  * unreadable or a copy failed meanwhile, so the copy is not marked complete.
@@ -3442,6 +3552,32 @@ export const AGENT_PROBLEM_KINDS = Object.freeze([
   'silent'
 ]);
 const AGENT_PROBLEM_KIND_SET = new Set(AGENT_PROBLEM_KINDS);
+
+/**
+ * What happened to the owner of an agent (`ihub.agent_owner.change`;
+ * `agents/agentOwnership.js`): their account was deleted (`left`), an
+ * administrator found a new owner (`transferred`), the owner gave it away
+ * (`handed_over`), or it became a provided agent (`provided`).
+ */
+export const AGENT_OWNER_CHANGES = Object.freeze([
+  'left',
+  'transferred',
+  'handed_over',
+  'provided'
+]);
+const AGENT_OWNER_CHANGE_SET = new Set(AGENT_OWNER_CHANGES);
+
+/**
+ * Count a change of an agent's owner.
+ *
+ * @param {string} change - One of {@link AGENT_OWNER_CHANGES}.
+ */
+export function recordAgentOwnerChange(change) {
+  if (!agentOwnerChangesCounter || !AGENT_OWNER_CHANGE_SET.has(change)) return;
+  safely('agent owner change', () =>
+    agentOwnerChangesCounter.add(1, { 'ihub.agent_owner.change': change })
+  );
+}
 
 /**
  * What came of a scheduled run whose model does not answer

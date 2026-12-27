@@ -13,7 +13,8 @@
  *   cron?, timezone?,                      // a personal schedule, for the scheduler
  *   paused: null | { reason, at, by? },    // why it starts nothing now
  *   lastFiredAt, lastOutcome, lastRunId,   // what came of the last fire
- *   webhookWindow: { start, count } }      // the webhook calls of the hour
+ *   webhookWindow: { start, count },       // the webhook calls of the hour
+ *   mailCheck? }                           // what a mail trigger handled (`mailCheck.js`)
  * }
  * ```
  *
@@ -28,6 +29,7 @@
  *
  * @module services/workflow/triggers/triggerStore
  */
+import { mailSourceOf, newMailCheck } from './mailState.js';
 import logger from '../../../utils/logger.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import { getStorage, readFacet } from '../../../storage/bootstrap.js';
@@ -222,7 +224,7 @@ export class WorkflowTriggerStore {
   async syncWorkflow(workflow, { personal, ownerOf }) {
     if (!this.isAvailable() || !isValidId(workflow?.id)) return;
     const triggers = (Array.isArray(workflow.triggers) ? workflow.triggers : []).filter(
-      trigger => trigger && ['schedule', 'webhook'].includes(trigger.type)
+      trigger => trigger && ['schedule', 'webhook', 'mail'].includes(trigger.type)
     );
     const keep = new Set();
     for (const trigger of triggers) {
@@ -236,9 +238,14 @@ export class WorkflowTriggerStore {
         trigger.id,
         (state, { created }) => {
           const ownerChanged = state.ownerId !== ownerId;
+          // Another mailbox, or another person's: only mail from now on counts.
+          const mailChanged =
+            trigger.type === 'mail' &&
+            (ownerChanged || state.mailCheck?.source !== mailSourceOf(trigger));
           const same =
             !created &&
             !ownerChanged &&
+            !mailChanged &&
             state.kind === trigger.type &&
             state.personal === (personal === true) &&
             state.cron === schedule.cron &&
@@ -252,6 +259,7 @@ export class WorkflowTriggerStore {
             ownerId,
             ownerName: owner?.name ? String(owner.name) : null,
             ...schedule,
+            ...(mailChanged ? { mailCheck: newMailCheck(trigger, this.clock()) } : {}),
             paused: ownerChanged && state.paused?.reason !== 'admin' ? null : state.paused
           };
         },

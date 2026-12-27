@@ -14,6 +14,9 @@ const mockApi = {
   restartModelOutage: jest.fn(),
   withdrawAgentConsent: jest.fn(),
   resumeAgent: jest.fn(),
+  transferAgentAsAdmin: jest.fn(),
+  provideAgent: jest.fn(),
+  fetchUsersForAdmin: jest.fn(),
   fetchAgentChanges: jest.fn(),
   fetchProvidedAgents: jest.fn()
 };
@@ -373,4 +376,78 @@ test('shows the last 30 days on the page of one agent', async () => {
   expect(screen.getByRole('heading', { name: 'Last 30 days' })).toBeTruthy();
   expect(screen.getByText(/^10: 6 reported done/)).toBeTruthy();
   expect(screen.getByText(/7K · \+100%/)).toBeTruthy();
+});
+
+describe('an agent without an owner', () => {
+  const deletesAt = new Date(Date.now() + 12 * 86_400_000 - 1000).toISOString();
+  const left = extra => ({
+    owner: { id: '', name: '', state: 'gone' },
+    paused: {
+      pausedAt: '2026-12-02T08:00:00.000Z',
+      reason: '',
+      noOwner: true,
+      deletesAt,
+      pausedBy: null
+    },
+    canGetNewOwner: true,
+    ...extra
+  });
+
+  it('says in the list when it is deleted', async () => {
+    mockApi.fetchAllAgents.mockResolvedValue({
+      items: [agent(left())],
+      nextCursor: null,
+      counts: COUNTS
+    });
+    await open('/admin/agents');
+    const row = (await screen.findByText('Ticket helper')).closest('tr');
+    expect(within(row).getByText('No owner')).toBeTruthy();
+    expect(within(row).getByText('Deleted in 12 days')).toBeTruthy();
+  });
+
+  it('is given to a person the administrator picks', async () => {
+    mockApi.fetchAgentOverview.mockResolvedValue(page(left()));
+    mockApi.fetchUsersForAdmin.mockResolvedValue([
+      { id: 'grace', name: 'Grace Hopper', email: 'grace@example.com', active: true },
+      { id: 'greg', name: 'Greg Gone', active: false }
+    ]);
+    mockApi.transferAgentAsAdmin.mockResolvedValue(undefined);
+    await open(`/admin/agents/${ID}`);
+    // It cannot be resumed before somebody owns it.
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Give to a new owner' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search people' }), {
+      target: { value: 'gr' }
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Grace Hopper/ }));
+    expect(screen.queryByText('Greg Gone')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hand over to Grace Hopper' }));
+    expect(mockApi.transferAgentAsAdmin).not.toHaveBeenCalled();
+    mockApi.fetchAgentOverview.mockResolvedValue(page({ canGetNewOwner: false }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Hand over to Grace Hopper' }));
+    });
+    expect(mockApi.transferAgentAsAdmin).toHaveBeenCalledWith(ID, 'grace');
+    await waitFor(() => expect(screen.queryByTestId('ownerless-agent')).toBeNull());
+  });
+
+  it('becomes a provided agent after a confirmation that says what is lost', async () => {
+    mockApi.fetchAgentOverview.mockResolvedValue(page(left()));
+    mockApi.provideAgent.mockResolvedValue(undefined);
+    await open(`/admin/agents/${ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Make it a provided agent' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(within(dialog).getByText(/People it was shared with by name lose it/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Make it a provided agent' }));
+    });
+    expect(mockApi.provideAgent).toHaveBeenCalledWith(ID);
+  });
+
+  it('offers nothing while somebody is responsible', async () => {
+    mockApi.fetchAgentOverview.mockResolvedValue(page({ canGetNewOwner: false }));
+    await open(`/admin/agents/${ID}`);
+    await screen.findByTestId('agent-reach');
+    expect(screen.queryByTestId('ownerless-agent')).toBeNull();
+  });
 });

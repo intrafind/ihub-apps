@@ -27,7 +27,10 @@ import configCache from '../../configCache.js';
 import { nextSlot, normalizeSchedule } from '../../services/scheduler/schedule.js';
 import { getTriggerManager } from '../../services/workflow/triggers/TriggerManager.js';
 import { ownerRefOf, trustedOwnerOf } from '../../services/workflow/triggers/triggerRunner.js';
-import { mintWebhookSecret } from '../../services/workflow/triggers/workflowTriggers.js';
+import {
+  TRIGGER_KINDS,
+  mintWebhookSecret
+} from '../../services/workflow/triggers/workflowTriggers.js';
 import { MANUAL_PAUSE_REASONS } from '../../services/workflow/triggers/triggerStore.js';
 import {
   getUserWorkflowRepository,
@@ -73,6 +76,9 @@ export function triggerRowOf({ workflow, trigger, state, owner, personal, now = 
     cron: trigger.type === 'schedule' ? trigger.cron || null : null,
     timezone: trigger.type === 'schedule' ? trigger.timezone || 'UTC' : null,
     hasSecret: trigger.type === 'webhook' ? Boolean(trigger.secret) : undefined,
+    ...(trigger.type === 'mail'
+      ? { mailbox: trigger.mailbox || 'me', mailProblem: state?.mailCheck?.problem || null }
+      : {}),
     enabled: workflow.enabled !== false,
     nextRun:
       MANUAL_PAUSE_REASONS.has(paused?.reason) || workflow.enabled === false
@@ -95,7 +101,7 @@ async function listTriggerRows({ workflowId } = {}) {
   for (const workflow of await loadWorkflows(true)) {
     if (workflowId && workflow.id !== workflowId) continue;
     for (const trigger of workflow.triggers || []) {
-      if (!['schedule', 'webhook'].includes(trigger?.type)) continue;
+      if (!TRIGGER_KINDS.includes(trigger?.type)) continue;
       rows.push(
         triggerRowOf({
           workflow,

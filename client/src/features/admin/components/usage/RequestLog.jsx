@@ -10,7 +10,17 @@ import { EmptyState, ErrorNote, Panel, SmallButton } from './UsageUi';
 import { formatDateTime, formatDuration, formatNumber, formatRelative } from './usageFormat';
 import { rangeAround } from './useUsageReportState';
 
-const SURFACES = ['chat', 'agent', 'workflow', 'task', 'api', 'magic', 'guardrail', 'system'];
+const SURFACES = [
+  'chat',
+  'agent',
+  'workflow',
+  'task',
+  'api',
+  'magic',
+  'guardrail',
+  'redaction',
+  'system'
+];
 const OUTCOMES = ['ok', 'error', 'aborted', 'quota', 'rate_limited', 'blocked'];
 /** The origins a call can have today (the server knows more, for features still to come). */
 const ORIGINS = ['interactive', 'scheduled'];
