@@ -1015,7 +1015,12 @@ class RequestBuilder {
       // results keep native web search, thinking and image settings.
       const llmOptions = {
         nativeWebSearch,
-        thinkingEnabled,
+        // A planned agent's chat writes its plan with plan_set. On vLLM
+        // (Qwen3.6, `qwen3_coder` tool format) thinking breaks the JSON of
+        // plan_set's nested steps in about 3 of 10 calls; without it, in none
+        // of 20.
+        // ponytail: every vLLM model, not only Qwen; narrow it to a model flag when another model needs its thinking here
+        thinkingEnabled: app.plannedMode && model.provider === 'local' ? false : thinkingEnabled,
         thinkingLevel: effectiveThinkingLevel,
         thinkingThoughts,
         imageConfig,

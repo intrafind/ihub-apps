@@ -255,6 +255,28 @@ const modelPlanSchema = z
   .strict();
 
 /** A path as a JSON pointer (`/steps/2/tools/0`). */
+/**
+ * Why a list or object arrived as text, for the model. vLLM's `qwen3_coder`
+ * parser hands back a parameter value whose JSON the model broke (a `]`
+ * left out, a `}` too many) as a string, and "expected array, received
+ * string" makes the model send the same broken call again: it did write a
+ * list. So say where its JSON breaks.
+ * @returns {string|null} The message, or null when the issue is another one
+ */
+function textInsteadOfJson(issue, input) {
+  if (issue.code !== 'invalid_type' || !['array', 'object'].includes(issue.expected)) return null;
+  const value = issue.path.reduce((at, key) => at?.[key], input);
+  if (typeof value !== 'string') return null;
+  let problem;
+  try {
+    JSON.parse(value);
+    problem = 'it is valid JSON, but sent inside a string';
+  } catch (error) {
+    problem = `its JSON is broken: ${error.message}`;
+  }
+  return `Expected ${issue.expected === 'array' ? 'a list' : 'an object'}, but it came as text, and ${problem}. Send it as JSON itself, not as a string, and close every [ and { exactly once.`;
+}
+
 function pointerOf(path) {
   return `/${path.map(part => String(part).replaceAll('~', '~0').replaceAll('/', '~1')).join('/')}`;
 }
@@ -451,7 +473,7 @@ export function checkModelPlan(input, { grant, maxSteps = 27 } = {}) {
       ok: false,
       errors: parsed.error.issues.slice(0, 20).map(issue => ({
         pointer: pointerOf(issue.path),
-        message: issue.message
+        message: textInsteadOfJson(issue, input) ?? issue.message
       }))
     };
   }
