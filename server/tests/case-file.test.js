@@ -321,6 +321,12 @@ describe('the masker', () => {
     }
   });
 
+  it('keeps the tags of a guardrail apart from its own placeholders', () => {
+    const tag = "<pii type='email' id='1'/>";
+    const { text } = createCaseMasker().text(`${tag} and grace@example.com`);
+    assert.equal(text, `${tag} and [EMAIL_1]`);
+  });
+
   it('replaces a short name and account of the person', () => {
     const { text } = createCaseMasker({ person: { name: 'Li', username: 'xy' } }).text(
       'Li (xy) likes lists.'
