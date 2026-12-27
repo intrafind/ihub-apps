@@ -739,6 +739,15 @@ describe('the scan after a user deletion', () => {
         }));
       }
     );
+    defineSeed('translations', async owner => {
+      const { getTranslationRepository } =
+        await import('../services/translation/TranslationRepository.js');
+      await getTranslationRepository().create(
+        owner,
+        { name: 'Sales.pptx', status: 'ready' },
+        { original: Buffer.from('file'), segments: { segments: [] } }
+      );
+    });
     defineSeed(['website-corpora', 'website-corpus-domains'], async owner => {
       const [{ getCorpusStore }, { getDomainStore }] = await Promise.all([
         import('../services/websiteCorpus/CorpusStore.js'),

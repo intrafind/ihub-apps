@@ -6,8 +6,10 @@ import {
   deleteChatFile,
   downloadChatArtifactsZip,
   fetchChatArtifact,
+  fetchChatArtifactPdf,
   fetchChatArtifacts,
   fetchChatFileBlob,
+  fetchChatFilePdf,
   fetchChatFileText,
   fetchChatFiles
 } from '../../../../api';
@@ -39,9 +41,16 @@ const emptyWhenMissing = request =>
  * @param {Object[]} [props.messages] - Its conversation, so the drawer can say which question a
  *   file came with and read the list again when the files change.
  * @param {string} [props.zipName] - Name of the archive of the generated files, without `.zip`.
+ * @param {boolean} [props.officePdf] - Whether the server shows Word files and presentations as PDF.
  * @param {import('react').ReactNode} props.children - The message list.
  */
-export default function OfficeFilesView({ chatId, messages = [], zipName = 'files', children }) {
+export default function OfficeFilesView({
+  chatId,
+  messages = [],
+  zipName = 'files',
+  officePdf = false,
+  children
+}) {
   const workspaceRef = useRef(null);
   // A chat that is left closes the pane.
   const shownChatRef = useRef(chatId);
@@ -55,17 +64,23 @@ export default function OfficeFilesView({ chatId, messages = [], zipName = 'file
       list: () => emptyWhenMissing(fetchChatFiles(chatId)),
       fetchText: fileId => fetchChatFileText(chatId, fileId),
       fetchBlob: fileId => fetchChatFileBlob(chatId, fileId),
+      fetchPdf: officePdf
+        ? (fileId, options) => fetchChatFilePdf(chatId, fileId, options)
+        : undefined,
       remove: fileId => deleteChatFile(chatId, fileId)
     }),
-    [chatId]
+    [chatId, officePdf]
   );
   const artifactSource = useMemo(
     () => ({
       list: () => emptyWhenMissing(fetchChatArtifacts(chatId)),
       fetchBlob: artifactId => fetchChatArtifact(chatId, artifactId),
+      fetchPdf: officePdf
+        ? (artifactId, options) => fetchChatArtifactPdf(chatId, artifactId, options)
+        : undefined,
       zip: artifactIds => downloadChatArtifactsZip(chatId, artifactIds)
     }),
-    [chatId]
+    [chatId, officePdf]
   );
 
   // "Attach to email" exists in the Outlook task pane and works while a mail is being written;
