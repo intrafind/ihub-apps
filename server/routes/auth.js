@@ -686,7 +686,8 @@ export default function registerAuthRoutes(app) {
         groups: req.user.groups,
         permissions: req.user.permissions,
         isAdmin: req.user.isAdmin,
-        // May read other people's chats: a member of the governance group.
+        // May read other people's chats: a member of the governance group. Without other
+        // admin rights the admin area shows Admin → Governance and nothing else.
         isGovernance: isGovernance(req.user),
         // May review approval requests of model routing (#4515): true for
         // admins too, who review every request.

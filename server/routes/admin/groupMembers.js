@@ -93,11 +93,26 @@ function parseUserIds(body) {
  * @returns {Promise<Object[]>}
  */
 export async function listGroupMembers(groupId) {
+  return listUsersOf(groupId, user => isMember(user, groupId));
+}
+
+/**
+ * The users who are not in a group yet, sorted by display name.
+ *
+ * @param {string} groupId
+ * @returns {Promise<Object[]>}
+ */
+export async function listGroupCandidates(groupId) {
+  return listUsersOf(groupId, user => !isMember(user, groupId));
+}
+
+/** The users `belongs` picks, as an admin sees them. Refuses a group that does not exist. */
+async function listUsersOf(groupId, belongs) {
   await assertGroupExists(groupId);
 
   const usersData = await configStore.readJson(USERS_FILE);
   return Object.entries(usersData?.users || {})
-    .filter(([, user]) => isMember(user, groupId))
+    .filter(([, user]) => belongs(user))
     .map(([id, user]) => toMember(id, user))
     .sort((a, b) =>
       (a.name || a.username || a.id).localeCompare(b.name || b.username || b.id, undefined, {

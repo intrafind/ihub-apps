@@ -7206,6 +7206,7 @@
         "reads": "Sie lesen Chats, Dateien und Läufe anderer Personen über die API. Ändern können sie nichts.",
         "backup": "Mitglieder, die Administrator sind, können Chats und Dateien in eine Sicherung aufnehmen.",
         "openBackup": "Backup & Wiederherstellung öffnen",
+        "manage": "Mitglieder können diese Seite öffnen und Personen hinzufügen oder entfernen, auch ohne Administratorrechte.",
         "admins": "Administratoren, die nicht Mitglied sind, sehen keine Chats anderer Personen. Ein Administrator kann sich selbst hinzufügen.",
         "people": "Das Recht bekommen einzelne Personen. Eine ganze Gruppe kann es nicht bekommen, auch nicht die Administratoren."
       },
@@ -7215,11 +7216,14 @@
       },
       "record": {
         "title": "Im Protokoll",
-        "description": "Jedes hinzugefügte oder entfernte Mitglied und jeder Chat, den ein Mitglied liest, steht im Audit-Protokoll.",
-        "loadError": "Die letzten Änderungen konnten nicht geladen werden.",
+        "description": "Jedes hinzugefügte oder entfernte Mitglied und jeder Chat, den ein Mitglied liest, steht im Audit-Protokoll. Diese Seite zeigt das letzte Jahr.",
+        "changes": "Änderungen der Mitglieder",
+        "reads": "Wer was gelesen hat",
+        "loadError": "Das Protokoll konnte nicht geladen werden.",
         "empty": "Es wurde noch kein Mitglied hinzugefügt oder entfernt.",
-        "allChanges": "Alle Änderungen der Mitglieder",
-        "reads": "Wer was gelesen hat"
+        "emptyReads": "Noch kein Mitglied hat einen Chat oder Lauf einer anderen Person gelesen.",
+        "more": "Mehr anzeigen",
+        "openAuditLog": "Im Audit-Protokoll öffnen"
       }
     },
     "groups": {

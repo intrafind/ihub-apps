@@ -6649,6 +6649,7 @@
         "reads": "They read the chats, files and runs of other people through the API. They cannot change them.",
         "backup": "Members who are administrators can include chats and files in a backup.",
         "openBackup": "Open Backup & Restore",
+        "manage": "Members can open this page and add or remove people, also without administrator rights.",
         "admins": "Administrators who are not members do not see other people's chats. An administrator can add themselves.",
         "people": "The right goes to single people. A whole group cannot get it, not even the administrators."
       },
@@ -6658,11 +6659,14 @@
       },
       "record": {
         "title": "On record",
-        "description": "Every added or removed member and every chat a member reads is written to the audit log.",
-        "loadError": "The latest changes could not be loaded.",
+        "description": "Every added or removed member and every chat a member reads is written to the audit log. This page shows the last year.",
+        "changes": "Changes of the members",
+        "reads": "Who read what",
+        "loadError": "The record could not be loaded.",
         "empty": "No member was added or removed yet.",
-        "allChanges": "All changes of the members",
-        "reads": "Who read what"
+        "emptyReads": "No member has read a chat or run of another person yet.",
+        "more": "Show more",
+        "openAuditLog": "Open in the audit log"
       }
     },
     "groups": {

@@ -23,6 +23,12 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildAssetUrl: path => path
 }));
 
+let mockUser;
+jest.mock('../../../client/src/shared/contexts/authContextValue', () => ({
+  __esModule: true,
+  useOptionalAuth: () => ({ user: mockUser, refreshUser: async () => {} })
+}));
+
 let mockLanguage = 'en';
 jest.mock('react-i18next', () => {
   const { enT, deT } = require('./helpers/i18nMock');
@@ -55,20 +61,38 @@ let members;
 let entries;
 beforeEach(() => {
   mockLanguage = 'en';
+  mockUser = { id: 'a', isAdmin: true };
   members = [];
   entries = [];
   mockCall.mockReset();
   mockCall.mockImplementation(async (url, options = {}) => {
     if (url === '/admin/auth/users') return { data: { users: USERS } };
     if (url === '/admin/groups') return { data: { groups: GROUPS } };
-    if (url.startsWith('/admin/audit-log')) return { data: { items: [...entries] } };
+    if (url === '/admin/governance/candidates') return { data: { items: Object.values(USERS) } };
+    if (url.startsWith('/admin/governance/record?kind=reads')) {
+      const second = url.includes('cursor=next');
+      return {
+        data: {
+          items: [
+            {
+              ts: '2026-12-26T10:00:00Z',
+              summary: "Read another person's chat",
+              actor: { name: 'Ada Lovelace' },
+              resourceId: second ? 'chat-2' : 'chat-1'
+            }
+          ],
+          nextCursor: second ? null : 'next'
+        }
+      };
+    }
+    if (url.startsWith('/admin/governance/record')) return { data: { items: [...entries] } };
     if (options.method === 'POST') {
       members = options.body.userIds.map(id => USERS[id]);
       entries = [
         {
           ts: '2026-12-25T10:00:00Z',
           summary: "May now read other people's chats (Governance): bob",
-          actor: { id: 'a', username: 'ada', name: 'Ada Lovelace' }
+          actor: { name: 'Ada Lovelace' }
         }
       ];
       return { status: 201, data: { items: members } };
@@ -92,9 +116,9 @@ describe('Admin → Governance', () => {
     expect(await screen.findByTestId('group-members-empty')).toHaveTextContent(
       "Nobody can read other people's chats."
     );
-    expect(screen.getByRole('link', { name: 'Who read what' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open in the audit log' })).toHaveAttribute(
       'href',
-      expect.stringMatching(/^\/admin\/audit-log\?action=read&from=\d{4}-\d\d-\d\d$/)
+      expect.stringMatching(/^\/admin\/audit-log\?resource=governance&from=\d{4}-\d\d-\d\d$/)
     );
   });
 
@@ -113,6 +137,29 @@ describe('Admin → Governance', () => {
     ).toBeInTheDocument();
     const when = within(screen.getByTestId('governance-record')).getByText(/Ada Lovelace$/);
     expect(when).toHaveTextContent(/2026/);
+  });
+
+  test('shows who read what, page by page', async () => {
+    await show(<AdminGovernancePage />);
+    const record = within(screen.getByTestId('governance-record'));
+    await act(async () => {
+      fireEvent.click(record.getByRole('button', { name: 'Who read what' }));
+    });
+    expect(record.getByText(/Ada Lovelace · chat-1$/)).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(record.getByRole('button', { name: 'Show more' }));
+    });
+    expect(record.getByText(/chat-1$/)).toBeInTheDocument();
+    expect(record.getByText(/chat-2$/)).toBeInTheDocument();
+    expect(record.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+  });
+
+  test('asks and links nothing a member without admin rights cannot open', async () => {
+    mockUser = { id: 'a', isGovernance: true, permissions: {} };
+    await show(<AdminGovernancePage />);
+    expect(await screen.findByRole('checkbox', { name: /Bob/ })).toBeInTheDocument();
+    expect(screen.queryAllByRole('link')).toEqual([]);
+    for (const [url] of mockCall.mock.calls) expect(url).toMatch(/^\/admin\/governance\//);
   });
 
   test('is in German', async () => {

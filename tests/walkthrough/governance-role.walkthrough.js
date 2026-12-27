@@ -1,23 +1,61 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
-import { defineWalkthrough } from './kit.js';
+import { ADMIN, defineWalkthrough, signInByApi } from './kit.js';
 
 /**
  * Admin → Governance and Admin → Backup & Restore: an admin gives themselves the
  * right to read other people's chats, person by person, and can then include chats in a
- * backup. The list of groups only leads to the page. The admin leaves the group again afterwards.
+ * backup. The list of groups only leads to the page. A member without admin rights opens the same
+ * page and no other. The admin leaves the group again afterwards.
  */
 
 const MEMBERS = '/api/admin/governance/members';
 const ADMIN_ID = 'user_demo_admin';
+
+/** A member of Governance without admin rights. */
+const MEMBER = Object.freeze({
+  username: 'walkthrough-gwen',
+  // A throwaway account of this run: a new password each time.
+  password: randomUUID(),
+  name: 'Gwen Governance'
+});
+
+async function acceptDisclaimer(request) {
+  const current = await request.get('/api/disclaimer/acknowledgements/me');
+  if (!current.ok()) return;
+  const { version, acknowledged } = await current.json();
+  if (acknowledged || !version) return;
+  await request.post('/api/disclaimer/acknowledgements/me', { data: { version } });
+}
+
+async function memberId(request) {
+  const response = await request.get('/api/admin/auth/users');
+  const { users } = await response.json();
+  return Object.values(users).find(user => user.username === MEMBER.username)?.id || null;
+}
+
+/** Create the member the way an admin does. */
+async function addMember(request) {
+  const user = await request.post('/api/admin/auth/users', {
+    data: { ...MEMBER, internalGroups: ['users'] }
+  });
+  if (!user.ok()) throw new Error(`Creating the member failed: HTTP ${user.status()}`);
+  const added = await request.post(MEMBERS, { data: { userIds: [await memberId(request)] } });
+  if (!added.ok()) throw new Error(`Adding the member failed: HTTP ${added.status()}`);
+}
 
 defineWalkthrough({
   name: 'governance-role',
   title: 'Decide who may read other people’s chats',
   looks: ['phone', 'dark', 'de'],
   cleanup: async ({ request }) => {
+    // The context's request carries the cookie of whoever signed in last.
+    await signInByApi({ request }, ADMIN);
+    const id = await memberId(request);
+    if (id) await request.delete(`/api/admin/auth/users/${id}`);
     await request.delete(`${MEMBERS}/${ADMIN_ID}`);
   },
   journey: async ({ page, d, t }) => {
@@ -109,6 +147,41 @@ defineWalkthrough({
       slug: '06-audit-log',
       title: 'The entry in the audit log',
       description: 'Who may read other people’s chats, and since when, is on record.'
+    });
+
+    // 7 · A member without admin rights gets this page of the admin area and no other.
+    await d.step(7, 'Open the page as a member without admin rights');
+    const { request } = page.context();
+    await addMember(request);
+    await signInByApi(page.context(), MEMBER);
+    await acceptDisclaimer(request);
+    expect((await request.get('/api/admin/auth/users')).status()).toBe(403);
+    await page.goto('/admin/users');
+    await expect(page).toHaveURL(/\/admin\/governance$/, { timeout: 20_000 });
+    await expect(page.getByTestId('group-members-list')).toContainText(MEMBER.name);
+    await expect(page.getByTestId('group-members-candidates')).toBeVisible();
+    await d.point(page.getByTestId('group-members-list'));
+    await d.pause();
+    await d.shot({
+      slug: '07-member-without-admin-rights',
+      title: 'A member without admin rights',
+      description: 'The admin area holds the Governance page only. Other addresses lead back to it.'
+    });
+
+    // 8 · Whoever leaves the group is out of the admin area at once.
+    await d.step(8, 'Leave the group');
+    await page
+      .getByTestId('group-members-list')
+      .getByRole('listitem')
+      .filter({ hasText: MEMBER.name })
+      .getByRole('button')
+      .click();
+    await expect(page.getByText(t('admin.noAdminAccess'))).toBeVisible();
+    await d.pause();
+    await d.shot({
+      slug: '08-out-of-the-admin-area',
+      title: 'Out of the admin area',
+      description: 'The change applies at once: without the right, the admin area is closed again.'
     });
   }
 });

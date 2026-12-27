@@ -1710,10 +1710,32 @@
       "nextCursor": "null"
     }
   },
+  "GET /api/admin/governance/candidates": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "active": "boolean",
+          "authMethods": "array",
+          "email": "string",
+          "id": "string",
+          "name": "string",
+          "username": "string"
+        }
+      ]
+    }
+  },
   "GET /api/admin/governance/members": {
     "status": 200,
     "shape": {
       "items": []
+    }
+  },
+  "GET /api/admin/governance/record": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "nextCursor": "null"
     }
   },
   "GET /api/admin/groups": {

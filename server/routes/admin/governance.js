@@ -7,14 +7,42 @@
  *
  * The only routes that change who is in it. Everywhere else the group is read-only
  * (`utils/governanceGuards.js`).
+ *
+ * Open to admins and to members without admin rights (`governancePageAuth`), who reach this
+ * page of the admin area and no other. So the page gets all it shows from here: the user list
+ * and the audit log have admin routes only.
  */
 import { GOVERNANCE_GROUP_ID } from '../../../shared/governance.js';
-import { adminAuth } from '../../middleware/adminAuth.js';
+import { governancePageAuth } from '../../middleware/governancePageAuth.js';
+import { queryAuditLog } from '../../services/AuditLogService.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { sendCreated } from '../../utils/created.js';
-import { addGroupMembers, listGroupMembers, removeGroupMember } from './groupMembers.js';
+import { limitFrom, nextOffsetCursor, offsetFromCursor } from '../../utils/pagination.js';
+import { ServiceError } from '../../utils/ServiceError.js';
+import {
+  addGroupMembers,
+  listGroupCandidates,
+  listGroupMembers,
+  removeGroupMember
+} from './groupMembers.js';
 
 const MEMBERS_PATH = '/api/admin/governance/members';
+
+/**
+ * The parts of the audit log the page shows. A closed list: the rest of the log stays with
+ * admins.
+ */
+const RECORDS = Object.freeze({
+  changes: { resource: 'governance' },
+  reads: {
+    action: 'read',
+    resource: ['chat', 'run', 'interaction', 'chatEvidence', 'runEvidence']
+  }
+});
+
+/** How far back the page looks: as long as the audit log keeps entries by default. */
+const RECORD_DAYS = 365;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export default function registerAdminGovernanceRoutes(app) {
   /**
@@ -22,7 +50,7 @@ export default function registerAdminGovernanceRoutes(app) {
    * /api/admin/governance/members:
    *   get:
    *     summary: List who may read other people's chats
-   *     description: The members of the Governance group, sorted by display name.
+   *     description: The members of the Governance group, sorted by display name. For admins and members.
    *     tags:
    *       - Admin
    *       - Governance
@@ -34,8 +62,98 @@ export default function registerAdminGovernanceRoutes(app) {
    *       404:
    *         description: The Governance group is missing from `groups.json`
    */
-  app.get(buildServerPath(MEMBERS_PATH), adminAuth, async (_req, res) => {
+  app.get(buildServerPath(MEMBERS_PATH), governancePageAuth, async (_req, res) => {
     res.json({ items: await listGroupMembers(GOVERNANCE_GROUP_ID) });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/governance/candidates:
+   *   get:
+   *     summary: List who could join the Governance group
+   *     description: The users who are no members yet, sorted by display name. For admins and members.
+   *     tags:
+   *       - Admin
+   *       - Governance
+   *     security:
+   *       - adminAuth: []
+   *     responses:
+   *       200:
+   *         description: The users, as `{ items }`
+   *       403:
+   *         description: The caller is neither an administrator nor a member
+   */
+  app.get(
+    buildServerPath('/api/admin/governance/candidates'),
+    governancePageAuth,
+    async (_req, res) => {
+      res.json({ items: await listGroupCandidates(GOVERNANCE_GROUP_ID) });
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/admin/governance/record:
+   *   get:
+   *     summary: What the audit log holds about Governance
+   *     description: |
+   *       The entries of the last year, newest first: who joined or left the group (`changes`),
+   *       or who read a chat or run of another person (`reads`). For admins and members; the
+   *       rest of the audit log is for admins.
+   *     tags:
+   *       - Admin
+   *       - Governance
+   *     security:
+   *       - adminAuth: []
+   *     parameters:
+   *       - in: query
+   *         name: kind
+   *         schema:
+   *           type: string
+   *           enum: [changes, reads]
+   *           default: changes
+   *       - in: query
+   *         name: limit
+   *         schema:
+   *           type: integer
+   *           default: 20
+   *           maximum: 100
+   *       - in: query
+   *         name: cursor
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: The entries, as `{ items, nextCursor }`
+   *       400:
+   *         description: Unknown `kind`, or a cursor this server did not hand out
+   *       403:
+   *         description: The caller is neither an administrator nor a member
+   */
+  app.get(buildServerPath('/api/admin/governance/record'), governancePageAuth, async (req, res) => {
+    const kind = req.query.kind ?? 'changes';
+    if (typeof kind !== 'string' || !Object.hasOwn(RECORDS, kind)) {
+      throw new ServiceError('BAD_REQUEST', "kind must be 'changes' or 'reads'");
+    }
+    const limit = limitFrom(req.query.limit, { fallback: 20, max: 100 });
+    const offset = offsetFromCursor(req.query.cursor);
+    const { entries, total } = await queryAuditLog({
+      ...RECORDS[kind],
+      from: new Date(Date.now() - RECORD_DAYS * DAY_MS).toISOString().slice(0, 10),
+      limit,
+      offset
+    });
+    res.json({
+      // Who, when and what; not the IP address and the request the audit log adds.
+      items: entries.map(entry => ({
+        ts: entry.ts,
+        actor: { name: entry.actor?.displayName || entry.actor?.username || entry.admin || '' },
+        resource: entry.resource,
+        resourceId: entry.resourceId,
+        summary: entry.summary
+      })),
+      nextCursor: nextOffsetCursor({ offset, limit, total })
+    });
   });
 
   /**
@@ -46,7 +164,7 @@ export default function registerAdminGovernanceRoutes(app) {
    *     description: |
    *       Adds the users to the Governance group. Users that already are members are left
    *       alone. All users are checked first: if one does not exist, none is added. The
-   *       change is written to the audit log.
+   *       change is written to the audit log. For admins and members.
    *     tags:
    *       - Admin
    *       - Governance
@@ -72,7 +190,7 @@ export default function registerAdminGovernanceRoutes(app) {
    *       404:
    *         description: The group, or one of the users, does not exist
    */
-  app.post(buildServerPath(MEMBERS_PATH), adminAuth, async (req, res) => {
+  app.post(buildServerPath(MEMBERS_PATH), governancePageAuth, async (req, res) => {
     sendCreated(res, MEMBERS_PATH, { items: await addGroupMembers(req, GOVERNANCE_GROUP_ID) });
   });
 
@@ -81,7 +199,7 @@ export default function registerAdminGovernanceRoutes(app) {
    * /api/admin/governance/members/{userId}:
    *   delete:
    *     summary: Take the right to read other people's chats from a person
-   *     description: Removes the user from the Governance group. The change is written to the audit log.
+   *     description: Removes the user from the Governance group. The change is written to the audit log. For admins and members.
    *     tags:
    *       - Admin
    *       - Governance
@@ -99,7 +217,7 @@ export default function registerAdminGovernanceRoutes(app) {
    *       404:
    *         description: The user does not exist or is not a member
    */
-  app.delete(buildServerPath(`${MEMBERS_PATH}/:userId`), adminAuth, async (req, res) => {
+  app.delete(buildServerPath(`${MEMBERS_PATH}/:userId`), governancePageAuth, async (req, res) => {
     await removeGroupMember(req, GOVERNANCE_GROUP_ID, req.params.userId);
     res.status(204).end();
   });

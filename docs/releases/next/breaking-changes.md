@@ -6,7 +6,8 @@
 
 **Affects you if:** you have administrators, or a script that exports a backup or reads other people's
 chats or runs. Until now every administrator could read every chat through the API. Now this takes
-membership in the new group **Governance**, which holds single people only.
+membership in the new group **Governance**, which holds single people only. Members open the
+**Governance** page of the admin area even without administrator rights, and no other page.
 
 **What to do:** open **Admin → Governance** and remove everyone who does not need the right.
 The update adds all existing administrators, so nobody loses access at first. People who are signed

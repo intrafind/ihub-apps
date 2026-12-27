@@ -4,7 +4,7 @@
 import configStore from '../../services/config/ConfigStore.js';
 import configCache from '../../configCache.js';
 import { adminAuth } from '../../middleware/adminAuth.js';
-import { isContentAdmin } from '../../utils/authorization.js';
+import { isContentAdmin, isGovernance } from '../../utils/authorization.js';
 import { isRoutingReviewer } from '../../services/routing/reviewers.js';
 import { equalsIgnoreCase, hashPasswordWithUserId } from '../../utils/userManager.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -186,9 +186,11 @@ export default function registerAdminAuthRoutes(app) {
     // Check if admin auth is required considering current user authentication
     // req.user is populated by the global auth middleware (proxyAuth, localAuth)
     // Accept both full admins and content admins for admin panel entry
-    // and reviewers of approval requests of model routing (#4515).
+    // and reviewers of approval requests of model routing (#4515), and members
+    // of the governance group, who open the Governance page.
     const authRequired =
       !isContentAdmin(req.user) &&
+      !isGovernance(req.user) &&
       !isRoutingReviewer(req.user, configCache.getModelRouting?.() || null);
 
     res.json({

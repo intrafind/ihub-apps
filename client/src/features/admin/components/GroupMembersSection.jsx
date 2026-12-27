@@ -46,6 +46,8 @@ function UserLine({ user }) {
  * @param {string} [props.groupId] - An existing group
  * @param {string} [props.membersPath] - Where its members are read and changed, when not
  *   under the group (the Governance page)
+ * @param {string} [props.candidatesPath] - Where the people to add come from as `{ items }`,
+ *   instead of the user list, which only full admins can read
  * @param {string} [props.description] - Text under the title, instead of the usual one
  * @param {string} [props.emptyText] - Text when nobody is a member, instead of the usual one
  * @param {() => void} [props.onChanged] - Called after people were added or removed
@@ -55,6 +57,7 @@ function UserLine({ user }) {
 function GroupMembersSection({
   groupId,
   membersPath = `/admin/groups/${encodeURIComponent(groupId)}/members`,
+  candidatesPath,
   description,
   emptyText,
   onChanged,
@@ -82,10 +85,14 @@ function GroupMembersSection({
       try {
         const [membersResponse, usersResponse] = await Promise.all([
           makeAdminApiCall(membersPath),
-          makeAdminApiCall('/admin/auth/users')
+          makeAdminApiCall(candidatesPath || '/admin/auth/users')
         ]);
         setMembers(membersResponse.data?.items || []);
-        setUsers(Object.values(usersResponse.data?.users || {}));
+        setUsers(
+          candidatesPath
+            ? usersResponse.data?.items || []
+            : Object.values(usersResponse.data?.users || {})
+        );
       } catch (error) {
         setLoadError(
           apiErrorMessage(
@@ -98,7 +105,7 @@ function GroupMembersSection({
         setLoading(false);
       }
     },
-    [membersPath, t]
+    [membersPath, candidatesPath, t]
   );
 
   useEffect(() => {

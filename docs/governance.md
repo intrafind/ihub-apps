@@ -8,8 +8,8 @@ adminPage: /admin/governance
 # Who may read other people's chats
 
 Only members of the group **Governance** can read the chats and runs of other people. Being an
-administrator is not enough. You add single people on the page **Admin → Governance**, and the audit
-log records each change and each read.
+administrator is not enough. Administrators and members add single people on the page
+**Admin → Governance**. The audit log records each change and each read.
 
 ![The Governance page: what members can do, and the list of members](assets/screenshots/governance-page.png)
 
@@ -20,9 +20,10 @@ log records each change and each read.
 3. Select **Add 1 selected**.
 
 The change applies at once. To take the right away, select **Remove** next to the person.
-The section **On record** shows the latest changes.
 
-The page is part of the admin area. A member who is no administrator does not see it.
+A member who is no administrator can do the same. They open **Admin** from the user menu and see the
+page **Governance** and no other page of the admin area. Whoever removes themselves cannot undo it:
+an administrator or another member must add them again.
 
 A person who signs in with single sign-on (SSO) and was signed in before the update to this version
 must sign out and in again.
@@ -38,7 +39,8 @@ must sign out and in again.
 
 - No page shows other people's chats. Members read them through the API.
 - A member only reads. They cannot write into a chat, answer for the person or delete anything.
-- The group gives no administrator rights. A person can be in both groups.
+- A member opens **Admin → Governance** and decides who else is a member.
+- The group gives no other administrator rights. A person can be in both groups.
 - The list of workflow runs for administrators leaves out what the person entered.
 - Administrators still read the runs that belong to no person, such as a workflow that a schedule
   started.
@@ -83,7 +85,12 @@ A new installation starts with an empty group.
 
 ## See who read what
 
-Open **Admin → Audit Log**:
+On **Admin → Governance**, the section **On record** shows the last year to administrators and members:
+
+- **Changes of the members:** who joined or left the group, who changed it and when.
+- **Who read what:** who read a chat or run of another person.
+
+Administrators find more in **Admin → Audit Log**:
 
 - **Resource `governance`:** who joined or left the group, who changed it and when.
 - **Action `read`:** who read a chat or run of another person. The entry names the reader and the
