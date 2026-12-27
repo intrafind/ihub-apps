@@ -142,6 +142,25 @@ function goneFiles(messages, files) {
 }
 
 /**
+ * The latest rating of an answer of a chat. A rating names the answer by its stored id or, when
+ * the person gave it before opening the chat again, by the id of its question.
+ */
+function ratingsOfChat(ratings, chatId, messages) {
+  const questionOfRun = new Map(
+    messages
+      .filter(({ role, runId, clientMessageId }) => role === 'user' && runId && clientMessageId)
+      .map(({ runId, clientMessageId }) => [runId, clientMessageId])
+  );
+  return ({ role, id, runId }) => {
+    if (role !== 'assistant') return null;
+    const byAnswer = ratings.get(`${chatId}|${id}`);
+    const byQuestion = ratings.get(`${chatId}|${questionOfRun.get(runId)}`);
+    if (!byAnswer || !byQuestion) return byAnswer || byQuestion || null;
+    return (byQuestion.timestamp || '') > (byAnswer.timestamp || '') ? byQuestion : byAnswer;
+  };
+}
+
+/**
  * Write one chat into the ZIP file.
  *
  * @returns {Promise<{messages: number, files: number, missingFiles: number}|null>} Null when
@@ -164,11 +183,7 @@ async function writeChat(zip, chatId, { chats, personOf, ratings }) {
     messages,
     person: personOf(chat.ownerId ?? null),
     files,
-    ratingOfMessage: message =>
-      message.role === 'assistant'
-        ? ratings.get(`${chatId}|${message.id}`) ||
-          ratings.get(`${chatId}|${message.clientMessageId}`)
-        : null
+    ratingOfMessage: ratingsOfChat(ratings, chatId, messages)
   });
   await zip.add(`${folder}/chat.json`, json(content), changed);
   await zip.add(`${folder}/chat.md`, chatMarkdown(content), changed);
@@ -239,7 +254,19 @@ async function writeExport(record, { repository, chats, signal, limits }) {
   let savedAt = Date.now();
   for (const { id: chatId } of open) {
     signal.throwIfAborted();
-    const written = await writeChat(current.zip, chatId, { chats, personOf, ratings });
+    let written;
+    try {
+      written = await writeChat(current.zip, chatId, { chats, personOf, ratings });
+    } catch (error) {
+      // An export without this chat would look complete, so it fails; the log names the chat.
+      logger.warn('A chat could not be exported', {
+        component: COMPONENT,
+        exportId: id,
+        chatId,
+        cause: error?.code || error?.name
+      });
+      throw error;
+    }
     done += 1;
     if (written) {
       counts.chats += 1;

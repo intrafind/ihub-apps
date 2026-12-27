@@ -85,7 +85,7 @@ If you lose the password, delete the export and start a new one.
 | --- | --- |
 | The server has too little free disk space | Free some space, or export a shorter period |
 | The person is no longer a member of Governance | Add the person again and start a new export |
-| The export failed | Start it again. If it fails again, look at the server log for `ChatExportJob` |
+| The export failed | Start it again. If it fails again, look at the server log for `ChatExportJob`. It names a chat that iHub could not read |
 
 ## Use the API
 

@@ -254,10 +254,19 @@ describe('the export of chats', () => {
 
       expect(card().getByText('1 of 4 chats')).toBeInTheDocument();
       expect(card().getByRole('button', { name: 'Start export' })).toBeDisabled();
+      // The server restarts: the page keeps looking.
+      chatExports = null;
+      for (let look = 0; look < 3; look += 1) {
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(3000);
+        });
+      }
+      expect(card().getByRole('button', { name: 'Retry' })).toBeInTheDocument();
       chatExports = [FINISHED];
       await act(async () => {
         await jest.advanceTimersByTimeAsync(3000);
       });
+      expect(card().queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
       expect(card().getByRole('link', { name: 'File 1 of 2 (2.0 KB)' })).toHaveAttribute(
         'href',
         '/api/admin/governance/exports/cex_1/files/1'

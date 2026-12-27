@@ -263,6 +263,35 @@ describe('an export of chats', () => {
     assert.equal(overview.retention.chatDays, 90);
   });
 
+  it('holds a rating that names the answer by its question, and the latest of both', async () => {
+    const { id: chatId } = await chats.ensureChat({ chatId: 'chat-r', ownerId: 'ada' });
+    const answers = [];
+    for (const runId of ['run-1', 'run-2', 'run-3']) {
+      const question = { role: 'user', content: 'Hello?', runId, clientMessageId: `x-${runId}` };
+      await chats.appendMessage(chatId, question);
+      const answer = { role: 'assistant', content: 'Hi', runId };
+      answers.push((await chats.appendMessage(chatId, answer)).message.id);
+    }
+    const rate = (messageId, rating, day) =>
+      JSON.stringify({ chatId, messageId, rating, timestamp: `2026-01-0${day}T00:00:00Z` });
+    await fs.writeFile(
+      path.join(contents, 'data', 'feedback.jsonl'),
+      [
+        rate('x-run-1', 4, 1),
+        rate(answers[1], 1, 1),
+        rate('x-run-2', 5, 2),
+        rate('x-run-3', 1, 1),
+        rate(answers[2], 3, 2)
+      ].join('\n')
+    );
+    const [zip] = await filesOf(await start());
+    const name = Object.keys(zip).find(file => file.endsWith('chat-r/chat.json'));
+    assert.deepEqual(
+      JSON.parse(zip[name]).messages.map(({ rating }) => rating?.value),
+      [undefined, 4, undefined, 5, undefined, 3]
+    );
+  });
+
   it('cannot be opened without the password, which is not kept', async () => {
     await addChat('chat-a', 'ada');
     const started = await start();

@@ -213,7 +213,9 @@ function ChatExportSection({ onChanged }) {
       if (ended.length > 0) onChanged?.();
     } catch (err) {
       if (request !== latestRef.current) return;
-      setLoadError(apiErrorMessage(err, t, t('admin.governance.export.loadError')));
+      // An object, so that a second failure with the same text is a change too and the page
+      // looks again.
+      setLoadError({ text: apiErrorMessage(err, t, t('admin.governance.export.loadError')) });
     }
   }, [t, announce, onChanged]);
 
@@ -436,7 +438,7 @@ function ChatExportSection({ onChanged }) {
 
         {loadError && (
           <p className="text-sm text-danger">
-            {loadError}{' '}
+            {loadError.text}{' '}
             <button type="button" onClick={() => void load()} className="underline font-medium">
               {t('common.retry')}
             </button>
