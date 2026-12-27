@@ -141,7 +141,6 @@
           "projects?": "array",
           "prompt?": "object",
           "redactionConfig?": "object",
-          "redirectConfig?": "object",
           "rendererConfig?": "object",
           "requiredFeatures?": "array",
           "sendChatHistory": "boolean",
