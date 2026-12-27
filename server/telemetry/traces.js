@@ -39,7 +39,7 @@ import {
   recordWorkflowExecution,
   recordWorkflowNode
 } from './metrics.js';
-import { linksFrom, SpanKind, startSpan, withSpan } from './spans.js';
+import { isAbortError, linksFrom, SpanKind, startSpan, withSpan } from './spans.js';
 import { TOOL_CALL_CONTEXT_KEY } from './spanRedaction.js';
 
 /** Context key of the running turn's state, which its tool calls report to. */
@@ -103,7 +103,19 @@ export function startTurnSpan({
     }
   });
   // What the turn's metrics need at its end, and what its tool calls report to.
-  span.turn = { appId, surface, channel, metrics, startedAt: Date.now(), toolFailures: 0 };
+  span.turn = {
+    appId,
+    surface,
+    channel,
+    metrics,
+    // A run inside another turn (`agent`) was started by what started that turn.
+    trigger:
+      trigger === 'agent'
+        ? otelContext.active().getValue(TURN_STATE)?.trigger
+        : (trigger ?? 'user'),
+    startedAt: Date.now(),
+    toolFailures: 0
+  };
   span.context = span.context.setValue(TURN_STATE, span.turn);
   return span;
 }
@@ -243,6 +255,20 @@ export function endToolSpan(span, { origin, outcome, count, bytes, failed, rateL
   }
 }
 
+/** What started a turn, where that is also what started a workflow inside it. */
+const WORKFLOW_START_OF_TURN = Object.freeze({ schedule: 'schedule', mcp: 'mcp', a2a: 'a2a' });
+
+/**
+ * What the run around this code was started by, when that was not a person: a
+ * scheduled task, an MCP client or an A2A agent whose turn starts a workflow.
+ *
+ * @returns {'schedule'|'mcp'|'a2a'|null}
+ */
+export function enclosingStart() {
+  const turn = otelContext.active().getValue(TURN_STATE);
+  return WORKFLOW_START_OF_TURN[turn?.trigger] ?? null;
+}
+
 /** In-process trace carriers of workflow runs, for the link when one resumes. */
 const workflowCarriers = new Map();
 /** When a workflow paused for a human, for `ihub.hitl.wait.duration` when it resumes. */
@@ -255,42 +281,75 @@ const MAX_WORKFLOW_CARRIERS = 5000;
  * linked to the segment before it, instead of becoming a child of the request
  * that answered.
  *
+ * The segment before is found in this process, or through `previous`, which an
+ * engine that keeps its state in storage passes: it stores
+ * {@link workflowTraceparent} with the run, so the link survives a restart and
+ * a run that goes on in another process. Such an engine also measures the
+ * waiting time for a person itself.
+ *
  * @param {Object} run
  * @param {string} run.executionId
  * @param {string} [run.workflowId]
  * @param {string} [run.userId]
  * @param {boolean} [run.resumed]
  * @param {number} [run.depth] - Sub-workflow depth
+ * @param {string} [run.startedBy] - What started the run (`metrics.js#WORKFLOW_STARTS`)
+ * @param {string|null} [run.previous] - The stored traceparent of the segment before, or null
+ *   when there is none; leave it out to use what this process remembers
  * @returns {import('./spans.js').SpanHandle}
  */
-export function startWorkflowRunSpan({ executionId, workflowId, userId, resumed = false, depth }) {
+export function startWorkflowRunSpan({
+  executionId,
+  workflowId,
+  userId,
+  resumed = false,
+  depth,
+  startedBy,
+  previous
+}) {
+  const stored = previous !== undefined;
+  const carrier = stored ? { traceparent: previous } : workflowCarriers.get(executionId);
   const span = startSpan('workflow.run', {
     kind: SpanKind.INTERNAL,
-    ...(resumed ? { root: true, links: linksFrom(workflowCarriers.get(executionId)) } : {}),
+    ...(resumed ? { root: true, links: linksFrom(carrier) } : {}),
     attributes: {
       ...(workflowId ? { 'ihub.workflow.id': workflowId } : {}),
       'ihub.workflow.execution_id': executionId,
       'ihub.workflow.resumed': resumed,
+      ...(startedBy ? { 'ihub.workflow.started_by': startedBy } : {}),
       ...(Number.isInteger(depth) ? { 'ihub.workflow.depth': depth } : {}),
       ...userSpanAttributes(userId)
     }
   });
-  rememberWorkflowCarrier(executionId, span);
-  if (resumed && workflowPausedAt.has(executionId)) {
-    recordHitlWait((Date.now() - workflowPausedAt.get(executionId)) / 1000);
+  if (!stored) {
+    rememberWorkflowCarrier(executionId, span);
+    if (resumed && workflowPausedAt.has(executionId)) {
+      recordHitlWait((Date.now() - workflowPausedAt.get(executionId)) / 1000);
+    }
+    workflowPausedAt.delete(executionId);
   }
-  workflowPausedAt.delete(executionId);
-  span.workflow = { startedAt: Date.now() };
+  span.workflow = { startedAt: Date.now(), startedBy, stored };
   return span;
 }
 
-function rememberWorkflowCarrier(executionId, span) {
+/**
+ * The `traceparent` of a workflow segment, to store with the run for the link
+ * of its next segment.
+ *
+ * @param {import('./spans.js').SpanHandle} span
+ * @returns {string|null} null when there is no trace
+ */
+export function workflowTraceparent(span) {
   const { traceId, spanId, traceFlags } = span.spanContext;
-  if (!traceId || /^0+$/.test(traceId)) return;
+  if (!traceId || /^0+$/.test(traceId)) return null;
+  return `00-${traceId}-${spanId}-${(traceFlags ?? 1).toString(16).padStart(2, '0')}`;
+}
+
+function rememberWorkflowCarrier(executionId, span) {
+  const traceparent = workflowTraceparent(span);
+  if (!traceparent) return;
   workflowCarriers.delete(executionId);
-  workflowCarriers.set(executionId, {
-    traceparent: `00-${traceId}-${spanId}-${(traceFlags ?? 1).toString(16).padStart(2, '0')}`
-  });
+  workflowCarriers.set(executionId, { traceparent });
   if (workflowCarriers.size > MAX_WORKFLOW_CARRIERS) {
     workflowCarriers.delete(workflowCarriers.keys().next().value);
   }
@@ -300,22 +359,26 @@ function rememberWorkflowCarrier(executionId, span) {
  * Record how a workflow segment ended.
  *
  * @param {import('./spans.js').SpanHandle} span
- * @param {string} status - `completed`, `paused`, `failed`, `cancelled`, …
+ * @param {string} status - `completed`, `paused`, `failed`, `cancelled`, `interrupted`, …
  * @param {string} executionId
  */
 export function endWorkflowRunSpan(span, status, executionId) {
   span.setAttributes({ 'ihub.workflow.status': String(status || 'unknown').slice(0, 32) });
-  // Failed and cancelled runs can be resumed (WorkflowEngine.resumeFromTerminated),
-  // so their carrier stays for the link; MAX_WORKFLOW_CARRIERS bounds the map.
-  if (status === 'completed') workflowCarriers.delete(executionId);
-  if (status === 'paused') {
-    workflowPausedAt.set(executionId, Date.now());
-    if (workflowPausedAt.size > MAX_WORKFLOW_CARRIERS) {
-      workflowPausedAt.delete(workflowPausedAt.keys().next().value);
+  if (!span.workflow?.stored) {
+    // Failed and cancelled runs can be resumed (WorkflowEngine.resumeFromTerminated),
+    // so their carrier stays for the link; MAX_WORKFLOW_CARRIERS bounds the map.
+    if (status === 'completed') workflowCarriers.delete(executionId);
+    if (status === 'paused') {
+      workflowPausedAt.set(executionId, Date.now());
+      if (workflowPausedAt.size > MAX_WORKFLOW_CARRIERS) {
+        workflowPausedAt.delete(workflowPausedAt.keys().next().value);
+      }
     }
   }
   if (span.workflow) {
-    recordWorkflowExecution(status, (Date.now() - span.workflow.startedAt) / 1000);
+    recordWorkflowExecution(status, (Date.now() - span.workflow.startedAt) / 1000, {
+      startedBy: span.workflow.startedBy
+    });
   }
   if (status === 'cancelled') span.abort();
 }
@@ -328,32 +391,39 @@ export function endWorkflowRunSpan(span, status, executionId) {
  * @param {string} node.type - From the node registry (bounded)
  * @param {string} [node.id]
  * @param {number} [node.attempt] - Retry attempt, 0 for the first
+ * @param {number} [node.item] - The item of a For each the step runs for, from 1
+ * @param {number} [node.round] - The round of a repeating For each, from 1
  * @param {() => Promise<T>} fn
+ * @param {(result: T) => {outcome?: 'ok'|'error'|'cancelled', code?: string}} [endOf] - What a
+ *   node that returns its failure instead of throwing came to; `ok` without it
  * @returns {Promise<T>}
  */
-export function withWorkflowNodeSpan({ type, id, attempt }, fn) {
+export function withWorkflowNodeSpan({ type, id, attempt, item, round }, fn, endOf) {
   const startedAt = Date.now();
-  const settle = ok => recordWorkflowNode(type, (Date.now() - startedAt) / 1000, ok);
+  const settle = outcome => recordWorkflowNode(type, (Date.now() - startedAt) / 1000, outcome);
   return withSpan(
     `workflow.node ${nameSegment(type)}`,
     {
       attributes: {
         'ihub.workflow.node.type': type,
         ...(id ? { 'ihub.workflow.node.id': id } : {}),
-        ...(Number.isInteger(attempt) ? { 'ihub.retry.attempt': attempt } : {})
+        ...(Number.isInteger(attempt) ? { 'ihub.retry.attempt': attempt } : {}),
+        ...(Number.isInteger(item) ? { 'ihub.workflow.item': item } : {}),
+        ...(Number.isInteger(round) ? { 'ihub.workflow.round': round } : {})
       }
     },
-    fn
-  ).then(
-    result => {
-      settle(true);
+    async span => {
+      const result = await fn();
+      const { outcome = 'ok', code } = endOf?.(result) ?? {};
+      if (outcome === 'error') span.fail({ code, name: 'StepError' });
+      else if (outcome === 'cancelled') span.abort();
+      settle(outcome);
       return result;
-    },
-    error => {
-      settle(false);
-      throw error;
     }
-  );
+  ).catch(error => {
+    settle(isAbortError(error) ? 'cancelled' : 'error');
+    throw error;
+  });
 }
 
 /**

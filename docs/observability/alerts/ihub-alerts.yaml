@@ -100,6 +100,22 @@ groups:
         annotations:
           summary: More than 5 % of streamed chat calls end in an error
 
+  - name: ihub-workflows
+    rules:
+      - alert: IHubWorkflowRunsFailing
+        # Tests from the workflow editor are left out: a failing test is part of building one.
+        expr: |
+          sum by (job) (increase(ihub_workflow_executions_total{ihub_workflow_outcome="failed", ihub_workflow_started_by!="test"}[1h]))
+            / sum by (job) (increase(ihub_workflow_executions_total{ihub_workflow_outcome=~"completed|failed", ihub_workflow_started_by!="test"}[1h])) > 0.2
+            and sum by (job) (increase(ihub_workflow_executions_total{ihub_workflow_outcome="failed", ihub_workflow_started_by!="test"}[1h])) >= 3
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: More than 20 % of workflow runs fail
+          description: >-
+            At least 3 runs failed in the last hour. The dashboard "Turns, tools and workflows" shows
+            how they started and which step kinds fail; Admin → Runs has the runs and their error.
+
   - name: ihub-auth
     rules:
       - alert: IHubLoginFailureSpike

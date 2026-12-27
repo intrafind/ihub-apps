@@ -455,7 +455,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Human-in-the-loop wait p95",
+      "title": "Workflow run duration p95 (until it ends or waits)",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -463,7 +463,53 @@
       "gridPos": {
         "x": 0,
         "y": 35,
-        "w": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, ihub_workflow_started_by) (rate(ihub_workflow_duration_bucket{job=~\"$job\", ihub_workflow_outcome!=\"interrupted\"}[15m])))",
+          "legendFormat": "{{ihub_workflow_started_by}}"
+        }
+      ],
+      "id": 13
+    },
+    {
+      "type": "timeseries",
+      "title": "Human-in-the-loop wait p95",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 35,
+        "w": 12,
         "h": 8
       },
       "fieldConfig": {
@@ -498,6 +544,98 @@
         }
       ],
       "id": 12
+    },
+    {
+      "type": "timeseries",
+      "title": "Ended workflow runs by what started them",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (ihub_workflow_started_by) (rate(ihub_workflow_executions_total{job=~\"$job\", ihub_workflow_outcome=~\"completed|failed|cancelled\"}[15m]))",
+          "legendFormat": "{{ihub_workflow_started_by}}"
+        }
+      ],
+      "id": 14
+    },
+    {
+      "type": "timeseries",
+      "title": "Failure share of workflow runs (without tests)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 43,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(ihub_workflow_executions_total{job=~\"$job\", ihub_workflow_outcome=\"failed\", ihub_workflow_started_by!=\"test\"}[1h])) / sum(increase(ihub_workflow_executions_total{job=~\"$job\", ihub_workflow_outcome=~\"completed|failed\", ihub_workflow_started_by!=\"test\"}[1h]))",
+          "legendFormat": "failed"
+        }
+      ],
+      "id": 15
     }
   ]
 }

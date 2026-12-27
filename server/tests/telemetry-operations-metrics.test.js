@@ -31,6 +31,7 @@ import {
   setRunsStuck,
   setUnattendedPaused,
   recordWorkflowExecution,
+  recordWorkflowNode,
   resetDependencyStatesForTests,
   SECURITY_EVENTS
 } from '../telemetry/metrics.js';
@@ -105,6 +106,8 @@ describe('closed label sets', () => {
     recordToolDuration({ seconds: 0.5, toolName: 'mcp', origin: 'somewhere', outcome: 'meh' });
     recordWorkflowExecution('completed', 10);
     recordWorkflowExecution('exploded', 1);
+    recordWorkflowExecution('failed', 1, { startedBy: 'ada@example.com' });
+    recordWorkflowNode('agent-step', 1, 'exploded');
     recordAuthEvent('saml-custom', 'something');
     recordOutboundRequest({ kind: 'ifinder', seconds: 0.2, status: 200 });
     recordOutboundRequest({ kind: 'nope', seconds: 0.2, errorType: 'tls', tls: true });
@@ -115,7 +118,11 @@ describe('closed label sets', () => {
     ]);
     expect(labelsOf('ihub.workflow.executions')).toEqual([
       { 'ihub.workflow.outcome': 'completed' },
-      { 'ihub.workflow.outcome': 'other' }
+      { 'ihub.workflow.outcome': 'other' },
+      { 'ihub.workflow.outcome': 'failed', 'ihub.workflow.started_by': 'other' }
+    ]);
+    expect(labelsOf('ihub.workflow.node.duration')).toEqual([
+      { 'ihub.workflow.node.type': 'agent-step', 'ihub.workflow.outcome': 'error' }
     ]);
     expect(labelsOf('ihub.auth.events')).toEqual([
       { 'auth.provider': 'other', 'auth.event': 'other' }

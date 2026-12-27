@@ -44,6 +44,11 @@
  * once more under a new call id; a read-only step found `running` simply runs
  * again.
  *
+ * **Telemetry.** Every stretch the loop runs without a pause is one segment
+ * (`_segment`): a `workflow.run` span with a `workflow.node` span per step. The
+ * end of a run is counted once, where it is stored (`_storeEnd`), also when no
+ * segment runs. See `runTelemetry.js` and `docs/telemetry.md`.
+ *
  * It shares the storage layer with the legacy engine and calls the state
  * manager as a library; it changes nothing in the frozen files.
  *
@@ -53,6 +58,13 @@ import { auditAgentToolCall } from '../../run/runAudit.js';
 import { v4 as uuidv4 } from 'uuid';
 import { RUN_LOG_EVENTS } from '../../../../shared/runEvents.js';
 import { actionTracker } from '../../../actionTracker.js';
+import {
+  endWorkflowRunSpan,
+  startWorkflowRunSpan,
+  withWorkflowNodeSpan,
+  workflowTraceparent
+} from '../../../telemetry/traces.js';
+import { recordHitlWait, recordWorkflowExecution } from '../../../telemetry/metrics.js';
 import logger from '../../../utils/logger.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import { killPoint } from '../../../utils/killPoint.js';
@@ -114,6 +126,7 @@ import {
   skippedAmong,
   skippedSteps
 } from './scheduler.js';
+import { endOfStep, startedByOf } from './runTelemetry.js';
 import { getStepStateStore } from './stepState.js';
 import { executorFor as defaultExecutorFor } from './steps/executors.js';
 import { isReadOnlyKind } from './steps/index.js';
@@ -565,6 +578,8 @@ function namedResults(results, named) {
 class HoldLost extends Error {
   constructor(cause) {
     super('This process no longer holds the execution');
+    // A stop, not a failure, for the spans it passes through.
+    this.code = 'ABORTED';
     this.cause = cause;
   }
 }
@@ -576,6 +591,7 @@ class HoldLost extends Error {
 class ExecutionGone extends Error {
   constructor() {
     super('The stored state of the execution is gone or has ended');
+    this.code = 'ABORTED';
   }
 }
 
@@ -671,6 +687,12 @@ export class WorkflowEngineV2 {
      * @type {Map<string, Object>}
      */
     this.principals = new Map();
+    /**
+     * The segment of each execution that runs in this process: what its end
+     * was, once it is stored (`_storeEnd`).
+     * @type {Map<string, {end: string|null, code: string|null}>}
+     */
+    this.segments = new Map();
     /** Rebuilds whom a stored run acts for (`executionActor.js`). */
     this.resolveActor = options.resolveActor || resolveExecutionActor;
     this.readRetryDelaysMs = options.readRetryDelaysMs || READ_RETRY_DELAYS_MS;
@@ -855,6 +877,8 @@ export class WorkflowEngineV2 {
           actor: actorSnapshot(options.user),
           // Kept for a run that goes on after a pause or a restart.
           ...(unattendedStart ? { triggeredBy: unattendedStart } : {}),
+          // For the metrics of every segment, in whichever process it runs.
+          origin: startedByOf({ ...options, triggeredBy: unattendedStart }),
           ...(options.test === true ? { test: true } : {})
         }
       },
@@ -992,16 +1016,18 @@ export class WorkflowEngineV2 {
         ownerId: ownerOf(state)
       });
       ctx.steps = opened.steps;
-      await this._takeOverLedgerRun(executionId, resume);
-      const recovered = await this._recover(ctx, state);
-      if (recovered) return recovered;
-      return await this._drive(ctx);
+      return await this._segment(ctx, state, { resumed: Boolean(resume) }, async () => {
+        try {
+          await this._takeOverLedgerRun(executionId, resume);
+          const recovered = await this._recover(ctx, state);
+          if (recovered) return recovered;
+          return await this._drive(ctx);
+        } catch (error) {
+          return await this._jobError(ctx, error);
+        }
+      });
     } catch (error) {
-      if (error instanceof HoldLost) return { state: 'cancelled', code: 'LEASE_LOST' };
-      // An error outside a step (a storage that cannot be read): the run
-      // fails where its owner sees it and can run it again, rather than stay
-      // `running` behind a job that crashed.
-      return this._failJob(ctx, error);
+      return await this._jobError(ctx, error);
     } finally {
       if (tracked) this.loops.delete(executionId);
       finish();
@@ -1116,6 +1142,7 @@ export class WorkflowEngineV2 {
       inLoop || written.steps?.[stepId]?.status !== STEP_STATUS.COMPLETED ? null : stepId;
     await this.stateManager.update(executionId, {
       status: WorkflowStatus.RUNNING,
+      pausedAt: null,
       steps: written.steps,
       completedNodes: done
         ? [...new Set([...(state.completedNodes || []), done])]
@@ -1123,6 +1150,8 @@ export class WorkflowEngineV2 {
       currentNodes: []
     });
     await this.stateManager.checkpoint(executionId, 'workflow_resumed');
+    // Stored with the pause, so a restart in between does not lose it.
+    if (Number.isFinite(state.pausedAt)) recordHitlWait((Date.now() - state.pausedAt) / 1000);
     this.registry().updateStatus(executionId, WorkflowStatus.RUNNING, { currentNode: null });
     await this._reopenLedgerRun(executionId, answeredId ? { interactionId: answeredId } : {});
     this._emit('workflow.resumed', { executionId, workflowId: state.workflowId, stepId });
@@ -1646,7 +1675,79 @@ export class WorkflowEngineV2 {
     const latest = await this.stepStates.latest(executionId);
     const ctx = this._contextOf(executionId, { epoch: latest?.epoch ?? 0 });
     ctx.steps = latest?.record.steps ?? structuredClone(state.steps || {});
-    await this._drive(ctx);
+    await this._segment(ctx, state, {}, () => this._drive(ctx));
+  }
+
+  /**
+   * Run one segment of an execution: what the loop does without a pause,
+   * inside its `workflow.run` span. A segment ends as the run's end that was
+   * stored while it ran, as `paused`, or as `interrupted` when the run goes on
+   * elsewhere (a shutdown, a takeover) or its end could not be stored yet.
+   * @private
+   * @param {Object} ctx
+   * @param {Object} state - The execution state the segment starts from.
+   * @param {{resumed?: boolean}} options - The run ran before, as far as the caller knows.
+   * @param {() => Promise<Object>} run - Returns the job outcome.
+   * @returns {Promise<Object>} The job outcome.
+   */
+  async _segment(ctx, state, { resumed = false }, run) {
+    const { executionId } = ctx;
+    const previous = state.traceparent ?? null;
+    const span = startWorkflowRunSpan({
+      executionId,
+      workflowId: state.workflowId,
+      userId: ownerOf(state),
+      startedBy: originOf(state),
+      resumed:
+        resumed ||
+        previous !== null ||
+        Object.values(ctx.steps || {}).some(entry => entry?.status !== STEP_STATUS.PENDING),
+      previous
+    });
+    // Stored with the steps, so the next segment links to this one wherever it runs.
+    ctx.traceparent = workflowTraceparent(span);
+    const segment = { end: null, code: null };
+    this.segments.set(executionId, segment);
+    let paused = false;
+    try {
+      const outcome = await span.run(run);
+      paused = Boolean(outcome?.wait);
+      return outcome;
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      if (this.segments.get(executionId) === segment) this.segments.delete(executionId);
+      const end = segment.end ?? (paused ? WorkflowStatus.PAUSED : 'interrupted');
+      if (end === WorkflowStatus.FAILED) span.fail({ code: segment.code || 'WORKFLOW_FAILED' });
+      endWorkflowRunSpan(span, end, executionId);
+      span.end();
+    }
+  }
+
+  /**
+   * Count the end of an execution, once it is stored: with the segment that
+   * runs here, or alone when none does (a run cancelled while it waited, a job
+   * that was refused).
+   * @private
+   */
+  _countEnd(executionId, updates, state) {
+    const segment = this.segments.get(executionId);
+    if (!segment) {
+      recordWorkflowExecution(updates.status, undefined, { startedBy: originOf(state) });
+      return;
+    }
+    segment.end = updates.status;
+    segment.code = updates.attention?.code ?? updates.errors?.at(-1)?.code ?? null;
+  }
+
+  /** The outcome of a job whose loop threw. @private */
+  async _jobError(ctx, error) {
+    if (error instanceof HoldLost) return { state: 'cancelled', code: 'LEASE_LOST' };
+    // An error outside a step (a storage that cannot be read): the run
+    // fails where its owner sees it and can run it again, rather than stay
+    // `running` behind a job that crashed.
+    return this._failJob(ctx, error);
   }
 
   /**
@@ -1800,10 +1901,19 @@ export class WorkflowEngineV2 {
           return outcomeOfState(await this.stateManager.get(executionId));
         }
         const step = record.definition.steps.find(entry => entry.id === nextId);
-        const outcome =
-          step.kind === 'for-each'
-            ? await this._runForEach(ctx, record, state, step)
-            : await this._runStep(ctx, record, state, step);
+        const outcome = await withWorkflowNodeSpan(
+          {
+            type: step.kind,
+            // The step ids of a plan its model wrote may say what the run is about.
+            ...(isModelWrittenRun(record) ? {} : { id: step.id }),
+            attempt: ctx.steps?.[step.id]?.attempt ?? 0
+          },
+          () =>
+            step.kind === 'for-each'
+              ? this._runForEach(ctx, record, state, step)
+              : this._runStep(ctx, record, state, step),
+          status => endOfStep(status, ctx.steps?.[step.id]?.error)
+        );
         if (outcome !== STEP_STATUS.COMPLETED) {
           if (ctx.signal?.aborted) return await this._aborted(ctx);
           return outcomeOfState(await this.stateManager.get(executionId));
@@ -1871,7 +1981,11 @@ export class WorkflowEngineV2 {
     ctx.steps = steps;
     await this._track(ctx.executionId, async () => {
       await this.stepStates.write(ctx.executionId, ctx.epoch, steps);
-      await this.stateManager.update(ctx.executionId, { ...extra, steps });
+      await this.stateManager.update(ctx.executionId, {
+        ...extra,
+        ...(ctx.traceparent ? { traceparent: ctx.traceparent } : {}),
+        steps
+      });
     });
   }
 
@@ -2260,7 +2374,7 @@ export class WorkflowEngineV2 {
       await this._saveSteps(
         ctx,
         { ...ctx.steps, [step.id]: structuredClone(entryNow(STEP_STATUS.WAITING)) },
-        { status: WorkflowStatus.PAUSED, currentNodes: [step.id] }
+        { status: WorkflowStatus.PAUSED, pausedAt: Date.now(), currentNodes: [step.id] }
       );
       await this._paused(ctx, step);
       return STEP_STATUS.WAITING;
@@ -2396,7 +2510,7 @@ export class WorkflowEngineV2 {
             : { purpose: LOOP_GATE.items, count: prompt.count ?? listing.items.length }
         }
       },
-      { status: WorkflowStatus.PAUSED, currentNodes: [step.id] }
+      { status: WorkflowStatus.PAUSED, pausedAt: Date.now(), currentNodes: [step.id] }
     );
     await this._paused(ctx, step);
     return { waiting: true };
@@ -2463,7 +2577,21 @@ export class WorkflowEngineV2 {
           continue;
         }
         for (;;) {
-          const outcome = await this._runItemStep(ctx, record, loop, index, bodyStep);
+          const outcome = await withWorkflowNodeSpan(
+            {
+              type: bodyStep.kind,
+              ...(isModelWrittenRun(record) ? {} : { id: bodyStep.id }),
+              attempt: entries[key].steps[bodyStep.id]?.attempt ?? 0,
+              item: index + 1,
+              ...(step.repeat ? { round: entries[key].round ?? 1 } : {})
+            },
+            () => this._runItemStep(ctx, record, loop, index, bodyStep),
+            ({ error, stopped }) =>
+              endOfStep(
+                error ? STEP_STATUS.FAILED : stopped ? 'stopped' : STEP_STATUS.COMPLETED,
+                error
+              )
+          );
           if (outcome.stopped) return outcome;
           if (outcome.waiting) return waits();
           if (outcome.parked) {
@@ -2736,7 +2864,7 @@ export class WorkflowEngineV2 {
         ...ctx.steps,
         [step.id]: { status: STEP_STATUS.WAITING, startedAt, wait, ...(attempt ? { attempt } : {}) }
       },
-      { status: WorkflowStatus.PAUSED, currentNodes: [step.id] }
+      { status: WorkflowStatus.PAUSED, pausedAt: Date.now(), currentNodes: [step.id] }
     );
     await this._paused(ctx, step);
   }
@@ -3330,6 +3458,8 @@ export class WorkflowEngineV2 {
         return false;
       }
       await this.stateManager.checkpoint(executionId, reason);
+      // A failed run that turns out to need attention had its end counted.
+      if (!TERMINAL.has(before?.status)) this._countEnd(executionId, updates, before);
       return true;
     } catch (error) {
       restore();
@@ -3486,6 +3616,11 @@ function notifyRunEnded(state, executionId, failed, completedAt = new Date().toI
     completedAt,
     fromChat: typeof state?.data?._chatId === 'string' && state.data._chatId !== ''
   });
+}
+
+/** What started an execution, for its metrics; a run stored before this was kept has none. */
+function originOf(state) {
+  return state?.data?._workflow?.origin ?? 'other';
 }
 
 /** Whom an execution's records are filed under. */
