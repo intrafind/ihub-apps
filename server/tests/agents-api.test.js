@@ -456,6 +456,7 @@ describe('agents API: user deletion', () => {
       removed: 1,
       sharesDropped: 0,
       memoriesRemoved: 0,
+      proposalsRemoved: 0,
       entriesRemoved: 0,
       settingsRemoved: 0,
       chatAccessRemoved: 0,

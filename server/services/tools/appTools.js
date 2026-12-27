@@ -388,7 +388,8 @@ async function offeredTools(app, language, context, nodeTools) {
       const agentTools = agentToolsFor({
         chatId: context.chatId,
         language,
-        earlierChats: app.earlierChats !== false
+        earlierChats: app.earlierChats !== false,
+        ownNotes: app.ownNotes === true
       });
       appTools = appTools.concat(agentTools.filter(t => !appTools.some(a => a.id === t.id)));
       // An agent in planned mode writes its plan with `plan_set`; the plan
