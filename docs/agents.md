@@ -302,7 +302,8 @@ The agent page shows:
 - At the top, the chats that wait for you, with what the agent needs and a link to the chat.
 - **Activity**: what each chat ended with, newest first, and the items it left open.
 - **Chats**: every chat with the agent.
-- **Scheduled**: empty for now. Agents do not run on a schedule yet.
+- **Scheduled**: your scheduled tasks that run as this agent, with how their last run ended. See
+  [Run an agent on a schedule](#run-an-agent-on-a-schedule).
 - **Memory**: see below.
 
 The list on the **Agents** page shows for each agent when it last worked, how many items are open
@@ -363,8 +364,8 @@ facts change, and the agent loads them fresh in each run. A lesson comes from ru
 blocked or needing your attention, and from what you corrected in a chat. Each proposal says why and
 links the runs it was seen in. Choose **Approve**, **Edit** and then **Approve**, or **Reject**:
 
-- An approved lesson is added to the agent's instructions as a new version. Restore an earlier
-  version to undo it.
+- An approved lesson is added to the agent's instructions as a new version. To undo it, select
+  **Edit** and take the lesson out of the **Instructions**.
 - A lesson from before this release can propose a note for the **Memory** instead. Approving it adds
   the text to your memory, which keeps no earlier versions: remove the text on the **Memory** tab
   and select **Save memory** to undo it. An agent that is provided, or whose memory is shared by

@@ -440,7 +440,7 @@ describe('agents API: the limit per person', () => {
     const someone = { id: 'user-lim', name: 'Lim', groups: ['authenticated'] };
     await create(someone);
     const res = await drive(route.create, { user: someone, body: { name: 'A', goal: 'B' } });
-    assert.equal(res.statusCode, 429);
+    assert.equal(res.statusCode, 409);
     assert.equal(res.body.code, 'AGENT_LIMIT_REACHED');
     assert.equal(res.body.details.limit, 1);
   });
