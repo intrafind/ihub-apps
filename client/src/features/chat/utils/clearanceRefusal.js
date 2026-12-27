@@ -40,7 +40,7 @@ export function reviewRequestOf(error) {
 
 /**
  * The refused send with its text masked: what the detectors find of the
- * given kinds becomes placeholders (`[IBAN_1]`), as the browser check masks.
+ * given kinds becomes placeholders (`<pii type='iban' id='1'/>`), as the browser check masks.
  *
  * @param {Object} args - The arguments of the refused send
  * @param {string[]} kinds

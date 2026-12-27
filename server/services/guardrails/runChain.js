@@ -16,6 +16,7 @@ import { detectPatterns, countKinds } from '../../../shared/guardrails/detect.js
 import { isModelCheckGuardrail, stricterVerdict } from '../../../shared/guardrails/kinds.js';
 import { runCustomRegex } from './detectors/customRegex.js';
 import { ENTITIES_PENDING } from './detectors/entities/entityLookup.js';
+import { OWN_PLACEHOLDER } from '../../../shared/guardrails/placeholders.js';
 
 /** Parts read whole, whatever the guardrail's input scope says. */
 const WHOLE_PARTS = new Set(['answer', 'toolArguments', 'toolResult']);
@@ -55,8 +56,8 @@ export function findSecrets(text, secrets) {
   return findings;
 }
 
-/** Same shape as the pseudonymizer's placeholders: `[KIND_1]`. */
-const PLACEHOLDER = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
+/** The pseudonymizer's placeholders: `<pii type='name' id='1'/>`. */
+const PLACEHOLDER = new RegExp(OWN_PLACEHOLDER.source, 'g');
 
 function placeholderRanges(text) {
   return [...text.matchAll(PLACEHOLDER)].map(match => [match.index, match.index + match[0].length]);
@@ -118,8 +119,8 @@ export function runGuardrail(guardrail, parts, { secrets, runRegex, entities }) 
     } catch (error) {
       fail(error);
     }
-    // A placeholder such as [NAME_1] holds no personal data, but a model can
-    // read "Herr [NAME_1]" as a name: a find wholly inside one is dropped.
+    // A placeholder such as <pii type='name' id='1'/> holds no personal data,
+    // but a model can read "Herr" and the tag as a name: a find wholly inside one is dropped.
     const placeholders = entityDetectors.length ? placeholderRanges(text) : [];
     for (const detector of entityDetectors) {
       try {

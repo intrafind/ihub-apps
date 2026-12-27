@@ -105,11 +105,13 @@ guardrail, the kinds and counts and the reason, never the matched text. Each tim
 A guardrail with the action **Mask** sends the model placeholders instead of what it found. The
 person still sees and keeps the real values:
 
-- The model reads "Please write to [EMAIL_1] about [IBAN_1]". The same value gets the same
-  placeholder in the whole call, numbered by its first place, and a sentence in the system prompt
-  tells the model to use the placeholders as written.
-- The answer shows the real values again, also when the model writes `[EMAIL 1]`, `EMAIL_1` or a
-  link with `%5BEMAIL_1%5D`. Clear **Show people the real values in the answer** (`restore`)
+- The model reads "Please write to `<pii type='email' id='1'/>` about
+  `<pii type='iban' id='1'/>`". The same value gets the same placeholder in the whole call,
+  numbered by its first place, and a sentence in the system prompt tells the model to write the
+  placeholders as they are.
+- The answer shows the real values again, also when the model writes the tag with other quotes or
+  spaces, as HTML (`&lt;pii …/&gt;`) or in a link (`%3Cpii%20…%3E`). Text in square brackets such as
+  `[EMAIL_1]` is not a placeholder. A placeholder that is not put back shows as written. Clear **Show people the real values in the answer** (`restore`)
   to show the placeholders instead; tools still get the real values.
 - Tool calls run with the real values, and what a tool returns is masked again before the model
   reads it. To give tools outside iHub placeholders too, tick **What tools receive**: see
@@ -146,7 +148,7 @@ What the actions do at these stages:
 | Action | What tools receive | What tools return |
 | --- | --- | --- |
 | Block | The tool does not run. The model is told that a safety check stopped the call, with your message | The model gets a note that the result was withheld, with your message, instead of the result |
-| Mask | A tool outside iHub gets placeholders such as `[EMAIL_1]`; a tool inside iHub gets the real values | The model gets the result with placeholders; the chat and the run keep the result as it was |
+| Mask | A tool outside iHub gets placeholders such as `<pii type='email' id='1'/>`; a tool inside iHub gets the real values | The model gets the result with placeholders; the chat and the run keep the result as it was |
 | Warn | Nobody can answer a warning during a run: it acts as **Where nobody can answer a warning** says | The same |
 | Observe | Only recorded | Only recorded |
 
@@ -471,7 +473,7 @@ under **Check in the browser** on the guardrail's edit page (`browser` in the fi
 
 The dialog offers **Edit message**, **Send anyway** where people may overrule the guardrail, and,
 for a warning, **Send masked**. **Send masked** replaces what was found with placeholders such as
-`[IBAN_1]`: the model and the chat history get the placeholders, and the values never leave the
+`<pii type='iban' id='1'/>`: the model and the chat history get the placeholders, and the values never leave the
 browser. The answer shows the real values again, as long as the browser tab stays open: the tab
 keeps them for that chat, and the same value gets the same placeholder in later messages. In
 another tab, or after the tab was closed, the answer shows the placeholders. Only the screen, **Copy** and **Insert into document** get the real values. Feedback, read aloud, Canvas and **Use in app** get the placeholders, and so do links and images in the answer. Turn it off by leaving **Send masked** out of the guardrail's choices (`warnChoices`). The

@@ -169,11 +169,11 @@ function maskSwitchText({ stats, t, restore }) {
     consequence: restore
       ? t(
           'admin.guardrails.switch.consequence.mask',
-          'From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. People see the real values in the answer.'
+          "From the next message on, the model gets placeholders such as <pii type='email' id='1'/> instead of the values it finds. People see the real values in the answer."
         )
       : t(
           'admin.guardrails.switch.consequence.maskKeep',
-          'From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. The answer shows the placeholders; tools still get the real values.'
+          "From the next message on, the model gets placeholders such as <pii type='email' id='1'/> instead of the values it finds. The answer shows the placeholders; tools still get the real values."
         )
   };
 }

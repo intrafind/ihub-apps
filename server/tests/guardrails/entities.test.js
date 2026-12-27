@@ -316,7 +316,10 @@ describe('a guardrail with an entity model', () => {
   });
 
   it('ignores what the model finds inside a placeholder', async () => {
-    const { verdict } = await check([guardrail()], 'Bitte schreib an Herrn [NAME_1].');
+    const { verdict } = await check(
+      [guardrail()],
+      "Bitte schreib an Herrn <pii type='name' id='1'/>."
+    );
     assert.equal(verdict, 'pass');
   });
 
@@ -358,8 +361,8 @@ describe('a guardrail with an entity model', () => {
       maskToolArguments(args, masking, { ...noSecrets, entities: lookup?.find ?? null })
     );
     assert.equal(map.incomplete, null);
-    assert.equal(masked.to, '[NAME_1]');
-    assert.equal(masked.subject, 'Hallo [NAME_1]');
+    assert.equal(masked.to, "<pii type='name' id='1'/>");
+    assert.equal(masked.subject, "Hallo <pii type='name' id='1'/>");
   });
 });
 

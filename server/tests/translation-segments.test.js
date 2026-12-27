@@ -132,14 +132,26 @@ describe('checks', () => {
       rejectionOf('Hello', 'Here is the translation you asked for: '.repeat(3)),
       'tooLong'
     );
-    assert.equal(rejectionOf('Write to a@b.de', 'Schreiben Sie an [EMAIL_1]'), 'maskedValue');
-    assert.equal(rejectionOf('Write to a@b.de', 'Schreiben Sie an [Email 1]'), 'maskedValue');
-    assert.equal(rejectionOf('See [Figure 1]', 'Siehe [Abbildung 1]'), null);
     assert.equal(
-      rejectionOf('Write to a@b.de. See [REDACTED].', 'An [Email 1]. Siehe Abbildung 1.'),
+      rejectionOf('Write to a@b.de', "Schreiben Sie an <pii type='email' id='1'/>"),
       'maskedValue'
     );
-    assert.equal(rejectionOf('Field [NAME_1]', 'Feld [NAME_1]'), null);
+    assert.equal(
+      rejectionOf('Write to a@b.de', 'Schreiben Sie an <pii type="Email" id="1" />'),
+      'maskedValue'
+    );
+    assert.equal(rejectionOf('See [Figure 1]', 'Siehe [Abbildung 1]'), null);
+    assert.equal(
+      rejectionOf(
+        'Write to a@b.de. See [REDACTED].',
+        'An <pii type="email" id="1"></pii>. Siehe Abbildung 1.'
+      ),
+      'maskedValue'
+    );
+    assert.equal(
+      rejectionOf("Field <pii type='name' id='1'/>", "Feld <pii type='name' id='1'/>"),
+      null
+    );
   });
 
   it('points at what a person should look at', () => {

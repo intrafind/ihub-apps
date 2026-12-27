@@ -336,7 +336,9 @@ describe('addEntityFindings', () => {
       }
     ];
     expect(add([find('name', 2, 8)], { results })).toEqual(results);
-    expect(add([find('name', 6, 12)], { text: 'Dear [NAME_1], hello' })).toEqual([]);
+    expect(add([find('name', 6, 12)], { text: "Dear <pii type='name' id='1'/>, hello" })).toEqual(
+      []
+    );
   });
 
   test('overlapping finds of one kind are one, over the whole passage', () => {

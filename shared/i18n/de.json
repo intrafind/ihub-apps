@@ -11764,7 +11764,7 @@
         "observe": "Funde nur protokollieren. Nutzer merken nichts. Beginnen Sie hier und sehen Sie sich zuerst die Treffer an.",
         "warn": "Die Meldung zeigen und Nutzer entscheiden lassen.",
         "block": "Die Nachricht nicht an das Modell senden oder die Antwort zurückziehen.",
-        "mask": "Die Nachricht mit Platzhaltern wie [EMAIL_1] statt der Werte senden. In der Antwort sehen die Personen die echten Werte."
+        "mask": "Die Nachricht mit Platzhaltern wie <pii type='email' id='1'/> statt der Werte senden. In der Antwort sehen die Personen die echten Werte."
       },
       "stage": {
         "input": "Nachricht",
@@ -11845,8 +11845,8 @@
         "consequence": {
           "block": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail statt einer Antwort, wenn sie etwas findet.",
           "warn": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail mit der Antwort, wenn sie in einer Antwort etwas findet. Eine Warnung zu einer Nachricht wird wie unter „Wo niemand auf eine Warnung antworten kann“ behandelt, bis der Chat vor dem Senden nachfragt.",
-          "mask": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie [EMAIL_1] statt der gefundenen Werte. In der Antwort sehen die Personen die echten Werte.",
-          "maskKeep": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie [EMAIL_1] statt der gefundenen Werte. Die Antwort zeigt die Platzhalter; Werkzeuge erhalten weiterhin die echten Werte."
+          "mask": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie <pii type='email' id='1'/> statt der gefundenen Werte. In der Antwort sehen die Personen die echten Werte.",
+          "maskKeep": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie <pii type='email' id='1'/> statt der gefundenen Werte. Die Antwort zeigt die Platzhalter; Werkzeuge erhalten weiterhin die echten Werte."
         },
         "confirm": "Speichern und anwenden"
       },
@@ -11956,7 +11956,7 @@
         "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar.",
         "maskOptions": "Maskieren",
         "restore": "In der Antwort die echten Werte zeigen",
-        "restoreHint": "Das Modell schreibt Platzhalter wie [EMAIL_1]; iHub setzt die Werte wieder ein, bevor die Antwort angezeigt wird. Ausschalten, um die Platzhalter stehen zu lassen.",
+        "restoreHint": "Das Modell schreibt Platzhalter wie <pii type='email' id='1'/>; iHub setzt die Werte wieder ein, bevor die Antwort angezeigt wird. Ausschalten, um die Platzhalter stehen zu lassen.",
         "nonTextBlock": "Nachrichten mit Bildern, Audio oder Dateien ablehnen, die sich nicht maskieren lassen",
         "nonTextHint": "Text aus hochgeladenen Dokumenten wird maskiert. Bilder und Audio nicht: Ohne diese Einstellung werden sie unverändert gesendet.",
         "stageMaskHint": "Eine maskierende Regel prüft, was gesendet wird, nicht Antworten.",
@@ -17179,7 +17179,7 @@
       "editOnly": "Ändern Sie die Nachricht und senden Sie sie erneut. Ihr Text steht noch im Eingabefeld.",
       "sendAnyway": "Trotzdem senden",
       "edit": "Nachricht bearbeiten",
-      "maskedHint": "„Maskiert senden“ ersetzt das Gefundene durch Platzhalter wie [IBAN_1]. Das Modell und der Chat erhalten die Platzhalter.",
+      "maskedHint": "„Maskiert senden“ ersetzt das Gefundene durch Platzhalter wie <pii type='iban' id='1'/>. Das Modell und der Chat erhalten die Platzhalter.",
       "sendMasked": "Maskiert senden"
     },
     "override": {
@@ -19394,7 +19394,7 @@
       "title": "Dieses Modell ist für diesen Chat nicht freigegeben",
       "intro": "{{model}} ist nicht für Inhalte der Stufe {{level}} freigegeben. Es wurde nichts gesendet.",
       "useModel": "Mit einem freigegebenen Modell antworten",
-      "maskHint": "„Maskieren und bearbeiten“ setzt Ihre Nachricht wieder ein, mit Platzhaltern wie [IBAN_1] anstelle der gefundenen Werte ({{kinds}}). Prüfen Sie sie und senden Sie sie erneut.",
+      "maskHint": "„Maskieren und bearbeiten“ setzt Ihre Nachricht wieder ein, mit Platzhaltern wie <pii type='iban' id='1'/> anstelle der gefundenen Werte ({{kinds}}). Prüfen Sie sie und senden Sie sie erneut.",
       "expertHint": "Sie dürfen die Nachricht trotzdem an dieses Modell senden. Das wird mit der Nachricht gespeichert, und Ihr Administrator kann es sehen.",
       "dismissHint": "Wenn die Einstufung falsch ist, nennen Sie den Grund und senden Sie die Nachricht trotzdem. Das wird mit der Nachricht gespeichert, und Ihr Administrator kann es sehen.",
       "confirmHint": "Sie dürfen die Nachricht trotzdem an dieses Modell senden. Das wird mit der Nachricht gespeichert.",

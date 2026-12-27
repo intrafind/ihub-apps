@@ -87,7 +87,7 @@ export function rejectionOf(source, target) {
     return 'markers';
   }
   if (words.length > plainText(source).length * MAX_GROWTH + GROWTH_ALLOWANCE) return 'tooLong';
-  // A masked value that was not put back would reach the file as `[EMAIL_1]`.
+  // A masked value that was not put back would reach the file as `<pii type='email' id='1'/>`.
   // Counted, not compared: `[Figure 1]` may become `[Abbildung 1]`.
   if (placeholderTokens(target).length > placeholderTokens(source).length) return 'maskedValue';
   return null;
