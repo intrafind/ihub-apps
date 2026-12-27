@@ -425,6 +425,7 @@ earlier runs. Check tasks also check lessons of an agent that has no runs to ans
 - Each check task adds three model calls to every check.
 - Changes to the check tasks are saved with the learning settings, as a new version of the agent.
   A check made before shows the check tasks as they were then.
+- When a check task could not be answered, the result says so. Click **Check again** to try it.
 
 Something critical, such as a refused action, lost data or a permission error, is proposed after
 one run. A lesson that was not proposed yet goes away when the agent does not see it again within

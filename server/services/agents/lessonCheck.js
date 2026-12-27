@@ -442,10 +442,19 @@ async function check(agent, lessonId, { user, proposedAt }, deps) {
     }
     // A run whose chat was deleted meanwhile leaves no reason behind.
     const kept = await casesStillThere(graded, chats);
+    // A check task the agent or the grader could not answer is named, so a
+    // good verdict is not taken for one that covers every task.
+    const tasksMissed =
+      cases.filter(entry => entry.task).length - kept.filter(entry => entry.task).length;
     result =
       kept.length === 0
         ? { status: 'failed' }
-        : { status: 'done', ...summaryOf(kept), cases: kept };
+        : {
+            status: 'done',
+            ...summaryOf(kept),
+            cases: kept,
+            ...(tasksMissed > 0 ? { tasksMissed } : {})
+          };
   }
   const stored = {
     ...result,

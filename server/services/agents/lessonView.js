@@ -78,6 +78,7 @@ export function checkView(lesson, { links = true } = {}) {
           better: check.better || 0,
           same: check.same || 0,
           worse: check.worse || 0,
+          tasksMissed: check.tasksMissed || 0,
           // The reasons are the grader's words about a run's request and answers: only
           // for whoever may open the run (`links`). Publishers get the verdicts. A check
           // task is the owner's own request, read by whoever edits the agent: its reason

@@ -20081,7 +20081,9 @@
         "outdated": "Diese Prüfung galt einem früheren Text der Lektion.",
         "busy": "Diese Lektion wird schon geprüft. Das Ergebnis erscheint hier, wenn es fertig ist.",
         "draftChanged": "Die Prüfung gilt dem vorgeschlagenen Text, nicht Ihrer Änderung.",
-        "taskLink": "Prüfaufgabe {{number}}"
+        "taskLink": "Prüfaufgabe {{number}}",
+        "tasksMissed_one": "1 Prüfaufgabe konnte nicht beantwortet werden, das Ergebnis deckt sie also nicht ab. Prüfen Sie erneut, um sie zu versuchen.",
+        "tasksMissed_other": "{{count}} Prüfaufgaben konnten nicht beantwortet werden, das Ergebnis deckt sie also nicht ab. Prüfen Sie erneut, um sie zu versuchen."
       },
       "tasks": {
         "title": "Prüfaufgaben",

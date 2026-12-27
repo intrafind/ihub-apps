@@ -719,6 +719,31 @@ describe('AgentLessonsPanel', () => {
     ]);
   });
 
+  it('says when a check task could not be answered', async () => {
+    fetchAgentLessons.mockResolvedValue(
+      lessonsWith([
+        {
+          ...PROPOSAL,
+          check: {
+            status: 'done',
+            current: true,
+            checkedAt: '2026-12-22T10:00:00Z',
+            verdict: 'better',
+            better: 1,
+            same: 0,
+            worse: 0,
+            tasksMissed: 1,
+            cases: [{ verdict: 'better', task: 1, taskText: 'Write it.', reason: 'Clearer.' }]
+          }
+        }
+      ])
+    );
+    renderPanel();
+    expect(await screen.findByTestId('lesson-check-tasks-missed')).toHaveTextContent(
+      '1 check task could not be answered'
+    );
+  });
+
   it('offers no new check task once there are three', async () => {
     const tasks = ['One', 'Two', 'Three'].map(request => ({ request, expect: '' }));
     fetchAgentLessons.mockResolvedValue(lessonsWith([]));

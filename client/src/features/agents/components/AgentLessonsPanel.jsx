@@ -278,6 +278,11 @@ function LessonCheck({ agentId, lesson, draft, api, provided, onChecked, onRunni
               </li>
             ))}
           </ul>
+          {check.tasksMissed > 0 && (
+            <p className="mt-1 text-xs text-warning" data-testid="lesson-check-tasks-missed">
+              {t('agents.lessons.check.tasksMissed', { count: check.tasksMissed })}
+            </p>
+          )}
         </>
       )}
       {check?.status === 'not_possible' && (

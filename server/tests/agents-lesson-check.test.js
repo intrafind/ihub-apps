@@ -817,6 +817,36 @@ describe('lesson check: check tasks of the owner', () => {
     );
   });
 
+  it('names the check tasks it could not answer', async () => {
+    const agent = await taskAgent(TASKS);
+    const lesson = await proposedLesson(agent, [ev('other-1', false)]);
+    const base = checkLlm();
+    const llm = {
+      calls: base.calls,
+      async complete(params) {
+        // The second task's answers fail; the first is graded.
+        if (params.messages.some(m => m.role === 'user' && m.content === 'Write the report.')) {
+          throw new Error('model down');
+        }
+        return base.complete(params);
+      }
+    };
+    const stored = await checkLesson(
+      agent,
+      lesson.id,
+      { user: ADA },
+      { llm, chats: checkChats({}), index: null, model: MODEL }
+    );
+    assert.equal(stored.check.status, 'done');
+    assert.equal(stored.check.cases.length, 1);
+    assert.equal(stored.check.tasksMissed, 1);
+    assert.equal(checkView(stored).tasksMissed, 1);
+    assert.equal(
+      checkView({ ...stored, check: { ...stored.check, tasksMissed: undefined } }).tasksMissed,
+      0
+    );
+  });
+
   it('answers the runs first, then the check tasks', async () => {
     const agent = await taskAgent([TASKS[0]]);
     const lesson = await proposedLesson(agent, [ev('run-1')]);
@@ -1043,6 +1073,75 @@ describe('lesson check: queued after a pass', () => {
     gone = true;
     await result[learning.PROPOSAL_CHECKS];
     assert.equal(checks.length, 0, 'no run is answered again for an agent that is gone');
+  });
+});
+
+describe('lesson check: queued nightly check after the learner changed', () => {
+  it('runs no nightly check on the person before, once someone else saved learning on', async () => {
+    const agent = await newAgent();
+    await turnLearningOn(agent);
+    const real = getAgentRepository();
+    const repoAgent = await real.get(agent.id);
+    for (const [i, chatId] of ['l-1', 'l-2', 'l-3'].entries()) {
+      await endedRun(agent.id, chatId, { at: NOW - (i + 1) * DAY, tainted: false });
+    }
+    let learnerId = ADA.id;
+    const repo = {
+      get: async id => {
+        const current = await real.get(id);
+        return (
+          current && {
+            ...current,
+            ownerPrincipal: { ...current.ownerPrincipal, userId: learnerId }
+          }
+        );
+      }
+    };
+    const checked = [];
+    const checkLesson = async (current, lessonId, params) => {
+      checked.push(params);
+      return null;
+    };
+    const llm = {
+      async complete(params) {
+        if (params.options?.responseSchema?.properties?.lessons) {
+          return {
+            content: JSON.stringify({
+              lessons: [
+                {
+                  kind: 'instruction',
+                  text: 'Say which data the report uses.',
+                  why: 'Every run was asked for it.',
+                  runs: ['r1', 'r2', 'r3'],
+                  critical: false
+                }
+              ]
+            })
+          };
+        }
+        throw new Error('no check model call expected');
+      }
+    };
+    const chats = {
+      async getChat(chatId) {
+        return { id: chatId };
+      },
+      async getMessages(chatId) {
+        return { messages: [{ role: 'user', content: `Report ${chatId}` }] };
+      }
+    };
+    const run = trigger =>
+      runLearningPass(
+        repoAgent,
+        { user: ADA, trigger, now: NOW },
+        { llm, chats, model: MODEL, ownerIds: [ADA.id], checkLesson, repo }
+      );
+    // Another publisher saved learning on after the pass: the snapshot is theirs.
+    learnerId = 'someone-else';
+    const nightly = await run('schedule');
+    assert.equal(nightly.proposed, 1);
+    await nightly[learning.PROPOSAL_CHECKS];
+    assert.equal(checked.length, 0, 'no check on the model and quota of the person before');
   });
 });
 
