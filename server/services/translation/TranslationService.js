@@ -343,9 +343,8 @@ export class TranslationService {
         part: segment.part,
         kind: segment.kind ?? null,
         box: segment.box ?? null,
-        ...(segment.cell
-          ? { cell: segment.cell, cells: segment.cells ?? 1, alsoIn: segment.alsoIn ?? [] }
-          : {}),
+        ...(segment.cell ? { cell: segment.cell, cells: segment.cells ?? 1 } : {}),
+        ...(segment.cell || segment.alsoIn ? { alsoIn: segment.alsoIn ?? [] } : {}),
         source: segment.source,
         text: texts.translations[segment.id] ?? segment.source,
         findings: findings.get(segment.id) || [],

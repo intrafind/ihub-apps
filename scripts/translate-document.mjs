@@ -172,10 +172,12 @@ async function main() {
   console.log(all.length ? `To check (${all.length}):` : 'Nothing found to check.');
   const { plainText } = await import('../shared/documentTranslation/markers.js');
   const sources = new Map(document.segments.map(({ id, source }) => [id, plainText(source)]));
-  const placeOf = ({ part, cell }) =>
-    document.sheets
+  const placeOf = ({ part, cell }) => {
+    if (cell?.includes('!')) return cell;
+    return document.sheets
       ? `${partName} "${document.sheets[part - 1].name}"${cell ? `, ${cell}` : ''}`
       : `${partName} ${part}`;
+  };
   for (const { part, id, code, percent, cell } of all) {
     const used = percent ? ` (${percent} % of the room)` : '';
     console.log(

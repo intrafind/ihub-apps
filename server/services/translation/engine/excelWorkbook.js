@@ -203,10 +203,15 @@ export class ExcelWorkbook {
   addCells(sheet) {
     for (const cell of sheet.cells) {
       const { string, row, column } = cell;
-      if (cell.formula || cell.type === 'str') {
+      if (cell.type === 'str' && !string) {
         const value = firstChild(cell.element, 'v');
-        if (value?.textContent && cell.type === 'str') {
-          this.results.push({ raw: value.textContent, value, formula: cell.formula });
+        if (value?.textContent) {
+          this.results.push({
+            raw: value.textContent,
+            value,
+            formula: cell.formula,
+            part: sheet.number
+          });
         }
       }
       if (!string?.read) continue;
@@ -407,7 +412,9 @@ export class ExcelWorkbook {
         write: text => this.edits.replace(element, at, at + raw.length, text)
       });
     }
-    this.dictionary.addUnion(items, texts => texts.join(',').length <= LONGEST.list);
+    // The spaces around the entries stay.
+    const others = inside.length - items.join('').length;
+    this.dictionary.addUnion(items, texts => others + texts.join('').length <= LONGEST.list);
   }
 
   readColourRule(rule, sheet) {
@@ -578,6 +585,23 @@ export class ExcelWorkbook {
   }
 
   // --- Writing --------------------------------------------------------------
+
+  /** On which sheets a translated text is only the result of a formula or also in a cell. */
+  partsOfTexts() {
+    const parts = new Map();
+    const add = (entry, part) => {
+      if (!parts.has(entry)) parts.set(entry, new Set());
+      parts.get(entry).add(part);
+    };
+    for (const entry of this.dictionary.open()) {
+      for (const { part } of entry.cells) add(entry, part);
+    }
+    for (const { raw, formula, part } of this.results) {
+      const entry = this.dictionary.get(raw);
+      if (entry && !(formula && this.reader.isJoined(formula))) add(entry, part);
+    }
+    return parts;
+  }
 
   /**
    * The saved results of formulas: the translation where it is known, else

@@ -54,12 +54,15 @@ async function openTexts(bytes) {
 }
 
 const nameOfCell = ({ row, column }) => `${columnName(column)}${row}`;
+/** As a formula names it: `Costs!A2`, `'Costs 2026'!A2`. */
+const nameWithSheet = (cell, { name }) =>
+  `${/^[\p{L}_][\p{L}\p{N}_.]*$/u.test(name) ? name : `'${name.replaceAll("'", "''")}'`}!${nameOfCell(cell)}`;
 
 /** Where the texts of a segment stand: its first cell, how many there are, and on which sheets. */
-function placesOf({ entry, part }) {
-  if (!entry?.cells.length) return {};
-  const first = entry.cells.find(cell => cell.part === part) || entry.cells[0];
-  const others = [...new Set(entry.cells.map(cell => cell.part))].filter(other => other !== part);
+function placesOf({ entry, part }, partsOfTexts) {
+  const others = [...(partsOfTexts.get(entry) || [])].filter(other => other !== part);
+  const first = entry?.cells.find(cell => cell.part === part) || entry?.cells[0];
+  if (!first) return others.length ? { alsoIn: others } : {};
   return {
     cell: nameOfCell(first),
     ...(entry.cells.length > 1 ? { cells: entry.cells.length } : {}),
@@ -145,9 +148,10 @@ const stylesOf = workbook => {
 export function readXlsx(bytes) {
   return onUploadedFile(async () => {
     const { workbook, texts } = await openTexts(bytes);
+    const partsOfTexts = workbook.partsOfTexts();
     const segments = texts.map(text => {
       const { id, part, kind, source } = text;
-      return { id, part, kind, source, ...placesOf(text) };
+      return { id, part, kind, source, ...placesOf(text, partsOfTexts) };
     });
     const words = segments.reduce(
       (sum, { source }) => sum + (plainText(source).match(/\S+/g)?.length || 0),
@@ -192,15 +196,16 @@ function narrowColumns(workbook, translations) {
       const isLonger = !column || after.length > column.length;
       found.set(
         key,
-        isLonger ? { entry, cell, count, length: after.length } : { ...column, count }
+        isLonger ? { entry, cell, sheet, count, length: after.length } : { ...column, count }
       );
     });
   }
-  return [...found.values()].map(({ entry, cell, count }) => ({
+  return [...found.values()].map(({ entry, cell, sheet, count }) => ({
     code: 'columnTooNarrow',
     part: entry.part,
     id: entry.id,
-    cell: nameOfCell(cell),
+    // The text can stand on another sheet first.
+    cell: sheet.number === entry.part ? nameOfCell(cell) : nameWithSheet(cell, sheet),
     count
   }));
 }

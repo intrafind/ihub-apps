@@ -106,11 +106,15 @@ async function placesToCheck(service, user, { id, format, partNames }) {
     const heading = headingOf(texts, part);
     return heading ? plainText(heading.text) : part;
   };
-  return open.slice(0, MAX_PLACES).map(({ part, cell, findings }) => ({
-    [PART_NAMES[format]]: nameOf(part),
-    ...(cell ? { cell: findings.find(finding => finding.cell)?.cell || cell } : {}),
-    reasons: findings.map(({ code }) => code).filter(isOpenFinding)
-  }));
+  return open.slice(0, MAX_PLACES).map(({ part, cell: firstCell, findings }) => {
+    const cell = findings.find(finding => finding.cell)?.cell || firstCell;
+    return {
+      // `Summary!B3` is on another sheet than the first cell with the text.
+      ...(cell?.includes('!') ? {} : { [PART_NAMES[format]]: nameOf(part) }),
+      ...(cell ? { cell } : {}),
+      reasons: findings.map(({ code }) => code).filter(isOpenFinding)
+    };
+  });
 }
 
 /**

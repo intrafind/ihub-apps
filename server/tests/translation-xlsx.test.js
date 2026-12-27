@@ -128,6 +128,29 @@ describe('A workbook', () => {
     ]);
   });
 
+  it('lists a text on every sheet that shows it, also as a result', async () => {
+    const file = await workbook([
+      { cells: { A1: 'Open', A2: 'Done' } },
+      { cells: { A1: { f: 'Sheet1!A1', v: 'Open' }, A2: { f: 'Sheet1!A2&"x"', v: 'Done' } } }
+    ]);
+    const { segments, sheets } = await readXlsx(file);
+    assert.deepEqual(
+      segments.slice(0, 2).map(({ alsoIn }) => alsoIn),
+      [[2], undefined]
+    );
+    assert.deepEqual(
+      sheets[1].rows.map(({ cells }) => cells[0].id),
+      [1, undefined]
+    );
+  });
+
+  it('translates texts that stand in the cells themselves', async () => {
+    const own = { xml: ' ', v: 'Open' };
+    const { sheet, document } = await translate(await workbook([{ cells: { A1: own, A2: 5 } }]));
+    assert.deepEqual(sourcesOf(document), ['Open']);
+    assert.match(sheet, /<v>Offen<\/v>/);
+  });
+
   it('keeps formatting, line ends and spaces', async () => {
     const file = await workbook([
       {
@@ -245,6 +268,54 @@ describe('Texts in formulas', () => {
     assert.match(await part('xl/workbook.xml'), />"Offen"</);
   });
 
+  it('are found behind a name that is only a condition', async () => {
+    const names = { IsOpen: 'Sheet1!$B$2="Open"' };
+    for (const f of ['IF(IsOpen,1,0)', 'IF(AND(IsOpen,C2>1),1,0)', 'SOMETHING(IsOpen)']) {
+      const { part, texts, document } = await translate(
+        await workbook([{ cells: { ...COLUMN, F5: { f, v: 1 } } }], { names })
+      );
+      assert.match(await part('xl/workbook.xml'), /\$B\$2="Offen"</, f);
+      assert.ok(texts.includes('Offen'), f);
+      assert.equal(document.leftOut.comparedTexts, 1, f);
+    }
+  });
+
+  it('are compared by SWITCH beside an empty text', async () => {
+    const formula = 'SWITCH(B2,"","-","Open",1,"Done",2)';
+    const { formulas, document } = await translate(await withFormulas(formula));
+    assert.deepEqual(formulas, ['SWITCH(B2,"","-","Offen",1,"Erledigt",2)']);
+    assert.equal(document.leftOut.comparedTexts, 1);
+  });
+
+  it('stay when they are the place a link leads to', async () => {
+    const words = { ...WORDS, '#Overview!A1': '#Übersicht!A1' };
+    const [alone, named] = (
+      await translate(
+        await withFormulas('HYPERLINK("#Overview!A1")', 'HYPERLINK("#Overview!A1","Open")'),
+        words
+      )
+    ).formulas;
+    assert.equal(alone, 'HYPERLINK("#Overview!A1")');
+    assert.equal(named, 'HYPERLINK("#Overview!A1","Offen")');
+  });
+
+  it('are looked at once in ranges that grow from row to row', async () => {
+    const rows = 20_000;
+    const cells = {};
+    for (let row = 1; row <= rows; row += 1) {
+      cells[`A${row}`] = row === rows ? 'Open' : row;
+      cells[`B${row}`] = { f: `A${row}`, v: 1 };
+      cells[`C${row}`] = { f: `COUNTIF(B$1:B${row},B${row})`, v: 1 };
+      cells[`D${row}`] = { f: `COUNTIF(A$1:A${row},A${row}&"*")`, v: 1 };
+    }
+    const file = await workbook([{ cells }]);
+    const start = performance.now();
+    const { leftOut } = await readXlsx(file);
+    assert.equal(leftOut.keptTexts, 1);
+    // Every pair of rows would take minutes.
+    assert.ok(performance.now() - start < 30_000);
+  });
+
   it('keep the saved result up to date, or have none', async () => {
     const cells = {
       ...COLUMN,
@@ -272,6 +343,12 @@ describe('One translation for two texts', () => {
     const { findings, texts } = await translate(file, words);
     assert.deepEqual(findings, [['sameAsAnother', 'Closed']]);
     assert.ok(texts.includes('Closed') && texts.includes('Erledigt'));
+  });
+
+  it('is taken back when a formula leaves out what is there twice', async () => {
+    const unique = { F5: { f: 'COUNTA(UNIQUE(FILTER(B2:B9,B2:B9<>"")))', v: 3 } };
+    const file = await workbook([{ cells: { ...cells, ...unique } }]);
+    assert.deepEqual((await translate(file, words)).findings, [['sameAsAnother', 'Closed']]);
   });
 
   it('is fine without such formulas', async () => {
@@ -337,6 +414,17 @@ describe('Tables, lists and rules', () => {
     assert.match(sheet, /prompt="Bitte prüfen"/);
   });
 
+  it('leave a list that gets too long with the spaces between its entries', async () => {
+    const items = Array.from({ length: 30 }, (_, at) => `T${10 + at}`);
+    // 30 texts of 7 letters: 239 characters with commas, 268 with the spaces.
+    const longer = Object.fromEntries(items.map(item => [item, `${item}abcd`]));
+    const rules = between => list(items.join(between));
+    const tight = await translate(await workbook([{ rules: rules(',') }]), longer);
+    assert.match(tight.sheet, /T10abcd/);
+    const wide = await translate(await workbook([{ rules: rules(', ') }]), longer);
+    assert.doesNotMatch(wide.sheet, /T10abcd/);
+  });
+
   it('leave a list, and its cells, when an entry cannot stand in it', async () => {
     const file = await workbook([{ cells: COLUMN, rules: list('Open,Done') }]);
     const { sheet, findings, texts } = await translate(file, { ...WORDS, Open: 'Offen, neu' });
@@ -390,6 +478,21 @@ describe('A column', () => {
       ])
     );
     assert.deepEqual(findings, [{ code: 'columnTooNarrow', part: 1, id: 2, cell: 'A2', count: 2 }]);
+  });
+
+  it('is named with its sheet when the text stands on another one first', async () => {
+    const wide = '<cols><col min="1" max="1" width="60"/></cols>';
+    const file = await workbook([
+      { name: 'Costs', cells, cols: wide },
+      { name: 'The sum', cells: { A7: 'Open', B7: 1 } }
+    ]);
+    const { segments } = await readXlsx(file);
+    const { id } = segments.find(({ source }) => source === 'Open');
+    const { findings } = await buildXlsx(file, new Map([[id, 'Noch immer nicht abgeschlossen']]));
+    assert.deepEqual(
+      findings.map(({ cell }) => cell),
+      ["'The sum'!A7"]
+    );
   });
 
   it('is wide enough when the next cell is empty', async () => {

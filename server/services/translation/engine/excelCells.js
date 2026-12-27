@@ -127,6 +127,19 @@ export function readString(element) {
   };
 }
 
+/** A text that stands in the cell itself, as programs other than Excel write it. */
+function readValue(element) {
+  const raw = element?.textContent;
+  if (!raw) return null;
+  return {
+    raw,
+    read: readPlain(raw),
+    write: words => {
+      element.textContent = words;
+    }
+  };
+}
+
 /** The first index whose value is not smaller; the list is sorted. */
 function firstFrom(list, value) {
   let low = 0;
@@ -139,33 +152,85 @@ function firstFrom(list, value) {
   return low;
 }
 
-/** Cells by row, to go through a range of them without looking at the whole sheet. */
-class Rows {
+/** The next place in a list from here on that has not been closed. */
+function openFrom(nextOf, at) {
+  let end = at;
+  while (nextOf.has(end)) end = nextOf.get(end);
+  // The way there is shorter the next time.
+  for (let step = at; step !== end;) {
+    const next = nextOf.get(step);
+    nextOf.set(step, end);
+    step = next;
+  }
+  return end;
+}
+
+/** Cells by column, to go through a range of them without looking at the whole sheet. */
+class Columns {
   constructor() {
-    this.rows = new Map();
-    this.numbers = [];
+    this.byColumn = new Map();
+    this.closed = new Map();
   }
 
   add(cell) {
-    if (!this.rows.has(cell.row)) {
-      this.rows.set(cell.row, []);
-      this.numbers.push(cell.row);
-    }
-    this.rows.get(cell.row).push(cell);
+    if (!this.byColumn.has(cell.column)) this.byColumn.set(cell.column, []);
+    this.byColumn.get(cell.column).push(cell);
   }
 
   /** Once every cell is there; Excel writes rows in order, other programs may not. */
   sort() {
-    this.numbers.sort((a, b) => a - b);
+    this.numbers = [...this.byColumn.keys()].sort((a, b) => a - b);
+    this.rows = new Map();
+    for (const [number, cells] of this.byColumn) {
+      cells.sort((a, b) => a.row - b.row);
+      this.rows.set(
+        number,
+        cells.map(({ row }) => row)
+      );
+    }
   }
 
-  *in({ left, right, top, bottom }) {
-    for (let at = firstFrom(this.numbers, top); at < this.numbers.length; at += 1) {
-      if (this.numbers[at] > bottom) return;
-      for (const cell of this.rows.get(this.numbers[at])) {
-        if (cell.column >= left && cell.column <= right) yield cell;
+  /** The columns of an area, each with its first and last place there. */
+  *stretches({ left, right, top, bottom }) {
+    for (let at = firstFrom(this.numbers, left); this.numbers[at] <= right; at += 1) {
+      const number = this.numbers[at];
+      const rows = this.rows.get(number);
+      const from = firstFrom(rows, top);
+      const to = firstFrom(rows, bottom + 1);
+      if (from < to) yield { number, cells: this.byColumn.get(number), from, to };
+    }
+  }
+
+  /** By column, then by row. */
+  in(area) {
+    return [...this.stretches(area)].flatMap(({ cells, from, to }) => cells.slice(from, to));
+  }
+
+  hasIn(area) {
+    return !this.stretches(area).next().done;
+  }
+
+  /**
+   * Whether one of the cells passes. A cell that does not is never asked again
+   * for the same `question`: `COUNTIF(A$2:A2,A2)` filled down asks for the same
+   * cells in every row.
+   *
+   * @param {Object} area
+   * @param {string} question
+   * @param {(cell: Object) => boolean|undefined} passes - undefined: not known yet.
+   */
+  some(area, question, passes) {
+    for (const { number, cells, from, to } of this.stretches(area)) {
+      const key = `${question}:${number}`;
+      if (!this.closed.has(key)) this.closed.set(key, new Map());
+      const nextOf = this.closed.get(key);
+      for (let at = openFrom(nextOf, from); at < to; at = openFrom(nextOf, at + 1)) {
+        const answer = passes(cells[at]);
+        if (answer) return true;
+        if (answer === false) nextOf.set(at, at + 1);
       }
     }
+    return false;
   }
 }
 
@@ -207,8 +272,8 @@ function formulaReader(sheet) {
  */
 export function readCells(doc, strings, about) {
   const sheet = { ...about, doc, cells: [] };
-  const texts = new Rows();
-  const formulas = new Rows();
+  const texts = new Columns();
+  const formulas = new Columns();
   const formulaOf = formulaReader(sheet);
   let row = 0;
   for (const rowElement of childElements(firstChild(doc.documentElement, 'sheetData'), 'row')) {
@@ -227,6 +292,8 @@ export function readCells(doc, strings, about) {
       } else if (cell.type === 'inlineStr') {
         const inline = firstChild(element, 'is');
         cell.string = inline && readString(inline);
+      } else if (cell.type === 'str') {
+        cell.string = readValue(firstChild(element, 'v'));
       }
       if (cell.string?.read) texts.add({ row, column, raw: cell.string.raw });
       sheet.cells.push(cell);
@@ -235,9 +302,11 @@ export function readCells(doc, strings, about) {
   texts.sort();
   formulas.sort();
   return Object.assign(sheet, {
-    textsIn: area => [...texts.in(area)],
-    hasTextIn: area => !texts.in(area).next().done,
-    formulasIn: area => [...formulas.in(area)].map(({ formula }) => formula)
+    texts,
+    formulas,
+    textsIn: area => texts.in(area),
+    hasTextIn: area => texts.hasIn(area),
+    hasFormulaIn: area => formulas.hasIn(area)
   });
 }
 

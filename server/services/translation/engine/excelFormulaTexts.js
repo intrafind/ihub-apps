@@ -61,6 +61,8 @@ const PASSES_ON = {
 /** Functions that put texts together: fine to show, not to compare. */
 const JOINS = new Set(['CONCAT', 'CONCATENATE', 'REPT', 'TEXTJOIN']);
 const ALL_PASS = new Set(['HSTACK', 'VSTACK']);
+/** Functions that leave out what is there twice. */
+const WITHOUT_REPEATS = new Set(['UNIQUE']);
 
 /** Which arguments are a range and the condition for it. */
 const CONDITIONS = {
@@ -98,7 +100,7 @@ function useOf({ name, args }) {
     case 'IFS':
       return { pass: range(0, args.length).filter(index => index % 2 === 1) };
     case 'HYPERLINK':
-      return { pass: [args.length > 1 ? 1 : 0], apart: args.slice(0, 1) };
+      return { pass: args.length > 1 ? [1] : [], apart: args.slice(0, 1) };
     case 'TEXT':
       return { pass: [0], joins: true };
     case 'LEN':
@@ -199,8 +201,7 @@ const MAX_CHAIN = 300;
  * @property {{ rows: number, columns: number }} [extent] - More cells it is for.
  *
  * @typedef {Object} Workbook
- * @property {Array<{ index: number, name: string, textsIn: Function, hasTextIn: Function,
- *   formulasIn: Function }>} sheets
+ * @property {Object[]} sheets - From `readCells`.
  * @property {Map<string, Object>} tables - By name in small letters.
  * @property {Map<string, Formula>} names - By name in small letters.
  */
@@ -216,8 +217,6 @@ const MAX_CHAIN = 300;
  */
 export function createFormulaReader({ sheets, tables, names }, on) {
   const byName = new Map(sheets.map(sheet => [sheet.name.toLowerCase(), sheet]));
-  const joinedRanges = new Map();
-  const keptRanges = new Set();
   const queue = [];
   let comparesTexts = false;
   let chain = 0;
@@ -272,14 +271,11 @@ export function createFormulaReader({ sheets, tables, names }, on) {
   const nameOf = node => names.get(node.name.toLowerCase());
 
   function isJoinedRange(area) {
-    const key = [area.sheet.index, area.left, area.top, area.right, area.bottom].join(':');
-    if (!joinedRanges.has(key)) {
-      // A formula of the range can lead back to it: that alone joins nothing.
-      joinedRanges.set(key, false);
-      const isOne = area.sheet.formulasIn(area).some(cell => isJoined(cell));
-      joinedRanges.set(key, isOne);
-    }
-    return joinedRanges.get(key);
+    return area.sheet.formulas.some(area, 'joined', ({ formula }) => {
+      if (isJoined(formula)) return true;
+      // A formula that is just being looked at can lead back to itself: not known yet.
+      return formula.isOpen ? undefined : false;
+    });
   }
 
   /** Whether the result of a node is a text that stands nowhere as it is. */
@@ -310,9 +306,11 @@ export function createFormulaReader({ sheets, tables, names }, on) {
     if (formula.joined === undefined) {
       if (chain > MAX_CHAIN) return true;
       formula.joined = false;
+      formula.isOpen = true;
       chain += 1;
       formula.joined = isJoinedNode(formula.tree, formula);
       chain -= 1;
+      formula.isOpen = false;
     }
     return formula.joined;
   }
@@ -322,8 +320,21 @@ export function createFormulaReader({ sheets, tables, names }, on) {
       ? LETTERS.test(node.value)
       : rangesOf(node, formula).some(({ sheet, ...area }) => sheet.hasTextIn(area));
 
+  /** Whether texts can come out of a node, also through the functions that pass them on. */
+  function passesText(node, formula) {
+    const { pass } = node.args ? useOfNode(node) : {};
+    if (pass) return pass.some(at => node.args[at] && passesText(node.args[at], formula));
+    return (
+      holdsText(node, formula) ||
+      rangesOf(node, formula).some(({ sheet, ...area }) => sheet.hasFormulaIn(area))
+    );
+  }
+
   function compare(args, formula) {
-    const nodes = args.filter(Boolean);
+    const all = args.filter(Boolean);
+    // `SWITCH(A2,"","-","Open",1)` asks for an empty cell and compares.
+    const filled = all.filter(node => !isEmptyText(node));
+    const nodes = filled.length > 1 ? filled : all;
     if (nodes.some(isEmptyText) || asksIfEmpty(nodes) || nodes.every(node => isNumber(node))) {
       nodes.forEach(node => visit(node, formula, 'emptiness'));
       return;
@@ -335,14 +346,15 @@ export function createFormulaReader({ sheets, tables, names }, on) {
 
   /** The cells a formula takes apart stay, and so does everything that makes their texts. */
   function keepRange({ sheet, ...area }) {
-    const key = [sheet.index, area.left, area.top, area.right, area.bottom].join(':');
-    if (keptRanges.has(key)) return;
-    keptRanges.add(key);
-    for (const { raw } of sheet.textsIn(area)) {
+    sheet.texts.some(area, 'kept', ({ raw }) => {
       comparesTexts = true;
       on.keep(raw);
-    }
-    for (const formula of sheet.formulasIn(area)) keepFormula(formula);
+      return false;
+    });
+    sheet.formulas.some(area, 'kept', ({ formula }) => {
+      keepFormula(formula);
+      return false;
+    });
   }
 
   function keepFormula(formula) {
@@ -374,8 +386,9 @@ export function createFormulaReader({ sheets, tables, names }, on) {
         return;
       case 'name':
         if (nameOf(node)) {
+          // What it compares counts, whatever happens with its result.
+          read(nameOf(node));
           if (isTakenApart) keepFormula(nameOf(node));
-          else if (role === 'shown' || role === 'compared') read(nameOf(node));
         }
         return;
       case 'number':
@@ -394,6 +407,9 @@ export function createFormulaReader({ sheets, tables, names }, on) {
     // The parts of a comparison are looked at once, whatever happens with its result.
     if (role === 'source') return;
     compared.forEach(args => compare(args, formula));
+    if (WITHOUT_REPEATS.has(node.name) && node.args[0] && passesText(node.args[0], formula)) {
+      comparesTexts = true;
+    }
     apart.forEach(arg => visit(arg, formula, isLength && role === 'emptiness' ? role : 'apart'));
   }
 
