@@ -304,6 +304,29 @@ describe('a web deck as a web page', () => {
     document.body.innerHTML = '';
   });
 
+  it('holds each picture once, however many slides show it', async () => {
+    const slides = Array.from({ length: 5 }, (_, i) => ({ title: `Slide ${i + 1}` }));
+    const html = await pageOfDeck(webDeckOf(fileOf(slides, {}, lookFor(5))));
+    expect(html.split(LOGO)).toHaveLength(2);
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    expect(page.querySelectorAll('.page [style*="var(--picture-0)"]')).toHaveLength(5);
+    document.body.innerHTML = page.body.innerHTML;
+    new Function(page.querySelector('script').textContent)();
+    const logos = Array.from(document.querySelectorAll('.page img'));
+    expect(logos.map(img => img.getAttribute('src'))).toEqual(Array(5).fill(LOGO));
+    expect(document.documentElement.style.getPropertyValue('--picture-0')).toBe(`url("${LOGO}")`);
+    document.body.innerHTML = '';
+  });
+
+  it('prints pages of the shape of the slides', async () => {
+    const pageSize = async args =>
+      /@page \{ size: (\S+) (\S+);/.exec(
+        await pageOfDeck(webDeckOf(fileOf([{ title: 'A' }], args)))
+      );
+    expect((await pageSize({})).slice(1)).toEqual(['13.333in', '7.500in']);
+    expect((await pageSize({ aspectRatio: '4:3' })).slice(1)).toEqual(['13.333in', '10.000in']);
+  });
+
   it('is what the download saves', async () => {
     const text = fileOf([{ title: 'A' }]);
     const blob = { arrayBuffer: async () => new TextEncoder().encode(text).buffer };

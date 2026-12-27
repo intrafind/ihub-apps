@@ -65,7 +65,11 @@ export const SLIDE_CLASSES = Object.freeze({
   'w-full': 'width:100%'
 });
 
-const PAGE_CSS = `
+/** The width of a printed page, in inches: that of a widescreen slide in PowerPoint. */
+const PRINT_WIDTH = 13.333;
+
+/** The page's style sheet, for slides of one ratio (width / height). */
+const pageCss = ratio => `
 *, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid; }
 html { font-family: system-ui, sans-serif; line-height: 1.5; background: #111; color: #fff; }
 h2 { font-size: inherit; font-weight: inherit; }
@@ -90,12 +94,24 @@ body { min-height: 100vh; }
 ${SHOW_CSS}
 /* After the rules above, so that a page printed in the middle of a slide shows all of it. */
 @media print {
-  @page { size: 13.333in 7.5in; margin: 0; }
+  @page { size: ${PRINT_WIDTH}in ${(PRINT_WIDTH / ratio).toFixed(3)}in; margin: 0; }
   #bar, #notes { display: none; }
   #deck { display: block; height: auto; }
-  .page { display: block; width: 100%; break-after: page; }
+  /* Cut at the page's height: a rounded pixel more would start another page. */
+  .page { display: block; width: 100%; max-height: 100vh; break-after: page; }
+  .page:last-child { break-after: auto; }
   [data-part-hidden] { opacity: 1 !important; visibility: visible !important; }
 }
+`;
+
+/** Gives the slides the pictures that `sharePictures` took out of them. */
+const PICTURES = `
+pictures.forEach(function (picture, index) {
+  document.documentElement.style.setProperty('--picture-' + index, 'url("' + picture + '")');
+});
+Array.prototype.forEach.call(document.querySelectorAll('img[data-picture]'), function (img) {
+  img.src = pictures[Number(img.getAttribute('data-picture'))];
+});
 `;
 
 /** The page's presenter: plain JavaScript, written into the page as it stands. */
@@ -172,7 +188,33 @@ const WORDS = {
 /** Wait until the browser has laid out what was drawn and the charts have taken their size. */
 const laidOut = () => new Promise(resolve => setTimeout(resolve, 60));
 
-/** The markup of every slide of a deck, drawn out of sight. */
+/**
+ * Take the pictures out of drawn slides, so that the page holds each one once: a template's
+ * background and logo are on every slide, and written there they would make a long deck huge.
+ *
+ * @param {Element[]} slides - Changed in place.
+ * @returns {string[]} The pictures as `data:` addresses, in the order the slides refer to them.
+ */
+function sharePictures(slides) {
+  const pictures = [];
+  const placeOf = picture => {
+    if (!pictures.includes(picture)) pictures.push(picture);
+    return pictures.indexOf(picture);
+  };
+  for (const slide of slides) {
+    for (const img of slide.querySelectorAll('img[src^="data:"]')) {
+      img.setAttribute('data-picture', placeOf(img.getAttribute('src')));
+      img.removeAttribute('src');
+    }
+    for (const element of slide.querySelectorAll('[style*="data:"]')) {
+      const picture = /^url\("(data:[^"]+)"\)$/.exec(element.style.backgroundImage)?.[1];
+      if (picture) element.style.backgroundImage = `var(--picture-${placeOf(picture)})`;
+    }
+  }
+  return pictures;
+}
+
+/** The markup of every slide of a deck, drawn out of sight, and the pictures it refers to. */
 async function drawSlides(deck) {
   const stage = document.createElement('div');
   stage.setAttribute('aria-hidden', 'true');
@@ -193,7 +235,9 @@ async function drawSlides(deck) {
       )
     );
     await laidOut();
-    return Array.from(stage.children, child => child.innerHTML);
+    const slides = Array.from(stage.children, child => child.cloneNode(true));
+    const pictures = sharePictures(slides);
+    return { slides: slides.map(slide => slide.innerHTML), pictures };
   } finally {
     root.unmount();
     stage.remove();
@@ -207,7 +251,7 @@ async function drawSlides(deck) {
  * @returns {Promise<string>}
  */
 export async function pageOfDeck(deck) {
-  const slides = await drawSlides(deck);
+  const { slides, pictures } = await drawSlides(deck);
   const words =
     WORDS[
       String(deck.language || '')
@@ -226,7 +270,7 @@ export async function pageOfDeck(deck) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(deck.title || deck.slides[0]?.title)}</title>
-<style>${PAGE_CSS}</style>
+<style>${pageCss(ratio)}</style>
 </head>
 <body style="--ratio:${ratio}">
 <main id="deck">
@@ -240,6 +284,8 @@ ${pages.join('\n')}
 <span>${words.keys}</span>
 </div>
 <script>
+var pictures = ${JSON.stringify(pictures).replace(/</g, '\\u003c')};
+${PICTURES}
 var showParts = ${showParts.toString()};
 ${PRESENTER}
 </script>

@@ -38,6 +38,10 @@ A web deck can always be downloaded as PowerPoint later, from the viewer's menu.
 
 Readers who look through the deck, and people who prefer less motion, see everything at once.
 
+## Shapes on the web
+
+A web deck draws the shape types named under "Shapes: the free canvas" below, except `cube`. Do not use `cube` or any other PowerPoint preset name: it would show as a plain rectangle.
+
 ## Changing a deck: `edit_web_slides`
 
 Give the `filename` and any of:
