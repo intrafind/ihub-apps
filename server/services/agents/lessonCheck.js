@@ -406,21 +406,11 @@ async function check(agent, lessonId, { user, proposedAt }, deps) {
       }
     }
     // A run whose chat was deleted meanwhile leaves no reason behind.
-    const kept = [];
-    for (const one of graded) {
-      try {
-        const chat = await chats.getChat(one.chatId);
-        if (chat && !chatIsTainted(chat)) kept.push(one);
-      } catch {
-        // Not known to exist: not kept.
-      }
-    }
-    graded.length = 0;
-    graded.push(...kept);
+    const kept = await casesStillThere(graded, chats);
     result =
-      graded.length === 0
+      kept.length === 0
         ? { status: 'failed' }
-        : { status: 'done', ...summaryOf(graded), cases: graded };
+        : { status: 'done', ...summaryOf(kept), cases: kept };
   }
   const stored = {
     ...result,
@@ -441,7 +431,148 @@ async function check(agent, lessonId, { user, proposedAt }, deps) {
     ) {
       return current || lesson;
     }
-    const next = { ...current, check: stored };
+    // Read again under the lock: a chat deleted since is forgotten by
+    // `forgetChatInChecks` under this lock too, so its reason never lands after it.
+    let check = stored;
+    if (Array.isArray(stored.cases)) {
+      const kept = await casesStillThere(stored.cases, chats);
+      if (kept.length !== stored.cases.length) check = withCases(stored, kept);
+    }
+    const next = { ...current, check };
     return (await store.putIfUnchanged(next, etag)) ? next : current;
   });
+}
+
+/**
+ * The graded cases whose chat still exists and is not tainted. A chat that
+ * cannot be read is dropped (`unreadable: 'drop'`, before a result is
+ * written) or kept (`'keep'`, the nightly sweep: a storage hiccup must not
+ * look like a deletion).
+ */
+async function casesStillThere(cases, chats, { unreadable = 'drop' } = {}) {
+  const kept = [];
+  for (const one of cases) {
+    try {
+      const chat = await chats.getChat(one.chatId);
+      if (chat && !chatIsTainted(chat)) kept.push(one);
+    } catch {
+      if (unreadable === 'keep') kept.push(one);
+    }
+  }
+  return kept;
+}
+
+/** A stored check with only these cases: summed up again, or none left to show. */
+function withCases(check, cases) {
+  const { verdict: _verdict, better: _b, same: _s, worse: _w, cases: _c, ...rest } = check;
+  if (cases.length === 0) return { ...rest, status: 'not_possible' };
+  return { ...rest, status: 'done', ...summaryOf(cases), cases };
+}
+
+/** Whether a storage lease is still this holder's; no lease (no lock facet) holds. */
+async function leaseHolds(lease) {
+  if (!lease || typeof lease.isCurrent !== 'function') return true;
+  try {
+    return (await lease.isCurrent()) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Rewrites of one lesson tried before its cleanup counts as incomplete. */
+const CLEANUP_ATTEMPTS = 3;
+
+/**
+ * Narrow the stored checks of an agent's lessons to the cases `keep` keeps,
+ * under the lessons lock. Each lesson is written only at the version it was
+ * read at, so a decision made meanwhile is never undone, and a lesson removed
+ * meanwhile stays removed.
+ *
+ * @returns {Promise<number>} Lessons changed
+ * @throws {Error} `CHECK_CLEANUP_INCOMPLETE` when a lesson could not be narrowed
+ */
+async function narrowChecks(store, agentId, keep) {
+  return withAgentLearningLock('lessons', agentId, async lease => {
+    let changed = 0;
+    let incomplete = 0;
+    for (const listed of await store.list(agentId)) {
+      if (!Array.isArray(listed?.check?.cases)) continue;
+      let done = false;
+      for (let attempt = 0; attempt < CLEANUP_ATTEMPTS && !done; attempt += 1) {
+        if (!(await leaseHolds(lease))) break;
+        const { lesson, etag } = await store.getVersioned(agentId, listed.id);
+        const cases = lesson?.check?.cases;
+        if (!Array.isArray(cases)) {
+          done = true; // Removed, or its check replaced meanwhile: nothing to narrow.
+          break;
+        }
+        const kept = await keep(cases);
+        if (kept.length === cases.length) {
+          done = true;
+          break;
+        }
+        if (await store.putIfUnchanged({ ...lesson, check: withCases(lesson.check, kept) }, etag)) {
+          changed += 1;
+          done = true;
+        }
+      }
+      if (!done) incomplete += 1;
+    }
+    if (incomplete > 0) {
+      const error = new Error('Some lesson checks were not narrowed');
+      error.code = 'CHECK_CLEANUP_INCOMPLETE';
+      throw error;
+    }
+    return changed;
+  });
+}
+
+/**
+ * Forget a deleted chat in the checks of an agent's lessons: its case, and
+ * with it the grader's reason, goes, and the result is summed up again from
+ * the runs left. Called when the chat is deleted (`ChatRepository.deleteChat`);
+ * what a failure leaves, the nightly `sweepCheckReasons` removes. Always under
+ * the lessons lock, so a check about to write waits and is narrowed too.
+ *
+ * @param {string} agentId
+ * @param {string} chatId
+ * @param {Object} [deps]
+ * @param {Object} [deps.store] - The lesson store
+ * @returns {Promise<number>} Lessons changed
+ * @throws {ServiceError} `LEARNING_BUSY` when the lessons stayed locked
+ */
+export async function forgetChatInChecks(agentId, chatId, deps = {}) {
+  const store = deps.store || getAgentLessonStore();
+  if (!chatId || !store.isAvailable()) return 0;
+  return narrowChecks(store, agentId, async cases => cases.filter(one => one?.chatId !== chatId));
+}
+
+/**
+ * The nightly backstop of `forgetChatInChecks`: drop from every stored check
+ * the cases whose chat is gone or tainted since.
+ *
+ * @param {Object} [deps] - `store`, `chats`, `repo` (tests)
+ * @returns {Promise<number>} Lessons changed
+ */
+export async function sweepCheckReasons(deps = {}) {
+  const store = deps.store || getAgentLessonStore();
+  if (!store.isAvailable()) return 0;
+  let chats = deps.chats;
+  if (!chats) chats = (await import('../chat/ChatRepository.js')).getChatRepository();
+  let changed = 0;
+  for (const agentId of await store.listAgentIds()) {
+    try {
+      const lessons = await store.list(agentId);
+      if (!lessons.some(lesson => Array.isArray(lesson?.check?.cases))) continue;
+      changed += await narrowChecks(store, agentId, cases =>
+        casesStillThere(cases, chats, { unreadable: 'keep' })
+      );
+    } catch (error) {
+      logger.warn('The lesson checks of an agent were not swept', {
+        component: COMPONENT,
+        code: error?.code || error?.name || 'error'
+      });
+    }
+  }
+  return changed;
 }
