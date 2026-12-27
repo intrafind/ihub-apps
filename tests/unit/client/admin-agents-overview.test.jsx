@@ -8,6 +8,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 const mockApi = {
   fetchAllAgents: jest.fn(),
   fetchAgentOverview: jest.fn(),
+  fetchAgentHealth: jest.fn(),
   withdrawAgentConsent: jest.fn(),
   resumeAgent: jest.fn(),
   fetchAgentChanges: jest.fn(),
@@ -62,6 +63,7 @@ const page = (extra = {}) => ({
   ...agent(),
   starts: { activeTasks: 1, pausedTasks: 0, webhooks: 0, nextRunAt: null },
   consent: { givenAt: '2026-12-02T08:00:00.000Z', givenBy: 'Ada Lovelace', current: true },
+  problems: [],
   versions: [{ version: 3, savedAt: '2026-12-02T08:00:00.000Z', savedBy: 'Ada', restoredFrom: 1 }],
   ...extra
 });
@@ -74,6 +76,24 @@ const COUNTS = {
   paused: 0,
   noOwner: 1
 };
+
+const FIGURES = {
+  needAttention: 0,
+  privateWithProblem: 0,
+  running: 7,
+  waiting: 1,
+  withoutAsking: 1
+};
+const problem = (extra = {}) => ({
+  kind: 'failing',
+  cause: 'model',
+  since: '2026-12-02T08:00:00.000Z',
+  count: 3,
+  runId: 'run-1',
+  solver: 'owner',
+  adminsToldAt: null,
+  ...extra
+});
 
 const open = async path => {
   await act(async () =>
@@ -93,6 +113,7 @@ beforeEach(() => {
   mockUser = { id: 'root', isAdmin: true, permissions: { adminAccess: true } };
   mockApi.fetchAgentChanges.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchProvidedAgents.mockResolvedValue([]);
+  mockApi.fetchAgentHealth.mockResolvedValue({ items: [], nextCursor: null, figures: FIGURES });
 });
 
 test('lists every agent with its owner, state and reach', async () => {
@@ -109,7 +130,8 @@ test('lists every agent with its owner, state and reach', async () => {
     counts: COUNTS
   });
   await open('/admin/agents');
-  const rows = screen.getAllByRole('row');
+  expect(screen.getByText('No agent needs attention')).toBeTruthy();
+  const rows = screen.getAllByRole('row').filter(row => !row.closest('section'));
   expect(within(rows[1]).getByText('No owner')).toBeTruthy();
   expect(within(rows[2]).getByText('Shared with 1 person, 2 groups')).toBeTruthy();
   expect(within(rows[2]).getByText('Can change data · reads content from outside')).toBeTruthy();
@@ -182,4 +204,40 @@ test('shows no use of a private agent, and offers no edit', async () => {
   expect(screen.queryByRole('link', { name: 'Runs of this agent' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Pause agent' })).toBeTruthy();
+});
+
+test('says which agents need attention, why, and who can solve it', async () => {
+  mockApi.fetchAllAgents.mockResolvedValue({ items: [], nextCursor: null, counts: COUNTS });
+  const { id, name, kind, owner } = agent();
+  mockApi.fetchAgentHealth.mockResolvedValue({
+    items: [
+      { agent: { id, name, kind }, owner, ...problem() },
+      {
+        agent: { id, name, kind },
+        owner,
+        ...problem({ kind: 'waiting', cause: 'person', solver: 'asked' })
+      }
+    ],
+    nextCursor: null,
+    figures: { ...FIGURES, needAttention: 1, privateWithProblem: 2 }
+  });
+  await open('/admin/agents');
+  const list = within(screen.getByTestId('agents-attention'));
+  expect(list.getByText('Failing repeatedly')).toBeTruthy();
+  expect(list.getByText('3 failed runs in a row. The model or its provider failed.')).toBeTruthy();
+  expect(list.getByText('Owner: Ada Lovelace')).toBeTruthy();
+  expect(list.getByText('The person who was asked')).toBeTruthy();
+  expect(
+    list.getByText(
+      '7 runs in progress · 1 run waits for a person · 2 private agents have a problem, and their owners were told'
+    )
+  ).toBeTruthy();
+});
+
+test('the page of an agent starts with its problems', async () => {
+  mockApi.fetchAgentOverview.mockResolvedValue(page({ problems: [problem()] }));
+  await open(`/admin/agents/${ID}`);
+  const list = within(screen.getByTestId('agent-problems'));
+  expect(list.getByText('Failing repeatedly')).toBeTruthy();
+  expect(list.getByText(/Who can solve it: The owner/)).toBeTruthy();
 });

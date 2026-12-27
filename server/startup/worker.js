@@ -324,6 +324,14 @@ async function startBackgroundServices(ownsClusterSingletons) {
     logger.warn('Failed to initialise A2A client manager', { component: 'Server', error });
   }
 
+  // What a run of an agent says about the agent, on every worker that runs one.
+  try {
+    const { watchAgentRuns } = await import('../services/agents/agentHealth.js');
+    watchAgentRuns();
+  } catch (error) {
+    logger.warn('The runs of agents are not watched for problems', { component: 'Server', error });
+  }
+
   // Start audit log cleanup scheduler
   if (ownsClusterSingletons) {
     try {

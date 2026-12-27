@@ -121,6 +121,7 @@ import { endedChildOf, startedChildOf } from '../delegation/childRows.js';
 import { toolPolicySeam } from './seams/toolPolicySeam.js';
 import { toolGuardrailSeam } from '../guardrails/toolGuardrailSeam.js';
 import { mergeMarks } from '../../../shared/guardrails/kinds.js';
+import { watchForCircles } from '../agents/circleWatch.js';
 
 const COMPONENT = 'AgentLoop';
 const PREVIEW_CHARS = 1024;
@@ -1992,6 +1993,13 @@ export class AgentLoop {
       !!failure || classifyToolResult(message).failed || isFailedResult(message.content);
     if (callFailed && call.id) ctx.compaction?.failedCallIds.add(call.id);
     if (change.result) Object.assign(change, endedChange(failure, callFailed, change));
+    watchForCircles(ctx, {
+      toolId,
+      args,
+      result: message.content,
+      round: iteration,
+      acted: !callFailed && !gathers(toolDef)
+    });
     const bound = await this._boundToolMessage(ctx, message, { call, toolId, iteration });
     const outcome = {
       rawResult,

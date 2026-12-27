@@ -23,6 +23,12 @@ import { consentView } from './consent.js';
 import { directoryEntry } from './agentDirectory.js';
 import { canChange, createReachResolver } from './agentReach.js';
 import { getAgentRepository, isProvidedAgent } from './AgentRepository.js';
+import {
+  adminProblemView,
+  getAgentHealth,
+  isShownToAdmins,
+  runningAgentRuns
+} from './agentHealth.js';
 
 /** What `scope` selects, beside the default. */
 export const AGENT_SCOPES = Object.freeze(['provided', 'shared', 'private', 'all']);
@@ -234,6 +240,62 @@ export async function listAgentsForAdmin({
   };
 }
 
+/**
+ * What needs an administrator now: the problems of the agents, the most urgent
+ * first, and the figures above the list.
+ *
+ * @param {Object} [options]
+ * @param {Object} [options.repository]
+ * @param {Object} [options.health]
+ * @param {() => Promise<Object[]>} [options.running] - The runs of agents that run now.
+ * @param {Function} [options.lookupUser]
+ * @returns {Promise<{items: Object[], nextCursor: null, figures: Object}>}
+ */
+export async function agentHealthForAdmin({
+  repository = getAgentRepository(),
+  health = getAgentHealth(),
+  running = runningAgentRuns,
+  lookupUser = userLookup()
+} = {}) {
+  const [entries, { problems, waitingRuns }, runs] = await Promise.all([
+    repository.directory.list(),
+    health.list(),
+    running()
+  ]);
+  const agents = new Map(entries.map(entry => [entry.id, entry]));
+  const items = [];
+  const named = new Set();
+  const unnamed = new Set();
+  for (const problem of problems) {
+    const entry = agents.get(problem.agentId);
+    if (!entry) continue;
+    if (!isShownToAdmins(problem, entry.kind)) {
+      unnamed.add(entry.id);
+      continue;
+    }
+    named.add(entry.id);
+    items.push({
+      agent: { id: entry.id, name: entry.name, kind: entry.kind },
+      owner:
+        entry.ownerId === null
+          ? null
+          : { id: entry.ownerId, name: entry.ownerName, state: ownerStateOf(entry, lookupUser) },
+      ...adminProblemView(problem, entry.kind)
+    });
+  }
+  return {
+    items,
+    nextCursor: null,
+    figures: {
+      needAttention: named.size,
+      privateWithProblem: unnamed.size,
+      running: runs.length,
+      waiting: waitingRuns,
+      withoutAsking: entries.filter(entry => entry.withoutAsking).length
+    }
+  };
+}
+
 /** How an agent starts, from the scheduled tasks that run as it. No task is named. */
 async function startsOf(agentId) {
   const { getScheduledTaskRepository } =
@@ -264,14 +326,16 @@ export async function describeAgentForAdmin(
     language = 'en',
     repository = getAgentRepository(),
     reachOf = createReachResolver({ language }),
-    lookupUser = userLookup()
+    lookupUser = userLookup(),
+    health = getAgentHealth()
   } = {}
 ) {
   const agent = await repository.get(agentId);
   if (!agent) return null;
   const entry = directoryEntry(agent, { provided: isProvidedAgent(agent) });
-  const [reach, starts, versions] = await Promise.all([
+  const [reach, problems, starts, versions] = await Promise.all([
     reachOf(entry),
+    health.of(agentId),
     startsOf(agentId),
     repository.listVersions(agentId)
   ]);
@@ -284,6 +348,9 @@ export async function describeAgentForAdmin(
       ownerState: ownerStateOf(entry, lookupUser),
       language
     }),
+    problems: problems
+      .filter(problem => isShownToAdmins(problem, entry.kind))
+      .map(problem => adminProblemView(problem, entry.kind)),
     starts,
     consent: consent && {
       givenAt: consent.givenAt,

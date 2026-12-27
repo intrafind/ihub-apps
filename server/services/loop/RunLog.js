@@ -176,6 +176,7 @@ export class RunLog {
      * @type {Set<(end: {runId: string, kind: string, status: string, refs: Object}) => void>}
      */
     this._runEndHooks = new Set();
+    this._runWaitHooks = new Set();
     this._deleteHooks = new Set();
     this._cleanupTimer = null;
     this._journalTimer = null;
@@ -331,6 +332,7 @@ export class RunLog {
       identityMode: principal.mode || this.identityMode(),
       startedAt,
       refs,
+      parentRunId: parentRunId || null,
       trigger: trigger || null,
       listeners: this._runs.get(runId)?.listeners || new Set(),
       ended: false,
@@ -458,6 +460,7 @@ export class RunLog {
         identityMode: principal.mode || null,
         startedAt: start.ts,
         refs: start.data?.refs || {},
+        parentRunId: start.data?.parentRunId || null,
         trigger: start.data?.trigger || null,
         ended: false,
         owned: true
@@ -531,6 +534,7 @@ export class RunLog {
         identityMode: principal.mode || null,
         startedAt: start.ts,
         refs: start.data?.refs || {},
+        parentRunId: start.data?.parentRunId || null,
         trigger: start.data?.trigger || null,
         ended: false,
         owned: true
@@ -861,9 +865,29 @@ export class RunLog {
     if (type === RUN_LOG_EVENTS.RUN_END && !lateEnd) {
       for (const fn of this._runEndHooks) {
         try {
-          fn({ runId, kind: entry.kind, status: parsed.status, refs: entry.refs || {} });
+          fn({
+            runId,
+            kind: entry.kind,
+            status: parsed.status,
+            refs: entry.refs || {},
+            parentRunId: entry.parentRunId || null,
+            failureCode: typeof parsed.error?.code === 'string' ? parsed.error.code : null,
+            at: event.ts,
+            // A run this worker only settles for another one has no refs here.
+            known: Boolean(entry.startedAt)
+          });
         } catch (err) {
           logger.warn('RunLog run end hook threw', { component: 'RunLog', error: err.message });
+        }
+      }
+    }
+    if (type === RUN_LOG_EVENTS.RUN_PAUSED || type === RUN_LOG_EVENTS.RUN_RESUMED) {
+      const waits = type === RUN_LOG_EVENTS.RUN_PAUSED;
+      for (const fn of this._runWaitHooks) {
+        try {
+          fn({ runId, waits, refs: entry.refs || {}, at: event.ts });
+        } catch (err) {
+          logger.warn('RunLog run wait hook threw', { component: 'RunLog', error: err.message });
         }
       }
     }
@@ -1068,14 +1092,30 @@ export class RunLog {
 
   /**
    * Register a hook called synchronously when a run ends on this worker
-   * (`run/end` appended here), with its id, kind, status and refs.
+   * (`run/end` appended here), with its id, kind, status, refs, parent and the
+   * code of its failure. `known: false`: the run was not started here, so only
+   * its summary says whose it is.
    *
-   * @param {(end: {runId: string, kind: string, status: string, refs: Object}) => void} fn
+   * @param {(end: {runId: string, kind: string, status: string, refs: Object,
+   *   parentRunId: string|null, failureCode: string|null, at: string, known: boolean}) => void} fn
    * @returns {() => void} unregisters the hook
    */
   onRunEnd(fn) {
     this._runEndHooks.add(fn);
     return () => this._runEndHooks.delete(fn);
+  }
+
+  /**
+   * Register a hook called synchronously when a run on this worker starts to
+   * wait (`run/paused`) or goes on (`run/resumed`). A chat turn that waits for
+   * its person ends with the status `paused` instead ({@link onRunEnd}).
+   *
+   * @param {(wait: {runId: string, waits: boolean, refs: Object, at: string}) => void} fn
+   * @returns {() => void} unregisters the hook
+   */
+  onRunWait(fn) {
+    this._runWaitHooks.add(fn);
+    return () => this._runWaitHooks.delete(fn);
   }
 
   /**

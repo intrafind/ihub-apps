@@ -11,6 +11,7 @@ import { useFilterParams } from '../../hooks/useFilterState';
 import { DataTable, FilterSelect, SearchInput } from '../data-table';
 import { errorMessage } from '../../../tasks/utils/taskFormat';
 import { adminAgentPath } from '../../../agents/utils/agentRoutes';
+import AgentAttentionPanel from './AgentAttentionPanel';
 import { isOwnerless, kindLabel, ownerLabel, reachSummary } from './agentOverviewFormat';
 
 const PAGE_SIZES = [25, 50, 100];
@@ -143,6 +144,10 @@ export default function AgentsOverviewPanel() {
 
   return (
     <div data-testid="agents-overview">
+      <AgentAttentionPanel />
+      <h2 className="mb-3 text-lg font-semibold text-fg">
+        {t('admin.agents.attention.allAgents')}
+      </h2>
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {CARDS.map(id => (
           <button

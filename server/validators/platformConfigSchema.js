@@ -923,6 +923,15 @@ export const platformConfigSchema = z
         maxVersions: z.number().int().min(0).optional(),
         // Days the record of what agents changed is kept (0: forever).
         changeRetentionDays: z.number().int().min(0).optional(),
+        // When an agent needs attention, and when administrators hear of it (0: never).
+        attention: z
+          .object({
+            waitingHours: z.number().int().min(0).optional(),
+            failedRuns: z.number().int().min(0).optional(),
+            sameCallTimes: z.number().int().min(0).optional(),
+            adminNoticeHours: z.number().int().min(0).optional()
+          })
+          .optional(),
         // Tokens an agent's own identity may use across all models, per window
         // (-1: unlimited), unless the admin sets its own on the agent.
         identityUsageLimits: z
