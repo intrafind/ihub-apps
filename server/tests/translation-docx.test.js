@@ -217,6 +217,14 @@ describe('the parts of a document', () => {
     assert.deepEqual(sourcesOf(result), ['Dear <x1/>, welcome', 'reader']);
     assert.deepEqual(wordsOf(result.body), ['Hallo ', 'Leser', ', willkommen', 'Company']);
     assert.equal(result.leftOut.boundTexts, 1);
+
+    const link = `<w:hyperlink w:anchor="a">${r('Our rules')}</w:hyperlink>`;
+    const withLink = await translateParagraph(para(r('See '), control('', link)), {
+      See: 'Siehe',
+      'Our rules': 'Unsere Regeln'
+    });
+    assert.deepEqual(wordsOf(withLink.body), ['Siehe ', 'Unsere Regeln']);
+    assert.match(withLink.body, /<w:hyperlink w:anchor="a">/);
   });
 });
 
