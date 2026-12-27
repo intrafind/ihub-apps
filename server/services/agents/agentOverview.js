@@ -114,9 +114,11 @@ function rankOf({ ownerState, reach }) {
 
 /** In list order: rank, name, id. */
 function compare(a, b) {
-  return (
-    a.rank - b.rank || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-  );
+  if (a.rank !== b.rank) return a.rank - b.rank;
+  const byName = a.name.localeCompare(b.name);
+  if (byName !== 0) return byName;
+  if (a.id === b.id) return 0;
+  return a.id < b.id ? -1 : 1;
 }
 
 const passes = {

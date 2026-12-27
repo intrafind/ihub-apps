@@ -102,12 +102,12 @@ defineWalkthrough({
 
     const mail = system('mail', text.mail, 'write', true);
     const calendar = system('calendar', text.calendar, 'write');
+    const effectOf = systems => {
+      if (systems.some(entry => entry.effect === 'write')) return 'write';
+      return systems.length > 0 ? 'read' : 'none';
+    };
     const reachOf = systems => ({
-      effect: systems.some(entry => entry.effect === 'write')
-        ? 'write'
-        : systems.length > 0
-          ? 'read'
-          : 'none',
+      effect: effectOf(systems),
       canChange: systems.some(entry => entry.effect === 'write'),
       outside: systems.some(entry => entry.outside),
       systems,
