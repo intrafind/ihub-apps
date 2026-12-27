@@ -24,12 +24,12 @@ import { SHUTDOWN } from '../services/run/jobs/abortCodes.js';
 import { FilesystemStorageProvider } from '../storage/providers/filesystem/index.js';
 import { WorkflowStateRepository } from '../services/workflow/WorkflowStateRepository.js';
 import { StateManager } from '../services/workflow/StateManager.js';
-import { WorkflowEngineV2 } from '../services/workflow/v2/engine.js';
+import { UNATTENDED_STARTS, WorkflowEngineV2 } from '../services/workflow/v2/engine.js';
 import { DefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { StepStateStore } from '../services/workflow/v2/stepState.js';
 import { executorFor } from '../services/workflow/v2/steps/executors.js';
 import { startedByOf } from '../services/workflow/v2/runTelemetry.js';
-import { initializeMetrics } from '../telemetry/metrics.js';
+import { WORKFLOW_STARTS, initializeMetrics } from '../telemetry/metrics.js';
 import { configureSpans, startSpan } from '../telemetry/spans.js';
 import { startTurnSpan } from '../telemetry/traces.js';
 
@@ -220,6 +220,14 @@ describe('the new workflow engine and telemetry', () => {
     assert.equal(after.links[0].context.spanId, before.spanContext().spanId);
     assert.equal(recorded['ihub.hitl.wait.duration'].length, 1);
     assert.deepEqual(executions(), [ended('paused', 'webhook'), ended('completed', 'webhook')]);
+  });
+
+  it('says for every trigger that it started the run', async () => {
+    for (const kind of UNATTENDED_STARTS) {
+      await runToEnd(engineOf(), WRITING, { triggeredBy: kind });
+      assert.ok(WORKFLOW_STARTS.includes(kind), kind);
+      assert.deepEqual(executions().at(-1), ended('completed', kind));
+    }
   });
 
   it('counts a run that is cancelled while it waits, without a duration', async () => {
