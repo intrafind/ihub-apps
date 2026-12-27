@@ -1346,6 +1346,7 @@ You can now see every agent of your installation, which agent a run belongs to, 
 - The details of a run say whether the agent is provided, shared or private.
 - An agent with its own identity is shown as itself, not as the administrator who set up its task.
 - A paused agent starts nothing until you resume it, and everyone who uses it sees your reason.
+- You can give a shared agent to a new owner when its owner left, or make it a provided agent. Owners can hand over their agents themselves.
 - **What it changed** lists every action of an agent that may have changed something, for 12 months: when, where, for whom, and who allowed it. The list stays when the chat or the agent is deleted, and you can export it as CSV.
 
 You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When an administrator reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
@@ -1358,7 +1359,9 @@ You never see the instructions, memory or chats of an agent, and private agents 
 
 ![Admin → Runs with the agent of each run](../../assets/screenshots/releases/admin-runs-agent.png)
 
-**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [Find agents that need attention](../../agents.md#find-agents-that-need-attention) · [See what the agents did and what they used](../../agents.md#see-what-the-agents-did-and-what-they-used) · [The Runs page](../../background-runs.md#the-runs-page) · [Start runs again after a model outage](../../agents.md#start-runs-again-after-a-model-outage) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed)
+![An agent without an owner, with the two ways to keep it](../../assets/screenshots/releases/agents-no-owner.png)
+
+**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [Find agents that need attention](../../agents.md#find-agents-that-need-attention) · [See what the agents did and what they used](../../agents.md#see-what-the-agents-did-and-what-they-used) · [The Runs page](../../background-runs.md#the-runs-page) · [Start runs again after a model outage](../../agents.md#start-runs-again-after-a-model-outage) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed) · [When an owner leaves](../../agents.md#when-an-owner-leaves)
 
 ## Scheduled Tasks Get Through a Model Outage
 
@@ -1436,7 +1439,7 @@ agent works better, never a fact: facts are loaded fresh in each run.
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-learn-from-its-runs)
 
-## Choose Whether an Agent Has One Memory per Person or One for Everyone
+## Choose whether an agent has one memory per person or one for everyone
 
 **For:** users · admins · **Available:** on by default, for agents
 
@@ -1451,6 +1454,20 @@ the agent's form whose memory a chat starts from:
 Use a shared memory for what everyone should know, never for one person's data.
 
 **Learn more:** [Agents → Memory](../../agents.md#memory)
+
+## Let an agent keep its own notes
+
+**For:** users · admins · **Available:** off by default, per agent
+
+Switch on **Agent keeps its own notes** in an agent's form, and the agent writes down facts and
+what it did last, for its next chats. Its notes sit beside your memory on the **Memory** tab, where
+you correct or clear them. The agent never changes your own text.
+
+A chat that read content from outside, or a colleague's chat on a memory shared by everyone, only
+proposes notes. You edit, approve or reject them on the **Memory** tab. For a provided agent,
+publishers decide under **Admin → Agents**.
+
+**Learn more:** [Agents → Let the agent keep its own notes](../../agents.md#let-the-agent-keep-its-own-notes)
 
 ## Long Chats Keep What Earlier Turns Found
 

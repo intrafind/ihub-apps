@@ -2492,6 +2492,16 @@ export class ChatRepository {
           });
         }
       }
+      // The checks of the agent's lessons keep no reason about a deleted chat.
+      try {
+        await (await import('../agents/lessonCheck.js')).forgetChatInChecks(result.agentId, chatId);
+      } catch (error) {
+        this.logger.error('Lesson checks of a deleted agent chat not updated', {
+          component: COMPONENT,
+          chatId,
+          error: error?.code || error?.name || 'error'
+        });
+      }
     }
     return result;
   }

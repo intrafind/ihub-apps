@@ -18,6 +18,10 @@
  * `delegation/reportWake.js`), and every run on the run service
  * (`run/RunService.js`), which also stops a sub-agent.
  *
+ * An agent whose owner's account was deleted is paused as well (`ownerLeft`),
+ * until it gets a new owner or is deleted (`agentOwnership.js`). That is kept
+ * apart from the pause of an administrator, which goes on under a new owner.
+ *
  * @module services/agents/agentPause
  */
 import { isAgentId } from '../../../shared/agentDefinition.js';
@@ -28,9 +32,24 @@ export const AGENT_PAUSED = 'AGENT_PAUSED';
 /** The longest reason of a pause. */
 export const MAX_PAUSE_REASON_CHARS = 500;
 
+/** How long an agent without an owner is kept, in days. */
+export const OWNERLESS_DAYS = 30;
+
+/** Whether the owner's account was deleted and nobody took the agent over. */
+export function hasNoOwner(agent) {
+  return Boolean(agent?.ownerLeft?.at);
+}
+
+/** When an agent without an owner is deleted; null for every other agent. */
+export function deletionTimeOf(agent) {
+  if (!hasNoOwner(agent)) return null;
+  const left = Date.parse(agent.ownerLeft.at);
+  return new Date(left + OWNERLESS_DAYS * 24 * 60 * 60 * 1000).toISOString();
+}
+
 /** Whether the stored agent is paused. */
 export function isAgentPaused(agent) {
-  return Boolean(agent?.pause?.pausedAt);
+  return Boolean(agent?.pause?.pausedAt) || hasNoOwner(agent);
 }
 
 /**
@@ -41,6 +60,12 @@ export function isAgentPaused(agent) {
  */
 export function pauseRefusal(agent) {
   if (!isAgentPaused(agent)) return null;
+  if (hasNoOwner(agent)) {
+    return {
+      code: AGENT_PAUSED,
+      message: 'This agent has no owner any more and is paused until somebody takes it over'
+    };
+  }
   const { reason } = agent.pause;
   return {
     code: AGENT_PAUSED,
@@ -75,8 +100,19 @@ export async function pauseRefusalOf(agentId, { repository } = {}) {
   }
 }
 
-/** The pause as the people who use the agent see it: since when and why, not by whom. */
+/**
+ * The pause as the people who use the agent see it: since when and why, not by
+ * whom. `noOwner` when it is paused because nobody owns it, with `deletesAt`.
+ */
 export function pauseView(agent) {
+  if (hasNoOwner(agent)) {
+    return {
+      pausedAt: agent.ownerLeft.at,
+      reason: '',
+      noOwner: true,
+      deletesAt: deletionTimeOf(agent)
+    };
+  }
   return isAgentPaused(agent)
     ? { pausedAt: agent.pause.pausedAt, reason: agent.pause.reason || '' }
     : null;
@@ -85,5 +121,5 @@ export function pauseView(agent) {
 /** The pause as an admin sees it: also by whom. */
 export function adminPauseView(agent) {
   const view = pauseView(agent);
-  return view && { ...view, pausedBy: agent.pause.pausedBy?.name || null };
+  return view && { ...view, pausedBy: view.noOwner ? null : agent.pause.pausedBy?.name || null };
 }

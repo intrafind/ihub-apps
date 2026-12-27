@@ -13,6 +13,7 @@ import AdminLoadError from '../components/AdminLoadError';
 import PauseAgentDialog from '../components/PauseAgentDialog';
 import AgentActivityRows from '../components/agents/AgentActivityRows';
 import AgentChangesPanel from '../components/agents/AgentChangesPanel';
+import OwnerlessAgentCard from '../components/agents/OwnerlessAgentCard';
 import { isOwnerless, kindLabel, ownerLabel } from '../components/agents/agentOverviewFormat';
 import { causeText, problemTone, solverText } from '../components/agents/agentProblemFormat';
 import { SECONDARY_BUTTON_CLASS } from '../components/formStyles';
@@ -166,7 +167,7 @@ function AgentPage({ agentId }) {
           <p className="mt-2 text-sm text-fg-secondary">
             {[
               kindLabel(t, agent),
-              t('admin.agents.page.owner', { name: ownerLabel(t, agent) }),
+              ownerLabel(t, agent) && t('admin.agents.page.owner', { name: ownerLabel(t, agent) }),
               reach.ownIdentity && t('admin.agents.page.ownIdentity')
             ]
               .filter(Boolean)
@@ -179,13 +180,16 @@ function AgentPage({ agentId }) {
               {t('admin.agents.edit')}
             </Link>
           )}
-          <button
-            type="button"
-            onClick={() => (paused ? confirmResume() : setPausing(true))}
-            className={SECONDARY_BUTTON_CLASS}
-          >
-            {t(paused ? 'admin.agents.resume.confirm' : 'admin.agents.pause.confirm')}
-          </button>
+          {/* An agent without an owner starts again once it has one. */}
+          {!paused?.noOwner && (
+            <button
+              type="button"
+              onClick={() => (paused ? confirmResume() : setPausing(true))}
+              className={SECONDARY_BUTTON_CLASS}
+            >
+              {t(paused ? 'admin.agents.resume.confirm' : 'admin.agents.pause.confirm')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -200,7 +204,11 @@ function AgentPage({ agentId }) {
         </div>
       )}
 
-      {paused && (
+      {agent.canGetNewOwner && (
+        <OwnerlessAgentCard agent={agent} focusAfter={headingRef} onChanged={load} />
+      )}
+
+      {paused && !paused.noOwner && (
         <p className="mb-6 rounded-lg border border-line bg-surface p-4 text-sm text-fg">
           {t(paused.pausedBy ? 'admin.agents.pausedBy' : 'admin.agents.pausedOn', {
             name: paused.pausedBy,

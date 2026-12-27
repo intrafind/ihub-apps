@@ -23,6 +23,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import logger from '../../utils/logger.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { hasValidConsent } from './consent.js';
+import { hasNoOwner, isAgentPaused } from './agentPause.js';
 
 const COMPONENT = 'AgentDirectory';
 
@@ -61,12 +62,14 @@ export function directoryEntry(agent, { provided }) {
   const content = agent.content || {};
   const tools = content.tools || {};
   const snapshot = agent.ownerPrincipal;
+  // No id at all reads as an account that is gone (`ownerState.js`).
+  const owner = hasNoOwner(agent) ? {} : agent;
   return {
     id: agent.id,
     kind: provided ? 'provided' : (agent.shares || []).length > 0 ? 'shared' : 'private',
     name: String(content.name || ''),
-    ownerId: provided ? null : String(agent.ownerId || ''),
-    ownerName: provided ? null : String(agent.ownerName || agent.ownerId || ''),
+    ownerId: provided ? null : String(owner.ownerId || ''),
+    ownerName: provided ? null : String(owner.ownerName || owner.ownerId || ''),
     // Whether the owner's account has to be in the users file (`ownerPrincipal.js`).
     ownerRecorded: snapshot?.recorded === true || snapshot?.authMode === 'local',
     // `ihub` is no connected system, and no agent runs it (`run/assemble/fromAgent.js`).
@@ -75,7 +78,7 @@ export function directoryEntry(agent, { provided }) {
       .map(binding => ({ id: binding.id, actions: [...(binding.actions || [])] })),
     webSearch: tools.webSearch === true,
     withoutAsking: hasValidConsent(agent),
-    paused: Boolean(agent.pause?.pausedAt)
+    paused: isAgentPaused(agent)
   };
 }
 
