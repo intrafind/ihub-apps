@@ -16,6 +16,7 @@ import useWorkflowExecution from '../hooks/useWorkflowExecution';
 import { stepTitle } from '../steps/stepLabels';
 import { runResultsOf, workflowRunState } from '../utils/runResults';
 import { missingFieldsOf, startDataOf, startFieldsOf, startValuesOf } from '../utils/workflowStart';
+import { withOriginals } from '../utils/workflowOriginals';
 import { stepsThatAct, testedShapeOf } from '../utils/workflowTest';
 import HumanCheckpoint from './HumanCheckpoint';
 import RunPlan from './RunPlan';
@@ -188,6 +189,7 @@ function TestRun({ executionId, outdated, onAgain }) {
       {results.length > 0 && (
         <RunResult
           entries={results}
+          executionId={executionId}
           fileBase={`test-${executionId.replace(/^wf-exec-/, '').slice(0, 8)}`}
           partial={state.status === 'cancelled'}
         />
@@ -283,7 +285,8 @@ function WorkflowTestPanel({
     setError(null);
     onProblems?.(null);
     try {
-      const request = () => onTest({ workflow, initialData: data, language: i18n.language });
+      const initialData = await withOriginals(workflow, data);
+      const request = () => onTest({ workflow, initialData, language: i18n.language });
       // The AI-use notice has to be confirmed before an LLM run starts (#3326).
       const run = acknowledgement
         ? await acknowledgement.runWithAcknowledgement(request)

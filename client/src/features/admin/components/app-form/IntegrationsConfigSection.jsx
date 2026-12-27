@@ -59,8 +59,9 @@ function hasOwnPanel(item) {
   if (item.id === IASSISTANT_INSTANCE_ID || item.id === IFINDER_INSTANCE_ID) return true;
   // Web search engines are picked in the web search panel; storage providers
   // have their own card (they bring files, no model actions); OCR engines are
-  // picked once for the installation (Admin → Chat history), never per app.
-  return item.type === 'web-search' || item.type === 'storage' || item.type === 'ocr';
+  // picked once for the installation (Admin → Chat history) and a PDF conversion
+  // service works for every chat, never per app.
+  return ['web-search', 'storage', 'ocr', 'pdf-conversion'].includes(item.type);
 }
 
 /**

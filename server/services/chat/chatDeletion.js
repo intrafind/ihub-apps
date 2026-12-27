@@ -136,6 +136,18 @@ export async function deleteChatWithCascade(
       { component, chatId, runId: null }
     );
   }
+  // The files translated in it. A chat filed under a pseudonym does not find them here:
+  // they go when their time is over.
+  if (ownerId) {
+    await attempt(
+      async () =>
+        (await import('../translation/TranslationService.js'))
+          .getTranslationService()
+          .removeOfChat(ownerId, chatId),
+      'the files translated in it',
+      { component, chatId, runId: null }
+    );
+  }
   // The sub-agent chats the chat recorded, each through this cascade. Guarded
   // under the sub-agent chat's lock: only a sub-agent chat of this parent goes.
   const ofThisParent = chat => isDelegateChat(chat) && chat.parentChatId === chatId;
