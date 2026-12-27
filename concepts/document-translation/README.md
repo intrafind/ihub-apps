@@ -1,0 +1,240 @@
+# Document translation
+
+Upload a PowerPoint, Word, Excel or PDF file, get a translated copy, and see which places need a
+second look. The installation's own models translate; no external translation service is used.
+
+Status: concept, 2026-12-23. This page is the decision record. Where a panel report says something
+else, this page wins.
+
+| Document | What it holds |
+| --- | --- |
+| [panel/01-product.md](panel/01-product.md) | Scope, quality gates, comparison, rollout stages, product and launch pre-mortem |
+| [panel/02-engineering.md](panel/02-engineering.md) | Spike results, architecture, rules per format, job, API, tests |
+| [panel/03-ux-research.md](panel/03-ux-research.md) | People, journey, how a deck is reviewed, test plan |
+| [panel/04-ui-design.md](panel/04-ui-design.md) | Screens, states, keyboard, phone, all strings in English and German |
+| [panel/05-admin.md](panel/05-admin.md) | Setup, settings, model check, glossaries, privacy, complaints |
+| [panel/06-operations.md](panel/06-operations.md) | Renderer, measurements, load, restart, storage, alerts, runbook, launch day |
+| [mockups/translation-app.html](mockups/translation-app.html) | Clickable mockup: every screen, light and dark, English and German |
+
+No user was interviewed, no real model was called and no file was opened in Microsoft Office for
+this concept. Each of the three is a gate below.
+
+## What we promise, and what we do not
+
+- **Promise:** "a translated copy, and a list of what to look at".
+- **Never say:** "the same file", "perfect", "checked by AI", "replaces …". The computed checks find
+  missing text, changed numbers and text that does not fit. They do not find a wrong meaning.
+- The original is never changed. A text that cannot be translated keeps the original wording and is
+  listed. Nothing is dropped silently.
+
+## Decisions
+
+| # | Question | Decision | Why |
+| --- | --- | --- | --- |
+| 1 | Which format first? | PowerPoint, then Word, Excel, PDF | The largest gap in what people have, and where the visual review counts most |
+| 2 | Shape in the product | App type `translation`, preview feature `documentTranslation`, off by default. The shipped app `translate-documents` is not published until an admin does it | Turning on the feature must not publish an untested model to everyone |
+| 3 | Answer format of the model | Tagged text (`<s17>…</s17>`), not JSON | A masked value with a quote breaks JSON; a cut-off answer keeps its finished texts; works with every model |
+| 4 | Unit of translation | One paragraph, cell or shape paragraph, with markers for formatting (`<g1>…</g1>`, `<x1/>`) | Sentences get merged; runs split words |
+| 5 | Evidence that text fits | Computed from the file, original and translation with the same method. Only what got worse is reported | A picture can hide the error (next section) |
+| 6 | Making text smaller | To 80 % at most, never below 10 pt, written as real font sizes. Shown as a fact, not as an open place | People stop reading long lists of warnings |
+| 7 | Findings on screen | Two levels: **open places**, sorted by harm, and **facts**. Each says where it comes from: *measured in the file* or *seen by AI in the picture* | Three levels are one too many |
+| 8 | Page pictures | Office file → PDF (renderer) → page images (pdfium in iHub). One function "file in, PDF out", shared with document previews | One adapter for both features |
+| 9 | Renderer | Separate container, optional, an installation of a new integration type `renderer`. Never in the iHub image or process | It reads hostile files; about 50 LibreOffice advisories in 2026 |
+| 10 | Renderer missing or failing | The translation never fails or waits because of it. PowerPoint counts as *supported* only with a renderer | Both the file and the review are results of their own |
+| 11 | Model looks at the pictures | Later slice, off by default, only for flagged slides | It must first beat the computed check on the test set |
+| 12 | Guardrails | Apply. Masked values are restored; a leftover placeholder stops the job and names the rule | Document text leaves for a model like any other text |
+| 13 | Run log | No document text in run log, server log, metrics or spans, ever | It keeps text for 90 days and admins can read it |
+| 14 | Kept for | 7 days, one setting for the installation, *Delete now* always | Friday's work must survive the weekend. Redaction keeps 24 hours because its originals are sensitive by definition |
+| 15 | Who can see a translation | The owner only. Admins see counts, no text, no file name, no download | |
+| 16 | Glossaries | Own objects that apps link to, imported from CSV or Excel | A marketplace update overwrites the app |
+| 17 | Load | 1 running translation per person, 4 per installation, 2 model calls at once per translation | 8 calls, a third of the 25 model slots chat uses |
+| 18 | Budget | Counts against the person's usage limits. Estimate before the start; pause, not fail, when it ends | One long document can use up a month |
+| 19 | PDF | With our own libraries, last slice, own feature flag. For reading, not for sending out | Spike: text is replaced, but fonts, sizes and centring suffer |
+
+## The visual review
+
+This is the part that decides whether people trust the result, above all for PowerPoint.
+
+**What the spikes showed**
+
+1. PowerPoint stores "shrink text on overflow" as a number in the file. LibreOffice ignores it and
+   calculates its own. A deck that overflows in PowerPoint can look perfect in our picture.
+2. The number of lines can be computed: 98 % of 196 boxes were at most one line off **with the
+   right font widths**, 63 % with the font iHub has today.
+3. Without the company's fonts, pictures show wrong line breaks in both directions.
+
+**So the review has three sources, in this order**
+
+| Source | Needs | Finds |
+| --- | --- | --- |
+| Fit check from the file | nothing | Text too long for its box, a word wider than its box, text off the slide |
+| Page pictures, original and translation | renderer | Lets a person see it. The picture is made from a *copy* in which sizes are fixed and autofit is off, so it shows what the file says |
+| A model with vision | renderer and a vision model, later | Overlap, leftover text in the original language |
+
+**On screen** (mockup `05-review-pptx`): slide strip with counts, the two pictures, the list of open
+places. The list leads; a click marks the text in both pictures. Slides stand below each other
+(579 px wide on a 1440 px screen, side by side only 377 px), Word pages stand side by side. Editing
+a text saves at once; the old picture stays, says that it is old, and is replaced when the new one
+is there. *Download* is never blocked. Missing fonts are named under the list.
+
+**Without a renderer** (mockup `08`): the same list and the same editing, a sketch of the box
+positions, and one sentence that says there are no pictures. The sketch goes if test users take it
+for the slide.
+
+**Excel** is reviewed as a table of cells, **PDF** pages are drawn by pdfium on every installation.
+
+## What is translated
+
+| | Translated | Kept and listed |
+| --- | --- | --- |
+| PowerPoint | Titles, text boxes, groups, tables, notes, hidden slides; charts and SmartArt only if every stored copy can be changed | Masters and layouts, text in pictures, comments |
+| Word | Body, tables, headers, footers, foot- and endnotes, text boxes, contents entries, alternative texts | Fields, comments, embedded files. Open tracked changes: refused, with the way out |
+| Excel | Text cells; column names, drop-down values and texts in formulas **only with one dictionary for the whole file** | Functions, references, sheet names, defined names, pivots |
+| PDF | Text layer | Scans: refused. Text in pictures |
+
+**Excel can go wrong silently.** Translating only the cells turned `=SUMIF(…,"North",…)` from 10 into
+0 without an error. Excel ships only with the dictionary rule and a comparison of the calculated
+numbers.
+
+Refused before any model call, with a reason and the next step: passwords, macros, `.ppt`, `.doc`,
+`.xls`, "Strict" Office files, files over the limits.
+
+## Create, configure, run, operate, review
+
+**Create an app.** Admin → Apps → New app → *Translate documents*. Several apps are the way to have
+several policies: *Translate contracts* with an internal model for legal, *Translate marketing* with
+another model and glossary.
+
+**Configure.** Per app (`translationConfig`): `targetLanguages`, `formats`, `maxFileSizeMB` (25),
+`maxWords` (50,000), `glossaries`, `allowUserTerms`, `styleNote`, later `visualCheckModel`. For the
+installation (`platform.json` → `documentTranslation`): `retentionHours` (168), `maxJobMinutes`
+(120), `maxConcurrentJobs` (4), `callsPerJob` (2). The renderer is an integration with address,
+secret and **Test connection**. Batch size, temperature, a free prompt and a quality score are
+deliberately not settings. Complete JSON: [panel/05-admin.md, section 4](panel/05-admin.md).
+
+**Check before publishing.** *Check this app* runs a self-test (model, sample file, glossary,
+renderer, list of fonts). A native speaker then reads 20 sentences and 3 slides per language: no
+wrong meaning, at most 4 small fixes.
+
+**Run.** Upload → summary of the file and the estimate → job on `RunExecutor` → read, translate in
+saved batches, check, repair, write, fit, pictures → result. The person can leave the page. A
+restart continues at the first unfinished batch.
+
+**Operate.** Metrics for jobs, segments repaired and kept, findings, renderer; five alerts, a
+dashboard, a runbook: [panel/06-operations.md, sections 8 and 9](panel/06-operations.md). The
+number to watch is *repaired* and *kept* segments: it says whether the model is good enough.
+
+**Review.** As above; findings first, pictures second, one-click download at any time.
+
+## Pre-mortem, all roles together
+
+Ordered by damage. Each role's full list is in its report.
+
+| # | It is June 2027 and it failed, because … | Raised by | What we do now |
+| --- | --- | --- | --- |
+| 1 | a workbook calculated wrong numbers and somebody used them | Engineering | Excel after PowerPoint and Word; dictionary rule; number comparison |
+| 2 | document text was found in the run log or a backup | Admin, engineering | No run id and no automatic run for these calls; a marker-sentence test over log, spans, metrics, backup |
+| 3 | Office asked to repair a file | Product, engineering | Only text, sizes and language change; structure test; real Office before each stage; one failure stops the launch |
+| 4 | it looked fine in iHub and overflowed in PowerPoint | All | Fit check from the file is the evidence; fixed copy for pictures; fonts named |
+| 5 | a fluent but wrong sentence went to a customer | UX, UI, admin | "Meaning was not checked"; no score; languages only after a person's check |
+| 6 | a part stayed in the original language and nobody had said so | Product | Complete list of what was not translated; silent misses are a no-go |
+| 7 | the small local model broke the formatting | Product, engineering | Tags, small batches, repair, plain text as fallback, a named minimum model |
+| 8 | translations made chat slow, or used up people's budgets | Operations, admin | Caps, estimate, pause; load test beside chat |
+| 9 | nobody rebuilt the renderer and a known hole was used | Operations | No network, no secrets, a named owner; without an owner, Gotenberg |
+| 10 | a rule left `[NAME_1]` in a letter | Admin, engineering | Search every answer and every result for placeholders |
+| 11 | too many findings; people clicked through | UX, UI | Two levels, repeats grouped, only what got worse |
+| 12 | results were gone on Monday, or an edit was lost | UX | 7 days, address with the id, a person's text always wins |
+
+## Launch
+
+**Pre-mortem of the launch week**
+
+| What happened | Prevention |
+| --- | --- |
+| It was announced as "Office and PDF"; the first files were scans, `.ppt` files and decks made of pictures | Announce PowerPoint only. Say before the upload what is not translated |
+| Admins turned it on without the renderer; every demo looked half finished | Setup page shows model, renderer and fonts as ready or missing. Demos with the company's own template |
+| 300 uploads on the first morning; the queue showed two hours | Pilot group first; place in the queue visible; announce per department; not before holidays |
+| The default model broke the format on day one | The app needs a chosen model that passed the self-test |
+| "Where does the file go?" stopped it | One page for the data protection officer before stage 1 |
+| A defect damaged files and only all or nothing could be turned off | Switches for the feature, for one format and for the renderer, rehearsed in stage 1 |
+
+**Stages**
+
+| Stage | Who | Goes on when |
+| --- | --- | --- |
+| 0 Proof | Team, 60 invented or openly licensed files, three models, one of them local | PowerPoint gates pass; under 75 % *ready to send*: stop and rethink |
+| 1 Internal | Own staff, two weeks | 30 files, none damaged, no silent miss |
+| 2 Pilot | 3 to 5 organisations, one with a local model, four weeks | 200 files, at most 3 % failed, 75 % positive, switches rehearsed |
+| 3 Preview | Flag, off by default | Gates pass for Word and Excel too |
+| 4 General | No longer preview, still set up by the admin | The owner decides with the numbers of stage 3 |
+
+**No-go at every stage:** a file Office wants to repair, a silent miss, a file seen by another person,
+document text in a log or metric, files that remain after deletion.
+
+**Gates for stage 0:** 100 % open in Office without repair, 100 % of texts translated or listed, at
+least 99 % translated with a strong model and 97 % with the minimum model, at most 2 % of boxes that
+newly overflow without a finding, at least 90 % of slides ready to send after at most one small fix.
+
+## Slices
+
+| # | Content | Result |
+| --- | --- | --- |
+| 1 | Engine for PowerPoint: read, markers, batches, checks, repair, write, fit check. Script that uses the installation's models | Real decks can be translated and opened. Go or no-go before any screen |
+| 2 | Shrinking, font width tables, notes, charts, SmartArt | The deck is complete |
+| 3 | Store, job, API, feature, app type, limits, retention, telemetry | Works without a screen |
+| 4 | Screens: start, progress, result, review as text, edit, download | First version for users |
+| 5 | Renderer and page pictures | The visual review. PowerPoint is *supported* from here |
+| 6 | Word | |
+| 7 | Excel with dictionary rule and number comparison | |
+| 8 | Glossary objects, self-test, setup page, dashboard, Translator hint | Ready for stage 3 |
+| 9 | PDF, own flag | |
+| 10 | Model looks at flagged slides | Only if it beats the computed check |
+
+### Slice 1 as built
+
+Try it on a real deck, with a model of the installation:
+`node scripts/translate-document.mjs deck.pptx --to=de --model=<id>`. `--dry-run` only lists what the
+deck holds and what is not translated.
+
+The engine is in `server/services/translation/`. It differs from the engineering paper in two points:
+the paragraph code is `engine/paragraphs.js`, and the last attempt without formatting translates the
+pieces between breaks and fields, so these stay in place.
+
+For slice 3: `LLMClient` saves the body of a request a provider refuses under
+`contents/data/debug`. The script turns this off; the server needs the same for these calls.
+
+Not covered: languages written from right to left (the paragraphs keep their direction).
+
+### Slice 2 as built
+
+Speaker notes, charts and SmartArt are translated, and text that no longer fits is made smaller.
+
+- **Size.** The engine tries 95, 90, 85 and 80 % and takes the first size at which nothing is worse
+  than in the original. All text of a box, or of a table, gets smaller together. The script lists it
+  under *Made smaller to fit*, apart from the places to check. The fallback "ask the model for a
+  shorter text" is not built.
+- **Widths.** `engine/fontWidths.json` holds the widths of Arial, Times New Roman, Calibri and
+  Cambria. `scripts/generate-font-widths.mjs` makes it from the free fonts with the same widths. All
+  other fonts are still an estimate.
+- **Charts.** Titles and text boxes are always translated. Names of series and categories also stand
+  in the chart's Excel file, and are changed in both places. They stay as they are, and the chart is
+  counted as left out, when that file is linked, cannot be read, contains formulas, feeds a pivot
+  table or holds other texts than the chart. The newer chart types (waterfall, treemap, funnel and
+  others) are left out as a whole.
+- **SmartArt.** The data and the drawing are changed together. A diagram whose drawing is missing or
+  shows other texts is left out.
+
+Checked with LibreOffice, and with a sample deck in Microsoft PowerPoint: the translated text stays
+after *Edit data* in a chart and a click into the SmartArt.
+
+## Decisions for the owner
+
+Work goes on with the default until somebody objects.
+
+| # | Question | Default |
+| --- | --- | --- |
+| O1 | Which 3 to 5 organisations pilot this, with which languages and models? | Needed before stage 2 |
+| O2 | Who maintains a renderer image with a weekly rebuild? | Nobody named: use Gotenberg behind the same call. iFinder's converter can be a second engine once it has an upload endpoint |
+| O3 | Who opens the results in real PowerPoint, Word and Excel before each stage? | Needed before stage 1 |
+| O4 | Is PDF still wanted as "for reading, not for sending out"? | Yes, last |
+| O5 | Should the file carry a visible note that a machine translated it? | No visible note; a document property is set |
