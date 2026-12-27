@@ -10,19 +10,20 @@ const BESIDE = new Set(['header', 'footer', 'footnote', 'altText', 'chart', 'dia
 /** The key of a text about the parts of a file: `documentTranslation.slide.done`. */
 export const partKey = (format, name) => `documentTranslation.${PART_NAMES[format]}.${name}`;
 
-/** Whether a part of the file is one page of it: a slide. */
-export const isPagePerPart = format => format === 'pptx';
+/** Whether a part of the file is one page of it: a slide, or the page of a PDF. */
+export const isPagePerPart = format => format === 'pptx' || format === 'pdf';
 
 /**
  * What the parts of a file are called: slides by number, chapters by their
- * translated heading.
+ * translated heading, sheets by their name.
  *
- * @param {{ format: string, parts: number }} record
+ * @param {{ format: string, parts: number, partNames?: string[] }} record
  * @param {Object[]} texts - As `GET …/segments` returns them.
  * @param {Function} t
  * @returns {string[]} The first part first.
  */
-export function partNamesOf({ format, parts }, texts, t) {
+export function partNamesOf({ format, parts, partNames }, texts, t) {
+  if (partNames) return partNames;
   return Array.from({ length: parts }, (_, index) => {
     const number = index + 1;
     if (!isPagePerPart(format)) {

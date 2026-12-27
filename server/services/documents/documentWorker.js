@@ -44,7 +44,7 @@ const RENDERERS = {
     const { buffer, findings } = await ADAPTERS[spec.format].build(
       assets.file,
       new Map(spec.translations),
-      { language: spec.language }
+      { language: spec.language, fonts: assets.fonts }
     );
     return { buffer, meta: { findings } };
   },

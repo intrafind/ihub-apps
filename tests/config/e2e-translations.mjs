@@ -4,7 +4,7 @@
 /** The first words of the instructions of a document translation (`services/translation/protocol.js`). */
 const TRANSLATION_LINE = 'You translate the texts of a ';
 
-/** German for the sample deck and the sample report of the suites. Any other text comes back with `[de] ` in front. */
+/** German for the sample deck and the other samples of the suites. Any other text comes back with `[de] ` in front. */
 export const GERMAN = Object.freeze({
   'City Library 2027': 'Stadtbibliothek 2027',
   'More space for reading, learning and meeting':
@@ -43,7 +43,39 @@ export const GERMAN = Object.freeze({
   'Open the café in the garden in May': 'Das Café im Garten im Mai öffnen',
   'Add 20 seats to the learning lab': 'Die Lernwerkstatt um 20 Plätze erweitern',
   'Ask visitors what they miss': 'Die Besucher fragen, was ihnen fehlt',
-  'City Library, annual report · Page': 'Stadtbibliothek, Jahresbericht · Seite'
+  'City Library, annual report · Page': 'Stadtbibliothek, Jahresbericht · Seite',
+  'City Library: costs 2027': 'Stadtbibliothek: Kosten 2027',
+  Item: 'Posten',
+  Status: 'Status',
+  Amount: 'Betrag',
+  Notes: 'Anmerkungen',
+  Budget: 'Budget',
+  Building: 'Gebäude',
+  Garden: 'Garten',
+  Open: 'Offen',
+  Planned: 'Geplant',
+  // One word for two: a formula that adds up one of them would count both.
+  Completed: 'Abgeschlossen',
+  Closed: 'Abgeschlossen',
+  'Shelves for the reading room': 'Regale für den Lesesaal',
+  'Solar panels on the roof': 'Solarzellen auf dem Dach',
+  'Tools and games to borrow': 'Werkzeuge und Spiele zum Ausleihen',
+  'Chairs for the learning lab': 'Stühle für die Lernwerkstatt',
+  'Books and audio books': 'Bücher und Hörbücher',
+  'Cleaning on Sundays': 'Reinigung an Sonntagen',
+  'Café in the garden': 'Café im Garten',
+  'Delivered in January': 'Im Januar geliefert',
+  'Energy costs are lower than planned': 'Die Energiekosten sind niedriger als geplant',
+  '20 more seats': '20 zusätzliche Plätze',
+  'Same budget as last year': 'Gleiches Budget wie im letzten Jahr',
+  'More than planned': 'Mehr als geplant',
+  'Opens in May': 'Öffnet im Mai',
+  'Not needed any more': 'Wird nicht mehr gebraucht',
+  'Costs by area': 'Kosten nach Bereich',
+  'Costs by status': 'Kosten nach Status',
+  'Please check': 'Bitte prüfen',
+  'Within the budget': 'Im Budget',
+  'Total:': 'Summe:'
 });
 
 /**

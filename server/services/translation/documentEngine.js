@@ -7,6 +7,7 @@
  *
  * @module services/translation/documentEngine
  */
+import { ownFontsFor } from '../documents/fonts/ownFonts.js';
 import { DocumentGenerationError, renderInWorker } from '../documents/renderService.js';
 import { TranslationError } from './errors.js';
 
@@ -51,12 +52,14 @@ export async function readDocument(format, file) {
  * @param {Buffer} file - The original.
  * @param {Array<[number, string]>} translations - Text by segment id.
  * @param {string} language - Of the translations.
+ * @param {string[]} [fontNames] - The fonts the original names, as `readDocument` found them.
  * @returns {Promise<{ buffer: Buffer, findings: Object[] }>}
  */
-export async function buildDocument(format, file, translations, language) {
+export async function buildDocument(format, file, translations, language, fontNames = []) {
+  const fonts = await ownFontsFor(fontNames);
   const { buffer, meta } = await inWorker('translationBuild', {
     spec: { format, translations, language },
-    assets: { file }
+    assets: { file, fonts }
   });
   return { buffer, findings: meta.findings };
 }

@@ -1734,6 +1734,12 @@
       "nextCursor": "null"
     }
   },
+  "GET /api/admin/fonts": {
+    "status": 200,
+    "shape": {
+      "items": []
+    }
+  },
   "GET /api/admin/groups": {
     "status": 200,
     "shape": {
@@ -7701,6 +7707,9 @@
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/services/documents/translations/:id/segments": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/translations/:id/sheets/:part": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/setup/status": {

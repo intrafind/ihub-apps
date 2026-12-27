@@ -1487,7 +1487,8 @@
       "missing": "Wählen Sie die Sprache, in die übersetzt werden soll.",
       "model": "Der Text wird vom Modell {{model}} übersetzt.",
       "anyModel": "Der Text wird von einem KI-Modell dieser Installation übersetzt.",
-      "start": "Übersetzen"
+      "start": "Übersetzen",
+      "pdf": "In einem PDF kann Text nicht auf die nächste Seite rücken. Das übersetzte PDF sieht ähnlich aus, nicht gleich. Wenn Sie die Word- oder PowerPoint-Datei haben, nehmen Sie diese: Das Ergebnis ist besser."
     },
     "progress": {
       "title": "Wird übersetzt",
@@ -1527,7 +1528,9 @@
       "byAi": "Von KI übersetzt. Lesen Sie den Text, bevor Sie ihn weitergeben.",
       "again": "In eine andere Sprache übersetzen",
       "contents": "Im Inhaltsverzeichnis stehen noch die alten Seitenzahlen",
-      "contentsHint": "Word fragt beim Öffnen, ob die Felder aktualisiert werden sollen. Wählen Sie „Ja“, um die neuen Seitenzahlen zu erhalten."
+      "contentsHint": "Word fragt beim Öffnen, ob die Felder aktualisiert werden sollen. Wählen Sie „Ja“, um die neuen Seitenzahlen zu erhalten.",
+      "formulas": "Formeln in dieser Datei vergleichen Texte",
+      "formulasHint": "Ihre Texte wurden zusammen mit den Zellen übersetzt. Vergleichen Sie die Ergebnisse mit dem Original, bevor Sie die Zahlen verwenden."
     },
     "leftOut": {
       "pictures_one": "Text in {{count}} Bild",
@@ -1547,7 +1550,19 @@
       "documentComments_one": "{{count}} Kommentar",
       "documentComments_other": "{{count}} Kommentare",
       "boundTexts_one": "{{count}} Feld, das automatisch gefüllt wird",
-      "boundTexts_other": "{{count}} Felder, die automatisch gefüllt werden"
+      "boundTexts_other": "{{count}} Felder, die automatisch gefüllt werden",
+      "pivotTables_one": "{{count}} Pivot-Tabelle",
+      "pivotTables_other": "{{count}} Pivot-Tabellen",
+      "keptTexts_one": "{{count}} Text, den eine Formel oder Pivot-Tabelle unverändert braucht",
+      "keptTexts_other": "{{count}} Texte, die Formeln oder Pivot-Tabellen unverändert brauchen",
+      "scannedPages_one": "{{count}} gescannte Seite",
+      "scannedPages_other": "{{count}} gescannte Seiten",
+      "unreadableTexts_one": "{{count}} Text, den das PDF nicht ändern lässt",
+      "unreadableTexts_other": "{{count}} Texte, die das PDF nicht ändern lässt",
+      "formFields_one": "{{count}} Formularfeld",
+      "formFields_other": "{{count}} Formularfelder",
+      "signatures_one": "{{count}} Signatur (entfernt, sie gilt nicht für die Übersetzung)",
+      "signatures_other": "{{count}} Signaturen (entfernt, sie gelten nicht für die Übersetzung)"
     },
     "delete": {
       "on": "Wird am {{date}} automatisch gelöscht",
@@ -1584,8 +1599,18 @@
         "footnote": "Fußnote",
         "altText": "Bildbeschreibung",
         "chart": "Diagramm",
-        "diagram": "SmartArt"
-      }
+        "diagram": "SmartArt",
+        "columnTitle": "Spaltentitel",
+        "list": "Auswahlliste",
+        "formula": "In einer Formel",
+        "shape": "Textfeld",
+        "hint": "Hinweis zu einer Zelle"
+      },
+      "allCells_one": "Die Änderung gilt für {{count}} Zelle.",
+      "allCells_other": "Die Änderung gilt für alle {{count}} Zellen mit diesem Text.",
+      "cell": "Zelle {{cell}}",
+      "cells_one": "{{cell}} und {{count}} weitere Zelle",
+      "cells_other": "{{cell}} und {{count}} weitere Zellen"
     },
     "pictures": {
       "arrangement": "Anordnung",
@@ -1613,7 +1638,12 @@
       "wordTooWide": "Ein Wort ist breiter als das Textfeld und wird getrennt.",
       "formattingLost": "Formatierung wie Fettdruck ging verloren.",
       "unchanged": "Der Text ist derselbe wie im Original.",
-      "textSmaller": "Verkleinert, damit er passt: {{percent}} % der ursprünglichen Größe."
+      "textSmaller": "Verkleinert, damit er passt: {{percent}} % der ursprünglichen Größe.",
+      "sameAsAnother": "Ein anderer Text hat dieselbe Übersetzung, und Formeln vergleichen Texte. Dieser Text bleibt im Original. Wählen Sie eine andere Übersetzung.",
+      "textDoesNotFit": "Die Übersetzung kann nicht in einer Liste, einer Formel oder einem Spaltentitel stehen. Dieser Text bleibt im Original. Wählen Sie eine kürzere ohne Komma oder einen Titel, den keine andere Spalte hat.",
+      "columnTooNarrow_one": "Die Spalte ist zu schmal: Die Übersetzung ist in {{cell}} abgeschnitten.",
+      "columnTooNarrow_other": "Die Spalte ist zu schmal: {{count}} Übersetzungen sind abgeschnitten, zum Beispiel in {{cell}}.",
+      "textNotSet": "Dieser Text konnte nicht in das PDF gesetzt werden. Er bleibt im Original."
     },
     "slide": {
       "count_one": "{{count}} Folie",
@@ -1643,6 +1673,42 @@
       "noPictures": "Öffnen Sie den Download in Word, um die Seiten zu sehen.",
       "pictures": "Bilder der Seite",
       "otherProgram": "Die Bilder stammen nicht aus Word. In Word können Zeilen und Seiten anders umbrechen."
+    },
+    "sheet": {
+      "count_one": "{{count}} Tabellenblatt",
+      "count_other": "{{count}} Tabellenblätter",
+      "list": "Tabellenblätter",
+      "name": "Tabellenblatt {{number}}",
+      "of": "{{name}} ({{number}} von {{total}})",
+      "previous": "Vorheriges Tabellenblatt",
+      "next": "Nächstes Tabellenblatt",
+      "done": "Auf diesem Tabellenblatt ist nichts zu prüfen.",
+      "empty": "Dieses Tabellenblatt hat keinen Text zum Übersetzen.",
+      "noPictures": "Öffnen Sie den Download in Excel, um die Tabellenblätter zu sehen.",
+      "pictures": "Zellen des Tabellenblatts",
+      "otherProgram": "Die Zellen als Tabellen, ohne Diagramme und Layout. Namen der Tabellenblätter bleiben. Kursive Texte sind Ergebnisse von Formeln; Excel berechnet sie, wenn Sie die Datei öffnen.",
+      "side": "Welche Tabelle zu sehen ist",
+      "rows": "Zeilen {{from}} bis {{to}}",
+      "previousRows": "Vorherige Zeilen",
+      "nextRows": "Nächste Zeilen",
+      "cut": "Lange und breite Tabellenblätter sind nur zum Teil zu sehen; alle Texte sind übersetzt und stehen in der Liste.",
+      "noCells": "Dieses Tabellenblatt hat keine Zellen, die gezeigt werden können.",
+      "failed": "Das Tabellenblatt konnte nicht geladen werden.",
+      "retry": "Neu laden"
+    },
+    "page": {
+      "count_one": "{{count}} Seite",
+      "count_other": "{{count}} Seiten",
+      "list": "Seiten",
+      "name": "Seite {{number}}",
+      "of": "{{name}} von {{total}}",
+      "previous": "Vorherige Seite",
+      "next": "Nächste Seite",
+      "done": "Auf dieser Seite ist nichts zu prüfen.",
+      "empty": "Diese Seite hat keinen Text zum Übersetzen.",
+      "noPictures": "Öffnen Sie den Download, um die Seiten zu sehen.",
+      "pictures": "Bilder der Seite",
+      "otherProgram": "In einem PDF kann Text nicht auf die nächste Seite rücken. Das übersetzte PDF sieht ähnlich aus, nicht gleich, und nutzt ähnliche Schriften."
     }
   },
   "disclaimer": {
@@ -9633,6 +9699,26 @@
         "legacy-launcher": "Der laufende Launcher kennt das Installieren beim Start noch nicht; dieses Update wird vom laufenden Server installiert (spätere Updates installiert der Launcher, bevor der Server startet).",
         "node-does-not-start": "Das mitgelieferte Node.js startet auf diesem Server nicht ({{error}}); prüfen Sie die Quarantäne des Virenscanners oder macOS Gatekeeper."
       }
+    },
+    "fonts": {
+      "title": "Schriften des Unternehmens",
+      "subtitle": "Eine übersetzte PDF-Datei behält ihre Schrift, wenn die Schrift hier hochgeladen ist. Andere Schriften werden durch eine ähnliche freie ersetzt.",
+      "help": "Dateien vom Typ .ttf oder .otf, eine je Schnitt.",
+      "upload": "Schriften hochladen",
+      "uploaded_one": "{{count}} Schrift hochgeladen.",
+      "uploaded_other": "{{count}} Schriften hochgeladen.",
+      "empty": "Noch keine Schriften. Übersetzte PDF-Dateien verwenden ähnliche freie Schriften.",
+      "missing": "Nicht hochgeladen: {{styles}}. Dort wird eine freie Schrift verwendet.",
+      "styles": {
+        "regular": "normal",
+        "bold": "fett",
+        "italic": "kursiv",
+        "boldItalic": "fett kursiv"
+      },
+      "deleteNamed": "{{name}} löschen",
+      "deleteTitle": "Schrift löschen",
+      "deleteConfirm": "„{{name}}“ löschen? Neue Übersetzungen verwenden dann eine ähnliche freie Schrift. Fertige Dateien behalten sie.",
+      "deleted": "„{{name}}“ gelöscht."
     },
     "documentTemplates": {
       "edit": {
@@ -17828,11 +17914,11 @@
     "TRANSLATION_TOO_MANY_WORDS": "Die Datei hat {{words}} Wörter. Möglich sind bis zu {{maxWords}}. Teilen Sie die Datei und übersetzen Sie die Teile.",
     "TRANSLATION_FILE_TOO_COMPLEX": "Die Datei ist zu groß oder zu komplex. Teilen Sie sie und versuchen Sie es erneut.",
     "TRANSLATION_NOTHING_TO_TRANSLATE": "In dieser Datei wurde kein Text zum Übersetzen gefunden. Text in Bildern kann nicht übersetzt werden.",
-    "TRANSLATION_OLD_OR_PROTECTED": "Die Datei ist mit einem Passwort geschützt oder hat das alte Format. Entfernen Sie das Passwort oder speichern Sie sie im aktuellen Format (.pptx oder .docx).",
+    "TRANSLATION_OLD_OR_PROTECTED": "Die Datei ist mit einem Passwort geschützt oder hat das alte Format. Entfernen Sie das Passwort oder speichern Sie sie im aktuellen Format (.pptx, .docx oder .xlsx).",
     "TRANSLATION_MACROS": "Dateien mit Makros werden nicht übersetzt. Speichern Sie die Datei ohne Makros.",
-    "TRANSLATION_STRICT_FORMAT": "Die Datei ist als „Strict Open XML“ gespeichert. Speichern Sie sie als normale .pptx oder .docx.",
+    "TRANSLATION_STRICT_FORMAT": "Die Datei ist als „Strict Open XML“ gespeichert. Speichern Sie sie als normale .pptx, .docx oder .xlsx.",
     "TRANSLATION_TRACKED_CHANGES": "Das Dokument enthält nachverfolgte Änderungen. Nehmen Sie sie in Word an oder lehnen Sie sie ab, speichern Sie die Datei und versuchen Sie es erneut.",
-    "TRANSLATION_FILE_DAMAGED": "Die Datei kann nicht gelesen werden. Öffnen Sie sie in Office, speichern Sie sie neu und versuchen Sie es noch einmal.",
+    "TRANSLATION_FILE_DAMAGED": "Die Datei kann nicht gelesen werden. Öffnen Sie sie im Programm, mit dem sie erstellt wurde, speichern Sie sie neu und versuchen Sie es noch einmal.",
     "TRANSLATION_BLOCKED": "Eine Sicherheitsregel dieser Installation hat einen Text dieser Datei blockiert.",
     "TRANSLATION_LANGUAGE_UNSUPPORTED": "Diese Sprache wird hier nicht angeboten.",
     "TRANSLATION_TEXT_UNUSABLE": "Dieser Text kann nicht verwendet werden: Er ist leer, viel zu lang oder es fehlt Formatierung.",
@@ -18303,6 +18389,8 @@
     "REVIEW_OWN_REQUEST": "Über Ihre eigene Freigabeanfrage muss jemand anderes entscheiden.",
     "REVIEW_UNAVAILABLE": "Für diese Nachricht können Sie keine Freigabe anfragen.",
     "REVIEW_AUDIT_UNAVAILABLE": "Das Audit-Protokoll ist nicht verfügbar, daher wurde die Datei nicht herausgegeben.",
+    "TRANSLATION_PDF_PROTECTED": "Das PDF ist geschützt. Speichern Sie eine Kopie ohne Schutz und versuchen Sie es erneut.",
+    "TRANSLATION_PDF_SCANNED": "Das PDF ist ein Scan: Bilder von Seiten ohne Text. Führen Sie zuerst eine Texterkennung (OCR) durch und versuchen Sie es erneut.",
     "REDACTION_RESULT_TOO_LARGE": "Das geschwärzte PDF wäre zu groß, um es zu behalten. Laden Sie weniger Seiten hoch, oder bitten Sie Ihren Administrator, die Auflösung des Ergebnisses zu senken."
   },
   "workspace": {
