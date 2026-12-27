@@ -181,7 +181,7 @@ describe('a case file with texts', () => {
     assert.ok(!json.includes(SECRET));
     assert.equal(
       file.texts[file.calls[0].messages[1].content.text],
-      '[NAME_1] [NAME_2] asks: is [URL_1] on [HOST_1] safe?'
+      '[NAME_1] [NAME_2] asks: is [URL_1] on [IP_ADDRESS_1] safe?'
     );
   });
 
