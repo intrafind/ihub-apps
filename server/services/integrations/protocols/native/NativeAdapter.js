@@ -256,6 +256,8 @@ export async function run({ definition, instance, action, args = {}, context = {
     chatId: context.chatId,
     scope: context.scope,
     params: context.params || {},
+    // The caller's stop signal; the tool runner passes it as an option.
+    ...(context.options?.signal ? { signal: context.options.signal } : {}),
     // `<runId>:<callId>` of the loop's call: the same for every attempt of it.
     ...(context.options?.idempotencyKey ? { idempotencyKey: context.options.idempotencyKey } : {})
   };

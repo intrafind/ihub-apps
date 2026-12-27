@@ -152,6 +152,15 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what a completion of an agent's per-person chat index came to: closed set, see
   // AGENT_CHAT_INDEX_OUTCOMES
   'ihub.agent_chat_index.outcome',
+  // whether an entry of the change record of agents was written: closed set, see
+  // AGENT_CHANGE_OUTCOMES
+  'ihub.agent_change.outcome',
+  // what is wrong with an agent, and whether a run waits longer than allowed: closed sets, see
+  // AGENT_PROBLEM_KINDS / AGENT_WAITS
+  'ihub.agent_problem.kind',
+  'ihub.agent_wait.state',
+  // how a daily cleanup of that record ended: closed set, `ok` or `failed`
+  'ihub.agent_change.cleanup_outcome',
   // how the wait of a PDF conversion for a place ended: PDF_CONVERSION_WAIT_OUTCOMES
   'ihub.pdf_conversion.wait_outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
@@ -192,6 +201,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   'guardrail.entity_priority',
   // how a guardrail evaluation run ended (#4433): GUARDRAIL_EVAL_OUTCOMES
   'guardrail_eval.outcome',
+  // redaction jobs (#4436): REDACTION_JOB_OUTCOMES / REDACTION_FORMATS / REDACTION_STAGES
+  'redaction.outcome',
+  'redaction.format',
+  'redaction.stage',
   // automatic model routing (#2900): ROUTING_METRIC_MODES / ROUTING_METRIC_OUTCOMES / the
   // level's rank (0-7, never the admin's level id) / ROUTING_METRIC_STAGES
   'routing.mode',
@@ -371,6 +384,9 @@ let routingDetectorErrorsCounter = null;
 let guardrailEvalRunsCounter = null;
 let guardrailEvalDurationHistogram = null;
 let guardrailEvalDetectorDurationHistogram = null;
+// redaction app (#4436)
+let redactionJobsCounter = null;
+let redactionDurationHistogram = null;
 let pendingFilesystemProvider = null;
 
 // iFinder browser and project items (#4098, plan 4.8)
@@ -387,6 +403,12 @@ let taskWebhookCallsCounter = null;
 let agentLearningPassesCounter = null;
 let agentLearningDurationHistogram = null;
 let agentChatIndexCompletionsCounter = null;
+let agentChangesCounter = null;
+let agentProblemsCounter = null;
+let agentWaitingRunsGauge = null;
+/** The runs of agents that wait for a person; null while another process counts them. */
+let agentWaitingRuns = null;
+let agentChangesCleanupHistogram = null;
 let agentChatIndexDurationHistogram = null;
 let pdfConversionQueuedCounter = null;
 let pdfConversionWaitHistogram = null;
@@ -1670,7 +1692,9 @@ export const SECURITY_EVENTS = Object.freeze([
   'guardrail_mode_change',
   'guardrail_confirmation_refused',
   'guardrail_secret_hit',
-  'guardrail_overridden'
+  'guardrail_overridden',
+  // An admin read another person's chat or run (`services/run/adminReadAudit.js`).
+  'admin_content_read'
 ]);
 const SECURITY_SET = new Set(SECURITY_EVENTS);
 
@@ -2000,6 +2024,16 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
   });
+  redactionJobsCounter = meter.createCounter('ihub.redaction.jobs', {
+    description:
+      'Redaction jobs by how they ended (ready, failed, rejected at upload, deleted, expired) and format',
+    unit: '{job}'
+  });
+  redactionDurationHistogram = meter.createHistogram('ihub.redaction.duration', {
+    description: 'Time one stage of a redaction job took (analyse, apply), by format',
+    unit: 's',
+    advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
+  });
   guardrailEvalDetectorDurationHistogram = meter.createHistogram(
     'ihub.guardrail_eval.detector.duration',
     {
@@ -2095,6 +2129,33 @@ function initializeOperationsInstruments(meter) {
   });
   agentLearningDurationHistogram = meter.createHistogram('ihub.agent.learning.duration', {
     description: 'How long one pass of the learning job of an agent took, by outcome and trigger',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
+  agentChangesCounter = meter.createCounter('ihub.agent.changes', {
+    description:
+      'Entries of the change record of agents, by whether they were written (per process: sum across workers)',
+    unit: '{entry}'
+  });
+  agentProblemsCounter = meter.createCounter('ihub.agent.problems', {
+    description:
+      'Problems of agents that began, by kind (per process: sum across workers). One count per agent and kind until it is solved',
+    unit: '{problem}'
+  });
+  agentWaitingRunsGauge = meter.createObservableGauge('ihub.agent.runs.waiting', {
+    description:
+      'Runs of agents that wait for a person, by whether they wait longer than allowed (reported by the process that holds the scheduler lock: max across workers)',
+    unit: '{run}'
+  });
+  agentWaitingRunsGauge.addCallback(result => {
+    if (!agentWaitingRuns) return;
+    for (const state of AGENT_WAITS) {
+      result.observe(agentWaitingRuns[state], { 'ihub.agent_wait.state': state });
+    }
+  });
+  agentChangesCleanupHistogram = meter.createHistogram('ihub.agent.changes.cleanup.duration', {
+    description:
+      'How long one daily cleanup of the change record of agents took, by whether it worked',
     unit: 's',
     advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });
@@ -2922,7 +2983,8 @@ export const RETENTION_KINDS = Object.freeze([
   'chat',
   'original_file',
   'notification',
-  'announcement'
+  'announcement',
+  'agent_change'
 ]);
 
 /** Why it was deleted (`ihub.retention.rule`): too old, over the count, a temporary chat. */
@@ -3301,6 +3363,70 @@ export function recordAgentChatIndexCompletion(outcome, seconds) {
   }
 }
 
+/** Whether an entry of the change record was written (`ihub.agent_change.outcome`). */
+export const AGENT_CHANGE_OUTCOMES = Object.freeze(['recorded', 'failed']);
+const AGENT_CHANGE_OUTCOME_SET = new Set(AGENT_CHANGE_OUTCOMES);
+
+/**
+ * One entry of the change record of agents (`ihub.agent.changes`). A `failed`
+ * one is a change an admin will not find: which agent and tool is in the log.
+ *
+ * @param {string} outcome - One of {@link AGENT_CHANGE_OUTCOMES}.
+ */
+export function recordAgentChangeEntry(outcome) {
+  if (!agentChangesCounter || !AGENT_CHANGE_OUTCOME_SET.has(outcome)) return;
+  safely('agent change entry', () =>
+    agentChangesCounter.add(1, { 'ihub.agent_change.outcome': outcome })
+  );
+}
+
+/** What can be wrong with an agent (`ihub.agent_problem.kind`; `agents/agentProblems.js`). */
+export const AGENT_PROBLEM_KINDS = Object.freeze([
+  'not_moving',
+  'blocked',
+  'failing',
+  'circling',
+  'waiting',
+  'silent'
+]);
+const AGENT_PROBLEM_KIND_SET = new Set(AGENT_PROBLEM_KINDS);
+
+/** How long a run waits for a person (`ihub.agent_wait.state`): as allowed, or longer. */
+export const AGENT_WAITS = Object.freeze(['within', 'overdue']);
+
+/**
+ * Count a problem of an agent that began.
+ *
+ * @param {string} kind - One of {@link AGENT_PROBLEM_KINDS}.
+ */
+export function recordAgentProblem(kind) {
+  if (!agentProblemsCounter || !AGENT_PROBLEM_KIND_SET.has(kind)) return;
+  safely('agent problem', () => agentProblemsCounter.add(1, { 'ihub.agent_problem.kind': kind }));
+}
+
+/**
+ * Set how many runs of agents wait for a person.
+ *
+ * @param {{within: number, overdue: number}|null} runs - null: this process no longer counts them.
+ */
+export function setAgentWaitingRuns(runs) {
+  agentWaitingRuns = runs;
+}
+
+/**
+ * One daily cleanup of the change record of agents
+ * (`ihub.agent.changes.cleanup.duration`). While it fails, entries stay past
+ * their retention.
+ *
+ * @param {'ok'|'failed'} outcome
+ * @param {number} seconds
+ */
+export function recordAgentChangesCleanup(outcome, seconds) {
+  if (!agentChangesCleanupHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  const labels = { 'ihub.agent_change.cleanup_outcome': inSet(outcome, SWEEP_OUTCOME_SET) };
+  safely('agent changes cleanup', () => agentChangesCleanupHistogram.record(seconds, labels));
+}
+
 /** The stages of `ihub.guardrail.*`. */
 export const GUARDRAIL_STAGES = Object.freeze(['input', 'output', 'toolArguments', 'toolResult']);
 const GUARDRAIL_STAGE_SET = new Set(GUARDRAIL_STAGES);
@@ -3356,6 +3482,68 @@ export function recordGuardrailThreadJob(outcome, seconds) {
     guardrailThreadDurationHistogram.record(seconds, {
       'guardrail.thread_outcome': value,
       ...(value === 'ok' || value === 'cancelled' ? {} : { 'error.type': value })
+    });
+  });
+}
+
+/** How a redaction job ended, or what happened to it (#4436). */
+export const REDACTION_JOB_OUTCOMES = Object.freeze([
+  'ready',
+  'failed',
+  'rejected',
+  'deleted',
+  'expired'
+]);
+const REDACTION_JOB_OUTCOME_SET = new Set(REDACTION_JOB_OUTCOMES);
+
+/** The formats a redaction job has; `other` for an upload refused before it had one. */
+export const REDACTION_METRIC_FORMATS = Object.freeze(['text', 'pdf', 'docx', 'other']);
+const REDACTION_FORMAT_SET = new Set(REDACTION_METRIC_FORMATS);
+
+/** The stages of a redaction job that are timed. */
+export const REDACTION_STAGES = Object.freeze(['analyse', 'apply']);
+const REDACTION_STAGE_SET = new Set(REDACTION_STAGES);
+
+/**
+ * Count a redaction job by how it ended (`ihub.redaction.jobs`). Never the
+ * app, the person or the file.
+ *
+ * @param {string} outcome - One of {@link REDACTION_JOB_OUTCOMES}
+ * @param {string} format - One of {@link REDACTION_METRIC_FORMATS}
+ *
+ * @example
+ * recordRedactionJob('ready', 'text');
+ */
+export function recordRedactionJob(outcome, format) {
+  if (!redactionJobsCounter) return;
+  safely('redaction job', () => {
+    redactionJobsCounter.add(1, {
+      'redaction.outcome': inSet(outcome, REDACTION_JOB_OUTCOME_SET),
+      'redaction.format': inSet(format, REDACTION_FORMAT_SET)
+    });
+  });
+}
+
+/**
+ * Record the time one stage of a redaction job took (`ihub.redaction.duration`).
+ *
+ * @param {string} stage - One of {@link REDACTION_STAGES}
+ * @param {string} format - One of {@link REDACTION_METRIC_FORMATS}
+ * @param {number} seconds
+ * @param {string} [errorType] - `verify_failed` or `error` when the stage failed
+ *
+ * @example
+ * recordRedactionStage('apply', 'text', 0.02);
+ */
+export function recordRedactionStage(stage, format, seconds, errorType) {
+  if (!redactionDurationHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('redaction stage', () => {
+    redactionDurationHistogram.record(seconds, {
+      'redaction.stage': inSet(stage, REDACTION_STAGE_SET),
+      'redaction.format': inSet(format, REDACTION_FORMAT_SET),
+      ...(errorType
+        ? { 'error.type': errorType === 'verify_failed' ? 'verify_failed' : 'error' }
+        : {})
     });
   });
 }

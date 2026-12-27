@@ -462,6 +462,26 @@ _Internal document editor:_
 }
 ```
 
+### Redaction Apps (Preview)
+
+`type: "redaction"` opens a page to upload a document, review the personal data found and download a
+redacted copy, instead of a chat. It needs the preview feature **Redaction** and a `redactionConfig`
+object. iHub ships one such app, **Redact a document**. See [Redact a Document](redaction.md).
+
+```json
+{
+  "id": "redact-document",
+  "type": "redaction",
+  "requiredFeatures": ["redaction"],
+  "redactionConfig": {
+    "engines": ["patterns", "entities"],
+    "outputs": ["blackOut", "labels"],
+    "maxFileSizeMB": 50,
+    "retentionHours": 24
+  }
+}
+```
+
 ## Required vs Optional Fields by App Type
 
 Different app types have different required and optional fields. Here's a quick reference:

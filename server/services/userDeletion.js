@@ -760,6 +760,15 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // The record of what agents changed stays; it no longer names the user.
+    name: 'agentChanges',
+    kind: 'content',
+    run: async userId => {
+      const { forgetPersonInAgentChanges } = await import('./agents/agentChanges.js');
+      return { removed: await forgetPersonInAgentChanges(await ownerIdsOf(userId)) };
+    }
+  },
+  {
     // What the user's new chats start with, per app (#2923).
     name: 'integrationPreferences',
     kind: 'content',
@@ -948,6 +957,16 @@ export const USER_CLEANUP_STEPS = [
     run: async userId => {
       const { getQuotaLedger } = await import('./quota/QuotaLedger.js');
       return { removed: (await getQuotaLedger().forget(String(userId))) ? 1 : 0 };
+    }
+  },
+  {
+    // Documents uploaded to the redaction app, their results and label tables.
+    name: 'redactionJobs',
+    kind: 'content',
+    run: async userId => {
+      const { deleteRedactionJobsOf } =
+        await import('./guardrails/redaction/RedactionJobService.js');
+      return { removed: await deleteRedactionJobsOf(userId) };
     }
   },
   {
