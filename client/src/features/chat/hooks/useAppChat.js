@@ -640,6 +640,65 @@ function useAppChat({
     [messagesRef, removeMessage, updateAssistantMessage]
   );
 
+  // Withdrawing is the person's privacy control: they hear whether it
+  // worked, and why not when an administrator decided first.
+  const withdrawReview = useCallback(
+    reviewId => {
+      if (!reviewId) return;
+      withdrawRoutingReview(reviewId).then(
+        () =>
+          showToast({
+            id: `review-withdrawn-${reviewId}`,
+            text: t(
+              'chat.routingReview.withdrawn',
+              'Your request was withdrawn. The shared copy of the chat is deleted.'
+            )
+          }),
+        error =>
+          showToast({
+            id: `review-withdraw-failed-${reviewId}`,
+            text:
+              error?.response?.data?.code === 'REVIEW_CLOSED'
+                ? t(
+                    'chat.routingReview.withdrawClosed',
+                    'An administrator has already decided on this request, so it cannot be withdrawn.'
+                  )
+                : t(
+                    'chat.routingReview.withdrawFailed',
+                    'The request could not be withdrawn. Please try again.'
+                  ),
+            tone: 'danger'
+          })
+      );
+    },
+    [t, showToast]
+  );
+
+  /**
+   * Tell the person that their request for approval is filed, with the way to
+   * withdraw it. Touches no message, so it also serves a reply that comes `late`,
+   * after another chat was opened or a newer message sent.
+   */
+  const confirmReviewRequest = useCallback(
+    (requested, { late = false } = {}) => {
+      if (!guardrailPrompt?.askClearance) return;
+      void guardrailPrompt
+        .askClearance({
+          details: {
+            requested: true,
+            late,
+            modelId: requested.review?.modelId,
+            review: requested.review
+          },
+          models: modelsRef.current
+        })
+        .then(answer => {
+          if (answer?.choice === 'withdrawReview') withdrawReview(answer.reviewId);
+        });
+    },
+    [guardrailPrompt, withdrawReview]
+  );
+
   /**
    * Answer a send the server refused or that failed before its turn started:
    * the AI-use acknowledgement asks and retries once, a tool approval card asks
@@ -795,52 +854,11 @@ function useAppChat({
             reopenToolApproval(error.code);
           }
         };
-        // Withdrawing is the person's privacy control: they hear whether it
-        // worked, and why not when an administrator decided first.
-        const withdraw = reviewId => {
-          if (!reviewId) return;
-          withdrawRoutingReview(reviewId).then(
-            () =>
-              showToast({
-                id: `review-withdrawn-${reviewId}`,
-                text: t(
-                  'chat.routingReview.withdrawn',
-                  'Your request was withdrawn. The shared copy of the chat is deleted.'
-                )
-              }),
-            error =>
-              showToast({
-                id: `review-withdraw-failed-${reviewId}`,
-                text:
-                  error?.response?.data?.code === 'REVIEW_CLOSED'
-                    ? t(
-                        'chat.routingReview.withdrawClosed',
-                        'An administrator has already decided on this request, so it cannot be withdrawn.'
-                      )
-                    : t(
-                        'chat.routingReview.withdrawFailed',
-                        'The request could not be withdrawn. Please try again.'
-                      ),
-                tone: 'danger'
-              })
-          );
-        };
         if (reviewRequested) {
           // Nothing was sent; the request is filed. The message waits in the
           // composer until an administrator approved.
           restore(false);
-          void guardrailPrompt
-            .askClearance({
-              details: {
-                requested: true,
-                modelId: reviewRequested.review?.modelId,
-                review: reviewRequested.review
-              },
-              models: modelsRef.current
-            })
-            .then(answer => {
-              if (answer?.choice === 'withdrawReview') withdraw(answer.reviewId);
-            });
+          confirmReviewRequest(reviewRequested);
           return;
         }
         void guardrailPrompt
@@ -881,7 +899,7 @@ function useAppChat({
               resend({ modelId: answer.modelId });
               return;
             }
-            if (answer?.choice === 'withdrawReview') withdraw(answer.reviewId);
+            if (answer?.choice === 'withdrawReview') withdrawReview(answer.reviewId);
             restore(answer?.choice === 'sendMasked');
           });
         return;
@@ -963,7 +981,8 @@ function useAppChat({
       acknowledgement,
       guardrailPrompt,
       removeMessage,
-      showToast
+      withdrawReview,
+      confirmReviewRequest
     ]
   );
 
@@ -1058,11 +1077,18 @@ function useAppChat({
         // into the wrong answer and close a stream that is not this turn's.
         if (turn === 'left') return;
       }
-      // The failure belongs to a chat that is no longer open.
-      if (currentChatIdRef.current !== chatId) return;
+      // The chat on screen, or the send made since, is not this one's to report in.
+      const sentSince = pendingMessageDataRef.current && pendingMessageDataRef.current !== pending;
+      if (sentSince || currentChatIdRef.current !== chatId) {
+        // A filed request for approval shares a copy of the chat: the person
+        // still hears of it, and can withdraw it.
+        const filed = reviewRequestOf(error);
+        if (filed) confirmReviewRequest(filed, { late: true });
+        return;
+      }
       handleSendError(error);
     }
-  }, [toolApprovals, handleSendError, findLostTurn]);
+  }, [toolApprovals, handleSendError, confirmReviewRequest, findLostTurn]);
 
   /**
    * Whether a frame belongs to a run this page cannot place while it follows a

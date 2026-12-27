@@ -20311,6 +20311,7 @@
       "ask": "Freigabe anfragen",
       "requestedTitle": "Freigabe angefragt",
       "requested": "Eine prüfende Person liest diesen Chat und entscheidet. Ihre Nachricht steht wieder im Eingabefeld: Senden Sie sie erneut, sobald {{model}} für diesen Chat freigegeben ist.",
+      "requestedLate": "Sie haben für eine frühere Nachricht um die Freigabe von {{model}} gebeten. Eine prüfende Person liest den Chat dieser Nachricht und entscheidet. Die Nachricht selbst wurde nicht gesendet.",
       "open": "Sie haben am {{date}} angefragt, {{model}} für diesen Chat freizugeben. Es wurde noch nicht entschieden. Senden Sie Ihre Nachricht erneut, sobald die Freigabe da ist.",
       "rejected": "Die prüfende Person hat {{model}} für diesen Chat nicht freigegeben: {{reason}}.",
       "approvedEnded": "Eine frühere Freigabe für diesen Chat ist abgelaufen oder deckt ihn nicht mehr ab.",

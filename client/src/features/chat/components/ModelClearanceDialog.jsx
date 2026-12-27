@@ -30,7 +30,8 @@ const MAX_OFFERED_MODELS = 4;
  * "Edit".
  *
  * With a request already filed for the chat, it says where that stands and
- * offers to withdraw an open one.
+ * offers to withdraw an open one. `details.requested` confirms a request just
+ * filed; with `details.late` it was filed for a message the person moved on from.
  *
  * @param {Object} props
  * @param {Object} props.details - The refusal's `details`
@@ -133,11 +134,17 @@ export default function ModelClearanceDialog({ details, models: givenModels, onA
         <div className="min-h-0 overflow-y-auto px-6 py-4 text-sm leading-6 text-fg">
           {requested ? (
             <p data-testid="model-clearance-review-requested">
-              {t(
-                'modelRouting.review.requested',
-                'An administrator will read this chat and decide. Your message is back in the box: send it again once {{model}} is approved for this chat.',
-                { model: nameOf(details?.modelId), interpolation: { escapeValue: false } }
-              )}
+              {details?.late
+                ? t(
+                    'modelRouting.review.requestedLate',
+                    'You asked for {{model}} to be approved for an earlier message. A reviewer will read the chat of that message and decide. The message itself was not sent.',
+                    { model: nameOf(details?.modelId), interpolation: { escapeValue: false } }
+                  )
+                : t(
+                    'modelRouting.review.requested',
+                    'An administrator will read this chat and decide. Your message is back in the box: send it again once {{model}} is approved for this chat.',
+                    { model: nameOf(details?.modelId), interpolation: { escapeValue: false } }
+                  )}
             </p>
           ) : (
             <p>

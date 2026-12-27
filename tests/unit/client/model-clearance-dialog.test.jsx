@@ -263,4 +263,23 @@ describe('ModelClearanceDialog: approval requests', () => {
     expect(screen.queryByTestId('model-clearance-review-open')).not.toBeInTheDocument();
     expect(screen.getByTestId('model-clearance-withdraw-review')).toBeInTheDocument();
   });
+
+  test('a late confirmation does not say the message is back in the box', () => {
+    render(
+      <ModelClearanceDialog
+        details={{
+          requested: true,
+          late: true,
+          modelId: 'cloud',
+          review: { id: 'rrev_1', status: 'open', modelId: 'cloud' }
+        }}
+        models={MODELS}
+        onAnswer={jest.fn()}
+      />
+    );
+    const text = screen.getByTestId('model-clearance-review-requested');
+    expect(text).toHaveTextContent('earlier message');
+    expect(text).not.toHaveTextContent('back in the box');
+    expect(screen.getByTestId('model-clearance-withdraw-review')).toBeInTheDocument();
+  });
 });

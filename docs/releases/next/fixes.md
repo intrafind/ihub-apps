@@ -6,7 +6,7 @@
 
 If you opened a new chat while an answer was still starting, your first message there could stay
 unanswered. iHub showed the message but never sent it. It is now always sent. A late error from the
-chat you left no longer appears in the new chat either.
+chat you left no longer appears in the new chat either, nor in a newer message of the same chat.
 
 ## Models: a saved API key stays with its service
 
