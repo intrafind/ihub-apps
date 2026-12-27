@@ -1537,6 +1537,17 @@
                       "background"
                     ]
                   },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "time",
+                      "rounds",
+                      "tokens",
+                      "stopped_by_user",
+                      "stopped_with_answer",
+                      "error"
+                    ]
+                  },
                   "report": {
                     "type": "object",
                     "properties": {
@@ -7083,6 +7094,17 @@
                       "failed",
                       "refused",
                       "background"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "time",
+                      "rounds",
+                      "tokens",
+                      "stopped_by_user",
+                      "stopped_with_answer",
+                      "error"
                     ]
                   },
                   "report": {

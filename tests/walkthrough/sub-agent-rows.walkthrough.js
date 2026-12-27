@@ -96,7 +96,7 @@ defineWalkthrough({
       slug: '02-rows',
       title: 'A row per sub-agent',
       description:
-        'The list shows both sub-agents under one headline. Each row names its task, shows the state Done, how long it worked and the tokens it used, links its report, and says it left one open question.'
+        'The list shows both sub-agents under one headline. Each row names its task, shows the state Done, how long it worked and the tokens it used, links its report, and says that its report lists one open point.'
     });
 
     // 3 · The tokens of the chat: split in the ring's panel, one total under an answer.
@@ -156,6 +156,43 @@ defineWalkthrough({
       title: 'The report of a sub-agent',
       description:
         'The report opens in the workspace pane beside the chat: the task, then Findings, Evidence, Open questions and Not done.'
+    });
+
+    // 7 · A sub-agent that ended early says why on its row.
+    await d.step(7, 'Stop the answer while two sub-agents work');
+    // In a chat of its own: the limits for sub-agents count per chat.
+    await page.keyboard.press('Escape');
+    await page.goto(`/apps/${APP_ID}`);
+    const next = visible(page.getByRole('textbox', { name: t('chat.inputLabel') }));
+    await expect(next).toBeEditable();
+    await d.type(next, 'e2e-script:delegate-two-hold');
+    await d.click(visible(page.getByRole('button', { name: t('common.send'), exact: true })));
+    const stop = visible(
+      page.getByRole('button', { name: t('chat.subAgent.stopWith_other', { count: 2 }) })
+    );
+    await expect(stop).toBeVisible({ timeout: 30_000 });
+    await d.click(stop);
+    const stopped = visible(page.locator('[data-testid="subagent-row"][data-state="stopped"]'));
+    const stoppedHeadline = page
+      .getByRole('button', {
+        name: new RegExp(t('chat.subAgent.count.total_other', { count: 2 }))
+      })
+      .filter({ visible: true })
+      .last();
+    await expect(stoppedHeadline).toBeVisible({ timeout: 30_000 });
+    if ((await stoppedHeadline.getAttribute('aria-expanded')) !== 'true') {
+      await d.click(stoppedHeadline);
+    }
+    await expect(stopped).toContainText(t('chat.subAgent.reason.stopped_with_answer'), {
+      timeout: 30_000
+    });
+    await stopped.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await d.pause();
+    await d.shot({
+      slug: '07-stopped',
+      title: 'Why a sub-agent ended early',
+      description:
+        'The answer was stopped while two sub-agents worked. Each row shows Stopped and says why: it was stopped together with the answer.'
     });
   }
 });

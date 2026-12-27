@@ -10,11 +10,13 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { CHILD_END_REASONS } from '../../../shared/runEvents.js';
 
 import {
   REPORT_SECTIONS,
   buildReport,
   endStateOf,
+  endReasonOf,
   hasAllSections,
   reportResult,
   summaryOf
@@ -39,6 +41,35 @@ describe('the end state of a child', () => {
     assert.equal(endStateOf({ status: 'error', aborted: true }), 'stopped');
     assert.equal(endStateOf({ status: 'error', error: { message: 'x' } }), 'failed');
     assert.equal(endStateOf(null), 'failed');
+  });
+
+  it('the reason a sub-agent ended early comes from a closed set', () => {
+    assert.equal(endReasonOf({ status: 'ok' }), null);
+    assert.equal(endReasonOf({ status: 'ok', budgetReason: 'rounds' }), 'rounds');
+    assert.equal(endReasonOf({ status: 'ok', budgetReason: 'tokens' }), 'tokens');
+    assert.equal(endReasonOf({ status: 'error', error: { providerCode: 'WALL_CLOCK' } }), 'time');
+    // The provider's message never becomes the reason.
+    assert.equal(endReasonOf({ status: 'error', error: { message: 'secret detail' } }), 'error');
+    assert.equal(endReasonOf(null), 'error');
+    // Its own Stop names the person; any other stop is the stop of the answer.
+    assert.equal(
+      endReasonOf(
+        { status: 'error', aborted: true, stopCode: 'SUB_AGENT_CANCELLED' },
+        'SUB_AGENT_CANCELLED'
+      ),
+      'stopped_by_user'
+    );
+    assert.equal(
+      endReasonOf({ status: 'error', aborted: true, stopCode: null }, 'SUB_AGENT_CANCELLED'),
+      'stopped_with_answer'
+    );
+    for (const outcome of [
+      { status: 'ok', budgetReason: 'rounds' },
+      { status: 'error' },
+      { status: 'error', aborted: true }
+    ]) {
+      assert.ok(CHILD_END_REASONS.includes(endReasonOf(outcome)));
+    }
   });
 });
 

@@ -551,8 +551,16 @@
       "elapsedMinutes": "{{minutes}} min {{seconds}} s",
       "report": "Bericht",
       "openReportOf": "Bericht von „{{title}}“ öffnen",
-      "openQuestions_one": "{{count}} offene Frage",
-      "openQuestions_other": "{{count}} offene Fragen",
+      "openQuestions_one": "Bericht nennt {{count}} offenen Punkt",
+      "openQuestions_other": "Bericht nennt {{count}} offene Punkte",
+      "reason": {
+        "time": "Die Zeit ist abgelaufen, bevor der Sub-Agent fertig war.",
+        "rounds": "Alle Schritte sind verbraucht. Der Bericht enthält, was bis dahin gefunden wurde.",
+        "tokens": "Alle Tokens sind verbraucht. Der Bericht enthält, was bis dahin gefunden wurde.",
+        "stopped_by_user": "Von Ihnen gestoppt.",
+        "stopped_with_answer": "Zusammen mit der Antwort gestoppt.",
+        "error": "Fehlgeschlagen. Fragen Sie erneut oder mit einer kleineren Aufgabe."
+      },
       "steps": {
         "loading": "Schritte werden geladen…",
         "gone": "Die Schritte dieses Sub-Agenten werden nicht mehr aufbewahrt. Sein Bericht enthält, was er gefunden hat.",

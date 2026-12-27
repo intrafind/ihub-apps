@@ -78,7 +78,9 @@ The activity list above the answer says what the sub-agents came to under one li
   after that the row says so, and the report still has what it found. A shared chat shows the row
   without its steps.
 - **Report** opens its report in the workspace pane beside the chat. The row also says how many open
-  questions the report lists.
+  points the report lists.
+- A sub-agent that ended early says why: it ran out of time, used all its steps or its tokens, was
+  stopped by you or together with the answer, or failed.
 - A call that started no sub-agent (a limit was reached, the task was too short) says why, instead of
   a task.
 

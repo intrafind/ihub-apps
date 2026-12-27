@@ -29,7 +29,8 @@ import {
   LEDGER_IDENTITY_MODES,
   TOOL_ROW_KINDS,
   CHILD_RUN_STATES,
-  CHILD_END_STATES
+  CHILD_END_STATES,
+  CHILD_END_REASONS
 } from '../../../../shared/runEvents.js';
 import { interactionSchema, interactionAnswerSchema, humanEventSchema } from './interaction.js';
 import { MAX_PLACES, MAX_PLACE_NAME } from '../../../../shared/run/places.js';
@@ -421,6 +422,8 @@ export const childEndedSchema = z.object({
   runId: z.string(),
   title: z.string(),
   state: z.enum(CHILD_END_STATES),
+  /** Why it ended without finishing; a finished or refused one has none. */
+  reason: z.enum(CHILD_END_REASONS).optional(),
   report: z.object({ id: z.string(), name: z.string(), mimeType: z.string() }).optional(),
   openQuestions: z.number().int().nonnegative().optional(),
   refusal: z.object({ code: z.string(), title: z.string() }).optional(),

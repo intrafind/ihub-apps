@@ -904,8 +904,16 @@
       "elapsedMinutes": "{{minutes}} min {{seconds}} s",
       "report": "Report",
       "openReportOf": "Open the report of “{{title}}”",
-      "openQuestions_one": "{{count}} open question",
-      "openQuestions_other": "{{count}} open questions",
+      "openQuestions_one": "Report lists {{count}} open point",
+      "openQuestions_other": "Report lists {{count}} open points",
+      "reason": {
+        "time": "Ran out of time before it finished.",
+        "rounds": "Used all its steps. The report has what it found until then.",
+        "tokens": "Used all its tokens. The report has what it found until then.",
+        "stopped_by_user": "You stopped it.",
+        "stopped_with_answer": "Stopped together with the answer.",
+        "error": "Failed. Ask again, or with a smaller task."
+      },
       "steps": {
         "loading": "Loading steps…",
         "gone": "The steps of this sub-agent are no longer kept. Its report has what it found.",

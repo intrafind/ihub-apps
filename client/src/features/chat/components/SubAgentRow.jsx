@@ -92,8 +92,9 @@ export function SubAgentGroup({ items }) {
 /**
  * One sub-agent: a disclosure named by its task and state, with its state
  * badge and how long it ran; opened, it loads its steps. A finished one links
- * its report (opened in the workspace pane) and says how many questions it
- * left open; a call that started none says why, in the server's words.
+ * its report (opened in the workspace pane) and says how many points its
+ * report lists as open; one that ended early says why, and a call that
+ * started none says why, in the server's words.
  *
  * @param {{item: Object}} props - a `delegate` row of `buildToolActivity`
  */
@@ -129,6 +130,10 @@ export function SubAgentRow({ item }) {
   const tokens = tokenPair(child.tokens);
   const report = child.report || null;
   const openQuestions = Number.isInteger(child.openQuestions) ? child.openQuestions : 0;
+  // Why it ended without finishing, in the server's word; an unknown one shows no text.
+  const reasonText = child.reason
+    ? t(`chat.subAgent.reason.${child.reason}`, { defaultValue: '' })
+    : '';
 
   const load = useCallback(async () => {
     setSteps({ status: 'loading', items: [], loadedIn: null });
@@ -207,6 +212,11 @@ export function SubAgentRow({ item }) {
           </span>
         ) : (
           <RunStateBadge state={state} />
+        )}
+        {reasonText && (
+          <span data-testid="subagent-reason" className="min-w-0 break-words text-fg-secondary">
+            {reasonText}
+          </span>
         )}
         {elapsedMs !== null && !inBackground && (
           <span className="whitespace-nowrap text-fg-muted">{elapsedText(t, elapsedMs)}</span>

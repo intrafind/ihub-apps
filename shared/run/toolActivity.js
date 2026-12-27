@@ -650,7 +650,11 @@ function callRow(run, { tool, stream }, finished, stepped = false) {
  */
 function childOfRow(tool, status) {
   const child = { ...tool.child, ...(tool.startedAt ? { startedAt: tool.startedAt } : {}) };
-  if (child.state === 'running' && status === 'stopped') child.state = 'stopped';
+  if (child.state === 'running' && status === 'stopped') {
+    child.state = 'stopped';
+    // The server sent no end for it: the end of the answer is why it stopped.
+    child.reason = 'stopped_with_answer';
+  }
   return child;
 }
 

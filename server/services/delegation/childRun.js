@@ -54,7 +54,13 @@ import { MAX_RUN_DEPTH, isRunContext } from '../run/RunContext.js';
 import { HeadlessHost } from '../run/hosts/HeadlessHost.js';
 import { currentRunScope } from '../../utils/runScope.js';
 import { delegationAllowanceOfApp } from './delegationLevel.js';
-import { buildReport, openQuestionsOf, reportPayload, reportResult } from './report.js';
+import {
+  buildReport,
+  endReasonOf,
+  openQuestionsOf,
+  reportPayload,
+  reportResult
+} from './report.js';
 import { BACKGROUND_STOP_CODES, registerBackground } from './background.js';
 import { fallbackText } from '../../utils/errorResponse.js';
 import {
@@ -847,6 +853,7 @@ async function runChild({
         runId: childRunId,
         parentRunId: run.runId,
         state: 'failed',
+        reason: 'error',
         startedAt: new Date(startedAt).toISOString(),
         endedAt: new Date().toISOString(),
         ...(background ? { background: true } : {})
@@ -887,10 +894,11 @@ async function finishChild({
     );
   }
   const { state, text } = buildReport({ task, outcome });
+  const reason = endReasonOf(outcome, BACKGROUND_STOP_CODES.CANCELLED);
   if (background && outcome?.stopCode === BACKGROUND_STOP_CODES.CHAT_DELETED) {
     // The parent chat is gone, and its sub-agent chats go with it: a report
     // stored now would outlive the chat that was deleted.
-    recordOutcome(childRunId, { state, openQuestions: 0 });
+    recordOutcome(childRunId, { state, ...(reason ? { reason } : {}), openQuestions: 0 });
     onRecordedEnd();
     logger.info('Sub-agent ended with its chat', {
       component: COMPONENT,
@@ -914,6 +922,7 @@ async function finishChild({
     : null;
   recordOutcome(childRunId, {
     state,
+    ...(reason ? { reason } : {}),
     ...(report ? { report } : {}),
     openQuestions,
     ...(outcome?.tokens ? { tokens: outcome.tokens } : {})
@@ -922,6 +931,7 @@ async function finishChild({
     runId: childRunId,
     parentRunId: run.runId,
     state,
+    ...(reason ? { reason } : {}),
     startedAt: new Date(startedAt).toISOString(),
     endedAt: new Date().toISOString(),
     ...(report ? { reportId: report.id, reportName: report.name } : {}),
