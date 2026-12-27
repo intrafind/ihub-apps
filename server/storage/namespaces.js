@@ -233,6 +233,12 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   agentChangePeople: 'agent-change-people',
   /**
+   * The directory of every agent for administrators (`agents/agentDirectory.js`):
+   * entries of name, owner and tools, spread over a fixed number of documents.
+   * An entry goes with its agent.
+   */
+  agentDirectory: 'agent-directory',
+  /**
    * The memory of an agent: what it keeps from one chat to the next, loaded
    * into every run. One document per agent, keyed and filed under its id.
    */

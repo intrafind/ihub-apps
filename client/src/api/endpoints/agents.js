@@ -284,6 +284,39 @@ export const fetchProvidedAgents = async () =>
   itemsOf(await call(() => apiClient.get(PROVIDED_PATH)));
 
 /**
+ * A page of every agent of the installation, for administrators: never what an
+ * agent is told or knows.
+ *
+ * @param {{scope?: string, filter?: string, q?: string, limit?: number, cursor?: string,
+ *   lang?: string}} params
+ * @returns {Promise<{items: Array<Object>, nextCursor: string|null, counts: Object}>}
+ */
+export const fetchAllAgents = params =>
+  call(() =>
+    apiClient.get(PROVIDED_PATH, { params: { scope: 'all', ...params, view: 'overview' } })
+  );
+
+/**
+ * One agent for its administration page, a personal one included.
+ *
+ * @param {string} agentId
+ * @param {string} [lang]
+ * @returns {Promise<Object>}
+ */
+export const fetchAgentOverview = (agentId, lang) =>
+  call(() => apiClient.get(`${providedPath(agentId)}/overview`, { params: { lang } }));
+
+/**
+ * Make an agent ask again when nobody is present (administrators).
+ *
+ * @param {string} agentId
+ * @returns {Promise<void>}
+ */
+export const withdrawAgentConsent = async agentId => {
+  await call(() => apiClient.post(`${providedPath(agentId)}/_withdraw-consent`));
+};
+
+/**
  * One provided agent, with `counts` (`people`, `chats`, `tasks`): what a
  * delete touches.
  *

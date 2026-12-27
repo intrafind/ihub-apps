@@ -405,7 +405,8 @@ describe('the scan after a user deletion', () => {
         'agent-lessons',
         'agent-member-memory',
         'agent-shares',
-        'agent-user-settings'
+        'agent-user-settings',
+        'agent-directory'
       ],
       async owner => {
         const { getAgentRepository } = await import('../services/agents/AgentRepository.js');

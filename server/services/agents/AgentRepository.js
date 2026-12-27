@@ -40,6 +40,7 @@ import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { AGENT_ID_PREFIX, isAgentId } from '../../../shared/agentDefinition.js';
 import { shareTargetKey } from '../prompts/userPromptAccess.js';
 import { withoutLapsedConsent } from './consent.js';
+import { AgentDirectory } from './agentDirectory.js';
 
 /** Namespace holding the agents. */
 export const AGENTS_NAMESPACE = RUNTIME_NAMESPACES.userAgents;
@@ -176,6 +177,13 @@ export class AgentRepository {
     this.locks = locks || null;
     this.logger = log || logger;
     this._mintId = mintId;
+    /** The directory of every agent, for administrators; each write keeps it current. */
+    this.directory = new AgentDirectory({
+      documents: this.documents,
+      locks: this.locks,
+      isProvided: isProvidedAgent,
+      scanAgents: () => this._scanAgents()
+    });
   }
 
   /** Whether this repository can store anything. */
@@ -197,7 +205,22 @@ export class AgentRepository {
       ownerId: agent.ownerId,
       etag
     });
+    await this.directory.note(doc.data);
     return doc.data;
+  }
+
+  /** Every stored agent, one at a time. */
+  async *_scanAgents() {
+    let cursor = null;
+    do {
+      const page = await this.documents.list(AGENTS_NAMESPACE, {
+        limit: PAGE_SIZE,
+        includeData: true,
+        ...(cursor ? { cursor } : {})
+      });
+      for (const doc of page.items) if (doc?.data) yield doc.data;
+      cursor = page.nextCursor;
+    } while (cursor);
   }
 
   async _writeVersion(agent, maxVersions) {
@@ -874,6 +897,7 @@ export class AgentRepository {
         for (const doc of versions) await this.documents.delete(AGENT_VERSIONS_NAMESPACE, doc.key);
       }
       await this.documents.delete(AGENTS_NAMESPACE, agentId);
+      await this.directory.forget(agentId);
       // The agent is gone first, so a marker left by a failure grants nothing.
       await this._removeMarkers(agentId, [...markerKeysOf(agent)]);
       return true;

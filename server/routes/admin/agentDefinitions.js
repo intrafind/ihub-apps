@@ -14,7 +14,7 @@
  *
  * | Route | Answers |
  * | --- | --- |
- * | `GET /api/admin/agents` | `{ items, nextCursor }`, newest change first |
+ * | `GET /api/admin/agents` | `{ items, nextCursor }`, newest change first; with `scope` or `view=overview` every agent, see `routes/admin/agentOverview.js` |
  * | `POST /api/admin/agents` | 201 with the agent and its `Location` |
  * | `GET /api/admin/agents/access-groups` | `{ items, nextCursor }`: the groups an agent can be given to |
  * | `GET /api/admin/agents/{agentId}` | the agent, with what goes when it is deleted (`counts`) |
@@ -69,6 +69,7 @@ import { agentView } from '../../services/agents/agentView.js';
 import { MAX_PAUSE_REASON_CHARS, adminPauseView } from '../../services/agents/agentPause.js';
 import { agentKindOf } from '../../services/agents/runAgent.js';
 import { stopRunsOfAgent } from './runs.js';
+import { sendAgentOverview, wantsOverview } from './agentOverview.js';
 import { getAgentChatIndex } from '../../services/agents/agentChats.js';
 import { deleteAgentChat, deleteAgentWithData } from '../../services/agents/agentDeletion.js';
 import { USER_SETTABLE_FIELDS } from '../../services/agents/agentUserSettings.js';
@@ -556,9 +557,16 @@ export default function registerAdminAgentDefinitionRoutes(app) {
    *   get:
    *     summary: Provided agents
    *     description: >-
-   *       Answers `{ items, nextCursor }`, newest change first. Each item has `access.groups` and `userSettableFields`. Needs the feature `agents` and the group permission `publishAgents`.
+   *       Answers `{ items, nextCursor }`, newest change first. Each item has `access.groups` and `userSettableFields`. Needs the feature `agents` and the group permission `publishAgents`. With `scope` `shared`, `private` or `all`, or with `view=overview`, it answers the overview of agents instead (administrators only): `{ items, nextCursor, counts }`, agents without an owner first, then those that can change something. An overview item has `id`, `name`, `kind`, `owner` (`id`, `name`, `state`), `paused`, `model`, `reach`, `sharedWith`, `version`, `createdAt` and `updatedAt`; never a description, goal, instructions or memory.
    *     tags:
    *       - Admin - Agents
+   *     parameters:
+   *       - { in: query, name: scope, schema: { type: string, enum: [provided, shared, private, all], default: provided } }
+   *       - { in: query, name: view, schema: { type: string, enum: [overview] }, description: 'The overview also for `scope=provided`' }
+   *       - { in: query, name: q, schema: { type: string }, description: 'Overview: part of the name of the agent or its owner' }
+   *       - { in: query, name: filter, schema: { type: string, enum: [canChange, outside, withoutAsking, paused, noOwner] }, description: 'Overview: only these agents' }
+   *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+   *       - { in: query, name: cursor, schema: { type: string } }
    *   post:
    *     summary: Provide an agent
    *     description: |
@@ -571,6 +579,10 @@ export default function registerAdminAgentDefinitionRoutes(app) {
    */
   app.get(buildServerPath(base), ...gate, publishAgentsAuth, async (req, res) => {
     const { repo } = requirePublisher(req);
+    if (wantsOverview(req.query)) {
+      await sendAgentOverview(req, res, repo);
+      return;
+    }
     const agents = await repo.listOwned(PROVIDED_OWNER_ID);
     const items = agents
       .filter(isProvidedAgent)
