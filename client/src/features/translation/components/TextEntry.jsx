@@ -19,7 +19,10 @@ function Findings({ text }) {
   return (
     <ul className="mt-2 space-y-1">
       {findings.map(({ code, ...details }) => (
-        <li key={code} className="flex items-start gap-2 text-sm text-fg">
+        <li
+          key={`${code}:${details.cell ?? ''}`}
+          className="flex items-start gap-2 text-sm text-fg"
+        >
           <Icon
             name={isOpenFinding(code) ? 'exclamation-triangle' : 'information-circle'}
             size="sm"

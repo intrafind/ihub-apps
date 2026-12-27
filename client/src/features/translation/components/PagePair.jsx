@@ -251,9 +251,7 @@ function PagePair({ format, pages, views, pager, onPlace, isNarrow }) {
             onClick={() => setZoom(FIT)}
             className="min-h-9 min-w-14 rounded-control px-1 text-sm text-fg hover:bg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
           >
-            {zoom === FIT
-              ? t('documentTranslation.pictures.fit')
-              : percent(zoom).replace('%', ' %')}
+            {zoom === FIT ? t('documentTranslation.pictures.fit') : `${Math.round(zoom * 100)} %`}
           </button>
           <Button
             variant="ghost"

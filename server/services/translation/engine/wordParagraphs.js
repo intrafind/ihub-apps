@@ -281,7 +281,8 @@ export function textContainersOf(root) {
   const bound = new Set(descendants(root, 'sdt').filter(isBound));
   const containers = descendants(root).filter(
     node =>
-      (isWord(node, 'p') || (isWord(node, 'sdtContent') && firstChild(node, 'r'))) &&
+      (isWord(node, 'p') ||
+        (isWord(node, 'sdtContent') && (firstChild(node, 'r') || firstChild(node, 'hyperlink')))) &&
       !closest(node, at => bound.has(at))
   );
   return { containers, bound: bound.size };

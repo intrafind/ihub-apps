@@ -159,6 +159,11 @@ describe('checks', () => {
     assert.deepEqual(warningsOf('9 a.m. to 10 p.m.', '9 bis 22:00 Uhr'), []);
     assert.deepEqual(warningsOf('Um 14:30 Uhr', 'At 2:30 pm'), []);
     assert.deepEqual(warningsOf('Until 10 p.m.', 'Bis 10 Uhr'), ['numbersDiffer']);
+    assert.deepEqual(warningsOf('Until 12 am', 'Bis 0 Uhr'), []);
+    assert.deepEqual(warningsOf('The 12 most frequent', 'Die 12 am häufigsten genannten'), []);
+    assert.deepEqual(warningsOf('The 13 most frequent', 'Die 12 am häufigsten genannten'), [
+      'numbersDiffer'
+    ]);
     assert.deepEqual(warningsOf('See https://a.de/x.', 'Siehe https://a.de/y.'), [
       'addressDiffers'
     ]);

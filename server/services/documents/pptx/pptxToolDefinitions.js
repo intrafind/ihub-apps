@@ -134,6 +134,35 @@ export const EDIT_PPTX_TOOL = {
   }
 };
 
+export const VIEW_SLIDES_TOOL = {
+  id: 'view_slides',
+  // Renders slides of a file of the chat; changes nothing (`utils/toolApproval`).
+  sideEffect: 'read',
+  name: { en: 'View slides', de: 'Folien ansehen' },
+  description: {
+    en: 'See the slides of a presentation this chat created, as the user will see them, in one image (up to 4 slides, two a row, left to right and top to bottom). Use it after you created a deck and after you corrected it, to find what only the eye finds: text that is cut off or overlaps, lines across text, empty areas, crowded slides. Pass the file name and the slides, e.g. "1-4"; call it again for the next slides.',
+    de: 'Zeigt die Folien einer in diesem Chat erstellten Präsentation so, wie der Benutzer sie sehen wird, als ein Bild (bis zu 4 Folien, zwei je Reihe, von links nach rechts und von oben nach unten). Nach dem Erstellen und nach einer Korrektur verwenden, um zu finden, was nur das Auge findet: abgeschnittener oder überlappender Text, Linien über Text, leere Flächen, überladene Folien. Den Dateinamen und die Folien übergeben, z. B. "1-4"; für die nächsten Folien erneut aufrufen.'
+  },
+  requiresImageInput: true,
+  // Offered only while an integration that converts Office files is switched on.
+  requiresPdfConversion: true,
+  parameters: {
+    type: 'object',
+    properties: {
+      filename: {
+        type: 'string',
+        description:
+          'The presentation: its file name as created (e.g. "strategy-2027.pptx") or its id.'
+      },
+      slides: {
+        type: 'string',
+        description: 'The slides, at most 4: "1-4", "5,7" or "3" (default "1-4").'
+      }
+    },
+    required: ['filename']
+  }
+};
+
 export const VIEW_PDF_PAGES_TOOL = {
   id: 'view_pdf_pages',
   // Renders pages of a file the user uploaded; changes nothing (`utils/toolApproval`).
