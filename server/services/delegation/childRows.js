@@ -43,11 +43,12 @@ export function startedChildOf(runId, info) {
 export function endedChildOf(runId, info) {
   const started = startedChildOf(runId, info);
   if (!started) return null;
-  const outcome = childOutcomeOf(started.runId) || { state: 'failed' };
+  const outcome = childOutcomeOf(started.runId) || { state: 'failed', reason: 'error' };
   return {
     runId: started.runId,
     title: started.title,
     state: outcome.state,
+    ...(outcome.reason ? { reason: outcome.reason } : {}),
     ...(outcome.report ? { report: { ...outcome.report } } : {}),
     ...(Number.isInteger(outcome.openQuestions) ? { openQuestions: outcome.openQuestions } : {}),
     ...(outcome.tokens ? { tokens: { ...outcome.tokens } } : {}),

@@ -1808,7 +1808,7 @@ export class ChatRepository {
    * lists. Only a sub-agent chat takes it.
    *
    * @param {string} chatId - The sub-agent chat.
-   * @param {Object} delegate - `{ runId, parentRunId, state, startedAt, endedAt?, reportId?, reportName?, openQuestions?, background? }`
+   * @param {Object} delegate - `{ runId, parentRunId, state, reason?, startedAt, endedAt?, reportId?, reportName?, openQuestions?, background? }`
    * @returns {Promise<Object|null>} The chat, or null when it is not a sub-agent chat.
    */
   async recordDelegate(chatId, delegate = {}) {
@@ -1820,6 +1820,9 @@ export class ChatRepository {
         runId: String(delegate.runId || ''),
         parentRunId: String(delegate.parentRunId || ''),
         state: String(delegate.state || 'running'),
+        ...(typeof delegate.reason === 'string' && delegate.reason
+          ? { reason: delegate.reason.slice(0, 50) }
+          : {}),
         startedAt: delegate.startedAt || existing.delegate?.startedAt || null,
         endedAt: delegate.endedAt || null,
         reportId: delegate.reportId || null,

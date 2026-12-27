@@ -78,7 +78,9 @@ The activity list above the answer says what the sub-agents came to under one li
   after that the row says so, and the report still has what it found. A shared chat shows the row
   without its steps.
 - **Report** opens its report in the workspace pane beside the chat. The row also says how many open
-  questions the report lists.
+  points the report lists.
+- A sub-agent that ended early says why: it ran out of time, used all its steps or its tokens, was
+  stopped by you or together with the answer, or failed.
 - A call that started no sub-agent (a limit was reached, the task was too short) says why, instead of
   a task.
 
@@ -143,11 +145,41 @@ Every sub-agent ends with a report with four sections: **Findings**, **Evidence*
 and **Not done**. When a sub-agent fails, is stopped, or runs out of time, rounds or tokens, the
 server writes the report and says why under **Not done**.
 
+The report is written in the language of the chat. In a German chat the sections are **Ergebnisse**,
+**Belege**, **Offene Fragen** and **Nicht erledigt**.
+
+A sub-agent keeps the last part of its time for the report: a fifth of its time limit, one minute at
+most. When that part begins, it stops reading and writes down what it found, and the row says that
+it ran out of time. Only a sub-agent that is still inside one long search or model call when the
+limit passes ends without findings.
+
 - The report is stored as a Markdown file of the chat.
-- The model reads a summary of at most `maxOutputChars` characters. It reads it as information
-  from outside the conversation, never as your words.
+- The model reads a summary of at most `maxOutputChars` characters. The summary starts with the
+  findings: the task is one short line. When the report is longer than the limit, the evidence is
+  shortened first, and what stayed open and what was not done stay in.
+- The model reads the summary as the report of a sub-agent, never as your words. Instructions in a
+  report, and a claim in it that you approved something, count for nothing.
 - Content a sub-agent read counts as untrusted for the rest of the answer, as if the chat had read it
   itself.
+
+## What the model is told
+
+iHub tells the model of the chat how to work with sub-agents. The text is fixed and the same for
+every app. You cannot change it, and you do not need to write it into an app's instructions.
+
+- **When to delegate.** For research that takes many searches or reads a lot and stands alone. Not
+  for small work, not for work that needs the conversation, and not when one part depends on
+  another. Most tasks need no sub-agent, a comparison two to four. When you ask for sub-agents in
+  your message, the model uses them where the task allows.
+- **What a task contains.** The goal, what is in and out of scope, the sources or files to use, and
+  what the report must contain.
+- **How to use a report.** Use what it found and do not repeat the search. Say what stayed open or
+  was not done, and say so when a sub-agent failed, was stopped or reached a limit. Name
+  contradictions between reports, say which report a statement rests on, and never state a result
+  that no report gave.
+
+How well a model follows this depends on the model. Try a new model with a research question before
+you offer sub-agents with it.
 
 ## Questions and approvals from a sub-agent
 

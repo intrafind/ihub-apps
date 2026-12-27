@@ -97,6 +97,20 @@ export const TOOL_ROW_KINDS = Object.freeze([...ACTIVITY_KINDS, 'delegate']);
 export const CHILD_RUN_STATES = Object.freeze(['running']);
 
 /**
+ * Why a sub-agent ended without finishing (`child.reason` of a `delegate`
+ * call's `tool/completed`): the text its row shows. A finished sub-agent has
+ * none.
+ */
+export const CHILD_END_REASONS = Object.freeze([
+  'time',
+  'rounds',
+  'tokens',
+  'stopped_by_user',
+  'stopped_with_answer',
+  'error'
+]);
+
+/**
  * How a sub-agent ended, as `tool/completed.child.state` says it: the end
  * states of its report (`server/services/delegation/report.js`), `refused`
  * for a call that started no sub-agent (a limit, a rejected task), and

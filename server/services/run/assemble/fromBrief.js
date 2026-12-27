@@ -41,6 +41,7 @@ import { installedIntegrationById } from '../../integrations/installedRefs.js';
 import { createEnvelope } from '../events/envelope.js';
 import { frameData } from './dataFrame.js';
 import { isStepApp } from './fromStep.js';
+import { reportLanguageNote } from '../../delegation/reportHeadings.js';
 
 /** Tools a child is never given, read-only or not. */
 export const CHILD_DENIED_TOOL_IDS = Object.freeze(['delegate']);
@@ -207,7 +208,10 @@ export async function assembleFromBrief({
     language,
     user: parent.principal,
     chatId,
-    systemPromptOverride: SUB_AGENT_SYSTEM_PROMPT,
+    // The report is written with the headings of the chat's language.
+    systemPromptOverride: [SUB_AGENT_SYSTEM_PROMPT, reportLanguageNote(language)]
+      .filter(Boolean)
+      .join('\n'),
     ...(typeof websearchEnabled === 'boolean' ? { websearchEnabled } : {})
   });
   if (!prepared.success) return { ok: false, error: prepared.error };

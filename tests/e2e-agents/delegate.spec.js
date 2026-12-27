@@ -70,7 +70,7 @@ test.describe('The sub-agents of an answer', () => {
       const rows = group.getByTestId('subagent-row');
       await expect(rows).toHaveCount(2);
       await expect(rows.first()).toHaveAttribute('data-state', 'done');
-      await expect(rows.first()).toContainText('1 open question');
+      await expect(rows.first()).toContainText('Report lists 1 open point');
 
       const axe = await new AxeBuilder({ page })
         .include('[data-testid="subagent-group"]')

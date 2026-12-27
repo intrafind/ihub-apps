@@ -431,6 +431,7 @@ function childOf(child) {
     runId: child.runId,
     title: textOrNull(child.title) || '',
     state: textOrNull(child.state) || 'running',
+    ...(textOrNull(child.reason) ? { reason: textOrNull(child.reason) } : {}),
     ...(report ? { report } : {}),
     ...(Number.isInteger(child.openQuestions) ? { openQuestions: child.openQuestions } : {}),
     ...(refusal ? { refusal } : {}),

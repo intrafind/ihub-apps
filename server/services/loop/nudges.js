@@ -45,6 +45,12 @@ export const ROUND_CAP_NUDGE =
   'some details are missing, state them briefly but still deliver the best complete ' +
   'answer you can.';
 
+export const TIME_WRAP_UP_NUDGE =
+  '[system] Your time for this task is almost used up. Do NOT call any more tools. ' +
+  'Using everything you have gathered so far, produce your COMPLETE final response ' +
+  'now, in full, exactly as instructed. Say clearly which parts of the task you did ' +
+  'not get to.';
+
 /**
  * The context is nearly full (#3819): the earlier results are condensed into
  * notes, searching and reading pages are withdrawn, and the room that is left

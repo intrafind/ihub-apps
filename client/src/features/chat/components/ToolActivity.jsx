@@ -277,7 +277,10 @@ function settledSubAgents(items, loading) {
   const settled = items.map(item => {
     if (item.kind !== 'delegate' || item.child?.state !== 'running') return item;
     changed = true;
-    return { ...item, child: { ...item.child, state: 'stopped', waiting: false } };
+    return {
+      ...item,
+      child: { ...item.child, state: 'stopped', reason: 'stopped_with_answer', waiting: false }
+    };
   });
   return changed ? settled : items;
 }

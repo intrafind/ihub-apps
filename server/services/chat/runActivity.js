@@ -510,6 +510,7 @@ function boundChild(child) {
     runId: text(child.runId, MAX_LABEL_CHARS),
     title: text(child.title, MAX_LABEL_CHARS),
     state: text(child.state, 50),
+    reason: text(child.reason, 50),
     report,
     openQuestions: integer(child.openQuestions),
     refusal,

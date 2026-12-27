@@ -105,7 +105,7 @@ function answerRun({ finished = false } = {}) {
   ];
   if (finished) {
     events.push(
-      completed(7, 'c2', 'Compare the hotel limits', { state: 'time' }),
+      completed(7, 'c2', 'Compare the hotel limits', { state: 'time', reason: 'time' }),
       env(8, 'run/ended', { status: 'completed' })
     );
   }
@@ -173,6 +173,19 @@ describe('the sub-agent rows', () => {
     // The refused call says why, by its code, with the server's title as fallback.
     expect(within(rows[2]).getByText('The task was too short.')).toBeInTheDocument();
     expect(within(rows[0]).getByText('chat.subAgent.openQuestions|2')).toBeInTheDocument();
+  });
+
+  it("says why a sub-agent ended early, in the server's word", () => {
+    renderRows({ finished: true });
+    // A finished answer folds its activity: open it.
+    fireEvent.click(screen.getAllByRole('button')[0]);
+    const rows = screen.getAllByTestId('subagent-row');
+    expect(rows[1].getAttribute('data-state')).toBe('stopped');
+    expect(within(rows[1]).getByTestId('subagent-reason')).toHaveTextContent(
+      'chat.subAgent.reason.time'
+    );
+    // A finished one has no reason.
+    expect(within(rows[0]).queryByTestId('subagent-reason')).toBeNull();
   });
 
   it('opens the report in the workspace pane', () => {

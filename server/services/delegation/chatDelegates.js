@@ -57,6 +57,7 @@ export function delegateItemOf(hidden) {
     title: textOrNull(hidden.title) || '',
     // A chat created before its first record (or by an older server) is running.
     state: textOrNull(delegate.state) || 'running',
+    reason: textOrNull(delegate.reason),
     startedAt: textOrNull(delegate.startedAt) || textOrNull(hidden.createdAt),
     endedAt: textOrNull(delegate.endedAt),
     report: reportId

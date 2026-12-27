@@ -586,7 +586,12 @@ test('a delegate call not run because the hold cannot be read ends its sub-agent
   const childRunId = childRunIdOf(runId, 'call_1');
   assert.deepEqual(toolCall.data.child, { runId: childRunId, title: task, state: 'running' });
   assert.equal(toolResult.data.error?.code, 'NOT_RUN');
-  assert.deepEqual(toolResult.data.child, { runId: childRunId, title: task, state: 'failed' });
+  assert.deepEqual(toolResult.data.child, {
+    runId: childRunId,
+    title: task,
+    state: 'failed',
+    reason: 'error'
+  });
 });
 
 test('a child run that ends after its parent holder was taken over still sets its summary', async t => {

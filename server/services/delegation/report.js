@@ -12,7 +12,8 @@
  * it called as the evidence, and the reason it ended under "Not done".
  *
  * The full report is stored as an artifact of the parent chat. The parent's
- * model reads a summary cut at `subAgents.maxOutputChars`, framed as data of
+ * model reads a summary of at most `subAgents.maxOutputChars` characters that
+ * starts with the findings ({@link summaryOf}), framed as data of
  * origin `child_report` (`assemble/dataFrame.js`): a report is never a
  * message of the person, and a steer marker or "ignore previous instructions"
  * in it stays data.
@@ -22,14 +23,17 @@
 
 import { createEnvelope } from '../run/events/envelope.js';
 import { frameData } from '../run/assemble/dataFrame.js';
+import {
+  REPORT_SECTIONS,
+  TASK_LABEL_PATTERN,
+  headingPatternOf,
+  reportWordsOf
+} from './reportHeadings.js';
 
-/** The sections of a report, in order. */
-export const REPORT_SECTIONS = Object.freeze([
-  'Findings',
-  'Evidence',
-  'Open questions',
-  'Not done'
-]);
+export { REPORT_SECTIONS };
+
+/** A section's heading line, in any language of a report. */
+const headingOf = section => new RegExp(`^##\\s+(${headingPatternOf(section)})\\s*$`, 'mi');
 
 /** How a sub-agent ended. */
 export const CHILD_END_STATES = Object.freeze([
@@ -44,15 +48,6 @@ export const CHILD_END_STATES = Object.freeze([
 /** Characters of the summary when no `maxOutputChars` is set. */
 export const DEFAULT_SUMMARY_CHARS = 4000;
 
-/** What "Not done" says for an end state other than `completed`. */
-const NOT_DONE = Object.freeze({
-  rounds: 'The sub-agent used all the tool rounds it may take and stopped before it finished.',
-  tokens: 'The sub-agent used all the tokens it may use and stopped before it finished.',
-  time: 'The sub-agent ran out of time and stopped before it finished.',
-  stopped: 'The sub-agent was stopped before it finished.',
-  failed: 'The sub-agent failed before it finished.'
-});
-
 /**
  * The items under a report's "Open questions": its list items, or 1 for a
  * section of plain text that is not "None…". 0 when the section is empty or
@@ -63,9 +58,12 @@ const NOT_DONE = Object.freeze({
  */
 export function openQuestionsOf(text) {
   if (typeof text !== 'string') return 0;
-  const match = /^##\s+Open questions\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(text);
+  const match = new RegExp(
+    `^##\\s+${headingPatternOf('Open questions')}\\s*$([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`,
+    'im'
+  ).exec(text);
   const body = match ? match[1].trim() : '';
-  if (!body || /^none\b/i.test(body)) return 0;
+  if (!body || /^(?:none|keine)\b/i.test(body)) return 0;
   const items = body.split('\n').filter(line => /^\s*(?:[-*+]|\d+[.)])\s+\S/.test(line));
   return items.length || 1;
 }
@@ -73,7 +71,7 @@ export function openQuestionsOf(text) {
 /** Whether the text holds every section as a level-2 heading. */
 export function hasAllSections(text) {
   if (typeof text !== 'string') return false;
-  return REPORT_SECTIONS.every(section => new RegExp(`^##\\s+${section}\\s*$`, 'mi').test(text));
+  return REPORT_SECTIONS.every(section => headingOf(section).test(text));
 }
 
 /**
@@ -86,22 +84,42 @@ export function endStateOf(outcome) {
   if (!outcome) return 'failed';
   if (outcome.aborted) return 'stopped';
   if (outcome.status === 'ok') {
-    if (outcome.budgetReason === 'rounds' || outcome.budgetReason === 'tokens') {
-      return outcome.budgetReason;
-    }
+    // `time`: the loop forced the last answer before the time limit cut the run off.
+    if (['rounds', 'tokens', 'time'].includes(outcome.budgetReason)) return outcome.budgetReason;
     return 'completed';
   }
   if (outcome.error?.providerCode === 'WALL_CLOCK') return 'time';
   return 'failed';
 }
 
+/**
+ * Why a sub-agent ended without finishing, for its row in the chat
+ * (`CHILD_END_REASONS`, shared/runEvents.js), or null for one that finished.
+ * A stop names who stopped it: the person, for this sub-agent alone
+ * (`stopCode` of its own Stop), or the stop of the answer it belongs to.
+ *
+ * @param {Object} outcome - the child host's result
+ * @param {string} [userStopCode] - the stop code of a Stop of this sub-agent alone
+ * @returns {string|null}
+ */
+export function endReasonOf(outcome, userStopCode) {
+  const state = endStateOf(outcome);
+  if (state === 'completed') return null;
+  if (state === 'stopped') {
+    return userStopCode && outcome?.stopCode === userStopCode
+      ? 'stopped_by_user'
+      : 'stopped_with_answer';
+  }
+  return state === 'failed' ? 'error' : state;
+}
+
 /** The evidence the server can name: the tools the child called. */
-function evidenceOf(toolCalls) {
+function evidenceOf(toolCalls, words) {
   const lines = (Array.isArray(toolCalls) ? toolCalls : [])
     .map(call => call?.toolName)
     .filter(Boolean)
-    .map(name => `- Called \`${String(name).slice(0, 100)}\``);
-  return lines.length > 0 ? lines.join('\n') : 'No tool was called.';
+    .map(name => `- ${words.called} \`${String(name).slice(0, 100)}\``);
+  return lines.length > 0 ? lines.join('\n') : words.noTool;
 }
 
 /**
@@ -110,14 +128,17 @@ function evidenceOf(toolCalls) {
  * @param {Object} params
  * @param {string} params.task - the brief's task
  * @param {Object} params.outcome - the child host's result
+ * @param {string} [params.language] - the language of the chat; what the server
+ *   writes into the report is in it (`reportHeadings.js`)
  * @returns {{state: string, text: string}}
  */
-export function buildReport({ task, outcome }) {
+export function buildReport({ task, outcome, language }) {
+  const words = reportWordsOf(language);
   const state = endStateOf(outcome);
   const answer =
     typeof outcome?.finalMessage?.content === 'string' ? outcome.finalMessage.content.trim() : '';
-  const notDone = NOT_DONE[state];
-  const title = `# Sub-agent report\n\n**Task:** ${String(task).trim()}`;
+  const notDone = words.notDone[state];
+  const title = `# ${words.title}\n\n**${words.task}:** ${String(task).trim()}`;
   if (state === 'completed' && hasAllSections(answer)) {
     return { state, text: `${title}\n\n${answer}\n` };
   }
@@ -125,34 +146,128 @@ export function buildReport({ task, outcome }) {
     // The sub-agent wrote a report and then hit a limit: say so under "Not done".
     return {
       state,
-      text: `${title}\n\n${answer.replace(/^##\s+Not done\s*$/im, `## Not done\n\n${notDone}\n`)}\n`
+      text: `${title}\n\n${answer.replace(headingOf('Not done'), heading => `${heading.trimEnd()}\n\n${notDone}\n`)}\n`
     };
   }
   const sections = {
-    Findings: answer || 'The sub-agent gave no answer.',
-    Evidence: evidenceOf(outcome?.toolCalls),
-    'Open questions': 'None stated.',
-    'Not done': notDone || 'Nothing.'
+    Findings: answer || words.noAnswer,
+    Evidence: evidenceOf(outcome?.toolCalls, words),
+    'Open questions': words.noneStated,
+    'Not done': notDone || words.nothing
   };
-  const body = REPORT_SECTIONS.map(section => `## ${section}\n\n${sections[section]}`).join('\n\n');
+  const body = REPORT_SECTIONS.map(
+    section => `## ${words.sections[section]}\n\n${sections[section]}`
+  ).join('\n\n');
   return { state, text: `${title}\n\n${body}\n` };
 }
 
+/** Characters of the task line in the summary the parent reads. */
+export const SUMMARY_TASK_CHARS = 200;
+
+/** The share of the summary each of "Open questions" and "Not done" may take when it is cut. */
+const SUMMARY_TAIL_SHARE = 0.15;
+
+/** What stands in for a section the summary has no room for. */
+const SECTION_LEFT_OUT = '(Left out here. It is in the full report.)';
+
+/** Text cut to `limit` characters, at a line break where there is one close by. */
+function cutText(text, limit) {
+  if (limit <= 0) return '';
+  if (text.length <= limit) return text;
+  const head = text.slice(0, limit);
+  const lineBreak = head.lastIndexOf('\n');
+  return (lineBreak > limit * 0.8 ? head.slice(0, lineBreak) : head).trimEnd();
+}
+
 /**
- * The report cut to `maxChars`, at a line break where there is one close by.
+ * A report as its parts: the text before the first section, the body of each
+ * section and the heading it was written with. Null when it does not hold the four sections in order.
+ */
+function partsOf(text) {
+  if (!hasAllSections(text)) return null;
+  const headings = REPORT_SECTIONS.map(section => {
+    const match = headingOf(section).exec(text);
+    return { section, label: match[1], at: match.index, end: match.index + match[0].length };
+  });
+  if (headings.some((heading, i) => i > 0 && heading.at < headings[i - 1].at)) return null;
+  const bodies = {};
+  const labels = {};
+  headings.forEach((heading, i) => {
+    const until = i + 1 < headings.length ? headings[i + 1].at : text.length;
+    bodies[heading.section] = text.slice(heading.end, until).trim();
+    labels[heading.section] = heading.label;
+  });
+  return { before: text.slice(0, headings[0].at).trim(), bodies, labels };
+}
+
+/** The text before the sections with the task shortened to one line. */
+function shortTaskOf(before) {
+  const match = new RegExp(`\\*\\*(${TASK_LABEL_PATTERN}):\\*\\*\\s*([\\s\\S]*)$`).exec(before);
+  if (!match) return cutText(before, SUMMARY_TASK_CHARS);
+  const task = match[2].replace(/\s+/g, ' ').trim();
+  const short =
+    task.length > SUMMARY_TASK_CHARS ? `${task.slice(0, SUMMARY_TASK_CHARS).trimEnd()}…` : task;
+  return `${before.slice(0, match.index)}**${match[1]}:** ${short}`.trim();
+}
+
+/**
+ * The summary of a report, at most `maxChars` characters (#4659).
+ *
+ * The parent's model wrote the task itself, so the summary carries it as one
+ * shortened line and spends its room on what the sub-agent found. When the
+ * report is longer than the limit, the sections are cut by what the parent
+ * needs most: "Not done" and "Open questions" keep a bounded share, because a
+ * failure or an open point must reach the answer; "Findings" gets the rest;
+ * "Evidence" gets what is left and is the first to go. A text without the
+ * four sections is cut from its head.
  *
  * @param {string} text
  * @param {number} [maxChars]
- * @returns {{summary: string, cut: boolean}}
+ * @returns {{summary: string, cut: boolean}} `cut`: the summary lacks part of
+ *   what the sub-agent wrote (the shortened task line alone does not count)
  */
 export function summaryOf(text, maxChars = DEFAULT_SUMMARY_CHARS) {
   const limit =
     Number.isFinite(maxChars) && maxChars > 0 ? Math.floor(maxChars) : DEFAULT_SUMMARY_CHARS;
   const value = String(text ?? '');
-  if (value.length <= limit) return { summary: value, cut: false };
-  const head = value.slice(0, limit);
-  const lineBreak = head.lastIndexOf('\n');
-  return { summary: lineBreak > limit * 0.8 ? head.slice(0, lineBreak) : head, cut: true };
+  const parts = partsOf(value);
+  if (!parts) {
+    if (value.length <= limit) return { summary: value, cut: false };
+    return { summary: cutText(value, limit), cut: true };
+  }
+  const before = shortTaskOf(parts.before);
+  const render = bodies =>
+    [before, ...REPORT_SECTIONS.map(section => `## ${parts.labels[section]}\n\n${bodies[section]}`)]
+      .filter(Boolean)
+      .join('\n\n');
+  const complete = render(parts.bodies);
+  if (complete.length <= limit) return { summary: complete, cut: false };
+
+  const frame = render(Object.fromEntries(REPORT_SECTIONS.map(section => [section, '']))).length;
+  let room = limit - frame;
+  // No room for the frame of four headings: the findings alone.
+  if (room <= 0) {
+    return {
+      summary: cutText(`## ${parts.labels.Findings}\n\n${parts.bodies.Findings}`, limit),
+      cut: true
+    };
+  }
+  const bodies = {};
+  const take = (section, most) => {
+    const body = parts.bodies[section];
+    const kept = cutText(body, Math.min(most, room));
+    // A few characters of a section say less than that it was left out.
+    const whole = kept.length === body.length || kept.length >= SECTION_LEFT_OUT.length;
+    bodies[section] = whole ? kept : room >= SECTION_LEFT_OUT.length ? SECTION_LEFT_OUT : '';
+    room -= bodies[section].length;
+  };
+  const tailShare = Math.floor((limit - frame) * SUMMARY_TAIL_SHARE);
+  take('Not done', tailShare);
+  take('Open questions', tailShare);
+  // The findings leave room to say that the evidence was left out.
+  take('Findings', room - (parts.bodies.Evidence ? SECTION_LEFT_OUT.length : 0));
+  take('Evidence', room);
+  return { summary: cutText(render(bodies), limit), cut: true };
 }
 
 /**

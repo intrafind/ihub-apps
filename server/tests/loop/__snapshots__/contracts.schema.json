@@ -1540,6 +1540,17 @@
                       "background"
                     ]
                   },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "time",
+                      "rounds",
+                      "tokens",
+                      "stopped_by_user",
+                      "stopped_with_answer",
+                      "error"
+                    ]
+                  },
                   "report": {
                     "type": "object",
                     "properties": {
@@ -2466,7 +2477,7 @@
               },
               "reason": {
                 "type": "string",
-                "enum": ["tokens", "rounds", "tools_dead", "questions"]
+                "enum": ["tokens", "rounds", "tools_dead", "questions", "time"]
               },
               "runUsage": {
                 "type": "object",
@@ -4364,6 +4375,11 @@
                 "maximum": 9007199254740991
               },
               "maxWallClockMs": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "wrapUpAfterMs": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 9007199254740991
@@ -7122,6 +7138,17 @@
                       "failed",
                       "refused",
                       "background"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "time",
+                      "rounds",
+                      "tokens",
+                      "stopped_by_user",
+                      "stopped_with_answer",
+                      "error"
                     ]
                   },
                   "report": {
