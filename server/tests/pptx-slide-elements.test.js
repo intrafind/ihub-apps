@@ -410,7 +410,14 @@ describe('a kicker the layout has no placeholder for', () => {
     const xml = await zip.file(layout.path).async('string');
     const placeholder = '<p:ph idx="1"/></p:nvPr></p:nvSpPr>';
     assert.ok(xml.includes(`${placeholder}<p:spPr></p:spPr>`));
-    zip.file(layout.path, xml.replace(`${placeholder}<p:spPr></p:spPr>`, placeholder + short));
+    // A line the template draws under the title: the kicker cannot go above the title then.
+    const line = `<p:sp><p:nvSpPr><p:cNvPr id="90" name="Line"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y - 20000}"/><a:ext cx="${cx}" cy="9525"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp>`;
+    zip.file(
+      layout.path,
+      xml
+        .replace(`${placeholder}<p:spPr></p:spPr>`, placeholder + short)
+        .replace('</p:spTree>', `${line}</p:spTree>`)
+    );
     const { slideXml, warnings } = await render(
       [{ title: 'Intro' }, { title: 'A', slots: { kicker: 'Schwerpunkt 01' }, text: '- a' }],
       await zip.generateAsync({ type: 'nodebuffer' })
@@ -591,7 +598,7 @@ describe('cards', () => {
 
   it('report text that does not fit, with about how much does', async () => {
     // Three long cards stacked in a column: each gets a third of its height.
-    const long = 'A sentence that goes on. '.repeat(40);
+    const long = 'A sentence that goes on. '.repeat(60);
     const { warnings } = await render([
       {
         layout: 'two-column',

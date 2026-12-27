@@ -239,8 +239,10 @@ function fillOf(holder, palette, images) {
 
 // --- Geometry --------------------------------------------------------------
 
-function xfrmOf(holder) {
-  const xfrm = child(holder, 'a', 'xfrm');
+const xfrmOf = holder => frameOf(child(holder, 'a', 'xfrm'));
+
+/** The rectangle of an `xfrm` element. */
+function frameOf(xfrm) {
   const off = child(xfrm, 'a', 'off');
   const ext = child(xfrm, 'a', 'ext');
   if (!off || !ext) return null;
@@ -526,9 +528,39 @@ export async function readTemplateLook(zip, count, colors) {
       slides.push(null);
       continue;
     }
-    slides.push(once(`look:${layoutPart}`, () => lookOf({ slide, layout, master, size, colors })));
+    const look = once(`look:${layoutPart}`, () => lookOf({ layout, master, size, colors }));
+    slides.push({ ...look, header: headerOf(slide.doc, size) });
   }
   return { size, slides };
+}
+
+/**
+ * Where the header of a slide is, when the PowerPoint builder placed it: the label above the
+ * title, the title, and where the content below them starts. Null for a slide whose title is
+ * where its layout has it.
+ */
+function headerOf(doc, size) {
+  const shapes = shapesOf(doc)
+    .map(shape => ({
+      title: TITLE_TYPES.has(placeholderOf(shape)?.type),
+      small: ['ftr', 'sldNum', 'dt'].includes(placeholderOf(shape)?.type),
+      name: descendant(shape, 'p', 'cNvPr')?.getAttribute('name') || '',
+      rect:
+        xfrmOf(child(shape, 'p', 'spPr') || child(shape, 'p', 'grpSpPr')) ||
+        frameOf(child(shape, 'p', 'xfrm'))
+    }))
+    .filter(shape => shape.rect && !shape.small);
+  const title = shapes.find(shape => shape.title);
+  if (!title) return null;
+  const kicker = shapes.find(shape => shape.name === 'Kicker' && shape.rect.y < title.rect.y);
+  const tops = shapes
+    .filter(shape => shape !== title && shape !== kicker && shape.rect.y > title.rect.y)
+    .map(shape => shape.rect.y);
+  return {
+    title: percent(title.rect, size),
+    kicker: kicker ? percent(kicker.rect, size) : null,
+    top: tops.length ? (Math.min(...tops) / size.cy) * 100 : null
+  };
 }
 
 /** The look of one layout, as the slides on it show it. */
