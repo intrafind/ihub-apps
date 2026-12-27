@@ -53,9 +53,11 @@ This is a preview feature. It is off until you switch it on. It takes PDF files,
   upload fewer pages, or an admin lowers **Resolution of redacted PDF pages** for the app.
 - With **Labels**, the label is written in white inside the black box.
 - Values of form fields and comments are searched like the rest of the page.
-- **Scanned pages** have their text in a picture, so iHub cannot search them yet. This includes a
-  scan with a few words printed on it, such as a fax header or a page number. The review names
-  these pages. People draw boxes over what must be hidden.
+- **Scanned pages** have their text in a picture. This includes a scan with a few words printed on
+  it, such as a fax header or a page number. iHub reads them with text recognition, in English and
+  German, and searches them like other pages. Text recognition can misread letters, so the review
+  names these pages and asks people to check them. People draw boxes over anything that was missed.
+  A page where recognition finds no text, such as a photo, is named too.
 - **Signed PDFs** lose their signature, because any change breaks it. The review says so.
 - PDFs protected by a password are refused. People remove the password and upload the file again.
 
@@ -118,7 +120,9 @@ Open the app in **Admin → Apps**. The **Redaction** card sets:
 - the largest file (`maxFileSizeMB`, 1 to 200, default 50),
 - how long files are kept (`retentionHours`, 1 to 168, default 24),
 - the resolution of a redacted PDF page (`pdfDpi`, 100 to 300, default 150). A higher value gives sharper
-  pages and larger files.
+  pages and larger files,
+- whether scanned pages are read with text recognition (`ocr`, default on). Switched off, scanned
+  pages are not searched, and people draw boxes on them.
 
 A PDF may have at most `maxPages` pages, and a text or Word file at most `maxPages` × 50 lines or
 paragraphs (default 200 pages).
@@ -139,3 +143,8 @@ paragraphs (default 200 pages).
 - Metrics: `ihub.redaction.jobs` and `ihub.redaction.duration`, uploads in `ihub.upload.requests`
   with `upload.kind: redaction`. See [Telemetry](telemetry.md).
 - API: `/api/redaction-jobs`, for signed-in users only. Errors have `REDACTION_*` codes.
+- Text recognition runs on the iHub server with tesseract.js and needs no internet access: the
+  English and German language data ships with iHub. On first use iHub links it into
+  `contents/data/tmp/ocr-languages`, so a read-only root file system works. It takes about two seconds and
+  about 400 MB of memory per scanned page, one page at a time per job. The packages add about
+  70 MB to the installation.
