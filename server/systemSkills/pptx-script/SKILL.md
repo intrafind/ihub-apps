@@ -3,8 +3,8 @@ name: pptx-script
 description: Create PowerPoint presentations (.pptx) by writing a PptxGenJS script that places every text, shape, table, chart and picture freely — for designed decks whose layout the regular slide fields cannot express. Use when the user asks for slides, a deck or a presentation and this skill is enabled. Do not activate only to summarize or answer questions about an uploaded .pptx.
 metadata:
   author: IntraFind
-  version: '0.4'
-allowed-tools: create_pptx_script
+  version: '0.5'
+allowed-tools: create_pptx_script view_slides
 ---
 
 # Presentations from a PptxGenJS script
@@ -157,6 +157,10 @@ Use the user's facts only: never invent numbers, names, dates, certifications or
 - **Fill the slide**: divide the whole `area`. If the tool says that boxes have little text for their room, give them a smaller row and add what proves the point.
 - **Colour sorts, it does not decorate**: one colour per topic, the same through the deck; `green` and `red` say good and bad; equal options look equal. One highlight per slide.
 - Start with `kit.cover`, end with a summary, a decision or the next step.
+
+## Look at your slides
+
+When `view_slides` is offered, look at the deck after the `warnings` are fixed: call it with the file name and `slides: "1-4"`, then `"5-8"` and so on. Correct in the script what you see: text that is cut off or overlaps, a line across text, crowded slides, empty areas. Run the corrected script under the same `filename` and look at the changed slides again. Stop after two rounds of corrections, or as soon as nothing serious is left. If the tool fails, go on without it.
 
 ## After the tool returns
 

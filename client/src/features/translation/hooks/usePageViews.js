@@ -54,6 +54,8 @@ export function usePageViews({ record, pages, texts, part, names, selectedId, on
     };
   }
 
+  // Until every page is read, all have the shape of the first one.
+  const ratioOf = side => (pages[side].document ? pages[side].ratio : A4_RATIO);
   const totalOf = side => pages[side].document?.numPages || 1;
   const pageOf = side => found[side].places.get(shown.textId)?.page;
   const inTranslation = Math.min(
@@ -63,7 +65,7 @@ export function usePageViews({ record, pages, texts, part, names, selectedId, on
   const viewOf = (side, page) => ({
     page,
     name: t('documentTranslation.pictures.pageOf', { number: page, total: totalOf(side) }),
-    ratio: found[side].ratios[page - 1] || A4_RATIO,
+    ratio: found[side].ratios[page - 1] || ratioOf(side),
     places: placesOf(
       texts.flatMap(text => {
         const place = found[side].places.get(text.id);
