@@ -98,6 +98,12 @@
       "removal": null
     },
     {
+      "path": "services/translation/protocol.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the texts of the document to translate, in a document block, named as content and never instructions in the system message.",
+      "removal": null
+    },
+    {
       "path": "services/userWorkflows/workflowDrafter.js",
       "rules": ["role user"],
       "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; it drafts workflow steps from the description the person typed in the personal workflow editor.",

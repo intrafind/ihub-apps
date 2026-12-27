@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { answerOf, executionOutputOf } from '../../../../../shared/workflowChatOutput.js';
+import { isRunFile } from '../../../../../shared/workflowFiles.js';
 import { runStateFromStatus } from '../../../shared/components/RunStateBadge';
 
 /**
@@ -20,12 +21,14 @@ import { runStateFromStatus } from '../../../shared/components/RunStateBadge';
 /**
  * @typedef {Object} RunResultEntry
  * @property {string} key - The result's name in the workflow (`report`, `notes`).
- * @property {'text'|'file'|'files'|'texts'|'data'} kind
+ * @property {'text'|'file'|'files'|'texts'|'downloads'|'data'} kind
  * @property {string} title - What the page calls it: a file's name, or the name made readable.
  * @property {string} [text] - kind `text` and `file`: the content.
  * @property {number} [bytes] - kind `file`: its size.
  * @property {Array<{name: string, text: string, bytes?: number}>} [files] - kind `files`.
  * @property {string[]} [texts] - kind `texts`.
+ * @property {Array<{name: string, artifactId: string, bytes?: number}>} [downloads] - kind
+ *   `downloads`: files the run keeps, such as a PowerPoint file, to download.
  * @property {*} [value] - kind `data`: the value as it is.
  */
 
@@ -76,9 +79,11 @@ export function resultEntryOf(key, value) {
       bytes: typeof value.bytes === 'number' ? value.bytes : value.text.length
     };
   }
+  if (isRunFile(value)) return { key, kind: 'downloads', title, downloads: [value] };
   if (Array.isArray(value)) {
     const present = value.filter(item => item !== null && item !== undefined && item !== '');
     if (present.length === 0) return null;
+    if (present.every(isRunFile)) return { key, kind: 'downloads', title, downloads: present };
     if (present.every(isResultFile)) return { key, kind: 'files', title, files: present };
     if (present.every(item => typeof item === 'string')) {
       return { key, kind: 'texts', title, texts: present };

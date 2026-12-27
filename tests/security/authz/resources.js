@@ -1368,6 +1368,24 @@ export const FIXED_IDS = {
  * its parameter, or exercising it needs an external system.
  */
 export const EXEMPT_ROUTES = {
+  'POST /api/services/documents/translations/:id/_start':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'POST /api/services/documents/translations/:id/_duplicate':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'GET /api/services/documents/translations/:id':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'DELETE /api/services/documents/translations/:id':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'POST /api/services/documents/translations/:id/_cancel':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'GET /api/services/documents/translations/:id/segments':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'PATCH /api/services/documents/translations/:id/segments/:segmentId':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'GET /api/services/documents/translations/:id/preview':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
+  'GET /api/services/documents/translations/:id/result':
+    "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
   'GET /api/guardrails/browser-model/files/:sha256/:fileName':
     "Nobody's data: the files of the published model every browser may load, found only by name and SHA-256; the feature gate, other names and other hashes are refused in server/tests/guardrailBrowserModel.test.js",
   'POST /api/schedules/:taskId/webhooks/:webhookId/_rotate-secret':

@@ -172,6 +172,27 @@ describe('the Action step', () => {
     assert.equal(service.calls.length, 1, 'a no calls nothing');
   });
 
+  it('fails when the person has not signed in to the system', async () => {
+    const run = createActionStep({
+      runService: {
+        runAction: async () => ({
+          status: 'ok',
+          result: {
+            error: 'INTEGRATION_AUTH_REQUIRED',
+            integration: 'mail',
+            reason: 'not_connected',
+            message: 'Connect Outlook Mail to continue'
+          }
+        })
+      }
+    });
+    await assert.rejects(
+      run({ step: ACTION, scope: { input: { topic: 'r' } }, user: USER, executionId: 'e' }),
+      error =>
+        error.code === 'STEP_ACTION_NOT_CONNECTED' && /Connect Outlook Mail/.test(error.message)
+    );
+  });
+
   it('fails on a refused or failed call, or goes on without a result with onError empty', async () => {
     const refused = createActionStep({
       runService: actionService({ fail: { code: ACTION_NOT_AVAILABLE, message: 'gone' } })

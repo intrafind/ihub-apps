@@ -73,7 +73,8 @@ optionally the original. Scopes:
   **Generated**, **Uploaded** (what the user and the add-ins put into the chat, including e-mails,
   meetings and pages) and **Sources**. Each uploaded file shows its type, size, pages and storage
   state (original saved, original removed, text only); a click opens its detail: a preview of the
-  text the assistant reads, **Download original** in the header, and **Download text** and **Delete
+  text the assistant reads (or the pages of a Word file or presentation, with a
+  [PDF conversion service](pdf-preview.md)), **Download original** in the header, and **Download text** and **Delete
   file** in its ⋯ menu. A file card above a message opens the file's detail directly; its back
   link leads to the list. While a mail is being written in the Outlook task pane, **Attach to
   email** attaches the file to it (in ⋯ elsewhere). Text selected in an uploaded file can be quoted

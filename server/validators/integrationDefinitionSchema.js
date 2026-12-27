@@ -1081,6 +1081,7 @@ export const integrationDefinitionSchema = z
     const actionNames = checkActions(def, addIssue);
     checkWebSearchContract(def, actionNames, addIssue);
     checkOcrContract(def, actionNames, addIssue);
+    checkPdfConversionContract(def, actionNames, addIssue);
     checkBuiltInFlags(def, addIssue);
     checkScopes(def, actionNames, addIssue);
     checkActionReferences(def, actionNames, addIssue);
@@ -1206,6 +1207,22 @@ function checkOcrContract(def, actionNames, addIssue) {
     addIssue(['protocol'], 'an ocr definition cannot use the mcp or a2a protocol');
   } else if (def.type === 'ocr' && !actionNames.has('recognize')) {
     addIssue(['actions'], 'an ocr definition needs an action named "recognize"');
+  }
+}
+
+/**
+ * The PDF conversion contract: `services/pdfConversion/pdfConversion.js` calls
+ * the action `convert`. As with OCR, MCP and A2A cannot declare it.
+ * @param {object} def - the parsed definition
+ * @param {Set<string>} actionNames
+ * @param {AddIssue} addIssue
+ */
+function checkPdfConversionContract(def, actionNames, addIssue) {
+  if (def.type !== 'pdf-conversion') return;
+  if (['mcp', 'a2a'].includes(def.protocol.type)) {
+    addIssue(['protocol'], 'a pdf-conversion definition cannot use the mcp or a2a protocol');
+  } else if (!actionNames.has('convert')) {
+    addIssue(['actions'], 'a pdf-conversion definition needs an action named "convert"');
   }
 }
 
