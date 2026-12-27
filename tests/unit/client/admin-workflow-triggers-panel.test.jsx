@@ -111,3 +111,17 @@ it('says so when no workflow runs by itself', async () => {
   await settle();
   expect(screen.getByText('No workflow runs by itself yet')).toBeInTheDocument();
 });
+
+it('names the mailbox of a mail trigger, and why it cannot be read', async () => {
+  mockFetch.mockResolvedValue({
+    items: [
+      row({ kind: 'mail', mailbox: 'support@example.com', mailProblem: 'no_access' }),
+      row({ workflowId: 'other', kind: 'mail', mailbox: 'me', mailProblem: null })
+    ]
+  });
+  render(<WorkflowTriggersPanel />);
+  await settle();
+  expect(screen.getByText('support@example.com')).toBeInTheDocument();
+  expect(screen.getByText('Own mailbox')).toBeInTheDocument();
+  expect(screen.getAllByText('No access to the mailbox')).toHaveLength(1);
+});

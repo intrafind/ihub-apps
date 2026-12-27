@@ -213,6 +213,30 @@ export const approveAgentLesson = (agentId, lessonId, text) =>
   );
 
 /**
+ * How long a check of a lesson may take: up to three runs one after the other,
+ * each two answers side by side and then a grade, each call up to two minutes
+ * (3 x 4 min = 12 min), plus some slack.
+ */
+const CHECK_LESSON_TIMEOUT_MS = 15 * 60 * 1000;
+
+/**
+ * Check a proposed lesson against the owner's earlier runs: `{ lesson }`
+ * with `lesson.check`.
+ *
+ * @param {string} agentId
+ * @param {string} lessonId
+ * @returns {Promise<{lesson: Object}>}
+ */
+export const checkAgentLesson = (agentId, lessonId) =>
+  call(() =>
+    apiClient.post(
+      `${agentPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_check`,
+      {},
+      { timeout: CHECK_LESSON_TIMEOUT_MS }
+    )
+  );
+
+/**
  * Reject a lesson.
  *
  * @param {string} agentId
@@ -282,6 +306,73 @@ const providedPath = agentId => `${PROVIDED_PATH}/${encodeURIComponent(agentId)}
  */
 export const fetchProvidedAgents = async () =>
   itemsOf(await call(() => apiClient.get(PROVIDED_PATH)));
+
+/**
+ * A page of every agent of the installation, for administrators: never what an
+ * agent is told or knows.
+ *
+ * @param {{scope?: string, filter?: string, q?: string, limit?: number, cursor?: string,
+ *   lang?: string}} params
+ * @returns {Promise<{items: Array<Object>, nextCursor: string|null, counts: Object}>}
+ */
+export const fetchAllAgents = params =>
+  call(() =>
+    apiClient.get(PROVIDED_PATH, { params: { scope: 'all', ...params, view: 'overview' } })
+  );
+
+/**
+ * Which agents need attention, and how many runs run or wait (administrators).
+ *
+ * @returns {Promise<{items: Object[], nextCursor: null, figures: Object}>}
+ */
+export const fetchAgentHealth = () => call(() => apiClient.get('/admin/agent-health'));
+
+/**
+ * What the agents did in a period (administrators).
+ *
+ * @param {{range?: string, from?: string, to?: string, agent?: string, lang?: string}} params
+ * @returns {Promise<Object>} runs, series, causes, signals, tokens, models and agents
+ */
+export const fetchAgentActivity = params =>
+  call(() => apiClient.get('/admin/agent-activity', { params }));
+
+/**
+ * The model outages of the last days that stopped unattended runs (administrators).
+ *
+ * @param {string} [lang]
+ * @returns {Promise<{items: Object[], nextCursor: null}>}
+ */
+export const fetchModelOutages = lang =>
+  call(() => apiClient.get('/admin/agent-outages', { params: { lang } }));
+
+/**
+ * Start the runs of an outage again that can start safely (administrators).
+ *
+ * @param {string} outageId
+ * @returns {Promise<{started: number, leftOut: Object<string, number>}>}
+ */
+export const restartModelOutage = outageId =>
+  call(() => apiClient.post(`/admin/agent-outages/${encodeURIComponent(outageId)}/_restart`));
+
+/**
+ * One agent for its administration page, a personal one included.
+ *
+ * @param {string} agentId
+ * @param {string} [lang]
+ * @returns {Promise<Object>}
+ */
+export const fetchAgentOverview = (agentId, lang) =>
+  call(() => apiClient.get(`${providedPath(agentId)}/overview`, { params: { lang } }));
+
+/**
+ * Make an agent ask again when nobody is present (administrators).
+ *
+ * @param {string} agentId
+ * @returns {Promise<void>}
+ */
+export const withdrawAgentConsent = async agentId => {
+  await call(() => apiClient.post(`${providedPath(agentId)}/_withdraw-consent`));
+};
 
 /**
  * One provided agent, with `counts` (`people`, `chats`, `tasks`): what a
@@ -392,6 +483,22 @@ export const rejectProvidedAgentLesson = (agentId, lessonId) =>
   );
 
 /**
+ * Check a proposed lesson of a provided agent against the runs of its own identity.
+ *
+ * @param {string} agentId
+ * @param {string} lessonId
+ * @returns {Promise<{lesson: Object}>}
+ */
+export const checkProvidedAgentLesson = (agentId, lessonId) =>
+  call(() =>
+    apiClient.post(
+      `${providedPath(agentId)}/lessons/${encodeURIComponent(lessonId)}/_check`,
+      {},
+      { timeout: CHECK_LESSON_TIMEOUT_MS }
+    )
+  );
+
+/**
  * Delete a provided agent. The chats people had with it stay theirs.
  *
  * @param {string} agentId
@@ -399,6 +506,59 @@ export const rejectProvidedAgentLesson = (agentId, lessonId) =>
  */
 export const deleteProvidedAgent = async agentId => {
   await call(() => apiClient.delete(providedPath(agentId)));
+};
+
+/**
+ * Pause an agent: it starts nothing until it is resumed. An admin pauses every
+ * agent, a publisher the provided ones; only an admin stops its runs.
+ *
+ * @param {string} agentId
+ * @param {{reason: string, stopRunningRuns?: boolean}} body
+ * @returns {Promise<void>}
+ */
+export const pauseAgent = async (agentId, body) => {
+  await call(() => apiClient.post(`${providedPath(agentId)}/_pause`, body));
+};
+
+/**
+ * Resume a paused agent.
+ *
+ * @param {string} agentId
+ * @returns {Promise<void>}
+ */
+export const resumeAgent = async agentId => {
+  await call(() => apiClient.post(`${providedPath(agentId)}/_resume`, {}));
+};
+
+/**
+ * One page of what an agent changed in connected systems, newest first
+ * (`cursor` from the page before). Administrators only.
+ *
+ * @param {string} agentId
+ * @param {{from?: string, to?: string, integration?: string, result?: string, limit?: number, cursor?: string}} [params]
+ * @returns {Promise<{items: Array<Object>, nextCursor: string|null, agent: {id: string, name: string|null, deleted: boolean}}>}
+ */
+export const fetchAgentChanges = (agentId, params) =>
+  call(() => apiClient.get(`${providedPath(agentId)}/changes`, { params }));
+
+/**
+ * The same entries as a CSV file.
+ *
+ * @param {string} agentId
+ * @param {{from?: string, to?: string, integration?: string, result?: string}} [params]
+ * @returns {Promise<{blob: Blob, truncated: boolean}>} `truncated`: there are more than fit.
+ */
+export const exportAgentChanges = async (agentId, params) => {
+  let truncated = false;
+  const blob = await call(async () => {
+    const response = await apiClient.get(`${providedPath(agentId)}/changes/_export`, {
+      params,
+      responseType: 'blob'
+    });
+    truncated = response.headers?.['x-export-truncated'] === 'true';
+    return response;
+  });
+  return { blob, truncated };
 };
 
 /**

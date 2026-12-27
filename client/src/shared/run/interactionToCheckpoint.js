@@ -131,6 +131,7 @@ export function interactionToCheckpoint(interaction) {
     // Free-text questions (ask_user inside a workflow / agent node) state their
     // widget; approval / review checkpoints keep the legacy shape.
     ...(interaction.kind === 'question' && prompt.inputType ? { inputType: prompt.inputType } : {}),
+    ...(prompt.draft !== undefined ? { draft: prompt.draft } : {}),
     ...(prompt.placeholder ? { placeholder: prompt.placeholder } : {}),
     ...(prompt.allowSkip ? { allowSkip: true } : {}),
     ...(prompt.allowOther ? { allowOther: true } : {}),

@@ -22,7 +22,8 @@ export const auditActions = [
   'login',
   'logout',
   // Reading stored content when the admin asked for it to be audited
-  // (project item text, spec 1 §11).
+  // (project item text, spec 1 §11), and an admin's read of another person's chat or
+  // run (`services/run/adminReadAudit.js`).
   'read',
   // Changing who may reach something: project members.
   'share',

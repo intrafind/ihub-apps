@@ -11,16 +11,20 @@ import useMediaQuery from '../../../shared/hooks/useMediaQuery';
 import Icon from '../../../shared/components/Icon';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
+import { isInPart, isTableFormat } from '../../../../../shared/documentTranslation/translation.js';
+import { usePageViews } from '../hooks/usePageViews';
 import { usePages } from '../hooks/usePages';
+import { useSheet } from '../hooks/useSheet';
 import { useTextChanges } from '../hooks/useTextChanges';
-import { placesOf } from '../utils/places';
-import { isOpen, nextOpen, openBySlide, previousOpen } from '../utils/texts';
+import { isPagePerPart, partKey, partNamesOf } from '../utils/parts';
+import { isOpen, nextOpen, openByPart, previousOpen } from '../utils/texts';
 import PagePair from './PagePair';
-import SlideStrip from './SlideStrip';
+import PartStrip from './PartStrip';
+import SheetPair from './SheetPair';
 import TextEntry from './TextEntry';
 import AnnouncedError from '../../../shared/components/AnnouncedError';
 
-/** Room for the slides, two pictures and the texts beside each other. */
+/** Room for the parts, two pictures and the texts beside each other. */
 const WIDE_QUERY = '(min-width: 1280px)';
 
 /** The texts of a translation, read again after every change of it. */
@@ -44,11 +48,13 @@ function useTexts({ id, updatedAt }) {
 }
 
 /** The pages of both files, when this installation can make them; else null. */
-function usePagePair({ id, revision }) {
+function usePagePair({ id, format, revision }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
   const { platformConfig } = usePlatformConfig();
-  const isEnabled = platformConfig?.pdfPreview?.enabled === true;
+  // A PDF is its own picture; the others need a service that makes one.
+  const hasPages = format === 'pdf' || platformConfig?.pdfPreview?.enabled === true;
+  const isEnabled = hasPages && !isTableFormat(format);
   const original = usePages({ id, side: 'original', revision: 0, isEnabled });
   const translation = usePages({
     id,
@@ -76,7 +82,7 @@ function FilterButton({ pressed, onClick, children }) {
 }
 
 /**
- * The check of a translation: slide by slide, the places that need a look
+ * The check of a translation: part by part, the places that need a look
  * first, each with its original and what was found.
  */
 function ReviewPanel({ record, texts, onChange }) {
@@ -84,13 +90,16 @@ function ReviewPanel({ record, texts, onChange }) {
   const changes = useTextChanges(record, onChange);
   const pages = usePagePair(record);
   const isWide = useMediaQuery(WIDE_QUERY);
-  const openCounts = useMemo(() => openBySlide(texts), [texts]);
-  const [slide, setSlide] = useState(() => (texts.find(isOpen) || texts[0]).part);
+  const openCounts = useMemo(() => openByPart(texts), [texts]);
+  const [part, setPart] = useState(() => (texts.find(isOpen) || texts[0]).part);
   const [showsAll, setShowsAll] = useState(() => !texts.some(isOpen));
   // Where the focus goes, and what is framed in the pictures.
   const [targetId, setTargetId] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
-  // What was dealt with on this slide stays in the list, so nothing jumps away.
+  const [selectedId, setSelectedId] = useState(() =>
+    // A sheet is larger than the screen: start where something is to do.
+    isTableFormat(record.format) ? (texts.find(isOpen)?.id ?? null) : null
+  );
+  // What was dealt with on this part stays in the list, so nothing jumps away.
   const [handled, setHandled] = useState(() => new Set());
   const repeatsOf = useMemo(() => {
     const counts = new Map();
@@ -98,34 +107,55 @@ function ReviewPanel({ record, texts, onChange }) {
     return counts;
   }, [texts]);
 
-  const onSlide = texts.filter(text => text.part === slide);
-  const shown = onSlide.filter(
+  const hasTables = isTableFormat(record.format);
+  const sheet = useSheet({ id: record.id, part, isEnabled: hasTables });
+  const isPictured = Boolean(pages) || hasTables;
+  const inPart = texts.filter(text => isInPart(text, part));
+  const shown = inPart.filter(
     text => showsAll || isOpen(text) || handled.has(text.id) || text.id in changes.drafts
   );
 
-  const goToSlide = number => {
-    setSlide(number);
+  const openPart = number => {
+    setPart(number);
     setTargetId(null);
     setHandled(new Set());
   };
+  const names = useMemo(() => partNamesOf(record, texts, t), [record, texts, t]);
+  const pageViews = usePageViews({
+    record,
+    pages,
+    texts,
+    part,
+    names,
+    selectedId,
+    onTurn: openPart
+  });
+  const select = text => {
+    setSelectedId(text.id);
+    pageViews.showText(text);
+  };
+  const goToPart = number => {
+    openPart(number);
+    pageViews.showText(texts.find(text => text.part === number));
+  };
   const goToPlace = place => {
     if (!place) return;
-    if (place.part !== slide) goToSlide(place.part);
+    if (!isInPart(place, part)) goToPart(place.part);
     setTargetId(place.id);
-    setSelectedId(place.id);
+    select(place);
   };
   const goToText = text => {
     if (!isOpen(text)) setShowsAll(true);
     goToPlace(text);
   };
-  // Without a place yet, the first one of this slide or a later one.
-  const startId = targetId ?? texts.findLast(text => text.part < slide)?.id;
+  // Without a place yet, the first one of this part or a later one.
+  const startId = targetId ?? texts.findLast(text => text.part < part)?.id;
   const goToNext = () => goToPlace(nextOpen(texts, startId));
   const moveWithKeys = event => {
     if (!event.altKey || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
     event.preventDefault();
     if (event.key === 'ArrowDown') goToNext();
-    else goToPlace(previousOpen(texts, targetId ?? onSlide[0]?.id));
+    else goToPlace(previousOpen(texts, targetId ?? inPart[0]?.id));
   };
   useEffect(() => {
     document.addEventListener('keydown', moveWithKeys);
@@ -139,26 +169,40 @@ function ReviewPanel({ record, texts, onChange }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-      <SlideStrip
-        slides={record.parts}
-        slide={slide}
+      <PartStrip
+        format={record.format}
+        names={names}
+        part={part}
         openCounts={openCounts}
-        pages={pages?.translation}
-        onSlide={goToSlide}
+        // Only a slide is one page that can stand for it.
+        pages={isPagePerPart(record.format) ? pages?.translation : null}
+        onPart={goToPart}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col xl:flex-row">
         {pages && (
           <PagePair
+            format={record.format}
             pages={pages}
-            slide={slide}
-            places={placesOf(onSlide, selectedId)}
+            views={pageViews.views}
+            pager={pageViews.pager}
+            onPlace={goToText}
+            isNarrow={!isWide}
+          />
+        )}
+        {hasTables && (
+          <SheetPair
+            format={record.format}
+            record={record}
+            source={sheet}
+            texts={texts}
+            selectedId={selectedId}
             onPlace={goToText}
             isNarrow={!isWide}
           />
         )}
         <div
           className={
-            pages
+            isPictured
               ? 'min-h-0 min-w-0 flex-1 overflow-y-auto border-t border-line xl:w-80 xl:flex-none xl:border-s xl:border-t-0 2xl:w-96'
               : 'min-w-0 flex-1 overflow-y-auto'
           }
@@ -170,10 +214,10 @@ function ReviewPanel({ record, texts, onChange }) {
               className="flex shrink-0 divide-x divide-line-control overflow-hidden rounded-control border border-line-control"
             >
               <FilterButton pressed={!showsAll} onClick={() => setShowsAll(false)}>
-                {t('documentTranslation.review.toCheck', { count: openCounts.get(slide) || 0 })}
+                {t('documentTranslation.review.toCheck', { count: openCounts.get(part) || 0 })}
               </FilterButton>
               <FilterButton pressed={showsAll} onClick={() => setShowsAll(true)}>
-                {t('documentTranslation.review.allTexts', { count: onSlide.length })}
+                {t('documentTranslation.review.allTexts', { count: inPart.length })}
               </FilterButton>
             </div>
             <Button variant="secondary" disabled={openCounts.size === 0} onClick={goToNext}>
@@ -181,20 +225,16 @@ function ReviewPanel({ record, texts, onChange }) {
             </Button>
           </div>
           <div className="mx-auto max-w-4xl px-4 py-4">
-            {!pages && (
+            {!isPictured && (
               <p className="mb-4 flex items-start gap-2 text-sm text-fg-muted">
                 <Icon name="information-circle" size="sm" className="mt-0.5 shrink-0" />
-                {t('documentTranslation.review.noPictures')}
+                {t(partKey(record.format, 'noPictures'))}
               </p>
             )}
-            <h2 className="sr-only">{t('documentTranslation.review.slide', { number: slide })}</h2>
+            <h2 className="sr-only">{names[part - 1]}</h2>
             {shown.length === 0 ? (
               <p className="py-6 text-center text-fg-muted">
-                {t(
-                  onSlide.length
-                    ? 'documentTranslation.review.slideDone'
-                    : 'documentTranslation.review.slideEmpty'
-                )}
+                {t(partKey(record.format, inPart.length ? 'done' : 'empty'))}
               </p>
             ) : (
               <ul className="space-y-3">
@@ -203,12 +243,13 @@ function ReviewPanel({ record, texts, onChange }) {
                     key={text.id}
                     text={text}
                     record={record}
+                    sheetName={text.part === part ? undefined : names[text.part - 1]}
                     draft={changes.drafts[text.id]}
                     state={changes.states[text.id]}
                     repeats={repeatsOf.get(text.source) - 1}
                     canUndo={changes.canUndo(text.id)}
-                    onSelect={() => setSelectedId(text.id)}
-                    isSelected={Boolean(pages) && selectedId === text.id}
+                    onSelect={() => select(text)}
+                    isSelected={isPictured && selectedId === text.id}
                     isTarget={targetId === text.id && !changes.drafts[text.id]}
                     onEdit={() => changes.edit(text)}
                     onDraft={draft => changes.setDraft(text.id, draft)}

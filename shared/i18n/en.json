@@ -1529,7 +1529,8 @@
         "google": "Google Gemini",
         "bedrock": "AWS Bedrock",
         "onnx": "Model files in iHub (ONNX)",
-        "ner-service": "NER service"
+        "ner-service": "NER service",
+        "presidio": "Presidio analyzer"
       },
       "linkedModels": {
         "title": "Linked models",
@@ -1933,7 +1934,8 @@
         "apiKeyLookupOrder": "Optional. When it is empty the server uses the first key it finds, in this order: this model’s key, the key of its provider, the environment variable {{modelEnv}}, the environment variable {{providerEnv}}. A local server (vLLM, LM Studio, Jan.ai, Ollama) needs no key. Keys are stored encrypted.",
         "nerServiceModel": "The model the NER service is asked for, as it serves it (for example Davlan/xlm-roberta-base-ner-hrl).",
         "nerServiceUrl": "Address of the NER service (the /pooling endpoint of the vLLM NER plugin; /pooling is added when missing). Texts go there to be read.",
-        "nerServiceApiKey": "Optional. Sent to the NER service as a bearer token. When it is empty, the environment variable {{modelEnv}} is used if it is set. Keys are stored encrypted."
+        "nerServiceApiKey": "Optional. Sent to the NER service as a bearer token. When it is empty, the environment variable {{modelEnv}} is used if it is set. Keys are stored encrypted.",
+        "presidioUrl": "Address of the Presidio analyzer you run (its /analyze endpoint; /analyze is added when missing). It is asked in the first three languages listed below, English when none is. Texts go there to be read."
       },
       "placeholders": {
         "maxOutputTokens": "Default: {{value}}",
@@ -4573,7 +4575,34 @@
         "delegationOff": "Off",
         "delegationNormal": "Normal: up to 3 sub-agents (default)",
         "delegationExtensive": "Extensive: up to the sub-agent limits",
-        "delegationHelp": "A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits."
+        "delegationHelp": "A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits.",
+        "redaction": {
+          "title": "Redaction",
+          "description": "How this app finds personal data and what it may replace it with.",
+          "engines": "Look for personal data with",
+          "engine": {
+            "patterns": "Patterns",
+            "entities": "Name search",
+            "llm": "AI search"
+          },
+          "engineHelp": {
+            "patterns": "E-mail addresses, phone numbers, IBANs and other fixed formats, plus the word lists and patterns of your guardrails.",
+            "entities": "Names, places and organisations, with an entity model from Admin → Models. Skipped when none is installed.",
+            "llm": "A language model reads the document and names the personal data it sees, also what has no fixed format. Slower, and it uses tokens."
+          },
+          "outputs": "Users may replace it with",
+          "maxFileSizeMB": "Largest file (MB)",
+          "retentionHours": "Keep files for (hours)",
+          "retentionHelp": "Files are deleted after this time at the latest, also when the user does not delete them. A higher resolution gives sharper PDF pages and larger files. A text file counts 50 lines as a page.",
+          "maxPages": "Most pages per document",
+          "pdfDpi": "Resolution of redacted PDF pages (dpi)",
+          "llmModel": "Model of the AI search",
+          "pickModel": "Choose a model",
+          "llmModelHelp": "Users see the name of this model before they upload a file. The guardrails of this model only observe: they never mask or block, because personal data is what the search is for.",
+          "cloudWarning": "{{model}} may run outside your organisation. The whole text of every document users redact is sent to it. Pick a model on your own servers, or set its hosting to internal (`dataHandling.hosting`) in Admin → Models if it runs there.",
+          "ocr": "Read scanned pages with text recognition",
+          "ocrHelp": "Pages without text are read on this server, in English and German. This takes a few seconds per page, and the user should check those pages carefully."
+        }
       },
       "reorder": "Reorder",
       "reorderHelp": "Drag a row or use the arrows to set the order apps appear in for users — in the apps browser, on the start page and in the sidebar. Every app is listed, so search and filters do not apply here. Nothing is saved until you save the new order at the bottom of the page.",
@@ -5400,7 +5429,9 @@
         "directory": "Directory",
         "browseBase": "Browse base",
         "account": "Account",
-        "noSources": "none"
+        "noSources": "none",
+        "ownMailbox": "Own mailbox",
+        "sharedMailboxes": "Shared mailboxes"
       },
       "groups": {
         "clients": {
@@ -7201,7 +7232,8 @@
           "app": "App",
           "model": "Model",
           "provider": "Provider",
-          "surface": "Surface"
+          "surface": "Surface",
+          "agent": "Agent"
         },
         "col": {
           "requests": "Requests",
@@ -7307,7 +7339,8 @@
           "api": "API",
           "magic": "Magic prompt",
           "system": "System",
-          "guardrail": "Guardrails"
+          "guardrail": "Guardrails",
+          "redaction": "Redaction"
         },
         "outcome": {
           "ok": "Succeeded",
@@ -7324,7 +7357,8 @@
         "trigger": {
           "schedule": "On schedule",
           "manual": "Run now",
-          "catch-up": "Catch-up"
+          "catch-up": "Catch-up",
+          "restart": "After a model outage"
         },
         "calls": {
           "time": "Time",
@@ -7356,7 +7390,8 @@
           "guardrails": "Guardrails",
           "guardrailSummary": "{{checked}} checked, {{hits}} found something ({{action}})",
           "showGuardrailEvents": "Show the guardrail events",
-          "guardrailHit": "A guardrail found something"
+          "guardrailHit": "A guardrail found something",
+          "agentId": "Agent id"
         }
       },
       "title": "Usage Reports",
@@ -7836,7 +7871,8 @@
         "memoryEnabled": "Allow notes between runs",
         "memoryMaxChars": "Longest notes (characters)",
         "maxHistoryReadChars": "Longest earlier answer a run may read (characters)",
-        "maxRunsPerTask": "Keep at most this many runs per task"
+        "maxRunsPerTask": "Keep at most this many runs per task",
+        "modelWaitHours": "Wait for a model that is down (hours, 0 = do not wait)"
       },
       "memory": {
         "summary": "{{chars}} chars · v{{version}} · {{updatedAt}}",
@@ -7949,7 +7985,9 @@
         "needsAttention": "Only runs that need attention",
         "clear": "Clear filters",
         "failedOrStuck": "Only runs that failed or are stuck",
-        "workflow": "Only runs of the workflow {{id}}"
+        "workflow": "Only runs of the workflow {{id}}",
+        "agent": "Agent",
+        "allAgents": "All agents"
       },
       "columns": {
         "user": "User",
@@ -7958,11 +7996,13 @@
         "state": "State",
         "started": "Started",
         "elapsed": "Elapsed",
-        "lastActivity": "Last activity"
+        "lastActivity": "Last activity",
+        "agent": "Agent"
       },
       "target": {
         "chatInApp": "Chat in {{app}}",
-        "chat": "Chat"
+        "chat": "Chat",
+        "chatWithAgent": "Chat with an agent"
       },
       "details": {
         "open": "Show details",
@@ -8011,7 +8051,8 @@
       "kinds": {
         "chat": "Chat answer",
         "scheduled": "Scheduled task",
-        "workflow": "Workflow"
+        "workflow": "Workflow",
+        "subagent": "Sub-agent"
       },
       "endReasons": {
         "DONE": "It finished",
@@ -8035,7 +8076,18 @@
         "limit": "A limit or a time limit was reached",
         "server": "The server stopped or lost the run",
         "needs_attention": "A step may have taken effect before the server stopped",
-        "step": "A step failed"
+        "step": "A step failed",
+        "model_unavailable": "The AI model was overloaded or could not be reached",
+        "no_access": "A right or a sign-in was missing"
+      },
+      "agent": {
+        "deleted": "Deleted agent",
+        "provided": "Provided",
+        "shared": "Shared",
+        "private": "Private",
+        "itself": "{{agent}} (the agent itself)",
+        "setUpBy": "Set up by {{user}}",
+        "theAgent": "The agent itself"
       }
     },
     "runLimits": {
@@ -8833,6 +8885,26 @@
         "legacy-launcher": "The running launcher predates swap-on-start; this update is applied by the running server (later updates are applied by the launcher before the server starts).",
         "node-does-not-start": "The bundled Node.js binary does not start on this server ({{error}}); check antivirus quarantine or macOS Gatekeeper."
       }
+    },
+    "fonts": {
+      "title": "Company fonts",
+      "subtitle": "A translated PDF file keeps its font when the font is uploaded here. Other fonts are replaced by a similar free one.",
+      "help": "Files of the type .ttf or .otf, one for each style.",
+      "upload": "Upload fonts",
+      "uploaded_one": "{{count}} font uploaded.",
+      "uploaded_other": "{{count}} fonts uploaded.",
+      "empty": "No fonts yet. Translated PDF files use similar free fonts.",
+      "missing": "Not uploaded: {{styles}}. A free font is used there.",
+      "styles": {
+        "regular": "regular",
+        "bold": "bold",
+        "italic": "italic",
+        "boldItalic": "bold italic"
+      },
+      "deleteNamed": "Delete {{name}}",
+      "deleteTitle": "Delete font",
+      "deleteConfirm": "Delete \"{{name}}\"? New translations use a similar free font instead. Finished files keep it.",
+      "deleted": "\"{{name}}\" deleted."
     },
     "documentTemplates": {
       "edit": {
@@ -10706,7 +10778,7 @@
     },
     "workflowTriggers": {
       "title": "Runs by themselves",
-      "subtitle": "Schedules and webhooks of all workflows, personal ones included. Each run acts as the person shown. A paused trigger starts nothing until you resume it.",
+      "subtitle": "Schedules, webhooks and mailboxes of all workflows, personal ones included. Each run acts as the person shown. A paused trigger starts nothing until you resume it.",
       "loadError": "Could not load the triggers",
       "pausedAnnounce": "Trigger paused",
       "resumedAnnounce": "Trigger resumed",
@@ -10731,7 +10803,7 @@
       "pause": "Pause",
       "resume": "Resume",
       "empty": "No workflow runs by itself yet",
-      "emptyDescription": "Add a schedule or a webhook under \"When it runs\" in the workflow editor.",
+      "emptyDescription": "Add a schedule, a webhook or a mailbox under \"When it runs\" in the workflow editor.",
       "paused": {
         "admin": "Paused by an administrator",
         "owner_inactive": "Paused: the person it runs as is inactive",
@@ -10746,6 +10818,13 @@
         "paused": "Not started: paused",
         "skipped": "Nothing to start",
         "failed": "Could not start"
+      },
+      "mail": "When a new mail arrives",
+      "ownMailbox": "Own mailbox",
+      "mailProblem": {
+        "not_connected": "Outlook Mail has to be connected again",
+        "no_access": "No access to the mailbox",
+        "unavailable": "The mailbox could not be reached last time"
       }
     },
     "limits": {
@@ -10892,7 +10971,9 @@
         "autonomousMaxContinuations": "New runs per goal",
         "autonomousMaxContinuationsHint": "When a run reaches a limit with its goal open, the agent goes on in a new run, this many times. 0: it stops.",
         "groupMax": "Longest a group may keep",
-        "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever."
+        "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever.",
+        "agentChanges": "What agents changed",
+        "agentChangesHint": "Which agent changed something in a connected system, when, for whom and who allowed it. It stays when the chat or the agent is deleted."
       },
       "cleanupOff": {
         "turnsOn": "Cleanup is off on this installation, so nothing is deleted yet. Saving a period turns it on.",
@@ -11088,6 +11169,17 @@
         "iban": "IBANs",
         "creditCard": "Credit card numbers",
         "deTaxId": "German tax IDs",
+        "deSocialSecurity": "German social security numbers",
+        "deHealthInsurance": "German health insurance numbers",
+        "deVatId": "German VAT IDs",
+        "deIdCard": "German ID card and passport numbers",
+        "deTaxNumber": "German tax numbers",
+        "deLicensePlate": "German number plates",
+        "deCommercialRegister": "Commercial register numbers",
+        "dePostalCode": "German postal codes",
+        "ipAddress": "IP addresses",
+        "macAddress": "MAC addresses",
+        "cryptoWallet": "Bitcoin addresses",
         "providerKey": "API keys of AI providers and code hosts",
         "privateKey": "Private keys",
         "name": "Names",
@@ -11097,7 +11189,8 @@
         "word": "Listed words",
         "custom": "Own patterns",
         "secret": "Keys and passwords of this installation",
-        "flagged": "Flagged by the check service"
+        "flagged": "Flagged by the check service",
+        "unreadable": "Images it could not read"
       },
       "scope": {
         "systemPrompt": "System prompt of the app",
@@ -11304,7 +11397,12 @@
         "browserModelLoadError": "Could not check which model browsers use.",
         "browserModelMissing": "Has no effect yet: no installed entity model is offered to browsers.",
         "browserModelUses": "Browsers use {{name}}.",
-        "browserModelOnly": "Names are then checked only in browsers, where people can get around it. Add an entity model under \"How to detect\" to check them on the server too."
+        "browserModelOnly": "Names are then checked only in browsers, where people can get around it. Add an entity model under \"How to detect\" to check them on the server too.",
+        "nonTextAnswers": "Images in answers",
+        "nonTextAnswersHint": "A guardrail reads the text of an answer. It cannot read images a model creates.",
+        "nonTextAnswers_pass": "Let them through",
+        "nonTextAnswers_record": "Let them through and record it in the Safety report",
+        "nonTextAnswers_block": "Refuse the answer"
       },
       "tryIt": {
         "sample": "Sample text",
@@ -11617,6 +11715,18 @@
           "hold": "Nothing of a flagged answer is ever shown. People wait for the check, about as long as it takes."
         },
         "timingAlwaysHold": "Where shown text cannot be taken back (the API, voice mode, scheduled tasks), the answer always waits."
+      },
+      "rule": {
+        "show": "Show the rule",
+        "copy": "Copy as own pattern",
+        "tooLong": "Too long to copy: an own pattern has at most {{max}} characters.",
+        "check": {
+          "checksum": "Beyond this regex, a match counts only when its check digit is right. A copy does not check it.",
+          "context": "Beyond this regex, a match counts only right after a word that names it, such as \"PLZ\" or \"Steuernummer\". A copy does not check it.",
+          "length": "Beyond this regex, the number of digits must fit a phone number, and dates are left out. A copy does not check it.",
+          "range": "Beyond this regex, each part must be in range (0 to 255 for IPv4). A copy does not check it.",
+          "form": "The regex is the whole rule."
+        }
       }
     },
     "agents": {
@@ -11643,10 +11753,328 @@
         "chats_other": "The chats of {{count}} people stay in their chat history.",
         "tasks_one": "{{count}} scheduled task that runs as this agent is paused.",
         "tasks_other": "{{count}} scheduled tasks that run as this agent are paused.",
-        "confirm": "Delete agent"
+        "confirm": "Delete agent",
+        "changes": "The record of what it changed in connected systems stays."
       },
       "ownIdentity_one": "Runs as its own identity · 1 reader",
-      "ownIdentity_other": "Runs as its own identity · {{count}} readers"
+      "ownIdentity_other": "Runs as its own identity · {{count}} readers",
+      "paused": "Paused",
+      "pausedBy": "Paused by {{name}} on {{when}}: {{reason}}",
+      "pausedOn": "Paused on {{when}}: {{reason}}",
+      "pause": {
+        "action": "Pause",
+        "named": "Pause {{name}}",
+        "title": "Pause the agent \"{{name}}\"?",
+        "text": "A paused agent starts nothing: no chat message, scheduled task, webhook call or sub-agent. Its chats, memory and tasks stay.",
+        "reason": "Reason",
+        "reasonHelp": "Everyone who uses the agent reads this.",
+        "stopRuns": "Also stop what it is doing now",
+        "stopRunsHelp": "Without this, work that has started goes on to its end.",
+        "confirm": "Pause agent",
+        "failed": "The agent could not be paused."
+      },
+      "resume": {
+        "action": "Resume",
+        "named": "Resume {{name}}",
+        "title": "Resume the agent \"{{name}}\"?",
+        "text": "People can chat with it again, and its scheduled tasks run at their next time. What it missed meanwhile is not made up for.",
+        "confirm": "Resume agent"
+      },
+      "tabs": {
+        "label": "Agents",
+        "overview": "Overview",
+        "provided": "Provided agents",
+        "activity": "Activity"
+      },
+      "overview": {
+        "subtitle": "Every agent of this installation, who is responsible for it, and what it can reach.",
+        "kinds": {
+          "provided": "Provided",
+          "shared": "Shared",
+          "private": "Private"
+        },
+        "sharedWith": "Shared with {{who}}",
+        "people_one": "{{count}} person",
+        "people_other": "{{count}} people",
+        "groups_one": "{{count}} group",
+        "groups_other": "{{count}} groups",
+        "admins": "Administrators",
+        "active": "Active",
+        "owner": {
+          "gone": "No owner",
+          "deactivated": "Owner deactivated"
+        },
+        "effects": {
+          "none": "Changes nothing",
+          "read": "Reads only",
+          "write": "Can change data",
+          "destructive": "Can change and delete data",
+          "unknown": "May change data"
+        },
+        "outside": "reads content from outside",
+        "withoutAsking": "Acts without asking",
+        "noSystems": "No connected system",
+        "defaultModel": "Default model",
+        "columns": {
+          "agent": "Agent",
+          "owner": "Owner",
+          "state": "State",
+          "reach": "Reach",
+          "model": "Model"
+        },
+        "cards": {
+          "noOwner": "Without an owner",
+          "noOwnerHint": "The account is deleted or deactivated",
+          "canChange": "Can change other systems",
+          "canChangeHint": "Through a connected system",
+          "withoutAsking": "May act without asking",
+          "withoutAskingHint_one": "{{count}} of them reads content from outside",
+          "withoutAskingHint_other": "{{count}} of them read content from outside",
+          "paused": "Paused",
+          "pausedHint": "Start nothing until resumed"
+        },
+        "filters": {
+          "label": "Filters",
+          "search": "Name or owner",
+          "kind": "Kind",
+          "allKinds": "All kinds",
+          "show": "Show",
+          "all": "All agents",
+          "noOwner": "Without an owner",
+          "canChange": "Can change other systems",
+          "withoutAsking": "May act without asking",
+          "outside": "Read content from outside",
+          "paused": "Paused"
+        },
+        "shown_one": "{{shown}} of {{count}} agent",
+        "shown_other": "{{shown}} of {{count}} agents",
+        "empty": "No agents yet",
+        "emptyFiltered": "No agent matches these filters",
+        "privacy": "Agents without an owner come first, then those that can change other systems. Instructions, memory and chats are never shown."
+      },
+      "page": {
+        "loadError": "The agent could not be loaded.",
+        "reloadError": "The page may show an older state.",
+        "owner": "Owner: {{name}}",
+        "ownIdentity": "Runs as its own identity",
+        "reach": "What it can reach",
+        "about": "About this agent",
+        "systems": "Connected systems",
+        "outsideContent": "Outside content",
+        "unavailable": "Not available: it is removed, switched off or needs an update",
+        "webSearch": "Web search",
+        "projects": "Projects",
+        "subAgents": "Sub-agents",
+        "on": "On",
+        "off": "Off",
+        "starts": "Starts",
+        "byPerson": "When a person writes to it",
+        "tasks_one": "{{count}} scheduled task",
+        "tasks_other": "{{count}} scheduled tasks",
+        "webhooks_one": "{{count}} webhook",
+        "webhooks_other": "{{count}} webhooks",
+        "pausedTasks_one": "{{count}} paused task",
+        "pausedTasks_other": "{{count}} paused tasks",
+        "nextRun": "Next run {{when}}",
+        "asking": "When nobody is present",
+        "asks": "Asks a person before a step that sends something out or deletes something",
+        "withoutAsking": "Acts without asking since {{when}}",
+        "withoutAskingBy": "Acts without asking, allowed by {{name}} on {{when}}",
+        "withdraw": {
+          "action": "Withdraw",
+          "title": "Make \"{{name}}\" ask again?",
+          "text": "When nobody is present, the agent asks a person again before a step that sends something out or deletes something. This also counts for a run that is under way.",
+          "againOwner": "Only its owner can allow it again.",
+          "againAdmin": "Only an administrator can allow it again.",
+          "confirm": "Withdraw permission",
+          "done": "The agent asks again when nobody is present."
+        },
+        "modelMissing": "Not available",
+        "created": "Created",
+        "use": "Use",
+        "usePrivate": "Not shown for private agents",
+        "versions": "Versions",
+        "version": "Version {{number}}",
+        "restored": "restored from version {{number}}"
+      },
+      "attention": {
+        "title": "Needs attention",
+        "allAgents": "All agents",
+        "loadError": "Could not check which agents need attention",
+        "empty": "No agent needs attention",
+        "running_one": "{{count}} run in progress",
+        "running_other": "{{count}} runs in progress",
+        "waiting_one": "{{count}} run waits for a person",
+        "waiting_other": "{{count}} runs wait for a person",
+        "private_one": "{{count}} private agent has a problem, and its owner was told",
+        "private_other": "{{count}} private agents have a problem, and their owners were told",
+        "columns": {
+          "problem": "What is wrong",
+          "since": "Since",
+          "solver": "Who can solve it"
+        },
+        "failedRuns_one": "{{count}} failed run in a row.",
+        "failedRuns_other": "{{count}} failed runs in a row.",
+        "sinceAndSolver": "Since {{when}} · Who can solve it: {{who}}",
+        "kinds": {
+          "not_moving": "Not moving",
+          "blocked": "Blocked",
+          "failing": "Failing repeatedly",
+          "circling": "Going in circles",
+          "waiting": "Waiting for a person",
+          "silent": "Silent"
+        },
+        "causes": {
+          "no_sign_of_life": "The process of a run shows no sign of life.",
+          "needs_input": "The agent needs information to go on.",
+          "needs_decision": "The agent needs a decision to go on.",
+          "missing_access": "The agent has no access to something it needs.",
+          "tool_failed": "A tool or connected system failed.",
+          "limit_reached": "The last run reached a limit.",
+          "other": "The agent asked for help.",
+          "goal_impossible": "The goal of the last run cannot be reached.",
+          "no_progress": "The last run stopped making progress.",
+          "goal_not_met": "The last run ended before its goal was met.",
+          "goal_check_failed": "Whether the last run met its goal could not be checked.",
+          "budget_tokens": "The last run used up its token budget.",
+          "budget_time": "The last run reached its time limit.",
+          "budget_rounds": "The last run used up its tool rounds.",
+          "input": "A file, project or search could not be read.",
+          "model": "The model or its provider failed.",
+          "tool": "A tool or connected system failed.",
+          "limit": "The runs reached a limit.",
+          "server": "The server stopped during the runs.",
+          "needs_attention": "It is not known whether the last step took effect.",
+          "step": "A step failed.",
+          "same_call": "A run makes the same call again and again.",
+          "no_new_result": "A run used half of its limit without a new result.",
+          "person": "A question or an approval has been open for too long.",
+          "not_started": "A planned run did not start.",
+          "too_many_failures": "A scheduled task was paused after too many failed runs.",
+          "sign_in_needed": "A scheduled task needs a new sign-in to a connected system.",
+          "owner_away": "A scheduled task is paused: its owner has not signed in for a long time.",
+          "no_permission": "The owner is no longer allowed to run scheduled tasks.",
+          "task_on_hold": "A scheduled task is on hold.",
+          "model_unavailable": "The model was overloaded or could not be reached.",
+          "no_access": "A right or a sign-in was missing."
+        },
+        "solvers": {
+          "operations": "The people who run the server",
+          "administrators": "Administrators",
+          "owner": "The owner",
+          "ownerNamed": "Owner: {{name}}",
+          "asked": "The person who was asked"
+        }
+      },
+      "outages": {
+        "title": "Model outages",
+        "intro": "A model did not answer, and scheduled runs stopped. The last 7 days.",
+        "loadError": "Could not load the model outages",
+        "period": "{{from}} to {{to}}",
+        "columns": {
+          "runs": "Runs",
+          "restart": "Start again"
+        },
+        "failed_one": "{{count}} run failed",
+        "failed_other": "{{count}} runs failed",
+        "waiting_one": "{{count}} run waits and starts by itself",
+        "waiting_other": "{{count}} runs wait and start by themselves",
+        "restart_one": "Start {{count}} run again",
+        "restart_other": "Start {{count}} runs again",
+        "nothing": "Nothing to start",
+        "leftOut": {
+          "may_have_changed_one": "{{count}} may have changed something. Its owner decides.",
+          "may_have_changed_other": "{{count}} may have changed something. Their owners decide.",
+          "newer_run_one": "{{count}} is older than another failed run of its task.",
+          "newer_run_other": "{{count}} are older than another failed run of their task.",
+          "later_success_one": "{{count}} was followed by a run that worked.",
+          "later_success_other": "{{count}} were followed by a run that worked.",
+          "already_restarted_one": "{{count}} was already started again.",
+          "already_restarted_other": "{{count}} were already started again.",
+          "not_active_one": "{{count}} belongs to a paused task or agent.",
+          "not_active_other": "{{count}} belong to a paused task or agent.",
+          "busy_one": "{{count}} belongs to a task that already runs or waits.",
+          "busy_other": "{{count}} belong to a task that already runs or waits."
+        },
+        "confirm": {
+          "title_one": "Start {{count}} run on {{model}} again?",
+          "title_other": "Start {{count}} runs on {{model}} again?",
+          "text": "Each run starts from the beginning when the model answers, a few at a time. It uses the current rights and limits of its owner.",
+          "button": "Start again",
+          "leavesOut": "These runs are not started:"
+        },
+        "done_one": "{{count}} run starts when the model answers.",
+        "done_other": "{{count}} runs start when the model answers."
+      },
+      "activity": {
+        "subtitle": "What the agents did in a period, why runs failed, and which agents and models use the most tokens.",
+        "loadError": "Could not load the activity",
+        "last30": "Last 30 days",
+        "runs": "Runs",
+        "perDay": "Runs per day",
+        "perHour": "Runs per hour",
+        "tiles": {
+          "done": "Reported done",
+          "person": "Needed a person",
+          "failed": "Failed"
+        },
+        "share": "{{percent}} of the runs",
+        "doneHint": "{{percent}} of the runs, with those that had nothing to do",
+        "reportedNote": "“Reported done” is what the agent says about its own work. Nobody checked it.",
+        "ends": {
+          "done": "Reported done or nothing to do",
+          "person": "Needed a person",
+          "aside": "Stopped, or went on in a new run",
+          "failed": "Failed"
+        },
+        "counted": {
+          "done": "reported done or nothing to do",
+          "person": "needed a person",
+          "aside": "stopped or went on in a new run",
+          "failed": "failed"
+        },
+        "signals": {
+          "label": "What people did:",
+          "rejected_one": "refused {{count}} approval",
+          "rejected_other": "refused {{count}} approvals",
+          "stopped_one": "stopped {{count}} run",
+          "stopped_other": "stopped {{count}} runs",
+          "bad_one": "gave {{count}} bad rating out of {{total}}",
+          "bad_other": "gave {{count}} bad ratings out of {{total}}"
+        },
+        "causes": "Why runs failed",
+        "noFailures": "No run failed.",
+        "runCount_one": "{{count}} run",
+        "runCount_other": "{{count}} runs",
+        "noRuns": "No run ended",
+        "byModel": "Tokens by model",
+        "byAgent": "Tokens by agent",
+        "byAgentNote": "Private and deleted agents are one row, so nobody sees what a person does with their own agent. Answer times and errors by provider are in the",
+        "reports": "usage reports",
+        "unnamed": "Private and deleted agents, together",
+        "columns": {
+          "tokens": "Tokens",
+          "perRun": "Per run",
+          "change": "Change to the period before",
+          "limit": "Limit of its identity"
+        },
+        "noChange": "no change",
+        "changeBefore": "{{change}} to the 30 days before",
+        "perRunValue": "{{tokens}} per run",
+        "modelsUsed": "Models used",
+        "backup": "Backup model",
+        "backupShare": "Answered {{percent}} of the calls",
+        "limit": {
+          "day": "{{percent}} of {{limit}} a day used",
+          "week": "{{percent}} of {{limit}} a week used",
+          "month": "{{percent}} of {{limit}} a month used"
+        },
+        "trackingOff": "Usage tracking is switched off, so no new runs and tokens are counted. An administrator can switch it on in Admin → Features.",
+        "empty": {
+          "title": "No agent ran in this period",
+          "text": "Runs are counted from the version of iHub that brought this page. Choose a longer period, or come back when agents have run."
+        }
+      }
     },
     "agentEditor": {
       "newTitle": "Provide an agent",
@@ -11921,6 +12349,73 @@
       "notificationsIndex": "Notifications",
       "statesIndex": "Read and dismissed states",
       "indexNamesHelp": "Leave empty for iFinder's names. Change them only if your iFinder uses other ones."
+    },
+    "agentChanges": {
+      "open": "What it changed",
+      "openNamed": "What it changed: {{name}}",
+      "title": "What {{name}} changed",
+      "titleUnnamed": "What this agent changed",
+      "intro": "Every action of this agent that may have changed something, newest first. The record says what happened, never what was written or sent. It stays when the chat or the agent is deleted.",
+      "deleted": "Deleted",
+      "loadError": "The record could not be loaded",
+      "runs": "Runs of this agent",
+      "export": "Export CSV",
+      "exporting": "Exporting…",
+      "exportFailed": "The record could not be exported.",
+      "exportTruncated": "The file holds the newest 100,000 entries. Choose fewer days for the rest.",
+      "empty": "This agent has changed nothing yet.",
+      "emptyText": "Actions that only read are not recorded.",
+      "emptyFiltered": "No entry matches the filters.",
+      "filters": {
+        "label": "Filter the record",
+        "from": "From",
+        "to": "To",
+        "integration": "System",
+        "allIntegrations": "All systems",
+        "result": "Result",
+        "allResults": "All results",
+        "clear": "Clear filters"
+      },
+      "columns": {
+        "when": "When",
+        "action": "Action",
+        "for": "On behalf of",
+        "allowedBy": "Allowed by",
+        "result": "Result",
+        "run": "Run"
+      },
+      "ihub": "iHub",
+      "agentItself": "The agent itself",
+      "deletedPerson": "Deleted person",
+      "effect": {
+        "destructive": "Can delete or overwrite",
+        "unknown": "Not known if it changes anything"
+      },
+      "allowed": {
+        "approved": "A person approved it",
+        "rule": "An approval rule",
+        "without_asking": "Allowed to act without asking",
+        "not_needed": "No approval needed",
+        "none": "Nobody",
+        "notYet": "Nobody yet"
+      },
+      "results": {
+        "succeeded": "Done",
+        "failed": "Failed",
+        "held": "Waiting for approval",
+        "refused": "Not allowed",
+        "unknown": "Not known"
+      },
+      "origins": {
+        "person": "Asked by a person",
+        "schedule": "Scheduled task",
+        "webhook": "Webhook",
+        "followup": "Planned follow-up",
+        "child_report": "Report of a sub-agent",
+        "handoff": "Handed over chat"
+      },
+      "shown_one": "{{count}} entry on this page",
+      "shown_other": "{{count}} entries on this page"
     }
   },
   "cloudStorage": {
@@ -12550,8 +13045,6 @@
     "failed": "That did not work. Try again.",
     "download": "Download",
     "downloadFailed": "The file could not be downloaded. Try again.",
-    "slides_one": "{{count}} slide",
-    "slides_other": "{{count}} slides",
     "texts_one": "{{count}} text",
     "texts_other": "{{count}} texts",
     "words_one": "{{count}} word",
@@ -12561,7 +13054,7 @@
       "drop": "Drop a file here or choose one",
       "reading": "Reading the file…",
       "choose": "Choose file",
-      "limits": "PowerPoint (.pptx) · up to {{maxMB}} MB"
+      "limits": "{{formats}} · up to {{maxMB}} MB"
     },
     "list": {
       "title": "Your translations",
@@ -12587,14 +13080,15 @@
       "missing": "Choose the language to translate into.",
       "model": "The text is translated by the model {{model}}.",
       "anyModel": "The text is translated by an AI model of this installation.",
-      "start": "Translate"
+      "start": "Translate",
+      "pdf": "In a PDF, text cannot move to the next page. The translated PDF looks similar, not the same. If you have the Word or PowerPoint file, use it: the result is better."
     },
     "progress": {
       "title": "Translating",
       "waiting": "Waiting for its turn",
       "read": "Read the file",
       "translate": "Translate the texts",
-      "write": "Fit the texts to the layout and check them",
+      "write": "Write the new file and check it",
       "count": "{{done}} of {{total}} texts",
       "leave": "You can leave this page. The translation goes on, and you find it in the list of this app.",
       "stop": "Stop",
@@ -12620,12 +13114,16 @@
       "some": "{{done}} of {{total}} texts are translated",
       "open_one": "{{count}} place to check",
       "open_other": "{{count}} places to check",
-      "openHint": "For example a text that does not fit, or a number that differs.",
+      "openHint": "For example a number that differs, or a text that does not fit.",
       "smaller_one": "{{count}} text was made smaller to fit",
       "smaller_other": "{{count}} texts were made smaller to fit",
       "leftOut": "Stays as it is in the original",
       "byAi": "Translated by AI. Read it before you send it to others.",
-      "again": "Translate into another language"
+      "again": "Translate into another language",
+      "contents": "The page numbers of the table of contents are the old ones",
+      "contentsHint": "Word asks whether to update the fields when you open the file. Choose Yes to get the new page numbers.",
+      "formulas": "Formulas in this file compare texts",
+      "formulasHint": "Their texts were translated together with the cells. Compare the results with the original before you use the numbers."
     },
     "leftOut": {
       "pictures_one": "text in {{count}} picture",
@@ -12641,7 +13139,23 @@
       "altTexts_one": "{{count}} picture description",
       "altTexts_other": "{{count}} picture descriptions",
       "masterTexts_one": "{{count}} text of the slide design",
-      "masterTexts_other": "{{count}} texts of the slide design"
+      "masterTexts_other": "{{count}} texts of the slide design",
+      "documentComments_one": "{{count}} comment",
+      "documentComments_other": "{{count}} comments",
+      "boundTexts_one": "{{count}} field that is filled automatically",
+      "boundTexts_other": "{{count}} fields that are filled automatically",
+      "pivotTables_one": "{{count}} pivot table",
+      "pivotTables_other": "{{count}} pivot tables",
+      "keptTexts_one": "{{count}} text that a formula or pivot table needs as it is",
+      "keptTexts_other": "{{count}} texts that formulas or pivot tables need as they are",
+      "scannedPages_one": "{{count}} scanned page",
+      "scannedPages_other": "{{count}} scanned pages",
+      "unreadableTexts_one": "{{count}} text the PDF does not let us change",
+      "unreadableTexts_other": "{{count}} texts the PDF does not let us change",
+      "formFields_one": "{{count}} form field",
+      "formFields_other": "{{count}} form fields",
+      "signatures_one": "{{count}} signature (removed, it is not valid for the translation)",
+      "signatures_other": "{{count}} signatures (removed, they are not valid for the translation)"
     },
     "delete": {
       "on": "Deleted automatically on {{date}}",
@@ -12654,21 +13168,12 @@
       "left_one": "{{count}} left to check",
       "left_other": "{{count}} left to check",
       "none": "No open places",
-      "slides": "Slides",
-      "slide": "Slide {{number}}",
-      "slideOf": "Slide {{number}} of {{total}}",
-      "previousSlide": "Previous slide",
-      "nextSlide": "Next slide",
       "show": "Which texts to show",
       "toCheck": "To check ({{count}})",
       "allTexts": "All texts ({{count}})",
       "next": "Next place",
-      "noPictures": "The places are measured from the file. Open the download in PowerPoint to see the slides.",
-      "slideDone": "Nothing to check on this slide.",
-      "slideEmpty": "This slide has no text.",
       "original": "Original",
       "translation": "Translation",
-      "notes": "Speaker notes",
       "edited": "Edited by you",
       "checked": "Checked",
       "fine": "Fine as it is",
@@ -12679,10 +13184,28 @@
       "applyToAll_one": "Change the same text in {{count}} other place too",
       "applyToAll_other": "Change the same text in {{count}} other places too",
       "saved_one": "Saved. {{count}} left to check.",
-      "saved_other": "Saved. {{count}} left to check."
+      "saved_other": "Saved. {{count}} left to check.",
+      "kinds": {
+        "notes": "Speaker notes",
+        "header": "Header",
+        "footer": "Footer",
+        "footnote": "Footnote",
+        "altText": "Picture description",
+        "chart": "Chart",
+        "diagram": "SmartArt",
+        "columnTitle": "Column title",
+        "list": "Drop-down list",
+        "formula": "In a formula",
+        "shape": "Text box",
+        "hint": "Hint for a cell"
+      },
+      "allCells_one": "The change applies to {{count}} cell.",
+      "allCells_other": "The change applies to all {{count}} cells with this text.",
+      "cell": "Cell {{cell}}",
+      "cells_one": "{{cell}} and {{count}} more cell",
+      "cells_other": "{{cell}} and {{count}} more cells"
     },
     "pictures": {
-      "name": "Pictures of the slide",
       "arrangement": "Arrangement",
       "side": "Which picture to show",
       "stacked": "Below each other",
@@ -12695,7 +13218,9 @@
       "updateFailed": "The picture could not be updated. Your text is saved.",
       "update": "Update picture",
       "updated": "Picture updated.",
-      "otherProgram": "The pictures are not made by PowerPoint. In PowerPoint, lines can break differently."
+      "pageOf": "Page {{number}} of {{total}}",
+      "previousPage": "Previous page",
+      "nextPage": "Next page"
     },
     "findings": {
       "untranslated": "Not translated: the model gave no usable answer.",
@@ -12706,7 +13231,77 @@
       "wordTooWide": "A word is wider than its box and is split.",
       "formattingLost": "Formatting such as bold was lost.",
       "unchanged": "The text is the same as in the original.",
-      "textSmaller": "Made smaller to fit: {{percent}} % of the original size."
+      "textSmaller": "Made smaller to fit: {{percent}} % of the original size.",
+      "sameAsAnother": "Another text has the same translation, and formulas compare texts. This text stays in the original. Choose a different translation.",
+      "textDoesNotFit": "The translation cannot stand in a list, a formula or a column title. This text stays in the original. Use a shorter one without commas, or a title no other column has.",
+      "columnTooNarrow_one": "The column is too narrow: the translation is cut off in {{cell}}.",
+      "columnTooNarrow_other": "The column is too narrow: {{count}} translations are cut off, for example in {{cell}}.",
+      "textNotSet": "This text could not be set in the PDF. It stays in the original."
+    },
+    "slide": {
+      "count_one": "{{count}} slide",
+      "count_other": "{{count}} slides",
+      "list": "Slides",
+      "name": "Slide {{number}}",
+      "of": "{{name}} of {{total}}",
+      "previous": "Previous slide",
+      "next": "Next slide",
+      "done": "Nothing to check on this slide.",
+      "empty": "This slide has no text.",
+      "noPictures": "The places are measured from the file. Open the download in PowerPoint to see the slides.",
+      "pictures": "Pictures of the slide",
+      "otherProgram": "The pictures are not made by PowerPoint. In PowerPoint, lines can break differently."
+    },
+    "section": {
+      "count_one": "{{count}} section",
+      "count_other": "{{count}} sections",
+      "list": "Sections",
+      "name": "Section {{number}}",
+      "beside": "Headers, notes and pictures",
+      "of": "{{name}} ({{number}} of {{total}})",
+      "previous": "Previous section",
+      "next": "Next section",
+      "done": "Nothing to check in this section.",
+      "empty": "This section has no text.",
+      "noPictures": "Open the download in Word to see the pages.",
+      "pictures": "Pictures of the page",
+      "otherProgram": "The pictures are not made by Word. In Word, lines and pages can break differently."
+    },
+    "sheet": {
+      "count_one": "{{count}} sheet",
+      "count_other": "{{count}} sheets",
+      "list": "Sheets",
+      "name": "Sheet {{number}}",
+      "of": "{{name}} ({{number}} of {{total}})",
+      "previous": "Previous sheet",
+      "next": "Next sheet",
+      "done": "Nothing to check on this sheet.",
+      "empty": "This sheet has no text to translate.",
+      "noPictures": "Open the download in Excel to see the sheets.",
+      "pictures": "Cells of the sheet",
+      "otherProgram": "The cells as tables, without charts and layout. Sheet names stay as they are. Texts in italics are results of formulas; Excel calculates them when you open the file.",
+      "side": "Which table to show",
+      "rows": "Rows {{from}} to {{to}}",
+      "previousRows": "Previous rows",
+      "nextRows": "Next rows",
+      "cut": "Long and wide sheets are shown in part only; every text is translated and in the list.",
+      "noCells": "This sheet has no cells to show.",
+      "failed": "The sheet could not be loaded.",
+      "retry": "Load again"
+    },
+    "page": {
+      "count_one": "{{count}} page",
+      "count_other": "{{count}} pages",
+      "list": "Pages",
+      "name": "Page {{number}}",
+      "of": "{{name}} of {{total}}",
+      "previous": "Previous page",
+      "next": "Next page",
+      "done": "Nothing to check on this page.",
+      "empty": "This page has no text to translate.",
+      "noPictures": "Open the download to see the pages.",
+      "pictures": "Pictures of the page",
+      "otherProgram": "In a PDF, text cannot move to the next page. The translated PDF looks similar, not the same, and uses similar fonts."
     }
   },
   "disclaimer": {
@@ -13193,7 +13788,11 @@
       "undone": "Not sent. Choose again.",
       "arrived": "Your answer is needed: {{question}}",
       "skipHint": "The run goes on without an answer.",
-      "approvers": "Answered by members of: {{groups}}"
+      "approvers": "Answered by members of: {{groups}}",
+      "draft": "Text to approve",
+      "draftHint": "You can change the text. The workflow goes on with what you approve.",
+      "approve": "Approve",
+      "reject": "Reject"
     },
     "startModal": {
       "aboutTitle": "About this workflow",
@@ -13750,7 +14349,8 @@
         "answerChoice": "A choice",
         "answerConfirm": "Yes or no",
         "answerText": "Free text",
-        "onErrorEmpty": "Go on without a result"
+        "onErrorEmpty": "Go on without a result",
+        "answerReview": "A text to approve"
       },
       "ref": {
         "input": "Input “{{name}}”",
@@ -13930,6 +14530,7 @@
         "inputMaxFiles": "At most this many files",
         "inputMaxSize": "Largest file, in MB",
         "whenMode": "The condition holds when",
+        "draft": "Text to approve",
         "collect": "Collect from each entry",
         "repeat": "Repeat the steps inside for each entry",
         "maxRounds": "At most this many rounds",
@@ -13981,6 +14582,7 @@
         "target": "what to check",
         "criteria": "criteria",
         "question": "question",
+        "draft": "text to approve",
         "when": "condition",
         "ifTrue": "steps to run",
         "action": "action",
@@ -14095,6 +14697,7 @@
           "group": "Group of fields"
         }
       },
+      "draftHint": "The person can change it before they approve. Later steps use the approved text.",
       "collectLast": "Everything the last step inside returns",
       "askedProject": "Asked at the start: “{{name}}”",
       "defaultProfile": "Default search profile",
@@ -14320,12 +14923,13 @@
     },
     "triggers": {
       "heading": "When it runs",
-      "intro": "Anyone who may run it starts it by hand. It can also run by itself, on a schedule or when another system calls it. Then it runs as the administrator who set the trigger.",
-      "introPersonal": "You and the people you share it with start it by hand. It can also run by itself, on a schedule or when another system calls it. Then it runs as you.",
+      "intro": "Anyone who may run it starts it by hand. It can also run by itself, on a schedule, when another system calls it or when a new mail arrives. Then it runs as the administrator who set the trigger.",
+      "introPersonal": "You and the people you share it with start it by hand. It can also run by itself, on a schedule, when another system calls it or when a new mail arrives. Then it runs as you.",
       "byHand": "By hand, from Workflows",
       "kinds": {
         "webhook": "When another system calls it",
-        "schedule": "On a schedule"
+        "schedule": "On a schedule",
+        "mail": "When a new mail arrives"
       },
       "removeNamed": "Remove {{kind}}",
       "remove": "Remove",
@@ -14385,6 +14989,18 @@
         "paused": "Last time {{when}}: did not start, because the trigger is paused.",
         "skipped": "Last time {{when}}: nothing to start.",
         "failed": "Last time {{when}}: the run could not start."
+      },
+      "addMail": "Start on new mail",
+      "mailbox": "Mailbox",
+      "ownMailbox": "Your own mailbox",
+      "ownMailboxOf": "Own mailbox of {{name}}",
+      "mailHint": "iHub looks for new mail every few minutes and starts one run per mail. Mail that is already in the inbox starts nothing. The Start step has the subject, the sender and the text of the mail, for the steps to use.",
+      "mailConnect": "You have not connected Outlook Mail yet. Nothing starts until you do.",
+      "mailConnectLink": "Connect Outlook Mail",
+      "mailProblem": {
+        "not_connected": "iHub cannot look into the mailbox: the person it runs as has to connect Outlook Mail again.",
+        "no_access": "iHub cannot look into the mailbox: the person it runs as has no access to it.",
+        "unavailable": "The mailbox could not be reached last time. iHub tries again."
       }
     }
   },
@@ -15776,7 +16392,8 @@
       "schedule": "Scheduled",
       "manual": "Manual",
       "catchUp": "Catch-up",
-      "webhook": "Webhook"
+      "webhook": "Webhook",
+      "restart": "After a model outage"
     },
     "toast": {
       "failed": "failed",
@@ -15898,6 +16515,7 @@
       "task_name": "the name of the task"
     },
     "reasons": {
+      "AGENT_PAUSED": "The agent of this task is paused",
       "ABORTED": "The run was stopped",
       "APP_NOT_ACCESSIBLE": "You no longer have access to the app of this task",
       "APP_NOT_AVAILABLE": "The app of this task no longer exists or is disabled",
@@ -15935,7 +16553,10 @@
       "TOO_MANY_APPROVALS": "The run asked for approval too many times",
       "TOO_MANY_FAILURES": "Paused after too many failed runs in a row",
       "TOO_MANY_WAITING": "You had as many runs waiting for approval as allowed, so this run was ended when it asked for approval",
-      "TOOL_NOT_AVAILABLE": "The app no longer offers a tool this task uses"
+      "TOOL_NOT_AVAILABLE": "The app no longer offers a tool this task uses",
+      "WAITING_FOR_MODEL": "The model does not answer. The run starts by itself when it does",
+      "MODEL_WAIT_EXPIRED": "The model did not answer in the time the run may wait",
+      "NEWER_RUN_WAITS": "The model did not answer, and a newer run took the place of this one"
     },
     "memory": {
       "title": "Notes",
@@ -17162,6 +17783,17 @@
       "iban": "an IBAN",
       "creditCard": "a credit card number",
       "deTaxId": "a German tax ID",
+      "deSocialSecurity": "a German social security number",
+      "deHealthInsurance": "a German health insurance number",
+      "deVatId": "a German VAT ID",
+      "deIdCard": "a German ID card or passport number",
+      "deTaxNumber": "a German tax number",
+      "deLicensePlate": "a German number plate",
+      "deCommercialRegister": "a commercial register number",
+      "dePostalCode": "a German postal code",
+      "ipAddress": "an IP address",
+      "macAddress": "a MAC address",
+      "cryptoWallet": "a Bitcoin address",
       "providerKey": "an API key",
       "privateKey": "a private key",
       "secret": "a key or password of this installation",
@@ -17171,7 +17803,8 @@
       "name": "a person's name",
       "address": "an address",
       "organisation": "the name of an organisation",
-      "dateOfBirth": "a date of birth"
+      "dateOfBirth": "a date of birth",
+      "unreadable": "an image it could not read"
     },
     "dialog": {
       "warningTitle": "Check your message before you send it",
@@ -17205,6 +17838,28 @@
       "creditCard_other": "{{count}} credit card numbers",
       "deTaxId_one": "{{count}} German tax ID",
       "deTaxId_other": "{{count}} German tax IDs",
+      "deSocialSecurity_one": "{{count}} German social security number",
+      "deSocialSecurity_other": "{{count}} German social security numbers",
+      "deHealthInsurance_one": "{{count}} German health insurance number",
+      "deHealthInsurance_other": "{{count}} German health insurance numbers",
+      "deVatId_one": "{{count}} German VAT ID",
+      "deVatId_other": "{{count}} German VAT IDs",
+      "deIdCard_one": "{{count}} German ID card or passport number",
+      "deIdCard_other": "{{count}} German ID card or passport numbers",
+      "deTaxNumber_one": "{{count}} German tax number",
+      "deTaxNumber_other": "{{count}} German tax numbers",
+      "deLicensePlate_one": "{{count}} German number plate",
+      "deLicensePlate_other": "{{count}} German number plates",
+      "deCommercialRegister_one": "{{count}} commercial register number",
+      "deCommercialRegister_other": "{{count}} commercial register numbers",
+      "dePostalCode_one": "{{count}} German postal code",
+      "dePostalCode_other": "{{count}} German postal codes",
+      "ipAddress_one": "{{count}} IP address",
+      "ipAddress_other": "{{count}} IP addresses",
+      "macAddress_one": "{{count}} MAC address",
+      "macAddress_other": "{{count}} MAC addresses",
+      "cryptoWallet_one": "{{count}} Bitcoin address",
+      "cryptoWallet_other": "{{count}} Bitcoin addresses",
       "providerKey_one": "{{count}} API key",
       "providerKey_other": "{{count}} API keys",
       "privateKey_one": "{{count}} private key",
@@ -17224,7 +17879,9 @@
       "organisation_one": "{{count}} organisation",
       "organisation_other": "{{count}} organisations",
       "dateOfBirth_one": "{{count}} date of birth",
-      "dateOfBirth_other": "{{count}} dates of birth"
+      "dateOfBirth_other": "{{count}} dates of birth",
+      "unreadable_one": "{{count}} image it could not read",
+      "unreadable_other": "{{count}} images it could not read"
     },
     "composer": {
       "found": "Looks like: {{found}}"
@@ -17235,6 +17892,17 @@
       "iban": "IBANs",
       "creditCard": "credit card numbers",
       "deTaxId": "German tax IDs",
+      "deSocialSecurity": "German social security numbers",
+      "deHealthInsurance": "German health insurance numbers",
+      "deVatId": "German VAT IDs",
+      "deIdCard": "German ID card and passport numbers",
+      "deTaxNumber": "German tax numbers",
+      "deLicensePlate": "German number plates",
+      "deCommercialRegister": "Commercial register numbers",
+      "dePostalCode": "German postal codes",
+      "ipAddress": "IP addresses",
+      "macAddress": "MAC addresses",
+      "cryptoWallet": "Bitcoin addresses",
       "providerKey": "API keys",
       "privateKey": "private keys",
       "secret": "keys or passwords of this installation",
@@ -17244,7 +17912,8 @@
       "name": "names of people",
       "address": "addresses",
       "organisation": "names of organisations",
-      "dateOfBirth": "dates of birth"
+      "dateOfBirth": "dates of birth",
+      "unreadable": "Images it could not read"
     }
   },
   "apiErrors": {
@@ -17254,10 +17923,11 @@
     "TRANSLATION_TOO_MANY_WORDS": "The file has {{words}} words. Up to {{maxWords}} are possible. Split the file and translate the parts.",
     "TRANSLATION_FILE_TOO_COMPLEX": "The file is too large or too complex. Split it and try again.",
     "TRANSLATION_NOTHING_TO_TRANSLATE": "No text to translate was found in this file. Text in pictures cannot be translated.",
-    "TRANSLATION_OLD_OR_PROTECTED": "The file is protected with a password or has the old format. Remove the password, or save it as .pptx.",
+    "TRANSLATION_OLD_OR_PROTECTED": "The file is protected with a password or has the old format. Remove the password, or save it in the current format (.pptx, .docx or .xlsx).",
     "TRANSLATION_MACROS": "Files with macros are not translated. Save the file without macros.",
-    "TRANSLATION_STRICT_FORMAT": "The file is saved as \"Strict Open XML\". Save it as a normal PowerPoint presentation.",
-    "TRANSLATION_FILE_DAMAGED": "The file cannot be read. Open it in Office, save it again and try once more.",
+    "TRANSLATION_STRICT_FORMAT": "The file is saved as \"Strict Open XML\". Save it as a normal .pptx, .docx or .xlsx.",
+    "TRANSLATION_TRACKED_CHANGES": "The document has tracked changes. Accept or reject them in Word, save the file and try again.",
+    "TRANSLATION_FILE_DAMAGED": "The file cannot be read. Open it in the program it was made with, save it again and try once more.",
     "TRANSLATION_BLOCKED": "A safety rule of this installation blocked a text of this file.",
     "TRANSLATION_LANGUAGE_UNSUPPORTED": "This language is not offered here.",
     "TRANSLATION_TEXT_UNUSABLE": "This text cannot be used: it is empty, much too long, or formatting is missing.",
@@ -17684,6 +18354,7 @@
     "AGENT_NOT_FOUND": "This agent does not exist, or you cannot open it.",
     "GOAL_NOT_AVAILABLE": "This chat cannot work until done: it must be a chat with an agent, have a message, and the feature must be on.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "An agent with a fixed procedure starts its workflow only from a new message.",
+    "AGENT_PAUSED": "This agent is paused by an administrator. It starts nothing until it is resumed.",
     "AGENT_LIMIT_REACHED": "You have as many agents as you may have ({{limit}}). Delete one to create another.",
     "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later.",
     "AGENT_SHARING_NOT_ALLOWED": "You cannot share this agent. Ask your administrator for the permission Share agents.",
@@ -17706,6 +18377,15 @@
     "GUARDRAIL_EVAL_SET_CHANGED": "Someone changed these sample texts meanwhile. Open them again to see the changes.",
     "GUARDRAIL_EVAL_SET_IN_USE": "An evaluation is waiting for or measuring these sample texts now. Wait until it ends or cancel it.",
     "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Name the version of the sample texts you changed (If-Match).",
+    "REDACTION_UNSUPPORTED_FILE": "This file type cannot be redacted here. Use a PDF or a text file (.txt, .md or .csv).",
+    "REDACTION_FILE_TOO_LARGE": "The file is too large to redact here.",
+    "REDACTION_TOO_MANY_PAGES": "The document is too long to redact here.",
+    "REDACTION_ENCRYPTED_FILE": "The file is protected by a password. Remove the password and upload it again.",
+    "REDACTION_JOB_NOT_FOUND": "This redaction no longer exists. It may have expired.",
+    "REDACTION_JOB_NOT_READY": "The redaction is not ready for this step yet. Wait a moment and try again.",
+    "REDACTION_ENGINE_UNAVAILABLE": "A check this app uses is not available right now. Ask your administrator.",
+    "REDACTION_VERIFY_FAILED": "The redacted file still contained a value that should be hidden, so it was not kept. Contact your administrator.",
+    "REDACTION_LIMIT_REACHED": "You are already redacting a document. Wait until it is done.",
     "ROUTING_UNAVAILABLE": "Automatic model choice is not available here. Choose a model.",
     "ROUTING_NO_ELIGIBLE_MODEL": "No model you may use is cleared for how sensitive this chat is. Ask your administrator.",
     "ROUTING_MODEL_NOT_CLEARED": "The model you picked is not approved for how sensitive this chat is. Pick an approved model.",
@@ -17717,7 +18397,10 @@
     "REVIEW_CONFLICT": "The approval request changed meanwhile. Try again.",
     "REVIEW_OWN_REQUEST": "Someone else must decide your own approval request.",
     "REVIEW_UNAVAILABLE": "You cannot ask for approval for this message.",
-    "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released."
+    "REVIEW_AUDIT_UNAVAILABLE": "The audit log is not available, so the file was not released.",
+    "TRANSLATION_PDF_PROTECTED": "The PDF is protected. Save a copy without protection and try again.",
+    "TRANSLATION_PDF_SCANNED": "The PDF is a scan: pictures of pages without text. Recognize the text first (OCR) and try again.",
+    "REDACTION_RESULT_TOO_LARGE": "The redacted PDF would be too large to keep. Upload fewer pages, or ask your administrator to lower the resolution of the result."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -17868,7 +18551,8 @@
     "stalled": "No progress",
     "stalledSince": "No progress since {{time}}",
     "paused": "Paused",
-    "skipped": "Skipped"
+    "skipped": "Skipped",
+    "waitingForModel": "Waiting for the model"
   },
   "toast": {
     "region": "Notifications",
@@ -18851,7 +19535,8 @@
       "project": "Open project",
       "run": "Open run",
       "share": "Open",
-      "task": "Open task"
+      "task": "Open task",
+      "agent": "Open agent"
     },
     "remove": "Remove",
     "retry": "Try again",
@@ -18896,6 +19581,14 @@
       "requested": "Someone asked for {{modelName}} to be approved for a chat",
       "approved": "{{modelName}} was approved for your chat",
       "rejected": "{{modelName}} was not approved for your chat"
+    },
+    "agentProblem": {
+      "not_moving": "{{agentName}} shows no sign of life",
+      "blocked": "{{agentName}} could not finish and needs help",
+      "failing": "{{agentName}} failed several times in a row",
+      "circling": "{{agentName}} repeats the same steps",
+      "waiting": "{{agentName}} has been waiting for an answer",
+      "silent": "{{agentName}} did not run as planned"
     }
   },
   "agents": {
@@ -19038,7 +19731,8 @@
         "shared": "Shared by everyone",
         "sharedHint": "Everyone who uses the agent reads the same memory, and only you change it. Use it for what all of them should know, never for one person’s data.",
         "sharedHintProvided": "Everyone who uses the agent reads the same memory, and only publishers change it, here. Use it for what all of them should know, never for one person’s data."
-      }
+      },
+      "adminsSee": "Administrators can see that this agent exists: its name, its owner, its model, what it can reach and what it changed in other systems. They never see its instructions, memory or chats here."
     },
     "endState": {
       "done": "Done",
@@ -19255,7 +19949,34 @@
         "approved": "approved",
         "rejected": "rejected"
       },
-      "proposalsNone": "Lessons to review"
+      "proposalsNone": "Lessons to review",
+      "check": {
+        "title": "Check against earlier runs",
+        "none": "Not checked yet.",
+        "hint": "A check answers up to three of these runs again, with and without the lesson, and a model compares the answers. It uses no tools, so it sends and changes nothing. It counts towards your model usage.",
+        "run": "Check now",
+        "again": "Check again",
+        "running": "Checking…",
+        "done": "Check finished",
+        "failedToStart": "The lesson could not be checked.",
+        "verdict": {
+          "better": "Better with this lesson in {{better}} of {{total}} runs.",
+          "same": "About the same with and without this lesson, in {{total}} runs.",
+          "worse": "Worse with this lesson in {{worse}} of {{total}} runs. Look at the runs before you approve it."
+        },
+        "case": {
+          "better": "better",
+          "same": "the same",
+          "worse": "worse"
+        },
+        "notPossible": "None of these runs could be answered again: they read content from outside, or their chats are gone.",
+        "notPossibleProvided": "None of these runs could be answered again: only runs of the agent's own identity are used, never what other people wrote.",
+        "failed": "The check did not finish. Try again.",
+        "checkedAt": "Checked {{when}}",
+        "outdated": "This check was for an earlier text of the lesson.",
+        "busy": "This lesson is being checked already. The result shows here when it is done.",
+        "draftChanged": "The check is of the proposed text, not of your edit."
+      }
     },
     "templates": {
       "title": "Start from a template",
@@ -19268,6 +19989,11 @@
         "goal": "Carry out the tasks I give you from start to finish and end with a usable result.",
         "instructions": "Work like this:\n\n1. Read the task and decide what a finished result looks like. If something you need is missing and you cannot find it yourself, ask once, briefly.\n2. For a task of more than one step, write a plan first: a few clear steps, each with what it delivers.\n3. Carry out the plan step by step. Use web search, uploaded files and your projects when they help, and say where a fact comes from.\n4. Check the result against the task before you finish. Fix what is missing.\n5. End with the result itself, not a description of what you did. When the task cannot be done, say why and what would make it possible.\n\nNever claim to have done something you could not do, such as booking, sending or buying."
       }
+    },
+    "paused": {
+      "badge": "Paused",
+      "title": "This agent is paused",
+      "text": "An administrator paused it on {{when}}. It starts nothing until it is resumed."
     }
   },
   "plan": {
@@ -19450,5 +20176,123 @@
     "noMatches": "Nothing matches.",
     "empty": "There is nothing to choose.",
     "remove": "Remove {{name}}"
+  },
+  "redaction": {
+    "uploadTitle": "Upload a document",
+    "dropHere": "Drop a file here or choose one",
+    "fileHint": "PDF, Word and text files ({{types}}), up to {{size}} MB",
+    "uploading": "Uploading…",
+    "privacyNote": "Your file is stored encrypted and only you can open it. It is deleted after {{hours}} hours at the latest, or sooner when you delete it.",
+    "analysing": "Looking for personal data in {{name}}…",
+    "applying": "Redacting and checking the result…",
+    "jobGone": "This document is no longer here. It was deleted or its time ran out.",
+    "loadFailed": "The document could not be loaded.",
+    "uploadFailed": "The file could not be uploaded.",
+    "applyFailed": "The document could not be redacted.",
+    "deleteFailed": "The document could not be deleted.",
+    "downloadFailed": "The download failed.",
+    "changeFailed": "Your change could not be saved.",
+    "failedTitle": "Redaction failed",
+    "failedText": "The document could not be redacted. Nothing was kept from it except this message.",
+    "startOver": "Start again",
+    "documentTitle": "Document",
+    "reviewSummary_one": "{{count}} place in {{name}} will be redacted. Untick what should stay, or add what was missed.",
+    "reviewSummary_other": "{{count}} places in {{name}} will be redacted. Untick what should stay, or add what was missed.",
+    "truncated": "The document had too many finds; {{count}} more were not listed.",
+    "engineState": {
+      "unavailable": "{{engine}} is not available here, so the list may miss some data.",
+      "failed": "{{engine}} did not work this time, so the list may miss some data."
+    },
+    "engines": {
+      "patterns": "The pattern search",
+      "entities": "The name search",
+      "llm": "The AI search"
+    },
+    "selectionOneLine": "Select text within one line to redact it.",
+    "selectionAdd": "Redact “{{text}}” as",
+    "redactSelection": "Redact",
+    "kindLabel": "Kind",
+    "typedLabel": "Redact a word or phrase everywhere",
+    "typedPlaceholder": "For example a project name",
+    "typedNotFound": "“{{text}}” does not appear in the document as a whole word.",
+    "redactEverywhere": "Redact everywhere",
+    "findingsTitle": "What will be redacted",
+    "nothingFound": "Nothing was found. Add what should be redacted above, or download the document unchanged.",
+    "lineN": "line {{n}}",
+    "addedByYou": "added by you",
+    "everyOccurrence": "Everywhere",
+    "everyOccurrenceOf": "Redact “{{text}}” everywhere in the document",
+    "noMoreOccurrences": "“{{text}}” appears nowhere else.",
+    "outputTitle": "Replace with",
+    "outputs": {
+      "blackOut": "Black bars",
+      "labels": "Labels"
+    },
+    "outputHints": {
+      "blackOut": "Each place becomes {{mark}}.",
+      "labels": "Each value becomes a label such as NAME_1. You get a table that maps the labels back, once."
+    },
+    "deleteOriginal": "Delete my original when I download the result",
+    "apply_one": "Redact {{count}} place",
+    "apply_other": "Redact {{count}} places",
+    "discard": "Discard",
+    "readyTitle": "The redacted document is ready",
+    "readyText_one": "{{count}} place was redacted, and the result was checked: none of the redacted values is left in it.",
+    "readyText_other": "{{count}} places were redacted, and the result was checked: none of the redacted values is left in it.",
+    "readyRemoved_one": "You unticked {{count}} place.",
+    "readyRemoved_other": "You unticked {{count}} places.",
+    "readyAdded_one": "You added {{count}} place.",
+    "readyAdded_other": "You added {{count}} places.",
+    "download": "Download {{name}}",
+    "downloadMapping": "Download the label table",
+    "mappingOnce": "The label table holds the original values. You can download it once; then it is deleted.",
+    "keptWithOriginal": "The original and the result are kept until {{when}}.",
+    "keptResultOnly": "The original is deleted. The result is kept until {{when}}.",
+    "another": "Redact another document",
+    "deleteNow": "Delete now",
+    "kinds": {
+      "name": "Name",
+      "email": "E-mail address",
+      "phone": "Phone number",
+      "iban": "IBAN",
+      "creditCard": "Credit card number",
+      "taxId": "Tax ID",
+      "address": "Address",
+      "organisation": "Organisation",
+      "dateOfBirth": "Date of birth",
+      "custom": "Own term",
+      "other": "Other",
+      "picture": "Picture"
+    },
+    "pageN": "page {{n}}",
+    "pageOf": "Page {{n}} of {{count}}",
+    "area": "Box you drew",
+    "drawHint": "Drag across a page to black out an area, such as a signature or a stamp. Click a marked place to untick it, or click it again to tick it.",
+    "untickMark": "Keep “{{text}}”",
+    "tickMark": "Redact “{{text}}”",
+    "warnings": {
+      "scannedPages_one": "Page {{pages}} is mostly a picture, so its text could not be searched. It is probably a scan: draw boxes over what must be hidden.",
+      "scannedPages_other": "Pages {{pages}} are mostly pictures, so their text could not be searched. They are probably scans: draw boxes over what must be hidden.",
+      "signatureRemoved": "The document is digitally signed. The redacted copy has no signature, because any change breaks it.",
+      "trackedChangesAccepted": "The document had tracked changes. They were accepted, so deleted text is not in the redacted copy.",
+      "embeddedRemoved": "The document had embedded objects, such as a spreadsheet. They were removed, because they cannot be checked.",
+      "ocrPages_one": "Page {{pages}} is a scan. Its text was read with text recognition, which can misread letters: check this page carefully and draw boxes over anything that was missed.",
+      "ocrPages_other": "Pages {{pages}} are scans. Their text was read with text recognition, which can misread letters: check these pages carefully and draw boxes over anything that was missed."
+    },
+    "outputHintsPdf": {
+      "blackOut": "Each place becomes a black box. Every page becomes a picture, so no hidden text stays behind.",
+      "labels": "Each place becomes a black box with a label such as NAME_1. You get a table that maps the labels back, once."
+    },
+    "cancelAndDelete": "Stop and delete",
+    "touchDrawOff": "Draw boxes with your finger",
+    "touchDrawOn": "Stop drawing",
+    "outputHintsDocx": {
+      "blackOut": "Each place becomes {{mark}}, and each ticked picture a grey box. Author names and document properties are removed.",
+      "labels": "Each value becomes a label such as NAME_1, and each ticked picture a grey box. You get a table that maps the labels back, once."
+    },
+    "modelNote": "The AI search reads your file with the model {{model}}.",
+    "modelProgress": "The AI search ({{model}}) has read {{done}} of {{total}} parts.",
+    "engineUsed": "{{engine}} used the model {{model}}.",
+    "ocrProgress": "Reading scanned page {{done}} of {{total}}…"
   }
 }

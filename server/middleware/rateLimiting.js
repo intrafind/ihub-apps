@@ -411,6 +411,15 @@ const LIMITER_FALLBACKS = Object.freeze({
     skipSuccessfulRequests: false,
     skipFailedRequests: false,
     message: 'Too many changes were asked for in the last hour. Try again later.'
+  },
+  // Checks of a proposed agent lesson (`POST .../lessons/{lessonId}/_check`): each one makes up to
+  // nine model calls, so a person checks a few lessons an hour, a script no more. Code defaults only.
+  lessonCheckApi: {
+    limit: 20,
+    windowMs: 60 * 60 * 1000,
+    skipSuccessfulRequests: false,
+    skipFailedRequests: false,
+    message: 'Too many lesson checks in the last hour. Try again later.'
   }
 });
 
@@ -865,4 +874,45 @@ export function appReviseLimiter(platformConfig = {}) {
 /** Forget the shared revise limiter, so the next route registration counts from zero (tests). */
 export function resetAppReviseLimiter() {
   sharedAppReviseLimiter = null;
+}
+
+/** The `details.limiter` of the lesson check limiter's 429. */
+export const LESSON_CHECK_LIMITER = 'lessonCheck';
+
+let sharedLessonCheckLimiter = null;
+
+/**
+ * The limiter of the checks of a proposed agent lesson: 20 checks per user per hour, counted
+ * across cluster workers, for the owner's route and the publishers' route together. The quota
+ * bounds what the calls cost; this bounds how often a request may start them.
+ *
+ * Its 429 carries `details.limiter: 'lessonCheck'`. Limit and window are code defaults
+ * (`LIMITER_FALLBACKS.lessonCheckApi`); only the header settings follow `rateLimit.default`.
+ * The instance is created on the first call, so the header settings of later calls are ignored.
+ *
+ * @param {Object} platformConfig - Platform configuration object
+ * @returns {Function} Express rate limiter middleware
+ */
+export function lessonCheckLimiter(platformConfig = {}) {
+  if (!sharedLessonCheckLimiter) {
+    const { standardHeaders = true, legacyHeaders = false } =
+      platformConfig?.rateLimit?.default || {};
+    sharedLessonCheckLimiter = createRateLimiter(
+      { standardHeaders, legacyHeaders, ...LIMITER_FALLBACKS.lessonCheckApi },
+      {},
+      'lesson check',
+      undefined,
+      {
+        shared: true,
+        keyGenerator: adminApiRateLimitKey,
+        details: { limiter: LESSON_CHECK_LIMITER }
+      }
+    );
+  }
+  return sharedLessonCheckLimiter;
+}
+
+/** Forget the shared lesson check limiter, so the next route registration counts from zero (tests). */
+export function resetLessonCheckLimiter() {
+  sharedLessonCheckLimiter = null;
 }

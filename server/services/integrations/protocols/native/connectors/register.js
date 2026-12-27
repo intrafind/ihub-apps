@@ -27,6 +27,7 @@ import {
   nextcloudConnector,
   office365Connector
 } from './cloudStorage/index.js';
+import outlookMail from './outlookMail/index.js';
 import { registerTestTools } from './testTools.js';
 import logger from '../../../../../utils/logger.js';
 
@@ -46,6 +47,7 @@ registerConnector(pdfConversion);
 registerConnector(office365Connector);
 registerConnector(googleDriveConnector);
 registerConnector(nextcloudConnector);
+registerConnector(outlookMail);
 // The counter tools of the fault tests and the browser suite. Registered only
 // in a server that was started for a test (the two conditions are in
 // testTools.js); a warning in the log says when they are.
