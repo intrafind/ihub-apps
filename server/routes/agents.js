@@ -75,6 +75,7 @@ import { getAgentRepository, isProvidedAgent } from '../services/agents/AgentRep
 import { consentRecord, consentView } from '../services/agents/consent.js';
 import { currentAgentSettings } from '../services/agents/agentSettings.js';
 import { agentCounts, agentView } from '../services/agents/agentView.js';
+import { pauseView } from '../services/agents/agentPause.js';
 import {
   AGENT_CONTENT_KEYS,
   agentContentSchema,
@@ -203,7 +204,8 @@ function viewFor(agent, permissions) {
     access: permissions.access,
     ...(permissions.suspended ? { suspended: permissions.suspended } : {}),
     canEdit: permissions.canEdit,
-    canShare: permissions.canShare
+    canShare: permissions.canShare,
+    paused: pauseView(agent)
   };
   if (permissions.isOwner) {
     body.shares = sharesView(agent);

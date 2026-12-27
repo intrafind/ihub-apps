@@ -473,6 +473,24 @@ describe('GET /api/admin/runs: the agent of a run (#4582)', () => {
     assert.ok((await list('kind=subagent')).some(row => row.runId === childRunId));
   });
 
+  it('stops every run of one agent when it is paused with its runs, and no other run', async () => {
+    const { stopRunsOfAgent } = await import('../routes/admin/runs.js');
+    const agent = await makeAgent('Contract watch');
+    const other = await makeAgent('Other agent');
+    const own = [await scheduled(agent, 'schedule'), await scheduled(agent, 'schedule')];
+    const child = { ...specOf({ parentRunId: own[0].runId }), agentId: agent.id };
+    const foreign = await scheduled(other, 'schedule');
+    for (const spec of [...own, child, foreign]) await executor.submit(spec, { poke: false });
+
+    const result = await stopRunsOfAgent({ user: admin, headers: {} }, agent.id, { via: 'test' });
+    assert.deepEqual(result, { stopped: 2, failed: 0 }, 'a run takes the runs it started with it');
+    for (const spec of [...own, child]) {
+      assert.equal((await executor.store.read(spec.runId)).state, 'cancelled');
+    }
+    assert.equal((await executor.store.read(foreign.runId)).state, 'queued');
+    assert.equal((await h.auditEntriesFor(own[1].runId)).length, 1);
+  });
+
   it('says whether the agent is provided or shared, and keeps the run of a deleted one', async () => {
     const provided = await makeAgent('For everyone', {
       owner: { id: '__provided__', name: 'Provided' },
