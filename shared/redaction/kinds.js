@@ -49,11 +49,17 @@ export const REDACTION_JOB_STATES = Object.freeze([
   'failed'
 ]);
 
-/** The formats a job can have. Slice 1 takes text files; PDF and Word follow. */
-export const REDACTION_FORMATS = Object.freeze(['text']);
+/** The formats a job can have. Word follows. */
+export const REDACTION_FORMATS = Object.freeze(['text', 'pdf']);
 
 /** File name endings a text job takes. */
 export const TEXT_EXTENSIONS = Object.freeze(['.txt', '.md', '.csv']);
+
+/** File name endings a PDF job takes. */
+export const PDF_EXTENSIONS = Object.freeze(['.pdf']);
+
+/** Every file name ending the app takes, as the upload offers them. */
+export const ACCEPTED_EXTENSIONS = Object.freeze([...PDF_EXTENSIONS, ...TEXT_EXTENSIONS]);
 
 /** What the guardrail pattern kinds become in a redaction. */
 const FROM_GUARDRAIL_KIND = Object.freeze({

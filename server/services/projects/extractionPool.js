@@ -398,3 +398,30 @@ export async function parseCrawledPage(bytes, contentType, pageUrl, { signal, ti
   if (!envelope.ok) throw new Error(envelope.error?.message || 'The page could not be read');
   return envelope.result;
 }
+
+/**
+ * Run one PDF call of the redaction app (#4436, `pdfPages.js`) in a thread
+ * when the pool is on, so a large or crafted PDF does not hold the event loop.
+ *
+ * @param {'info'|'layout'|'draw'|'preview'} call
+ * @param {Buffer} bytes - Not moved: the job reads it again.
+ * @param {Object} [request] - The call's options
+ * @param {{timeoutMs?: number}} [options]
+ * @returns {Promise<Object>} The call's result
+ * @throws {Error} With the `code` of a `PdfPagesError` (`encrypted`, `unreadable`, …)
+ */
+export async function runRedactionPdf(call, bytes, request = {}, { timeoutMs } = {}) {
+  assertAcceptingJobs();
+  if (!extractionThreadsEnabled()) {
+    const { PDF_CALLS } = await import('../guardrails/redaction/pdfPages.js');
+    return PDF_CALLS[call](bytes, request);
+  }
+  const { envelope } = await runInThread('redactionPdf', { call, request }, { bytes, timeoutMs });
+  if (!envelope.ok) {
+    const error = new Error(envelope.error?.message || 'The PDF could not be read');
+    error.name = envelope.error?.name || 'Error';
+    if (envelope.error?.code) error.code = envelope.error.code;
+    throw error;
+  }
+  return envelope.result;
+}
