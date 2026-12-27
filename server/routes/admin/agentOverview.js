@@ -10,6 +10,8 @@
  * | --- | --- |
  * | `GET /api/admin/agents?scope=all` | `{ items, nextCursor, counts }` (registered in `agentDefinitions.js`) |
  * | `GET /api/admin/agent-health` | `{ items, nextCursor, figures }`: which agents need attention |
+ * | `GET /api/admin/agent-outages` | `{ items, nextCursor }`: the model outages of the last 7 days |
+ * | `POST /api/admin/agent-outages/{outageId}/_restart` | 202 `{ started, leftOut }` |
  * | `GET /api/admin/agents/{agentId}/overview` | the page of one agent |
  * | `POST /api/admin/agents/{agentId}/_withdraw-consent` | 204: the agent asks when nobody is present |
  *
@@ -29,8 +31,10 @@ import {
   AGENT_SCOPES,
   agentHealthForAdmin,
   describeAgentForAdmin,
-  listAgentsForAdmin
+  listAgentsForAdmin,
+  modelNameOf
 } from '../../services/agents/agentOverview.js';
+import { recentModelOutages, restartOutage } from '../../services/scheduler/tasks/modelOutages.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 
 const NOT_FOUND = 'Agent not found';
@@ -128,6 +132,78 @@ export default function registerAdminAgentOverviewRoutes(app) {
     res.setHeader('Cache-Control', 'private, no-store');
     res.json(answer);
   });
+
+  /**
+   * @swagger
+   * /api/admin/agent-outages:
+   *   get:
+   *     summary: Model outages that stopped unattended runs
+   *     description: |
+   *       The outages of the last 7 days, the newest first. An outage is a model and the failures
+   *       of scheduled runs that followed each other within two hours, because the model was
+   *       overloaded or unreachable. An item has `id`, `modelId`, `modelName`, `startedAt`,
+   *       `lastFailureAt`, `failed` (runs), `waiting` (runs that start by themselves when the
+   *       model answers),
+   *       `restartable` (runs a restart would start) and `leftOut` (runs a restart leaves out, by
+   *       reason: `may_have_changed`, `newer_run`, `later_success`, `already_restarted`,
+   *       `not_active`, `busy`). Runs are counted, no task, agent or person is named. All outages
+   *       are on one page: `nextCursor` is always null.
+   *     tags: [Admin - Agents]
+   *     responses:
+   *       200:
+   *         description: The outages
+   *       403:
+   *         description: Admin access required
+   */
+  app.get(buildServerPath('/api/admin/agent-outages'), ...gate, adminAuth, async (req, res) => {
+    const items = (await recentModelOutages()).map(outage => ({
+      ...outage,
+      modelName: modelNameOf(outage.modelId, languageOf(req))
+    }));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ items, nextCursor: null });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/agent-outages/{outageId}/_restart:
+   *   post:
+   *     summary: Start the runs of a model outage again
+   *     description: |
+   *       Starts the failed runs of an outage again that can start safely: the newest of each task,
+   *       unless it may have changed something, a later run succeeded, or the task or its agent is
+   *       paused. A run starts from the beginning when the model answers, a few at a time, as whom
+   *       the task runs and with the rights of that moment. A second call starts nothing twice.
+   *       Answers `started` and `leftOut` (runs by reason, as `GET /api/admin/agent-outages`).
+   *     tags: [Admin - Agents]
+   *     parameters:
+   *       - { in: path, name: outageId, required: true, schema: { type: string } }
+   *     responses:
+   *       202:
+   *         description: The runs wait for the model
+   *       403:
+   *         description: Admin access required
+   *       404:
+   *         description: The outage is not known, or older than 7 days
+   */
+  app.post(
+    buildServerPath('/api/admin/agent-outages/:outageId/_restart'),
+    ...gate,
+    adminAuth,
+    async (req, res) => {
+      const result = await restartOutage(String(req.params.outageId));
+      if (!result) throw new ServiceError('NOT_FOUND', 'Outage not found');
+      const { modelId, started, leftOut } = result;
+      logAudit({
+        req,
+        action: 'execute',
+        resource: 'modelOutage',
+        resourceId: req.params.outageId,
+        summary: `Started ${started} runs again after an outage of the model ${modelId}`
+      });
+      res.status(202).json({ started, leftOut });
+    }
+  );
 
   /**
    * @swagger

@@ -1099,6 +1099,7 @@ export const platformConfigSchema = z
         catchUpWindowHours: z.number().prefault(24),
         maxConsecutiveFailures: z.number().prefault(3),
         approvalTimeoutHours: z.number().prefault(24),
+        modelWaitHours: z.number().prefault(24),
         runRetentionDays: z.number().prefault(90),
         maxRunsPerTask: z.number().prefault(0),
         maxRunChatsPerTask: z.number().prefault(20),

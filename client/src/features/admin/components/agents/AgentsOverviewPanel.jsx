@@ -12,6 +12,7 @@ import { DataTable, FilterSelect, SearchInput } from '../data-table';
 import { errorMessage } from '../../../tasks/utils/taskFormat';
 import { adminAgentPath } from '../../../agents/utils/agentRoutes';
 import AgentAttentionPanel from './AgentAttentionPanel';
+import ModelOutagesPanel from './ModelOutagesPanel';
 import { isOwnerless, kindLabel, ownerLabel, reachSummary } from './agentOverviewFormat';
 
 const PAGE_SIZES = [25, 50, 100];
@@ -145,6 +146,7 @@ export default function AgentsOverviewPanel() {
   return (
     <div data-testid="agents-overview">
       <AgentAttentionPanel />
+      <ModelOutagesPanel />
       <h2 className="mb-3 text-lg font-semibold text-fg">
         {t('admin.agents.attention.allAgents')}
       </h2>

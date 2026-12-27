@@ -304,6 +304,24 @@ export const fetchAllAgents = params =>
 export const fetchAgentHealth = () => call(() => apiClient.get('/admin/agent-health'));
 
 /**
+ * The model outages of the last days that stopped unattended runs (administrators).
+ *
+ * @param {string} [lang]
+ * @returns {Promise<{items: Object[], nextCursor: null}>}
+ */
+export const fetchModelOutages = lang =>
+  call(() => apiClient.get('/admin/agent-outages', { params: { lang } }));
+
+/**
+ * Start the runs of an outage again that can start safely (administrators).
+ *
+ * @param {string} outageId
+ * @returns {Promise<{started: number, leftOut: Object<string, number>}>}
+ */
+export const restartModelOutage = outageId =>
+  call(() => apiClient.post(`/admin/agent-outages/${encodeURIComponent(outageId)}/_restart`));
+
+/**
  * One agent for its administration page, a personal one included.
  *
  * @param {string} agentId
