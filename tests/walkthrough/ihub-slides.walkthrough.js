@@ -136,11 +136,9 @@ const DECK = {
       text: '- Two new markets opened\n- Churn at its lowest in two years',
       chart: {
         type: 'column',
+        highlight: 'Q3',
         categories: ['Q1', 'Q2', 'Q3'],
-        series: [
-          { name: '2025', values: [1.1, 1.2, 1.25] },
-          { name: '2026', values: [1.2, 1.35, 1.48] }
-        ]
+        series: [{ name: 'Revenue 2026 (EUR million)', values: [1.2, 1.35, 1.48] }]
       },
       notes: 'Start with the retention number.'
     },
@@ -163,6 +161,48 @@ const DECK = {
         { number: '03', title: 'Hire support', text: 'Four people by December.', icon: 'users' }
       ],
       callout: { title: 'Budget approved', text: 'All three are funded.', tone: 'dark' }
+    },
+    {
+      title: 'Self-service moves simple requests away from support',
+      slots: { kicker: 'HOW IT WORKS' },
+      rows: [
+        {
+          steps: [
+            { title: 'Ask', text: 'The customer describes the request.', icon: 'chat-bubble-left' },
+            { title: 'Solve', text: 'The guide answers simple cases.', icon: 'light-bulb' },
+            { title: 'Hand over', text: 'Support gets the rest with its history.', icon: 'users' }
+          ]
+        },
+        {
+          cards: [
+            {
+              title: 'Customers',
+              text: 'Get an answer at any hour and see the state of each request.',
+              icon: 'user-group',
+              tone: 'blue'
+            },
+            {
+              title: 'Support',
+              text: 'Has time for the hard cases and no longer types the same reply.',
+              icon: 'lifebuoy',
+              tone: 'green'
+            },
+            {
+              title: 'Product',
+              text: 'Sees which questions come up most and fixes their cause.',
+              icon: 'wrench-screwdriver',
+              tone: 'orange'
+            }
+          ]
+        },
+        {
+          callout: {
+            title: 'Next step',
+            text: 'Start with the ten most frequent questions in October.',
+            tone: 'dark'
+          }
+        }
+      ]
     }
   ]
 };
@@ -264,13 +304,14 @@ defineWalkthrough({
     await expect(presenter).toBeVisible();
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
-    await expect(presenter.getByText('3 / 3')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(presenter.getByText('4 / 4')).toBeVisible();
     await d.pause();
     await d.shot({
       slug: '04-present',
       title: 'Presenting',
       description:
-        'Present shows one slide at a time on the whole screen; the arrow keys, the space bar or a click step through it, Escape ends.'
+        'Present shows one slide at a time on the whole screen, here one with rows of steps, coloured cards and a banner; the arrow keys, the space bar or a click step through it, Escape ends.'
     });
     await page.keyboard.press('Escape');
     await expect(presenter).toBeHidden();

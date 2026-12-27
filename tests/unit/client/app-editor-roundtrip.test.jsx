@@ -207,6 +207,13 @@ const everyFieldApp = {
     maxFileSizeMB: 10,
     retentionHours: 4
   },
+  translationConfig: {
+    targetLanguages: ['de', 'en'],
+    formats: ['pptx'],
+    maxFileSizeMB: 10,
+    maxWords: 20000,
+    styleNote: 'Formal.'
+  },
   system: { en: 'Answer in a {{tone}} tone.', de: 'Antworten Sie im Ton {{tone}}.' },
   order: 7,
   preferredModel: 'gemini-flash',
@@ -383,8 +390,8 @@ const germanOnlyApp = {
 
 describe('app editor round trip, pure level', () => {
   describe('the fixtures', () => {
-    test('the shipped apps are the 28 files of server/defaults/apps', () => {
-      expect(shippedApps).toHaveLength(28);
+    test('the shipped apps are the 29 files of server/defaults/apps', () => {
+      expect(shippedApps).toHaveLength(29);
     });
 
     test('the app with every field sets every key of the app schema, and the schema accepts it', () => {
