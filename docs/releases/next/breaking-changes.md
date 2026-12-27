@@ -1016,3 +1016,22 @@ a provided agent**.
 **If you do nothing:** iHub deletes the agent after 30 days. Until then nobody can use it, and the
 people it was shared with see why.
 **Learn more:** [When an owner leaves](../../agents.md#when-an-owner-leaves)
+
+## Groups: the Unused Group "Agent Operators" Is Removed
+
+**For:** admins · **Action:** check, only if you gave rights through this group
+
+**Affects you if:** you named the group **Agent Operators** (`agent-operators`) somewhere, for
+example when you shared something with it or made it the approvers of a workflow step. The group never controlled agents: who
+may use them is the permission **Use agents** under **Admin → Groups**.
+
+The upgrade removes the group when it has no members in iHub's own user list, no mapping from your
+identity provider, and no group that inherits from it. Otherwise it stays, and the server log says
+why.
+
+**What to do:** before the upgrade, open **Admin → Groups → Agent Operators**. If people still need
+its rights, add a mapping or move them to another group.
+
+**If you do nothing:** a place that still names the removed group gives no rights through it. Every
+other group stays as it is, also the group **Agents**.
+**Learn more:** [Access control](../../access-control.md)

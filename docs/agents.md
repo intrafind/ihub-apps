@@ -260,7 +260,7 @@ The agent also stops and the chat ends as **Needs attention** when:
 - the check itself failed.
 
 These limits are larger than those of a normal answer. When the agent reaches one with the goal
-still open, it goes on by itself in a new run of the same chat, up to 3 times by default. The new
+still open, it goes on by itself in a new run of the same chat, once by default. The new
 answer is marked **Continued in a new run** and starts from a note of what is still open. It reads
 what the run before found in the chat. To stop it, select **Stop**.
 
@@ -548,12 +548,19 @@ Your administrator can provide agents to your group. You find them on your **Age
 
 ## For administrators
 
-Agents are off until you switch them on:
+Agents are off until you switch on **Admin → Features → Agents**. From then on, every signed-in
+person can create agents and share them: the groups **Admins**, **Users** and **Authenticated** have
+the permissions **Use agents** and **Share agents**, on a new installation and after an upgrade.
 
-1. **Admin → Features → Agents**.
-2. Give the groups that may use them the permission **Use agents** under **Admin → Groups**.
-3. To let people share their agents with colleagues, give their groups **Share agents** under
-   **Admin → Groups**. An upgrade gives it to admins, users and signed-in users.
+To start with a pilot group, do this before you switch agents on:
+
+1. Under **Admin → Groups**, take **Use agents** and **Share agents** away from **Users** and
+   **Authenticated**.
+2. Give both permissions to the pilot group. A person has a permission when one of their groups
+   has it, so check the other groups of the people outside the pilot.
+3. Switch on **Admin → Features → Agents**.
+
+To let people use agents but not share them, take away only **Share agents**.
 
 The people an agent is shared with chat with it as themselves: with their own rights, connections,
 chats and memory. A model, tool or connected system works for them only when the owner may use it

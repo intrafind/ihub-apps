@@ -213,7 +213,7 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
     {
       key: 'autonomous.maxTokensPerRun',
       type: 'number',
-      default: 2000000,
+      default: 500000,
       range: [1, 10000000],
       scope: 'run',
       group: true,
@@ -225,7 +225,7 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       // goes on in a new run of the same chat, this many times in a row.
       key: 'autonomous.maxContinuations',
       type: 'number',
-      default: 3,
+      default: 1,
       range: [0, 10],
       scope: 'chat',
       group: true,
