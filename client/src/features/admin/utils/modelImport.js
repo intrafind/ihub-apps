@@ -37,7 +37,8 @@ const API_TYPE_LABELS = {
   google: 'Google Gemini',
   bedrock: 'AWS Bedrock',
   onnx: 'Model files in iHub (ONNX)',
-  'ner-service': 'NER service'
+  'ner-service': 'NER service',
+  presidio: 'Presidio analyzer'
 };
 
 export function apiTypeLabel(t, apiType) {
