@@ -105,22 +105,24 @@ the assistant also checks it for unfinished text, repeated titles and long runs 
 
 **Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
 
-## Translate a whole presentation and check it (Preview)
+## Translate whole PowerPoint, Word and Excel files and check them (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Document translation** and **Agent Skills** switched on
 
-Upload a PowerPoint file and get it back in another language. The design stays: layouts, pictures, charts, tables and speaker notes.
+Upload a PowerPoint, Word or Excel file and get it back in another language. The design stays: layout, pictures, charts, tables, links and notes.
 
 ![Checking a translated slide: original, translation and the number that differs](../../assets/screenshots/releases/document-translation-check.png)
 
 - **In the new app Translate documents:** pick a language, download the file, and check and correct single texts. The app is not published until you publish it.
-- **With pictures:** connect a service that converts files to PDF, and the check shows each slide before and after.
+- **With pictures:** connect a service that converts files to PDF, and the check shows each slide or page before and after. Excel sheets are shown as tables, without a service.
 - **In a chat, an agent or a workflow:** write "Translate this into German" with the file.
 
 - The texts go only to the models you configured, not to a translation service.
-- iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides that need a look.
+- iHub checks numbers, lost formatting and texts that no longer fit. The answer names the slides or sections that need a look.
+- In Excel, a word is the same in cells, lists and formulas, so sums keep working. Compare the results before you use the numbers.
 - Stop a translation and ask again later: it goes on where it stopped.
 - Agents and scheduled tasks can translate files too. Agents and personal apps now take PowerPoint and Excel files.
+- PDF files are possible too, for reading: switch on **Admin → Features → Document translation: PDF files**. The result looks similar, not the same. Upload the fonts of your company under **Admin → Document templates** to keep them.
 - In a workflow, tick the skill under **Options → Skills it works with** of an **Agent step**. The run hands the file back as a download.
 
 Add the skill `translate-document` to the apps that should offer it. A person has to read a translation before it is used.
@@ -216,6 +218,7 @@ again. Set the mode to `auto`, and iHub switches on its own and says so in **Abo
 - A model is offered only when the user's usage limit and the guardrails for it let the message
   through.
 - Users can tick **Every time in this chat**, and later failovers in that chat happen on their own.
+- Scheduled runs switch without asking, because nobody is there to answer.
 - Models that keep failing are skipped for a minute.
 
 **Automatic** switches among the models it may pick, with no list. For a model picked by hand,
@@ -484,6 +487,24 @@ People now see names and addresses in their message before they send it, and can
 
 **Learn more:** [Names and addresses in the browser](../../guardrails.md#names-and-addresses-in-the-browser)
 
+
+## Redact Personal Data in a Document Before You Share It (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Redaction** switched on
+
+The new app **Redact a document** blacks out personal data in a copy of a PDF, Word or text file, or replaces it with labels such as `NAME_1`.
+
+- iHub highlights the e-mail addresses, phone numbers, IBANs and names it finds. Admins can add an AI search with a model they choose; the page always tells you which model reads your file. You untick what should stay and add what was missed, in one place or everywhere.
+- In a PDF you see each page with the boxes that will be blacked out. Drag across a page to black out a signature or a stamp. Scanned pages are read with text recognition, and the review asks you to check them.
+- In a Word file, pictures are listed too and become grey boxes unless you untick them. Tracked changes are accepted, and author names are removed.
+- Before you can download the copy, iHub checks that none of the redacted values is left in it. A redacted PDF has pictures of its pages only, so no hidden text stays behind.
+- Your file is stored encrypted, only you can open it, and it is deleted after 24 hours by default. Your administrator can change this time.
+
+PDF, Word (`.docx`) and text files (`.txt`, `.md`, `.csv`) work.
+
+![The review: the document with what was found highlighted, and the list of what will be redacted](../../assets/screenshots/releases/redaction-review.png)
+
+**Learn more:** [Redact a Document](../../redaction.md)
 
 ## Measure a Guardrail Before It Warns or Blocks
 
@@ -1329,6 +1350,51 @@ only that group **Use agents** under **Admin → Groups**.
 
 **Learn more:** [Agents](../../agents.md)
 
+## Keep Track of Agents as an Administrator (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Agents** switched on
+
+You can now see every agent of your installation, which agent a run belongs to, and what an agent changed. **Needs attention** says which agents have a problem and who can solve it. You can pause one agent when it does something wrong.
+
+- **Admin → Agents → Overview** lists provided, shared and private agents: owner, state, what each can reach, and the model. Agents without an owner come first.
+- **Needs attention** finds agents that fail repeatedly, go in circles, wait too long for a person, are blocked, or did not run as planned. iHub tells the person who can solve it, once per cause.
+- **Activity** shows for a period how the runs ended, why runs failed, and how many tokens each model and each agent used. Runs are counted from this version on.
+- The page of an agent has **Pause agent**, and **Withdraw** for the permission to act without asking.
+- **Model outages** counts the scheduled runs that failed because a model did not answer. One button starts those again that changed nothing.
+- **Admin → Runs** has a column and a filter **Agent**. The filter also finds the sub-agents an agent started.
+- The details of a run say whether the agent is provided, shared or private.
+- An agent with its own identity is shown as itself, not as the administrator who set up its task.
+- A paused agent starts nothing until you resume it, and everyone who uses it sees your reason.
+- You can give a shared agent to a new owner when its owner left, or make it a provided agent. Owners can hand over their agents themselves.
+- **What it changed** lists every action of an agent that may have changed something, for 12 months: when, where, for whom, and who allowed it. The list stays when the chat or the agent is deleted, and you can export it as CSV.
+
+You never see the instructions, memory or chats of an agent, and private agents share one figure of use without a name. When an administrator reads another person's chat or run through the API, the audit log records it. A list of all agents can need the agreement of the works council.
+
+![Admin → Agents with every agent](../../assets/screenshots/releases/admin-agents-overview.png)
+
+![Agents that need attention, with the cause and who can solve it](../../assets/screenshots/releases/admin-agents-attention.png)
+
+![Agent activity: runs per day by how they ended](../../assets/screenshots/releases/admin-agents-activity.png)
+
+![Admin → Runs with the agent of each run](../../assets/screenshots/releases/admin-runs-agent.png)
+
+![An agent without an owner, with the two ways to keep it](../../assets/screenshots/releases/agents-no-owner.png)
+
+**Learn more:** [See every agent](../../agents.md#see-every-agent-of-your-installation) · [Find agents that need attention](../../agents.md#find-agents-that-need-attention) · [See what the agents did and what they used](../../agents.md#see-what-the-agents-did-and-what-they-used) · [The Runs page](../../background-runs.md#the-runs-page) · [Start runs again after a model outage](../../agents.md#start-runs-again-after-a-model-outage) · [Pause one agent](../../agents.md#pause-one-agent) · [See what an agent changed](../../agents.md#see-what-an-agent-changed) · [When an owner leaves](../../agents.md#when-an-owner-leaves)
+
+## Scheduled Tasks Get Through a Model Outage
+
+**For:** users · admins · **Available:** on by default
+
+A scheduled task no longer fails when its model is overloaded or unreachable for a while. The run uses a backup model when there is one. Without a backup, it waits up to 24 hours and starts when the model answers.
+
+- The run history shows **Waiting for the model**. You can cancel the run.
+- A run that may have changed something, such as sent a mail, does not wait. It fails, so that nothing happens twice.
+- Failures during an outage no longer pause the task.
+- Admins change the time under **Admin → Scheduled Tasks → Settings** (`scheduledTasks.modelWaitHours`). `0` switches waiting off.
+
+**Learn more:** [When the model does not answer](../../scheduled-tasks.md#when-the-model-does-not-answer)
+
 ## Agents Work Until Your Goal Is Reached (Preview)
 
 **For:** users · admins · **Available:** with **Admin → Features → Work Until Done** switched on, in chats with an agent
@@ -1381,6 +1447,9 @@ instructions when it saw the same thing in at least 3 runs within 30 days. A les
 agent works better, never a fact: facts are loaded fresh in each run.
 
 - You approve, edit or reject every lesson. Nothing changes the agent without you.
+- Up to three new proposals of each look are checked at once, the others on request: up to three
+  of the runs a lesson came from are answered again with and without it, and the proposal says
+  whether it made the answers better, the same or worse.
 - An approved rule is a new version of the agent, so the version history undoes it.
 - Something critical is proposed after one run.
 - Chats that read web pages, documents or other outside content are never used.
@@ -1389,7 +1458,7 @@ agent works better, never a fact: facts are loaded fresh in each run.
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-learn-from-its-runs)
 
-## Choose Whether an Agent Has One Memory per Person or One for Everyone
+## Choose whether an agent has one memory per person or one for everyone
 
 **For:** users · admins · **Available:** on by default, for agents
 
@@ -1405,6 +1474,20 @@ Use a shared memory for what everyone should know, never for one person's data.
 
 **Learn more:** [Agents → Memory](../../agents.md#memory)
 
+## Let an agent keep its own notes
+
+**For:** users · admins · **Available:** off by default, per agent
+
+Switch on **Agent keeps its own notes** in an agent's form, and the agent writes down facts and
+what it did last, for its next chats. Its notes sit beside your memory on the **Memory** tab, where
+you correct or clear them. The agent never changes your own text.
+
+A chat that read content from outside, or a colleague's chat on a memory shared by everyone, only
+proposes notes. You edit, approve or reject them on the **Memory** tab. For a provided agent,
+publishers decide under **Admin → Agents**.
+
+**Learn more:** [Agents → Let the agent keep its own notes](../../agents.md#let-the-agent-keep-its-own-notes)
+
 ## Long Chats Keep What Earlier Turns Found
 
 **For:** users · **Available:** on by default, in every stored chat
@@ -1414,3 +1497,87 @@ When a long answer fills the model's context, iHub condenses older search and to
 Incognito chats keep no notes or results for later messages. Their messages are stored only until the chat is deleted or its retention ends.
 
 **Learn more:** [Agent loop → Findings digest](../../agent-loop.md)
+
+## Choose What Happens to Images in Answers
+
+**For:** admins · **Available:** with a guardrail that checks answers
+
+Guardrails read the text of an answer, not the images a model creates. You can now choose per guardrail what happens to such images: let them through, let them through and record it in the Safety report, or refuse the answer. Open the guardrail under **Admin → Platform → Guardrails** and choose under **Images in answers**. Nothing changes until you do.
+
+**Learn more:** [Images in answers](../../guardrails.md#images-in-answers)
+
+## Use a Presidio Analyzer as an Entity Model
+
+**For:** admins · **Available:** on by default
+
+If you already run a Presidio analyzer, guardrails can use it to find names, addresses and other personal data. Add it on **Admin → Models** as an entity model with the provider **Presidio analyzer**, enter its address and the languages to ask it in. Then choose it in a guardrail as you would any entity model.
+
+**Learn more:** [Find names and addresses with an entity model](../../guardrails.md#find-names-and-addresses-with-an-entity-model)
+
+## Guardrails Find More Personal Numbers and Addresses
+
+**For:** admins · **Available:** with a guardrail that uses built-in patterns
+
+Guardrails can now find more kinds of personal data: German social security numbers, health insurance numbers, VAT IDs, ID card and passport numbers, tax numbers, number plates, commercial register numbers and postal codes, and also IP addresses, MAC addresses and Bitcoin addresses. Numbers with a check digit count only when it is right. Numbers without one, such as postal codes, count only right after a word that names them.
+
+Each built-in pattern now shows its rule, and you can copy it as a pattern of your own to change it.
+
+New installations have most of them in the **Personal data** guardrail. In an existing guardrail, open it under **Admin → Platform → Guardrails** and tick the new patterns.
+
+**Learn more:** [Built-in patterns](../../guardrails.md#built-in-patterns)
+
+## Read, sort and draft mail in Outlook
+
+**For:** admins · **Available:** off by default; install it under **Admin → Integrations**
+
+Apps, agents and workflows can now work with Outlook mail in Microsoft 365. They read and search
+mail, set categories and save answers as drafts. iHub never sends mail: a person sends the draft
+from Outlook.
+
+- Each person signs in with their own Microsoft account.
+- You list the shared mailboxes iHub offers. A person needs access to them in Exchange.
+- One switch makes the integration read only.
+
+The inbox of a Microsoft 365 group is not supported. Use a shared mailbox instead.
+
+![Settings of the Outlook Mail integration with one shared mailbox](../../assets/screenshots/releases/integrations-outlook-mail.png)
+
+**Learn more:** [Outlook Mail Integration](../../outlook-mail-integration.md)
+
+## Workflows: start on new mail
+
+**For:** users · admins · **Available:** needs setup
+
+A workflow can now start by itself for each new mail in your own or a shared Outlook mailbox. The
+steps get the subject, the sender and the text, for example to classify the mail or draft an answer.
+
+- Open a workflow and select **Start on new mail** under **When it runs**. Then choose the mailbox.
+- iHub looks for new mail about every two minutes. Mail that is already there starts nothing.
+- The run uses the rights and the Microsoft sign-in of the person who set it up.
+- **Admin → Workflows → Runs by themselves** lists these workflows and lets you pause them.
+
+It needs the Outlook Mail integration.
+
+![A workflow that starts on new mail in a shared mailbox](../../assets/screenshots/releases/workflow-mail-trigger.png)
+
+**Learn more:** [Start on new mail](../../workflows.md#start-on-new-mail)
+
+## Workflows: approve or change a text before it is used
+
+**For:** users · admins · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow can now show a person a text to approve, such as a drafted mail. They can change it first.
+The next steps use the text they approved.
+
+- Add an **Ask a person** step and choose **A text to approve** under **Answer**.
+- Under **Who answers**, an admin can name groups. Their members find the text under **Activity →
+  Waiting for your answer**.
+- After **Reject**, the text is empty. Use a **Branch** step to decide what happens then.
+
+Everyone in these groups sees the question and the text.
+
+![A drafted answer in an editable field, with Approve and Reject](../../assets/screenshots/releases/workflow-text-approval.png)
+
+For mail, the marketplace has a ready-made workflow: **Answer a mailbox: sort, draft, approve, save**.
+
+**Learn more:** [A text to approve](../../workflow-steps.md#a-text-to-approve) · [The ready-made mail workflow](../../outlook-mail-integration.md#use-the-ready-made-workflow)

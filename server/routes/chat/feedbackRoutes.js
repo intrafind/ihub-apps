@@ -3,6 +3,7 @@
 
 import configCache from '../../configCache.js';
 import { logInteraction } from '../../utils.js';
+import { runAgentIdOf } from '../../services/agents/runAgentRef.js';
 import { recordFeedback as recordFeedbackUsage } from '../../services/usage/usageRecorder.js';
 import { storeFeedback } from '../../feedbackStorage.js';
 import { authRequired } from '../../middleware/authRequired.js';
@@ -178,6 +179,8 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
         req.body;
       const defaultLang = configCache.getPlatform()?.defaultLanguage || 'en';
       const language = req.headers['accept-language']?.split(',')[0] || defaultLang;
+      // The agent that answered, for its activity; only from a run the caller may rate.
+      let agentId = null;
       if (!messageId || !rating || !appId || !chatId) {
         const errorMessage = await getLocalizedError('missingFeedbackFields', {}, language);
         throw new ServiceError('BAD_REQUEST', errorMessage);
@@ -193,6 +196,7 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
           const access = await authorizeRun(runId, req.user, { intent: 'feedback' });
           const runChatId = access.meta?.refs?.chatId;
           if (access.ok && access.meta?.kind === 'chat' && runChatId === chatId) {
+            agentId = runAgentIdOf(access.meta.refs);
             // The run may live on another worker: continue its persisted sequence.
             await runLog.appendRecovered(
               runId,
@@ -316,6 +320,7 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
         modelId,
         conversationId: chatId,
         messageId,
+        agentId,
         rating
       });
       logger.info('Feedback received', {

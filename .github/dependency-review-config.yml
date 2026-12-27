@@ -30,6 +30,8 @@ allow-licenses:
   - MIT
   - MIT-0
   - MPL-2.0
+  # Fonts. They may be shipped and embedded, not sold on their own.
+  - OFL-1.1
   - Python-2.0
   - Unlicense
   - Zlib

@@ -8,6 +8,7 @@ import AgentLessonsPanel from '../../../client/src/features/agents/components/Ag
 import {
   approveAgentLesson,
   approveProvidedAgentLesson,
+  checkAgentLesson,
   collectAgentLessons,
   fetchAgentLessons,
   fetchProvidedAgentLessons,
@@ -50,6 +51,8 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
 
 jest.mock('../../../client/src/api', () => ({
   approveAgentLesson: jest.fn(),
+  checkAgentLesson: jest.fn(),
+  checkProvidedAgentLesson: jest.fn(),
   collectAgentLessons: jest.fn(),
   fetchAgentLessons: jest.fn(),
   rejectAgentLesson: jest.fn(),
@@ -248,5 +251,358 @@ describe('AgentLessonsPanel', () => {
     expect(approveAgentLesson).not.toHaveBeenCalled();
     expect(updateAgent).not.toHaveBeenCalled();
     expect(updateProvidedAgent).not.toHaveBeenCalled();
+  });
+
+  it('shows how the lesson did against earlier runs, and checks it on request', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL]));
+    checkAgentLesson.mockResolvedValue({
+      lesson: {
+        ...PROPOSAL,
+        check: {
+          status: 'done',
+          current: true,
+          checkedAt: '2026-12-22T10:00:00Z',
+          verdict: 'better',
+          better: 2,
+          same: 1,
+          worse: 0,
+          cases: [
+            { verdict: 'better', reason: 'It asks for the quarter first.', chatId: 'chat-1' },
+            { verdict: 'better', reason: 'It asks first.' },
+            { verdict: 'same', reason: 'Both ask.' }
+          ]
+        }
+      }
+    });
+    renderPanel();
+    const box = await screen.findByTestId('lesson-check');
+    expect(box).toHaveTextContent('Not checked yet.');
+    expect(box).toHaveTextContent('It uses no tools');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
+    });
+    expect(checkAgentLesson).toHaveBeenCalledWith(AGENT.id, PROPOSAL.id);
+    expect(await screen.findByTestId('lesson-check-verdict')).toHaveTextContent(
+      'Better with this lesson in 2 of 3 runs.'
+    );
+    expect(box).toHaveTextContent('It asks for the quarter first.');
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument();
+  });
+
+  it('says when a check is for an earlier text, or could not answer any run again', async () => {
+    fetchAgentLessons.mockResolvedValue(
+      lessonsWith([
+        {
+          ...PROPOSAL,
+          check: { status: 'not_possible', current: false, checkedAt: '2026-12-22T10:00:00Z' }
+        }
+      ])
+    );
+    renderPanel();
+    const box = await screen.findByTestId('lesson-check');
+    expect(box).toHaveTextContent('None of these runs could be answered again');
+    expect(box).toHaveTextContent('This check was for an earlier text of the lesson.');
+  });
+
+  it('does not offer the check of the proposed text as a check of an edit', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL]));
+    renderPanel();
+    await screen.findByTestId('lesson-check');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Text of the lesson'), {
+      target: { value: 'Ask which month is meant.' }
+    });
+    expect(screen.getByTestId('lesson-check')).toHaveTextContent(
+      'The check is of the proposed text, not of your edit.'
+    );
+    expect(screen.getByRole('button', { name: 'Check now' })).toBeDisabled();
+  });
+
+  it('keeps a decision made while a check was on its way', async () => {
+    fetchAgentLessons.mockResolvedValueOnce(lessonsWith([PROPOSAL]));
+    let answerCheck;
+    checkAgentLesson.mockReturnValue(
+      new Promise(resolve => {
+        answerCheck = resolve;
+      })
+    );
+    rejectAgentLesson.mockResolvedValue({ lesson: { ...PROPOSAL, status: 'rejected' } });
+    fetchAgentLessons.mockResolvedValue(lessonsWith([{ ...PROPOSAL, status: 'rejected' }]));
+    renderPanel();
+    await screen.findByTestId('lesson-check');
+    fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    });
+    await waitFor(() => expect(screen.queryByTestId('lesson-check')).not.toBeInTheDocument());
+    await act(async () => {
+      answerCheck({ lesson: { ...PROPOSAL, check: { status: 'not_possible', current: true } } });
+    });
+    expect(screen.queryByTestId('lesson-check')).not.toBeInTheDocument();
+  });
+
+  it('shows the result of a check that was already running when it is done', async () => {
+    jest.useFakeTimers();
+    try {
+      fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL]));
+      checkAgentLesson.mockRejectedValue({ code: 'LEARNING_BUSY', message: 'busy' });
+      renderPanel();
+      await screen.findByTestId('lesson-check');
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
+      });
+      expect(screen.getByTestId('lesson-check')).toHaveTextContent(
+        'This lesson is being checked already.'
+      );
+      fetchAgentLessons.mockResolvedValue(
+        lessonsWith([
+          {
+            ...PROPOSAL,
+            check: {
+              status: 'done',
+              current: true,
+              checkedAt: '2026-12-22T10:00:00Z',
+              verdict: 'same',
+              better: 0,
+              same: 1,
+              worse: 0,
+              cases: [{ verdict: 'same', reason: 'Both ask.' }]
+            }
+          }
+        ])
+      );
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(5000);
+      });
+      expect(screen.getByTestId('lesson-check-verdict')).toHaveTextContent(
+        'About the same with and without this lesson, in 1 runs.'
+      );
+      expect(screen.queryByText(/This lesson is being checked already/)).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('stops looking for a running check when the tab closes, even with a look on its way', async () => {
+    jest.useFakeTimers();
+    try {
+      fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL]));
+      checkAgentLesson.mockRejectedValue({ code: 'LEARNING_BUSY', message: 'busy' });
+      const { unmount } = render(
+        <MemoryRouter>
+          <AgentLessonsPanel agent={AGENT} onAgentChange={jest.fn()} />
+        </MemoryRouter>
+      );
+      await screen.findByTestId('lesson-check');
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
+      });
+      let answerLook;
+      fetchAgentLessons.mockReturnValue(
+        new Promise(resolve => {
+          answerLook = resolve;
+        })
+      );
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(5000);
+      });
+      const looks = fetchAgentLessons.mock.calls.length;
+      unmount();
+      await act(async () => {
+        answerLook(lessonsWith([PROPOSAL]));
+        await jest.advanceTimersByTimeAsync(60_000);
+      });
+      expect(fetchAgentLessons.mock.calls.length).toBe(looks);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+  it('starts no watch when a look for lessons ends after the tab closed', async () => {
+    jest.useFakeTimers();
+    try {
+      fetchAgentLessons.mockResolvedValue(lessonsWith([]));
+      let answerCollect;
+      collectAgentLessons.mockReturnValue(
+        new Promise(resolve => {
+          answerCollect = resolve;
+        })
+      );
+      const { unmount } = render(
+        <MemoryRouter>
+          <AgentLessonsPanel agent={AGENT} onAgentChange={jest.fn()} />
+        </MemoryRouter>
+      );
+      await screen.findByText(/Nothing to review/);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Look for lessons now' }));
+      });
+      unmount();
+      await act(async () => {
+        answerCollect({ outcome: 'proposed', proposed: 1, found: 1, runs: 3 });
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      const looks = fetchAgentLessons.mock.calls.length;
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(60_000);
+      });
+      expect(fetchAgentLessons.mock.calls.length).toBe(looks);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+  it('takes no check of an earlier proposal of the same lesson', async () => {
+    const now = { ...PROPOSAL, proposedAt: '2026-12-22T00:00:00Z' };
+    fetchAgentLessons.mockResolvedValue(lessonsWith([now]));
+    checkAgentLesson.mockResolvedValue({
+      lesson: {
+        ...now,
+        proposedAt: '2026-12-10T00:00:00Z',
+        check: {
+          status: 'done',
+          current: true,
+          checkedAt: '2026-12-10T10:00:00Z',
+          verdict: 'better',
+          better: 1,
+          same: 0,
+          worse: 0,
+          cases: [{ verdict: 'better', reason: 'Both ask.' }]
+        }
+      }
+    });
+    renderPanel();
+    await screen.findByTestId('lesson-check');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
+    });
+    expect(screen.queryByTestId('lesson-check-verdict')).not.toBeInTheDocument();
+  });
+
+  it('waits for the new check when another tab checks a checked lesson again', async () => {
+    jest.useFakeTimers();
+    try {
+      const old = {
+        ...PROPOSAL,
+        check: {
+          status: 'done',
+          current: true,
+          checkedAt: '2026-12-20T10:00:00Z',
+          verdict: 'same',
+          better: 0,
+          same: 1,
+          worse: 0,
+          cases: [{ verdict: 'same', reason: 'Both ask.' }]
+        }
+      };
+      fetchAgentLessons.mockResolvedValue(lessonsWith([old]));
+      checkAgentLesson.mockRejectedValue({ code: 'LEARNING_BUSY', message: 'busy' });
+      renderPanel();
+      await screen.findByTestId('lesson-check-verdict');
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+      });
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(5000);
+      });
+      expect(screen.getByText(/This lesson is being checked already/)).toBeInTheDocument();
+      fetchAgentLessons.mockResolvedValue(
+        lessonsWith([
+          {
+            ...PROPOSAL,
+            check: {
+              status: 'done',
+              current: true,
+              checkedAt: '2026-12-22T10:00:00Z',
+              verdict: 'better',
+              better: 1,
+              same: 0,
+              worse: 0,
+              cases: [{ verdict: 'better', reason: 'Both ask.' }]
+            }
+          }
+        ])
+      );
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10_000);
+      });
+      expect(screen.getByTestId('lesson-check-verdict')).toHaveTextContent(
+        'Better with this lesson in 1 of 1 runs.'
+      );
+      expect(screen.queryByText(/This lesson is being checked already/)).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps a decision when a look that began before it comes back', async () => {
+    jest.useFakeTimers();
+    try {
+      fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL]));
+      checkAgentLesson.mockRejectedValue({ code: 'LEARNING_BUSY', message: 'busy' });
+      rejectAgentLesson.mockResolvedValue({ lesson: { ...PROPOSAL, status: 'rejected' } });
+      renderPanel();
+      await screen.findByTestId('lesson-check');
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
+      });
+      let answerLook;
+      fetchAgentLessons.mockReturnValueOnce(
+        new Promise(resolve => {
+          answerLook = resolve;
+        })
+      );
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(5000);
+      });
+      fetchAgentLessons.mockReturnValue(new Promise(() => {}));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+      });
+      expect(screen.getByText('1 decided lesson')).toBeInTheDocument();
+      await act(async () => {
+        answerLook(lessonsWith([PROPOSAL]));
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText('1 decided lesson')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+  it('keeps a later decision when the reload after an earlier one comes back late', async () => {
+    const second = {
+      ...PROPOSAL,
+      id: 'lsn_0000000000000003',
+      text: 'Name the quarter in the title.'
+    };
+    fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL, second]));
+    rejectAgentLesson.mockImplementation(async (agentId, lessonId) => ({
+      lesson: { ...(lessonId === PROPOSAL.id ? PROPOSAL : second), status: 'rejected' }
+    }));
+    renderPanel();
+    await screen.findByText(second.text);
+    let answerFirstReload;
+    fetchAgentLessons.mockReturnValueOnce(
+      new Promise(resolve => {
+        answerFirstReload = resolve;
+      })
+    );
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: 'Reject' })[0]);
+    });
+    fetchAgentLessons.mockResolvedValue(
+      lessonsWith([
+        { ...PROPOSAL, status: 'rejected' },
+        { ...second, status: 'rejected' }
+      ])
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    });
+    expect(await screen.findByText('2 decided lessons')).toBeInTheDocument();
+    await act(async () => {
+      answerFirstReload(lessonsWith([{ ...PROPOSAL, status: 'rejected' }, second]));
+    });
+    expect(screen.getByText('2 decided lessons')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
   });
 });

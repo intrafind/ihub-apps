@@ -17,11 +17,13 @@ import { startSchedulerLockHeartbeat } from '../workflow/triggers/schedulerLock.
 import { getTriggerManager } from '../workflow/triggers/TriggerManager.js';
 import { getScheduler, resetScheduler } from './SchedulerService.js';
 import { WorkflowTriggerSource } from './workflowTriggerSource.js';
+import { MailTriggerSource } from './mailTriggerSource.js';
 import { ScheduledTaskSource } from './tasks/taskSource.js';
 import { applyApprovalAnswer, applyApprovalExpiry } from './tasks/taskService.js';
 import { FollowUpSource, setFollowUpSource } from '../followups/followUpFire.js';
 import { ReportWakeSource, setReportWakeSource } from '../delegation/reportWake.js';
 import { GoalContinuationSource, setGoalContinuationSource } from '../agents/goalContinuation.js';
+import { AgentHealthSource } from '../agents/agentHealth.js';
 import { onEventWritten } from '../run/events/eventAnnounce.js';
 
 const COMPONENT = 'Scheduler';
@@ -50,6 +52,9 @@ export function initScheduler() {
   scheduler.registerSource(workflowSource);
   getTriggerManager().setScheduleSource(workflowSource);
 
+  // New mail that starts a workflow (`mailTriggerSource.js`).
+  scheduler.registerSource(new MailTriggerSource());
+
   scheduler.registerSource(new ScheduledTaskSource({ poke: () => scheduler.poke() }));
 
   // Follow-ups that came due wake their chat (`followups/followUpFire.js`).
@@ -66,6 +71,9 @@ export function initScheduler() {
   const continuations = new GoalContinuationSource({ poke: () => scheduler.poke() });
   setGoalContinuationSource(continuations);
   scheduler.registerSource(continuations);
+
+  // Agents that wait too long, did not start or show no sign of life (`agents/agentHealth.js`).
+  scheduler.registerSource(new AgentHealthSource());
 
   // Events written on another worker reach the source that holds the lock.
   unwatchEvents = onEventWritten(written => {

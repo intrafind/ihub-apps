@@ -48,7 +48,7 @@ PDFs are made by iHub's own PDF engine, not from the Word template, because the 
 - **PDF template:** upload a PDF with one page under **PDF template**. It is printed under every page, the cover page too, so the text sits on top of it. Use it for what belongs on every page: a logo, colour bands, footer lines. Set the margins so that the text stays clear of it. A PDF the user uploads in the chat as stationery replaces it for that document.
 - **Page:** the size and orientation of the PDF template's page, else of the Word template's last section, else A4 portrait. A PDF template of a size iHub does not know is scaled to fit the page. Then the **margins**. The margins are the template's own (**Word template → Margins**), else those of the Word template, else 50, 62, 50, 62 points. The editor shows the four values with their source and prefills them from the Word template; **Use the Word template's margins** takes your own values back. The engine keeps at least 36 points at the top and bottom, where the header and footer sit.
 - **Footer:** the company name and "Page X of Y". With a PDF template only "Page X of Y", because the PDF template brings its own footer lines.
-- **No first-page letterhead and no uploaded fonts.** The PDF template is the same on every page. A letterhead that differs on the first page belongs in the first-page header of the Word template. To get the design of the Word template exactly, create a Word document (`create_docx`).
+- **No first-page letterhead and no own fonts.** The PDF template is the same on every page. A letterhead that differs on the first page belongs in the first-page header of the Word template. To get the design of the Word template exactly, create a Word document (`create_docx`).
 
 The chat export's built-in **default, professional and minimal** designs (without a template) are separate from document templates: see [PDF export](pdf-generation.md#server-side-pdf-export).
 
@@ -150,6 +150,8 @@ An uploaded Word file has the built-in placeholders, but no declared fields: not
 ## Fonts
 
 A template has no font settings: the heading and body font are those of the theme of its PowerPoint (else Word) file, shown read-only in the editor. Word and PowerPoint files **name** their fonts and the computer that opens them draws them, so a brand font must be installed there, otherwise Word and PowerPoint substitute a similar one. PDFs use the bundled fonts, and Excel files the body font's name.
+
+The **Company fonts** on the same page are for [translated PDF files](document-translation.md#upload-the-fonts-of-your-company) only. Documents that iHub creates do not use them.
 
 ## Previews
 

@@ -417,7 +417,7 @@ A failed call carries `error.type` on the duration and the token histograms. A c
 stopped records no duration; once the answer had started, its tokens are still counted.
 
 The GenAI metrics carry `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`,
-`app.id`, `ihub.surface` (`chat`, `agent`, `workflow`, `task`, `api`, `magic`, `system`) and
+`app.id`, `ihub.surface` (`chat`, `agent`, `workflow`, `task`, `api`, `magic`, `guardrail`, `redaction`, `system`) and
 `server.address` (the host of the model endpoint, from the model config: one of two vLLM nodes
 degrading shows up). They are recorded whether or not spans are on or sampled. On these metrics
 `ihub.surface` is what [Usage reporting](usage-reporting.md) calls the surface of a model call: an
@@ -459,10 +459,13 @@ Workflows:
   project document, an iFinder document, a connected storage), by `ihub.workflow.input_source`
   (`project`, `project-item`, `ifinder-document`, `nextcloud`, `office365`, `google-drive`,
   `other`) and `ihub.workflow.input_outcome` (`read`, `forbidden`, `gone`, `invalid`, `failed`)
-- `ihub.workflow.trigger.fires` - schedules and webhooks that tried to start a run, by
-  `ihub.workflow.trigger_kind` (`schedule`, `webhook`, `other`) and `ihub.workflow.trigger_outcome`
+- `ihub.workflow.trigger.fires` - schedules, webhooks and new mails that tried to start a run, by
+  `ihub.workflow.trigger_kind` (`schedule`, `webhook`, `mail`, `other`) and `ihub.workflow.trigger_outcome`
   (`started`, `held` = unattended runs are paused, `paused` = the trigger is paused, `skipped`,
   `failed`). No workflow, trigger or owner is a label.
+- `ihub.workflow.mail_check.duration` - looks into a mailbox for new mail that starts a workflow, by
+  `ihub.workflow.mail_check_outcome` (`ok`, `skipped` = paused, `not_connected` = the owner has to
+  connect Outlook mail again, `no_access`, `unavailable`). No mailbox, workflow or owner is a label.
 - `ihub.workflow.webhook.rejections` - webhook calls that started nothing, by
   `ihub.workflow.webhook_rejection` (`not_found`, `no_secret`, `bad_signature`, `bad_body`,
   `rate_limited`, `paused`, `other`)
@@ -476,6 +479,40 @@ Workflows:
   `ihub.agent_learning.trigger` (`schedule`, `owner`, `other`); `ihub.agent.learning.duration`
   (seconds) with the same labels. Each pass has the span `agent_learning.pass`, a root span for
   the daily job. No agent, person or lesson text is a label or attribute.
+- `ihub.agent.learning.checks` - checks of a proposed lesson against earlier runs, by
+  `ihub.agent_learning.check_outcome` (`better`, `same`, `worse`, `not_possible`, `failed`,
+  `other`) and `ihub.agent_learning.check_trigger` (`proposal`, `owner`, `other`);
+  `ihub.agent.learning.check_duration` (seconds) with the same labels. Each check has the span
+  `agent_learning.check`. The answers and the grader's reasons are never on a span or metric.
+- `ihub.agent.changes` - entries of the record of what agents changed, by
+  `ihub.agent_change.outcome` (`recorded`, `failed` = the entry could not be written; the run goes
+  on). Alert on `failed`: the record has a gap then. No agent, person, tool or system is a label.
+- `ihub.agent.problems` - problems of agents that began, by `ihub.agent_problem.kind`
+  (`not_moving`, `blocked`, `failing`, `circling`, `waiting`, `silent`). One count per agent and
+  kind until the problem is solved. **Admin → Agents** names the agents; no agent is a label.
+- `ihub.agent.owner_changes` - agents that lost or changed their owner, by
+  `ihub.agent_owner.change` (`left` = the owner's account was deleted, `transferred` = given to a new
+  owner by an administrator, `handed_over` = by the owner, `provided` = made a provided agent). The
+  daily job that deletes agents without an owner after 30 days has the root span
+  `agent_ownerless.sweep` with `ihub.agent_ownerless.count`, `.deleted` and `.failed`. It counts each
+  deleted agent in `ihub.retention.deleted` as the kind `agent`. No agent or person is a label.
+- `ihub.agent.runs.waiting` - runs of agents that wait for a person, by `ihub.agent_wait.state`
+  (`within`, `overdue` = longer than `agents.attention.waitingHours`). Reported every 10 minutes by
+  the one process that holds the scheduler lock: use the maximum across workers. The check that
+  counts them has the root span `agent_health.check`.
+- `ihub.scheduled_task.model_waits` - scheduled runs whose model does not answer, by
+  `ihub.model_wait.outcome` (`waiting` = began to wait, `started` = the model answered,
+  `expired` = it did not in time, `superseded` = a newer run took its place). Alert on `expired`:
+  add a backup model, or wait longer. The short questions to a model that is down are LLM calls of
+  their own, at most one per model and minute. No model, task or agent is a label.
+- `ihub.scheduled_task.outage_restarts` - runs an administrator started again after an outage, by
+  `ihub.outage_restart.outcome` (`started`, or why a run was left out: `may_have_changed`,
+  `newer_run`, `later_success`, `already_restarted`, `not_active`, `busy`). The restart is in the
+  audit log too.
+- `ihub.agent.changes.cleanup.duration` - how long one daily cleanup of that record took (seconds),
+  by `ihub.agent_change.cleanup_outcome` (`ok`, `failed`, `other`). Alert on `failed`: entries stay
+  longer than `agents.changeRetentionDays` then. Each cleanup has the root span
+  `agent_changes.cleanup`.
 - `ihub.agent.chat_index.completions` - completions of the per-person copy of an agent's chat
   list, by `ihub.agent_chat_index.outcome` (`completed`, `incomplete`: a document was unreadable
   or a copy failed meanwhile, so lists keep reading the whole index; `failed`, `other`);
@@ -507,7 +544,7 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
   `ihub.notification.kind` (`run.finished`, `run.failed`, `workflow.finished`, `workflow.failed`,
   `subagent.reported`, `followup.woke`, `notice`, `chat.answered`, `share.received`,
   `project.added`, `project.documents_changed`, `project.default_app_changed`, `review.requested`, `review.approved`,
-  `review.rejected`) and
+  `review.rejected`, `agent.problem`) and
   `ihub.notification.outcome`: `created`, `duplicate` (another worker already told the person about
   the same event), `muted` (the person muted the task, chat or project), `disabled` (the feature is
   off), `invalid` (a producer sent a malformed notification: a bug) and `error` (storage failed; the
@@ -599,6 +636,7 @@ Security:
   (an app or tool call the run service, the tool runner or the MCP/A2A gateway refused),
   `bulk_export`, `share_created`, `job_integrity` (a stored run record that does not verify),
   `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`,
+  `admin_content_read` (an admin read another person's chat or run through the API),
   `tool_parked` (a call of a tainted run nobody watches that the taint gate held: either waiting
   for a person's approval, or refused because nobody could be asked; both audited as a failed
   `execute` with the code `TOOL_PARKED`, the entry's `asked` saying which), `tool_denied` (a
@@ -641,8 +679,9 @@ iHub product counters & gauges:
   mode both are the **union** over the workers (a project used on three workers is
   one project), refreshed about every 10 seconds
 - `ihub.retention.deleted` - counter of what the retention sweeps deleted, by
-  `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`) and `ihub.retention.rule` (`age`, `count`,
-  `temporary`). A chat counts once with everything it takes along; an original file counts
+  `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`, `agent`: an agent
+  without an owner, `agent_change`: a day of an agent's change record) and `ihub.retention.rule`
+  (`age`, `count`, `temporary`). A chat counts once with everything it takes along; an original file counts
   when its original is discarded and its text kept. Per process: sum across workers
 - `ihub.agents.end_questions` - counter of the questions how the task of an agent ended, asked when
   its answer did not say it or stood next to `finish_run`, by `ihub.agent.end_state` (`done`, `no_change`, `blocked`,
@@ -703,6 +742,10 @@ iHub product counters & gauges:
   CLIENT span `guardrail_webhook` with `ihub.guardrail.stage`, and an
   `ihub.outbound.request.duration` entry with `ihub.dependency.kind` `guardrail`. The text, the
   address and the guardrail id are on none of them
+- Each call of an NER service or analyzer that an entity model uses is a CLIENT span
+  `guardrail_entity_service` with `ihub.guardrail.entity_protocol` (`pooling` or `presidio`) and,
+  when it fails, `error.type`, and an `ihub.outbound.request.duration` entry with
+  `ihub.dependency.kind` `other`. The text and the address are on neither
 - `ihub.guardrail.model_check.calls` - counter of the model checks of a guardrail (a detector of
   type `modelCheck`, #4435), by `guardrail.stage` (`input`, `output`, `toolResult`) and
   `guardrail.model_check_outcome`: `allow`, `flag`, `timeout`, `unparseable` (the model gave no
@@ -771,6 +814,15 @@ iHub product counters & gauges:
 - `ihub.guardrail_eval.detector.duration` - histogram (seconds) of the time one detector of an
   evaluation run took over the whole set, by `guardrail.detector` (`builtin`, `regex`, `wordlist`,
   `guardrail` for a whole guardrail, `entities`) and `error.type` when it failed on some texts
+- `ihub.redaction.jobs` - counter of the jobs of the redaction app ([Redact a Document](redaction.md)),
+  by `redaction.outcome` (`ready`, `failed`, `rejected`: refused at upload, `deleted`, `expired`) and
+  `redaction.format` (`text`, `pdf`, `docx`, `other`). The upload itself counts in
+  `ihub.upload.requests` with `upload.kind: redaction`
+- `ihub.redaction.duration` - histogram (seconds) of a job's stages, by `redaction.stage`
+  (`analyse`, `apply`), `redaction.format` and `error.type` (`verify_failed`: the check found a
+  redacted value in the result; `error`). The stages have the spans `redaction.analyse`,
+  `redaction.apply` and `redaction.verify`. No file name, value, user or job id is a label or an
+  attribute
 - `ihub.routing.decisions` + `ihub.routing.duration` - counter and histogram (seconds) of automatic
   model routing (`contents/config/modelRouting.json`, issue #2900). In observe mode each sent chat
   turn of an app in observe is counted once, after the turn moved on, by `routing.mode`

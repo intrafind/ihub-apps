@@ -37,6 +37,8 @@ const API_NAMES = [
   'createProvidedAgent',
   'updateProvidedAgent',
   'deleteProvidedAgent',
+  'pauseAgent',
+  'resumeAgent',
   'fetchProvidedAgentMemory',
   'saveProvidedAgentMemory',
   'fetchScheduledTasksOfAgent'
@@ -267,7 +269,7 @@ describe('Admin → Agents', () => {
     mockApi.fetchProvidedAgents.mockResolvedValue([
       { ...PROVIDED, access: { groups: [{ id: 'sales', name: 'Sales' }] } }
     ]);
-    await renderAt('/admin/agents');
+    await renderAt('/admin/agents?tab=provided');
     const row = screen.getByTestId('provided-agent-row');
     expect(row).toHaveTextContent('Sales helper');
     expect(row).toHaveTextContent('For: Sales');
@@ -280,7 +282,7 @@ describe('Admin → Agents', () => {
 
   it('invites to provide the first agent', async () => {
     mockApi.fetchProvidedAgents.mockResolvedValue([]);
-    await renderAt('/admin/agents');
+    await renderAt('/admin/agents?tab=provided');
     expect(screen.getByText('No provided agents yet')).toBeInTheDocument();
   });
 
@@ -293,7 +295,7 @@ describe('Admin → Agents', () => {
       counts: { people: 3, chats: 5, tasks: 1 }
     });
     mockApi.deleteProvidedAgent.mockResolvedValue();
-    await renderAt('/admin/agents');
+    await renderAt('/admin/agents?tab=provided');
     await act(async () =>
       fireEvent.click(screen.getByRole('button', { name: 'Delete Sales helper' }))
     );
@@ -305,6 +307,58 @@ describe('Admin → Agents', () => {
     );
     expect(mockApi.deleteProvidedAgent).toHaveBeenCalledWith(AGENT_ID);
     expect(screen.queryByTestId('provided-agent-row')).not.toBeInTheDocument();
+  });
+
+  it('pauses an agent only with a reason, and resumes it', async () => {
+    mockUser = { id: 'u1', isAdmin: true };
+    const paused = {
+      pausedAt: '2026-12-23T09:30:00.000Z',
+      pausedBy: 'Ada Admin',
+      reason: 'Wrong prices'
+    };
+    mockApi.fetchProvidedAgents.mockResolvedValueOnce([PROVIDED]);
+    mockApi.fetchProvidedAgents.mockResolvedValue([{ ...PROVIDED, paused }]);
+    mockApi.pauseAgent.mockResolvedValue();
+    mockApi.resumeAgent.mockResolvedValue();
+    await renderAt('/admin/agents?tab=provided');
+    fireEvent.click(screen.getByRole('button', { name: 'Pause Sales helper' }));
+    const confirm = screen.getByRole('button', { name: 'Pause agent' });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: ' Wrong prices ' } });
+    fireEvent.click(screen.getByLabelText(/Also stop what it is doing now/));
+    await act(async () => fireEvent.click(confirm));
+    expect(mockApi.pauseAgent).toHaveBeenCalledWith(AGENT_ID, {
+      reason: 'Wrong prices',
+      stopRunningRuns: true
+    });
+    expect(screen.queryByTestId('pause-agent-dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('agent-pause-reason')).toHaveTextContent('Paused by Ada Admin');
+    expect(screen.getByTestId('agent-pause-reason')).toHaveTextContent('Wrong prices');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume Sales helper' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Resume agent' })));
+    expect(mockApi.resumeAgent).toHaveBeenCalledWith(AGENT_ID);
+    expect(screen.queryByTestId('agent-pause-reason')).not.toBeInTheDocument();
+  });
+
+  it('offers a publisher who is no admin no stop of running work', async () => {
+    mockApi.fetchProvidedAgents.mockResolvedValue([PROVIDED]);
+    await renderAt('/admin/agents?tab=provided');
+    fireEvent.click(screen.getByRole('button', { name: 'Pause Sales helper' }));
+    expect(screen.getByLabelText('Reason')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Also stop/)).not.toBeInTheDocument();
+  });
+
+  it('tells the people who use a paused agent why, and starts nothing', async () => {
+    const paused = { pausedAt: '2026-12-23T09:30:00.000Z', reason: 'Wrong prices' };
+    mockApi.fetchAgent.mockResolvedValue({ ...PROVIDED, paused });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.getByTestId('agent-paused')).toHaveTextContent('Wrong prices');
+    const start = screen.getByRole('button', { name: 'New chat' });
+    expect(start).toBeDisabled();
+    fireEvent.submit(start.closest('form'));
+    expect(screen.getByTestId('where')).toHaveTextContent(`/agents/${AGENT_ID}`);
+    expect(screen.getByTestId('where')).not.toHaveTextContent('chats');
   });
 
   it('provides an agent to groups with the fields people may change, and offers no workflow', async () => {
@@ -429,8 +483,12 @@ describe('Admin → Agents', () => {
     await renderAt(`/admin/agents/${AGENT_ID}/edit`);
     const section = screen.getByTestId('provided-agent-identity');
     expect(within(section).getByLabelText(/^People/)).toHaveValue('rita');
+    // The identity's memory, with its notes, is kept here too.
+    expect(screen.getByTestId('provided-agent-memory')).toHaveTextContent(
+      'Memory of the agent’s own identity'
+    );
     await act(async () => fireEvent.click(within(section).getByTestId('identity-user')));
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: /Save/ })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
     expect(mockApi.updateProvidedAgent).toHaveBeenCalledWith(
       AGENT_ID,
       expect.objectContaining({ identity: null }),

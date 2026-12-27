@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   approveAgentLesson,
   approveProvidedAgentLesson,
+  checkAgentLesson,
+  checkProvidedAgentLesson,
   collectAgentLessons,
   collectProvidedAgentLessons,
   fetchAgentLessons,
@@ -17,7 +19,7 @@ import {
   updateProvidedAgent
 } from '../../../api';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
-import { errorMessage, formatDateTime } from '../../tasks/utils/taskFormat';
+import { errorMessage, formatDateTime, responseData } from '../../tasks/utils/taskFormat';
 import { storedChatPath } from '../utils/chatPath';
 import {
   AGENT_LEARNING_LIMITS,
@@ -34,6 +36,7 @@ const OWN_API = Object.freeze({
   collect: collectAgentLessons,
   approve: approveAgentLesson,
   reject: rejectAgentLesson,
+  check: checkAgentLesson,
   update: updateAgent
 });
 const PROVIDED_API = Object.freeze({
@@ -41,14 +44,157 @@ const PROVIDED_API = Object.freeze({
   collect: collectProvidedAgentLessons,
   approve: approveProvidedAgentLesson,
   reject: rejectProvidedAgentLesson,
+  check: checkProvidedAgentLesson,
   update: updateProvidedAgent
 });
 
 const inputClass =
   'mt-1 block w-24 rounded-lg border border-line-control bg-control text-fg px-2 py-1 text-sm focus:outline-hidden focus:border-focus focus:ring-2 focus:ring-focus';
 
+/** How the colour of a check's verdict reads. */
+const VERDICT_CLASS = {
+  better: 'text-success',
+  same: 'text-fg-secondary',
+  worse: 'text-warning'
+};
+
+/**
+ * How the panel looks for checks that run on the server: first every 5 s, then
+ * less often, for as long as up to three checks of three runs can take: the
+ * runs go one after the other, and each takes two answers side by side and a
+ * grading, each with two minutes (3 x 3 x 4 min = 36 min), plus some slack.
+ */
+const CHECK_WATCH_FIRST_MS = 5000;
+const CHECK_WATCH_MAX_MS = 30_000;
+const CHECK_WATCH_FOR_MS = 40 * 60 * 1000;
+
+/**
+ * The check of a proposal: whether the agent answered its earlier runs better
+ * with the lesson, run by run, and a button to check it (again). `draft` is the
+ * text being edited: a check is always of the proposed text, so it is not
+ * shown as a check of an edit.
+ */
+function LessonCheck({ agentId, lesson, draft, api, provided, onChecked, onRunning }) {
+  const { t, i18n } = useTranslation();
+  const announce = useAnnounce();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const check = lesson.check;
+  const checkedAt = check?.checkedAt ?? null;
+  // "Being checked already": shown until a newer check than the one on screen comes in.
+  const [runningSince, setRunningSince] = useState(undefined);
+  const running = runningSince !== undefined && runningSince === checkedAt;
+  const total = check ? (check.better || 0) + (check.same || 0) + (check.worse || 0) : 0;
+  const edited = typeof draft === 'string' && draft.trim() !== lesson.text;
+
+  async function run() {
+    setBusy(true);
+    setError(null);
+    setRunningSince(undefined);
+    try {
+      const result = await api.check(agentId, lesson.id);
+      announce(t('agents.lessons.check.done'));
+      onChecked(result?.lesson);
+    } catch (err) {
+      const code = err?.code || responseData(err)?.code;
+      if (code === 'LEARNING_BUSY') {
+        // A check started with the proposal is still running: its result comes by itself.
+        setRunningSince(checkedAt);
+        onRunning?.({ id: lesson.id, checkedAt });
+      } else {
+        setError(errorMessage(err, t('agents.lessons.check.failedToStart')));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-3 rounded-lg border border-line px-3 py-2" data-testid="lesson-check">
+      <p className="text-xs font-semibold text-fg">{t('agents.lessons.check.title')}</p>
+      {!check && <p className="mt-1 text-xs text-fg-secondary">{t('agents.lessons.check.none')}</p>}
+      {check?.status === 'done' && (
+        <>
+          <p
+            className={`mt-1 text-sm font-medium ${VERDICT_CLASS[check.verdict] || 'text-fg'}`}
+            data-testid="lesson-check-verdict"
+          >
+            {t(`agents.lessons.check.verdict.${check.verdict}`, {
+              better: check.better,
+              worse: check.worse,
+              total
+            })}
+          </p>
+          <ul className="mt-1 space-y-0.5 text-xs text-fg-secondary">
+            {check.cases.map((entry, index) => (
+              <li key={`${entry.chatId || 'run'}-${index}`}>
+                {entry.chatId && !provided ? (
+                  <Link
+                    to={storedChatPath(agentId, entry.chatId)}
+                    className="text-primary-fg hover:underline"
+                  >
+                    {t('agents.lessons.runLink', { number: index + 1 })}
+                  </Link>
+                ) : (
+                  t('agents.lessons.runLink', { number: index + 1 })
+                )}
+                {': '}
+                <span className={VERDICT_CLASS[entry.verdict]}>
+                  {t(`agents.lessons.check.case.${entry.verdict}`)}
+                </span>
+                {entry.reason && <span> – {entry.reason}</span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {check?.status === 'not_possible' && (
+        <p className="mt-1 text-xs text-fg-secondary">
+          {t(
+            provided
+              ? 'agents.lessons.check.notPossibleProvided'
+              : 'agents.lessons.check.notPossible'
+          )}
+        </p>
+      )}
+      {check?.status === 'failed' && (
+        <p className="mt-1 text-xs text-warning">{t('agents.lessons.check.failed')}</p>
+      )}
+      {check && (
+        <p className="mt-1 text-xs text-fg-tertiary">
+          {check.current
+            ? t('agents.lessons.check.checkedAt', {
+                when: formatDateTime(check.checkedAt, i18n.language)
+              })
+            : t('agents.lessons.check.outdated')}
+        </p>
+      )}
+      {edited && (
+        <p className="mt-1 text-xs text-warning">{t('agents.lessons.check.draftChanged')}</p>
+      )}
+      <p className="mt-1 text-xs text-fg-tertiary">{t('agents.lessons.check.hint')}</p>
+      {running && (
+        <p className="mt-1 text-xs text-fg-secondary">{t('agents.lessons.check.busy')}</p>
+      )}
+      {error && <p className="mt-1 text-xs text-danger-strong">{error}</p>}
+      <button
+        type="button"
+        className={`mt-2 ${buttonSecondary}`}
+        disabled={busy || edited}
+        onClick={run}
+      >
+        {busy
+          ? t('agents.lessons.check.running')
+          : check
+            ? t('agents.lessons.check.again')
+            : t('agents.lessons.check.run')}
+      </button>
+    </div>
+  );
+}
+
 /** One proposal: its text (editable before approving), why, and where it was seen. */
-function Proposal({ agentId, lesson, onDecided, api, provided }) {
+function Proposal({ agentId, lesson, onDecided, onChecked, onRunning, api, provided }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
   const id = useId();
@@ -131,6 +277,15 @@ function Proposal({ agentId, lesson, onDecided, api, provided }) {
             : 'agents.lessons.approveAddsMemory'
         )}
       </p>
+      <LessonCheck
+        agentId={agentId}
+        lesson={lesson}
+        draft={editing ? text : null}
+        api={api}
+        provided={provided}
+        onChecked={onChecked}
+        onRunning={onRunning}
+      />
       {error && <p className="mt-2 text-sm text-danger-strong">{error}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <button
@@ -196,11 +351,18 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
     if (error) announce(error);
   }, [error, announce]);
 
+  // Counts decisions: a look (a reload or a watch) that began before one is
+  // not shown over it; the reload after the decision shows the list.
+  const decisionsRef = useRef(0);
   const load = useCallback(async () => {
+    const decisions = decisionsRef.current;
     try {
-      setData(await api.fetch(agent.id));
+      const fresh = await api.fetch(agent.id);
+      if (decisions !== decisionsRef.current) return;
+      setData(fresh);
       setError(null);
     } catch (err) {
+      if (decisions !== decisionsRef.current) return;
       setError(errorMessage(err, t('agents.lessons.loadFailed')));
     }
   }, [agent.id, api, t]);
@@ -208,6 +370,69 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
   useEffect(() => {
     load();
   }, [load]);
+
+  // A check runs on the server after a look for lessons, or after another
+  // click: look again for a while until every proposal shows one.
+  // Each watch has its own token: a look that comes back after the watch was
+  // stopped (the tab closed, or a newer watch began) neither shows nor goes on.
+  // A look for lessons that ends after the tab closed starts no watch.
+  const watchRef = useRef({ timer: null, token: null });
+  const mountedRef = useRef(true);
+  const stopWatching = useCallback(() => {
+    if (watchRef.current.timer) clearTimeout(watchRef.current.timer);
+    watchRef.current = { timer: null, token: null };
+  }, []);
+  // Another agent in the same panel ends the watch of the last one too.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopWatching();
+    };
+  }, [agent.id, stopWatching]);
+  // `watched` ({id, checkedAt}): a check another tab started on that lesson;
+  // the watch goes on until its check is newer than `checkedAt`.
+  const watchChecks = useCallback(
+    (watched = null) => {
+      stopWatching();
+      if (!mountedRef.current) return;
+      const token = {};
+      const until = Date.now() + CHECK_WATCH_FOR_MS;
+      const active = () => watchRef.current.token === token;
+      const next = delay => {
+        watchRef.current = {
+          token,
+          timer: setTimeout(async () => {
+            let fresh = null;
+            const decisions = decisionsRef.current;
+            try {
+              fresh = await api.fetch(agent.id);
+            } catch {
+              // The next look may work; the list on screen stays.
+            }
+            if (!active()) return;
+            if (decisions !== decisionsRef.current) fresh = null;
+            if (fresh) setData(fresh);
+            const items = fresh?.items || [];
+            const watchedItem = watched ? items.find(item => item.id === watched.id) : null;
+            const waiting =
+              items.some(item => item.status === 'proposed' && !item.check) ||
+              Boolean(
+                watchedItem?.status === 'proposed' &&
+                (watchedItem.check?.checkedAt ?? null) === (watched.checkedAt ?? null)
+              );
+            if ((waiting || !fresh) && Date.now() < until) {
+              next(Math.min(delay * 2, CHECK_WATCH_MAX_MS));
+            } else {
+              watchRef.current = { timer: null, token: null };
+            }
+          }, delay)
+        };
+      };
+      next(CHECK_WATCH_FIRST_MS);
+    },
+    [agent.id, api, stopWatching]
+  );
 
   async function saveSettings(next) {
     setSaving(true);
@@ -236,6 +461,7 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
       setNotice(message);
       announce(message);
       await load();
+      if (result.proposed > 0) watchChecks(null);
     } catch (err) {
       setError(errorMessage(err, t('agents.lessons.collectFailed')));
       // The pass may have ended on the server after all.
@@ -372,8 +598,29 @@ export default function AgentLessonsPanel({ agent, onAgentChange, onApplied, pro
                   lesson={lesson}
                   api={api}
                   provided={provided}
+                  onRunning={watchChecks}
+                  onChecked={checked => {
+                    if (!checked) return;
+                    // Only the check is taken over, and only while the lesson is
+                    // still a proposal here: a decision made meanwhile stays.
+                    setData(prev =>
+                      prev
+                        ? {
+                            ...prev,
+                            items: (prev.items || []).map(item =>
+                              item.id === checked.id &&
+                              item.status === 'proposed' &&
+                              (item.proposedAt ?? null) === (checked.proposedAt ?? null)
+                                ? { ...item, check: checked.check }
+                                : item
+                            )
+                          }
+                        : prev
+                    );
+                  }}
                   onDecided={result => {
                     setNotice(null);
+                    decisionsRef.current += 1;
                     if (result?.agentVersion) onApplied?.(result);
                     // The decision is saved: show it now, whether or not the reload works.
                     const decided = result?.lesson;

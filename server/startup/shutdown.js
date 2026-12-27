@@ -4,6 +4,7 @@
 import logger from '../utils/logger.js';
 import { getShutdownExitCode } from '../utils/processRestart.js';
 import { stopChatRetentionSweep } from '../services/chat/chatRetention.js';
+import { stopOwnerlessAgentSweep } from '../services/agents/agentOwnership.js';
 import { stopNotificationRetentionSweep } from '../services/notifications/notificationRetention.js';
 import { stopProjectRetentionSweep } from '../services/projects/projectRetention.js';
 import { stopWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
@@ -50,11 +51,19 @@ export async function shutdown() {
   } catch {
     // Audit flush failures are logged within the service
   }
+  // The entries of agents' changes still being written.
+  try {
+    const { settleAgentToolCallRecords } = await import('../services/run/runAudit.js');
+    await settleAgentToolCallRecords();
+  } catch {
+    // A failed write is logged and counted where it happened
+  }
   // Stop the retention sweeps before storage goes away, so a tick cannot
   // start against a provider that is being torn down.
   stopChatRetentionSweep();
   stopProjectRetentionSweep();
   stopNotificationRetentionSweep();
+  stopOwnerlessAgentSweep();
   import('../services/projects/bootstrap.js')
     .then(({ shutdownProjects }) => shutdownProjects())
     .catch(() => {});

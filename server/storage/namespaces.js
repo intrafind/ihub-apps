@@ -227,6 +227,24 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   agentChatsByPerson: 'agent-chats-by-person',
   /**
+   * Whom the random references in the change record of agents stand for
+   * (`agents/agentChanges.js`), one document per person, filed under them:
+   * deleting the person deletes it, and the entries name nobody.
+   */
+  agentChangePeople: 'agent-change-people',
+  /**
+   * The directory of every agent for administrators (`agents/agentDirectory.js`):
+   * entries of name, owner and tools, spread over a fixed number of documents.
+   * An entry goes with its agent.
+   */
+  agentDirectory: 'agent-directory',
+  /**
+   * What is known of the runs and tasks of an agent that has, or may get, a
+   * problem (`agents/agentHealth.js`): run and task ids, codes and times. One
+   * document per agent, keyed and filed under its id; it goes with the agent.
+   */
+  agentHealth: 'agent-health',
+  /**
    * The memory of an agent: what it keeps from one chat to the next, loaded
    * into every run. One document per agent, keyed and filed under its id.
    */
@@ -611,11 +629,23 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   guardrailEvalSets: 'guardrail-eval-sets',
   /**
+   * Redaction jobs (#4436): one document per job, filed under its owner
+   * (state, counts, the findings with their values, the wrapped key of the
+   * job's files). The values are personal data: the document lives only as
+   * long as the job (`retentionHours`, 24 by default).
+   */
+  redactionJobs: 'redaction-jobs',
+  /**
    * Translations of uploaded files, one document each, filed under the person
    * who uploaded the file. It holds the file name but no text of the file;
    * that is in the `translation-files` blobs.
    */
   translations: 'translations',
+  /**
+   * Fonts an admin uploaded, one document each: what the file says about
+   * itself (family, style, weight, size). The file is a `font-files` blob.
+   */
+  fonts: 'fonts',
   /** One-time import markers, shared by every runtime store that has one. */
   runtimeImports: 'runtime-imports'
 });
@@ -658,10 +688,18 @@ export const BLOB_NAMESPACES = Object.freeze({
    */
   chatCheckpointResults: 'chat-checkpoint-results',
   /**
+   * The files of a redaction job (#4436): the original, the findings, the
+   * result and the label map, `<jobId>__<name>__<version>`, each encrypted
+   * with the job's data key. Deleted with the job.
+   */
+  redactionFiles: 'redaction-files',
+  /**
    * What belongs to a translation (`translations`): the uploaded file, its
    * texts, their translations and the result. Keyed `<id>__<name>`.
    */
-  translationFiles: 'translation-files'
+  translationFiles: 'translation-files',
+  /** The files of the uploaded fonts (`fonts`), under the same key. */
+  fontFiles: 'font-files'
 });
 
 /**

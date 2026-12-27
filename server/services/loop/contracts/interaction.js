@@ -49,7 +49,9 @@ export const interactionInputTypeSchema = z.enum([
   'date',
   'date_range',
   'file',
-  'form'
+  'form',
+  // A text to approve or reject, changed first if the person wants (`prompt.draft`).
+  'review'
 ]);
 
 export const interactionValidationSchema = z.object({
@@ -71,6 +73,8 @@ export const interactionPromptSchema = z.object({
   showData: z.array(z.string()).nullable().optional(),
   /** Resolved values for `showData`, or an arbitrary payload for `review`. */
   displayData: z.record(z.any()).optional(),
+  /** The text to approve (`inputType: 'review'`); the answer holds it as `data.text`. */
+  draft: z.string().optional(),
   allowSkip: z.boolean().prefault(false),
   allowOther: z.boolean().prefault(false),
   placeholder: z.string().max(200).optional(),

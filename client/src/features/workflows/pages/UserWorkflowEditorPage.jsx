@@ -31,7 +31,7 @@ import useWorkflowConversation from '../editor/steps/useWorkflowConversation';
 import { normalizeStepWorkflow } from '../editor/steps/stepListModel';
 import { userWorkflowErrorMessage, userWorkflowProblemsByStep } from '../utils/userWorkflowErrors';
 import WhenItRunsSection from '../editor/triggers/WhenItRunsSection';
-import { triggersToSave } from '../editor/triggers/triggerModel';
+import { triggersToSave, withMailInputs } from '../editor/triggers/triggerModel';
 import { useUserWorkflowSettings } from '../hooks/useUserWorkflows';
 
 // The run view and its result viewers load when somebody tests.
@@ -173,7 +173,7 @@ function PersonalWorkflowEditor({ workflowId }) {
     language: i18n.language,
     keepLanguages: !isNew
   });
-  const { drafting, reset: resetConversation } = conversation;
+  const { changeByHand, drafting, reset: resetConversation } = conversation;
   const editedTriggers = triggersDraft ?? savedTriggers;
   const triggerStates = useMemo(
     () => Object.fromEntries((savedTriggers || []).map(item => [item.id, item])),
@@ -273,6 +273,15 @@ function PersonalWorkflowEditor({ workflowId }) {
     t
   ]);
 
+  const handleTriggersChange = useCallback(
+    triggers => {
+      const next = withMailInputs(edited, editedTriggers, triggers);
+      if (next !== edited) changeByHand(next);
+      setTriggersDraft(triggers);
+    },
+    [edited, editedTriggers, changeByHand]
+  );
+
   const handleNewSecret = useCallback(
     async triggerId => {
       const response = await newUserWorkflowTriggerSecret(workflowId, triggerId);
@@ -370,7 +379,7 @@ function PersonalWorkflowEditor({ workflowId }) {
                 <StepListEditor
                   key={editorKey}
                   workflow={edited}
-                  onChange={conversation.changeByHand}
+                  onChange={changeByHand}
                   problems={problems}
                   simple
                   catalog={stepCatalog}
@@ -408,7 +417,7 @@ function PersonalWorkflowEditor({ workflowId }) {
                 <WhenItRunsSection
                   key={editorKey}
                   triggers={editedTriggers}
-                  onChange={setTriggersDraft}
+                  onChange={handleTriggersChange}
                   workflowId={workflowId}
                   mode="personal"
                   states={triggerStates}

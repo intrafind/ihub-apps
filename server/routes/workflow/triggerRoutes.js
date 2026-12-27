@@ -6,6 +6,8 @@
  *
  * Provides the public webhook endpoint for workflow triggers:
  * - POST /api/workflows/:workflowId/webhooks/:triggerId
+ * and, for the editors, the mailboxes a mail trigger can look into:
+ * - GET /api/workflow-mail-sources
  *
  * The webhook endpoint is intentionally public (no authRequired) but uses
  * HMAC-SHA256 signature verification when a secret is configured on the trigger.
@@ -18,6 +20,8 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { assertValidId } from '../../utils/pathSecurity.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { getTriggerManager } from '../../services/workflow/triggers/TriggerManager.js';
+import { authRequired } from '../../middleware/authRequired.js';
+import { listMailSources } from '../../services/workflow/triggers/mailSources.js';
 import { requireFeature } from '../../featureRegistry.js';
 import logger from '../../utils/logger.js';
 import { recordWorkflowWebhookRejection } from '../../telemetry/metrics.js';
@@ -32,6 +36,33 @@ const checkWorkflowsFeature = requireFeature('workflows');
  * @param {import('express').Express} app - The Express application
  */
 export function registerTriggerRoutes(app) {
+  /**
+   * @swagger
+   * /api/workflow-mail-sources:
+   *   get:
+   *     summary: The mailboxes a workflow of the caller can look into for new mail
+   *     description: |
+   *       `{ items }`: one entry per Outlook Mail installation the caller's groups
+   *       grant, with `id`, `name` (localized), `mailboxes` (`me` for the caller's own
+   *       mailbox, else the address of a shared one) and `connected`, whether the
+   *       caller has connected their Microsoft account.
+   *     tags:
+   *       - Workflows
+   *     responses:
+   *       200:
+   *         description: The mail sources
+   *       401:
+   *         description: Authentication required
+   */
+  app.get(
+    buildServerPath('/api/workflow-mail-sources'),
+    checkWorkflowsFeature,
+    authRequired,
+    async (req, res) => {
+      res.json({ items: await listMailSources(req.user) });
+    }
+  );
+
   /**
    * POST /api/workflows/:workflowId/webhooks/:triggerId
    *
